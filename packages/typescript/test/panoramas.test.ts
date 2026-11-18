@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { getCrs } from '../src/data/crs.ts';
 import { loadPanoramas, type PanoramaHost, photoCamera } from '../src/layers/panoramas.ts';
+import { gridNorth } from '../src/map/crs-grid.ts';
 import { panoramaxPanoramas, panoramaxSequence } from '../src/panoramax.ts';
+import type { LonLat } from '../src/types.ts';
 
 const original = { fetch: globalThis.fetch, createImageBitmap: globalThis.createImageBitmap };
 
@@ -90,6 +93,53 @@ describe('360° photos as panoramas', () => {
     // Once only
     panoramas.remove();
     expect(forgotten).toEqual(['set']);
+  });
+});
+
+describe("a vehicle's panoramas, its attitudes in a CRS's grid", () => {
+  /** A panorama at a position, the vehicle heading 30° from the grid's north there: the heading of its frame */
+  const headed = async (crs: string, lonLat: LonLat) => {
+    const { h, set } = host();
+    const [x, y] = getCrs(crs).forward(lonLat);
+    const orientations = {
+      crs: { properties: { name: crs } },
+      features: [{ geometry: { coordinates: [x, y, 40] }, properties: { id: 1, heading: 30, pitch: 0, roll: 0 } }],
+    };
+
+    globalThis.fetch = (async (url: string) =>
+      Response.json(url === 'orientations' ? orientations : [])) as unknown as typeof fetch;
+
+    const panoramas = await loadPanoramas(h, {
+      url: '{panoId}.jpg',
+      orientationsUrl: 'orientations',
+      calibrationUrl: 'c',
+    });
+
+    await panoramas.show(0);
+
+    const rotation = set[0]?.[3];
+    const [cos = 0, sin = 0] = rotation instanceof Float64Array ? rotation : [];
+
+    return (Math.atan2(sin, cos) * 180) / Math.PI;
+  };
+
+  test.each([
+    ['Lambert-93 at Brest', 'EPSG:2154', [-4.49, 48.39]],
+    ['Lambert-93 at Strasbourg', 'EPSG:2154', [7.75, 48.58]],
+    ['CC49 at Strasbourg', 'EPSG:3949', [7.75, 48.58]],
+    ['UTM 20 N in Guadeloupe', 'EPSG:5490', [-61.55, 16.25]],
+  ] as const)('%s: turned by the grid north there', async (_, crs, lonLat) => {
+    const north = gridNorth(crs, [lonLat[0], lonLat[1]]);
+    const frame = await headed(crs, [lonLat[0], lonLat[1]]);
+
+    expect(Math.abs(north)).toBeGreaterThan(0.1);
+    expect(frame).toBeCloseTo(30 + north, 6);
+  });
+
+  test("Lambert-93: the convergence of its cone's formula, sin(46.5°) · (3° - longitude)", async () => {
+    const frame = await headed('EPSG:2154', [-4.49, 48.39]);
+
+    expect(frame).toBeCloseTo(30 - Math.sin((46.5 * Math.PI) / 180) * (3 + 4.49), 1);
   });
 });
 

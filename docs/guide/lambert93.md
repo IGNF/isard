@@ -34,7 +34,7 @@ map.easeTo({ bearing: map.gridNorth('EPSG:2154') }); // Lambert-93's north up
   coordinates along the view's west and south edges, in kilometres from a step of 1 km. Made again as the camera
   stops. `grid.remove()`.
 - `gridNorth(crs, lonLat)`: the meridian convergence there, the bearing that puts the CRS's north up: 0 on
-  Lambert-93's 3° E meridian, some 5.4° at Brest and 3.4° at Strasbourg.
+  Lambert-93's 3° E meridian, some -5.4° at Brest and 3.4° at Strasbourg.
 - `CoordinatesControl({ crs, label, decimals })`: metres for a projected CRS, degrees for `'EPSG:4326'`.
 - The search bar reads two numbers: degrees when they are, else coordinates in its `crs` (Lambert-93 by default).
 - Any other projected CRS works the same once named (`registerCrs('EPSG:3949', …)`, the CC zones built in).

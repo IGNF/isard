@@ -13,6 +13,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `bun test` (forward and back within a millimetre, the meridians' convergence within 1e-6°). Both already agreed
   with PROJ: to 0.1 mm, the convergence to 2e-8°.
 
+### Fixed
+
+- A vehicle's panoramas whose attitudes are given in another projected CRS than Lambert-93 (the CC zones, UTM
+  overseas) are turned by its meridian convergence there too (`gridNorth`), no longer by none (#496).
+
 ## [2.37.0] - 2026-11-18
 
 With `isard-react-native` and `isard-map` (Python) 2.37.0.

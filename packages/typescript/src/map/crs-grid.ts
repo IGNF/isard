@@ -152,7 +152,7 @@ export const addCrsGrid = (map: CrsGridHost, options: CrsGridOptions = {}): CrsG
 
 /**
  * The bearing (degrees, clockwise from true north) at which a projected CRS's grid north points up at a position:
- * its meridian convergence there (Lambert-93: 0 on the 3° E meridian, some 5.4° at Brest and 3.4° at Strasbourg)
+ * its meridian convergence there (Lambert-93: 0 on the 3° E meridian, some -5.4° at Brest and 3.4° at Strasbourg)
  */
 export const gridNorth = (crs: CrsLike, [lon, lat]: [number, number]): number => {
   const c = getCrs(crs);
