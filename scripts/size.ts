@@ -210,8 +210,8 @@ const BUDGETS = {
   // 66  GRIB2's CCSDS packing (AROME's, ECMWF's open data)                                        +2.4
   // 68.5 NetCDF's records and GRIB2's packings bounded by their data, NetCDF's longitudes going west    +1.5
   'isard_grid_bg.wasm': 70.5,
-  /** The package's modules (every .js under dist, its folders included, but the workers and the engines' bindings in
-   * dist/wasm), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
+  /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
+   * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */
   // 61   equirectangular grid (the Moon)                                                          +2
   // 64   OpenFreeMap basemaps, Terrarium relief, credits by source, Géoplateforme helpers         +5.5
@@ -250,6 +250,11 @@ const BUDGETS = {
   // 41.3 `renderXrTexture`, `requestPickXr` (#185)                                                     +0.7
   // 41.4 `addRaster`'s blank tiles                                                                    +0.1
   bindings: 41.4,
+  /** The other modules' bindings in dist/wasm (wasm-bindgen): the WebGL2 fallback's, imported on the main thread where a
+   * browser has no WebGPU, the grid module's, and those the workers bundle a copy of (3D Tiles, SOG, Potree,
+   * tessellation) */
+  // 56   set when the package's modules were all counted (#510): 53.3 KB measured, 35.9 of it the fallback's
+  'other bindings': 56,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
@@ -339,6 +344,14 @@ export const checkSizes = (): boolean => {
     'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
     modules,
     bindings: ['wasm/isard_webgpu.js', 'wasm/isard_points.js'],
+    'other bindings': [
+      'wasm/isard_webgl2.js',
+      'wasm/isard_grid.js',
+      'wasm/isard_tiles3d.js',
+      'wasm/isard_sog.js',
+      'wasm/isard_potree.js',
+      'wasm/isard_tess.js',
+    ],
     'decoder.worker.js': ['decoder.worker.js'],
     'basemap.worker.js': ['basemap.worker.js'],
   };

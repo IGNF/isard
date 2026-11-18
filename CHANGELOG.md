@@ -14,7 +14,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   with PROJ: to 0.1 mm, the convergence to 2e-8°.
 - The size budget of the package's modules counts those in `dist`'s folders too (`map`, `basemap`, `data`, `layers`,
   `react`, `ui`…), not the top level's alone (#510): 184 modules, 403.3 KB gzipped where 14 made 50.9 KB, the budget
-  set again at 423.5 KB; the build prints their size folder by folder.
+  set again at 423.5 KB; the build prints their size folder by folder. The six bindings in `dist/wasm` no budget
+  counted (the WebGL2 fallback's, the grid, 3D Tiles, SOG, Potree and tessellation modules') have theirs, `other
+  bindings`: 53.3 KB gzipped, 35.9 of it the fallback's, the budget 56 KB.
 
 ### Fixed
 
