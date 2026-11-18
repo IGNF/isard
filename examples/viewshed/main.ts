@@ -9,8 +9,6 @@ import { GeoMap, geoplateformeWfs, type LonLat, type Position } from 'isard';
 import { observers } from '../shared/observers.ts';
 import { element } from '../shared/page.ts';
 
-type Building = { hauteur: number | null };
-
 const map = await GeoMap.create(element('map'), {
   center: [2.3435, 48.8848],
   zoom: 15.6,
@@ -21,9 +19,13 @@ const map = await GeoMap.create(element('map'), {
   projection: 'mercator',
 });
 
+// #region brick: Layers / Buildings extruded from the BD TOPO (WFS)
+type Building = { hauteur: number | null };
+
 const buildings = await geoplateformeWfs<Building>('BDTOPO_V3:batiment', [2.332, 48.877, 2.356, 48.893]);
 const roofHeight = (p: Building) => p.hauteur ?? 6;
 map.addExtrusions({ data: buildings, height: roofHeight, color: '#e4e1d8' });
+// #endregion
 
 // The buildings' outlines and bounding boxes, to find the roof under a pin
 type Ring = Position[];

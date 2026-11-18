@@ -19,7 +19,9 @@ const map = await GeoMap.create(element('map'), {
   // The ground at its altitude (the IGN's RGE ALTI): the buildings' heights are altitudes
   terrain: { model: 'ign' },
 });
+// #region brick: Layers / Buildings in 3D (BD TOPO)
 const buildings = map.addTiles3d(batiments3d({ color: '#d0d0d0' }));
+// #endregion
 const search = element('search', HTMLInputElement);
 const places = element('places');
 const status = element('status');

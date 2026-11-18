@@ -42,7 +42,15 @@ plan.extrusions<{ hauteur?: number }>({
 });
 plan.labels({ layers: overOrtho });
 
+// #region brick: Controls / Search a place
 map.addControl(new SearchControl(), 'top-right');
+// #endregion
+// #region brick: Controls / Navigation buttons
 map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
+// #endregion
+// #region brick: Controls / Scale bar
 map.addControl(new ScaleControl(), 'bottom-left');
+// #endregion
+// #region brick: Controls / Minimap
 map.addControl(new MinimapControl(), 'bottom-right');
+// #endregion

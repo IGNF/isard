@@ -10,6 +10,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { EXAMPLES } from '../docs/examples/catalog.ts';
+import { readBricks } from './bricks.ts';
 import { collect } from './example-files.ts';
 
 const root = join(import.meta.dir, '..');
@@ -104,6 +105,8 @@ Object.entries(REACT).forEach(([name, file]) => {
   imports[name] = `react/${file}.js`;
 });
 writeFileSync(join(target, 'imports.json'), JSON.stringify(imports));
+// The bricks read from the examples' code (scripts/bricks.ts), the palette's with those of the page
+writeFileSync(join(target, 'bricks.json'), JSON.stringify(readBricks()));
 
 // isard-map, the Python package, for Pyodide: its modules by name
 const python = join(root, 'packages/python/src/isard_map');

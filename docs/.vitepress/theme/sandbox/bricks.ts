@@ -1,10 +1,12 @@
 /**
  * The sandbox's bricks: what isard does, each a short piece of code that works on the map of any example (its `map`),
- * dragged into the editor where it is dropped or added at the cursor with a click, the map run again. Each names what
- * it imports from isard (added to the file's imports) and the example it comes from; those that are a layer, a control
- * or a setting of the scene also have their place in a map's description (`spec`), what a click adds to a description
- * shown in JSON. Checked by scripts/sandbox-bricks.test.ts: each compiles against isard's types, each description is
- * valid by the map's schema.
+ * dragged into the editor where it is dropped or added at the end with a click, the map run again. Each names what it
+ * imports from isard (added to the file's imports) and the example it comes from; those that are a layer, a control or
+ * a setting of the scene also have their place in a map's description (`spec`), what a click adds to a description
+ * shown in JSON. Most are read from the examples' code (`// #region brick: …`, scripts/bricks.ts, the site's
+ * `sandbox/bricks.json`); those below are what no example does in a piece of its own (the scene's settings, set in its
+ * options; the analyses, driven by its page). Checked by scripts/sandbox-bricks.test.ts: each compiles against isard's
+ * types, each description is valid by the map's schema.
  */
 
 /** What a brick is in a map's description: a layer, a control, or settings of the scene */
@@ -43,18 +45,19 @@ const POPULATION = [
   '#08306b',
 ];
 
-export const BRICKS: readonly Brick[] = [
+/** The bricks no example's code gives on its own */
+export const CURATED: readonly Brick[] = [
   // ── The scene
   {
     group: 'Basemap and relief',
-    title: 'IGN orthophotos',
+    title: 'Orthophotos basemap',
     code: "map.setBasemap('ign-ortho');",
     example: 'globe',
     spec: { scene: { basemap: 'ign-ortho' } },
   },
   {
     group: 'Basemap and relief',
-    title: 'PLAN IGN',
+    title: 'PLAN IGN basemap',
     code: "map.setBasemap('ign-plan');",
     example: 'ign-presets',
     spec: { scene: { basemap: 'ign-plan' } },
@@ -101,13 +104,6 @@ export const BRICKS: readonly Brick[] = [
   },
   {
     group: 'Layers',
-    title: 'PLAN IGN tiles (WMTS)',
-    code: "map.addRaster(geoplateformeWmts('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', { format: 'image/png' }));",
-    imports: [['isard/geoplateforme', 'geoplateformeWmts']],
-    example: 'ign-presets',
-  },
-  {
-    group: 'Layers',
     title: 'Hillshade (raster tiles)',
     code: `map.addRaster({
   url: 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ELEVATION.ELEVATIONGRIDCOVERAGE.SHADOW&STYLE=estompage_grayscale&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
@@ -123,13 +119,6 @@ export const BRICKS: readonly Brick[] = [
         opacity: 0.4,
       },
     },
-  },
-  {
-    group: 'Layers',
-    title: 'Buildings in 3D (BD TOPO)',
-    code: 'map.addTiles3d(batiments3d());',
-    imports: [['isard/geoplateforme', 'batiments3d']],
-    example: 'batiments-3d',
   },
   {
     group: 'Layers',
@@ -163,44 +152,6 @@ map.flyTo({ center: [2.3499, 48.853], zoom: 17, pitch: 55 });`,
 map.addLineOfSight({ from: [west, south, 2], to: [east, north] });`,
     example: 'line-of-sight',
   },
-  // ── Controls
-  {
-    group: 'Controls',
-    title: 'Navigation buttons',
-    code: "map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');",
-    imports: ['NavigationControl'],
-    spec: { control: { type: 'navigation', position: 'top-right', visualizePitch: true } },
-  },
-  {
-    group: 'Controls',
-    title: 'Scale bar',
-    code: "map.addControl(new ScaleControl(), 'bottom-left');",
-    imports: ['ScaleControl'],
-    spec: { control: { type: 'scale', position: 'bottom-left' } },
-  },
-  {
-    group: 'Controls',
-    title: 'Search a place',
-    code: "map.addControl(new SearchControl(), 'top-left');",
-    imports: ['SearchControl'],
-    example: 'mgrs',
-    spec: { control: { type: 'search', position: 'top-left' } },
-  },
-  {
-    group: 'Controls',
-    title: 'Coordinates under the pointer',
-    code: "map.addControl(new CoordinatesControl(), 'bottom-left');",
-    imports: ['CoordinatesControl'],
-    example: 'mgrs',
-    spec: { control: { type: 'coordinates', position: 'bottom-left' } },
-  },
-  {
-    group: 'Controls',
-    title: 'Minimap',
-    code: "map.addControl(new MinimapControl(), 'bottom-right');",
-    imports: ['MinimapControl'],
-    spec: { control: { type: 'minimap', position: 'bottom-right' } },
-  },
   // ── Camera
   {
     group: 'Camera',
@@ -217,10 +168,26 @@ map.addLineOfSight({ from: [west, south, 2], to: [east, north] });`,
   },
 ];
 
-/** The palette's groups, in order, with their bricks */
-export const GROUPS: readonly { group: string; bricks: readonly Brick[] }[] = [
-  ...new Set(BRICKS.map((b) => b.group)),
-].map((group) => ({ group, bricks: BRICKS.filter((b) => b.group === group) }));
+/** The palette's groups, in this order; others after them */
+const ORDER = ['Basemap and relief', 'Layers', 'Analyses', 'Controls', 'Camera'];
+
+/** Bricks by group, in the palette's order */
+export const groupsOf = (bricks: readonly Brick[]): { group: string; bricks: Brick[] }[] => {
+  const groups = [...new Set(bricks.map((b) => b.group))];
+  const rank = (g: string) => (ORDER.includes(g) ? ORDER.indexOf(g) : ORDER.length);
+
+  return groups
+    .sort((a, b) => rank(a) - rank(b))
+    .map((group) => ({ group, bricks: bricks.filter((b) => b.group === group) }));
+};
+
+/** What a brick is, for the bricks read from the site's `bricks.json` */
+export const isBrick = (value: unknown): value is Brick =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof Reflect.get(value, 'group') === 'string' &&
+  typeof Reflect.get(value, 'title') === 'string' &&
+  typeof Reflect.get(value, 'code') === 'string';
 
 /** A file's text with the names it imports from isard's entries added, to its existing `import { … } from '…'` or as
  * a new import after its last one */

@@ -1,13 +1,16 @@
-/** The sandbox's bricks (docs/.vitepress/theme/sandbox/bricks.ts): each compiles against isard's types on a map, its
- * imports added; each description is valid by the map's schema; adding them keeps a file's code and a description */
+/** The sandbox's bricks, those read from the examples (scripts/bricks.ts) and the page's (docs/.vitepress/theme/sandbox/
+ * bricks.ts): each compiles on its own against isard's types on a map, its imports added; each description is valid by
+ * the map's schema; adding them keeps a file's code and a description */
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import Ajv from 'ajv';
 import ts from 'typescript';
-import { BRICKS, type BrickSpec, withImports, withSpec } from '../docs/.vitepress/theme/sandbox/bricks.ts';
+import { type BrickSpec, CURATED, withImports, withSpec } from '../docs/.vitepress/theme/sandbox/bricks.ts';
+import { bricksOf, readBricks, specOf } from './bricks.ts';
 import { mapSchema } from './schema.ts';
 
 const root = join(import.meta.dir, '..');
+const BRICKS = [...CURATED, ...readBricks()];
 
 /** A brick's place in a map's description, as a whole description */
 const descriptionOf = (spec: BrickSpec): Record<string, unknown> => {
@@ -108,5 +111,70 @@ describe('the sandbox bricks', () => {
       controls: [{ type: 'scale' }],
     });
     expect(withSpec('not json', { scene: { zoom: 1 } })).toBe('not json');
+  });
+
+  test("a region of an example is a brick: its code dedented, what it uses of isard's imports, its group and title", () => {
+    const [brick, ...more] = bricksOf(
+      'demo',
+      [
+        "import { GeoMap, ScaleControl, geoplateformeWmts } from 'isard';",
+        "import { batiments3d } from 'isard/geoplateforme';",
+        "import { element } from '../shared/page.ts';",
+        '',
+        "const map = await GeoMap.create(element('map'));",
+        'if (map) {',
+        '  // #region brick: Layers / Buildings',
+        '  const buildings = map.addTiles3d(batiments3d());',
+        '  // #endregion',
+        '}',
+      ].join('\n'),
+    );
+
+    expect(more).toEqual([]);
+    expect(brick).toEqual({
+      group: 'Layers',
+      title: 'Buildings',
+      code: 'const buildings = map.addTiles3d(batiments3d());',
+      example: 'demo',
+      imports: [['isard/geoplateforme', 'batiments3d']],
+    });
+    expect(() => bricksOf('demo', '// #region brick: A / B\nmap.addMgrsGrid();')).toThrow('not closed');
+  });
+
+  test('a call of literals has its place in a description, by its method; anything else none', () => {
+    expect(specOf("map.addTiles3d({ url: 'x', maxScreenSpaceError: 16 });")).toEqual({
+      layer: { type: 'tiles3d', url: 'x', maxScreenSpaceError: 16 },
+    });
+    expect(specOf("const lines = map.addLines({ data: 'y', width: [[9, 0.5], [14, 2]] });")).toEqual({
+      layer: {
+        type: 'lines',
+        data: 'y',
+        width: [
+          [9, 0.5],
+          [14, 2],
+        ],
+      },
+    });
+    expect(specOf("await map.load({ type: 'pmtiles', url: 'z' });")).toEqual({ layer: { type: 'pmtiles', url: 'z' } });
+    expect(specOf("map.addControl(new NavigationControl({ visualizePitch: true }), 'top-left');")).toEqual({
+      control: { type: 'navigation', position: 'top-left', visualizePitch: true },
+    });
+    expect(specOf("map.setBasemap('ign-ortho');")).toEqual({ scene: { basemap: 'ign-ortho' } });
+    expect(specOf('map.flyTo({ center: [6.86, 45.83], zoom: 13 });')).toEqual({
+      scene: { center: [6.86, 45.83], zoom: 13 },
+    });
+    // A function, a name, two statements: no place in a description
+    expect(specOf("map.addLines({ data, color: '#fff' });")).toBeUndefined();
+    expect(specOf("map.addFills({ data: 'x', color: (p) => p.color });")).toBeUndefined();
+    expect(specOf("map.setBasemap('ign-ortho');\nmap.setTerrain('ign');")).toBeUndefined();
+    expect(specOf('map.addMgrsGrid();')).toBeUndefined();
+  });
+
+  test('the examples give their bricks, each with its example', () => {
+    const read = readBricks();
+
+    expect(read.length).toBeGreaterThanOrEqual(12);
+    expect(read.every((b) => b.example && b.code.length > 0)).toBe(true);
+    expect(new Set(read.map((b) => `${b.group}/${b.title}`)).size).toBe(read.length);
   });
 });
