@@ -889,6 +889,7 @@ impl Engine {
             grid: &self.grid,
             // The scene as it stands (`NO_CLIP`)
             clipped: false,
+            shared: &self.shared,
         };
 
         {

@@ -1,8 +1,10 @@
 //! The engine drawn natively, headless (`Engine::headless`: Vulkan, Metal or DirectX 12 through wgpu): a raster layer
 //! fetched through the host's network and decoded by its image decoder, over a relief drawn by a loader of the
-//! application, the camera tilted. Its picture compared with `tests/native/<name>.png` as the visual tests
-//! compare theirs (pixelmatch's color distance, the same threshold and share of pixels); `ISARD_NATIVE_UPDATE=1` writes
-//! the baseline. Without an adapter (no GPU, no software Vulkan such as lavapipe), the test says so and passes.
+//! application, the camera tilted; blocks in the sun (an extrusion layer drawn through its draw list: the sun's depth,
+//! the frame, a translucent layer's two steps, picking). Each picture compared with `tests/native/<name>.png` as the
+//! visual tests compare theirs (pixelmatch's color distance, the same threshold and share of pixels);
+//! `ISARD_NATIVE_UPDATE=1` writes the baseline. Without an adapter (no GPU, no software Vulkan such as lavapipe), the
+//! test says so and passes.
 
 use isard_wgpu::Engine;
 use isard_wgpu::host::Fetch;
@@ -241,4 +243,133 @@ fn raster_over_relief() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("raster-over-relief", &frame);
+}
+
+/// Floats of a feature's style (`setFeatureStyle`): its color, its second color, its two sizes as zoom stops
+const STYLE_FLOATS: usize = 32;
+/// Metres per Mercator unit at the equator (the world's width)
+const WORLD_METRES: f64 = 40_075_016.686;
+
+/// An extrusion layer of square blocks round `center` (Mercator), `side` metres each: their place east and north of it
+/// (metres), their heights and colors; its id
+fn add_blocks(engine: &mut Engine, center: (f64, f64), blocks: &[((f64, f64), f64, [f32; 4])], side: f64) -> u32 {
+    let lat = (std::f64::consts::PI * (1.0 - 2.0 * center.1)).sinh().atan();
+    let unit = 1.0 / (WORLD_METRES * lat.cos());
+    let half = side / 2.0 * unit;
+    let id = engine.add_extrusions().expect("an extrusion layer");
+    // A closed ring each
+    let points: Vec<f64> = blocks
+        .iter()
+        .flat_map(|&((east, north), _, _)| {
+            let (x, y) = (center.0 + east * unit, center.1 - north * unit);
+
+            [
+                x - half,
+                y - half,
+                x + half,
+                y - half,
+                x + half,
+                y + half,
+                x - half,
+                y + half,
+                x - half,
+                y - half,
+            ]
+        })
+        .collect();
+    let count = blocks.len() as u32;
+    let ring_start: Vec<u32> = (0..=count).map(|i| i * 5).collect();
+    let polygon_start: Vec<u32> = (0..=count).collect();
+    let feature: Vec<u32> = (0..count).collect();
+    let style: Vec<f32> = blocks
+        .iter()
+        .flat_map(|&(_, height, color)| {
+            let mut floats = [0.0; STYLE_FLOATS];
+
+            floats[..4].copy_from_slice(&color);
+            floats[12..16].fill(height as f32);
+
+            floats
+        })
+        .collect();
+
+    engine
+        .set_extrusion_batch(
+            id,
+            0,
+            &points,
+            &ring_start,
+            &polygon_start,
+            &feature,
+            blocks.len(),
+            &vec![0; blocks.len()],
+            &vec![0.0; blocks.len()],
+            1.0 / unit,
+        )
+        .expect("a batch of blocks");
+    engine.set_feature_layer(id, &[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 0.0, 24.0, true);
+    engine.set_feature_style(id, &style, None);
+
+    id
+}
+
+#[test]
+fn blocks_in_the_sun() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let center = (
+        (CENTER.0 + 180.0) / 360.0,
+        (1.0 - CENTER.1.to_radians().tan().asinh() / std::f64::consts::PI) / 2.0,
+    );
+    // A grid of blocks rising towards its far corner, the middle one under the screen's center
+    let grid: Vec<_> = (0..25)
+        .map(|i| {
+            let (column, row) = (f64::from(i % 5) - 2.0, f64::from(i / 5) - 2.0);
+            let shade = 0.4 + 0.12 * (column + 2.0);
+
+            (
+                (column * 60.0, row * 60.0),
+                12.0 + 6.0 * f64::from(i),
+                [shade as f32, 0.55, 0.9 - shade as f32 / 2.0, 1.0],
+            )
+        })
+        .collect();
+
+    set_network(Some(Rc::new(Server)));
+    set_decoder(Some(Rc::new(Png)));
+    engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
+
+    let solid = add_blocks(&mut engine, center, &grid, 30.0);
+
+    // A translucent tower beside them: its depth, then its colors
+    add_blocks(
+        &mut engine,
+        center,
+        &[((190.0, 0.0), 150.0, [0.9, 0.3, 0.2, 0.5])],
+        40.0,
+    );
+    engine.set_sun(220.0, 35.0, 0.6, 0.0);
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("blocks-in-the-sun", &frame);
+
+    // The block under the screen's center picked
+    let pick = engine.request_pick(f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0, None, None);
+    let answer = (0..FRAMES)
+        .find_map(|_| {
+            engine.render();
+            engine.take_pick(pick)
+        })
+        .expect("the pick answered");
+
+    assert_eq!(answer.hit.map(|(layer, _)| layer), Some(solid));
 }

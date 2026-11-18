@@ -1,0 +1,163 @@
+//! The frame's passes as a graph: each pass in the order the engine encodes them (`isard-wgpu`'s `engine::frame`),
+//! what it reads and writes, and which of the layers' passes (`Pass`) is drawn in it. A layer's draw list says the
+//! passes it takes part in (`DrawList::passes`); the backend encodes it in each node drawing that pass. A pass reads
+//! only what a pass before it wrote (`unwritten`), so that its order can be checked, and a pass whose writes nothing
+//! reads can be left out.
+
+use super::Pass;
+
+/// What a pass reads or writes
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Resource {
+    /// The relief's ground alone from the camera, its depth in a color (the fills' patterns over the relief)
+    GroundDepth,
+    /// The solid scene's depth from the sun (its shadows; from straight above at night without a sun)
+    SunMap,
+    /// The solid scene's depth from the camera, in a color (the shadows, the labels behind the buildings, what is
+    /// under a screen point, the splats hidden)
+    SceneDepth,
+    /// What the layers draw off the frame, laid over it (a point cloud's lit points, splats, a heat map)
+    LayerTargets,
+    /// The viewsheds' depth cubes, one per observer
+    ViewshedDepths,
+    /// The projectors' depths, one per projector
+    ProjectorDepths,
+    /// The scene's depth copied to be read back a frame or two later (`Engine::surface`)
+    DepthReadback,
+    /// The frame's colors and depth: the canvas, or the effects' texture while an effect draws
+    Frame,
+    /// The features' ids over the canvas, read by the effects
+    Ids,
+    /// The canvas, the effects drawn into it
+    Canvas,
+    /// The picking pass's target, read back a frame or two later
+    Pick,
+}
+
+/// A pass of the frame
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Node {
+    /// What it is, as the engine's timing parts name it
+    pub name: &'static str,
+    /// The layers' pass drawn in it, their draw lists encoded there; None: the engine's own drawing only
+    pub layers: Option<Pass>,
+    /// What it reads
+    pub reads: &'static [Resource],
+    /// What it writes
+    pub writes: &'static [Resource],
+}
+
+/// The frame's passes, in their order; those with nothing to draw (no sun, no effect, no viewshed) are skipped
+pub const FRAME: &[Node] = &[
+    Node {
+        name: "ground depth",
+        layers: None,
+        reads: &[],
+        writes: &[Resource::GroundDepth],
+    },
+    Node {
+        name: "sun depth",
+        layers: Some(Pass::Depth),
+        reads: &[],
+        writes: &[Resource::SunMap],
+    },
+    Node {
+        name: "scene depth",
+        layers: Some(Pass::Depth),
+        reads: &[],
+        writes: &[Resource::SceneDepth],
+    },
+    Node {
+        name: "offscreen",
+        layers: None,
+        reads: &[Resource::SceneDepth],
+        writes: &[Resource::LayerTargets],
+    },
+    Node {
+        name: "viewshed depths",
+        layers: Some(Pass::Depth),
+        reads: &[],
+        writes: &[Resource::ViewshedDepths],
+    },
+    Node {
+        name: "projector depths",
+        layers: Some(Pass::Depth),
+        reads: &[],
+        writes: &[Resource::ProjectorDepths],
+    },
+    Node {
+        name: "depth copy",
+        layers: None,
+        reads: &[Resource::SceneDepth],
+        writes: &[Resource::DepthReadback],
+    },
+    Node {
+        name: "frame",
+        layers: Some(Pass::Color),
+        reads: &[Resource::GroundDepth, Resource::SceneDepth, Resource::LayerTargets],
+        writes: &[Resource::Frame],
+    },
+    Node {
+        name: "shadows",
+        layers: None,
+        reads: &[Resource::SunMap, Resource::SceneDepth, Resource::Frame],
+        writes: &[Resource::Frame],
+    },
+    Node {
+        name: "lights",
+        layers: Some(Pass::Lights),
+        reads: &[Resource::Frame],
+        writes: &[Resource::Frame],
+    },
+    Node {
+        name: "above shadows",
+        layers: Some(Pass::Color),
+        reads: &[Resource::SceneDepth, Resource::Frame],
+        writes: &[Resource::Frame],
+    },
+    Node {
+        name: "overlays",
+        layers: None,
+        reads: &[Resource::ViewshedDepths, Resource::ProjectorDepths, Resource::Frame],
+        writes: &[Resource::Frame],
+    },
+    Node {
+        name: "ids",
+        layers: Some(Pass::Pick),
+        reads: &[],
+        writes: &[Resource::Ids],
+    },
+    Node {
+        name: "effects",
+        layers: None,
+        reads: &[Resource::Frame, Resource::Ids, Resource::SceneDepth],
+        writes: &[Resource::Canvas],
+    },
+];
+
+/// The picking pass, asked apart from the frame (`requestPick`)
+pub const PICK: &[Node] = &[Node {
+    name: "pick",
+    layers: Some(Pass::Pick),
+    reads: &[],
+    writes: &[Resource::Pick],
+}];
+
+/// The first pass reading what no pass before it wrote, and that resource: None when the order holds
+#[must_use]
+pub fn unwritten(nodes: &[Node]) -> Option<(&'static str, Resource)> {
+    nodes.iter().enumerate().find_map(|(i, node)| {
+        node.reads
+            .iter()
+            .find(|read| !nodes[..i].iter().any(|before| before.writes.contains(read)))
+            .map(|&read| (node.name, read))
+    })
+}
+
+/// The passes of `nodes` a layer taking part in `pass` is drawn in
+pub fn drawn_in(nodes: &[Node], pass: Pass) -> impl Iterator<Item = &Node> {
+    nodes.iter().filter(move |node| node.layers == Some(pass))
+}
+
+#[cfg(test)]
+mod tests;

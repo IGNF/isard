@@ -1,5 +1,6 @@
 //! What the engine draws, each part with its pipelines and buffers
 
+pub mod draw;
 pub mod layers;
 pub mod passes;
 pub mod shaders;
@@ -37,7 +38,8 @@ pub struct Shared {
     pub circles: OnceCell<Rc<layers::features::circles::Pipelines>>,
     pub fills: OnceCell<Rc<layers::features::fills::Pipelines>>,
     pub volumes: OnceCell<Rc<layers::features::volumes::Pipelines>>,
-    pub extrusions: OnceCell<Rc<layers::extrusions::Pipelines>>,
+    /// The pipelines of the draw lists' materials (`draw`)
+    pub materials: draw::Materials,
     pub symbols: OnceCell<Rc<layers::symbols::Pipelines>>,
     pub vectors: OnceCell<Rc<layers::vectors::Pipelines>>,
     pub network: OnceCell<Rc<layers::network::Pipelines>>,
@@ -85,7 +87,7 @@ impl Shared {
             circles: OnceCell::new(),
             fills: OnceCell::new(),
             volumes: OnceCell::new(),
-            extrusions: OnceCell::new(),
+            materials: draw::Materials::default(),
             symbols: OnceCell::new(),
             vectors: OnceCell::new(),
             network: OnceCell::new(),

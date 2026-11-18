@@ -38,8 +38,8 @@ and `crates/core` for the tessellation module), typed in the generated declarati
 today:
 
 - the `Layer` trait (`crates/engine-wgpu/src/layer.rs`) carries wgpu's types (`wgpu::CommandEncoder`,
-  `wgpu::RenderPass`, `wgpu::BindGroup`): each layer decides both what it draws and how
-  ([#501](https://github.com/IGNF/isard/issues/501));
+  `wgpu::RenderPass`, `wgpu::BindGroup`): each layer decides both what it draws and how, but the extrusions, which
+  make a draw list the backend encodes ([#501](https://github.com/IGNF/isard/issues/501));
 - the engine calls the browser itself: `fetch` and `createImageBitmap` for the rasters
   (`render/layers/raster/fetch.rs`), the canvas, the clock (`js.rs`); some fifty of its files use `web_sys`, `js_sys`
   or `wasm_bindgen`, and `lib.rs` is `#![cfg(target_arch = "wasm32")]`, so the engine builds for the web only
@@ -58,7 +58,7 @@ The core is built from five crates, four of them free of the GPU and I/O (tested
 
 | Crate | What it does |
 |---|---|
-| `crates/core` | the camera and its projections (globe, Mercator, first person), the bodies (Earth, Moon, Mars), the French geoid (mainland and overseas), the selection of tiles in view, label placement, polygons, the vector tiles made ready for the GPU (`vector_tiles`), and exported to the basemap workers as the tessellation module (feature `module`) |
+| `crates/core` | the camera and its projections (globe, Mercator, first person), the bodies (Earth, Moon, Mars), the French geoid (mainland and overseas), the selection of tiles in view, label placement, polygons, the vector tiles made ready for the GPU (`vector_tiles`), a frame's draw list and its passes (`draw`), and exported to the basemap workers as the tessellation module (feature `module`) |
 | `crates/tiles3d` | the 3D Tiles tree and its traversal (refinement, implicit tiling), the decoding of b3dm, pnts and glb (meshopt, quantization, metadata) |
 | `crates/pointcloud` | COPC point clouds: the LAS header, the octree hierarchy, its traversal; the LAZ decoder built apart |
 | `crates/engine-wgpu` | the engine on wgpu, exported to JavaScript and built natively too (its host behind ports, below): the ground (rasters over the relief), the layers (`render/`, their shaders in WGSL), the passes (shadows and night, viewsheds, panoramas, custom layers), picking |
@@ -304,7 +304,12 @@ describes the code as it is today; each direction below says what it is today, w
   natively (wgpu's Vulkan, Metal, DirectX 12), one frame drawn headless in a test. *Why*: the engine tested without a
   browser and usable from a native host, the web modules within their size budgets and their pictures unchanged.
 - **A frame's draw list from the pure core** ([#501](https://github.com/IGNF/isard/issues/501)). *Today*: each layer of
-  `render/layers` prepares and encodes itself with wgpu's types. *Target*: `prepare` produces the layer's part of the
+  `render/layers` prepares and encodes itself with wgpu's types, but the extrusions: their `prepare` makes a draw list
+  in the core's types (`isard_core::draw`: a draw per batch in view, its material `Blocks`, its mesh and bindings by
+  handle, its ranges of indices, the passes it takes part in), which the backend encodes in each of them
+  (`render::draw`: the material's pipelines, the handles resolved by the layer), at no cost measured; the frame's
+  passes, what each reads and writes, described in `isard_core::draw::graph` and checked in order by its tests, the
+  engine's frame not yet run from it. *Target*: `prepare` produces the layer's part of the
   frame's draw list in the core's types (meshes, instances, materials, the passes it takes part in), a backend encodes
   it, the passes of `render/passes` a render graph; the specialised materials kept; extrusions first, measured. *Why*:
   what a frame draws tested without a GPU, the renderer one backend of it, at no cost per frame (`bun run perf`

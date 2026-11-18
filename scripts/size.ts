@@ -94,7 +94,8 @@ const BUDGETS = {
   // 778.8 a coarse tile of the globe tested with the sphere's bulge between its samples (`tiles::bulge`)          +0.3
   // 779.8 a server's blank tiles counted as no tile: their length, then the FNV-1a of their bytes (`blankTiles`)   +1.0
   // 780.1 the host behind ports (`host`: the requests, the decoded images, the target), built natively (#500)     +0.3
-  'isard_webgpu_bg.wasm': 780.1,
+  // 780.8 the extrusions' draw list encoded by the backend (`render::draw`: its store, its materials, #501)        +0.7
+  'isard_webgpu_bg.wasm': 780.8,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -162,7 +163,8 @@ const BUDGETS = {
   // 1724.3 the sorted lines' buckets drawn, their shader (`vectors::sort`, #424)                               +1.4
   // 1724.9 the GeoJSON lines' buckets drawn (#424)                                                             +0.6
   // 1665.0 built without wgpu's WebGPU backend, which it never uses: 1661.3 KB measured                       -59.9
-  'isard_webgl2_bg.wasm': 1665.0,
+  // 1666.3 the extrusions' draw list encoded by the backend (`render::draw`: its store, its materials, #501)  +1.3
+  'isard_webgl2_bg.wasm': 1666.3,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

@@ -704,6 +704,7 @@ impl Engine {
             ground: &self.raster_pass,
             grid: &self.grid,
             clipped: self.clip_volume.is_some(),
+            shared: &self.shared,
         };
 
         // The solid scene's depth from the sun and the camera, then what the layers draw off the frame, before its pass

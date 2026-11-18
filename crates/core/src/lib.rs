@@ -14,12 +14,15 @@
 //! - `pick`: what a picking pass's pixels say is under a screen point
 //! - `analysis`: what can be seen from points (`viewshed`), lines of sight (`sight`)
 //! - `media`: images thrown onto the scene: a camera's (`projector`), a street-level panorama's (`panorama`)
+//! - `draw`: a frame's draw list, what each layer draws in which of the frame's passes (`draw::graph`), which a
+//!   backend encodes
 //! - `module` (feature `module`): the tessellation module, `mesh::vector_tiles` exported to the basemap workers
 
 #![forbid(unsafe_code)]
 
 pub mod analysis;
 pub mod body;
+pub mod draw;
 pub mod flow;
 pub mod loading;
 pub mod media;
