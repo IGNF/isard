@@ -111,11 +111,19 @@ export default defineConfigWithTheme<ThemeConfig>({
     logo: '/logo.svg',
     nav: [
       { text: 'Guide', link: '/guide/getting-started', activeMatch: '/(guide/(?!web-component|qgis)|architecture)' },
-      { text: 'React', link: '/react/', activeMatch: '/react/' },
-      { text: 'Web component', link: '/guide/web-component', activeMatch: '/guide/web-component' },
-      { text: 'Python', link: '/python/', activeMatch: '/python/' },
-      { text: 'Mobile', link: '/mobile/', activeMatch: '/mobile/' },
-      { text: 'QGIS', link: '/guide/qgis', activeMatch: '/guide/qgis' },
+      {
+        // isard's five platforms, of the same rank: TypeScript the guide's
+        text: 'Platforms',
+        activeMatch: '/(react/|python/|mobile/|guide/(web-component|qgis))',
+        items: [
+          { text: 'TypeScript', link: '/guide/getting-started' },
+          { text: 'React', link: '/react/' },
+          { text: 'Web component', link: '/guide/web-component' },
+          { text: 'Python', link: '/python/' },
+          { text: 'Mobile (React Native)', link: '/mobile/' },
+          { text: 'QGIS', link: '/guide/qgis' },
+        ],
+      },
       { text: 'Examples', link: '/examples/', activeMatch: '/examples/' },
       { text: 'Sandbox', link: '/sandbox', activeMatch: '/sandbox' },
       {
