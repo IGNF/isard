@@ -12,6 +12,7 @@
 
 use super::fetch::js_get;
 use super::gpu::GpuSplats;
+use crate::render::shaders::{self, Shader};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -525,17 +526,7 @@ impl AlonePipelines {
             multiview_mask: None,
             cache: None,
         });
-        let compose_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("3d tiles splats laid over"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!(
-                    "{}\n{}",
-                    crate::render::shared::view::COMMON,
-                    include_str!("compose.wgsl")
-                )
-                .into(),
-            ),
-        });
+        let compose_module = shaders::module(device, &Shader::SplatsCompose);
         let compose_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("3d tiles splats laid over"),
             bind_group_layouts: &[Some(&compose_layout)],

@@ -4,7 +4,6 @@
 use super::tile::Tile;
 use super::{EMPTY_SIZE, VectorLayer, tile_grid};
 use crate::engine::Engine;
-use crate::gpu::js;
 use crate::render::Shared;
 use crate::render::layers::features::Features;
 use crate::render::layers::features::lines::buffer;
@@ -177,7 +176,7 @@ impl Engine {
     ///
     /// Never in practice: the layer starts empty
     #[wasm_bindgen(js_name = addVectorTiles)]
-    pub fn add_vector_tiles(&mut self) -> Result<u32, JsValue> {
+    pub fn add_vector_tiles(&mut self) -> Result<u32, crate::host::Error> {
         let layer = VectorLayer::new(&self.gpu.device, &self.shared);
 
         Ok(self.add_layer(Box::new(layer)))
@@ -266,7 +265,7 @@ impl Engine {
         roof_outlines: &[f64],
         roof_outline_start: &[u32],
         roof_metres: f64,
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), crate::host::Error> {
         let points = vector_tiles::points(points);
         let outlines = vector_tiles::points(roof_outlines);
         let (device, queue, shared) = (self.gpu.device.clone(), self.gpu.queue.clone(), self.shared.clone());
@@ -316,9 +315,7 @@ impl Engine {
                 max: mesh.max,
             };
 
-            layer
-                .install((&device, &queue, &shared), key, &ready, (&fills, feature_sublayer))
-                .map_err(js)?;
+            layer.install((&device, &queue, &shared), key, &ready, (&fills, feature_sublayer))?;
         }
 
         Ok(())
@@ -375,7 +372,7 @@ impl Engine {
         block_ranges: &[u32],
         bounds: &[f64],
         feature_sublayer: &[u16],
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), crate::host::Error> {
         let points = vector_tiles::points(points);
         let corner = |k: usize| {
             DVec2::new(
@@ -413,9 +410,7 @@ impl Engine {
         let (device, queue, shared) = (self.gpu.device.clone(), self.gpu.queue.clone(), self.shared.clone());
 
         if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
-            layer
-                .install((&device, &queue, &shared), key, &ready, (&fills, feature_sublayer))
-                .map_err(js)?;
+            layer.install((&device, &queue, &shared), key, &ready, (&fills, feature_sublayer))?;
         }
 
         Ok(())

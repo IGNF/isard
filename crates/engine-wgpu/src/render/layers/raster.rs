@@ -2,9 +2,9 @@
 //! `RasterPass` draws a stack of up to four layers in a single pass, as in the WebGL2 engine.
 //!
 //! All the tiles of a source live in one texture array (a fixed pool of slots, recycled least recently used first).
-//! Images are decoded by the browser (`createImageBitmap`, off the main thread) and copied straight into their slot,
-//! a few per frame so a burst of arrivals never stalls a frame. While a tile loads, its nearest loaded ancestor (or
-//! its loaded descendants, when zooming out) stands in. Requests for tiles that left the view are aborted.
+//! Images are decoded by the host (the browser's `createImageBitmap`, off the main thread) and copied straight into
+//! their slot, a few per frame so a burst of arrivals never stalls a frame. While a tile loads, its nearest loaded
+//! ancestor (or its loaded descendants, when zooming out) stands in. Requests for tiles that left the view are aborted.
 //!
 //! An elevation source (raw altitudes, in an `R32Float` pool) gives the relief: the vertex shader lifts the grid of every
 //! tile by the heights read in it, three levels coarser than the imagery, and a skirt under the tile edges hides the
@@ -31,8 +31,9 @@ pub use pass::{Clock, RasterPass, VERTEX_BUFFERS};
 /// The ground's vertex shader (after `view.wgsl`), shared by the raster pass and the ground layers
 pub const VERTEX: &str = include_str!("raster/vertex.wgsl");
 
+use crate::host::{Abort, Aborts, CapLoader, DecodedImage, Fetch, TileLoader};
 use crate::layer::Loading;
-use fetch::{Fetch, Pixels};
+use fetch::Pixels;
 use isard_core::raster::cache::{Cache, Install, Motion, Plan, Sample};
 use isard_core::raster::mask::{Cover, Mask};
 use isard_core::raster::{DESCENDANT_LEVELS, TILE, data};
@@ -52,13 +53,13 @@ const POOL_BYTES: usize = 96 << 20;
 /// Target size of a tile on screen, CSS pixels: tiles are shown between 181 and 362 px
 pub(crate) const TILE_PX: f64 = 362.0;
 /// Pauses before the retries of a tile after a transient error (milliseconds; the last attempt has none)
-const RETRY_PAUSES_MS: [i32; 3] = [400, 800, 0];
+const RETRY_PAUSES_MS: [f64; 3] = [400.0, 800.0, 0.0];
 /// Pause of a source's new requests after its server asked for fewer (429, 503; ms)
 const THROTTLE_PAUSE_MS: f64 = 1000.0;
 /// Requests in flight a throttled source keeps at least
 const THROTTLED_REQUESTS: usize = 2;
 /// Delay after the camera stops before the deferred (off-center) tiles load (ms)
-const REST_MS: i32 = 120;
+const REST_MS: f64 = 120.0;
 
 /// A source's requests in flight (`throttle`) halved, at least `THROTTLED_REQUESTS`, and paused a while (a frame asked
 /// for at its end): its server throttles, or its link is too slow for `in_flight` requests at once
@@ -80,7 +81,7 @@ const ANSWER_TIMEOUT_MS: f64 = 10_000.0;
 /// body slowly, not never; given up before it, the tile would be asked again and again (and a page's loader likewise)
 const BODY_TIMEOUT_MS: f64 = 120_000.0;
 /// A frame asked for when a cooldown ends or a request may have hung comes this much later (ms): never before it
-const WAKE_MARGIN_MS: i32 = 500;
+const WAKE_MARGIN_MS: f64 = 500.0;
 /// Tiles of a flight destination loaded in advance, per layer
 const PRELOAD_TILES: usize = 48;
 /// The pool's last changes kept (`RasterSource::changed_since`): past them, a reader looks at the whole pool again
@@ -134,10 +135,10 @@ pub struct RasterOptions {
     pub geoid: bool,
     /// Side of the textures of the tiles, pixels (256; more for tiles drawn by the page, sharper)
     pub size: i32,
-    /// Draws the tiles instead of fetching `url`: `(z, x, y, signal) => Promise<ImageBitmap | null>`, or
-    /// `Promise<Float32Array | null>` of 256 × 256 altitudes for the relief (null: no tile here; a rejection: an error
-    /// worth a retry)
-    pub loader: Option<js_sys::Function>,
+    /// Draws the tiles instead of fetching `url` (`host::DrawsTiles`): the page's `(z, x, y, signal) =>
+    /// Promise<ImageBitmap | null>`, or `Promise<Float32Array | null>` of 256 × 256 altitudes for the relief (null: no
+    /// tile here; a rejection: an error worth a retry)
+    pub loader: Option<TileLoader>,
     /// The server's blank tiles (a 200 for a place without data: white images past an orthophoto's border), each
     /// its byte length and the FNV-1a 64 of its bytes: such an answer counts as no tile, its ancestor standing in
     pub blank: Rc<[(u32, u64)]>,
@@ -177,6 +178,10 @@ pub struct DrawContext<'a> {
 type Inbox = Rc<RefCell<Vec<(TileId, Result<Pixels, Fetch>)>>>;
 
 /// Counters of the last frame, for diagnostics
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(dead_code, reason = "read by `stats`, in WebAssembly only")
+)]
 #[derive(Default, Clone, Copy)]
 pub struct RasterStats {
     /// Tiles of the plan (stand-ins included)
@@ -210,7 +215,7 @@ pub struct RasterSource {
     view: wgpu::TextureView,
     cache: Cache,
     /// Requests in flight: their abort handle, start time (ms) and whether their server answered
-    in_flight: HashMap<TileId, (web_sys::AbortController, f64, Rc<Cell<bool>>)>,
+    in_flight: HashMap<TileId, (Abort, f64, Rc<Cell<bool>>)>,
     inbox: Inbox,
     /// Arrived, waiting for their upload, and the same tiles as a set
     queue: VecDeque<(TileId, Pixels)>,
@@ -344,7 +349,7 @@ impl RasterSource {
     }
 
     /// The loader of its polar caps (`caps::Caps`), none: the globe's color past Web Mercator's tiles
-    pub fn set_caps(&mut self, device: &wgpu::Device, loader: Option<js_sys::Function>) {
+    pub fn set_caps(&mut self, device: &wgpu::Device, loader: Option<CapLoader>) {
         match (&mut self.caps, loader) {
             (Some(caps), Some(loader)) => caps.set_loader(loader),
             (caps, loader) => *caps = loader.map(|loader| caps::Caps::new(device, loader)),
@@ -420,10 +425,10 @@ impl RasterSource {
 
     /// Uploads queued tiles within the frame's time budget (at least one), the rest waits for the next frames
     fn upload_queued(&mut self, queue: &wgpu::Queue, frame: u64, now: f64, budget_ms: f64) {
-        let start = crate::js::now();
+        let start = crate::host::now();
         let mut uploaded = 0;
 
-        while uploaded == 0 || crate::js::now() - start < budget_ms {
+        while uploaded == 0 || crate::host::now() - start < budget_ms {
             let Some((tile, mut pixels)) = self.queue.pop_front() else {
                 break;
             };
@@ -472,23 +477,16 @@ impl RasterSource {
         };
 
         match pixels {
-            Pixels::Image(bitmap) => {
+            Pixels::Image(image) => {
                 let size = self.options.size as u32;
 
-                queue.copy_external_image_to_texture(
-                    &wgpu::CopyExternalImageSourceInfo {
-                        source: wgpu::ExternalImageSource::ImageBitmap(bitmap.clone()),
-                        origin: wgpu::Origin2d::ZERO,
-                        flip_y: false,
-                    },
-                    wgpu::CopyExternalImageDestInfo {
+                image.copy_into(
+                    queue,
+                    wgpu::TexelCopyTextureInfo {
                         texture: &self.pool,
                         mip_level: 0,
                         origin,
                         aspect: wgpu::TextureAspect::All,
-                        color_space: wgpu::PredefinedColorSpace::Srgb,
-                        // Straight alpha, as decoded: the shader blends it
-                        premultiplied_alpha: false,
                     },
                     wgpu::Extent3d {
                         width: size,
@@ -606,23 +604,24 @@ impl RasterSource {
 
     /// Starts the download of a tile; `urgent`: with a high fetch priority (else low)
     fn request(&mut self, tile: TileId, urgent: bool, redraw: &Rc<dyn Fn()>, now: f64) {
-        let Ok(controller) = web_sys::AbortController::new() else {
+        let Some(abort) = Abort::start() else {
             return;
         };
         let url = data::tile_url(&self.options.url, tile, &self.options.body);
-        let (elevation, geoid, size) = (self.options.elevation, self.options.geoid, self.options.size);
-        let no_data = data::no_data(&self.options.body);
+        let elevation = self
+            .options
+            .elevation
+            .then(|| (self.options.geoid, data::no_data(&self.options.body)));
+        let size = self.options.size as u32;
         let loader = self.options.loader.clone();
         let blank = Rc::clone(&self.options.blank);
-        let signal = controller.signal();
         // A tile that failed before is fetched past the HTTP cache (it may hold the error)
         let retried = self.cache.failed_before(tile);
-        let priority = if urgent { "high" } else { "low" };
 
         // A page's loader answers at once: only its whole time counts
         let responded = Rc::new(Cell::new(loader.is_some()));
 
-        self.in_flight.insert(tile, (controller, now, responded.clone()));
+        self.in_flight.insert(tile, (abort.clone(), now, responded.clone()));
 
         let inbox = self.inbox.clone();
         let redraw = redraw.clone();
@@ -631,27 +630,23 @@ impl RasterSource {
 
         redraw_in(ANSWER_TIMEOUT_MS, &redraw, Some(answered.clone()));
         redraw_in(BODY_TIMEOUT_MS, &redraw, Some(answered.clone()));
-        wasm_bindgen_futures::spawn_local(async move {
+        crate::host::spawn(async move {
             // Transient errors (network, rate limit, server) are retried; "no tile here" is final
             let mut pixels = Err(Fetch::Transient);
 
             for (attempt, pause) in RETRY_PAUSES_MS.iter().enumerate() {
-                let reload = retried || attempt > 0;
-                let fetched = if let (Some(loader), true) = (&loader, elevation) {
-                    fetch::draw_heights(loader, tile, geoid, no_data, &signal)
-                        .await
-                        .map(Pixels::Heights)
-                } else if let Some(loader) = &loader {
-                    fetch::draw_tile(loader, tile, size, &signal).await.map(Pixels::Image)
-                } else if elevation {
-                    fetch::fetch_heights(&url, (tile, geoid, no_data), (&signal, &responded), reload, priority)
-                        .await
-                        .map(Pixels::Heights)
-                } else {
-                    fetch::fetch_bitmap(&url, (size, &blank), (&signal, &responded), reload, priority)
-                        .await
-                        .map(Pixels::Image)
-                };
+                let fetched = fetch::attempt(&fetch::Attempt {
+                    tile,
+                    url: &url,
+                    loader: loader.as_ref(),
+                    elevation,
+                    image: (size, &blank),
+                    abort: &abort,
+                    responded: &responded,
+                    reload: retried || attempt > 0,
+                    urgent,
+                })
+                .await;
 
                 match fetched {
                     Ok(fetched) => {
@@ -667,20 +662,20 @@ impl RasterSource {
                         pixels = Err(Fetch::Throttled);
                         break;
                     }
-                    Err(Fetch::Transient) if attempt + 1 < RETRY_PAUSES_MS.len() && !signal.aborted() => {
-                        crate::js::sleep(*pause).await;
+                    Err(Fetch::Transient) if attempt + 1 < RETRY_PAUSES_MS.len() && !abort.aborted() => {
+                        crate::host::sleep(*pause).await;
                     }
                     Err(Fetch::Transient) => {}
                 }
 
-                if signal.aborted() {
+                if abort.aborted() {
                     break;
                 }
             }
 
             answered.set(true);
             // An aborted tile was already forgotten (or its source dropped); it is not a failure
-            if !signal.aborted() {
+            if !abort.aborted() {
                 inbox.borrow_mut().push((tile, pixels));
                 redraw();
             } else if let Ok(pixels) = pixels {
@@ -787,8 +782,8 @@ impl RasterSource {
 
             let (wake, redraw) = (self.wake.clone(), redraw.clone());
 
-            wasm_bindgen_futures::spawn_local(async move {
-                crate::js::sleep(REST_MS).await;
+            crate::host::spawn(async move {
+                crate::host::sleep(REST_MS).await;
                 wake.set(false);
                 redraw();
             });
@@ -835,7 +830,7 @@ impl RasterSource {
 
     /// Loads its tiles from another URL template or loader (another time of a series): the tiles of the pool drawn
     /// until each one's new image replaces it, the requests of the old source given up
-    pub fn set_source(&mut self, url: String, loader: Option<js_sys::Function>) {
+    pub fn set_source(&mut self, url: String, loader: Option<TileLoader>) {
         self.options.url = url;
         self.options.loader = loader;
         self.abort_requests();
@@ -975,8 +970,8 @@ impl Drop for RasterSource {
 fn redraw_in(ms: f64, redraw: &Rc<dyn Fn()>, done: Option<Rc<Cell<bool>>>) {
     let redraw = redraw.clone();
 
-    wasm_bindgen_futures::spawn_local(async move {
-        crate::js::sleep(ms as i32 + WAKE_MARGIN_MS).await;
+    crate::host::spawn(async move {
+        crate::host::sleep(ms + WAKE_MARGIN_MS).await;
         if !done.is_some_and(|d| d.get()) {
             redraw();
         }

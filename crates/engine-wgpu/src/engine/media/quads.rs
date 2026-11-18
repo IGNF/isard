@@ -5,7 +5,9 @@
 
 use crate::engine::Engine;
 use crate::engine::analysis::viewshed::{texture_entry, uniform_entry};
+#[cfg(target_arch = "wasm32")]
 use crate::engine::media::images::copy_image;
+use crate::render::shaders::{self, Shader};
 use glam::{DVec2, DVec3};
 use isard_core::view::camera::View;
 use wasm_bindgen::prelude::*;
@@ -19,6 +21,10 @@ struct QuadUniforms {
 }
 
 /// A quad set by the page and its GPU side: its image, its uniforms and its group (made with the image)
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(dead_code, reason = "its image is the page's (`setQuadImage`), in WebAssembly only")
+)]
 struct Slot {
     id: u32,
     corners: [DVec3; 4],
@@ -29,6 +35,13 @@ struct Slot {
 }
 
 /// The quads, their pipeline and its group's layout
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(
+        dead_code,
+        reason = "their images are the page's (`setQuadImage`), in WebAssembly only"
+    )
+)]
 pub(in crate::engine) struct Quads {
     slots: Vec<Slot>,
     next: u32,
@@ -70,12 +83,7 @@ impl Quads {
                 },
             ],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("quad"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!("{}\n{}", crate::render::shared::view::WGSL, include_str!("quads.wgsl")).into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::Quads);
         let pipeline = crate::render::pipeline(
             device,
             &shared.pipeline_layout(device, "quad", &[&layout]),
@@ -193,6 +201,20 @@ impl Engine {
         }
     }
 
+    /// Removes a quad
+    #[wasm_bindgen(js_name = removeQuad)]
+    pub fn remove_quad(&mut self, id: u32) {
+        if let Some(quads) = &mut self.quads {
+            quads.slots.retain(|s| s.id != id);
+            (self.redraw)();
+        }
+    }
+}
+
+/// The web adapter's export: a video's frames, or an image, of the page
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl Engine {
     /// The image a quad shows, copied now (as `setProjectorImage`)
     #[wasm_bindgen(js_name = setQuadImage)]
     pub fn set_quad_image(
@@ -239,14 +261,5 @@ impl Engine {
             }));
         }
         (self.redraw)();
-    }
-
-    /// Removes a quad
-    #[wasm_bindgen(js_name = removeQuad)]
-    pub fn remove_quad(&mut self, id: u32) {
-        if let Some(quads) = &mut self.quads {
-            quads.slots.retain(|s| s.id != id);
-            (self.redraw)();
-        }
     }
 }

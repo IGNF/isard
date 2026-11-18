@@ -15,6 +15,7 @@
 use crate::engine::Engine;
 use crate::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::render::shaders::{self, Shader};
 use isard_core::view::camera::View;
 use std::cell::{Cell, RefCell};
 use wasm_bindgen::JsCast;
@@ -118,18 +119,7 @@ fn deep_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 /// layer's textures (1, `layout`); its depth written, tested against the other layers'
 fn pick_pipeline(engine: &Engine, layout: &wgpu::BindGroupLayout, fragment: &str) -> wgpu::RenderPipeline {
     let device = &engine.gpu.device;
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("custom layer picking"),
-        source: wgpu::ShaderSource::Wgsl(
-            format!(
-                "{}\n{}{}",
-                crate::render::shared::view::COMMON,
-                crate::render::shared::view::WGSL,
-                include_str!("custom_pick.wgsl")
-            )
-            .into(),
-        ),
-    });
+    let module = shaders::module(device, &Shader::CustomPick);
     pipeline(
         (device, &module),
         &[&engine.shared.view_layout, layout],
@@ -153,17 +143,7 @@ fn pick_pipeline(engine: &Engine, layout: &wgpu::BindGroupLayout, fragment: &str
 }
 
 fn module(device: &wgpu::Device) -> wgpu::ShaderModule {
-    device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("custom layer"),
-        source: wgpu::ShaderSource::Wgsl(
-            format!(
-                "{}\n{}",
-                crate::render::shared::view::COMMON,
-                include_str!("custom.wgsl")
-            )
-            .into(),
-        ),
-    })
+    shaders::module(device, &Shader::Custom)
 }
 
 /// A pass over the screen of the module's `fragment` into `target`

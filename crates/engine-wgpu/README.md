@@ -2,9 +2,10 @@
 
 isard's engine: WebGPU, or `wgpu`'s WebGL2 fallback where a browser has no WebGPU (the `webgl` feature, a module of
 its own, much larger), compiled to WebAssembly. WebGPU is the renderer that counts: a limitation of the fallback alone
-is acceptable (the custom layers are not drawn there). Built for `wasm32` only: elsewhere an empty crate, so that the
-workspace's native checks do not build `wgpu`. What needs no GPU is in `crates/core` (and the workers' modules), tested
-natively.
+is acceptable (the custom layers are not drawn there). Built natively too, through Vulkan, Metal or DirectX 12
+(`Engine::headless`: a frame drawn into a texture and read back, `tests/native.rs`): what it asks of its host is behind
+ports (`host`, the browser's in `host::web`, the native one in `host::native`). What needs no GPU is in `crates/core`
+(and the workers' modules), tested natively.
 
 ## A frame at a glance
 
@@ -26,11 +27,18 @@ flowchart TB
 |---|---|---|
 | `isard_webgpu` | `isard_webgpu_bg.wasm` | browsers with WebGPU: the renderer that counts |
 | `isard_webgl2` (feature `webgl`) | `isard_webgl2_bg.wasm` | the others: much larger, without compute or custom layers |
+| natively | `libisard_wgpu` | Vulkan, Metal, DirectX 12; without the layers the page's workers load (3D Tiles, models, point clouds), the custom layers and the immersive sessions yet |
 
 ## Where things are
 
-- One crate (`isard-wgpu`, `wgpu =30.0.1`, wasm32 only) built twice, `isard_webgpu` and `isard_webgl2` (feature
-  `webgl`).
+- One crate (`isard-wgpu`, `wgpu =30.0.1`) built twice in WebAssembly, `isard_webgpu` and `isard_webgl2` (feature
+  `webgl`), and natively.
+  - `host.rs` and `host/`: the ports, what the engine asks of its host (the clock and its tasks, the raster tiles'
+    requests and their decoding, the application's loaders, the images copied into textures): the browser's (`web`),
+    the native one (`native`, with `Engine::headless`); `js.rs` the JavaScript values the web adapter returns. The
+    exports taking or returning JavaScript values are in `#[cfg(target_arch = "wasm32")]` blocks, the others plain
+    methods natively.
+  - `render/shaders.rs`: every WGSL module, made there alone (`Shader`), validated by naga in its tests.
   - `engine.rs` and `engine/`: the engine, the camera, the settings, the frame loop, the sun's shadows (`scene`), the
     GPU timings; grouped by role: `picking` (`pick`, `surface`), `analysis` (`viewshed`, `sights`, `clip`), `media`
     (`images`, `projectors`, `quads`, `panorama`).

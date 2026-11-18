@@ -2,6 +2,7 @@
 //! flight's destination loaded in advance; and the camera following the relief under its center.
 
 use super::{Control, Engine};
+#[cfg(target_arch = "wasm32")]
 use crate::js;
 use glam::DVec2;
 use isard_core::view::camera::{self, Camera, MAX_LAT, View};
@@ -77,19 +78,6 @@ impl Engine {
         self.control = Control::App;
         self.held = None;
         (self.redraw)();
-    }
-
-    /// The camera as set or moved: center (degrees), zoom, pitch and bearing (degrees)
-    #[must_use]
-    #[wasm_bindgen(unchecked_return_type = "Camera")]
-    pub fn camera(&self) -> JsValue {
-        let mut camera = self.camera.clone();
-
-        if let Some((pitch, zoom)) = self.held {
-            (camera.pitch, camera.zoom) = (pitch, zoom);
-        }
-
-        camera_object(&camera)
     }
 
     /// Lowest and highest zoom levels the camera accepts
@@ -205,79 +193,6 @@ impl Engine {
         self.pivot = None;
     }
 
-    /// Position under a screen point (CSS pixels), undefined above the horizon
-    #[wasm_bindgen(unchecked_return_type = "[lon: number, lat: number] | undefined")]
-    pub fn ground(&mut self, x: f64, y: f64) -> JsValue {
-        self.ground_mercator(x, y)
-            .map(camera::lon_lat)
-            .map_or(JsValue::UNDEFINED, |p| js::pair(p.x, p.y))
-    }
-
-    /// Screen point (CSS pixels) of a ground position, or `height` metres above it, undefined behind the camera
-    #[must_use]
-    #[wasm_bindgen(unchecked_return_type = "[x: number, y: number] | undefined")]
-    pub fn project(&self, lon: f64, lat: f64, height: Option<f64>) -> JsValue {
-        let view = self.camera.view();
-        let m = camera::mercator(lon, lat);
-        // On the relief: its altitude there (from the coarse copy kept on the CPU)
-        let altitude = self.relief_at(m).unwrap_or(0.0) + height.filter(|h| h.is_finite()).unwrap_or(0.0);
-        // On the plane or the sphere, on the copy of the world nearest to the center; past the horizon of the
-        // globe, hidden by the body
-        let shift = -(m.x - self.camera.center.x).round();
-        let p = view.position(m, shift);
-
-        if view.globe.factor > 0.0 && !view.faces_camera(p) {
-            return JsValue::UNDEFINED;
-        }
-
-        let clip = view.view_proj * glam::DVec4::new(p.x, p.y, p.z + altitude * view.vertical, 1.0);
-
-        if clip.w <= 0.0 {
-            return JsValue::UNDEFINED;
-        }
-
-        let (x, y) = (clip.x / clip.w, clip.y / clip.w);
-
-        js::pair(
-            f64::midpoint(x, 1.0) * self.camera.width,
-            f64::midpoint(-y, 1.0) * self.camera.height,
-        )
-    }
-
-    /// The camera framing a box (the camera unmoved): `bounds` west, south, east, north (degrees), from `bottom` to
-    /// `top` (metres; the same for a box on the ground), `padding` top, right, bottom, left (CSS pixels), at `pitch`
-    /// and `bearing` (degrees); undefined for a box that is not one
-    #[must_use]
-    #[wasm_bindgen(js_name = fitCamera, unchecked_return_type = "Camera | undefined")]
-    pub fn fit_camera(
-        &self,
-        bounds: &[f64],
-        bottom: f64,
-        top: f64,
-        padding: &[f64],
-        pitch: f64,
-        bearing: f64,
-    ) -> JsValue {
-        let (&[west, south, east, north], &[pt, pr, pb, pl]) = (bounds, padding) else {
-            return JsValue::UNDEFINED;
-        };
-        let fit = camera::FitBox {
-            west,
-            south,
-            east,
-            north,
-            bottom,
-            top,
-        };
-        // Turning around the ground under the box's middle, as the camera will once set there
-        let middle = (camera::mercator(west, north) + camera::mercator(east, south)) / 2.0;
-        let ground = self.relief_at(middle).unwrap_or(0.0);
-
-        self.camera
-            .fitted(fit, [pt, pr, pb, pl], pitch, bearing, ground)
-            .map_or(JsValue::UNDEFINED, |fitted| camera_object(&fitted))
-    }
-
     /// Longitudes and latitudes the view covers on the ground, `[west, south, east, north]` (degrees): the screen's
     /// border cast on the ground, or on the far plane where it passes the horizon
     #[must_use]
@@ -289,6 +204,36 @@ impl Engine {
 }
 
 impl Engine {
+    /// Screen point (CSS pixels) of a ground position, or `height` metres above it, None behind the camera
+    #[must_use]
+    pub fn screen_point(&self, lon: f64, lat: f64, height: Option<f64>) -> Option<[f64; 2]> {
+        let view = self.camera.view();
+        let m = camera::mercator(lon, lat);
+        // On the relief: its altitude there (from the coarse copy kept on the CPU)
+        let altitude = self.relief_at(m).unwrap_or(0.0) + height.filter(|h| h.is_finite()).unwrap_or(0.0);
+        // On the plane or the sphere, on the copy of the world nearest to the center; past the horizon of the
+        // globe, hidden by the body
+        let shift = -(m.x - self.camera.center.x).round();
+        let p = view.position(m, shift);
+
+        if view.globe.factor > 0.0 && !view.faces_camera(p) {
+            return None;
+        }
+
+        let clip = view.view_proj * glam::DVec4::new(p.x, p.y, p.z + altitude * view.vertical, 1.0);
+
+        if clip.w <= 0.0 {
+            return None;
+        }
+
+        let (x, y) = (clip.x / clip.w, clip.y / clip.w);
+
+        Some([
+            f64::midpoint(x, 1.0) * self.camera.width,
+            f64::midpoint(-y, 1.0) * self.camera.height,
+        ])
+    }
+
     /// `bounds` with its longitudes on the copy of the world of the camera's center, past ±180° across the antimeridian
     /// (a view of more than the world: the whole world, -180° to 180°)
     pub(crate) fn view_bounds(&self) -> [f64; 4] {
@@ -328,7 +273,7 @@ impl Engine {
     /// The time of this frame (ms) and whether the camera changed less than `MOVING_MS` ago, for the foveated loading
     pub(super) fn camera_motion(&mut self) -> (f64, bool) {
         let key = key_of(&self.camera);
-        let now = js_sys::Date::now();
+        let now = crate::host::now();
 
         if key != self.last_camera {
             self.last_camera = key;
@@ -591,6 +536,7 @@ fn key_of(c: &Camera) -> [u64; 5] {
 }
 
 /// A camera as JavaScript reads it (`Camera`): center (degrees), zoom, pitch and bearing (degrees)
+#[cfg(target_arch = "wasm32")]
 fn camera_object(camera: &Camera) -> JsValue {
     let center = camera::lon_lat(camera.center);
 
@@ -600,4 +546,72 @@ fn camera_object(camera: &Camera) -> JsValue {
         ("pitch", camera.pitch.into()),
         ("bearing", camera.bearing.into()),
     ])
+}
+
+/// The web adapter's exports returning JavaScript values
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl Engine {
+    /// The camera as set or moved: center (degrees), zoom, pitch and bearing (degrees)
+    #[must_use]
+    #[wasm_bindgen(unchecked_return_type = "Camera")]
+    pub fn camera(&self) -> JsValue {
+        let mut camera = self.camera.clone();
+
+        if let Some((pitch, zoom)) = self.held {
+            (camera.pitch, camera.zoom) = (pitch, zoom);
+        }
+
+        camera_object(&camera)
+    }
+
+    /// Position under a screen point (CSS pixels), undefined above the horizon
+    #[wasm_bindgen(unchecked_return_type = "[lon: number, lat: number] | undefined")]
+    pub fn ground(&mut self, x: f64, y: f64) -> JsValue {
+        self.ground_mercator(x, y)
+            .map(camera::lon_lat)
+            .map_or(JsValue::UNDEFINED, |p| js::pair(p.x, p.y))
+    }
+
+    /// Screen point (CSS pixels) of a ground position, or `height` metres above it, undefined behind the camera
+    #[must_use]
+    #[wasm_bindgen(unchecked_return_type = "[x: number, y: number] | undefined")]
+    pub fn project(&self, lon: f64, lat: f64, height: Option<f64>) -> JsValue {
+        self.screen_point(lon, lat, height)
+            .map_or(JsValue::UNDEFINED, |[x, y]| js::pair(x, y))
+    }
+
+    /// The camera framing a box (the camera unmoved): `bounds` west, south, east, north (degrees), from `bottom` to
+    /// `top` (metres; the same for a box on the ground), `padding` top, right, bottom, left (CSS pixels), at `pitch`
+    /// and `bearing` (degrees); undefined for a box that is not one
+    #[must_use]
+    #[wasm_bindgen(js_name = fitCamera, unchecked_return_type = "Camera | undefined")]
+    pub fn fit_camera(
+        &self,
+        bounds: &[f64],
+        bottom: f64,
+        top: f64,
+        padding: &[f64],
+        pitch: f64,
+        bearing: f64,
+    ) -> JsValue {
+        let (&[west, south, east, north], &[pt, pr, pb, pl]) = (bounds, padding) else {
+            return JsValue::UNDEFINED;
+        };
+        let fit = camera::FitBox {
+            west,
+            south,
+            east,
+            north,
+            bottom,
+            top,
+        };
+        // Turning around the ground under the box's middle, as the camera will once set there
+        let middle = (camera::mercator(west, north) + camera::mercator(east, south)) / 2.0;
+        let ground = self.relief_at(middle).unwrap_or(0.0);
+
+        self.camera
+            .fitted(fit, [pt, pr, pb, pl], pitch, bearing, ground)
+            .map_or(JsValue::UNDEFINED, |fitted| camera_object(&fitted))
+    }
 }

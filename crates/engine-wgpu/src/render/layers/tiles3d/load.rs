@@ -4,7 +4,6 @@
 use super::fetch::{abort_in_worker, decode_images, fetch_bytes, load_in_worker};
 use super::gpu::{GpuMesh, Upload, upload, upload_decoded};
 use super::{Arrival, ROOT, Root, TileRequest, Tiles3dLayer, discard, next_request};
-use crate::js;
 use crate::layer::Frame;
 use crate::render::shared::loading::{COOLDOWN_MS, Loading, State, root_retry_delay};
 use tiles3d::decode;
@@ -18,7 +17,7 @@ impl Tiles3dLayer {
 
         wasm_bindgen_futures::spawn_local(async move {
             if delay_ms > 0.0 {
-                js::sleep(delay_ms as i32).await;
+                crate::host::sleep(delay_ms).await;
             }
 
             // After a failure, past the HTTP cache (it may hold the error); nothing shows before the root tileset: urgent
@@ -43,7 +42,7 @@ impl Tiles3dLayer {
             None => "given up".to_owned(),
         };
 
-        js::error(&format!("3D Tiles {}: {error}; {next}", self.url));
+        crate::host::error(&format!("3D Tiles {}: {error}; {next}", self.url));
 
         match delay {
             Some(ms) => {
@@ -80,7 +79,7 @@ impl Tiles3dLayer {
                     self.root_failed(&e, false);
                 }
             }
-            Arrival::Refused => self.root_failed(js::REFUSED, false),
+            Arrival::Refused => self.root_failed(crate::host::web::REFUSED, false),
             other => {
                 discard(other);
                 self.root_failed("the tileset could not be loaded", true);
@@ -97,7 +96,7 @@ impl Tiles3dLayer {
         match arrival {
             Arrival::Tileset(json, url) if current => {
                 if let Err(e) = self.graft(&json, &url, Some(tile)) {
-                    js::warn(&format!("3D Tiles {}: {e}", self.url));
+                    crate::host::warn(&format!("3D Tiles {}: {e}", self.url));
                 }
             }
             Arrival::Mesh(_, _) | Arrival::Decoded(_) if current => self.queue.push_back((tile, arrival)),
@@ -119,7 +118,7 @@ impl Tiles3dLayer {
     /// longer loading are discarded. Their mipmaps drawn by an encoder of their own, submitted after them; the bitmaps
     /// closed then
     fn upload_queued(&mut self, frame: &Frame) {
-        let start = js::now();
+        let start = crate::host::now();
         let mut uploaded = 0;
         let mut encoder = frame.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("3d tiles"),
@@ -138,7 +137,7 @@ impl Tiles3dLayer {
             copied: &mut copied,
         };
 
-        while uploaded == 0 || js::now() - start < frame.loading.upload_budget_ms {
+        while uploaded == 0 || crate::host::now() - start < frame.loading.upload_budget_ms {
             let Some((tile, arrival)) = self.queue.pop_front() else {
                 break;
             };
@@ -205,7 +204,7 @@ impl Tiles3dLayer {
                 self.states.replace(tile, State::Ready(gpu));
             }
             Err(e) => {
-                js::warn(&format!("3D Tiles upload: {e}"));
+                crate::host::warn(&format!("3D Tiles upload: {e}"));
                 self.states
                     .replace(tile, State::Failed(js_sys::Date::now() + COOLDOWN_MS));
             }
@@ -252,7 +251,7 @@ impl Tiles3dLayer {
         // Implicit tiling: the levels of a subtree already in memory are grafted without a download
         if self.tree.expandable(tile) {
             if let Err(e) = self.graft(&[], "", Some(tile)) {
-                js::warn(&format!("3D Tiles {}: {e}", self.url));
+                crate::host::warn(&format!("3D Tiles {}: {e}", self.url));
             }
 
             return;
@@ -375,7 +374,7 @@ impl Tiles3dLayer {
                         Arrival::Mesh(mesh, images)
                     }
                     Err(e) => {
-                        js::warn(&format!("{url}: {e}"));
+                        crate::host::warn(&format!("{url}: {e}"));
 
                         Arrival::Failed
                     }
@@ -396,7 +395,7 @@ impl Tiles3dLayer {
 
 /// A download's or a worker's failure: refused for good (`setAllowedOrigins`), or worth another attempt
 fn refused_or_failed(error: &wasm_bindgen::JsValue) -> Arrival {
-    if js::is_refused(&format!("{error:?}")) {
+    if crate::host::web::is_refused(&format!("{error:?}")) {
         Arrival::Refused
     } else {
         Arrival::Failed

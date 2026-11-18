@@ -11,17 +11,15 @@
 //! `ISARD_CIRCUMFERENCE` come with them. Only the ground tiles that meet the layer's bounds are drawn.
 
 use crate::engine::Engine;
-use crate::gpu::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
-use crate::render::layers::raster::VERTEX;
+use crate::render::shaders::{self, Shader};
 use crate::render::shared::inputs::{Inputs, Region};
-use crate::render::shared::view;
 use glam::DVec2;
 use std::ops::Range;
 use wasm_bindgen::prelude::*;
 
 /// What follows the application's code: the fragment shader, its bounds and fog
-const MAIN: &str = r"
+pub(crate) const MAIN: &str = r"
 // Mercator offset of this pixel from the layer's anchor, on the copy of the world its bounds start on: drawn on the
 // copy nearest the camera's center, a layer across the antimeridian vanished once the center crossed it
 fn isard_offset(plane: vec2<f32>) -> vec2<f32> {
@@ -56,7 +54,7 @@ struct IsardUniforms {
     range: [f32; 4],
 }
 
-const ISARD_STRUCT: &str = "struct Isard {
+pub(crate) const ISARD_STRUCT: &str = "struct Isard {
   anchor_offset: vec2<f32>,
   zoom: f32,
   pixel_ratio: f32,
@@ -128,13 +126,6 @@ impl GroundLayer {
     /// Its pipeline and group for the textures it has; the compilation's errors reported in the console
     fn make_pipeline(&self, frame: &Frame, lifted: bool) -> Pipeline {
         let device = frame.device;
-        let source = format!(
-            "{}\n{VERTEX}\n{ISARD_STRUCT}{}const ISARD_CIRCUMFERENCE: f32 = {:.3};\n\n{}\n{MAIN}",
-            view::WGSL,
-            self.inputs.wgsl(2),
-            self.circumference,
-            self.code,
-        );
         let entries: Vec<wgpu::BindGroupLayoutEntry> = std::iter::once(wgpu::BindGroupLayoutEntry {
             binding: 0,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -152,10 +143,14 @@ impl GroundLayer {
             label: Some("ground layer"),
             entries: &entries,
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("ground layer"),
-            source: wgpu::ShaderSource::Wgsl(source.into()),
-        });
+        let module = shaders::module(
+            device,
+            &Shader::Ground {
+                inputs: &self.inputs.wgsl(2),
+                circumference: self.circumference,
+                code: &self.code,
+            },
+        );
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("ground layer"),
             bind_group_layouts: &[Some(frame.view_layout), Some(frame.ground.layout()), Some(&layout)],
@@ -177,9 +172,9 @@ impl GroundLayer {
         // Popped now, its answer awaited: the scopes are a stack, another pushed before the task ran would be on top
         let popped = errors.pop();
 
-        wasm_bindgen_futures::spawn_local(async move {
+        crate::host::spawn(async move {
             if let Some(error) = popped.await {
-                web_sys::console::error_1(&format!("isard: the ground shader does not compile: {error}").into());
+                crate::host::error(&format!("isard: the ground shader does not compile: {error}"));
             }
         });
 
@@ -328,7 +323,7 @@ impl Engine {
         min_y: f64,
         max_x: f64,
         max_y: f64,
-    ) -> Result<u32, JsValue> {
+    ) -> Result<u32, crate::host::Error> {
         let uniforms: Vec<(String, String)> = names.into_iter().zip(types).collect();
         let layer = GroundLayer::new(
             &self.gpu.device,
@@ -337,8 +332,7 @@ impl Engine {
             self.camera.body.circumference(),
             DVec2::new(anchor_x, anchor_y),
             (DVec2::new(min_x, min_y), DVec2::new(max_x, max_y)),
-        )
-        .map_err(js)?;
+        )?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -365,9 +359,9 @@ impl Engine {
     ///
     /// Throws (to JavaScript) when no uniform `name` was declared, or for a count of numbers not its type's
     #[wasm_bindgen(js_name = setGroundUniform)]
-    pub fn set_ground_uniform(&mut self, id: u32, name: &str, values: &[f64]) -> Result<(), JsValue> {
+    pub fn set_ground_uniform(&mut self, id: u32, name: &str, values: &[f64]) -> Result<(), crate::host::Error> {
         if let Some(layer) = self.layer_mut::<GroundLayer>(id) {
-            layer.inputs.set_uniform(name, values).map_err(js)?;
+            layer.inputs.set_uniform(name, values)?;
         }
 
         Ok(())
@@ -396,14 +390,13 @@ impl Engine {
         height: u32,
         depth: u32,
         data: Option<Box<[u8]>>,
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), crate::host::Error> {
         let (device, queue) = (self.gpu.device.clone(), self.gpu.queue.clone());
 
         if let Some(layer) = self.layer_mut::<GroundLayer>(id) {
             layer
                 .inputs
-                .set_texture(&device, &queue, name, format, (width, height, depth), data.as_deref())
-                .map_err(js)?;
+                .set_texture(&device, &queue, name, format, (width, height, depth), data.as_deref())?;
             // The shader declares it: made again with it
             layer.pipeline = None;
         }
@@ -432,7 +425,7 @@ impl Engine {
         width: u32,
         height: u32,
         data: &[u8],
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), crate::host::Error> {
         let queue = self.gpu.queue.clone();
 
         if let Some(ground) = self.layer_mut::<GroundLayer>(id) {
@@ -444,7 +437,7 @@ impl Engine {
                 height,
             };
 
-            ground.inputs.update_texture(&queue, name, region, data).map_err(js)?;
+            ground.inputs.update_texture(&queue, name, region, data)?;
         }
 
         Ok(())

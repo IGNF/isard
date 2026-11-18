@@ -6,12 +6,13 @@
 //! below the horizon, where a tilted camera sees past the end of the ground; the ground itself fades into the fog
 //! towards the far plane (`Atmosphere::fog`).
 
+use crate::render::shaders::{self, Shader};
 use crate::render::{self, BLEND, axis, matrix};
-use isard_core::view::camera::{FOV, View};
+use isard_core::view::camera::View;
 
-const SCREEN: &str = include_str!("screen.wgsl");
-const SPACE: &str = include_str!("space.wgsl");
-const ATMOSPHERE: &str = include_str!("atmosphere.wgsl");
+pub(crate) const SCREEN: &str = include_str!("screen.wgsl");
+pub(crate) const SPACE: &str = include_str!("space.wgsl");
+pub(crate) const ATMOSPHERE: &str = include_str!("atmosphere.wgsl");
 
 /// Sky, horizon and fog over the plane (`MapLibre`'s `setSky`)
 #[derive(Clone, Copy, Debug)]
@@ -83,20 +84,10 @@ struct Pass {
 }
 
 impl Pass {
-    /// A full-screen triangle drawn by `fragment` of `source` (after `screen.wgsl`), blended over the target
-    fn new(
-        device: &wgpu::Device,
-        (format, samples): (wgpu::TextureFormat, u32),
-        label: &str,
-        source: &str,
-        size: u64,
-    ) -> Self {
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some(label),
-            source: wgpu::ShaderSource::Wgsl(
-                format!("{}\n{SCREEN}\n{source}", crate::render::shared::view::COMMON).into(),
-            ),
-        });
+    /// A full-screen triangle drawn by `fragment` of `shader` (after `screen.wgsl`), blended over the target
+    fn new(device: &wgpu::Device, (format, samples): (wgpu::TextureFormat, u32), shader: &Shader, size: u64) -> Self {
+        let label = shader.label();
+        let module = shaders::module(device, shader);
         let (uniforms, layout, group) = render::uniforms(device, label, size);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some(label),
@@ -161,18 +152,12 @@ pub struct Sky {
 impl Sky {
     /// Both pipelines; enabled, the Earth's halo, no atmosphere
     pub fn new(device: &wgpu::Device, target: (wgpu::TextureFormat, u32)) -> Self {
-        let atmosphere = format!(
-            "const FOV: f32 = {FOV:?};\nconst HALF_FOV: f32 = {:?};\n{ATMOSPHERE}",
-            FOV / 2.0
-        );
-
         Self {
-            space: Pass::new(device, target, "space", SPACE, size_of::<SpaceUniforms>() as u64),
+            space: Pass::new(device, target, &Shader::Space, size_of::<SpaceUniforms>() as u64),
             atmosphere_pass: Pass::new(
                 device,
                 target,
-                "atmosphere",
-                &atmosphere,
+                &Shader::Atmosphere,
                 size_of::<AtmosphereUniforms>() as u64,
             ),
             enabled: true,

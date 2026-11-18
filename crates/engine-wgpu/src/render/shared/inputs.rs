@@ -102,15 +102,24 @@ impl UniformType {
 }
 
 /// The uniforms of the application's code: each by name, its type and offset, laid out as WGSL does
-struct UniformLayout {
+pub(crate) struct UniformLayout {
     fields: BTreeMap<String, (UniformType, usize)>,
     /// In declaration order
     order: Vec<String>,
     size: usize,
 }
 
+/// The declarations of a layer's inputs in its shader, in `group`: the uniforms of `layout` (`u`), the samplers, then
+/// the textures' (`textures`)
+pub(crate) fn declarations(layout: &UniformLayout, textures: &str, group: u32) -> String {
+    format!(
+        "{}@group({group}) @binding(2) var isard_linear: sampler;\n@group({group}) @binding(3) var isard_nearest: sampler;\n{textures}",
+        layout.wgsl(group)
+    )
+}
+
 impl UniformLayout {
-    fn new(declarations: &[(String, String)]) -> Result<Self, String> {
+    pub(crate) fn new(declarations: &[(String, String)]) -> Result<Self, String> {
         let mut fields = BTreeMap::new();
         let mut order = Vec::new();
         let mut size = 0usize;
@@ -492,10 +501,7 @@ impl Inputs {
             .map(|(binding, (name, texture))| texture.wgsl(name, group, binding))
             .collect();
 
-        format!(
-            "{}@group({group}) @binding(2) var isard_linear: sampler;\n@group({group}) @binding(3) var isard_nearest: sampler;\n{textures}",
-            self.layout.wgsl(group)
-        )
+        declarations(&self.layout, &textures, group)
     }
 
     /// Their entries in the layout of the layer's group (bindings 1 and up)

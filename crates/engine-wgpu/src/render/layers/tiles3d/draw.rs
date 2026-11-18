@@ -7,11 +7,12 @@ use super::gpu::{GpuMesh, GpuSplats};
 use super::splats;
 use crate::layer::{Encode, Frame, FramePass, PassTimes};
 use crate::render::layers::points::POINT;
-use crate::render::shared::draped::{self, DrapeStyle};
+use crate::render::shaders::{self, Shader};
+use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::loading::State;
 use crate::render::shared::mips::Mips;
 use crate::render::shared::overlay::Drape;
-use crate::render::{Clippable, PICK_ID_MAX, Shared, shared::table, shared::view};
+use crate::render::{Clippable, PICK_ID_MAX, Shared};
 use glam::DVec3;
 use pointcloud::points::STRIDE;
 use std::rc::Rc;
@@ -97,25 +98,12 @@ pub struct Pipelines {
 impl Pipelines {
     fn new(device: &wgpu::Device, queue: &wgpu::Queue, shared: &Shared) -> Self {
         let [layer_layout, tile_layout, image_layout, splat_layout] = group_layouts(device);
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("3d tiles"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!(
-                    "{}\n{}\n{}\n{}\n{}\n{}",
-                    view::COMMON,
-                    view::WGSL,
-                    table::WGSL,
-                    include_str!("tiles3d.wgsl"),
-                    draped::wgsl("drape_page", "drape_pool", "linear"),
-                    if splats::PROJECTED {
-                        concat!(include_str!("splats.wgsl"), "\n", include_str!("sort.wgsl"))
-                    } else {
-                        ""
-                    }
-                )
-                .into(),
-            ),
-        });
+        let module = shaders::module(
+            device,
+            &Shader::Tiles3d {
+                projected: splats::PROJECTED,
+            },
+        );
         let layout = shared.pipeline_layout(device, "3d tiles", &[&layer_layout, &tile_layout, &image_layout]);
         let splat_pipeline_layout =
             shared.pipeline_layout(device, "3d tiles splats", &[&layer_layout, &tile_layout, &splat_layout]);

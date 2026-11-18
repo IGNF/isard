@@ -14,13 +14,15 @@
 
 mod bindings;
 mod heat;
+pub(crate) use heat::HEAT_SCALE;
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::layers::features;
 use crate::render::layers::features::lines::{RELIEF_SEGMENTS, buffer, grid_extent};
+use crate::render::shaders::{self, Shader};
 use crate::render::shared::overlay::{self, Overlay};
-use crate::render::{Shared, shared::table, shared::view};
+use crate::render::{Shared, shared::table};
 use glam::DVec2;
 use isard_core::mesh::network::{self, NetworkStyle};
 use isard_core::mesh::pieces::{Grid, Lines, Piece, Visible};
@@ -60,20 +62,7 @@ pub struct Pipelines {
 impl Pipelines {
     fn new(device: &wgpu::Device, shared: &Shared) -> Self {
         let layout = group_layout(device);
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("network"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!(
-                    "{}\n{}\n{}\nconst HEAT_SCALE: f32 = {:?};\n{}",
-                    view::WGSL,
-                    overlay::wgsl(),
-                    table::WGSL,
-                    heat::HEAT_SCALE as f32,
-                    include_str!("network/network.wgsl"),
-                )
-                .into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::Network);
         let pipeline_layout = shared.pipeline_layout(device, "network", &[&shared.overlay_layout, &layout]);
         let pipeline = |fragment: &str, (format, samples), blend, depth_stencil| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -149,6 +138,10 @@ impl Pipelines {
 
 /// A level of detail uploaded: its pieces, sorted by square, drawn up to `max_zoom`; its squares in view, kept from
 /// frame to frame
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(dead_code, reason = "its count read by `networkStats`, in WebAssembly only")
+)]
 struct Level {
     pieces: wgpu::Buffer,
     count: usize,
@@ -344,6 +337,7 @@ impl NetworkLayer {
     }
 
     /// Pieces in all (of the finest level), and drawn in the last frame
+    #[cfg(target_arch = "wasm32")]
     pub fn counts(&self) -> (usize, u32) {
         (
             self.levels.first().map_or(0, |l| l.count),

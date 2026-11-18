@@ -2,7 +2,6 @@
 
 use super::{NetworkLayer, NetworkStyle};
 use crate::engine::Engine;
-use crate::gpu::js;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -41,10 +40,10 @@ impl Engine {
         line_points: Option<Box<[f64]>>,
         costs: Option<Box<[f32]>>,
         style: &[f32],
-    ) -> Result<u32, JsValue> {
+    ) -> Result<u32, crate::host::Error> {
         let style = NetworkStyle::from_floats(style).ok_or("a network style is 25 numbers")?;
         let lines = line_start.as_deref().zip(line_points.as_deref());
-        let layer = NetworkLayer::new(self, mercator, edges, lines, costs.as_deref(), style).map_err(js)?;
+        let layer = NetworkLayer::new(self, mercator, edges, lines, costs.as_deref(), style)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -110,7 +109,12 @@ impl Engine {
             layer.set_ramp(&queue, rgba.as_deref());
         }
     }
+}
 
+/// The web adapter's exports returning JavaScript values
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl Engine {
     /// Pieces of a network in all and drawn in the last frame (only the squares in view are)
     #[wasm_bindgen(js_name = networkStats, unchecked_return_type = "NetworkStats | undefined")]
     #[must_use]

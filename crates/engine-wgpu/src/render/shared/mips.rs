@@ -1,30 +1,7 @@
 //! Mipmaps made on the GPU (WebGPU has no `generateMipmap`): each level drawn from the one above it, a linear read
 //! of its four texels
 
-/// Draws a level from the one above: a triangle over the target, the source read at its center
-const WGSL: &str = "
-@group(0) @binding(0) var source: texture_2d<f32>;
-@group(0) @binding(1) var linear: sampler;
-
-struct Out {
-  @builtin(position) position: vec4<f32>,
-  @location(0) uv: vec2<f32>,
-}
-
-@vertex
-fn vertex(@builtin(vertex_index) i: u32) -> Out {
-  let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
-  var out: Out;
-  out.position = vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
-  out.uv = vec2<f32>(p.x, 1.0 - p.y);
-  return out;
-}
-
-@fragment
-fn fragment(in: Out) -> @location(0) vec4<f32> {
-  return textureSampleLevel(source, linear, in.uv, 0.0);
-}
-";
+use crate::render::shaders::{self, Shader};
 
 /// The pipeline drawing the levels, its group's layout and its sampler
 pub struct Mips {
@@ -59,10 +36,7 @@ impl Mips {
                 },
             ],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("mips"),
-            source: wgpu::ShaderSource::Wgsl(WGSL.into()),
-        });
+        let module = shaders::module(device, &Shader::Mips);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("mips"),
             bind_group_layouts: &[Some(&layout)],

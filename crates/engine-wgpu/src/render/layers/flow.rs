@@ -5,8 +5,9 @@
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
-use crate::render::shared::overlay::{self, Overlay};
-use crate::render::{Shared, shared::table, shared::view};
+use crate::render::shaders::{self, Shader};
+use crate::render::shared::overlay::Overlay;
+use crate::render::{Shared, shared::table};
 use isard_core::flow::{Flow, ROW, Spawn};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -49,19 +50,7 @@ impl Pipelines {
                 table::layout_entry(1),
             ],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("flow"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!(
-                    "{}\n{}\n{}\n{}",
-                    view::WGSL,
-                    overlay::wgsl(),
-                    table::WGSL,
-                    include_str!("flow.wgsl")
-                )
-                .into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::Flow);
         let pipeline_layout = shared.pipeline_layout(device, "flow", &[&shared.overlay_layout, &layout]);
         let trails = crate::render::pipeline(
             device,
@@ -245,8 +234,8 @@ impl Engine {
     ///
     /// Throws (to JavaScript) when the trails need a table past the GPU's largest texture
     #[wasm_bindgen(js_name = addFlow)]
-    pub fn add_flow(&mut self, particles: usize, trail: usize) -> Result<u32, JsValue> {
-        let layer = FlowLayer::new(self, particles, trail).map_err(crate::gpu::js)?;
+    pub fn add_flow(&mut self, particles: usize, trail: usize) -> Result<u32, crate::host::Error> {
+        let layer = FlowLayer::new(self, particles, trail)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }

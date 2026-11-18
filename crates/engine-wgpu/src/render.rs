@@ -2,6 +2,7 @@
 
 pub mod layers;
 pub mod passes;
+pub mod shaders;
 pub mod shared;
 
 use std::cell::OnceCell;
@@ -41,11 +42,15 @@ pub struct Shared {
     pub vectors: OnceCell<Rc<layers::vectors::Pipelines>>,
     pub network: OnceCell<Rc<layers::network::Pipelines>>,
     pub flow: OnceCell<Rc<layers::flow::Pipelines>>,
+    #[cfg(target_arch = "wasm32")]
     pub tiles3d: OnceCell<Rc<layers::tiles3d::draw::Pipelines>>,
+    #[cfg(target_arch = "wasm32")]
     pub models: OnceCell<Rc<layers::models::Pipelines>>,
+    #[cfg(target_arch = "wasm32")]
     pub points: OnceCell<Rc<layers::points::Pipelines>>,
     /// The mipmaps of the still images thrown or laid in the scene (`engine::images::copy_image`), and the sampler
     /// reading them (trilinear: a video's single level as well)
+    #[cfg(target_arch = "wasm32")]
     pub mips: OnceCell<shared::mips::Mips>,
     pub images: wgpu::Sampler,
 }
@@ -85,9 +90,13 @@ impl Shared {
             vectors: OnceCell::new(),
             network: OnceCell::new(),
             flow: OnceCell::new(),
+            #[cfg(target_arch = "wasm32")]
             tiles3d: OnceCell::new(),
+            #[cfg(target_arch = "wasm32")]
             models: OnceCell::new(),
+            #[cfg(target_arch = "wasm32")]
             points: OnceCell::new(),
+            #[cfg(target_arch = "wasm32")]
             mips: OnceCell::new(),
             images: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("images"),
@@ -270,16 +279,7 @@ pub fn pipeline_with(
 /// The pipeline clearing the frame's stencil (0 over the screen, nothing else written): the frame's pass is not begun
 /// again for it (`FramePass`)
 pub fn stencil_clear(device: &wgpu::Device, (format, samples): (wgpu::TextureFormat, u32)) -> wgpu::RenderPipeline {
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("stencil clear"),
-        source: wgpu::ShaderSource::Wgsl(
-            "@vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-  return vec4<f32>(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0);
-}
-@fragment fn fragment() -> @location(0) vec4<f32> { return vec4<f32>(0.0); }"
-                .into(),
-        ),
-    });
+    let module = shaders::module(device, &shaders::Shader::StencilClear);
     let zero = wgpu::StencilFaceState {
         compare: wgpu::CompareFunction::Always,
         fail_op: wgpu::StencilOperation::Zero,
@@ -488,6 +488,7 @@ pub const MULTIPLY: wgpu::BlendState = wgpu::BlendState {
 };
 
 /// Handles of the picking pass (24 bits)
+#[cfg(target_arch = "wasm32")]
 pub const PICK_ID_MAX: u32 = 1 << 24;
 
 /// The format of the picking pass's target (`engine::pick`): a feature's number and the layer's ordinal

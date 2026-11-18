@@ -4,7 +4,8 @@
 //! (`surface::line_of_sight`), again as the tiles arrive; a line is drawn once measured
 
 use crate::engine::Engine;
-use crate::engine::analysis::viewshed::{OutlineUniforms, bands, module, outline_pipelines, uniform_entry};
+use crate::engine::analysis::viewshed::{OutlineUniforms, bands, outline_pipelines, uniform_entry};
+use crate::render::shaders::{self, Shader};
 use glam::{DVec2, DVec3};
 use isard_core::analysis::viewshed::Reach;
 use isard_core::view::camera::View;
@@ -36,7 +37,7 @@ impl Sights {
             label: Some("sight lines"),
             entries: &[uniform_entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT, false)],
         });
-        let module = module(device, "sight lines", include_str!("viewshed/outline.wgsl"));
+        let module = shaders::module(device, &Shader::Outline);
 
         Self {
             lines: Vec::new(),

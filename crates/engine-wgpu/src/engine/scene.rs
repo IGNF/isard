@@ -13,6 +13,7 @@
 
 use super::Engine;
 use super::analysis::viewshed::{texture_entry, uniform_entry};
+use crate::render::shaders::{self, Shader};
 use crate::render::shared::view;
 use glam::DVec3;
 use isard_core::view::camera::View;
@@ -206,17 +207,7 @@ impl Scene {
     fn new(engine: &Engine, sun: Sun) -> Self {
         let device = &engine.gpu.device;
         let layout = shade_layout(device);
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("shade"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!(
-                    "const MAP: f32 = {MAP}.0;\n{}\n{}",
-                    crate::render::shared::view::COMMON,
-                    include_str!("scene.wgsl")
-                )
-                .into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::Scene);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("shade"),
             bind_group_layouts: &[Some(&layout)],

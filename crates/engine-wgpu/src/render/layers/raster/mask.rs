@@ -7,6 +7,7 @@
 //! as it is.
 
 use crate::gpu::DEPTH;
+use crate::render::shaders::{self, Shader};
 use wgpu::util::DeviceExt as _;
 
 /// What a slot of a pool is made, once its image is copied in
@@ -39,21 +40,9 @@ pub struct MaskPass {
     stencil: Option<(u32, wgpu::TextureView)>,
 }
 
-const SHADER: &str = "
-@vertex fn ring(@location(0) p: vec2<f32>) -> @builtin(position) vec4<f32> {
-  return vec4<f32>(p, 0.0, 1.0);
-}
-@vertex fn cover(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-  return vec4<f32>(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0);
-}
-@fragment fn transparent() -> @location(0) vec4<f32> { return vec4<f32>(0.0); }";
-
 impl MaskPass {
     pub fn new(device: &wgpu::Device) -> Self {
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("raster mask"),
-            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
-        });
+        let module = shaders::module(device, &Shader::RasterMask);
         let invert = wgpu::StencilFaceState {
             compare: wgpu::CompareFunction::Always,
             fail_op: wgpu::StencilOperation::Keep,

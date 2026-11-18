@@ -13,10 +13,9 @@
 //! the picking pass the feature's), and the page's uniforms and textures (`render::shared::inputs`).
 
 use crate::engine::Engine;
-use crate::gpu::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::render::shaders::{self, Shader};
 use crate::render::shared::inputs::{Inputs, Region};
-use crate::render::shared::view;
 use glam::DVec3;
 use std::fmt::Write as _;
 use wasm_bindgen::prelude::*;
@@ -38,7 +37,7 @@ struct IsardUniforms {
 }
 
 /// What comes before the page's code, after the view's WGSL and `Vertex`
-const ISARD: &str = "struct Isard {
+pub(crate) const ISARD: &str = "struct Isard {
   local: mat4x4<f32>,
   size: vec2<f32>,
   time: f32,
@@ -326,13 +325,6 @@ impl ShaderLayer {
     /// console
     fn make_pipelines(&self, frame: &Frame) -> Pipelines {
         let device = frame.device;
-        let source = format!(
-            "{}\n{}{ISARD}{}\n{}\n",
-            view::WGSL,
-            self.vertex_struct(),
-            self.inputs.wgsl(1),
-            self.code,
-        );
         let entries: Vec<wgpu::BindGroupLayoutEntry> = std::iter::once(wgpu::BindGroupLayoutEntry {
             binding: 0,
             visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
@@ -350,10 +342,14 @@ impl ShaderLayer {
             label: Some("shader layer"),
             entries: &entries,
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("shader layer"),
-            source: wgpu::ShaderSource::Wgsl(source.into()),
-        });
+        let module = shaders::module(
+            device,
+            &Shader::PageGeometry {
+                vertex: &self.vertex_struct(),
+                inputs: &self.inputs.wgsl(1),
+                code: &self.code,
+            },
+        );
         let pipeline_layout = frame.shared.pipeline_layout(device, "shader layer", &[&layout]);
         let attributes: Vec<[wgpu::VertexAttribute; 1]> = (0..)
             .zip(&self.attributes)
@@ -418,9 +414,9 @@ impl ShaderLayer {
         // Popped now, its answer awaited: the scopes are a stack, another pushed before the task ran would be on top
         let popped = errors.pop();
 
-        wasm_bindgen_futures::spawn_local(async move {
+        crate::host::spawn(async move {
             if let Some(error) = popped.await {
-                web_sys::console::error_1(&format!("isard: the shader layer does not compile: {error}").into());
+                crate::host::error(&format!("isard: the shader layer does not compile: {error}"));
             }
         });
 
@@ -528,7 +524,7 @@ impl Layer for ShaderLayer {
             bytemuck::bytes_of(&IsardUniforms {
                 local,
                 size: [frame.canvas.0 as f32, frame.canvas.1 as f32],
-                time: (crate::js::now() / 1000.0) as f32,
+                time: (crate::host::now() / 1000.0) as f32,
                 pixel_ratio: frame.pixel_ratio as f32,
                 zoom: frame.camera.zoom as f32,
                 pad: [0.0; 3],
@@ -608,11 +604,11 @@ impl Engine {
         solid: bool,
         cull: bool,
         pickable: bool,
-    ) -> Result<u32, JsValue> {
+    ) -> Result<u32, crate::host::Error> {
         let uniforms: Vec<(String, String)> = names.into_iter().zip(types).collect();
         let look = Look {
-            topology: topology(topology_name).map_err(js)?,
-            blend: Blend::parse(blend).map_err(js)?,
+            topology: topology(topology_name)?,
+            blend: Blend::parse(blend)?,
             solid,
             cull,
         };
@@ -623,8 +619,7 @@ impl Engine {
             look,
             pickable,
             DVec3::new(lon, lat, altitude),
-        )
-        .map_err(js)?;
+        )?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -643,11 +638,11 @@ impl Engine {
         data: &[f32],
         size: u32,
         instanced: bool,
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), crate::host::Error> {
         let device = self.gpu.device.clone();
 
         if let Some(layer) = self.layer_mut::<ShaderLayer>(id) {
-            layer.set_attribute(&device, name, data, size, instanced).map_err(js)?;
+            layer.set_attribute(&device, name, data, size, instanced)?;
         }
 
         Ok(())
@@ -705,12 +700,12 @@ impl Engine {
     ///
     /// Throws (to JavaScript) when no uniform `name` was declared, or for a count of numbers not its type's
     #[wasm_bindgen(js_name = setShaderUniform)]
-    pub fn set_shader_uniform(&mut self, id: u32, name: &str, values: &[f64]) -> Result<(), JsValue> {
+    pub fn set_shader_uniform(&mut self, id: u32, name: &str, values: &[f64]) -> Result<(), crate::host::Error> {
         if let Some(layer) = self.layer_mut::<ShaderLayer>(id) {
             layer
                 .inputs
                 .set_uniform(name, values)
-                .map_err(|error| js(format!("shader layer: {error}")))?;
+                .map_err(|error| format!("shader layer: {error}"))?;
         }
 
         Ok(())
@@ -737,14 +732,14 @@ impl Engine {
         height: u32,
         depth: u32,
         data: Option<Box<[u8]>>,
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), crate::host::Error> {
         let (device, queue) = (self.gpu.device.clone(), self.gpu.queue.clone());
 
         if let Some(layer) = self.layer_mut::<ShaderLayer>(id) {
             layer
                 .inputs
                 .set_texture(&device, &queue, name, format, (width, height, depth), data.as_deref())
-                .map_err(|error| js(format!("shader layer: {error}")))?;
+                .map_err(|error| format!("shader layer: {error}"))?;
             // The shader declares it: made again with it
             layer.pipelines = None;
         }
@@ -773,7 +768,7 @@ impl Engine {
         width: u32,
         height: u32,
         data: &[u8],
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), crate::host::Error> {
         let queue = self.gpu.queue.clone();
 
         if let Some(shader) = self.layer_mut::<ShaderLayer>(id) {
@@ -788,7 +783,7 @@ impl Engine {
             shader
                 .inputs
                 .update_texture(&queue, name, region, data)
-                .map_err(|error| js(format!("shader layer: {error}")))?;
+                .map_err(|error| format!("shader layer: {error}"))?;
         }
 
         Ok(())

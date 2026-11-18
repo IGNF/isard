@@ -10,11 +10,11 @@
 //! page back from them.
 
 use crate::engine::Engine;
-use crate::gpu::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
-use crate::render::shared::overlay::{self, DRAPE_MARGIN, Overlay};
-use crate::render::shared::table::{self, Table};
-use crate::render::{Shared, shared::view};
+use crate::render::Shared;
+use crate::render::shaders::{self, Shader};
+use crate::render::shared::overlay::{DRAPE_MARGIN, Overlay};
+use crate::render::shared::table::Table;
 use glam::DVec2;
 use isard_core::style::{stops, stops_of};
 use isard_core::symbols::collision;
@@ -140,19 +140,7 @@ impl Pipelines {
                 },
             ],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("symbols"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!(
-                    "{}\n{}\n{}{}",
-                    view::WGSL,
-                    overlay::wgsl(),
-                    table::WGSL,
-                    include_str!("symbols.wgsl")
-                )
-                .into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::Symbols);
         let scene_layout = scene_depth_layout(device);
         let pipeline_layout =
             shared.pipeline_layout(device, "symbols", &[&shared.overlay_layout, &layout, &scene_layout]);
@@ -435,7 +423,7 @@ impl Layer for SymbolLayer {
 
         let labels = &mut self.labels;
 
-        if labels.step_fade(crate::js::now()) {
+        if labels.step_fade(crate::host::now()) {
             (self.redraw)();
         }
         if labels.fade_changed {
@@ -637,8 +625,8 @@ impl Engine {
     ///
     /// Never in practice: its tables start empty
     #[wasm_bindgen(js_name = addSymbols)]
-    pub fn add_symbols(&mut self) -> Result<u32, JsValue> {
-        let layer = SymbolLayer::new(self).map_err(js)?;
+    pub fn add_symbols(&mut self) -> Result<u32, crate::host::Error> {
+        let layer = SymbolLayer::new(self)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -661,13 +649,11 @@ impl Engine {
         styles: &[f32],
         quads: &[f32],
         paths: &[f64],
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), crate::host::Error> {
         let (device, queue) = (self.gpu.device.clone(), self.gpu.queue.clone());
 
         if let Some(layer) = self.layer_mut::<SymbolLayer>(id) {
-            layer
-                .set_labels(&device, &queue, (anchors, boxes, styles), quads, paths)
-                .map_err(js)?;
+            layer.set_labels(&device, &queue, (anchors, boxes, styles), quads, paths)?;
         }
 
         Ok(())
@@ -713,7 +699,12 @@ impl Engine {
     ///
     /// Throws (to JavaScript) as `setGlyphPages` does
     #[wasm_bindgen(js_name = setGlyphAtlas)]
-    pub fn set_glyph_atlas(&mut self, width: i32, height: i32, data: Option<Box<[u8]>>) -> Result<(), JsValue> {
+    pub fn set_glyph_atlas(
+        &mut self,
+        width: i32,
+        height: i32,
+        data: Option<Box<[u8]>>,
+    ) -> Result<(), crate::host::Error> {
         self.set_glyph_pages(width, height, 1)?;
         if let Some(data) = data {
             self.update_glyph_page(0, 0, 0, width, height, &data);
@@ -731,11 +722,11 @@ impl Engine {
     /// Throws (to JavaScript) when `width` or `height` is not positive or past the GPU's largest texture, or `pages`
     /// is not 1 to 256
     #[wasm_bindgen(js_name = setGlyphPages)]
-    pub fn set_glyph_pages(&mut self, width: i32, height: i32, pages: i32) -> Result<(), JsValue> {
+    pub fn set_glyph_pages(&mut self, width: i32, height: i32, pages: i32) -> Result<(), crate::host::Error> {
         let most = self.gpu.device.limits().max_texture_dimension_2d;
         let pages = u32::try_from(pages).unwrap_or(0);
         let Some(size) = atlas_size(width, height, most).filter(|_| (1..=MAX_PAGES).contains(&pages)) else {
-            return Err(js("glyph atlas: a positive size and 1 to 256 pages expected"));
+            return Err("glyph atlas: a positive size and 1 to 256 pages expected".into());
         };
 
         let texture = atlas_texture(
@@ -767,10 +758,10 @@ impl Engine {
     ///
     /// Throws (to JavaScript) when `width` or `height` is not positive or past the GPU's largest texture
     #[wasm_bindgen(js_name = setIconAtlas)]
-    pub fn set_icon_atlas(&mut self, width: i32, height: i32) -> Result<(), JsValue> {
+    pub fn set_icon_atlas(&mut self, width: i32, height: i32) -> Result<(), crate::host::Error> {
         let most = self.gpu.device.limits().max_texture_dimension_2d;
         let Some(size) = atlas_size(width, height, most) else {
-            return Err(js("icon atlas: a positive size expected"));
+            return Err("icon atlas: a positive size expected".into());
         };
 
         let texture = atlas_texture(&self.gpu.device, "icon atlas", wgpu::TextureFormat::Rgba8Unorm, size, 1);

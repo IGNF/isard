@@ -12,12 +12,14 @@ mod scene;
 pub(crate) use scene::MAP as SHADOW_MAP;
 mod settings;
 mod timing;
+#[cfg(target_arch = "wasm32")]
 mod xr;
 
 pub use frame::FramePass;
+pub use picking::pick::PickAnswer;
 pub use timing::PassTimes;
 
-use crate::gpu::{Gpu, js};
+use crate::gpu::Gpu;
 use crate::layer::{Layer, Loading};
 use crate::render::Shared;
 use crate::render::layers::raster::{MaskPass, RasterOptions, RasterPass, RasterSource};
@@ -30,7 +32,7 @@ use glam::DVec2;
 use isard_core::raster::mask::Mask;
 use isard_core::view::camera::{Camera, View};
 use std::any::Any;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -110,6 +112,7 @@ pub struct Engine {
     /// Asks the page for a new frame (the `redraw` callback of `create`)
     pub(crate) redraw: Rc<dyn Fn()>,
     /// Pool of decoding workers for 3D Tiles (`load`, `abort`), set by the JavaScript side
+    #[cfg(target_arch = "wasm32")]
     pub(crate) loader: Option<JsValue>,
     /// The picking pass's target, its requests (`pick`)
     picking: picking::pick::Picking,
@@ -140,7 +143,7 @@ pub struct Engine {
     /// Lines of sight drawn (`setSightLines`)
     sights: Option<analysis::sights::Sights>,
     /// Images copied into textures since the last frame, closed once it is submitted (the copies read them then)
-    copied_images: Vec<web_sys::ImageBitmap>,
+    copied_images: Vec<crate::host::Image>,
     /// The probes looking down at a position (`surfaceAt`, the floor a camera without relief settles on)
     probe: Option<picking::surface::Probe>,
     pub(crate) frame: u64,
@@ -191,6 +194,7 @@ pub struct Engine {
     /// The highest ground of the relief loaded per tile, what the tiles' selection lifts them to (`select_lifted`)
     relief_tops: isard_core::view::camera::ReliefTops,
     /// What an immersive session draws with, once one has drawn (`xr`)
+    #[cfg(target_arch = "wasm32")]
     xr: Option<xr::Xr>,
     /// How tiles load and show
     loading: Loading,
@@ -218,6 +222,8 @@ pub struct Engine {
     moved_at: f64,
 }
 
+/// The web adapter's constructor: the engine of a canvas
+#[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Engine {
     /// The engine of `canvas`, `redraw` called when it needs a new frame; `antialias`: the 3D multisampled (default
@@ -231,16 +237,45 @@ impl Engine {
         #[wasm_bindgen(unchecked_param_type = "() => void")] redraw: js_sys::Function,
         antialias: Option<bool>,
     ) -> Result<Engine, JsValue> {
-        let gpu = Gpu::new(canvas, antialias.unwrap_or(true))
+        let size = (canvas.width(), canvas.height());
+        let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+
+        descriptor.backends = if cfg!(feature = "webgl") {
+            wgpu::Backends::GL
+        } else {
+            wgpu::Backends::BROWSER_WEBGPU
+        };
+
+        let instance = wgpu::Instance::new(descriptor);
+        let surface = instance
+            .create_surface(wgpu::SurfaceTarget::Canvas(canvas))
+            .map_err(crate::js::thrown)?;
+        // WebGPU's storage buffers and compute too (the projection of the 3D Tiles' splats)
+        let limits = if cfg!(feature = "webgl") {
+            wgpu::Limits::downlevel_webgl2_defaults()
+        } else {
+            wgpu::Limits::downlevel_defaults()
+        };
+        let gpu = Gpu::new(&instance, Some(surface), size, (antialias.unwrap_or(true), limits))
             .await
-            .map_err(|e| js(format!("no device: {}", e.as_string().unwrap_or_default())))?;
-        let redraw: Rc<dyn Fn()> = Rc::new(move || {
-            let _ = redraw.call0(&JsValue::NULL);
-        });
+            .map_err(|e| crate::js::thrown(format!("no device: {e}")))?;
+
+        Ok(Self::with_gpu(
+            gpu,
+            Rc::new(move || {
+                let _ = redraw.call0(&JsValue::NULL);
+            }),
+        ))
+    }
+}
+
+impl Engine {
+    /// The engine of a device, `redraw` called when it needs a new frame: its pipelines made, nothing on the map
+    pub(crate) fn with_gpu(gpu: Gpu, redraw: Rc<dyn Fn()>) -> Self {
         let target = (gpu.config.format, gpu.samples);
         let view_binding = ViewBinding::new(&gpu.device);
 
-        Ok(Self {
+        Self {
             grid: Grid::new(&gpu.device),
             stencil_clear: crate::render::stencil_clear(&gpu.device, target),
             effects: crate::render::passes::effects::Effects::new(&gpu.device),
@@ -267,6 +302,7 @@ impl Engine {
             relief_followed: 0,
             tiles_loading: false,
             relief_tops: isard_core::view::camera::ReliefTops::default(),
+            #[cfg(target_arch = "wasm32")]
             xr: None,
             loading: Loading::IMMEDIATE,
             drawn: None,
@@ -274,6 +310,7 @@ impl Engine {
             camera: Camera::new(2.424_573, 48.845_726, 13.0),
             pixel_ratio: 1.0,
             redraw,
+            #[cfg(target_arch = "wasm32")]
             loader: None,
             picking: picking::pick::Picking::default(),
             scene: None,
@@ -304,10 +341,14 @@ impl Engine {
             collisions: camera::Collisions::default(),
             held: None,
             last_camera: [0; 5],
-            moved_at: 0.0,
-        })
+            // Still until the camera first moves
+            moved_at: f64::NEG_INFINITY,
+        }
     }
+}
 
+#[wasm_bindgen]
+impl Engine {
     /// The backend drawing: "browserwebgpu" or "gl"
     #[must_use]
     pub fn backend(&self) -> String {
@@ -362,37 +403,6 @@ impl Engine {
             .filter(|&(_, bytes)| bytes > 0)
             .chain(terrain)
             .flat_map(|(id, bytes)| [f64::from(id), bytes as f64])
-            .collect()
-    }
-
-    /// Tile counters of the raster layers, for diagnostics
-    #[must_use]
-    #[wasm_bindgen(unchecked_return_type = "RasterLayerStats[]")]
-    pub fn stats(&self) -> js_sys::Array {
-        // The relief comes last, with id 0
-        let terrain = self.terrain.as_ref().map(|(source, _)| (0, source));
-
-        self.layers
-            .iter()
-            .filter_map(|(id, slot)| match slot {
-                Slot::Raster(layer) => Some((*id, layer.as_ref())),
-                Slot::Layer(_) => None,
-            })
-            .chain(terrain)
-            .map(|(id, layer)| {
-                let stats = layer.stats;
-
-                crate::js::object(&[
-                    ("id", id.into()),
-                    ("drawn", stats.drawn.into()),
-                    ("loaded", stats.loaded.into()),
-                    ("inFlight", stats.in_flight.into()),
-                    ("queued", stats.queued.into()),
-                    ("standIns", stats.stand_ins.into()),
-                    ("cooling", stats.cooling.into()),
-                    ("missing", stats.missing.into()),
-                ])
-            })
             .collect()
     }
 
@@ -472,88 +482,6 @@ impl Engine {
         }
 
         self.relief_at(isard_core::view::camera::mercator(lon, lat))
-    }
-
-    /// Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}. `size`: side of the tiles' textures (256 by
-    /// default); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |
-    /// null>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `caps`:
-    /// draws its polar caps, past Web Mercator's tiles, `(pole, size, signal) => Promise<ImageBitmap | null>` (`pole` 0
-    /// the north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side); `blank`: the server's blank
-    /// tiles, counted as no tile (three numbers each: byte length, high and low words of the FNV-1a 64 of the bytes)
-    #[wasm_bindgen(js_name = addRaster)]
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
-    )]
-    pub fn add_raster(
-        &mut self,
-        url: String,
-        min_z: u8,
-        max_z: u8,
-        opacity: f32,
-        saturation: f32,
-        size: Option<i32>,
-        #[wasm_bindgen(
-            unchecked_param_type = "((z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>) | undefined"
-        )]
-        loader: Option<js_sys::Function>,
-        ground: Option<bool>,
-        #[wasm_bindgen(
-            unchecked_param_type = "((pole: number, size: number, signal: AbortSignal) => Promise<ImageBitmap | null>) | undefined"
-        )]
-        caps: Option<js_sys::Function>,
-        blank: Option<Box<[u32]>>,
-    ) -> u32 {
-        let mut layer = RasterSource::new(
-            &self.gpu.device,
-            RasterOptions {
-                url,
-                min_z,
-                max_z,
-                opacity,
-                saturation,
-                ground: ground.unwrap_or(true),
-                elevation: false,
-                body: self.camera.body,
-                geoid: false,
-                size: size.unwrap_or(256).clamp(16, 1024),
-                loader,
-                // Three numbers each: byte length, FNV-1a 64's high and low words
-                blank: blank
-                    .unwrap_or_default()
-                    .as_chunks::<3>()
-                    .0
-                    .iter()
-                    .map(|&[bytes, high, low]| (bytes, u64::from(high) << 32 | u64::from(low)))
-                    .collect(),
-            },
-        );
-
-        layer.set_caps(&self.gpu.device, caps);
-        self.push(Slot::Raster(Box::new(layer)))
-    }
-
-    /// Another URL or loader for a raster layer, and of its polar caps, its tiles and caps kept until replaced
-    #[wasm_bindgen(js_name = setRasterSource)]
-    pub fn set_raster_source(
-        &mut self,
-        id: u32,
-        url: String,
-        #[wasm_bindgen(
-            unchecked_param_type = "((z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>) | undefined"
-        )]
-        loader: Option<js_sys::Function>,
-        #[wasm_bindgen(
-            unchecked_param_type = "((pole: number, size: number, signal: AbortSignal) => Promise<ImageBitmap | null>) | undefined"
-        )]
-        caps: Option<js_sys::Function>,
-    ) {
-        let device = self.gpu.device.clone();
-
-        if let Some(layer) = self.raster_mut(id) {
-            layer.set_source(url, loader);
-            layer.set_caps(&device, caps);
-        }
     }
 
     /// An effect over the frame (`render::effects`): WGSL defining `fn effect(p: vec2<f32>, uv: vec2<f32>) ->
@@ -687,11 +615,151 @@ impl Engine {
     }
 }
 
+/// Whether a buffer mapped to be read is (`map_to_read`): None until the GPU answers, then whether it could be. Shared
+/// with the callback of the mapping, which a native backend may call from another thread
+#[derive(Clone, Default)]
+pub(crate) struct Mapped(std::sync::Arc<std::sync::atomic::AtomicU8>);
+
+impl Mapped {
+    /// Not mapped yet, mapped, or failed
+    const STATES: [Option<bool>; 3] = [None, Some(true), Some(false)];
+
+    /// None until the GPU answers, then whether the buffer could be mapped
+    pub fn get(&self) -> Option<bool> {
+        Self::STATES[usize::from(self.0.load(std::sync::atomic::Ordering::Acquire))]
+    }
+
+    /// Sets the answer (None: not mapped yet)
+    pub fn set(&self, mapped: Option<bool>) {
+        let state = Self::STATES.iter().position(|&s| s == mapped).unwrap_or(0);
+
+        self.0.store(state as u8, std::sync::atomic::Ordering::Release);
+    }
+
+    /// The answer, the flag set back to not mapped
+    pub fn take(&self) -> Option<bool> {
+        let state = self.0.swap(0, std::sync::atomic::Ordering::AcqRel);
+
+        Self::STATES[usize::from(state)]
+    }
+}
+
 /// Maps `buffer` to be read, `mapped` set once done (to whether it could be)
-fn map_to_read(buffer: &wgpu::Buffer, mapped: &Rc<Cell<Option<bool>>>) {
+pub(crate) fn map_to_read(buffer: &wgpu::Buffer, mapped: &Mapped) {
     let mapped = mapped.clone();
 
     buffer
         .slice(..)
         .map_async(wgpu::MapMode::Read, move |result| mapped.set(Some(result.is_ok())));
+}
+
+/// The web adapter's exports returning JavaScript objects
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl Engine {
+    /// Tile counters of the raster layers, for diagnostics
+    #[must_use]
+    #[wasm_bindgen(unchecked_return_type = "RasterLayerStats[]")]
+    pub fn stats(&self) -> js_sys::Array {
+        // The relief comes last, with id 0
+        let terrain = self.terrain.as_ref().map(|(source, _)| (0, source));
+
+        self.layers
+            .iter()
+            .filter_map(|(id, slot)| match slot {
+                Slot::Raster(layer) => Some((*id, layer.as_ref())),
+                Slot::Layer(_) => None,
+            })
+            .chain(terrain)
+            .map(|(id, layer)| {
+                let stats = layer.stats;
+
+                crate::js::object(&[
+                    ("id", id.into()),
+                    ("drawn", stats.drawn.into()),
+                    ("loaded", stats.loaded.into()),
+                    ("inFlight", stats.in_flight.into()),
+                    ("queued", stats.queued.into()),
+                    ("standIns", stats.stand_ins.into()),
+                    ("cooling", stats.cooling.into()),
+                    ("missing", stats.missing.into()),
+                ])
+            })
+            .collect()
+    }
+}
+
+/// The exports taking the host's loaders (`host::TileLoader`, `host::CapLoader`): the page's functions in a browser,
+/// the application's natively, where the methods are plain Rust
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+impl Engine {
+    /// Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}. `size`: side of the tiles' textures (256 by
+    /// default); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |
+    /// null>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `caps`:
+    /// draws its polar caps, past Web Mercator's tiles, `(pole, size, signal) => Promise<ImageBitmap | null>` (`pole` 0
+    /// the north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side); `blank`: the server's blank
+    /// tiles, counted as no tile (three numbers each: byte length, high and low words of the FNV-1a 64 of the bytes)
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = addRaster))]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
+    )]
+    pub fn add_raster(
+        &mut self,
+        url: String,
+        min_z: u8,
+        max_z: u8,
+        opacity: f32,
+        saturation: f32,
+        size: Option<i32>,
+        loader: Option<crate::host::TileLoader>,
+        ground: Option<bool>,
+        caps: Option<crate::host::CapLoader>,
+        blank: Option<Box<[u32]>>,
+    ) -> u32 {
+        let mut layer = RasterSource::new(
+            &self.gpu.device,
+            RasterOptions {
+                url,
+                min_z,
+                max_z,
+                opacity,
+                saturation,
+                ground: ground.unwrap_or(true),
+                elevation: false,
+                body: self.camera.body,
+                geoid: false,
+                size: size.unwrap_or(256).clamp(16, 1024),
+                loader,
+                // Three numbers each: byte length, FNV-1a 64's high and low words
+                blank: blank
+                    .unwrap_or_default()
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .map(|&[bytes, high, low]| (bytes, u64::from(high) << 32 | u64::from(low)))
+                    .collect(),
+            },
+        );
+
+        layer.set_caps(&self.gpu.device, caps);
+        self.push(Slot::Raster(Box::new(layer)))
+    }
+
+    /// Another URL or loader for a raster layer, and of its polar caps, its tiles and caps kept until replaced
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = setRasterSource))]
+    pub fn set_raster_source(
+        &mut self,
+        id: u32,
+        url: String,
+        loader: Option<crate::host::TileLoader>,
+        caps: Option<crate::host::CapLoader>,
+    ) {
+        let device = self.gpu.device.clone();
+
+        if let Some(layer) = self.raster_mut(id) {
+            layer.set_source(url, loader);
+            layer.set_caps(&device, caps);
+        }
+    }
 }

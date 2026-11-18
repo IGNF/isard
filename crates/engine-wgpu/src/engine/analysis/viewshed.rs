@@ -14,6 +14,7 @@ use crate::engine::analysis::sights::Sights;
 use crate::engine::media::projectors::Projectors;
 use crate::engine::timing::{FrameParts, Part};
 use crate::layer::Encode;
+use crate::render::shaders::{self, Shader};
 use glam::DVec3;
 use isard_core::analysis::viewshed::{Eye, OBSERVERS, Reach, Settings, relief_tiles};
 use isard_core::view::camera::View;
@@ -163,21 +164,6 @@ pub(in crate::engine) fn uniform_entry(
     }
 }
 
-/// A module of `screen.wgsl` and one of the passes
-pub(in crate::engine) fn module(device: &wgpu::Device, label: &str, source: &str) -> wgpu::ShaderModule {
-    device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some(label),
-        source: wgpu::ShaderSource::Wgsl(
-            format!(
-                "{}\n{}\n{source}",
-                crate::render::shared::view::COMMON,
-                include_str!("viewshed/screen.wgsl")
-            )
-            .into(),
-        ),
-    })
-}
-
 /// The cube's textures: six layers of depths in colors (one more unused: `array_layers`), and the depth buffer each
 /// face is drawn with in turn
 fn cube(device: &wgpu::Device) -> Cube {
@@ -321,9 +307,9 @@ impl Viewshed {
     fn new(engine: &Engine, settings: Settings) -> Self {
         let device = &engine.gpu.device;
         let (compare_layout, tint_layout, outline_layout) = layouts(device);
-        let compare_module = module(device, "viewshed compare", include_str!("viewshed/compare.wgsl"));
-        let tint_module = module(device, "viewshed tint", include_str!("viewshed/tint.wgsl"));
-        let outline_module = module(device, "viewshed outline", include_str!("viewshed/outline.wgsl"));
+        let compare_module = shaders::module(device, &Shader::ViewshedCompare);
+        let tint_module = shaders::module(device, &Shader::ViewshedTint);
+        let outline_module = shaders::module(device, &Shader::Outline);
         // By maximum with the other observers'
         let max = wgpu::BlendComponent {
             src_factor: wgpu::BlendFactor::One,

@@ -10,13 +10,10 @@
 //! `Layer::pick_bytes`) is read back too before the answer, which `pointCloudPoint` then gives at once.
 
 use crate::engine::{Engine, Slot, map_to_read};
-use crate::js;
-use crate::layer::Encode;
+use crate::layer::{Encode, PickDetail};
 use crate::render::{PICK_FORMAT, shared::view};
 use isard_core::pick::Block;
 use isard_core::view::camera;
-use std::cell::Cell;
-use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -61,14 +58,14 @@ struct Pending {
     /// The pass drawn; None without a layer to draw
     drawn: Option<Drawn>,
     /// Set once the buffer is mapped (whether it could be)
-    mapped: Rc<Cell<Option<bool>>>,
+    mapped: crate::engine::Mapped,
     /// The ground position under the point when asked (Mercator)
     ground: Option<glam::DVec2>,
     /// Once its pixels are read (`read`): the feature hit, and the data of that feature on its way back
     /// (`Layer::pick_bytes`)
     read: bool,
     hit: Option<(u32, u32)>,
-    detail: Option<(wgpu::Buffer, Rc<Cell<Option<bool>>>)>,
+    detail: Option<(wgpu::Buffer, crate::engine::Mapped)>,
 }
 
 /// Details of the features picked kept at most (`pointCloudPoint`)
@@ -82,7 +79,17 @@ pub(in crate::engine) struct Picking {
     pending: Vec<Pending>,
     next: u32,
     /// What the data read back says of the features picked, by layer and feature (`Layer::describe_pick`)
-    details: Vec<((u32, u32), JsValue)>,
+    details: Vec<((u32, u32), PickDetail)>,
+}
+
+/// The answer to a picking request (`requestPick`)
+pub struct PickAnswer {
+    /// The screen point asked about (CSS pixels)
+    pub at: (f64, f64),
+    /// The feature there, if any: its layer and its index there
+    pub hit: Option<(u32, u32)>,
+    /// The position there (longitude, latitude), on the relief; None above the horizon
+    pub lon_lat: Option<[f64; 2]>,
 }
 
 #[wasm_bindgen]
@@ -99,7 +106,12 @@ impl Engine {
 
         self.pend_pick(drawn, (x, y), only, ground)
     }
+}
 
+/// The web adapter's exports: the immersive sessions' picking, the answers as JavaScript values
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl Engine {
     /// Asks what an immersive session's controller points at: `ray` its origin and direction (metres of the session's
     /// room, `engine::xr`), the map placed by `placement` (as `renderXr` takes it). The picking pass is drawn along the
     /// ray (a narrow view from its origin, its middle pixel), its answer from `pollPick` as `requestPick`'s; the fills
@@ -132,51 +144,26 @@ impl Engine {
     /// (or for a request given up)
     #[wasm_bindgen(js_name = pollPick, unchecked_return_type = "PickResult | undefined")]
     pub fn poll_pick(&mut self, id: u32) -> JsValue {
-        // The WebGL2 fallback maps its buffers when polled
-        let _ = self.gpu.device.poll(wgpu::PollType::Poll);
+        self.take_pick(id).map_or(JsValue::UNDEFINED, |answer| {
+            let (x, y) = answer.at;
 
-        let Some(index) = self
-            .picking
-            .pending
-            .iter()
-            .position(|p| p.id == id && p.mapped.get().is_some())
-        else {
-            return JsValue::UNDEFINED;
-        };
-        let mut pending = self.picking.pending.remove(index);
-
-        if !pending.read {
-            pending.hit = self.hit_of(&pending);
-            pending.read = true;
-        }
-
-        let hit = pending.hit;
-
-        if !self.detail_read(&mut pending, hit) {
-            self.picking.pending.push(pending);
-
-            return JsValue::UNDEFINED;
-        }
-
-        let (x, y) = pending.at;
-
-        js::object(&[
-            ("x", x.into()),
-            ("y", y.into()),
-            (
-                "hit",
-                hit.map_or(JsValue::UNDEFINED, |(layer, index)| {
-                    js::object(&[("layer", layer.into()), ("index", index.into())])
-                }),
-            ),
-            (
-                "lonLat",
-                pending
-                    .ground
-                    .map(camera::lon_lat)
-                    .map_or(JsValue::UNDEFINED, |p| js::pair(p.x, p.y)),
-            ),
-        ])
+            crate::js::object(&[
+                ("x", x.into()),
+                ("y", y.into()),
+                (
+                    "hit",
+                    answer.hit.map_or(JsValue::UNDEFINED, |(layer, index)| {
+                        crate::js::object(&[("layer", layer.into()), ("index", index.into())])
+                    }),
+                ),
+                (
+                    "lonLat",
+                    answer
+                        .lon_lat
+                        .map_or(JsValue::UNDEFINED, |[lon, lat]| crate::js::pair(lon, lat)),
+                ),
+            ])
+        })
     }
 
     /// The point of a point cloud picked by `pollPick` (its index there): read back with the answer; undefined for
@@ -194,6 +181,39 @@ impl Engine {
 }
 
 impl Engine {
+    /// The answer to request `id` once the GPU has delivered it (then forgotten), None while it is not there yet (or
+    /// for a request given up)
+    pub fn take_pick(&mut self, id: u32) -> Option<PickAnswer> {
+        // The WebGL2 fallback maps its buffers when polled
+        let _ = self.gpu.device.poll(wgpu::PollType::Poll);
+
+        let index = self
+            .picking
+            .pending
+            .iter()
+            .position(|p| p.id == id && p.mapped.get().is_some())?;
+        let mut pending = self.picking.pending.remove(index);
+
+        if !pending.read {
+            pending.hit = self.hit_of(&pending);
+            pending.read = true;
+        }
+
+        let hit = pending.hit;
+
+        if !self.detail_read(&mut pending, hit) {
+            self.picking.pending.push(pending);
+
+            return None;
+        }
+
+        Some(PickAnswer {
+            at: pending.at,
+            hit,
+            lon_lat: pending.ground.map(camera::lon_lat).map(|p| [p.x, p.y]),
+        })
+    }
+
     /// The feature a request's pixels hit (else the fill under its ground position)
     fn hit_of(&self, pending: &Pending) -> Option<(u32, u32)> {
         pending
@@ -248,7 +268,7 @@ impl Engine {
                 encoder.copy_buffer_to_buffer(&source, offset, &buffer, 0, size);
                 self.gpu.queue.submit([encoder.finish()]);
 
-                let mapped = Rc::default();
+                let mapped = crate::engine::Mapped::default();
 
                 map_to_read(&buffer, &mapped);
                 pending.detail = Some((buffer, mapped));
@@ -312,7 +332,7 @@ impl Engine {
         only: Option<Vec<u32>>,
         ground: Option<glam::DVec2>,
     ) -> u32 {
-        let mapped = Rc::new(Cell::new(None));
+        let mapped = crate::engine::Mapped::default();
 
         match &drawn {
             Some(drawn) => map_to_read(&drawn.buffer, &mapped),

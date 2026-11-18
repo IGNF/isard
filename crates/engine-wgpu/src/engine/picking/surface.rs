@@ -14,6 +14,7 @@
 use crate::engine::analysis::viewshed::{texture_entry, uniform_entry};
 use crate::engine::{Engine, Slot, map_to_read, scene};
 use crate::layer::Encode;
+use crate::render::shaders::{self, Shader};
 use glam::{DVec2, DVec3, DVec4};
 use isard_core::view::camera::{self, Camera, View};
 use isard_core::view::cube::{DOWN, face_view};
@@ -30,7 +31,7 @@ const BUFFERS: usize = 3;
 const COPY_MS: f64 = 500.0;
 /// A frame asked for this long after a frame of a move (ms), past the camera's `MOVING_MS`: the copy of the view it
 /// stopped on, soon enough for a drag starting there (its grab and pivot read it)
-const STOPPED_MS: i32 = 150;
+const STOPPED_MS: f64 = 150.0;
 
 /// A probe looks down from this high over the ground (metres)
 const ABOVE: f64 = 2000.0;
@@ -50,25 +51,6 @@ const UNDER_RELIEF: f64 = 50.0;
 /// The camera's arm, and the top round its eye, measured again after this long at most (ms, `arm_hit`, `top_round_eye`)
 const ARM_MS: f64 = 100.0;
 
-/// One pixel of the camera's depth in `STEP` (`step` device pixels), at its middle
-const WGSL: &str = r"
-@group(0) @binding(0) var depth: texture_2d<f32>;
-@group(0) @binding(1) var<uniform> step: vec4<u32>;
-
-@vertex
-fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-  let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
-  return vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
-}
-
-@fragment
-fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-  let size = vec2<i32>(textureDimensions(depth)) - 1;
-  let at = vec2<i32>(position.xy) * i32(step.x) + i32(step.x / 2u);
-  return textureLoad(depth, min(at, size), 0);
-}
-";
-
 /// A copy read back: the view it was drawn with, its size, `step` device pixels a pixel, its pixels (the depth's 24
 /// bits, alpha 0 where nothing was drawn)
 struct Copy {
@@ -82,7 +64,7 @@ struct Copy {
 struct CopySlot {
     buffer: wgpu::Buffer,
     copy: Option<(View, (u32, u32), u32, u32)>,
-    mapped: Rc<Cell<Option<bool>>>,
+    mapped: crate::engine::Mapped,
 }
 
 /// The copies of the camera's depth: the pass making them, the buffers on their way back, the last one read
@@ -114,10 +96,7 @@ impl DepthCopy {
                 uniform_entry(1, wgpu::ShaderStages::FRAGMENT, false),
             ],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("depth copy"),
-            source: wgpu::ShaderSource::Wgsl(WGSL.into()),
-        });
+        let module = shaders::module(device, &Shader::DepthCopy);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("depth copy"),
             bind_group_layouts: &[Some(&layout)],
@@ -282,8 +261,8 @@ impl DepthCopy {
         if moving && !self.waking.replace(true) {
             let (waking, redraw) = (self.waking.clone(), redraw.clone());
 
-            wasm_bindgen_futures::spawn_local(async move {
-                crate::js::sleep(STOPPED_MS).await;
+            crate::host::spawn(async move {
+                crate::host::sleep(STOPPED_MS).await;
                 waking.set(false);
                 redraw();
             });
@@ -317,7 +296,7 @@ impl DepthCopy {
                 mapped_at_creation: false,
             }),
             copy: None,
-            mapped: Rc::default(),
+            mapped: crate::engine::Mapped::default(),
         };
 
         if let Some(index) = free {
@@ -430,6 +409,7 @@ impl Engine {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Engine {
     /// What is drawn under a screen point (CSS pixels): longitude, latitude and its height above the relief (metres),
@@ -473,7 +453,7 @@ struct Pending {
     views: (View, View),
     line: Option<(DVec3, DVec3)>,
     buffer: wgpu::Buffer,
-    mapped: Rc<Cell<Option<bool>>>,
+    mapped: crate::engine::Mapped,
 }
 
 /// The top measured at `at` (degrees), unless far under the relief's copy `relief` there (the plane z = 0 drawn
@@ -589,7 +569,7 @@ impl Probe {
         if self.sights.len() >= KEPT {
             self.sights.remove(0);
         }
-        self.sights.push((key, crate::js::now(), before));
+        self.sights.push((key, crate::host::now(), before));
     }
 
     /// The top round the eye's answer kept, from its block's altitudes; whether it changed
@@ -684,7 +664,7 @@ impl Probe {
                 if self.tops.len() >= KEPT {
                     self.tops.clear();
                 }
-                self.tops.insert(key, (crate::js::now(), top));
+                self.tops.insert(key, (crate::host::now(), top));
 
                 changed
             }
@@ -695,7 +675,7 @@ impl Probe {
                 };
                 let changed = ground.drawn != drawn;
 
-                ground.when = crate::js::now();
+                ground.when = crate::host::now();
                 ground.drawn = drawn;
 
                 changed
@@ -947,7 +927,7 @@ impl Engine {
         );
         queue.submit([encoder.finish()]);
 
-        let mapped = Rc::default();
+        let mapped = crate::engine::Mapped::default();
 
         map_to_read(&buffer, &mapped);
 
@@ -974,7 +954,7 @@ impl Engine {
             return None;
         }
 
-        let now = crate::js::now();
+        let now = crate::host::now();
         let center = self.camera.center;
         let probe = self
             .probe
@@ -1006,7 +986,7 @@ impl Engine {
         let asked = self.probe_mut().arm_asked;
 
         if self.measure(Ask::Arm(key), asked.map(|(was, when)| (was == key, when))) {
-            self.probe_mut().arm_asked = Some((key, crate::js::now()));
+            self.probe_mut().arm_asked = Some((key, crate::host::now()));
         }
 
         self.probe_mut().arm
@@ -1019,7 +999,7 @@ impl Engine {
         let asked = self.probe_mut().eye_asked;
 
         if self.measure(Ask::Eye(key), asked.map(|(was, when)| (was == key, when))) {
-            self.probe_mut().eye_asked = Some((key, crate::js::now()));
+            self.probe_mut().eye_asked = Some((key, crate::host::now()));
         }
 
         self.probe_mut().eye_top
@@ -1029,7 +1009,7 @@ impl Engine {
     /// when. A new one at once, a frame asked for; the same after `ARM_MS`, once the last answer is back. Whether it
     /// was asked for
     fn measure(&mut self, ask: Ask, last: Option<(bool, f64)>) -> bool {
-        let now = crate::js::now();
+        let now = crate::host::now();
         let probe = self.probe_mut();
         let new = last.is_none_or(|(same, _)| !same);
         let again = last.is_some_and(|(_, when)| now - when >= ARM_MS) && probe.pending.is_none();
@@ -1058,13 +1038,13 @@ impl Engine {
     /// looking down at it after a frame and read back a frame or two later (a frame is asked for), the answer kept and
     /// measured again every 250 ms at most
     #[wasm_bindgen(js_name = surfaceAt)]
-    pub fn surface_at(&mut self, lon: f64, lat: f64) -> JsValue {
+    pub fn surface_at(&mut self, lon: f64, lat: f64) -> Option<f64> {
         if !lon.is_finite() || !lat.is_finite() {
-            return JsValue::UNDEFINED;
+            return None;
         }
 
         let key = [lon.to_bits(), lat.to_bits()];
-        let now = crate::js::now();
+        let now = crate::host::now();
 
         self.poll_probe();
 
@@ -1079,9 +1059,7 @@ impl Engine {
             (self.redraw)();
         }
 
-        known
-            .and_then(|(_, top)| top)
-            .map_or(JsValue::UNDEFINED, |top| JsValue::from_f64(top - ground))
+        known.and_then(|(_, top)| top).map(|top| top - ground)
     }
 
     // Whether a point sees another: the ends' longitudes, latitudes and heights above the ground, `[fraction, metres,
@@ -1115,7 +1093,7 @@ impl Engine {
         }
 
         let key = ends.map(f64::to_bits);
-        let now = crate::js::now();
+        let now = crate::host::now();
 
         self.poll_probe();
 
@@ -1191,7 +1169,7 @@ impl Engine {
         }
 
         let key = [lon.to_bits(), lat.to_bits()];
-        let now = crate::js::now();
+        let now = crate::host::now();
         let probe = self
             .probe
             .get_or_insert_with(|| Probe::new(&self.gpu.device, &self.view_binding));

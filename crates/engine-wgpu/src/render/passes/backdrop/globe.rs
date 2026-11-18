@@ -7,6 +7,7 @@
 //! the datum, past Web Mercator's tiles.
 
 use crate::render::layers::raster::caps::{self, Caps};
+use crate::render::shaders::{self, Shader};
 use crate::render::shared::grid::Grid;
 use crate::render::{self, BLEND, axis, clip_matrix};
 use isard_core::view::camera::View;
@@ -66,10 +67,7 @@ impl GlobeBase {
             .flat_map(|j| (0..LON).flat_map(move |i| [lon(i), lat(j), lon(i + 1), lat(j + 1)]))
             .collect();
         // One module for both: the caps' shader after the base's
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("globe"),
-            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("globe.wgsl"), include_str!("caps.wgsl")).into()),
-        });
+        let module = shaders::module(device, &Shader::Globe);
         let (uniforms, layout, group) = render::uniforms(device, "globe", size_of::<GlobeUniforms>() as u64);
         let target = (format, samples);
         let pipeline = sphere_pipeline(device, target, &module, &[&layout], ("vertex", "fragment"));
