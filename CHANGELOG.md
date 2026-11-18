@@ -24,6 +24,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   JavaScript heap, the page's part of adding them in half the time.
 - `toGeoJson()` on the lines, circles, fills and volumes: their features as a FeatureCollection, made from a table's
   columns (`featureAt` and `features` too).
+- The engine built natively (#500): `cargo build -p isard-wgpu` on a desktop or a server, drawing through Vulkan,
+  Metal or DirectX 12. What it asks of its host is behind ports (`host`: the clock and its tasks, the raster tiles'
+  requests and their abort, the image decoder, the application's loaders, the images copied into textures, the
+  surface), the browser's as before and a native one; `Engine::headless` draws into a texture read back
+  (`read_frame`). Not built natively yet: the layers the page's workers load (3D Tiles, models, point clouds), the
+  custom layers, the immersive sessions. A test draws a frame headless and compares it as the visual tests do
+  (lavapipe's software Vulkan in the checks).
+- Every WGSL module of the engine made in one place (`render::shaders`) and validated by naga in the tests, as WebGPU
+  takes it and translated to GLSL ES 3.0 as the WebGL2 fallback does, without a GPU.
 
 ### Changed
 

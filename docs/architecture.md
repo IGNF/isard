@@ -61,7 +61,7 @@ The core is built from five crates, four of them free of the GPU and I/O (tested
 | `crates/core` | the camera and its projections (globe, Mercator, first person), the bodies (Earth, Moon, Mars), the French geoid (mainland and overseas), the selection of tiles in view, label placement, polygons, the vector tiles made ready for the GPU (`vector_tiles`), and exported to the basemap workers as the tessellation module (feature `module`) |
 | `crates/tiles3d` | the 3D Tiles tree and its traversal (refinement, implicit tiling), the decoding of b3dm, pnts and glb (meshopt, quantization, metadata) |
 | `crates/pointcloud` | COPC point clouds: the LAS header, the octree hierarchy, its traversal; the LAZ decoder built apart |
-| `crates/engine-wgpu` | the engine exported to JavaScript, on wgpu: the ground (rasters over the relief), the layers (`render/`, their shaders in WGSL), the passes (shadows and night, viewsheds, panoramas, custom layers), picking |
+| `crates/engine-wgpu` | the engine on wgpu, exported to JavaScript and built natively too (its host behind ports, below): the ground (rasters over the relief), the layers (`render/`, their shaders in WGSL), the passes (shadows and night, viewsheds, panoramas, custom layers), picking |
 | `crates/grid` | GRIB2 and classic NetCDF files read into grids of longitudes and latitudes (a model's wind) |
 
 It ships as eight WebAssembly modules, loaded only when needed:
@@ -81,6 +81,34 @@ The engine holds no network code of its own beyond the raster downloads: it says
 3D Tiles and point cloud requests) and receives what arrives. Its state is plain Rust (the raster cache, the 3D Tiles
 tree, styles, placement), in the crates without GPU so that it can be tested without a browser. WebGPU reads nothing
 back at once: picking, what is under a point and the GPU timings come a frame or two later.
+
+### The engine's host
+
+What the engine asks of its host goes through ports (`crates/engine-wgpu/src/host.rs`), one trait each, implemented
+by each host and chosen when the crate is built, so that calls go straight to it (nothing dynamic on a frame's paths
+nor in the WebAssembly module):
+
+| Port | In a browser (`host::web`) | Natively (`host::native`) |
+|---|---|---|
+| the clock and the tasks (`Host::now`, `sleep`, `spawn`) | `performance.now()`, the page's timers, its microtasks | `Instant`; the engine's tasks run when the application calls `run_tasks` |
+| messages (`Host::warn`, `error`) | the console | the standard error |
+| a raster tile's request and its abort (`Host::fetch_image`, `fetch_heights`, `Aborts`) | `fetch` with the page's rules (`setRequestHeaders`, `setAllowedOrigins`), an `AbortController` | the application's `Network` |
+| the image decoder | `createImageBitmap`, off the main thread | the application's `Decoder` |
+| the tiles an application draws (`DrawsTiles`, `DrawsCaps`: `addRaster`'s `loader` and `caps`) | the page's functions returning promises | the application's `Tiles` and `Caps` |
+| a decoded image copied into a texture (`DecodedImage`) | an `ImageBitmap` (`copyExternalImageToTexture`) | RGBA pixels (`write_texture`) |
+| the surface (`gpu::Target`) | the canvas | a window's surface, or a texture of its own read back (`Engine::headless`, `read_frame`) |
+
+The 3D Tiles loader (`setTileLoader`, `TileLoaderLike`) is the page's port of the same kind, its tiles decoded in the
+page's workers. The exports are the engine's methods: their `#[wasm_bindgen]` annotations are inert off WebAssembly,
+where they are plain Rust; those taking or returning JavaScript values (objects, the page's images and videos, the
+immersive sessions) are the web adapter's, built in WebAssembly only, over the engine's own (`take_pick` under
+`pollPick`, `screen_point` under `project`). Natively the engine is built for Vulkan, Metal or DirectX 12; the layers
+loaded by the page's workers (3D Tiles, models, point clouds), the custom layers and the immersive sessions are not
+built there yet. `crates/engine-wgpu/tests/native.rs` draws a frame headless and compares it as the visual tests
+compare theirs (lavapipe's software Vulkan in the checks; skipped without an adapter).
+
+Every WGSL module is made in one place (`render::shaders`: a `Shader` each, its source assembled there), which the
+tests validate with naga without a GPU, as WebGPU takes them and translated to GLSL ES 3.0 as the WebGL2 fallback does.
 
 ## The SDK
 
