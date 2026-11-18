@@ -9,13 +9,28 @@ const VERSION = '0.52.2';
 const BASE = `https://cdn.jsdelivr.net/npm/monaco-editor@${VERSION}/min`;
 
 export interface Uri {
+  /** Its path (`/examples/…`) */
+  path: string;
   toString(): string;
+}
+
+/** A range of lines and columns, from 1 */
+export interface Range {
+  startLineNumber: number;
+  startColumn: number;
+  endLineNumber: number;
+  endColumn: number;
 }
 
 export interface Model {
   uri: Uri;
   getValue(): string;
   setValue(value: string): void;
+  getLineCount(): number;
+  getLineMaxColumn(line: number): number;
+  getFullModelRange(): Range;
+  /** Edits kept in the undo stack */
+  pushEditOperations(before: unknown[], edits: { range: Range; text: string }[], after: () => null): unknown;
   dispose(): void;
 }
 
@@ -23,6 +38,9 @@ export interface Editor {
   setModel(model: Model): void;
   getModel(): Model | null;
   addCommand(keybinding: number, handler: () => void): void;
+  /** What lies under a point of the page: its line and column in the text */
+  getTargetAtClientPoint(x: number, y: number): { position: { lineNumber: number; column: number } | null } | null;
+  focus(): void;
   layout(): void;
   dispose(): void;
 }
@@ -33,6 +51,7 @@ interface TypeScriptWorker {
 
 export interface Monaco {
   Uri: { parse(value: string): Uri };
+  Range: new (startLine: number, startColumn: number, endLine: number, endColumn: number) => Range;
   KeyMod: { CtrlCmd: number };
   KeyCode: { Enter: number; KeyS: number };
   editor: {
