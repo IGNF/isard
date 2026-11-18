@@ -6,19 +6,20 @@ the two sides work together.
 
 ```mermaid
 flowchart TB
-  subgraph browser["Needs the browser and the GPU (wasm32 only)"]
-    engine["<b>engine-wgpu</b><br/>the engine: WebGPU or WebGL2"]
+  subgraph base["The map: every page loads it"]
+    engine["<b>engine-wgpu</b><br/>the engine: WebGPU or WebGL2<br/><i>wasm32 only</i>"]
+    core["<b>core</b><br/>camera, projections, tiles in view,<br/>labels, polygons and lines,<br/>the tiles' loading state"]
   end
-  subgraph pure["Pure Rust: no GPU, no I/O, tested natively"]
+  subgraph addons["Add-ons: a format each, decoded in workers, loaded with its first layer"]
     tiles3d["<b>tiles3d</b><br/>3D Tiles: tree, traversal, decoding"]
-    pointcloud["<b>pointcloud</b><br/>COPC: octree, traversal, LAZ"]
-    core["<b>core</b><br/>camera, projections, tiles in view,<br/>labels, polygons and lines"]
+    pointcloud["<b>pointcloud</b><br/>COPC, EPT, Potree: octree, traversal, LAZ"]
     grid["<b>grid</b><br/>GRIB2 and NetCDF → grids"]
   end
   engine --> core
   engine --> tiles3d
   engine --> pointcloud
   tiles3d --> core
+  tiles3d --> pointcloud
   pointcloud --> core
 ```
 
@@ -30,11 +31,37 @@ flowchart TB
 | [`engine-wgpu`](engine-wgpu/) | `isard-wgpu` | the engine exported to JavaScript, on wgpu (WebGPU, or its WebGL2 fallback): the ground, the layers, the passes, picking | yes |
 | [`grid`](grid/) | `isard-grid` | GRIB2 and NetCDF files read into grids (a model's wind), the wind through a city's streets | no |
 
-`grid` depends on nothing of the others. Nothing depends on `engine-wgpu`.
+`grid` depends on nothing of the others. Nothing depends on `engine-wgpu`. Every crate but `engine-wgpu` is pure Rust:
+no GPU, no browser, no I/O, tested natively.
 
-## The seven modules
+## The base and the add-ons
 
-`bun run build` (`scripts/build.ts`) compiles the crates to seven WebAssembly modules. Each module is loaded only when
+Two crates are the map itself: `core`, where things are and what the GPU gets from them, and `engine-wgpu`, which
+draws them. Every page loads them, as `isard_webgpu_bg.wasm` (or the WebGL2 fallback's module).
+
+The three others each read a family of formats, and are add-ons in what a page loads: their decoding runs in the
+workers, from a module of its own (the next section), loaded with the first layer that needs it. A map without 3D
+Tiles, point clouds or grids never downloads them.
+
+What the engine keeps of them, and what they would need to stand on their own:
+
+| Add-on | In the engine | On its own |
+|---|---|---|
+| `grid` | nothing: the workers read the grids, and the page hands them to the engine as any field (a flow layer's wind) | depends on no other crate; a pure Rust GRIB2 (CCSDS packing included) and classic NetCDF reader, but for `street` (the wind through a city's streets, isard's own) |
+| `tiles3d` | the tree and its traversal (on the main thread), the glTF decoder of the models layer (`addModel`) and of the tiles decoded without workers; the engine meets 3D Tiles in its 3D Tiles layer, the models layer and the draping over 3D tiles | depends on `core` (the camera, the tiles' loading state) and `pointcloud` (pnts) |
+| `pointcloud` | the octree traversal (on the main thread) | depends on `core` (the camera, the tiles' loading state) |
+
+The loading state of the tiles of a tree and the GPU memory budget the layers share are in `core` (`loading`), not in
+an add-on: the engine's frame and its vector layers use them too. `tiles3d` and `pointcloud` linked into the engine,
+with its 3D Tiles and point cloud layers and their shaders, weigh about a fifth of the WebGPU module (measured on
+2026-11-18, some 530 KB of 2.65 MB of code and data before `wasm-opt`): a build of the engine without them is possible
+behind cargo features, but none is shipped, since the npm package carries one engine.
+
+All crates are `publish = false`: none is a library with a stable API yet. `grid` is the nearest to one.
+
+## The eight modules
+
+`bun run build` (`scripts/build.ts`) compiles the crates to eight WebAssembly modules. Each module is loaded only when
 it is needed, by the page or by its workers:
 
 ```mermaid
@@ -104,7 +131,7 @@ cargo test -p isard-core                      # one crate
 cargo bench -p isard-core                     # benchmarks: core, tiles3d
 cargo clippy --all-targets -- -D warnings    # as the CI runs it (bun run lint runs the wasm targets too)
 cargo clippy -p isard-wgpu --target wasm32-unknown-unknown -- -D warnings   # the engine (also --no-default-features --features webgl)
-bun run build                                # the seven modules, their bindings, the package
+bun run build                                # the eight modules, their bindings, the package
 ```
 
 The toolchain is pinned by `rust-toolchain.toml` (rustup installs it with the `wasm32-unknown-unknown` target);

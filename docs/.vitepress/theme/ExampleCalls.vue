@@ -84,7 +84,7 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     [
       'basemap',
       'cuts the vector tiles into shapes: areas, lines, buildings, labels',
-      'basemap.worker.js · isard-tess · isard_tess_bg.wasm',
+      'basemap.worker.js · isard-core · isard_tess_bg.wasm',
     ],
     ['gpu', 'draws the shapes in 3D, sharp at any zoom'],
   ],
