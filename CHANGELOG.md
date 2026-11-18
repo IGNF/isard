@@ -33,6 +33,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (lavapipe's software Vulkan in the checks).
 - Every WGSL module of the engine made in one place (`render::shaders`) and validated by naga in the tests, as WebGPU
   takes it and translated to GLSL ES 3.0 as the WebGL2 fallback does, without a GPU.
+- A frame's draw list in the core's types (#501): `isard_core::draw`, what a layer draws (draws of a specialised
+  material, their mesh and bindings by handle, their ranges, the passes it takes part in: the frame, the scenes'
+  depths, the lights, picking), and `draw::graph`, the frame's passes and what each reads and writes. The extrusions
+  are drawn through it, encoded by the engine's backend (`render::draw`) rather than by the layer, their pictures
+  the same on both renderers and natively; a native test draws blocks in the sun and picks one.
 
 ### Changed
 

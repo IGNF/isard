@@ -499,6 +499,7 @@ impl Engine {
                         ground: &self.raster_pass,
                         grid: &self.grid,
                         clipped: self.clip_volume.is_some(),
+                        shared: &self.shared,
                     };
 
                     if ids {

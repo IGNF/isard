@@ -67,6 +67,12 @@ flowchart TB
     depth not kept past it. The stencil (`engine::FramePass`): a layer drawing each pixel once (translucent lines)
     takes a reference of its own (`stencil_reference`: no clear needed), a shadow volume asks for a clear stencil
     (`clear_stencil`: 0 drawn over the screen, `render::stencil_clear`, only if a reference was used since).
+  - `render/draw.rs`: the draw lists' backend. A layer whose `prepare` makes a draw list (`isard_core::draw::DrawList`:
+    draws of a material, their mesh and bindings by handle, their ranges, the passes it takes part in; `Layer::draws`)
+    encodes nothing itself: `render::draw::encode` encodes its list in each pass (the defaults of `Layer::encode`,
+    `encode_depth`, `encode_lights`, `encode_pick`), each material with its pipelines (`render::draw::Materials`,
+    `draw/blocks.rs`), each handle resolved by the layer (`render::draw::Resources`, kept in a `Store`). The
+    extrusions are drawn so (#501); the frame's passes, what each reads and writes, in `isard_core::draw::graph`.
 - The sun's shadows and the night (`engine/scene.rs`, `scene.wgsl`): the solid scene's depth from the sun (a depth
   map read by comparison) and from the camera (its depth packed in a color, `view.wgsl`'s `fragment_depth`: the
   fallback reads no depth texture back) before the frame's pass (`Layer::encode_depth`, `render::depth_pipeline`; the

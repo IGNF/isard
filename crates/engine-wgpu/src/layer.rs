@@ -2,10 +2,12 @@
 
 pub use crate::engine::{FramePass, PassTimes};
 use crate::render::Shared;
+use crate::render::draw::{self, Resources};
 use crate::render::layers::raster::{RasterPass, RasterSource};
 use crate::render::layers::symbols::{GlyphAtlas, IconAtlas};
 use crate::render::shared::grid::Grid;
 use crate::render::shared::loading::{Memory, Unloadable};
+use isard_core::draw::{DrawList, Pass};
 use isard_core::view::camera::{Camera, View};
 use std::any::Any;
 
@@ -132,10 +134,14 @@ pub struct Encode<'a> {
     pub grid: &'a Grid,
     /// A clipping volume cuts the 3D layers: their pipelines' variants cut by it (`render::Clippable`)
     pub clipped: bool,
+    /// What the layers share: the draw lists' materials (`render::draw::Materials`)
+    pub shared: &'a Shared,
 }
 
 /// A layer drawn over the ground. Its frame comes in two halves: `prepare` loads what the view needs and writes its
-/// buffers (every layer's before the pass), `encode` records its draws into the frame's pass, in the layers' order
+/// buffers (every layer's before the pass), `encode` records its draws into the frame's pass, in the layers' order. A
+/// layer whose `prepare` makes a draw list (`draws`) encodes nothing itself: the backend encodes its list in each pass
+/// it takes part in (`render::draw::encode`, the defaults of `encode`, `encode_depth`, `encode_lights`, `encode_pick`)
 pub trait Layer: Any {
     /// Places its labels before the frame is prepared, from the top layer down, against the `grid` the layers above
     /// left (`full`: worked out anew, else the labels shown following the camera); whether it waits for a frame
@@ -170,8 +176,17 @@ pub trait Layer: Any {
     /// pass with its timestamps from `times` (a timed frame)
     fn offscreen(&self, _encoder: &mut wgpu::CommandEncoder, _encode: &Encode, _times: &mut PassTimes<'_, '_>) {}
 
+    /// Its draw list of the frame (`prepare`'s) and what its handles name on the GPU; None: it encodes its own draws
+    fn draws(&self) -> Option<(&DrawList, &dyn Resources)> {
+        None
+    }
+
     /// Records its draws into the frame's pass
-    fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode);
+    fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {
+        if let Some(draws) = self.draws() {
+            draw::encode(pass.render(), draws, Pass::Color, encode);
+        }
+    }
 
     /// The layer `id` was removed: what it held of it let go (a link to it)
     fn forget(&mut self, _id: u32) {}
@@ -180,7 +195,11 @@ pub trait Layer: Any {
     /// the camera's, a probe's, a viewshed's cube): the view's group of `encode` is the camera's or another sharing its
     /// local frame (`off_camera()` in WGSL), what is drawn is what the frame selected. The pass has no color, its depth
     /// the frame's format, single sampled (`render::depth_pipeline`)
-    fn encode_depth(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {}
+    fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        if let Some(draws) = self.draws() {
+            draw::encode(pass, draws, Pass::Depth, encode);
+        }
+    }
 
     /// Whether it is drawn over the sun's shadows and the night, untouched by them (the labels): with a sun, such
     /// layers are drawn last, in their order, over everything else darkened and lit
@@ -223,7 +242,11 @@ pub trait Layer: Any {
 
     /// Its lights at night (`night`: how dark, 0 to 1), added to the frame once the night has darkened it, before the
     /// labels: lit windows, glowing streets; depth tested against the frame, blended additively
-    fn encode_lights(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode, _night: f32) {}
+    fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
+        if let Some(draws) = self.draws() {
+            draw::encode(pass, draws, Pass::Lights, encode);
+        }
+    }
 
     /// GPU memory of its tiles (bytes): what the map's budget counts (`Engine::keep_to_budget`)
     fn held(&self) -> usize {
@@ -257,7 +280,11 @@ pub trait Layer: Any {
     /// Records its draws into a picking pass: each feature in `pick_color` of its number (`view.wgsl`; the view's
     /// group of `encode` carries the layer's ordinal). The pass's target is `render::PICK_FORMAT`, single sampled, its
     /// depth the frame's format
-    fn encode_pick(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {}
+    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        if let Some(draws) = self.draws() {
+            draw::encode(pass, draws, Pass::Pick, encode);
+        }
+    }
 
     /// Whether it draws into the features' ids the effects read (`render::effects`, `encode_ids`)
     fn has_ids(&self) -> bool {

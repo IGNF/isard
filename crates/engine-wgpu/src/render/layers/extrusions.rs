@@ -19,17 +19,18 @@
 //! through its overlay (`Overlay::prepare_draped`).
 
 use crate::engine::Engine;
-use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::layer::{Frame, Layer};
+use crate::render::draw::{Groups, Resources, Store, blocks};
 use crate::render::layers::features::Features;
 use crate::render::layers::features::lines::buffer;
 use crate::render::layers::network::NetworkLayer;
-use crate::render::shaders::{self, Shader};
 use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::overlay::{DRAPE_MARGIN, Overlay};
-use crate::render::{Clippable, Shared, shared::table};
+use crate::render::{Shared, shared::table};
 use glam::DVec2;
+use isard_core::draw::{DrawList, Handle, Material, Pass, Passes};
 use isard_core::mesh::pieces::{Grid, Look, Visible};
-use isard_core::mesh::shapes::{self, Block, Polygons};
+use isard_core::mesh::shapes::{self, Polygons};
 use isard_core::style::{LayerStyle, Layout};
 use isard_core::view::anchor;
 use std::collections::BTreeMap;
@@ -38,17 +39,6 @@ use wasm_bindgen::prelude::*;
 
 /// Highest block above its ground, metres, to bound the batches in view (the tallest towers are lower)
 const MAX_HEIGHT: f64 = 1000.0;
-/// The attributes of a block's vertex: offset, centroid, feature, level, shade, along, roof
-const ATTRIBUTES: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
-    0 => Float32x2, 1 => Float32x2, 2 => Uint32, 3 => Float32, 4 => Float32, 5 => Float32, 6 => Float32x2
-];
-const _: () = assert!(size_of::<Block>() == 40);
-/// The vertex buffer of the blocks' pipelines
-const BUFFERS: [Option<wgpu::VertexBufferLayout<'static>>; 1] = [Some(wgpu::VertexBufferLayout {
-    array_stride: size_of::<Block>() as u64,
-    step_mode: wgpu::VertexStepMode::Vertex,
-    attributes: &ATTRIBUTES,
-})];
 
 /// The value a block is colored by (`extrusions.wgsl`'s `block_value`): with a linked network (`blocks.params.y`), the
 /// quickest way from its two nodes (their values, plus the costs from them: the batch's anchors), none past the highest
@@ -90,172 +80,6 @@ pub struct BlockUniforms {
     pub zoom: [f32; 4],
 }
 
-/// The pipelines of the extrusion layers, made with the first: solid, or translucent in two passes
-pub struct Pipelines {
-    /// Group 3: a batch's uniforms, the linked network's values, the batch's anchors on it
-    layout: wgpu::BindGroupLayout,
-    draws: Clippable<Draws>,
-}
-
-/// The pipelines of the extrusions' draws
-struct Draws {
-    /// Tested and written, the blocks hiding one another
-    solid: wgpu::RenderPipeline,
-    /// A translucent layer's depth, its colors not written
-    depth: wgpu::RenderPipeline,
-    /// Then its colors, only where the depth just drawn is
-    color: wgpu::RenderPipeline,
-    /// The picking pass's
-    pick: wgpu::RenderPipeline,
-    /// Their depth alone, into a scene's depth (the sun's map, the camera's)
-    depth_only: wgpu::RenderPipeline,
-    /// The lit windows at night, added on the faces drawn
-    lights: wgpu::RenderPipeline,
-}
-
-impl Pipelines {
-    fn new(device: &wgpu::Device, shared: &Shared) -> Self {
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("extrusions"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                table::layout_entry(1),
-                table::layout_entry(2),
-            ],
-        });
-        let module = shaders::module(device, &Shader::Extrusions);
-        let pipeline_layout = shared.pipeline_layout(
-            device,
-            "extrusions",
-            &[&shared.overlay_layout, &shared.features_layout, &layout],
-        );
-        let for_draws = device.clone();
-        let targets = [false, true].map(|pick| (shared.color_target(pick), shared.multisample(pick)));
-        let format = shared.format;
-        let draws = Clippable::new(move |clipped| {
-            Draws::new(&for_draws, (&module, &pipeline_layout), (&targets, format), clipped)
-        });
-
-        Self { layout, draws }
-    }
-
-    /// The pipelines of the engine's extrusion layers, made with the first
-    fn of(device: &wgpu::Device, shared: &Shared) -> Rc<Self> {
-        shared
-            .extrusions
-            .get_or_init(|| Rc::new(Self::new(device, shared)))
-            .clone()
-    }
-}
-
-impl Draws {
-    /// The draws' pipelines, `clipped` cut by the clipping volume; `targets` the frame's and the picking pass's (color,
-    /// multisampling), `format` the frame's
-    fn new(
-        device: &wgpu::Device,
-        (module, pipeline_layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout),
-        (targets, format): (
-            &[(wgpu::ColorTargetState, wgpu::MultisampleState); 2],
-            wgpu::TextureFormat,
-        ),
-        clipped: bool,
-    ) -> Self {
-        // `pick`: into the picking pass, its depth tested and written, else the frame
-        let pipeline = |write: bool, compare, write_mask, pick: bool| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("extrusions"),
-                layout: Some(pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module,
-                    entry_point: Some("vertex"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    buffers: &BUFFERS,
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module,
-                    entry_point: Some(if pick { "fragment_pick" } else { "fragment" }),
-                    compilation_options: wgpu::PipelineCompilationOptions {
-                        constants: &[crate::render::clip_constant(clipped)],
-                        ..Default::default()
-                    },
-                    targets: &[Some(wgpu::ColorTargetState {
-                        write_mask,
-                        ..targets[usize::from(pick)].0.clone()
-                    })],
-                }),
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: crate::gpu::DEPTH,
-                    depth_write_enabled: Some(write),
-                    depth_compare: Some(compare),
-                    stencil: wgpu::StencilState::default(),
-                    bias: wgpu::DepthBiasState::default(),
-                }),
-                multisample: targets[usize::from(pick)].1,
-                multiview_mask: None,
-                cache: None,
-            })
-        };
-        let less_equal = wgpu::CompareFunction::LessEqual;
-
-        let depth_only = crate::render::depth_pipeline(
-            device,
-            pipeline_layout,
-            (module, "vertex", "fragment_clip_depth", clipped),
-            &BUFFERS,
-            wgpu::PrimitiveState::default(),
-            wgpu::StencilState::default(),
-        );
-
-        let lights = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("extrusion lights"),
-            layout: Some(pipeline_layout),
-            vertex: wgpu::VertexState {
-                module,
-                entry_point: Some("vertex"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &BUFFERS,
-            },
-            fragment: Some(wgpu::FragmentState {
-                module,
-                entry_point: Some("fragment_lights"),
-                compilation_options: wgpu::PipelineCompilationOptions {
-                    constants: &[crate::render::clip_constant(clipped)],
-                    ..Default::default()
-                },
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(crate::render::ADD),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: Some(crate::render::lights_depth()),
-            multisample: targets[0].1,
-            multiview_mask: None,
-            cache: None,
-        });
-
-        Self {
-            depth_only,
-            lights,
-            solid: pipeline(true, less_equal, wgpu::ColorWrites::ALL, false),
-            pick: pipeline(true, less_equal, wgpu::ColorWrites::ALL, true),
-            depth: pipeline(true, less_equal, wgpu::ColorWrites::empty(), false),
-            color: pipeline(false, wgpu::CompareFunction::Equal, wgpu::ColorWrites::ALL, false),
-        }
-    }
-}
-
 /// A batch of blocks: its feature tables, its anchor, its blocks sorted by square
 struct Batch {
     features: Features,
@@ -276,14 +100,17 @@ struct Batch {
     grid: Grid,
     start: Vec<u32>,
     reach: f64,
-    /// The squares in view and their indices, kept from frame to frame; this frame's ranges of indices
+    /// The squares in view and their indices, kept from frame to frame
     visible: Visible,
-    ranges: Vec<(u32, u32)>,
 }
 
-/// An extrusion layer: its batches (by key) of blocks, with their own feature tables, and the ramp and style they share
+/// An extrusion layer: its batches (by key) of blocks, with their own feature tables, and the ramp and style they
+/// share. What it draws in a frame is a draw list (`isard_core::draw`), a draw per batch in view, which the backend
+/// encodes (`render::draw`): the draw's mesh and bindings its batch's handle
 pub struct ExtrusionLayer {
-    batches: BTreeMap<u32, Batch>,
+    /// The batches, and their handles by key (the keys' order the drawing's)
+    batches: Store<Batch>,
+    keys: BTreeMap<u32, Handle>,
     /// Shared by the batches
     pub layer: LayerStyle,
     ramp: Option<(Vec<u8>, f32, f32)>,
@@ -291,16 +118,15 @@ pub struct ExtrusionLayer {
     pub facades: bool,
     /// A raster layer draped on its roofs, or every face (`setDrape`)
     pub drape: Option<DrapeStyle>,
-    pipelines: Rc<Pipelines>,
+    pipelines: Rc<blocks::Pipelines>,
     /// The network whose node values color the blocks: its id, its values, the highest value shown; the generation of
     /// the link (the batches' groups made again when it changes)
     link: Option<(u32, wgpu::Texture, f32)>,
     generation: u64,
     /// Bound without a link, or without anchors
     empty: (wgpu::Texture, wgpu::Texture),
-    /// This frame: drawn, translucent (in two passes)
-    draw: bool,
-    translucent: bool,
+    /// This frame's draws
+    list: DrawList,
 }
 
 impl ExtrusionLayer {
@@ -316,17 +142,17 @@ impl ExtrusionLayer {
         };
 
         Self {
-            batches: BTreeMap::new(),
+            batches: Store::default(),
+            keys: BTreeMap::new(),
             layer: LayerStyle::default(),
             ramp: None,
             facades: false,
             drape: None,
-            pipelines: Pipelines::of(device, shared),
+            pipelines: blocks::Pipelines::of(device, shared),
             link: None,
             generation: 0,
             empty: (values, anchors),
-            draw: false,
-            translucent: false,
+            list: DrawList::default(),
         }
     }
 
@@ -356,36 +182,37 @@ impl ExtrusionLayer {
             queue,
             self.ramp.as_ref().map(|(rgba, lo, hi)| (rgba.as_slice(), *lo, *hi)),
         );
-        self.batches.insert(
-            key,
-            Batch {
-                features,
-                overlay: Overlay::new(device, shared),
-                uniforms: device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("extrusion batch"),
-                    size: size_of::<BlockUniforms>() as u64,
-                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                }),
-                group: None,
-                anchors: None,
-                vertices: buffer(
-                    device,
-                    wgpu::BufferUsages::VERTEX,
-                    bytemuck::cast_slice(&blocks.vertices),
-                ),
-                indices: buffer(device, wgpu::BufferUsages::INDEX, bytemuck::cast_slice(&blocks.indices)),
-                count: blocks.indices.len() as u32,
-                origin,
-                min,
-                max,
-                grid: chunks.grid,
-                start: chunks.start,
-                reach: chunks.reach,
-                visible: Visible::default(),
-                ranges: Vec::new(),
-            },
-        );
+        let handle = self.batches.insert(Batch {
+            features,
+            overlay: Overlay::new(device, shared),
+            uniforms: device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("extrusion batch"),
+                size: size_of::<BlockUniforms>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+            group: None,
+            anchors: None,
+            vertices: buffer(
+                device,
+                wgpu::BufferUsages::VERTEX,
+                bytemuck::cast_slice(&blocks.vertices),
+            ),
+            indices: buffer(device, wgpu::BufferUsages::INDEX, bytemuck::cast_slice(&blocks.indices)),
+            count: blocks.indices.len() as u32,
+            origin,
+            min,
+            max,
+            grid: chunks.grid,
+            start: chunks.start,
+            reach: chunks.reach,
+            visible: Visible::default(),
+        });
+
+        // The batch replaced: its handle names nothing from now on
+        if let Some(replaced) = self.keys.insert(key, handle) {
+            self.batches.remove(replaced);
+        }
 
         Ok(())
     }
@@ -394,8 +221,9 @@ impl ExtrusionLayer {
     pub fn features(&mut self, key: Option<u32>) -> Vec<&mut Features> {
         match key {
             Some(key) => self
-                .batches
-                .get_mut(&key)
+                .keys
+                .get(&key)
+                .and_then(|&handle| self.batches.get_mut(handle))
                 .map(|b| &mut b.features)
                 .into_iter()
                 .collect(),
@@ -430,7 +258,7 @@ impl ExtrusionLayer {
         key: u32,
         anchors: &[f32],
     ) -> Result<(), String> {
-        let Some(batch) = self.batches.get_mut(&key) else {
+        let Some(batch) = self.keys.get(&key).and_then(|&handle| self.batches.get_mut(handle)) else {
             return Ok(());
         };
         let count = batch.features.count;
@@ -493,57 +321,65 @@ impl ExtrusionLayer {
         (heights, anchor::shift(batch.origin, frame.view), batch.reach, true)
     }
 
-    /// Draws the ranges in view of each batch with the pipeline set
-    fn draw_batches(&self, pass: &mut wgpu::RenderPass<'_>) {
-        for batch in self.batches.values().filter(|b| !b.ranges.is_empty()) {
-            let Some((_, group)) = &batch.group else {
-                continue;
-            };
-
-            pass.set_bind_group(1, batch.overlay.group(), &[]);
-            pass.set_bind_group(2, &batch.features.group, &[]);
-            pass.set_bind_group(3, group, &[]);
-            pass.set_vertex_buffer(0, batch.vertices.slice(..));
-            pass.set_index_buffer(batch.indices.slice(..), wgpu::IndexFormat::Uint32);
-            for &(first, end) in &batch.ranges {
-                pass.draw_indexed(first..end, 0, 0..1);
-            }
+    /// Removes the batch `key` (nothing if there is none)
+    pub fn remove_batch(&mut self, key: u32) {
+        if let Some(handle) = self.keys.remove(&key) {
+            self.batches.remove(handle);
         }
+    }
+}
+
+impl Resources for ExtrusionLayer {
+    fn mesh(&self, mesh: Handle) -> Option<(&wgpu::Buffer, &wgpu::Buffer)> {
+        self.batches.get(mesh).map(|b| (&b.vertices, &b.indices))
+    }
+
+    fn groups(&self, bindings: Handle) -> Option<Groups<'_>> {
+        let batch = self.batches.get(bindings)?;
+
+        Some([batch.overlay.group(), &batch.features.group, &batch.group.as_ref()?.1])
     }
 }
 
 impl Layer for ExtrusionLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        self.draw = !self.batches.is_empty() && self.layer.shows(frame.camera.zoom);
-        if !self.draw {
+        let shows = !self.keys.is_empty() && self.layer.shows(frame.camera.zoom);
+        // A translucent color too (a feature's, or the ramp's): the faces behind would show through
+        let material = Material::Blocks {
+            translucent: self.layer.translucent() || self.batches.values().any(|b| b.features.colors_translucent()),
+        };
+
+        // The list made again: the handles of the batches removed since the last one can be given again
+        self.list.clear(if shows { material.passes() } else { Passes::NONE });
+        self.batches.release();
+        if !shows {
             return false;
         }
 
         let mut batches = std::mem::take(&mut self.batches);
         let drape = frame.drape.zip(self.drape);
+        let pad = DVec2::splat(DRAPE_MARGIN);
 
         // The picking pass numbers the layer's features in turn, batch after batch (out of view or not)
         let mut base = 0u32;
 
-        for batch in batches.values_mut() {
+        for &handle in self.keys.values() {
+            let Some(batch) = batches.get_mut(handle) else {
+                continue;
+            };
             let first = base;
 
             base = base.wrapping_add(batch.features.count as u32);
 
             let look = Self::look(frame, batch);
+            let ranges = batch
+                .visible
+                .update_nearest_first(&batch.grid, &batch.start, frame.view, look);
 
-            batch.ranges.clear();
-            batch.ranges.extend_from_slice(batch.visible.update_nearest_first(
-                &batch.grid,
-                &batch.start,
-                frame.view,
-                look,
-            ));
-            if batch.count == 0 || batch.ranges.is_empty() {
+            if batch.count == 0 || ranges.is_empty() {
                 continue;
             }
-
-            let pad = DVec2::splat(DRAPE_MARGIN);
+            self.list.push(material, (handle, handle), ranges);
 
             batch.features.layer = self.layer;
             batch
@@ -574,10 +410,12 @@ impl Layer for ExtrusionLayer {
             }
         }
         self.batches = batches;
-        // A translucent color too (a feature's, or the ramp's): the faces behind would show through
-        self.translucent = self.layer.translucent() || self.batches.values().any(|b| b.features.colors_translucent());
 
         false
+    }
+
+    fn draws(&self) -> Option<(&DrawList, &dyn Resources)> {
+        Some((&self.list, self))
     }
 
     fn forget(&mut self, id: u32) {
@@ -590,59 +428,12 @@ impl Layer for ExtrusionLayer {
         self.drape.map(|d| d.raster)
     }
 
-    fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
-        let pass = frame.render();
-
-        if !self.draw {
-            return;
-        }
-        let draws = self.pipelines.draws.get(encode.clipped);
-
-        pass.set_bind_group(0, encode.view_group, &[]);
-        if self.translucent {
-            // Depth first: then each pixel is colored by its nearest face only
-            pass.set_pipeline(&draws.depth);
-            self.draw_batches(pass);
-            pass.set_pipeline(&draws.color);
-        } else {
-            pass.set_pipeline(&draws.solid);
-        }
-        self.draw_batches(pass);
-    }
-
     fn pickable(&self) -> bool {
-        self.draw
+        self.list.passes.has(Pass::Pick)
     }
 
     fn solid(&self) -> bool {
         true
-    }
-
-    fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        if !self.draw {
-            return;
-        }
-        pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_pipeline(&self.pipelines.draws.get(encode.clipped).depth_only);
-        self.draw_batches(pass);
-    }
-
-    fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
-        if !self.draw {
-            return;
-        }
-        pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_pipeline(&self.pipelines.draws.get(encode.clipped).lights);
-        self.draw_batches(pass);
-    }
-
-    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        if !self.draw {
-            return;
-        }
-        pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_pipeline(&self.pipelines.draws.get(encode.clipped).pick);
-        self.draw_batches(pass);
     }
 }
 
@@ -755,7 +546,7 @@ impl Engine {
     #[wasm_bindgen(js_name = removeExtrusionBatch)]
     pub fn remove_extrusion_batch(&mut self, id: u32, key: u32) {
         if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
-            layer.batches.remove(&key);
+            layer.remove_batch(key);
         }
     }
 }
