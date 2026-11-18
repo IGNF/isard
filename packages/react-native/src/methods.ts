@@ -169,6 +169,7 @@ export const METHODS = [
   'disconnectedCallback',
   'dispose',
   'download',
+  'downloaded',
   'drape',
   'drawNow',
   'drawSights',

@@ -15,7 +15,7 @@ import { type ControlSpec, controlOf } from '../ui/control-spec.ts';
 import type { Control } from '../ui/controls.ts';
 import { sameJson } from '../util/same.ts';
 import type { MapDescription } from './description.ts';
-import { type DescribedLayer, download, type Loaded, loadSpec } from './layer-spec.ts';
+import { type DescribedLayer, type Downloads, downloaded, type Loaded, loadSpec } from './layer-spec.ts';
 
 /** The camera's settings of a description */
 const CAMERA = ['center', 'zoom', 'pitch', 'bearing'] as const;
@@ -202,6 +202,8 @@ export class DescriptionState {
   private async setLayers(specs: readonly DescribedLayer[]): Promise<void> {
     const keys = keysOf(specs);
     const known = new Map(this.entries.filter((e) => stillThere(this.map, e.loaded)).map((e) => [e.key, e]));
+    // A file read by several layers downloaded once
+    const downloads: Downloads = new Map();
     const entries = await Promise.all(
       specs.map(async (spec, i): Promise<Entry> => {
         const key = keys[i] ?? '';
@@ -209,7 +211,7 @@ export class DescriptionState {
 
         known.delete(key);
 
-        return { key, spec, loaded: await this.layer(old, spec) };
+        return { key, spec, loaded: await this.layer(old, spec, downloads) };
       }),
     );
 
@@ -228,8 +230,8 @@ export class DescriptionState {
   }
 
   /** A layer brought to its new description: kept, changed, or made anew */
-  private async layer(old: Entry | undefined, spec: DescribedLayer): Promise<Loaded> {
-    if (!old) return loadSpec(this.map, spec);
+  private async layer(old: Entry | undefined, spec: DescribedLayer, downloads: Downloads): Promise<Loaded> {
+    if (!old) return loadSpec(this.map, spec, downloads);
     if (sameJson(old.spec, spec)) return old.loaded;
 
     const layer = old.loaded;
@@ -237,7 +239,7 @@ export class DescriptionState {
     if (LOADED_TYPES.has(spec.type) || !(layer instanceof Layer)) {
       removeLoaded(layer);
 
-      return loadSpec(this.map, spec);
+      return loadSpec(this.map, spec, downloads);
     }
 
     // The descriptions as isard/bind compares them: a data URL is a value like another, downloaded when it changed
@@ -247,9 +249,9 @@ export class DescriptionState {
     if (change.rebuild) {
       layer.remove();
 
-      return loadSpec(this.map, spec);
+      return loadSpec(this.map, spec, downloads);
     }
-    if (typeof change.own.data === 'string') change.own.data = await download(change.own.data);
+    if (typeof change.own.data === 'string') change.own.data = await downloaded(change.own.data, downloads);
     applyLayerChange(layer, spec as BoundLayerSpec, change);
 
     return layer;
