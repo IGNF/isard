@@ -3,6 +3,7 @@ import { withBase } from 'vitepress';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { CATEGORIES } from '../../examples/catalog.ts';
 import { data } from '../../examples/gallery.data.ts';
+import { BRICKS, type Brick, GROUPS, withImports, withSpec } from './sandbox/bricks.ts';
 import { type Editor, loadMonaco, type Model, type Monaco } from './sandbox/monaco.ts';
 import { type PythonRun, runPython } from './sandbox/python.ts';
 import {
@@ -45,6 +46,8 @@ const status = ref('Loading the editor…');
 const fromLink = ref(false);
 const logs = ref<{ level: string; text: string }[]>([]);
 const copied = ref(false);
+/** The palette of bricks shown */
+const palette = ref(false);
 const editorElement = ref<HTMLElement>();
 const viewElement = ref<HTMLElement>();
 
@@ -94,6 +97,13 @@ const toAddress = (code?: string) => {
   history.replaceState(history.state, '', `#${params.toString()}`);
 };
 
+/** The editor's language of a file */
+const languageOf = (path: string) => {
+  if (path.endsWith('.py')) return 'python';
+
+  return path.endsWith('.json') ? 'json' : 'typescript';
+};
+
 /** Opens an example, its files changed by a link's `changed` */
 const open = async (changed?: Record<string, string>) => {
   const m = monaco;
@@ -114,11 +124,7 @@ const open = async (changed?: Record<string, string>) => {
     model.dispose();
   });
   models = Object.entries(opened.files).map(([path, text]) =>
-    m.editor.createModel(
-      changed?.[path] ?? text,
-      path.endsWith('.py') ? 'python' : 'typescript',
-      m.Uri.parse(uriOf(path)),
-    ),
+    m.editor.createModel(changed?.[path] ?? text, languageOf(path), m.Uri.parse(uriOf(path))),
   );
   project.value = opened;
   show(opened.entry);
@@ -140,9 +146,17 @@ const compiled = async (): Promise<Record<string, string>> => {
   if (!monaco) return {};
 
   const worker = await monaco.languages.typescript.getTypeScriptWorker();
-  const client = await worker(...models.map((m) => m.uri));
+  const scripts = models.filter((m) => !m.uri.path.endsWith('.json'));
+  const client = await worker(...scripts.map((m) => m.uri));
+  // A JSON file imported (`import description from './map.json'`): a module of its value, as a bundler makes it
+  const json = models
+    .filter((m) => m.uri.path.endsWith('.json'))
+    .map((m) => [
+      m.uri.toString().slice('file:///examples/'.length),
+      `export default ${m.getValue().trim() || 'null'};`,
+    ]);
   const outputs = await Promise.all(
-    models.map(async (m) => {
+    scripts.map(async (m) => {
       const out = await client.getEmitOutput(m.uri.toString());
 
       return [
@@ -152,7 +166,7 @@ const compiled = async (): Promise<Record<string, string>> => {
     }),
   );
 
-  return Object.fromEntries(outputs);
+  return Object.fromEntries([...outputs, ...json]);
 };
 
 /** A new page for the run, in place of the last; its blobs revoked when it goes */
@@ -237,6 +251,75 @@ const run = async () => {
     modules.map(([, blob]) => blob),
   );
   status.value = '';
+};
+
+/** The palette is for the versions whose code has the map as `map` (TypeScript, the web component's script) */
+const bricksHere = computed(() => version.value === 'typescript' || version.value === 'element');
+/** The file shown is a map's description in JSON: a brick adds its place in it */
+const describing = computed(() => shown.value.endsWith('.json'));
+/** What drags a brick, its index in `BRICKS` */
+const BRICK_TYPE = 'application/x-isard-brick';
+
+/**
+ * A brick into the file shown, then the map run again: in a description shown in JSON, its place there (a layer, a
+ * control, settings of the scene); else its code on lines of its own before `line` (where it was dropped), at the end
+ * without one (after the map is made), what it imports from isard added
+ */
+const addBrick = async (brick: Brick, line?: number) => {
+  const m = monaco;
+  const model = editor?.getModel();
+
+  if (!m || !editor || !model) return;
+  if (describing.value) {
+    if (!brick.spec) return;
+    model.pushEditOperations(
+      [],
+      [{ range: model.getFullModelRange(), text: withSpec(model.getValue(), brick.spec) }],
+      () => null,
+    );
+  } else {
+    const end = model.getLineCount();
+    const at = line ?? end + 1;
+    const text = at > end ? `\n${brick.code}\n` : `${brick.code}\n`;
+    const place = Math.min(at, end);
+    const column = at > end ? model.getLineMaxColumn(end) : 1;
+
+    model.pushEditOperations([], [{ range: new m.Range(place, column, place, column), text }], () => null);
+
+    const imported = withImports(model.getValue(), brick.imports);
+
+    if (imported !== model.getValue()) {
+      model.pushEditOperations([], [{ range: model.getFullModelRange(), text: imported }], () => null);
+    }
+  }
+  editor.focus();
+  await run();
+};
+
+const dragBrick = (brick: Brick, event: DragEvent) => {
+  event.dataTransfer?.setData(BRICK_TYPE, String(BRICKS.indexOf(brick)));
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy';
+};
+
+/** A brick dropped on the editor: added at the line under the pointer, in place of the editor's own drop of text */
+const dropBrick = (event: DragEvent) => {
+  const index = event.dataTransfer?.getData(BRICK_TYPE);
+  const brick = index ? BRICKS[Number(index)] : undefined;
+
+  if (!brick || !editor) return;
+  event.preventDefault();
+  event.stopPropagation();
+
+  const target = editor.getTargetAtClientPoint(event.clientX, event.clientY);
+
+  void addBrick(brick, target?.position?.lineNumber);
+};
+
+const overEditor = (event: DragEvent) => {
+  if (event.dataTransfer?.types.includes(BRICK_TYPE)) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  }
 };
 
 /** The original files back */
@@ -407,6 +490,15 @@ onBeforeUnmount(() => {
       <button type="button" class="run" title="Run (Ctrl or ⌘ + Enter)" @click="run">▶ Run</button>
       <button type="button" @click="reset">Reset</button>
       <button type="button" @click="share">{{ copied ? 'Link copied' : 'Share' }}</button>
+      <button
+        v-if="bricksHere"
+        type="button"
+        :class="{ on: palette }"
+        title="What isard does, to drag into the code or add with a click"
+        @click="palette = !palette"
+      >
+        Bricks
+      </button>
       <a class="page" :href="withBase(`/examples/${slug}`)">The example's page</a>
       <span v-if="status" class="status">{{ status }}</span>
     </div>
@@ -428,7 +520,33 @@ onBeforeUnmount(() => {
             {{ path.split('/').at(-1) }}
           </button>
         </div>
-        <div ref="editorElement" class="editor" />
+        <div class="workspace">
+          <aside v-if="palette && bricksHere" class="palette" aria-label="Bricks">
+            <p class="hint">
+              {{
+                describing
+                  ? 'Click: added to the description.'
+                  : 'Drag into the code, or click: added at the end. The map runs again.'
+              }}
+            </p>
+            <section v-for="g in GROUPS" :key="g.group">
+              <h3>{{ g.group }}</h3>
+              <button
+                v-for="brick in g.bricks"
+                :key="brick.title"
+                type="button"
+                :draggable="!describing"
+                :disabled="describing && !brick.spec"
+                :title="describing && !brick.spec ? 'Not a part of a map\'s description' : brick.code"
+                @dragstart="dragBrick(brick, $event)"
+                @click="addBrick(brick)"
+              >
+                {{ brick.title }}
+              </button>
+            </section>
+          </aside>
+          <div ref="editorElement" class="editor" @dragover.capture="overEditor" @drop.capture="dropBrick" />
+        </div>
         <ol v-if="logs.length > 0" class="logs" aria-label="The page's errors and warnings">
           <li v-for="(log, i) in logs" :key="i" :class="log.level">{{ log.text }}</li>
         </ol>
@@ -534,8 +652,54 @@ onBeforeUnmount(() => {
   background: var(--vp-c-bg-soft);
   color: var(--vp-c-text-1);
 }
+.workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.palette {
+  flex: 0 0 200px;
+  overflow-y: auto;
+  padding: 8px;
+  border-right: 1px solid var(--vp-c-divider);
+  background: var(--vp-c-bg-soft);
+  font-size: 12px;
+}
+.palette .hint {
+  margin: 0 0 8px;
+  color: var(--vp-c-text-2);
+}
+.palette h3 {
+  margin: 10px 0 4px;
+  font-size: 12px;
+  color: var(--vp-c-text-2);
+}
+.palette button {
+  display: block;
+  width: 100%;
+  margin: 3px 0;
+  padding: 4px 8px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  background: var(--vp-c-bg);
+  text-align: left;
+  cursor: grab;
+}
+.palette button:hover:not(:disabled) {
+  border-color: var(--vp-c-brand-1);
+}
+.palette button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.bar button.on {
+  border-color: var(--vp-c-brand-1);
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+}
 .editor {
   flex: 1;
+  min-width: 0;
   min-height: 0;
 }
 .logs {

@@ -4,8 +4,8 @@
  * loaded by the browser as they are), React as modules (`react/`, its package being CommonJS), the import map naming
  * their entry points (`imports.json`), their declarations for the editor (`types.json`, by their path in
  * `node_modules/`), isard-map's Python modules for Pyodide (`python.json`), and each example's TypeScript, web
- * component, React and Python versions (`examples/<slug>.<version>.json`: its page, the files it imports; its styles
- * and data read from the site's copy of the examples, `live/`).
+ * component, React and Python versions (`examples/<slug>.<version>.json`: its page, the files it imports, its code and
+ * the JSON it imports, edited; its styles and data read from the site's copy of the examples, `live/`).
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -136,7 +136,7 @@ EXAMPLES.forEach(({ slug, title }) => {
 
     const reached = collect(join(dir, 'index.html'), { skipBinary: true });
     const scripts = collect(join(dir, script), { skipBinary: true });
-    const files = Object.fromEntries([...(scripts ?? [])].filter(([path]) => /\.tsx?$/.test(path)));
+    const files = Object.fromEntries([...(scripts ?? [])].filter(([path]) => /\.(tsx?|json)$/.test(path)));
 
     writeFileSync(
       join(target, 'examples', `${slug}.${version}.json`),
