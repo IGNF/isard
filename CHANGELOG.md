@@ -29,6 +29,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   set again at 423.5 KB; the build prints their size folder by folder. The six bindings in `dist/wasm` no budget
   counted (the WebGL2 fallback's, the grid, 3D Tiles, SOG, Potree and tessellation modules') have theirs, `other
   bindings`: 53.3 KB gzipped, 35.9 of it the fallback's, the budget 56 KB.
+- The crates' tests in their own files, `<module>/tests.rs`, out of the sources they test; `bun run lint` fails on a
+  test module left inline, which `bun scripts/split-tests.ts` moves. Nothing changes for the packages.
 
 ### Fixed
 
