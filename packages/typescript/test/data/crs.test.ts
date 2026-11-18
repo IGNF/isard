@@ -2,12 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Crs, epsgCode, getCrs, isGeographic, registerCrs, reproject } from '../../src/data/crs.ts';
-import { type FeatureCollection, featuresOf } from '../../src/layers/features.ts';
+import { type FeatureCollection, featuresOf, polygonGeometry, sourceOf } from '../../src/layers/features.ts';
 import { RAD } from '../../src/util/geo.ts';
 import { isRecord } from '../../src/util/guards.ts';
 
 /** A reference point of `tests/fixtures/crs.json`: EPSG code, longitude, latitude (degrees), easting, northing (metres),
- * the meridians' convergence (degrees), from PROJ (`bun scripts/crs-fixture.ts`) */
+ * the meridians' convergence (degrees), from PROJ (`cargo run -p isard-cli -- proj-check --write`) */
 interface Reference {
   code: number;
   lon: number;
@@ -20,7 +20,7 @@ interface Reference {
 const isReference = (value: unknown): value is Reference =>
   isRecord(value) && ['code', 'lon', 'lat', 'x', 'y', 'convergence'].every((key) => typeof value[key] === 'number');
 
-/** The same points as the Rust tests of the flat views read (`crates/core/src/view/camera/reference.rs`) */
+/** The same points as the Rust tests of the projections read (`crates/geodesy/src/projection/tests.rs`) */
 const fixture: unknown = JSON.parse(readFileSync(join(import.meta.dir, '../../../../tests/fixtures/crs.json'), 'utf8'));
 const points = isRecord(fixture) && Array.isArray(fixture.points) ? fixture.points : [];
 const REFERENCES = points.filter(isReference);
@@ -217,5 +217,23 @@ describe('reproject', () => {
     const plain = collection();
 
     expect(featuresOf(plain)).toBe(plain.features);
+  });
+
+  test('the feature layers read the positions as given, made Mercator in one call: no reprojected copy', () => {
+    const data = collection('EPSG:2154');
+    const { features, crs } = sourceOf(data);
+
+    expect(features).toBe(data.features);
+    expect(crs).toBe(getCrs('EPSG:2154'));
+    // The same Mercator points as from the longitudes and latitudes
+    const direct = polygonGeometry(features, crs).points;
+    const copied = polygonGeometry(reproject(data).features).points;
+
+    expect(direct.length).toBe(copied.length);
+    direct.forEach((v, i) => {
+      expect(v).toBeCloseTo(copied[i] ?? Number.NaN, 14);
+    });
+    expect(sourceOf(collection()).crs).toBeUndefined();
+    expect(sourceOf(collection('CRS:84')).crs).toBeUndefined();
   });
 });

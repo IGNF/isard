@@ -469,7 +469,7 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(js_name = geoidHeight)]
     pub fn geoid_height(lon: f64, lat: f64) -> f64 {
-        isard_core::body::geoid::height(lon, lat)
+        isard_geodesy::geoid::height(lon, lat)
     }
 
     /// Altitude of the relief at a position (metres, exaggeration included), from the copy of its tiles kept on the

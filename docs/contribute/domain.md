@@ -1,9 +1,10 @@
 # Where the domain code lives
 
 A question of geodesy, projections or labels usually has three answers in the repository: the computation, in a pure
-crate (`crates/core` or a format's crate, tested natively); the drawing, in the engine (`crates/engine-wgpu/src`,
-mostly `render/`); and the API and the data, in the package (`packages/typescript/src`). This page lists them by
-subject. The [architecture](../architecture) says how the three talk.
+crate (`crates/geodesy` for the domain's, `crates/core` or a format's crate otherwise, tested natively); the drawing,
+in the engine (`crates/engine-wgpu/src`, mostly `render/`); and the API and the data, in the package
+(`packages/typescript/src`). The domain's computations also run before the map, in the command line (`crates/cli`).
+This page lists them by subject. The [architecture](../architecture) says how they talk.
 
 ## By subject
 
@@ -11,25 +12,28 @@ subject. The [architecture](../architecture) says how the three talk.
 
 | | Files |
 |---|---|
-| Computation | `crates/core/src/body/geodesy.rs` (the bodies' ellipsoids: WGS 84, the Moon, Mars; ECEF to longitude, latitude and height, the east-north-up axes), `crates/core/src/body/geoid.rs` (RAF20 over mainland France, `geoid::height`), `crates/core/src/raster/data.rs` (the relief's altitudes raised to the ellipsoid) |
+| Computation | `crates/geodesy/src/body.rs` (the bodies' ellipsoids: WGS 84, the Moon, Mars; ECEF to longitude, latitude and height, the east-north-up axes), `crates/geodesy/src/geoid.rs` (the IGN's grids, mainland and overseas, `geoid::height`; the grids described in `data/geoid/grids.json`, read by `build.rs`), `crates/core/src/raster/data.rs` (the relief's altitudes raised to the ellipsoid) |
 | Drawing | `crates/engine-wgpu/src/render/layers/raster/fetch.rs` (the relief's tiles), `render/layers/tiles3d/load.rs` (a 3D Tiles tile in altitudes raised under its anchor), `render/layers/points/copc.rs` |
 | API and data | `map.ts` (`geoidHeight`), `layers/tiles3d.ts` and `layers/pointclouds.ts` (their `geoid` option), `geoplateforme.ts`; the guide: [the relief and the geoid](../guide/basemaps) |
+| Before the map | `crates/cli/src/geojson.rs` and `warp.rs` (`isard heights`: a GeoJSON's or a GeoTIFF's heights) |
 
 ### Projections and CRSs
 
 | | Files |
 |---|---|
-| Computation | `crates/core/src/view/camera/conic.rs` (Lambert-93, the CC zones, the polar stereographic grids: `Conic`, `ConicFrame`), `crates/core/src/view/camera/transverse.rs` (the UTM zones, Krüger's series) |
+| Computation | `crates/geodesy/src/projection/conic.rs` (Lambert-93, the CC zones, the polar stereographic grids: `Conic`), `crates/geodesy/src/projection/transverse.rs` (the UTM zones and the overseas grids, Krüger's series), `crates/geodesy/src/projection.rs` (`Projection`: either, by EPSG code), `crates/geodesy/src/crs.rs` (the CRSs by name, longitudes and latitudes and Web Mercator with them); the flat views' planes round their center in `crates/core/src/view/camera/conic.rs`, `transverse.rs` (its series for the GPU) and `plane.rs` (`PlaneFrame`) |
 | Drawing | `crates/engine-wgpu/src/render/shared/view.wgsl` (a point placed on the projection's plane: `project_up`, `isard_series_offset`), `render/shared/view.rs` |
-| API and data | `data/crs.ts` (the built-in CRSs, forward and inverse, `reproject`), `projections.ts` (`isard/projections`), `basemap/grid.ts` and `basemap/resample.ts` (rasters in another grid), `basemap/regrid.ts` (vector tiles in another grid), `data/prj.ts`, `data/mgrs.ts`; the guides: [projections](../guide/projections), [Lambert-93](../guide/lambert93) |
+| API and data | `data/crs.ts` (the CRSs: the built-in ones a facade over the geodesy module, `geodesy.ts`; forward and inverse, `forwardMany` and `inverseMany` for arrays, `reproject`), `projections.ts` (`isard/projections`), `basemap/grid.ts` and `basemap/resample.ts` (rasters in another grid), `basemap/regrid.ts` (vector tiles in another grid), `data/prj.ts`, `data/mgrs.ts`; the guides: [projections](../guide/projections), [Lambert-93](../guide/lambert93) |
+| Before the map | `crates/cli/src/geojson.rs` (`isard reproject` of GeoJSON), `raster.rs` and `warp.rs` (of a GeoTIFF), `proj.rs` and `geoid_check.rs` (`isard proj-check`: `tests/fixtures/crs.json` and `geoid.json` made again with PROJ); the guide: [data prepared before the map](../guide/prepare) |
 
 ### Orientation and the meridians' convergence
 
 | | Files |
 |---|---|
-| Computation | `crates/core/src/view/camera/conic.rs` (`ConicFrame::axes`: the east and north on a conic plane, its scale), `crates/core/src/view/camera/frames.rs` (the ECEF and east-north-up frames) |
+| Computation | `crates/geodesy/src/projection.rs` (`convergence_and_scale`: the meridians' convergence and the scale factor of each projection), `crates/geodesy/src/orientation.rs` (`Attitude::true_north`: a vehicle's attitude turned from a grid's north), `crates/core/src/view/camera/plane.rs` (`PlaneFrame::axes`: the east and north on a flat view's plane, turned by the convergence), `crates/core/src/view/camera/frames.rs` (the ECEF and east-north-up frames placed in the view) |
 | Drawing | `crates/engine-wgpu/src/render/shared/view.wgsl` (a conic plane turned by the convergence at its center), `render/layers/models.wgsl` (`enu_at`: a model's axes turned by it) |
-| API and data | `map/crs-grid.ts` (`gridNorth`: a CRS's north as a bearing, behind `map.gridNorth`), `layers/panoramas.ts` (`panoramaRotation`: a vehicle's attitude in Lambert-93 turned to true north), `data/ifc.ts` |
+| API and data | `map/crs-grid.ts` (`gridNorth`: a CRS's north as a bearing, behind `map.gridNorth`), `layers/panoramas.ts` (`panoramaRotation`: a vehicle's attitude in a CRS's grid turned to true north by `gridNorth`), `data/ifc.ts` |
+| Before the map | `crates/cli/src/panoramas.rs` (`isard attitudes`: a vehicle's panoramas to longitudes, latitudes and true north) |
 
 ### Camera
 
@@ -89,32 +93,51 @@ subject. The [architecture](../architecture) says how the three talk.
 
 ## Choices, and why
 
-### The projections, twice
+### The projections, once
 
-Lambert-93, the CC zones, UTM and the polar grids are written in Rust and in TypeScript. **Today**:
-`crates/core/src/view/camera/conic.rs` and `transverse.rs` place the flat views (the camera, the plane drawn by the
-GPU), `data/crs.ts` reprojects the data on the page and in the workers. Each side needs them where it runs: the
-engine every frame, without a call to JavaScript; the page synchronously, on data it has not handed the engine yet,
-without loading a module for it. Their agreement holds by two points copied into a Rust test
-(`lambert_93_forward_and_back`, in `conic.rs`): a fix made on one side only would shift the data against the view.
+Lambert-93, the CC zones, UTM and the polar grids are written once, in Rust: `crates/geodesy/src/projection`
+([#499](https://github.com/IGNF/isard/issues/499)), on any ellipsoid. The engine places its flat views with it, the
+command line reprojects files with it, and the SDK's built-in CRSs are a thin facade over it: `data/crs.ts` calls the
+crate's WebAssembly module (`geodesy.ts`, `crates/geodesy/src/module.rs`), only the CRSs an application plugs (proj4)
+computed elsewhere. One file of reference points made with PROJ checks them, `tests/fixtures/crs.json`
+([#497](https://github.com/IGNF/isard/issues/497)): read by `cargo test` and by `bun test` (the facade, `gridNorth`),
+made again by `isard proj-check`. How to change them: [changing the geodesy](./geodesy).
 
-**The target**: one file of reference points computed with PROJ, read by `cargo test` and by `bun test`
-([#497](https://github.com/IGNF/isard/issues/497)); then the projections in one crate, the TypeScript's built-in CRSs
-on it ([#499](https://github.com/IGNF/isard/issues/499), in the [architecture's directions](../architecture#directions)).
+**Why one implementation, at the cost of a module.** Written twice, the projections drifted apart unseen (the panoramas'
+convergence was 0.3 % short in the page, its metric spherical): isard is to be kept up for years by many people, a
+geodesy team among them, who should find one source of truth and not need to know the page or the engine. The module
+weighs 20 KB of WebAssembly gzipped (30 KB with its base64 and bindings, `isard_geodesy` in `scripts/size.ts`) where
+the TypeScript formulas took 2.5 KB.
 
-The meridians' convergence is computed in three places today: exactly on a conic plane (`ConicFrame::axes`),
-numerically from any CRS (`gridNorth`, a step of the grid's north taken back to longitudes and latitudes), and by a
-spherical formula for the panoramas in Lambert-93 (`panoramaRotation`: sin(46.5°) · (3° − longitude)). #499 brings
-them to the one crate.
+**How it stays synchronous and fast.**
+
+- Its bytes are embedded in the package (`wasm/isard_geodesy_wasm.js`, made by the build) and compiled when the
+  package is imported (`new WebAssembly.Module`, a fraction of a millisecond): no URL to resolve, no `await` before
+  `getCrs`, `reproject` or `gridNorth`, nothing for a bundler to configure. A basemap worker gets the page's compiled
+  module in its first message (`loadGeodesy`): its bundle leaves the bytes out.
+- The bulk paths make one call for all their points, on typed arrays: `reproject` (every position of a collection
+  in one array), the feature layers (a GeoJSON collection naming its CRS read as it is given, its positions made
+  Mercator in one call into the arrays the engine takes, without a reprojected copy of the features: one is made only
+  when the application asks for `features` or the export), GeoArrow tables (their position column converted in place),
+  the point clouds' points, the vector tiles of another grid, the rasters' plans. Only single points cross one at a
+  time: a coordinate shown or typed, a click, a grid's lines.
+- A point's two numbers come back in the module's memory (`out`), with no allocation.
+
+Measured before the change (2026-11-18, Chrome 137 headless, ns a point): Lambert-93 forward 29 in TypeScript
+against 44 batched; inverse 500 against 374; UTM 20 N forward 206 against 166, inverse 662 against 450. The module's
+inverse (Karney's Newton steps from the conformal latitude, two or three) and transverse Mercator are faster than the
+TypeScript was; the conic forward, all transcendental functions, is the one path where JavaScript's `Math` was quicker.
+
+The meridians' convergence is computed exactly by the crate (`convergence_and_scale`: θ on a cone, the derivative of
+Krüger's series on a transverse plane): the flat views turn by it, the SDK's `gridNorth` returns it for a built-in CRS
+(a step of the grid either side, on the ellipsoid, for one plugged), the command line turns panoramas by it.
 
 ### The geoid's coverage
 
-**Today**: `crates/core/src/body/geoid.rs` holds RAF20 for mainland France (every fourth node, within 0.33 m of the
-full grid, its edge value held a degree past the grid then faded to 0 over three), and 0 elsewhere. The IGN's relief
-gives altitudes (NGF-IGN69), 3D Tiles and GPS ellipsoidal heights: the geoid's height, some 45 to 50 m in France,
-puts both on one surface. In the overseas territories (the Antilles, French Guiana, Réunion, Mayotte, Saint Pierre and
-Miquelon) the altitudes are not raised yet, so a relief in altitudes and ellipsoidal heights stand apart there by the
-local geoid's height.
-
-**In progress**: the IGN's overseas grids, `geoid::height` choosing the grid by place
-([#498](https://github.com/IGNF/isard/issues/498)).
+`crates/geodesy/src/geoid.rs` holds the IGN's grids, described by their manifest (`data/geoid/grids.json`: a grid added or replaced without code, [changing the geodesy](./geodesy#adding-or-replacing-a-geoid-grid)): RAF20 for mainland France (every fourth node, within 0.33 m of
+the full grid) and those of the Antilles, French Guiana, Réunion, Mayotte and Saint Pierre and Miquelon
+([#498](https://github.com/IGNF/isard/issues/498)), each node stored as its difference from its neighbours, its edge
+value held a degree past the grid then faded to 0 over three; 0 elsewhere (French Polynesia, New Caledonia, the
+TAAF have no grid here). The IGN's relief gives altitudes, 3D Tiles and GPS ellipsoidal heights: the geoid's height
+(some 45 to 50 m in mainland France, −40 m in the Antilles) puts both on one surface, in the map (`geoid::height`) and
+before it (`isard heights`). The coverage and accuracy of each grid: [the French geoid](../guide/basemaps#the-french-geoid).

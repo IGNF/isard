@@ -1,0 +1,135 @@
+//! The coordinate reference systems built in, by EPSG code or name, as the SDK's `data/crs.ts` knows them: longitudes
+//! and latitudes (EPSG:4326, and the geographic ETRS89 and RGF93: 4258, 4171), Web Mercator (3857) and the projections
+//! of `projection`. WGS 84, ETRS89 and RGF93 are taken as one datum: they differ by less than a metre.
+
+use crate::projection::Projection;
+use glam::DVec2;
+use std::f64::consts::PI;
+
+/// The sphere of Web Mercator (EPSG:3857): WGS 84's semi-major axis (metres)
+pub const WEB_MERCATOR_RADIUS: f64 = 6_378_137.0;
+
+/// A CRS built in
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Crs {
+    /// Longitudes and latitudes (degrees)
+    Geographic,
+    /// Web Mercator in metres (EPSG:3857), on the sphere of WGS 84's semi-major axis
+    WebMercator,
+    /// A projection (metres)
+    Projected(Projection),
+}
+
+/// The EPSG code of a CRS name: `EPSG:2154`, `urn:ogc:def:crs:EPSG::2154`, `urn:ogc:def:crs:EPSG:6.3:2154`,
+/// `http://www.opengis.net/def/crs/EPSG/0/2154`; `CRS:84`, `OGC:CRS84` and the IGN's `IGNF:WGS84G` are 4326, its
+/// `IGNF:LAMB93` 2154, the old names of Web Mercator 3857 (as `epsgCode` in `data/crs.ts`). None for another name
+#[must_use]
+pub fn epsg_code(name: &str) -> Option<u32> {
+    // On bytes, without a slice that could fail (the geodesy module then carries no panic's message)
+    let n: Vec<u8> = name.trim().bytes().map(|b| b.to_ascii_uppercase()).collect();
+    let n = n.as_slice();
+
+    if n.ends_with(b"CRS84") || n.ends_with(b"CRS:84") || n == b"IGNF:WGS84G" {
+        return Some(4326);
+    }
+    if n == b"IGNF:LAMB93" {
+        return Some(2154);
+    }
+
+    // As /EPSG(?::+|\/)(?:[\d.]+[:/]+)?(\d+)$/: separators, a version maybe, the code
+    let after = n.windows(4).position(|w| w == b"EPSG")? + 4;
+    let rest = n.get(after..)?;
+    let rest = match rest.first()? {
+        b':' => rest.get(rest.iter().take_while(|&&b| b == b':').count()..)?,
+        b'/' => rest.get(1..)?,
+        _ => return None,
+    };
+    let separator = |b: &u8| *b == b':' || *b == b'/';
+    let cut = rest.iter().rposition(separator).map_or(0, |at| at + 1);
+    let (head, digits) = (rest.get(..cut)?, rest.get(cut..)?);
+    let version = head
+        .iter()
+        .rposition(|b| !separator(b))
+        .and_then(|end| head.get(..=end))
+        .unwrap_or(&[]);
+
+    if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    if !head.is_empty() && (version.is_empty() || !version.iter().all(|b| b.is_ascii_digit() || *b == b'.')) {
+        return None;
+    }
+
+    let code = digits
+        .iter()
+        .try_fold(0u32, |code, &b| code.checked_mul(10)?.checked_add(u32::from(b - b'0')))?;
+
+    Some(if matches!(code, 900_913 | 3785 | 102_100 | 102_113) {
+        3857
+    } else {
+        code
+    })
+}
+
+impl Crs {
+    /// The CRS of an EPSG code; None if not built in
+    #[must_use]
+    pub fn from_epsg(code: u32) -> Option<Self> {
+        match code {
+            4326 | 4258 | 4171 => Some(Self::Geographic),
+            3857 => Some(Self::WebMercator),
+            _ => Projection::from_epsg(code).map(Self::Projected),
+        }
+    }
+
+    /// The CRS of a name (`epsg_code`); None if not built in
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        epsg_code(name).and_then(Self::from_epsg)
+    }
+
+    /// Its coordinates (x east, y north) of a longitude and latitude (degrees)
+    #[must_use]
+    pub fn forward(&self, lon: f64, lat: f64) -> DVec2 {
+        match self {
+            Self::Geographic => DVec2::new(lon, lat),
+            Self::WebMercator => DVec2::new(
+                WEB_MERCATOR_RADIUS * lon.to_radians(),
+                WEB_MERCATOR_RADIUS * (PI / 4.0 + lat.to_radians() / 2.0).tan().ln(),
+            ),
+            Self::Projected(p) => p.forward(lon, lat),
+        }
+    }
+
+    /// Longitude and latitude (degrees) of its coordinates
+    #[must_use]
+    pub fn inverse(&self, p: DVec2) -> DVec2 {
+        match self {
+            Self::Geographic => p,
+            Self::WebMercator => DVec2::new(
+                (p.x / WEB_MERCATOR_RADIUS).to_degrees(),
+                (2.0 * (p.y / WEB_MERCATOR_RADIUS).exp().atan() - PI / 2.0).to_degrees(),
+            ),
+            Self::Projected(projection) => projection.inverse(p),
+        }
+    }
+
+    /// The meridians' convergence at a longitude and latitude (degrees in; radians out, the grid's north clockwise
+    /// from the true north): 0 but for a projection
+    #[must_use]
+    pub fn convergence(&self, lon: f64, lat: f64) -> f64 {
+        match self {
+            Self::Geographic | Self::WebMercator => 0.0,
+            Self::Projected(p) => p.convergence_and_scale(lon, lat).0,
+        }
+    }
+
+    /// Whether it is longitudes and latitudes
+    #[must_use]
+    pub fn is_geographic(&self) -> bool {
+        *self == Self::Geographic
+    }
+}
+
+#[cfg(test)]
+mod tests;

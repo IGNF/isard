@@ -61,7 +61,7 @@ fn sublayers_read_the_pages_arrays_whatever_their_lengths() {
 
 #[test]
 fn prisms_hold_the_ground_of_their_tile_and_no_more() {
-    let radius = crate::body::geodesy::Body::EARTH.radius;
+    let radius = isard_geodesy::body::Body::EARTH.radius;
     let whole = (-3250.0, 9400.0);
     // A tile of level 14 over Paris: 30 to 130 m
     let (bottom, top) = prism_heights((30.0, 130.0), 1.0, 1.0 / 16384.0, radius, whole);

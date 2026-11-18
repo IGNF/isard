@@ -1,0 +1,178 @@
+//! The transverse Mercator projection (EPSG method 9807: the UTM zones, the French overseas territories' grids) on any
+//! ellipsoid, by Krüger's series to the sixth order of the third flattening (Karney, 2011): exact to the tenth of a
+//! millimetre within 4000 km of the central meridian.
+//!
+//! The projection is conformal: a function of one complex variable, the isometric coordinate ζ = ψ + i λ (the
+//! isometric latitude, which Mercator's y measures, and the longitude, its x). A flat view sums its power series
+//! around its center from it (`isard_core::view::camera::TransverseFrame`).
+
+use super::Complex;
+use super::ellipsoid::{Ellipsoid, wrap};
+use glam::DVec2;
+
+/// The step of the derivative the convergence and the scale are read from (of the isometric coordinate)
+const H: f64 = 1e-6;
+
+/// A transverse Mercator projection
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Transverse {
+    ellipsoid: Ellipsoid,
+    /// Central meridian (radians)
+    lon0: f64,
+    /// False easting and northing (metres)
+    x0: f64,
+    y0: f64,
+    /// k0 times the rectifying radius (metres), Krüger's coefficients from the conformal sphere to the projection (α)
+    /// and back (β)
+    ka: f64,
+    alpha: [f64; 6],
+    beta: [f64; 6],
+}
+
+/// ξ′ + i η′ moved by the series of coefficients `c`: ξ′ + Σ cⱼ sin(2jξ′) cosh(2jη′), η′ + Σ cⱼ cos(2jξ′) sinh(2jη′)
+fn series(xi: f64, eta: f64, coefficients: &[f64; 6], sign: f64) -> (f64, f64) {
+    coefficients.iter().enumerate().fold((xi, eta), |(x, y), (j, &k)| {
+        let w = 2.0 * (j + 1) as f64;
+        let (s, c) = (w * xi).sin_cos();
+
+        (x + sign * k * s * (w * eta).cosh(), y + sign * k * c * (w * eta).sinh())
+    })
+}
+
+impl Transverse {
+    /// A projection of central meridian `lon0` (degrees), scale `k0` on it, false easting and northing `x0`, `y0`
+    #[must_use]
+    pub fn new(ellipsoid: Ellipsoid, lon0: f64, k0: f64, (x0, y0): (f64, f64)) -> Self {
+        let n = ellipsoid.f / (2.0 - ellipsoid.f);
+        let [n2, n3, n4, n5, n6] = [n.powi(2), n.powi(3), n.powi(4), n.powi(5), n.powi(6)];
+
+        Self {
+            ellipsoid,
+            lon0: lon0.to_radians(),
+            x0,
+            y0,
+            ka: k0 * ellipsoid.a * (1.0 + n2 / 4.0 + n4 / 64.0 + n6 / 256.0) / (1.0 + n),
+            alpha: [
+                n / 2.0 - 2.0 * n2 / 3.0 + 5.0 * n3 / 16.0 + 41.0 * n4 / 180.0 - 127.0 * n5 / 288.0
+                    + 7891.0 * n6 / 37_800.0,
+                13.0 * n2 / 48.0 - 3.0 * n3 / 5.0 + 557.0 * n4 / 1440.0 + 281.0 * n5 / 630.0
+                    - 1_983_433.0 * n6 / 1_935_360.0,
+                61.0 * n3 / 240.0 - 103.0 * n4 / 140.0 + 15_061.0 * n5 / 26_880.0 + 167_603.0 * n6 / 181_440.0,
+                49_561.0 * n4 / 161_280.0 - 179.0 * n5 / 168.0 + 6_601_661.0 * n6 / 7_257_600.0,
+                34_729.0 * n5 / 80_640.0 - 3_418_889.0 * n6 / 1_995_840.0,
+                212_378_941.0 * n6 / 319_334_400.0,
+            ],
+            beta: [
+                n / 2.0 - 2.0 * n2 / 3.0 + 37.0 * n3 / 96.0 - n4 / 360.0 - 81.0 * n5 / 512.0
+                    + 96_199.0 * n6 / 604_800.0,
+                n2 / 48.0 + n3 / 15.0 - 437.0 * n4 / 1440.0 + 46.0 * n5 / 105.0 - 1_118_711.0 * n6 / 3_870_720.0,
+                17.0 * n3 / 480.0 - 37.0 * n4 / 840.0 - 209.0 * n5 / 4480.0 + 5569.0 * n6 / 90_720.0,
+                4397.0 * n4 / 161_280.0 - 11.0 * n5 / 504.0 - 830_251.0 * n6 / 7_257_600.0,
+                4583.0 * n5 / 161_280.0 - 108_847.0 * n6 / 3_991_680.0,
+                20_648_693.0 * n6 / 638_668_800.0,
+            ],
+        }
+    }
+
+    /// UTM zone `zone` (1 to 60), north or south, on an ellipsoid
+    #[must_use]
+    pub fn utm(ellipsoid: Ellipsoid, zone: u32, south: bool) -> Self {
+        Self::new(
+            ellipsoid,
+            f64::from(zone) * 6.0 - 183.0,
+            0.9996,
+            (500_000.0, if south { 10_000_000.0 } else { 0.0 }),
+        )
+    }
+
+    /// The projection of an EPSG code: the UTM zones of WGS 84 (32601 to 32660 north, 32701 to 32760 south), of ETRS89
+    /// on GRS 80 (25828 to 25838), and the French overseas territories' grids on GRS 80: the Antilles (RGAF09, 5490:
+    /// UTM 20 N), French Guiana (RGFG95, 2972: 22 N), Réunion (RGR92, 2975: 40 S), Mayotte (RGM04, 4471: 38 S), Saint
+    /// Pierre and Miquelon (RGSPM06, 4467: 21 N); None for another
+    #[must_use]
+    pub fn from_epsg(code: u32) -> Option<Self> {
+        let (grs80, wgs84) = (Ellipsoid::GRS80, Ellipsoid::WGS84);
+
+        match code {
+            32601..=32660 => Some(Self::utm(wgs84, code - 32600, false)),
+            32701..=32760 => Some(Self::utm(wgs84, code - 32700, true)),
+            25828..=25838 => Some(Self::utm(grs80, code - 25800, false)),
+            5490 => Some(Self::utm(grs80, 20, false)),
+            2972 => Some(Self::utm(grs80, 22, false)),
+            2975 => Some(Self::utm(grs80, 40, true)),
+            4471 => Some(Self::utm(grs80, 38, true)),
+            4467 => Some(Self::utm(grs80, 21, false)),
+            _ => None,
+        }
+    }
+
+    /// Its ellipsoid
+    #[must_use]
+    pub fn ellipsoid(&self) -> Ellipsoid {
+        self.ellipsoid
+    }
+
+    /// Central meridian (radians)
+    #[must_use]
+    pub fn central_meridian(&self) -> f64 {
+        self.lon0
+    }
+
+    /// The isometric coordinate of a longitude and latitude (degrees) against the central meridian: ψ + i (λ − λ₀),
+    /// the longitude taken within half a turn of it
+    #[must_use]
+    pub fn isometric(&self, lon: f64, lat: f64) -> Complex {
+        Complex::new(
+            self.ellipsoid.isometric(lat.to_radians()),
+            wrap(lon.to_radians() - self.lon0),
+        )
+    }
+
+    /// Northing and easting (metres, without the false ones) of an isometric coordinate: northing + i easting. The
+    /// conformal sphere's ξ′ = atan2(sinh ψ, cos λ), η′ = asinh(sin λ / hypot(sinh ψ, cos λ)), then Krüger's α
+    #[must_use]
+    pub fn plane(&self, zeta: Complex) -> Complex {
+        let (t, (sin, cos)) = (zeta.0.x.sinh(), zeta.0.y.sin_cos());
+        let (xi, eta) = series(t.atan2(cos), (sin / t.hypot(cos)).asinh(), &self.alpha, 1.0);
+
+        Complex::new(xi, eta).scale(self.ka)
+    }
+
+    /// Easting and northing (metres) of a longitude and latitude (degrees)
+    #[must_use]
+    pub fn forward(&self, lon: f64, lat: f64) -> DVec2 {
+        let w = self.plane(self.isometric(lon, lat));
+
+        DVec2::new(self.x0 + w.0.y, self.y0 + w.0.x)
+    }
+
+    /// Longitude and latitude (degrees) of an easting and northing (metres)
+    #[must_use]
+    pub fn inverse(&self, p: DVec2) -> DVec2 {
+        let (xi, eta) = series((p.y - self.y0) / self.ka, (p.x - self.x0) / self.ka, &self.beta, -1.0);
+        let (sinh, (sin, cos)) = (eta.sinh(), xi.sin_cos());
+        let psi = (sin / sinh.hypot(cos)).asinh();
+
+        DVec2::new(
+            (self.lon0 + sinh.atan2(cos)).to_degrees(),
+            self.ellipsoid.from_isometric(psi).to_degrees(),
+        )
+    }
+
+    /// The meridians' convergence at a longitude and latitude (degrees in; radians out, the grid's north clockwise
+    /// from the true north), and the scale factor there (the plane's metres per metre of the ground): from the
+    /// derivative of northing + i easting along ψ (the north), its angle and its length over the parallel's radius
+    #[must_use]
+    pub fn convergence_and_scale(&self, lon: f64, lat: f64) -> (f64, f64) {
+        let zeta = self.isometric(lon, lat);
+        let d = (self.plane(zeta + Complex::new(H, 0.0)) - self.plane(zeta - Complex::new(H, 0.0))).scale(0.5 / H);
+
+        (
+            (-d.0.y).atan2(d.0.x),
+            d.0.length() / self.ellipsoid.parallel_radius(lat.to_radians()),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests;

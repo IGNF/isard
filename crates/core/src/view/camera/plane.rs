@@ -1,70 +1,48 @@
-//! A flat view in a projected CRS in place of Web Mercator's plane (iTowns' `PlanarView`): a conic projection
-//! (Lambert-93, the CC zones: `conic.rs`) or a transverse Mercator one (the UTM zones, the French overseas
-//! territories' grids: `transverse.rs`). The data stays in Mercator, each point placed on the plane from its offset to
-//! the view's center, the plane's north the grid's.
+//! A flat view in a projected CRS in place of Web Mercator's plane (iTowns' `PlanarView`), its projection one of
+//! `isard_geodesy::projection`: a conic one (Lambert-93, the CC zones, the polar grids: `conic.rs`) or a transverse
+//! Mercator one (the UTM zones, the French overseas territories' grids: `transverse.rs`). The data stays in Mercator,
+//! each point placed on the plane from its offset to the view's center, the plane's north the grid's.
 
-use super::{Conic, ConicFrame, Transverse, TransverseFrame};
+use super::{ConicFrame, TransverseFrame};
 use glam::DVec2;
+use isard_geodesy::projection::Projection;
+use std::f64::consts::PI;
 
 /// Lowest zoom of a conic plane: a continent across, what a projection of a country draws
 const CONIC_MIN_ZOOM: f64 = 3.0;
 /// Lowest zoom of a transverse plane: a zone across, its series within a pixel there
 const TRANSVERSE_MIN_ZOOM: f64 = 5.0;
 
-/// The projection of a flat view
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Plane {
-    /// Lambert-93, the CC zones
-    Conic(Conic),
-    /// The UTM zones, the French overseas territories' grids
-    Transverse(Transverse),
+/// Longitudes a conic plane draws either side of its central meridian (radians): its fan (n × 2π round) still clear of
+/// itself
+const CONIC_REACH: f64 = 2.0;
+/// Longitudes a transverse plane draws either side of its central meridian (radians): its series stays within a pixel
+/// there at the zooms it is drawn at (`TRANSVERSE_MIN_ZOOM`)
+const TRANSVERSE_REACH: f64 = 0.5;
+
+/// The lowest zoom a plane is drawn at
+#[must_use]
+pub fn min_zoom(plane: &Projection) -> f64 {
+    match plane {
+        Projection::Conic(_) => CONIC_MIN_ZOOM,
+        Projection::Transverse(_) => TRANSVERSE_MIN_ZOOM,
+    }
 }
 
-impl Plane {
-    /// The projection of an EPSG code: a conic one (`Conic::from_epsg`), else a transverse one
-    /// (`Transverse::from_epsg`); None for another
-    #[must_use]
-    pub fn from_epsg(code: u32) -> Option<Self> {
-        Conic::from_epsg(code)
-            .map(Self::Conic)
-            .or_else(|| Transverse::from_epsg(code).map(Self::Transverse))
-    }
+/// Whether a band of Mercator x (`west` to `east`, 0 to 1) has longitudes a plane draws: within its reach of its
+/// central meridian (past which a cone wraps round onto itself, a transverse series leaves its pixel); every longitude
+/// round the pole of a polar plane
+#[must_use]
+pub fn reaches(plane: &Projection, west: f64, east: f64) -> bool {
+    let reach = match plane {
+        Projection::Conic(c) if c.is_polar() => return true,
+        Projection::Conic(_) => CONIC_REACH,
+        Projection::Transverse(_) => TRANSVERSE_REACH,
+    };
+    let lon = |x: f64| x * 2.0 * PI - PI;
+    let lon0 = plane.central_meridian();
 
-    /// The lowest zoom the plane is drawn at
-    #[must_use]
-    pub fn min_zoom(&self) -> f64 {
-        match self {
-            Self::Conic(_) => CONIC_MIN_ZOOM,
-            Self::Transverse(_) => TRANSVERSE_MIN_ZOOM,
-        }
-    }
-
-    /// Easting and northing (metres) of a longitude and latitude (degrees)
-    #[must_use]
-    pub fn forward(&self, lon: f64, lat: f64) -> DVec2 {
-        match self {
-            Self::Conic(c) => c.forward(lon, lat),
-            Self::Transverse(t) => t.forward(lon, lat),
-        }
-    }
-
-    /// Longitude and latitude (degrees) of an easting and northing (metres)
-    #[must_use]
-    pub fn inverse(&self, p: DVec2) -> DVec2 {
-        match self {
-            Self::Conic(c) => c.inverse(p),
-            Self::Transverse(t) => t.inverse(p),
-        }
-    }
-
-    /// Whether a band of Mercator x (`west` to `east`, 0 to 1) has longitudes the plane draws
-    #[must_use]
-    pub fn reaches(&self, west: f64, east: f64) -> bool {
-        match self {
-            Self::Conic(c) => c.reaches(west, east),
-            Self::Transverse(t) => t.reaches(west, east),
-        }
-    }
+    lon(east) - lon0 >= -reach && lon(west) - lon0 <= reach
 }
 
 /// A view's plane in its projection around its center
@@ -79,19 +57,19 @@ pub enum PlaneFrame {
 impl PlaneFrame {
     /// The plane of `plane` around Mercator point `center`, the world `world_size` pixels wide
     #[must_use]
-    pub fn new(plane: Plane, center: DVec2, world_size: f64) -> Self {
+    pub fn new(plane: Projection, center: DVec2, world_size: f64) -> Self {
         match plane {
-            Plane::Conic(c) => Self::Conic(ConicFrame::new(c, center, world_size)),
-            Plane::Transverse(t) => Self::Transverse(TransverseFrame::new(t, center, world_size)),
+            Projection::Conic(c) => Self::Conic(ConicFrame::new(c, center, world_size)),
+            Projection::Transverse(t) => Self::Transverse(TransverseFrame::new(t, center, world_size)),
         }
     }
 
     /// Its projection
     #[must_use]
-    pub fn plane(&self) -> Plane {
+    pub fn plane(&self) -> Projection {
         match self {
-            Self::Conic(f) => Plane::Conic(f.conic),
-            Self::Transverse(f) => Plane::Transverse(f.transverse),
+            Self::Conic(f) => Projection::Conic(f.conic),
+            Self::Transverse(f) => Projection::Transverse(f.transverse),
         }
     }
 
@@ -131,14 +109,20 @@ impl PlaneFrame {
         }
     }
 
-    /// The directions of the east and the north at a Mercator point on the plane (unit, y south), and how many pixels
-    /// a metre of the ground spans there
+    /// The directions of the east and the north at a Mercator point on the plane (unit, y south): turned anticlockwise
+    /// by the meridians' convergence there, the grid's north the plane's up; and how many pixels a metre of the ground
+    /// spans there (the projection's scale factor)
     #[must_use]
     pub fn axes(&self, m: DVec2) -> (DVec2, DVec2, f64) {
-        match self {
-            Self::Conic(f) => f.axes(m),
-            Self::Transverse(f) => f.axes(m),
-        }
+        let g = super::lon_lat(m);
+        let (convergence, scale) = self.plane().convergence_and_scale(g.x, g.y);
+        let (sin, cos) = convergence.sin_cos();
+
+        (
+            DVec2::new(cos, -sin),
+            DVec2::new(-sin, -cos),
+            scale * self.pixels_per_metre(),
+        )
     }
 
     /// Its uniforms in `view.wgsl` (`plane`): a conic plane's two vec4 then zeros (`ConicFrame::uniforms`), a

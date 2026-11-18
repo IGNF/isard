@@ -1,12 +1,18 @@
 /**
- * The geoid grids of `crates/core/src/body/geoid.rs` made again from PROJ's data: each IGN grid (`fr_ign_*.tif`, Licence
+ * The geoid grids of `crates/geodesy/src/geoid.rs` made again from PROJ's data: each IGN grid (`fr_ign_*.tif`, Licence
  * Ouverte) read node by node through PROJ's `cct` (its vertical grid shift), the nodes without a value (Réunion's sea)
  * filled from their neighbours, every `every`-th node kept (the grid first padded with its edge to a whole number of
- * them), in centimetres, northern row first, into `crates/core/data/geoid/<name>.bin`: each node as its difference from
+ * them), in centimetres, northern row first, into `crates/geodesy/data/geoid/<name>.bin`: each node as its difference from
  * the plane of its west, north and north-west neighbours (from its west one on the first row, its north one in the
  * first column), zigzagged and written in 7-bit groups (LEB128): a smooth surface's differences are small, most of
- * them a byte, and compress well (the 40 KB of the heights as `i16` are 25 KB gzipped, their differences 11 KB). Prints
- * each grid's constants for `geoid.rs` and how far the kept nodes, interpolated, are from every node of the full grid.
+ * them a byte, and compress well (the 40 KB of the heights as `i16` are 25 KB gzipped, their differences 11 KB).
+ *
+ * The grids are those of the manifest, `crates/geodesy/data/geoid/grids.json`: each its `name`, `territory`, `proj`
+ * grid, `datum`, `every` (one node in so many kept) and `layer` (base or island) written by hand; this script writes
+ * the rest, its nodes' geometry (`columns`, `rows`, `west`, `north`, `stepLon`, `stepLat`) and `within`, how far the
+ * kept nodes, interpolated, are from every node of the full grid. The crate reads the manifest when it is built: a
+ * grid added or replaced is an entry there, this script, then a reference point in `tests/fixtures/geoid.json`
+ * (`isard proj-check --write`), no code.
  *
  *   bun scripts/geoid.ts                        the PROJ data of `PROJ_DATA`, else Homebrew's
  */
@@ -14,24 +20,28 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(import.meta.dir, '..');
-const out = join(root, 'crates/core/data/geoid');
+const out = join(root, 'crates/geodesy/data/geoid');
 const projData = process.env.PROJ_DATA ?? '/opt/homebrew/share/proj';
 
-/** The grids and the step kept of each: the fewest nodes within about 0.1 m of the full grid (RAF20: 0.33 m) */
-const GRIDS = [
-  { name: 'raf20', file: 'fr_ign_RAF20.tif', every: 4 },
-  { name: 'guadeloupe', file: 'fr_ign_RAGTBT2016.tif', every: 6 },
-  { name: 'martinique', file: 'fr_ign_RAMART2016.tif', every: 6 },
-  { name: 'saint-martin', file: 'fr_ign_gg10_smv2.tif', every: 4 },
-  { name: 'guyane', file: 'fr_ign_ggguy15.tif', every: 6 },
-  { name: 'reunion', file: 'fr_ign_RAR07_bl.tif', every: 1 },
-  { name: 'mayotte', file: 'fr_ign_ggm04v1.tif', every: 1 },
-  { name: 'saint-pierre-et-miquelon', file: 'fr_ign_RASPM2018.tif', every: 8 },
-  { name: 'desirade', file: 'fr_ign_RALD2016.tif', every: 5 },
-  { name: 'saintes', file: 'fr_ign_RALS2016.tif', every: 7 },
-  { name: 'marie-galante', file: 'fr_ign_RAMG2016.tif', every: 5 },
-  { name: 'saint-barthelemy', file: 'fr_ign_gg10_sbv2.tif', every: 3 },
-];
+/** A grid of the manifest, as written by hand (the step kept of each: the fewest nodes within about 0.1 m of the full
+ * grid, RAF20's 0.33 m) */
+interface Entry {
+  name: string;
+  territory: string;
+  proj: string;
+  datum: string;
+  every: number;
+  layer: 'base' | 'island';
+}
+
+const manifestFile = join(out, 'grids.json');
+const manifest = JSON.parse(readFileSync(manifestFile, 'utf8')) as {
+  about: string;
+  margin: number;
+  fade: number;
+  islandEdge: number;
+  grids: Entry[];
+};
 
 /** The value at an index, which the code knows is there */
 const at = <T>(values: ArrayLike<T>, i: number): T => {
@@ -173,7 +183,7 @@ const filled = (values: Float64Array, columns: number, rows: number): Float64Arr
 
 mkdirSync(out, { recursive: true });
 
-for (const { name, file, every } of GRIDS) {
+const grids = manifest.grids.map(({ name, territory, proj: file, datum, every, layer }) => {
   const g = geometry(readFileSync(join(projData, file)));
   const full = nodes(file, g);
   const v = filled(full, g.columns, g.rows);
@@ -202,11 +212,11 @@ for (const { name, file, every } of GRIDS) {
 
     return Math.max(worst, Math.abs(top * (1 - ty) + bottom * ty - value));
   }, 0);
-  // A step that is a fraction of a degree written as one (1/30°, not 0.0333333333333)
+  // A step that is a fraction of a degree kept as one (every × 1/30°, not 0.0333333333333 × every)
   const step = (s: number) => {
     const n = Math.round(1 / s);
 
-    return Math.abs(1 / s - n) < 1e-6 ? `${every}.0 / ${n}.0` : `${+(s * every).toFixed(9)}`;
+    return Math.abs(1 / s - n) < 1e-6 ? every / n : +(s * every).toFixed(9);
   };
 
   const cm = (c: number, r: number) => (c < 0 || r < 0 ? 0 : at(kept, r * columns + c));
@@ -227,7 +237,26 @@ for (const { name, file, every } of GRIDS) {
 
   writeFileSync(join(out, `${name}.bin`), Uint8Array.from(bytes));
   console.log(
-    `${name.padEnd(26)} ${columns}x${rows} (${file}, every ${every} of ${g.columns}x${g.rows}): west ${+g.west.toFixed(9)}, ` +
-      `north ${+g.north.toFixed(9)}, steps ${step(g.stepLon)}, ${step(g.stepLat)}; within ${error.toFixed(3)} m`,
+    `${name.padEnd(26)} ${columns}x${rows} (${file}, every ${every} of ${g.columns}x${g.rows}): within ${error.toFixed(3)} m`,
   );
-}
+
+  return {
+    name,
+    territory,
+    proj: file,
+    datum,
+    every,
+    layer,
+    // The error rounded up to the millimetre
+    within: Math.max(0.001, Math.ceil(error * 1000) / 1000),
+    columns,
+    rows,
+    west: +g.west.toFixed(9),
+    north: +g.north.toFixed(9),
+    stepLon: step(g.stepLon),
+    stepLat: step(g.stepLat),
+  };
+});
+
+writeFileSync(manifestFile, `${JSON.stringify({ ...manifest, grids }, null, 2)}\n`);
+console.log(`${manifestFile} written: \`cargo test -p isard-geodesy\`, then \`isard proj-check\``);

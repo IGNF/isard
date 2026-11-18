@@ -15,8 +15,11 @@ class FakeWorker {
   onmessage: PoolWorker['onmessage'] = null;
   onerror: PoolWorker['onerror'] = null;
   onmessageerror: PoolWorker['onmessageerror'] = null;
+  /** The first message, the page's geodesy module (`loadGeodesy`) */
+  geodesy?: WebAssembly.Module;
   postMessage(message: BasemapRequest) {
-    this.messages.push(message);
+    if (message.type === 'geodesy') this.geodesy = message.module;
+    else this.messages.push(message);
   }
   terminate() {}
 }
@@ -122,6 +125,8 @@ describe('workers', () => {
     pool.broadcast({ type: 'init', key: 'v0:r0', tiles: 't', maxzoom: 14, layers: [] });
     pool.broadcast({ type: 'drop', key: 'v0:r0' });
     workers.forEach((w) => {
+      // Each first given the page's compiled geodesy module (its bundle has not the bytes)
+      expect(w.geodesy).toBeInstanceOf(WebAssembly.Module);
       expect(w.messages[0]).toMatchObject({ type: 'init', workers: 3 });
       expect(w.messages[1]).toEqual({ type: 'drop', key: 'v0:r0' });
     });

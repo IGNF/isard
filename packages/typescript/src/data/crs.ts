@@ -3,7 +3,8 @@
  * (`forward`) and back (`inverse`). The map stays in Web Mercator (or the globe): data in another CRS is reprojected
  * into it, as rasters (see `TileGrid`) or as GeoJSON (`reproject`).
  *
- * Built in, exact to the millimetre against PROJ: EPSG:4326 (and the geographic ETRS89, RGF93), EPSG:3857, Lambert-93
+ * Built in, computed by the geodesy module (`crates/geodesy`: the engine's and the command line's projections, one
+ * implementation; `geodesy.ts`), exact to a micrometre against PROJ: EPSG:4326 (and the geographic ETRS89, RGF93), EPSG:3857, Lambert-93
  * (EPSG:2154), the nine conic zones CC42 to CC50 (EPSG:3942 to 3950), the UTM zones of WGS 84 (EPSG:32601 to 32660
  * north, 32701 to 32760 south) and of ETRS89 (EPSG:25828 to 25838), the French overseas territories' grids (the
  * Antilles' RGAF09 UTM 20 N, EPSG:5490; French Guiana's RGFG95 UTM 22 N, 2972; Réunion's RGR92 UTM 40 S, 2975;
@@ -13,8 +14,9 @@
  * `proj4('EPSG:27572')`, directly or by name through `registerCrs`.
  */
 
-import { RAD } from '../util/geo.ts';
+import { Converter, lastPoint } from '../geodesy.ts';
 import { isRecord } from '../util/guards.ts';
+import { epsgCode as moduleEpsgCode } from '../wasm/isard_geodesy.js';
 import type { Feature, FeatureCollection, FeatureData, Geometry, Position } from './geojson.ts';
 
 /** A CRS: longitudes and latitudes (degrees) to its coordinates (x east, y north), and back. A converter of proj4
@@ -32,29 +34,35 @@ type Ellipsoid = [a: number, f: number];
 const GRS80: Ellipsoid = [6378137, 1 / 298.257222101];
 const WGS84: Ellipsoid = [6378137, 1 / 298.257223563];
 
-/** Isometric latitude of a latitude (radians) on an ellipsoid of eccentricity `e` */
-const isometric = (phi: number, e: number) => Math.atanh(Math.sin(phi)) - e * Math.atanh(e * Math.sin(phi));
+/** A CRS computed by the geodesy module: a point at a time, or arrays of them in one call (`forwardMany`) */
+interface Converted extends Crs {
+  readonly converter: Converter;
+}
 
-/** Latitude (radians) of an isometric latitude, by fixed-point iteration (converges by e² at each step) */
-const fromIsometric = (psi: number, e: number): number => {
-  let phi = Math.asin(Math.tanh(psi));
+const isConverted = (crs: Crs): crs is Converted => 'converter' in crs && crs.converter instanceof Converter;
 
-  for (let i = 0; i < 20; i += 1) {
-    const next = Math.asin(Math.tanh(psi + e * Math.atanh(e * Math.sin(phi))));
+/** A CRS on a converter of the geodesy module */
+const converted = (converter: Converter): Converted => ({
+  converter,
+  forward: ([lon, lat]) => {
+    converter.forward(lon, lat);
 
-    if (Math.abs(next - phi) < 1e-15) return next;
-    phi = next;
-  }
+    const out = lastPoint();
 
-  return phi;
-};
+    return [out[0] ?? Number.NaN, out[1] ?? Number.NaN];
+  },
+  inverse: ([x, y]) => {
+    converter.inverse(x, y);
 
-/** An angle (radians) brought into [-π, π] */
-const wrap = (angle: number) => angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
+    const out = lastPoint();
+
+    return [out[0] ?? Number.NaN, out[1] ?? Number.NaN];
+  },
+});
 
 /**
- * Lambert Conformal Conic with two standard parallels (EPSG method 9802), angles in degrees: the projection of
- * Lambert-93 and of the CC zones, and of many national grids
+ * Lambert Conformal Conic with two standard parallels, or one where they are equal (EPSG method 9802), angles in
+ * degrees: the projection of Lambert-93 and of the CC zones, and of many national grids
  */
 export const lambertConformalConic = (p: {
   /** Semi-major axis (metres) and flattening (default GRS80) */
@@ -67,33 +75,8 @@ export const lambertConformalConic = (p: {
   y0: number;
 }): Crs => {
   const [a, f] = p.ellipsoid ?? GRS80;
-  const e = Math.sqrt(f * (2 - f));
-  const m = (phi: number) => Math.cos(phi) / Math.sqrt(1 - (e * Math.sin(phi)) ** 2);
-  const [phi1, phi2] = [p.lat1 * RAD, p.lat2 * RAD];
-  const n =
-    phi1 === phi2
-      ? Math.sin(phi1)
-      : (Math.log(m(phi1)) - Math.log(m(phi2))) / (isometric(phi2, e) - isometric(phi1, e));
-  const aF = (a * m(phi1) * Math.exp(n * isometric(phi1, e))) / n;
-  const r0 = aF * Math.exp(-n * isometric(p.lat0 * RAD, e));
-  const lon0 = p.lon0 * RAD;
 
-  return {
-    forward: ([lon, lat]) => {
-      const r = aF * Math.exp(-n * isometric(lat * RAD, e));
-      const theta = n * wrap(lon * RAD - lon0);
-
-      return [p.x0 + r * Math.sin(theta), p.y0 + r0 - r * Math.cos(theta)];
-    },
-    inverse: ([x, y]) => {
-      const s = Math.sign(n);
-      const [dx, dy] = [x - p.x0, r0 - (y - p.y0)];
-      const r = s * Math.hypot(dx, dy);
-      const theta = Math.atan2(s * dx, s * dy);
-
-      return [(theta / n + lon0) / RAD, fromIsometric(-Math.log(r / aF) / n, e) / RAD];
-    },
-  };
+  return converted(Converter.lcc(a, f, p.lat0, p.lon0, p.lat1, p.lat2, p.x0, p.y0));
 };
 
 /**
@@ -115,31 +98,8 @@ export const polarStereographic = (p: {
   y0: number;
 }): Crs => {
   const [a, f] = p.ellipsoid ?? WGS84;
-  const e = Math.sqrt(f * (2 - f));
-  const phi = (p.latTs ?? 90) * RAD;
-  const m = Math.cos(phi) / Math.sqrt(1 - (e * Math.sin(phi)) ** 2);
-  // ρ = c e^(∓ψ): from the standard parallel's scale, or the pole's
-  const c =
-    p.latTs === undefined
-      ? (2 * a * (p.k0 ?? 1)) / Math.sqrt((1 + e) ** (1 + e) * (1 - e) ** (1 - e))
-      : a * m * Math.exp(Math.abs(isometric(phi, e)));
-  const sign = p.north ? 1 : -1;
-  const lon0 = p.lon0 * RAD;
 
-  return {
-    forward: ([lon, lat]) => {
-      const r = c * Math.exp(-sign * isometric(lat * RAD, e));
-      const t = lon * RAD - lon0;
-
-      return [p.x0 + r * Math.sin(t), p.y0 - sign * r * Math.cos(t)];
-    },
-    inverse: ([x, y]) => {
-      const [dx, dy] = [x - p.x0, y - p.y0];
-      const r = Math.hypot(dx, dy);
-
-      return [wrap(Math.atan2(dx, -sign * dy) + lon0) / RAD, fromIsometric(-sign * Math.log(r / c), e) / RAD];
-    },
-  };
+  return converted(Converter.polar(a, f, p.north, p.latTs ?? Number.NaN, p.k0 ?? 1, p.lon0, p.x0, p.y0));
 };
 
 /**
@@ -156,62 +116,8 @@ export const transverseMercator = (p: {
   y0: number;
 }): Crs => {
   const [a, f] = p.ellipsoid ?? GRS80;
-  const e = Math.sqrt(f * (2 - f));
-  const n = f / (2 - f);
-  const [n2, n3, n4, n5, n6] = [n ** 2, n ** 3, n ** 4, n ** 5, n ** 6];
-  const kA = (p.k0 * a * (1 + n2 / 4 + n4 / 64 + n6 / 256)) / (1 + n);
-  const alpha = [
-    n / 2 - (2 * n2) / 3 + (5 * n3) / 16 + (41 * n4) / 180 - (127 * n5) / 288 + (7891 * n6) / 37800,
-    (13 * n2) / 48 - (3 * n3) / 5 + (557 * n4) / 1440 + (281 * n5) / 630 - (1983433 * n6) / 1935360,
-    (61 * n3) / 240 - (103 * n4) / 140 + (15061 * n5) / 26880 + (167603 * n6) / 181440,
-    (49561 * n4) / 161280 - (179 * n5) / 168 + (6601661 * n6) / 7257600,
-    (34729 * n5) / 80640 - (3418889 * n6) / 1995840,
-    (212378941 * n6) / 319334400,
-  ];
-  const beta = [
-    n / 2 - (2 * n2) / 3 + (37 * n3) / 96 - n4 / 360 - (81 * n5) / 512 + (96199 * n6) / 604800,
-    n2 / 48 + n3 / 15 - (437 * n4) / 1440 + (46 * n5) / 105 - (1118711 * n6) / 3870720,
-    (17 * n3) / 480 - (37 * n4) / 840 - (209 * n5) / 4480 + (5569 * n6) / 90720,
-    (4397 * n4) / 161280 - (11 * n5) / 504 - (830251 * n6) / 7257600,
-    (4583 * n5) / 161280 - (108847 * n6) / 3991680,
-    (20648693 * n6) / 638668800,
-  ];
-  /** ξ, η moved by the series of coefficients `c`, added (forward) or subtracted (inverse) */
-  const series = (xi: number, eta: number, c: number[], sign: number): [number, number] => {
-    let [x, y] = [xi, eta];
 
-    c.forEach((k, j) => {
-      const w = 2 * (j + 1);
-
-      x += sign * k * Math.sin(w * xi) * Math.cosh(w * eta);
-      y += sign * k * Math.cos(w * xi) * Math.sinh(w * eta);
-    });
-
-    return [x, y];
-  };
-  const lon0 = p.lon0 * RAD;
-
-  return {
-    forward: ([lon, lat]) => {
-      const lambda = wrap(lon * RAD - lon0);
-      // The conformal latitude's tangent
-      const t = Math.sinh(isometric(lat * RAD, e));
-      const [xi, eta] = series(
-        Math.atan2(t, Math.cos(lambda)),
-        Math.asinh(Math.sin(lambda) / Math.hypot(t, Math.cos(lambda))),
-        alpha,
-        1,
-      );
-
-      return [p.x0 + kA * eta, p.y0 + kA * xi];
-    },
-    inverse: ([x, y]) => {
-      const [xi, eta] = series((y - p.y0) / kA, (x - p.x0) / kA, beta, -1);
-      const t = Math.sin(xi) / Math.hypot(Math.sinh(eta), Math.cos(xi));
-
-      return [(lon0 + Math.atan2(Math.sinh(eta), Math.cos(xi))) / RAD, fromIsometric(Math.asinh(t), e) / RAD];
-    },
-  };
+  return converted(Converter.tm(a, f, p.lon0, p.k0, p.x0, p.y0));
 };
 
 /** Longitudes and latitudes themselves */
@@ -220,80 +126,79 @@ const GEOGRAPHIC: Crs = {
   inverse: ([x, y]) => [x, y],
 };
 
-/** Web Mercator in metres (EPSG:3857) */
-const R = 6378137;
-const WEB_MERCATOR: Crs = {
-  forward: ([lon, lat]) => [R * lon * RAD, R * Math.log(Math.tan(Math.PI / 4 + (lat * RAD) / 2))],
-  inverse: ([x, y]) => [x / R / RAD, (2 * Math.atan(Math.exp(y / R)) - Math.PI / 2) / RAD],
+/**
+ * Points (x, y pairs, or `stride` numbers each, the rest left alone) of a CRS converted in place: longitudes and
+ * latitudes to its coordinates. One call to the geodesy module for all of them for a built-in CRS (a point at a time
+ * otherwise)
+ */
+export const forwardMany = (crs: Crs, points: Float64Array, stride = 2): void => {
+  if (crs === GEOGRAPHIC) return;
+  if (isConverted(crs) && stride === 2) {
+    crs.converter.forwardMany(points);
+
+    return;
+  }
+  for (let i = 0; i + 1 < points.length; i += stride) {
+    const [x = Number.NaN, y = Number.NaN] = crs.forward([points[i] ?? 0, points[i + 1] ?? 0]);
+
+    points[i] = x;
+    points[i + 1] = y;
+  }
+};
+
+/** Points of a CRS converted in place: its coordinates to longitudes and latitudes (`forwardMany`'s inverse) */
+export const inverseMany = (crs: Crs, points: Float64Array, stride = 2): void => {
+  if (crs === GEOGRAPHIC) return;
+  if (isConverted(crs) && stride === 2) {
+    crs.converter.inverseMany(points);
+
+    return;
+  }
+  for (let i = 0; i + 1 < points.length; i += stride) {
+    const [lon = Number.NaN, lat = Number.NaN] = crs.inverse([points[i] ?? 0, points[i + 1] ?? 0]);
+
+    points[i] = lon;
+    points[i + 1] = lat;
+  }
+};
+
+/** The meridians' convergence of a built-in CRS at a longitude and latitude (degrees, its grid's north clockwise from
+ * the true north), exactly; undefined for another CRS */
+export const convergenceOf = (crs: Crs, [lon, lat]: readonly [number, number]): number | undefined => {
+  if (crs === GEOGRAPHIC) return 0;
+
+  return isConverted(crs) ? crs.converter.convergence(lon, lat) : undefined;
 };
 
 /** The CRSs registered by the application, by name */
 const registered = new Map<string, Crs>();
-/** The built-in CRSs made so far, by EPSG code */
-const made = new Map<number, Crs>();
+/** The built-in CRSs made so far, by EPSG code (undefined: not built in) */
+const made = new Map<number, Crs | undefined>();
 
 /**
  * The EPSG code of a CRS name: `EPSG:2154`, `urn:ogc:def:crs:EPSG::2154`, `urn:ogc:def:crs:EPSG:6.3:2154`,
  * `http://www.opengis.net/def/crs/EPSG/0/2154`; `CRS:84`, `OGC:CRS84` and the IGN's `IGNF:WGS84G` are 4326, its
  * `IGNF:LAMB93` 2154, the old names of Web Mercator 3857. Undefined for another name
  */
-export const epsgCode = (name: string): number | undefined => {
-  const n = name.trim().toUpperCase();
+export const epsgCode = (name: string): number | undefined => moduleEpsgCode(name);
 
-  if (/CRS:?84$/.test(n) || n === 'IGNF:WGS84G') return 4326;
-  if (n === 'IGNF:LAMB93') return 2154;
+/** The geographic codes: WGS 84, ETRS89, RGF93 (taken as one datum) */
+const GEOGRAPHIC_CODES = new Set([4326, 4258, 4171]);
 
-  const code = /EPSG(?::+|\/)(?:[\d.]+[:/]+)?(\d+)$/.exec(n)?.[1];
-
-  if (code === undefined) return undefined;
-
-  const c = Number(code);
-
-  return c === 900913 || c === 3785 || c === 102100 || c === 102113 ? 3857 : c;
-};
-
-/** A built-in CRS by EPSG code; undefined if not built in */
+/** A built-in CRS by EPSG code (made once); undefined if not built in */
 const builtin = (code: number): Crs | undefined => {
-  if (code === 4326 || code === 4258 || code === 4171) return GEOGRAPHIC;
-  if (code === 3857) return WEB_MERCATOR;
-  if (code === 2154) {
-    return lambertConformalConic({ lat0: 46.5, lon0: 3, lat1: 49, lat2: 44, x0: 700000, y0: 6600000 });
-  }
-  if (code >= 3942 && code <= 3950) {
-    const lat0 = code - 3900;
-    const y0 = (lat0 - 41) * 1000000 + 200000;
+  if (GEOGRAPHIC_CODES.has(code)) return GEOGRAPHIC;
 
-    return lambertConformalConic({ lat0, lon0: 3, lat1: lat0 - 0.75, lat2: lat0 + 0.75, x0: 1700000, y0 });
-  }
+  const known = made.get(code);
 
-  const utm = (zone: number, south: boolean, ellipsoid: Ellipsoid) =>
-    transverseMercator({ ellipsoid, lon0: zone * 6 - 183, k0: 0.9996, x0: 500000, y0: south ? 10000000 : 0 });
+  if (known !== undefined || made.has(code)) return known;
 
-  // The polar stereographic grids: NSIDC's north, the Arctic's, the Antarctic's; the Universal Polar Stereographic's
-  if (code === 3413) return polarStereographic({ north: true, latTs: 70, lon0: -45, x0: 0, y0: 0 });
-  if (code === 3995) return polarStereographic({ north: true, latTs: 71, lon0: 0, x0: 0, y0: 0 });
-  if (code === 3031) return polarStereographic({ north: false, latTs: -71, lon0: 0, x0: 0, y0: 0 });
-  if (code === 32661 || code === 32761) {
-    return polarStereographic({ north: code === 32661, k0: 0.994, lon0: 0, x0: 2_000_000, y0: 2_000_000 });
-  }
-  if (code >= 32601 && code <= 32660) return utm(code - 32600, false, WGS84);
-  if (code >= 32701 && code <= 32760) return utm(code - 32700, true, WGS84);
-  if (code >= 25828 && code <= 25838) return utm(code - 25800, false, GRS80);
+  const converter = Converter.epsg(code);
+  const crs = converter && converted(converter);
 
-  /** The French overseas territories' grids, UTM zones on GRS 80: the Antilles, French Guiana, Réunion, Mayotte, Saint
-   * Pierre and Miquelon */
-  const overseas: Record<number, [zone: number, south: boolean]> = {
-    5490: [20, false],
-    2972: [22, false],
-    2975: [40, true],
-    4471: [38, true],
-    4467: [21, false],
-  };
-  const zone = overseas[code];
+  made.set(code, crs);
 
-  if (zone) return utm(zone[0], zone[1], GRS80);
-
-  return undefined;
+  return crs;
 };
 
 /** Whether a CRS name is longitudes and latitudes (needs no reprojection) */
@@ -334,15 +239,9 @@ export const getCrs = (crs: CrsLike): Crs => {
 
   const code = epsgCode(crs);
 
-  if (code !== undefined) {
-    const c = made.get(code) ?? builtin(code);
+  const c = code === undefined ? undefined : builtin(code);
 
-    if (c) {
-      made.set(code, c);
-
-      return c;
-    }
-  }
+  if (c) return c;
   throw new Error(`isard: unknown CRS ${crs}: registerCrs('${crs}', proj4('${crs}')) names it`);
 };
 
@@ -373,6 +272,36 @@ const mapGeometry = (g: Geometry, f: (p: Position) => Position): Geometry => {
   }
 };
 
+/** Each position of a geometry, in `mapGeometry`'s order */
+const visit = (g: Geometry, f: (p: Position) => void): void => {
+  switch (g.type) {
+    case 'Point':
+      f(g.coordinates);
+      break;
+    case 'MultiPoint':
+    case 'LineString':
+      g.coordinates.forEach(f);
+      break;
+    case 'MultiLineString':
+    case 'Polygon':
+      g.coordinates.forEach((line) => {
+        line.forEach(f);
+      });
+      break;
+    case 'MultiPolygon':
+      g.coordinates.forEach((poly) => {
+        poly.forEach((line) => {
+          line.forEach(f);
+        });
+      });
+      break;
+    case 'GeometryCollection':
+      g.geometries.forEach((child) => {
+        visit(child, f);
+      });
+  }
+};
+
 /**
  * GeoJSON in `from` (default: the CRS its `crs` member names) as GeoJSON in longitudes and latitudes, for the feature
  * layers: `map.addFills({ data: reproject(parcels, 'EPSG:2154') })`. The features are copied with new geometries, their
@@ -395,10 +324,35 @@ export const reproject = <P>(data: FeatureData<P>, from?: CrsLike): FeatureColle
   }
 
   const crs = getCrs(source);
-  const f = (p: Position): Position => {
-    const [lon, lat] = crs.inverse([p[0], p[1]]);
+  const geometries = features.flatMap((feature) => (feature.geometry ? [feature.geometry] : []));
+  // Every position in one array, converted in one call, then the geometries made again from it
+  let count = 0;
 
-    return [lon ?? Number.NaN, lat ?? Number.NaN, ...p.slice(2)];
+  geometries.forEach((g) => {
+    visit(g, () => {
+      count += 1;
+    });
+  });
+
+  const xy = new Float64Array(2 * count);
+  let k = 0;
+
+  geometries.forEach((g) => {
+    visit(g, (p) => {
+      xy[k] = p[0];
+      xy[k + 1] = p[1];
+      k += 2;
+    });
+  });
+  inverseMany(crs, xy);
+  k = 0;
+
+  const f = (p: Position): Position => {
+    const [lon = Number.NaN, lat = Number.NaN] = [xy[k], xy[k + 1]];
+
+    k += 2;
+
+    return p.length > 2 ? [lon, lat, ...p.slice(2)] : [lon, lat];
   };
 
   return {

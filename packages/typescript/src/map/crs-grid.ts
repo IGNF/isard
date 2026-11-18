@@ -3,7 +3,7 @@
  * every round step of the CRS's metres (1, 2 or 5 times a power of ten, fitted to the zoom), labelled with their
  * coordinate, made again as the camera stops. The lines are the CRS's straight lines, curved on the Mercator map.
  */
-import { type CrsLike, getCrs } from '../data/crs.ts';
+import { type CrsLike, convergenceOf, getCrs } from '../data/crs.ts';
 import type { Feature, LineLayer } from '../layers/features.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
 import type { GeoMap } from '../map.ts';
@@ -150,17 +150,30 @@ export const addCrsGrid = (map: CrsGridHost, options: CrsGridOptions = {}): CrsG
   };
 };
 
+/** WGS 84's first eccentricity squared */
+const WGS84_E2 = 0.006694379990141317;
+
 /**
  * The bearing (degrees, clockwise from true north) at which a projected CRS's grid north points up at a position:
- * its meridian convergence there (Lambert-93: 0 on the 3° E meridian, some -5.4° at Brest and 3.4° at Strasbourg)
+ * its meridian convergence there (Lambert-93: 0 on the 3° E meridian, some -5.4° at Brest and 3.4° at Strasbourg), as
+ * PROJ gives it (`tests/fixtures/crs.json`) and the command line turns panoramas by (`isard attitudes`)
  */
 export const gridNorth = (crs: CrsLike, [lon, lat]: [number, number]): number => {
   const c = getCrs(crs);
+  // A built-in CRS's, exactly (the geodesy module); another's from a step of its grid
+  const exact = convergenceOf(c, [lon, lat]);
+
+  if (exact !== undefined) return exact;
+
   const [x = 0, y = 0] = c.forward([lon, lat]);
-  // A step of the CRS's north, back to longitudes and latitudes
-  const [lon2 = lon, lat2 = lat] = c.inverse([x, y + 100]);
-  const east = (lon2 - lon) * Math.cos((lat * Math.PI) / 180);
-  const north = lat2 - lat;
+  // Ten metres of the CRS's north either side, back to longitudes and latitudes; in metres of the ground on the
+  // ellipsoid, a degree of longitude the parallel's radius N cos φ, one of latitude the meridian's M:
+  // N / M = (1 - e² sin² φ) / (1 - e²)
+  const [lon1 = lon, lat1 = lat] = c.inverse([x, y - 10]);
+  const [lon2 = lon, lat2 = lat] = c.inverse([x, y + 10]);
+  const sin = Math.sin((lat * Math.PI) / 180);
+  const east = ((lon2 - lon1) * Math.cos((lat * Math.PI) / 180) * (1 - WGS84_E2 * sin * sin)) / (1 - WGS84_E2);
+  const north = lat2 - lat1;
 
   return (Math.atan2(east, north) * 180) / Math.PI;
 };

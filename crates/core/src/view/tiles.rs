@@ -255,7 +255,7 @@ fn measure(view: &View, tile: TileId, (copies, axis): (&[f64], &Axis), tops: &Re
     // A projected plane draws the longitudes near its central meridian only: a conic one wraps round its axis, the
     // others would cover the rest; a transverse one's series holds there
     if let Some(plane) = &view.plane
-        && !plane.plane().reaches(min.x, max.x)
+        && !crate::view::camera::reaches(&plane.plane(), min.x, max.x)
     {
         return None;
     }

@@ -1,6 +1,6 @@
 use super::super::{Mesh, decode as decode_tile, draco_requests};
 use super::*;
-use isard_core::body::geodesy;
+use isard_geodesy::body as geodesy;
 
 const RGB: &[u8] = include_bytes!("../../../tests/data/pointCloudRGB.pnts");
 

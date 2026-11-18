@@ -1,0 +1,131 @@
+{
+  "generator": "isard proj-check --write, PROJ 9.8.0, March 2nd, 2026",
+  "points": [
+    {
+      "grid": "raf20",
+      "height": 43.7955,
+      "lat": 48.85,
+      "lon": 2.35,
+      "place": "Paris"
+    },
+    {
+      "grid": "raf20",
+      "height": 43.944479,
+      "lat": 50.63,
+      "lon": 3.06,
+      "place": "Lille"
+    },
+    {
+      "grid": "raf20",
+      "height": 52.897401,
+      "lat": 45.92,
+      "lon": 6.87,
+      "place": "Mont Blanc"
+    },
+    {
+      "grid": "guadeloupe",
+      "height": -39.39245,
+      "lat": 16.04,
+      "lon": -61.66,
+      "place": "La Soufrière"
+    },
+    {
+      "grid": "guadeloupe",
+      "height": -40.534845,
+      "lat": 16.24,
+      "lon": -61.53,
+      "place": "Pointe-à-Pitre"
+    },
+    {
+      "grid": "martinique",
+      "height": -38.249766,
+      "lat": 14.61,
+      "lon": -61.07,
+      "place": "Fort-de-France"
+    },
+    {
+      "grid": "martinique",
+      "height": -38.403144,
+      "lat": 14.81,
+      "lon": -61.17,
+      "place": "Montagne Pelée"
+    },
+    {
+      "grid": "saint-martin",
+      "height": -43.26724,
+      "lat": 18.07,
+      "lon": -63.08,
+      "place": "Marigot"
+    },
+    {
+      "grid": "guyane",
+      "height": -34.478747,
+      "lat": 4.94,
+      "lon": -52.33,
+      "place": "Cayenne"
+    },
+    {
+      "grid": "guyane",
+      "height": -31.81526,
+      "lat": 3.64,
+      "lon": -54.03,
+      "place": "Maripasoula"
+    },
+    {
+      "grid": "reunion",
+      "height": 3.163,
+      "lat": -20.88,
+      "lon": 55.45,
+      "place": "Saint-Denis"
+    },
+    {
+      "grid": "reunion",
+      "height": 7.007,
+      "lat": -21.1,
+      "lon": 55.48,
+      "place": "Piton des Neiges"
+    },
+    {
+      "grid": "mayotte",
+      "height": -19.710777,
+      "lat": -12.78,
+      "lon": 45.23,
+      "place": "Mamoudzou"
+    },
+    {
+      "grid": "saint-pierre-et-miquelon",
+      "height": -1.3918,
+      "lat": 46.78,
+      "lon": -56.18,
+      "place": "Saint-Pierre"
+    },
+    {
+      "grid": "desirade",
+      "height": -44.264901,
+      "lat": 16.31,
+      "lon": -61.07,
+      "place": "La Désirade"
+    },
+    {
+      "grid": "saintes",
+      "height": -40.002399,
+      "lat": 15.86,
+      "lon": -61.58,
+      "place": "Terre-de-Haut"
+    },
+    {
+      "grid": "marie-galante",
+      "height": -40.444935,
+      "lat": 15.88,
+      "lon": -61.31,
+      "place": "Grand-Bourg"
+    },
+    {
+      "grid": "saint-barthelemy",
+      "height": -42.6022,
+      "lat": 17.9,
+      "lon": -62.85,
+      "place": "Gustavia"
+    }
+  ]
+}

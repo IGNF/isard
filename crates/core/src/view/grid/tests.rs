@@ -1,12 +1,13 @@
 use super::*;
-use crate::view::camera::{Camera, Conic};
+use crate::view::camera::Camera;
 use crate::view::tiles::select_lifted;
+use isard_geodesy::projection::Projection;
 
 /// The Géoplateforme's Lambert-93 sets (`2154_10cm_6_20`, `2154_5cm_6_22`…): one pyramid from (0, 12 000 000), its
 /// level 0's tile 209 715.2 m a pixel, 256 pixels
 fn lambert93() -> Grid {
     Grid::new(
-        Plane::Conic(Conic::from_epsg(2154).unwrap()),
+        Projection::from_epsg(2154).unwrap(),
         DVec2::new(0.0, 12_000_000.0),
         209_715.2 * 256.0,
     )
@@ -75,11 +76,7 @@ fn a_tile_is_a_square_on_the_plane_and_comes_back_from_mercator() {
 #[test]
 fn another_plane_is_not_the_grid_s() {
     let grid = lambert93();
-    let cc49 = PlaneFrame::new(
-        Plane::Conic(Conic::from_epsg(3949).unwrap()),
-        mercator(2.35, 48.85),
-        1e6,
-    );
+    let cc49 = PlaneFrame::new(Projection::from_epsg(3949).unwrap(), mercator(2.35, 48.85), 1e6);
 
     assert!(grid.on_plane(&cc49).is_none());
     assert!(!grid.is_native_in(Some(&cc49)));
@@ -93,7 +90,7 @@ fn paris(zoom: f64, pitch: f64) -> Camera {
     c.width = 1280.0;
     c.height = 720.0;
     c.pitch = pitch;
-    c.plane = Plane::from_epsg(2154);
+    c.plane = Projection::from_epsg(2154);
 
     c
 }

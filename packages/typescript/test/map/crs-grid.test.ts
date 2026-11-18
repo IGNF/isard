@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { getCrs } from '../../src/data/crs.ts';
 import type { Feature } from '../../src/layers/features.ts';
 import { addCrsGrid, type CrsGridHost, gridNorth } from '../../src/map/crs-grid.ts';
 import { typedCoordinates } from '../../src/ui/search.ts';
+import { isRecord } from '../../src/util/guards.ts';
 
 /** A map over Paris, its view `bounds`, its layers recording their data */
 const host = (bounds: [number, number, number, number], perPixel: number) => {
@@ -75,6 +78,20 @@ describe('CRS grid', () => {
     // n = sin of the cone's parallel, some 0.7256
     expect(Math.abs(gridNorth('EPSG:2154', [-4.49, 48.39]))).toBeCloseTo(0.7256 * 7.49, 1);
     expect(Math.sign(gridNorth('EPSG:2154', [7.75, 48.58]))).toBe(-Math.sign(gridNorth('EPSG:2154', [-4.49, 48.39])));
+  });
+
+  test("grid north: PROJ's meridians' convergence on the reference points (tests/fixtures/crs.json)", () => {
+    const fixture: unknown = JSON.parse(
+      readFileSync(join(import.meta.dir, '../../../../tests/fixtures/crs.json'), 'utf8'),
+    );
+    const points = isRecord(fixture) && Array.isArray(fixture.points) ? fixture.points.filter(isRecord) : [];
+    expect(points.length).toBeGreaterThan(70);
+    points.forEach((p) => {
+      const turn = gridNorth(`EPSG:${p.code}`, [Number(p.lon), Number(p.lat)]) - Number(p.convergence);
+
+      // Within 1e-6°, as the Rust projections and the command line
+      expect(Math.abs(turn - 360 * Math.round(turn / 360))).toBeLessThan(1e-6);
+    });
   });
 });
 

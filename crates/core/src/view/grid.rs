@@ -5,9 +5,10 @@
 //! the grid is an affine function of where it stands on the view's plane: a tile is a square there, drawn without
 //! being reprojected.
 
-use super::camera::{FOV, Plane, PlaneFrame, ReliefTops, View, lon_lat, mercator};
+use super::camera::{FOV, PlaneFrame, ReliefTops, View, lon_lat, mercator};
 use super::tiles::{FAR_COARSENING, FOVEA, MAX_TILES, MAX_Z, Previous, Selected, TileId, in_frustum};
 use glam::{DVec2, DVec3};
+use isard_geodesy::projection::Projection;
 
 /// Earth's circumference at the equator (metres, WGS 84): a Mercator tile of level `z` spans it over `2^z`, times the
 /// cosine of its latitude on the ground
@@ -17,7 +18,7 @@ const EQUATOR: f64 = 40_075_016.686;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Grid {
     /// The projection of its tiles
-    pub plane: Plane,
+    pub plane: Projection,
     /// The top-left corner of its tiles (easting, northing, metres)
     pub origin: DVec2,
     /// The side of its level 0's one tile (metres): a tile of level `z` is `side / 2^z` across
@@ -27,7 +28,7 @@ pub struct Grid {
 impl Grid {
     /// The grid of a projection, its top-left `origin` and its level 0's tile `side` (metres)
     #[must_use]
-    pub fn new(plane: Plane, origin: DVec2, side: f64) -> Self {
+    pub fn new(plane: Projection, origin: DVec2, side: f64) -> Self {
         Self { plane, origin, side }
     }
 

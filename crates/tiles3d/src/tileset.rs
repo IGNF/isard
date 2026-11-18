@@ -25,7 +25,7 @@ mod volume;
 
 use glam::{DMat4, DVec3};
 use implicit::{Coord, Implicit, Placeholder};
-use isard_core::body::geodesy;
+use isard_geodesy::body as geodesy;
 use json::{ContentJson, ImplicitJson, TileJson, TilesetJson};
 use std::collections::HashMap;
 use std::rc::Rc;

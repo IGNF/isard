@@ -1,5 +1,5 @@
 use super::*;
-use isard_core::body::geodesy;
+use isard_geodesy::body as geodesy;
 
 /// A grid over a square of plate carrée degrees standing for a projected CRS: lon = x, lat = y
 fn degrees(min: [f64; 2], max: [f64; 2], side: usize, anchor: DVec3) -> Grid {

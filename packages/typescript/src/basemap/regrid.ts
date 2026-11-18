@@ -7,6 +7,7 @@
  * do not see those an application registers.
  */
 
+import { inverseMany } from '../data/crs.ts';
 import { latitude, longitude, mercatorX, mercatorY, tileUrl } from '../util/geo.ts';
 import { clipLine, clipRing } from './clip.ts';
 import { type Resolved, resolveGrid, type TileGrid } from './grid.ts';
@@ -192,18 +193,38 @@ export const regriddedTile = (
 
       tile?.forEach((layer, name) => {
         const into = out.get(name) ?? { features: [], points: 0 };
-        // A point of the source tile into the Mercator tile's units
-        const project = (px: number, py: number): [number, number] => {
-          const cx = m.origin[0] + (col + px / layer.extent) * span.w;
-          const cy = m.origin[1] - (row + py / layer.extent) * span.h;
-          const [lon = Number.NaN, lat = Number.NaN] = g.crs.inverse([cx, cy]);
+        const cut = layer.features.map((f) => cutToSource(f, layer.extent));
+        // The layer's points in the source CRS, to longitudes and latitudes in one call, then the Mercator tile's units
+        const xy = new Float64Array(cut.reduce((sum, parts) => parts.reduce((s, p) => s + p.length, sum), 0));
+        let k = 0;
 
-          return [(mercatorX(lon) * n - x) * EXTENT, (mercatorY(lat) * n - y) * EXTENT];
+        cut.forEach((parts) => {
+          parts.forEach((points) => {
+            for (let i = 0; i + 1 < points.length; i += 2) {
+              xy[k] = m.origin[0] + (col + (points[i] ?? 0) / layer.extent) * span.w;
+              xy[k + 1] = m.origin[1] - (row + (points[i + 1] ?? 0) / layer.extent) * span.h;
+              k += 2;
+            }
+          });
+        });
+        inverseMany(g.crs, xy);
+        k = 0;
+
+        const project = (points: number[]): number[] => {
+          const placed = points.map((_, i) =>
+            i % 2 === 0
+              ? (mercatorX(xy[k + i] ?? Number.NaN) * n - x) * EXTENT
+              : (mercatorY(xy[k + i] ?? Number.NaN) * n - y) * EXTENT,
+          );
+
+          k += points.length;
+
+          return placed;
         };
 
-        layer.features.forEach((f) => {
-          const geometry = cutToSource(f, layer.extent)
-            .map((points) => points.flatMap((v, k) => (k % 2 === 0 ? project(v, points[k + 1] ?? 0) : [])))
+        layer.features.forEach((f, index) => {
+          const geometry = (cut[index] ?? [])
+            .map(project)
             .filter((points) => points.every(Number.isFinite))
             .flatMap((points) => cutToTile(f.type, points))
             .map((points) => Int32Array.from(points, Math.round));

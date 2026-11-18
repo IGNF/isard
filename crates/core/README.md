@@ -1,17 +1,18 @@
 # isard-core
 
-> **Where things are, and what the GPU gets from them.** No GPU, no browser, no I/O: every other crate stands on it,
-> and all of it is tested natively.
+> **Where things are, and what the GPU gets from them.** No GPU, no browser, no I/O: the engine and the format crates
+> stand on it, and all of it is tested natively. The domain computations it places things by (the bodies'
+> ellipsoids, the geoid, the projections) are [`isard-geodesy`](../geodesy/)'s.
 
 ```mermaid
 flowchart LR
   page["The page's data<br/>camera, GeoJSON, labels, styles"] --> core
   subgraph core["isard-core (f64)"]
     view["view<br/>camera · tiles in view · sun"]
-    body["body<br/>WGS 84 · Moon · Mars · geoid"]
     mesh["mesh<br/>triangles · pieces · points"]
     symbols["symbols + collision<br/>labels placed"]
   end
+  geodesy["isard-geodesy<br/>ellipsoids · geoid · projections"] --> core
   core --> gpu["engine-wgpu<br/>f32 relative to the camera"]
   core --> workers["its tessellation module (feature module),<br/>in the basemap workers"]
 ```
@@ -27,19 +28,12 @@ cargo bench -p isard-core     # the benchmarks
 
 | Module | |
 |---|---|
-| `view::camera` | the perspective camera, with MapLibre's conventions (center, zoom, pitch, bearing); the globe and the plane, first person, the gestures; the view of a frame (`View`) |
+| `view::camera` | the perspective camera, with MapLibre's conventions (center, zoom, pitch, bearing); the globe and the plane, the flat views of a projected CRS (`PlaneFrame`: a conic or transverse plane round the view's center, its series for the GPU, placed by `isard_geodesy::projection`), first person, the gestures; the view of a frame (`View`) |
 | `view::tiles` | the tiles in view: a quadtree walk against the frustum and the horizon, finer near the eye, coarser toward the horizon |
 | `view::page` | the page table of a tile pool: the deepest loaded tile over each cell, for the layers draped on the relief |
 | `view::anchor` | where the layers over the ground are anchored: f32 offsets from an origin of their own, the camera's in two parts (exact near it) |
 | `view::sun` | the sun over the local frame: its direction, the colors of its light and shadows, the view its shadow map is drawn with |
 | `view::cube` | the six views of a cube round a point (the viewshed's, a probe looking down) |
-
-### Where on the body
-
-| Module | |
-|---|---|
-| `body::geodesy` | the bodies (WGS 84, the Moon, Mars): longitude, latitude and height to body-centered coordinates (ECEF, the frame of 3D Tiles), the local east-north-up axes |
-| `body::geoid` | the IGN's geoid grids over mainland France (RAF20) and overseas: altitudes to heights above the ellipsoid (`data/geoid/`, made by `scripts/geoid.ts`) |
 
 ### Geometry for the GPU
 

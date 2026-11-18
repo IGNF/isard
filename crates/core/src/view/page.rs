@@ -86,7 +86,7 @@ pub fn table(min: DVec2, max: DVec2, max_z: u8, tiles: impl Iterator<Item = (Til
 #[must_use]
 pub fn drape_rows(cells: impl Fn(DVec2) -> DVec2, anchor: glam::DVec3) -> [f32; 8] {
     let at = |p: glam::DVec3| {
-        let g = crate::body::geodesy::from_ecef(p);
+        let g = isard_geodesy::body::from_ecef(p);
 
         cells(crate::view::camera::mercator(g.x, g.y))
     };

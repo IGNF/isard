@@ -525,6 +525,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-cli"
+version = "2.37.0"
+dependencies = [
+ "glam",
+ "isard-geodesy",
+ "serde_json",
+ "tiff",
+]
+
+[[package]]
 name = "isard-core"
 version = "2.37.0"
 dependencies = [
@@ -532,7 +542,17 @@ dependencies = [
  "criterion",
  "earcut",
  "glam",
+ "isard-geodesy",
  "js-sys",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "isard-geodesy"
+version = "2.37.0"
+dependencies = [
+ "glam",
  "serde_json",
  "wasm-bindgen",
 ]
@@ -552,6 +572,7 @@ dependencies = [
  "brotli-decompressor",
  "glam",
  "isard-core",
+ "isard-geodesy",
  "laz",
  "serde_json",
  "wasm-bindgen",
@@ -566,6 +587,7 @@ dependencies = [
  "glam",
  "image-webp",
  "isard-core",
+ "isard-geodesy",
  "isard-pointcloud",
  "js-sys",
  "serde",
@@ -580,6 +602,7 @@ dependencies = [
  "bytemuck",
  "glam",
  "isard-core",
+ "isard-geodesy",
  "isard-pointcloud",
  "isard-tiles3d",
  "js-sys",
@@ -1253,6 +1276,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tiff"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b63feaf3343d35b6ca4d50483f94843803b0f51634937cc2ec519fc32232bc52"
+dependencies = [
+ "flate2",
+ "half",
+ "quick-error",
+ "weezl",
+]
+
+[[package]]
 name = "tinytemplate"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1376,6 +1411,12 @@ dependencies = [
  "js-sys",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "weezl"
+version = "0.1.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 
 [[package]]
 name = "wgpu"

@@ -11,6 +11,7 @@
 
 import { isExpression } from '../basemap/vectorstyle.ts';
 import { latitude, longitude, mercatorX, mercatorY } from '../util/geo.ts';
+import { type Crs, inverseMany, reproject } from './crs.ts';
 import type { Feature, Geometry, Position, Properties } from './geojson.ts';
 
 /** What a layer's geometry is: GeoArrow's multipoint, multilinestring or multipolygon */
@@ -70,10 +71,16 @@ export interface FeatureRows<P> {
   feature(index: number): Feature<P> | undefined;
 }
 
-/** GeoJSON features as rows, kept as they are given */
+/** GeoJSON features as rows, kept as they are given (in their CRS: `crs`, undefined for longitudes and latitudes) */
 export interface GeoJsonRows<P> extends FeatureRows<P> {
   readonly features: readonly Feature<P>[];
+  readonly crs: Crs | undefined;
+  /** All of them in longitudes and latitudes: those given, or reprojected in one call (not kept) */
+  lonLat(): readonly Feature<P>[];
 }
+
+/** Whether rows are GeoJSON's (`geoJsonRows`) */
+export const isGeoJsonRows = <P>(rows: FeatureRows<P>): rows is GeoJsonRows<P> => 'lonLat' in rows;
 
 /** The properties of a feature given */
 const propertiesOf = <P>(features: readonly Feature<P>[], index: number): P => {
@@ -84,12 +91,20 @@ const propertiesOf = <P>(features: readonly Feature<P>[], index: number): P => {
   return feature.properties;
 };
 
-/** GeoJSON features as a layer keeps them: as they are given, their geometry made again when the engine needs it */
-export const geoJsonRows = <P>(features: readonly Feature<P>[]): GeoJsonRows<P> => ({
+/** GeoJSON features as a layer keeps them: as they are given (in `crs`, if not longitudes and latitudes), their
+ * geometry made again when the engine needs it, in one call to the geodesy module for a CRS's; a feature reprojected
+ * when asked for (picking, the export), no copy of them kept */
+export const geoJsonRows = <P>(features: readonly Feature<P>[], crs?: Crs): GeoJsonRows<P> => ({
   features,
+  crs,
   length: features.length,
   properties: (index) => propertiesOf(features, index),
-  feature: (index) => features[index],
+  feature: (index) => {
+    const feature = features[index];
+
+    return crs && feature ? reproject([feature], crs).features[0] : feature;
+  },
+  lonLat: () => (crs ? reproject([...features], crs).features : features),
 });
 
 const utf8 = new TextDecoder();
@@ -173,13 +188,26 @@ class Grow<T extends Float64Array | Uint32Array> {
 /** The levels of offsets of each kind */
 const LEVELS: Record<GeometryKind, number> = { points: 1, lines: 2, polygons: 3 };
 
+/** Positions in longitudes and latitudes, or in a CRS's x and y, into Mercator in place: those of a CRS to longitudes
+ * and latitudes first, all in one call to the geodesy module */
+export const toMercator = (positions: Float64Array, crs: Crs | undefined): Float64Array => {
+  if (crs) inverseMany(crs, positions);
+  for (let i = 0; i + 1 < positions.length; i += 2) {
+    positions[i] = mercatorX(positions[i] ?? Number.NaN);
+    positions[i + 1] = mercatorY(positions[i + 1] ?? Number.NaN);
+  }
+
+  return positions;
+};
+
 /** The geometry of features in one kind: points take Point and MultiPoint, lines LineString and MultiLineString and
  * the rings of Polygon and MultiPolygon, polygons Polygon and MultiPolygon; the rest left out. Positions in longitudes
- * and latitudes, into Mercator */
+ * and latitudes (or in `crs`), into Mercator */
 export const geoJsonGeometry = (
   geometryAt: (index: number) => Geometry | null,
   count: number,
   kind: GeometryKind,
+  crs?: Crs,
 ): GeometryColumns => {
   const positions = new Grow(new Float64Array(1024));
   /** The heights, from the first position that has one (those before at 0) */
@@ -189,8 +217,8 @@ export const geoJsonGeometry = (
   const position = (p: Position) => {
     const z = p[2];
 
-    positions.push(mercatorX(p[0]));
-    positions.push(mercatorY(p[1]));
+    positions.push(p[0]);
+    positions.push(p[1]);
     if (z !== undefined && !heights) {
       heights = new Grow(new Float64Array(Math.max(16, positions.data.length / 2)));
       heights.length = positions.length / 2 - 1;
@@ -230,7 +258,7 @@ export const geoJsonGeometry = (
 
   return {
     kind,
-    positions: positions.done(),
+    positions: toMercator(positions.done(), crs),
     heights: heights?.done(),
     offsets: levels.map((level) => level.done()),
   };
@@ -241,7 +269,7 @@ export const geoJsonGeometry = (
 export const rowsGeometry = <P>(rows: FeatureColumns<P> | GeoJsonRows<P>, kind: GeometryKind): GeometryColumns =>
   rows instanceof FeatureColumns
     ? rows.geometry
-    : geoJsonGeometry((i) => rows.features[i]?.geometry ?? null, rows.length, kind);
+    : geoJsonGeometry((i) => rows.features[i]?.geometry ?? null, rows.length, kind, rows.crs);
 
 // ── For the engine ──
 

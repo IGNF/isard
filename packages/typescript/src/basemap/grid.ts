@@ -5,7 +5,7 @@
  * work: 289 points a tile, whatever its size), picks the source level of the same pixel size, and lists the source
  * images the tile spans; the drawing (`resample.ts`) is done by a worker of the map, or in the page without workers.
  */
-import { type Crs, type CrsLike, getCrs } from '../data/crs.ts';
+import { type Crs, type CrsLike, forwardMany, getCrs } from '../data/crs.ts';
 import { latitude, longitude, mercatorX, mercatorY, tileUrl } from '../util/geo.ts';
 import { type Job, type Placed, resampler } from './resample.ts';
 
@@ -287,12 +287,13 @@ const planMesh = (
 
   for (let j = 0; j <= N; j += 1) {
     for (let i = 0; i <= N; i += 1) {
-      const [px = Number.NaN, py = Number.NaN] = g.crs.forward(lonLat(i, j));
+      const [lon, lat] = lonLat(i, j);
 
-      points[2 * (j * (N + 1) + i)] = px;
-      points[2 * (j * (N + 1) + i) + 1] = py;
+      points[2 * (j * (N + 1) + i)] = lon;
+      points[2 * (j * (N + 1) + i) + 1] = lat;
     }
   }
+  forwardMany(g.crs, points);
 
   const outer = box(points);
 

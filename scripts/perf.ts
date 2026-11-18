@@ -21,6 +21,7 @@
  *                                       GeoArrow table (`apps/bench/src/features.ts`, `bun run build:bench` first):
  *                                       the layer's creation, its first frame, its memory, then the drag
  *   bun run perf features --count=200000 fewer of them (`--kind=fills`, `--input=geojson`: only these)
+ *   bun run perf features --crs=2154    the same given in Lambert-93, reprojected by the map
  *
  * Chrome: CHROME_PATH, else the installed one (`chrome.ts`).
  */
@@ -54,7 +55,7 @@ const featurePages = features
   ? (option('kind')?.split(',') ?? ['fills', 'lines', 'circles']).flatMap((kind) =>
       (option('input')?.split(',') ?? ['geojson', 'geoarrow']).map((input) => ({
         label: `${kind} ${input}`,
-        path: `/bench/features.html?kind=${kind}&input=${input}&count=${count}`,
+        path: `/bench/features.html?kind=${kind}&input=${input}&count=${count}${option('crs') ? `&crs=${option('crs')}` : ''}`,
       })),
     )
   : [];

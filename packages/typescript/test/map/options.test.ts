@@ -468,6 +468,8 @@ describe('options', () => {
     class RecordingWorker {
       onmessage: ((event: { data: unknown }) => void) | undefined;
       postMessage(message: { type: string; id: number }) {
+        // The page's geodesy module, each worker's first message: no answer
+        if (message.type === 'geodesy') return;
         sent.push(message);
 
         const answer =

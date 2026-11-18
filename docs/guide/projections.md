@@ -25,9 +25,10 @@ are drawn on that copy only.
 | `EPSG:32661`, `EPSG:32761` | the Universal Polar Stereographic, north and south |
 
 A name may be written `EPSG:2154`, `urn:ogc:def:crs:EPSG::2154` or `http://www.opengis.net/def/crs/EPSG/0/2154` (as
-WFS and GeoJSON files write it). The projections are computed in the package, without a dependency, exactly: within
-0.1 mm of [PROJ](https://proj.org) on the reference points of the tests (Lambert-93 across France and Corsica, every CC
-zone, UTM up to 6° off its central meridian and near the antimeridian), forward and back. WGS 84, ETRS89 and RGF93
+WFS and GeoJSON files write it). The projections are computed by the package's geodesy module, the engine's own
+code (`crates/geodesy`, in WebAssembly, embedded in the package and ready at its import), exactly: within a
+micrometre of [PROJ](https://proj.org) on the reference points of the tests (Lambert-93 across France and Corsica,
+every CC zone, UTM up to 6° off its central meridian and near the antimeridian, the polar grids), forward and back. WGS 84, ETRS89 and RGF93
 are taken as one datum: they differ by less than a metre in Europe. CRSs on the old French datum NTF (Lambert I to IV,
 Lambert II étendu) need a datum shift of up to a hundred metres: plug them with proj4 (below).
 
@@ -230,6 +231,12 @@ beyond is left blank. [Example](../examples/polar).
 
 On a projected plane, a tile's edges are curved (a polar grid's parallels are circles): its tiles are drawn as a grid of
 16 × 16 cells, as on the globe, where Web Mercator's plane draws two triangles.
+
+## Prepared before the map
+
+Data you control can be reprojected once instead, by the command line on the engine's own projections
+(`isard reproject parcels-l93.geojson parcels.geojson`, a GeoTIFF as well): the map then loads longitudes and
+latitudes. [Data prepared before the map](./prepare) says when to prepare and when to reproject on the fly.
 
 ## Limits
 

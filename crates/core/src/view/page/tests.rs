@@ -65,9 +65,9 @@ fn the_drape_rows_follow_mercator_within_centimetres_over_a_tile() {
     let anchor_m = camera::mercator(2.3522, 48.8566);
     let first = (anchor_m * n).floor() - DVec2::splat(8.0);
     let cells = |m: DVec2| m * n - first;
-    let anchor = crate::body::geodesy::to_ecef(2.3522, 48.8566, 35.0);
+    let anchor = isard_geodesy::body::to_ecef(2.3522, 48.8566, 35.0);
     let rows = drape_rows(cells, anchor);
-    let [east, north, up] = crate::body::geodesy::enu(2.3522, 48.8566);
+    let [east, north, up] = isard_geodesy::body::enu(2.3522, 48.8566);
     // Metres of a cell there
     let metres = 40_075_016.686 * 48.8566_f64.to_radians().cos() / n;
     let off = |offset: DVec3| {
@@ -76,7 +76,7 @@ fn the_drape_rows_follow_mercator_within_centimetres_over_a_tile() {
             f64::from(rows[0] * p.x + rows[1] * p.y + rows[2] * p.z + rows[3]),
             f64::from(rows[4] * p.x + rows[5] * p.y + rows[6] * p.z + rows[7]),
         );
-        let g = crate::body::geodesy::from_ecef(anchor + offset);
+        let g = isard_geodesy::body::from_ecef(anchor + offset);
 
         (linear - cells(camera::mercator(g.x, g.y))).length() * metres
     };

@@ -24,6 +24,7 @@ webgl = ["wgpu/webgl"]
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
 isard-core = { path = "../core" }
+isard-geodesy = { path = "../geodesy" }
 glam = { workspace = true, features = ["bytemuck"] }
 wasm-bindgen.workspace = true
 wgpu = { version = "=30.0.1", default-features = false, features = ["wgsl"] }

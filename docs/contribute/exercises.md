@@ -47,12 +47,12 @@ gives no value: a filter drops the feature, a property takes its default.
 
 ## 3. A geodesy test in Rust
 
-`crates/core/src/body/geodesy.rs` turns longitudes, latitudes and heights into Earth-centred coordinates and back, and
+`crates/geodesy/src/body.rs` turns longitudes, latitudes and heights into Earth-centred coordinates and back, and
 gives the east, north and up directions at a point (`enu`). Read it and its tests, then add one: the three directions
 are unit vectors at right angles, at the poles and on the antimeridian as anywhere else. Start from
 `kata/geodesy-test`: the test is there, to write.
 
-- Done: `cargo test -p isard-core geodesy`, `cargo clippy -p isard-core --all-targets`.
+- Done: `cargo test -p isard-geodesy body`, `cargo clippy -p isard-geodesy --all-targets`.
 - Learns: the crate's layout, `glam`'s `DVec3`, the tests beside the code, the workspace's lints.
 
 ## 4. One example changed in one version

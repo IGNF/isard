@@ -547,8 +547,8 @@ fn depth_stencil() -> wgpu::DepthStencilState {
 /// A tile's frame (`TileUniforms::frame`): its anchor's up and height over the ellipsoid, a number of the tile's own
 /// (`tile`: its index in the tree, the same from frame to frame), its drape (`table`: its table, once built)
 fn tile_frame(anchor: DVec3, tile: usize, table: Option<&Drape>) -> [[f32; 4]; 4] {
-    let geodetic = isard_core::body::geodesy::from_ecef(anchor);
-    let [_, _, up] = isard_core::body::geodesy::enu(geodetic.x, geodetic.y);
+    let geodetic = isard_geodesy::body::from_ecef(anchor);
+    let [_, _, up] = isard_geodesy::body::enu(geodetic.x, geodetic.y);
     // The drape's first page, its level + 1 (0: none) and its rows
     let (first, level, rows) = match table.and_then(|drape| Some((drape.table()?, drape))) {
         Some(((first, level), drape)) => (

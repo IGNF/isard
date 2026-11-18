@@ -2,14 +2,17 @@
 
 isard's core is a Rust workspace (`Cargo.toml` at the root) compiled to WebAssembly. The TypeScript package
 (`packages/typescript`) loads the modules it builds and drives them; the [architecture](../docs/architecture.md) shows how
-the two sides work together.
+the two sides work together. The same domain computations also run natively, before the map, in a command line
+(`cli`).
 
 ```mermaid
 flowchart TB
   subgraph base["The map: every page loads it"]
     engine["<b>engine-wgpu</b><br/>the engine: WebGPU or WebGL2<br/><i>wasm32 only</i>"]
-    core["<b>core</b><br/>camera, projections, tiles in view,<br/>labels, polygons and lines,<br/>the tiles' loading state"]
+    core["<b>core</b><br/>camera, flat views, tiles in view,<br/>labels, polygons and lines,<br/>the tiles' loading state"]
   end
+  geodesy["<b>geodesy</b><br/>ellipsoids, geoid, projections,<br/>convergence, ECEF and ENU"]
+  cli["<b>cli</b><br/>the command line: data<br/>prepared before the map<br/><i>native</i>"]
   subgraph addons["Add-ons: a format each, decoded in workers, loaded with its first layer"]
     tiles3d["<b>tiles3d</b><br/>3D Tiles: tree, traversal, decoding"]
     pointcloud["<b>pointcloud</b><br/>COPC, EPT, Potree: octree, traversal, LAZ"]
@@ -21,18 +24,23 @@ flowchart TB
   tiles3d --> core
   tiles3d --> pointcloud
   pointcloud --> core
+  core --> geodesy
+  cli --> geodesy
 ```
 
 | Crate | Package | In one line | Browser |
 |---|---|---|---|
-| [`core`](core/) | `isard-core` | where things are, and what the GPU gets from them: camera, projections, bodies and geoid, tiles in view, labels, polygons and lines | no |
+| [`geodesy`](geodesy/) | `isard-geodesy` | the domain computations: the bodies' ellipsoids, ECEF and east-north-up frames, the French geoid, the built-in projections forward and inverse with their convergence and scale factor, attitudes turned to true north; the SDK's built-in CRSs through its module (feature `module`) | no |
+| [`core`](core/) | `isard-core` | where things are, and what the GPU gets from them: camera and its flat views, tiles in view, labels, polygons and lines | no |
 | [`tiles3d`](tiles3d/) | `isard-tiles3d` | the 3D Tiles tree, its traversal, the decoding of b3dm, pnts, glb (meshopt, Gaussian splats) | no |
 | [`pointcloud`](pointcloud/) | `isard-pointcloud` | COPC point clouds: header, octree hierarchy, traversal, LAZ chunks | no |
 | [`engine-wgpu`](engine-wgpu/) | `isard-wgpu` | the engine exported to JavaScript, on wgpu (WebGPU, or its WebGL2 fallback): the ground, the layers, the passes, picking | yes |
 | [`grid`](grid/) | `isard-grid` | GRIB2 and NetCDF files read into grids (a model's wind), the wind through a city's streets | no |
+| [`cli`](cli/) | `isard-cli` | the command line `isard`: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ | no (native) |
 
-`grid` depends on nothing of the others. Nothing depends on `engine-wgpu`. Every crate but `engine-wgpu` is pure Rust:
-no GPU, no browser, no I/O, tested natively.
+`geodesy` and `grid` depend on nothing of the others; `core`, `tiles3d`, `pointcloud`, `engine-wgpu` and `cli` on
+`geodesy`. Nothing depends on `engine-wgpu` or `cli`. Every crate but `engine-wgpu` and `cli` is pure Rust: no GPU, no
+browser, no I/O, tested natively; `cli` is their I/O for a machine, files in and out.
 
 ## The base and the add-ons
 
@@ -100,15 +108,17 @@ Each module's gzipped size has a budget in `scripts/size.ts`, and the build fail
 | I want to… | Look in |
 |---|---|
 | draw a new layer over the ground | `engine-wgpu/src/render/`: one module per layer, implementing `layer::Layer`, its shaders in `.wgsl` files next to it (see [its README](engine-wgpu/README.md)); its pure geometry in `core` (as `isard_core::mesh::shapes` for fills, `isard_core::mesh::pieces` for lines) |
-| change the camera, a projection, the tiles in view | `core/src/view/camera.rs`, `core/src/view/tiles.rs` |
+| change a projection, the geoid, the convergence | `geodesy/src/projection/`, `geodesy/src/geoid.rs`; checked against PROJ by `tests/fixtures/crs.json` (`cargo run -p isard-cli -- proj-check`) |
+| change the camera, a flat view, the tiles in view | `core/src/view/camera.rs`, `core/src/view/camera/plane.rs`, `core/src/view/tiles.rs` |
 | read a new 3D Tiles format or extension | `tiles3d/src/decode/` (the content), `tiles3d/src/tileset/` (the tree) |
 | move work off the main thread | write it in `core` (or `pointcloud`), call it from the engine and from a module behind a `module` feature, as `core` does for the vector tiles |
 | read a new file format from the network | its crate, bounds-checked, and a [fuzz target](../fuzz/README.md) |
 
 ## Rules the crates follow
 
-- What needs neither the GPU nor the browser goes into `core`, `tiles3d`, `pointcloud` or `grid`, without I/O: tested
-  natively, fast to iterate on. `engine-wgpu` is built for `wasm32` only.
+- What needs neither the GPU nor the browser goes into `geodesy`, `core`, `tiles3d`, `pointcloud` or `grid`, without
+  I/O: tested natively, fast to iterate on. A domain computation (geodesy, projections, orientation) goes into
+  `geodesy`, where the map and the command line share it. `engine-wgpu` is built for `wasm32` only, `cli` natively.
 - In `engine-wgpu`, a render module's JavaScript bindings (its `#[wasm_bindgen] impl Engine` block) go in its own
   `bindings.rs` once the module is a folder (`render/vectors/`, `render/tiles3d/`…), its shaders in `.wgsl` files
   (the shared WGSL: `view.wgsl`, `overlay.wgsl`, `table.rs`'s, prepended), its uniforms a `#[repr(C)]` struct written
@@ -128,6 +138,7 @@ Each module's gzipped size has a budget in `scripts/size.ts`, and the build fail
 ```sh
 cargo test                                   # every crate, natively
 cargo test -p isard-core                      # one crate
+cargo run --release -p isard-cli -- help      # the command line
 cargo bench -p isard-core                     # benchmarks: core, tiles3d
 cargo clippy --all-targets -- -D warnings    # as the CI runs it (bun run lint runs the wasm targets too)
 cargo clippy -p isard-wgpu --target wasm32-unknown-unknown -- -D warnings   # the engine (also --no-default-features --features webgl)

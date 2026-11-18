@@ -1,6 +1,6 @@
 /**
  * Builds everything: the Rust engine to WebAssembly (cargo: through WebGPU, and its WebGL2 fallback) and the workers'
- * modules (point clouds, 3D Tiles, tessellation, grids), their JavaScript bindings (wasm-bindgen), a size and speed pass (wasm-opt), then the `isard` package (packages/typescript/dist: module, workers, type declarations), the
+ * modules (point clouds, 3D Tiles, tessellation, grids, geodesy), their JavaScript bindings (wasm-bindgen), a size and speed pass (wasm-opt), then the `isard` package (packages/typescript/dist: module, workers, type declarations), the
  * demo, the viewer and the examples (bundled together from the package sources). `--bench` also bundles the benchmark (iTowns, three.js, MapLibre).
  */
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -25,6 +25,7 @@ const tiles3dWasm = `${bindings}/isard_tiles3d_bg.wasm`;
 const sogWasm = `${bindings}/isard_sog_bg.wasm`;
 const tessWasm = `${bindings}/isard_tess_bg.wasm`;
 const gridWasm = `${bindings}/isard_grid_bg.wasm`;
+const geodesyWasm = `${bindings}/isard_geodesy_bg.wasm`;
 
 // The bindings generator must be the version of the wasm-bindgen crate (Cargo.lock), or the module does not load
 const locked = /name = "wasm-bindgen"\nversion = "([^"]+)"/.exec(readFileSync(join(root, 'Cargo.lock'), 'utf8'))?.[1];
@@ -70,6 +71,10 @@ await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_tess ta
 // one
 await $`cargo build -p isard-grid --target wasm32-unknown-unknown --release --features module`;
 await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_grid target/wasm32-unknown-unknown/release/isard_grid.wasm`;
+// The geodesy module: the built-in CRSs of the SDK (`data/crs.ts`) on crates/geodesy, the engine's projections;
+// embedded in the package as base64 (below) and compiled at its import, its calls synchronous
+await $`cargo build -p isard-geodesy --target wasm32-unknown-unknown --release --features module`;
+await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_geodesy target/wasm32-unknown-unknown/release/isard_geodesy.wasm`;
 // Size and speed pass (binaryen, a dev dependency, run by Bun): about a third smaller, without the debug sections
 const features = [
   '--enable-bulk-memory',
@@ -80,10 +85,28 @@ const features = [
 const strip = profile ? ['-g'] : ['--strip-debug', '--strip-producers'];
 const wasmOpt = join(root, 'node_modules/.bin/wasm-opt');
 await Promise.all(
-  [webgpuWasm, webgl2Wasm, pointsWasm, potreeWasm, tiles3dWasm, sogWasm, tessWasm, gridWasm].map(
+  [webgpuWasm, webgl2Wasm, pointsWasm, potreeWasm, tiles3dWasm, sogWasm, tessWasm, gridWasm, geodesyWasm].map(
     (file) => $`bun --bun ${wasmOpt} -O3 ${features} ${strip} ${file} -o ${file}`,
   ),
 );
+// The geodesy module's bytes as a module of the package (`geodesy.ts` imports it): no file to fetch at the import
+writeFileSync(
+  join(root, bindings, 'isard_geodesy_wasm.js'),
+  `/** The geodesy module (crates/geodesy, isard_geodesy_bg.wasm) in base64, made by scripts/build.ts */\nexport default '${readFileSync(join(root, geodesyWasm)).toString('base64')}';\n`,
+);
+writeFileSync(
+  join(root, bindings, 'isard_geodesy_wasm.d.ts'),
+  "/** The geodesy module in base64; undefined in a worker, which gets the page's compiled module */\ndeclare const wasm: string | undefined;\nexport default wasm;\n",
+);
+
+/** The workers' bundles without the geodesy module's bytes: the page sends them its compiled module (`loadGeodesy`) */
+const withoutGeodesyBytes: Bun.BunPlugin = {
+  name: 'without-geodesy-bytes',
+  setup: (build) => {
+    build.onResolve({ filter: /isard_geodesy_wasm\.js$/ }, () => ({ path: 'geodesy-bytes', namespace: 'stub' }));
+    build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export default undefined;', loader: 'js' }));
+  },
+};
 
 /** Bundles entry points with the workers next to them (they are loaded by URL, relative to the bundle). The output
  * folder is emptied first: files of an older build (renamed since) would ship. `split`: the entry points share the
@@ -101,27 +124,33 @@ const bundle = async (entries: string[], outdir: string, options: { split?: bool
     conditions: ['isard-source'],
   } satisfies Partial<Bun.BuildConfig>;
   const workers = [join(root, pkg, 'src/workers/decoder.worker.ts'), join(root, pkg, 'src/workers/basemap.worker.ts')];
-  // Workers on their own (a worker cannot share the page's chunks), entry points split or not
-  const builds = split
-    ? [
-        Bun.build({ ...common, entrypoints: workers, outdir: join(root, outdir), naming: '[name].[ext]' }),
-        Bun.build({
-          ...common,
-          entrypoints: entries.map((entry) => join(root, entry)),
-          outdir: join(root, outdir),
-          root: join(root, outdir, '..'),
-          splitting: true,
-          naming: { entry: '[dir]/[name].[ext]', chunk: '[name]-[hash].[ext]' },
-        }),
-      ]
-    : [
-        Bun.build({
-          ...common,
-          entrypoints: [...entries.map((entry) => join(root, entry)), ...workers],
-          outdir: join(root, outdir),
-          naming: '[name].[ext]',
-        }),
-      ];
+  // Workers on their own (a worker cannot share the page's chunks, nor needs the geodesy module's bytes), entry points
+  // split or not
+  const builds = [
+    Bun.build({
+      ...common,
+      entrypoints: workers,
+      outdir: join(root, outdir),
+      naming: '[name].[ext]',
+      plugins: [withoutGeodesyBytes],
+    }),
+    ...(entries.length === 0
+      ? []
+      : [
+          Bun.build({
+            ...common,
+            entrypoints: entries.map((entry) => join(root, entry)),
+            outdir: join(root, outdir),
+            ...(split
+              ? {
+                  root: join(root, outdir, '..'),
+                  splitting: true,
+                  naming: { entry: '[dir]/[name].[ext]', chunk: '[name]-[hash].[ext]' },
+                }
+              : { naming: '[name].[ext]' }),
+          }),
+        ]),
+  ];
   const failed = (await Promise.all(builds)).find((result) => !result.success);
 
   if (failed) throw new AggregateError(failed.logs, `bundling ${entries.join(', ')} failed`);
@@ -189,6 +218,8 @@ const buildPackage = async (): Promise<void> => {
     'isard_sog',
     'isard_tess',
     'isard_grid',
+    'isard_geodesy',
+    'isard_geodesy_wasm',
   ].forEach((name) => {
     copyFileSync(join(root, bindings, `${name}.js`), join(dist, `wasm/${name}.js`));
 

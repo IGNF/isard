@@ -4,11 +4,11 @@
 
 use super::cache::Coarse;
 use super::{CPU_HEIGHTS, RANGE_CELLS, TILE};
-use crate::body::geodesy::Body;
-use crate::body::geoid;
 use crate::view::camera::lon_lat;
 use crate::view::tiles::TileId;
 use glam::DVec2;
+use isard_geodesy::body::Body;
+use isard_geodesy::geoid;
 
 /// Altitudes this far below the lowest ground of the body are the server's no-data (-99999 on the Géoplateforme,
 /// -32768 in 16-bit rasters): under -1250 m on the Earth

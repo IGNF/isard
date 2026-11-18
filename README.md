@@ -166,11 +166,13 @@ The root holds two workspaces side by side: Rust (`Cargo.toml`) and TypeScript (
 drives both. Each crate has its README; [crates/README.md](crates/README.md) guides through them.
 
 ```
-crates/core/       camera, projections, geodesy and geoid, tile selection, label placement, polygons   tested natively
+crates/geodesy/    ellipsoids, the French geoid, the projections, the meridians' convergence           tested natively
+crates/core/       camera and its flat views, tile selection, label placement, polygons                tested natively
 crates/tiles3d/    3D Tiles tree, traversal and decoding                                                tested natively
 crates/pointcloud/ COPC point clouds: header, octree hierarchy, traversal, LAZ chunks                    tested natively
 crates/engine-wgpu/ the WebAssembly engine on wgpu (WebGPU, or its WebGL2 fallback): the ground, the layers, picking
 crates/grid/       the grid module: GRIB2 and NetCDF files read into grids, the wind through the streets  tested natively
+crates/cli/        the command line isard: data reprojected, heights, panoramas prepared before the map  tested natively
 packages/typescript/ the npm package isard: GeoMap, layer handles, overlays, workers
 packages/react-native/ the npm package isard-react-native: the map in a React Native app's WebView
 packages/python/   the Python package isard-map: the map as a Jupyter widget (anywidget)

@@ -2,8 +2,8 @@
 //! the prisms a fill is drawn as over the relief
 
 use super::{Polygons, polygon_rings};
-use crate::body::geodesy::Body;
 use glam::DVec2;
+use isard_geodesy::body::Body;
 
 /// Prisms from this far below the body's lowest ground (metres): the chords of the globe sagging under the sphere
 /// (-3250 m on the Earth)

@@ -1,7 +1,7 @@
 use super::super::tests::{sphere_tile, tileset, tree, view};
 use super::*;
-use isard_core::body::geodesy;
 use isard_core::view::camera::Camera;
+use isard_geodesy::body as geodesy;
 
 #[test]
 fn selections_kept_from_frame_to_frame_are_the_same() {

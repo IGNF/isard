@@ -22,11 +22,12 @@ import {
   type GeometryKind,
   geoJsonGeometry,
   geoJsonRows,
+  isGeoJsonRows,
   lineArrays,
   perFeature,
   rowsGeometry,
 } from '../data/columns.ts';
-import { crsOf, reproject } from '../data/crs.ts';
+import { type Crs, crsOf, getCrs, isGeographic, reproject } from '../data/crs.ts';
 import { type GeoArrowTable, geoArrowColumns, isGeoArrowTable } from '../data/geoarrow.ts';
 import type { Feature, FeatureCollection, FeatureData, Geometry, Position, Properties } from '../data/geojson.ts';
 import type { FeatureTime, LayerHost, Placement } from '../types.ts';
@@ -213,6 +214,18 @@ export const featuresOf = <P>(data: FeatureData<P>): Feature<P>[] => {
   return features;
 };
 
+/** The features of the data as given, and their CRS when not longitudes and latitudes (a collection's `crs` member):
+ * the lines, circles and fills read the positions in it, converted to Mercator in one call, without a reprojected copy
+ * of the features */
+export const sourceOf = <P>(data: FeatureData<P>): { features: Feature<P>[]; crs: Crs | undefined } => {
+  if (Array.isArray(data)) return { features: data, crs: undefined };
+  if (data.type !== 'FeatureCollection') return { features: [data], crs: undefined };
+
+  const name = crsOf(data);
+
+  return { features: data.features, crs: name === undefined || isGeographic(name) ? undefined : getCrs(name) };
+};
+
 /** What the lines, circles and fills take: GeoJSON, or a GeoArrow table */
 export type FeatureLayerData<P = Properties> = FeatureData<P> | GeoArrowTable;
 
@@ -220,12 +233,17 @@ export type FeatureLayerData<P = Properties> = FeatureData<P> | GeoArrowTable;
 export type FeatureLayerRows<P> = FeatureColumns<P> | GeoJsonRows<P>;
 
 /** A layer's data as it keeps it, a table's geometry read in the layer's kind */
-const rowsOf = <P>(data: FeatureLayerData<P>, kind: GeometryKind): FeatureLayerRows<P> =>
-  isGeoArrowTable(data) ? geoArrowColumns<P>(data, kind) : geoJsonRows(featuresOf(data));
+const rowsOf = <P>(data: FeatureLayerData<P>, kind: GeometryKind): FeatureLayerRows<P> => {
+  if (isGeoArrowTable(data)) return geoArrowColumns<P>(data, kind);
+
+  const { features, crs } = sourceOf(data);
+
+  return geoJsonRows(features, crs);
+};
 
 /** The arrays of `addFills` of GeoJSON features (the volumes', the extrusions') */
-export const polygonGeometry = (features: readonly Feature<unknown>[]) =>
-  fillArrays(geoJsonGeometry((i) => features[i]?.geometry ?? null, features.length, 'polygons'));
+export const polygonGeometry = (features: readonly Feature<unknown>[], crs?: Crs) =>
+  fillArrays(geoJsonGeometry((i) => features[i]?.geometry ?? null, features.length, 'polygons', crs));
 
 // ── Layers ──
 
@@ -288,6 +306,9 @@ export abstract class FeatureLayer<
   /** The features as GeoJSON in longitudes and latitudes: those given, or made from a table's columns (its export) */
   toGeoJson(): FeatureCollection<P> {
     const { rows } = this;
+
+    // GeoJSON given in another CRS: reprojected in one call
+    if (isGeoJsonRows(rows)) return { type: 'FeatureCollection', features: [...rows.lonLat()] };
 
     return {
       type: 'FeatureCollection',
