@@ -2,7 +2,7 @@
 //! fetched through the host's network and decoded by its image decoder, over a relief drawn by a loader of the
 //! application, the camera tilted; blocks in the sun (an extrusion layer drawn through its draw list: the sun's depth,
 //! the frame, a translucent layer's two steps, picking); a vector style's blocks between its fills (its tiles' draws
-//! in the list, the same steps, their windows lit at night). Each picture compared with `tests/native/<name>.png` as the
+//! in the list, the same steps, their windows lit at night). Each picture compared with `data/native/<name>.png` as the
 //! visual tests compare theirs (pixelmatch's color distance, the same threshold and share of pixels);
 //! `ISARD_NATIVE_UPDATE=1` writes the baseline. Without an adapter (no GPU, no software Vulkan such as lavapipe), the
 //! test says so and passes.
@@ -185,9 +185,9 @@ fn draw_loaded(engine: &mut Engine) {
     panic!("still loading after {FRAMES} frames");
 }
 
-/// Compares a frame with its baseline (`tests/native/<name>.png`), or writes it with `ISARD_NATIVE_UPDATE=1`
+/// Compares a frame with its baseline (`data/native/<name>.png`), or writes it with `ISARD_NATIVE_UPDATE=1`
 fn compare(name: &str, frame: &Image) {
-    let baseline = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("tests/native/{name}.png"));
+    let baseline = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/native/{name}.png"));
     let drawn = encode_png(frame.pixels(), (WIDTH, HEIGHT));
 
     if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() {

@@ -237,7 +237,7 @@ fn instances_share_their_accessors_and_images() {
 #[test]
 fn point_primitives_keep_their_colors_and_normals() {
     let plain = super::super::decode(
-        include_bytes!("../../../tests/data/helix_points.glb"),
+        include_bytes!("../../../data/helix_points.glb"),
         &DMat4::IDENTITY,
         false,
         &[],
@@ -263,7 +263,7 @@ fn point_primitives_keep_their_colors_and_normals() {
     assert!((DVec3::from(p.normals[0].map(f64::from)) - DVec3::X).length() < 1e-6);
 
     let packed = super::super::decode(
-        include_bytes!("../../../tests/data/helix_points_meshopt.glb"),
+        include_bytes!("../../../data/helix_points_meshopt.glb"),
         &DMat4::IDENTITY,
         false,
         &[],

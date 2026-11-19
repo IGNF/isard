@@ -1,41 +1,6 @@
 use super::*;
 
 #[test]
-fn matches_proj() {
-    // The reference points of tests/fixtures/geoid.json (`isard proj-check`: PROJ's `cct` with each territory's full
-    // grid), within the error of the kept nodes the manifest gives (`within`) and a centimetre of rounding
-    let manifest = manifest::parse(include_str!("../../data/geoid/grids.json")).unwrap();
-    let fixture: serde_json::Value =
-        serde_json::from_str(include_str!("../../../../tests/fixtures/geoid.json")).unwrap();
-    let points = fixture["points"].as_array().unwrap();
-    let failures: Vec<String> = points
-        .iter()
-        .filter_map(|point| {
-            let name = point["grid"].as_str().unwrap();
-            let grid = manifest.grids.iter().find(|g| g.name == name)?;
-            let (lon, lat, expected) = (
-                point["lon"].as_f64().unwrap(),
-                point["lat"].as_f64().unwrap(),
-                point["height"].as_f64().unwrap(),
-            );
-            let h = height(lon, lat);
-
-            ((h - expected).abs() >= grid.within + 0.01)
-                .then(|| format!("{name} at {lon}, {lat}: {h}, PROJ {expected}"))
-        })
-        .collect();
-
-    // Every grid tested
-    assert!(
-        manifest
-            .grids
-            .iter()
-            .all(|g| points.iter().any(|p| p["grid"].as_str() == Some(g.name.as_str())))
-    );
-    assert!(failures.is_empty(), "{failures:#?}");
-}
-
-#[test]
 fn edges() {
     // Each grid's north-west node, its edge held within the margin where no other grid is near
     for grid in &GRIDS.around {

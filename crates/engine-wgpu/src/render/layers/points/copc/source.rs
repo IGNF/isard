@@ -5,8 +5,8 @@ use super::NodePoints;
 use super::hierarchy::Crs;
 use crate::render::shared::loading::States;
 use glam::DVec3;
-use pointcloud::copc::Hierarchy;
-use pointcloud::points::Layout;
+use lidar::copc::Hierarchy;
+use lidar::points::Layout;
 use std::collections::HashMap;
 
 /// How a cloud keeps its nodes
@@ -20,14 +20,14 @@ pub(super) enum Format {
     /// `metadata.json` (`base`: the folder), stored as `layout` says
     Potree {
         base: String,
-        layout: pointcloud::potree::Layout,
+        layout: lidar::potree::Layout,
     },
     /// A Potree 1.x: each node a file (`r….bin`, `.laz` or `.las`) in the octree's folder (`base`, its trailing `/`
     /// included), each hierarchy file (`r….hrc`) every `step` levels
     Potree1 {
         base: String,
         step: u32,
-        nodes: pointcloud::potree1::Nodes,
+        nodes: lidar::potree1::Nodes,
     },
 }
 
@@ -68,19 +68,16 @@ impl Cloud {
                     ("ept-data", "laz")
                 };
 
-                Some(format!(
-                    "{base}{folder}/{}.{extension}",
-                    pointcloud::ept::key_name(&key)
-                ))
+                Some(format!("{base}{folder}/{}.{extension}", lidar::ept::key_name(&key)))
             }
             Format::Potree1 { base, step, nodes } => {
                 let extension = match nodes {
                     _ if hierarchy => "hrc",
-                    pointcloud::potree1::Nodes::Binary(_) => "bin",
-                    pointcloud::potree1::Nodes::Las(extension) => extension,
+                    lidar::potree1::Nodes::Binary(_) => "bin",
+                    lidar::potree1::Nodes::Las(extension) => extension,
                 };
 
-                Some(format!("{base}{}", pointcloud::potree1::path(&key, *step, extension)))
+                Some(format!("{base}{}", lidar::potree1::path(&key, *step, extension)))
             }
             Format::Copc { .. } | Format::Potree { .. } => None,
         }

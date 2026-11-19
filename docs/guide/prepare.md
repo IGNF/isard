@@ -7,10 +7,10 @@ instead, before the map, by a command line on the same computations (`crates/geo
 needs no CRS, no geoid and no turn, and gives the numbers the map would have given.
 
 ```sh
-cargo run --release -p isard-cli -- reproject parcels.geojson parcels-wgs84.geojson
+cargo run --release -p isard-tools -- reproject parcels.geojson parcels-wgs84.geojson
 ```
 
-`cargo install --path crates/cli` puts the `isard` binary on the PATH (from a clone of the repository: Rust's toolchain,
+`cargo install --path crates/tools` puts the `isard` binary on the PATH (from a clone of the repository: Rust's toolchain,
 nothing else); `isard help` lists the commands.
 
 ## Prepared, or on the fly

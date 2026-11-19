@@ -45,6 +45,18 @@ impl TileId {
         (self.z > 0).then(|| Self::new(self.z - 1, self.x / 2, self.y / 2))
     }
 
+    /// The tile itself if at level `z` or coarser, else its ancestor at level `z`
+    #[must_use]
+    pub(crate) fn at_most(self, z: u8) -> Self {
+        let mut ancestor = self;
+
+        while ancestor.z > z {
+            ancestor = ancestor.parent().unwrap_or(ancestor);
+        }
+
+        ancestor
+    }
+
     /// The four tiles one level down: north-west, north-east, south-west, south-east
     #[must_use]
     pub fn children(self) -> [Self; 4] {

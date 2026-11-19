@@ -11,7 +11,8 @@
 //! cracks between levels.
 //!
 //! - `isard_core::raster::cache`: which tile is in which slot, failures, what to draw and load (pure, shared)
-//! - `isard_core::raster::data`: the altitudes made ready for the pool, the URLs of the tiles (pure, shared)
+//! - `isard_core::raster::data`: the URLs of the tiles, their coarse copy on the CPU (pure, shared); `isard_core::relief`:
+//!   the altitudes made ready for the pool
 //! - `isard_core::raster::mask`: what a layer's mask leaves of a tile (pure, shared)
 //! - `fetch`: the downloads
 //! - `mask`: the masks applied in the pools
@@ -24,7 +25,7 @@ mod pass;
 
 pub use mask::MaskPass;
 
-pub use isard_core::raster::data::{terrain_geoid, terrain_levels};
+pub use isard_core::relief::{terrain_geoid, terrain_levels};
 pub(crate) use pass::empty;
 pub use pass::{Clock, RasterPass, VERTEX_BUFFERS};
 
@@ -37,6 +38,7 @@ use fetch::Pixels;
 use isard_core::raster::cache::{Cache, Install, Motion, Plan, Sample};
 use isard_core::raster::mask::{Cover, Mask};
 use isard_core::raster::{DESCENDANT_LEVELS, TILE, data};
+use isard_core::relief;
 use isard_core::view::camera::View;
 use isard_core::view::tiles::{self, Selected, TileId};
 use mask::Job;
@@ -435,7 +437,7 @@ impl RasterSource {
 
             // Where the relief's coverage stops, its coarser tile goes on
             if let Pixels::Heights(heights) = &mut pixels {
-                data::fill_no_data(heights, tile, self.cache.ancestor_heights(tile));
+                relief::fill_no_data(heights, tile, self.cache.ancestor_heights(tile));
             }
 
             uploaded += 1;
@@ -611,7 +613,7 @@ impl RasterSource {
         let elevation = self
             .options
             .elevation
-            .then(|| (self.options.geoid, data::no_data(&self.options.body)));
+            .then(|| (self.options.geoid, relief::no_data(&self.options.body)));
         let size = self.options.size as u32;
         let loader = self.options.loader.clone();
         let blank = Rc::clone(&self.options.blank);

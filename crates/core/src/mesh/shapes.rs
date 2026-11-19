@@ -16,22 +16,16 @@
 //! the world (a veil with a hole) keeps its edges to the centimetre at any zoom, the GPU subtracting the camera center
 //! part by part.
 //!
-//! Submodules: `triangulation` (the fill meshes: earcut, the cut along the grid, the prism, the chunks by square),
-//! `extrusion` (extruded blocks: roofs, shaded walls, their chunks by square), `roofs` (the shapes of the roofs) and
-//! `pick` (the polygons as the picking tests them, the prisms' range).
+//! Submodules: `triangulation` (the fill meshes: earcut, the cut along the grid, the prism, the chunks by square) and
+//! `pick` (the polygons as the picking tests them, the prisms' range). Buildings extruded from the same polygons:
+//! `city::extrusion`.
 
-mod extrusion;
 mod pick;
-mod roofs;
 #[cfg(test)]
 mod tests;
 mod triangulation;
 
-pub use extrusion::{
-    Block, BlockChunks, Blocks, GENERATED_ROOF, Roofs, chunk_blocks, extrude, extrude_in, extrude_into,
-};
 pub use pick::{Pick, contains, picks_of, prism_range};
-pub use roofs::RoofShape;
 pub use triangulation::{
     Chunks, Mesh, Vertex, chunk, levels_by_square, square_for, triangulate, triangulate_in, triangulate_with,
 };
@@ -139,7 +133,7 @@ fn ring<'a>(polygons: &Polygons<'a>, index: usize, end: &mut usize) -> &'a [DVec
 }
 
 /// Twice the signed area (positive: counterclockwise with x and y as drawn on paper, y up)
-fn area(points: &[DVec2]) -> f64 {
+pub(crate) fn area(points: &[DVec2]) -> f64 {
     let n = points.len();
 
     (0..n).map(|i| points[i].perp_dot(points[(i + 1) % n])).sum()

@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn lambert_93_forward_and_back() {
-    // Against PROJ: `projection/tests.rs`. Here the origin, and points round France back to themselves
+    // Against PROJ: `tests/proj.rs`. Here the origin, and points round France back to themselves
     let l93 = Conic::from_epsg(2154).unwrap();
     let o = l93.forward(3.0, 46.5);
 
@@ -32,7 +32,7 @@ fn its_convergence_and_scale() {
 
 #[test]
 fn the_polar_stereographic_grids() {
-    // Against PROJ: `projection/tests.rs`. Here every longitude round the pole, points back to themselves
+    // Against PROJ: `tests/proj.rs`. Here every longitude round the pole, points back to themselves
     for (code, lon, lat) in [
         (3413, 15.6, 78.2),
         (3995, -150.0, 71.0),

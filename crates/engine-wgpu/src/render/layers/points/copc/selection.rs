@@ -1,4 +1,4 @@
-//! The nodes of a frame: those selected for the view among the files open (`pointcloud::traversal`), the requests of
+//! The nodes of a frame: those selected for the view among the files open (`lidar::traversal`), the requests of
 //! the others aborted, those drawn marked (the map unloads the least recently drawn past its budget), the counters of
 //! the frame
 
@@ -7,8 +7,8 @@ use crate::layer::Frame;
 use crate::render::shared::loading::State;
 use isard_core::loading::Readiness;
 use isard_core::view::camera::View;
-use pointcloud::copc::Hierarchy;
-use pointcloud::traversal::{NodeId, select};
+use lidar::copc::Hierarchy;
+use lidar::traversal::{NodeId, select};
 
 /// How long a node drawn stays drawn once out of the selection (ms): a node at the edge of the budget or of the view
 /// that leaves it for a frame or two as the camera moves does not blink
@@ -26,7 +26,7 @@ fn by_slot(ids: impl Iterator<Item = NodeId>, slots: usize) -> Vec<Vec<usize>> {
 }
 
 impl PointCloudLayer {
-    /// Selects the nodes to draw and to load for `view` among the files open (`pointcloud::traversal::select`), and
+    /// Selects the nodes to draw and to load for `view` among the files open (`lidar::traversal::select`), and
     /// aborts the requests of the nodes no longer in view; the nodes drawn lately drawn still (`HOLD_MS`). Whether some
     /// are drawn so (a frame to come takes them away)
     pub(super) fn select_nodes(&mut self, view: &View, now: f64) -> bool {

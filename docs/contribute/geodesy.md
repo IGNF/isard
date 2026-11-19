@@ -29,7 +29,7 @@ One implementation, three users: a change reaches all of them, with the same num
 ## The acceptance test
 
 ```sh
-cargo run --release -p isard-cli -- proj-check
+cargo run --release -p isard-tools -- proj-check
 ```
 
 It runs PROJ (`projinfo`, `proj` and `cct` on the PATH, its grids in PROJ's data) on two files of reference points
@@ -41,14 +41,15 @@ and compares, with the files and with isard:
 - `tests/fixtures/geoid.json`: points in each grid's territory with PROJ's geoid height there. isard must stay within
   the grid's `within` (the error of the nodes it keeps, in the manifest) and a centimetre.
 
-The same files are read by `cargo test` (the crate and the engine's flat views) and by `bun test` (the SDK's CRSs
-and `gridNorth`): the checks of every pull request fail when a number moves past its tolerance.
+The same files are read by `cargo test` (the crate's acceptance tests, `crates/geodesy/tests/proj.rs`, and the core's
+flat views, `crates/core/tests/proj.rs`) and by `bun test` (the SDK's CRSs and `gridNorth`): the checks of every pull
+request fail when a number moves past its tolerance.
 
 ## Changing a projection
 
 1. Change `crates/geodesy/src/projection/`. A new CRS built in: its EPSG code in `Conic::from_epsg` or
    `Transverse::from_epsg` (and a point or more in `tests/fixtures/crs.json`: its code, a `place`, its `lon` and `lat`).
-2. `cargo run --release -p isard-cli -- proj-check --write`: the points' PROJ values written again, isard compared.
+2. `cargo run --release -p isard-tools -- proj-check --write`: the points' PROJ values written again, isard compared.
 3. `cargo test -p isard-geodesy`, then `bun run build && bun run test`: the engine and the SDK follow.
 
 ## Adding or replacing a geoid grid
@@ -62,7 +63,7 @@ No code: data, the manifest and the acceptance test.
 2. `bun scripts/geoid.ts`: each grid's nodes read through PROJ, written to `<name>.bin`, and its geometry and `within`
    written into the manifest.
 3. A reference point in its territory in `tests/fixtures/geoid.json` (`grid`, `place`, `lon`, `lat`), then
-   `cargo run --release -p isard-cli -- proj-check --write`: its height from PROJ, isard compared.
+   `cargo run --release -p isard-tools -- proj-check --write`: its height from PROJ, isard compared.
 
 A manifest that does not hold fails the build (`cargo build`), saying which grid and which field (`build.rs`, its
 rules in `src/geoid/manifest.rs`): a step not positive, a size its file disagrees with, a grid named twice. Beyond a

@@ -3,7 +3,7 @@
 use super::PointCloudLayer;
 use crate::engine::Engine;
 use crate::js;
-use pointcloud::stream::Style;
+use lidar::stream::Style;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]

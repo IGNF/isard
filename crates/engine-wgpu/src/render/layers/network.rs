@@ -2,7 +2,7 @@
 //!
 //! The geometry is uploaded once: each edge, straight or along its line, is cut into pieces (`isard_core::mesh::pieces`), one
 //! instance each, sorted by square of a grid over the network; each frame draws only the squares in view. Its lines
-//! simplified to half a pixel at a few zooms (`isard_core::mesh::network::levels`): zoomed out, the level of that zoom is
+//! simplified to half a pixel at a few zooms (`isard_core::networks::levels`): zoomed out, the level of that zoom is
 //! drawn, a fraction of the pieces. The nodes of each edge and its costs live in tables, the values of the nodes too:
 //! a new set of values is a single upload of 4 bytes per node, and millions of pieces recolor at every mouse move.
 //!
@@ -24,8 +24,8 @@ use crate::render::shaders::{self, Shader};
 use crate::render::shared::overlay::{self, Overlay};
 use crate::render::{Shared, shared::table};
 use glam::DVec2;
-use isard_core::mesh::network::{self, NetworkStyle};
 use isard_core::mesh::pieces::{Grid, Lines, Piece, Visible};
+use isard_core::networks::{self, NetworkStyle};
 use isard_core::style::{RAMP_TEXELS, stops};
 use std::rc::Rc;
 
@@ -213,7 +213,7 @@ impl NetworkLayer {
         let (device, queue, shared) = (&engine.gpu.device, &engine.gpu.queue, &engine.shared);
         let nodes = mercator.len() / 2;
 
-        network::check_edges(edges, nodes)?;
+        networks::check_edges(edges, nodes)?;
 
         let edge_count = edges.len() / 2;
         // The points as they came, no copy (millions for a region): pairs of f64 are a DVec2
@@ -246,7 +246,7 @@ impl NetworkLayer {
             &uniforms,
             [&values, &nodes_table, &costs_table, &scales, &ramp],
         );
-        let levels: Vec<Level> = network::levels(positions, edges, lines.as_ref(), origin)
+        let levels: Vec<Level> = networks::levels(positions, edges, lines.as_ref(), origin)
             .into_iter()
             .map(|level| Level {
                 pieces: buffer(
@@ -309,7 +309,7 @@ impl NetworkLayer {
             table::write(
                 queue,
                 &self.costs,
-                bytemuck::cast_slice(&network::clamp_costs(costs, self.edge_count)),
+                bytemuck::cast_slice(&networks::clamp_costs(costs, self.edge_count)),
             );
         }
     }
@@ -319,13 +319,13 @@ impl NetworkLayer {
         table::write(
             queue,
             &self.scales,
-            bytemuck::cast_slice(&network::scales(scales, self.edge_count)),
+            bytemuck::cast_slice(&networks::scales(scales, self.edge_count)),
         );
     }
 
     /// Colors of the values from 0 to the maximum: `RAMP_TEXELS` RGBA texels; None: the default ramp, green to red
     pub fn set_ramp(&self, queue: &wgpu::Queue, rgba: Option<&[u8]>) {
-        let default = network::default_ramp();
+        let default = networks::default_ramp();
         let data = rgba.filter(|r| r.len() >= RAMP_TEXELS * 4).unwrap_or(&default);
 
         table::write(queue, &self.ramp, &data[..RAMP_TEXELS * 4]);

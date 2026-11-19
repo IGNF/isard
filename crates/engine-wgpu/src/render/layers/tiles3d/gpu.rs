@@ -78,7 +78,7 @@ fn splat_row(count: usize) -> u32 {
     row
 }
 
-/// A tile's points (`.pnts`, glTF points): their vertices (`pointcloud::points::STRIDE` bytes each), a quad each
+/// A tile's points (`.pnts`, glTF points): their vertices (`lidar::points::STRIDE` bytes each), a quad each
 pub struct GpuPoints {
     pub buffer: wgpu::Buffer,
     pub count: u32,
@@ -418,7 +418,7 @@ impl GpuMesh {
 
     /// Points of the mesh, their vertices (`STRIDE` bytes each)
     fn add_points(&mut self, up: &Upload, vertices: &[u8]) {
-        let count = (vertices.len() / pointcloud::points::STRIDE) as u32;
+        let count = (vertices.len() / lidar::points::STRIDE) as u32;
 
         if count == 0 {
             return;

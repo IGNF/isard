@@ -2,7 +2,7 @@
 //! floats, tiles and altitudes drawn by the application's loader
 
 use crate::host::{self, Abort, DecodedImage, DrawsTiles, Fetch, Host, TileLoader, TileRequest};
-use isard_core::raster::data::{apply_mask, mark_no_data, to_ellipsoid};
+use isard_core::relief::{apply_mask, mark_no_data, to_ellipsoid};
 use isard_core::view::tiles::TileId;
 use std::cell::Cell;
 
@@ -79,7 +79,7 @@ pub async fn attempt(attempt: &Attempt<'_>) -> Result<Pixels, Fetch> {
 }
 
 /// A tile's altitudes made ready: its mask applied, no-data (outside the coverage, under `no_data`) marked, filled at
-/// the upload (`data::fill_no_data`), raised by the geoid height when `geoid`
+/// the upload (`relief::fill_no_data`), raised by the geoid height when `geoid`
 fn prepared(mut heights: Vec<f32>, mask: Option<&[u8]>, tile: TileId, (geoid, no_data): (bool, f32)) -> Vec<f32> {
     if let Some(mask) = mask {
         apply_mask(&mut heights, mask);

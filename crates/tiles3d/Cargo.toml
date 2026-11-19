@@ -18,11 +18,9 @@ isard-geodesy = { path = "../geodesy" }
 glam.workspace = true
 # The lossless WebP images of SOG splats (`decode::sog`, feature `sog`)
 image-webp = { version = "0.2", optional = true }
-# The SPZ streams `splat-tiles` writes (feature `cli`)
-flate2 = { version = "1", optional = true }
 js-sys = { workspace = true, optional = true }
 # The points' vertices: a point cloud's
-pointcloud = { package = "isard-pointcloud", path = "../pointcloud" }
+lidar = { package = "isard-lidar", path = "../lidar" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 wasm-bindgen = { workspace = true, optional = true }
@@ -41,13 +39,6 @@ module = ["js", "animation"]
 # module with it, loaded by the decoding workers with the first SOG file only: the engines and the 3D Tiles module leave
 # it out
 sog = ["dep:image-webp"]
-# `splat-tiles`: a file of splats cut into 3D Tiles with levels of detail (`bun run splats:tiles`), native only
-cli = ["sog", "dep:flate2"]
-
-[[bin]]
-name = "splat-tiles"
-path = "src/bin/splat_tiles.rs"
-required-features = ["cli"]
 
 [lints]
 workspace = true

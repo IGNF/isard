@@ -1,13 +1,14 @@
 //! The tessellation module (`isard_tess_bg.wasm`): what the basemap workers run on the geometry of a vector tile they
-//! cut (`vectorTiles().vectors()`), the code the engine would run on the main thread (`mesh::vector_tiles`), so that the
+//! cut (`vectorTiles().vectors()`), the code the engine would run on the main thread (`cartography::vector_tiles`), so that the
 //! main thread only uploads the result. Its arrays go to JavaScript as typed arrays copied once out of the module's
 //! memory. Loaded by the workers with the first tile of geometry; without it, the engine makes the tiles ready itself.
 
-use crate::mesh::shapes::{Polygons, Roofs};
-use crate::mesh::vector_tiles::{self, Polylines, TileFills, TileLines};
+use crate::cartography::vector_tiles::{self, Polylines, TileFills, TileLines};
+use crate::city::extrusion::Roofs;
+use crate::mesh::shapes::Polygons;
 use wasm_bindgen::prelude::*;
 
-/// A vector tile ready for the GPU (`mesh::vector_tiles::TileMesh`), as the engine's `setVectorTileMesh` takes it
+/// A vector tile ready for the GPU (`cartography::vector_tiles::TileMesh`), as the engine's `setVectorTileMesh` takes it
 #[wasm_bindgen]
 pub struct TessellatedTile {
     mesh: vector_tiles::TileMesh,
@@ -64,7 +65,7 @@ impl TessellatedTile {
         self.mesh.line_ranges.iter().flat_map(|&(a, b)| [a, b]).collect()
     }
 
-    /// The blocks of the raised sublayers (`shapes::Block`, 32 bytes each), as bytes
+    /// The blocks of the raised sublayers (`extrusion::Block`, 32 bytes each), as bytes
     #[must_use]
     pub fn blocks(&self) -> js_sys::Uint8Array {
         js_sys::Uint8Array::from(bytemuck::cast_slice::<_, u8>(&self.mesh.blocks))
@@ -96,7 +97,7 @@ impl TessellatedTile {
 /// sublayer and the end), its lines (interleaved points, `line_first`: the first point of each, the feature of each,
 /// `line_start`: the first line of each sublayer and the end); `raised`: per sublayer, whether its polygons are extruded
 /// into blocks rather than filled; `roofs` and `roof_heights`: per polygon, the shape and height of its block's roof
-/// (`shapes::Roofs`; empty: flat), the whole outlines of the buildings the tile cuts (`roof_outlines`, interleaved
+/// (`extrusion::Roofs`; empty: flat), the whole outlines of the buildings the tile cuts (`roof_outlines`, interleaved
 /// Mercator points, `roof_outline_start`: where each polygon's starts, and the end), `roof_metres` the metres per
 /// Mercator unit at the tile; `prism`: with the prisms the fills need over the relief; `tile`: the corners of the
 /// tile they are cut to (west, north, east, south, Mercator; empty: none), along whose edges no wall of a block rises

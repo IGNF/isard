@@ -1,4 +1,4 @@
-//! Points on the GPU: the vertices of `pointcloud::points` (position around an anchor, color and class, intensity,
+//! Points on the GPU: the vertices of `lidar::points` (position around an anchor, color and class, intensity,
 //! returns; `STRIDE` bytes each) drawn as quads, an instance each (`points.wgsl`): colored by their RGB, their class
 //! (a palette, which also hides classes), their altitude or their intensity (a ramp), sized in pixels or by the spacing
 //! of their level, square or round. Eye-Dome Lighting (EDL, `edl.wgsl`) shades them by the depth of their neighbours
@@ -14,8 +14,8 @@ use crate::render::shaders::{self, Shader};
 use crate::render::{Shared, layers::features};
 use glam::{DMat4, DVec3};
 use isard_core::style::RAMP_TEXELS;
-use pointcloud::points::{COLOR, INTENSITY, STRIDE};
-pub use pointcloud::stream::ColorBy;
+use lidar::points::{COLOR, INTENSITY, STRIDE};
+pub use lidar::stream::ColorBy;
 use std::rc::Rc;
 
 /// Bytes between the slots of the nodes' uniforms (WebGPU's offset alignment)

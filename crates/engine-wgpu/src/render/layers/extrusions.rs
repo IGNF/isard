@@ -8,7 +8,7 @@
 //! over the ground at the block's centroid. A translucent layer is drawn in two passes, depth then color, so that each
 //! pixel shows its nearest face only.
 //!
-//! The blocks of a batch are sorted by square of a grid over their centroids (`isard_core::mesh::shapes::chunk_blocks`), each
+//! The blocks of a batch are sorted by square of a grid over their centroids (`isard_core::city::extrusion::chunk_blocks`), each
 //! one's triangles together: only the squares in view are drawn, a batch of a whole city as a tile's.
 //!
 //! Linked to a network layer (`linkExtrusionNetwork`), each block takes the travel time to it from the network's node
@@ -28,9 +28,10 @@ use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::overlay::{DRAPE_MARGIN, Overlay};
 use crate::render::{Shared, shared::table};
 use glam::DVec2;
+use isard_core::city::extrusion;
 use isard_core::draw::{Blocks, Draw, DrawList, Handle, Material, Pass, Passes};
 use isard_core::mesh::pieces::{Grid, Look, Visible};
-use isard_core::mesh::shapes::{self, Polygons};
+use isard_core::mesh::shapes::Polygons;
 use isard_core::style::{LayerStyle, Layout};
 use isard_core::view::anchor;
 use std::collections::BTreeMap;
@@ -166,12 +167,12 @@ impl ExtrusionLayer {
         (device, queue, shared): (&wgpu::Device, &wgpu::Queue, &Shared),
         key: u32,
         (polygons, feature, feature_count): (&Polygons, &[u32], usize),
-        roofs: shapes::Roofs,
+        roofs: extrusion::Roofs,
     ) -> Result<(), String> {
         let (min, max) = anchor::bounds(polygons.points).unwrap_or((DVec2::ZERO, DVec2::ZERO));
         let origin = (min + max) / 2.0;
-        let mut blocks = shapes::extrude_in(polygons, origin, None, roofs);
-        let chunks = shapes::chunk_blocks(&mut blocks);
+        let mut blocks = extrusion::extrude_in(polygons, origin, None, roofs);
+        let chunks = extrusion::chunk_blocks(&mut blocks);
         let mut features = Features::new(device, queue, shared, feature_count, Layout::EXTRUSION)?;
 
         // Polygon numbers to features
@@ -486,11 +487,11 @@ impl Engine {
             ring_start,
             polygon_start,
         };
-        let roofs = shapes::Roofs {
+        let roofs = extrusion::Roofs {
             shapes: roofs,
             heights: roof_heights,
             metres,
-            ..shapes::Roofs::default()
+            ..extrusion::Roofs::default()
         };
         let (device, queue, shared) = (self.gpu.device.clone(), self.gpu.queue.clone(), self.shared.clone());
 

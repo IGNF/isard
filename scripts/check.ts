@@ -2,7 +2,7 @@
  * The checks of the CI (.github/workflows/checks.yml) in their order, at once: each step run whatever the last gave, then
  * a table of what passed. The Python step is left out without uv, the visual tests unless asked (they take minutes).
  *
- *   bun run check              build, lint, typecheck, test, test:cli, test:qgis, test:python, docs:check, docs:site
+ *   bun run check              build, lint, typecheck, test, test:tools, test:qgis, test:python, docs:check, docs:site
  *   bun run check --visual     and test:visual
  *   bun run check lint test    only these steps
  */
@@ -14,7 +14,7 @@ const steps = [
   'lint',
   'typecheck',
   'test',
-  'test:cli',
+  'test:tools',
   'test:qgis',
   'test:python',
   'docs:check',

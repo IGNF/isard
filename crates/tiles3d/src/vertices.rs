@@ -1,9 +1,9 @@
 //! The vertices of a tile as the GPU takes them, made by the engines (a tile decoded on the main thread) and by the
-//! decoding module (in the workers): a primitive's x, y, z, u, v (a tile's quantized: `Quantization`); its points as a point cloud's (`pointcloud::points`),
+//! decoding module (in the workers): a primitive's x, y, z, u, v (a tile's quantized: `Quantization`); its points as a point cloud's (`lidar::points`),
 //! their RGB, their normal oct-encoded in the intensity (flagged in the returns); its splats' (`SPLAT_STRIDE`)
 
 use crate::decode::{MorphTargets, Points, Primitive, Splats};
-use pointcloud::points::{Attributes, STRIDE, push};
+use lidar::points::{Attributes, STRIDE, push};
 
 /// A primitive's indices in 16 bits where its `vertices` all fit in them (fewer than 65,536, a photomesh's every
 /// tile): half their memory, on the GPU as on their way from the workers. None past them

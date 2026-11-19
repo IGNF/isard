@@ -3,7 +3,21 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cycles, type Edge, markdownTable, problems, specifiers, type Table, type Tree, withTable } from './trades.ts';
+import {
+  crateDependencies,
+  cratePaths,
+  cycles,
+  type Edge,
+  isTable,
+  loneSharedFiles,
+  markdownTable,
+  problems,
+  specifiers,
+  type Table,
+  type Tree,
+  tableErrors,
+  withTable,
+} from './trades.ts';
 
 const trade = (ts: string, uses: string[] = []) => ({ about: ts, ts, rust: [], uses });
 const table: Table = {
@@ -90,8 +104,63 @@ test("the docs' table made from the table, and that of domain.md from trades.jso
   expect(made.endsWith('\n\nAfter.\n')).toBe(true);
   expect(withTable('# No markers', table)).toBeUndefined();
 
-  const trades = JSON.parse(readFileSync(join(import.meta.dir, 'trades.json'), 'utf8')) as Table;
+  const trades: unknown = JSON.parse(readFileSync(join(import.meta.dir, 'trades.json'), 'utf8'));
+
+  if (!isTable(trades)) throw new Error(tableErrors(trades).join(', '));
+
   const domain = readFileSync(join(import.meta.dir, '../docs/contribute/domain.md'), 'utf8');
 
   expect(withTable(domain, trades)).toBe(domain);
+});
+
+test("a Rust source's crate paths, its comments left out", () => {
+  const source = [
+    '//! Uses `crate::city` in its docs only',
+    'use crate::view::camera::View;',
+    'use crate::city::extrusion::{self, Block};',
+    '    let t = crate::raster::cache::Sample::NONE; // crate::imagery',
+    '/// crate::analysis',
+  ].join('\n');
+
+  expect(cratePaths(source)).toEqual(['view', 'city', 'raster']);
+});
+
+test("a crate's dependencies on the others, its tests' and benchmarks' left out", () => {
+  const manifest = [
+    '[dependencies]',
+    'isard-core = { path = "../core" }',
+    'lidar = { package = "isard-lidar", path = "../lidar" }',
+    'serde_json = "1"',
+    '[target.\'cfg(target_arch = "wasm32")\'.dependencies]',
+    'tiles3d = { package = "isard-tiles3d", path = "../tiles3d" }',
+    '[dev-dependencies]',
+    'isard-tools = { path = "../tools" }',
+  ].join('\n');
+
+  expect(crateDependencies(manifest)).toEqual(['core', 'lidar', 'tiles3d']);
+});
+
+test('a malformed table names its faulty field', () => {
+  const malformed = {
+    base: { about: 'b', src: [], test: 'x' },
+    trades: { city: { about: 'c', ts: 'city', rust: [] } },
+  };
+
+  expect(isTable(table)).toBe(true);
+  expect(tableErrors(malformed)).toEqual(['base.test: not a list of names', 'trades.city.uses: not a list of names']);
+  expect(tableErrors(42)).toEqual(['not an object']);
+});
+
+test("a shared test helper used by one folder only belongs in that folder's tests", () => {
+  const tests = new Map([
+    ['data/mvt.test.ts', "import { tile } from '../shared/mvt-writer.ts';"],
+    ['lidar/points.test.ts', "import { tile } from '../shared/mvt-writer.ts';"],
+    ['cartography/nitf.test.ts', "const f = join(import.meta.dir, '../shared/fixtures/a.ntf');"],
+    ['shared/map-harness.ts', "import { fake } from './fakes.ts';"],
+  ]);
+
+  expect(loneSharedFiles(['shared/mvt-writer.ts', 'shared/fixtures/a.ntf', 'shared/fakes.ts'], tests)).toEqual([
+    'packages/typescript/test/shared/fixtures/a.ntf: used by cartography only, its place is there',
+    'packages/typescript/test/shared/fakes.ts: used by no test',
+  ]);
 });

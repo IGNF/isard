@@ -9,7 +9,7 @@ flowchart LR
   seeds["seeds/&lt;target&gt;<br/>+ crates' test data"] --> fuzzer
   corpus["corpus/&lt;target&gt;<br/>(grows, cached in CI)"] <--> fuzzer
   fuzzer["cargo fuzz run &lt;target&gt;<br/>libFuzzer + sanitizer"] -->|mutated input| target["fuzz_targets/&lt;target&gt;.rs"]
-  target --> crate["isard-tiles3d · isard-pointcloud<br/>isard-grid · isard-core"]
+  target --> crate["isard-tiles3d · isard-lidar<br/>isard-weather · isard-core"]
   fuzzer -->|panic, hang, OOM| artifacts["artifacts/&lt;target&gt;/crash-…"]
 ```
 
@@ -22,10 +22,10 @@ flowchart LR
 | `meshopt` | `tiles3d` | mode, filter, count, stride, then an `EXT_meshopt_compression` stream | `meshopt::decode` |
 | `tileset` | `tiles3d` | a tileset JSON | `Tree::add` as the root and grafted under its tiles (external tilesets), implicit tiling expanded, a traversal over Lille |
 | `subtree` | `tiles3d` | the scheme byte, then a subtree file (binary `subt` or JSON) | `Tree::add` under a quadtree or octree placeholder, expanded, traversed |
-| `copc` | `pointcloud` | the bytes of a COPC file | its head (`Copc::parse`), then a hierarchy page under the root of an octree, its nodes placed and traversed |
-| `grid` | `grid` | a GRIB2 or NetCDF file | `grid::read` |
+| `copc` | `lidar` | the bytes of a COPC file | its head (`Copc::parse`), then a hierarchy page under the root of an octree, its nodes placed and traversed |
+| `grid` | `weather` | a GRIB2 or NetCDF file | `weather::read` |
 | `sog` | `tiles3d` (feature `sog`) | a SOG file of splats: a zip of a `meta.json` and lossless WebP images | `read_sog` |
-| `shapes` | `core` | polygons as `addFills` and `addExtrusions` get them: points on a grid, ring and polygon offsets unchecked | `shapes::triangulate`, `shapes::extrude` |
+| `shapes` | `core` | polygons as `addFills` and `addExtrusions` get them: points on a grid, ring and polygon offsets unchecked | `shapes::triangulate`, `extrusion::extrude` |
 
 ## Running a target
 
@@ -36,8 +36,8 @@ apart from the root's.
 cargo install cargo-fuzz                     # once
 cd fuzz
 cargo fuzz list                              # the targets
-cargo fuzz run decode corpus/decode seeds/decode ../crates/tiles3d/tests/data -- -max_total_time=300
-cargo fuzz run grid corpus/grid ../crates/grid/tests/data -- -max_total_time=300
+cargo fuzz run decode corpus/decode seeds/decode ../crates/tiles3d/data -- -max_total_time=300
+cargo fuzz run grid corpus/grid ../crates/weather/data -- -max_total_time=300
 cargo fuzz run copc corpus/copc seeds/copc   # the others: their own seeds
 cargo fuzz run sog corpus/sog seeds/sog
 ```

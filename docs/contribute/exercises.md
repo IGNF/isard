@@ -17,7 +17,7 @@ gh pr create --fill --label kata --body "Closes #461"
 |---|---|---|---|---|---|---|
 | 1 | Trigonometry in styles | easy | 1–2 h | [#461](https://github.com/IGNF/isard/issues/461) | `bun test` | the style expressions, the package's tests |
 | 2 | `to-rgba` in styles | easy | 1–2 h | [#462](https://github.com/IGNF/isard/issues/462) | `bun test` | the same, colors |
-| 3 | A geodesy test in Rust | easy | 1–2 h | — | `cargo test` | reading Rust, `crates/core` |
+| 3 | A geodesy test in Rust | easy | 1–2 h | — | `cargo test` | reading Rust, `crates/geodesy` |
 | 4 | One example changed in one version | easy | 1–2 h | — | `bun run test:visual` | the five versions, the visual tests |
 | 5 | `slice` and `index-of` in styles | medium | 1–2 h | [#463](https://github.com/IGNF/isard/issues/463) | `bun test` | the expressions, their types |
 | 6 | `let` and `var` in styles | hard | 2 h, the design first | [#464](https://github.com/IGNF/isard/issues/464) | `bun test`, the design reviewed | an evaluator's scope |
@@ -103,8 +103,8 @@ A feature from end to end, as any feature of isard: circles faded at their edge 
 2. The API: `CircleStyle` in `packages/typescript/src/data/features.ts`, turned into the engine's numbers.
 3. The engine: `crates/engine-wgpu/src/render/layers/features/circles.rs` and `circles.wgsl`, checked with `bun run
    port`.
-4. The vector basemaps: `circle-blur` read by the basemap worker (`packages/typescript/src/workers/basemap/`:
-   `geometry.ts`, `raster.ts`), beside `circle-radius`.
+4. The vector basemaps: `circle-blur` read by the basemap worker (`packages/typescript/src/decoding/basemap/geometry.ts`,
+   `src/cartography/worker/raster.ts`), beside `circle-radius`.
 5. The example in its five versions, its picture, the docs page (`docs/layers/features.md`), `docs/api.md`, the
    changelog.
 6. Its cost measured, the checks, the pull request, the review.

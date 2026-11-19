@@ -4,9 +4,9 @@
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use glam::DVec2;
+use isard_core::cartography::symbols::collision::Grid;
 use isard_core::mesh::pieces::{self, Lines};
 use isard_core::mesh::shapes::{self, Polygons};
-use isard_core::symbols::collision::Grid;
 use isard_core::view::camera::Camera;
 use std::hint::black_box;
 
@@ -41,7 +41,7 @@ fn tile_selection(c: &mut Criterion) {
 /// A Lambert-93 view's raster in its own grid: its tiles selected, then the window over each tile of the ground (what
 /// a frame of the raster pass does for such a layer)
 fn grid_windows(c: &mut Criterion) {
-    use isard_core::view::grid::Grid;
+    use isard_core::cartography::grid::Grid;
     use isard_core::view::tiles::{Previous, select_lifted};
     use isard_geodesy::projection::Projection;
 
@@ -72,7 +72,7 @@ fn grid_windows(c: &mut Criterion) {
                     let footprint = grid.footprint(s.tile)?;
                     let level = grid.finest_over(footprint, &plan)?;
 
-                    isard_core::view::page::window(footprint.0, footprint.1, level, |_| {
+                    isard_core::cartography::window::window(footprint.0, footprint.1, level, |_| {
                         isard_core::raster::cache::Sample::NONE
                     })
                 })
@@ -278,10 +278,11 @@ fn fill_memory(c: &mut Criterion) {
 /// A relief tile's altitudes raised to the ellipsoid (`to_ellipsoid`: the geoid at each of its pixels), in a grid, in
 /// one of the Antilles' with an island's over it, and far from all
 fn geoid_tiles(c: &mut Criterion) {
-    use isard_core::raster::{TILE, data::to_ellipsoid};
+    use isard_core::raster::TILE;
+    use isard_core::relief::to_ellipsoid;
     use isard_core::view::tiles::TileId;
 
-    let mut group = c.benchmark_group("raster::data::to_ellipsoid");
+    let mut group = c.benchmark_group("relief::to_ellipsoid");
     let mut heights = vec![0.0_f32; (TILE * TILE) as usize];
 
     for (name, tile) in [

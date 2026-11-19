@@ -1,0 +1,93 @@
+/**
+ * Each crate in Cargo's layout (docs/contribute/domain.md, rule 6), checked in `bun run lint`:
+ *
+ * - at its root only `Cargo.toml`, `README.md`, `build.rs` and the folders `src/` (the code, each module's unit tests in
+ *   `<module>/tests.rs`), `tests/` (integration and acceptance tests, through the public API), `benches/` and
+ *   `data/` (the crate's own data and fixtures);
+ * - in `src/` only Rust and WGSL: a fixture or a data file goes to `data/`;
+ * - in `tests/` and `benches/` only Rust;
+ * - the code of `src/` reads no file outside its crate's `src/` and `data/` (`include_str!`, `include_bytes!`, a path
+ *   joined to `CARGO_MANIFEST_DIR`): a test reading the repository's shared fixtures (`tests/fixtures/`) or an
+ *   example's data tests the crate from outside, so it is an integration test, in `tests/`.
+ *
+ *   bun scripts/crate-layout.ts
+ */
+
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+
+const root = join(import.meta.dir, '..');
+const crates = join(root, 'crates');
+
+const ROOT_FILES = new Set(['Cargo.toml', 'README.md', 'build.rs']);
+const ROOT_FOLDERS = new Set(['src', 'tests', 'benches', 'data']);
+/** What each folder may hold */
+const SOURCES: Record<string, RegExp> = { src: /\.(rs|wgsl)$/, tests: /\.rs$/, benches: /\.rs$/ };
+/** A file included by its path, relative to the source */
+const INCLUDE = /include(?:_str|_bytes)!\(\s*"([^"]+)"/g;
+/** A string literal */
+const LITERAL = /"([^"\\]*)"/g;
+
+/** Every file under a folder */
+const filesOf = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+
+    return statSync(path).isDirectory() ? filesOf(path) : [path];
+  });
+
+/** Whether `path` lies in one of the crate's own folders that its code may read */
+const readable = (crate: string, path: string) =>
+  ['src', 'data'].some((folder) => !relative(join(crate, folder), path).startsWith('..'));
+
+const problemsOf = (name: string): string[] => {
+  const crate = join(crates, name);
+  const entries = readdirSync(crate);
+  const misplaced = entries
+    .filter((entry) => (statSync(join(crate, entry)).isDirectory() ? !ROOT_FOLDERS.has(entry) : !ROOT_FILES.has(entry)))
+    .map((entry) => `crates/${name}/${entry}: not a crate's file or folder (src, tests, benches, data)`);
+  const foreign = Object.entries(SOURCES)
+    .filter(([folder]) => entries.includes(folder))
+    .flatMap(([folder, allowed]) =>
+      filesOf(join(crate, folder))
+        .filter((file) => !allowed.test(file))
+        .map((file) => `${relative(root, file)}: data in ${folder}/, its place is crates/${name}/data/`),
+    );
+  const reads = entries.includes('src')
+    ? filesOf(join(crate, 'src'))
+        .filter((file) => file.endsWith('.rs'))
+        .flatMap((file) => {
+          const text = readFileSync(file, 'utf8');
+          const included = [...text.matchAll(INCLUDE)].map((m) => resolve(dirname(file), m[1] ?? ''));
+          // A path joined to the crate's folder: the literals of the line that names it (`.join("src")`,
+          // `format!("{}/data/…", env!("CARGO_MANIFEST_DIR"))`), each up to its first placeholder
+          const joined = text
+            .split('\n')
+            .filter((line) => line.includes('CARGO_MANIFEST_DIR'))
+            .flatMap((line) => [...line.matchAll(LITERAL)].map((m) => m[1] ?? ''))
+            .filter((literal) => literal !== 'CARGO_MANIFEST_DIR')
+            .map((literal) => literal.replace(/^\{\}/, '').replace(/^\//, '').split('{')[0] ?? '')
+            .filter((path) => path !== '')
+            .map((path) => resolve(crate, path));
+
+          return [...included, ...joined]
+            .filter((path) => !readable(crate, path))
+            .map(
+              (path) =>
+                `${relative(root, file)} reads ${relative(root, path)}: outside its crate's src/ and data/, a test of ` +
+                'it belongs in tests/',
+            );
+        })
+    : [];
+
+  return [...misplaced, ...foreign, ...reads];
+};
+
+const names = readdirSync(crates).filter((name) => statSync(join(crates, name)).isDirectory());
+const found = names.flatMap(problemsOf);
+
+if (found.length > 0) {
+  console.error(`A crate's layout (docs/contribute/domain.md, rule 6):\n  ${found.join('\n  ')}`);
+  process.exit(1);
+}
+console.log(`crate layout: ${names.length} crates in src/, tests/, benches/ and data/`);

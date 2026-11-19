@@ -11,10 +11,10 @@ use isard_tiles3d::tileset::{self, Tree};
 use std::fmt::Write;
 use std::hint::black_box;
 
-const B3DM: &[u8] = include_bytes!("../tests/data/lille_L11_00.b3dm");
-const NOQ: &[u8] = include_bytes!("../tests/data/lille_noq.glb");
-const Q: &[u8] = include_bytes!("../tests/data/lille_q.glb");
-const VPF: &[u8] = include_bytes!("../tests/data/lille_vpf.glb");
+const B3DM: &[u8] = include_bytes!("../data/lille_L11_00.b3dm");
+const NOQ: &[u8] = include_bytes!("../data/lille_noq.glb");
+const Q: &[u8] = include_bytes!("../data/lille_q.glb");
+const VPF: &[u8] = include_bytes!("../data/lille_vpf.glb");
 
 fn decoding(c: &mut Criterion) {
     // The glb were extracted from the b3dm without its RTC_CENTER: given back as the tile transform

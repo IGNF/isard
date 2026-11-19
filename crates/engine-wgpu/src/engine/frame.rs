@@ -11,7 +11,7 @@ use crate::layer::{Encode, Frame, Layer};
 use crate::render::layers::raster::{Clock, DrawContext, RasterSource, STACK, UNCLIPPED};
 use crate::render::passes::backdrop::globe;
 use crate::render::shared::loading::{Memory, over_budget};
-use isard_core::symbols::FADE_MS;
+use isard_core::cartography::symbols::FADE_MS;
 use isard_core::view::camera::View;
 use wasm_bindgen::prelude::*;
 
@@ -45,7 +45,7 @@ const PLACE_STEP_MS: f64 = 2.0;
 pub(super) struct Stepping {
     camera: isard_core::view::camera::Camera,
     view: View,
-    grid: isard_core::symbols::collision::Grid,
+    grid: isard_core::cartography::symbols::collision::Grid,
     layers: Vec<u32>,
     whole: usize,
 }
@@ -330,7 +330,7 @@ impl Engine {
         let mut grid = self
             .label_grid
             .take()
-            .unwrap_or_else(|| isard_core::symbols::collision::Grid::new(width, height));
+            .unwrap_or_else(|| isard_core::cartography::symbols::collision::Grid::new(width, height));
         let mut waiting = false;
 
         grid.reset(width, height);
@@ -373,7 +373,7 @@ impl Engine {
                 Stepping {
                     camera: self.camera.clone(),
                     view: ctx.view.clone(),
-                    grid: isard_core::symbols::collision::Grid::new(self.camera.width, self.camera.height),
+                    grid: isard_core::cartography::symbols::collision::Grid::new(self.camera.width, self.camera.height),
                     layers: ids,
                     whole: 0,
                 }

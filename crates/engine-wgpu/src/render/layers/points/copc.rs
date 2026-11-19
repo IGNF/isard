@@ -1,9 +1,9 @@
 //! The COPC layer: a point cloud read from one file or many (the IGN's tiles of a square kilometre, opened as the
 //! camera moves) by HTTP range requests. Each file's head (header, VLRs) first, then the pages of its hierarchy as the
-//! traversal reaches them, both fetched here and parsed by `pointcloud::copc`; the chunks of the nodes in view go to
+//! traversal reaches them, both fetched here and parsed by `lidar::copc`; the chunks of the nodes in view go to
 //! the decoding workers, which decompress them with the point cloud module and position their points through the grid
-//! made here (`pointcloud::frame`), and come back as vertices, uploaded a few per frame. The files are traversed as one
-//! (`pointcloud::traversal`): one queue by priority, one point budget, one rate of requests. The CRS is the page's
+//! made here (`lidar::frame`), and come back as vertices, uploaded a few per frame. The files are traversed as one
+//! (`lidar::traversal`): one queue by priority, one point budget, one rate of requests. The CRS is the page's
 //! (`resolve`: the WKT of a file to the inverse projection, from proj4 or built in), the altitudes raised by the RAF20
 //! geoid where they are above it (IGN69). Nodes are kept within the map's GPU memory budget (least recently drawn
 //! unloaded first), their downloads aborted when they leave the selection; requests are held to a rate when the server
@@ -16,7 +16,7 @@
 //! - `selection`: the nodes selected for the view and drawn, the counters of a frame
 //! - `draw`: the look and the draws, Eye-Dome Lighting (the picking pass goes with the engine's passes)
 //!
-//! The style, the requests' rate and the nodes' grids are `pointcloud::stream`'s, shared with the engine on wgpu
+//! The style, the requests' rate and the nodes' grids are `lidar::stream`'s, shared with the engine on wgpu
 
 mod bindings;
 mod draw;
@@ -31,8 +31,8 @@ use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::layers::tiles3d::gpu::GpuPoints;
 use crate::render::shared::loading::{Resident, State, Unloadable};
 use glam::DVec3;
-use pointcloud::stream::{Bucket, Style};
-use pointcloud::traversal::{Held, NodeId, Selection};
+use lidar::stream::{Bucket, Style};
+use lidar::traversal::{Held, NodeId, Selection};
 use source::Source;
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -62,7 +62,7 @@ pub struct NodePoints {
 
 impl Resident for NodePoints {
     fn bytes(&self) -> usize {
-        self.points.count as usize * pointcloud::points::STRIDE
+        self.points.count as usize * lidar::points::STRIDE
     }
 
     fn used(&self) -> u64 {
@@ -343,7 +343,7 @@ impl Layer for PointCloudLayer {
         let Some(State::Ready(node_points)) = self.source(slot)?.states.get(node) else {
             return None;
         };
-        let stride = pointcloud::points::STRIDE as u64;
+        let stride = lidar::points::STRIDE as u64;
 
         Some((node_points.points.buffer.clone(), u64::from(rank) * stride, stride))
     }

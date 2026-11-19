@@ -2,7 +2,7 @@
 //! drawn on the globe and the relief as the fill, line, circle and extrusion layers draw theirs, sharp at any zoom and
 //! pitch, restyled without building the tiles again.
 //!
-//! One layer holds the style layers drawn (its sublayers: `isard_core::mesh::vector_layer::Sublayer`) and the tiles (by key),
+//! One layer holds the style layers drawn (its sublayers: `isard_core::cartography::vector_layer::Sublayer`) and the tiles (by key),
 //! each with the geometry of every sublayer, one after the other, and one feature table. A frame draws sublayer after
 //! sublayer, each over every tile in view, so that the style's order holds across the tiles: a translucent line
 //! sublayer takes one stencil reference for all its tiles, a fill sublayer in relief one shadow volume.
@@ -29,12 +29,12 @@ use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::loading::Unloadable;
 use crate::render::{PipelineParts, Shared, shared::overlay};
 use glam::DVec2;
+use isard_core::cartography::vector_layer::{Kind, Sublayer, pattern_origin, prism_heights};
+use isard_core::cartography::vector_tiles::TilePiece;
 use isard_core::draw::{Blocks, Draw, DrawList, Handle, Material, Pass, Passes};
 use isard_core::mesh::pieces::{self, Grid};
 use isard_core::mesh::points::Point;
 use isard_core::mesh::shapes::Vertex;
-use isard_core::mesh::vector_layer::{Kind, Sublayer, pattern_origin, prism_heights};
-use isard_core::mesh::vector_tiles::TilePiece;
 use isard_core::style::Layout;
 use isard_core::view::anchor;
 use std::collections::HashMap;
@@ -1320,7 +1320,7 @@ impl VectorLayer {
                     return;
                 };
 
-                for (&parts, &(start, count)) in isard_core::mesh::vector_tiles::BUCKETS.iter().zip(buckets) {
+                for (&parts, &(start, count)) in isard_core::mesh::pieces::BUCKETS.iter().zip(buckets) {
                     if count > 0 {
                         let at = u64::from(start) * stride;
 

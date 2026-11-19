@@ -1,0 +1,44 @@
+[package]
+name = "isard-lidar"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "LiDAR and other point clouds of isard: COPC (LAS 1.4 header, octree hierarchy, LAZ chunks), the octree traversal, the points ready for the GPU"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+isard-core = { path = "../core" }
+isard-geodesy = { path = "../geodesy" }
+glam.workspace = true
+# EPT's metadata and hierarchy (JSON)
+serde_json = "1"
+# Potree 2.0's BROTLI nodes, only in the point cloud module of the decoding workers
+brotli-decompressor = { version = "6", optional = true }
+# LAZ decompression (COPC chunks: LAS 1.4 layered compression), only in the point cloud module of the decoding workers
+laz = { version = "0.13", default-features = false, optional = true }
+wasm-bindgen = { workspace = true, optional = true }
+
+[features]
+# The LAZ decoder
+laz = ["dep:laz"]
+# Potree 2.0's BROTLI nodes: the Potree module (isard_potree_bg.wasm, the point cloud module with Brotli and its
+# dictionary), loaded by the decoding workers with the first BROTLI node only
+brotli = ["dep:brotli-decompressor"]
+# The point cloud module (isard_points_bg.wasm): the LAZ decoder exported to the decoding workers. scripts/build.ts
+# builds it apart from the engines, which hold the rest of this crate (the hierarchy, the traversal) but not the LAZ
+# decoder: it is downloaded with the first point cloud only
+module = ["laz", "dep:wasm-bindgen"]
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+# LAZ chunks compressed in the tests (point formats 7 and 8, malformed chunks)
+laz = { version = "0.13", default-features = false }
+brotli-decompressor = "6"

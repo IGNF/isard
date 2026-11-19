@@ -7,13 +7,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
-- A command line, `isard` (`crates/cli`, #499): data prepared before the map by the computations the map runs.
+- A command line, `isard` (`crates/tools`, #499): data prepared before the map by the computations the map runs.
   `isard reproject` turns GeoJSON or a GeoTIFF from one built-in CRS to another (longitudes and latitudes by default;
   GeoTIFF read and written in pure Rust, bilinear or nearest), `isard heights` moves altitudes to ellipsoidal heights
   and back by the IGN's geoid grids, `isard attitudes` turns a vehicle's panoramas to longitudes, latitudes and the
   true north (the map then turns and raises nothing), `isard proj-check` makes the projections' reference points
-  again with PROJ and compares. `cargo run --release -p isard-cli -- reproject in.geojson out.geojson`; built and run
-  in the checks (`bun run test:cli`). When to prepare and when to reproject on the fly: the guide's
+  again with PROJ and compares. `cargo run --release -p isard-tools -- reproject in.geojson out.geojson`; built and run
+  in the checks (`bun run test:tools`). When to prepare and when to reproject on the fly: the guide's
   [data prepared before the map](https://ideal-adventure-zqn6y6p.pages.github.io/guide/prepare).
 
 - The geoid overseas (#498): the IGN's grids of Guadeloupe (and La Désirade, Les Saintes, Marie-Galante), Saint-Martin,
@@ -57,12 +57,40 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - The SDK's sources and tests cut by trade (#526): `packages/typescript/src/` and `test/` hold a folder per trade
   (geodesy, data, networks, relief, weather, lidar, city, cartography, imagery, defense, analysis) beside a base every
-  trade uses (`map/`, `layers/`, `style/`, `ui/`, `react/`, `bind/`, `workers/`, `decoding/`, `util/`), in place of
-  `basemap/`, `data/`, `layers/` and `map/` by technical role; the tests' shared helpers and fixtures in
-  `test/shared/`. The dependencies between trades are declared in `scripts/trades.json` and checked by `bun run lint`
-  (`scripts/trades.ts`: no undeclared import, no cycle, every folder a trade or the base, the table of
-  `docs/contribute/domain.md` made from it). The rules the repository is cut by, and why, in that page. The package's
-  entry points and API are unchanged.
+  trade uses (`map/`, `layers/`, `style/`, `ui/`, `react/`, `bind/`, `workers/`, `decoding/`, `util/`; `cli/`, the
+  `isard-assets` command, which gathers every trade's files; `wasm/`, the bindings the build generates), in place of
+  `basemap/`, `data/`, `layers/` and `map/` by technical role. `workers/` keeps the workers' entry points, each job of
+  the basemap workers in its trade's `worker/` folder (the labels and images in cartography's, the trees, lamps and
+  furniture in the city's, the streets' wind in the weather's), what they share in `decoding/basemap/` (their
+  messages, their state, a tile's geometry, the points along lines). The tests' helpers and fixtures in the folder of
+  the trade that uses them, `test/shared/` keeping those several use (the engine's fakes, the map's harness, the MVT
+  writer). The dependencies between trades are declared in `scripts/trades.json` and checked by `bun run lint`
+  (`scripts/trades.ts`: no undeclared import, no cycle, every folder a trade or the base, no shared test file used by
+  one folder only, the table of `docs/contribute/domain.md` made from it). The rules the repository is cut by, and
+  why, in that page. The package's entry points and API are unchanged; the other files of `dist/` follow the sources'
+  folders (`dist/geodesy.js` is `dist/geodesy/module.js`, `grids.js` and `grid-module.js` are in `dist/weather/`,
+  `panoramax.js` in `dist/imagery/`), none of them an entry point.
+- The Rust crates by layer, their folders by trade (#526): `isard-core` keeps the base every trade uses at its top
+  level (the camera and its views, the tiles in view and their loading, the raster tiles' pool and its page tables,
+  the draw list, picking, the shared geometry and styles) and a folder per trade: `cartography/` (the vector tiles,
+  the labels, a raster in a projected CRS's own grid), `relief/` (the altitudes cleaned and raised to the ellipsoid),
+  `city/` (extruded buildings and their roofs, models), `networks/`, `analysis/` and `imagery/` (panoramas,
+  projectors). The crates loaded apart are named as their trades, `crates/lidar` (`isard-lidar`, was `pointcloud`)
+  and `crates/weather` (`isard-weather`, was `grid`, with the flow layers' particles from the core); their modules keep
+  their names (`isard_points_bg.wasm`, `isard_grid_bg.wasm`: an application's URLs). The command line is
+  `crates/tools` (`isard-tools`, `bun run test:tools`), its command still `isard`, with `isard splat-tiles` (was a
+  binary of `isard-tiles3d` behind its `cli` feature; `bun run splats:tiles` unchanged). Every crate in Cargo's
+  layout: unit tests beside their module, the acceptance tests against PROJ through the public API in `tests/`, each
+  crate's data in `data/`. `bun run lint` checks the layout (`scripts/crate-layout.ts`), the trades' dependencies in
+  the core's folders and between the crates (`scripts/trades.ts`), and that the crates' paths the docs cite exist
+  (`scripts/doc-paths.ts`). The WebAssembly modules and the workers' bundles keep their sizes (`isard_grid_bg.wasm` 69.9
+  KB gzipped with the particles in its crate; `basemap.worker.js` 36.1 KB, its jobs imported in their former order: the
+  bundle lays its modules out as they are imported); the package's own modules 1.0 KB larger gzipped (413.9 KB of a
+  423.5 KB budget), their imports' paths longer across the trades' folders. Measured against main, alternating, twice:
+  the benchmarks within ±2 % either way (tiles::select tilted z15 43.7/43.3 µs before, 42.9/43.0 after; pieces/build
+  200k 8.43/8.49 ms, 8.43/8.47), the main thread's frame the same (vector-3d 2.1/2.3 ms, 2.2/2.3; vector-night 3.7/3.8,
+  3.7/3.6), the GPU's parts the same, the first frame 36/38 ms before, 36/36 after (basic), 47/47 and 48/47 (lambert93,
+  `isard/geoplateforme`).
 - The vector tiles' buildings drawn through the frame's draw list (#501): a draw per raised sublayer and tile in view,
   of the blocks' material (`Material::Blocks`, now telling an extrusion layer's blocks from a vector style's, a
   pipeline each), the tiles kept by handle, their depth, lights and ids following from the material's passes; the

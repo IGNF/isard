@@ -8,10 +8,10 @@ use crate::render::layers::features::{Features, fills};
 use crate::render::shared::overlay::Overlay;
 use crate::render::shared::table;
 use glam::DVec2;
+use isard_core::cartography::vector_tiles;
 use isard_core::draw::Handle;
 use isard_core::mesh::pieces::Grid;
 use isard_core::mesh::shapes::{self, OwnedPolygons, Polygons};
-use isard_core::mesh::vector_tiles;
 use std::ops::Range;
 
 /// A tile: its feature tables, its fills (triangles of each sublayer, the prism's once in relief), its lines (pieces
@@ -62,7 +62,7 @@ pub(super) struct Tile {
     pub(super) relief_fills: Vec<Option<ReliefFill>>,
     /// Its pieces sorted by their parts over the relief (`sort`): the relief's generation they were sorted at, each
     /// sublayer's buckets
-    pub(super) sorted: Option<(u64, isard_core::mesh::vector_tiles::Buckets)>,
+    pub(super) sorted: Option<(u64, isard_core::cartography::vector_tiles::Buckets)>,
     /// Tells this tile from one cut again in its place (a sorting under way for the one before)
     #[cfg_attr(feature = "webgl", expect(dead_code, reason = "the WebGL2 fallback sorts no pieces"))]
     pub(super) serial: u64,

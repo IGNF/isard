@@ -1,5 +1,5 @@
 //! The heads and the hierarchy pages of the files: fetched by range requests within the rate (a head retried after a
-//! network error, a page after its cooldown), parsed by `pointcloud::copc`, the CRS asked of the page (`resolve`) and
+//! network error, a page after its cooldown), parsed by `lidar::copc`, the CRS asked of the page (`resolve`) and
 //! the nodes of each page placed by it
 
 use super::source::{Cloud, Format, HeadState, Source, fail};
@@ -7,9 +7,9 @@ use super::{Arrival, PointCloudLayer};
 use crate::render::layers::tiles3d::fetch::{fetch_bytes, fetch_range, js_get};
 use crate::render::shared::loading::{COOLDOWN_MS, State, root_retry_delay};
 use isard_geodesy::body as geodesy;
-use pointcloud::copc::{Content, Copc, Head, Hierarchy, Info, MAX_PAGE, parse_page};
-use pointcloud::points::Layout;
-use pointcloud::stream::{Units, place};
+use lidar::copc::{Content, Copc, Head, Hierarchy, Info, MAX_PAGE, parse_page};
+use lidar::points::Layout;
+use lidar::stream::{Units, place};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
@@ -122,7 +122,7 @@ fn read_head(bytes: &[u8], url: &str, resolve: &js_sys::Function) -> Result<Read
     };
 
     if is_potree(url) {
-        let p = pointcloud::potree::parse(bytes)?;
+        let p = lidar::potree::parse(bytes)?;
         let format = Format::Potree {
             base: folder(url),
             layout: p.layout,
@@ -131,7 +131,7 @@ fn read_head(bytes: &[u8], url: &str, resolve: &js_sys::Function) -> Result<Read
         return files(format, p.info, p.crs, p.points, p.altitudes, p.colors);
     }
     if is_potree1(url) {
-        let p = pointcloud::potree1::parse(bytes)?;
+        let p = lidar::potree1::parse(bytes)?;
         let format = Format::Potree1 {
             base: format!("{}{}/", folder(url), p.octree_dir),
             step: p.step,
@@ -141,7 +141,7 @@ fn read_head(bytes: &[u8], url: &str, resolve: &js_sys::Function) -> Result<Read
         return files(format, p.info, p.crs, p.points, p.altitudes, p.colors);
     }
     if is_ept(url) {
-        let e = pointcloud::ept::parse(bytes)?;
+        let e = lidar::ept::parse(bytes)?;
 
         return files(
             Format::Ept { base: folder(url) },
@@ -215,10 +215,10 @@ impl Source {
             return Ok(());
         };
         let entries = match &cloud.format {
-            Format::Ept { .. } => pointcloud::ept::parse_hierarchy(bytes)?,
-            Format::Potree { .. } => pointcloud::potree::parse_hierarchy(bytes, cloud.hierarchy.nodes[node].key)?,
+            Format::Ept { .. } => lidar::ept::parse_hierarchy(bytes)?,
+            Format::Potree { .. } => lidar::potree::parse_hierarchy(bytes, cloud.hierarchy.nodes[node].key)?,
             Format::Potree1 { step, .. } => {
-                pointcloud::potree1::parse_hierarchy(bytes, cloud.hierarchy.nodes[node].key, *step)?
+                lidar::potree1::parse_hierarchy(bytes, cloud.hierarchy.nodes[node].key, *step)?
             }
             Format::Copc { .. } => parse_page(bytes)?,
         };

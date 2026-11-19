@@ -57,7 +57,7 @@ impl Passes {
 /// (or a few, in turn) per material, pass and variant
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Material {
-    /// Blocks raised from polygons (`mesh::shapes::Block`): lit by the side they face, their windows, colored by their
+    /// Blocks raised from polygons (`city::extrusion::Block`): lit by the side they face, their windows, colored by their
     /// feature, its value through a ramp or a network's values
     Blocks {
         /// Translucent: their depth drawn first, then their colors where that depth is, so that each pixel shows its
