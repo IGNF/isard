@@ -19,7 +19,7 @@ flowchart LR
 ```
 
 ```sh
-cargo test -p isard-core      # the unit tests (src/**/tests.rs) and the acceptance tests (tests/)
+cargo test -p isard-core      # the unit tests and the acceptance tests (tests/)
 cargo bench -p isard-core     # the benchmarks (benches/core.rs)
 ```
 
@@ -75,7 +75,7 @@ WebAssembly module loaded only by the maps that use it.
 - **Pure: no GPU, no browser, no I/O.** Neither wgpu nor web-sys, js-sys or wasm-bindgen, but behind the `module`
   feature (`scripts/dependency-rule.ts`): the renderer can be replaced without touching where things are, and every
   computation is tested natively in milliseconds.
-- **Cargo's layout.** `src/`: the code, each module's unit tests in `<module>/tests.rs` (they see its private items);
+- **Cargo's layout.** `src/`: the code, each module's unit tests inline at its end (they see its private items);
   `tests/`: the acceptance tests, through the public API (`tests/proj.rs`: the flat views' frames against PROJ's
   reference points, `tests/fixtures/crs.json`); `benches/`: the benchmarks. No data file in `src/`
   (`scripts/crate-layout.ts`).

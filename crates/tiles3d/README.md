@@ -20,7 +20,7 @@ flowchart LR
 ```
 
 ```sh
-cargo test -p isard-tiles3d      # the unit tests (src/**/tests.rs), on the tiles of data/
+cargo test -p isard-tiles3d      # the unit tests, on the tiles of data/
 cargo bench -p isard-tiles3d     # the benchmarks
 ```
 
@@ -53,7 +53,7 @@ Every size and offset read from a file is checked first: a malformed tile is an 
   [`isard-lidar`](../lidar/) (the points of pnts tiles).
 - **Pure: no GPU, no browser, no I/O.** wasm-bindgen and js-sys only behind the `module` and `js` features
   (`scripts/dependency-rule.ts`).
-- **Cargo's layout.** `src/`: the code, each module's unit tests in `<module>/tests.rs`; `benches/`: the benchmarks;
+- **Cargo's layout.** `src/`: the code, each module's unit tests inline at its end; `benches/`: the benchmarks;
   `data/`: the tiles the tests read (CesiumGS's samples, Lille's b3dm and glb), the fuzzer's seeds too.
 
 The trades and the rules for the whole repository: [where the domain code lives](../../docs/contribute/domain.md).

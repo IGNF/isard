@@ -48,8 +48,9 @@ gives no value: a filter drops the feature, a property takes its default.
 ## 3. A geodesy test in Rust
 
 `crates/geodesy/src/body.rs` turns longitudes, latitudes and heights into Earth-centred coordinates and back, and
-gives the east, north and up directions at a point (`enu`). Read it and its tests, then add one: the three directions
-are unit vectors at right angles, at the poles and on the antimeridian as anywhere else. Start from
+gives the east, north and up directions at a point (`enu`). Read it and its tests (its `mod tests`, at the end of the
+file), then add one: the three directions are unit vectors at right angles, at the poles and on the antimeridian as
+anywhere else. Start from
 `kata/geodesy-test`: the test is there, to write.
 
 - Done: `cargo test -p isard-geodesy body`, `cargo clippy -p isard-geodesy --all-targets`.

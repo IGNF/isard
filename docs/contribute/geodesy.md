@@ -75,7 +75,7 @@ no step anywhere.
 - The tolerances above, on every reference point.
 - The projections conformal and continuous over their zones: the engine sums a transverse Mercator's power series round
   the view's center from them, and the GPU draws in 32-bit floats from there.
-- The geoid continuous everywhere (`continuous_everywhere` in `src/geoid/tests.rs`).
+- The geoid continuous everywhere (`continuous_everywhere` in `src/geoid.rs`'s tests).
 - No GPU, no browser, no I/O in the crate: `bun run lint` checks it ([the dependency rule](../architecture#the-pattern)).
 - Its WebAssembly module within its size budget (`isard_geodesy` in `scripts/size.ts`): it is embedded in the SDK.
 - No slower than before: every reprojected point goes through `forward` or `inverse`. On WebAssembly, libm's `hypot`

@@ -231,14 +231,15 @@ export const cratePaths = (source: string): string[] =>
     .map((line) => line.replace(/\/\/.*$/, ''))
     .flatMap((line) => [...line.matchAll(/\bcrate::(\w+)/g)].flatMap((match) => match[1] ?? []));
 
-/** The core's sources: its trades' folders (a trade's folder is named after it, `crates/core/src/<trade>`), the base's,
- * the imports between them. The crate's root (`lib.rs`, the module of the workers, `module.rs`) gathers them. */
+/** The core's sources: its trades' folders (a trade's folder is named after it, `crates/core/src/<trade>`, or its file
+ * when the trade is one module, `<trade>.rs`), the base's, the imports between them. The crate's root (`lib.rs`, the
+ * module of the workers, `module.rs`) gathers them. */
 const rustCore = (table: Table): Tree => {
   const src = join(root, CORE);
   const folderOf = (trade: Trade) =>
     trade.rust
       .filter((path) => path.startsWith(`${CORE}/`) && !path.slice(CORE.length + 1).includes('/'))
-      .map((path) => path.slice(CORE.length + 1))[0];
+      .map((path) => path.slice(CORE.length + 1).replace(/\.rs$/, ''))[0];
   const tradeOfFolder = new Map(
     Object.entries(table.trades).flatMap(([name, trade]) => {
       const folder = folderOf(trade);
@@ -265,7 +266,13 @@ const rustCore = (table: Table): Tree => {
       });
     });
 
-  return { name: CORE, folders: foldersOf(src), base, folderOf, edges };
+  // A trade or a part of the base that is one module is a file, `<name>.rs`, without a folder
+  const modules = readdirSync(src)
+    .filter((file) => file.endsWith('.rs'))
+    .map((file) => file.replace(/\.rs$/, ''))
+    .filter((name) => tradeOfFolder.has(name) || base.includes(name));
+
+  return { name: CORE, folders: [...new Set([...foldersOf(src), ...modules])].sort(), base, folderOf, edges };
 };
 
 /** The crates a `Cargo.toml` depends on by path (`[dependencies]` and a target's, not the tests' and benchmarks'): the
@@ -343,7 +350,7 @@ export const markdownTable = (table: Table): string => {
     '| Trade | What it holds | TypeScript | Rust | Uses |',
     '|---|---|---|---|---|',
     ...rows,
-    `| *base* | ${table.base.about} | ${code(table.base.src.map((folder) => `src/${folder}/`))}, the files at the root of \`src/\` | ${code((table.base.rust ?? []).map((folder) => `${CORE}/${folder}`))} | |`,
+    `| *base* | ${table.base.about} | ${code(table.base.src.map((folder) => `src/${folder}/`))}, the files at the root of \`src/\` | ${code((table.base.rust ?? []).map((folder) => (existsSync(join(root, CORE, folder)) ? `${CORE}/${folder}` : `${CORE}/${folder}.rs`)))} | |`,
     '',
     END,
   ].join('\n');

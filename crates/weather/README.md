@@ -56,7 +56,7 @@ Fuzzed in [`fuzz/`](../../fuzz/README.md): `grid`.
   crate.
 - **Pure: no GPU, no browser, no I/O.** wasm-bindgen and js-sys only behind the `module` feature
   (`scripts/dependency-rule.ts`).
-- **Cargo's layout.** `src/`: the code, each module's unit tests in `<module>/tests.rs`; `tests/`: the tests through
+- **Cargo's layout.** `src/`: the code, each module's unit tests inline at its end; `tests/`: the tests through
   the public API on files from outside the crate; `data/`: the crate's test files, the fuzzer's seeds too.
 
 The trades and the rules for the whole repository: [where the domain code lives](../../docs/contribute/domain.md).

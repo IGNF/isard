@@ -155,8 +155,8 @@ the trade when it has one there.
 |---|---|---|---|---|
 | **geodesy** | Reference systems, projections and their convergence, the geoid, MGRS | `src/geodesy/` | `crates/geodesy` | — |
 | **data** | Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers | `src/data/` | — | geodesy |
-| **networks** | Networks and their flows of traffic | `src/networks/` | `crates/core/src/networks` | data |
-| **relief** | Elevation models, DTED, the relief composed of several sources, ground shaders | `src/relief/` | `crates/core/src/relief` | data |
+| **networks** | Networks and their flows of traffic | `src/networks/` | `crates/core/src/networks.rs` | data |
+| **relief** | Elevation models, DTED, the relief composed of several sources, ground shaders | `src/relief/` | `crates/core/src/relief.rs` | data |
 | **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `crates/weather` | — |
 | **lidar** | Point clouds (COPC, LAZ, EPT, Potree) and Gaussian splats | `src/lidar/` | `crates/lidar` | data, geodesy |
 | **city** | Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes | `src/city/` | `crates/core/src/city`, `crates/tiles3d` | data, geodesy, lidar, networks |
@@ -164,7 +164,7 @@ the trade when it has one there.
 | **imagery** | Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken | `src/imagery/` | `crates/core/src/imagery` | analysis, city, geodesy |
 | **defense** | Military symbols and tactical graphics (isard/military) | `src/defense/` | — | cartography, data |
 | **analysis** | Lines of sight, viewsheds, clipping volumes | `src/analysis/` | `crates/core/src/analysis` | — |
-| *base* | What every trade uses: the map's shell, the layers' base, the overlays and controls, the bindings, the workers, the style expressions, the decoding plumbing, the helpers | `src/bind/`, `src/cli/`, `src/decoding/`, `src/layers/`, `src/map/`, `src/react/`, `src/style/`, `src/ui/`, `src/util/`, `src/wasm/`, `src/workers/`, the files at the root of `src/` | `crates/core/src/draw`, `crates/core/src/loading`, `crates/core/src/mesh`, `crates/core/src/pick`, `crates/core/src/raster`, `crates/core/src/style`, `crates/core/src/view` | |
+| *base* | What every trade uses: the map's shell, the layers' base, the overlays and controls, the bindings, the workers, the style expressions, the decoding plumbing, the helpers | `src/bind/`, `src/cli/`, `src/decoding/`, `src/layers/`, `src/map/`, `src/react/`, `src/style/`, `src/ui/`, `src/util/`, `src/wasm/`, `src/workers/`, the files at the root of `src/` | `crates/core/src/draw`, `crates/core/src/loading.rs`, `crates/core/src/mesh`, `crates/core/src/pick.rs`, `crates/core/src/raster`, `crates/core/src/style.rs`, `crates/core/src/view` | |
 
 <!-- trades: end -->
 

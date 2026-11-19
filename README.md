@@ -198,8 +198,8 @@ Built to be kept up for ten years by many trades, so each finds its own code in 
   cartography, imagery, defense, analysis (`packages/typescript/src/<trade>/`, `test/<trade>/`, the core's
   `src/<trade>/`). The base holds only what every trade uses.
 - **Checked by `bun run lint`**: the dependencies between trades as `scripts/trades.json` declares them, without cycles
-  (`scripts/trades.ts`); no GPU or browser in a pure crate (`scripts/dependency-rule.ts`); unit tests apart, in
-  `<module>/tests.rs`.
+  (`scripts/trades.ts`); no GPU or browser in a pure crate (`scripts/dependency-rule.ts`); unit tests inline at the end
+  of their module, as Rust has them.
 
 The rules, why each one, and the table of the trades:
 [Trades, and where their code lives](https://ideal-adventure-zqn6y6p.pages.github.io/contribute/domain).

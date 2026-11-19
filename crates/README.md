@@ -135,10 +135,10 @@ loads, not where it is built from.
   projections, orientation) goes into `geodesy`, where the map and the command line share it. In `core`, what every
   trade uses goes into the base, what one trade uses into its folder; a trade folder uses only the trades it declares,
   never in a cycle (`scripts/trades.ts`).
-- Every crate in Cargo's layout (`scripts/crate-layout.ts`): `src/` the code, each module's unit tests in
-  `<module>/tests.rs` (`scripts/split-tests.ts`), so that a trade's folder holds its tests; `tests/` the tests through
-  the public API, those reading the repository's shared fixtures among them; `benches/`; `data/` the crate's own data
-  and fixtures. No data file in `src/`.
+- Every crate in Cargo's layout (`scripts/crate-layout.ts`): `src/` the code, each module's unit tests inline at the end
+  of its file (`scripts/inline-tests.ts`), so that a trade's folder holds its tests; `tests/` the tests through the
+  public API, those reading the repository's shared fixtures among them; `benches/`; `data/` the crate's own data and
+  fixtures. No data file in `src/`.
 - In `engine-wgpu`, a render module's JavaScript bindings (its `#[wasm_bindgen] impl Engine` block) go in its own
   `bindings.rs` once the module is a folder (`render/vectors/`, `render/tiles3d/`…), its shaders in `.wgsl` files
   (the shared WGSL: `view.wgsl`, `overlay.wgsl`, `table.rs`'s, prepended), its uniforms a `#[repr(C)]` struct written
