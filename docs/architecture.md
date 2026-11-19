@@ -105,7 +105,7 @@ It ships as nine WebAssembly modules, eight loaded only when needed:
 |---|---|---|
 | `isard_webgpu_bg.wasm` | ~567 KB | by every map where the browser has WebGPU: the engine, 3D Tiles included |
 | `isard_webgl2_bg.wasm` | ~1490 KB | instead, where the browser has no WebGPU: the same engine on wgpu's WebGL2 backend (shaders translated to GLSL by naga) |
-| `isard_points_bg.wasm` | ~60 KB | in the decoding workers, with the first point cloud node: the LAZ decoder (COPC, EPT), Potree's DEFAULT nodes |
+| `isard_points_bg.wasm` | ~62 KB | in the decoding workers, with the first point cloud node: the LAZ decoder (COPC, EPT), Potree's DEFAULT nodes |
 | `isard_potree_bg.wasm` | ~140 KB | in the decoding workers, with the first BROTLI Potree node: the same with Brotli and its dictionary |
 | `isard_tiles3d_bg.wasm` | ~66 KB | in the decoding workers, with the first tile of a 3D Tiles layer or a model: its content decoded for the GPU (b3dm, glb, pnts, meshopt), the engine then only uploading it |
 | `isard_sog_bg.wasm` | ~136 KB | in the decoding workers, with the first SOG file of splats (`addSplats`): the 3D Tiles module with a lossless WebP decoder |

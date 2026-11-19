@@ -21,7 +21,7 @@ serde_json = "1"
 # Potree 2.0's BROTLI nodes, only in the point cloud module of the decoding workers
 brotli-decompressor = { version = "6", optional = true }
 # LAZ decompression (COPC chunks: LAS 1.4 layered compression), only in the point cloud module of the decoding workers
-laz = { version = "0.13", default-features = false, optional = true }
+laz = { version = "0.14", default-features = false, optional = true }
 wasm-bindgen = { workspace = true, optional = true }
 
 [features]
@@ -40,5 +40,5 @@ workspace = true
 
 [dev-dependencies]
 # LAZ chunks compressed in the tests (point formats 7 and 8, malformed chunks)
-laz = { version = "0.13", default-features = false }
+laz = { version = "0.14", default-features = false }
 brotli-decompressor = "6"

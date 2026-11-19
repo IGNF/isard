@@ -170,12 +170,14 @@ const BUDGETS = {
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
-  'isard_points_bg.wasm': 60,
+  // 64.6  laz 0.14: a COPC chunk decoded 1.4 to 3 times as fast (native, 61.5 KB measured)               +4.6
+  'isard_points_bg.wasm': 64.6,
   /** The Potree module (the point cloud module with Brotli and its dictionary: Potree 2.0's BROTLI nodes), loaded by the
    * decoding workers with the first BROTLI node only */
   // 141  set with Potree 2.0's BROTLI nodes: the point cloud module and Brotli (its dictionary 120 KB raw)
   // 146.1 brotli-decompressor 6: Potree 2.0's BROTLI nodes decoded twice as fast (the iTowns lion, wasm: 277 ms, not 575) +5.1
-  'isard_potree_bg.wasm': 146.1,
+  // 155.3 laz 0.14, the point cloud module's (147.9 KB measured)                                          +9.2
+  'isard_potree_bg.wasm': 155.3,
   /** The 3D Tiles module (a tile's content decoded for the GPU: b3dm, i3dm, cmpt, glb, pnts, meshopt), loaded by the decoding
    * workers with the first tile */
   // 72.5 Gaussian splats (KHR_gaussian_splatting, its SPZ streams): their covariances for the GPU            +5.9
