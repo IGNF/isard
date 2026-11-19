@@ -175,7 +175,7 @@ pub struct Engine {
     pub(crate) icons: Option<IconAtlas>,
     /// The collision grid the symbol layers share, kept from frame to frame, and when the labels were last placed in
     /// full (ms)
-    label_grid: Option<isard_core::symbols::collision::Grid>,
+    label_grid: Option<isard_core::cartography::symbols::collision::Grid>,
     placed_at: f64,
     /// A placement of the labels worked out over several frames while the camera moves (`Engine::step_labels`)
     stepping: Option<frame::Stepping>,

@@ -3,8 +3,8 @@
  * arrays), and how it reports an error it does not throw.
  */
 
-import { BASEMAPS, RENAMED_BASEMAPS } from '../basemap/basemaps.ts';
-import { VECTOR_BASEMAPS } from '../basemap/vectortiles.ts';
+import { BASEMAPS, RENAMED_BASEMAPS } from '../cartography/basemaps.ts';
+import { VECTOR_BASEMAPS } from '../cartography/vectortiles.ts';
 import type { Basemap, BasemapName } from '../types.ts';
 
 /** Reports an error without throwing it here: the console shows it, as an uncaught one */

@@ -1,7 +1,7 @@
 //! Models: a glTF / GLB mesh drawn at many positions, in one instanced draw per primitive. The file is fetched and
 //! decoded like a 3D Tiles tile (in the decoding workers' 3D Tiles module: meshopt, quantization, Draco and KTX2),
 //! uploaded once (`tiles3d::gpu`). The instances are uploaded once too (until they or the relief under them change):
-//! each one's Mercator offset from the layer's origin, its altitude and its model matrix (`isard_core::models`); the vertex
+//! each one's Mercator offset from the layer's origin, its altitude and its model matrix (`isard_core::city::models`); the vertex
 //! shader puts each in its east-north-up frame where the view shows it (`models.wgsl`), so a moving view costs the CPU
 //! nothing per instance. The glow at night and the picking go with the engine's passes.
 //!
@@ -21,8 +21,8 @@ use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::overlay::{DRAPE_MARGIN, Overlay};
 use crate::render::{Clippable, Shared};
 use glam::{DMat4, DVec2, DVec3};
-use isard_core::models::paths::Path;
-use isard_core::models::{INSTANCE_FLOATS, Instance, footprint, instance_data, origin_of, visible};
+use isard_core::city::models::paths::Path;
+use isard_core::city::models::{INSTANCE_FLOATS, Instance, footprint, instance_data, origin_of, visible};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -329,7 +329,7 @@ enum Model {
 /// generation and exaggeration) and the mesh's anchor
 type DataKey = [u64; 6];
 
-/// The instances a view can show (`isard_core::models::visible`), drawn in its passes in place of all: the view they were
+/// The instances a view can show (`isard_core::city::models::visible`), drawn in its passes in place of all: the view they were
 /// picked for, the instances' buffer they were picked from, where they are in the buffer and how many
 struct Seen {
     view: DMat4,
@@ -1071,7 +1071,7 @@ fn discard(arrival: Arrival) {
 #[wasm_bindgen]
 impl Engine {
     /// A glTF / GLB model (its URL, a `blob:` one for data of the page) drawn at each instance of `instances`
-    /// (`isard_core::models::INSTANCE_NUMBERS` numbers each: longitude, latitude, altitude, heading, pitch, roll in degrees,
+    /// (`isard_core::city::models::INSTANCE_NUMBERS` numbers each: longitude, latitude, altitude, heading, pitch, roll in degrees,
     /// scale); `ground`: altitudes above the relief, else above the ellipsoid. A model that fails to load or decode
     /// leaves the layer empty
     #[wasm_bindgen(js_name = addModels)]

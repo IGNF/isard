@@ -3,16 +3,16 @@
  * reprojects rasters off the page; and the loaders of the relief, one per tile source.
  */
 
-import { cogTerrainLoader, type RemoteValues } from '../basemap/cogloader.ts';
-import type { RemoteReprojection } from '../basemap/grid.ts';
-import { encodedTerrainLoader, type PngEncoding, type RemoteHeights } from '../basemap/terrain.ts';
-import { BasemapWorkers, defaultWorkerCount } from '../basemap/workerpool.ts';
-import type { CrsLike } from '../data/crs.ts';
-import { decodeGrids } from '../grid-module.ts';
-import { type Grid, gridOf } from '../grids.ts';
+import { cogTerrainLoader, type RemoteValues } from '../cartography/cogloader.ts';
+import type { RemoteReprojection } from '../cartography/grid.ts';
+import type { CrsLike } from '../geodesy/crs.ts';
+import { encodedTerrainLoader, type PngEncoding, type RemoteHeights } from '../relief/terrain.ts';
 import type { TerrainLoader } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
+import { decodeGrids } from '../weather/grid-module.ts';
+import { type Grid, gridOf } from '../weather/grids.ts';
+import { BasemapWorkers, defaultWorkerCount } from './workerpool.ts';
 
 /** The workers of a map, created on first use */
 export class MapWorkers {

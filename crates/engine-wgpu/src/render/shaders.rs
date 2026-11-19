@@ -261,7 +261,7 @@ impl Shader<'_> {
             Self::Projectors => screen(include_str!("../engine/media/projectors.wgsl")),
             Self::Panorama => format!(
                 "const CAMERAS: i32 = {};\n{common}\n{}",
-                isard_core::media::panorama::CAMERAS,
+                isard_core::imagery::panorama::CAMERAS,
                 include_str!("../engine/media/panorama.wgsl")
             ),
             Self::DepthCopy => DEPTH_COPY.to_owned(),

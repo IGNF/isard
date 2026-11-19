@@ -85,7 +85,11 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'A thin object per layer: its id in the engine, its data and style sent to it. Handles survive an engine change: they recreate their layer in the new one.',
-    files: ['packages/typescript/src/layers/'],
+    files: [
+      'packages/typescript/src/layers/layers.ts',
+      'packages/typescript/src/data/features.ts',
+      'packages/typescript/src/cartography/raster.ts',
+    ],
   },
   {
     id: 'frame',
@@ -132,7 +136,7 @@ const PARTS: Part[] = [
     files: [
       'packages/typescript/src/workers/basemap.worker.ts',
       'packages/typescript/src/workers/basemap/',
-      'packages/typescript/src/basemap/',
+      'packages/typescript/src/cartography/',
       'crates/core/src/module.rs',
     ],
   },
@@ -198,13 +202,13 @@ const PARTS: Part[] = [
   {
     id: 'tiles3d',
     label: '3D Tiles & points',
-    sub: 'crates/tiles3d, pointcloud',
+    sub: 'crates/tiles3d, lidar',
     x: 800,
     y: 396,
     w: 170,
     h: 64,
     info: 'The 3D Tiles tree and the COPC octree traversed each frame: what is drawn, what is wanted by priority, what is dropped over the budgets.',
-    files: ['crates/tiles3d/src/', 'crates/pointcloud/src/', 'crates/engine-wgpu/src/render/layers/tiles3d.rs'],
+    files: ['crates/tiles3d/src/', 'crates/lidar/src/', 'crates/engine-wgpu/src/render/layers/tiles3d.rs'],
   },
   {
     id: 'labels',
@@ -215,7 +219,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'Text and icons at points and along lines, placed without overlap (greedy, by priority), drawn from signed distance field glyphs.',
-    files: ['crates/engine-wgpu/src/render/layers/symbols.rs', 'crates/core/src/symbols/collision.rs'],
+    files: ['crates/engine-wgpu/src/render/layers/symbols.rs', 'crates/core/src/cartography/symbols/collision.rs'],
   },
   {
     id: 'gpu',

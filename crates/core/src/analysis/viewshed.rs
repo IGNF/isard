@@ -322,8 +322,7 @@ pub fn relief_tiles(
         level = next;
     }
 
-    let heights: std::collections::HashSet<TileId> =
-        mesh.iter().map(|&t| crate::raster::cache::at_most(t, max_z)).collect();
+    let heights: std::collections::HashSet<TileId> = mesh.iter().map(|&t| t.at_most(max_z)).collect();
 
     (mesh, heights.into_iter().collect())
 }

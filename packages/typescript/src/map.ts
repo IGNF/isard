@@ -6,28 +6,39 @@
  * layers, the overlays and controls, the frame loop, the hover picking, the workers…) in map/.
  */
 
-import { SEA } from './basemap/basemaps.ts';
-import { type NitfOptions, nitfLayers } from './basemap/nitflayer.ts';
-import { type MbtilesOptions, mbtilesLayer, type PmtilesOptions, pmtilesLayer } from './basemap/pmtileslayer.ts';
-import { tileTriples } from './basemap/vectortiles/tiles.ts';
-import { VectorTiles, type VectorTilesOptions } from './basemap/vectortiles.ts';
-import { type BasemapWorkers, defaultWorkerUrl } from './basemap/workerpool.ts';
-import { type CrsLike, getCrs } from './data/crs.ts';
-import { type GeoPackageOptions, geoPackageLayers } from './data/geopackage.ts';
+import { applyClipVolume, ClipVolumeHandles } from './analysis/clip-volume.ts';
 import {
-  destroyedEngine,
-  type EngineClass,
-  type EngineKind,
-  engineUrl,
-  gridUrl,
-  loadEngine,
-  rendererKind,
-  tessUrl,
-} from './engine-loader.ts';
-import { IGN_PRESETS } from './geoplateforme.ts';
-import type { Grid } from './grids.ts';
-import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
-import { ExtrusionLayer, type ExtrusionOptions, extrusionStyle } from './layers/extrusions.ts';
+  drawSights,
+  LineOfSight,
+  type LineOfSightEnds,
+  type LineOfSightOptions,
+  type LineOfSightResult,
+  measureSight,
+  type SightHost,
+} from './analysis/sight.ts';
+import { applyViewshed, viewshedObservers } from './analysis/viewshed.ts';
+import { BasemapLayers } from './cartography/basemap-layers.ts';
+import { SEA } from './cartography/basemaps.ts';
+import { addCrsGrid, type CrsGrid, type CrsGridOptions } from './cartography/crs-grid.ts';
+import { type GeoPackageOptions, geoPackageLayers } from './cartography/geopackage.ts';
+import { IGN_PRESETS } from './cartography/geoplateforme.ts';
+import type { Glyphs } from './cartography/glyphs.ts';
+import type { Icons, ImageOptions, Pixels } from './cartography/icons.ts';
+import { addMgrsGrid, type MgrsGrid, type MgrsGridOptions } from './cartography/mgrs-grid.ts';
+import { type NitfOptions, nitfLayers } from './cartography/nitflayer.ts';
+import { type MbtilesOptions, mbtilesLayer, type PmtilesOptions, pmtilesLayer } from './cartography/pmtileslayer.ts';
+import { RasterLayer } from './cartography/raster.ts';
+import { rasterSource } from './cartography/raster-source.ts';
+import { SymbolAtlases } from './cartography/symbol-atlases.ts';
+import { SymbolLayer, type SymbolOptions, symbolStyle } from './cartography/symbols.ts';
+import { VectorLayer } from './cartography/vectors.ts';
+import { tileTriples } from './cartography/vectortiles/tiles.ts';
+import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
+import { ExtrusionLayer, type ExtrusionOptions, extrusionStyle } from './city/extrusions.ts';
+import { ModelLayer, type ModelOptions } from './city/models.ts';
+import { Tiles3dLayer } from './city/tiles3d.ts';
+import { addTrees, type TreeOptions } from './city/trees.ts';
+import { VolumeLayer, type VolumeOptions, volumeStyle } from './city/volumes.ts';
 import {
   CircleLayer,
   type CircleOptions,
@@ -40,71 +51,58 @@ import {
   type LineOptions,
   lineStyle,
   type Properties,
-} from './layers/features.ts';
-import { FlowLayer, type FlowOptions } from './layers/flow.ts';
-import type { Glyphs } from './layers/glyphs.ts';
-import { GroundLayer, type GroundOptions } from './layers/ground.ts';
-import type { Icons, ImageOptions, Pixels } from './layers/icons.ts';
-import { Layer } from './layers/layers.ts';
-import { ModelLayer, type ModelOptions } from './layers/models.ts';
-import { NetworkLayer } from './layers/network.ts';
-import { loadPanoramas, type PanoramaOptions, type Panoramas } from './layers/panoramas.ts';
-import { addPhoto, type PhotoOptions } from './layers/photos.ts';
-import { followFiles, PointCloudLayer, type PointCloudOptions } from './layers/pointclouds.ts';
-import { RasterLayer } from './layers/raster.ts';
-import { ShaderLayer, type ShaderLayerOptions } from './layers/shader.ts';
-import { type SplatsOptions, splatsTileset } from './layers/splats.ts';
-import { SymbolLayer, type SymbolOptions, symbolStyle } from './layers/symbols.ts';
-import { Tiles3dLayer } from './layers/tiles3d.ts';
-import { addTrees, type TreeOptions } from './layers/trees.ts';
-import { VectorLayer } from './layers/vectors.ts';
-import { VolumeLayer, type VolumeOptions, volumeStyle } from './layers/volumes.ts';
-import { BasemapLayers } from './map/basemap-layers.ts';
-import { createCanvas, labelCanvas, watchContext, watchPixelRatio } from './map/canvas.ts';
-import { checkBasemap, report, validateNetwork } from './map/checks.ts';
-import { applyClipVolume, ClipVolumeHandles } from './map/clip-volume.ts';
-import { Clock } from './map/clock.ts';
-import { Credits } from './map/credits.ts';
-import { addCrsGrid, type CrsGrid, type CrsGridOptions, gridNorth } from './map/crs-grid.ts';
-import type { MapDescription } from './map/description.ts';
-import { DescriptionState } from './map/description-state.ts';
-import { Effect, type EffectOptions } from './map/effect.ts';
-import { collisionSettings, mapSettings, planeCode, sendRules } from './map/engine-settings.ts';
-import { MapEngines } from './map/engines.ts';
-import { MapListeners } from './map/events.ts';
+} from './data/features.ts';
 import {
   type FeatureDataLayer,
   FOLLOW_REACH,
   type FollowedWfs,
   type FollowWfsOptions,
   followWfs,
-} from './map/follow-wfs.ts';
+} from './data/follow-wfs.ts';
+import {
+  destroyedEngine,
+  type EngineClass,
+  type EngineKind,
+  engineUrl,
+  gridUrl,
+  loadEngine,
+  rendererKind,
+  tessUrl,
+} from './engine-loader.ts';
+import { type CrsLike, getCrs, gridNorth } from './geodesy/crs.ts';
+import { panoramaHost } from './imagery/panorama-host.ts';
+import { loadPanoramas, type PanoramaOptions, type Panoramas } from './imagery/panoramas.ts';
+import { addPhoto, type PhotoOptions } from './imagery/photos.ts';
+import { ProjectedImage, type ProjectedImageOptions, readPhoto } from './imagery/projected-image.ts';
+import { Video, type VideoOptions } from './imagery/video.ts';
+import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
+import { Layer } from './layers/layers.ts';
+import { ShaderLayer, type ShaderLayerOptions } from './layers/shader.ts';
+import { followFiles, PointCloudLayer, type PointCloudOptions } from './lidar/pointclouds.ts';
+import { type SplatsOptions, splatsTileset } from './lidar/splats.ts';
+import { createCanvas, labelCanvas, watchContext, watchPixelRatio } from './map/canvas.ts';
+import { checkBasemap, report, validateNetwork } from './map/checks.ts';
+import { Clock } from './map/clock.ts';
+import { Credits } from './map/credits.ts';
+import type { MapDescription } from './map/description.ts';
+import { DescriptionState } from './map/description-state.ts';
+import { Effect, type EffectOptions } from './map/effect.ts';
+import { collisionSettings, mapSettings, planeCode, sendRules } from './map/engine-settings.ts';
+import { MapEngines } from './map/engines.ts';
+import { MapListeners } from './map/events.ts';
 import { FrameLoop } from './map/frame-loop.ts';
 import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
 import { addSpec, type DescribedLayer, type LayerSpec, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
 import { LayerStack } from './map/layer-stack.ts';
-import { addMgrsGrid, type MgrsGrid, type MgrsGridOptions } from './map/mgrs-grid.ts';
 import { OverlayHost } from './map/overlay-host.ts';
-import { panoramaHost } from './map/panorama-host.ts';
-import { ProjectedImage, type ProjectedImageOptions, readPhoto } from './map/projected-image.ts';
 import { type QualitySettings, QualityWatch, qualitySettings, startLevel } from './map/quality.ts';
-import { rasterSource } from './map/raster-source.ts';
 import { record } from './map/report.ts';
-import {
-  drawSights,
-  LineOfSight,
-  type LineOfSightEnds,
-  type LineOfSightOptions,
-  type LineOfSightResult,
-  measureSight,
-  type SightHost,
-} from './map/sight.ts';
-import { SymbolAtlases } from './map/symbol-atlases.ts';
-import { Video, type VideoOptions } from './map/video.ts';
-import { applyViewshed, viewshedObservers } from './map/viewshed.ts';
+import { type BasemapWorkers, defaultWorkerUrl } from './map/workerpool.ts';
 import { MapWorkers } from './map/workers.ts';
 import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
+import { NetworkLayer } from './networks/network.ts';
+import { GroundLayer, type GroundOptions } from './relief/ground.ts';
 import { atmosphereSettings, rgb, type Settings, terrainSettings } from './settings.ts';
 import type {
   AnimationOptions,
@@ -152,6 +150,8 @@ import { clamp } from './util/math.ts';
 import { onRequestRules } from './util/requests.ts';
 import { sunPosition } from './util/sun.ts';
 import type { Camera, Engine, PickHit, RasterLayerStats } from './wasm/isard_webgpu.js';
+import { FlowLayer, type FlowOptions } from './weather/flow.ts';
+import type { Grid } from './weather/grids.ts';
 
 export type { LayerSpec } from './map/layer-spec.ts';
 

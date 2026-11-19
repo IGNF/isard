@@ -1,10 +1,11 @@
 //! Polygons as the wasm API receives them (`addFills`, `addExtrusions`): points, ring and polygon offsets unchecked,
-//! through `shapes::triangulate` and `shapes::extrude`. Points are quantized to a grid (degenerate, collinear and
+//! through `shapes::triangulate` and `extrusion::extrude`. Points are quantized to a grid (degenerate, collinear and
 //! duplicate points come often) inside a small Mercator area, so the grid cut stays a few squares.
 #![no_main]
 
 use arbitrary::Arbitrary;
-use isard_core::mesh::shapes::{OwnedPolygons, Polygons, chunk_blocks, extrude, polygon_rings, triangulate, triangulate_with};
+use isard_core::city::extrusion::{chunk_blocks, extrude};
+use isard_core::mesh::shapes::{OwnedPolygons, Polygons, polygon_rings, triangulate, triangulate_with};
 use glam::DVec2;
 use libfuzzer_sys::fuzz_target;
 

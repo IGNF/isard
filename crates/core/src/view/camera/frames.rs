@@ -41,7 +41,7 @@ pub fn unit(m: DVec2) -> DVec3 {
 pub struct ReliefTops(std::sync::Arc<std::collections::HashMap<crate::view::tiles::TileId, f32>>);
 
 impl ReliefTops {
-    /// Of each tile's top (`raster::Cache::tops`)
+    /// Of each tile's top (`raster::cache::Cache::tops`)
     #[must_use]
     pub fn new(tops: std::collections::HashMap<crate::view::tiles::TileId, f32>) -> Self {
         Self(tops.into())

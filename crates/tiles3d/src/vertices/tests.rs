@@ -1,6 +1,6 @@
 use super::*;
 use crate::decode::oct_decode;
-use pointcloud::points::{COLOR, INTENSITY, RETURNS};
+use lidar::points::{COLOR, INTENSITY, RETURNS};
 
 #[test]
 fn oct_encoding_goes_back_and_forth() {

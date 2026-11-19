@@ -1,0 +1,27 @@
+[package]
+name = "isard-weather"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Weather of isard: GRIB2 messages and classic NetCDF files read into grids of longitudes and latitudes (a weather model's wind), the wind through a city's streets, the particles of the flow layers carried by a field of velocities"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The flow layers' particles: the camera they are thrown in
+isard-core = { path = "../core" }
+glam.workspace = true
+wasm-bindgen = { workspace = true, optional = true }
+js-sys = { workspace = true, optional = true }
+
+[features]
+# The grid module (isard_grid_bg.wasm): the readers exported to the decoding workers, built apart by scripts/build.ts
+module = ["dep:wasm-bindgen", "dep:js-sys"]
+
+[lints]
+workspace = true

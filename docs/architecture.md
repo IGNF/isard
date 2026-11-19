@@ -12,14 +12,14 @@ wgpu, or its WebGL2 fallback), the camera
 and every layer's state, and a **TypeScript SDK**, which owns the page (the canvas, events, overlays, workers,
 network) and hands the core what it needs. This page names the pattern, follows the pieces from the outside in, says
 how they talk, then follows a frame and a tile through them. The [layout of the repository](./guide/develop#layout)
-lists the folders; [where the domain code lives](./contribute/domain) says, subject by subject (geodesy, projections,
-labels…), which files compute, draw and expose it.
+lists the folders; [trades, and where their code lives](./contribute/domain) states the rules the code is cut by
+and says, subject by subject (geodesy, projections, labels…), which files compute, draw and expose it.
 
 ## The pattern
 
 A **functional core in an imperative shell**, close to a hexagonal architecture (ports and adapters):
 
-- **The core, pure**: `crates/geodesy`, `crates/core`, `crates/tiles3d`, `crates/pointcloud` and `crates/grid`. No
+- **The core, pure**: `crates/geodesy`, `crates/core`, `crates/tiles3d`, `crates/lidar` and `crates/weather`. No
   GPU, no browser, no I/O: given a camera, the tiles that arrived and the page's arrays, they compute what is in view,
   what to load, where the labels go and the geometry the GPU gets; `crates/geodesy` holds the domain computations
   they place things by (the bodies' ellipsoids, the geoid, the projections, the meridians' convergence). Tested
@@ -28,20 +28,20 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
   and passes, and is the only crate that holds GPU objects.
 - **The browser's and the developer's side**: `packages/typescript`. The API an application calls, the canvas and its
   events, the network, the workers, the formats read.
-- **A machine's side**: `crates/cli`, the native command line `isard`. Files read and written around
+- **A machine's side**: `crates/tools`, the native command line `isard`. Files read and written around
   `crates/geodesy`: data prepared before the map by the computations the map runs
   ([data prepared before the map](./guide/prepare)).
 
 **The dependency rule**: dependencies point inwards. `crates/geodesy` depends on none of the others, and the others
-on it for the domain (`core`, `tiles3d`, `pointcloud`, `engine-wgpu`, `cli`); `engine-wgpu` depends on the pure
-crates, `tiles3d` and `pointcloud` on `core`, `grid` on none of them; nothing depends on `engine-wgpu` or `cli`, and no
+on it for the domain (`core`, `tiles3d`, `lidar`, `engine-wgpu`, `tools`); `engine-wgpu` depends on the pure
+crates, `tiles3d`, `lidar` and `weather` on `core`; nothing depends on `engine-wgpu` or `tools`, and no
 pure crate on wgpu or the browser: neither wgpu, naga, web-sys, js-sys nor wasm-bindgen but behind the features that
 build their WebAssembly module (`module`, `js`), which `bun run lint` checks (`scripts/dependency-rule.ts`). The TypeScript reaches the Rust only through the modules' generated bindings
 (`src/wasm/`). What can be computed without a GPU belongs in a pure crate, where it is tested without a browser; a
 domain computation the map and the data prepared for it share, in `crates/geodesy`.
 
 **The ports.** Explicit where the halves meet: the wasm-bindgen API, the `#[wasm_bindgen] impl Engine` blocks of
-`crates/engine-wgpu/src` and each format module's `module.rs` (`crates/tiles3d`, `crates/pointcloud`, `crates/grid`,
+`crates/engine-wgpu/src` and each format module's `module.rs` (`crates/tiles3d`, `crates/lidar`, `crates/weather`,
 and `crates/core` for the tessellation module), typed in the generated declarations. Not explicit inside the engine,
 today:
 
@@ -59,21 +59,45 @@ One port is injected: the 3D Tiles and point cloud loader the page hands the eng
 (`src/decoding/loader.ts`); without one, the engine decodes the tiles on the main thread. The
 [directions](#directions) below put the engine's other needs of its host behind ports of the same kind.
 
+### Layers and trades
+
+The code is cut two ways ([the rules, and why](./contribute/domain#the-rules)). **By layer** into crates, the
+boundaries Cargo enforces: the core, pure; the renderer, the only code that knows the GPU; the tools, the command
+line; and the SDK in TypeScript. **By trade** inside each layer, a folder per trade under the same English name in
+every layer, so that a geodesist, a cartographer or someone who knows lidar finds their trade in one place:
+
+```
+                    geodesy  data  networks  relief  weather  lidar  city  cartography  imagery  defense  analysis
+the SDK             packages/typescript/src/<trade>/ and test/<trade>/       + its base: map/, layers/, ui/, react/,
+                                                                               bind/, workers/, style/, util/…
+the renderer        crates/engine-wgpu/src/render/<trade>/ (after #501)      + the passes, picking, the host's ports
+the core (pure)     crates/core/src/<trade>/                                 + the view, the draw list
+crates of a trade   geodesy (owned apart), lidar, weather, tiles3d (loaded apart: their own WebAssembly modules)
+the tools           the command line isard
+```
+
+A trade may use another only as `scripts/trades.json` declares, without cycles: cartography uses city (the extruded
+buildings, the trees), city uses data (its features), every trade geodesy and the base. `bun run lint` checks it
+(`scripts/trades.ts`) with the table of the trades in [trades, and where their code lives](./contribute/domain#the-trades).
+
 
 ## The engines
 
 The core is built from six crates, five of them free of the GPU and I/O (tested natively); a seventh, the command
-line, runs the domain's natively:
+line, runs the domain's natively. Crates follow the layers (the pure computation, the renderer, the command line);
+within `crates/core`, each trade has a folder (`cartography/`, `relief/`, `city/`, `networks/`, `analysis/`, `imagery/`) beside
+the base every trade uses. A trade has a crate of its own only when its WebAssembly module is loaded apart (`lidar`,
+`weather`, `tiles3d`) or when another team owns it (`geodesy`): [where the domain code lives](./contribute/domain).
 
 | Crate | What it does |
 |---|---|
 | `crates/geodesy` | the domain computations: the bodies (Earth, Moon, Mars) and their ECEF and east-north-up frames, the French geoid (mainland and overseas), the built-in projections (Lambert-93, the CC zones, UTM, the overseas and polar grids) forward and inverse with their meridians' convergence and scale factor, attitudes turned to true north; the SDK's built-in CRSs as its module (feature `module`); the geoid's grids described by a manifest read at build time; checked against PROJ (`tests/fixtures/crs.json`, `geoid.json`) |
-| `crates/core` | the camera and its views (globe, Mercator, the flat views of a projected CRS, first person), the selection of tiles in view, label placement, polygons, the vector tiles made ready for the GPU (`vector_tiles`), a frame's draw list and its passes (`draw`), and exported to the basemap workers as the tessellation module (feature `module`) |
+| `crates/core` | the base: the camera and its views (globe, Mercator, the flat views of a projected CRS, first person), the selection of tiles in view and their loading state, the raster tiles' pool the ground's imagery, the relief and the draped layers share (`raster`), a frame's draw list and its passes (`draw`), polygons, lines and points made ready for the GPU (`mesh`), the styles; the trades, a folder each: `cartography` (the vector tiles made ready for the GPU, exported to the basemap workers as the tessellation module, feature `module`; label placement; a raster in a projected CRS's own grid), `relief` (the altitudes cleaned and raised to the ellipsoid), `city` (extruded buildings and their roofs, models), `networks`, `analysis` (viewsheds, lines of sight), `imagery` (panoramas, projectors) |
 | `crates/tiles3d` | the 3D Tiles tree and its traversal (refinement, implicit tiling), the decoding of b3dm, pnts and glb (meshopt, quantization, metadata) |
-| `crates/pointcloud` | COPC point clouds: the LAS header, the octree hierarchy, its traversal; the LAZ decoder built apart |
+| `crates/lidar` | point clouds (COPC, EPT, Potree): the LAS header, the octree hierarchy, its traversal; the LAZ decoder built apart |
 | `crates/engine-wgpu` | the engine on wgpu, exported to JavaScript and built natively too (its host behind ports, below): the ground (rasters over the relief), the layers (`render/`, their shaders in WGSL), the passes (shadows and night, viewsheds, panoramas, custom layers), picking |
-| `crates/grid` | GRIB2 and classic NetCDF files read into grids of longitudes and latitudes (a model's wind) |
-| `crates/cli` | the command line `isard`, native: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ; built and run in the checks (`bun run test:cli`) |
+| `crates/weather` | GRIB2 and classic NetCDF files read into grids of longitudes and latitudes (a model's wind), the wind through a city's streets, the flow layers' particles |
+| `crates/tools` | the command line `isard`, native: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ; built and run in the checks (`bun run test:tools`) |
 
 It ships as nine WebAssembly modules, eight loaded only when needed:
 
@@ -86,8 +110,8 @@ It ships as nine WebAssembly modules, eight loaded only when needed:
 | `isard_tiles3d_bg.wasm` | ~66 KB | in the decoding workers, with the first tile of a 3D Tiles layer or a model: its content decoded for the GPU (b3dm, glb, pnts, meshopt), the engine then only uploading it |
 | `isard_sog_bg.wasm` | ~136 KB | in the decoding workers, with the first SOG file of splats (`addSplats`): the 3D Tiles module with a lossless WebP decoder |
 | `isard_grid_bg.wasm` | ~68 KB | in the basemap workers, with the first GRIB2 or NetCDF file `map.readGrids` reads (its grids to the page) or the first `vectorTiles().streetWind` (the potential flow round the buildings) |
-| `isard_geodesy_bg.wasm` | ~20 KB | with the package itself, embedded in it (base64) and compiled the first time a CRS needs it (a map without one never pays for it): the projections of the built-in CRSs (`crates/geodesy`, `data/crs.ts` a facade over it); the basemap workers get the page's compiled module |
-| `isard_tess_bg.wasm` | ~37 KB | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`isard_core::mesh::vector_tiles`), which then only uploads them |
+| `isard_geodesy_bg.wasm` | ~20 KB | with the package itself, embedded in it (base64) and compiled the first time a CRS needs it (a map without one never pays for it): the projections of the built-in CRSs (`crates/geodesy`, `geodesy/crs.ts` a facade over it); the basemap workers get the page's compiled module |
+| `isard_tess_bg.wasm` | ~37 KB | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`isard_core::cartography::vector_tiles`), which then only uploads them |
 
 The engine holds no network code of its own beyond the raster downloads: it says what it wants (`wantedTiles`, the
 3D Tiles and point cloud requests) and receives what arrives. Its state is plain Rust (the raster cache, the 3D Tiles
@@ -137,16 +161,18 @@ tests validate with naga without a GPU, as WebGPU takes them and translated to G
 | `workers.ts` | the shared pools of workers |
 | `events.ts` | the map's listeners and the events they hear |
 | `canvas.ts` | the canvas, its pixel ratio, the label canvas, a lost WebGL context watched |
-| `basemap-layers.ts`, `raster-source.ts` | the basemap's layers, a raster's source (its tiles, grid or loader) |
+| `workerpool.ts` | the basemap workers the vector tiles, the relief and the reprojected rasters share |
 | `layer-spec.ts` | `map.add({ type, … })`: a layer by its description |
 | `credits.ts` | the credits of the layers shown |
 | `engine-settings.ts`, `checks.ts` | the options sent to an engine; the checks of a basemap and a network |
-| `symbol-atlases.ts` | the glyphs and icons of the symbol layers, moved to each new engine |
-| `panorama-host.ts`, `viewshed.ts` | what the panoramas and the viewsheds need of the map |
 
-Each `add…` method returns a **layer handle** (`src/layers/`, a file per kind of layer, `layers.ts` their base): a
-thin object holding the layer's id in the engine and
-sending it its data and style. The handles survive an engine change: after the GPU was lost (its device, or the
+The map's parts that serve one trade are in its folder: the basemap's layers, a raster's source and the symbols'
+atlases in `cartography/` (`basemap-layers.ts`, `raster-source.ts`, `symbol-atlases.ts`), what the panoramas need of
+the map in `imagery/panorama-host.ts`, the viewsheds and the lines of sight in `analysis/`.
+
+Each `add…` method returns a **layer handle** (a file per kind of layer in its trade's folder: `data/features.ts`,
+`cartography/raster.ts`, `city/tiles3d.ts`…; `layers/layers.ts` their base): a thin object holding the layer's id in
+the engine and sending it its data and style. The handles survive an engine change: after the GPU was lost (its device, or the
 fallback's WebGL context), the map creates a new engine and every handle recreates its layer in it.
 
 ### Feature layers in columns
@@ -190,15 +216,17 @@ Two workers keep the heavy work off the main thread:
   the relief's PNG tiles, draws the rasters reprojected from other grids (Lambert-93) and reads a model's GRIB2 and
   NetCDF files into grids with the grid module (`map.readGrids`), and computes the wind through a city's streets round
   the buildings of its tiles (`streetWind`). Its entry answers the page's messages, each work run by its job (a
-  table by type); the jobs are in `src/workers/basemap/` (the state they share, the images, the labels, the geometry,
-  the trees, lamps and furniture, the streets' wind). On the page, `src/basemap/workerpool.ts` shares the workers
+  table by type); each job lives in its trade's `worker/` folder (`src/cartography/worker/`: the labels and the
+  images; `src/city/worker/`: the trees, lamps and furniture; `src/weather/worker/`: the streets' wind), what they
+  share in the base's `src/decoding/basemap/` (their messages, the state they share, the geometry, the points along
+  lines). On the page, `src/map/workerpool.ts` shares the workers
   among the vector tiles: a vector tile always goes to the same worker, which keeps it decoded.
 - **`decoder.worker.js`** decodes 3D Tiles content with the 3D Tiles module (loaded by each worker with its first
   tile), Draco geometry and KTX2 textures with their decoders (loaded on first use), its opaque JPEG and PNG
   textures compressed for the GPU (BC1 or ETC1, `crates/tiles3d/src/texture.rs`), and the COPC chunks of point
   clouds with the point cloud module. It transfers GPU-ready arrays back: the main thread only uploads them.
 
-Their messages are typed in `src/workers/basemap/protocol.ts` and `src/decoding/protocol.ts`; the request headers of
+Their messages are typed in `src/decoding/basemap/protocol.ts` and `src/decoding/protocol.ts`; the request headers of
 the page's request rules (`src/util/requests.ts`) are sent to them, and to the engine: the headers by URL prefix
 (`setRequestHeaders`) that every request carries, and on a closed network the origins allowed (`setAllowedOrigins`):
 a request elsewhere is refused before it goes out, the workers reporting theirs to the page on a `BroadcastChannel`,
@@ -219,9 +247,9 @@ and returns whether tiles are still loading; the engine asks for the next frames
 given to `Engine.create`. What the GPU must read back is asked in one call and collected in another on a later frame:
 `requestPick` returns an id, `pollPick(id)` the answer once the GPU is done (`src/map/hover-pick.ts`).
 
-**The SDK and the workers.** Typed messages: the requests and their answers in `src/workers/basemap/protocol.ts` and
+**The SDK and the workers.** Typed messages: the requests and their answers in `src/decoding/basemap/protocol.ts` and
 `src/decoding/protocol.ts`. Each request carries an id, its answer comes back with it, and the page keeps its promise
-by that id (`src/decoding/loader.ts`, `src/basemap/workerpool.ts`). A request no longer wanted is aborted (an `abort`
+by that id (`src/decoding/loader.ts`, `src/map/workerpool.ts`). A request no longer wanted is aborted (an `abort`
 message with its id: the worker stops its download). The answers' buffers and bitmaps are transferred, not copied:
 the decoded vertices, indices and textures change thread without a copy, and the main thread only uploads them. The
 engine's build is downloaded and compiled once per page (`src/engine-loader.ts`) and shared by every map of the page;
@@ -257,7 +285,7 @@ into a buffer, mapped asynchronously (`map_async`) and read a frame or two later
                                               │ (one frame per animation frame at most)
  frame-loop ──► Engine.render()
                  ├─ camera settled on the relief; tiles in view selected (isard_core::view::tiles)
-                 ├─ labels placed, the top layer first, in one collision grid (isard_core::symbols::collision)
+                 ├─ labels placed, the top layer first, in one collision grid (isard_core::cartography::symbols::collision)
                  ├─ ground: rasters draped over the relief, the globe or the plane, the sky and atmosphere
                  ├─ layers in their order: features, extrusions, networks, vector tiles, flows, 3D Tiles, models, point clouds, custom
                  ├─ the sun's shadows (a depth map from the sun); at night, its blue, then the lights (windows, streets)
@@ -270,10 +298,10 @@ into a buffer, mapped asynchronously (`map_async`) and read a frame or two later
 Nothing is drawn while nothing changes: the map is idle once every tile in view has arrived and no animation runs
 (`idle` event, `layer.ready`).
 
-**Labels.** The page shapes them (`src/layers/glyphs.ts`, `icons.ts`): each label comes with its glyphs' quads, its
+**Labels.** The page shapes them (`src/cartography/glyphs.ts`, `icons.ts`): each label comes with its glyphs' quads, its
 box and, for a text that follows its line's bends, the line around it. The engine places them
-(`crates/core/src/symbols/placement.rs`): each anchor projected, its boxes (one per glyph for a curved
-text) tested against the grid of 16-pixel cells shared by the symbol layers (`crates/core/src/symbols/collision.rs`), what
+(`crates/core/src/cartography/symbols/placement.rs`): each anchor projected, its boxes (one per glyph for a curved
+text) tested against the grid of 16-pixel cells shared by the symbol layers (`crates/core/src/cartography/symbols/collision.rs`), what
 fits taken. As MapLibre's, the collisions are worked out again every 300 ms while the camera moves and at once when it
 stops; in between, each layer takes its boxes again and only lays out the labels it shows for the new camera (angles,
 sizes, glyphs along their line), so a frame of motion costs about what the labels shown cost. A layer whose labels or
@@ -307,7 +335,7 @@ page describes the code as it is today; each direction below says what it is tod
   convergence and the scale factor, the ECEF and east-north-up frames, attitudes to true north), moved out of
   `crates/core`: the engine runs them in the map, the SDK's built-in CRSs through its WebAssembly module (embedded in
   the package, compiled the first time a CRS needs it, its calls synchronous, the bulk paths one call for all their points), the
-  native command line `crates/cli` before the map. The geoid's grids are described by a manifest read when the crate is
+  native command line `crates/tools` before the map. The geoid's grids are described by a manifest read when the crate is
   built. *Why*: one source of truth per domain, kept by people who need not know the engine
   ([changing the geodesy](./contribute/geodesy)); the map and the data prepared for it give the same numbers, checked
   against PROJ (`isard proj-check`, [#497](https://github.com/IGNF/isard/issues/497)).
@@ -337,7 +365,7 @@ page describes the code as it is today; each direction below says what it is tod
   paths, an export, picking's attributes); the direct path kept for vector tiles and 3D Tiles. *Why*: one
   representation of the data for drawing it, exporting it and analysing it.
 - **Virtual texturing** ([#503](https://github.com/IGNF/isard/issues/503)). *Today*: a texture array per raster source,
-  least recently used first (`render/layers/raster.rs`), page tables (`crates/core/src/view/page.rs`,
+  least recently used first (`render/layers/raster.rs`), page tables (`crates/core/src/raster/page.rs`,
   `render/shared/overlay.rs`), a stack of up to four sources in one instanced call (`render/layers/raster/pass.rs`); the
   3D Tiles drawn with their own textures, a draw per tile. *Target*: one cache of pages shared by the rasters and the
   3D Tiles' textures, its loads driven by a low-resolution feedback pass read back as picking is, the 3D Tiles sharing

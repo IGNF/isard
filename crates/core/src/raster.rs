@@ -1,10 +1,13 @@
-//! The bookkeeping of the raster tiles, shared by the engines: which tile is in which slot of a pool and what to draw
-//! and load each frame (`cache`), what arrives in a tile made ready for the pool and the URL of a tile (`data`), what
-//! a layer's mask leaves of a tile (`mask`). Pure logic, the time given by the caller: tested natively.
+//! The pool of the raster tiles, in the base because the ground's imagery, the relief and the layers draped on it share
+//! it: which tile is in which slot of a pool and what to draw and load each frame (`cache`), a tile's URL and the
+//! coarse copy of its altitudes kept on the CPU (`data`), what a layer's mask leaves of a tile (`mask`), the page
+//! table of a pool over an extent (`page`). The altitudes themselves are the relief's (`relief`). Pure logic, the time
+//! given by the caller: tested natively.
 
 pub mod cache;
 pub mod data;
 pub mod mask;
+pub mod page;
 
 /// Side of a raster tile, pixels
 pub const TILE: i32 = 256;

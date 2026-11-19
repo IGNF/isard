@@ -1,6 +1,6 @@
 /** A map described in its options: its layers added in order, its controls by their type in their corners */
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
-import { mapHarness } from '../map-harness.ts';
+import { mapHarness } from '../shared/map-harness.ts';
 
 const { GeoMap, create } = await mapHarness();
 const { controlOf } = await import('../../src/ui/control-spec.ts');

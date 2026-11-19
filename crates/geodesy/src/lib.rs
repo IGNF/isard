@@ -1,6 +1,6 @@
 //! The domain computations of isard, pure: no GPU, no browser, no I/O, tested natively. The engine runs them in the
 //! map (`isard-core`'s camera and relief, the 3D Tiles and point clouds placed on the body), the command line
-//! (`isard-cli`) before it, on the data a team prepares: both give the same numbers.
+//! (`isard-tools`) before it, on the data a team prepares: both give the same numbers.
 //!
 //! - `body`: the bodies' ellipsoids (the Earth's WGS 84, the Moon, Mars), ECEF to longitude, latitude and height and
 //!   back, the east-north-up frames

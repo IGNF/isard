@@ -12,23 +12,23 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { VectorExtrusionOptions } from '../basemap/vectortiles/extrusions.ts';
-import type { FurnitureOptions } from '../basemap/vectortiles/furniture.ts';
-import type { LabelsOptions } from '../basemap/vectortiles/labels.ts';
-import type { LampsOptions } from '../basemap/vectortiles/lamps.ts';
-import type { StreetWindLayer, StreetWindOptions } from '../basemap/vectortiles/street-wind.ts';
-import type { TreesOptions } from '../basemap/vectortiles/trees.ts';
+import type { RasterLayer } from '../cartography/raster.ts';
+import type { SymbolLayer } from '../cartography/symbols.ts';
+import type { VectorExtrusionOptions } from '../cartography/vectortiles/extrusions.ts';
+import type { FurnitureOptions } from '../cartography/vectortiles/furniture.ts';
+import type { LabelsOptions } from '../cartography/vectortiles/labels.ts';
+import type { LampsOptions } from '../cartography/vectortiles/lamps.ts';
+import type { StreetWindLayer, StreetWindOptions } from '../cartography/vectortiles/street-wind.ts';
+import type { TreesOptions } from '../cartography/vectortiles/trees.ts';
 import type {
   VectorRasterOptions,
   VectorTiles as VectorTilesHandle,
   VectorTilesOptions,
-} from '../basemap/vectortiles.ts';
-import type { ExtrusionLayer } from '../layers/extrusions.ts';
+} from '../cartography/vectortiles.ts';
+import type { ExtrusionLayer } from '../city/extrusions.ts';
+import type { ModelLayer } from '../city/models.ts';
+import type { LabelCandidate } from '../decoding/basemap/protocol.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
-import type { ModelLayer } from '../layers/models.ts';
-import type { RasterLayer } from '../layers/raster.ts';
-import type { SymbolLayer } from '../layers/symbols.ts';
-import type { LabelCandidate } from '../workers/basemap/protocol.ts';
 import { MapContext, useStableOptions, VectorTilesContext } from './context.ts';
 
 export interface VectorTilesProps extends VectorTilesOptions {

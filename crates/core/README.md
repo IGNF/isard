@@ -1,16 +1,17 @@
 # isard-core
 
 > **Where things are, and what the GPU gets from them.** No GPU, no browser, no I/O: the engine and the format crates
-> stand on it, and all of it is tested natively. The domain computations it places things by (the bodies'
-> ellipsoids, the geoid, the projections) are [`isard-geodesy`](../geodesy/)'s.
+> stand on it, and all of it is tested natively. Its base serves every trade; each trade's own computations live in a
+> folder of their own. The domain computations it places things by (the bodies' ellipsoids, the geoid, the
+> projections) are [`isard-geodesy`](../geodesy/)'s.
 
 ```mermaid
 flowchart LR
   page["The page's data<br/>camera, GeoJSON, labels, styles"] --> core
   subgraph core["isard-core (f64)"]
-    view["view<br/>camera · tiles in view · sun"]
-    mesh["mesh<br/>triangles · pieces · points"]
-    symbols["symbols + collision<br/>labels placed"]
+    base["the base<br/>view · loading · raster · draw · pick · mesh · style"]
+    trades["the trades<br/>cartography · relief · city · networks · analysis · imagery"]
+    trades --> base
   end
   geodesy["isard-geodesy<br/>ellipsoids · geoid · projections"] --> core
   core --> gpu["engine-wgpu<br/>f32 relative to the camera"]
@@ -18,55 +19,70 @@ flowchart LR
 ```
 
 ```sh
-cargo test -p isard-core      # the tests
-cargo bench -p isard-core     # the benchmarks
+cargo test -p isard-core      # the unit tests (src/**/tests.rs) and the acceptance tests (tests/)
+cargo bench -p isard-core     # the benchmarks (benches/core.rs)
 ```
 
-## What is where
+## The base
 
-### Seeing: the camera and the view
+What every trade uses, at the crate's top level. It never uses a trade's folder.
 
 | Module | |
 |---|---|
 | `view::camera` | the perspective camera, with MapLibre's conventions (center, zoom, pitch, bearing); the globe and the plane, the flat views of a projected CRS (`PlaneFrame`: a conic or transverse plane round the view's center, its series for the GPU, placed by `isard_geodesy::projection`), first person, the gestures; the view of a frame (`View`) |
-| `view::tiles` | the tiles in view: a quadtree walk against the frustum and the horizon, finer near the eye, coarser toward the horizon |
-| `view::page` | the page table of a tile pool: the deepest loaded tile over each cell, for the layers draped on the relief |
+| `view::tiles` | the tiles in view: a quadtree walk against the frustum and the horizon, finer near the eye, coarser toward the horizon; `TileId`, `Selected` |
 | `view::anchor` | where the layers over the ground are anchored: f32 offsets from an origin of their own, the camera's in two parts (exact near it) |
 | `view::sun` | the sun over the local frame: its direction, the colors of its light and shadows, the view its shadow map is drawn with |
 | `view::cube` | the six views of a cube round a point (the viewshed's, a probe looking down) |
-
-### Geometry for the GPU
-
-| Module | |
-|---|---|
-| `mesh::shapes` | polygons as triangles (earcut, holes), cut along a Mercator grid, as prisms for the shadow volumes over the relief; extrusions |
+| `loading` | the loading state of the tiles of the layers loaded by tree (3D Tiles, point clouds), its counts kept as the states change, the requests of a frame; the GPU memory budget those layers share, and what to unload past it |
+| `raster` | the pool of the raster tiles, in the base because the ground's imagery, the relief and the layers draped on it share it: which tile is in which slot and what to draw and load each frame (`cache`), a tile's URL and the coarse copy of its altitudes on the CPU (`data`), what a layer's mask leaves of a tile (`mask`), the page table of a pool over an extent and the rows a 3D tile is draped by (`page`) |
+| `draw` | a frame's draw list, what each layer draws in which of the frame's passes (`draw::graph`): the contract with the renderer |
+| `pick` | what is under a screen point, from the pixels of a picking pass read back around it |
+| `mesh::shapes` | polygons as triangles (earcut, holes), cut along a Mercator grid, as prisms for the shadow volumes over the relief |
 | `mesh::pieces` | lines and network edges as straight pieces sorted by grid square, the squares in view |
 | `mesh::points` | the circle layers' points: two-part offsets, sorted by grid square |
-| `mesh::vector_tiles` | a vector tile's fills, lines and buildings ready for the GPU, sublayer by sublayer (run by the engine, or by the tessellation module in the workers: `module`, feature `module`) |
-| `mesh::vector_layer` | what a layer of vector tiles drawn as geometry keeps: its sublayers, their prisms over the relief |
-| `mesh::network` | the network layers' style, costs and levels of detail |
-
-### Labels, styles, picking
-
-| Module | |
-|---|---|
-| `symbols` | the labels of the symbol layers: built from the page's arrays (`build`), placed each frame and faded (`placement`) |
-| `collision` | label placement: screen boxes taken in priority order, as MapLibre's collision |
+| `mesh::volumes` | volumes between a floor and a ceiling (airspace, corridors, range rings) |
 | `style` | the feature layers' styles: the floats per feature, their texels, the zoom stops |
-| `pick` | what is under a screen point, from the pixels of a picking pass read back around it |
 
-### What the layers share
+## The trades
 
-| Module | |
-|---|---|
-| `loading` | the loading state of the tiles of the layers loaded by tree (3D Tiles, point clouds), its counts kept as the states change, the requests of a frame; the GPU memory budget those layers share, and what to unload past it |
-| `raster` | the raster tiles' bookkeeping: which tile is in which slot of a pool (`cache`), what arrives in a tile made ready for it (`data`) |
-| `flow` | the particles of the flow layers (wind, currents) carried by a field of velocities |
-| `models` | the instances of a model layer: where and how each stands |
-| `panorama` | street-level panoramas: their cameras' positions, attitudes and calibrations |
-| `viewshed` | what can be seen from points: the observers, their cubes of depths, their cones |
+One folder each, named as the trade is in the engine and in the SDK. A trade uses the base and the trades it
+declares (`scripts/trades.json`), never in a cycle.
+
+| Folder | | Uses |
+|---|---|---|
+| `cartography/` | the basemaps: a vector tile's fills, lines and buildings (`vector_tiles`, also run by the tessellation module: `module`, feature `module`), what a layer of vector tiles keeps (`vector_layer`), the labels (`symbols`: `build`, `placement`, `collision`), a projected plane's own tiling (`grid`: the Géoplateforme's Lambert-93 pyramids) and the window of a raster in it over a tile of the ground (`window`), both for the rasters in another grid (#316, not yet drawn by the engine) | `city` (the buildings' blocks) |
+| `relief/` | the altitudes of an elevation tile cleaned of the server's no-data and raised to the ellipsoid by the geoid, the levels a relief shows at on each body | |
+| `city/` | polygons extruded into blocks with their roofs (`extrusion`), the instances of a model layer (`models`) | |
+| `networks/` | the network layers' style, costs and levels of detail | |
+| `analysis/` | what can be seen from points (`viewshed`), lines of sight (`sight`) | |
+| `imagery/` | a camera's image thrown from where it stood (`projector`), street-level panoramas (`panorama`) | `analysis` (a projector's cone is a viewshed's) |
+
+The relief's tiles share the pool with the imagery's: the pool is the base's (`raster`), the altitudes the relief's.
+The weather's particles (`flow`) are in [`isard-weather`](../weather/), the 3D Tiles in
+[`isard-tiles3d`](../tiles3d/), the point clouds in [`isard-lidar`](../lidar/): crates of their own because each is a
+WebAssembly module loaded only by the maps that use it.
+
+## Its layout, and why
+
+- **One crate, folders by trade.** Every trade's code is linked into one WebAssembly binary with the engine; a crate
+  per trade would cost nothing at run time but split the base's types across crates for no gain. A trade's folder
+  holds its sources and their unit tests, so whoever works on it finds all of it in one place, under the same name as
+  in the engine and in the SDK.
+- **The base stays the base.** It holds only what every trade uses; a computation one trade uses goes into that
+  trade's folder. `scripts/trades.ts` (in `bun run lint`) checks that a folder uses only the trades it declares, and
+  that the folders are those of the table in [the domain's page](../../docs/contribute/domain.md).
+- **Pure: no GPU, no browser, no I/O.** Neither wgpu nor web-sys, js-sys or wasm-bindgen, but behind the `module`
+  feature (`scripts/dependency-rule.ts`): the renderer can be replaced without touching where things are, and every
+  computation is tested natively in milliseconds.
+- **Cargo's layout.** `src/`: the code, each module's unit tests in `<module>/tests.rs` (they see its private items);
+  `tests/`: the acceptance tests, through the public API (`tests/proj.rs`: the flat views' frames against PROJ's
+  reference points, `tests/fixtures/crs.json`); `benches/`: the benchmarks. No data file in `src/`
+  (`scripts/crate-layout.ts`).
 
 ## One rule: f64 here, f32 on the GPU
 
 Positions stay in f64 everywhere in this crate. The engine turns them into f32 relative to the camera only when it
 uploads them: centimetres at any zoom.
+
+The trades, the base and the rules for the whole repository: [where the domain code lives](../../docs/contribute/domain.md).

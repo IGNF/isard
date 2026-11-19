@@ -1,4 +1,4 @@
-/** What the videos and the photos in the scene share (`map/video.ts`, `map/projected-image.ts`): what the map gives
+/** What the videos and the photos in the scene share (`imagery/video.ts`, `imagery/projected-image.ts`): what the map gives
  * them and asks of them, and the engine's calls for a thing thrown from a camera (a projector) or laid on a quad. */
 
 import type { LonLat } from '../types.ts';

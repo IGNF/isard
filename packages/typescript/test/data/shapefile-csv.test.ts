@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { getCrs } from '../../src/data/crs.ts';
 import { parseCsv, parseWktGeometry } from '../../src/data/csv.ts';
-import { crsOfWkt } from '../../src/data/prj.ts';
+import type { Position } from '../../src/data/features.ts';
 import { loadShapefile, parseShapefile } from '../../src/data/shapefile.ts';
 import { unzip } from '../../src/data/zip.ts';
-import type { Position } from '../../src/layers/features.ts';
+import { getCrs } from '../../src/geodesy/crs.ts';
+import { crsOfWkt } from '../../src/geodesy/prj.ts';
 
-const fixture = (name: string) => Bun.file(join(import.meta.dir, '../fixtures/shapefile', name));
+const fixture = (name: string) => Bun.file(join(import.meta.dir, 'fixtures/shapefile', name));
 
 /** The first position of a feature's geometry */
 const first = (geometry: unknown): Position | undefined => {

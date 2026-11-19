@@ -1,6 +1,6 @@
 /** The camera: fitting a box, merging, bounds, eased and flown moves, the easing */
 import { describe, expect, test } from 'bun:test';
-import { mapHarness } from '../map-harness.ts';
+import { mapHarness } from '../shared/map-harness.ts';
 
 const { frames, create } = await mapHarness();
 const { defaultEasing } = await import('../../src/util/animation.ts');

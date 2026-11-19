@@ -14,9 +14,9 @@ import { $ } from 'bun';
 const root = join(import.meta.dir, '..');
 
 /** The crates without GPU, browser or I/O */
-const PURE = ['isard-geodesy', 'isard-core', 'isard-tiles3d', 'isard-pointcloud', 'isard-grid'];
+const PURE = ['isard-geodesy', 'isard-core', 'isard-tiles3d', 'isard-lidar', 'isard-weather'];
 /** What they never depend on, but through the features below */
-const FORBIDDEN = /^(wgpu(-.*)?|naga|web-sys|js-sys|wasm-bindgen(-.*)?|isard-wgpu|isard-cli)$/;
+const FORBIDDEN = /^(wgpu(-.*)?|naga|web-sys|js-sys|wasm-bindgen(-.*)?|isard-wgpu|isard-tools)$/;
 /** The features that build a crate's module for the browser: they may bring wasm-bindgen and js-sys */
 const MODULE_FEATURES = new Set(['module', 'js']);
 

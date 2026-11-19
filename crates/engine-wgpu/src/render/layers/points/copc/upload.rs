@@ -5,8 +5,8 @@ use super::{Arrival, NodePoints, PointCloudLayer};
 use crate::layer::Frame;
 use crate::render::layers::tiles3d::gpu::GpuPoints;
 use crate::render::shared::loading::{COOLDOWN_MS, State};
-use pointcloud::stream::intensity_range;
-use pointcloud::traversal::NodeId;
+use lidar::stream::intensity_range;
+use lidar::traversal::NodeId;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wgpu::util::DeviceExt;
@@ -92,7 +92,7 @@ impl PointCloudLayer {
         let Some(&(anchor, up, base)) = source.anchors.get(&node) else {
             return;
         };
-        let count = (vertices.len() / pointcloud::points::STRIDE) as u32;
+        let count = (vertices.len() / lidar::points::STRIDE) as u32;
 
         if count == 0 {
             crate::host::warn("Point cloud upload: a node without points");

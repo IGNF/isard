@@ -10,10 +10,11 @@ use crate::render::layers::features::lines::buffer;
 use crate::render::shared::overlay::Overlay;
 use crate::render::shared::table;
 use glam::DVec2;
+use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays, clamp_range, feature_ranges, ranges};
+use isard_core::cartography::vector_tiles::{self, Polylines, TileFills, TileLines, TilePiece};
+use isard_core::city::extrusion::{self, Roofs};
 use isard_core::mesh::points::Point;
-use isard_core::mesh::shapes::{self, OwnedPolygons, Polygons, Roofs};
-use isard_core::mesh::vector_layer::{Sublayer, SublayerArrays, clamp_range, feature_ranges, ranges};
-use isard_core::mesh::vector_tiles::{self, Polylines, TileFills, TileLines, TilePiece};
+use isard_core::mesh::shapes::{self, OwnedPolygons, Polygons};
 use wasm_bindgen::prelude::*;
 
 /// A tile ready for the GPU, as `install` takes it: from `vector_tiles::tessellate` (the geometry given alone) or from
@@ -31,7 +32,7 @@ struct ReadyTile<'a> {
     pieces: &'a [u8],
     line_table: &'a [f32],
     line_ranges: Vec<(u32, u32)>,
-    /// Blocks of the raised sublayers (`shapes::Block`), as bytes, their triangles, per sublayer its triangles
+    /// Blocks of the raised sublayers (`extrusion::Block`), as bytes, their triangles, per sublayer its triangles
     blocks: &'a [u8],
     block_indices: &'a [u32],
     block_ranges: Vec<(u32, u32)>,
@@ -55,7 +56,7 @@ impl VectorLayer {
     ) -> Result<(), String> {
         if !ready.vertices.len().is_multiple_of(size_of::<shapes::Vertex>())
             || !ready.pieces.len().is_multiple_of(size_of::<TilePiece>())
-            || !ready.blocks.len().is_multiple_of(size_of::<shapes::Block>())
+            || !ready.blocks.len().is_multiple_of(size_of::<extrusion::Block>())
         {
             return Err("vector tiles: vertices, pieces or blocks cut short".into());
         }
@@ -233,7 +234,7 @@ impl Engine {
     /// features of a sublayer after those of the one before), styled as an extrusion layer's (`setFeatureStyle` with
     /// the key); `tile`: the corners of the tile they are cut to (west, north, east, south; empty: none), along whose
     /// edges no wall of a block rises; `roofs` and `roof_heights`: per polygon, the shape and height of its block's
-    /// roof (`shapes::Roofs`), the whole outlines of the buildings the tile cuts (`roof_outlines`, interleaved Mercator
+    /// roof (`extrusion::Roofs`), the whole outlines of the buildings the tile cuts (`roof_outlines`, interleaved Mercator
     /// points, `roof_outline_start`: where each polygon's starts, and the end), `roof_metres` the metres per Mercator
     /// unit at the tile
     ///
@@ -338,7 +339,7 @@ impl Engine {
     /// `prism` is false), the vertices of its fills (`shapes::Vertex` as bytes, each with its feature), their
     /// triangles, per sublayer its top cap and the rest of its prism (`fill_ranges`: four numbers, first and end of
     /// each), its line pieces (`vector_tiles::TilePiece` as bytes), the line table (feature and length of each line),
-    /// per sublayer its pieces (`line_ranges`: first, end), the blocks of its extrusion sublayers (`shapes::Block` as
+    /// per sublayer its pieces (`line_ranges`: first, end), the blocks of its extrusion sublayers (`extrusion::Block` as
     /// bytes), their triangles, per sublayer its blocks' triangles (`block_ranges`: first, end), the extent of its
     /// points (`bounds`: min x, min y, max x, max y), its features' sublayers (one each, as for `setVectorTile`)
     ///

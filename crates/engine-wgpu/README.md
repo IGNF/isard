@@ -89,13 +89,15 @@ flowchart TB
 - The decoding workers run the 3D Tiles module (`isard_tiles3d_bg.wasm`, `crates/tiles3d` with `module`), not the
   engine: the engine takes what they decode. The tiles' loading state (`isard_core::loading`) and vertices
   (`tiles3d::vertices`) are shared there too.
-- In `crates/core`, shared with the workers' modules and tested natively: the raster tiles' bookkeeping (`raster::cache`, `raster::data`), the feature
-  styles (`style`), the layers' anchor (`view::anchor`), the points of the circles (`mesh::points`), the line layers'
-  pieces (`mesh::vector_tiles::line_layer`), the fills' picking and prisms (`mesh::shapes::pick`), the labels, their
-  placement and fading (`symbols::Labels`: the engine uploads what it holds), the vector tiles' sublayers, prisms
-  and patterns' origin (`mesh::vector_layer`), the network's style, costs, default ramp and levels of detail
-  (`mesh::network`), the flows' field and particles (`flow`), the models' instances (`models`), a 3D tile's drape rows
-  (`view::page::drape_rows`).
+- In `crates/core`, shared with the workers' modules and tested natively, the base: the feature styles (`style`), the
+  layers' anchor (`view::anchor`), the points of the circles (`mesh::points`), the fills' picking and prisms
+  (`mesh::shapes::pick`), the raster tiles' pool (`raster::cache`, `raster::data`), a 3D tile's drape rows
+  (`raster::page::drape_rows`); and each trade's folder: the relief's altitudes (`relief`), the line layers' pieces
+  (`cartography::vector_tiles::line_layer`), the labels, their placement and fading (`cartography::symbols::Labels`:
+  the engine uploads what it holds), the vector tiles' sublayers, prisms and patterns' origin
+  (`cartography::vector_layer`), the extruded blocks (`city::extrusion`), the models' instances (`city::models`), the
+  network's style, costs, default ramp and levels of detail (`networks`). The flows' field and particles are
+  `isard_weather::flow`'s.
 - What is under a point (`engine/picking/surface.rs`): the camera's depth of the solid scene copied every frame and read back
   a frame or two later (`surface`, the camera's pivot and grab), a probe looking down for `surfaceAt` and the floor a
   camera without relief settles on. The viewshed (`engine/analysis/viewshed.rs`), the panoramas (`engine/media/panorama.rs`), the
@@ -137,3 +139,16 @@ flowchart TB
   uniforms padded, `inputs`), else the pipeline is refused there alone.
 - One WGSL file for two pipeline layouts (`extrusions.wgsl`: the extrusion layer's, the vector tiles' blocks): what
   only one binds comes in a function each layer prepends (`block_value`).
+
+## Its place, and why
+
+- **The renderer's layer, one crate.** The only crate that knows the GPU: replacing the renderer one day means
+  rewriting this crate alone. One frame encodes every layer together on one device (shared shadows, picking, the
+  order of the passes), so it is not cut into crates by trade; its `render/layers/*` already follow the trades, and
+  will be grouped under their names once the draw lists cover them (#501).
+- **What it uses.** Every pure crate: `isard-core`, `isard-geodesy`, `isard-weather` (the flow layers' particles), and
+  on wasm32 `isard-tiles3d` and `isard-lidar`. No pure crate depends on it (`scripts/dependency-rule.ts`).
+- **Cargo's layout.** `src/`: the code, its WGSL beside it, each module's unit tests in `<module>/tests.rs`;
+  `tests/native.rs`: a frame drawn natively, headless, compared with its pictures in `data/native/`.
+
+The trades and the rules for the whole repository: [where the domain code lives](../../docs/contribute/domain.md).

@@ -3,7 +3,7 @@
  * a click on it takes the map there.
  */
 
-import type { FeatureCollection } from '../layers/features.ts';
+import type { FeatureCollection } from '../data/features.ts';
 import { GeoMap } from '../map.ts';
 import type { Basemap } from '../types.ts';
 import type { Control } from './controls.ts';

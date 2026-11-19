@@ -14,7 +14,7 @@ use crate::render::shared::mips::Mips;
 use crate::render::shared::overlay::Drape;
 use crate::render::{Clippable, PICK_ID_MAX, Shared};
 use glam::DVec3;
-use pointcloud::points::STRIDE;
+use lidar::points::STRIDE;
 use std::rc::Rc;
 
 /// Bytes between the slots of the tiles' uniforms (WebGPU's offset alignment)
@@ -554,7 +554,7 @@ fn tile_frame(anchor: DVec3, tile: usize, table: Option<&Drape>) -> [[f32; 4]; 4
         Some(((first, level), drape)) => (
             first,
             f32::from(level) + 1.0,
-            isard_core::view::page::drape_rows(|m| drape.cells(m), anchor),
+            isard_core::raster::page::drape_rows(|m| drape.cells(m), anchor),
         ),
         None => ((0, 0), 0.0, [0.0; 8]),
     };

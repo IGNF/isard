@@ -4,7 +4,7 @@
  * an SRID read past); Z kept as the third coordinate, M left out. Also GeoPackage's binary header before them.
  */
 
-import type { Geometry, Position } from '../layers/features.ts';
+import type { Geometry, Position } from './features.ts';
 
 /** A reader of the bytes of one geometry and those nested in it */
 class Reader {

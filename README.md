@@ -167,12 +167,12 @@ drives both. Each crate has its README; [crates/README.md](crates/README.md) gui
 
 ```
 crates/geodesy/    ellipsoids, the French geoid, the projections, the meridians' convergence           tested natively
-crates/core/       camera and its flat views, tile selection, label placement, polygons                tested natively
+crates/core/       the base (camera, tiles in view, polygons) and the trades' folders                  tested natively
 crates/tiles3d/    3D Tiles tree, traversal and decoding                                                tested natively
-crates/pointcloud/ COPC point clouds: header, octree hierarchy, traversal, LAZ chunks                    tested natively
+crates/lidar/      point clouds: COPC, EPT, Potree, octree hierarchy, traversal, LAZ chunks            tested natively
 crates/engine-wgpu/ the WebAssembly engine on wgpu (WebGPU, or its WebGL2 fallback): the ground, the layers, picking
-crates/grid/       the grid module: GRIB2 and NetCDF files read into grids, the wind through the streets  tested natively
-crates/cli/        the command line isard: data reprojected, heights, panoramas prepared before the map  tested natively
+crates/weather/    the grid module: GRIB2 and NetCDF read into grids, the wind, the flow's particles   tested natively
+crates/tools/      the command line isard: data reprojected, heights, panoramas prepared before the map tested natively
 packages/typescript/ the npm package isard: GeoMap, layer handles, overlays, workers
 packages/react-native/ the npm package isard-react-native: the map in a React Native app's WebView
 packages/python/   the Python package isard-map: the map as a Jupyter widget (anywidget)
@@ -184,6 +184,25 @@ integrations/qgis/ the QGIS plugin (Python), its server tested with python3 -m u
 ```
 
 More in [Develop and release](https://ideal-adventure-zqn6y6p.pages.github.io/guide/develop).
+
+### How the repository is organized
+
+Built to be kept up for ten years by many trades, so each finds its own code in one place:
+
+- **Performance above everything**: nothing gets slower against `main`; a cost in bytes may be accepted on purpose, a
+  cost in time may not.
+- **Crates by layer**: the core, pure (no GPU, no browser); the renderer, the only code that knows the GPU, so that
+  replacing WebGPU one day rewrites one crate; the tools, the command line. A trade has a crate of its own only when
+  it is loaded apart (lidar, weather, 3D Tiles: maps without them do not download them) or owned apart (geodesy).
+- **Folders by trade**, the same English names in every layer: geodesy, data, networks, relief, weather, lidar, city,
+  cartography, imagery, defense, analysis (`packages/typescript/src/<trade>/`, `test/<trade>/`, the core's
+  `src/<trade>/`). The base holds only what every trade uses.
+- **Checked by `bun run lint`**: the dependencies between trades as `scripts/trades.json` declares them, without cycles
+  (`scripts/trades.ts`); no GPU or browser in a pure crate (`scripts/dependency-rule.ts`); unit tests apart, in
+  `<module>/tests.rs`.
+
+The rules, why each one, and the table of the trades:
+[Trades, and where their code lives](https://ideal-adventure-zqn6y6p.pages.github.io/contribute/domain).
 
 ## Roadmap
 

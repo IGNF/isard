@@ -1,8 +1,8 @@
 /** A shader layer: the page's geometry drawn with its own WGSL, through the engine (WebGPU and the WebGL2 fallback) */
 
+import { bytesOf, type GroundTexture, type GroundUniform, uniformOf } from '../relief/ground.ts';
 import type { LayerHost, LonLat, Placement } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { bytesOf, type GroundTexture, type GroundUniform, uniformOf } from './ground.ts';
 import { Layer } from './layers.ts';
 
 /** An attribute of a shader layer's vertices: `size` numbers a vertex (`f32`, `vec2f`, `vec3f`, `vec4f` in

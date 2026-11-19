@@ -4,8 +4,8 @@
 
 use crate::render::shaders::{self, Shader};
 use crate::render::{Clippable, Shared, shared::table};
+use isard_core::city::extrusion::Block;
 use isard_core::draw::Pass;
-use isard_core::mesh::shapes::Block;
 use std::rc::Rc;
 
 /// The attributes of a block's vertex: offset, centroid, feature, level, shade, along, roof

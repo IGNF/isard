@@ -6,5 +6,5 @@
     "jsx": "react-jsx"
   },
   "include": ["src"],
-  "exclude": ["src/workers"]
+  "exclude": ["src/workers", "src/decoding/basemap", "src/cartography/worker", "src/city/worker", "src/weather/worker"]
 }

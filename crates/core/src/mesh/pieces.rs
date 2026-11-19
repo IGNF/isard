@@ -541,14 +541,17 @@ impl Laid<'_> {
     }
 }
 
+/// The parts a bucket of line pieces allows at most over the relief, in order (`by_parts`)
+pub const BUCKETS: [u32; 4] = [1, 2, 4, 8];
+
 /// Items (`laid` square by square or by bucket) laid out by the bucket of their parts over the relief
-/// (`vector_tiles::BUCKETS`; `parts` each item's where it lies, missing: the most), each bucket's squares in order and
+/// (`BUCKETS`; `parts` each item's where it lies, missing: the most), each bucket's squares in order and
 /// each square's items in their order: the items, and per bucket the first of each square (and the end), for
 /// `ranges_into`. A counting sort: each item's bucket told once, the items placed in a second pass
 #[must_use]
 pub fn by_parts<T: Copy>(items: &[T], parts: &[u32], laid: Laid) -> (Vec<T>, [Vec<u32>; 4]) {
     let squares = laid.squares();
-    let buckets = crate::mesh::vector_tiles::BUCKETS;
+    let buckets = BUCKETS;
     let bucket = |p: u32| buckets.iter().position(|&b| p <= b).unwrap_or(buckets.len() - 1);
     let mut keys = vec![0u32; items.len()];
     let mut next = vec![0u32; buckets.len() * squares + 1];

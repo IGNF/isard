@@ -1,6 +1,6 @@
 /** Shader layers: the page's geometry and WGSL handed to the engine, and changed */
 import { describe, expect, test } from 'bun:test';
-import { mapHarness } from '../map-harness.ts';
+import { mapHarness } from '../shared/map-harness.ts';
 
 const { create } = await mapHarness();
 

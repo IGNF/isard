@@ -12,24 +12,27 @@
  * the vector tile of level z - 1 (or the deepest one the source has), with the style at that zoom.
  *
  * This module answers the page's messages (typed in `./basemap/protocol.ts`), each work run by its job (`jobs`); the
- * jobs are in `./basemap/`: the state they share (`tiles.ts`), the images (`raster.ts`), the labels (`labels.ts`), the
- * geometry (`geometry.ts`), the trees, lamps and furniture (`trees.ts`, `lamps.ts`, `furniture.ts`), the streets' wind
- * (`street.ts`).
+ * jobs are in their trades' `worker/` folders: the images and the labels (`cartography/worker/`), the trees, lamps and
+ * furniture (`city/worker/`), the streets' wind (`weather/worker/`); what they share in `decoding/basemap/`: their
+ * messages (`protocol.ts`), their state (`tiles.ts`), a tile's geometry (`geometry.ts`), points along lines
+ * (`lines.ts`).
  */
 
-import { valuesResampler } from '../basemap/cog.ts';
-import { resampler } from '../basemap/resample.ts';
-import { fetchHeights, type Surface } from '../basemap/terrain.ts';
-import { vectorKind } from '../basemap/vectorstyle.ts';
-import { loadGeodesy } from '../geodesy.ts';
-import { decodeGrids } from '../grid-module.ts';
+// The jobs last, in this order: the bundle lays its modules out as they are imported, the worker 0.4 KB smaller gzipped
+// biome-ignore assist/source/organizeImports: the bundle's order
+import { valuesResampler } from '../cartography/cog.ts';
+import { resampler } from '../cartography/resample.ts';
+import { loadGeodesy } from '../geodesy/module.ts';
+import { fetchHeights, type Surface } from '../relief/terrain.ts';
+import { vectorKind } from '../style/vectorstyle.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
-import { furniture } from './basemap/furniture.ts';
-import { polygons, tess, tessellate, tessellator, tileStyles, tileVectors } from './basemap/geometry.ts';
-import { labels } from './basemap/labels.ts';
-import { lamps } from './basemap/lamps.ts';
+import { decodeGrids } from '../weather/grid-module.ts';
+import { furniture } from '../city/worker/furniture.ts';
+import { polygons, tess, tessellate, tessellator, tileStyles, tileVectors } from '../decoding/basemap/geometry.ts';
+import { labels } from '../cartography/worker/labels.ts';
+import { lamps } from '../city/worker/lamps.ts';
 import type {
   BasemapReply,
   BasemapRequest,
@@ -37,11 +40,11 @@ import type {
   BasemapWork,
   TileVectors,
   WorkOf,
-} from './basemap/protocol.ts';
-import { render } from './basemap/raster.ts';
-import { streetFlowOf } from './basemap/street.ts';
-import { aborted, active, cache, cacheShare, type Renderer, renderers } from './basemap/tiles.ts';
-import { trees } from './basemap/trees.ts';
+} from '../decoding/basemap/protocol.ts';
+import { render } from '../cartography/worker/raster.ts';
+import { streetFlowOf } from '../weather/worker/street.ts';
+import { aborted, active, cache, cacheShare, type Renderer, renderers } from '../decoding/basemap/tiles.ts';
+import { trees } from '../city/worker/trees.ts';
 
 /** The signals of the relief and reprojection requests in progress, aborted with them */
 const controllers = new Map<number, AbortController>();

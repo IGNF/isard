@@ -5,12 +5,12 @@
  * tiles themselves) are left as they are: a closed network serves its own. What to give the map is returned.
  */
 
-import { isStyle, type Style } from '../basemap/vectorstyle.ts';
-import { OPENFREEMAP_STYLES, PLAN_STYLES, styleFonts } from '../basemap/vectortiles/style.ts';
-import { WEB_IFC } from '../data/ifc.ts';
+import { DEFAULT_FONT, GLYPHS_URL } from '../cartography/glyphs.ts';
+import { spriteFile } from '../cartography/icons.ts';
+import { OPENFREEMAP_STYLES, PLAN_STYLES, styleFonts } from '../cartography/vectortiles/style.ts';
+import { WEB_IFC } from '../city/ifc.ts';
 import { DEFAULT_DECODERS } from '../decoding/decoders.ts';
-import { DEFAULT_FONT, GLYPHS_URL } from '../layers/glyphs.ts';
-import { spriteFile } from '../layers/icons.ts';
+import { isStyle, type Style } from '../style/vectorstyle.ts';
 
 /** What can be gathered */
 export type AssetPart = 'decoders' | 'ifc' | 'fonts' | 'styles';

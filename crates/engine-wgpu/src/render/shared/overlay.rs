@@ -197,7 +197,7 @@ impl Drape {
         }
         self.extent = (min, max);
 
-        let table = isard_core::view::page::table(min, max, source.options.max_z, source.loaded());
+        let table = isard_core::raster::page::table(min, max, source.options.max_z, source.loaded());
         let size = wgpu::Extent3d {
             width: table.size.0,
             height: table.size.1,

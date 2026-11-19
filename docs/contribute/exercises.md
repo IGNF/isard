@@ -17,7 +17,7 @@ gh pr create --fill --label kata --body "Closes #461"
 |---|---|---|---|---|---|---|
 | 1 | Trigonometry in styles | easy | 1–2 h | [#461](https://github.com/IGNF/isard/issues/461) | `bun test` | the style expressions, the package's tests |
 | 2 | `to-rgba` in styles | easy | 1–2 h | [#462](https://github.com/IGNF/isard/issues/462) | `bun test` | the same, colors |
-| 3 | A geodesy test in Rust | easy | 1–2 h | — | `cargo test` | reading Rust, `crates/core` |
+| 3 | A geodesy test in Rust | easy | 1–2 h | — | `cargo test` | reading Rust, `crates/geodesy` |
 | 4 | One example changed in one version | easy | 1–2 h | — | `bun run test:visual` | the five versions, the visual tests |
 | 5 | `slice` and `index-of` in styles | medium | 1–2 h | [#463](https://github.com/IGNF/isard/issues/463) | `bun test` | the expressions, their types |
 | 6 | `let` and `var` in styles | hard | 2 h, the design first | [#464](https://github.com/IGNF/isard/issues/464) | `bun test`, the design reviewed | an evaluator's scope |
@@ -34,11 +34,11 @@ The katas with an issue are real gaps of isard: their pull request is merged (10
 MapLibre styles may use `sin`, `cos`, `tan`, `asin`, `acos` and `atan`; isard warns that they are not supported and
 gives no value: a filter drops the feature, a property takes its default.
 
-- Open `packages/typescript/src/basemap/vectorstyle.ts` (`evaluate`, the math operators beside `sqrt` and `ln`) and
-  `packages/typescript/test/basemap/vectorstyle.test.ts` ("arithmetic").
+- Open `packages/typescript/src/style/vectorstyle.ts` (`evaluate`, the math operators beside `sqrt` and `ln`) and
+  `packages/typescript/test/style/vectorstyle.test.ts` ("arithmetic").
 - Start from `kata/trigonometry`: its tests, from the [MapLibre style
   specification](https://maplibre.org/maplibre-style-spec/expressions/#math), fail. Make them pass.
-- Done: `bun test packages/typescript/test/basemap/vectorstyle.test.ts`, then a pull request.
+- Done: `bun test packages/typescript/test/style/vectorstyle.test.ts`, then a pull request.
 
 ## 2. `to-rgba` in styles
 
@@ -100,10 +100,11 @@ A feature from end to end, as any feature of isard: circles faded at their edge 
 `blur` option of `addCircles` and MapLibre's `circle-blur` in the vector basemaps.
 
 1. The issue: the option, its unit, its default, how it meets the stroke.
-2. The API: `CircleStyle` in `packages/typescript/src/layers/features.ts`, turned into the engine's numbers.
+2. The API: `CircleStyle` in `packages/typescript/src/data/features.ts`, turned into the engine's numbers.
 3. The engine: `crates/engine-wgpu/src/render/layers/features/circles.rs` and `circles.wgsl`, checked with `bun run
    port`.
-4. The vector basemaps: `circle-blur` read in `packages/typescript/src/basemap/`.
+4. The vector basemaps: `circle-blur` read by the basemap worker (`packages/typescript/src/decoding/basemap/geometry.ts`,
+   `src/cartography/worker/raster.ts`), beside `circle-radius`.
 5. The example in its five versions, its picture, the docs page (`docs/layers/features.md`), `docs/api.md`, the
    changelog.
 6. Its cost measured, the checks, the pull request, the review.

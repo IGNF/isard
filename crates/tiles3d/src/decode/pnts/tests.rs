@@ -2,7 +2,7 @@ use super::super::{Mesh, decode as decode_tile, draco_requests};
 use super::*;
 use isard_geodesy::body as geodesy;
 
-const RGB: &[u8] = include_bytes!("../../../tests/data/pointCloudRGB.pnts");
+const RGB: &[u8] = include_bytes!("../../../data/pointCloudRGB.pnts");
 
 fn points(bytes: &[u8]) -> Mesh {
     decode_tile(bytes, &DMat4::IDENTITY, true, &[], &[]).unwrap()
@@ -42,9 +42,9 @@ fn decodes_positions_and_colors() {
 
 #[test]
 fn quantized_positions_and_oct_encoded_normals() {
-    let plain = points(include_bytes!("../../../tests/data/pointCloudNormals.pnts"));
-    let quantized = points(include_bytes!("../../../tests/data/pointCloudQuantizedOctEncoded.pnts"));
-    let oct = points(include_bytes!("../../../tests/data/pointCloudNormalsOctEncoded.pnts"));
+    let plain = points(include_bytes!("../../../data/pointCloudNormals.pnts"));
+    let quantized = points(include_bytes!("../../../data/pointCloudQuantizedOctEncoded.pnts"));
+    let oct = points(include_bytes!("../../../data/pointCloudNormalsOctEncoded.pnts"));
 
     // Same sphere: the quantized positions within the quantization step (10 m / 65535)
     for i in [0, 1, 500, 999] {
@@ -69,22 +69,22 @@ fn quantized_positions_and_oct_encoded_normals() {
 #[test]
 fn rgba_rgb565_constant_and_no_color() {
     let rgb = points(RGB);
-    let rgba = points(include_bytes!("../../../tests/data/pointCloudRGBA.pnts"));
+    let rgba = points(include_bytes!("../../../data/pointCloudRGBA.pnts"));
 
     assert!(rgba.points[0].colors.iter().any(|c| c[3] < 255));
 
-    let c565 = points(include_bytes!("../../../tests/data/pointCloudRGB565.pnts"));
+    let c565 = points(include_bytes!("../../../data/pointCloudRGB565.pnts"));
 
     // RGB565 rounds the RGB colors to 5 and 6 bits (a step of 8 or 4)
     for (a, b) in rgb.points[0].colors.iter().zip(&c565.points[0].colors) {
         assert!(a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 9), "{a:?} {b:?}");
     }
 
-    let constant = points(include_bytes!("../../../tests/data/pointCloudConstantColor.pnts"));
+    let constant = points(include_bytes!("../../../data/pointCloudConstantColor.pnts"));
 
     assert!(constant.points[0].colors.iter().all(|c| *c == [255, 255, 0, 51]));
 
-    let none = points(include_bytes!("../../../tests/data/pointCloudNoColor.pnts"));
+    let none = points(include_bytes!("../../../data/pointCloudNoColor.pnts"));
 
     assert!(none.points[0].colors.iter().all(|c| *c == [255; 4]));
 }
@@ -101,7 +101,7 @@ fn oct_decoding_covers_both_hemispheres() {
 
 #[test]
 fn draco_points_are_requested_then_used() {
-    let bytes = include_bytes!("../../../tests/data/pointCloudDraco.pnts");
+    let bytes = include_bytes!("../../../data/pointCloudDraco.pnts");
     let requests = draco_requests(bytes).unwrap();
 
     assert_eq!(requests.len(), 1);
@@ -150,9 +150,9 @@ fn malformed_tables_are_errors() {
 fn mutated_tiles_never_panic() {
     let fixtures: [&[u8]; 4] = [
         RGB,
-        include_bytes!("../../../tests/data/pointCloudQuantizedOctEncoded.pnts"),
-        include_bytes!("../../../tests/data/pointCloudDraco.pnts"),
-        include_bytes!("../../../tests/data/pointCloudRGB565.pnts"),
+        include_bytes!("../../../data/pointCloudQuantizedOctEncoded.pnts"),
+        include_bytes!("../../../data/pointCloudDraco.pnts"),
+        include_bytes!("../../../data/pointCloudRGB565.pnts"),
     ];
     let mut state = 0x2545_f491_4f6c_dd1d_u64;
     let mut next = |n: usize| {

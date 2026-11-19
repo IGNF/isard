@@ -1,7 +1,7 @@
 //! Panoramas (`setPanorama`): the oriented images of a street-level panorama projected onto the scene. A pass over the
 //! screen, once the layers are drawn, puts each pixel back in the local frame from the camera's depth of the solid
 //! scene (`scene::SceneDepth`) and samples the cameras' images there (`panorama.wgsl`). The settings and the cameras'
-//! matrices: `isard_core::media::panorama`. The images arrive one by one (`setPanoramaImage`), a layer each of a texture at the size
+//! matrices: `isard_core::imagery::panorama`. The images arrive one by one (`setPanoramaImage`), a layer each of a texture at the size
 //! of the first; the engine takes them and closes them once the frame that copies them is submitted
 //! (`Engine::copied_images`)
 
@@ -10,7 +10,7 @@ use crate::engine::analysis::viewshed::{texture_entry, uniform_entry};
 use crate::host::DecodedImage;
 use crate::render::shaders::{self, Shader};
 use glam::DVec3;
-use isard_core::media::panorama::{CAMERAS, REACH_FROM_ABOVE, Settings};
+use isard_core::imagery::panorama::{CAMERAS, REACH_FROM_ABOVE, Settings};
 use isard_core::view::camera::View;
 use wasm_bindgen::prelude::*;
 

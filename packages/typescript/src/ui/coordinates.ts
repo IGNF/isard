@@ -1,7 +1,7 @@
 /** The coordinates under the pointer in a CRS (Lambert-93 by default), written in a corner, copied by a click */
 
-import { type CrsLike, getCrs } from '../data/crs.ts';
-import { toMgrs, toUtm } from '../data/mgrs.ts';
+import { type CrsLike, getCrs } from '../geodesy/crs.ts';
+import { toMgrs, toUtm } from '../geodesy/mgrs.ts';
 import type { GeoMap } from '../map.ts';
 import type { Control } from './controls.ts';
 

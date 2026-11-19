@@ -20,7 +20,7 @@ flowchart LR
 ```
 
 ```sh
-cargo test -p isard-tiles3d      # the tests
+cargo test -p isard-tiles3d      # the unit tests (src/**/tests.rs), on the tiles of data/
 cargo bench -p isard-tiles3d     # the benchmarks
 ```
 
@@ -35,7 +35,6 @@ cargo bench -p isard-tiles3d     # the benchmarks
 | `bytes` | bounds-checked reads of little-endian data |
 | `js` (feature `js`) | what the engines and the module read and make in JavaScript |
 | `module` (feature `module`) | the 3D Tiles module (`isard_tiles3d_bg.wasm`) the decoding workers run; with `sog` too, the SOG module (`isard_sog_bg.wasm`) |
-| `bin/splat_tiles` (feature `cli`) | `splat-tiles`, native: a file of splats cut into 3D Tiles with levels of detail, merged cell by cell, in SPZ (`bun run splats:tiles`) |
 
 Draco geometry and KTX2 textures are decoded by their official modules in the workers and handed over.
 
@@ -43,3 +42,18 @@ Draco geometry and KTX2 textures are decoded by their official modules in the wo
 
 Every size and offset read from a file is checked first: a malformed tile is an error, never a panic. Fuzzed in
 [`fuzz/`](../../fuzz/README.md): `decode`, `meshopt`, `pnts`, `subtree`, `tileset`, `sog`.
+
+## Its place, and why
+
+- **A crate of its own** because its decoders are WebAssembly modules of their own (`isard_tiles3d_bg.wasm`,
+  `isard_sog_bg.wasm`), downloaded by the decoding workers with the first tile only. 3D Tiles is a format several
+  trades stream (the city's buildings, photogrammetric meshes, splats, point clouds in pnts), so the crate keeps the
+  format's name rather than one trade's.
+- **What it uses.** `isard-core` (the camera, the tiles' loading state), `isard-geodesy` (tiles placed on the body),
+  [`isard-lidar`](../lidar/) (the points of pnts tiles).
+- **Pure: no GPU, no browser, no I/O.** wasm-bindgen and js-sys only behind the `module` and `js` features
+  (`scripts/dependency-rule.ts`).
+- **Cargo's layout.** `src/`: the code, each module's unit tests in `<module>/tests.rs`; `benches/`: the benchmarks;
+  `data/`: the tiles the tests read (CesiumGS's samples, Lille's b3dm and glb), the fuzzer's seeds too.
+
+The trades and the rules for the whole repository: [where the domain code lives](../../docs/contribute/domain.md).

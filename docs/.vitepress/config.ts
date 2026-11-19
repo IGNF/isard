@@ -156,7 +156,7 @@ export default defineConfigWithTheme<ThemeConfig>({
             { text: 'Where to start', link: '/contribute/' },
             { text: 'Setup', link: '/contribute/setup' },
             { text: 'Editors', link: '/contribute/editors' },
-            { text: 'Where the domain code lives', link: '/contribute/domain' },
+            { text: 'Trades, and where their code lives', link: '/contribute/domain' },
             { text: 'Changing the geodesy', link: '/contribute/geodesy' },
             { text: 'Visual tests', link: '/contribute/visual-tests' },
             { text: 'A pull request', link: '/contribute/pull-request' },

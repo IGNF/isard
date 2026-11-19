@@ -3,7 +3,7 @@ use crate::projection::Ellipsoid;
 
 #[test]
 fn utm_forward_and_back() {
-    // Against PROJ: `projection/tests.rs`. Here Pointe-à-Pitre (UTM 20 N), Saint-Denis of Réunion (40 S), a zone's
+    // Against PROJ: `tests/proj.rs`. Here Pointe-à-Pitre (UTM 20 N), Saint-Denis of Réunion (40 S), a zone's
     // edges, back to themselves
     for (code, lon, lat) in [
         (32620, -61.5333, 16.2411),

@@ -8,9 +8,9 @@ use crate::layer::Frame;
 use crate::render::layers::tiles3d::fetch::{abort_in_worker, js_get};
 use crate::render::layers::tiles3d::next_request;
 use crate::render::shared::loading::{COOLDOWN_MS, Loading, State};
-use pointcloud::copc::Content;
-use pointcloud::stream::node_grid;
-use pointcloud::traversal::NodeId;
+use lidar::copc::Content;
+use lidar::stream::node_grid;
+use lidar::traversal::NodeId;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -174,7 +174,7 @@ fn load_call(
         ),
         // A Potree 1.x binary node's whole file (size 0), positioned from the node's corner
         Format::Potree1 {
-            nodes: pointcloud::potree1::Nodes::Binary(layout),
+            nodes: lidar::potree1::Nodes::Binary(layout),
             ..
         } => (
             "loadPotree",
@@ -184,7 +184,7 @@ fn load_call(
                 JsValue::from(0),
                 JsValue::from(0),
                 js_sys::Float64Array::from(
-                    &pointcloud::potree1::node_layout(layout, &cloud.hierarchy.info, &cloud.hierarchy.nodes[node].key)
+                    &lidar::potree1::node_layout(layout, &cloud.hierarchy.info, &cloud.hierarchy.nodes[node].key)
                         .numbers()[..],
                 )
                 .into(),

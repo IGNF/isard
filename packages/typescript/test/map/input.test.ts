@@ -2,8 +2,8 @@
 import { describe, expect, mock, test } from 'bun:test';
 import type { Point } from '../../src/types.ts';
 import type { PickResult } from '../../src/wasm/isard_webgpu.js';
-import type { FakeEngine } from '../fakes.ts';
-import { mapHarness } from '../map-harness.ts';
+import type { FakeEngine } from '../shared/fakes.ts';
+import { mapHarness } from '../shared/map-harness.ts';
 
 const { frames, create, canvasOf, GeoMap } = await mapHarness();
 

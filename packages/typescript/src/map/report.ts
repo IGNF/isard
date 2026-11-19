@@ -4,18 +4,18 @@
  * and the causes of slowness read from them, each with what to do about it.
  */
 
-import { ExtrusionLayer } from '../layers/extrusions.ts';
-import { CircleLayer, FillLayer, LineLayer } from '../layers/features.ts';
-import { GroundLayer } from '../layers/ground.ts';
+import { RasterLayer } from '../cartography/raster.ts';
+import { SymbolLayer } from '../cartography/symbols.ts';
+import { VectorLayer } from '../cartography/vectors.ts';
+import { ExtrusionLayer } from '../city/extrusions.ts';
+import { ModelLayer } from '../city/models.ts';
+import { Tiles3dLayer } from '../city/tiles3d.ts';
+import { VolumeLayer } from '../city/volumes.ts';
+import { CircleLayer, FillLayer, LineLayer } from '../data/features.ts';
 import type { Layer } from '../layers/layers.ts';
-import { ModelLayer } from '../layers/models.ts';
-import { NetworkLayer } from '../layers/network.ts';
-import { PointCloudLayer } from '../layers/pointclouds.ts';
-import { RasterLayer } from '../layers/raster.ts';
-import { SymbolLayer } from '../layers/symbols.ts';
-import { Tiles3dLayer } from '../layers/tiles3d.ts';
-import { VectorLayer } from '../layers/vectors.ts';
-import { VolumeLayer } from '../layers/volumes.ts';
+import { PointCloudLayer } from '../lidar/pointclouds.ts';
+import { NetworkLayer } from '../networks/network.ts';
+import { GroundLayer } from '../relief/ground.ts';
 import type {
   MapGpuTimings,
   MapMemory,

@@ -22,12 +22,12 @@ $.cwd(root);
 const MODULES: [module: string, crate: string, features: string][] = [
   ['isard_webgpu_bg.wasm', 'isard-wgpu', ''],
   ['isard_webgl2_bg.wasm', 'isard-wgpu', 'webgl'],
-  ['isard_points_bg.wasm', 'isard-pointcloud', 'module'],
-  ['isard_potree_bg.wasm', 'isard-pointcloud', 'module,brotli'],
+  ['isard_points_bg.wasm', 'isard-lidar', 'module'],
+  ['isard_potree_bg.wasm', 'isard-lidar', 'module,brotli'],
   ['isard_tiles3d_bg.wasm', 'isard-tiles3d', 'module'],
   ['isard_sog_bg.wasm', 'isard-tiles3d', 'module,sog'],
   ['isard_tess_bg.wasm', 'isard-core', 'module'],
-  ['isard_grid_bg.wasm', 'isard-grid', 'module'],
+  ['isard_grid_bg.wasm', 'isard-weather', 'module'],
 ];
 
 interface Component {

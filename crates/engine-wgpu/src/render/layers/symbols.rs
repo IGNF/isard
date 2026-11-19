@@ -1,7 +1,7 @@
 //! Symbol layer: text labels at points, drawn from signed distance field glyphs (in the format of `MapLibre`'s glyph
 //! ranges), with a halo, and their icons (a style's sprite, the application's images). The page shapes the text
 //! (`glyphs.ts`), lays the icons out (`icons.ts`) and fills both atlases; the labels, their placement against the
-//! collision grid the symbol layers share (from the top layer down) and their fading are `isard_core::symbols`'s; this draws
+//! collision grid the symbol layers share (from the top layer down) and their fading are `isard_core::cartography::symbols`'s; this draws
 //! each glyph and icon as an instanced quad facing the screen (`symbols.wgsl`). In relief a label stands on the
 //! ground, and the hills hide it; on the globe, a label past its horizon is not placed.
 //!
@@ -16,9 +16,9 @@ use crate::render::shaders::{self, Shader};
 use crate::render::shared::overlay::{DRAPE_MARGIN, Overlay};
 use crate::render::shared::table::Table;
 use glam::DVec2;
+use isard_core::cartography::symbols::collision;
+use isard_core::cartography::symbols::{Built, Labels, Quad, Relief, Scene, TEXELS, build};
 use isard_core::style::{stops, stops_of};
-use isard_core::symbols::collision;
-use isard_core::symbols::{Built, Labels, Quad, Relief, Scene, TEXELS, build};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -198,7 +198,7 @@ impl Pipelines {
     }
 }
 
-/// A symbol layer: its labels (`isard_core::symbols::Labels`), their quads and the tables the shader reads
+/// A symbol layer: its labels (`isard_core::cartography::symbols::Labels`), their quads and the tables the shader reads
 pub struct SymbolLayer {
     /// The labels, their placement and fading (`style` set by `setSymbolLayer`)
     pub labels: Labels,
@@ -268,7 +268,7 @@ impl SymbolLayer {
     }
 
     /// Replaces the labels: anchors (Mercator, interleaved), their boxes (4 floats each), styles (`LABEL_FLOATS` each),
-    /// glyph quads (`QUAD_FLOATS` each) and the lines of their curved texts (`paths`, see `isard_core::symbols::build`)
+    /// glyph quads (`QUAD_FLOATS` each) and the lines of their curved texts (`paths`, see `isard_core::cartography::symbols::build`)
     ///
     /// # Errors
     ///

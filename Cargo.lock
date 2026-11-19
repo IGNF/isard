@@ -525,16 +525,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "isard-cli"
-version = "2.37.0"
-dependencies = [
- "glam",
- "isard-geodesy",
- "serde_json",
- "tiff",
-]
-
-[[package]]
 name = "isard-core"
 version = "2.37.0"
 dependencies = [
@@ -559,15 +549,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "isard-grid"
-version = "2.37.0"
-dependencies = [
- "js-sys",
- "wasm-bindgen",
-]
-
-[[package]]
-name = "isard-pointcloud"
+name = "isard-lidar"
 version = "2.37.0"
 dependencies = [
  "brotli-decompressor",
@@ -584,15 +566,36 @@ name = "isard-tiles3d"
 version = "2.37.0"
 dependencies = [
  "criterion",
- "flate2",
  "glam",
  "image-webp",
  "isard-core",
  "isard-geodesy",
- "isard-pointcloud",
+ "isard-lidar",
  "js-sys",
  "serde",
  "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "isard-tools"
+version = "2.37.0"
+dependencies = [
+ "flate2",
+ "glam",
+ "isard-geodesy",
+ "isard-tiles3d",
+ "serde_json",
+ "tiff",
+]
+
+[[package]]
+name = "isard-weather"
+version = "2.37.0"
+dependencies = [
+ "glam",
+ "isard-core",
+ "js-sys",
  "wasm-bindgen",
 ]
 
@@ -604,8 +607,9 @@ dependencies = [
  "glam",
  "isard-core",
  "isard-geodesy",
- "isard-pointcloud",
+ "isard-lidar",
  "isard-tiles3d",
+ "isard-weather",
  "js-sys",
  "naga",
  "png",

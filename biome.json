@@ -74,6 +74,7 @@
         "packages/typescript/src/index.ts",
         "packages/typescript/src/formats.ts",
         "packages/typescript/src/projections.ts",
+        "packages/typescript/src/geoplateforme.ts",
         "packages/typescript/src/military.ts",
         "packages/typescript/src/react/index.ts",
         "packages/react-native/src/index.ts",

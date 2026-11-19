@@ -3,7 +3,7 @@
  * context loss), with the page's request rules.
  */
 
-import { SEA } from '../basemap/basemaps.ts';
+import { SEA } from '../cartography/basemaps.ts';
 import {
   atmosphereSettings,
   bodySettings,

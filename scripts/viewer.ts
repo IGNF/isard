@@ -28,7 +28,7 @@ import {
   isRecord,
   isViewerMessage,
 } from '../apps/viewer/src/protocol.ts';
-import { parseHeader } from '../packages/typescript/src/basemap/pmtiles.ts';
+import { parseHeader } from '../packages/typescript/src/cartography/pmtiles.ts';
 
 const root = join(import.meta.dir, '..');
 
@@ -55,7 +55,7 @@ const loadFormats = (): Promise<Formats> => {
   const src = join(root, 'packages/typescript/src');
 
   formats ??= Promise.all(
-    ['data/kml.ts', 'data/gpx.ts', 'data/topojson.ts', 'data/crs.ts', 'data/shapefile.ts', 'data/csv.ts'].map(
+    ['data/kml.ts', 'data/gpx.ts', 'data/topojson.ts', 'geodesy/crs.ts', 'data/shapefile.ts', 'data/csv.ts'].map(
       (m) => import(join(src, m)),
     ),
   ).then((modules) => {

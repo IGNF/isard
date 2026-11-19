@@ -83,17 +83,6 @@ pub fn crop(tile: TileId, source: TileId) -> [f32; 4] {
     [u0, v0, u0 + step, v0 + step]
 }
 
-/// The tile itself if at level `z` or coarser, else its ancestor at level `z`
-pub(crate) fn at_most(tile: TileId, z: u8) -> TileId {
-    let mut ancestor = tile;
-
-    while ancestor.z > z {
-        ancestor = ancestor.parent().unwrap_or(ancestor);
-    }
-
-    ancestor
-}
-
 /// Result of a slot request (`Cache::install`)
 #[derive(Debug, PartialEq, Eq)]
 pub enum Install {
@@ -498,7 +487,7 @@ impl Cache {
         }
 
         // Nothing loaded above: a coarse tile first, to cover the area quickly
-        let coarse = at_most(tile, tile.z.saturating_sub(COVER_LEVELS).max(self.min_z));
+        let coarse = tile.at_most(tile.z.saturating_sub(COVER_LEVELS).max(self.min_z));
 
         if coarse != tile && !self.is_failed(coarse, now) && !plan.cover.contains(&coarse) {
             plan.cover.push(coarse);
@@ -569,7 +558,7 @@ impl Cache {
     /// What this source draws on the area of `tile`: its texture (or the deepest level it has, enlarged), with the
     /// stand-in to mix while it fades in; or its nearest loaded ancestor alone. Also whether it is fading in
     pub fn sample(&mut self, tile: TileId, frame: u64, now: f64, fade_ms: f64) -> (Sample, bool) {
-        let target = at_most(tile, self.max_z);
+        let target = tile.at_most(self.max_z);
 
         if target.z < self.min_z {
             return (Sample::NONE, false);
@@ -628,7 +617,7 @@ impl Cache {
         // No elevation tile over it: flat
         const NONE: [f32; 4] = [0.0, 0.0, 1.0, -1.0];
 
-        let target = at_most(tile, self.max_z);
+        let target = tile.at_most(self.max_z);
         let source = if self.slots.contains_key(&target) {
             Some(target)
         } else {

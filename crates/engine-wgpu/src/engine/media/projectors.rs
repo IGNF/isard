@@ -3,7 +3,7 @@
 //! the screen, in the frame once the layers are drawn, puts each pixel back in the local frame from the camera's depth
 //! of the solid scene (`scene::SceneDepth`), and where the projector sees it lays the image's color there
 //! (`projectors.wgsl`). The image is copied when the page has a new one (`setProjectorImage`: a video's new
-//! frame; `images::copy_image`). The projector's view: `isard_core::media::projector`
+//! frame; `images::copy_image`). The projector's view: `isard_core::imagery::projector`
 //!
 //! The scene drawn from a projector is the one the frame selected and, as for the viewshed, the relief round it within
 //! its range (`observed_relief`, `Solid::Observed`): a projector off screen is hidden by its hills as when in view.
@@ -16,7 +16,7 @@ use crate::engine::timing::{FrameParts, Part};
 use crate::layer::Encode;
 use crate::render::shaders::{self, Shader};
 use isard_core::analysis::viewshed::Observer;
-use isard_core::media::projector::Projector;
+use isard_core::imagery::projector::Projector;
 use isard_core::view::camera::View;
 use wasm_bindgen::prelude::*;
 
@@ -311,7 +311,7 @@ impl Engine {
 
 #[wasm_bindgen]
 impl Engine {
-    /// A projector throwing an image onto the scene (`setProjectorImage`), from `projector` (`isard_core::media::projector::NUMBERS`
+    /// A projector throwing an image onto the scene (`setProjectorImage`), from `projector` (`isard_core::imagery::projector::NUMBERS`
     /// numbers: longitude, latitude, metres above the ground, range in metres, heading, tilt, roll, angles of view
     /// across and up in degrees, 1 for metres above sea level) at `opacity`; its id
     #[wasm_bindgen(js_name = addProjector)]

@@ -11,10 +11,10 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { Style, StyleLayer } from '../basemap/vectorstyle.ts';
-import type { VectorLayer, VectorSublayer } from '../layers/vectors.ts';
+import type { VectorLayer, VectorSublayer } from '../cartography/vectors.ts';
+import type { RoofMode } from '../city/roofs.ts';
+import type { Style, StyleLayer } from '../style/vectorstyle.ts';
 import type { Drape, Tiles3dOptions } from '../types.ts';
-import type { RoofMode } from '../util/roofs.ts';
 import { MapContext, SwipeContext, useRank, useStableOptions, VectorTilesContext } from './context.ts';
 import { VectorTiles } from './VectorTiles.tsx';
 

@@ -16,7 +16,7 @@ export {
   type TacticalGraphics,
   type TacticalGraphicsOptions,
   type TacticalHost,
-} from './military/graphics.ts';
+} from './defense/graphics.ts';
 export {
   addMilitarySymbols,
   type MilitaryHost,
@@ -24,7 +24,7 @@ export {
   type MilitarySymbols,
   type Milsymbol,
   type MilsymbolOptions,
-} from './military/symbols.ts';
+} from './defense/symbols.ts';
 export {
   mergeTactical,
   type TacticalGraphic,
@@ -33,4 +33,4 @@ export {
   type TacticalProperties,
   tacticalGraphic,
   tacticalKind,
-} from './military/tactical.ts';
+} from './defense/tactical.ts';

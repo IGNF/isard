@@ -1,9 +1,9 @@
 /** The map's clock: its time set and run, the 'time' event, and the layers following it */
 import { describe, expect, test } from 'bun:test';
-import type { Feature } from '../../src/layers/features.ts';
-import { formatTime } from '../../src/layers/raster.ts';
+import { formatTime } from '../../src/cartography/raster.ts';
+import type { Feature } from '../../src/data/features.ts';
 import { dateOf, spansOf, standsAt } from '../../src/util/feature-time.ts';
-import { mapHarness } from '../map-harness.ts';
+import { mapHarness } from '../shared/map-harness.ts';
 
 const { frames, create } = await mapHarness();
 

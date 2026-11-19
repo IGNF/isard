@@ -10,15 +10,17 @@ Rust, `biome.json` (format and lint) and `tsconfig.base.json` for TypeScript.
 crates/geodesy/    the domain computations: the bodies' ellipsoids (WGS 84, Moon, Mars), ECEF and east-north-up, the
                    French geoid, the built-in projections with their convergence and scale factor, attitudes to true
                    north; run by the engine and by the command line
-crates/core/       camera and its flat views, tile selection, label placement, polygons; the tessellation module of the
-                   basemap workers (its `module` feature)
+crates/core/       the base (camera and its flat views, tile selection, draw list, polygons, styles) and the trades'
+                   folders (cartography, city, networks, analysis, imagery); the tessellation module of the basemap
+                   workers (its `module` feature)
 crates/tiles3d/    3D Tiles tree, traversal and decoding (meshopt, quantization, b3dm, pnts, glb)
-crates/pointcloud/ point clouds: COPC (LAS header, octree hierarchy, LAZ chunks), the octree traversal; the LAZ
+crates/lidar/      point clouds: COPC (LAS header, octree hierarchy, LAZ chunks), the octree traversal; the LAZ
                    decoder is built apart, the point cloud module of the workers
 crates/engine-wgpu/ the WebAssembly engine on wgpu: the ground, the layers (render/), picking, the passes; built twice,
                    through WebGPU and through wgpu's WebGL2 fallback (its `webgl` feature)
-crates/grid/       GRIB2 and classic NetCDF files read into grids (a model's wind): the grid module of the basemap workers
-crates/cli/        the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
+crates/weather/    GRIB2 and classic NetCDF files read into grids (a model's wind): the grid module of the basemap
+                   workers; the flow layers' particles
+crates/tools/      the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
                    heights, panorama attitudes), the projections checked against PROJ
 packages/typescript/ the npm package isard: GeoMap, layer handles, overlays, workers, isard/react
 packages/react-native/  the npm package isard-react-native: the map in a React Native app's WebView (an iframe on the web)
@@ -36,39 +38,53 @@ scripts/           build (and its size budget), dev server, release
 
 ### The package's sources
 
+Cut by trade, with a base every trade uses ([the rules and the table of the trades](../contribute/domain)):
+
 ```
 packages/typescript/src/
-  index.ts, formats.ts, projections.ts, geoplateforme.ts   the entry points (isard, isard/formats…)
+  index.ts, formats.ts, projections.ts, geoplateforme.ts, military.ts, element.ts, three.ts   the entry points
   map.ts, settings.ts, types.ts                            GeoMap, its options and public types
-  panoramax.ts                                             Panoramax's photos, sequences and style
-  grids.ts, grid-module.ts                                 a model's GRIB2 and NetCDF files read into grids (the
-                                                           grid module, loaded by the basemap workers)
-  map/         GeoMap's parts: the layers' order, overlays and controls, frame loop, hover picking, engines, workers,
-               the canvas, credits, viewsheds, the symbols' atlases, the panoramas' host
   engine-loader.ts                                         the engines and workers loaded (assetsUrl), at the root:
                                                            their URLs are next to it in dist and in bundles
-  decoding/    the 3D Tiles decoding workers: their pool (the tile loader), their protocol, the decoders
-  layers/      the layer handles, a file each (layers.ts their base): rasters, networks, 3D
-               Tiles, ground shaders, custom layers, models, features, extrusions, labels (glyphs, icons), point
-               clouds, flows, vectors, trees, photos, panoramas
-  basemap/     basemaps, vector tiles and styles, MVT, PMTiles, the relief, rasters reprojected, WMTS grids; where
-               the trees grow (woods.ts) and the things the workers place (placed.ts); basemap/models/: the glTF
-               models made in the page (trees, street furniture, their meshes), which the workers never load
-  data/        CRSs and formats: KML, GPX, TopoJSON, XML, COLLADA, IFC
-  ui/          markers, popups, panels, controls, their CSS, the mouse, touch and keys
-  util/        geodesy (geo.ts), colors, math, requests (the page's headers: requests.ts; those that fail:
-               fetch.ts), glTF binaries, guards of outside data, byte reading, roofs, the sun, the style's floats,
-               animations, an LRU
-  bind/        what the framework bindings share, free of any framework: a layer's changes, their order
-  react/       isard/react: the components and hooks
-  workers/     the two workers (bundled on their own); workers/basemap/: the basemap worker's jobs and its messages
-               (protocol.ts)
-  wasm/        the engines' bindings (generated by the build)
-packages/typescript/test/ the same folders, mostly a test per module (fakes.ts: the engine and the DOM faked)
+  geodesy/      the CRSs (crs.ts: the built-in ones a facade over the geodesy module, module.ts; gridNorth), WKT
+                (prj.ts), MGRS
+  data/         the features and their layers (features.ts: fills, lines, circles), GeoJSON in columns and GeoArrow,
+                the formats: Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, XML, zip, SQLite; a WFS followed
+  networks/     the network layers
+  relief/       the relief's tiles (terrain.ts), several reliefs composed, DTED, ground shaders
+  weather/      a model's GRIB2 and NetCDF files read into grids (the grid module, loaded by the basemap workers),
+                the flow layers
+  lidar/        point clouds (COPC, EPT, Potree, VPC), splats
+  city/         extrusions and roofs, 3D Tiles, models (glTF, COLLADA, IFC), trees (where they grow: woods.ts; what
+                the workers place: placed.ts; meshes/: the trees' and the street furniture's meshes made in the page),
+                volumes, a tileset's coverage
+  cartography/  basemaps, raster layers and their sources (WMTS, TMS, COG and TIFF, NITF, PMTiles, MBTiles,
+                GeoPackage, OGC API), rasters reprojected (grid.ts, resample.ts) and vector tiles regridded, vector
+                tiles (vectortiles.ts and vectortiles/: its sublayers), labels (symbols, glyphs, icons, their
+                atlases), the Géoplateforme, the CRS and MGRS grids drawn
+  imagery/      panoramas, photos, Panoramax, videos and their KLV, images projected
+  defense/      military symbols, tactical graphics (isard/military)
+  analysis/     lines of sight, viewsheds, the clipping volume
+  map/          GeoMap's parts: the layers' order, overlays and controls, frame loop, hover picking, engines,
+                the basemap workers' pool, the canvas, credits, the description of a map, effects, immersive sessions
+  layers/       the layers' base (layers.ts), custom and shader layers
+  style/        MapLibre's style expressions every layer evaluates (vectorstyle.ts), the style's floats
+  decoding/     the 3D Tiles decoding workers: their pool (the tile loader), their protocol, the decoders; basemap/:
+                what the basemap workers' jobs share (their messages, protocol.ts; their state, the geometry)
+  ui/           markers, popups, panels, controls, their CSS, the mouse, touch and keys
+  util/         geodesy on the page (geo.ts), colors, math, requests (the page's headers: requests.ts; those that
+                fail: fetch.ts), glTF binaries, GeoJSON's types, guards of outside data, byte reading, the sun,
+                animations, an LRU
+  bind/         what the framework bindings share, free of any framework: a layer's changes, their order
+  react/        isard/react: the components and hooks
+  workers/      the two workers' entry points (bundled on their own); their jobs in each trade's worker/ folder
+  wasm/         the engines' bindings (generated by the build)
+packages/typescript/test/ the same folders, a test per module mostly; shared/: the fakes of the engine and the DOM,
+                the map's harness, the writers of test files (MVT, NITF, PMTiles) and the fixtures
 packages/typescript/vite.js the Vite plugin (isard/vite)
 ```
 
-`crates/geodesy`, `crates/core`, `crates/tiles3d` and `crates/pointcloud` have no GPU and no I/O: tested natively (the raster cache,
+`crates/geodesy`, `crates/core`, `crates/tiles3d`, `crates/lidar` and `crates/weather` have no GPU and no I/O: tested natively (the raster cache,
 the 3D Tiles state, the styles, the labels' placement are there); `crates/engine-wgpu` is built for WebAssembly only. The package's pure
 modules (MVT, style expressions, colors, glyphs) are tested by `bun test`.
 
@@ -83,7 +99,7 @@ bun install
 bun run dev          # builds, then serves the demo on :5180, the benchmark on /bench/, the examples on /examples/
 bun run build        # the engine, the package, the demo and the examples; build:bench adds the benchmark
 bun run test         # Rust tests, then the package's (bun test)
-bun run test:cli     # the command line built natively and run on a GeoTIFF (crates/cli)
+bun run test:tools     # the command line built natively and run on a GeoTIFF (crates/tools)
 bun run lint         # Biome, rustfmt, clippy pedantic (native and wasm, every feature), warnings as errors
 bun run typecheck    # strict TypeScript
 bun run docs:dev     # this site, with the examples live and the API reference generated
@@ -98,8 +114,8 @@ The command line runs the map's domain computations on files, before the map
 ([Data prepared before the map](./prepare)):
 
 ```sh
-cargo run --release -p isard-cli -- reproject parcels.geojson parcels-wgs84.geojson
-cargo run --release -p isard-cli -- proj-check       # the projections' reference points made again with PROJ
+cargo run --release -p isard-tools -- reproject parcels.geojson parcels-wgs84.geojson
+cargo run --release -p isard-tools -- proj-check       # the projections' reference points made again with PROJ
 ```
 
 ## A layer from end to end
@@ -107,7 +123,7 @@ cargo run --release -p isard-cli -- proj-check       # the projections' referenc
 A layer crosses four parts, the same way each time; `addCircles` as an example:
 
 1. **The API**: `GeoMap.addCircles` (`packages/typescript/src/map.ts`) makes a `CircleLayer`
-   (`packages/typescript/src/layers/features.ts`), the handle the page keeps: it reads the GeoJSON, turns the options into
+   (`packages/typescript/src/data/features.ts`), the handle the page keeps: it reads the GeoJSON, turns the options into
    the engine's numbers (`circleStyle`), and calls the engine.
 2. **The bindings**: the engine's methods are Rust functions exported by `#[wasm_bindgen]`, under their JavaScript name
    (`#[wasm_bindgen(js_name = addCircles)]` in `crates/engine-wgpu/src/render/layers/features/circles.rs`); the build makes

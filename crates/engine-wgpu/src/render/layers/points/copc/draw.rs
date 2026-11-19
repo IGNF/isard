@@ -12,8 +12,8 @@ use crate::render::shared::loading::State;
 use glam::DVec3;
 use isard_core::view::camera::View;
 use isard_geodesy::body as geodesy;
-use pointcloud::points::{COLOR, INTENSITY, RETURNS};
-use pointcloud::traversal::NodeId;
+use lidar::points::{COLOR, INTENSITY, RETURNS};
+use lidar::traversal::NodeId;
 use wasm_bindgen::JsValue;
 
 impl PointCloudLayer {
@@ -120,7 +120,7 @@ impl PointCloudLayer {
             return None;
         };
 
-        if vertex.len() < pointcloud::points::STRIDE {
+        if vertex.len() < lidar::points::STRIDE {
             return None;
         }
 

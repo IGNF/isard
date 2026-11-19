@@ -4,16 +4,16 @@ use isard_geodesy::body as geodesy;
 use serde_json::{Value, json};
 
 /// A tile of the Lille photomesh (Métropole Européenne de Lille, 2020, 5 cm)
-const LILLE: &[u8] = include_bytes!("../../tests/data/lille_L11_00.b3dm");
+const LILLE: &[u8] = include_bytes!("../../data/lille_L11_00.b3dm");
 
 /// The instanced and composite test tiles of `CesiumJS` (Apache-2.0): 25 instances of a box each
-const INSTANCED: &[u8] = include_bytes!("../../tests/data/instancedWithBatchTable.i3dm");
-const ORIENTED: &[u8] = include_bytes!("../../tests/data/instancedOrientation.i3dm");
-const QUANTIZED: &[u8] = include_bytes!("../../tests/data/instancedQuantized.i3dm");
-const SCALED: &[u8] = include_bytes!("../../tests/data/instancedScaleNonUniform.i3dm");
-const COMPOSITE: &[u8] = include_bytes!("../../tests/data/composite.cmpt");
-const NESTED: &[u8] = include_bytes!("../../tests/data/compositeOfComposite.cmpt");
-const BY_URL: &[u8] = include_bytes!("../../tests/data/compositeOfInstanced.cmpt");
+const INSTANCED: &[u8] = include_bytes!("../../data/instancedWithBatchTable.i3dm");
+const ORIENTED: &[u8] = include_bytes!("../../data/instancedOrientation.i3dm");
+const QUANTIZED: &[u8] = include_bytes!("../../data/instancedQuantized.i3dm");
+const SCALED: &[u8] = include_bytes!("../../data/instancedScaleNonUniform.i3dm");
+const COMPOSITE: &[u8] = include_bytes!("../../data/composite.cmpt");
+const NESTED: &[u8] = include_bytes!("../../data/compositeOfComposite.cmpt");
+const BY_URL: &[u8] = include_bytes!("../../data/compositeOfInstanced.cmpt");
 
 #[test]
 fn decodes_instanced_models() {
@@ -109,9 +109,9 @@ fn meshopt_variants_decode_like_the_original() {
     let o = &original.primitives[0];
 
     for (name, bytes, tolerance) in [
-        ("noq", &include_bytes!("../../tests/data/lille_noq.glb")[..], 0.01),
-        ("q", &include_bytes!("../../tests/data/lille_q.glb")[..], 0.6),
-        ("vpf", &include_bytes!("../../tests/data/lille_vpf.glb")[..], 0.6),
+        ("noq", &include_bytes!("../../data/lille_noq.glb")[..], 0.01),
+        ("q", &include_bytes!("../../data/lille_q.glb")[..], 0.6),
+        ("vpf", &include_bytes!("../../data/lille_vpf.glb")[..], 0.6),
     ] {
         // The glb were extracted from the b3dm without its RTC_CENTER: given back as the tile transform
         let rtc = DMat4::from_translation(DVec3::new(
@@ -167,7 +167,7 @@ fn meshopt_variants_decode_like_the_original() {
 /// The tile compressed with Draco (gltf-pipeline): its geometry is decoded outside (workers), then given back
 #[test]
 fn draco_primitives_are_requested_then_used() {
-    let bytes = include_bytes!("../../tests/data/lille_draco.glb");
+    let bytes = include_bytes!("../../data/lille_draco.glb");
     let requests = draco_requests(bytes).unwrap();
 
     assert_eq!(requests.len(), 1);
@@ -198,7 +198,7 @@ fn draco_primitives_are_requested_then_used() {
 #[test]
 fn basisu_textures_prefer_the_ktx2_image() {
     let mesh = decode(
-        include_bytes!("../../tests/data/lille_ktx2.glb"),
+        include_bytes!("../../data/lille_ktx2.glb"),
         &DMat4::IDENTITY,
         true,
         &[],
@@ -383,12 +383,12 @@ fn try_all(bytes: &[u8]) {
 fn malformed_tiles_never_panic() {
     let fixtures: [&[u8]; 7] = [
         LILLE,
-        include_bytes!("../../tests/data/helix_points_meshopt.glb"),
-        include_bytes!("../../tests/data/lille_noq.glb"),
-        include_bytes!("../../tests/data/lille_q.glb"),
-        include_bytes!("../../tests/data/lille_vpf.glb"),
-        include_bytes!("../../tests/data/lille_draco.glb"),
-        include_bytes!("../../tests/data/lille_ktx2.glb"),
+        include_bytes!("../../data/helix_points_meshopt.glb"),
+        include_bytes!("../../data/lille_noq.glb"),
+        include_bytes!("../../data/lille_q.glb"),
+        include_bytes!("../../data/lille_vpf.glb"),
+        include_bytes!("../../data/lille_draco.glb"),
+        include_bytes!("../../data/lille_ktx2.glb"),
     ];
     let mut r = Random(0x9E37_79B9_7F4A_7C15);
 

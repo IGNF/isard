@@ -14,8 +14,9 @@ use crate::render::shaders::{self, Shader};
 use crate::render::shared::overlay::{self, Overlay};
 use crate::render::{Shared, shared::table};
 use glam::DVec2;
+use isard_core::cartography::vector_tiles::line_layer;
+use isard_core::mesh::pieces::BUCKETS;
 use isard_core::mesh::pieces::{Grid, Piece, Visible, ranges_into};
-use isard_core::mesh::vector_tiles::{BUCKETS, line_layer};
 use isard_core::style::Layout;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -60,7 +61,7 @@ struct Line {
 const _: () = assert!(STRIDE == 28);
 
 /// Geometry of a line layer: polylines in Mercator, each with its feature
-pub use isard_core::mesh::vector_tiles::Polylines;
+pub use isard_core::cartography::vector_tiles::Polylines;
 
 /// The layer's own uniforms, as `lines.wgsl` reads them
 #[repr(C)]

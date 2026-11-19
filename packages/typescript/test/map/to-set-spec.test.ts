@@ -1,10 +1,10 @@
 /** A map's description given back (`toSpec`) and the map brought to another one (`setSpec`), only what changed applied */
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
-import type { FeatureCollection } from '../../src/data/geojson.ts';
-import { mapHarness } from '../map-harness.ts';
+import type { FeatureCollection } from '../../src/util/geojson.ts';
+import { mapHarness } from '../shared/map-harness.ts';
 
 const { GeoMap, create, fetchMock } = await mapHarness();
-const { LineLayer } = await import('../../src/layers/features.ts');
+const { LineLayer } = await import('../../src/data/features.ts');
 
 const passthrough = fetchMock.getMockImplementation();
 const routes = new Map<string, () => Response>();

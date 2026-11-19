@@ -2,8 +2,9 @@
  * CSV to GeoJSON, for the feature layers: points from a longitude and a latitude column, or geometries from a WKT
  * column. `map.addCircles({ data: parseCsv(await (await fetch('stations.csv')).text()) })`.
  */
-import type { Feature, FeatureCollection, Geometry, Position, Properties } from '../layers/features.ts';
-import { type CrsLike, reproject } from './crs.ts';
+
+import { type CrsLike, reproject } from '../geodesy/crs.ts';
+import type { Feature, FeatureCollection, Geometry, Position, Properties } from './features.ts';
 
 export interface CsvOptions {
   /** The column of the longitudes (or x), default the first named lon, lng, long, longitude or x */
