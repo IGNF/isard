@@ -50,6 +50,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The point clouds' LAZ decoder on laz 0.14: a COPC chunk decoded 1.4 to 3 times as fast (native), the point cloud
+  module some 1.5 KB gzipped larger.
 - `CHANGELOG.md` merged by its entries (`scripts/changelog-merge.ts`, set up by `bun run setup:git`): each branch
   adds to `[Unreleased]`, and the second to merge no longer conflicts; git keeps one side's entries and adds the
   other's in their section (Added, Changed, Fixed), an entry rewritten on one side replacing the old one, anything
