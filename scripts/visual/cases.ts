@@ -206,10 +206,10 @@ const caseOf = (name: string): Case => {
 
 /**
  * The cases to run: the built examples (not the local scratch pages, `zz-*`), their views and versions; those named
- * in `only` (an example brings its views and versions, an opt-in one only when named), else all but the opt-in ones;
- * the `shard`-th of `shards` parts (every `shards`-th case, sorted by name)
+ * in `only` (an example brings its views and versions, an opt-in one only when named), else all but the opt-in ones,
+ * sorted by name (Playwright splits them into shards)
  */
-export const casesToRun = (root: string, only: string[], shard?: [number, number]): Case[] => {
+export const casesToRun = (root: string, only: string[]): Case[] => {
   const built = readdirSync(join(root, 'examples'), { withFileTypes: true })
     .filter((e) => e.isDirectory() && !e.name.startsWith('zz-'))
     .filter((e) => existsSync(join(root, 'examples/dist', e.name, 'main.js')))
@@ -235,9 +235,5 @@ export const casesToRun = (root: string, only: string[], shard?: [number, number
     );
   };
 
-  return [...built, ...views, ...variants]
-    .filter(chosen)
-    .sort()
-    .filter((_, i) => !shard || i % shard[1] === shard[0] - 1)
-    .map(caseOf);
+  return [...built, ...views, ...variants].filter(chosen).sort().map(caseOf);
 };

@@ -4,14 +4,16 @@
  * without fixture is answered 404 and reported, without failing: how many tiles past the screen's edge a map asks for
  * depends on timing, only the pixels decide.
  *
- * Requests are intercepted with the Fetch domain of the BROWSER target: it sees the requests of the page's workers too
- * (tiles, glyphs, sprites are fetched in workers), which puppeteer's page.setRequestInterception does not. Each
- * browser has its own interception and its own `Traffic`: the tests run one page at a time in each browser.
+ * Requests are intercepted with the Fetch domain of the BROWSER target (a CDP session on Playwright's browser): it sees
+ * the requests of the page's workers too (tiles, glyphs, sprites are fetched in workers), and its pictures were checked
+ * equal to those of the runner before Playwright. Each Playwright worker has its own browser, interception, `Traffic`
+ * and copy of the manifest: one page at a time in each, and a recording runs one worker so that the manifest it writes
+ * holds every request.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Browser, CDPSession, Protocol } from 'puppeteer-core';
+import type { Browser, CDPSession } from '@playwright/test';
 import { isardFromBuild } from '../chrome.ts';
 
 /** A recorded answer: the URL, the range asked for (point clouds, part of its key), the status and the type */
@@ -127,7 +129,7 @@ export type Fixtures = ReturnType<typeof fixtures>;
  * other from the fixtures. Its traffic, counted
  */
 export const intercept = async (browser: Browser, origin: string, dist: string, store: Fixtures): Promise<Traffic> => {
-  const session: CDPSession = await browser.target().createCDPSession();
+  const session: CDPSession = await browser.newBrowserCDPSession();
   const traffic: Traffic = {
     pending: 0,
     lastActivity: Date.now(),
@@ -140,20 +142,20 @@ export const intercept = async (browser: Browser, origin: string, dist: string, 
     { name: 'Access-Control-Allow-Origin', value: '*' },
     { name: 'Access-Control-Allow-Headers', value: '*' },
   ];
-  const fulfill = (requestId: string, responseCode: number, headers: Protocol.Fetch.HeaderEntry[], body: Buffer) =>
+  const fulfill = (requestId: string, responseCode: number, headers: { name: string; value: string }[], body: Buffer) =>
     session.send('Fetch.fulfillRequest', {
       requestId,
       responseCode,
       responseHeaders: [...cors, ...headers],
       body: body.toString('base64'),
     });
-  const answer = async ({ requestId, request }: Protocol.Fetch.RequestPausedEvent) => {
-    if (request.method === 'OPTIONS') return fulfill(requestId, 204, [], Buffer.alloc(0));
+  const answer = async (requestId: string, url: string, method: string, range: string | undefined) => {
+    if (method === 'OPTIONS') return fulfill(requestId, 204, [], Buffer.alloc(0));
 
-    const found = await store.find(request.url, request.headers.Range ?? request.headers.range);
+    const found = await store.find(url, range);
 
     if (!found) {
-      traffic.missing.add(request.url);
+      traffic.missing.add(url);
 
       return fulfill(requestId, 404, [], Buffer.alloc(0));
     }
@@ -163,8 +165,7 @@ export const intercept = async (browser: Browser, origin: string, dist: string, 
     return fulfill(requestId, found.fixture.status, [{ name: 'Content-Type', value: found.fixture.type }], found.body);
   };
 
-  session.on('Fetch.requestPaused', (event: Protocol.Fetch.RequestPausedEvent) => {
-    const { requestId, request } = event;
+  session.on('Fetch.requestPaused', ({ requestId, request }) => {
     const isard = isardFromBuild(request.url, dist);
 
     traffic.asked.add(request.url);
@@ -180,7 +181,7 @@ export const intercept = async (browser: Browser, origin: string, dist: string, 
     }
     traffic.pending++;
     traffic.lastActivity = Date.now();
-    answer(event)
+    answer(requestId, request.url, request.method, request.headers.Range ?? request.headers.range)
       .catch((e) => console.warn(`  ${request.url}: ${e}`))
       .finally(() => {
         traffic.pending--;

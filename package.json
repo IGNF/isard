@@ -43,6 +43,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
+    "@playwright/test": "1.65.0",
     "@puppeteer/browsers": "3.2.7",
     "@types/bun": "^1.4.4",
     "@types/pngjs": "6.0.5",

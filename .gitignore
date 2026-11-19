@@ -18,8 +18,10 @@ docs/public/map.schema.json
 docs/.vitepress/cache/
 docs/.vitepress/dist/
 docs/reference/
-# Visual tests: the screenshots and diffs of a failed run
+# Visual tests: the pictures of a failed run, the HTML report, the CI's blob reports
 tests/visual/out/
+tests/visual/report/
+tests/visual/blob/
 # The QGIS plugin: the viewer copied in and the archive, by scripts/qgis.ts
 integrations/qgis/isard_viewer/viewer/
 integrations/qgis/dist/

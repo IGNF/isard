@@ -3,7 +3,7 @@
  * for a while), its map's canvas taken as a PNG. Only the canvas: HTML panels, controls and markers use the system's
  * fonts, which differ from a machine to another.
  */
-import type { Browser, Page } from 'puppeteer-core';
+import { type Browser, type Frame, type Page, test as playwright } from '@playwright/test';
 import type { Case } from './cases.ts';
 import { clear, type Traffic } from './fixtures.ts';
 
@@ -99,28 +99,13 @@ const leakedFrom = (traffic: Traffic, origin: string, allowed: readonly string[]
       })
     : [];
 
-/** `test`'s page opened, waited on until its map is done, its canvas taken */
-const capture = async (
-  page: Page,
-  traffic: Traffic,
-  origin: string,
-  test: Case,
-  start: number,
-): Promise<{ shot: Buffer; refused: string[] }> => {
-  await page.goto(`${origin}${test.path}`, { waitUntil: 'load' });
-
-  // The map's document: the page's, or the React Native view's iframe
-  const frame =
-    test.variant === 'react-native'
-      ? await (await page.waitForSelector('iframe', { timeout: TIMEOUT_MS }))?.contentFrame()
-      : page.mainFrame();
-
-  if (!frame) throw new Error(`${test.name}: no frame`);
-  await frame.waitForSelector('#map canvas', { timeout: TIMEOUT_MS });
-
-  // Done: no request for QUIET_MS, no worker job unanswered and, unless frozen, no frame asked for during the last
-  // second. A poll held up by the page's main thread (a long task: thousands of buildings extruded), or a tile still
-  // in a worker, is no quiet time: what the page does next (the basemap's label tiles) has not been asked for yet
+/**
+ * Waits until the map of `frame` is done: no request for QUIET_MS, no worker job unanswered and, unless frozen, no
+ * frame asked for during the last second. A poll held up by the page's main thread (a long task: thousands of
+ * buildings extruded), or a tile still in a worker, is no quiet time: what the page does next (the basemap's label
+ * tiles) has not been asked for yet. Gives up TIMEOUT_MS after `start`: the picture is then taken as it is
+ */
+const waitUntilDone = async (frame: Frame, traffic: Traffic, frozen: boolean, start: number) => {
   let frames: unknown = -1;
   let still = 0;
 
@@ -135,33 +120,54 @@ const capture = async (
     if (busy) traffic.lastActivity = Date.now();
     still = now === frames && !busy ? still + POLL_MS : 0;
     frames = now;
-    if (traffic.pending === 0 && Date.now() - traffic.lastActivity >= QUIET_MS && (test.frozen || still >= 1000)) break;
+    if (traffic.pending === 0 && Date.now() - traffic.lastActivity >= QUIET_MS && (frozen || still >= 1000)) break;
   }
-  if (test.frozen) await sleep(1000);
+  if (frozen) await sleep(1000);
   // Two more frames, the last one composited
   await frame.evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+};
+
+/** `test`'s page opened, waited on until its map is done, its canvas taken */
+const capture = async (
+  page: Page,
+  traffic: Traffic,
+  origin: string,
+  test: Case,
+  start: number,
+): Promise<{ shot: Buffer; refused: string[] }> => {
+  await page.goto(`${origin}${test.path}`, { waitUntil: 'load' });
+
+  // The map's document: the page's, or the React Native view's iframe
+  const frame =
+    test.variant === 'react-native'
+      ? await (await page.waitForSelector('iframe', { timeout: TIMEOUT_MS })).contentFrame()
+      : page.mainFrame();
+
+  if (!frame) throw new Error(`${test.name}: no frame`);
+  await frame.waitForSelector('#map canvas', { timeout: TIMEOUT_MS });
+  // One step in the report, however many polls it takes
+  await playwright.step('wait until the map is done', () => waitUntilDone(frame, traffic, test.frozen, start));
 
   const refused: unknown = await frame.evaluate('window.__csp');
-  const canvas = await frame.$('#map canvas');
-  const shot = Buffer.from((await canvas?.screenshot({ type: 'png' })) ?? []);
+  const shot = await frame.locator('#map canvas').first().screenshot({ type: 'png', animations: 'allow' });
 
   return { shot, refused: Array.isArray(refused) ? refused.map(String) : [] };
 };
 
-/** `test` drawn in `browser`, its requests counted in `traffic`, its page served at `origin` */
+/** `test` drawn in a page of its own in `browser`, its requests counted in `traffic`, its page served at `origin` */
 export const draw = async (browser: Browser, traffic: Traffic, origin: string, test: Case): Promise<Drawn> => {
-  const page = await browser.newPage();
-  const errors: string[] = [];
   const [width, height] = test.viewport;
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  const errors: string[] = [];
 
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.setViewport({ width, height, deviceScaleFactor: 1 });
-  await page.evaluateOnNewDocument(instrument(test.frozen));
+  await page.addInitScript(instrument(test.frozen));
   clear(traffic);
 
   const start = Date.now();
   // Closed whatever happens: a page left open would go on asking for tiles, counted in the next case's traffic
-  const { shot, refused } = await capture(page, traffic, origin, test, start).finally(() => page.close());
+  const { shot, refused } = await capture(page, traffic, origin, test, start).finally(() => context.close());
   const seconds = (Date.now() - start) / 1000;
 
   return {

@@ -4,5 +4,5 @@
     "lib": ["ES2022"],
     "types": ["bun"]
   },
-  "include": ["."]
+  "include": [".", "../playwright.config.ts"]
 }
