@@ -43,9 +43,9 @@ impl<T: draw::Resources> Resources for T {
                 features,
                 batch,
             } => Some([
-                (groups::overlay(shared, &overlay), None),
-                (groups::features(shared, &features), None),
-                (groups::blocks(shared, &batch)?, None),
+                (groups::overlay(shared, &overlay), overlay.offset),
+                (groups::features(shared, &features), features.offset),
+                (groups::blocks(shared, &batch)?, batch.offset),
             ]),
         }
     }

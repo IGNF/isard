@@ -7,6 +7,7 @@ use crate::render::draw::memory::{GroupKey, Objects};
 use crate::render::layers::features::Features;
 use crate::render::shared::overlay::Overlay;
 use isard_core::draw::Group;
+use isard_core::draw::gpu::Object;
 
 /// A slot's texture view, or `empty` when the slot is empty or its object freed
 fn view<'a>(objects: &'a Objects, group: &Group, slot: usize, empty: &'a wgpu::TextureView) -> &'a wgpu::TextureView {
@@ -31,20 +32,37 @@ fn texture(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
     }
 }
 
-/// The key a group is kept by: its kind, its own uniforms, its other objects
+/// The key a group is kept by: its kind, its uniforms, its other objects; kept by its uniforms, or by its first
+/// table when it reads a slot of them (others bind them too)
 fn key(kind: &'static str, group: &Group) -> GroupKey {
+    let own = group.uniforms.id();
+
     GroupKey {
         kind,
-        own: group.uniforms.id(),
+        own,
+        owner: match (group.offset, group.objects[0]) {
+            (Some(_), Some(table)) => table,
+            _ => Object::Buffer(own),
+        },
         binds: group.objects,
     }
 }
 
-/// A group's uniforms (its binding 0)
-fn uniforms<'a>(objects: &'a Objects, group: &Group) -> wgpu::BindGroupEntry<'a> {
+/// A group's uniforms (its binding 0): whole, or a window of `slot` bytes when it reads a slot of them (its offset
+/// given per draw)
+fn uniforms<'a>(objects: &'a Objects, group: &Group, slot: u64) -> wgpu::BindGroupEntry<'a> {
+    let buffer = objects.buffer(group.uniforms);
+
     wgpu::BindGroupEntry {
         binding: 0,
-        resource: objects.buffer(group.uniforms).as_entire_binding(),
+        resource: match group.offset {
+            Some(_) => wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                buffer,
+                offset: 0,
+                size: wgpu::BufferSize::new(slot),
+            }),
+            None => buffer.as_entire_binding(),
+        },
     }
 }
 
@@ -66,7 +84,7 @@ fn create(
 pub fn overlay(shared: &Shared, group: &Group) -> wgpu::BindGroup {
     shared.memory.group(key("overlay", group), |objects| {
         let entries = [
-            uniforms(objects, group),
+            uniforms(objects, group, 0),
             texture(1, view(objects, group, 0, &shared.empty_page)),
             texture(2, view(objects, group, 1, &shared.empty_heights)),
             texture(3, view(objects, group, 2, &shared.empty_page)),
@@ -85,7 +103,7 @@ pub fn overlay(shared: &Shared, group: &Group) -> wgpu::BindGroup {
 pub fn features(shared: &Shared, group: &Group) -> wgpu::BindGroup {
     shared.memory.group(key("features", group), |objects| {
         let entries = [
-            uniforms(objects, group),
+            uniforms(objects, group, 0),
             texture(1, table(objects, group, 0)),
             texture(2, table(objects, group, 1)),
             texture(3, table(objects, group, 2)),
@@ -100,6 +118,28 @@ pub fn features(shared: &Shared, group: &Group) -> wgpu::BindGroup {
     })
 }
 
+/// A vector tile's features' group (2): its sublayer's slot of the layer's feature uniforms, its styles, values,
+/// visibility and ramp, the ramp's sampler, its line table
+pub fn tile_features(shared: &Shared, group: &Group) -> wgpu::BindGroup {
+    shared.memory.group(key("tile features", group), |objects| {
+        let slot = size_of::<isard_scene::features::FeatureUniforms>() as u64;
+        let entries = [
+            uniforms(objects, group, slot),
+            texture(1, table(objects, group, 0)),
+            texture(2, table(objects, group, 1)),
+            texture(3, table(objects, group, 2)),
+            texture(4, table(objects, group, 3)),
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::Sampler(&shared.linear),
+            },
+            texture(6, table(objects, group, 4)),
+        ];
+
+        create(shared, "tile features", &shared.tile_features_layout, &entries)
+    })
+}
+
 /// An extrusion batch's group (3): its uniforms, the linked network's values, its anchors; None before the first
 /// extrusion layer made the material's pipelines (and its layout)
 pub fn blocks(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
@@ -107,7 +147,7 @@ pub fn blocks(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
 
     Some(shared.memory.group(key("extrusions", group), |objects| {
         let entries = [
-            uniforms(objects, group),
+            uniforms(objects, group, 0),
             texture(1, table(objects, group, 0)),
             texture(2, table(objects, group, 1)),
         ];

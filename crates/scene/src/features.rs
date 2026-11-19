@@ -211,10 +211,7 @@ impl Features {
     /// Its group (2), described: its uniforms, then its styles, values, visibility and ramp
     #[must_use]
     pub fn bindings(&self) -> Group<'_> {
-        Group {
-            uniforms: &self.uniforms,
-            objects: self.tables().map(|table| Some(table.object())),
-        }
+        Group::new(&self.uniforms, &self.tables().map(|table| Some(table.object())))
     }
 
     /// GPU memory of its tables and uniforms (bytes)

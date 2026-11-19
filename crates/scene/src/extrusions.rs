@@ -225,10 +225,7 @@ impl ExtrusionLayer {
         let values = self.link.as_ref().map_or(&self.empty.0, |(_, values, _)| values);
         let anchors = batch.anchors.as_ref().unwrap_or(&self.empty.1);
 
-        Group {
-            uniforms: &batch.uniforms,
-            objects: [Some(values.object()), Some(anchors.object()), None, None],
-        }
+        Group::new(&batch.uniforms, &[Some(values.object()), Some(anchors.object())])
     }
 
     /// How a batch looks for its squares in view: its blocks stand on the relief, up to `MAX_HEIGHT` above it, and

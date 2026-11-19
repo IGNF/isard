@@ -20,7 +20,7 @@ mod sort;
 mod tile;
 
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
-use crate::render::draw::groups::Described;
+use crate::render::draw::groups::{self, Described};
 use crate::render::draw::{self, Groups, Resources, blocks};
 use crate::render::layers::extrusions::BlockUniforms;
 use crate::render::layers::features::lines::{self, RELIEF_SEGMENTS};
@@ -1141,8 +1141,6 @@ impl VectorLayer {
                     (tile.grid.min - pad, max + pad),
                     drape.filter(|_| blocks),
                 );
-                tile.overlay_group = tile.overlay.group(frame.shared);
-                tile.bind(frame.device, frame.shared, &self.feature_slots, self.generation);
             }
         });
     }
@@ -1176,7 +1174,7 @@ impl VectorLayer {
             sort::Sorting::start(
                 (frame.device, frame.queue),
                 &self.pipelines.parts,
-                (key, tile),
+                (key, tile, &tile.overlay.group(&self.shared)),
                 generation,
             )
         });
@@ -1202,12 +1200,8 @@ impl VectorLayer {
         pass.set_bind_group(0, view, &[]);
         pass.set_bind_group(3, group, &[own_offset]);
         for tile in self.tiles.values().filter(|t| wants(t)) {
-            let Some((_, tile_group)) = &tile.group else {
-                continue;
-            };
-
-            pass.set_bind_group(1, &tile.overlay_group, &[]);
-            pass.set_bind_group(2, tile_group, &[feature_offset]);
+            pass.set_bind_group(1, &tile.overlay.group(&self.shared), &[]);
+            pass.set_bind_group(2, &self.features_group(tile, s), &[feature_offset]);
             draw(pass, tile);
         }
     }
@@ -1362,6 +1356,11 @@ impl VectorLayer {
         );
     }
 
+    /// The wgpu group (2) of `tile`'s features, at sublayer `s`'s slot, made from its description
+    fn features_group(&self, tile: &Tile, s: usize) -> wgpu::BindGroup {
+        groups::tile_features(&self.shared, &tile.features_group(&self.feature_slots, s))
+    }
+
     /// The draw list of the frame's blocks (`prepare_tiles` done, `shows` worked out): per raised sublayer shown, a
     /// draw per tile whose blocks are in view, in the order of their keys; translucent, the depth first, so that each
     /// pixel shows its nearest face only
@@ -1419,9 +1418,11 @@ impl Resources for VectorLayer {
         let tile = self.tiles.get(draw.mesh)?;
         let s = draw.bindings.0;
 
+        let features = tile.features_group(&self.feature_slots, s as usize);
+
         Some([
-            (tile.overlay_group.clone(), None),
-            (tile.group.as_ref()?.1.clone(), Some(s * SLOT as u32)),
+            (tile.overlay.group(&self.shared), None),
+            (groups::tile_features(&self.shared, &features), features.offset),
             (self.group.as_ref()?.1.clone(), Some(2 * s * SLOT as u32)),
         ])
     }
@@ -1569,15 +1570,15 @@ impl Layer for VectorLayer {
 
             pass.set_bind_group(0, encode.view_group, &[]);
             for (n, (key, _, tile)) in self.tiles.iter().filter(|(_, _, t)| t.shown.0).enumerate() {
-                let (Some((_, tile_group)), Some(Some(relief))) = (&tile.group, tile.relief_fills.get(s)) else {
+                let Some(Some(relief)) = tile.relief_fills.get(s) else {
                     continue;
                 };
                 let Some((_, group)) = &relief.group else {
                     continue;
                 };
 
-                pass.set_bind_group(1, &tile.overlay_group, &[]);
-                pass.set_bind_group(2, tile_group, &[feature_offset]);
+                pass.set_bind_group(1, &tile.overlay.group(&self.shared), &[]);
+                pass.set_bind_group(2, &self.features_group(tile, s), &[feature_offset]);
                 pass.set_bind_group(3, group, &[]);
                 // Its box's faces in front of the ground mark its pixels, its faces behind them draw there
                 if self.eye_tiles.contains(&key) {

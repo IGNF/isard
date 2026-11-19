@@ -1,14 +1,14 @@
 //! A tile of a vector layer: its feature tables, the buffers of its fills, lines, circles and blocks, the prisms its
 //! fills are drawn as in relief, its anchor (group 1) and its group (2: its tables, its sublayers' feature uniforms)
 
-use crate::render::Shared;
+use super::SLOT;
 use crate::render::draw::Store;
 use crate::render::layers::features::{Features, fills};
 use crate::render::shared::overlay::Overlay;
 use glam::DVec2;
 use isard_core::cartography::vector_tiles;
-use isard_core::draw::Handle;
 use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Table};
+use isard_core::draw::{Group, Handle};
 use isard_core::mesh::pieces::Grid;
 use isard_core::mesh::shapes::{self, OwnedPolygons, Polygons};
 use std::ops::Range;
@@ -24,8 +24,6 @@ pub(super) struct Tile {
     pub(super) grid: Grid,
     /// Its anchor and its drape over the relief (group 1), its prisms' heights with them
     pub(super) overlay: Overlay,
-    /// Its overlay's group, made again as it prepares (the vector tiles drawn by wgpu alone until #529's step 3)
-    pub(super) overlay_group: wgpu::BindGroup,
     pub(super) fill_vertices: Buffer,
     pub(super) fill_indices: Buffer,
     pub(super) polygons: OwnedPolygons,
@@ -57,8 +55,6 @@ pub(super) struct Tile {
     pub(super) heights: (f64, f64),
     /// In view this frame: its fills, its lines, its blocks
     pub(super) shown: (bool, bool, bool),
-    /// Its group (2), and the generation of the layer's uniforms it binds
-    pub(super) group: Option<(u64, wgpu::BindGroup)>,
     /// Per sublayer, once its pixels' colors are drawn over the relief: its triangles (`ReliefFill`)
     pub(super) relief_fills: Vec<Option<ReliefFill>>,
     /// Its pieces sorted by their parts over the relief (`sort`): the relief's generation they were sorted at, each
@@ -215,47 +211,12 @@ impl Tile {
         shown_range(&self.block_ranges, s, self.shown.2)
     }
 
-    /// Makes its group (2) again if the layer's uniforms changed (`generation`): its tables, the sublayers' feature
-    /// uniforms (`slots`, a dynamic offset a sublayer), its line table
-    pub(super) fn bind(&mut self, device: &wgpu::Device, shared: &Shared, slots: &Buffer, generation: u64) {
-        if self.group.as_ref().is_some_and(|(g, _)| *g == generation) {
-            return;
-        }
+    /// Its group (2), described: sublayer `s`'s slot of the layer's feature uniforms (`slots`), its features'
+    /// tables, its line table
+    pub(super) fn features_group<'a>(&'a self, slots: &'a Buffer, s: usize) -> Group<'a> {
+        let [styles, values, mask, ramp] = self.features.tables().map(|t| Some(t.object()));
 
-        let objects = shared.memory.objects();
-        let [styles, values, mask, ramp] = self.features.tables().map(|t| objects.table(t));
-        let table = objects.table(&self.line_table);
-        let view = |binding, view| wgpu::BindGroupEntry {
-            binding,
-            resource: wgpu::BindingResource::TextureView(view),
-        };
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("tile features"),
-            layout: &shared.tile_features_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                        buffer: objects.buffer(slots),
-                        offset: 0,
-                        size: wgpu::BufferSize::new(
-                            size_of::<crate::render::layers::features::FeatureUniforms>() as u64
-                        ),
-                    }),
-                },
-                view(1, styles),
-                view(2, values),
-                view(3, mask),
-                view(4, ramp),
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: wgpu::BindingResource::Sampler(&shared.linear),
-                },
-                view(6, table),
-            ],
-        });
-
-        self.group = Some((generation, group));
+        Group::new(slots, &[styles, values, mask, ramp, Some(self.line_table.object())]).at(s as u32 * SLOT as u32)
     }
 }
 

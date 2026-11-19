@@ -431,15 +431,7 @@ impl Renderer {
                         } => [overlay, features, batch],
                     };
 
-                    self.bind(
-                        encoder,
-                        &steps.translated,
-                        0,
-                        &Group {
-                            uniforms: &self.view,
-                            objects: [None; 4],
-                        },
-                    );
+                    self.bind(encoder, &steps.translated, 0, &Group::new(&self.view, &[]));
                     for (group, bound) in (1..).zip(&groups) {
                         self.bind(encoder, &steps.translated, group, bound);
                     }
@@ -484,22 +476,24 @@ impl Renderer {
         bound: &Group,
     ) {
         let objects = self.memory.objects();
+        // The group's objects are its textures', in the order of their bindings
+        let mut textures = bound.objects.iter().copied();
 
         for (&(_, binding), &slot) in translated.slots.range((group, 0)..(group + 1, 0)) {
             match slot {
                 Slot::Buffer(at) => {
                     let buffer: &ProtocolObject<dyn MTLBuffer> = objects.buffer(bound.uniforms);
+                    let offset = bound.offset.unwrap_or(0) as usize;
 
-                    // SAFETY: the group's uniforms, as large as the module reads them (the scene made them so)
+                    // SAFETY: the group's uniforms (its slot at `offset`), as large as the module reads them (the
+                    // scene made them so)
                     unsafe {
-                        encoder.setVertexBuffer_offset_atIndex(Some(buffer), 0, usize::from(at));
-                        encoder.setFragmentBuffer_offset_atIndex(Some(buffer), 0, usize::from(at));
+                        encoder.setVertexBuffer_offset_atIndex(Some(buffer), offset, usize::from(at));
+                        encoder.setFragmentBuffer_offset_atIndex(Some(buffer), offset, usize::from(at));
                     }
                 }
                 Slot::Texture(at) => {
-                    let object: Option<Object> = binding
-                        .checked_sub(1)
-                        .and_then(|i| bound.objects.get(i as usize).copied().flatten());
+                    let object: Option<Object> = textures.next().flatten();
                     let texture = object.and_then(|o| objects.texture(o)).unwrap_or_else(|| {
                         match translated.textures.get(&(group, binding)) {
                             Some(TextureKind::Uint) => &self.empties.uint,

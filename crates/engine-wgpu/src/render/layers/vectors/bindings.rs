@@ -5,7 +5,6 @@ use super::tile::Tile;
 use super::{EMPTY_SIZE, VectorLayer, tile_grid};
 use crate::engine::Engine;
 use crate::render::Shared;
-use crate::render::draw::groups::Described;
 use crate::render::layers::features::Features;
 use crate::render::layers::features::lines::buffer;
 use crate::render::shared::overlay::Overlay;
@@ -91,7 +90,6 @@ impl VectorLayer {
             feature_ranges: feature_ranges(feature_sublayer),
             origin: (min + max) / 2.0,
             grid: tile_grid(min, max),
-            overlay_group: overlay.group(shared),
             overlay,
             fill_vertices: gpu.buffer(BufferUse::Vertices, &[]),
             fill_indices: gpu.buffer(BufferUse::Indices, &[]),
@@ -122,7 +120,6 @@ impl VectorLayer {
             ground: None,
             heights: (0.0, 0.0),
             shown: (false, false, false),
-            group: None,
             relief_fills: Vec::new(),
             sorted: None,
             serial: super::tile::next_serial(),

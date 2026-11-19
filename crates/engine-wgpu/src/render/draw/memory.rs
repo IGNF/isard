@@ -1,7 +1,7 @@
 //! The GPU's memory port (`isard_core::draw::gpu::Gpu`) on wgpu: the buffers and tables the layers hold by handle,
 //! made and written here, looked up when a pass is encoded (`objects`), freed once given back and the lists made again
-//! (`release`, at the start of a frame). The groups binding them are made here too, kept by the uniforms buffer each
-//! binds as its own (`group`: an index, no hashing a draw) and dropped with the first object they bind freed.
+//! (`release`, at the start of a frame). The groups binding them are made here too, kept by the object each holds as
+//! its own (`group`: an index, no hashing a draw) and dropped with the first object they bind freed.
 
 use crate::render::layers::features::lines::buffer;
 use crate::render::shared::table;
@@ -51,19 +51,25 @@ impl Objects {
     }
 }
 
-/// What a group binds: its layout's name, its own uniforms (a buffer no other group binds as its own: what it is
-/// kept by) and the other objects it binds, by number. It is dropped with the first of them freed, and made again on
+/// What a group binds: its layout's name, its uniforms and the other objects it binds, by number, and what it is kept
+/// by: its own uniforms, or its first table when its uniforms are shared, a slot read per draw (a vector layer's
+/// sublayers, bound by each of its tiles' groups). It is dropped with the first of them freed, and made again on
 /// its next use; one binding other objects than it was made with is made again. What else it binds (its layout, a
 /// sampler, an empty table of the engine's) lives as long as the engine's `Shared`: never in the key
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupKey {
     /// Whose group it is (its layout's)
     pub kind: &'static str,
-    /// The number of its own uniforms buffer
+    /// The number of its uniforms buffer
     pub own: u32,
-    /// The other objects it binds (as many as the largest group binds: a feature layer's four tables)
-    pub binds: [Option<Object>; 4],
+    /// What it is kept by, an object no other group holds as its own: its uniforms, else its first table
+    pub owner: Object,
+    /// The other objects it binds (`isard_core::draw::Group`'s)
+    pub binds: [Option<Object>; isard_core::draw::GROUP_OBJECTS],
 }
+
+/// Groups by the number of what they are kept by
+type Kept = Vec<Option<(GroupKey, wgpu::BindGroup)>>;
 
 /// The memory of a device
 pub struct Memory {
@@ -71,8 +77,8 @@ pub struct Memory {
     queue: wgpu::Queue,
     objects: RefCell<Objects>,
     released: Released,
-    /// By the number of their own uniforms
-    groups: RefCell<Vec<Option<(GroupKey, wgpu::BindGroup)>>>,
+    /// By the number of what they are kept by, a buffer's then a table's
+    groups: RefCell<[Kept; 2]>,
 }
 
 impl Memory {
@@ -118,16 +124,20 @@ impl Memory {
 
     /// The group binding what `key` says, made by `make` the first time
     pub fn group(&self, key: GroupKey, make: impl FnOnce(&Objects) -> wgpu::BindGroup) -> wgpu::BindGroup {
-        let at = key.own as usize;
+        let (kind, at) = match key.owner {
+            Object::Buffer(id) => (0, id as usize),
+            Object::Table(id) => (1, id as usize),
+            Object::Pool(_) => unreachable!("a group is kept by its uniforms or a table"),
+        };
 
-        if let Some(Some((kept, group))) = self.groups.borrow().get(at)
+        if let Some(Some((kept, group))) = self.groups.borrow()[kind].get(at)
             && *kept == key
         {
             return group.clone();
         }
 
         let group = make(&self.objects());
-        let groups = &mut *self.groups.borrow_mut();
+        let groups = &mut self.groups.borrow_mut()[kind];
 
         if groups.len() <= at {
             groups.resize_with(at + 1, || None);
@@ -228,7 +238,7 @@ impl Gpu for Memory {
         }
         // Their numbers given again from now on: the groups binding them dropped first
         if !freed.is_empty() {
-            for kept in self.groups.borrow_mut().iter_mut() {
+            for kept in self.groups.borrow_mut().iter_mut().flatten() {
                 if kept.as_ref().is_some_and(|(key, _)| key.binds_any(&freed)) {
                     *kept = None;
                 }
@@ -256,7 +266,8 @@ mod tests {
         let key = GroupKey {
             kind: "features",
             own: 1,
-            binds: [Some(Object::Table(1)), Some(Object::Table(2)), None, None],
+            owner: Object::Buffer(1),
+            binds: [Some(Object::Table(1)), Some(Object::Table(2)), None, None, None],
         };
 
         assert!(key.binds_any(&[Object::Table(2)]));

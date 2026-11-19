@@ -13,17 +13,17 @@ pub(super) struct Sorting {
 }
 
 impl Sorting {
-    /// Starts sorting tile `key` (its overlay prepared this frame), the relief at `generation`
+    /// Starts sorting tile `key` (its overlay prepared this frame, `overlay` its group), the relief at `generation`
     pub(super) fn start(
         gpu: (&wgpu::Device, &wgpu::Queue),
         pipeline: &PartsPipeline,
-        (key, tile): (u32, &Tile),
+        (key, tile, overlay): (u32, &Tile, &wgpu::BindGroup),
         generation: u64,
     ) -> Option<Self> {
         let reading = PartsReading::start(
             gpu,
             pipeline,
-            (&tile.pieces, size_of::<TilePiece>() as u64, &tile.overlay_group),
+            (&tile.pieces, size_of::<TilePiece>() as u64, overlay),
             (tile.serial, generation),
         )?;
 

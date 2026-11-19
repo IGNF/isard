@@ -205,8 +205,41 @@ impl DrawList {
 pub struct Group<'a> {
     /// Its own uniforms: no other group binds them as its own
     pub uniforms: &'a gpu::Buffer,
-    /// Its other objects, slot by slot
-    pub objects: [Option<gpu::Object>; 4],
+    /// Where the draw reads its uniforms (bytes), when they hold a slot per part of the layer (a vector layer's
+    /// sublayers) and the material's layout binds one slot: the same group for every part, the slot chosen per draw.
+    /// None: the uniforms whole
+    pub offset: Option<u32>,
+    /// Its textures and tables, in the order of their bindings (samplers are the backend's), as many as the largest
+    /// group binds: a vector tile's features, four tables and its line table
+    pub objects: [Option<gpu::Object>; GROUP_OBJECTS],
+}
+
+/// The objects a group binds besides its uniforms, at most
+pub const GROUP_OBJECTS: usize = 5;
+
+impl<'a> Group<'a> {
+    /// A group binding `uniforms` whole and `objects`, the slots past them empty
+    #[must_use]
+    pub fn new(uniforms: &'a gpu::Buffer, objects: &[Option<gpu::Object>]) -> Self {
+        let mut all = [None; GROUP_OBJECTS];
+
+        all[..objects.len()].copy_from_slice(objects);
+
+        Self {
+            uniforms,
+            offset: None,
+            objects: all,
+        }
+    }
+
+    /// The same, reading its uniforms' slot at `offset` (bytes)
+    #[must_use]
+    pub fn at(self, offset: u32) -> Self {
+        Self {
+            offset: Some(offset),
+            ..self
+        }
+    }
 }
 
 /// The groups a draw binds after the view's (groups 1 to 3), by material
