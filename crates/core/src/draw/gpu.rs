@@ -64,7 +64,7 @@ pub fn table_size(entries: usize) -> (u32, u32) {
 }
 
 /// A resource given back, freed by the backend once no list names it (`Gpu::release`)
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Freed {
     /// A buffer, by its number
     Buffer(u32),

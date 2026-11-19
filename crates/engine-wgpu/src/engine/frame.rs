@@ -64,6 +64,8 @@ impl Engine {
     /// through `redraw`)
     pub fn render(&mut self) -> bool {
         self.frame += 1;
+        // What the layers gave back since the last frame's lists, which no list names once they are made again
+        isard_core::draw::gpu::Gpu::release(&self.shared.memory);
         self.release_held();
         self.follow_relief();
         if let Some(timing) = &mut self.timing {

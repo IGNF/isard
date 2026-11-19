@@ -20,15 +20,16 @@
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use crate::render::draw::{Groups, Resources, Store, blocks};
+use crate::render::Shared;
+use crate::render::draw::memory::GroupKey;
+use crate::render::draw::{Groups, Mesh, Resources, Store, blocks};
 use crate::render::layers::features::Features;
-use crate::render::layers::features::lines::buffer;
 use crate::render::layers::network::NetworkLayer;
 use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::overlay::{DRAPE_MARGIN, Overlay};
-use crate::render::{Shared, shared::table};
 use glam::DVec2;
 use isard_core::city::extrusion;
+use isard_core::draw::gpu::{Buffer, BufferUse, Freed, Gpu, Table, TableFormat};
 use isard_core::draw::{Blocks, Draw, DrawList, Handle, Material, Pass, Passes};
 use isard_core::mesh::pieces::{Grid, Look, Visible};
 use isard_core::mesh::shapes::Polygons;
@@ -81,17 +82,16 @@ pub struct BlockUniforms {
     pub zoom: [f32; 4],
 }
 
-/// A batch of blocks: its feature tables, its anchor, its blocks sorted by square
+/// A batch of blocks: its feature tables, its anchor, its blocks sorted by square. What it keeps on the GPU is by
+/// handle (`isard_core::draw::gpu`), but its overlay (on the relief's and the rasters' pools until #529's step 4)
 struct Batch {
     features: Features,
     overlay: Overlay,
-    /// Its uniforms and its group (3, with the link's generation it binds), its anchors on the linked network (RGBA32F
-    /// per feature: node A, node B, the costs from them)
-    uniforms: wgpu::Buffer,
-    group: Option<(u64, wgpu::BindGroup)>,
-    anchors: Option<wgpu::Texture>,
-    vertices: wgpu::Buffer,
-    indices: wgpu::Buffer,
+    /// Its uniforms, its anchors on the linked network (RGBA32F per feature: node A, node B, the costs from them)
+    uniforms: Buffer,
+    anchors: Option<Table>,
+    vertices: Buffer,
+    indices: Buffer,
     count: u32,
     origin: DVec2,
     min: DVec2,
@@ -119,13 +119,10 @@ pub struct ExtrusionLayer {
     pub facades: bool,
     /// A raster layer draped on its roofs, or every face (`setDrape`)
     pub drape: Option<DrapeStyle>,
-    pipelines: Rc<blocks::Pipelines>,
-    /// The network whose node values color the blocks: its id, its values, the highest value shown; the generation of
-    /// the link (the batches' groups made again when it changes)
-    link: Option<(u32, wgpu::Texture, f32)>,
-    generation: u64,
+    /// The network whose node values color the blocks: its id, its values, the highest value shown
+    link: Option<(u32, Rc<Table>, f32)>,
     /// Bound without a link, or without anchors
-    empty: (wgpu::Texture, wgpu::Texture),
+    empty: (Table, Table),
     /// This frame's draws
     list: DrawList,
 }
@@ -133,14 +130,16 @@ pub struct ExtrusionLayer {
 impl ExtrusionLayer {
     /// An empty layer: no batch until `set_batch`
     pub fn new(engine: &Engine) -> Self {
-        let (device, shared) = (&engine.gpu.device, &engine.shared);
-        let empty = |format| table::texture(device, "no network", format, 1);
+        let shared = &engine.shared;
         let (Ok(values), Ok(anchors)) = (
-            empty(wgpu::TextureFormat::R32Float),
-            empty(wgpu::TextureFormat::Rgba32Float),
+            shared.memory.table(TableFormat::R32Float, 1),
+            shared.memory.table(TableFormat::Rgba32Float, 1),
         ) else {
             unreachable!("a table of one entry fits any GPU");
         };
+
+        // The blocks' pipelines made with the first layer drawing them
+        blocks::Pipelines::of(&engine.gpu.device, shared);
 
         Self {
             batches: Store::default(),
@@ -149,9 +148,7 @@ impl ExtrusionLayer {
             ramp: None,
             facades: false,
             drape: None,
-            pipelines: blocks::Pipelines::of(device, shared),
             link: None,
-            generation: 0,
             empty: (values, anchors),
             list: DrawList::default(),
         }
@@ -164,7 +161,7 @@ impl ExtrusionLayer {
     /// When the features need a table past the GPU's largest texture
     pub fn set_batch(
         &mut self,
-        (device, queue, shared): (&wgpu::Device, &wgpu::Queue, &Shared),
+        shared: &Shared,
         key: u32,
         (polygons, feature, feature_count): (&Polygons, &[u32], usize),
         roofs: extrusion::Roofs,
@@ -173,33 +170,24 @@ impl ExtrusionLayer {
         let origin = (min + max) / 2.0;
         let mut blocks = extrusion::extrude_in(polygons, origin, None, roofs);
         let chunks = extrusion::chunk_blocks(&mut blocks);
-        let mut features = Features::new(device, queue, shared, feature_count, Layout::EXTRUSION)?;
+        let gpu = &shared.memory;
+        let mut features = Features::new(gpu, feature_count, Layout::EXTRUSION)?;
 
         // Polygon numbers to features
         for vertex in &mut blocks.vertices {
             vertex.feature = feature.get(vertex.feature as usize).copied().unwrap_or(u32::MAX);
         }
         features.set_ramp(
-            queue,
+            gpu,
             self.ramp.as_ref().map(|(rgba, lo, hi)| (rgba.as_slice(), *lo, *hi)),
         );
         let handle = self.batches.insert(Batch {
             features,
-            overlay: Overlay::new(device, shared),
-            uniforms: device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("extrusion batch"),
-                size: size_of::<BlockUniforms>() as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }),
-            group: None,
+            overlay: Overlay::new(gpu.device(), shared),
+            uniforms: gpu.uniforms(size_of::<BlockUniforms>() as u64),
             anchors: None,
-            vertices: buffer(
-                device,
-                wgpu::BufferUsages::VERTEX,
-                bytemuck::cast_slice(&blocks.vertices),
-            ),
-            indices: buffer(device, wgpu::BufferUsages::INDEX, bytemuck::cast_slice(&blocks.indices)),
+            vertices: gpu.buffer(BufferUse::Vertices, bytemuck::cast_slice(&blocks.vertices)),
+            indices: gpu.buffer(BufferUse::Indices, bytemuck::cast_slice(&blocks.indices)),
             count: blocks.indices.len() as u32,
             origin,
             min,
@@ -233,18 +221,17 @@ impl ExtrusionLayer {
     }
 
     /// Ramp of every batch, present and future
-    pub fn set_ramp(&mut self, queue: &wgpu::Queue, ramp: Option<(&[u8], f32, f32)>) {
+    pub fn set_ramp(&mut self, gpu: &dyn Gpu, ramp: Option<(&[u8], f32, f32)>) {
         self.ramp = ramp.map(|(rgba, lo, hi)| (rgba.to_vec(), lo, hi));
         for b in self.batches.values_mut() {
-            b.features.set_ramp(queue, ramp);
+            b.features.set_ramp(gpu, ramp);
         }
     }
 
     /// Colors the blocks by the node values of a network (its id, its values, the highest value shown), or by their
     /// own (None)
-    pub fn link(&mut self, link: Option<(u32, wgpu::Texture, f32)>) {
+    pub fn link(&mut self, link: Option<(u32, Rc<Table>, f32)>) {
         self.link = link;
-        self.generation += 1;
     }
 
     /// Per feature of batch `key`: the two network nodes and the costs from them (4 floats per feature)
@@ -252,13 +239,7 @@ impl ExtrusionLayer {
     /// # Errors
     ///
     /// When the batch's features need a table past the GPU's largest texture
-    pub fn set_anchors(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        key: u32,
-        anchors: &[f32],
-    ) -> Result<(), String> {
+    pub fn set_anchors(&mut self, gpu: &dyn Gpu, key: u32, anchors: &[f32]) -> Result<(), String> {
         let Some(batch) = self.keys.get(&key).and_then(|&handle| self.batches.get_mut(handle)) else {
             return Ok(());
         };
@@ -268,45 +249,51 @@ impl ExtrusionLayer {
 
         padded[..given].copy_from_slice(&anchors[..given]);
         if batch.anchors.is_none() {
-            batch.anchors = Some(table::texture(
-                device,
-                "extrusion anchors",
-                wgpu::TextureFormat::Rgba32Float,
-                count,
-            )?);
-            batch.group = None;
+            batch.anchors = Some(gpu.table(TableFormat::Rgba32Float, count)?);
         }
-        if let Some(texture) = &batch.anchors {
-            table::write(queue, texture, bytemuck::cast_slice(&padded));
+        if let Some(table) = &batch.anchors {
+            gpu.write_table(table, bytemuck::cast_slice(&padded));
         }
 
         Ok(())
     }
 
-    /// A batch's group (3): its uniforms, the linked network's values and its anchors, else the empty tables
-    fn group(&self, device: &wgpu::Device, batch: &Batch) -> wgpu::BindGroup {
-        let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
-        let values = view(self.link.as_ref().map_or(&self.empty.0, |(_, values, _)| values));
-        let anchors = view(batch.anchors.as_ref().unwrap_or(&self.empty.1));
-
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("extrusions"),
-            layout: &self.pipelines.layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: batch.uniforms.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&values),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&anchors),
-                },
+    /// A batch's group (3): its uniforms, the linked network's values and its anchors, else the empty tables; made by
+    /// the backend for what it binds, and kept while they are
+    fn group(&self, shared: &Shared, batch: &Batch) -> Option<wgpu::BindGroup> {
+        let values = self.link.as_ref().map_or(&self.empty.0, |(_, values, _)| values);
+        let anchors = batch.anchors.as_ref().unwrap_or(&self.empty.1);
+        let layout = &shared.materials.blocks.get()?.layout;
+        let key = GroupKey {
+            kind: "extrusions",
+            binds: [
+                Some(Freed::Buffer(batch.uniforms.id())),
+                Some(Freed::Table(values.id())),
+                Some(Freed::Table(anchors.id())),
+                None,
             ],
-        })
+        };
+
+        Some(shared.memory.group(key, |objects| {
+            shared.memory.device().create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("extrusions"),
+                layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: objects.buffer(&batch.uniforms).as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(objects.table(values)),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(objects.table(anchors)),
+                    },
+                ],
+            })
+        }))
     }
 
     /// How a batch looks for its squares in view: its blocks stand on the relief, up to `MAX_HEIGHT` above it, and
@@ -331,17 +318,17 @@ impl ExtrusionLayer {
 }
 
 impl Resources for ExtrusionLayer {
-    fn mesh(&self, mesh: Handle) -> Option<(&wgpu::Buffer, &wgpu::Buffer)> {
-        self.batches.get(mesh).map(|b| (&b.vertices, &b.indices))
+    fn mesh(&self, mesh: Handle) -> Option<Mesh<'_>> {
+        self.batches.get(mesh).map(|b| Mesh::Handles(&b.vertices, &b.indices))
     }
 
-    fn groups(&self, draw: &Draw) -> Option<Groups<'_>> {
+    fn groups(&self, draw: &Draw, shared: &Shared) -> Option<Groups> {
         let batch = self.batches.get(draw.bindings)?;
 
         Some([
-            (batch.overlay.group(), None),
-            (&batch.features.group, None),
-            (&batch.group.as_ref()?.1, None),
+            (batch.overlay.group().clone(), None),
+            (batch.features.group(shared), None),
+            (self.group(shared, batch)?, None),
         ])
     }
 }
@@ -390,7 +377,7 @@ impl Layer for ExtrusionLayer {
             batch.features.layer = self.layer;
             batch
                 .features
-                .prepare(frame.queue, frame.camera.zoom, frame.pixel_ratio);
+                .prepare(&frame.shared.memory, frame.camera.zoom, frame.pixel_ratio);
             batch.overlay.pick_base = first;
             batch
                 .overlay
@@ -398,7 +385,7 @@ impl Layer for ExtrusionLayer {
 
             let linked = self.link.as_ref().filter(|_| batch.anchors.is_some());
 
-            frame.queue.write_buffer(
+            frame.shared.memory.write(
                 &batch.uniforms,
                 0,
                 bytemuck::bytes_of(&BlockUniforms {
@@ -411,9 +398,6 @@ impl Layer for ExtrusionLayer {
                     ..bytemuck::Zeroable::zeroed()
                 }),
             );
-            if batch.group.as_ref().is_none_or(|(g, _)| *g != self.generation) {
-                batch.group = Some((self.generation, self.group(frame.device, batch)));
-            }
         }
         self.batches = batches;
 
@@ -493,15 +477,10 @@ impl Engine {
             metres,
             ..extrusion::Roofs::default()
         };
-        let (device, queue, shared) = (self.gpu.device.clone(), self.gpu.queue.clone(), self.shared.clone());
+        let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
-            layer.set_batch(
-                (&device, &queue, &shared),
-                key,
-                (&polygons, feature, feature_count),
-                roofs,
-            )?;
+            layer.set_batch(&shared, key, (&polygons, feature, feature_count), roofs)?;
         }
 
         Ok(())
@@ -522,10 +501,7 @@ impl Engine {
     /// through the layer's ramp, up to `max` (above: its own color)
     #[wasm_bindgen(js_name = linkExtrusionNetwork)]
     pub fn link_extrusion_network(&mut self, id: u32, network: Option<u32>, max: f32) {
-        let values = network.and_then(|n| {
-            self.layer::<NetworkLayer>(n)
-                .map(|l| (n, l.values_texture().clone(), max))
-        });
+        let values = network.and_then(|n| self.layer::<NetworkLayer>(n).map(|l| (n, l.values().clone(), max)));
 
         if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
             layer.link(values);
@@ -539,10 +515,10 @@ impl Engine {
     /// Throws (to JavaScript) when the batch's features need a table past the GPU's largest texture
     #[wasm_bindgen(js_name = setExtrusionAnchors)]
     pub fn set_extrusion_anchors(&mut self, id: u32, key: u32, anchors: &[f32]) -> Result<(), crate::host::Error> {
-        let (device, queue) = (self.gpu.device.clone(), self.gpu.queue.clone());
+        let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
-            layer.set_anchors(&device, &queue, key, anchors)?;
+            layer.set_anchors(&shared.memory, key, anchors)?;
         }
 
         Ok(())

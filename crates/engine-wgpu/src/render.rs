@@ -55,12 +55,14 @@ pub struct Shared {
     #[cfg(target_arch = "wasm32")]
     pub mips: OnceCell<shared::mips::Mips>,
     pub images: wgpu::Sampler,
+    /// The buffers and tables the layers hold by handle (`isard_core::draw::gpu`)
+    pub memory: draw::memory::Memory,
 }
 
 impl Shared {
     /// For a canvas of `format` drawn with `samples` a pixel, half floats drawn into or not (`float_targets`)
     pub fn new(
-        device: &wgpu::Device,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
         ((format, samples), float_targets): ((wgpu::TextureFormat, u32), bool),
         view_layout: &wgpu::BindGroupLayout,
     ) -> Self {
@@ -107,6 +109,7 @@ impl Shared {
                 mipmap_filter: wgpu::MipmapFilterMode::Linear,
                 ..Default::default()
             }),
+            memory: draw::memory::Memory::new(device, queue),
         }
     }
 

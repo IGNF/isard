@@ -51,10 +51,10 @@ impl Engine {
     /// One value per node; negative = unreached
     #[wasm_bindgen(js_name = setNetworkValues)]
     pub fn set_network_values(&mut self, id: u32, values: &[f32]) {
-        let queue = self.gpu.queue.clone();
+        let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<NetworkLayer>(id) {
-            layer.set_values(&queue, values);
+            layer.set_values(&shared.memory, values);
         }
     }
 

@@ -122,9 +122,9 @@ impl VolumeLayer {
     ///
     /// When the features need a table past the GPU's largest texture
     pub fn new(engine: &Engine, polygons: &Polygons, feature: &[u32], feature_count: usize) -> Result<Self, String> {
-        let (device, queue, shared) = (&engine.gpu.device, &engine.gpu.queue, &engine.shared);
+        let (device, shared) = (&engine.gpu.device, &engine.shared);
         let pipelines = Pipelines::of(device, shared);
-        let features = Features::new(device, queue, shared, feature_count, Layout::CIRCLE)?;
+        let features = Features::new(&shared.memory, feature_count, Layout::CIRCLE)?;
         let heights = table::texture(device, "volume heights", HEIGHTS, feature_count.max(1))?;
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("volumes"),
@@ -184,7 +184,7 @@ impl VolumeLayer {
     fn record(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         pass.set_bind_group(0, encode.view_group, &[]);
         pass.set_bind_group(1, self.overlay.group(), &[]);
-        pass.set_bind_group(2, &self.features.group, &[]);
+        pass.set_bind_group(2, &self.features.group(encode.shared), &[]);
         pass.set_bind_group(3, &self.group, &[]);
         pass.set_vertex_buffer(0, self.vertices.slice(..));
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -206,7 +206,8 @@ impl Layer for VolumeLayer {
 
         self.overlay
             .prepare(frame, self.origin, (self.extent.0 - pad, self.extent.1 + pad));
-        self.features.prepare(frame.queue, frame.camera.zoom, frame.pixel_ratio);
+        self.features
+            .prepare(&frame.shared.memory, frame.camera.zoom, frame.pixel_ratio);
 
         false
     }

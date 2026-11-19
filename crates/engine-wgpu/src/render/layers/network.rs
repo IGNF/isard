@@ -24,6 +24,7 @@ use crate::render::shaders::{self, Shader};
 use crate::render::shared::overlay::{self, Overlay};
 use crate::render::{Shared, shared::table};
 use glam::DVec2;
+use isard_core::draw::gpu::{Gpu, Table, TableFormat};
 use isard_core::mesh::pieces::{Grid, Lines, Piece, Visible};
 use isard_core::networks::{self, NetworkStyle};
 use isard_core::style::{RAMP_TEXELS, stops};
@@ -171,9 +172,9 @@ pub struct NetworkLayer {
     /// The uniforms of the lines' pass, then the halo's (`SLOT` apart), and their groups (2)
     uniforms: wgpu::Buffer,
     groups: [wgpu::BindGroup; 2],
-    /// Node values (R32F), costs of each edge (RG32F), width factor of each edge (R32F), colors of the values
-    /// (`RAMP_TEXELS` RGBA)
-    values: wgpu::Texture,
+    /// Node values (R32F, by handle: shared with the layers colored by them), costs of each edge (RG32F), width factor
+    /// of each edge (R32F), colors of the values (`RAMP_TEXELS` RGBA)
+    values: Rc<Table>,
     costs: wgpu::Texture,
     scales: wgpu::Texture,
     ramp: wgpu::Texture,
@@ -225,7 +226,7 @@ impl NetworkLayer {
         let origin = isard_core::view::anchor::bounds(positions).map_or(DVec2::ZERO, |(min, max)| (min + max) / 2.0);
         let pipelines = Pipelines::of(device, shared);
         let table = |label, format, entries| table::texture(device, label, format, entries);
-        let values = table("network values", wgpu::TextureFormat::R32Float, nodes)?;
+        let values = Rc::new(shared.memory.table(TableFormat::R32Float, nodes)?);
         let nodes_table = table("network edges", wgpu::TextureFormat::Rg32Uint, edge_count)?;
         let costs_table = table("network costs", wgpu::TextureFormat::Rg32Float, edge_count)?;
         let scales = table("network scales", wgpu::TextureFormat::R32Float, edge_count)?;
@@ -239,12 +240,19 @@ impl NetworkLayer {
 
         table::write(queue, &nodes_table, bytemuck::cast_slice(&edges[..edge_count * 2]));
 
+        let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
         let groups = groups(
             device,
             shared,
             &pipelines,
             &uniforms,
-            [&values, &nodes_table, &costs_table, &scales, &ramp],
+            [
+                &shared.memory.objects().table(&values).clone(),
+                &view(&nodes_table),
+                &view(&costs_table),
+                &view(&scales),
+                &view(&ramp),
+            ],
         );
         let levels: Vec<Level> = networks::levels(positions, edges, lines.as_ref(), origin)
             .into_iter()
@@ -286,7 +294,7 @@ impl NetworkLayer {
         };
 
         // Unreached until the first values
-        layer.set_values(queue, &vec![-1.0; nodes]);
+        layer.set_values(&shared.memory, &vec![-1.0; nodes]);
         layer.set_costs(queue, costs);
         layer.set_scales(queue, None);
         layer.set_ramp(queue, None);
@@ -295,10 +303,10 @@ impl NetworkLayer {
     }
 
     /// One value per node, in node order; negative (or 1e30 and above) = unreached
-    pub fn set_values(&self, queue: &wgpu::Queue, values: &[f32]) {
+    pub fn set_values(&self, gpu: &dyn Gpu, values: &[f32]) {
         let n = values.len().min(self.nodes);
 
-        table::write(queue, &self.values, bytemuck::cast_slice(&values[..n]));
+        gpu.write_table(&self.values, bytemuck::cast_slice(&values[..n]));
     }
 
     /// Per edge, the cost of travelling it from A to B then from B to A (Infinity: closed that way); None: values
@@ -332,7 +340,7 @@ impl NetworkLayer {
     }
 
     /// The node values (R32F, a table: node `i` at (i % 4096, i / 4096)), read by layers colored by them
-    pub fn values_texture(&self) -> &wgpu::Texture {
+    pub fn values(&self) -> &Rc<Table> {
         &self.values
     }
 
@@ -428,13 +436,12 @@ fn groups(
     shared: &Shared,
     pipelines: &Pipelines,
     uniforms: &wgpu::Buffer,
-    textures: [&wgpu::Texture; 5],
+    views: [&wgpu::TextureView; 5],
 ) -> [wgpu::BindGroup; 2] {
-    let views = textures.map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
     let group = |slot: u64| {
         let texture = |binding: u32| wgpu::BindGroupEntry {
             binding,
-            resource: wgpu::BindingResource::TextureView(&views[binding as usize - 1]),
+            resource: wgpu::BindingResource::TextureView(views[binding as usize - 1]),
         };
 
         device.create_bind_group(&wgpu::BindGroupDescriptor {

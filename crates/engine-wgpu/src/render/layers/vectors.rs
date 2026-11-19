@@ -20,7 +20,7 @@ mod sort;
 mod tile;
 
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
-use crate::render::draw::{self, Groups, Resources, blocks};
+use crate::render::draw::{self, Groups, Mesh, Resources, blocks};
 use crate::render::layers::extrusions::BlockUniforms;
 use crate::render::layers::features::lines::{self, RELIEF_SEGMENTS};
 use crate::render::layers::features::{self, FeatureUniforms, fills};
@@ -1412,19 +1412,21 @@ const TILE_BLOCKS: Material = Material::Blocks {
 };
 
 impl Resources for VectorLayer {
-    fn mesh(&self, mesh: Handle) -> Option<(&wgpu::Buffer, &wgpu::Buffer)> {
-        self.tiles.get(mesh).map(|tile| (&tile.blocks, &tile.block_indices))
+    fn mesh(&self, mesh: Handle) -> Option<Mesh<'_>> {
+        self.tiles
+            .get(mesh)
+            .map(|tile| Mesh::Buffers(&tile.blocks, &tile.block_indices))
     }
 
     /// A draw's tile's anchor and features (`mesh`), at the slots of its sublayer (`bindings`), and the layer's group
-    fn groups(&self, draw: &Draw) -> Option<Groups<'_>> {
+    fn groups(&self, draw: &Draw, _shared: &Shared) -> Option<Groups> {
         let tile = self.tiles.get(draw.mesh)?;
         let s = draw.bindings.0;
 
         Some([
-            (tile.overlay.group(), None),
-            (&tile.group.as_ref()?.1, Some(s * SLOT as u32)),
-            (&self.group.as_ref()?.1, Some(2 * s * SLOT as u32)),
+            (tile.overlay.group().clone(), None),
+            (tile.group.as_ref()?.1.clone(), Some(s * SLOT as u32)),
+            (self.group.as_ref()?.1.clone(), Some(2 * s * SLOT as u32)),
         ])
     }
 }

@@ -36,10 +36,10 @@ impl Engine {
     )]
     pub fn set_feature_ramp(&mut self, id: u32, rgba: Option<Box<[u8]>>, min: f32, max: f32) {
         let ramp = rgba.as_deref().map(|r| (r, min, max));
-        let queue = self.gpu.queue.clone();
+        let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
-            layer.set_ramp(&queue, ramp);
+            layer.set_ramp(&shared.memory, ramp);
 
             return;
         }

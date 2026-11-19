@@ -137,9 +137,9 @@ impl CircleLayer {
     ///
     /// When the features need a table past the GPU's largest texture
     pub fn new(engine: &Engine, points: &[f64], feature: &[u32], feature_count: usize) -> Result<Self, String> {
-        let (device, queue, shared) = (&engine.gpu.device, &engine.gpu.queue, &engine.shared);
+        let (device, shared) = (&engine.gpu.device, &engine.shared);
         let pipelines = Pipelines::of(device, shared);
-        let features = Features::new(device, queue, shared, feature_count, Layout::CIRCLE)?;
+        let features = Features::new(&shared.memory, feature_count, Layout::CIRCLE)?;
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("circle layer"),
             size: size_of::<CircleUniforms>() as u64,
@@ -216,7 +216,8 @@ impl Layer for CircleLayer {
 
         self.overlay
             .prepare(frame, self.origin, (self.min - pad, self.max + pad));
-        self.features.prepare(frame.queue, frame.camera.zoom, frame.pixel_ratio);
+        self.features
+            .prepare(&frame.shared.memory, frame.camera.zoom, frame.pixel_ratio);
         frame.queue.write_buffer(
             &self.uniforms,
             0,
@@ -258,7 +259,7 @@ impl CircleLayer {
     fn record(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         pass.set_bind_group(0, encode.view_group, &[]);
         pass.set_bind_group(1, self.overlay.group(), &[]);
-        pass.set_bind_group(2, &self.features.group, &[]);
+        pass.set_bind_group(2, &self.features.group(encode.shared), &[]);
         pass.set_bind_group(3, &self.group, &[]);
         // Each range from its own first point (no first instance on WebGL2)
         for &(first, end) in &self.ranges {
