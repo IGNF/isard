@@ -437,6 +437,13 @@ fn depth_writing(
 
 /// The depth of a layer's lights at night: added on the very surfaces drawn before them (the same vertex shader, an
 /// `@invariant` position), not written
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(
+        dead_code,
+        reason = "the models' and 3D Tiles' lights, built in WebAssembly only (the blocks' from their material)"
+    )
+)]
 pub fn lights_depth() -> wgpu::DepthStencilState {
     wgpu::DepthStencilState {
         format: crate::gpu::DEPTH,

@@ -561,7 +561,12 @@ impl Pipelines {
         shared.materials.tile_blocks.get_or_init(|| {
             let module = shaders::module(device, &Shader::VectorBlocks);
 
-            blocks::Steps::new(device, shared, (module, pipeline_layout.clone()), "vector blocks")
+            blocks::Steps::new(
+                device,
+                shared,
+                (module, pipeline_layout.clone()),
+                ("vector blocks", isard_core::draw::Blocks::Tiles),
+            )
         });
 
         Self {
