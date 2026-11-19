@@ -1,14 +1,15 @@
 /**
- * Profiles the frames of a page while its camera moves: per phase, the page's frames per second and their intervals, the
- * map's frames drawn a second (fewer under `targetFrameRate`), the WebGL draw calls and state changes a frame, the
- * engine's CPU time a frame (its 'render' event) and its GPU time a frame and a second, in all and by part (the backdrop, the ground, each layer, the shadows: `GeoMap.gpuTimings`). What tells whether a scene
- * is bound by the CPU and the API (many draws and state changes, milliseconds of CPU) or by the GPU (its time a frame).
+ * Profiles the frames of a page while its camera moves: per phase, the page's frames per second and their intervals,
+ * the map's frames drawn a second (fewer under `targetFrameRate`), the WebGL draw calls and state changes a frame, the
+ * engine's CPU time a frame (its 'render' event) and its GPU time a frame and a second, in all and by part (the
+ * backdrop, the ground, each layer, the shadows: `GeoMap.gpuTimings`). What tells whether a scene is bound by the CPU
+ * and the API (many draws and state changes, milliseconds of CPU) or by the GPU (its time a frame).
  *
  * The GPU's parts need WebGPU's `timestamp-query` (not the WebGL2 fallback); without it, the GPU column stays empty.
  * The page's map is found by the profiling hook (`window.__isardProfile` set before isard loads: every map made is kept
- * in `window.__isardMaps`), so any page using isard works, an application's
- * included. The moves are relative to its camera when loaded: a pan of a third of the screen, a zoom out of three levels
- * and back, a turn of 60°, a tilt of 15°, back to the start.
+ * in `window.__isardMaps`), so any page using isard works, an application's included. The moves are relative to its
+ * camera when loaded: a pan of a third of the screen, a zoom out of three levels and back, a turn of 60°, a tilt of
+ * 15°, back to the start.
  *
  *   bun run profile vector-3d network      examples of the repository (`bun run build` first)
  *   bun run profile --url=http://…         any page (an application served elsewhere)
@@ -18,52 +19,64 @@
  *   bun run profile --parts                the GPU's parts phase by phase too
  *   bun run profile --renderer=webgl2      through the WebGL2 fallback (WebGPU hidden from the page): its draw calls
  *   bun run profile --before='map.setSun(undefined)'   run on the page's map before the moves (what a part costs)
+ *   bun run profile --wait=30000           left longer to load before the moves (default 15 s)
+ *
+ * Reading the output: per page, a line per phase of the moves, then the GPU's costliest parts.
+ *
+ *   phase       fps  drawn   frame p50/p95 ms   draws  programs  textures  state   CPU p50/p95 ms  GPU p50/p95 ms  GPU ms/s
+ *   pan          60     60         16.7/18.2       35         9        20     140         2.1/3.4         4.0/5.1       240
+ *
+ * - fps: the page's frames a second; drawn: the map's (fewer under `targetFrameRate`, or a still map).
+ * - frame: the interval between frames, median and 95th percentile.
+ * - draws, programs, textures, state: the WebGL calls a frame (draws, programs used, textures bound, other state
+ *   changes); 0 through WebGPU, whose calls are not WebGL's.
+ * - CPU: the engine's time a frame (its 'render' event); GPU: its GPU time a frame, and a second (what a lower frame
+ *   rate saves). Many calls and CPU milliseconds: bound by the CPU and the API; GPU milliseconds: bound by the GPU.
+ * - `GPU by part, mean ms`: the eight costliest parts over every phase (each phase too with `--parts`).
  *
  * Chrome: CHROME_PATH, else the installed one (`chrome.ts`). Behind a proxy, `https_proxy`.
  */
-import { join, normalize } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
-import { systemChrome } from './chrome.ts';
+import { gpuFlags, HIDE_WEBGPU, proxyFlags, systemChrome } from './chrome.ts';
+import { readArgs, sizeOption } from './shared/args.ts';
+import { serveFiles } from './shared/server.ts';
+import { mean, percentile, sum } from './shared/stats.ts';
 
 const root = join(import.meta.dir, '..');
-const args = process.argv.slice(2);
-const option = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
-const named = args.filter((a) => !a.startsWith('--'));
-const url = option('url');
-const examples = named.length ? named : ['vector-3d'];
+const args = readArgs();
+const url = args.option('url');
+const examples = args.named.length ? args.named : ['vector-3d'];
 const pages = url ? [url] : examples;
-const [WIDTH, HEIGHT] = (option('size') ?? '1280x800').split('x').map(Number) as [number, number];
-const angle = option('angle');
-const proxy = (process.env.https_proxy ?? process.env.HTTPS_PROXY)?.replace(/\/$/, '');
+const [WIDTH, HEIGHT] = sizeOption(args.option('size'), [1280, 800]);
 /** Left to load before the moves */
-const LOAD_MS = Number(option('wait') ?? 15_000);
+const LOAD_MS = Number(args.option('wait') ?? 15_000);
 /** Run on the page's map once loaded, before the moves */
-const before = option('before');
+const before = args.option('before');
 /** The WebGL2 fallback: WebGPU hidden from the page */
-const fallback = option('renderer') === 'webgl2';
+const fallback = args.option('renderer') === 'webgl2';
+/** Said before Chrome starts, not after a minute waiting for a map that never comes */
+const notBuilt = url ? [] : examples.filter((e) => !existsSync(join(root, 'examples/dist', e, 'main.js')));
 
-// The examples folder, as scripts/serve.ts serves it
-const server = Bun.serve({
-  hostname: '127.0.0.1',
-  port: 0,
-  async fetch(request) {
-    const path = normalize(new URL(request.url).pathname).replace(/^(\.\.[/\\])+/, '');
-    const file = Bun.file(join(root, path.endsWith('/') ? `${path}index.html` : path));
+if (notBuilt.length) {
+  console.error(`Not built: ${notBuilt.join(', ')} (bun run build)`);
+  process.exit(1);
+}
 
-    return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
-  },
-});
+// The repository's files: the examples at /examples/
+const { origin, stop } = serveFiles(root);
 const browser = await puppeteer.launch({
   executablePath: systemChrome(),
-  headless: !args.includes('--headed'),
+  headless: !args.has('headed'),
   args: [
     '--ignore-gpu-blocklist',
     // WebGPU's timestamps unquantized (100 µs steps otherwise)
     '--enable-webgpu-developer-features',
     '--no-sandbox',
     `--window-size=${WIDTH},${HEIGHT + 90}`,
-    ...(angle ? [`--use-angle=${angle}`, ...(angle === 'vulkan' ? ['--enable-features=Vulkan'] : [])] : []),
-    ...(proxy ? [`--proxy-server=${proxy}`, '--proxy-bypass-list=127.0.0.1'] : []),
+    ...gpuFlags(args.option('angle')),
+    ...proxyFlags(),
   ],
   defaultViewport: { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1 },
 });
@@ -164,7 +177,7 @@ const isProfile = (value: unknown): value is Profile =>
 /** The median and the 95th percentile of some values, formatted */
 const spread = (values: number[]): string => {
   const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
-  const at = (p: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? Number.NaN;
+  const at = (p: number) => percentile(sorted, p) ?? Number.NaN;
 
   return sorted.length ? `${at(0.5).toFixed(1)}/${at(0.95).toFixed(1)}` : '–';
 };
@@ -185,10 +198,8 @@ const callsOf = (frames: Frame[]) => {
 for (const target of pages) {
   const page = await browser.newPage();
 
-  await page.evaluateOnNewDocument(
-    fallback ? `Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined });${PROBE}` : PROBE,
-  );
-  await page.goto(target.startsWith('http') ? target : `http://127.0.0.1:${server.port}/examples/${target}/`, {
+  await page.evaluateOnNewDocument(fallback ? `${HIDE_WEBGPU}${PROBE}` : PROBE);
+  await page.goto(target.startsWith('http') ? target : `${origin}/examples/${target}/`, {
     waitUntil: 'load',
   });
   await page.waitForFunction('window.__isardMaps?.length > 0', { timeout: 60_000 });
@@ -211,7 +222,7 @@ for (const target of pages) {
   );
   result.phases.forEach(({ name, frames, cpu }) => {
     const gaps = frames.map((f) => f.gap);
-    const seconds = gaps.reduce((a, b) => a + b, 0) / 1000;
+    const seconds = sum(gaps) / 1000;
     const c = callsOf(frames);
     const gpuMs = frames.flatMap((f) => (f.gpu ? [f.gpu.ms] : []));
 
@@ -229,7 +240,7 @@ for (const target of pages) {
         spread(cpu).padStart(16),
         spread(gpuMs).padStart(15),
         // The GPU's work a second: what a lower frame rate saves
-        (gpuMs.reduce((a, b) => a + b, 0) / Math.max(seconds, 1e-3)).toFixed(0).padStart(9),
+        (sum(gpuMs) / Math.max(seconds, 1e-3)).toFixed(0).padStart(9),
       ].join(' '),
     );
   });
@@ -245,8 +256,6 @@ for (const target of pages) {
     });
     if (!parts.size) return;
 
-    const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
-
     console.log(
       `  ${label}: ${[...parts]
         .sort((a, b) => mean(b[1]) - mean(a[1]))
@@ -260,7 +269,7 @@ for (const target of pages) {
     'GPU by part, mean ms',
     result.phases.flatMap((p) => p.frames),
   );
-  if (args.includes('--parts')) {
+  if (args.has('parts')) {
     result.phases.forEach(({ name, frames }) => {
       byPart(`  ${name}`, frames);
     });
@@ -269,4 +278,4 @@ for (const target of pages) {
 }
 
 await browser.close();
-server.stop(true);
+stop();
