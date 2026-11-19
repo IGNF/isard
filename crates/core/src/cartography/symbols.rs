@@ -14,7 +14,7 @@ mod build;
 pub mod collision;
 mod placement;
 
-pub use build::{Built, build};
+pub use build::{Built, build, text_style};
 pub use placement::shown;
 
 use crate::view::camera::{Camera, View};

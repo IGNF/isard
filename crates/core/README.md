@@ -10,7 +10,7 @@ flowchart LR
   page["The page's data<br/>camera, GeoJSON, labels, styles"] --> core
   subgraph core["isard-core (f64)"]
     base["the base<br/>view · loading · raster · draw · pick · mesh · style"]
-    trades["the trades<br/>cartography · relief · city · networks · analysis · imagery"]
+    trades["the trades<br/>cartography · relief · city · networks · analysis · imagery · data"]
     trades --> base
   end
   geodesy["isard-geodesy<br/>ellipsoids · geoid · projections"] --> core
@@ -51,12 +51,13 @@ declares (`scripts/trades.json`), never in a cycle.
 
 | Folder | | Uses |
 |---|---|---|
-| `cartography/` | the basemaps: a vector tile's fills, lines and buildings (`vector_tiles`, also run by the tessellation module: `module`, feature `module`), what a layer of vector tiles keeps (`vector_layer`), the labels (`symbols`: `build`, `placement`, `collision`), a projected plane's own tiling (`grid`: the Géoplateforme's Lambert-93 pyramids) and the window of a raster in it over a tile of the ground (`window`), both for the rasters in another grid (#316, not yet drawn by the engine) | `city` (the buildings' blocks) |
+| `cartography/` | the basemaps: a vector tile's fills, lines and buildings (`vector_tiles`, also run by the tessellation module: `module`, feature `module`; the tiles in view; a source tile's polygons cut to the tile drawn, `vector_tiles::cut`), what a layer of vector tiles keeps (`vector_layer`), the labels (`symbols`: `build`, `placement`, `collision`), the glyph ranges read and a label's text shaped for a native host (`glyphs`), a projected plane's own tiling (`grid`: the Géoplateforme's Lambert-93 pyramids) and the window of a raster in it over a tile of the ground (`window`), both for the rasters in another grid (#316, not yet drawn by the engine) | `city` (the buildings' blocks), `data` (the glyphs' protobuf) |
 | `relief/` | the altitudes of an elevation tile cleaned of the server's no-data and raised to the ellipsoid by the geoid, the levels a relief shows at on each body | |
 | `city/` | polygons extruded into blocks with their roofs (`extrusion`), the instances of a model layer (`models`) | |
 | `networks/` | the network layers' style, costs and levels of detail | |
 | `analysis/` | what can be seen from points (`viewshed`), lines of sight (`sight`) | |
 | `imagery/` | a camera's image thrown from where it stood (`projector`), street-level panoramas (`panorama`) | `analysis` (a projector's cone is a viewshed's) |
+| `data/` | the exchange formats read in Rust: the protobuf wire format (`pbf`, the crate's own), the Mapbox Vector Tiles (`mvt`), for a native host; the browser's workers read theirs in the SDK's `data/` | |
 
 The relief's tiles share the pool with the imagery's: the pool is the base's (`raster`), the altitudes the relief's.
 The weather's particles (`flow`) are in [`isard-weather`](../weather/), the 3D Tiles in

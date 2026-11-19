@@ -3,8 +3,11 @@
 isard's engine: WebGPU, or `wgpu`'s WebGL2 fallback where a browser has no WebGPU (the `webgl` feature, a module of
 its own, much larger), compiled to WebAssembly. WebGPU is the renderer that counts: a limitation of the fallback alone
 is acceptable (the custom layers are not drawn there). Built natively too, through Vulkan, Metal or DirectX 12
-(`Engine::headless`: a frame drawn into a texture and read back, `tests/native.rs`): what it asks of its host is behind
-ports (`host`, the browser's in `host::web`, the native one in `host::native`). What needs no GPU is in `crates/core`
+(`Engine::headless`: a frame drawn into a texture and read back, `tests/native.rs`; `Engine::windowed`: a window's
+surface, the native application [`apps/native`](../../apps/native/)): what it asks of its host is behind ports
+(`host`, the browser's in `host::web`, the native one in `host::native`, its `Decoder` answering later from the
+host's threads), and a native host moves the camera through the same methods as the page (`pan`, `zoom_at`, `rotate`,
+`camera_as_moved`, `ground_mercator`). What needs no GPU is in `crates/core`
 (and the workers' modules), tested natively.
 
 ## A frame at a glance

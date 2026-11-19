@@ -82,15 +82,14 @@ impl Layer {
         self.properties(feature).find(|&(k, _)| k == key).map(|(_, v)| v)
     }
 
-    /// A feature's properties: its keys and values
+    /// A feature's properties: its keys and values (none of a feature of another layer whose tags this one lacks)
     pub fn properties<'a>(&'a self, feature: &'a Feature) -> impl Iterator<Item = (&'a str, &'a Value)> {
-        // The tags were checked against the keys and values as the layer was read
         feature
             .tags
             .as_chunks::<2>()
             .0
             .iter()
-            .map(|&[k, v]| (self.keys[k as usize].as_str(), &self.values[v as usize]))
+            .filter_map(|&[k, v]| Some((self.keys.get(k as usize)?.as_str(), self.values.get(v as usize)?)))
     }
 }
 

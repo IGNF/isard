@@ -9,9 +9,10 @@
 use super::buildings::{Template, tile_template};
 use super::network::{Shared, Wake};
 use glam::DVec2;
-use isard_core::cartography::glyphs::{self, BUFFER, EM, Glyph};
+use isard_core::cartography::glyphs::{self, BUFFER, Glyph, Placed, TextLayout};
+use isard_core::cartography::symbols::text_style;
+use isard_core::cartography::vector_tiles::tiles_around;
 use isard_core::data::mvt::{self, Kind, Value};
-use isard_core::view::camera::mercator;
 use isard_wgpu::Engine;
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -26,10 +27,6 @@ const MAX_TILES: usize = 36;
 const MOVE_REFRESH_MS: f64 = 250.0;
 /// The glyph atlas: one page this size, glyphs packed in rows
 const ATLAS: u32 = 1024;
-/// Floats per label and per quad (`isard_core::cartography::symbols`)
-const LABEL_FLOATS: usize = 37;
-/// A label with a text (`symbols::flag::TEXT`)
-const TEXT_FLAG: f32 = 64.0;
 /// Its halo's width and the line height (ems)
 const HALO: f32 = 1.0;
 const LINE_HEIGHT: f64 = 1.2;
@@ -68,6 +65,18 @@ struct Naming {
     max_width: f64,
     /// Placed before the others (the style's layers from the top down)
     rank: u8,
+}
+
+impl Naming {
+    /// How its text is laid out
+    fn layout(self) -> TextLayout {
+        TextLayout {
+            size: self.size,
+            max_width: self.max_width,
+            line_height: LINE_HEIGHT,
+            above: self.bottom,
+        }
+    }
 }
 
 /// A place of a tile: where, its name, how it is named
@@ -118,17 +127,6 @@ enum Done {
     Glyphs(Font, Vec<Glyph>),
 }
 
-/// A glyph in the atlas: its metrics and place (texels)
-#[derive(Clone, Copy)]
-struct Placed {
-    width: u32,
-    height: u32,
-    left: i32,
-    top: i32,
-    advance: u32,
-    at: Option<(u32, u32)>,
-}
-
 /// The glyphs packed in rows into the atlas's page
 #[derive(Default)]
 struct Atlas {
@@ -159,25 +157,8 @@ impl Atlas {
         if let Some((x, y)) = at {
             engine.update_glyph_page(0, x as i32, y as i32, w as i32, h as i32, &glyph.bitmap);
         }
-        self.glyphs.insert(
-            (font, glyph.id),
-            Placed {
-                width: glyph.width,
-                height: glyph.height,
-                left: glyph.left,
-                top: glyph.top,
-                advance: glyph.advance,
-                at,
-            },
-        );
+        self.glyphs.insert((font, glyph.id), Placed::of(glyph, at));
     }
-}
-
-/// A label shaped: its glyphs' quads (9 floats each, as `QUAD_FLOATS` past the label's index and before the angle)
-/// and its ink's box, CSS pixels from the anchor
-struct Shaped {
-    quads: Vec<[f32; 9]>,
-    bounds: [f32; 4],
 }
 
 /// The layer: the places of the tiles around the view, the glyphs loaded
@@ -305,7 +286,7 @@ impl Labels {
 
     /// The tiles around the view asked for, those out of it let go
     fn ask(&mut self, engine: &Engine) {
-        let wanted = tiles_around(engine);
+        let wanted = tiles_in_view(engine);
 
         self.tiles.retain(|tile, _| {
             let keep = wanted.contains(tile);
@@ -351,7 +332,9 @@ impl Labels {
                 continue;
             }
 
-            let Some(shaped) = shape(&place.name, place.kind, &self.atlas.glyphs) else {
+            let font = place.kind.font;
+            let glyph = |c: char| self.atlas.glyphs.get(&(font, u32::from(c))).copied();
+            let Some(shaped) = glyphs::shape(&place.name, glyph, &place.kind.layout()) else {
                 continue;
             };
             let label = (anchors.len() / 2) as f32;
@@ -364,11 +347,10 @@ impl Labels {
                 shaped.bounds[2] + pad,
                 shaped.bounds[3] + pad,
             ]);
-            styles.extend(style(place.kind));
-            for q in shaped.quads {
-                quads.push(label);
+            styles.extend(text_style(place.kind.color, [1.0; 4], HALO));
+            for mut q in shaped.quads {
+                q[0] = label;
                 quads.extend(q);
-                quads.push(0.0);
             }
         }
 
@@ -380,145 +362,20 @@ impl Labels {
     }
 }
 
-/// A label's style (`LABEL_FLOATS`): its fill, its white halo, a text, no direction, its own size at every zoom, no
-/// icon, on the ground
-fn style(kind: Naming) -> [f32; LABEL_FLOATS] {
-    let mut out = [0.0; LABEL_FLOATS];
-    let one = [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
-
-    out[..4].copy_from_slice(&kind.color);
-    out[4..8].copy_from_slice(&[1.0; 4]);
-    out[8] = HALO;
-    out[9] = TEXT_FLAG;
-    out[12..20].copy_from_slice(&one);
-    out[28..36].copy_from_slice(&one);
-
-    out
-}
-
-/// A name's glyphs on their lines (wrapped at spaces past the kind's `max_width`, each line centered), placed around
-/// the anchor by their ink's box: above it, or centered on it. None if no glyph has ink
-fn shape(text: &str, kind: Naming, glyphs: &HashMap<(Font, u32), Placed>) -> Option<Shaped> {
-    let k = kind.size / EM;
-    let chars: Vec<(char, Option<&Placed>)> = text
-        .chars()
-        .map(|c| (c, glyphs.get(&(kind.font, u32::from(c)))))
-        .collect();
-    let advance = |&(c, g): &(char, Option<&Placed>)| {
-        g.map_or(if c.is_whitespace() { EM / 4.0 } else { 0.0 }, |g| f64::from(g.advance))
-    };
-    // Greedy wrapping at spaces
-    let limit = kind.max_width * EM;
-    let mut lines: Vec<Vec<(char, Option<&Placed>)>> = Vec::new();
-    let mut line = Vec::new();
-    let (mut width, mut last_space) = (0.0, None);
-
-    for c in chars {
-        width += advance(&c);
-        if c.0.is_whitespace() {
-            last_space = Some(line.len());
-        }
-        line.push(c);
-        if width > limit
-            && let Some(space) = last_space.filter(|&s| s > 0)
-        {
-            let rest = line.split_off(space + 1);
-
-            line.pop();
-            lines.push(std::mem::replace(&mut line, rest));
-            width = line.iter().map(advance).sum();
-            last_space = None;
-        }
-    }
-    lines.push(line);
-
-    let mut quads = Vec::new();
-    let (mut lo, mut hi) = (DVec2::INFINITY, DVec2::NEG_INFINITY);
-    let buffer = f64::from(BUFFER);
-
-    for (i, line) in lines.iter().enumerate() {
-        let baseline = i as f64 * LINE_HEIGHT * EM;
-        let mut pen = -line.iter().map(advance).sum::<f64>() / 2.0;
-
-        for c in line {
-            if let Some(g) = c.1
-                && let Some((u, v)) = g.at
-            {
-                let (w, h) = (f64::from(g.width) + 2.0 * buffer, f64::from(g.height) + 2.0 * buffer);
-                let corner = DVec2::new(pen + f64::from(g.left) - buffer, baseline - f64::from(g.top) - buffer);
-
-                quads.push([
-                    corner.x as f32,
-                    corner.y as f32,
-                    w as f32,
-                    h as f32,
-                    u as f32,
-                    v as f32,
-                    (f64::from(u) + w) as f32,
-                    (f64::from(v) + h) as f32,
-                    1.0,
-                ]);
-                lo = lo.min(corner + buffer);
-                hi = hi.max(corner + DVec2::new(w, h) - buffer);
-            }
-            pen += advance(c);
-        }
-    }
-    if quads.is_empty() {
-        return None;
-    }
-
-    // Above the anchor, or centered on it
-    let shift = DVec2::new(
-        -(lo.x + hi.x) / 2.0,
-        if kind.bottom { -hi.y } else { -(lo.y + hi.y) / 2.0 },
-    );
-
-    for q in &mut quads {
-        q[0] = ((f64::from(q[0]) + shift.x) * k) as f32;
-        q[1] = ((f64::from(q[1]) + shift.y) * k) as f32;
-        q[2] = (f64::from(q[2]) * k) as f32;
-        q[3] = (f64::from(q[3]) * k) as f32;
-        q[8] = k as f32;
-    }
-
-    let (lo, hi) = ((lo + shift) * k, (hi + shift) * k);
-
-    Some(Shaped {
-        quads,
-        bounds: [lo.x as f32, lo.y as f32, hi.x as f32, hi.y as f32],
-    })
-}
-
 /// The tiles the labels come from: the `MAX_TILES` nearest the center at the camera's level (up to the source's
-/// deepest) within the view's bounds (the SDK's `tilesAround`)
-fn tiles_around(engine: &Engine) -> Vec<Tile> {
+/// deepest) within the view's bounds
+fn tiles_in_view(engine: &Engine) -> Vec<Tile> {
     let camera = engine.camera_as_moved();
     let z = camera.zoom.floor().clamp(0.0, SOURCE_MAX_ZOOM) as u8;
-    let n = f64::from(1u32 << z);
-    let bounds = engine.bounds();
-    let (west_north, east_south) = (mercator(bounds[0], bounds[3]) * n, mercator(bounds[2], bounds[1]) * n);
-    let center = camera.center * n;
-    let reach = (MAX_TILES as f64).sqrt().ceil() + 2.0;
-    let (x0, x1) = (
-        (center.x.floor() - reach).max(west_north.x.floor()).max(0.0),
-        (center.x.floor() + reach).min(east_south.x.floor()).min(n - 1.0),
-    );
-    let (y0, y1) = (
-        (center.y.floor() - reach).max(west_north.y.floor()).max(0.0),
-        (center.y.floor() + reach).min(east_south.y.floor()).min(n - 1.0),
-    );
-    let mut tiles: Vec<(f64, Tile)> = Vec::new();
 
-    for y in y0 as u32..=y1.max(y0) as u32 {
-        for x in x0 as u32..=x1.max(x0) as u32 {
-            let d = (DVec2::new(f64::from(x), f64::from(y)) + 0.5 - center).length();
+    let Ok(bounds) = <[f64; 4]>::try_from(&*engine.bounds()) else {
+        return Vec::new();
+    };
 
-            tiles.push((d, (z, x, y)));
-        }
-    }
-    tiles.sort_by(|a, b| a.0.total_cmp(&b.0));
-    tiles.into_iter().take(MAX_TILES).map(|(_, t)| t).collect()
+    tiles_around(z, camera.center, bounds, MAX_TILES)
+        .into_iter()
+        .map(|(x, y)| (z, x, y))
+        .collect()
 }
 
 /// The places of a tile's place layer that Liberty names at street level, with their names (its `text-field`: the
@@ -581,5 +438,39 @@ fn glyph_range(http: &Shared, font: Font, start: u32) -> Vec<Glyph> {
     match http.get(&url) {
         Some((200, body)) => glyphs::read(&body).unwrap_or_default(),
         _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn places_are_named_as_liberty_names_them_at_street_level() {
+        let city = kind_of("city", false).expect("named");
+        let capital = kind_of("city", true).expect("named");
+        let quarter = kind_of("neighbourhood", false).expect("named");
+
+        assert_eq!((city.size, capital.size, city.font), (18.0, 19.0, Font::Regular));
+        assert!(city.bottom && !quarter.bottom);
+        assert_eq!((quarter.font, quarter.rank), (Font::Italic, 3));
+        // Larger places first
+        assert!(city.rank < kind_of("town", false).expect("named").rank);
+        assert!(kind_of("country", false).is_none() && kind_of("state", true).is_none());
+    }
+
+    #[test]
+    fn a_naming_lays_its_text_out_as_its_layer_does() {
+        let layout = kind_of("town", false).expect("named").layout();
+
+        assert_eq!(
+            layout,
+            TextLayout {
+                size: 14.0,
+                max_width: 8.0,
+                line_height: LINE_HEIGHT,
+                above: true,
+            }
+        );
     }
 }

@@ -4,6 +4,7 @@
 //! (even-odd: the polygon's holes left out) and the box it marks kept from that count: the polygons joined, their
 //! union kept. Their rings are clipped to the tile, in its clip space.
 
+use crate::mesh::shapes;
 use crate::view::camera::mercator;
 use crate::view::tiles::TileId;
 use glam::DVec2;
@@ -178,54 +179,16 @@ fn part(polygon: &Polygon, to_clip: impl Fn(DVec2) -> DVec2) -> Part {
     }
 }
 
-/// A ring clipped to the square of side `SIDE` around the tile (Sutherland-Hodgman, one side after another): what
-/// the ring covers of the square, even where it is not convex (edges along the sides then cancel out)
+/// A ring clipped to the square of side `SIDE` around the tile: what the ring covers of the square
 fn clip(ring: impl Iterator<Item = DVec2>) -> Vec<DVec2> {
     let limit = 1.0 + MARGIN;
 
-    [(0, -limit), (0, limit), (1, -limit), (1, limit)]
-        .into_iter()
-        .fold(ring.collect(), |points, (axis, at)| clip_side(&points, axis, at))
-}
-
-/// A ring clipped to one side of the square: the line where coordinate `axis` is `at`, the square on the side of 0
-fn clip_side(points: &[DVec2], axis: usize, at: f64) -> Vec<DVec2> {
-    let inside = |p: DVec2| if at < 0.0 { p[axis] >= at } else { p[axis] <= at };
-    let crossing = |a: DVec2, b: DVec2| a + (b - a) * ((at - a[axis]) / (b[axis] - a[axis]));
-    let Some(&last) = points.last() else {
-        return Vec::new();
-    };
-    let mut out = Vec::with_capacity(points.len() + 4);
-    let mut previous = last;
-
-    for &p in points {
-        match (inside(previous), inside(p)) {
-            (true, true) => out.push(p),
-            (true, false) => out.push(crossing(previous, p)),
-            (false, true) => out.extend([crossing(previous, p), p]),
-            (false, false) => {}
-        }
-        previous = p;
-    }
-
-    out
+    shapes::clip_to_box(ring, DVec2::splat(-limit), DVec2::splat(limit))
 }
 
 /// The signed area of a ring (shoelace)
 fn area(ring: &[DVec2]) -> f64 {
-    let Some(&last) = ring.last() else {
-        return 0.0;
-    };
-
-    ring.iter()
-        .scan(last, |previous, &p| {
-            let twice = previous.perp_dot(p);
-
-            *previous = p;
-            Some(twice)
-        })
-        .sum::<f64>()
-        / 2.0
+    shapes::area(ring) / 2.0
 }
 
 #[cfg(test)]

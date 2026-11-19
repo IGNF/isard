@@ -65,8 +65,14 @@ Public data, no key:
 | requests: a pool of threads (ureq: rustls, gzip, `https_proxy`), a cache on disk (`~/Library/Caches/isard-native`, `~/.cache`, `%LOCALAPPDATA%`; `--no-cache`), through the host's `Network` port | `src/app/network.rs` |
 | images: JPEG and PNG decoded on threads, through the host's `Decoder` port | `src/app/images.rs` |
 | buildings: the tiles in view (`vectorTilesInView`), read (`isard_core::data::mvt`), cut (`cartography::vector_tiles::cut`) and made ready for the GPU (`vector_tiles::tessellate`) on threads, uploaded (`setVectorTileMesh`) | `src/app/buildings.rs` |
-| labels: the place layer's tiles around the view, the glyph ranges (`cartography::glyphs`), shaped and given to the symbol layer (`setSymbols`) | `src/app/labels.rs` |
+| labels: the place layer's tiles around the view (`vector_tiles::tiles_around`), the glyph ranges read and the names shaped (`cartography::glyphs`), styled (`symbols::text_style`) and given to the symbol layer (`setSymbols`) | `src/app/labels.rs` |
 | the profile | `src/app/profile.rs` |
+
+It is a host, not a layer ([rule 2](../../docs/contribute/domain.md#2-the-crates-follow-the-layers)): it depends on
+`isard-core` and `isard-wgpu` (never on `isard-tools`), nothing depends on it, and what it would compute (a tile's
+polygons cut, a name shaped, the tiles in view, where a style's floats lie) is the core's, tested there. It keeps its
+window, its requests, its sources and Liberty's layers written by hand. Its layout is a crate's (`src/`, the unit
+tests at the end of their module): `cargo test -p isard-native`.
 
 Every answer wakes the event loop, which runs the engine's tasks (`run_tasks`) and asks for a frame; the engine asks
 for frames itself while it loads or fades (`redraw`). A frame is drawn at most once per display refresh.
@@ -114,7 +120,8 @@ What the application does not do that the SDK does (the SDK's code, in TypeScrip
 - the labels' sizes are those past their last zoom stop (street level), and a label is not raised onto the roof under
   it.
 
-The MVT reader, the cut of the polygons and the glyph reader are Rust versions of the SDK's (`data/mvt.ts`,
-`cartography/clip.ts`, `cartography/glyphs.ts`): the browser's workers still run the TypeScript ones. Moving the
+The MVT reader, the cut of the polygons, the glyph reader and the shaping of a text, the tiles around the view are
+Rust versions of the SDK's (`data/mvt.ts`, `cartography/clip.ts`, `cartography/glyphs.ts`,
+`cartography/vectortiles/tiles.ts`), in the core: the browser's workers still run the TypeScript ones. Moving the
 workers onto the core's (through the tessellation module) would make them one implementation; it is to be measured
 first, the TypeScript readers being tuned for the workers' heaps.

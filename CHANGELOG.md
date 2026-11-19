@@ -52,8 +52,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   IGN) from the Géoplateforme, OpenFreeMap's buildings raised in 3D in the sun with their shadows, the places named,
   navigated with the mouse and the trackpad as in a browser (the engine's own `pan`, `zoomAt`, `rotate`). Its
   requests and decoding run in-process through the engine's native host ports, its vector tiles read and cut on
-  threads by the core (`isard_core::data::mvt`, `cartography::vector_tiles::cut`, `cartography::glyphs`, fuzzed by
-  the `mvt` target). `cargo run --release -p isard-native`; `--profile` measures its frames on `bun run profile`'s
+  threads by the core (`isard_core::data::mvt`, `cartography::vector_tiles::cut`, fuzzed by the `mvt` target), its
+  labels' glyphs read and their names shaped by it too (`cartography::glyphs`, `symbols::text_style`,
+  `vector_tiles::tiles_around`): an application is a host, its computations the core's (docs/contribute/domain.md,
+  rule 2; `apps/` checked by the crates' layout). One clip of rings to a box in the core (`mesh::shapes::clip_to_box`),
+  the rasters' masks' and the vector tiles' cut. `cargo run --release -p isard-native`; `--profile` measures its frames on `bun run profile`'s
   moves, `--screenshot` draws it headless to a PNG. The native host's `Decoder` answers later (on the application's
   threads), `Engine::windowed` opens a window's surface. What is not native yet (#516) in its README.
 

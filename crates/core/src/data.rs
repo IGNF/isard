@@ -3,4 +3,4 @@
 //! theirs in the SDK's `data/mvt.ts`).
 
 pub mod mvt;
-pub mod pbf;
+pub(crate) mod pbf;

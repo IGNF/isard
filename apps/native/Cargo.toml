@@ -28,8 +28,9 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 serde_json = "1"
 # The requests: HTTPS through rustls, gzip
 ureq = "3"
-# The window, the mouse, the trackpad's gestures and the keys
-winit = "0.30"
+# The window, the mouse, the trackpad's gestures and the keys. Without its Wayland decorations drawn by the
+# application (sctk-adwaita: a font parser no longer maintained, RUSTSEC-2026-0192), the compositor's own on Linux
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
 
 [lints]
 workspace = true

@@ -13,6 +13,7 @@ use isard_core::cartography::vector_tiles::{self, Polylines, TileFills, TileLine
 use isard_core::city::extrusion::Roofs;
 use isard_core::data::mvt::{self, Kind};
 use isard_core::mesh::shapes::Polygons;
+use isard_core::style::{COLOR as COLOR_AT, FLOATS, SECOND_COLOR, SIZE, SIZE2};
 use isard_wgpu::Engine;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,10 +31,6 @@ const MIN_ZOOM: f64 = 14.0;
 /// The source's first level with buildings (OpenMapTiles' schema): the tiles above it are not fetched
 const SOURCE_MIN_ZOOM: u8 = 13;
 const COLOR: [f32; 4] = [0.862, 0.852, 0.838, 1.0];
-/// Floats of a feature's style (the SDK's `style/floats.ts`): its color twice, its height then its base as zoom stops
-const FLOATS: usize = 32;
-const SIZE: usize = 8;
-const SIZE2: usize = 16;
 /// The last zoom a tile of the deepest level is drawn at
 const LAST_ZOOM: f64 = 24.0;
 /// Milliseconds between two updates of the tiles while the camera moves (the SDK's `VECTOR_MOVE_REFRESH_MS`)
@@ -341,16 +338,23 @@ fn cut_tile(http: &Shared, template: &str, (z, x, y): Tile) -> Option<Ready> {
     let layers = mvt::decode(&body, |name| name == SOURCE_LAYER).ok()?;
     let n = f64::from(1u32 << z);
     let corner = DVec2::new(f64::from(x), f64::from(y));
+    let offset = (x - (sx << d), y - (sy << d));
+    let zooms = cut::style_zooms(f64::from(z), f64::from(OVERZOOM_LEVEL));
     let mut points = Vec::new();
     let (mut ring_start, mut polygon_start, mut feature) = (Vec::new(), Vec::new(), Vec::new());
     let mut styles = Vec::new();
-    let zooms = style_zooms(f64::from(z));
 
     for layer in &layers {
         let extent = f64::from(layer.extent);
 
         for f in layer.features.iter().filter(|f| f.kind == Kind::Polygon) {
             if layer.property(f, "hide_3d").is_some() {
+                continue;
+            }
+
+            let polygons = cut::polygons(&f.geometry, extent, d, offset);
+
+            if polygons.is_empty() {
                 continue;
             }
 
@@ -362,43 +366,20 @@ fn cut_tile(http: &Shared, template: &str, (z, x, y): Tile) -> Option<Ready> {
                     .max(0.0)
             };
             let index = (styles.len() / FLOATS) as u32;
-            let mut outline = false;
-            let mut kept = false;
 
-            for part in &f.geometry {
-                let Some(ring) = cut::overzoomed(part, extent, d, (x - (sx << d), y - (sy << d))) else {
-                    continue;
-                };
-                let area = cut::signed_area(&ring);
+            for polygon in polygons {
+                polygon_start.push(ring_start.len() as u32);
+                feature.push(index);
+                for ring in polygon {
+                    ring_start.push((points.len() / 2) as u32);
+                    points.extend(ring.iter().flat_map(|p| {
+                        let m = (corner + *p / extent) / n;
 
-                // A hole of an outline cut away: dropped
-                if area == 0.0 || (area < 0.0 && !outline) {
-                    continue;
+                        [m.x, m.y]
+                    }));
                 }
-
-                let clipped = cut::clip_ring(&ring, extent);
-
-                if area > 0.0 {
-                    outline = clipped.len() >= 3;
-                }
-                if clipped.len() < 3 {
-                    continue;
-                }
-                if area > 0.0 {
-                    polygon_start.push(ring_start.len() as u32);
-                    feature.push(index);
-                }
-                ring_start.push((points.len() / 2) as u32);
-                points.extend(clipped.iter().flat_map(|p| {
-                    let m = (corner + *p / extent) / n;
-
-                    [m.x, m.y]
-                }));
-                kept = true;
             }
-            if kept {
-                styles.extend(style(zooms, number("render_height"), number("render_min_height")));
-            }
+            styles.extend(style(zooms, number("render_height"), number("render_min_height")));
         }
     }
     ring_start.push((points.len() / 2) as u32);
@@ -438,22 +419,12 @@ fn cut_tile(http: &Shared, template: &str, (z, x, y): Tile) -> Option<Ready> {
     })
 }
 
-/// The zooms a tile of level `z` is styled at (the SDK's `styleZooms`): about its own, or past the deepest level over
-/// the levels it is stretched to
-fn style_zooms(z: f64) -> [f64; 4] {
-    if z >= f64::from(OVERZOOM_LEVEL) {
-        [z - 0.5, z + 1.0, z + 3.0, z + 6.0]
-    } else {
-        [z - 0.5, z - 1.0 / 6.0, z + 1.0 / 6.0, z + 0.5]
-    }
-}
-
 /// A building's style: its color at either end of the tile's zooms, its height and base at each of them
 fn style(zooms: [f64; 4], height: f64, base: f64) -> [f32; FLOATS] {
     let mut out = [0.0; FLOATS];
 
-    out[..4].copy_from_slice(&COLOR);
-    out[4..8].copy_from_slice(&COLOR);
+    out[COLOR_AT..COLOR_AT + 4].copy_from_slice(&COLOR);
+    out[SECOND_COLOR..SECOND_COLOR + 4].copy_from_slice(&COLOR);
     for (k, zoom) in zooms.into_iter().enumerate() {
         out[SIZE + k] = zoom as f32;
         out[SIZE + 4 + k] = height as f32;
@@ -478,7 +449,7 @@ mod tests {
 
     #[test]
     fn a_building_is_styled_at_its_tile_s_zooms() {
-        let floats = style(style_zooms(15.0), 21.0, 3.0);
+        let floats = style(cut::style_zooms(15.0, f64::from(OVERZOOM_LEVEL)), 21.0, 3.0);
 
         assert_eq!(&floats[..4], &COLOR);
         assert_eq!(
@@ -487,7 +458,5 @@ mod tests {
         );
         assert_eq!(&floats[SIZE + 4..SIZE + 8], &[21.0; 4]);
         assert_eq!(&floats[SIZE2 + 4..SIZE2 + 8], &[3.0; 4]);
-        // Past the deepest level cut, over the levels the tile is stretched to
-        assert_eq!(style_zooms(18.0), [17.5, 19.0, 21.0, 24.0]);
     }
 }

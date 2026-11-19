@@ -130,11 +130,57 @@ fn ring<'a>(polygons: &Polygons<'a>, index: usize, end: &mut usize) -> &'a [DVec
     }
 }
 
-/// Twice the signed area (positive: counterclockwise with x and y as drawn on paper, y up)
-pub(crate) fn area(points: &[DVec2]) -> f64 {
+/// Twice the signed area (positive: counterclockwise with x and y as drawn on paper, y up; clockwise on screen, y down)
+#[must_use]
+pub fn area(points: &[DVec2]) -> f64 {
     let n = points.len();
 
     (0..n).map(|i| points[i].perp_dot(points[(i + 1) % n])).sum()
+}
+
+/// A ring clipped to the box from `min` to `max` (Sutherland–Hodgman, one side after another), unclosed: what the
+/// ring covers of the box, even where it is not convex (edges along the sides then cancel out); empty when nothing of
+/// it is inside. A crossing lands exactly on its side, whatever the rounding. The one clip of rings to a square: a
+/// raster's mask (`raster::mask`), a vector tile's polygons (`cartography::vector_tiles::cut`)
+#[must_use]
+pub fn clip_to_box(ring: impl Iterator<Item = DVec2>, min: DVec2, max: DVec2) -> Vec<DVec2> {
+    [(0, min[0], -1.0), (0, max[0], 1.0), (1, min[1], -1.0), (1, max[1], 1.0)]
+        .into_iter()
+        .fold(ring.collect(), |points, (axis, at, side)| {
+            clip_side(&points, axis, at, side)
+        })
+}
+
+/// A ring clipped to one side of a box: the line where coordinate `axis` is `at`, the box on the side `side` points
+/// away from (1: below it, -1: above it). The side tested by a sign and the crossing built on the line: the clip a
+/// raster's mask runs on every tile it crosses stays as fast as it was
+fn clip_side(points: &[DVec2], axis: usize, at: f64, side: f64) -> Vec<DVec2> {
+    let other = 1 - axis;
+    let inside = |p: DVec2| (at - p[axis]) * side >= 0.0;
+    let crossing = |a: DVec2, b: DVec2| {
+        let t = (at - a[axis]) / (b[axis] - a[axis]);
+        let mut p = DVec2::splat(at);
+
+        p[other] = a[other] + (b[other] - a[other]) * t;
+        p
+    };
+    let Some(&last) = points.last() else {
+        return Vec::new();
+    };
+    let mut out = Vec::with_capacity(points.len() + 4);
+    let mut previous = last;
+
+    for &p in points {
+        match (inside(previous), inside(p)) {
+            (true, true) => out.push(p),
+            (true, false) => out.push(crossing(previous, p)),
+            (false, true) => out.extend([crossing(previous, p), p]),
+            (false, false) => {}
+        }
+        previous = p;
+    }
+
+    out
 }
 
 /// Tests of the shapes: the fill meshes (caps, prism, cut along the grid, chunks).

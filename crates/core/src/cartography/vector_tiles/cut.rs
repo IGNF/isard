@@ -3,6 +3,7 @@
 //! source's (overzoom, as `MapLibre` does past the source's deepest level), each ring cut to the tile's square
 //! (Sutherland–Hodgman), a polygon lying across the tile's edge keeping its part along the edge.
 
+use crate::mesh::shapes;
 use glam::DVec2;
 
 /// A part's points in the units of the tile `d` levels deeper at column and row `offset` among the `2^d × 2^d` the
@@ -24,102 +25,114 @@ pub fn overzoomed(part: &[[i32; 2]], extent: f64, d: u32, offset: (u32, u32)) ->
     (max.x > 0.0 && max.y > 0.0 && min.x < extent && min.y < extent).then_some(points)
 }
 
-/// Twice a ring's signed area in tile units (y down): positive for a ring turning clockwise on screen, an outline;
-/// negative for a hole
+/// A feature's polygons cut to the tile `d` levels deeper at `offset` (`overzoomed`): each polygon its outline then
+/// its holes, in that tile's units, each ring cut to its square [0, `extent`] and unclosed. A ring is an outline when
+/// it turns clockwise on screen (`MapLibre`'s), a hole otherwise; the holes of an outline cut away go with it, and so
+/// does a ring with no area
 #[must_use]
-pub fn signed_area(ring: &[DVec2]) -> f64 {
-    (0..ring.len())
-        .map(|i| {
-            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+pub fn polygons(parts: &[Vec<[i32; 2]>], extent: f64, d: u32, offset: (u32, u32)) -> Vec<Vec<Vec<DVec2>>> {
+    let mut polygons: Vec<Vec<Vec<DVec2>>> = Vec::new();
+    let mut outline = false;
 
-            a.x * b.y - b.x * a.y
-        })
-        .sum()
+    for part in parts {
+        let Some(ring) = overzoomed(part, extent, d, offset) else {
+            continue;
+        };
+        let area = shapes::area(&ring);
+
+        if area == 0.0 || (area < 0.0 && !outline) {
+            continue;
+        }
+
+        let clipped = shapes::clip_to_box(ring.into_iter(), DVec2::ZERO, DVec2::splat(extent));
+        let kept = clipped.len() >= 3;
+
+        if area > 0.0 {
+            outline = kept;
+            if kept {
+                polygons.push(Vec::new());
+            }
+        }
+        if let Some(polygon) = polygons.last_mut().filter(|_| kept) {
+            polygon.push(clipped);
+        }
+    }
+
+    polygons
 }
 
-/// An edge of a square: the axis it bounds, its value, whether a coordinate is on its inner side
-type Edge = (usize, f64, fn(f64, f64) -> bool);
-
-/// A ring cut to the square [0, `extent`], unclosed: empty when nothing of it is inside
+/// The zooms a tile of level `z` is styled at (the SDK's `styleZooms`): the range it is drawn over, and deeper for the
+/// `deepest` level cut, which the map stretches past it
 #[must_use]
-pub fn clip_ring(ring: &[DVec2], extent: f64) -> Vec<DVec2> {
-    // Each edge of the square: the axis it bounds, its value, which side is inside
-    let edges: [Edge; 4] = [
-        (0, 0.0, |v, b| v >= b),
-        (0, extent, |v, b| v <= b),
-        (1, 0.0, |v, b| v >= b),
-        (1, extent, |v, b| v <= b),
-    ];
-
-    edges.iter().fold(ring.to_vec(), |points, &(axis, bound, inside)| {
-        if points.is_empty() {
-            return points;
-        }
-
-        let mut out = Vec::with_capacity(points.len() + 4);
-
-        for (i, &a) in points.iter().enumerate() {
-            let b = points[(i + 1) % points.len()];
-            let (va, vb) = (a[axis], b[axis]);
-
-            if inside(va, bound) {
-                out.push(a);
-            }
-            if inside(va, bound) != inside(vb, bound) {
-                let t = (bound - va) / (vb - va);
-                let crossing = a + (b - a) * t;
-
-                // Exactly on the edge, whatever the rounding
-                out.push(if axis == 0 {
-                    DVec2::new(bound, crossing.y)
-                } else {
-                    DVec2::new(crossing.x, bound)
-                });
-            }
-        }
-
-        out
-    })
+pub fn style_zooms(z: f64, deepest: f64) -> [f64; 4] {
+    if z >= deepest {
+        [z - 0.5, z + 1.0, z + 3.0, z + 6.0]
+    } else {
+        [z - 0.5, z - 1.0 / 6.0, z + 1.0 / 6.0, z + 0.5]
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn ring(points: &[[f64; 2]]) -> Vec<DVec2> {
-        points.iter().map(|&[x, y]| DVec2::new(x, y)).collect()
+    /// A square ring of tile units from `lo` to `hi`, clockwise on screen (an outline) or not (a hole)
+    fn square(lo: i32, hi: i32, outline: bool) -> Vec<[i32; 2]> {
+        let ring = vec![[lo, lo], [hi, lo], [hi, hi], [lo, hi]];
+
+        if outline {
+            ring
+        } else {
+            ring.into_iter().rev().collect()
+        }
+    }
+
+    fn area_of(polygon: &[Vec<DVec2>]) -> f64 {
+        polygon.iter().map(|ring| shapes::area(ring) / 2.0).sum()
     }
 
     #[test]
-    fn a_ring_across_the_edge_keeps_its_part_inside() {
+    fn a_polygon_across_the_edge_keeps_its_part_inside() {
         // A square from -10 to 10: its quarter inside [0, 100]
-        let clipped = clip_ring(
-            &ring(&[[-10.0, -10.0], [10.0, -10.0], [10.0, 10.0], [-10.0, 10.0]]),
-            100.0,
-        );
-        let area = signed_area(&clipped) / 2.0;
+        let cut = polygons(&[square(-10, 10, true)], 100.0, 0, (0, 0));
 
-        assert!((area - 100.0).abs() < 1e-9, "{clipped:?}");
-        assert!(clipped.iter().all(|p| p.x >= 0.0 && p.y >= 0.0));
+        assert_eq!(cut.len(), 1);
+        assert!((area_of(&cut[0]) - 100.0).abs() < 1e-9, "{cut:?}");
+        assert!(cut[0][0].iter().all(|p| p.x >= 0.0 && p.y >= 0.0));
     }
 
     #[test]
-    fn a_ring_outside_is_empty_and_one_inside_unchanged() {
+    fn a_polygon_outside_is_dropped_and_one_inside_unchanged() {
         assert_eq!(
-            clip_ring(&ring(&[[200.0, 0.0], [300.0, 0.0], [300.0, 50.0]]), 100.0),
-            []
+            polygons(&[square(200, 300, true)], 100.0, 0, (0, 0)),
+            Vec::<Vec<Vec<DVec2>>>::new()
         );
 
-        let inside = ring(&[[10.0, 10.0], [20.0, 10.0], [20.0, 20.0]]);
+        let cut = polygons(&[square(10, 20, true)], 100.0, 0, (0, 0));
 
-        assert_eq!(clip_ring(&inside, 100.0), inside);
+        assert_eq!(cut[0][0][0], DVec2::new(10.0, 10.0));
+        assert_eq!(cut[0][0].len(), 4);
     }
 
     #[test]
-    fn outlines_turn_clockwise_on_screen() {
-        // y down: right, then down, then left is clockwise on screen
-        assert!(signed_area(&ring(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]])) > 0.0);
-        assert!(signed_area(&ring(&[[0.0, 0.0], [0.0, 10.0], [10.0, 10.0], [10.0, 0.0]])) < 0.0);
+    fn holes_follow_their_outline_and_go_with_it() {
+        // An outline with its hole, a polygon outside the tile with its hole, then another polygon
+        let parts = [
+            square(10, 60, true),
+            square(20, 30, false),
+            square(200, 300, true),
+            square(210, 220, false),
+            square(70, 90, true),
+        ];
+        let cut = polygons(&parts, 100.0, 0, (0, 0));
+
+        assert_eq!(cut.iter().map(Vec::len).collect::<Vec<_>>(), [2, 1]);
+        assert!((area_of(&cut[0]) - (2500.0 - 100.0)).abs() < 1e-9);
+        // A hole without an outline first is dropped
+        assert_eq!(
+            polygons(&[square(20, 30, false)], 100.0, 0, (0, 0)),
+            Vec::<Vec<Vec<DVec2>>>::new()
+        );
     }
 
     #[test]
@@ -130,5 +143,14 @@ mod tests {
 
         assert_eq!(points[0], DVec2::new(1904.0, 1904.0));
         assert!(overzoomed(&part, 4096.0, 1, (0, 0)).is_none());
+    }
+
+    #[test]
+    fn tiles_are_styled_over_their_zooms_and_the_deepest_past_it() {
+        assert_eq!(
+            style_zooms(15.0, 18.0),
+            [14.5, 15.0 - 1.0 / 6.0, 15.0 + 1.0 / 6.0, 15.5]
+        );
+        assert_eq!(style_zooms(18.0, 18.0), [17.5, 19.0, 21.0, 24.0]);
     }
 }

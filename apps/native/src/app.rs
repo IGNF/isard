@@ -458,3 +458,40 @@ pub fn main() {
         std::process::exit(1);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Options, String> {
+        Options::parse(args.iter().map(|&a| a.to_owned()))
+    }
+
+    #[test]
+    fn options_read_the_view_and_the_switches() {
+        let options = parse(&[
+            "--basemap",
+            "plan",
+            "--center",
+            "2.33,48.87",
+            "--zoom",
+            "16.8",
+            "--no-cache",
+        ])
+        .expect("valid");
+
+        assert_eq!(options.basemap, Basemap::Plan);
+        assert_eq!((options.view.center, options.view.zoom), ([2.33, 48.87], 16.8));
+        assert!(!options.cache && options.profile.is_none());
+        assert_eq!(parse(&["--profile=20"]).expect("valid").profile, Some(20_000.0));
+        assert_eq!(parse(&["--size", "800x600"]).expect("valid").size, (800.0, 600.0));
+    }
+
+    #[test]
+    fn options_refuse_what_they_do_not_know() {
+        assert!(parse(&["--zoom", "near"]).is_err());
+        assert!(parse(&["--basemap", "satellite"]).is_err());
+        assert!(parse(&["--center", "2.33"]).is_err());
+        assert!(parse(&["--frobnicate"]).is_err_and(|e| e.contains(HELP)));
+    }
+}
