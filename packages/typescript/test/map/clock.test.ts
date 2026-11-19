@@ -27,21 +27,24 @@ describe('the clock', () => {
 
   test('runs at its speed, loops over its range or stops at its end; paused where it is', async () => {
     const { map } = await create({ time: 0 });
+
+    map.play({ speed: 1000, range: [0, 100_000] });
+
+    // Read after `play`, which starts the clock from the page's time: a frame 4 ms later is at least 4 s of the map,
+    // however slow the machine between the two
     const start = performance.now();
 
-    map.play({ speed: 1000, range: [0, 10_000] });
     expect(map.isPlaying()).toBe(true);
     frames.run(start + 4);
-    // Four milliseconds of the page, four seconds of the map (give or take the page's time since `play`)
-    expect(map.getTime().getTime()).toBeGreaterThanOrEqual(3_000);
-    expect(map.getTime().getTime()).toBeLessThan(10_000);
+    expect(map.getTime().getTime()).toBeGreaterThanOrEqual(4_000);
+    expect(map.getTime().getTime()).toBeLessThan(100_000);
     // Past the end: from the start again
-    frames.run(start + 12);
-    expect(map.getTime().getTime()).toBeLessThan(10_000);
+    frames.run(start + 120);
+    expect(map.getTime().getTime()).toBeLessThan(100_000);
     expect(map.isPlaying()).toBe(true);
     map.setClock({ loop: false });
-    frames.run(start + 40);
-    expect(map.getTime().getTime()).toBe(10_000);
+    frames.run(start + 400);
+    expect(map.getTime().getTime()).toBe(100_000);
     expect(map.isPlaying()).toBe(false);
     // Played again past its end: from its start
     map.play();
