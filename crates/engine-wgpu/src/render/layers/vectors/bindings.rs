@@ -14,6 +14,7 @@ use glam::DVec2;
 use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays, clamp_range, feature_ranges, ranges};
 use isard_core::cartography::vector_tiles::{self, Polylines, TileFills, TileLines, TilePiece};
 use isard_core::city::extrusion::{self, Roofs};
+use isard_core::draw::gpu::{BufferUse, Gpu as GpuMemory};
 use isard_core::mesh::points::Point;
 use isard_core::mesh::shapes::{self, OwnedPolygons, Polygons};
 use wasm_bindgen::prelude::*;
@@ -81,7 +82,8 @@ impl VectorLayer {
         // A large tile's blocks (a pitched view's far tiles of a city: 10 MB and more) at once, mapped at creation: a
         // copy into memory of their own. Written into the queue (`write_buffer`), even a part a frame, they filled the
         // page's transfer buffer and held it until the GPU process caught up
-        let blocks = buffer(device, wgpu::BufferUsages::VERTEX, ready.blocks);
+        let gpu: &dyn GpuMemory = &shared.memory;
+        let blocks = gpu.buffer(BufferUse::Vertices, ready.blocks);
         let polygon_count = fills.polygons.polygon_start.len().saturating_sub(1);
         let (min, max) = (ready.min, ready.max);
         let overlay = Overlay::new(&shared.memory);
@@ -92,8 +94,8 @@ impl VectorLayer {
             grid: tile_grid(min, max),
             overlay_group: overlay.group(shared),
             overlay,
-            fill_vertices: buffer(device, wgpu::BufferUsages::VERTEX, &[]),
-            fill_indices: buffer(device, wgpu::BufferUsages::INDEX, &[]),
+            fill_vertices: gpu.buffer(BufferUse::Vertices, &[]),
+            fill_indices: gpu.buffer(BufferUse::Indices, &[]),
             polygons: OwnedPolygons::new(&fills.polygons),
             polygon_feature: fills.feature.to_vec(),
             picks: isard_core::mesh::shapes::picks_of(&fills.polygons, fills.feature),
@@ -113,13 +115,9 @@ impl VectorLayer {
             line_table,
             line_ranges: ready.line_ranges.iter().map(|&r| clamp_range(r, piece_count)).collect(),
             blocks,
-            block_indices: buffer(
-                device,
-                wgpu::BufferUsages::INDEX,
-                bytemuck::cast_slice(ready.block_indices),
-            ),
+            block_indices: gpu.buffer(BufferUse::Indices, bytemuck::cast_slice(ready.block_indices)),
             block_ranges,
-            points: buffer(device, wgpu::BufferUsages::VERTEX, &[]),
+            points: gpu.buffer(BufferUse::Vertices, &[]),
             circle_ranges: Vec::new(),
             raised: self.raised(),
             ground: None,
@@ -131,7 +129,7 @@ impl VectorLayer {
             serial: super::tile::next_serial(),
         };
 
-        tile.upload_fills(device, ready.vertices, ready.indices);
+        tile.upload_fills(&shared.memory, ready.vertices, ready.indices);
         self.parked.remove(&key);
         self.tiles.insert(key, tile);
 
@@ -140,7 +138,7 @@ impl VectorLayer {
 
     /// The points of tile `key` (Mercator, interleaved), each with its feature, `start` the first of each sublayer
     /// (and the end): the circle sublayers draw theirs. A tile of points alone takes their extent as its own
-    fn set_points(&mut self, device: &wgpu::Device, key: u32, (points, feature, start): (&[f64], &[u32], &[u32])) {
+    fn set_points(&mut self, gpu: &dyn GpuMemory, key: u32, (points, feature, start): (&[f64], &[u32], &[u32])) {
         let Some(tile) = self.tiles.get_mut(key) else {
             return;
         };
@@ -167,7 +165,7 @@ impl VectorLayer {
             .windows(2)
             .map(|w| clamp_range((w[0], w[1]), count as u32))
             .collect();
-        tile.points = buffer(device, wgpu::BufferUsages::VERTEX, bytemuck::cast_slice(&data));
+        tile.points = gpu.buffer(BufferUse::Vertices, bytemuck::cast_slice(&data));
     }
 }
 
@@ -330,10 +328,10 @@ impl Engine {
     /// stroke's color), `start` the first point of each sublayer and the end; the circle sublayers draw theirs
     #[wasm_bindgen(js_name = setVectorTilePoints)]
     pub fn set_vector_tile_points(&mut self, id: u32, key: u32, points: &[f64], feature: &[u32], start: &[u32]) {
-        let device = self.gpu.device.clone();
+        let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
-            layer.set_points(&device, key, (points, feature, start));
+            layer.set_points(&shared.memory, key, (points, feature, start));
         }
     }
 

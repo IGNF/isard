@@ -21,7 +21,7 @@ mod tile;
 
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::draw::groups::Described;
-use crate::render::draw::{self, Groups, Mesh, Resources, blocks};
+use crate::render::draw::{self, Groups, Resources, blocks};
 use crate::render::layers::extrusions::BlockUniforms;
 use crate::render::layers::features::lines::{self, RELIEF_SEGMENTS};
 use crate::render::layers::features::{self, FeatureUniforms, fills};
@@ -708,6 +708,8 @@ fn pixel_states() -> [wgpu::DepthStencilState; 4] {
 /// encodes (`render::draw`) between its other sublayers: the draw's mesh its tile's handle, its bindings the
 /// sublayer's
 pub struct VectorLayer {
+    /// The engine's shared state: the GPU's memory its tiles' meshes are in
+    shared: std::rc::Rc<Shared>,
     sublayers: Vec<Sublayer>,
     tiles: Tiles,
     /// Tiles out of view kept on the GPU (`removeVectorTile` keeping them), with the frame they left in: shown again at
@@ -770,10 +772,11 @@ fn slot<T: bytemuck::Pod>(value: &T) -> [u8; SLOT as usize] {
 
 impl VectorLayer {
     /// An empty layer: no sublayer until `set_sublayers`, no tile until a tile comes
-    pub fn new(device: &wgpu::Device, shared: &Shared) -> Self {
+    pub fn new(device: &wgpu::Device, shared: &std::rc::Rc<Shared>) -> Self {
         let capacity = 64;
 
         Self {
+            shared: shared.clone(),
             sublayers: Vec::new(),
             tiles: Tiles::default(),
             parked: HashMap::new(),
@@ -1101,7 +1104,7 @@ impl VectorLayer {
             base = base.wrapping_add(tile.features.count as u32);
 
             if volume && !tile.prism {
-                tile.build_prisms(frame.device);
+                tile.build_prisms(&frame.shared.memory);
             }
             // The prisms reach from the ground's lowest to its highest over the tile, read again when the relief
             // loads more
@@ -1255,8 +1258,10 @@ impl VectorLayer {
                 return;
             };
 
-            pass.set_vertex_buffer(0, tile.fill_vertices.slice(..));
-            pass.set_index_buffer(tile.fill_indices.slice(..), wgpu::IndexFormat::Uint32);
+            let objects = self.shared.memory.objects();
+
+            pass.set_vertex_buffer(0, objects.buffer(&tile.fill_vertices).slice(..));
+            pass.set_index_buffer(objects.buffer(&tile.fill_indices).slice(..), wgpu::IndexFormat::Uint32);
             for (first, end) in ranges.into_iter().filter(|r| r.1 > r.0) {
                 pass.draw_indexed(first..end, 0, 0..1);
             }
@@ -1351,7 +1356,10 @@ impl VectorLayer {
             |tile| tile.circles_shown(s).is_some(),
             |pass, tile| {
                 if let Some((first, end)) = tile.circles_shown(s) {
-                    pass.set_vertex_buffer(0, tile.points.slice(u64::from(first) * stride..u64::from(end) * stride));
+                    let objects = self.shared.memory.objects();
+                    let points = objects.buffer(&tile.points);
+
+                    pass.set_vertex_buffer(0, points.slice(u64::from(first) * stride..u64::from(end) * stride));
                     pass.draw(0..4, 0..end - first);
                 }
             },
@@ -1406,10 +1414,8 @@ const TILE_BLOCKS: Material = Material::Blocks {
 };
 
 impl Resources for VectorLayer {
-    fn mesh(&self, mesh: Handle) -> Option<Mesh<'_>> {
-        self.tiles
-            .get(mesh)
-            .map(|tile| Mesh::Buffers(&tile.blocks, &tile.block_indices))
+    fn mesh(&self, mesh: Handle) -> Option<(&isard_core::draw::gpu::Buffer, &isard_core::draw::gpu::Buffer)> {
+        self.tiles.get(mesh).map(|tile| (&tile.blocks, &tile.block_indices))
     }
 
     /// A draw's tile's anchor and features (`mesh`), at the slots of its sublayer (`bindings`), and the layer's group

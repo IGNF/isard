@@ -3,13 +3,13 @@
 
 use crate::render::Shared;
 use crate::render::draw::Store;
-use crate::render::layers::features::lines::buffer;
 use crate::render::layers::features::{Features, fills};
 use crate::render::shared::overlay::Overlay;
 use crate::render::shared::table;
 use glam::DVec2;
 use isard_core::cartography::vector_tiles;
 use isard_core::draw::Handle;
+use isard_core::draw::gpu::{Buffer, BufferUse, Gpu};
 use isard_core::mesh::pieces::Grid;
 use isard_core::mesh::shapes::{self, OwnedPolygons, Polygons};
 use std::ops::Range;
@@ -27,8 +27,8 @@ pub(super) struct Tile {
     pub(super) overlay: Overlay,
     /// Its overlay's group, made again as it prepares (the vector tiles drawn by wgpu alone until #529's step 3)
     pub(super) overlay_group: wgpu::BindGroup,
-    pub(super) fill_vertices: wgpu::Buffer,
-    pub(super) fill_indices: wgpu::Buffer,
+    pub(super) fill_vertices: Buffer,
+    pub(super) fill_indices: Buffer,
     pub(super) polygons: OwnedPolygons,
     /// Feature of each polygon, and the polygons of each sublayer
     pub(super) polygon_feature: Vec<u32>,
@@ -43,12 +43,12 @@ pub(super) struct Tile {
     pub(super) line_table: wgpu::Texture,
     /// Per sublayer: its pieces
     pub(super) line_ranges: Vec<(u32, u32)>,
-    pub(super) blocks: wgpu::Buffer,
-    pub(super) block_indices: wgpu::Buffer,
+    pub(super) blocks: Buffer,
+    pub(super) block_indices: Buffer,
     /// Per sublayer: its blocks' triangles
     pub(super) block_ranges: Vec<(u32, u32)>,
     /// Its points (`isard_core::mesh::points::Point`), drawn as the circle sublayers' circles; per sublayer, its points
-    pub(super) points: wgpu::Buffer,
+    pub(super) points: Buffer,
     pub(super) circle_ranges: Vec<(u32, u32)>,
     /// Per sublayer: whether it is raised (its polygons are blocks, not fills)
     pub(super) raised: Vec<u8>,
@@ -89,18 +89,18 @@ pub(super) struct ReliefFill {
 
 impl Tile {
     /// Its fills' vertices (as bytes) and triangles, uploaded again
-    pub(super) fn upload_fills(&mut self, device: &wgpu::Device, vertices: &[u8], indices: &[u32]) {
-        self.fill_vertices = buffer(device, wgpu::BufferUsages::VERTEX, vertices);
-        self.fill_indices = buffer(device, wgpu::BufferUsages::INDEX, bytemuck::cast_slice(indices));
+    pub(super) fn upload_fills(&mut self, gpu: &dyn Gpu, vertices: &[u8], indices: &[u32]) {
+        self.fill_vertices = gpu.buffer(BufferUse::Vertices, vertices);
+        self.fill_indices = gpu.buffer(BufferUse::Indices, bytemuck::cast_slice(indices));
     }
 
     /// Triangulates the polygons again with their prisms (a tile made flat, drawn in relief) and uploads them
-    pub(super) fn build_prisms(&mut self, device: &wgpu::Device) {
+    pub(super) fn build_prisms(&mut self, gpu: &dyn Gpu) {
         let polygons = self.polygons.as_polygons();
         let (vertices, indices, ranges) =
             vector_tiles::fill_mesh(&polygons, &self.polygon_feature, &self.fill_parts, &self.raised, true);
 
-        self.upload_fills(device, bytemuck::cast_slice(&vertices), &indices);
+        self.upload_fills(gpu, bytemuck::cast_slice(&vertices), &indices);
         self.fill_ranges = ranges;
         self.prism = true;
     }
@@ -173,14 +173,14 @@ impl Tile {
         let buffers: u64 = [
             &self.fill_vertices,
             &self.fill_indices,
-            &self.pieces,
             &self.blocks,
             &self.block_indices,
             &self.points,
         ]
         .into_iter()
-        .map(wgpu::Buffer::size)
-        .sum();
+        .map(Buffer::size)
+        .sum::<u64>()
+            + self.pieces.size();
 
         let relief: usize = self.relief_fills.iter().flatten().map(|r| r.bytes).sum();
 

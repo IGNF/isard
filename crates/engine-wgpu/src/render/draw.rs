@@ -1,7 +1,7 @@
 //! The draw lists' backend on wgpu: a layer's list (`isard_core::draw::DrawList`, made by its `prepare`) encoded into
 //! a pass of the frame (`encode`, or a part of it: `encode_part`), each material drawn with its pipelines
 //! (`Materials`), each draw with what its handles name (`Resources`): the buffers and tables of the GPU's memory
-//! (`memory`), or, for a layer not yet on it (the vector tiles' meshes, until #529's step 3), its own buffers
+//! (`memory`)
 
 pub mod blocks;
 pub mod groups;
@@ -19,18 +19,10 @@ use std::rc::Rc;
 /// count, and two clones of one group are equal
 pub type Groups = [(wgpu::BindGroup, Option<u32>); 3];
 
-/// A draw's vertices and indices (u32)
-pub enum Mesh<'a> {
-    /// In the GPU's memory, by handle
-    Handles(&'a gpu::Buffer, &'a gpu::Buffer),
-    /// A layer's own buffers (those not yet on the GPU's memory)
-    Buffers(&'a wgpu::Buffer, &'a wgpu::Buffer),
-}
-
 /// What a layer holds for the handles of its list
 pub trait Resources {
     /// The vertices and indices of `mesh`; None when it is gone (its draws left out)
-    fn mesh(&self, mesh: Handle) -> Option<Mesh<'_>>;
+    fn mesh(&self, mesh: Handle) -> Option<(&gpu::Buffer, &gpu::Buffer)>;
 
     /// The groups of `draw`'s bindings (and of its mesh's, when some are bound per mesh: a vector tile's), made by the
     /// backend from what they bind (`shared.memory`); None when they are gone or not made yet (the draw left out)
@@ -40,8 +32,8 @@ pub trait Resources {
 /// A layer on the core's resources (`isard_core::draw::Resources`): its meshes by handle, its groups made here from
 /// their description (`groups`)
 impl<T: draw::Resources> Resources for T {
-    fn mesh(&self, mesh: Handle) -> Option<Mesh<'_>> {
-        draw::Resources::mesh(self, mesh).map(|(vertices, indices)| Mesh::Handles(vertices, indices))
+    fn mesh(&self, mesh: Handle) -> Option<(&gpu::Buffer, &gpu::Buffer)> {
+        draw::Resources::mesh(self, mesh)
     }
 
     fn groups(&self, draw: &Draw, shared: &Shared) -> Option<Groups> {
@@ -111,14 +103,12 @@ pub fn encode_part(
 
             pass.set_pipeline(pipeline);
             for draw in draws {
-                let (Some(mesh), Some(groups)) = (resources.mesh(draw.mesh), resources.groups(draw, encode.shared))
+                let (Some((vertices, indices)), Some(groups)) =
+                    (resources.mesh(draw.mesh), resources.groups(draw, encode.shared))
                 else {
                     continue;
                 };
-                let (vertices, indices) = match mesh {
-                    Mesh::Handles(vertices, indices) => (objects.buffer(vertices), objects.buffer(indices)),
-                    Mesh::Buffers(vertices, indices) => (vertices, indices),
-                };
+                let (vertices, indices) = (objects.buffer(vertices), objects.buffer(indices));
 
                 for ((index, (group, offset)), last) in (1..).zip(groups).zip(&mut bound) {
                     if last.as_ref().is_none_or(|(g, o)| *g != group || *o != offset) {
