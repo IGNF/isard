@@ -50,6 +50,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- `CHANGELOG.md` merged by its entries (`scripts/changelog-merge.ts`, set up by `bun run setup:git`): each branch
+  adds to `[Unreleased]`, and the second to merge no longer conflicts; git keeps one side's entries and adds the
+  other's in their section (Added, Changed, Fixed), an entry rewritten on one side replacing the old one, anything
+  else left to its own text merge.
+
 - The vector tiles' buildings drawn through the frame's draw list (#501): a draw per raised sublayer and tile in view,
   of the blocks' material (`Material::Blocks`, now telling an extrusion layer's blocks from a vector style's, a
   pipeline each), the tiles kept by handle, their depth, lights and ids following from the material's passes; the

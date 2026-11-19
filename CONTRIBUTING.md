@@ -10,7 +10,9 @@ goes from the setup to a first pull request, editors and visual tests included, 
 
 - Open an issue first for a change of behaviour or of the API, so that it can be discussed before the code.
 - Requirements: Rust (the version of `rust-toolchain.toml`), `wasm-bindgen-cli` at the version of `Cargo.lock`, Bun.
-  Then `bun install` and `bun run build`.
+  Then `bun install`, `bun run build` and, once per clone, `bun run setup:git`: it lets git merge `CHANGELOG.md` by
+  its entries (`scripts/changelog-merge.ts`), so that branches merged one after the other no longer conflict on
+  `[Unreleased]`.
 
 ## A change
 
