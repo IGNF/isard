@@ -43,3 +43,8 @@ line-length = 120
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.uv]
+# The dev lock resolves for Python >= 3.11.5 only: soupsieve >= 4 (beautifulsoup4, via jupyterlab) needs it, and the
+# 2.x it would keep for older 3.11 has open advisories. The package itself still installs on any Python >= 3.11.
+environments = ["python_full_version >= '3.11.5'"]
