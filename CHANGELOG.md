@@ -197,7 +197,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `isard proj-check`. "Changing the geodesy" in the docs says how, for a geodesist who never touched the engine.
 - `bun run lint` checks the dependency rule (`scripts/dependency-rule.ts`): the pure crates reach neither wgpu, naga,
   web-sys, js-sys nor wasm-bindgen, but behind the features that build their WebAssembly module.
-- The WGSL modules and the view's uniforms in the core (`isard_core::draw::shaders`, `draw::view`, #529): one source
+- The WGSL modules, the view's uniforms and a layer's anchor in the core (`isard_core::draw::shaders`, `draw::view`,
+  `draw::overlay`, #529): one source
   for every renderer, the `.wgsl` files under `crates/core/src/draw/shaders/`; the engine makes them as before, its
   tests validating each with naga for WebGPU and the WebGL2 fallback. The modules' code unchanged.
 

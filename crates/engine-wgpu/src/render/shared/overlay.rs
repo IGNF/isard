@@ -10,6 +10,7 @@ use crate::layer::Frame;
 use crate::render::layers::raster::RasterSource;
 use crate::render::shared::draped::DrapeStyle;
 use glam::DVec2;
+use isard_core::draw::overlay::{Anchor, AnchorUniforms};
 use isard_core::mesh::pieces::Look;
 use isard_core::view::anchor;
 use isard_core::view::camera::View;
@@ -17,22 +18,6 @@ use isard_core::view::camera::View;
 /// A margin (Mercator) around the extent of a page table: what lies on the very edge of a layer's extent (a circle's
 /// center, a label's anchor) still falls in a cell of the table
 pub const DRAPE_MARGIN: f64 = 1e-6;
-
-/// The anchor's uniforms, as `overlay.wgsl` reads them
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct AnchorUniforms {
-    origin: [f32; 2],
-    camera_hi: [f32; 2],
-    camera_lo: [f32; 2],
-    viewport: [f32; 2],
-    horizon: [f32; 4],
-    page: [f32; 4],
-    bias: [f32; 4],
-    raster: [f32; 4],
-    raster_first: [f32; 4],
-    raster_style: [f32; 4],
-}
 
 /// The layout of the overlays' group (1): the anchor, the page table, the relief's pool; the draped raster's page
 /// table, its pool and its sampler
@@ -313,43 +298,23 @@ impl Overlay {
             self.bound = bound;
         }
 
-        let camera = anchor::camera_offset(view, origin);
-        let ((xh, xl), (yh, yl)) = (anchor::split(camera.x), anchor::split(camera.y));
-        let viewport = (
-            frame.camera.width * frame.pixel_ratio,
-            frame.camera.height * frame.pixel_ratio,
-        );
-        let cells = f64::from(1u32 << self.drape.level);
-        // A shader's bias is its `DEPTH_BIAS` times this: WebGL's 2 × near × fraction, in WebGPU's clip depth (half as
-        // deep)
-        let bias = view.near;
-        let [raster, raster_first, raster_style] = raster_uniforms(&self.raster, origin, raster);
+        let anchor = Anchor {
+            origin,
+            viewport: (
+                frame.camera.width * frame.pixel_ratio,
+                frame.camera.height * frame.pixel_ratio,
+            ),
+            page: (self.drape.first, self.drape.level),
+            exaggeration: relief.map_or(0.0, |(_, exaggeration)| exaggeration),
+            pick_base: self.pick_base,
+            heights: self.heights,
+            raster: raster_uniforms(&self.raster, origin, raster),
+        };
 
         frame.queue.write_buffer(
             &self.uniforms,
             0,
-            bytemuck::bytes_of(&AnchorUniforms {
-                origin: [origin.x as f32, origin.y as f32],
-                camera_hi: [xh, yh],
-                camera_lo: [xl, yl],
-                viewport: [(viewport.0 / 2.0) as f32, (viewport.1 / 2.0) as f32],
-                horizon: anchor::horizon(view),
-                page: [
-                    self.drape.first.0 as f32,
-                    self.drape.first.1 as f32,
-                    cells as f32,
-                    relief.map_or(0.0, |(_, exaggeration)| exaggeration),
-                ],
-                bias: [
-                    bias as f32,
-                    self.pick_base as f32,
-                    self.heights.0 as f32,
-                    self.heights.1 as f32,
-                ],
-                raster,
-                raster_first,
-                raster_style,
-            }),
+            bytemuck::bytes_of(&AnchorUniforms::new(view, &anchor)),
         );
     }
 

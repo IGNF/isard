@@ -9,6 +9,7 @@
 
 pub mod gpu;
 pub mod graph;
+pub mod overlay;
 pub mod shaders;
 mod slots;
 pub mod view;
