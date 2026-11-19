@@ -34,11 +34,14 @@ table of the trades: [Trades, and where their code lives](https://ideal-adventur
    bun run check                       # build, lint, typecheck, test, test:qgis, test:python, docs:check, docs:site, then a table
    bun run check --visual              # and the examples in a headless browser, against recorded data
    bun run perf                        # frames, long tasks and heap of the 3D vector and wind examples while dragged
+   bun run perf:main                   # the same on main and on the branch, alternated: a before/after table
    ```
 
    `bun run perf` is not a test (its numbers depend on the machine and the network): run it before and after a change
    of the drawing or of the workers (`--headed` to draw in a window, example names to pick them, `--renderer=webgl2`
-   on the WebGL2 fallback, `--report` with a `map.report()` recorded during the drag).
+   on the WebGL2 fallback, `--report` with a `map.report()` recorded during the drag). `bun run perf:main` does the
+   before and after at once, main built apart, on a quiet machine (it refuses while a build, another measure or a game
+   runs), and says whether a path is slower beyond the noise.
 
    The build fails when a WebAssembly module, the package's modules or a worker grows over its size budget
    (`scripts/build/size.ts`): raise it deliberately, with a line saying why.
@@ -58,7 +61,7 @@ Green checks are not enough: each pull request is reviewed against these points 
 short is fixed in the pull request, not left for later.
 
 - **Performance.** Speed and lightness are what isard is for. A change of the drawing, the workers or the data path
-  is measured before and after (`bun run perf`: frame times, main thread a frame, long tasks, heap; a profile when a
+  is measured before and after (`bun run perf:main`: frame times, main thread a frame, long tasks, heap; a profile when a
   number moves) and does not make them worse without a reason written in the pull request. Sizes stay within their
   budgets, raised only on purpose: a cost in bytes may be accepted deliberately, a cost in time may not.
 - **No technical debt.** No workaround, `TODO`, dead code, temporary file or test page left behind; no shortcut taken

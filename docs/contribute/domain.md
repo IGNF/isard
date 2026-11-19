@@ -10,7 +10,7 @@ files that compute, draw and expose each. The [architecture](../architecture) sa
 
 ### 1. Performance above everything
 
-Nothing gets slower: no data path, frame or load, measured against `main` before a change merges (`bun run perf`, the
+Nothing gets slower: no data path, frame or load, measured against `main` before a change merges (`bun run perf:main`, the
 first frame, `bun run profile` when a number moves; [Performance](../guide/performance)). A cost in bytes can be
 accepted on purpose, written down where the budget is raised (`scripts/build/size.ts`, its history line); a cost in time
 cannot. A change that cannot keep its numbers is reported with them, not merged.

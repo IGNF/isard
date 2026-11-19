@@ -69,6 +69,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A branch measured against main in one command (`bun run perf:main [examples] [--runs=2] [--profile]
+  [--renderer=webgl2]`, `scripts/perf/against-main.ts`): main built apart in a cached worktree (`$TMPDIR/isard-perf`,
+  built again only when main moved), `bun run perf` (and `profile --parts`) run on both sides alternately, under the
+  machine's measuring lock, refused while a build or another measure runs and, unless `--force`, while a game runs or
+  the load is high. A before/after table of the medians with a verdict per number (within noise, better, WORSE), a
+  one-line conclusion and a report with the Markdown table for the PR.
 - The visual tests on Playwright Test (`playwright.config.ts`, `scripts/visual/visual.playwright.ts`): a test per
   example, view and version, the same Chrome, fixtures, wait and comparison (pixelmatch, at most 0.5 % of pixels), the
   same pictures. A failure's baseline, picture and difference are attached to an HTML report
