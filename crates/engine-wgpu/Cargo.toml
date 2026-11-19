@@ -71,7 +71,7 @@ naga = { version = "=30.0.1", features = ["glsl-out", "wgsl-in"] }
 # wgpu's capabilities of a device, as naga validates its modules
 wgpu-naga-bridge = "=30.0.1"
 # The native test's pictures, read and written as the visual tests' (`tests/native.rs`)
-png = "0.17"
+png = "0.18"
 
 [lints]
 workspace = true
