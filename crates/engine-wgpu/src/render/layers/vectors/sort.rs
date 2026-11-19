@@ -3,8 +3,10 @@
 //! tile is sorted again as the relief under it changes, one at a time.
 
 use super::Tile;
+use crate::render::draw::memory::Memory;
 use crate::render::layers::features::parts::{PartsPipeline, PartsReading, Read};
 use isard_core::cartography::vector_tiles::{TilePiece, sorted_by_parts};
+use isard_core::draw::gpu::Gpu;
 
 /// A tile's sorting under way: the tile, its pieces' parts being read
 pub(super) struct Sorting {
@@ -15,7 +17,7 @@ pub(super) struct Sorting {
 impl Sorting {
     /// Starts sorting tile `key` (its overlay prepared this frame, `overlay` its group), the relief at `generation`
     pub(super) fn start(
-        gpu: (&wgpu::Device, &wgpu::Queue),
+        (gpu, memory): ((&wgpu::Device, &wgpu::Queue), &Memory),
         pipeline: &PartsPipeline,
         (key, tile, overlay): (u32, &Tile, &wgpu::BindGroup),
         generation: u64,
@@ -23,7 +25,11 @@ impl Sorting {
         let reading = PartsReading::start(
             gpu,
             pipeline,
-            (&tile.pieces, size_of::<TilePiece>() as u64, overlay),
+            (
+                memory.objects().buffer(&tile.pieces),
+                size_of::<TilePiece>() as u64,
+                overlay,
+            ),
             (tile.serial, generation),
         )?;
 
@@ -37,7 +43,7 @@ impl Sorting {
 
     /// Once read back: the tile's pieces sorted, uploaded in the place of its pieces if it is still the one sorted (not
     /// cut again meanwhile); whether it is done (failed too)
-    pub(super) fn finish(&self, queue: &wgpu::Queue, tile: Option<&mut Tile>) -> bool {
+    pub(super) fn finish(&self, gpu: &dyn Gpu, tile: Option<&mut Tile>) -> bool {
         let (serial, generation) = self.reading.of();
         let Some(tile) = tile.filter(|t| t.serial == serial) else {
             return !matches!(self.reading.read(|_, _: &[TilePiece]| ()), Read::Waiting);
@@ -52,7 +58,7 @@ impl Sorting {
         };
 
         // In their own buffer, as many
-        queue.write_buffer(&tile.pieces, 0, bytemuck::cast_slice(&pieces));
+        gpu.write(&tile.pieces, 0, bytemuck::cast_slice(&pieces));
         tile.sorted = Some((generation, buckets));
 
         true

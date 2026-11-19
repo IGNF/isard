@@ -36,7 +36,7 @@ pub(super) struct Tile {
     pub(super) fill_ranges: Vec<[(u32, u32); 2]>,
     pub(super) prism: bool,
     /// Its line pieces (`vector_tiles::TilePiece`) and the table of its lines (feature and length)
-    pub(super) pieces: wgpu::Buffer,
+    pub(super) pieces: Buffer,
     pub(super) line_table: Table,
     /// Per sublayer: its pieces
     pub(super) line_ranges: Vec<(u32, u32)>,

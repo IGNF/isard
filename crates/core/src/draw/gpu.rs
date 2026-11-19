@@ -31,6 +31,9 @@ pub enum BufferUse {
     Vertices,
     /// A mesh's indices (u32)
     Indices,
+    /// A draw's instances (a vector tile's line pieces), written again by the layer (`Gpu::write`) and read back by
+    /// the backend's own passes (the pieces sorted by their parts over the relief)
+    Instances,
 }
 
 /// The format of a table's entries

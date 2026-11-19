@@ -1160,7 +1160,7 @@ impl VectorLayer {
         if let Some(sorting) = &self.sorting {
             // The WebGL2 fallback maps its buffers when polled
             let _ = frame.device.poll(wgpu::PollType::Poll);
-            if !sorting.finish(frame.queue, self.tiles.get_mut(sorting.key())) {
+            if !sorting.finish(&self.shared.memory, self.tiles.get_mut(sorting.key())) {
                 return true;
             }
             self.sorting = None;
@@ -1172,7 +1172,7 @@ impl VectorLayer {
 
         self.sorting = next.and_then(|(key, _, tile)| {
             sort::Sorting::start(
-                (frame.device, frame.queue),
+                ((frame.device, frame.queue), &self.shared.memory),
                 &self.pipelines.parts,
                 (key, tile, &tile.overlay.group(&self.shared)),
                 generation,
@@ -1290,6 +1290,7 @@ impl VectorLayer {
     fn record_lines(&self, pass: &mut wgpu::RenderPass<'_>, (s, outline): (usize, bool), view: &wgpu::BindGroup) {
         let segments = if self.relief { RELIEF_SEGMENTS } else { 1 };
         let stride = size_of::<TilePiece>() as u64;
+        let objects = self.shared.memory.objects();
 
         self.each_tile(
             pass,
@@ -1299,11 +1300,12 @@ impl VectorLayer {
                 let Some((first, end)) = tile.lines_shown(s) else {
                     return;
                 };
+                let pieces = objects.buffer(&tile.pieces);
 
                 // Over the relief, sorted by their parts: each bucket with the vertices of its parts, told by the
                 // first vertex (`lines.wgsl`'s `PARTS_STRIDE`)
                 let Some(buckets) = tile.sorted.as_ref().and_then(|(_, b)| b.get(s)).filter(|_| self.relief) else {
-                    pass.set_vertex_buffer(0, tile.pieces.slice(u64::from(first) * stride..u64::from(end) * stride));
+                    pass.set_vertex_buffer(0, pieces.slice(u64::from(first) * stride..u64::from(end) * stride));
                     pass.draw(0..2 * (segments + 1), 0..end - first);
 
                     return;
@@ -1313,7 +1315,7 @@ impl VectorLayer {
                     if count > 0 {
                         let at = u64::from(start) * stride;
 
-                        pass.set_vertex_buffer(0, tile.pieces.slice(at..at + u64::from(count) * stride));
+                        pass.set_vertex_buffer(0, pieces.slice(at..at + u64::from(count) * stride));
                         pass.draw(
                             parts * lines::PARTS_STRIDE..parts * lines::PARTS_STRIDE + 2 * (parts + 1),
                             0..count,

@@ -6,7 +6,6 @@ use super::{EMPTY_SIZE, VectorLayer, tile_grid};
 use crate::engine::Engine;
 use crate::render::Shared;
 use crate::render::layers::features::Features;
-use crate::render::layers::features::lines::buffer;
 use crate::render::shared::overlay::Overlay;
 use glam::DVec2;
 use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays, clamp_range, feature_ranges, ranges};
@@ -49,7 +48,7 @@ impl VectorLayer {
     /// ranges clamped to them), `fills` its polygons (with their prisms built later if needed)
     fn install(
         &mut self,
-        (device, _, shared): Gpu,
+        (_, _, shared): Gpu,
         key: u32,
         ready: &ReadyTile,
         (fills, feature_sublayer): (&TileFills, &[u16]),
@@ -104,11 +103,7 @@ impl VectorLayer {
                 .collect(),
             prism: ready.prism,
             // Read back to be sorted by their parts over the relief (`sort`)
-            pieces: buffer(
-                device,
-                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
-                ready.pieces,
-            ),
+            pieces: gpu.buffer(BufferUse::Instances, ready.pieces),
             line_table,
             line_ranges: ready.line_ranges.iter().map(|&r| clamp_range(r, piece_count)).collect(),
             blocks,

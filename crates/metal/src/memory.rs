@@ -161,7 +161,7 @@ const fn format(format: TableFormat) -> MTLPixelFormat {
 
 impl Gpu for Memory {
     fn buffer(&self, _usage: BufferUse, bytes: &[u8]) -> Buffer {
-        // Metal's buffers have no usage: vertices and indices alike
+        // Metal's buffers have no usage: vertices, indices and instances alike
         let buffer = self.shared(bytes);
         let size = buffer.length() as u64;
         let Handle(id) = self.objects.borrow_mut().buffers.insert(buffer);
