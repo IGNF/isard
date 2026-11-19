@@ -129,8 +129,8 @@ fn encode_png(pixels: &[u8], (width, height): (u32, u32)) -> Vec<u8> {
 
 /// A PNG's size and RGBA8 pixels
 fn decode(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
-    let mut reader = png::Decoder::new(bytes).read_info().ok()?;
-    let mut pixels = vec![0; reader.output_buffer_size()];
+    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().ok()?;
+    let mut pixels = vec![0; reader.output_buffer_size()?];
     let info = reader.next_frame(&mut pixels).ok()?;
 
     (info.color_type == png::ColorType::Rgba && info.bit_depth == png::BitDepth::Eight).then(|| {
