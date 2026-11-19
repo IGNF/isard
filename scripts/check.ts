@@ -1,15 +1,19 @@
 /**
- * The checks of the CI (.github/workflows/checks.yml) in their order, at once: each step run whatever the last gave, then
- * a table of what passed. The Python step is left out without uv, the visual tests unless asked (they take minutes).
+ * The checks of the CI (.github/workflows/checks.yml) in their order, at once: each step run whatever the last gave,
+ * its own output shown under a `── <step>` heading, then a summary of what passed. The Python step is left out without
+ * uv, the visual tests unless asked (they take minutes).
  *
  *   bun run check              build, lint, typecheck, test, test:tools, test:qgis, test:python, docs:check, docs:site
  *   bun run check --visual     and test:visual
  *   bun run check lint test    only these steps
+ *
+ * Reading the summary: a line per step, `✓` passed, `✗` failed, `–` left out (and why), with its time; then the
+ * commands to run the failed ones again on their own. Exits 1 when a step failed.
  */
+import { readArgs } from './shared/args.ts';
+import { duration } from './shared/stats.ts';
 
-const args = process.argv.slice(2);
-const named = args.filter((a) => !a.startsWith('--'));
-const steps = [
+const STEPS = [
   'build',
   'lint',
   'typecheck',
@@ -20,21 +24,47 @@ const steps = [
   'docs:check',
   'docs:site',
   'test:visual',
-].filter((step) => (named.length ? named.includes(step) : step !== 'test:visual' || args.includes('--visual')));
-const hasUv = Bun.which('uv') !== null;
+];
 
-const results = steps.map((step) => {
-  if (step === 'test:python' && !hasUv) return { step, result: 'left out (no uv)', ok: true };
+interface Outcome {
+  step: string;
+  status: 'passed' | 'failed' | 'left out';
+  /** Its time, or why it was left out */
+  note: string;
+}
+
+const args = readArgs();
+const steps = STEPS.filter((step) =>
+  args.named.length ? args.named.includes(step) : step !== 'test:visual' || args.has('visual'),
+);
+const hasUv = Bun.which('uv') !== null;
+const unknown = args.named.filter((name) => !STEPS.includes(name));
+
+if (unknown.length) console.warn(`Not a step, ignored: ${unknown.join(', ')} (the steps: ${STEPS.join(', ')})`);
+
+const run = (step: string): Outcome => {
+  if (step === 'test:python' && !hasUv) return { step, status: 'left out', note: 'no uv' };
 
   console.log(`\n── ${step}`);
 
   const start = performance.now();
-  const run = Bun.spawnSync(['bun', 'run', step], { stdout: 'inherit', stderr: 'inherit' });
-  const seconds = ((performance.now() - start) / 1000).toFixed(0);
+  const { success } = Bun.spawnSync(['bun', 'run', step], { stdout: 'inherit', stderr: 'inherit' });
 
-  return { step, result: `${run.success ? 'ok' : 'FAILED'} (${seconds} s)`, ok: run.success };
-});
+  return { step, status: success ? 'passed' : 'failed', note: duration((performance.now() - start) / 1000) };
+};
 
-console.log('');
-console.table(Object.fromEntries(results.map(({ step, result }) => [step, result])));
-if (results.some(({ ok }) => !ok)) process.exit(1);
+const MARKS: Record<Outcome['status'], string> = { passed: '✓', failed: '✗', 'left out': '–' };
+const outcomes = steps.map(run);
+const failed = outcomes.filter((o) => o.status === 'failed');
+
+console.log(
+  [
+    '',
+    `Checks: ${(['passed', 'failed', 'left out'] as const).map((s) => `${outcomes.filter((o) => o.status === s).length} ${s}`).join(', ')}`,
+    ...outcomes.map(({ step, status, note }) => `  ${MARKS[status]} ${step.padEnd(12)} ${status.padEnd(9)} ${note}`),
+    ...(failed.length
+      ? ['', 'Run a failed step again on its own:', ...failed.map(({ step }) => `  bun run ${step}`)]
+      : []),
+  ].join('\n'),
+);
+if (failed.length) process.exit(1);
