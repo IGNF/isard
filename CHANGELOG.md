@@ -66,7 +66,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   network, the drawing, the report), several examples drawn at once (`bun run test:visual --jobs=N`, 3 by default
   locally, 1 in CI), a line per example as it ends (alike or not, pixels apart, time, data served, why) and a summary
   (the failures and their reasons, their three pictures in `tests/visual/out/`, the command to rewrite their baselines,
-  the warnings that do not fail). Flags, exit codes and thresholds unchanged.
+  the warnings that do not fail). The arguments, the local server, Chrome's flags and the numbers printed shared in
+  `scripts/shared/` and `scripts/chrome.ts` instead of copied in ten scripts; `perf`, `profile` and `port` cut into
+  named steps, their header showing a line of output and what each number means, `port` ending on a summary;
+  `check` ending on a line per step and the commands to rerun the failed ones; `size` saying how much of each budget
+  is used; `build` listing its WebAssembly modules in one table, each named as it builds (its output byte for byte
+  the same). Flags, exit codes, budgets and thresholds unchanged.
 
 - What the layers keep on the GPU through a port of the core (`isard_core::draw::gpu`, #529): buffers and tables by
   owned handles, made and written from the bytes the layers already have, freed by the backend at the next frame once
