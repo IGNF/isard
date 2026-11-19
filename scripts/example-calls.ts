@@ -10,9 +10,10 @@
  * Chrome: CHROME_PATH, else the installed one (`chrome.ts`). Behind a proxy, `https_proxy`.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, normalize } from 'node:path';
+import { join } from 'node:path';
 import puppeteer, { type Target } from 'puppeteer-core';
-import { systemChrome } from './chrome.ts';
+import { proxyFlags, systemChrome } from './chrome.ts';
+import { serveFiles } from './shared/server.ts';
 
 const root = join(import.meta.dir, '..');
 const out = join(root, 'docs/examples/calls.json');
@@ -21,7 +22,6 @@ const all = readdirSync(join(root, 'examples'))
   .filter((d) => !d.startsWith('zz-') && existsSync(join(root, 'examples', d, 'main.ts')))
   .sort();
 const slugs = named.length ? named : all;
-const proxy = (process.env.https_proxy ?? process.env.HTTPS_PROXY)?.replace(/\/$/, '');
 /** Left to load and settle */
 const LOAD_MS = 10_000;
 
@@ -111,24 +111,11 @@ const bundled = (source: string) =>
     .map((m) => (m[1] ?? '').split('/')[0] ?? '')
     .filter((name) => name !== '' && name !== 'isard');
 
-const server = Bun.serve({
-  hostname: '127.0.0.1',
-  port: 0,
-  async fetch(request) {
-    const path = normalize(new URL(request.url).pathname).replace(/^(\.\.[/\\])+/, '');
-    const file = Bun.file(join(root, path.endsWith('/') ? `${path}index.html` : path));
-
-    return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
-  },
-});
+// The repository's files: the examples at /examples/
+const { origin, stop } = serveFiles(root);
 const browser = await puppeteer.launch({
   executablePath: systemChrome(),
-  args: [
-    '--no-sandbox',
-    '--enable-unsafe-webgpu',
-    '--ignore-gpu-blocklist',
-    ...(proxy ? [`--proxy-server=${proxy}`, '--proxy-bypass-list=127.0.0.1'] : []),
-  ],
+  args: ['--no-sandbox', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', ...proxyFlags()],
   defaultViewport: { width: 1024, height: 640, deviceScaleFactor: 1 },
 });
 
@@ -172,7 +159,7 @@ const observe = async (slug: string) => {
 
   browser.on('targetcreated', attach);
   page.on('request', (r) => seen(r.url()));
-  await page.goto(`http://127.0.0.1:${server.port}/examples/${slug}/`).catch(() => {});
+  await page.goto(`${origin}/examples/${slug}/`).catch(() => {});
   await new Promise((r) => setTimeout(r, LOAD_MS));
   browser.off('targetcreated', attach);
   await page.close();
@@ -233,4 +220,4 @@ writeFileSync(
 // As the repository formats JSON
 Bun.spawnSync(['bunx', 'biome', 'format', '--write', out]);
 await browser.close();
-server.stop(true);
+stop();

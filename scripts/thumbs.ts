@@ -5,10 +5,11 @@
  * example changed), `--all` remakes every one. Needs the examples built (`bun run build`).
  */
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
-import { join, normalize } from 'node:path';
+import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { EXAMPLES } from '../docs/examples/catalog.ts';
 import { systemChrome } from './chrome.ts';
+import { serveFiles } from './shared/server.ts';
 
 const root = join(import.meta.dir, '..');
 const out = join(root, 'docs/public/thumbs');
@@ -29,17 +30,8 @@ const wanted = EXAMPLES.map((e) => e.slug).filter(
 
 mkdirSync(out, { recursive: true });
 
-// The examples folder, as scripts/serve.ts serves it
-const server = Bun.serve({
-  hostname: '127.0.0.1',
-  port: 0,
-  async fetch(request) {
-    const path = normalize(decodeURIComponent(new URL(request.url).pathname)).replace(/^(\.\.[/\\])+/, '');
-    const file = Bun.file(join(root, path.endsWith('/') ? `${path}index.html` : path));
-
-    return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
-  },
-});
+// The repository's files: the examples at /examples/
+const { origin, stop } = serveFiles(root);
 const browser = await puppeteer.launch({
   executablePath: systemChrome(),
   headless: true,
@@ -67,7 +59,7 @@ for (const slug of wanted) {
   const start = Date.now();
 
   try {
-    await page.goto(`http://127.0.0.1:${server.port}/examples/${slug}/`, { waitUntil: 'load', timeout: TIMEOUT_MS });
+    await page.goto(`${origin}/examples/${slug}/`, { waitUntil: 'load', timeout: TIMEOUT_MS });
     await page.waitForSelector('#map canvas', { timeout: TIMEOUT_MS });
     while (Date.now() - start < TIMEOUT_MS && (pending > 0 || Date.now() - last < QUIET_MS)) {
       await Bun.sleep(250);
@@ -92,4 +84,4 @@ for (const slug of wanted) {
 }
 
 await browser.close();
-server.stop(true);
+stop();

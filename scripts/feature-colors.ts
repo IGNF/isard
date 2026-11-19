@@ -16,10 +16,11 @@
  * CHROME_PATH, else the installed one (`chrome.ts`). Behind a proxy, `https_proxy`.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join, normalize } from 'node:path';
+import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import puppeteer, { type CDPSession, type Page, type Protocol } from 'puppeteer-core';
-import { systemChrome } from './chrome.ts';
+import { gpuFlags, HIDE_WEBGPU, proxyFlags, systemChrome } from './chrome.ts';
+import { serveFiles } from './shared/server.ts';
 
 const root = join(import.meta.dir, '..');
 const args = process.argv.slice(2);
@@ -31,7 +32,6 @@ const tolerance = Number(option('tolerance') ?? 30);
 const headed = args.includes('--headed');
 const saved = option('frames');
 const angle = option('angle');
-const proxy = (process.env.https_proxy ?? process.env.HTTPS_PROXY)?.replace(/\/$/, '');
 /** Left to load before the moves */
 const LOAD_MS = Number(option('wait') ?? 12_000);
 /** The servers whose files are fetched here for the page (they refuse its origin) */
@@ -40,27 +40,12 @@ const MAGENTA = '#ff00ff';
 /** The last step, the features' colors taken off: magenta expected */
 const CONTROL = 'control';
 
-// The examples folder, as scripts/serve.ts serves it
-const server = Bun.serve({
-  hostname: '127.0.0.1',
-  port: 0,
-  async fetch(request) {
-    const path = normalize(new URL(request.url).pathname).replace(/^(\.\.[/\\])+/, '');
-    const file = Bun.file(join(root, path.endsWith('/') ? `${path}index.html` : path));
-
-    return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
-  },
-});
+// The repository's files: the examples at /examples/
+const { origin, stop } = serveFiles(root);
 const browser = await puppeteer.launch({
   headless: !headed,
   executablePath: systemChrome(),
-  args: [
-    '--no-sandbox',
-    '--enable-unsafe-webgpu',
-    '--ignore-gpu-blocklist',
-    ...(angle ? [`--use-angle=${angle}`, ...(angle === 'vulkan' ? ['--enable-features=Vulkan'] : [])] : []),
-    ...(proxy ? [`--proxy-server=${proxy}`, '--proxy-bypass-list=127.0.0.1'] : []),
-  ],
+  args: ['--no-sandbox', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', ...gpuFlags(angle), ...proxyFlags()],
   defaultViewport: { width: 1024, height: 640, deviceScaleFactor: 1 },
 });
 
@@ -193,9 +178,9 @@ for (const kind of renderers) {
   await page.evaluateOnNewDocument(HOOK);
   // The WebGL2 fallback: WebGPU hidden from the page
   if (kind === 'webgl2') {
-    await page.evaluateOnNewDocument("Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined })");
+    await page.evaluateOnNewDocument(HIDE_WEBGPU);
   }
-  await page.goto(`http://127.0.0.1:${server.port}/examples/${example}/`, { waitUntil: 'load' });
+  await page.goto(`${origin}/examples/${example}/`, { waitUntil: 'load' });
   await page.waitForFunction('window.__isardMaps?.length > 0', { timeout: 60_000 });
   await new Promise((r) => setTimeout(r, LOAD_MS));
 
@@ -217,5 +202,5 @@ for (const kind of renderers) {
 }
 
 await browser.close();
-await server.stop();
+stop();
 process.exit(failed ? 1 : 0);

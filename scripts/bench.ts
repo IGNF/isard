@@ -16,7 +16,7 @@ import { existsSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import puppeteer, { type CDPSession, type Target } from 'puppeteer-core';
 import { ISOLATED, proxy as viaProxy } from './bench-server.ts';
-import { systemChrome } from './chrome.ts';
+import { gpuFlags, proxyFlags, systemChrome } from './chrome.ts';
 
 const root = join(import.meta.dir, '..');
 const args = process.argv.slice(2);
@@ -24,7 +24,6 @@ const option = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.s
 const scene = args.find((a) => !a.startsWith('--')) ?? 'buildings';
 const headed = args.includes('--headed');
 const angle = option('angle');
-const proxy = (process.env.https_proxy ?? process.env.HTTPS_PROXY)?.replace(/\/$/, '');
 const ENGINES: Record<string, string[]> = {
   tiles3d: ['isard', 'isard-webgl2', 'itowns', 'tiles-renderer'],
   buildings: ['isard', 'isard-webgl2', 'itowns'],
@@ -73,8 +72,8 @@ const browser = await puppeteer.launch({
     '--disable-background-timer-throttling',
     '--disable-backgrounding-occluded-windows',
     '--disable-renderer-backgrounding',
-    ...(angle ? [`--use-angle=${angle}`, ...(angle === 'vulkan' ? ['--enable-features=Vulkan'] : [])] : []),
-    ...(proxy ? [`--proxy-server=${proxy}`, '--proxy-bypass-list=127.0.0.1'] : []),
+    ...gpuFlags(angle),
+    ...proxyFlags(),
   ],
   defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
 });
