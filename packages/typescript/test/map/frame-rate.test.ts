@@ -52,8 +52,11 @@ test('a map capped at 30 draws every other refresh while it moves, and nothing a
   frames.flush();
 
   const start = drawn();
+  // After the flush's time (the process's performance.now(), past 10 s in a long `bun test`): refreshes before the
+  // cap's last beat would wait for it
+  const later = performance.now() + 10_000;
 
-  Array.from({ length: 60 }, (_, i) => 10_000 + (i * 1000) / 60).forEach((now) => {
+  Array.from({ length: 60 }, (_, i) => later + (i * 1000) / 60).forEach((now) => {
     map.requestRender();
     frames.run(now);
   });
@@ -61,7 +64,7 @@ test('a map capped at 30 draws every other refresh while it moves, and nothing a
 
   // Lifted: each refresh again
   map.setTargetFrameRate(undefined);
-  Array.from({ length: 60 }, (_, i) => 20_000 + (i * 1000) / 60).forEach((now) => {
+  Array.from({ length: 60 }, (_, i) => later + 10_000 + (i * 1000) / 60).forEach((now) => {
     map.requestRender();
     frames.run(now);
   });
