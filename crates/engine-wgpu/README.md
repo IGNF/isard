@@ -72,7 +72,9 @@ flowchart TB
     encodes nothing itself: `render::draw::encode` encodes its list in each pass (the defaults of `Layer::encode`,
     `encode_depth`, `encode_lights`, `encode_pick`), each material with its pipelines (`render::draw::Materials`,
     `draw/blocks.rs`), each handle resolved by the layer (`render::draw::Resources`, kept in a `Store`). The
-    extrusions are drawn so (#501); the frame's passes, what each reads and writes, in `isard_core::draw::graph`.
+    extrusions and the vector tiles' blocks are drawn so (#501): a vector layer encodes the part of its list of one
+    sublayer at a time (`render::draw::encode_part`), between its fills and lines, its tiles' groups bound at the
+    sublayer's dynamic offsets; the frame's passes, what each reads and writes, in `isard_core::draw::graph`.
 - The sun's shadows and the night (`engine/scene.rs`, `scene.wgsl`): the solid scene's depth from the sun (a depth
   map read by comparison) and from the camera (its depth packed in a color, `view.wgsl`'s `fragment_depth`: the
   fallback reads no depth texture back) before the frame's pass (`Layer::encode_depth`, `render::depth_pipeline`; the

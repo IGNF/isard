@@ -1,30 +1,36 @@
 //! The draw lists' backend on wgpu: a layer's list (`isard_core::draw::DrawList`, made by its `prepare`) encoded into
-//! a pass of the frame (`encode`), each material drawn with its pipelines (`Materials`), each draw with the GPU objects
-//! its handles name in the layer (`Resources`, kept in a `Store`)
+//! a pass of the frame (`encode`, or a part of it: `encode_part`), each material drawn with its pipelines
+//! (`Materials`), each draw with the GPU objects its handles name in the layer (`Resources`, kept in a `Store`)
 
 pub mod blocks;
 
 use crate::layer::Encode;
-use isard_core::draw::{DrawList, Handle, Material, Pass};
+use isard_core::draw::{self, Draw, DrawList, Handle, Material, Pass};
 use std::cell::OnceCell;
+use std::ops::Range;
 use std::rc::Rc;
 
-/// The groups a draw binds after the view's (1 to 3): the overlay's, the features', its material's own
-pub type Groups<'a> = [&'a wgpu::BindGroup; 3];
+/// The groups a draw binds after the view's (1 to 3): the overlay's, the features', its material's own; each with its
+/// dynamic offset when its layout has one (a vector style's sublayer's slot)
+pub type Groups<'a> = [(&'a wgpu::BindGroup, Option<u32>); 3];
 
 /// What a layer holds on the GPU for the handles of its list
 pub trait Resources {
     /// The vertex buffer and the index buffer (u32) of `mesh`; None when it is gone (its draws left out)
     fn mesh(&self, mesh: Handle) -> Option<(&wgpu::Buffer, &wgpu::Buffer)>;
 
-    /// The groups of `bindings`; None when they are gone or not made yet (its draws left out)
-    fn groups(&self, bindings: Handle) -> Option<Groups<'_>>;
+    /// The groups of `draw`'s bindings (and of its mesh's, when some are bound per mesh: a vector tile's); None when
+    /// they are gone or not made yet (the draw left out)
+    fn groups(&self, draw: &Draw) -> Option<Groups<'_>>;
 }
 
 /// The pipelines of each material, made with the first layer drawing it
 #[derive(Default)]
 pub struct Materials {
+    /// An extrusion layer's blocks (`draw::Blocks::Batches`)
     pub blocks: OnceCell<Rc<blocks::Pipelines>>,
+    /// A vector style's (`draw::Blocks::Tiles`), made with the vector tiles' pipelines, whose groups they bind
+    pub tile_blocks: OnceCell<blocks::Steps>,
 }
 
 impl Materials {
@@ -32,40 +38,52 @@ impl Materials {
     /// material's depth, then its colors); `clipped`, their variants cut by the clipping volume. None before the first
     /// layer of the material made them
     fn steps(&self, material: Material, pass: Pass, clipped: bool) -> &[wgpu::RenderPipeline] {
-        match material {
-            Material::Blocks { translucent } => self
-                .blocks
-                .get()
-                .map_or(&[], |blocks| blocks.steps(pass, translucent, clipped)),
-        }
+        let Material::Blocks { translucent, source } = material;
+        let steps = match source {
+            draw::Blocks::Batches => self.blocks.get().map(|blocks| &blocks.steps),
+            draw::Blocks::Tiles => self.tile_blocks.get(),
+        };
+
+        steps.map_or(&[], |steps| steps.get(pass, translucent, clipped))
     }
 }
 
-/// Encodes `list` into `pass`, one of the frame's passes taking part in `at` (`isard_core::draw::graph`): the view's
-/// group of `encode`, then each run of one material with its pipelines, each draw with its mesh, its groups and its
-/// ranges of indices
-pub fn encode(
+/// Encodes `list` into `pass`, one of the frame's passes taking part in `at` (`isard_core::draw::graph`)
+pub fn encode(pass: &mut wgpu::RenderPass<'_>, list: (&DrawList, &dyn Resources), at: Pass, encode: &Encode) {
+    encode_part(pass, list, 0..list.0.count(), at, encode);
+}
+
+/// Encodes the draws `part` of `list` (`DrawList::count` before and after them) into `pass`, one of the frame's
+/// passes taking part in `at`: the view's group of `encode`, then each run of one material with its pipelines, each
+/// draw with its mesh, its groups and its ranges of indices. A group is not bound again while it stays the same under
+/// one pipeline (the tiles of a vector style share their sublayer's)
+pub fn encode_part(
     pass: &mut wgpu::RenderPass<'_>,
     (list, resources): (&DrawList, &dyn Resources),
+    part: Range<usize>,
     at: Pass,
     encode: &Encode,
 ) {
-    if !list.draws_in(at) {
+    if !list.draws_in(at) || part.is_empty() {
         return;
     }
     pass.set_bind_group(0, encode.view_group, &[]);
-    for (material, draws) in list.runs() {
+    for (material, draws) in list.runs_in(part) {
         for pipeline in encode.shared.materials.steps(material, at, encode.clipped) {
+            let mut bound: [Option<(&wgpu::BindGroup, Option<u32>)>; 3] = [None; 3];
+
             pass.set_pipeline(pipeline);
             for draw in draws {
-                let (Some((vertices, indices)), Some(groups)) =
-                    (resources.mesh(draw.mesh), resources.groups(draw.bindings))
+                let (Some((vertices, indices)), Some(groups)) = (resources.mesh(draw.mesh), resources.groups(draw))
                 else {
                     continue;
                 };
 
-                for (index, group) in (1..).zip(groups) {
-                    pass.set_bind_group(index, group, &[]);
+                for ((index, (group, offset)), last) in (1..).zip(groups).zip(&mut bound) {
+                    if last.is_none_or(|(g, o)| !std::ptr::eq(g, group) || o != offset) {
+                        pass.set_bind_group(index, group, offset.as_slice());
+                        *last = Some((group, offset));
+                    }
                 }
                 pass.set_vertex_buffer(0, vertices.slice(..));
                 pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);

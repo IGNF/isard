@@ -50,6 +50,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The vector tiles' buildings drawn through the frame's draw list (#501): a draw per raised sublayer and tile in view,
+  of the blocks' material (`Material::Blocks`, now telling an extrusion layer's blocks from a vector style's, a
+  pipeline each), the tiles kept by handle, their depth, lights and ids following from the material's passes; the
+  layer encodes the part of its list of one sublayer at a time, between its fills and lines. The blocks' pipelines
+  made in one place for both (`render/draw/blocks.rs`): the engine 5 KB smaller gzipped. Pictures and frame times as
+  before; a native test draws a vector style's blocks in the sun and at night and picks one.
 - The projections written twice, in Rust for the flat views and in TypeScript for the data (Lambert-93, the CC zones,
   the UTM zones and overseas grids, the polar stereographic grids), are tested on one file of reference points made
   with PROJ (#497): `tests/fixtures/crs.json`, written by `isard proj-check --write`, read by `cargo test` and

@@ -9,6 +9,8 @@
 
 pub mod graph;
 
+use std::ops::Range;
+
 /// The passes a layer's draws take part in (`graph`: the nodes of the frame each is drawn in)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pass {
@@ -61,7 +63,20 @@ pub enum Material {
         /// Translucent: their depth drawn first, then their colors where that depth is, so that each pixel shows its
         /// nearest face only
         translucent: bool,
+        /// Whose blocks they are: a pipeline each
+        source: Blocks,
     },
+}
+
+/// Whose blocks a `Material::Blocks` draws: each its own shader and groups, so its own pipelines
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Blocks {
+    /// An extrusion layer's batches: colored by their own values, or by a linked network's (the shader tells them
+    /// apart by a batch's uniforms, in one pipeline)
+    Batches,
+    /// A vector style's tiles: their landmarks and patterns read from the tile's styles and the icon atlas, a
+    /// sublayer's uniforms bound at its offset
+    Tiles,
 }
 
 impl Material {
@@ -140,6 +155,13 @@ impl DrawList {
         &self.draws
     }
 
+    /// The draws pushed so far: where a part of the list begins or ends (`runs_in`), a layer drawing its parts in
+    /// between draws of its own (a vector style's blocks between its fills and lines)
+    #[must_use]
+    pub fn count(&self) -> usize {
+        self.draws.len()
+    }
+
     /// The ranges of indices of `draw`, one of its own
     #[must_use]
     pub fn ranges(&self, draw: &Draw) -> &[(u32, u32)] {
@@ -154,7 +176,14 @@ impl DrawList {
 
     /// Its draws in runs of one material, in their order: what the backend draws with one pipeline set
     pub fn runs(&self) -> impl Iterator<Item = (Material, &[Draw])> {
-        self.draws
+        self.runs_in(0..self.draws.len())
+    }
+
+    /// The same, of the draws of `part` only (none past its end)
+    pub fn runs_in(&self, part: Range<usize>) -> impl Iterator<Item = (Material, &[Draw])> {
+        let end = part.end.min(self.draws.len());
+
+        self.draws[part.start.min(end)..end]
             .chunk_by(|a, b| a.material == b.material)
             .map(|run| (run[0].material, run))
     }

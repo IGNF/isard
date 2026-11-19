@@ -28,7 +28,7 @@ use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::overlay::{DRAPE_MARGIN, Overlay};
 use crate::render::{Shared, shared::table};
 use glam::DVec2;
-use isard_core::draw::{DrawList, Handle, Material, Pass, Passes};
+use isard_core::draw::{Blocks, Draw, DrawList, Handle, Material, Pass, Passes};
 use isard_core::mesh::pieces::{Grid, Look, Visible};
 use isard_core::mesh::shapes::{self, Polygons};
 use isard_core::style::{LayerStyle, Layout};
@@ -334,10 +334,14 @@ impl Resources for ExtrusionLayer {
         self.batches.get(mesh).map(|b| (&b.vertices, &b.indices))
     }
 
-    fn groups(&self, bindings: Handle) -> Option<Groups<'_>> {
-        let batch = self.batches.get(bindings)?;
+    fn groups(&self, draw: &Draw) -> Option<Groups<'_>> {
+        let batch = self.batches.get(draw.bindings)?;
 
-        Some([batch.overlay.group(), &batch.features.group, &batch.group.as_ref()?.1])
+        Some([
+            (batch.overlay.group(), None),
+            (&batch.features.group, None),
+            (&batch.group.as_ref()?.1, None),
+        ])
     }
 }
 
@@ -347,6 +351,7 @@ impl Layer for ExtrusionLayer {
         // A translucent color too (a feature's, or the ramp's): the faces behind would show through
         let material = Material::Blocks {
             translucent: self.layer.translucent() || self.batches.values().any(|b| b.features.colors_translucent()),
+            source: Blocks::Batches,
         };
 
         // The list made again: the handles of the batches removed since the last one can be given again

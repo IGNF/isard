@@ -2,11 +2,13 @@
 //! fills are drawn as in relief, its anchor (group 1) and its group (2: its tables, its sublayers' feature uniforms)
 
 use crate::render::Shared;
+use crate::render::draw::Store;
 use crate::render::layers::features::lines::buffer;
 use crate::render::layers::features::{Features, fills};
 use crate::render::shared::overlay::Overlay;
 use crate::render::shared::table;
 use glam::DVec2;
+use isard_core::draw::Handle;
 use isard_core::mesh::pieces::Grid;
 use isard_core::mesh::shapes::{self, OwnedPolygons, Polygons};
 use isard_core::mesh::vector_tiles;
@@ -252,6 +254,85 @@ impl Tile {
         });
 
         self.group = Some((generation, group));
+    }
+}
+
+/// A layer's tiles, by key: kept by handle (`draw::Store`, what the layer's draw list names), in the order of their
+/// keys (the drawing's, the picking's numbers)
+#[derive(Default)]
+pub(super) struct Tiles {
+    store: Store<Tile>,
+    /// Their keys and handles, sorted by key: walked every pass, sublayer after sublayer, a few tens of them
+    keys: Vec<(u32, Handle)>,
+}
+
+impl Tiles {
+    /// Keeps `tile` as tile `key`, the one it replaces let go of
+    pub(super) fn insert(&mut self, key: u32, tile: Tile) {
+        let handle = self.store.insert(tile);
+
+        match self.keys.binary_search_by_key(&key, |&(k, _)| k) {
+            Ok(at) => {
+                let old = std::mem::replace(&mut self.keys[at].1, handle);
+
+                self.store.remove(old);
+            }
+            Err(at) => self.keys.insert(at, (key, handle)),
+        }
+    }
+
+    /// Lets go of tile `key`
+    pub(super) fn remove(&mut self, key: u32) -> Option<Tile> {
+        let at = self.keys.binary_search_by_key(&key, |&(k, _)| k).ok()?;
+
+        self.store.remove(self.keys.remove(at).1)
+    }
+
+    /// The tile `handle` names, if it still does
+    pub(super) fn get(&self, handle: Handle) -> Option<&Tile> {
+        self.store.get(handle)
+    }
+
+    /// Tile `key`, to change
+    pub(super) fn get_mut(&mut self, key: u32) -> Option<&mut Tile> {
+        let at = self.keys.binary_search_by_key(&key, |&(k, _)| k).ok()?;
+
+        self.store.get_mut(self.keys[at].1)
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.keys.is_empty()
+    }
+
+    /// The tiles in the order of their keys, with their keys and handles
+    pub(super) fn iter(&self) -> impl Iterator<Item = (u32, Handle, &Tile)> {
+        self.keys
+            .iter()
+            .filter_map(|&(key, handle)| Some((key, handle, self.store.get(handle)?)))
+    }
+
+    /// The tiles in the order of their keys
+    pub(super) fn values(&self) -> impl Iterator<Item = &Tile> {
+        self.iter().map(|(_, _, tile)| tile)
+    }
+
+    /// Changes each tile, in the order of their keys
+    pub(super) fn for_each_mut(&mut self, mut change: impl FnMut(&mut Tile)) {
+        for &(_, handle) in &self.keys {
+            if let Some(tile) = self.store.get_mut(handle) {
+                change(tile);
+            }
+        }
+    }
+
+    /// The tiles to change, in no order
+    pub(super) fn values_mut(&mut self) -> impl Iterator<Item = &mut Tile> {
+        self.store.values_mut()
+    }
+
+    /// The handles of the tiles let go of given again: the layer's draw list is made again (`Store::release`)
+    pub(super) fn release(&mut self) {
+        self.store.release();
     }
 }
 

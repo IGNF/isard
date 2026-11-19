@@ -1,4 +1,6 @@
-//! The blocks' material (`Material::Blocks`, `extrusions.wgsl`): its pipelines in each pass, solid or translucent
+//! The blocks' material (`Material::Blocks`, `extrusions.wgsl`): its pipelines in each pass, solid or translucent. An
+//! extrusion layer's (`Pipelines`, with the layout of a batch's group) and a vector style's (the vector tiles'
+//! groups, `vectors::Pipelines` making them) are the same steps of two shaders (`Steps`)
 
 use crate::render::shaders::{self, Shader};
 use crate::render::{Clippable, Shared, shared::table};
@@ -18,25 +20,11 @@ const BUFFERS: [Option<wgpu::VertexBufferLayout<'static>>; 1] = [Some(wgpu::Vert
     attributes: &ATTRIBUTES,
 })];
 
-/// The blocks' pipelines, made with the first layer drawing them: solid, or translucent in two steps
+/// An extrusion layer's blocks' pipelines (`Blocks::Batches`), made with the first layer drawing them
 pub struct Pipelines {
     /// Group 3: a batch's uniforms, the linked network's values, the batch's anchors on it
     pub layout: wgpu::BindGroupLayout,
-    steps: Clippable<Steps>,
-}
-
-/// The pipelines of each pass, in turn
-struct Steps {
-    /// Tested and written, the blocks hiding one another
-    solid: [wgpu::RenderPipeline; 1],
-    /// Translucent: their depth, colors not written, then their colors only where the depth just drawn is
-    translucent: [wgpu::RenderPipeline; 2],
-    /// The picking pass's
-    pick: [wgpu::RenderPipeline; 1],
-    /// Their depth alone, into a scene's depth (the sun's map, the camera's)
-    depth: [wgpu::RenderPipeline; 1],
-    /// The lit windows at night, added on the faces drawn
-    lights: [wgpu::RenderPipeline; 1],
+    pub(super) steps: Steps,
 }
 
 impl Pipelines {
@@ -58,18 +46,13 @@ impl Pipelines {
                 table::layout_entry(2),
             ],
         });
-        let module = shaders::module(device, &Shader::Extrusions);
         let pipeline_layout = shared.pipeline_layout(
             device,
             "extrusions",
             &[&shared.overlay_layout, &shared.features_layout, &layout],
         );
-        let for_steps = device.clone();
-        let targets = [false, true].map(|pick| (shared.color_target(pick), shared.multisample(pick)));
-        let format = shared.format;
-        let steps = Clippable::new(move |clipped| {
-            Steps::new(&for_steps, (&module, &pipeline_layout), (&targets, format), clipped)
-        });
+        let module = shaders::module(device, &Shader::Extrusions);
+        let steps = Steps::new(device, shared, (module, pipeline_layout), "extrusions");
 
         Self { layout, steps }
     }
@@ -82,10 +65,46 @@ impl Pipelines {
             .get_or_init(|| Rc::new(Self::new(device, shared)))
             .clone()
     }
+}
+
+/// The pipelines of a shader of blocks in each pass, in turn, plain and cut by the clipping volume
+pub struct Steps(Clippable<PassSteps>);
+
+/// The pipelines of each pass, in turn
+struct PassSteps {
+    /// Tested and written, the blocks hiding one another
+    solid: [wgpu::RenderPipeline; 1],
+    /// Translucent: their depth, colors not written, then their colors only where the depth just drawn is
+    translucent: [wgpu::RenderPipeline; 2],
+    /// The picking pass's
+    pick: [wgpu::RenderPipeline; 1],
+    /// Their depth alone, into a scene's depth (the sun's map, the camera's)
+    depth: [wgpu::RenderPipeline; 1],
+    /// The lit windows at night, added on the faces drawn
+    lights: [wgpu::RenderPipeline; 1],
+}
+
+impl Steps {
+    /// The steps of `module` (`extrusions.wgsl` after the declarations of whose blocks they are), its groups those of
+    /// `pipeline_layout`; the clipped ones made when first drawn
+    pub fn new(
+        device: &wgpu::Device,
+        shared: &Shared,
+        (module, pipeline_layout): (wgpu::ShaderModule, wgpu::PipelineLayout),
+        label: &'static str,
+    ) -> Self {
+        let device = device.clone();
+        let targets = [false, true].map(|pick| (shared.color_target(pick), shared.multisample(pick)));
+        let format = shared.format;
+
+        Self(Clippable::new(move |clipped| {
+            PassSteps::new(&device, (&module, &pipeline_layout, label), (&targets, format), clipped)
+        }))
+    }
 
     /// The pipelines drawing the blocks in `pass`, in turn; `clipped`, cut by the clipping volume
-    pub(super) fn steps(&self, pass: Pass, translucent: bool, clipped: bool) -> &[wgpu::RenderPipeline] {
-        let steps = self.steps.get(clipped);
+    pub(super) fn get(&self, pass: Pass, translucent: bool, clipped: bool) -> &[wgpu::RenderPipeline] {
+        let steps = self.0.get(clipped);
 
         match pass {
             // Depth first: then each pixel is colored by its nearest face only
@@ -98,12 +117,12 @@ impl Pipelines {
     }
 }
 
-impl Steps {
+impl PassSteps {
     /// The steps' pipelines, `clipped` cut by the clipping volume; `targets` the frame's and the picking pass's (color,
     /// multisampling), `format` the frame's
     fn new(
         device: &wgpu::Device,
-        (module, pipeline_layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout),
+        (module, pipeline_layout, label): (&wgpu::ShaderModule, &wgpu::PipelineLayout, &str),
         (targets, format): (
             &[(wgpu::ColorTargetState, wgpu::MultisampleState); 2],
             wgpu::TextureFormat,
@@ -113,7 +132,7 @@ impl Steps {
         // `pick`: into the picking pass, its depth tested and written, else the frame
         let pipeline = |write: bool, compare, write_mask, pick: bool| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("extrusions"),
+                label: Some(label),
                 layout: Some(pipeline_layout),
                 vertex: wgpu::VertexState {
                     module,
@@ -158,7 +177,7 @@ impl Steps {
         );
 
         let lights = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("extrusion lights"),
+            label: Some(label),
             layout: Some(pipeline_layout),
             vertex: wgpu::VertexState {
                 module,

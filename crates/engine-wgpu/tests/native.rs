@@ -1,7 +1,8 @@
 //! The engine drawn natively, headless (`Engine::headless`: Vulkan, Metal or DirectX 12 through wgpu): a raster layer
 //! fetched through the host's network and decoded by its image decoder, over a relief drawn by a loader of the
 //! application, the camera tilted; blocks in the sun (an extrusion layer drawn through its draw list: the sun's depth,
-//! the frame, a translucent layer's two steps, picking). Each picture compared with `tests/native/<name>.png` as the
+//! the frame, a translucent layer's two steps, picking); a vector style's blocks between its fills (its tiles' draws
+//! in the list, the same steps, their windows lit at night). Each picture compared with `tests/native/<name>.png` as the
 //! visual tests compare theirs (pixelmatch's color distance, the same threshold and share of pixels);
 //! `ISARD_NATIVE_UPDATE=1` writes the baseline. Without an adapter (no GPU, no software Vulkan such as lavapipe), the
 //! test says so and passes.
@@ -250,18 +251,39 @@ const STYLE_FLOATS: usize = 32;
 /// Metres per Mercator unit at the equator (the world's width)
 const WORLD_METRES: f64 = 40_075_016.686;
 
-/// An extrusion layer of square blocks round `center` (Mercator), `side` metres each: their place east and north of it
-/// (metres), their heights and colors; its id
-fn add_blocks(engine: &mut Engine, center: (f64, f64), blocks: &[((f64, f64), f64, [f32; 4])], side: f64) -> u32 {
+/// The screen's center in Mercator
+fn mercator_center() -> (f64, f64) {
+    (
+        (CENTER.0 + 180.0) / 360.0,
+        (1.0 - CENTER.1.to_radians().tan().asinh() / std::f64::consts::PI) / 2.0,
+    )
+}
+
+/// Square polygons, a feature each, as the layers take them
+struct Squares {
+    points: Vec<f64>,
+    ring_start: Vec<u32>,
+    polygon_start: Vec<u32>,
+    feature: Vec<u32>,
+    /// `STYLE_FLOATS` per feature: its color (twice), its height
+    style: Vec<f32>,
+    /// Mercator units per metre there
+    unit: f64,
+}
+
+/// A square: its place east and north of a center, its side (metres), its height (metres) and color
+type Square = ((f64, f64), f64, f64, [f32; 4]);
+
+/// Squares round `center` (Mercator)
+fn squares(center: (f64, f64), squares: &[Square]) -> Squares {
     let lat = (std::f64::consts::PI * (1.0 - 2.0 * center.1)).sinh().atan();
     let unit = 1.0 / (WORLD_METRES * lat.cos());
-    let half = side / 2.0 * unit;
-    let id = engine.add_extrusions().expect("an extrusion layer");
     // A closed ring each
-    let points: Vec<f64> = blocks
+    let points = squares
         .iter()
-        .flat_map(|&((east, north), _, _)| {
+        .flat_map(|&((east, north), side, _, _)| {
             let (x, y) = (center.0 + east * unit, center.1 - north * unit);
+            let half = side / 2.0 * unit;
 
             [
                 x - half,
@@ -277,40 +299,98 @@ fn add_blocks(engine: &mut Engine, center: (f64, f64), blocks: &[((f64, f64), f6
             ]
         })
         .collect();
-    let count = blocks.len() as u32;
-    let ring_start: Vec<u32> = (0..=count).map(|i| i * 5).collect();
-    let polygon_start: Vec<u32> = (0..=count).collect();
-    let feature: Vec<u32> = (0..count).collect();
-    let style: Vec<f32> = blocks
+    let count = squares.len() as u32;
+    let style = squares
         .iter()
-        .flat_map(|&(_, height, color)| {
+        .flat_map(|&(_, _, height, color)| {
             let mut floats = [0.0; STYLE_FLOATS];
 
+            // The same color at either end of a vector tile's zooms
             floats[..4].copy_from_slice(&color);
+            floats[4..8].copy_from_slice(&color);
             floats[12..16].fill(height as f32);
 
             floats
         })
         .collect();
 
+    Squares {
+        points,
+        ring_start: (0..=count).map(|i| i * 5).collect(),
+        polygon_start: (0..=count).collect(),
+        feature: (0..count).collect(),
+        style,
+        unit,
+    }
+}
+
+/// An extrusion layer of square blocks round `center` (Mercator), `side` metres each: their place east and north of it
+/// (metres), their heights and colors; its id
+fn add_blocks(engine: &mut Engine, center: (f64, f64), blocks: &[((f64, f64), f64, [f32; 4])], side: f64) -> u32 {
+    let blocks: Vec<_> = blocks
+        .iter()
+        .map(|&(place, height, color)| (place, side, height, color))
+        .collect();
+    let squares = squares(center, &blocks);
+    let id = engine.add_extrusions().expect("an extrusion layer");
+
     engine
         .set_extrusion_batch(
             id,
             0,
-            &points,
-            &ring_start,
-            &polygon_start,
-            &feature,
+            &squares.points,
+            &squares.ring_start,
+            &squares.polygon_start,
+            &squares.feature,
             blocks.len(),
             &vec![0; blocks.len()],
             &vec![0.0; blocks.len()],
-            1.0 / unit,
+            1.0 / squares.unit,
         )
         .expect("a batch of blocks");
     engine.set_feature_layer(id, &[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 0.0, 24.0, true);
-    engine.set_feature_style(id, &style, None);
+    engine.set_feature_style(id, &squares.style, None);
 
     id
+}
+
+/// Sublayers of the vector style of `vector_blocks`: a fill, solid blocks, translucent blocks
+const VECTOR_SUBLAYERS: [u8; 3] = [0, 2, 2];
+
+/// Tile `key` of vector tile layer `id`: squares round `center` (Mercator) as `squares` takes them, each with its
+/// sublayer (`VECTOR_SUBLAYERS`, in their order), raised into blocks in the extrusion sublayers
+fn add_vector_tile(engine: &mut Engine, (id, key): (u32, u32), center: (f64, f64), tile: &[(u16, Square)]) {
+    let (sublayer, shapes): (Vec<u16>, Vec<_>) = tile.iter().copied().unzip();
+    let squares = squares(center, &shapes);
+    // The first polygon of each sublayer, and the end
+    let fill_start: Vec<u32> = (0..=VECTOR_SUBLAYERS.len() as u16)
+        .map(|s| sublayer.iter().filter(|&&of| of < s).count() as u32)
+        .collect();
+    let no_line = [0u32; VECTOR_SUBLAYERS.len() + 1];
+
+    engine
+        .set_vector_tile(
+            id,
+            key,
+            &squares.points,
+            &squares.ring_start,
+            &squares.polygon_start,
+            &squares.feature,
+            &fill_start,
+            &[],
+            &[0],
+            &[],
+            &no_line,
+            &sublayer,
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            1.0 / squares.unit,
+        )
+        .expect("a vector tile");
+    engine.set_feature_style(id, &squares.style, Some(key));
 }
 
 #[test]
@@ -323,10 +403,7 @@ fn blocks_in_the_sun() {
             return;
         }
     };
-    let center = (
-        (CENTER.0 + 180.0) / 360.0,
-        (1.0 - CENTER.1.to_radians().tan().asinh() / std::f64::consts::PI) / 2.0,
-    );
+    let center = mercator_center();
     // A grid of blocks rising towards its far corner, the middle one under the screen's center
     let grid: Vec<_> = (0..25)
         .map(|i| {
@@ -372,4 +449,83 @@ fn blocks_in_the_sun() {
         .expect("the pick answered");
 
     assert_eq!(answer.hit.map(|(layer, _)| layer), Some(solid));
+}
+
+#[test]
+fn vector_blocks() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let center = mercator_center();
+    // Per tile: a ground under it, blocks rising east, the middle one of the west tile under the screen's center; a
+    // translucent tower in the east tile
+    let tile = |key: u32| {
+        let west = if key == 0 { -120.0 } else { 60.0 };
+        let ground = (0, ((west + 60.0, 0.0), 200.0, 0.0, [0.35, 0.5, 0.3, 1.0]));
+        let blocks = (0..9).map(move |i| {
+            let (column, row) = (f64::from(i % 3), f64::from(i / 3) - 1.0);
+            let shade = 0.4 + 0.15 * column;
+
+            (
+                1,
+                (
+                    (west + column * 60.0, row * 60.0),
+                    30.0,
+                    15.0 + 5.0 * f64::from(i) + 40.0 * f64::from(key),
+                    [shade as f32, 0.5, 0.85 - shade as f32 / 2.0, 1.0],
+                ),
+            )
+        });
+        let tower = (2, ((190.0, 90.0), 40.0, 160.0, [0.9, 0.3, 0.2, 0.5]));
+
+        std::iter::once(ground)
+            .chain(blocks)
+            .chain((key == 1).then_some(tower))
+            .collect::<Vec<_>>()
+    };
+
+    set_network(Some(Rc::new(Server)));
+    set_decoder(Some(Rc::new(Png)));
+    engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
+
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+
+    engine.set_vector_sublayers(id, &VECTOR_SUBLAYERS, &[], &[], &[], &[], &[], &[], &[], &[], &[]);
+    for key in 0..2 {
+        add_vector_tile(&mut engine, (id, key), center, &tile(key));
+    }
+    engine.set_facades(id, true);
+
+    // In the sun: the sun's depth, the frame, the translucent sublayer's two steps
+    engine.set_sun(220.0, 35.0, 0.6, 0.0);
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+    compare(
+        "vector-blocks-in-the-sun",
+        &engine.read_frame().expect("a headless frame read back"),
+    );
+
+    // At night: their windows lit
+    engine.set_sun(f64::NAN, f64::NAN, 0.0, 0.9);
+    draw_loaded(&mut engine);
+    compare(
+        "vector-blocks-at-night",
+        &engine.read_frame().expect("a headless frame read back"),
+    );
+
+    // The block under the screen's center picked
+    let pick = engine.request_pick(f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0, None, None);
+    let answer = (0..FRAMES)
+        .find_map(|_| {
+            engine.render();
+            engine.take_pick(pick)
+        })
+        .expect("the pick answered");
+
+    assert_eq!(answer.hit.map(|(layer, _)| layer), Some(id));
 }
