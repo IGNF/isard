@@ -36,7 +36,7 @@ turns them into one that is. The output is Deflate-compressed, its no-data value
 - **What it uses.** [`isard-geodesy`](../geodesy/): the numbers it writes are those the map computes; and
   [`isard-tiles3d`](../tiles3d/) for `splat-tiles`, which writes tiles its decoders read back (the command was a binary
   of that crate, behind a feature, until #526: the tools of every trade in one command line). Nothing depends on it.
-- **Cargo's layout.** `src/`: one module per command, its unit tests in `<module>/tests.rs` (on sample points written
+- **Cargo's layout.** `src/`: one module per command, its unit tests inline at its end (on sample points written
   in them: the whole reference files are the geodesy crate's acceptance tests).
 - **Tested** by `cargo test -p isard-tools`, and built and run on a GeoTIFF in the checks (`bun run test:tools`).
 

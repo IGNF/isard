@@ -16,7 +16,7 @@ flowchart LR
 ```
 
 ```sh
-cargo test -p isard-geodesy     # the unit tests (src/**/tests.rs), and PROJ's reference points (tests/proj.rs)
+cargo test -p isard-geodesy     # the unit tests, and PROJ's reference points (tests/proj.rs)
 ```
 
 | Module | |
@@ -55,8 +55,8 @@ scripts/geoid.ts`, a reference point in `tests/fixtures/geoid.json` and `isard p
   same numbers from it. It depends on no other isard crate.
 - **Pure: no GPU, no browser, no I/O.** wasm-bindgen only behind the `module` feature (`scripts/dependency-rule.ts`):
   the same code runs in the map, in the SDK and natively.
-- **Tested against an external reference.** The acceptance tests in `tests/` go through the public API only and
-  compare with PROJ, the reference a geodesist trusts; the unit tests beside each module (`<module>/tests.rs`) see its
+- **Tested against an external reference.** The acceptance tests in `tests/` go through the public API only and compare
+  with PROJ, the reference a geodesist trusts; the unit tests inline at the end of each module (`mod tests`) see its
   private items. The grids are the crate's own data, in `data/` (`scripts/crate-layout.ts` keeps data out of `src/`),
   the reference points the repository's, shared with the SDK's tests (`tests/fixtures/`).
 

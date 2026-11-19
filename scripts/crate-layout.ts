@@ -1,9 +1,9 @@
 /**
  * Each crate in Cargo's layout (docs/contribute/domain.md, rule 6), checked in `bun run lint`:
  *
- * - at its root only `Cargo.toml`, `README.md`, `build.rs` and the folders `src/` (the code, each module's unit tests in
- *   `<module>/tests.rs`), `tests/` (integration and acceptance tests, through the public API), `benches/` and
- *   `data/` (the crate's own data and fixtures);
+ * - at its root only `Cargo.toml`, `README.md`, `build.rs` and the folders `src/` (the code, each module's unit tests
+ *   inline at its end, `scripts/inline-tests.ts`), `tests/` (integration and acceptance tests, through the public API),
+ *   `benches/` and `data/` (the crate's own data and fixtures);
  * - in `src/` only Rust and WGSL: a fixture or a data file goes to `data/`;
  * - in `tests/` and `benches/` only Rust;
  * - the code of `src/` reads no file outside its crate's `src/` and `data/` (`include_str!`, `include_bytes!`, a path

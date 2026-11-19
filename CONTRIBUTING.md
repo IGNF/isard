@@ -43,12 +43,13 @@ table of the trades: [Trades, and where their code lives](https://ideal-adventur
    The build fails when a WebAssembly module, the package's modules or a worker grows over its size budget
    (`scripts/size.ts`): raise it deliberately, with a line saying why.
 3. Code: English, the conventions of the code around (`biome.json` for TypeScript, `rustfmt.toml` and the workspace
-   lints for Rust: every public item documented, every `unsafe` justified). Tests live apart from the code: a Rust
-   module's in `<module>/tests.rs`, declared `#[cfg(test)] mod tests;` (`bun run lint` fails on an inline one,
-   `bun scripts/split-tests.ts` moves it), the TypeScript ones in each package's `test/` (`packages/typescript/test/<trade>/`,
-   `packages/react-native/test/`; the scripts' beside them in `scripts/`), the Python ones in `packages/python/tests/`.
-   A new feature comes with its tests, its docs page and, when it shows on a map, an example: in its five versions
-   (TypeScript, React, Python, React Native, web component), which the visual tests compare (see Develop and release).
+   lints for Rust: every public item documented, every `unsafe` justified). A Rust module's unit tests are inline at the
+   end of its file, in `#[cfg(test)] mod tests { use super::*; … }` (`bun run lint` fails on a `tests.rs` under `src/`,
+   `bun scripts/inline-tests.ts` moves it back), a crate's integration tests in its `tests/`; the TypeScript ones in
+   each package's `test/` (`packages/typescript/test/<trade>/`, `packages/react-native/test/`; the scripts' beside them
+   in `scripts/`), the Python ones in `packages/python/tests/`. A new feature comes with its tests, its docs page and,
+   when it shows on a map, an example: in its five versions (TypeScript, React, Python, React Native, web component),
+   which the visual tests compare (see Develop and release).
 4. Commit messages say what changed, as a sentence; describe the change in `CHANGELOG.md` under `[Unreleased]`.
 
 ## Before merging into `main`

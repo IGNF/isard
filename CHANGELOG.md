@@ -109,8 +109,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   set again at 423.5 KB; the build prints their size folder by folder. The six bindings in `dist/wasm` no budget
   counted (the WebGL2 fallback's, the grid, 3D Tiles, SOG, Potree and tessellation modules') have theirs, `other
   bindings`: 53.3 KB gzipped, 35.9 of it the fallback's, the budget 56 KB.
-- The crates' tests in their own files, `<module>/tests.rs`, out of the sources they test; `bun run lint` fails on a
-  test module left inline, which `bun scripts/split-tests.ts` moves. Nothing changes for the packages.
+- The crates' unit tests inline again, as Rust has them: at the end of the module they test, in
+  `#[cfg(test)] mod tests { … }`, no longer in `<module>/tests.rs` (78 folders held nothing else). `bun run lint` fails on a test module in a
+  file of its own under `src/`, which `bun scripts/inline-tests.ts` moves back; the integration and acceptance tests
+  stay in each crate's `tests/`. A trade of the core that is one module is its file for `scripts/trades.ts`
+  (`networks.rs`, `relief.rs`), no longer a folder. Nothing changes for the packages.
 - The lines, circles and fills keep a table in columns (`FeatureColumns`, GeoArrow's layout, the positions in Mercator
   in 64-bit floats) and GeoJSON as it is given, its geometry made in the same layout for the engine; the engine's
   arrays, the styles, picking and the export come from either. A style without a function nor an expression is

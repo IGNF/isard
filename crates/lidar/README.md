@@ -16,7 +16,7 @@ flowchart LR
 ```
 
 ```sh
-cargo test -p isard-lidar     # the unit tests (src/**/tests.rs), on the files of data/
+cargo test -p isard-lidar     # the unit tests, on the files of data/
 ```
 
 ## What is where
@@ -48,7 +48,7 @@ Fuzzed in [`fuzz/`](../../fuzz/README.md): `copc`.
 - **What it uses.** `isard-core` (the camera, the tiles' loading state) and `isard-geodesy` (a file's CRS to ECEF);
   [`isard-tiles3d`](../tiles3d/) uses its vertices for the pnts tiles.
 - **Pure: no GPU, no browser, no I/O.** wasm-bindgen only behind the `module` feature (`scripts/dependency-rule.ts`).
-- **Cargo's layout.** `src/`: the code, each module's unit tests in `<module>/tests.rs`; `data/`: the files they read
+- **Cargo's layout.** `src/`: the code, each module's unit tests inline at its end; `data/`: the files they read
   (COPC headers and chunks of Paris and Autzen, EPT and Potree hierarchies), the fuzzer's seeds too.
 
 The trades and the rules for the whole repository: [where the domain code lives](../../docs/contribute/domain.md).
