@@ -7,6 +7,12 @@
  * raise one deliberately, set it to the new gzipped size printed by the build plus about 5 %, in the commit that makes
  * the code bigger, and add a line to its history (the budget raised from, what grew, by how much); update the sizes
  * quoted in the README and the guide if they change.
+ *
+ *   bun scripts/size.ts        the last build checked again
+ *
+ * Reading the output: a line per budget, its raw size, its gzipped size, the budget and how much of it is used; the
+ * package's modules then folder by folder (no budget of their own: where a growth is). `OVER BUDGET` marks a size
+ * past its budget, and the build fails naming it.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -313,15 +319,24 @@ const BUDGETS = {
 const root = join(import.meta.dir, '..');
 const dist = join(root, 'packages/typescript/dist');
 
-const measure = (files: string[]): { raw: number; gzip: number } =>
-  files.reduce(
-    ({ raw, gzip }, file) => {
-      const bytes = readFileSync(join(dist, file));
+/** Each file's raw and gzipped size, read and compressed once: the modules are measured in all and by folder */
+const sizes = new Map<string, { raw: number; gzip: number }>();
 
-      return { raw: raw + bytes.length, gzip: gzip + Bun.gzipSync(bytes, { level: 9 }).length };
-    },
-    { raw: 0, gzip: 0 },
-  );
+const sizeOf = (file: string) => {
+  const known = sizes.get(file);
+
+  if (known) return known;
+
+  const bytes = readFileSync(join(dist, file));
+  const size = { raw: bytes.length, gzip: Bun.gzipSync(bytes, { level: 9 }).length };
+
+  sizes.set(file, size);
+
+  return size;
+};
+
+const measure = (files: string[]): { raw: number; gzip: number } =>
+  files.map(sizeOf).reduce((a, b) => ({ raw: a.raw + b.raw, gzip: a.gzip + b.gzip }), { raw: 0, gzip: 0 });
 
 const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
 
@@ -335,7 +350,7 @@ const printFolders = (modules: string[]) => {
     const { raw, gzip } = measure(files);
 
     console.log(
-      `    ${`${folder} (${files.length})`.padEnd(18)} ${kb(raw).padStart(10)} raw ${kb(gzip).padStart(10)} gzip`,
+      `    ${`${folder} (${files.length})`.padEnd(20)} ${kb(raw).padStart(10)} raw ${kb(gzip).padStart(10)} gzip`,
     );
   });
 };
@@ -369,27 +384,29 @@ export const checkSizes = (): boolean => {
     'basemap.worker.js': ['basemap.worker.js'],
   };
 
-  console.log('size (gzipped, budget)');
+  console.log('size (gzipped, against its budget: how much of it is used)');
 
-  const overs = (Object.entries(groups) as [keyof typeof BUDGETS, string[]][]).map(([name, files]) => {
+  const overs = (Object.entries(groups) as [keyof typeof BUDGETS, string[]][]).flatMap(([name, files]) => {
     const { raw, gzip } = measure(files);
     const budget = BUDGETS[name] * 1024;
     const over = gzip > budget;
     const label = name === 'modules' ? `${files.length} modules` : name;
+    const used = `${((gzip / budget) * 100).toFixed(1)} %`;
 
     console.log(
-      `  ${label.padEnd(20)} ${kb(raw).padStart(10)} raw ${kb(gzip).padStart(10)} gzip / ${kb(budget)}${over ? '  OVER BUDGET' : ''}`,
+      `  ${label.padEnd(22)} ${kb(raw).padStart(10)} raw ${kb(gzip).padStart(10)} gzip / ${kb(budget).padStart(10)} ${used.padStart(7)}${over ? '  OVER BUDGET' : ''}`,
     );
 
     if (name === 'modules') printFolders(files);
 
-    return over;
+    return over ? [name] : [];
   });
-  const ok = overs.every((over) => !over);
 
-  if (!ok) console.error('A size is over its budget: see scripts/size.ts to raise it deliberately');
+  if (overs.length) {
+    console.error(`Over budget: ${overs.join(', ')}. To raise a budget deliberately, see the head of scripts/size.ts`);
+  }
 
-  return ok;
+  return overs.length === 0;
 };
 
 if (import.meta.main && !checkSizes()) process.exit(1);
