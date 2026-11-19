@@ -49,7 +49,8 @@ flowchart TB
 | [`tools`](tools/) | `isard-tools` | the command line `isard`: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ | no (native) |
 
 `geodesy` depends on nothing of the others; `core`, `tiles3d`, `lidar`, `engine-wgpu` and `tools` on `geodesy`;
-`weather`, `tiles3d` and `lidar` on `core`. Nothing depends on `engine-wgpu` or `tools`. Every crate but
+`weather`, `tiles3d` and `lidar` on `core`. Nothing depends on `engine-wgpu` or `tools` but the native application
+(`apps/native`, outside `crates/`: an application, not a layer), which opens the engine in a window. Every crate but
 `engine-wgpu` and `tools` is pure Rust: no GPU, no browser, no I/O, tested natively; `tools` is their I/O for a
 machine, files in and out.
 

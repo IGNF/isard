@@ -19,6 +19,7 @@
 //! `scripts/trades.ts`):
 //!
 //! - `cartography`: the basemaps: the vector tiles, the labels, a raster in a projected CRS's own grid
+//! - `data`: the exchange formats read in Rust: the protobuf wire format, the Mapbox Vector Tiles
 //! - `relief`: the altitudes of the elevation tiles, cleaned and raised to the ellipsoid
 //! - `city`: buildings extruded with their roofs, the instances of the model layers
 //! - `networks`: the network layers' style, costs and levels of detail
@@ -32,6 +33,7 @@
 pub mod analysis;
 pub mod cartography;
 pub mod city;
+pub mod data;
 pub mod draw;
 pub mod imagery;
 pub mod loading;

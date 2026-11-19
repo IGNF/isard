@@ -1,0 +1,120 @@
+# isard-native
+
+isard's map in a native window: the engine (`crates/engine-wgpu`) drawn on Metal through wgpu (Vulkan on Linux,
+DirectX 12 on Windows), without a browser, WebGPU or JavaScript.
+
+## Why it exists
+
+Since [#500](https://github.com/IGNF/isard/issues/500) the engine's host is behind ports
+(`crates/engine-wgpu/src/host.rs`) and `isard-wgpu` builds natively, but only a headless test showed it. This
+application shows a real map drawn natively ([#528](https://github.com/IGNF/isard/issues/528)): the proof that the
+renderer stands without the browser, a base for a desktop or embedded host, and a way to compare the engine's frames
+natively with the same map in Chrome. It depends on the crates only; the SDK is not involved.
+
+## Build and run
+
+```sh
+cargo run --release -p isard-native                   # Grenoble, the orthophotos
+cargo run --release -p isard-native -- --basemap plan  # PLAN IGN instead
+cargo run --release -p isard-native -- --center 2.3322,48.8705 --zoom 16.8 --pitch 62 --bearing -20   # Paris
+cargo run --release -p isard-native -- --help
+```
+
+The Rust toolchain of `rust-toolchain.toml` is all it needs (no Bun, no wasm-bindgen). It builds on Linux and Windows
+too; the demonstration targets macOS.
+
+| Gesture | What it does |
+|---|---|
+| drag | pans, kept going on release |
+| right drag, or Ctrl or Shift and drag | turns and tilts around what the cursor grabbed |
+| wheel, two-finger scroll, pinch | zooms around the cursor (the wheel eased, the trackpad direct) |
+| two-finger rotation | turns |
+| arrows, Shift and arrows | pan; turn and tilt |
+| N | night and day |
+| Escape | quits |
+
+The rates and easings are the SDK's (`ui/interaction.ts`), the moves the engine's own (`pan`, `zoomAt`, `rotate`,
+`setPivot`): the camera behaves as in a browser.
+
+`--profile` waits 15 s for the map to load, then runs the moves of `bun run profile` (a pan of a third of the screen, a
+zoom out of three levels and back, a turn of 60°, a tilt of 15°, back) and prints the frame times per phase: the
+frames a second and their intervals, the engine's CPU time a frame (`render`, as the page's 'render' event), the whole
+frame on the main thread, the GPU time from the frame's timestamps and by part. `--screenshot out.png` draws the map
+headless once loaded and writes it.
+
+## What it shows
+
+Public data, no key:
+
+- **the relief**: the IGN's RGE ALTI from the Géoplateforme's WMS, raised by the French geoid (the SDK's
+  `terrain: { model: 'ign' }`);
+- **a raster basemap**: the Géoplateforme's orthophotos (JPEG) or PLAN IGN (PNG), its blank tiles counted as none;
+- **the buildings in 3D**: OpenFreeMap's vector tiles, Liberty's `building-3d` (its color, `render_height` over
+  `render_min_height`), cut down to level 18 past the source's 14 as the SDK cuts them;
+- **the sun of a summer evening** casting their shadows (N: the night, its blue tint, the labels light on dark);
+- **the places named**: Liberty's place labels (cities, towns, villages, neighbourhoods; its fonts, sizes, colors and
+  halos), OpenFreeMap's glyphs, placed and faded by the engine's symbol layer;
+- the engine's defaults as a page's map has them: the globe, the sky, `maxPitch` 70.
+
+## How it works
+
+| | Where |
+|---|---|
+| window, event loop, gestures | `src/app.rs` (winit), `src/app/controls.rs` |
+| the map's layers | `src/app/map.rs` |
+| requests: a pool of threads (ureq: rustls, gzip, `https_proxy`), a cache on disk (`~/Library/Caches/isard-native`, `~/.cache`, `%LOCALAPPDATA%`; `--no-cache`), through the host's `Network` port | `src/app/network.rs` |
+| images: JPEG and PNG decoded on threads, through the host's `Decoder` port | `src/app/images.rs` |
+| buildings: the tiles in view (`vectorTilesInView`), read (`isard_core::data::mvt`), cut (`cartography::vector_tiles::cut`) and made ready for the GPU (`vector_tiles::tessellate`) on threads, uploaded (`setVectorTileMesh`) | `src/app/buildings.rs` |
+| labels: the place layer's tiles around the view, the glyph ranges (`cartography::glyphs`), shaped and given to the symbol layer (`setSymbols`) | `src/app/labels.rs` |
+| the profile | `src/app/profile.rs` |
+
+Every answer wakes the event loop, which runs the engine's tasks (`run_tasks`) and asks for a frame; the engine asks
+for frames itself while it loads or fades (`redraw`). A frame is drawn at most once per display refresh.
+
+## Against the same map in Chrome
+
+Measured on 2026-11-19 on an Apple M5 (macOS 26, a 1080p display at 75 Hz), 1280 × 800 device pixels, a quiet
+machine, twice each: `isard-native --profile` against the same map as a page (the same view, sources, sun, building
+layer and place labels, through the SDK) under `bun run profile <page> --headed` in Chrome's WebGPU. Medians, the
+spread of the two runs:
+
+| | native (Metal) | Chrome (WebGPU) |
+|---|---|---|
+| frames a second, every phase | 75 (the display's) | 75 (69 drawn while tilting) |
+| frame interval p50 / p95 | 13.3–13.4 / 14.0–16.0 ms | 13.3 / 15.0–15.3 ms |
+| GPU a frame (timestamps), panning and turning | 6.4–6.5 ms | 11.0–12.7 ms |
+| main thread's CPU in `render` | 3.8–4.1 ms (3.4–3.6 untimed) | 0.5–1.4 ms |
+
+Both keep the display's rate; the native frames' GPU time is about half the browser's, by part the buildings 2.7 ms
+against 3.6, the shadows 2.6 against 4.2, the labels under 0.1 against 2.7. The timestamps are wgpu's on one side and
+Dawn's on the other, both on Metal, and not yet explained part by part (the labels' gap most). The native
+main thread does more: there it holds the whole of wgpu (its command recording, its resource tracking, the Metal
+encoding: about half of its CPU time in `render` in a `sample` profile), which a browser splits between the page's
+thread (the engine in WebAssembly and the WebGPU calls, which the 0.5–1.4 ms measure) and its GPU process (Dawn and
+Metal, which they do not). The time a frame waits for the display's next image (`nextDrawable`) is not counted: CPU time,
+not wall time.
+
+## What is not native yet
+
+The engine's layers that are not built natively ([#516](https://github.com/IGNF/isard/issues/516)), so absent here:
+
+- **3D Tiles**, **models** and **point clouds**: their tiles come decoded from the page's workers as JavaScript
+  objects (`setTileLoader`); a native tile source is #516's;
+- **custom layers** (the page's WGSL and buffers) and **the page's images and videos** (projectors, quads, panoramas
+  fed from a video or a canvas);
+- **immersive sessions** (WebXR);
+- **picking's details** (`describePick`'s JavaScript value): the hit itself is native (`take_pick`), not used here.
+
+What the application does not do that the SDK does (the SDK's code, in TypeScript, is not run natively):
+
+- a MapLibre style is not read: the building layer and the place labels are Liberty's, written in `buildings.rs` and
+  `labels.rs`; the other style layers (roads, water, land use as geometry, road names along their lines, POIs and
+  their icons) are not drawn;
+- the trees, street lamps and furniture of `vectorTiles()`, generated roofs, Bâtiments 3D, the streets' wind;
+- the labels' sizes are those past their last zoom stop (street level), and a label is not raised onto the roof under
+  it.
+
+The MVT reader, the cut of the polygons and the glyph reader are Rust versions of the SDK's (`data/mvt.ts`,
+`cartography/clip.ts`, `cartography/glyphs.ts`): the browser's workers still run the TypeScript ones. Moving the
+workers onto the core's (through the tessellation module) would make them one implementation; it is to be measured
+first, the TypeScript readers being tuned for the workers' heaps.

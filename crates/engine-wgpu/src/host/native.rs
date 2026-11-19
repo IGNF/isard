@@ -1,7 +1,8 @@
 //! The native host: a monotonic clock (`Instant`), the engine's tasks run on the application's thread when it calls
 //! `run_tasks` (in its event loop, or until the map is loaded), its messages on the standard error, the network and the
-//! image decoder the application gives (`set_network`, `set_decoder`), the tiles it draws itself (`Tiles`, `Caps`). A
-//! map drawn headless reads its frames back (`Headless`).
+//! image decoder the application gives (`set_network`, `set_decoder`: both answer later, so that an application can
+//! run them on threads of its own), the tiles it draws itself (`Tiles`, `Caps`). A map is drawn into a window
+//! (`Engine::windowed`) or headless, its frames read back (`Engine::headless`, `read_frame`).
 
 use super::{Aborts, DecodedImage, DrawsCaps, DrawsTiles, Fetch, HEIGHTS_BYTES, Host, TileRequest};
 use crate::Engine;
@@ -152,10 +153,10 @@ pub trait Network {
     fn get(&self, url: &str, reload: bool, abort: &Abort) -> LocalFuture<Option<(u16, Vec<u8>)>>;
 }
 
-/// The image decoder: an image's bytes (PNG, JPEG, WebP…) decoded
+/// The image decoder: an image's bytes (PNG, JPEG, WebP…) decoded, off the frame's thread where the application can
 pub trait Decoder {
     /// The image of `bytes` at `size` × `size` (another size resized), straight alpha; None if it cannot be read
-    fn decode(&self, bytes: &[u8], size: u32) -> Option<Image>;
+    fn decode(&self, bytes: Vec<u8>, size: u32) -> LocalFuture<Option<Image>>;
 }
 
 thread_local! {
@@ -256,7 +257,7 @@ impl Host for Native {
 
         let decoder = DECODER.with(|d| d.borrow().clone()).ok_or(Fetch::Missing)?;
 
-        sized(decoder.decode(&body, size).ok_or(Fetch::Transient)?, size)
+        sized(decoder.decode(body, size).await.ok_or(Fetch::Transient)?, size)
     }
 
     async fn fetch_heights(request: &TileRequest<'_>) -> Result<(Vec<f32>, Option<Vec<u8>>), Fetch> {
@@ -291,8 +292,46 @@ fn block_on<F: Future>(future: F) -> F::Output {
     }
 }
 
-/// A map drawn headless: into a texture of its own, its frames read back
+/// A map drawn into a window, or headless into a texture of its own, its frames read back
 impl Engine {
+    /// A map drawn into `window` (`width` × `height` device pixels; `resize` gives its CSS size and pixel ratio) on the
+    /// first adapter of Vulkan, Metal or DirectX 12 that draws into it; `antialias`: the 3D multisampled; `redraw`
+    /// called when it needs a new frame
+    ///
+    /// # Errors
+    ///
+    /// No adapter for the window, or the device or its surface refused
+    pub fn windowed<W>(
+        window: std::sync::Arc<W>,
+        (width, height): (u32, u32),
+        antialias: bool,
+        redraw: Rc<dyn Fn()>,
+    ) -> Result<Self, String>
+    where
+        W: wgpu::WindowHandle + wgpu::rwh::HasDisplayHandle + std::fmt::Debug + 'static,
+    {
+        let mut descriptor = wgpu::InstanceDescriptor::new_with_display_handle(Box::new(window.clone()));
+
+        descriptor.backends = wgpu::Backends::PRIMARY;
+
+        let instance = wgpu::Instance::new(descriptor);
+        let surface = instance.create_surface(window).map_err(|e| e.to_string())?;
+        let gpu = block_on(crate::gpu::Gpu::new(
+            &instance,
+            Some(surface),
+            (width, height),
+            (antialias, wgpu::Limits::downlevel_defaults()),
+        ))?;
+
+        Ok(Self::with_gpu(gpu, redraw))
+    }
+
+    /// Answers what the device has done since the last call (buffers mapped for reading: the GPU's timings, picking,
+    /// the depth's copies), without waiting: a browser does it between its tasks, an application once a frame
+    pub fn poll_device(&self) {
+        let _ = self.gpu.device.poll(wgpu::PollType::Poll);
+    }
+
     /// A map of `width` × `height` pixels on the first adapter of Vulkan, Metal or DirectX 12; `antialias`: the 3D
     /// multisampled; `redraw` called when it needs a new frame
     ///

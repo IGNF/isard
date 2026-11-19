@@ -56,10 +56,12 @@ impl Network for Server {
 struct Png;
 
 impl Decoder for Png {
-    fn decode(&self, bytes: &[u8], size: u32) -> Option<Image> {
-        let (width, height, pixels) = decode(bytes)?;
+    fn decode(&self, bytes: Vec<u8>, size: u32) -> LocalFuture<Option<Image>> {
+        let image = decode(&bytes)
+            .filter(|&(width, height, _)| width == size && height == size)
+            .and_then(|(width, height, pixels)| Image::new(width, height, pixels));
 
-        (width == size && height == size).then(|| Image::new(width, height, pixels))?
+        Box::pin(std::future::ready(image))
     }
 }
 

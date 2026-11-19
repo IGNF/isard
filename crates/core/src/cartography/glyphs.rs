@@ -1,0 +1,168 @@
+//! The glyph ranges of the labels read: `MapLibre`'s glyph format, 256 code points per protobuf file, each glyph a
+//! signed distance field of 24 px with a buffer of 3 px around it (its bitmap `(width + 6) × (height + 6)` bytes), as a
+//! native application reads them (the browser's SDK reads its in `cartography/glyphs.ts`).
+
+use crate::data::pbf::{Reader, Wire, zigzag};
+
+/// Size the glyphs are drawn at in the files (pixels)
+pub const EM: f64 = 24.0;
+/// The buffer round each glyph's ink in its bitmap (pixels)
+pub const BUFFER: u32 = 3;
+
+/// A glyph: its metrics (pixels at `EM`) and signed distances
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Glyph {
+    /// Its code point
+    pub id: u32,
+    /// Its ink's width, without the buffer
+    pub width: u32,
+    /// Its ink's height, without the buffer
+    pub height: u32,
+    /// Its ink's offset right of the pen
+    pub left: i32,
+    /// Its ink's top above the baseline
+    pub top: i32,
+    /// How far the pen moves past it
+    pub advance: u32,
+    /// `(width + 2 × BUFFER) × (height + 2 × BUFFER)` signed distances, rows from the top; empty for a space
+    pub bitmap: Vec<u8>,
+}
+
+/// The glyphs of a range file
+///
+/// # Errors
+///
+/// The file is malformed, or a glyph's bitmap is not its size
+pub fn read(bytes: &[u8]) -> Result<Vec<Glyph>, String> {
+    let mut glyphs = Vec::new();
+    let mut root = Reader::new(bytes);
+
+    while let Some((number, value)) = root.field()? {
+        let (1, Wire::Bytes(stack)) = (number, value) else {
+            continue;
+        };
+        let mut stack = Reader::new(stack);
+
+        while let Some((number, value)) = stack.field()? {
+            if let (3, Wire::Bytes(glyph)) = (number, value) {
+                glyphs.push(read_glyph(glyph)?);
+            }
+        }
+    }
+
+    Ok(glyphs)
+}
+
+fn read_glyph(bytes: &[u8]) -> Result<Glyph, String> {
+    let mut reader = Reader::new(bytes);
+    let mut glyph = Glyph::default();
+    let small = |v: u64| u32::try_from(v).map_err(|_| "glyphs: a metric past u32".to_owned());
+    let signed = |v: u64| i32::try_from(zigzag(v)).map_err(|_| "glyphs: an offset past i32".to_owned());
+
+    while let Some((number, value)) = reader.field()? {
+        match (number, value) {
+            (1, Wire::Varint(v)) => glyph.id = small(v)?,
+            (2, Wire::Bytes(b)) => glyph.bitmap = b.to_vec(),
+            (3, Wire::Varint(v)) => glyph.width = small(v)?,
+            (4, Wire::Varint(v)) => glyph.height = small(v)?,
+            (5, Wire::Varint(v)) => glyph.left = signed(v)?,
+            (6, Wire::Varint(v)) => glyph.top = signed(v)?,
+            (7, Wire::Varint(v)) => glyph.advance = small(v)?,
+            _ => {}
+        }
+    }
+
+    let side = |n: u32| u64::from(n) + 2 * u64::from(BUFFER);
+    let expected = if glyph.width == 0 || glyph.height == 0 {
+        0
+    } else {
+        side(glyph.width) * side(glyph.height)
+    };
+
+    if !glyph.bitmap.is_empty() && glyph.bitmap.len() as u64 != expected {
+        return Err(format!("glyphs: glyph {}'s bitmap is not its size", glyph.id));
+    }
+
+    Ok(glyph)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A varint's bytes
+    fn varint(mut v: u64) -> Vec<u8> {
+        let mut out = Vec::new();
+
+        loop {
+            let byte = (v & 0x7f) as u8;
+
+            v >>= 7;
+            if v == 0 {
+                out.push(byte);
+
+                return out;
+            }
+            out.push(byte | 0x80);
+        }
+    }
+
+    fn field(number: u32, wire: u64, payload: Vec<u8>) -> Vec<u8> {
+        [varint(u64::from(number) << 3 | wire), payload].concat()
+    }
+
+    fn bytes(number: u32, b: &[u8]) -> Vec<u8> {
+        field(number, 2, [varint(b.len() as u64), b.to_vec()].concat())
+    }
+
+    /// A glyph of `width` × `height` ink, its bitmap `bitmap` bytes long
+    fn glyph(id: u32, (width, height): (u32, u32), bitmap: usize) -> Vec<u8> {
+        [
+            field(1, 0, varint(u64::from(id))),
+            bytes(2, &vec![7; bitmap]),
+            field(3, 0, varint(u64::from(width))),
+            field(4, 0, varint(u64::from(height))),
+            // left -1, top 15 (zigzag)
+            field(5, 0, varint(1)),
+            field(6, 0, varint(30)),
+            field(7, 0, varint(12)),
+        ]
+        .concat()
+    }
+
+    /// A range file of one fontstack
+    fn range(glyphs: &[Vec<u8>]) -> Vec<u8> {
+        let stack = [
+            vec![bytes(1, b"Noto Sans Regular")],
+            glyphs.iter().map(|g| bytes(3, g)).collect(),
+        ]
+        .concat();
+
+        bytes(1, &stack.concat())
+    }
+
+    #[test]
+    fn reads_glyphs_with_their_metrics_and_bitmaps() {
+        let glyphs = read(&range(&[glyph(65, (10, 16), 16 * 22), glyph(32, (0, 0), 0)])).expect("a range");
+
+        assert_eq!(glyphs.len(), 2);
+        assert_eq!(
+            (
+                glyphs[0].id,
+                glyphs[0].width,
+                glyphs[0].height,
+                glyphs[0].left,
+                glyphs[0].top,
+                glyphs[0].advance
+            ),
+            (65, 10, 16, -1, 15, 12)
+        );
+        assert_eq!(glyphs[0].bitmap.len(), 16 * 22);
+        assert_eq!(glyphs[1].bitmap, []);
+    }
+
+    #[test]
+    fn a_bitmap_not_its_size_is_an_error() {
+        assert!(read(&range(&[glyph(65, (10, 16), 100)])).is_err());
+    }
+}

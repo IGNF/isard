@@ -47,6 +47,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   depths, the lights, picking), and `draw::graph`, the frame's passes and what each reads and writes. The extrusions
   are drawn through it, encoded by the engine's backend (`render::draw`) rather than by the layer, their pictures
   the same on both renderers and natively; a native test draws blocks in the sun and picks one.
+- A native application, `isard-native` (`apps/native`, #528): the map drawn by the engine in a window on Metal
+  (Vulkan, DirectX 12 elsewhere) through wgpu, without a browser or WebGPU. The IGN's relief and orthophotos (or PLAN
+  IGN) from the Géoplateforme, OpenFreeMap's buildings raised in 3D in the sun with their shadows, the places named,
+  navigated with the mouse and the trackpad as in a browser (the engine's own `pan`, `zoomAt`, `rotate`). Its
+  requests and decoding run in-process through the engine's native host ports, its vector tiles read and cut on
+  threads by the core (`isard_core::data::mvt`, `cartography::vector_tiles::cut`, `cartography::glyphs`, fuzzed by
+  the `mvt` target). `cargo run --release -p isard-native`; `--profile` measures its frames on `bun run profile`'s
+  moves, `--screenshot` draws it headless to a PNG. The native host's `Decoder` answers later (on the application's
+  threads), `Engine::windowed` opens a window's surface. What is not native yet (#516) in its README.
 
 ### Changed
 

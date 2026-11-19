@@ -1,0 +1,460 @@
+//! The application: its options, its window and event loop (winit), the map it opens (`map`), the engine driven as a
+//! page drives it: a frame asked for when the engine or a gesture needs one (`redraw`), drawn at most once per display
+//! refresh, the engine's tasks run as answers come in.
+
+mod buildings;
+mod controls;
+mod images;
+mod labels;
+mod map;
+mod network;
+mod profile;
+
+use controls::Controls;
+use isard_wgpu::Engine;
+use isard_wgpu::host::native::{run_tasks, set_decoder, set_network};
+use map::{Basemap, Map, View};
+use network::Wake;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+use winit::application::ApplicationHandler;
+use winit::dpi::{LogicalSize, PhysicalSize};
+use winit::event::{ElementState, KeyEvent, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::window::{Window, WindowId};
+
+/// The tasks still waiting (a retry's delay) are run again this often while nothing else wakes the loop
+const TASK_POLL: Duration = Duration::from_millis(50);
+/// The window's size by default (CSS pixels), that of `bun run profile`'s page
+const SIZE: (f64, f64) = (1280.0, 800.0);
+/// Milliseconds the map loads before a profile's moves (`bun run profile`'s wait)
+const PROFILE_WAIT_MS: f64 = 15_000.0;
+/// A screenshot's frames with nothing loading, and how long it may load
+const SCREENSHOT_QUIET: usize = 30;
+const SCREENSHOT_TIMEOUT: Duration = Duration::from_secs(120);
+
+const HELP: &str = "isard-native: the map drawn natively (Metal, Vulkan or DirectX 12 through wgpu)
+
+Usage: isard-native [options]
+
+  --basemap ortho|plan     the Géoplateforme's orthophotos (default) or PLAN IGN
+  --center LON,LAT         where the camera looks (default 5.7245,45.1850: Grenoble)
+  --zoom Z --pitch P --bearing B   (default 14.8, 70, -20)
+  --night                  the night (N toggles it)
+  --size WxH               the window's size, CSS pixels (default 1280x800)
+  --pixel-ratio R          device pixels per CSS pixel (default: the screen's)
+  --no-cache               every request to the network (the cache: the platform's cache folder, isard-native)
+  --profile[=WAIT_S]       once loaded (15 s by default), the moves of `bun run profile`, their frame times
+                           printed, then quits
+  --screenshot PATH        no window: the map drawn headless once loaded, written to PATH as a PNG
+
+Drag to pan, right-drag (or Ctrl or Shift and drag) to turn and tilt, scroll or pinch to zoom, rotate two fingers to
+turn; the arrows pan, Shift and the arrows turn and tilt; Escape quits.";
+
+/// What the command line asks for
+struct Options {
+    view: View,
+    basemap: Basemap,
+    night: bool,
+    size: (f64, f64),
+    pixel_ratio: Option<f64>,
+    cache: bool,
+    profile: Option<f64>,
+    screenshot: Option<String>,
+}
+
+impl Options {
+    fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
+        let mut options = Self {
+            view: View::default(),
+            basemap: Basemap::Ortho,
+            night: false,
+            size: SIZE,
+            pixel_ratio: None,
+            cache: true,
+            profile: None,
+            screenshot: None,
+        };
+        let number = |value: Option<String>, name: &str| {
+            value
+                .and_then(|v| v.parse::<f64>().ok())
+                .filter(|v| v.is_finite())
+                .ok_or(format!("{name}: a number"))
+        };
+
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                "--basemap" => {
+                    options.basemap = match args.next().as_deref() {
+                        Some("ortho") => Basemap::Ortho,
+                        Some("plan") => Basemap::Plan,
+                        _ => return Err("--basemap: ortho or plan".into()),
+                    };
+                }
+                "--center" => {
+                    let value = args.next().unwrap_or_default();
+                    let (lon, lat) = value.split_once(',').ok_or("--center: LON,LAT")?;
+
+                    options.view.center = [
+                        number(Some(lon.to_owned()), "--center")?,
+                        number(Some(lat.to_owned()), "--center")?,
+                    ];
+                }
+                "--zoom" => options.view.zoom = number(args.next(), "--zoom")?,
+                "--pitch" => options.view.pitch = number(args.next(), "--pitch")?,
+                "--bearing" => options.view.bearing = number(args.next(), "--bearing")?,
+                "--night" => options.night = true,
+                "--size" => {
+                    let value = args.next().unwrap_or_default();
+                    let (w, h) = value.split_once('x').ok_or("--size: WxH")?;
+
+                    options.size = (
+                        number(Some(w.to_owned()), "--size")?,
+                        number(Some(h.to_owned()), "--size")?,
+                    );
+                }
+                "--pixel-ratio" => options.pixel_ratio = Some(number(args.next(), "--pixel-ratio")?),
+                "--no-cache" => options.cache = false,
+                "--screenshot" => options.screenshot = Some(args.next().ok_or("--screenshot: a path")?),
+                "--profile" => options.profile = Some(PROFILE_WAIT_MS),
+                "--help" | "-h" => return Err(HELP.into()),
+                other => match other.strip_prefix("--profile=") {
+                    Some(seconds) => options.profile = Some(number(Some(seconds.to_owned()), "--profile")? * 1000.0),
+                    None => return Err(format!("{other}: unknown\n\n{HELP}")),
+                },
+            }
+        }
+
+        Ok(options)
+    }
+}
+
+/// What wakes the event loop from the threads: an answer, an image, a tile is in
+#[derive(Debug)]
+struct Arrived;
+
+/// The application: its options, its window and map once the event loop runs
+struct App {
+    options: Options,
+    proxy: EventLoopProxy<Arrived>,
+    /// Set by the threads when they wake the loop, cleared when it handles it: one event for many answers
+    woken: Arc<AtomicBool>,
+    window: Option<Arc<Window>>,
+    running: Option<Running>,
+}
+
+/// The map in its window
+struct Running {
+    engine: Engine,
+    map: Map,
+    controls: Controls,
+    profile: Option<profile::Profile>,
+    started: Instant,
+}
+
+impl Running {
+    /// Milliseconds since the start
+    fn now(&self) -> f64 {
+        self.started.elapsed().as_secs_f64() * 1000.0
+    }
+}
+
+impl App {
+    /// What the threads call once something is in
+    fn wake(&self) -> Wake {
+        let (proxy, woken) = (self.proxy.clone(), self.woken.clone());
+
+        Arc::new(move || {
+            if !woken.swap(true, Ordering::AcqRel) {
+                let _ = proxy.send_event(Arrived);
+            }
+        })
+    }
+
+    fn start(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
+        let (width, height) = self.options.size;
+        let attributes = Window::default_attributes()
+            .with_title("isard")
+            .with_inner_size(LogicalSize::new(width, height));
+        let window = Arc::new(event_loop.create_window(attributes).map_err(|e| e.to_string())?);
+        let PhysicalSize { width: pw, height: ph } = window.inner_size();
+        let asked = window.clone();
+        let mut engine = Engine::windowed(window.clone(), (pw, ph), true, Rc::new(move || asked.request_redraw()))?;
+        let ratio = self.options.pixel_ratio.unwrap_or_else(|| window.scale_factor());
+
+        engine.resize(f64::from(pw) / ratio, f64::from(ph) / ratio, ratio);
+
+        let map = open(&mut engine, &self.options, &self.wake())?;
+        let started = Instant::now();
+
+        eprintln!("isard-native: {} at {pw}×{ph} device pixels", engine.backend());
+        self.running = Some(Running {
+            engine,
+            map,
+            controls: Controls::default(),
+            profile: self.options.profile.map(|wait| profile::Profile::new(0.0, wait)),
+            started,
+        });
+        window.request_redraw();
+        self.window = Some(window);
+
+        Ok(())
+    }
+
+    /// A frame: the engine's tasks, the moves going on, the tiles ready uploaded, the map drawn
+    fn frame(&mut self, event_loop: &ActiveEventLoop) {
+        let (Some(window), Some(running)) = (&self.window, &mut self.running) else {
+            return;
+        };
+        let start = cpu_time::ThreadTime::now();
+        let now = running.now();
+        let size = running.engine.camera_as_moved();
+        let size = (size.width, size.height);
+
+        run_tasks();
+
+        let mut again = running.controls.step(&mut running.engine, now);
+
+        if let Some(profile) = &mut running.profile {
+            if profile.step(&mut running.engine, now, size) {
+                again = true;
+            } else {
+                print!(
+                    "{}",
+                    profile.report(&format!("isard-native ({})", running.engine.backend()))
+                );
+                event_loop.exit();
+
+                return;
+            }
+        }
+        running.map.update(&mut running.engine, now);
+
+        let drawn = cpu_time::ThreadTime::now();
+
+        running.engine.render();
+
+        let render = drawn.elapsed().as_secs_f64() * 1000.0;
+
+        running.engine.poll_device();
+        if let Some(profile) = &mut running.profile {
+            profile.frame(&running.engine, now, render, start.elapsed().as_secs_f64() * 1000.0);
+        }
+        if again {
+            window.request_redraw();
+        }
+    }
+}
+
+impl ApplicationHandler<Arrived> for App {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.window.is_some() {
+            return;
+        }
+        if let Err(error) = self.start(event_loop) {
+            eprintln!("isard-native: {error}");
+            event_loop.exit();
+        }
+    }
+
+    fn user_event(&mut self, _: &ActiveEventLoop, _: Arrived) {
+        self.woken.store(false, Ordering::Release);
+        // The tasks whose answers came in go on: those done ask for a frame (the engine's `redraw`)
+        run_tasks();
+        // The buildings' tiles: uploaded at the next frame
+        if let (Some(window), Some(running)) = (&self.window, &self.running)
+            && running.map.waiting()
+        {
+            window.request_redraw();
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // A task waiting for a delay (a retry) wakes nothing: the loop looks again a little later
+        let waiting = run_tasks() > 0;
+
+        event_loop.set_control_flow(if waiting {
+            ControlFlow::WaitUntil(Instant::now() + TASK_POLL)
+        } else {
+            ControlFlow::Wait
+        });
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        let Some(window) = self.window.clone() else {
+            return;
+        };
+
+        if let WindowEvent::RedrawRequested = event {
+            self.frame(event_loop);
+
+            return;
+        }
+
+        let Some(running) = &mut self.running else {
+            return;
+        };
+        let scale = window.scale_factor();
+        let ratio = self.options.pixel_ratio.unwrap_or(scale);
+        let now = running.now();
+        let engine = &mut running.engine;
+        let moved = match event {
+            WindowEvent::CloseRequested
+            | WindowEvent::KeyboardInput {
+                event:
+                    KeyEvent {
+                        physical_key: PhysicalKey::Code(KeyCode::Escape),
+                        state: ElementState::Pressed,
+                        ..
+                    },
+                ..
+            } => {
+                event_loop.exit();
+                false
+            }
+            WindowEvent::Resized(size) => {
+                engine.resize(f64::from(size.width) / ratio, f64::from(size.height) / ratio, ratio);
+                true
+            }
+            WindowEvent::ModifiersChanged(modifiers) => {
+                running.controls.modifiers(modifiers.state());
+                false
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                running
+                    .controls
+                    .cursor(engine, (position.x / ratio, position.y / ratio), now)
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                running.controls.button(engine, button, state, now);
+                true
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                running.controls.wheel(engine, delta, scale);
+                true
+            }
+            WindowEvent::PinchGesture { delta, .. } => {
+                running.controls.pinch(engine, delta);
+                true
+            }
+            WindowEvent::RotationGesture { delta, .. } => {
+                running.controls.rotation(engine, delta);
+                true
+            }
+            WindowEvent::KeyboardInput {
+                event:
+                    KeyEvent {
+                        physical_key: PhysicalKey::Code(code),
+                        state: ElementState::Pressed,
+                        ..
+                    },
+                ..
+            } => {
+                if code == KeyCode::KeyN {
+                    running.map.toggle_night(engine);
+                    true
+                } else {
+                    let camera = engine.camera_as_moved();
+
+                    running.controls.key(engine, code, (camera.width, camera.height))
+                }
+            }
+            _ => false,
+        };
+
+        if moved {
+            window.request_redraw();
+        }
+    }
+}
+
+/// The threads the machine runs at once
+fn available_threads() -> usize {
+    std::thread::available_parallelism().map_or(4, std::num::NonZero::get)
+}
+
+/// The map of `options` on `engine`: its network and image decoder, its layers
+fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, String> {
+    let http = network::Http::new(if options.cache { network::cache_folder() } else { None });
+
+    set_network(Some(Rc::new(network::Requests::new(&http, wake))));
+    set_decoder(Some(Rc::new(images::Images::new(available_threads() / 2, wake))));
+
+    Map::open(engine, &options.view, options.basemap, options.night, http, wake)
+}
+
+/// The map drawn headless once loaded, its frame written to `path` as a PNG (`--screenshot`)
+fn screenshot(options: &Options, path: &str) -> Result<(), String> {
+    let ratio = options.pixel_ratio.unwrap_or(1.0);
+    let (width, height) = (
+        (options.size.0 * ratio).round() as u32,
+        (options.size.1 * ratio).round() as u32,
+    );
+    let mut engine = Engine::headless(width, height, true, Rc::new(|| {}))?;
+
+    engine.resize(options.size.0, options.size.1, ratio);
+
+    let mut map = open(&mut engine, options, &(Arc::new(|| {}) as Wake))?;
+    let started = Instant::now();
+    let mut quiet = 0;
+
+    while quiet < SCREENSHOT_QUIET {
+        if started.elapsed() > SCREENSHOT_TIMEOUT {
+            return Err(format!("still loading after {} s", SCREENSHOT_TIMEOUT.as_secs()));
+        }
+        run_tasks();
+        map.update(&mut engine, started.elapsed().as_secs_f64() * 1000.0);
+
+        let loading = engine.render();
+
+        engine.poll_device();
+        quiet = if loading || map.waiting() { 0 } else { quiet + 1 };
+        std::thread::sleep(Duration::from_millis(16));
+    }
+
+    let frame = engine.read_frame().ok_or("no frame read back")?;
+
+    image::save_buffer(path, frame.pixels(), width, height, image::ColorType::Rgba8).map_err(|e| e.to_string())
+}
+
+/// Runs the application with the command line's arguments
+pub fn main() {
+    let options = match Options::parse(std::env::args().skip(1)) {
+        Ok(options) => options,
+        Err(message) => {
+            eprintln!("{message}");
+            std::process::exit(2);
+        }
+    };
+    if let Some(path) = &options.screenshot {
+        if let Err(error) = screenshot(&options, path) {
+            eprintln!("isard-native: {error}");
+            std::process::exit(1);
+        }
+
+        return;
+    }
+
+    let event_loop = match EventLoop::<Arrived>::with_user_event().build() {
+        Ok(event_loop) => event_loop,
+        Err(error) => {
+            eprintln!("isard-native: {error}");
+            std::process::exit(1);
+        }
+    };
+    let mut app = App {
+        options,
+        proxy: event_loop.create_proxy(),
+        woken: Arc::default(),
+        window: None,
+        running: None,
+    };
+
+    if let Err(error) = event_loop.run_app(&mut app) {
+        eprintln!("isard-native: {error}");
+        std::process::exit(1);
+    }
+}

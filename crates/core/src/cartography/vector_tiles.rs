@@ -14,6 +14,8 @@ use std::ops::Range;
 /// Mercator points of interleaved coordinates, and the bounds of those that are numbers: the anchors' own
 pub use crate::view::anchor::{bounds, points};
 
+pub mod cut;
+
 /// Polylines in Mercator: line `l` has the points `start[l] .. start[l + 1]` of `points` and belongs to `feature[l]`
 pub struct Polylines<'a> {
     /// Interleaved x, y
