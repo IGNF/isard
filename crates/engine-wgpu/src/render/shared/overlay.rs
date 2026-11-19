@@ -10,6 +10,7 @@ use crate::layer::Frame;
 use crate::render::draw::memory::Memory;
 use crate::render::shared::draped::DrapeStyle;
 use glam::DVec2;
+use isard_core::draw::Group;
 use isard_core::draw::gpu::{Buffer, Gpu, Object, Table, TableFormat};
 use isard_core::draw::overlay::{Anchor, AnchorUniforms, TilePool};
 use isard_core::mesh::pieces::Look;
@@ -274,6 +275,15 @@ impl Overlay {
             0,
             bytemuck::bytes_of(&AnchorUniforms::new(view, &anchor)),
         );
+    }
+
+    /// Its group (1), described: its anchor's uniforms, then the relief's page table and pool, the draped raster's
+    #[must_use]
+    pub fn bindings(&self) -> Group<'_> {
+        Group {
+            uniforms: &self.uniforms,
+            objects: self.binds,
+        }
     }
 
     /// The group (1) the layer's pipelines read

@@ -21,8 +21,7 @@
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use crate::render::Shared;
-use crate::render::draw::memory::GroupKey;
-use crate::render::draw::{Groups, Mesh, Resources, Store, blocks};
+use crate::render::draw::{Store, blocks};
 use crate::render::layers::features::Features;
 use crate::render::layers::network::NetworkLayer;
 use crate::render::shared::draped::DrapeStyle;
@@ -30,7 +29,7 @@ use crate::render::shared::overlay::{DRAPE_MARGIN, Overlay};
 use glam::DVec2;
 use isard_core::city::extrusion;
 use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Table, TableFormat};
-use isard_core::draw::{Blocks, Draw, DrawList, Handle, Material, Pass, Passes};
+use isard_core::draw::{Bindings, Blocks, Draw, DrawList, Group, Handle, Material, Pass, Passes, Resources};
 use isard_core::mesh::pieces::{Grid, Look, Visible};
 use isard_core::mesh::shapes::Polygons;
 use isard_core::style::{LayerStyle, Layout};
@@ -228,38 +227,16 @@ impl ExtrusionLayer {
         Ok(())
     }
 
-    /// A batch's group (3): its uniforms, the linked network's values and its anchors, else the empty tables; made by
-    /// the backend for what it binds, and kept while they are
-    fn group(&self, shared: &Shared, batch: &Batch) -> Option<wgpu::BindGroup> {
+    /// A batch's group (3), described: its uniforms, the linked network's values and its anchors, else the empty
+    /// tables
+    fn batch_group<'a>(&'a self, batch: &'a Batch) -> Group<'a> {
         let values = self.link.as_ref().map_or(&self.empty.0, |(_, values, _)| values);
         let anchors = batch.anchors.as_ref().unwrap_or(&self.empty.1);
-        let layout = &shared.materials.blocks.get()?.layout;
-        let key = GroupKey {
-            kind: "extrusions",
-            own: batch.uniforms.id(),
-            binds: [Some(values.object()), Some(anchors.object()), None, None],
-        };
 
-        Some(shared.memory.group(key, |objects| {
-            shared.memory.device().create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("extrusions"),
-                layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: objects.buffer(&batch.uniforms).as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(objects.table(values)),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::TextureView(objects.table(anchors)),
-                    },
-                ],
-            })
-        }))
+        Group {
+            uniforms: &batch.uniforms,
+            objects: [Some(values.object()), Some(anchors.object()), None, None],
+        }
     }
 
     /// How a batch looks for its squares in view: its blocks stand on the relief, up to `MAX_HEIGHT` above it, and
@@ -284,18 +261,18 @@ impl ExtrusionLayer {
 }
 
 impl Resources for ExtrusionLayer {
-    fn mesh(&self, mesh: Handle) -> Option<Mesh<'_>> {
-        self.batches.get(mesh).map(|b| Mesh::Handles(&b.vertices, &b.indices))
+    fn mesh(&self, mesh: Handle) -> Option<(&Buffer, &Buffer)> {
+        self.batches.get(mesh).map(|b| (&b.vertices, &b.indices))
     }
 
-    fn groups(&self, draw: &Draw, shared: &Shared) -> Option<Groups> {
+    fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
         let batch = self.batches.get(draw.bindings)?;
 
-        Some([
-            (batch.overlay.group().clone(), None),
-            (batch.features.group(shared), None),
-            (self.group(shared, batch)?, None),
-        ])
+        Some(Bindings::Blocks {
+            overlay: batch.overlay.bindings(),
+            features: batch.features.bindings(),
+            batch: self.batch_group(batch),
+        })
     }
 }
 
@@ -373,7 +350,7 @@ impl Layer for ExtrusionLayer {
         false
     }
 
-    fn draws(&self) -> Option<(&DrawList, &dyn Resources)> {
+    fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
         Some((&self.list, self))
     }
 

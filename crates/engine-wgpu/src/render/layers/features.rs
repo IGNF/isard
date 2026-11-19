@@ -24,10 +24,11 @@ pub mod volumes;
 
 use crate::engine::Engine;
 use crate::render::Shared;
-use crate::render::draw::memory::GroupKey;
+use crate::render::draw::groups;
 use crate::render::layers::extrusions::ExtrusionLayer;
 use crate::render::layers::vectors::VectorLayer;
 use crate::render::shared::table;
+use isard_core::draw::Group;
 use isard_core::draw::gpu::{Buffer, Gpu, Table, TableFormat};
 use isard_core::style::{FLOATS, LayerStyle, Layout, NO_VALUE, RAMP_TEXELS as RAMP};
 
@@ -284,55 +285,19 @@ impl Features {
         [&self.styles, &self.values, &self.mask, &self.ramp]
     }
 
-    /// The group (2) the layer's pipelines read them from: its uniforms, tables and the ramp's sampler, made by the
-    /// backend the first time and kept while they are
+    /// Its group (2), described: its uniforms, then its styles, values, visibility and ramp
+    #[must_use]
+    pub fn bindings(&self) -> Group<'_> {
+        Group {
+            uniforms: &self.uniforms,
+            objects: self.tables().map(|table| Some(table.object())),
+        }
+    }
+
+    /// The group (2) the layer's pipelines read them from, made by the backend from `bindings` and kept while they are
     #[must_use]
     pub fn group(&self, shared: &Shared) -> wgpu::BindGroup {
-        let key = GroupKey {
-            kind: "features",
-            own: self.uniforms.id(),
-            binds: [
-                Some(self.styles.object()),
-                Some(self.values.object()),
-                Some(self.mask.object()),
-                Some(self.ramp.object()),
-            ],
-        };
-
-        shared.memory.group(key, |objects| {
-            let [styles, values, mask, ramp] = self.tables().map(|t| objects.table(t));
-
-            shared.memory.device().create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("features"),
-                layout: &shared.features_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: objects.buffer(&self.uniforms).as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(styles),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::TextureView(values),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: wgpu::BindingResource::TextureView(mask),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 4,
-                        resource: wgpu::BindingResource::TextureView(ramp),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 5,
-                        resource: wgpu::BindingResource::Sampler(&shared.linear),
-                    },
-                ],
-            })
-        })
+        groups::features(shared, &self.bindings())
     }
 
     /// GPU memory of its tables and uniforms (bytes)

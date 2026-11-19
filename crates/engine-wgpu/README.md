@@ -87,6 +87,10 @@ flowchart TB
     kept by `GroupKey`. What the layers gave back is freed at the start of a frame (`Engine::begin_frame`), by every
     way a frame is drawn (`render`, an immersive session's eyes): a way of drawing that skips it would keep every
     object given back.
+  - `render/draw/groups.rs`: the groups of a draw made from their description (`isard_core::draw::Group`: its own
+    uniforms, its slots' objects by number), as a layer on the core's `draw::Resources` gives them (`Bindings`, by
+    material: the extrusion layer's today). The layer holds no wgpu group: another backend makes its own from the same
+    description.
 - The sun's shadows and the night (`engine/scene.rs`, `scene.wgsl`): the solid scene's depth from the sun (a depth
   map read by comparison) and from the camera (its depth packed in a color, `view.wgsl`'s `fragment_depth`: the
   fallback reads no depth texture back) before the frame's pass (`Layer::encode_depth`, `render::depth_pipeline`; the

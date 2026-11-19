@@ -4,6 +4,7 @@
 //! (`memory`), or, for a layer not yet on it (the vector tiles' meshes, until #529's step 3), its own buffers
 
 pub mod blocks;
+pub mod groups;
 pub mod memory;
 
 use crate::layer::Encode;
@@ -34,6 +35,28 @@ pub trait Resources {
     /// The groups of `draw`'s bindings (and of its mesh's, when some are bound per mesh: a vector tile's), made by the
     /// backend from what they bind (`shared.memory`); None when they are gone or not made yet (the draw left out)
     fn groups(&self, draw: &Draw, shared: &Shared) -> Option<Groups>;
+}
+
+/// A layer on the core's resources (`isard_core::draw::Resources`): its meshes by handle, its groups made here from
+/// their description (`groups`)
+impl<T: draw::Resources> Resources for T {
+    fn mesh(&self, mesh: Handle) -> Option<Mesh<'_>> {
+        draw::Resources::mesh(self, mesh).map(|(vertices, indices)| Mesh::Handles(vertices, indices))
+    }
+
+    fn groups(&self, draw: &Draw, shared: &Shared) -> Option<Groups> {
+        match self.bindings(draw)? {
+            draw::Bindings::Blocks {
+                overlay,
+                features,
+                batch,
+            } => Some([
+                (groups::overlay(shared, &overlay), None),
+                (groups::features(shared, &features), None),
+                (groups::blocks(shared, &batch)?, None),
+            ]),
+        }
+    }
 }
 
 /// The pipelines of each material, made with the first layer drawing it
