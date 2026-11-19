@@ -40,6 +40,8 @@ pub enum TableFormat {
     R8,
     /// One float (a feature's value)
     R32Float,
+    /// Two floats (a line's feature and length)
+    Rg32Float,
     /// Four floats (a feature's style texels, a block's anchors)
     Rgba32Float,
     /// Four bytes, read as 0 to 1 (a ramp's colors)
@@ -55,6 +57,7 @@ impl TableFormat {
         match self {
             Self::R8 => 1,
             Self::R32Float | Self::Rgba8 | Self::Rgba8Uint => 4,
+            Self::Rg32Float => 8,
             Self::Rgba32Float => 16,
         }
     }

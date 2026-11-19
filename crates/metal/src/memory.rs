@@ -152,6 +152,7 @@ const fn format(format: TableFormat) -> MTLPixelFormat {
     match format {
         TableFormat::R8 => MTLPixelFormat::R8Unorm,
         TableFormat::R32Float => MTLPixelFormat::R32Float,
+        TableFormat::Rg32Float => MTLPixelFormat::RG32Float,
         TableFormat::Rgba32Float => MTLPixelFormat::RGBA32Float,
         TableFormat::Rgba8 => MTLPixelFormat::RGBA8Unorm,
         TableFormat::Rgba8Uint => MTLPixelFormat::RGBA8Uint,

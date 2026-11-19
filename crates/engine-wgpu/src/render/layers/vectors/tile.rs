@@ -5,11 +5,10 @@ use crate::render::Shared;
 use crate::render::draw::Store;
 use crate::render::layers::features::{Features, fills};
 use crate::render::shared::overlay::Overlay;
-use crate::render::shared::table;
 use glam::DVec2;
 use isard_core::cartography::vector_tiles;
 use isard_core::draw::Handle;
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu};
+use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Table};
 use isard_core::mesh::pieces::Grid;
 use isard_core::mesh::shapes::{self, OwnedPolygons, Polygons};
 use std::ops::Range;
@@ -40,7 +39,7 @@ pub(super) struct Tile {
     pub(super) prism: bool,
     /// Its line pieces (`vector_tiles::TilePiece`) and the table of its lines (feature and length)
     pub(super) pieces: wgpu::Buffer,
-    pub(super) line_table: wgpu::Texture,
+    pub(super) line_table: Table,
     /// Per sublayer: its pieces
     pub(super) line_ranges: Vec<(u32, u32)>,
     pub(super) blocks: Buffer,
@@ -184,7 +183,7 @@ impl Tile {
 
         let relief: usize = self.relief_fills.iter().flatten().map(|r| r.bytes).sum();
 
-        buffers as usize + table::bytes(&self.line_table) + self.features.bytes() + relief
+        buffers as usize + self.line_table.bytes() + self.features.bytes() + relief
     }
 
     /// Whether a feature of sublayer `s` has a translucent color, at either end of the tile's zooms
@@ -225,7 +224,7 @@ impl Tile {
 
         let objects = shared.memory.objects();
         let [styles, values, mask, ramp] = self.features.tables().map(|t| objects.table(t));
-        let table = self.line_table.create_view(&wgpu::TextureViewDescriptor::default());
+        let table = objects.table(&self.line_table);
         let view = |binding, view| wgpu::BindGroupEntry {
             binding,
             resource: wgpu::BindingResource::TextureView(view),
@@ -252,7 +251,7 @@ impl Tile {
                     binding: 5,
                     resource: wgpu::BindingResource::Sampler(&shared.linear),
                 },
-                view(6, &table),
+                view(6, table),
             ],
         });
 

@@ -9,12 +9,11 @@ use crate::render::draw::groups::Described;
 use crate::render::layers::features::Features;
 use crate::render::layers::features::lines::buffer;
 use crate::render::shared::overlay::Overlay;
-use crate::render::shared::table;
 use glam::DVec2;
 use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays, clamp_range, feature_ranges, ranges};
 use isard_core::cartography::vector_tiles::{self, Polylines, TileFills, TileLines, TilePiece};
 use isard_core::city::extrusion::{self, Roofs};
-use isard_core::draw::gpu::{BufferUse, Gpu as GpuMemory};
+use isard_core::draw::gpu::{BufferUse, Gpu as GpuMemory, TableFormat};
 use isard_core::mesh::points::Point;
 use isard_core::mesh::shapes::{self, OwnedPolygons, Polygons};
 use wasm_bindgen::prelude::*;
@@ -51,7 +50,7 @@ impl VectorLayer {
     /// ranges clamped to them), `fills` its polygons (with their prisms built later if needed)
     fn install(
         &mut self,
-        (device, queue, shared): Gpu,
+        (device, _, shared): Gpu,
         key: u32,
         ready: &ReadyTile,
         (fills, feature_sublayer): (&TileFills, &[u16]),
@@ -67,13 +66,13 @@ impl VectorLayer {
         let piece_count = (ready.pieces.len() / size_of::<TilePiece>()) as u32;
         let block_count = ready.block_indices.len() as u32;
         let features = Features::new(&shared.memory, feature_sublayer.len(), super::LAYOUT)?;
-        let line_table = table::filled(
-            device,
-            queue,
-            "lines",
-            wgpu::TextureFormat::Rg32Float,
-            bytemuck::cast_slice(ready.line_table),
-        )?;
+        let line_table = shared
+            .memory
+            .table(TableFormat::Rg32Float, ready.line_table.len() / 2)?;
+
+        shared
+            .memory
+            .write_table(&line_table, bytemuck::cast_slice(ready.line_table));
         let block_ranges = ready
             .block_ranges
             .iter()

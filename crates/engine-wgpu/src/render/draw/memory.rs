@@ -143,6 +143,7 @@ const fn format(format: TableFormat) -> wgpu::TextureFormat {
     match format {
         TableFormat::R8 => wgpu::TextureFormat::R8Unorm,
         TableFormat::R32Float => wgpu::TextureFormat::R32Float,
+        TableFormat::Rg32Float => wgpu::TextureFormat::Rg32Float,
         TableFormat::Rgba32Float => wgpu::TextureFormat::Rgba32Float,
         TableFormat::Rgba8 => wgpu::TextureFormat::Rgba8Unorm,
         TableFormat::Rgba8Uint => wgpu::TextureFormat::Rgba8Uint,
