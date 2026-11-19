@@ -395,6 +395,49 @@ fn add_vector_tile(engine: &mut Engine, (id, key): (u32, u32), center: (f64, f64
     engine.set_feature_style(id, &squares.style, Some(key));
 }
 
+/// The blocks of `blocks_in_the_sun` alone: no ground, no sun. The picture `isard-metal` draws the same layer to (its
+/// test `blocks`, from the scene's extrusion layer), compared with this one: two renderers, one scene
+#[test]
+fn blocks_alone() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let center = mercator_center();
+
+    add_blocks(&mut engine, center, &blocks_grid(), 30.0);
+    add_blocks(&mut engine, center, &TOWER, 40.0);
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("blocks-alone", &frame);
+}
+
+/// A grid of blocks rising towards its far corner, the middle one under the screen's center
+fn blocks_grid() -> Vec<((f64, f64), f64, [f32; 4])> {
+    (0..25)
+        .map(|i| {
+            let (column, row) = (f64::from(i % 5) - 2.0, f64::from(i / 5) - 2.0);
+            let shade = 0.4 + 0.12 * (column + 2.0);
+
+            (
+                (column * 60.0, row * 60.0),
+                12.0 + 6.0 * f64::from(i),
+                [shade as f32, 0.55, 0.9 - shade as f32 / 2.0, 1.0],
+            )
+        })
+        .collect()
+}
+
+/// A translucent tower beside them: its depth, then its colors
+const TOWER: [((f64, f64), f64, [f32; 4]); 1] = [((190.0, 0.0), 150.0, [0.9, 0.3, 0.2, 0.5])];
+
 #[test]
 fn blocks_in_the_sun() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -406,33 +449,13 @@ fn blocks_in_the_sun() {
         }
     };
     let center = mercator_center();
-    // A grid of blocks rising towards its far corner, the middle one under the screen's center
-    let grid: Vec<_> = (0..25)
-        .map(|i| {
-            let (column, row) = (f64::from(i % 5) - 2.0, f64::from(i / 5) - 2.0);
-            let shade = 0.4 + 0.12 * (column + 2.0);
-
-            (
-                (column * 60.0, row * 60.0),
-                12.0 + 6.0 * f64::from(i),
-                [shade as f32, 0.55, 0.9 - shade as f32 / 2.0, 1.0],
-            )
-        })
-        .collect();
-
     set_network(Some(Rc::new(Server)));
     set_decoder(Some(Rc::new(Png)));
     engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
 
-    let solid = add_blocks(&mut engine, center, &grid, 30.0);
+    let solid = add_blocks(&mut engine, center, &blocks_grid(), 30.0);
 
-    // A translucent tower beside them: its depth, then its colors
-    add_blocks(
-        &mut engine,
-        center,
-        &[((190.0, 0.0), 150.0, [0.9, 0.3, 0.2, 0.5])],
-        40.0,
-    );
+    add_blocks(&mut engine, center, &TOWER, 40.0);
     engine.set_sun(220.0, 35.0, 0.6, 0.0);
     engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);

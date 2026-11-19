@@ -881,11 +881,15 @@ dependencies = [
 name = "isard-metal"
 version = "2.37.0"
 dependencies = [
+ "bytemuck",
+ "glam",
  "isard-core",
+ "isard-scene",
  "naga",
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
  "objc2-metal 0.3.2",
+ "png",
 ]
 
 [[package]]

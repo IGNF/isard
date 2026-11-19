@@ -86,7 +86,8 @@ pub struct Step {
     pub blend: Blend,
 }
 
-/// The blocks' vertex (`city::extrusion::Block`): offset, centroid, feature, level, shade, along, roof
+/// The blocks' vertex (`city::extrusion::Block`, its size checked where both are known: `isard-scene`): offset,
+/// centroid, feature, level, shade, along, roof
 const BLOCK_ATTRIBUTES: [Attribute; 7] = [
     Attribute {
         location: 0,
@@ -124,7 +125,6 @@ const BLOCK_ATTRIBUTES: [Attribute; 7] = [
         offset: 32,
     },
 ];
-const _: () = assert!(size_of::<crate::city::extrusion::Block>() == 40);
 
 /// A step of the blocks' (`vertex`, then `fragment`)
 const fn block(fragment: &'static str, depth_write: bool, compare: Compare, colors: bool, blend: Blend) -> Step {

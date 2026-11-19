@@ -13,6 +13,7 @@ publish = false
 workspace = true
 
 [dependencies]
+bytemuck = "1"
 isard-core = { path = "../core" }
 # The version wgpu uses: the same parsing and validation of the WGSL as isard-wgpu's
 naga = { version = "=30.0.1", features = ["wgsl-in", "msl-out"] }
@@ -21,4 +22,9 @@ naga = { version = "=30.0.1", features = ["wgsl-in", "msl-out"] }
 [target.'cfg(target_vendor = "apple")'.dependencies]
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSString"] }
-objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLAllocation", "MTLBlitCommandEncoder", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLDevice", "MTLLibrary", "MTLPixelFormat", "MTLResource", "MTLTexture", "MTLTypes"] }
+objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLAllocation", "MTLBlitCommandEncoder", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLDepthStencil", "MTLDevice", "MTLLibrary", "MTLPixelFormat", "MTLRenderCommandEncoder", "MTLRenderPass", "MTLRenderPipeline", "MTLResource", "MTLSampler", "MTLStageInputOutputDescriptor", "MTLTexture", "MTLTypes", "MTLVertexDescriptor"] }
+
+[dev-dependencies]
+glam = { workspace = true }
+isard-scene = { path = "../scene" }
+png = "0.18"

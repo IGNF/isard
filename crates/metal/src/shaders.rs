@@ -30,6 +30,19 @@ pub enum Slot {
     Sampler(u8),
 }
 
+/// What a module's texture binding reads: an empty one of its kind is bound where the scene leaves its slot empty
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextureKind {
+    /// A 2D texture of floats (or normalized integers)
+    Float,
+    /// A 2D texture of unsigned integers (a page table)
+    Uint,
+    /// A 2D array of floats (a pool of tiles)
+    FloatArray,
+    /// Another kind (a cube, a depth texture): no empty one made for it
+    Other,
+}
+
 /// A module in MSL
 #[derive(Debug)]
 pub struct Translated {
@@ -42,6 +55,8 @@ pub struct Translated {
     /// The slot of the buffer of the storage buffers' sizes (a `u32` each, in the order of their declarations), which
     /// a module reading a runtime-sized array's length takes: right after the resources' buffers
     pub sizes: u8,
+    /// The kind of each texture binding, by its group and binding
+    pub textures: BTreeMap<(u32, u32), TextureKind>,
 }
 
 impl Translated {
@@ -79,6 +94,7 @@ pub fn translate(shader: &Shader) -> Result<Translated, String> {
     )
     .map_err(|e| e.to_string())?;
     let slots = slots(&module)?;
+    let textures = textures(&module);
     let sizes = slots.values().filter(|slot| matches!(slot, Slot::Buffer(_))).count() as u8;
     let resources: msl::BindingMap = slots
         .iter()
@@ -131,7 +147,51 @@ pub fn translate(shader: &Shader) -> Result<Translated, String> {
         entry_points,
         slots,
         sizes,
+        textures,
     })
+}
+
+/// The kind of each texture binding of `module`
+fn textures(module: &naga::Module) -> BTreeMap<(u32, u32), TextureKind> {
+    module
+        .global_variables
+        .iter()
+        .filter_map(|(_, global)| {
+            let binding = global.binding?;
+            let naga::TypeInner::Image { dim, arrayed, class } = module.types[global.ty].inner else {
+                return None;
+            };
+            let kind = match (dim, arrayed, class) {
+                (
+                    naga::ImageDimension::D2,
+                    false,
+                    naga::ImageClass::Sampled {
+                        kind: naga::ScalarKind::Uint,
+                        ..
+                    },
+                ) => TextureKind::Uint,
+                (
+                    naga::ImageDimension::D2,
+                    false,
+                    naga::ImageClass::Sampled {
+                        kind: naga::ScalarKind::Float,
+                        ..
+                    },
+                ) => TextureKind::Float,
+                (
+                    naga::ImageDimension::D2,
+                    true,
+                    naga::ImageClass::Sampled {
+                        kind: naga::ScalarKind::Float,
+                        ..
+                    },
+                ) => TextureKind::FloatArray,
+                _ => TextureKind::Other,
+            };
+
+            Some(((binding.group, binding.binding), kind))
+        })
+        .collect()
 }
 
 /// The slot of each resource of `module`, by kind, in the order of its groups and bindings

@@ -9,5 +9,7 @@
 #[cfg(target_vendor = "apple")]
 pub mod device;
 #[cfg(target_vendor = "apple")]
+pub mod draw;
+#[cfg(target_vendor = "apple")]
 pub mod memory;
 pub mod shaders;

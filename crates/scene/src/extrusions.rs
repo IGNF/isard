@@ -349,3 +349,19 @@ impl Resources for ExtrusionLayer {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_blocks_material_reads_the_blocks_vertex() {
+        let vertices = Material::Blocks {
+            translucent: false,
+            source: Blocks::Batches,
+        }
+        .vertices();
+
+        assert_eq!(vertices.stride as usize, size_of::<extrusion::Block>());
+    }
+}

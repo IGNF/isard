@@ -48,6 +48,16 @@ impl Objects {
             .unwrap_or_else(|| unreachable!("a live handle's buffer is kept"))
     }
 
+    /// The texture of a table or a pool by its number, none once freed
+    #[must_use]
+    pub fn texture(&self, object: Object) -> Option<&ProtocolObject<dyn MTLTexture>> {
+        match object {
+            Object::Table(id) => self.tables.get(Handle(id)).map(|t| &**t),
+            Object::Pool(id) => self.pools.get(Handle(id)).map(|t| &**t),
+            Object::Buffer(_) => None,
+        }
+    }
+
     /// The texture behind `table`
     #[must_use]
     pub fn table(&self, table: &Table) -> &ProtocolObject<dyn MTLTexture> {
