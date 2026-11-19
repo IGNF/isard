@@ -1068,7 +1068,10 @@ impl VectorLayer {
     fn prepare_tiles(&mut self, frame: &Frame) {
         let view = frame.view;
         // On the tiles whose buildings show
-        let drape = frame.drape.zip(self.drape);
+        let drape = frame
+            .drape
+            .map(|source| source as &dyn isard_core::draw::overlay::TilePool)
+            .zip(self.drape);
         let relief = frame.relief;
         let volume = relief.is_some();
         let whole = relief.map_or((0.0, 0.0), |(_, exaggeration)| {

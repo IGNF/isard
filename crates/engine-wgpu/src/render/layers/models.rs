@@ -872,7 +872,10 @@ impl Layer for ModelLayer {
         self.pick_seen(frame);
         self.pose(frame.queue);
 
-        let drape = frame.drape.zip(self.drape);
+        let drape = frame
+            .drape
+            .map(|source| source as &dyn isard_core::draw::overlay::TilePool)
+            .zip(self.drape);
         // The relief under the instances is read on the CPU: a table only for the drape
         let extent = if drape.is_some() {
             self.extent

@@ -8,10 +8,10 @@ use crate::engine::Engine;
 use crate::render::layers::extrusions::ExtrusionLayer;
 #[cfg(target_arch = "wasm32")]
 use crate::render::layers::models::ModelLayer;
-use crate::render::layers::raster::RasterSource;
 #[cfg(target_arch = "wasm32")]
 use crate::render::layers::tiles3d::Tiles3dLayer;
 use crate::render::layers::vectors::VectorLayer;
+use isard_core::draw::overlay::TilePool;
 use wasm_bindgen::prelude::*;
 
 /// A raster layer draped on a 3D layer
@@ -29,11 +29,10 @@ impl DrapeStyle {
     /// Its opacity (times the raster layer's and the 3D layer's `opacity`) and its saturation, as `draped_color`
     /// takes them
     #[must_use]
-    pub fn strength(self, source: &RasterSource, opacity: f32) -> [f32; 2] {
-        [
-            self.opacity * opacity * source.options.opacity,
-            source.options.saturation,
-        ]
+    pub fn strength(self, source: &dyn TilePool, opacity: f32) -> [f32; 2] {
+        let [own, saturation] = source.strength();
+
+        [self.opacity * opacity * own, saturation]
     }
 }
 

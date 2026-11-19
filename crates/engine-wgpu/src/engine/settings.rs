@@ -195,7 +195,7 @@ impl Engine {
             }
             (Some(url), _) => {
                 let source = RasterSource::new(
-                    &self.gpu.device,
+                    &self.shared.memory,
                     RasterOptions {
                         url,
                         min_z,

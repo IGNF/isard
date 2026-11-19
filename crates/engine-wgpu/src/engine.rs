@@ -717,7 +717,7 @@ impl Engine {
         blank: Option<Box<[u32]>>,
     ) -> u32 {
         let mut layer = RasterSource::new(
-            &self.gpu.device,
+            &self.shared.memory,
             RasterOptions {
                 url,
                 min_z,

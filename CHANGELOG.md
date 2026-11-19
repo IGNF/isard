@@ -203,7 +203,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   tests validating each with naga for WebGPU and the WebGL2 fallback. The modules' code unchanged.
 - The layers over the ground's group (`Overlay`: lines, circles, volumes, extrusions, networks, flows, symbols,
   vector tiles, models) and the page tables of the 3D Tiles' drapes on the GPU's memory port (#529): their uniforms a
-  port buffer, their page tables port grids (`Gpu::grid`, `Rgba8Uint`). Pictures and frames as main's.
+  port buffer, their page tables port grids (`Gpu::grid`, `Rgba8Uint`), the relief and a draped raster read through
+  the core's `draw::overlay::TilePool` and their pools bound by handle (`draw::gpu::Pool`). Pictures and frames as
+  main's.
 
 ### Fixed
 

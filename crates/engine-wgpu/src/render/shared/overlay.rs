@@ -8,11 +8,10 @@
 
 use crate::layer::Frame;
 use crate::render::draw::memory::Memory;
-use crate::render::layers::raster::RasterSource;
 use crate::render::shared::draped::DrapeStyle;
 use glam::DVec2;
-use isard_core::draw::gpu::{Buffer, Gpu, Table, TableFormat};
-use isard_core::draw::overlay::{Anchor, AnchorUniforms};
+use isard_core::draw::gpu::{Buffer, Gpu, Object, Table, TableFormat};
+use isard_core::draw::overlay::{Anchor, AnchorUniforms, TilePool};
 use isard_core::mesh::pieces::Look;
 use isard_core::view::anchor;
 use isard_core::view::camera::View;
@@ -146,20 +145,13 @@ impl Drape {
     /// Rebuilds the table of the extent `min`..`max` if the pool changed there since (a tile in or out over it), or
     /// the extent changed. Not on every change of the pool: each elevation tile arriving anywhere rebuilt every draped
     /// layer's table, frame after frame while the relief streamed in
-    pub fn update(&mut self, gpu: &dyn Gpu, (min, max): (DVec2, DVec2), source: &RasterSource) {
+    pub fn update(&mut self, gpu: &dyn Gpu, (min, max): (DVec2, DVec2), source: &dyn TilePool) {
         if source.generation() == self.generation {
             return;
         }
 
         let same = self.texture.is_some() && self.generation != 0 && self.extent == (min, max);
-        let elsewhere = same
-            && source.changed_since(self.generation).is_some_and(|mut tiles| {
-                tiles.all(|tile| {
-                    let (tile_min, tile_max) = tile.bounds();
-
-                    tile_min.x > max.x || tile_min.y > max.y || tile_max.x < min.x || tile_max.y < min.y
-                })
-            });
+        let elsewhere = same && source.changed_outside(self.generation, (min, max)) == Some(true);
 
         self.generation = source.generation();
         if elsewhere {
@@ -167,7 +159,7 @@ impl Drape {
         }
         self.extent = (min, max);
 
-        let table = isard_core::raster::page::table(min, max, source.options.max_z, source.loaded());
+        let table = isard_core::raster::page::table(min, max, source.max_z(), source.loaded());
         self.first = table.first;
         self.level = table.level;
         // Of the same size (its extent's): written over, not made again
@@ -180,12 +172,9 @@ impl Drape {
     }
 }
 
-/// What an overlay's group binds: the relief's page table and pool, the draped raster's (None: the empty ones)
-#[derive(Default, PartialEq)]
-struct Bound {
-    relief: (Option<u32>, Option<wgpu::TextureView>),
-    raster: (Option<u32>, Option<wgpu::TextureView>),
-}
+/// What an overlay's group binds past its uniforms: the relief's page table and pool, the draped raster's (None: the
+/// empty ones)
+type Binds = [Option<Object>; 4];
 
 /// The group (1) of a layer drawn over the ground: its anchor's uniforms, its drape over the relief and the page table
 /// of the raster draped on it
@@ -194,7 +183,7 @@ pub struct Overlay {
     drape: Drape,
     raster: Drape,
     group: wgpu::BindGroup,
-    bound: Bound,
+    binds: Binds,
     /// The bottom and top of a vector tile's prisms (metres), written with the anchor
     pub heights: (f64, f64),
     /// The first handle of its features in the picking pass (the features of a layer's batches or tiles before)
@@ -204,15 +193,14 @@ pub struct Overlay {
 impl Overlay {
     pub fn new(shared: &crate::render::Shared) -> Self {
         let uniforms = shared.memory.uniforms(size_of::<AnchorUniforms>() as u64);
-        let bound = Bound::default();
-        let group = group(shared, &uniforms, &bound, (None, None));
+        let group = group(shared, &uniforms, [None; 4]);
 
         Self {
             uniforms,
             drape: Drape::default(),
             raster: Drape::default(),
             group,
-            bound,
+            binds: [None; 4],
             heights: (0.0, 0.0),
             pick_base: 0,
         }
@@ -235,13 +223,17 @@ impl Overlay {
         frame: &Frame,
         origin: DVec2,
         extent: (DVec2, DVec2),
-        drape: Option<(&RasterSource, DrapeStyle)>,
+        drape: Option<(&dyn TilePool, DrapeStyle)>,
     ) {
         let view = frame.view;
 
         let memory = &frame.shared.memory;
 
-        if let Some((source, _)) = frame.relief {
+        let relief_source = frame
+            .relief
+            .map(|(source, exaggeration)| (source as &dyn TilePool, exaggeration));
+
+        if let Some((source, _)) = relief_source {
             self.drape.update(memory, extent, source);
         }
         match drape {
@@ -249,27 +241,19 @@ impl Overlay {
             None => self.raster = Drape::default(),
         }
 
-        let relief = frame.relief.filter(|_| self.drape.texture.is_some());
+        let relief = relief_source.filter(|_| self.drape.texture.is_some());
         let raster = drape.filter(|_| self.raster.texture.is_some());
-        let bound = Bound {
-            relief: (
-                relief.and(self.drape.texture.as_ref().map(Table::id)),
-                relief.map(|(source, _)| source.pool().clone()),
-            ),
-            raster: (
-                raster.and(self.raster.texture.as_ref().map(Table::id)),
-                raster.map(|(source, _)| source.pool().clone()),
-            ),
-        };
+        let page = |drape: &Drape| drape.texture.as_ref().map(Table::object);
+        let binds = [
+            relief.and(page(&self.drape)),
+            relief.map(|(source, _)| source.pool().object()),
+            raster.and(page(&self.raster)),
+            raster.map(|(source, _)| source.pool().object()),
+        ];
 
-        if bound != self.bound {
-            let pages = (
-                relief.and(self.drape.texture.as_ref()),
-                raster.and(self.raster.texture.as_ref()),
-            );
-
-            self.group = group(frame.shared, &self.uniforms, &bound, pages);
-            self.bound = bound;
+        if binds != self.binds {
+            self.group = group(frame.shared, &self.uniforms, binds);
+            self.binds = binds;
         }
 
         let anchor = Anchor {
@@ -301,7 +285,7 @@ impl Overlay {
 /// The draped raster's uniforms (`Anchor::raster`, `raster_first`, `raster_style`) from its page `table`, once built:
 /// its first cell's corner from the layer's `origin` (small, exact in f32), cells per Mercator unit and its level + 1;
 /// the first cell, on every face or not; the opacity and the saturation. Zeros without a drape
-fn raster_uniforms(table: &Drape, origin: DVec2, drape: Option<(&RasterSource, DrapeStyle)>) -> [[f32; 4]; 3] {
+fn raster_uniforms(table: &Drape, origin: DVec2, drape: Option<(&dyn TilePool, DrapeStyle)>) -> [[f32; 4]; 3] {
     match (drape, table.table()) {
         (Some((source, style)), Some(((x, y), level))) => {
             let cells = f64::from(1u32 << level);
@@ -318,17 +302,14 @@ fn raster_uniforms(table: &Drape, origin: DVec2, drape: Option<(&RasterSource, D
     }
 }
 
-/// The overlay's group: its uniforms, the relief's page table and pool, the draped raster's, else the empty ones. A
-/// page table given back is freed at a frame's start only: the group made again before, when the table changes
-fn group(
-    shared: &crate::render::Shared,
-    uniforms: &Buffer,
-    bound: &Bound,
-    (relief_page, raster_page): (Option<&Table>, Option<&Table>),
-) -> wgpu::BindGroup {
+/// The overlay's group: its uniforms, the relief's page table and pool, the draped raster's (`Binds`), else the empty
+/// ones. What it binds is freed at a frame's start only, once given back: the group made again before, as `binds`
+/// changes
+fn group(shared: &crate::render::Shared, uniforms: &Buffer, binds: Binds) -> wgpu::BindGroup {
     let memory: &Memory = &shared.memory;
     let objects = memory.objects();
-    let page = |table: Option<&Table>| table.map_or(&shared.empty_page, |t| objects.table(t));
+    let [relief_page, relief_pool, raster_page, raster_pool] =
+        binds.map(|bound| bound.and_then(|object| objects.view(object)));
 
     memory.device().create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("overlay"),
@@ -338,10 +319,10 @@ fn group(
                 binding: 0,
                 resource: objects.buffer(uniforms).as_entire_binding(),
             },
-            view(1, page(relief_page)),
-            view(2, bound.relief.1.as_ref().unwrap_or(&shared.empty_heights)),
-            view(3, page(raster_page)),
-            view(4, bound.raster.1.as_ref().unwrap_or(&shared.empty_pool)),
+            view(1, relief_page.unwrap_or(&shared.empty_page)),
+            view(2, relief_pool.unwrap_or(&shared.empty_heights)),
+            view(3, raster_page.unwrap_or(&shared.empty_page)),
+            view(4, raster_pool.unwrap_or(&shared.empty_pool)),
             wgpu::BindGroupEntry {
                 binding: 5,
                 resource: wgpu::BindingResource::Sampler(&shared.linear),

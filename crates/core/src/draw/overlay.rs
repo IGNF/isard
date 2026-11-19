@@ -3,9 +3,35 @@
 //! horizon, its page table over the relief, the depth bias, its draped raster's. Made here for every backend, written
 //! once a frame per layer.
 
+use crate::draw::gpu::Pool;
 use crate::view::anchor;
 use crate::view::camera::View;
+use crate::view::tiles::TileId;
 use glam::DVec2;
+
+/// What a layer over the ground reads of a raster source's tiles on the GPU (the relief under it, a raster draped on
+/// it): which tile is in which slot of its pool, what changed, the pool itself. The source and its loading are the
+/// backend's until #529's step 4; a layer reads them through this
+pub trait TilePool {
+    /// Changes whenever the pool's content changes (a tile entered it, maybe in the slot of one evicted)
+    fn generation(&self) -> u64;
+
+    /// Whether every tile that entered or left the pool since `generation` lies outside `extent` (Mercator); None when
+    /// not all are known any more
+    fn changed_outside(&self, generation: u64, extent: (DVec2, DVec2)) -> Option<bool>;
+
+    /// The tiles in the pool and their slots
+    fn loaded(&self) -> Box<dyn Iterator<Item = (TileId, u16)> + '_>;
+
+    /// The deepest level it loads
+    fn max_z(&self) -> u8;
+
+    /// Its opacity and saturation, as a draped raster shows them
+    fn strength(&self) -> [f32; 2];
+
+    /// The pool
+    fn pool(&self) -> &Pool;
+}
 
 /// A layer's anchor, past what the view says
 #[derive(Clone, Copy, Debug, Default)]

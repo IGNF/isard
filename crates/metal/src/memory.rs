@@ -35,6 +35,8 @@ const MAX_SIDE: u32 = 16_384;
 pub struct Objects {
     buffers: Slots<MetalBuffer>,
     tables: Slots<MetalTexture>,
+    /// The raster sources' pools (none made on Metal before #529's step 4)
+    pools: Slots<MetalTexture>,
 }
 
 impl Objects {
@@ -271,10 +273,12 @@ impl Gpu for Memory {
             match object {
                 Object::Buffer(id) => drop(objects.buffers.remove(Handle(id))),
                 Object::Table(id) => drop(objects.tables.remove(Handle(id))),
+                Object::Pool(id) => drop(objects.pools.remove(Handle(id))),
             }
         }
         objects.buffers.release();
         objects.tables.release();
+        objects.pools.release();
     }
 }
 

@@ -5,7 +5,7 @@
 
 use crate::render::layers::features::lines::buffer;
 use crate::render::shared::table;
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Object, Released, Table, TableFormat};
+use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Object, Pool, Released, Table, TableFormat};
 use isard_core::draw::{Handle, Slots};
 use std::cell::{Ref, RefCell};
 
@@ -15,6 +15,8 @@ use std::cell::{Ref, RefCell};
 pub struct Objects {
     buffers: Slots<wgpu::Buffer>,
     tables: Slots<(wgpu::Texture, wgpu::TextureView)>,
+    /// The raster sources' pools, made by the engine and kept here by handle (`Memory::pool`)
+    pools: Slots<wgpu::TextureView>,
 }
 
 impl Objects {
@@ -30,6 +32,16 @@ impl Objects {
     #[must_use]
     pub fn table(&self, table: &Table) -> &wgpu::TextureView {
         &self.texture(table).1
+    }
+
+    /// The view of a table or a pool by its number, none once freed
+    #[must_use]
+    pub fn view(&self, object: Object) -> Option<&wgpu::TextureView> {
+        match object {
+            Object::Table(id) => self.tables.get(Handle(id)).map(|(_, view)| view),
+            Object::Pool(id) => self.pools.get(Handle(id)),
+            Object::Buffer(_) => None,
+        }
     }
 
     fn texture(&self, table: &Table) -> &(wgpu::Texture, wgpu::TextureView) {
@@ -86,6 +98,13 @@ impl Memory {
     #[must_use]
     pub fn objects(&self) -> Ref<'_, Objects> {
         self.objects.borrow()
+    }
+
+    /// A raster source's pool kept by handle (its view, as the layers over the ground bind it)
+    pub fn pool(&self, view: wgpu::TextureView) -> Pool {
+        let Handle(id) = self.objects.borrow_mut().pools.insert(view);
+
+        Pool::new(id, self.released.clone())
     }
 
     /// A table's texture kept, its handle given
@@ -203,6 +222,7 @@ impl Gpu for Memory {
             match object {
                 Object::Buffer(id) => drop(objects.buffers.remove(Handle(id))),
                 Object::Table(id) => drop(objects.tables.remove(Handle(id))),
+                Object::Pool(id) => drop(objects.pools.remove(Handle(id))),
             }
         }
         // Their numbers given again from now on: the groups binding them dropped first
@@ -215,6 +235,7 @@ impl Gpu for Memory {
         }
         objects.buffers.release();
         objects.tables.release();
+        objects.pools.release();
     }
 }
 

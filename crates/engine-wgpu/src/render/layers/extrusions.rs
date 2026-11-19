@@ -316,7 +316,10 @@ impl Layer for ExtrusionLayer {
         }
 
         let mut batches = std::mem::take(&mut self.batches);
-        let drape = frame.drape.zip(self.drape);
+        let drape = frame
+            .drape
+            .map(|source| source as &dyn isard_core::draw::overlay::TilePool)
+            .zip(self.drape);
         let pad = DVec2::splat(DRAPE_MARGIN);
 
         // The picking pass numbers the layer's features in turn, batch after batch (out of view or not)
