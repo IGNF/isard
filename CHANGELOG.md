@@ -106,6 +106,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- The development tools past their open advisories: ajv at 8.18.0 (ReDoS with `$data`), and in `isard-map`'s lock
+  Tornado at 6.6.1 (open redirect) and Soup Sieve at 4.1 (three denials of service); the lock resolves for Python
+  3.11.5 or later, which Soup Sieve 4 needs, the package itself still installing on any 3.11.
 - A vehicle's panoramas whose attitudes are given in another projected CRS than Lambert-93 (the CC zones, UTM
   overseas) are turned by its meridian convergence there too (`gridNorth`), no longer by none (#496).
 - `gridNorth` gives PROJ's meridians' convergence within 1e-6° (a step of the grid either side, its longitudes in metres
