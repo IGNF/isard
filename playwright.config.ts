@@ -1,6 +1,6 @@
 /**
- * The visual tests on Playwright Test (scripts/visual/visual.playwright.ts; docs/contribute/visual-tests.md). Run
- * them by `bun run test:visual` (scripts/visual.ts: names, --update, --record, --shard=i/n, --jobs=N), or by
+ * The visual tests on Playwright Test (scripts/test/visual/visual.playwright.ts; docs/contribute/visual-tests.md). Run
+ * them by `bun run test:visual` (scripts/test/visual.ts: names, --update, --record, --shard=i/n, --jobs=N), or by
  * `bunx --bun playwright test` as the CI does.
  */
 import { defineConfig, type ReporterDescription } from '@playwright/test';
@@ -8,12 +8,12 @@ import { defineConfig, type ReporterDescription } from '@playwright/test';
 const ci = Boolean(process.env.CI);
 /** A recording runs one worker: its manifest holds every request, and the recorded servers limit requests */
 const record = process.env.VISUAL_RECORD === '1';
-const summary: ReporterDescription = ['./scripts/visual/summary.ts'];
+const summary: ReporterDescription = ['./scripts/test/visual/summary.ts'];
 
 export default defineConfig({
-  testDir: 'scripts/visual',
+  testDir: 'scripts/test/visual',
   testMatch: 'visual.playwright.ts',
-  globalSetup: './scripts/visual/setup.ts',
+  globalSetup: './scripts/test/visual/setup.ts',
   // Each case's folder: the pictures of a failure (-expected, -actual, -diff)
   outputDir: 'tests/visual/out',
   fullyParallel: true,

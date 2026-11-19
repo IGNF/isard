@@ -47,7 +47,7 @@ What every trade uses, at the crate's top level. It never uses a trade's folder.
 ## The trades
 
 One folder each, named as the trade is in the engine and in the SDK. A trade uses the base and the trades it
-declares (`scripts/trades.json`), never in a cycle.
+declares (`scripts/lint/trades.json`), never in a cycle.
 
 | Folder | | Uses |
 |---|---|---|
@@ -71,15 +71,15 @@ WebAssembly module loaded only by the maps that use it.
   holds its sources and their unit tests, so whoever works on it finds all of it in one place, under the same name as
   in the engine and in the SDK.
 - **The base stays the base.** It holds only what every trade uses; a computation one trade uses goes into that
-  trade's folder. `scripts/trades.ts` (in `bun run lint`) checks that a folder uses only the trades it declares, and
+  trade's folder. `scripts/lint/trades.ts` (in `bun run lint`) checks that a folder uses only the trades it declares, and
   that the folders are those of the table in [the domain's page](../../docs/contribute/domain.md).
 - **Pure: no GPU, no browser, no I/O.** Neither wgpu nor web-sys, js-sys or wasm-bindgen, but behind the `module`
-  feature (`scripts/dependency-rule.ts`): the renderer can be replaced without touching where things are, and every
+  feature (`scripts/lint/dependency-rule.ts`): the renderer can be replaced without touching where things are, and every
   computation is tested natively in milliseconds.
 - **Cargo's layout.** `src/`: the code, each module's unit tests inline at its end (they see its private items);
   `tests/`: the acceptance tests, through the public API (`tests/proj.rs`: the flat views' frames against PROJ's
   reference points, `tests/fixtures/crs.json`); `benches/`: the benchmarks. No data file in `src/`
-  (`scripts/crate-layout.ts`).
+  (`scripts/lint/crate-layout.ts`).
 
 ## One rule: f64 here, f32 on the GPU
 

@@ -20,7 +20,7 @@ wasm-bindgen = { workspace = true, optional = true }
 js-sys = { workspace = true, optional = true }
 
 [features]
-# The grid module (isard_grid_bg.wasm): the readers exported to the decoding workers, built apart by scripts/build.ts
+# The grid module (isard_grid_bg.wasm): the readers exported to the decoding workers, built apart by scripts/build/build.ts
 module = ["dep:wasm-bindgen", "dep:js-sys"]
 
 [lints]

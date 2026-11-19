@@ -19,7 +19,7 @@ export interface GalleryExample extends Example {
   services: string[];
   /** Came with the latest release, or after it */
   isNew: boolean;
-  /** Its versions StackBlitz runs (their projects written by scripts/stackblitz.ts) */
+  /** Its versions StackBlitz runs (their projects written by scripts/docs/stackblitz.ts) */
   stackblitz: ('typescript' | 'react' | 'element')[];
 }
 

@@ -81,7 +81,7 @@ All crates are `publish = false`: none is a library with a stable API yet. `weat
 
 ## The eight modules
 
-`bun run build` (`scripts/build.ts`) compiles the crates to eight WebAssembly modules. Each module is loaded only when
+`bun run build` (`scripts/build/build.ts`) compiles the crates to eight WebAssembly modules. Each module is loaded only when
 it is needed, by the page or by its workers:
 
 ```mermaid
@@ -113,7 +113,7 @@ flowchart LR
 | `isard_tess_bg.wasm` | `core` + `module` | by the basemap workers, with the first vector tile drawn as geometry |
 | `isard_grid_bg.wasm` | `weather` with `module` | by the basemap workers, with the first file `map.readGrids` reads or the first `streetWind` |
 
-Each module's gzipped size has a budget in `scripts/size.ts`, and the build fails when a module goes over its budget.
+Each module's gzipped size has a budget in `scripts/build/size.ts`, and the build fails when a module goes over its budget.
 The modules keep their names when their crate is renamed (`isard_points`, `isard_grid`): they name what the page
 loads, not where it is built from.
 
@@ -132,12 +132,12 @@ loads, not where it is built from.
 ## Rules the crates follow
 
 - What needs neither the GPU nor the browser goes into `geodesy`, `core`, `tiles3d`, `lidar` or `weather`, without
-  I/O: tested natively, fast to iterate on (`scripts/dependency-rule.ts`). A domain computation (geodesy,
+  I/O: tested natively, fast to iterate on (`scripts/lint/dependency-rule.ts`). A domain computation (geodesy,
   projections, orientation) goes into `geodesy`, where the map and the command line share it. In `core`, what every
   trade uses goes into the base, what one trade uses into its folder; a trade folder uses only the trades it declares,
-  never in a cycle (`scripts/trades.ts`).
-- Every crate in Cargo's layout (`scripts/crate-layout.ts`): `src/` the code, each module's unit tests inline at the end
-  of its file (`scripts/inline-tests.ts`), so that a trade's folder holds its tests; `tests/` the tests through the
+  never in a cycle (`scripts/lint/trades.ts`).
+- Every crate in Cargo's layout (`scripts/lint/crate-layout.ts`): `src/` the code, each module's unit tests inline at the end
+  of its file (`scripts/lint/inline-tests.ts`), so that a trade's folder holds its tests; `tests/` the tests through the
   public API, those reading the repository's shared fixtures among them; `benches/`; `data/` the crate's own data and
   fixtures. No data file in `src/`.
 - In `engine-wgpu`, a render module's JavaScript bindings (its `#[wasm_bindgen] impl Engine` block) go in its own

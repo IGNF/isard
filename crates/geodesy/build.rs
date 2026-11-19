@@ -17,7 +17,7 @@ fn source(entry: &Entry, dir: &Path) -> Result<String, String> {
 
     if numbers != entry.columns * entry.rows {
         return Err(format!(
-            "grid `{}`: {} holds {numbers} nodes, its entry says {} × {} = {} (`bun scripts/geoid.ts` writes both)",
+            "grid `{}`: {} holds {numbers} nodes, its entry says {} × {} = {} (`bun scripts/dev/geoid.ts` writes both)",
             entry.name,
             file.display(),
             entry.columns,

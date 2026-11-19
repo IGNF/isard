@@ -87,8 +87,8 @@ jobs:
       - run: bun run docs:site
       # The crates' dependencies: known vulnerabilities (RustSec), licences, sources (deny.toml)
       - uses: EmbarkStudios/cargo-deny-action@v2
-      # The bill of materials a release attaches (scripts/sbom.ts): made here too, so that it never breaks unseen
-      - run: bun scripts/sbom.ts "$RUNNER_TEMP/isard.cdx.json"
+      # The bill of materials a release attaches (scripts/build/sbom.ts): made here too, so that it never breaks unseen
+      - run: bun scripts/build/sbom.ts "$RUNNER_TEMP/isard.cdx.json"
       # The tree a pull request's run tested (its merge commit's): main skips the checks of a push with that tree
       - if: github.event_name == 'pull_request'
         run: git rev-parse 'HEAD^{tree}' > tree
@@ -100,7 +100,7 @@ jobs:
           retention-days: 7
 
   # Visual regression tests: the examples rendered by headless Chrome (SwiftShader), the network answered from
-  # tests/visual/fixtures, compared with tests/visual/baseline. The Chrome pinned in scripts/chrome.ts, downloaded by
+  # tests/visual/fixtures, compared with tests/visual/baseline. The Chrome pinned in scripts/shared/chrome.ts, downloaded by
   # the test itself. Not for Dependabot's updates of the JavaScript, Python and workflow tools (its branches other than
   # dependabot/cargo/…): they reach no drawing, while a Rust update reaches the engine and is drawn.
   visual-shard:

@@ -20,7 +20,7 @@ libm = { version = "0.2", optional = true }
 
 [features]
 # The geodesy module (isard_geodesy_bg.wasm): the SDK's coordinate reference systems on this crate, built apart by
-# scripts/build.ts and embedded in the package
+# scripts/build/build.ts and embedded in the package
 module = ["dep:wasm-bindgen", "dep:libm"]
 
 [lints]

@@ -603,7 +603,7 @@ describe('vectors', () => {
 
     // A tile of level 14: smaller than a square of the grid the fills are cut along (no cut)
     tiles.set('https://t/14/8192/5000.pbf', Uint8Array.from([...polygonLayer('bati_surf', [square], 3)]));
-    // The module the build made (scripts/build.ts), served as the page would
+    // The module the build made (scripts/build/build.ts), served as the page would
     tiles.set(
       'https://t/isard_tess_bg.wasm',
       new Uint8Array(await Bun.file(new URL('../../src/wasm/isard_tess_bg.wasm', import.meta.url)).arrayBuffer()),

@@ -3,9 +3,9 @@
  * dragged into the editor where it is dropped or added at the end with a click, the map run again. Each names what it
  * imports from isard (added to the file's imports) and the example it comes from; those that are a layer, a control or
  * a setting of the scene also have their place in a map's description (`spec`), what a click adds to a description
- * shown in JSON. Most are read from the examples' code (`// #region brick: …`, scripts/bricks.ts, the site's
+ * shown in JSON. Most are read from the examples' code (`// #region brick: …`, scripts/docs/bricks.ts, the site's
  * `sandbox/bricks.json`); those below are what no example does in a piece of its own (the scene's settings, set in its
- * options; the analyses, driven by its page). Checked by scripts/sandbox-bricks.test.ts: each compiles against isard's
+ * options; the analyses, driven by its page). Checked by scripts/docs/sandbox-bricks.test.ts: each compiles against isard's
  * types, each description is valid by the map's schema.
  */
 

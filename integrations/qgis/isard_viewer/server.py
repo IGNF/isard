@@ -362,7 +362,7 @@ class _Handler(BaseHTTPRequestHandler):
         if not root or not os.path.isdir(root):
             body = (
                 b'<!doctype html><meta charset="utf-8"><title>isard viewer</title>'
-                b'<p>The isard viewer is not bundled with this plugin: build it with <code>bun scripts/qgis.ts</code>.'
+                b'<p>The isard viewer is not bundled with this plugin: build it with <code>bun scripts/build/qgis.ts</code>.'
             )
             self.send_response(HTTPStatus.NOT_FOUND)
             self.send_header('Content-Type', 'text/html; charset=utf-8')

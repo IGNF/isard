@@ -1,4 +1,4 @@
-//! The frames profiled on a scripted camera path, the moves of `bun run profile` (`scripts/profile.ts`) so that the
+//! The frames profiled on a scripted camera path, the moves of `bun run profile` (`scripts/perf/profile.ts`) so that the
 //! native map and the same map in a browser are measured alike: once loaded, a pan of a third of the screen, a zoom
 //! out of three levels and back, a turn of 60°, a tilt of 15°, back to the start, each eased as `easeTo` eases. Per
 //! phase: the frames a second and their intervals, the main thread's CPU time a frame in the engine's `render` (what

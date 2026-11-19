@@ -27,7 +27,7 @@ packages/react-native/  the npm package isard-react-native: the map in a React N
 packages/python/   the Python package isard-map (PyPI): the map as a Jupyter widget, the page of isard-react-native
                    in it (js/widget.ts, bundled into src/isard_map/static/widget.js)
 apps/demo/         the demo; apps/bench/: isard, iTowns and 3DTilesRendererJS on the same scenario; apps/viewer/: the
-                   viewer of local files and its bridge (bun scripts/viewer.ts serves it); apps/mobile/: the Expo app
+                   viewer of local files and its bridge (bun scripts/dev/viewer.ts serves it); apps/mobile/: the Expo app
                    of the examples on a phone
 examples/          one page per example, as an application would write it; examples/react/: the same in React;
                    examples/react-native/: React Native apps, run on React Native for Web; examples/python/: the
@@ -147,7 +147,7 @@ example both ways (`--browser=firefox` in Firefox, whose WebGL is the fallback's
   through the WebGL2 fallback on the CPU, as in the checks).
 - **Its speed**: `bun run perf` and `bun run profile <examples>` (frames, CPU and GPU time per part), before and after
   on the same machine ([performance](./performance)); the benchmark (`bun run bench`) against iTowns.
-- **Its size**: the budgets of `scripts/size.ts`, which the build checks.
+- **Its size**: the budgets of `scripts/build/size.ts`, which the build checks.
 - **The rest**: the list of `CONTRIBUTING.md`, "Before merging into `main`".
 
 ## The examples' five versions
@@ -169,18 +169,18 @@ with): the gallery of the site, its sidebar, `examples/index.html` and the table
 there (`bun run docs:examples` writes the last two, the tests check they are written). Its thumbnail is
 `docs/public/thumbs/<slug>.webp`, taken from its page over the network by `bun run docs:thumbs <slug>` (half its 640 ×
 400 page, its panel and controls left out). The site's build writes each example's StackBlitz projects
-(`scripts/stackblitz.ts`): its TypeScript, React and web component versions with the files they reach, run by Vite with
+(`scripts/docs/stackblitz.ts`): its TypeScript, React and web component versions with the files they reach, run by Vite with
 isard from npm, so an example that calls what the last release has not got waits for the next one. The sandbox
 (`/sandbox`) runs the TypeScript, React, web component and Python versions in the site itself, against the package as
-it is built (`scripts/sandbox.ts` copies it into the site with its declarations, React bundled as modules, and
+it is built (`scripts/docs/sandbox.ts` copies it into the site with its declarations, React bundled as modules, and
 isard-map's Python): an example runs there as soon as it is merged. Its editor, Monaco, and Python, Pyodide, are
 loaded from jsDelivr at fixed versions; a Python script runs as in a notebook, the widget's own script drawing its map
 and its clicks going back to its Python (`anywidget` played by `docs/.vitepress/theme/sandbox/python.ts`).
 
 `bun run build` ends with the sizes of what the package ships, gzipped: the engine (`isard_webgpu_bg.wasm`, and
 `isard_webgl2_bg.wasm` its WebGL2 fallback), the point cloud module (`isard_points_bg.wasm`), the tessellation module (`isard_tess_bg.wasm`), the grid module (`isard_grid_bg.wasm`), the package's modules, the engines' bindings and the workers. Each has a
-budget about 5 % above its size when it was set, in `scripts/size.ts`: over one, the build fails, and so do the
-checks. A growth is then raised there deliberately, in the commit that makes the code bigger (`bun scripts/size.ts`
+budget about 5 % above its size when it was set, in `scripts/build/size.ts`: over one, the build fails, and so do the
+checks. A growth is then raised there deliberately, in the commit that makes the code bigger (`bun scripts/build/size.ts`
 checks the last build again).
 
 ## Release
@@ -218,7 +218,7 @@ as its trusted publisher; until then the workflow leaves it out.
 
 ```sh
 npm login
-bun scripts/release.ts --first   # isard-react-native's first version, published as the workflow publishes the next ones
+bun scripts/release/release.ts --first   # isard-react-native's first version, published as the workflow publishes the next ones
 ```
 
 `isard-map`, the Python package, takes isard's version too (`packages/python/pyproject.toml`): raised and pushed,

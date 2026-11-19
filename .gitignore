@@ -22,7 +22,7 @@ docs/reference/
 tests/visual/out/
 tests/visual/report/
 tests/visual/blob/
-# The QGIS plugin: the viewer copied in and the archive, by scripts/qgis.ts
+# The QGIS plugin: the viewer copied in and the archive, by scripts/build/qgis.ts
 integrations/qgis/isard_viewer/viewer/
 integrations/qgis/dist/
 __pycache__/

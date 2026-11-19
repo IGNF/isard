@@ -9,7 +9,7 @@
 //! centimetres, northern row first, each as its difference from the plane of its west, north and north-west neighbours
 //! (from its west one on the first row, its north one in the first column), zigzagged in 7-bit groups (LEB128): small
 //! numbers on a smooth surface, most of them a byte, 11 KB gzipped for all (25 KB as `i16` heights). Made by
-//! `scripts/geoid.ts`, decoded at the first call. Bilinear interpolation of them stays within 0.33 m of the full
+//! `scripts/dev/geoid.ts`, decoded at the first call. Bilinear interpolation of them stays within 0.33 m of the full
 //! grid for RAF20 (every fourth node), within 0.1 m overseas.
 
 use std::sync::LazyLock;

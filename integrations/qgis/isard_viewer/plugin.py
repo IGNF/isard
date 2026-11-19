@@ -27,7 +27,7 @@ ECHO = 1.5
 
 
 def viewer_root():
-    """The viewer bundled by scripts/qgis.ts, else the repository's build (the plugin linked from a checkout)."""
+    """The viewer bundled by scripts/build/qgis.ts, else the repository's build (the plugin linked from a checkout)."""
     bundled = os.path.join(HERE, 'viewer')
     if os.path.isfile(os.path.join(bundled, 'index.html')):
         return bundled
@@ -348,7 +348,7 @@ class IsardViewerPlugin:
         where = 'in the panel' if self.dock.web is not None else 'in the browser'
         state = f'{clients} viewer(s) connected' if clients else f'viewer not connected (opens {where})'
         if not os.path.isfile(os.path.join(self.server.root, 'index.html')):
-            state = 'the viewer is not bundled: package the plugin with bun scripts/qgis.ts'
+            state = 'the viewer is not bundled: package the plugin with bun scripts/build/qgis.ts'
         self.dock.status.setText(f'<a href="{self.server.viewer_url}">{self.server.viewer_url}</a><br>{state}')
         self.dock.status.setOpenExternalLinks(True)
 

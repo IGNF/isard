@@ -1,5 +1,5 @@
 # Data embedded as bytes (the geoid grids): never a text diff, never a line ending converted
 *.bin binary
 
-# CHANGELOG.md: every branch adds to [Unreleased]; merged by entries, not by lines (scripts/changelog-merge.ts, `bun run setup:git`)
+# CHANGELOG.md: every branch adds to [Unreleased]; merged by entries, not by lines (scripts/release/changelog-merge.ts, `bun run setup:git`)
 CHANGELOG.md merge=changelog

@@ -1,6 +1,6 @@
 /**
  * An example opened in StackBlitz: its project (`/stackblitz/<slug>/<version>.json`, written by
- * scripts/stackblitz.ts) posted to stackblitz.com in a new tab, which installs isard from npm and runs it with Vite
+ * scripts/docs/stackblitz.ts) posted to stackblitz.com in a new tab, which installs isard from npm and runs it with Vite
  */
 import { withBase } from 'vitepress';
 

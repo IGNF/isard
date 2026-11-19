@@ -6,7 +6,7 @@ the repository. A change that moves pixels shows here, before it is merged.
 ## How they work
 
 - They are [Playwright Test](https://playwright.dev/docs/intro) tests: a test per example, view and version
-  (`scripts/visual/visual.playwright.ts`, configured by `playwright.config.ts` at the root).
+  (`scripts/test/visual/visual.playwright.ts`, configured by `playwright.config.ts` at the root).
 - Each built example (`bun run build` first) is opened at 640 × 400 in a headless Chrome, through the WebGL2 fallback on
   SwiftShader: the same picture on every machine with the same Chrome ([Setup](./setup#chrome-for-the-visual-tests)).
 - Every request, the page's and its workers', is answered from `tests/visual/fixtures` (recorded once from the real
@@ -21,7 +21,7 @@ the repository. A change that moves pixels shows here, before it is merged.
   [uv](https://docs.astral.sh/uv/); without it they are skipped.
 
 What is drawn and how each case is opened (its viewport, a frozen clock, a view, the opt-in examples, too heavy for
-the repository's fixtures) is in `scripts/visual/cases.ts`.
+the repository's fixtures) is in `scripts/test/visual/cases.ts`.
 
 ## Running them
 
@@ -43,8 +43,8 @@ directly.
 Playwright's line per case as it ends, then a summary:
 
 ```text
-  ✓  5 scripts/visual/visual.playwright.ts:126:3 › globe (3.5s)
-  ✘  2 scripts/visual/visual.playwright.ts:126:3 › basic (4.2s)
+  ✓  5 scripts/test/visual/visual.playwright.ts:126:3 › globe (3.5s)
+  ✘  2 scripts/test/visual/visual.playwright.ts:126:3 › basic (4.2s)
 
 Visual tests: 7 alike, 1 failed, 0 skipped, in 12 s
   ✗ basic: 2.31 % of the pixels differ from basic.png (at most 0.50 %)

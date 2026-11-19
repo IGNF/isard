@@ -52,7 +52,7 @@ Every size and offset read from a file is checked first: a malformed tile is an 
 - **What it uses.** `isard-core` (the camera, the tiles' loading state), `isard-geodesy` (tiles placed on the body),
   [`isard-lidar`](../lidar/) (the points of pnts tiles).
 - **Pure: no GPU, no browser, no I/O.** wasm-bindgen and js-sys only behind the `module` and `js` features
-  (`scripts/dependency-rule.ts`).
+  (`scripts/lint/dependency-rule.ts`).
 - **Cargo's layout.** `src/`: the code, each module's unit tests inline at its end; `benches/`: the benchmarks;
   `data/`: the tiles the tests read (CesiumGS's samples, Lille's b3dm and glb), the fuzzer's seeds too.
 

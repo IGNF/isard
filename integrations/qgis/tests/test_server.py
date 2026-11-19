@@ -270,7 +270,7 @@ class Shutdown(unittest.TestCase):
             conn.request('GET', '/')
             res = conn.getresponse()
             self.assertEqual(res.status, 404)
-            self.assertIn(b'scripts/qgis.ts', res.read())
+            self.assertIn(b'scripts/build/qgis.ts', res.read())
             conn.close()
         finally:
             server.stop()

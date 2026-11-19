@@ -19,5 +19,5 @@ A new integration only has to:
    use `postMessage`;
 3. translate the host's state into the bridge's messages, and its messages (clicks, camera) back.
 
-`bun run viewer` runs the reference host (`scripts/viewer.ts`): the same bridge, for local files and for trying
+`bun run viewer` runs the reference host (`scripts/dev/viewer.ts`): the same bridge, for local files and for trying
 messages with `curl`.

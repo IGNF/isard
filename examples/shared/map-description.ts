@@ -4,7 +4,7 @@ import type { MapDescription } from 'isard';
 import description from './map-description.json';
 
 /** The map as map-description.json describes it. TypeScript reads a JSON file's arrays as `number[]`, not as positions:
- * the file is checked against the description's schema instead (scripts/schema.test.ts) */
+ * the file is checked against the description's schema instead (scripts/docs/schema.test.ts) */
 export const DESCRIPTION = description as unknown as MapDescription;
 
 /** The description with the other basemap: the orthophotos under the communes, their fills lighter; or back */

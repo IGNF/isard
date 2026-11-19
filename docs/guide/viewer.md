@@ -18,7 +18,7 @@ under any path.
 
 ```sh
 bun run build
-bun scripts/viewer.ts parcels.geojson lidar.copc.laz basemap.pmtiles --open   # or: bun run viewer -- …
+bun scripts/dev/viewer.ts parcels.geojson lidar.copc.laz basemap.pmtiles --open   # or: bun run viewer -- …
 ```
 
 The local server serves the viewer on `http://127.0.0.1:5190` (`--port` for another, `--open` opens the browser) and
