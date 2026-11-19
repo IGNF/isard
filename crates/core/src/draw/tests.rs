@@ -1,7 +1,17 @@
 use super::*;
 
-const SOLID: Material = Material::Blocks { translucent: false };
-const TRANSLUCENT: Material = Material::Blocks { translucent: true };
+const SOLID: Material = Material::Blocks {
+    translucent: false,
+    source: Blocks::Batches,
+};
+const TRANSLUCENT: Material = Material::Blocks {
+    translucent: true,
+    source: Blocks::Batches,
+};
+const TILES: Material = Material::Blocks {
+    translucent: false,
+    source: Blocks::Tiles,
+};
 
 #[test]
 fn a_draw_keeps_its_ranges_and_an_empty_one_is_left_out() {
@@ -50,4 +60,24 @@ fn its_draws_come_in_runs_of_one_material() {
     let runs: Vec<(Material, usize)> = list.runs().map(|(m, draws)| (m, draws.len())).collect();
 
     assert_eq!(runs, [(SOLID, 2), (TRANSLUCENT, 1), (SOLID, 1)]);
+}
+
+#[test]
+fn a_part_of_the_list_comes_in_its_own_runs() {
+    let mut list = DrawList::default();
+
+    list.clear(TILES.passes());
+    for (i, material) in [TILES, TILES, TRANSLUCENT, TILES].into_iter().enumerate() {
+        list.push(material, (Handle(i as u32), Handle(i as u32)), &[(0, 3)]);
+    }
+    assert_eq!(list.count(), 4);
+
+    let runs = |part| -> Vec<(Material, usize)> { list.runs_in(part).map(|(m, draws)| (m, draws.len())).collect() };
+
+    assert_eq!(runs(1..3), [(TILES, 1), (TRANSLUCENT, 1)]);
+    assert_eq!(runs(3..4), [(TILES, 1)]);
+    assert_eq!(runs(2..2), []);
+    // Past the end: what there is
+    assert_eq!(runs(3..9), [(TILES, 1)]);
+    assert_eq!(runs(7..9), []);
 }

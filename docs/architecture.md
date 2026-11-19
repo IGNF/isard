@@ -46,8 +46,8 @@ and `crates/core` for the tessellation module), typed in the generated declarati
 today:
 
 - the `Layer` trait (`crates/engine-wgpu/src/layer.rs`) carries wgpu's types (`wgpu::CommandEncoder`,
-  `wgpu::RenderPass`, `wgpu::BindGroup`): each layer decides both what it draws and how, but the extrusions, which
-  make a draw list the backend encodes ([#501](https://github.com/IGNF/isard/issues/501));
+  `wgpu::RenderPass`, `wgpu::BindGroup`): each layer decides both what it draws and how, but the extrusions and the
+  vector tiles' blocks, which make a draw list the backend encodes ([#501](https://github.com/IGNF/isard/issues/501));
 - the engine calls the browser itself: `fetch` and `createImageBitmap` for the rasters
   (`render/layers/raster/fetch.rs`), the canvas, the clock (`js.rs`); some fifty of its files use `web_sys`, `js_sys`
   or `wasm_bindgen`, and `lib.rs` is `#![cfg(target_arch = "wasm32")]`, so the engine builds for the web only
@@ -318,10 +318,12 @@ page describes the code as it is today; each direction below says what it is tod
   natively (wgpu's Vulkan, Metal, DirectX 12), one frame drawn headless in a test. *Why*: the engine tested without a
   browser and usable from a native host, the web modules within their size budgets and their pictures unchanged.
 - **A frame's draw list from the pure core** ([#501](https://github.com/IGNF/isard/issues/501)). *Today*: each layer of
-  `render/layers` prepares and encodes itself with wgpu's types, but the extrusions: their `prepare` makes a draw list
-  in the core's types (`isard_core::draw`: a draw per batch in view, its material `Blocks`, its mesh and bindings by
-  handle, its ranges of indices, the passes it takes part in), which the backend encodes in each of them
-  (`render::draw`: the material's pipelines, the handles resolved by the layer), at no cost measured; the frame's
+  `render/layers` prepares and encodes itself with wgpu's types, but the extrusions and the vector tiles' blocks: their
+  `prepare` makes a draw list in the core's types (`isard_core::draw`: a draw per batch, or per raised sublayer and
+  tile, in view, its material `Blocks` with whose blocks they are, its mesh and bindings by handle, its ranges of
+  indices, the passes it takes part in), which the backend encodes in each of them (`render::draw`: the material's
+  pipelines, the handles resolved by the layer; a vector style's blocks a part of its list at a time, between its
+  fills and lines), at no cost measured; the frame's
   passes, what each reads and writes, described in `isard_core::draw::graph` and checked in order by its tests, the
   engine's frame not yet run from it. *Target*: `prepare` produces the layer's part of the
   frame's draw list in the core's types (meshes, instances, materials, the passes it takes part in), a backend encodes

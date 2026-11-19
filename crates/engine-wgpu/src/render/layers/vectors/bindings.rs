@@ -137,7 +137,7 @@ impl VectorLayer {
     /// The points of tile `key` (Mercator, interleaved), each with its feature, `start` the first of each sublayer
     /// (and the end): the circle sublayers draw theirs. A tile of points alone takes their extent as its own
     fn set_points(&mut self, device: &wgpu::Device, key: u32, (points, feature, start): (&[f64], &[u32], &[u32])) {
-        let Some(tile) = self.tiles.get_mut(&key) else {
+        let Some(tile) = self.tiles.get_mut(key) else {
             return;
         };
         let mercator = vector_tiles::points(points);
@@ -423,7 +423,7 @@ impl Engine {
         let frame = self.frame;
 
         if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
-            let tile = layer.tiles.remove(&key);
+            let tile = layer.tiles.remove(key);
 
             layer.parked.remove(&key);
             if let (Some(tile), true) = (tile, keep) {

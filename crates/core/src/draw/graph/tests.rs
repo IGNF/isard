@@ -44,25 +44,32 @@ fn every_write_of_the_frame_is_read_but_its_outputs() {
 
 #[test]
 fn the_blocks_are_drawn_in_the_depths_the_frame_the_lights_and_the_ids() {
-    let passes = crate::draw::Material::Blocks { translucent: false }.passes();
-    let nodes: Vec<&str> = FRAME
-        .iter()
-        .filter(|n| n.layers.is_some_and(|p| passes.has(p)))
-        .map(|n| n.name)
-        .collect();
+    // An extrusion layer's and a vector style's alike
+    for source in [crate::draw::Blocks::Batches, crate::draw::Blocks::Tiles] {
+        let passes = crate::draw::Material::Blocks {
+            translucent: false,
+            source,
+        }
+        .passes();
+        let nodes: Vec<&str> = FRAME
+            .iter()
+            .filter(|n| n.layers.is_some_and(|p| passes.has(p)))
+            .map(|n| n.name)
+            .collect();
 
-    assert_eq!(
-        nodes,
-        [
-            "sun depth",
-            "scene depth",
-            "viewshed depths",
-            "projector depths",
-            "frame",
-            "lights",
-            "above shadows",
-            "ids"
-        ]
-    );
+        assert_eq!(
+            nodes,
+            [
+                "sun depth",
+                "scene depth",
+                "viewshed depths",
+                "projector depths",
+                "frame",
+                "lights",
+                "above shadows",
+                "ids"
+            ]
+        );
+    }
     assert_eq!(drawn_in(PICK, Pass::Pick).count(), 1);
 }
