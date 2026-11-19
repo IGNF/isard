@@ -36,31 +36,6 @@ struct IsardUniforms {
     pad: [f32; 3],
 }
 
-/// What comes before the page's code, after the view's WGSL and `Vertex`
-pub(crate) const ISARD: &str = "struct Isard {
-  local: mat4x4<f32>,
-  size: vec2<f32>,
-  time: f32,
-  pixel_ratio: f32,
-  zoom: f32,
-}
-@group(1) @binding(0) var<uniform> isard: Isard;
-
-// Clip position in the view drawn of a point of the frame at the anchor (metres east, north, up)
-fn isard_clip(p: vec3<f32>) -> vec4<f32> {
-  return view.matrix * (isard.local * vec4<f32>(p, 1.0));
-}
-
-// The color drawn, or in the picking pass the color of the layer's feature `feature` (a hit's `index`)
-fn isard_color(color: vec4<f32>, feature: u32) -> vec4<f32> {
-  if (picking()) {
-    return pick_color(feature);
-  }
-
-  return color;
-}
-";
-
 /// How a layer's colors are laid over the frame
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Blend {

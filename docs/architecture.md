@@ -151,8 +151,10 @@ window (`Engine::windowed`): its `Network` a pool of threads making HTTPS reques
 `Decoder` another decoding JPEG and PNG, each answer waking the event loop, which runs the engine's tasks and asks
 for a frame; one frame at most per display refresh, as a page's.
 
-Every WGSL module is made in one place (`render::shaders`: a `Shader` each, its source assembled there), which the
-tests validate with naga without a GPU, as WebGPU takes them and translated to GLSL ES 3.0 as the WebGL2 fallback does.
+Every WGSL module is assembled in one place, the core (`isard_core::draw::shaders`: a `Shader` each, one source for
+every renderer), and made by the engine in one place (`render::shaders`), whose tests validate them with naga without
+a GPU, as WebGPU takes them and translated to GLSL ES 3.0 as the WebGL2 fallback does. The view's uniforms are the
+core's too (`draw::view`).
 
 ## The SDK
 

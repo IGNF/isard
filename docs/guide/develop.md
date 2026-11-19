@@ -129,7 +129,7 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
    (`#[wasm_bindgen(js_name = addCircles)]` in `crates/engine-wgpu/src/render/layers/features/circles.rs`); the build makes
    their TypeScript types (`packages/typescript/src/wasm/isard_webgpu.d.ts`).
 3. **The engine**: the layer's GPU side, its buffers and pipelines (`render/layers/features/circles.rs`), drawn each frame
-   among the others (`engine/frame.rs`), its WGSL beside it (`circles.wgsl`). What does not need the GPU (geometry,
+   among the others (`engine/frame.rs`), its WGSL in the core, one source for every renderer (`crates/core/src/draw/shaders/layers/features/circles.wgsl`). What does not need the GPU (geometry,
    tile selection, label placement) lives in `crates/core`, the domain computations (projections, the geoid, the
    convergence) in `crates/geodesy`, tested natively (`cargo test`).
 4. **The example and the docs**: the example in its five versions, its page in `docs/` and its entry in

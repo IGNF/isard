@@ -8,22 +8,11 @@
 
 use crate::layer::Frame;
 use crate::render::layers::raster::RasterSource;
-use crate::render::shared::draped::{self, DrapeStyle};
+use crate::render::shared::draped::DrapeStyle;
 use glam::DVec2;
 use isard_core::mesh::pieces::Look;
 use isard_core::view::anchor;
 use isard_core::view::camera::View;
-
-/// WGSL of the overlays, after `view.wgsl`: `anchor`, `plane_of`, `plane_of_parts`, `behind_globe`, `altitude`,
-/// `HIDDEN`, the raster draped (`raster_cells`, `raster_drape`)
-#[must_use]
-pub fn wgsl() -> String {
-    format!(
-        "{}\n{}",
-        include_str!("overlay.wgsl"),
-        draped::wgsl("raster_page", "raster_pool", "raster_sampler")
-    )
-}
 
 /// A margin (Mercator) around the extent of a page table: what lies on the very edge of a layer's extent (a circle's
 /// center, a label's anchor) still falls in a cell of the table

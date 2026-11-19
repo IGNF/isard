@@ -18,30 +18,6 @@ use glam::DVec2;
 use std::ops::Range;
 use wasm_bindgen::prelude::*;
 
-/// What follows the application's code: the fragment shader, its bounds and fog
-pub(crate) const MAIN: &str = r"
-// Mercator offset of this pixel from the layer's anchor, on the copy of the world its bounds start on: drawn on the
-// copy nearest the camera's center, a layer across the antimeridian vanished once the center crossed it
-fn isard_offset(plane: vec2<f32>) -> vec2<f32> {
-  var offset = isard.anchor_offset + plane / view.up.w;
-  offset.x = isard.bounds.x + (offset.x - isard.bounds.x - floor(offset.x - isard.bounds.x));
-  return offset;
-}
-
-@fragment
-fn isard_fragment(in: Out) -> @location(0) vec4<f32> {
-  let offset = isard_offset(in.plane);
-  var c = ground(offset);
-  if (any(offset < isard.bounds.xy) || any(offset > isard.bounds.zw) || c.a <= 0.0) {
-    discard;
-  }
-  if (isard.range.y > 0.0) {
-    c = vec4<f32>(mix(c.rgb, isard.fog.rgb * c.a, smoothstep(isard.range.x, isard.range.y, in.distance)), c.a);
-  }
-  return c;
-}
-";
-
 /// The engine's uniforms of a ground layer (`isard` in its shader)
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -53,17 +29,6 @@ struct IsardUniforms {
     fog: [f32; 4],
     range: [f32; 4],
 }
-
-pub(crate) const ISARD_STRUCT: &str = "struct Isard {
-  anchor_offset: vec2<f32>,
-  zoom: f32,
-  pixel_ratio: f32,
-  bounds: vec4<f32>,
-  fog: vec4<f32>,
-  range: vec4<f32>,
-}
-@group(2) @binding(0) var<uniform> isard: Isard;
-";
 
 /// What draws the layer: its pipeline and group, made again when its textures change or the relief comes or goes
 struct Pipeline {

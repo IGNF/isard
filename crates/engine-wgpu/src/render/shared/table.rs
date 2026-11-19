@@ -4,7 +4,7 @@
 
 /// Width of the tables, their WGSL (`table_texel(i)`), their size and the cut of their writes: the core's
 /// (`isard_core::draw::gpu`), these tables being those not yet on its handles (until #529's steps 3, 4 and 8)
-pub use isard_core::draw::gpu::{TABLE_WGSL as WGSL, TABLE_WIDTH};
+pub use isard_core::draw::gpu::TABLE_WIDTH;
 
 /// A table texture of `format` for `entries`: as wide as they are up to `TABLE_WIDTH`, as many rows as they need
 ///

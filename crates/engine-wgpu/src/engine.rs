@@ -9,7 +9,6 @@ mod frame;
 mod media;
 mod picking;
 mod scene;
-pub(crate) use scene::MAP as SHADOW_MAP;
 mod settings;
 mod timing;
 #[cfg(target_arch = "wasm32")]

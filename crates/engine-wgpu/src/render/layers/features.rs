@@ -31,19 +31,6 @@ use crate::render::shared::table;
 use isard_core::draw::gpu::{Buffer, Gpu, Table, TableFormat};
 use isard_core::style::{FLOATS, LayerStyle, Layout, NO_VALUE, RAMP_TEXELS as RAMP};
 
-/// WGSL of the feature styles for a layout (after `view.wgsl`): `table_texel`, `feature_visible`, `feature_color`
-/// (the second color only if the layout keeps it), `feature_size` (sizes 0 and 1, as given), `ramp_color`,
-/// `style_texel`, `layer_opacity`, `zoom` and `pixel_ratio`
-#[must_use]
-pub fn wgsl(layout: Layout) -> String {
-    format!(
-        "const STYLE_TEXELS: u32 = {}u;\n{}{}",
-        layout.texels(),
-        table::WGSL,
-        include_str!("features/features.wgsl")
-    )
-}
-
 /// A ramp: `RAMP_TEXELS` RGBA8 texels, read linearly
 pub fn ramp_texture(device: &wgpu::Device, label: &str) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {

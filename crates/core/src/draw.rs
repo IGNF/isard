@@ -9,7 +9,9 @@
 
 pub mod gpu;
 pub mod graph;
+pub mod shaders;
 mod slots;
+pub mod view;
 
 pub use slots::Slots;
 

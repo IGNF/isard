@@ -1,5 +1,5 @@
 // An extrusion layer's blocks (after `view.wgsl`, `overlay.wgsl`, the feature styles, `block_value`: the value a
-// block is colored by, `extrusions::LINKED` or the vector tiles' own, `block_landmark`: 1 for a landmark, a vector
+// block is colored by, `LINKED` or the vector tiles' own, `block_landmark`: 1 for a landmark, a vector
 // tile's building holding a theatre, a museum, a church…, floodlit at night, and `block_pattern_texel`: a texel of the
 // patterns' atlas, the vector tiles' icons): polygons raised into blocks, lit by the side they face and darker towards
 // their foot; their walls' windows by day (`facades`); a vector tile's block's pattern (`fill-extrusion-pattern`) on

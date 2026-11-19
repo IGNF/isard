@@ -55,23 +55,7 @@ const EMPTY_SIZE: f64 = 1e-9;
 /// zoom range it shows over, then the color at the last zoom of the tile's range
 pub(crate) const LAYOUT: Layout = Layout::VECTOR;
 
-/// The declarations of the vector tiles' lines (`lines::WGSL` after them): a sublayer's uniforms (as a line layer's,
-/// then the joins, the miter limit and the translation along the ground, the icon atlas's size), the line table of a tile, the icon
-/// atlas
-pub(crate) const LINE_DECLARATIONS: &str = "
-struct Line {
-  dash: vec4<f32>,
-  params: vec4<f32>,
-  joins: vec4<f32>,
-  atlas: vec4<f32>,
-}
-
-@group(3) @binding(0) var<uniform> line: Line;
-@group(3) @binding(1) var icon_atlas: texture_2d<f32>;
-@group(2) @binding(6) var line_table: texture_2d<f32>;
-";
-
-/// A line sublayer's slot, as `LINE_DECLARATIONS` reads it
+/// A line sublayer's slot, as the vector tiles' line declarations read it (`isard_core::draw::shaders`)
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct LineSlot {

@@ -37,16 +37,6 @@ impl DrapeStyle {
     }
 }
 
-/// WGSL of `draped_color`, reading the shader's bindings `page` (the page table), `pool` (the raster's tiles) and
-/// `sampler`
-#[must_use]
-pub fn wgsl(page: &str, pool: &str, sampler: &str) -> String {
-    include_str!("draped.wgsl")
-        .replace("DRAPED_PAGE", page)
-        .replace("DRAPED_POOL", pool)
-        .replace("DRAPED_SAMPLER", sampler)
-}
-
 #[wasm_bindgen]
 impl Engine {
     /// A raster layer draped on the roofs, or all the faces, of a 3D Tiles layer, an extrusion layer, a vector tiles

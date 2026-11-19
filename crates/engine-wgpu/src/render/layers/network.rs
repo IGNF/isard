@@ -14,7 +14,6 @@
 
 mod bindings;
 mod heat;
-pub(crate) use heat::HEAT_SCALE;
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};

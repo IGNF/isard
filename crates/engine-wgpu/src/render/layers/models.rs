@@ -739,7 +739,7 @@ impl ModelLayer {
         // Half the height of each target, device pixels: the canvas's, the sun's shadow map's
         let halves = [
             frame.camera.height * frame.pixel_ratio / 2.0,
-            f64::from(crate::engine::SHADOW_MAP) / 2.0,
+            f64::from(isard_core::draw::shaders::SHADOW_MAP) / 2.0,
         ];
 
         for (slot, (view, half_height)) in [Some(frame.view), frame.sun].into_iter().zip(halves).enumerate() {

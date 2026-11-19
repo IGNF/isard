@@ -28,7 +28,7 @@ folder opens.
   as `bun run lint` does. It finds the root `Cargo.toml` by itself; the fuzz targets are read once `fuzz/Cargo.toml`
   is listed with it in `rust-analyzer.linkedProjects` (both: the list replaces the discovery).
 - **Biome**: formats and lints TypeScript and JSON on save, from `biome.json`. No Prettier and no ESLint.
-- **WGSL**: the shaders (`*.wgsl`, beside the Rust that draws them).
+- **WGSL**: the shaders (`*.wgsl`, in `crates/core/src/draw/shaders/`: one source for every renderer).
 - **Even Better TOML**: `Cargo.toml` and the toolchain file.
 - **Bun**: runs and debugs `bun test`.
 

@@ -29,9 +29,6 @@ pub use isard_core::relief::{terrain_geoid, terrain_levels};
 pub(crate) use pass::empty;
 pub use pass::{Clock, RasterPass, VERTEX_BUFFERS};
 
-/// The ground's vertex shader (after `view.wgsl`), shared by the raster pass and the ground layers
-pub const VERTEX: &str = include_str!("raster/vertex.wgsl");
-
 use crate::host::{Abort, Aborts, CapLoader, DecodedImage, Fetch, TileLoader};
 use crate::layer::Loading;
 use fetch::Pixels;

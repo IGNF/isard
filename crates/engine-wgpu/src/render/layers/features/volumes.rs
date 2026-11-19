@@ -27,9 +27,6 @@ const ATTRIBUTES: [wgpu::VertexAttribute; 4] =
 const _: () = assert!(size_of::<VolumeVertex>() == 24);
 /// The heights' table: per feature its floor and ceiling (metres), 1 where each is above the sea
 const HEIGHTS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
-/// The volume shaders, after the declaration of their heights' table
-pub(crate) const WGSL: &str = include_str!("volumes.wgsl");
-pub(crate) const DECLARATIONS: &str = "@group(3) @binding(0) var volume_heights: texture_2d<f32>;\n";
 
 /// The pipelines of the volume layers, made with the first
 pub struct Pipelines {

@@ -41,13 +41,13 @@ flowchart TB
     the native one (`native`, with `Engine::headless`); `js.rs` the JavaScript values the web adapter returns. The
     exports taking or returning JavaScript values are in `#[cfg(target_arch = "wasm32")]` blocks, the others plain
     methods natively.
-  - `render/shaders.rs`: every WGSL module, made there alone (`Shader`), validated by naga in its tests.
+  - `render/shaders.rs`: every WGSL module made there alone, from the core's sources (`isard_core::draw::shaders`,
+    one source for every renderer), validated by naga in its tests as WebGPU and the WebGL2 fallback take them.
   - `engine.rs` and `engine/`: the engine, the camera, the settings, the frame loop, the sun's shadows (`scene`), the
     GPU timings; grouped by role: `picking` (`pick`, `surface`), `analysis` (`viewshed`, `sights`, `clip`), `media`
     (`images`, `projectors`, `quads`, `panorama`).
   - `render/`, three groups:
-    - `layers/`, one module a kind of layer: `raster` (pools, the stack's pass, `vertex.wgsl` shared by the ground's
-      pipelines), `ground` (ground layers), `features` (group 2: the per-feature tables; `lines`, `circles`,
+    - `layers/`, one module a kind of layer: `raster` (pools, the stack's pass), `ground` (ground layers), `features` (group 2: the per-feature tables; `lines`, `circles`,
       `fills`), `symbols` (the labels and the glyph and icon atlases), `extrusions` (buildings, colored by a
       network's values when linked), `vectors` (vector tiles drawn as geometry: per sublayer a slot of uniforms,
       bound with dynamic offsets), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`),
@@ -57,8 +57,8 @@ flowchart TB
       drawn off the frame then laid over it; `points/copc` the COPC layer), `shader` (the page's geometry and WGSL
       through the engine's pipelines: both renderers, solid, picked), `custom` (the page's own drawing).
     - `passes/`, what is drawn once a frame around the layers: `backdrop` (sky, globe), `effects` (post-processing).
-    - `shared/`, what the layers share: `view` (the view's uniforms, group 0 of every pipeline; `common.wgsl` the
-      internal shaders' helpers), `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the
+    - `shared/`, what the layers share: `view` (the view's uniforms, `isard_core::draw::view`, bound as group 0 of
+      every pipeline), `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the
       depth bias, the relief through a page table), `draped`, `table` (the tables read with `textureLoad`), `grid`,
       `mips` (mipmaps drawn on the GPU), `inputs` (the uniforms and textures of the page's WGSL: ground and shader
       layers).

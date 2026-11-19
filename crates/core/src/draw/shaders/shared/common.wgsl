@@ -1,4 +1,4 @@
-// What several pipelines' shaders share, put before them (`view::COMMON`; in `view::WGSL` too)
+// What several pipelines' shaders share, put before them (`COMMON`; in `VIEW` too)
 
 // The corner `i` (0 to 2) of the one triangle covering the screen, in clip space: the screen is -1 to 1, the triangle
 // past it

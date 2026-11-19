@@ -45,19 +45,6 @@ const SETTLED_FRAMES: u32 = 10;
 const PIECES_USAGE: wgpu::BufferUsages = wgpu::BufferUsages::VERTEX
     .union(wgpu::BufferUsages::COPY_SRC)
     .union(wgpu::BufferUsages::COPY_DST);
-/// The line shaders, after the declarations of `line` and `line_table` (`DECLARATIONS`): also the vector tiles' lines
-pub const WGSL: &str = include_str!("lines.wgsl");
-/// A line layer's declarations: its uniforms (dashes, then the parts of a piece, the caps, the extra width, whether
-/// the heights are above the sea) and the table of its lines (feature and length of each)
-pub(crate) const DECLARATIONS: &str = "
-struct Line {
-  dash: vec4<f32>,
-  params: vec4<f32>,
-}
-
-@group(3) @binding(0) var<uniform> line: Line;
-@group(3) @binding(1) var line_table: texture_2d<f32>;
-";
 const _: () = assert!(STRIDE == 28);
 
 /// Geometry of a line layer: polylines in Mercator, each with its feature

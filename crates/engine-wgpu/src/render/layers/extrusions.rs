@@ -42,36 +42,6 @@ use wasm_bindgen::prelude::*;
 /// Highest block above its ground, metres, to bound the batches in view (the tallest towers are lower)
 const MAX_HEIGHT: f64 = 1000.0;
 
-/// The value a block is colored by (`extrusions.wgsl`'s `block_value`): with a linked network (`blocks.params.y`), the
-/// quickest way from its two nodes (their values, plus the costs from them: the batch's anchors), none past the highest
-/// value shown; else its own
-pub(crate) const LINKED: &str = "
-@group(3) @binding(1) var network_values: texture_2d<f32>;
-@group(3) @binding(2) var block_anchors: texture_2d<f32>;
-
-fn node_value(i: f32) -> f32 {
-  let t = textureLoad(network_values, table_texel(u32(i)), 0).r;
-  return select(1e30, t, t >= 0.0 && t < 1e29);
-}
-
-fn block_landmark(f: u32) -> f32 {
-  return 0.0;
-}
-
-fn block_pattern_texel(texel: vec2<i32>) -> vec4<f32> {
-  return vec4<f32>(0.0);
-}
-
-fn block_value(f: u32, own: f32) -> f32 {
-  if (blocks.params.y < 0.5) {
-    return own;
-  }
-  let a = textureLoad(block_anchors, table_texel(f), 0);
-  let v = min(node_value(a.x) + a.z, node_value(a.y) + a.w);
-  return select(v, 1e30, v > blocks.params.z);
-}
-";
-
 /// A batch's own uniforms, as `extrusions.wgsl` reads them (the vector tiles' blocks' too)
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
