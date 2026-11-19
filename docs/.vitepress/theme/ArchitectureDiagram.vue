@@ -85,7 +85,11 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'A thin object per layer: its id in the engine, its data and style sent to it. Handles survive an engine change: they recreate their layer in the new one.',
-    files: ['packages/typescript/src/layers/'],
+    files: [
+      'packages/typescript/src/layers/layers.ts',
+      'packages/typescript/src/data/features.ts',
+      'packages/typescript/src/cartography/raster.ts',
+    ],
   },
   {
     id: 'frame',
@@ -132,7 +136,7 @@ const PARTS: Part[] = [
     files: [
       'packages/typescript/src/workers/basemap.worker.ts',
       'packages/typescript/src/workers/basemap/',
-      'packages/typescript/src/basemap/',
+      'packages/typescript/src/cartography/',
       'crates/core/src/module.rs',
     ],
   },

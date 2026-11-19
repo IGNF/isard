@@ -3,10 +3,10 @@
  * decoding workers of 3D Tiles; the engine of a destroyed map.
  */
 
-import { defaultWorkerCount } from './basemap/workerpool.ts';
 import { DEFAULT_DECODERS } from './decoding/decoders.ts';
 import { TileLoader } from './decoding/loader.ts';
 import { qualitySettings, startLevel } from './map/quality.ts';
+import { defaultWorkerCount } from './map/workerpool.ts';
 import type { GeoMapOptions } from './types.ts';
 import { request } from './util/fetch.ts';
 import type { Camera, Engine, Engine as WebGl2Engine } from './wasm/isard_webgpu.js';

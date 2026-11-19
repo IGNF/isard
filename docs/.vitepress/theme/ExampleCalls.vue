@@ -68,7 +68,7 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     [
       'basemap',
       'downloads the relief tiles and turns their pixels into heights',
-      'basemap.worker.js · basemap/terrain.ts',
+      'basemap.worker.js · relief/terrain.ts',
     ],
     ['gpu', 'raises the ground to them, the images draped over'],
   ],
@@ -186,7 +186,7 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     ['gpu', 'animates it along the streets'],
   ],
   lidarHdFiles: [['page', "asks the IGN's catalogue which LiDAR HD files cover the view", 'geoplateforme.ts']],
-  vpcFiles: [['page', 'reads the virtual point cloud (VPC) and lists the files it gathers', 'layers/pointclouds.ts']],
+  vpcFiles: [['page', 'reads the virtual point cloud (VPC) and lists the files it gathers', 'lidar/pointclouds.ts']],
   play: [
     ['page', 'moves the time on each frame, and tells the layers that follow it', 'map/clock.ts'],
     [
@@ -204,7 +204,7 @@ const STEPS: Record<string, [Who, string, string?][]> = {
 
 /** The vector tiles of a map drawn as shapes (`vectors`): read only, the shapes cut and drawn by `vectors`' steps */
 const AS_SHAPES: [Who, string, string?][] = [
-  ['basemap', 'downloads the vector tiles and reads their style', 'basemap.worker.js · basemap/vectorstyle.ts'],
+  ['basemap', 'downloads the vector tiles and reads their style', 'basemap.worker.js · style/vectorstyle.ts'],
 ];
 
 /** Who, for the developers: the code that does it (its crate, its file) */

@@ -1,11 +1,11 @@
 /** The map's options as the engine gets them: defaults, quality, terrain, bodies, basemaps and their credits, zoom range */
 import { describe, expect, test } from 'bun:test';
-import { FakeElement, type FakeEngine, setGlobals } from '../fakes.ts';
-import { mapHarness } from '../map-harness.ts';
+import { FakeElement, type FakeEngine, setGlobals } from '../shared/fakes.ts';
+import { mapHarness } from '../shared/map-harness.ts';
 
 const { fetchMock, GeoMap, create, canvasOf, maps } = await mapHarness();
 const { memoryBudget, tilesCacheBudget } = await import('../../src/map/engine-settings.ts');
-const { geoplateformeWms, geoplateformeWmts } = await import('../../src/geoplateforme.ts');
+const { geoplateformeWms, geoplateformeWmts } = await import('../../src/cartography/geoplateforme.ts');
 const {
   BODY_TERRAINS,
   IGN_ATTRIBUTION,
@@ -13,7 +13,7 @@ const {
   TERRAIN_TILES,
   TERRAIN_TILES_ATTRIBUTION,
   TERRAIN_URL,
-} = await import('../../src/basemap/basemaps.ts');
+} = await import('../../src/cartography/basemaps.ts');
 
 describe('options', () => {
   test('GPU timing: none on a device without timestamp-query; its flat timings read as parts, the layers as handles, a part of several passes summed', async () => {
@@ -293,7 +293,7 @@ describe('options', () => {
   });
 
   test("OpenFreeMap's and PLAN.IGN's styles credit their sources", async () => {
-    const { styleAttribution, OPENFREEMAP_STYLES, PLAN_STYLES } = await import('../../src/basemap/vectortiles.ts');
+    const { styleAttribution, OPENFREEMAP_STYLES, PLAN_STYLES } = await import('../../src/cartography/vectortiles.ts');
 
     expect(styleAttribution(OPENFREEMAP_STYLES.positron)).toBe(OPENFREEMAP_ATTRIBUTION);
     expect(OPENFREEMAP_ATTRIBUTION).toContain('OpenStreetMap');

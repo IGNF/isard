@@ -185,6 +185,25 @@ integrations/qgis/ the QGIS plugin (Python), its server tested with python3 -m u
 
 More in [Develop and release](https://ideal-adventure-zqn6y6p.pages.github.io/guide/develop).
 
+### How the repository is organized
+
+Built to be kept up for ten years by many trades, so each finds its own code in one place:
+
+- **Performance above everything**: nothing gets slower against `main`; a cost in bytes may be accepted on purpose, a
+  cost in time may not.
+- **Crates by layer**: the core, pure (no GPU, no browser); the renderer, the only code that knows the GPU, so that
+  replacing WebGPU one day rewrites one crate; the tools, the command line. A trade has a crate of its own only when
+  it is loaded apart (lidar, weather, 3D Tiles: maps without them do not download them) or owned apart (geodesy).
+- **Folders by trade**, the same English names in every layer: geodesy, data, networks, relief, weather, lidar, city,
+  cartography, imagery, defense, analysis (`packages/typescript/src/<trade>/`, `test/<trade>/`, the core's
+  `src/<trade>/`). The base holds only what every trade uses.
+- **Checked by `bun run lint`**: the dependencies between trades as `scripts/trades.json` declares them, without cycles
+  (`scripts/trades.ts`); no GPU or browser in a pure crate (`scripts/dependency-rule.ts`); unit tests apart, in
+  `<module>/tests.rs`.
+
+The rules, why each one, and the table of the trades:
+[Trades, and where their code lives](https://ideal-adventure-zqn6y6p.pages.github.io/contribute/domain).
+
 ## Roadmap
 
 By priority:

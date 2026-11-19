@@ -2,7 +2,7 @@
  * Controls: elements in a corner of the map. A control is anything with `onAdd` and `onRemove`, as in MapLibre, so
  * applications write their own; the navigation buttons and the attribution are built in.
  */
-import type { CrsLike } from '../data/crs.ts';
+import type { CrsLike } from '../geodesy/crs.ts';
 import type { GeoMap } from '../map.ts';
 import { RAD } from '../util/geo.ts';
 

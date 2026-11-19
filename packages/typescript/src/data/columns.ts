@@ -9,10 +9,10 @@
  * part), the styles each feature's properties, picking a feature by its index and the export its GeoJSON.
  */
 
-import { isExpression } from '../basemap/vectorstyle.ts';
+import { type Crs, inverseMany, reproject } from '../geodesy/crs.ts';
+import { isExpression } from '../style/vectorstyle.ts';
 import { latitude, longitude, mercatorX, mercatorY } from '../util/geo.ts';
-import { type Crs, inverseMany, reproject } from './crs.ts';
-import type { Feature, Geometry, Position, Properties } from './geojson.ts';
+import type { Feature, Geometry, Position, Properties } from '../util/geojson.ts';
 
 /** What a layer's geometry is: GeoArrow's multipoint, multilinestring or multipolygon */
 export type GeometryKind = 'points' | 'lines' | 'polygons';

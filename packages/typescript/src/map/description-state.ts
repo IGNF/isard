@@ -5,9 +5,9 @@
  * removed, the new ones added, all in the description's order.
  */
 
-import { VectorTiles } from '../basemap/vectortiles.ts';
 import { applyLayerChange, type BoundLayerSpec, layerChange } from '../bind/layers.ts';
-import { IGN_PRESETS } from '../geoplateforme.ts';
+import { IGN_PRESETS } from '../cartography/geoplateforme.ts';
+import { VectorTiles } from '../cartography/vectortiles.ts';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { GeoMapOptions } from '../types.ts';

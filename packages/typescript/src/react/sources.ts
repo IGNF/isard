@@ -7,12 +7,12 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import type { OgcFeaturesOptions } from '../data/ogcapi.ts';
-import type * as Grids from '../grids.ts';
-import type { FeatureCollection, Properties } from '../layers/features.ts';
-import type { TimedField } from '../layers/flow.ts';
+import type { OgcFeaturesOptions } from '../cartography/ogcapi.ts';
+import type { FeatureCollection, Properties } from '../data/features.ts';
 import type { GeoMap } from '../map.ts';
 import { request } from '../util/fetch.ts';
+import type { TimedField } from '../weather/flow.ts';
+import type * as Grids from '../weather/grids.ts';
 import { useMap } from './context.ts';
 
 /** Something a component loads: `$source` tells two sources apart (the same key, the same thing loaded), `load` loads
@@ -67,7 +67,7 @@ export const wfs = <P = Properties>(
   options: { count?: number; srsName?: string } = {},
 ): Source<FeatureCollection<P>> =>
   source(`wfs:${JSON.stringify([typeName, box, options])}`, async (signal) => {
-    const { geoplateformeWfs } = await import('../geoplateforme.ts');
+    const { geoplateformeWfs } = await import('../cartography/geoplateforme.ts');
 
     return geoplateformeWfs<P>(typeName, box, { ...options, signal });
   });
@@ -79,7 +79,7 @@ export const ogcFeatures = <P = Properties>(
   options: Omit<OgcFeaturesOptions, 'signal'> = {},
 ): Source<FeatureCollection<P>> =>
   source(`ogcFeatures:${JSON.stringify([url, collection, options])}`, async (signal) => {
-    const { ogcFeatures: load } = await import('../data/ogcapi.ts');
+    const { ogcFeatures: load } = await import('../cartography/ogcapi.ts');
 
     return load<P>(url, collection, { ...options, signal });
   });
@@ -87,7 +87,7 @@ export const ogcFeatures = <P = Properties>(
 /** A COLLADA model read into a glTF binary (`loadCollada`): a models layer's `data` */
 export const collada = (url: string): Source<Uint8Array<ArrayBuffer>> =>
   source(`collada:${url}`, async (signal) => {
-    const { loadCollada } = await import('../data/collada.ts');
+    const { loadCollada } = await import('../city/collada.ts');
 
     return loadCollada(url, { signal });
   });
@@ -100,7 +100,7 @@ export const windGrids = (url: string, options: Parameters<typeof Grids.windFiel
   load: async (_, map) => {
     if (!map) throw new Error('windGrids: no map');
 
-    const { windFields } = await import('../grids.ts');
+    const { windFields } = await import('../weather/grids.ts');
 
     return windFields(await map.readGrids(url), options);
   },

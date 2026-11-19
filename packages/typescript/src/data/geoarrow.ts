@@ -8,6 +8,8 @@
  * numbers, strings and dictionaries kept in their buffers, the other types read value by value.
  */
 
+import { type Crs, getCrs, isGeographic } from '../geodesy/crs.ts';
+import type { Properties } from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
 import {
   type AttributeColumn,
@@ -17,8 +19,6 @@ import {
   geoJsonGeometry,
   toMercator,
 } from './columns.ts';
-import { type Crs, getCrs, isGeographic } from './crs.ts';
-import type { Properties } from './geojson.ts';
 import { parseWkb } from './wkb.ts';
 
 /**

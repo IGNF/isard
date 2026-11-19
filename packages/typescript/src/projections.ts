@@ -9,9 +9,9 @@
  * ```
  */
 
-export type { TileGrid, TileMatrix } from './basemap/grid.ts';
-export { parseTileMatrixSet } from './basemap/tms.ts';
-export { parseWmtsGrid, wmtsGrid } from './basemap/wmts.ts';
+export type { TileGrid, TileMatrix } from './cartography/grid.ts';
+export { parseTileMatrixSet } from './cartography/tms.ts';
+export { parseWmtsGrid, wmtsGrid } from './cartography/wmts.ts';
 export {
   type Crs,
   type CrsLike,
@@ -21,4 +21,4 @@ export {
   registerCrs,
   reproject,
   transverseMercator,
-} from './data/crs.ts';
+} from './geodesy/crs.ts';

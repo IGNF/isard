@@ -18,20 +18,20 @@ import {
   layerChange,
   rebuildBoundLayer,
 } from '../bind/layers.ts';
-import type { ExtrusionLayer } from '../layers/extrusions.ts';
-import type { CircleLayer, FillLayer, LineLayer } from '../layers/features.ts';
-import type { FlowLayer } from '../layers/flow.ts';
-import type { GroundLayer } from '../layers/ground.ts';
+import type { RasterLayer } from '../cartography/raster.ts';
+import type { SymbolLayer } from '../cartography/symbols.ts';
+import type { ExtrusionLayer } from '../city/extrusions.ts';
+import type { ModelLayer } from '../city/models.ts';
+import type { Tiles3dLayer } from '../city/tiles3d.ts';
+import type { VolumeLayer } from '../city/volumes.ts';
+import type { CircleLayer, FillLayer, LineLayer } from '../data/features.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
-import type { ModelLayer } from '../layers/models.ts';
-import type { NetworkLayer } from '../layers/network.ts';
-import type { PointCloudLayer } from '../layers/pointclouds.ts';
-import type { RasterLayer } from '../layers/raster.ts';
 import type { ShaderLayer } from '../layers/shader.ts';
-import type { SymbolLayer } from '../layers/symbols.ts';
-import type { Tiles3dLayer } from '../layers/tiles3d.ts';
-import type { VolumeLayer } from '../layers/volumes.ts';
+import type { PointCloudLayer } from '../lidar/pointclouds.ts';
 import type { LayerSpec } from '../map.ts';
+import type { NetworkLayer } from '../networks/network.ts';
+import type { GroundLayer } from '../relief/ground.ts';
+import type { FlowLayer } from '../weather/flow.ts';
 import { MapContext, SwipeContext, useRank } from './context.ts';
 
 /** The handle of a layer by its type */

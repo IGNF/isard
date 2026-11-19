@@ -6,10 +6,11 @@
  * map.addFills({ data: await loadShapefile('batiments.zip') });
  * ```
  */
-import type { Feature, FeatureCollection, Geometry, Position, Properties } from '../layers/features.ts';
+
+import { type CrsLike, reproject } from '../geodesy/crs.ts';
+import { crsOfWkt } from '../geodesy/prj.ts';
 import { request } from '../util/fetch.ts';
-import { type CrsLike, reproject } from './crs.ts';
-import { crsOfWkt } from './prj.ts';
+import type { Feature, FeatureCollection, Geometry, Position, Properties } from './features.ts';
 import { unzip } from './zip.ts';
 
 /** The parts of a Shapefile: its geometries, and as far as given its attributes, CRS and encoding */

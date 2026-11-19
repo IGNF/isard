@@ -1,10 +1,10 @@
 /** A description as JSON holds it: the feature layers' styles and filters as expressions, their data by URL, the
  * layers read from a file waited for, the layers of `create` in their order */
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
-import { mapHarness } from '../map-harness.ts';
+import { mapHarness } from '../shared/map-harness.ts';
 
 const { GeoMap, create, fetchMock } = await mapHarness();
-const { evaluate, passes } = await import('../../src/layers/features.ts');
+const { evaluate, passes } = await import('../../src/data/features.ts');
 const { Layer } = await import('../../src/layers/layers.ts');
 
 /** The harness's answers (the engine's files), kept under the routes of a test */

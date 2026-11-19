@@ -1,6 +1,6 @@
 /** The map's events: listeners, the camera's moves, idle, frames asked for */
 import { describe, expect, mock, test } from 'bun:test';
-import { mapHarness } from '../map-harness.ts';
+import { mapHarness } from '../shared/map-harness.ts';
 
 const { frames, reported, create } = await mapHarness();
 

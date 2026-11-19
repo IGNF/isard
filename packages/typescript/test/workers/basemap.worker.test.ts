@@ -1,21 +1,22 @@
 /** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
-import { clipLine, clipRing } from '../../src/basemap/clip.ts';
-import type { TileFeature } from '../../src/basemap/mvt.ts';
-import { FURNITURE, PLACED_NUMBERS } from '../../src/basemap/placed.ts';
-import type { Json, StyleLayer } from '../../src/basemap/vectorstyle.ts';
+import { clipLine, clipRing } from '../../src/cartography/clip.ts';
+import { roofsOf } from '../../src/cartography/worker/labels.ts';
+import { FURNITURE, PLACED_NUMBERS } from '../../src/city/placed.ts';
+import { scatter } from '../../src/city/worker/trees.ts';
+import type { TileFeature } from '../../src/data/mvt.ts';
 import {
   filterZooms,
   holdsLandmark,
   landmarkBuildings,
   landmarksOf,
   simplifyLine,
-} from '../../src/workers/basemap/geometry.ts';
-import { besideLine, lineAnchors, lineBetween, roofsOf } from '../../src/workers/basemap/labels.ts';
-import type { BasemapRequest, BasemapResponse, BasemapWork } from '../../src/workers/basemap/protocol.ts';
-import { cacheShare } from '../../src/workers/basemap/tiles.ts';
-import { scatter } from '../../src/workers/basemap/trees.ts';
-import { setGlobals } from '../fakes.ts';
+} from '../../src/decoding/basemap/geometry.ts';
+import { besideLine, lineAnchors, lineBetween } from '../../src/decoding/basemap/lines.ts';
+import type { BasemapRequest, BasemapResponse, BasemapWork } from '../../src/decoding/basemap/protocol.ts';
+import { cacheShare } from '../../src/decoding/basemap/tiles.ts';
+import type { Json, StyleLayer } from '../../src/style/vectorstyle.ts';
+import { setGlobals } from '../shared/fakes.ts';
 
 // ── A vector tile writer (protobuf) ──
 
@@ -946,7 +947,7 @@ describe('vectors', () => {
 
     // The module the build made, and NOAA's GFS over western Europe (10 m wind, spatial differences of order 2)
     tiles.set('https://t/isard_grid_bg.wasm', await file('../../src/wasm/isard_grid_bg.wasm'));
-    tiles.set('https://t/gfs.grib2', await file('../../../../crates/grid/tests/data/gfs_europe_spatial.grib2'));
+    tiles.set('https://t/gfs.grib2', await file('../../../../crates/weather/data/gfs_europe_spatial.grib2'));
 
     const answer = await ask({ type: 'grids', module: 'https://t/isard_grid_bg.wasm', url: 'https://t/gfs.grib2' });
     const grids = 'grids' in answer ? answer.grids : [];
@@ -965,7 +966,7 @@ describe('vectors', () => {
     expect(values[0]?.[60 * 81]).toBeCloseTo(-0.4804, 3);
 
     // Its bytes given rather than its URL; a file of neither kind: its error
-    const bytes = (await file('../../../../crates/grid/tests/data/wind_cf.nc')).buffer;
+    const bytes = (await file('../../../../crates/weather/data/wind_cf.nc')).buffer;
     const cf = await ask({ type: 'grids', module: 'https://t/isard_grid_bg.wasm', bytes });
 
     expect('grids' in cf ? cf.grids.map((g) => g.name) : []).toEqual(['u10', 'u10', 'v10', 'v10']);

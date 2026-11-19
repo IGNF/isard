@@ -9,7 +9,7 @@ if (!(container instanceof HTMLDivElement)) throw new Error('#view missing');
 countWebGl();
 countGpuMemory();
 
-// The style isard's `ign-plan-grey-vector` draws (packages/typescript/src/basemap/vectortiles/style.ts)
+// The style isard's `ign-plan-grey-vector` draws (packages/typescript/src/cartography/vectortiles/style.ts)
 const map = new MapLibreMap({
   container,
   style: 'https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/gris.json',

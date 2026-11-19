@@ -55,6 +55,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   other's in their section (Added, Changed, Fixed), an entry rewritten on one side replacing the old one, anything
   else left to its own text merge.
 
+- The SDK's sources and tests cut by trade (#526): `packages/typescript/src/` and `test/` hold a folder per trade
+  (geodesy, data, networks, relief, weather, lidar, city, cartography, imagery, defense, analysis) beside a base every
+  trade uses (`map/`, `layers/`, `style/`, `ui/`, `react/`, `bind/`, `workers/`, `decoding/`, `util/`), in place of
+  `basemap/`, `data/`, `layers/` and `map/` by technical role; the tests' shared helpers and fixtures in
+  `test/shared/`. The dependencies between trades are declared in `scripts/trades.json` and checked by `bun run lint`
+  (`scripts/trades.ts`: no undeclared import, no cycle, every folder a trade or the base, the table of
+  `docs/contribute/domain.md` made from it). The rules the repository is cut by, and why, in that page. The package's
+  entry points and API are unchanged.
 - The vector tiles' buildings drawn through the frame's draw list (#501): a draw per raised sublayer and tile in view,
   of the blocks' material (`Material::Blocks`, now telling an extrusion layer's blocks from a vector style's, a
   pipeline each), the tiles kept by handle, their depth, lights and ids following from the material's passes; the

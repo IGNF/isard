@@ -1,8 +1,9 @@
 /**
  * TopoJSON to GeoJSON, for the feature layers: `map.addFills({ data: parseTopoJson(topology, 'counties') })`.
  */
-import type { Feature, FeatureCollection, Geometry, Position, Properties } from '../layers/features.ts';
+
 import { isNumbers } from '../util/guards.ts';
+import type { Feature, FeatureCollection, Geometry, Position, Properties } from './features.ts';
 
 /** A TopoJSON geometry object (arcs by index, `~i` for arc i reversed; positions quantized with a transform) */
 export interface TopoGeometry {

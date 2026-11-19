@@ -2,8 +2,8 @@
  * element reactions called by hand on a fake element) */
 import { describe, expect, spyOn, test } from 'bun:test';
 import type { GeoMap } from '../src/map.ts';
-import { FakeElement, type FakeEngine, setGlobals } from './fakes.ts';
-import { mapHarness } from './map-harness.ts';
+import { FakeElement, type FakeEngine, setGlobals } from './shared/fakes.ts';
+import { mapHarness } from './shared/map-harness.ts';
 
 const { frames, downloads, forgetEngines } = await mapHarness();
 

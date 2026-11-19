@@ -1,0 +1,81 @@
+{
+  "$comment": "The trades of isard and the dependencies allowed between them, checked by scripts/trades.ts (bun run lint); the table of docs/contribute/domain.md is made from it (bun scripts/trades.ts --write). `ts`: the trade's folder under packages/typescript/src and packages/typescript/test; `rust`: where it lives in Rust today; `uses`: the trades it may import.",
+  "base": {
+    "about": "What every trade uses: the map's shell, the layers' base, the overlays and controls, the bindings, the workers, the style expressions, the decoding plumbing, the helpers",
+    "src": ["bind", "cli", "decoding", "layers", "map", "react", "style", "ui", "util", "wasm", "workers"],
+    "test": ["bind", "cli", "decoding", "layers", "map", "react", "shared", "style", "ui", "util", "workers"]
+  },
+  "trades": {
+    "geodesy": {
+      "about": "Reference systems, projections and their convergence, the geoid, MGRS",
+      "ts": "geodesy",
+      "rust": ["crates/geodesy"],
+      "uses": []
+    },
+    "data": {
+      "about": "Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers",
+      "ts": "data",
+      "rust": ["crates/core/src/mesh"],
+      "uses": ["geodesy"]
+    },
+    "networks": {
+      "about": "Networks and their flows of traffic",
+      "ts": "networks",
+      "rust": ["crates/core/src/mesh/network.rs"],
+      "uses": ["data"]
+    },
+    "relief": {
+      "about": "Elevation models, DTED, the relief composed of several sources, ground shaders",
+      "ts": "relief",
+      "rust": ["crates/core/src/raster/data.rs"],
+      "uses": ["data"]
+    },
+    "weather": {
+      "about": "A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow",
+      "ts": "weather",
+      "rust": ["crates/grid", "crates/core/src/flow"],
+      "uses": []
+    },
+    "lidar": {
+      "about": "Point clouds (COPC, LAZ, EPT, Potree) and Gaussian splats",
+      "ts": "lidar",
+      "rust": ["crates/pointcloud"],
+      "uses": ["data", "geodesy"]
+    },
+    "city": {
+      "about": "Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes",
+      "ts": "city",
+      "rust": ["crates/tiles3d", "crates/core/src/models", "crates/core/src/mesh/volumes.rs"],
+      "uses": ["data", "geodesy", "networks"]
+    },
+    "cartography": {
+      "about": "Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map",
+      "ts": "cartography",
+      "rust": [
+        "crates/core/src/raster",
+        "crates/core/src/symbols",
+        "crates/core/src/style",
+        "crates/core/src/mesh/vector_tiles.rs"
+      ],
+      "uses": ["city", "data", "geodesy", "lidar", "relief", "weather"]
+    },
+    "imagery": {
+      "about": "Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken",
+      "ts": "imagery",
+      "rust": ["crates/core/src/media"],
+      "uses": ["city", "geodesy"]
+    },
+    "defense": {
+      "about": "Military symbols and tactical graphics (isard/military)",
+      "ts": "defense",
+      "rust": [],
+      "uses": ["cartography", "data"]
+    },
+    "analysis": {
+      "about": "Lines of sight, viewsheds, clipping volumes",
+      "ts": "analysis",
+      "rust": ["crates/core/src/analysis"],
+      "uses": []
+    }
+  }
+}

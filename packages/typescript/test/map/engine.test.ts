@@ -1,8 +1,8 @@
 /** The map's engine: loaded once per page (WebGPU or its WebGL2 fallback), lost and made again, the sun it is given, destroyed */
 import { describe, expect, mock, test } from 'bun:test';
-import type { Feature } from '../../src/layers/features.ts';
-import { type FakeEngine, FakeResizeObserver, wasm } from '../fakes.ts';
-import { mapHarness } from '../map-harness.ts';
+import type { Feature } from '../../src/data/features.ts';
+import { type FakeEngine, FakeResizeObserver, wasm } from '../shared/fakes.ts';
+import { mapHarness } from '../shared/map-harness.ts';
 
 const { frames, downloads, fetchMock, create, canvasOf, restoreContext } = await mapHarness();
 const { TileLoader } = await import('../../src/decoding/loader.ts');

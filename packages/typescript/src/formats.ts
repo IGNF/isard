@@ -10,9 +10,7 @@
  * ```
  */
 
-export { type ColladaImages, colladaImages, loadCollada, parseCollada } from './data/collada.ts';
-export { type CsvOptions, parseCsv, parseWktGeometry } from './data/csv.ts';
-export { parseGpx } from './data/gpx.ts';
+export { type ColladaImages, colladaImages, loadCollada, parseCollada } from './city/collada.ts';
 export {
   type IfcElement,
   type IfcModel,
@@ -22,9 +20,11 @@ export {
   type IfcStorey,
   loadIfc,
   WEB_IFC,
-} from './data/ifc.ts';
-export { type KlvFrame, klvCamera, klvCameraAt, parseKlv } from './data/klv.ts';
+} from './city/ifc.ts';
+export { type CsvOptions, parseCsv, parseWktGeometry } from './data/csv.ts';
+export { parseGpx } from './data/gpx.ts';
 export { parseKml } from './data/kml.ts';
-export { crsOfWkt } from './data/prj.ts';
 export { loadShapefile, parseShapefile, type ShapefileOptions, type ShapefileParts } from './data/shapefile.ts';
 export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';
+export { crsOfWkt } from './geodesy/prj.ts';
+export { type KlvFrame, klvCamera, klvCameraAt, parseKlv } from './imagery/klv.ts';

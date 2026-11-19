@@ -314,7 +314,7 @@ describe('refusals', () => {
 });
 
 describe('Shapefile and CSV files', () => {
-  const fixtures = join(import.meta.dir, '../packages/typescript/test/fixtures/shapefile');
+  const fixtures = join(import.meta.dir, '../packages/typescript/test/data/fixtures/shapefile');
   const served = (path: string) => ({ name: path.replace(/^.*\//, ''), path, token: 't' });
 
   test('a zip, a .shp with its parts beside it, a CSV: read by the server, sent as GeoJSON in longitudes and latitudes', async () => {

@@ -1,7 +1,7 @@
 /**
  * GPX to GeoJSON, for the feature layers: `map.addLines({ data: parseGpx(await (await fetch(url)).text()) })`.
  */
-import type { Feature, FeatureCollection, Geometry, Position, Properties } from '../layers/features.ts';
+import type { Feature, FeatureCollection, Geometry, Position, Properties } from './features.ts';
 import { child, children, childText, parseXml, type XmlElement } from './xml.ts';
 
 /** The fields of a waypoint, route or track kept as properties when present */

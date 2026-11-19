@@ -1,8 +1,8 @@
 /** `<Ifc>`: an IFC file read in a worker (`loadIfc`), its storeys meshed there one after the other, each a models layer */
 
 import { type ReactNode, useEffect, useRef } from 'react';
-import type { IfcModel, IfcOptions, IfcStorey } from '../data/ifc.ts';
-import type { ModelInstance, ModelLayer } from '../layers/models.ts';
+import type { IfcModel, IfcOptions, IfcStorey } from '../city/ifc.ts';
+import type { ModelInstance, ModelLayer } from '../city/models.ts';
 import { Layer } from './Layer.tsx';
 import { useLoaded, useLoadedEvent } from './sources.ts';
 
@@ -75,7 +75,7 @@ export const Ifc = ({
   const model = useLoaded(
     url,
     async () => {
-      const { loadIfc } = await import('../data/ifc.ts');
+      const { loadIfc } = await import('../city/ifc.ts');
 
       return loadIfc(url, webIfc === undefined ? {} : { webIfc });
     },

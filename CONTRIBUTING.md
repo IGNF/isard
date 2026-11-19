@@ -14,6 +14,17 @@ goes from the setup to a first pull request, editors and visual tests included, 
   its entries (`scripts/changelog-merge.ts`), so that branches merged one after the other no longer conflict on
   `[Unreleased]`.
 
+## Where new code goes
+
+The repository is cut by layer into crates (the core, pure; the renderer, the only code that knows the GPU; the tools)
+and by trade into folders, the same English names in every layer: geodesy, data, networks, relief, weather, lidar,
+city, cartography, imagery, defense, analysis. New code goes to its trade's folder (`packages/typescript/src/<trade>/`,
+its tests in `packages/typescript/test/<trade>/`, the core's `src/<trade>/`); the base (`map/`, `layers/`, `ui/`,
+`util/`…) takes only what every trade uses. A trade imports another only as `scripts/trades.json` declares, without
+cycles: a new dependency is added there and said in the pull request. `bun run lint` checks it (`scripts/trades.ts`),
+as it checks that the pure crates depend on no GPU and no browser (`scripts/dependency-rule.ts`). Why each rule, and the
+table of the trades: [Trades, and where their code lives](https://ideal-adventure-zqn6y6p.pages.github.io/contribute/domain).
+
 ## A change
 
 1. A branch from `main`, then a pull request to `main`: `main` only takes commits whose checks pass.
@@ -34,7 +45,7 @@ goes from the setup to a first pull request, editors and visual tests included, 
 3. Code: English, the conventions of the code around (`biome.json` for TypeScript, `rustfmt.toml` and the workspace
    lints for Rust: every public item documented, every `unsafe` justified). Tests live apart from the code: a Rust
    module's in `<module>/tests.rs`, declared `#[cfg(test)] mod tests;` (`bun run lint` fails on an inline one,
-   `bun scripts/split-tests.ts` moves it), the TypeScript ones in each package's `test/` (`packages/typescript/test/`,
+   `bun scripts/split-tests.ts` moves it), the TypeScript ones in each package's `test/` (`packages/typescript/test/<trade>/`,
    `packages/react-native/test/`; the scripts' beside them in `scripts/`), the Python ones in `packages/python/tests/`.
    A new feature comes with its tests, its docs page and, when it shows on a map, an example: in its five versions
    (TypeScript, React, Python, React Native, web component), which the visual tests compare (see Develop and release).
@@ -48,7 +59,7 @@ short is fixed in the pull request, not left for later.
 - **Performance.** Speed and lightness are what isard is for. A change of the drawing, the workers or the data path
   is measured before and after (`bun run perf`: frame times, main thread a frame, long tasks, heap; a profile when a
   number moves) and does not make them worse without a reason written in the pull request. Sizes stay within their
-  budgets, raised only on purpose.
+  budgets, raised only on purpose: a cost in bytes may be accepted deliberately, a cost in time may not.
 - **No technical debt.** No workaround, `TODO`, dead code, temporary file or test page left behind; no shortcut taken
   that the next change will have to undo. What the change found broken or awkward nearby is fixed or written down in
   an issue.

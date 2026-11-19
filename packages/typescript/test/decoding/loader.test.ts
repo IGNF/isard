@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import { TileLoader } from '../../src/decoding/loader.ts';
 import type { WorkerReply, WorkerRequest } from '../../src/decoding/protocol.ts';
 import type { DecodedTile } from '../../src/wasm/isard_tiles3d.js';
-import { setGlobals } from '../fakes.ts';
+import { setGlobals } from '../shared/fakes.ts';
 
 /** A worker stand-in that keeps the messages it gets */
 class FakeWorker {

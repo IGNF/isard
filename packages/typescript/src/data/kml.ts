@@ -1,7 +1,7 @@
 /**
  * KML to GeoJSON, for the feature layers: `map.addLines({ data: parseKml(await (await fetch(url)).text()) })`.
  */
-import type { Feature, FeatureCollection, Geometry, Position, Properties } from '../layers/features.ts';
+import type { Feature, FeatureCollection, Geometry, Position, Properties } from './features.ts';
 import { child, children, childText, descendants, parseXml, type XmlElement } from './xml.ts';
 
 /** Longitude, latitude and maybe more, all finite */

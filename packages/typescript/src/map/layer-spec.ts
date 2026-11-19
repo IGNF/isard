@@ -1,26 +1,26 @@
 /** A layer described by its type and options, as an application's configuration gives it, and the map adding it. */
 
-import type { NitfOptions } from '../basemap/nitflayer.ts';
-import type { MbtilesOptions, PmtilesOptions } from '../basemap/pmtileslayer.ts';
-import type { VectorTiles } from '../basemap/vectortiles.ts';
-import { type FeatureData, isFeatureData } from '../data/geojson.ts';
-import type { GeoPackageOptions } from '../data/geopackage.ts';
-import type { ExtrusionOptions } from '../layers/extrusions.ts';
-import type { CircleOptions, FillOptions, LineOptions } from '../layers/features.ts';
-import type { FlowOptions } from '../layers/flow.ts';
-import type { GroundOptions } from '../layers/ground.ts';
+import type { GeoPackageOptions } from '../cartography/geopackage.ts';
+import type { NitfOptions } from '../cartography/nitflayer.ts';
+import type { MbtilesOptions, PmtilesOptions } from '../cartography/pmtileslayer.ts';
+import type { RasterLayer } from '../cartography/raster.ts';
+import type { SymbolOptions } from '../cartography/symbols.ts';
+import type { VectorTiles } from '../cartography/vectortiles.ts';
+import type { ExtrusionOptions } from '../city/extrusions.ts';
+import type { ModelOptions } from '../city/models.ts';
+import type { TreeOptions } from '../city/trees.ts';
+import type { VolumeOptions } from '../city/volumes.ts';
+import type { CircleOptions, FillOptions, LineOptions } from '../data/features.ts';
+import type { PhotoOptions } from '../imagery/photos.ts';
 import type { Layer } from '../layers/layers.ts';
-import type { ModelOptions } from '../layers/models.ts';
-import type { PhotoOptions } from '../layers/photos.ts';
-import type { PointCloudOptions } from '../layers/pointclouds.ts';
-import type { RasterLayer } from '../layers/raster.ts';
 import type { ShaderLayerOptions } from '../layers/shader.ts';
-import type { SplatsOptions } from '../layers/splats.ts';
-import type { SymbolOptions } from '../layers/symbols.ts';
-import type { TreeOptions } from '../layers/trees.ts';
-import type { VolumeOptions } from '../layers/volumes.ts';
+import type { PointCloudOptions } from '../lidar/pointclouds.ts';
+import type { SplatsOptions } from '../lidar/splats.ts';
 import type { GeoMap } from '../map.ts';
+import type { GroundOptions } from '../relief/ground.ts';
 import type { NetworkOptions, RasterOptions, Tiles3dOptions } from '../types.ts';
+import { type FeatureData, isFeatureData } from '../util/geojson.ts';
+import type { FlowOptions } from '../weather/flow.ts';
 
 /** A layer by its type and the options of its `add…` method (`GeoMap.add`) */
 export type LayerSpec<P = Record<string, unknown>> =

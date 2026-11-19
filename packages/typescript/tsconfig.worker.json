@@ -9,12 +9,16 @@
     "src/decoding/protocol.ts",
     "src/decoding/decoders.ts",
     "src/workers/basemap.worker.ts",
-    "src/basemap/resample.ts",
+    "src/decoding/basemap",
+    "src/cartography/worker",
+    "src/city/worker",
+    "src/weather/worker",
+    "src/cartography/resample.ts",
     "src/util/geo.ts",
     "src/util/lru.ts",
-    "src/basemap/mvt.ts",
-    "src/basemap/pmtiles.ts",
-    "src/basemap/terrain.ts",
-    "src/basemap/vectorstyle.ts"
+    "src/data/mvt.ts",
+    "src/cartography/pmtiles.ts",
+    "src/relief/terrain.ts",
+    "src/style/vectorstyle.ts"
   ]
 }

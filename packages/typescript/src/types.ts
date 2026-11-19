@@ -1,17 +1,17 @@
 /** Public types of the `isard` package */
 
-import type { TileGrid } from './basemap/grid.ts';
-import type { PngEncoding } from './basemap/terrain.ts';
-import type { Json } from './basemap/vectorstyle.ts';
-import type { VectorTiles } from './basemap/vectortiles.ts';
-import type { CrsLike } from './data/crs.ts';
+import type { TileGrid } from './cartography/grid.ts';
+import type { RasterLayer } from './cartography/raster.ts';
+import type { VectorTiles } from './cartography/vectortiles.ts';
+import type { Feature, FeatureData, Geometry, Ramp, Size } from './data/features.ts';
 import type { DecoderUrls } from './decoding/decoders.ts';
-import type { Feature, FeatureData, Geometry, Ramp, Size } from './layers/features.ts';
+import type { CrsLike } from './geodesy/crs.ts';
 import type { Layer } from './layers/layers.ts';
-import type { RasterLayer } from './layers/raster.ts';
 import type { Clock } from './map/clock.ts';
 import type { DescribedLayer } from './map/layer-spec.ts';
 import type { QualitySettings } from './map/quality.ts';
+import type { PngEncoding } from './relief/terrain.ts';
+import type { Json } from './style/vectorstyle.ts';
 import type { ControlSpec } from './ui/control-spec.ts';
 import type { AttributionOptions } from './ui/controls.ts';
 import type {

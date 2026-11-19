@@ -1,7 +1,7 @@
 /** The base of the handles of the layers added to a map: its id in the engine, created again after a context
  * loss with the same handle; its companions, its place, its removal */
 
-import type { LayerHost } from '../types.ts';
+import type { Drape, LayerHost } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 
 export abstract class Layer {
@@ -91,3 +91,10 @@ export abstract class Layer {
     });
   }
 }
+
+/** @internal Sends the raster draped on 3D layer `id` (3D Tiles, extrusions): none until its raster is on the map */
+export const sendDrape = (engine: Engine, id: number, drape: Drape | undefined): void => {
+  const { raster, faces = 'up', opacity = 1 } = drape ?? {};
+
+  engine.setDrape(id, raster && raster.id >= 0 ? raster.id : undefined, faces === 'all', opacity);
+};

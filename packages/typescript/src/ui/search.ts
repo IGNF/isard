@@ -3,9 +3,9 @@
  * flying to the one picked. A combobox for screen readers: arrows move in the list, Enter picks, Escape closes.
  */
 
-import { type CrsLike, getCrs } from '../data/crs.ts';
-import { fromMgrs } from '../data/mgrs.ts';
-import { type GeocodedPlace, geoplateformeGeocode } from '../geoplateforme.ts';
+import { type GeocodedPlace, geoplateformeGeocode } from '../cartography/geoplateforme.ts';
+import { type CrsLike, getCrs } from '../geodesy/crs.ts';
+import { fromMgrs } from '../geodesy/mgrs.ts';
 import type { GeoMap } from '../map.ts';
 import type { Control } from './controls.ts';
 

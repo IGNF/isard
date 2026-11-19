@@ -34,11 +34,11 @@ The katas with an issue are real gaps of isard: their pull request is merged (10
 MapLibre styles may use `sin`, `cos`, `tan`, `asin`, `acos` and `atan`; isard warns that they are not supported and
 gives no value: a filter drops the feature, a property takes its default.
 
-- Open `packages/typescript/src/basemap/vectorstyle.ts` (`evaluate`, the math operators beside `sqrt` and `ln`) and
-  `packages/typescript/test/basemap/vectorstyle.test.ts` ("arithmetic").
+- Open `packages/typescript/src/style/vectorstyle.ts` (`evaluate`, the math operators beside `sqrt` and `ln`) and
+  `packages/typescript/test/style/vectorstyle.test.ts` ("arithmetic").
 - Start from `kata/trigonometry`: its tests, from the [MapLibre style
   specification](https://maplibre.org/maplibre-style-spec/expressions/#math), fail. Make them pass.
-- Done: `bun test packages/typescript/test/basemap/vectorstyle.test.ts`, then a pull request.
+- Done: `bun test packages/typescript/test/style/vectorstyle.test.ts`, then a pull request.
 
 ## 2. `to-rgba` in styles
 
@@ -100,10 +100,11 @@ A feature from end to end, as any feature of isard: circles faded at their edge 
 `blur` option of `addCircles` and MapLibre's `circle-blur` in the vector basemaps.
 
 1. The issue: the option, its unit, its default, how it meets the stroke.
-2. The API: `CircleStyle` in `packages/typescript/src/layers/features.ts`, turned into the engine's numbers.
+2. The API: `CircleStyle` in `packages/typescript/src/data/features.ts`, turned into the engine's numbers.
 3. The engine: `crates/engine-wgpu/src/render/layers/features/circles.rs` and `circles.wgsl`, checked with `bun run
    port`.
-4. The vector basemaps: `circle-blur` read in `packages/typescript/src/basemap/`.
+4. The vector basemaps: `circle-blur` read by the basemap worker (`packages/typescript/src/workers/basemap/`:
+   `geometry.ts`, `raster.ts`), beside `circle-radius`.
 5. The example in its five versions, its picture, the docs page (`docs/layers/features.md`), `docs/api.md`, the
    changelog.
 6. Its cost measured, the checks, the pull request, the review.

@@ -215,7 +215,7 @@ const BUDGETS = {
   // 66  GRIB2's CCSDS packing (AROME's, ECMWF's open data)                                        +2.4
   // 68.5 NetCDF's records and GRIB2's packings bounded by their data, NetCDF's longitudes going west    +1.5
   'isard_grid_bg.wasm': 70.5,
-  /** The geodesy module (crates/geodesy: the projections of the built-in CRSs, `data/crs.ts` on it), embedded in
+  /** The geodesy module (crates/geodesy: the projections of the built-in CRSs, `geodesy/crs.ts` on it), embedded in
    * base64 in a module of the package and compiled at its import, with its bindings */
   // 32  set at the single implementation of the projections (#499): 30.4 KB measured (20 KB of WebAssembly, 27
   //     in base64, its bindings 3)

@@ -2,8 +2,8 @@
  * around; the hooks */
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import type { VectorTiles } from '../basemap/vectortiles.ts';
 import type { LayerOrder } from '../bind/layers.ts';
+import type { VectorTiles } from '../cartography/vectortiles.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { LonLat, MapEvents, ViewshedOptions } from '../types.ts';

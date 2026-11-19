@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { makeVector, Utf8, vectorFromArray } from 'apache-arrow';
 import { type GeometryColumns, type GeometryKind, geoJsonGeometry } from '../../src/data/columns.ts';
-import { getCrs, reproject } from '../../src/data/crs.ts';
 import { geoArrowColumns, isGeoArrowTable } from '../../src/data/geoarrow.ts';
-import type { Feature, Geometry, Position } from '../../src/data/geojson.ts';
-import { geoArrowTable, type NativeEncoding, tableOf, wkb, wkbColumn } from '../geoarrow-tables.ts';
+import { getCrs, reproject } from '../../src/geodesy/crs.ts';
+import type { Feature, Geometry, Position } from '../../src/util/geojson.ts';
+import { geoArrowTable, type NativeEncoding, tableOf, wkb, wkbColumn } from './geoarrow-tables.ts';
 
 const square = (x: number, y: number, size = 1): Position[] => [
   [x, y],

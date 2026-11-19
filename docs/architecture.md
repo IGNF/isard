@@ -12,8 +12,8 @@ wgpu, or its WebGL2 fallback), the camera
 and every layer's state, and a **TypeScript SDK**, which owns the page (the canvas, events, overlays, workers,
 network) and hands the core what it needs. This page names the pattern, follows the pieces from the outside in, says
 how they talk, then follows a frame and a tile through them. The [layout of the repository](./guide/develop#layout)
-lists the folders; [where the domain code lives](./contribute/domain) says, subject by subject (geodesy, projections,
-labels…), which files compute, draw and expose it.
+lists the folders; [trades, and where their code lives](./contribute/domain) states the rules the code is cut by
+and says, subject by subject (geodesy, projections, labels…), which files compute, draw and expose it.
 
 ## The pattern
 
@@ -59,6 +59,27 @@ One port is injected: the 3D Tiles and point cloud loader the page hands the eng
 (`src/decoding/loader.ts`); without one, the engine decodes the tiles on the main thread. The
 [directions](#directions) below put the engine's other needs of its host behind ports of the same kind.
 
+### Layers and trades
+
+The code is cut two ways ([the rules, and why](./contribute/domain#the-rules)). **By layer** into crates, the
+boundaries Cargo enforces: the core, pure; the renderer, the only code that knows the GPU; the tools, the command
+line; and the SDK in TypeScript. **By trade** inside each layer, a folder per trade under the same English name in
+every layer, so that a geodesist, a cartographer or someone who knows lidar finds their trade in one place:
+
+```
+                    geodesy  data  networks  relief  weather  lidar  city  cartography  imagery  defense  analysis
+the SDK             packages/typescript/src/<trade>/ and test/<trade>/       + its base: map/, layers/, ui/, react/,
+                                                                               bind/, workers/, style/, util/…
+the renderer        crates/engine-wgpu/src/render/<trade>/ (after #501)      + the passes, picking, the host's ports
+the core (pure)     crates/core/src/<trade>/                                 + the view, the draw list
+crates of a trade   geodesy (owned apart), lidar, weather, tiles3d (loaded apart: their own WebAssembly modules)
+the tools           the command line isard
+```
+
+A trade may use another only as `scripts/trades.json` declares, without cycles: cartography uses city (the extruded
+buildings, the trees), city uses data (its features), every trade geodesy and the base. `bun run lint` checks it
+(`scripts/trades.ts`) with the table of the trades in [trades, and where their code lives](./contribute/domain#the-trades).
+
 
 ## The engines
 
@@ -86,7 +107,7 @@ It ships as nine WebAssembly modules, eight loaded only when needed:
 | `isard_tiles3d_bg.wasm` | ~66 KB | in the decoding workers, with the first tile of a 3D Tiles layer or a model: its content decoded for the GPU (b3dm, glb, pnts, meshopt), the engine then only uploading it |
 | `isard_sog_bg.wasm` | ~136 KB | in the decoding workers, with the first SOG file of splats (`addSplats`): the 3D Tiles module with a lossless WebP decoder |
 | `isard_grid_bg.wasm` | ~68 KB | in the basemap workers, with the first GRIB2 or NetCDF file `map.readGrids` reads (its grids to the page) or the first `vectorTiles().streetWind` (the potential flow round the buildings) |
-| `isard_geodesy_bg.wasm` | ~20 KB | with the package itself, embedded in it (base64) and compiled the first time a CRS needs it (a map without one never pays for it): the projections of the built-in CRSs (`crates/geodesy`, `data/crs.ts` a facade over it); the basemap workers get the page's compiled module |
+| `isard_geodesy_bg.wasm` | ~20 KB | with the package itself, embedded in it (base64) and compiled the first time a CRS needs it (a map without one never pays for it): the projections of the built-in CRSs (`crates/geodesy`, `geodesy/crs.ts` a facade over it); the basemap workers get the page's compiled module |
 | `isard_tess_bg.wasm` | ~37 KB | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`isard_core::mesh::vector_tiles`), which then only uploads them |
 
 The engine holds no network code of its own beyond the raster downloads: it says what it wants (`wantedTiles`, the
@@ -137,16 +158,18 @@ tests validate with naga without a GPU, as WebGPU takes them and translated to G
 | `workers.ts` | the shared pools of workers |
 | `events.ts` | the map's listeners and the events they hear |
 | `canvas.ts` | the canvas, its pixel ratio, the label canvas, a lost WebGL context watched |
-| `basemap-layers.ts`, `raster-source.ts` | the basemap's layers, a raster's source (its tiles, grid or loader) |
+| `workerpool.ts` | the basemap workers the vector tiles, the relief and the reprojected rasters share |
 | `layer-spec.ts` | `map.add({ type, … })`: a layer by its description |
 | `credits.ts` | the credits of the layers shown |
 | `engine-settings.ts`, `checks.ts` | the options sent to an engine; the checks of a basemap and a network |
-| `symbol-atlases.ts` | the glyphs and icons of the symbol layers, moved to each new engine |
-| `panorama-host.ts`, `viewshed.ts` | what the panoramas and the viewsheds need of the map |
 
-Each `add…` method returns a **layer handle** (`src/layers/`, a file per kind of layer, `layers.ts` their base): a
-thin object holding the layer's id in the engine and
-sending it its data and style. The handles survive an engine change: after the GPU was lost (its device, or the
+The map's parts that serve one trade are in its folder: the basemap's layers, a raster's source and the symbols'
+atlases in `cartography/` (`basemap-layers.ts`, `raster-source.ts`, `symbol-atlases.ts`), what the panoramas need of
+the map in `imagery/panorama-host.ts`, the viewsheds and the lines of sight in `analysis/`.
+
+Each `add…` method returns a **layer handle** (a file per kind of layer in its trade's folder: `data/features.ts`,
+`cartography/raster.ts`, `city/tiles3d.ts`…; `layers/layers.ts` their base): a thin object holding the layer's id in
+the engine and sending it its data and style. The handles survive an engine change: after the GPU was lost (its device, or the
 fallback's WebGL context), the map creates a new engine and every handle recreates its layer in it.
 
 ### Feature layers in columns
@@ -191,7 +214,7 @@ Two workers keep the heavy work off the main thread:
   NetCDF files into grids with the grid module (`map.readGrids`), and computes the wind through a city's streets round
   the buildings of its tiles (`streetWind`). Its entry answers the page's messages, each work run by its job (a
   table by type); the jobs are in `src/workers/basemap/` (the state they share, the images, the labels, the geometry,
-  the trees, lamps and furniture, the streets' wind). On the page, `src/basemap/workerpool.ts` shares the workers
+  the trees, lamps and furniture, the streets' wind). On the page, `src/map/workerpool.ts` shares the workers
   among the vector tiles: a vector tile always goes to the same worker, which keeps it decoded.
 - **`decoder.worker.js`** decodes 3D Tiles content with the 3D Tiles module (loaded by each worker with its first
   tile), Draco geometry and KTX2 textures with their decoders (loaded on first use), its opaque JPEG and PNG
@@ -221,7 +244,7 @@ given to `Engine.create`. What the GPU must read back is asked in one call and c
 
 **The SDK and the workers.** Typed messages: the requests and their answers in `src/workers/basemap/protocol.ts` and
 `src/decoding/protocol.ts`. Each request carries an id, its answer comes back with it, and the page keeps its promise
-by that id (`src/decoding/loader.ts`, `src/basemap/workerpool.ts`). A request no longer wanted is aborted (an `abort`
+by that id (`src/decoding/loader.ts`, `src/map/workerpool.ts`). A request no longer wanted is aborted (an `abort`
 message with its id: the worker stops its download). The answers' buffers and bitmaps are transferred, not copied:
 the decoded vertices, indices and textures change thread without a copy, and the main thread only uploads them. The
 engine's build is downloaded and compiled once per page (`src/engine-loader.ts`) and shared by every map of the page;
@@ -270,7 +293,7 @@ into a buffer, mapped asynchronously (`map_async`) and read a frame or two later
 Nothing is drawn while nothing changes: the map is idle once every tile in view has arrived and no animation runs
 (`idle` event, `layer.ready`).
 
-**Labels.** The page shapes them (`src/layers/glyphs.ts`, `icons.ts`): each label comes with its glyphs' quads, its
+**Labels.** The page shapes them (`src/cartography/glyphs.ts`, `icons.ts`): each label comes with its glyphs' quads, its
 box and, for a text that follows its line's bends, the line around it. The engine places them
 (`crates/core/src/symbols/placement.rs`): each anchor projected, its boxes (one per glyph for a curved
 text) tested against the grid of 16-pixel cells shared by the symbol layers (`crates/core/src/symbols/collision.rs`), what

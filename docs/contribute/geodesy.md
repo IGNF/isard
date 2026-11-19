@@ -23,7 +23,7 @@ One implementation, three users: a change reaches all of them, with the same num
   relief, 3D Tiles and point clouds raised by the geoid.
 - **The SDK** (`packages/typescript`): its built-in CRSs (`getCrs`, `reproject`, `gridNorth`, the rasters and vector
   tiles in another grid, the data files read) are a thin facade over the crate's WebAssembly module
-  (`data/crs.ts` over `geodesy.ts`); only the CRSs plugged by an application (proj4) are computed elsewhere.
+  (`geodesy/crs.ts` over `geodesy/module.ts`); only the CRSs plugged by an application (proj4) are computed elsewhere.
 - **The command line** (`isard`): data prepared before the map ([data prepared before the map](../guide/prepare)).
 
 ## The acceptance test

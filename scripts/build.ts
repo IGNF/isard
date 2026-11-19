@@ -3,7 +3,7 @@
  * modules (point clouds, 3D Tiles, tessellation, grids, geodesy), their JavaScript bindings (wasm-bindgen), a size and speed pass (wasm-opt), then the `isard` package (packages/typescript/dist: module, workers, type declarations), the
  * demo, the viewer and the examples (bundled together from the package sources). `--bench` also bundles the benchmark (iTowns, three.js, MapLibre).
  */
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { $ } from 'bun';
@@ -71,7 +71,7 @@ await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_tess ta
 // one
 await $`cargo build -p isard-grid --target wasm32-unknown-unknown --release --features module`;
 await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_grid target/wasm32-unknown-unknown/release/isard_grid.wasm`;
-// The geodesy module: the built-in CRSs of the SDK (`data/crs.ts`) on crates/geodesy, the engine's projections;
+// The geodesy module: the built-in CRSs of the SDK (`geodesy/crs.ts`) on crates/geodesy, the engine's projections;
 // embedded in the package as base64 (below) and compiled at its import, its calls synchronous
 await $`cargo build -p isard-geodesy --target wasm32-unknown-unknown --release --features module`;
 await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_geodesy target/wasm32-unknown-unknown/release/isard_geodesy.wasm`;
@@ -89,7 +89,7 @@ await Promise.all(
     (file) => $`bun --bun ${wasmOpt} -O3 ${features} ${strip} ${file} -o ${file}`,
   ),
 );
-// The geodesy module's bytes as a module of the package (`geodesy.ts` imports it): no file to fetch at the import
+// The geodesy module's bytes as a module of the package (`geodesy/module.ts` imports it): no file to fetch at the import
 writeFileSync(
   join(root, bindings, 'isard_geodesy_wasm.js'),
   `/** The geodesy module (crates/geodesy, isard_geodesy_bg.wasm) in base64, made by scripts/build.ts */\nexport default '${readFileSync(join(root, geodesyWasm)).toString('base64')}';\n`,
@@ -232,13 +232,18 @@ const buildPackage = async (): Promise<void> => {
   // basemap worker (in the bundle) leaving their declarations alone
   await bundle([], `${pkg}/dist`, { empty: false });
 
-  const workerModules = join(dist, 'workers/basemap');
+  // The basemap workers' jobs, each in its trade's `worker/` folder, and what they share
+  ['decoding/basemap', 'cartography/worker', 'city/worker', 'weather/worker'].forEach((folder) => {
+    const workerModules = join(dist, folder);
 
-  readdirSync(workerModules)
-    .filter((name) => /\.js(\.map)?$/.test(name))
-    .forEach((name) => {
-      rmSync(join(workerModules, name));
-    });
+    if (!existsSync(workerModules)) return;
+
+    readdirSync(workerModules)
+      .filter((name) => /\.js(\.map)?$/.test(name))
+      .forEach((name) => {
+        rmSync(join(workerModules, name));
+      });
+  });
 };
 
 /** The viewer (apps/viewer): a folder that stands alone, its page, module, workers and engines side by side, every URL

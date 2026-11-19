@@ -10,12 +10,12 @@ import {
   TERRAIN_TILES,
   TERRAIN_TILES_ATTRIBUTION,
   TERRAIN_URL,
-} from './basemap/basemaps.ts';
-import { isCog } from './basemap/cogloader.ts';
-import { composedTerrainLoader, float32Loader } from './basemap/composed.ts';
-import { dtedMaxZoom, dtedTerrainLoader, isDted } from './basemap/dted.ts';
-import type { PngEncoding } from './basemap/terrain.ts';
-import type { CrsLike } from './data/crs.ts';
+} from './cartography/basemaps.ts';
+import { isCog } from './cartography/cogloader.ts';
+import type { CrsLike } from './geodesy/crs.ts';
+import { composedTerrainLoader, float32Loader } from './relief/composed.ts';
+import { dtedMaxZoom, dtedTerrainLoader, isDted } from './relief/dted-relief.ts';
+import type { PngEncoding } from './relief/terrain.ts';
 import type {
   AtmosphereOptions,
   BodyOptions,
