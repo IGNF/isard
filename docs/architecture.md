@@ -335,7 +335,7 @@ reads), keeping its opacity when a tile brings it again.
 
 ## Directions
 
-Five changes of the architecture are decided, each in its issue: one done, four being implemented. The rest of this
+Six changes of the architecture are decided, each in its issue: one done, five being implemented. The rest of this
 page describes the code as it is today; each direction below says what it is today, where it goes, and why.
 
 - **Domain tools in one crate** ([#499](https://github.com/IGNF/isard/issues/499)), *done*. `crates/geodesy`
@@ -361,11 +361,21 @@ page describes the code as it is today; each direction below says what it is tod
   pipelines, the handles resolved by the layer; a vector style's blocks a part of its list at a time, between its
   fills and lines), at no cost measured; the frame's
   passes, what each reads and writes, described in `isard_core::draw::graph` and checked in order by its tests, the
-  engine's frame not yet run from it. *Target*: `prepare` produces the layer's part of the
-  frame's draw list in the core's types (meshes, instances, materials, the passes it takes part in), a backend encodes
+  engine's frame not yet run from it. What a layer keeps on the GPU goes through a port of the core too
+  (`isard_core::draw::gpu`, [#529](https://github.com/IGNF/isard/issues/529)): buffers and tables made and written
+  from the bytes the layer already has, held by owned handles that go back to the backend when dropped (freed at the
+  next frame, once no list names them), the groups binding them made and kept by the backend (`render::draw::memory`);
+  the feature tables, the extrusions and a network's node values are on it so far. *Target*: `prepare` produces the
+  layer's part of the frame's draw list in the core's types (meshes, instances, materials, the passes it takes part in), a backend encodes
   it, the passes of `render/passes` a render graph; the specialised materials kept; extrusions first, measured. *Why*:
   what a frame draws tested without a GPU, the renderer one backend of it, at no cost per frame (`bun run perf`
   unchanged against `main`).
+- **A second renderer** ([#529](https://github.com/IGNF/isard/issues/529)), on #501. *Today*: `isard-wgpu` the one
+  backend. *Target*: the whole frame of the native scenes drawn by `isard-metal` (Metal without wgpu, the same WGSL
+  translated to MSL by naga) and compared image by image with wgpu's; the scene (the `Engine`, its page API, the
+  layers' state and `prepare`) a crate of its own without a GPU, the backends drawing its lists from the resources it
+  describes. *Why*: the proof that replacing the renderer in ten years means writing one backend, and a check now that
+  nothing of wgpu leaks into the scene.
 - **Pushed data in one columnar model** ([#502](https://github.com/IGNF/isard/issues/502)). *Today*: the application's
   data goes straight to GPU-ready arrays (f32 relative to an origin, the style texels of `crates/core/src/style.rs`).
   *Target*: a columnar model in GeoArrow's layout between the input and the layers (f64 positions, indices, feature ids,

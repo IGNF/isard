@@ -9,6 +9,9 @@
 
 pub mod gpu;
 pub mod graph;
+mod slots;
+
+pub use slots::Slots;
 
 use std::ops::Range;
 

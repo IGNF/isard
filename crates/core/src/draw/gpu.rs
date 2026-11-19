@@ -8,16 +8,21 @@
 //! that could name it are made again (`Released`), so that a list encoded meanwhile never finds another's object under
 //! it. The bytes a layer writes are borrowed for the call, copied by the backend as it uploads them (as
 //! `wgpu::Queue::write_*` copies): no copy is added on the way.
+//!
+//! The handles are not `Send`: a scene and its backend run on one thread (the page's in WebAssembly, the host's main
+//! thread natively), the threads of a native host making only bytes (decoded tiles, meshes) that it then gives the
+//! scene.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// Width of the tables: 4096 is supported everywhere WebGL2 is (WGSL: `table_texel(i)`)
+/// Width of the tables: 4096 is supported everywhere WebGL2 is. WGSL: `table_texel(i)` (`TABLE_WGSL`)
 pub const TABLE_WIDTH: u32 = 4096;
-const _: () = assert!(TABLE_WIDTH.is_power_of_two());
+const _: () = assert!(TABLE_WIDTH == 1 << 12, "TABLE_WGSL's mask and shift");
 
-/// Entries of a ramp: the colors of the values from its lowest to its highest, sampled linearly
-pub const RAMP_ENTRIES: u32 = 256;
+/// WGSL of the tables: `table_texel(i)`, the texel of entry `i` (`TABLE_WIDTH` entries a row)
+pub const TABLE_WGSL: &str =
+    "fn table_texel(i: u32) -> vec2<i32> { return vec2<i32>(i32(i & 4095u), i32(i >> 12u)); }\n";
 
 /// What a buffer holds
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,8 +31,6 @@ pub enum BufferUse {
     Vertices,
     /// A mesh's indices (u32)
     Indices,
-    /// A draw's uniforms, written each frame
-    Uniforms,
 }
 
 /// The format of a table's entries
@@ -63,17 +66,18 @@ pub fn table_size(entries: usize) -> (u32, u32) {
     (entries.min(TABLE_WIDTH), entries.div_ceil(TABLE_WIDTH))
 }
 
-/// A resource given back, freed by the backend once no list names it (`Gpu::release`)
+/// An object of the backend's, by its number: what a handle names, what it gives back when dropped (`Released`),
+/// what a backend's group binds
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Freed {
+pub enum Object {
     /// A buffer, by its number
     Buffer(u32),
     /// A table, by its number
     Table(u32),
 }
 
-/// The resources given back since the backend last freed them, shared by its handles
-pub type Released = Rc<RefCell<Vec<Freed>>>;
+/// The objects given back since the backend last freed them, shared by its handles (one thread: see the module)
+pub type Released = Rc<RefCell<Vec<Object>>>;
 
 /// A buffer of the backend's, by its number; given back when dropped
 #[derive(Debug)]
@@ -84,7 +88,8 @@ pub struct Buffer {
 }
 
 impl Buffer {
-    /// The backend's handle (`id`) of a buffer of `size` bytes, given back into `released` when dropped
+    /// The backend's handle (`id`) of a buffer of `size` bytes, given back into `released` when dropped. For a backend
+    /// only, as its `Gpu::buffer` makes one: `id` names a live object of its own, no other handle naming it
     #[must_use]
     pub fn new(id: u32, size: u64, released: Released) -> Self {
         Self { id, size, released }
@@ -96,6 +101,12 @@ impl Buffer {
         self.id
     }
 
+    /// The object it names
+    #[must_use]
+    pub fn object(&self) -> Object {
+        Object::Buffer(self.id)
+    }
+
     /// Its bytes
     #[must_use]
     pub fn size(&self) -> u64 {
@@ -105,7 +116,7 @@ impl Buffer {
 
 impl Drop for Buffer {
     fn drop(&mut self) {
-        self.released.borrow_mut().push(Freed::Buffer(self.id));
+        self.released.borrow_mut().push(Object::Buffer(self.id));
     }
 }
 
@@ -120,7 +131,8 @@ pub struct Table {
 
 impl Table {
     /// The backend's handle (`id`) of a table of `format` and `size` (width, rows), given back into `released` when
-    /// dropped
+    /// dropped. For a backend only, as its `Gpu::table` makes one: `id` names a live object of its own, no other handle
+    /// naming it
     #[must_use]
     pub fn new(id: u32, format: TableFormat, size: (u32, u32), released: Released) -> Self {
         Self {
@@ -135,6 +147,12 @@ impl Table {
     #[must_use]
     pub fn id(&self) -> u32 {
         self.id
+    }
+
+    /// The object it names
+    #[must_use]
+    pub fn object(&self) -> Object {
+        Object::Table(self.id)
     }
 
     /// Its entries' format
@@ -164,7 +182,7 @@ impl Table {
 
 impl Drop for Table {
     fn drop(&mut self) {
-        self.released.borrow_mut().push(Freed::Table(self.id));
+        self.released.borrow_mut().push(Object::Table(self.id));
     }
 }
 
@@ -185,10 +203,16 @@ pub struct TableWrite<'a> {
 /// starts the next: what a backend copies into its texture
 #[must_use]
 pub fn table_writes<'a>(table: &Table, bytes: &'a [u8]) -> [Option<TableWrite<'a>>; 2] {
-    let texel = table.format.bytes();
-    let width = table.size.0 as usize;
-    let entries = (bytes.len() / texel).min(table.capacity());
-    let (rows, rest) = (entries / width, entries % width);
+    rows_of(table.size, table.format.bytes(), bytes)
+}
+
+/// The same for a table of `size` (width, rows) of entries of `texel` bytes: the one cut of a table's writes, the
+/// tables not yet on handles' too (`isard-wgpu`'s `render::shared::table`)
+#[must_use]
+pub fn rows_of((width, height): (u32, u32), texel: usize, bytes: &[u8]) -> [Option<TableWrite<'_>>; 2] {
+    let width = width as usize;
+    let entries = (bytes.len() / texel.max(1)).min(width * height as usize);
+    let (rows, rest) = (entries / width.max(1), entries % width.max(1));
     let row = width * texel;
     let whole = (rows > 0).then(|| TableWrite {
         row: 0,
@@ -207,7 +231,9 @@ pub fn table_writes<'a>(table: &Table, bytes: &'a [u8]) -> [Option<TableWrite<'a
 }
 
 /// The port of the GPU's memory a backend implements: buffers and tables made, written, and freed once given back.
-/// Its methods take `&self`, as a frame's layers prepare through a shared frame: the backend keeps its objects inside
+/// Its methods take `&self`, as a frame's layers prepare through a shared frame: the backend keeps its objects inside.
+/// Nothing is made while a pass is encoded (the backend reads its objects then); the layers make and write in
+/// `prepare` and between frames
 pub trait Gpu {
     /// A buffer of `usage` holding `bytes`
     fn buffer(&self, usage: BufferUse, bytes: &[u8]) -> Buffer;
@@ -228,7 +254,8 @@ pub trait Gpu {
     /// Writes a table's first entries (`table_writes`)
     fn write_table(&self, table: &Table, bytes: &[u8]);
 
-    /// Frees what was given back: called once the lists that could name it are made again
+    /// Frees what was given back: called once per frame, at its start, by every way the frame is drawn (the page's, an
+    /// immersive session's), before the layers make their lists again
     fn release(&self);
 }
 
@@ -274,6 +301,6 @@ mod tests {
         assert_eq!((buffer.id(), buffer.size(), table.bytes()), (3, 48, 1024));
         drop(buffer);
         drop(table);
-        assert_eq!(*released.borrow(), [Freed::Buffer(3), Freed::Table(4)]);
+        assert_eq!(*released.borrow(), [Object::Buffer(3), Object::Table(4)]);
     }
 }

@@ -373,6 +373,7 @@ fn group(
 
 /// A buffer of `usage` holding `bytes` (at least 4: a buffer is never empty). One usage each: WebGL2 binds a buffer
 /// as vertices or as indices, never both
+#[inline(never)]
 pub(crate) fn buffer(device: &wgpu::Device, usage: wgpu::BufferUsages, bytes: &[u8]) -> wgpu::Buffer {
     use wgpu::util::DeviceExt as _;
 

@@ -29,7 +29,7 @@ use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::overlay::{DRAPE_MARGIN, Overlay};
 use glam::DVec2;
 use isard_core::city::extrusion;
-use isard_core::draw::gpu::{Buffer, BufferUse, Freed, Gpu, Table, TableFormat};
+use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Table, TableFormat};
 use isard_core::draw::{Blocks, Draw, DrawList, Handle, Material, Pass, Passes};
 use isard_core::mesh::pieces::{Grid, Look, Visible};
 use isard_core::mesh::shapes::Polygons;
@@ -266,12 +266,8 @@ impl ExtrusionLayer {
         let layout = &shared.materials.blocks.get()?.layout;
         let key = GroupKey {
             kind: "extrusions",
-            binds: [
-                Some(Freed::Buffer(batch.uniforms.id())),
-                Some(Freed::Table(values.id())),
-                Some(Freed::Table(anchors.id())),
-                None,
-            ],
+            own: batch.uniforms.id(),
+            binds: [Some(values.object()), Some(anchors.object()), None, None],
         };
 
         Some(shared.memory.group(key, |objects| {

@@ -78,6 +78,13 @@ flowchart TB
     extrusions and the vector tiles' blocks are drawn so (#501): a vector layer encodes the part of its list of one
     sublayer at a time (`render::draw::encode_part`), between its fills and lines, its tiles' groups bound at the
     sublayer's dynamic offsets; the frame's passes, what each reads and writes, in `isard_core::draw::graph`.
+  - `render/draw/memory.rs`: the GPU's memory port (`isard_core::draw::gpu::Gpu`) on wgpu, in `Shared`: the buffers and
+    tables the layers hold by handle (the feature tables, the extrusions' meshes, uniforms and anchors, a network's
+    node values; the vector tiles' meshes still their own, `render::draw::Mesh::Buffers`, until #529's step 3), looked
+    up while a pass is encoded (nothing is made then: `Memory::objects` is borrowed), the groups binding them made and
+    kept by `GroupKey`. What the layers gave back is freed at the start of a frame (`Engine::begin_frame`), by every
+    way a frame is drawn (`render`, an immersive session's eyes): a way of drawing that skips it would keep every
+    object given back.
 - The sun's shadows and the night (`engine/scene.rs`, `scene.wgsl`): the solid scene's depth from the sun (a depth
   map read by comparison) and from the camera (its depth packed in a color, `view.wgsl`'s `fragment_depth`: the
   fallback reads no depth texture back) before the frame's pass (`Layer::encode_depth`, `render::depth_pipeline`; the

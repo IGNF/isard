@@ -451,6 +451,26 @@ fn blocks_in_the_sun() {
         .expect("the pick answered");
 
     assert_eq!(answer.hit.map(|(layer, _)| layer), Some(solid));
+
+    // The batch removed between two frames and another put elsewhere: a picking pass drawn before the next frame (from
+    // the lists as they were) finds nothing under the removed batch's handles, never the new batch's objects
+    engine.remove_extrusion_batch(solid, 0);
+    add_blocks(
+        &mut engine,
+        center,
+        &[((900.0, 900.0), 20.0, [0.2, 0.2, 0.2, 1.0])],
+        30.0,
+    );
+
+    let pick = engine.request_pick(f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0, None, None);
+    let answer = (0..FRAMES)
+        .find_map(|_| {
+            engine.render();
+            engine.take_pick(pick)
+        })
+        .expect("the pick answered");
+
+    assert_ne!(answer.hit.map(|(layer, _)| layer), Some(solid));
 }
 
 #[test]

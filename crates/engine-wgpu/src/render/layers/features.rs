@@ -28,7 +28,7 @@ use crate::render::draw::memory::GroupKey;
 use crate::render::layers::extrusions::ExtrusionLayer;
 use crate::render::layers::vectors::VectorLayer;
 use crate::render::shared::table;
-use isard_core::draw::gpu::{Buffer, Freed, Gpu, Table, TableFormat};
+use isard_core::draw::gpu::{Buffer, Gpu, Table, TableFormat};
 use isard_core::style::{FLOATS, LayerStyle, Layout, NO_VALUE, RAMP_TEXELS as RAMP};
 
 /// WGSL of the feature styles for a layout (after `view.wgsl`): `table_texel`, `feature_visible`, `feature_color`
@@ -303,11 +303,12 @@ impl Features {
     pub fn group(&self, shared: &Shared) -> wgpu::BindGroup {
         let key = GroupKey {
             kind: "features",
+            own: self.uniforms.id(),
             binds: [
-                Some(Freed::Buffer(self.uniforms.id())),
-                Some(Freed::Table(self.styles.id())),
-                Some(Freed::Table(self.values.id())),
-                Some(Freed::Table(self.mask.id())),
+                Some(self.styles.object()),
+                Some(self.values.object()),
+                Some(self.mask.object()),
+                Some(self.ramp.object()),
             ],
         };
 

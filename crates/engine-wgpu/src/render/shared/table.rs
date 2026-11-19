@@ -2,26 +2,23 @@
 //! the features, their values and visibility, the lines of a line layer. Textures rather than storage buffers: `wgpu`'s
 //! WebGL2 fallback has none in the vertex shader
 
-/// Width of the tables: 4096 is supported everywhere WebGL2 is. WGSL: `table_texel(i)` (`WGSL`)
-pub const TABLE_WIDTH: u32 = 4096;
-const _: () = assert!(TABLE_WIDTH.is_power_of_two());
-
-/// WGSL of the tables: `table_texel(i)`, the texel of entry `i`
-pub const WGSL: &str = "fn table_texel(i: u32) -> vec2<i32> { return vec2<i32>(i32(i & 4095u), i32(i >> 12u)); }\n";
+/// Width of the tables, their WGSL (`table_texel(i)`), their size and the cut of their writes: the core's
+/// (`isard_core::draw::gpu`), these tables being those not yet on its handles (until #529's steps 3, 4 and 8)
+pub use isard_core::draw::gpu::{TABLE_WGSL as WGSL, TABLE_WIDTH};
 
 /// A table texture of `format` for `entries`: as wide as they are up to `TABLE_WIDTH`, as many rows as they need
 ///
 /// # Errors
 ///
 /// When the rows pass the device's largest texture
+#[inline(never)]
 pub fn texture(
     device: &wgpu::Device,
     label: &str,
     format: wgpu::TextureFormat,
     entries: usize,
 ) -> Result<wgpu::Texture, String> {
-    let entries = u32::try_from(entries.max(1)).map_err(|_| format!("{label}: {entries} entries"))?;
-    let rows = entries.div_ceil(TABLE_WIDTH);
+    let (width, rows) = isard_core::draw::gpu::table_size(entries);
     let most = device.limits().max_texture_dimension_2d;
 
     if rows > most {
@@ -33,7 +30,7 @@ pub fn texture(
     Ok(device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d {
-            width: entries.min(TABLE_WIDTH),
+            width,
             height: rows,
             depth_or_array_layers: 1,
         },
@@ -55,54 +52,37 @@ pub fn bytes(texture: &wgpu::Texture) -> usize {
 }
 
 /// Writes the first entries of a table (`bytes`, whole entries of `format`; no more than it holds): its whole rows,
-/// then what starts the next
+/// then what starts the next (`isard_core::draw::gpu::rows_of`)
+#[inline(never)]
 pub fn write(queue: &wgpu::Queue, texture: &wgpu::Texture, bytes: &[u8]) {
     let Some(texel) = texture.format().block_copy_size(None) else {
         return;
     };
-    let width = texture.width();
-    let capacity = (width * texture.height()) as usize;
-    let entries = (bytes.len() / texel as usize).min(capacity);
-    let row = (width * texel) as usize;
-    let rows = entries / width as usize;
-    let at = |y: u32| wgpu::TexelCopyTextureInfo {
-        texture,
-        mip_level: 0,
-        origin: wgpu::Origin3d { x: 0, y, z: 0 },
-        aspect: wgpu::TextureAspect::All,
-    };
 
-    if rows > 0 {
+    for write in isard_core::draw::gpu::rows_of((texture.width(), texture.height()), texel as usize, bytes)
+        .into_iter()
+        .flatten()
+    {
         queue.write_texture(
-            at(0),
-            &bytes[..rows * row],
+            wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d {
+                    x: 0,
+                    y: write.row,
+                    z: 0,
+                },
+                aspect: wgpu::TextureAspect::All,
+            },
+            write.bytes,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(row as u32),
+                bytes_per_row: Some(write.width * texel),
                 rows_per_image: None,
             },
             wgpu::Extent3d {
-                width,
-                height: rows as u32,
-                depth_or_array_layers: 1,
-            },
-        );
-    }
-
-    let rest = entries % width as usize;
-
-    if rest > 0 {
-        queue.write_texture(
-            at(rows as u32),
-            &bytes[rows * row..rows * row + rest * texel as usize],
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(rest as u32 * texel),
-                rows_per_image: None,
-            },
-            wgpu::Extent3d {
-                width: rest as u32,
-                height: 1,
+                width: write.width,
+                height: write.rows,
                 depth_or_array_layers: 1,
             },
         );

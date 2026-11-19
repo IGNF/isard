@@ -62,6 +62,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- What the layers keep on the GPU through a port of the core (`isard_core::draw::gpu`, #529): buffers and tables by
+  owned handles, made and written from the bytes the layers already have, freed by the backend at the next frame once
+  given back, their groups made and kept by the backend (`render::draw::memory`). The feature tables of the lines,
+  circles, fills, volumes, vector tiles and extrusions, the extrusions' meshes, uniforms and anchors, and a network's
+  node values are on it: the extrusion layer holds no GPU object but its overlay. The first step of a second renderer
+  on the same draw lists; the pictures unchanged on both renderers and natively.
 - The point clouds' LAZ decoder on laz 0.14: a COPC chunk decoded 1.4 to 3 times as fast (native), the point cloud
   module some 1.5 KB gzipped larger.
 - `CHANGELOG.md` merged by its entries (`scripts/changelog-merge.ts`, set up by `bun run setup:git`): each branch
