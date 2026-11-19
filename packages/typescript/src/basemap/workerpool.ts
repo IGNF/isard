@@ -2,6 +2,7 @@
  * kept there), the requests of an owner cancelled together, the renderers broadcast to every worker */
 
 import { assetUrl } from '../engine-loader.ts';
+import { onGeodesy } from '../geodesy.ts';
 import type { GridDescription } from '../grid-module.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
@@ -84,6 +85,12 @@ export class BasemapWorkers {
   ) {
     const start = (): PoolWorker => {
       const worker = create(url);
+
+      // The geodesy module the page compiled, once a CRS has (its bundle has not the bytes): before any request of
+      // that CRS, messages arriving in order
+      onGeodesy((module) => {
+        worker.postMessage({ type: 'geodesy', module } satisfies BasemapRequest);
+      });
 
       worker.onmessage = ({ data }: MessageEvent<BasemapResponse>) => {
         this.answered.add(worker);

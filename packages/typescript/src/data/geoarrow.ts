@@ -8,7 +8,6 @@
  * numbers, strings and dictionaries kept in their buffers, the other types read value by value.
  */
 
-import { mercatorX, mercatorY } from '../util/geo.ts';
 import { isRecord } from '../util/guards.ts';
 import {
   type AttributeColumn,
@@ -16,8 +15,9 @@ import {
   type GeometryColumns,
   type GeometryKind,
   geoJsonGeometry,
+  toMercator,
 } from './columns.ts';
-import { type Crs, getCrs, isGeographic, reproject } from './crs.ts';
+import { type Crs, getCrs, isGeographic } from './crs.ts';
 import type { Properties } from './geojson.ts';
 import { parseWkb } from './wkb.ts';
 
@@ -306,18 +306,6 @@ const gather = (chunks: readonly Chunk[], depth: number): Gathered => {
   return { offsets, ...into };
 };
 
-/** Longitudes and latitudes (or a CRS's x, y) into Mercator, in place */
-const toMercator = (positions: Float64Array, crs: Crs | undefined): void => {
-  for (let i = 0; i < positions.length; i += 2) {
-    let x = positions[i] ?? 0;
-    let y = positions[i + 1] ?? 0;
-
-    if (crs) [x = Number.NaN, y = Number.NaN] = crs.inverse([x, y]);
-    positions[i] = mercatorX(x);
-    positions[i + 1] = mercatorY(y);
-  }
-};
-
 /** 0, 1, … n: one entry each */
 const identity = (n: number): Uint32Array => Uint32Array.from({ length: n + 1 }, (_, i) => i);
 
@@ -351,7 +339,7 @@ const wkbGeometry = (
   chunks: readonly Chunk[],
   rows: number,
   kind: GeometryKind,
-  crs: string | undefined,
+  crs: Crs | undefined,
 ): GeometryColumns => {
   const at = chunks.flatMap((chunk) => {
     const offsets = chunk.valueOffsets;
@@ -366,16 +354,8 @@ const wkbGeometry = (
     );
   });
 
-  // In another CRS than longitudes and latitudes: reprojected as GeoJSON
-  const geometries =
-    crs === undefined
-      ? at
-      : reproject(
-          at.map((geometry) => ({ type: 'Feature' as const, geometry, properties: {} })),
-          crs,
-        ).features.map((f) => f.geometry);
-
-  return geoJsonGeometry((i) => geometries[i] ?? null, rows, kind);
+  // In another CRS than longitudes and latitudes: its positions reprojected in one call
+  return geoJsonGeometry((i) => at[i] ?? null, rows, kind, crs);
 };
 
 /** The table's geometry in one kind, in Mercator */
@@ -388,7 +368,7 @@ const tableGeometry = (table: GeoArrowTable, kind: GeometryKind): { name: string
   const chunks = chunksOf(column);
   const crs = encoding.crs === undefined || isGeographic(encoding.crs) ? undefined : getCrs(encoding.crs);
 
-  if (encoding.name === 'wkb') return { name, geometry: wkbGeometry(chunks, table.numRows, kind, encoding.crs) };
+  if (encoding.name === 'wkb') return { name, geometry: wkbGeometry(chunks, table.numRows, kind, crs) };
 
   const depth = DEPTH[encoding.name];
   const { offsets, positions, heights } = gather(chunks, depth);

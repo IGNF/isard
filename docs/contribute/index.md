@@ -8,7 +8,8 @@ these pages say how to work on it.
 3. **[Architecture](../architecture)**, then [Develop and release](../guide/develop): how the parts work together and
    talk, the layout of the repository, a layer from end to end.
 4. **[Where the domain code lives](./domain)**: for geodesy, projections, orientation, the camera, labels and the
-   rest, the files that compute, draw and expose each; the choices behind them.
+   rest, the files that compute, draw and expose each; the choices behind them. **[Changing the geodesy](./geodesy)**:
+   the projections and the geoid for a geodesist, their acceptance test against PROJ.
 5. **[Visual tests](./visual-tests)**: how the examples are drawn and compared, reading a failure, updating a picture.
 6. **[A pull request](./pull-request)**: from a branch to `main`, the checks, the review.
 7. **[Exercises](./exercises)**: katas in the repository itself, each checked by a test, from an hour to a day.

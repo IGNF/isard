@@ -1,0 +1,26 @@
+[package]
+name = "isard-cli"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "isard's command line: data prepared before the map by the computations the map runs (isard-geodesy): GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes turned to true north, the projections checked against PROJ"
+
+[[bin]]
+name = "isard"
+path = "src/main.rs"
+
+[dependencies]
+glam.workspace = true
+isard-geodesy = { path = "../geodesy" }
+# GeoJSON read and written, its members in alphabetical order (`preserve_order` would reach the other crates'
+# serde_json in a workspace build: their maps' order)
+serde_json = "1"
+# GeoTIFF read and written, in pure Rust: uncompressed, LZW and Deflate
+tiff = { version = "0.11", default-features = false, features = ["deflate", "lzw"] }
+
+[lints]
+workspace = true

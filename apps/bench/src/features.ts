@@ -1,7 +1,8 @@
 /**
  * A million features pushed by the page (`bun run perf features`): fills, lines or circles over France, given as GeoJSON
  * or as a GeoArrow table (`?kind=fills|lines|circles&input=geojson|geoarrow&count=`), their color a function of a
- * string attribute. The page times the layer's creation and its first frame and weighs what the layer holds (the JS
+ * string attribute; in a projected CRS with `&crs=2154` (Lambert-93: the collection's `crs` member, the table's column
+ * metadata), as a WFS's or a GeoParquet's in France come, the map reprojecting them. The page times the layer's creation and its first frame and weighs what the layer holds (the JS
  * heap after a collection, the data itself apart), then leaves the map to `perf.ts` to drag.
  */
 import {
@@ -19,11 +20,15 @@ import {
   vectorFromArray,
 } from 'apache-arrow';
 import { GeoMap } from 'isard';
+import { getCrs } from 'isard/projections';
 
 const params = new URLSearchParams(location.search);
 const kind = params.get('kind') ?? 'fills';
 const input = params.get('input') ?? 'geojson';
 const count = Number(params.get('count') ?? 1_000_000);
+/** The EPSG code of the features' CRS, if not longitudes and latitudes */
+const code = params.get('crs');
+const crs = code ? getCrs(`EPSG:${code}`) : undefined;
 
 const found = document.getElementById('view');
 if (!(found instanceof HTMLDivElement)) throw new Error('#view missing');
@@ -37,8 +42,19 @@ const [WEST, SOUTH, EAST, NORTH] = [-5, 42, 8, 51];
 const step = [(EAST - WEST) / side, (NORTH - SOUTH) / side] as const;
 const corner = (i: number): [number, number] => [WEST + (i % side) * step[0], SOUTH + Math.floor(i / side) * step[1]];
 
+/** A position in the features' CRS */
+const placed = ([lon, lat]: [number, number]): [number, number] => {
+  if (!crs) return [lon, lat];
+
+  const [x = 0, y = 0] = crs.forward([lon, lat]);
+
+  return [x, y];
+};
+
 /** Each feature's positions: a square of 80 % of its cell (closed), a line across it, or its center */
-const shape = (i: number): [number, number][] => {
+const shape = (i: number): [number, number][] => lonLatShape(i).map(placed);
+
+const lonLatShape = (i: number): [number, number][] => {
   const [x, y] = corner(i);
   const [w, h] = [step[0] * 0.8, step[1] * 0.8];
 
@@ -62,6 +78,7 @@ const shape = (i: number): [number, number][] => {
 
 const geoJson = () => ({
   type: 'FeatureCollection' as const,
+  ...(code ? { crs: { type: 'name' as const, properties: { name: `urn:ogc:def:crs:EPSG::${code}` } } } : {}),
   features: Array.from({ length: count }, (_, i) => {
     const coordinates = shape(i);
     const properties = { kind: KINDS[i % KINDS.length] ?? '', value: i % 100 };
@@ -120,7 +137,15 @@ const geoArrow = () => {
   const kinds = vectorFromArray(Array.from({ length: count }, (_, i) => KINDS[i % KINDS.length] ?? ''));
   const values = makeVector(Float64Array.from({ length: count }, (_, i) => i % 100));
   const fields = [
-    new Field('geometry', geometry.type, false, new Map([['ARROW:extension:name', extension]])),
+    new Field(
+      'geometry',
+      geometry.type,
+      false,
+      new Map([
+        ['ARROW:extension:name', extension],
+        ...(code ? [['ARROW:extension:metadata', JSON.stringify({ crs: `EPSG:${code}` })] as [string, string]] : []),
+      ]),
+    ),
     new Field('kind', kinds.type, false),
     new Field('value', values.type, false),
   ];

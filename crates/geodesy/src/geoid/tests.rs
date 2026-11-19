@@ -1,40 +1,38 @@
 use super::*;
 
-/// The kept nodes' error against the full grid (`scripts/geoid.ts`), plus a centimetre of rounding
-fn assert_near(lon: f64, lat: f64, expected: f64, within: f64) {
-    let h = height(lon, lat);
-
-    assert!((h - expected).abs() < within, "{lon} {lat}: {h}, PROJ {expected}");
-}
-
 #[test]
 fn matches_proj() {
-    // PROJ 9.8 with each territory's full grid:
-    // echo "lon lat 0" | cs2cs +proj=longlat +ellps=GRS80 +geoidgrids=<grid> +vunits=m +to +proj=longlat
-    // +ellps=GRS80 +vunits=m
-    for (lon, lat, expected) in [(2.35, 48.85, 43.7955), (3.06, 50.63, 43.944), (6.87, 45.92, 52.897)] {
-        assert_near(lon, lat, expected, 0.34); // fr_ign_RAF20.tif
-    }
+    // The reference points of tests/fixtures/geoid.json (`isard proj-check`: PROJ's `cct` with each territory's full
+    // grid), within the error of the kept nodes the manifest gives (`within`) and a centimetre of rounding
+    let manifest = manifest::parse(include_str!("../../data/geoid/grids.json")).unwrap();
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../tests/fixtures/geoid.json")).unwrap();
+    let points = fixture["points"].as_array().unwrap();
+    let failures: Vec<String> = points
+        .iter()
+        .filter_map(|point| {
+            let name = point["grid"].as_str().unwrap();
+            let grid = manifest.grids.iter().find(|g| g.name == name)?;
+            let (lon, lat, expected) = (
+                point["lon"].as_f64().unwrap(),
+                point["lat"].as_f64().unwrap(),
+                point["height"].as_f64().unwrap(),
+            );
+            let h = height(lon, lat);
 
-    for (lon, lat, expected, within) in [
-        (-61.66, 16.04, -39.3925, 0.07), // Guadeloupe, la Soufrière: fr_ign_RAGTBT2016.tif
-        (-61.53, 16.24, -40.5348, 0.07), // Pointe-à-Pitre
-        (-61.07, 14.61, -38.2498, 0.09), // Martinique, Fort-de-France: fr_ign_RAMART2016.tif
-        (-61.17, 14.81, -38.4031, 0.09), // Montagne Pelée
-        (-63.08, 18.07, -43.2672, 0.04), // Saint-Martin, Marigot: fr_ign_gg10_smv2.tif
-        (-52.33, 4.94, -34.4787, 0.11),  // French Guiana, Cayenne: fr_ign_ggguy15.tif
-        (-54.03, 3.64, -31.8153, 0.11),  // Maripasoula
-        (55.45, -20.88, 3.1630, 0.02),   // Réunion, Saint-Denis: fr_ign_RAR07_bl.tif
-        (55.48, -21.10, 7.0070, 0.02),   // Piton des Neiges
-        (45.23, -12.78, -19.7108, 0.02), // Mayotte, Mamoudzou: fr_ign_ggm04v1.tif
-        (-56.18, 46.78, -1.3918, 0.09),  // Saint-Pierre: fr_ign_RASPM2018.tif
-        (-61.07, 16.31, -44.2649, 0.06), // La Désirade: fr_ign_RALD2016.tif
-        (-61.58, 15.86, -40.0024, 0.05), // Les Saintes, Terre-de-Haut: fr_ign_RALS2016.tif
-        (-61.31, 15.88, -40.4449, 0.04), // Marie-Galante, Grand-Bourg: fr_ign_RAMG2016.tif
-        (-62.85, 17.90, -42.6022, 0.08), // Saint-Barthélemy, Gustavia: fr_ign_gg10_sbv2.tif
-    ] {
-        assert_near(lon, lat, expected, within);
-    }
+            ((h - expected).abs() >= grid.within + 0.01)
+                .then(|| format!("{name} at {lon}, {lat}: {h}, PROJ {expected}"))
+        })
+        .collect();
+
+    // Every grid tested
+    assert!(
+        manifest
+            .grids
+            .iter()
+            .all(|g| points.iter().any(|p| p["grid"].as_str() == Some(g.name.as_str())))
+    );
+    assert!(failures.is_empty(), "{failures:#?}");
 }
 
 #[test]

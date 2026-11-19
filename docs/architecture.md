@@ -19,18 +19,26 @@ labels…), which files compute, draw and expose it.
 
 A **functional core in an imperative shell**, close to a hexagonal architecture (ports and adapters):
 
-- **The core, pure**: `crates/core`, `crates/tiles3d`, `crates/pointcloud` and `crates/grid`. No GPU, no browser, no
-  I/O: given a camera, the tiles that arrived and the page's arrays, they compute what is in view, what to load, where
-  the labels go and the geometry the GPU gets. Tested natively (`cargo test`).
+- **The core, pure**: `crates/geodesy`, `crates/core`, `crates/tiles3d`, `crates/pointcloud` and `crates/grid`. No
+  GPU, no browser, no I/O: given a camera, the tiles that arrived and the page's arrays, they compute what is in view,
+  what to load, where the labels go and the geometry the GPU gets; `crates/geodesy` holds the domain computations
+  they place things by (the bodies' ellipsoids, the geoid, the projections, the meridians' convergence). Tested
+  natively (`cargo test`).
 - **The GPU's adapter**: `crates/engine-wgpu`. It turns what the core computes into wgpu's buffers, textures, pipelines
   and passes, and is the only crate that holds GPU objects.
 - **The browser's and the developer's side**: `packages/typescript`. The API an application calls, the canvas and its
   events, the network, the workers, the formats read.
+- **A machine's side**: `crates/cli`, the native command line `isard`. Files read and written around
+  `crates/geodesy`: data prepared before the map by the computations the map runs
+  ([data prepared before the map](./guide/prepare)).
 
-**The dependency rule**: dependencies point inwards. `engine-wgpu` depends on the pure crates, `tiles3d` and
-`pointcloud` on `core`, `grid` on none of them; nothing depends on `engine-wgpu`, and no pure crate on wgpu or the
-browser. The TypeScript reaches the Rust only through the modules' generated bindings (`src/wasm/`). What can be
-computed without a GPU belongs in a pure crate, where it is tested without a browser.
+**The dependency rule**: dependencies point inwards. `crates/geodesy` depends on none of the others, and the others
+on it for the domain (`core`, `tiles3d`, `pointcloud`, `engine-wgpu`, `cli`); `engine-wgpu` depends on the pure
+crates, `tiles3d` and `pointcloud` on `core`, `grid` on none of them; nothing depends on `engine-wgpu` or `cli`, and no
+pure crate on wgpu or the browser: neither wgpu, naga, web-sys, js-sys nor wasm-bindgen but behind the features that
+build their WebAssembly module (`module`, `js`), which `bun run lint` checks (`scripts/dependency-rule.ts`). The TypeScript reaches the Rust only through the modules' generated bindings
+(`src/wasm/`). What can be computed without a GPU belongs in a pure crate, where it is tested without a browser; a
+domain computation the map and the data prepared for it share, in `crates/geodesy`.
 
 **The ports.** Explicit where the halves meet: the wasm-bindgen API, the `#[wasm_bindgen] impl Engine` blocks of
 `crates/engine-wgpu/src` and each format module's `module.rs` (`crates/tiles3d`, `crates/pointcloud`, `crates/grid`,
@@ -54,17 +62,20 @@ One port is injected: the 3D Tiles and point cloud loader the page hands the eng
 
 ## The engines
 
-The core is built from five crates, four of them free of the GPU and I/O (tested natively):
+The core is built from six crates, five of them free of the GPU and I/O (tested natively); a seventh, the command
+line, runs the domain's natively:
 
 | Crate | What it does |
 |---|---|
-| `crates/core` | the camera and its projections (globe, Mercator, first person), the bodies (Earth, Moon, Mars), the French geoid (mainland and overseas), the selection of tiles in view, label placement, polygons, the vector tiles made ready for the GPU (`vector_tiles`), a frame's draw list and its passes (`draw`), and exported to the basemap workers as the tessellation module (feature `module`) |
+| `crates/geodesy` | the domain computations: the bodies (Earth, Moon, Mars) and their ECEF and east-north-up frames, the French geoid (mainland and overseas), the built-in projections (Lambert-93, the CC zones, UTM, the overseas and polar grids) forward and inverse with their meridians' convergence and scale factor, attitudes turned to true north; the SDK's built-in CRSs as its module (feature `module`); the geoid's grids described by a manifest read at build time; checked against PROJ (`tests/fixtures/crs.json`, `geoid.json`) |
+| `crates/core` | the camera and its views (globe, Mercator, the flat views of a projected CRS, first person), the selection of tiles in view, label placement, polygons, the vector tiles made ready for the GPU (`vector_tiles`), a frame's draw list and its passes (`draw`), and exported to the basemap workers as the tessellation module (feature `module`) |
 | `crates/tiles3d` | the 3D Tiles tree and its traversal (refinement, implicit tiling), the decoding of b3dm, pnts and glb (meshopt, quantization, metadata) |
 | `crates/pointcloud` | COPC point clouds: the LAS header, the octree hierarchy, its traversal; the LAZ decoder built apart |
 | `crates/engine-wgpu` | the engine on wgpu, exported to JavaScript and built natively too (its host behind ports, below): the ground (rasters over the relief), the layers (`render/`, their shaders in WGSL), the passes (shadows and night, viewsheds, panoramas, custom layers), picking |
 | `crates/grid` | GRIB2 and classic NetCDF files read into grids of longitudes and latitudes (a model's wind) |
+| `crates/cli` | the command line `isard`, native: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ; built and run in the checks (`bun run test:cli`) |
 
-It ships as eight WebAssembly modules, loaded only when needed:
+It ships as nine WebAssembly modules, eight loaded only when needed:
 
 | Module | Size (gzip) | Loaded |
 |---|---|---|
@@ -75,6 +86,7 @@ It ships as eight WebAssembly modules, loaded only when needed:
 | `isard_tiles3d_bg.wasm` | ~66 KB | in the decoding workers, with the first tile of a 3D Tiles layer or a model: its content decoded for the GPU (b3dm, glb, pnts, meshopt), the engine then only uploading it |
 | `isard_sog_bg.wasm` | ~136 KB | in the decoding workers, with the first SOG file of splats (`addSplats`): the 3D Tiles module with a lossless WebP decoder |
 | `isard_grid_bg.wasm` | ~68 KB | in the basemap workers, with the first GRIB2 or NetCDF file `map.readGrids` reads (its grids to the page) or the first `vectorTiles().streetWind` (the potential flow round the buildings) |
+| `isard_geodesy_bg.wasm` | ~20 KB | with the package itself, embedded in it (base64) and compiled the first time a CRS needs it (a map without one never pays for it): the projections of the built-in CRSs (`crates/geodesy`, `data/crs.ts` a facade over it); the basemap workers get the page's compiled module |
 | `isard_tess_bg.wasm` | ~37 KB | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`isard_core::mesh::vector_tiles`), which then only uploads them |
 
 The engine holds no network code of its own beyond the raster downloads: it says what it wants (`wantedTiles`, the
@@ -287,16 +299,18 @@ reads), keeping its opacity when a tile brings it again.
 
 ## Directions
 
-Five changes of the architecture are decided, each in its issue, and being implemented. The rest of this page
-describes the code as it is today; each direction below says what it is today, where it goes, and why.
+Five changes of the architecture are decided, each in its issue: one done, four being implemented. The rest of this
+page describes the code as it is today; each direction below says what it is today, where it goes, and why.
 
-- **Domain tools in one crate** ([#499](https://github.com/IGNF/isard/issues/499)). *Today*: geodesy and the geoid in
-  `crates/core/src/body`, the projections in `crates/core/src/view/camera/{conic,transverse}.rs` and again in
-  `packages/typescript/src/data/crs.ts`. *Target*: one pure crate of the domain computations (ellipsoids, geoids,
-  projections forward and inverse, the meridians' convergence and the scale factor, the ECEF and east-north-up frames),
-  run by the engine, by the SDK's built-in CRSs through a small module, and by a native command line that prepares data
-  before the map. *Why*: the map and the data prepared for it give the same numbers, and the projections are written
-  once ([#497](https://github.com/IGNF/isard/issues/497) checks both sides against PROJ meanwhile).
+- **Domain tools in one crate** ([#499](https://github.com/IGNF/isard/issues/499)), *done*. `crates/geodesy`
+  holds the domain computations (ellipsoids, geoids, projections forward and inverse on any ellipsoid, the meridians'
+  convergence and the scale factor, the ECEF and east-north-up frames, attitudes to true north), moved out of
+  `crates/core`: the engine runs them in the map, the SDK's built-in CRSs through its WebAssembly module (embedded in
+  the package, compiled the first time a CRS needs it, its calls synchronous, the bulk paths one call for all their points), the
+  native command line `crates/cli` before the map. The geoid's grids are described by a manifest read when the crate is
+  built. *Why*: one source of truth per domain, kept by people who need not know the engine
+  ([changing the geodesy](./contribute/geodesy)); the map and the data prepared for it give the same numbers, checked
+  against PROJ (`isard proj-check`, [#497](https://github.com/IGNF/isard/issues/497)).
 - **The engine's I/O behind ports** ([#500](https://github.com/IGNF/isard/issues/500)). *Today*: the browser called
   from inside the engine, a web build only; `setTileLoader` the one port. *Target*: traits for what the engine asks of
   its host (a tile source and its abort, an image decoder, the surface, the clock) on `setTileLoader`'s model, the

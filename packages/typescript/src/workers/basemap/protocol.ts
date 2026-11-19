@@ -107,6 +107,8 @@ export type BasemapRequest =
   | { type: 'requests'; rules: RequestRules }
   /** Where the tessellation module is (`isard_tess_bg.wasm`), loaded with the first `vectors` job */
   | { type: 'tess'; url: string }
+  /** The page's geodesy module, compiled (the CRSs' projections: `geodesy.ts`), the worker's first message */
+  | { type: 'geodesy'; module: WebAssembly.Module }
   | {
       type: 'init';
       /** Renderers by key: each draws its own layers of the same source */

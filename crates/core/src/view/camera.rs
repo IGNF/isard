@@ -44,16 +44,17 @@ mod reference;
 mod tests;
 mod transverse;
 
-pub use conic::{Conic, ConicFrame};
+pub use conic::ConicFrame;
 pub use first_person::FirstPerson;
 pub use fit::{FitBox, Padding};
 pub use frames::{ReliefTops, View, lon_lat, mercator, unit};
 pub use globe::Globe;
-pub use plane::{Plane, PlaneFrame};
-pub use transverse::{Transverse, TransverseFrame};
+pub use plane::{PlaneFrame, reaches};
+pub use transverse::TransverseFrame;
 
-use crate::body::geodesy::Body;
 use glam::{DMat4, DVec2, DVec3};
+use isard_geodesy::body::Body;
+use isard_geodesy::projection::Projection;
 use std::f64::consts::PI;
 
 /// Size of the world in CSS pixels at zoom 0 (`MapLibre` convention)
@@ -117,7 +118,7 @@ pub struct Camera {
     /// center: a top view or a section without vanishing lines; not on the globe
     pub orthographic: bool,
     /// A flat view in a projected CRS (Lambert-93, a UTM zone…) in place of Web Mercator's plane; not on the globe
-    pub plane: Option<Plane>,
+    pub plane: Option<Projection>,
 }
 
 impl Camera {
@@ -203,7 +204,7 @@ impl Camera {
         // On the globe, the zoom follows the latitude to keep the globe's size (`shift_center`): the floor is the
         // equator's, lowered by the same amount, so the whole globe can be seen from any latitude
         let floor = if let Some(plane) = &self.plane {
-            self.min_zoom.max(plane.min_zoom())
+            self.min_zoom.max(plane::min_zoom(plane))
         } else if self.globe {
             self.min_zoom + lon_lat(self.center).y.to_radians().cos().max(1e-3).log2()
         } else {

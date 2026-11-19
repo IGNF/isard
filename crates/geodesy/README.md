@@ -1,0 +1,49 @@
+# isard-geodesy
+
+> **The domain computations, once.** The bodies' ellipsoids, the French geoid, the built-in projections, the
+> meridians' convergence: pure Rust, no GPU, no browser, no I/O. The engine runs them in the map, the SDK through
+> their WebAssembly module, the [command line](../cli/) before the map, so that a file prepared once and the same file
+> reprojected on the fly give the same numbers.
+
+```mermaid
+flowchart LR
+  geodesy["isard-geodesy<br/>ellipsoids · geoid · projections · convergence"]
+  geodesy --> core["isard-core<br/>the camera's flat views, the relief raised"]
+  geodesy --> formats["isard-tiles3d, isard-pointcloud<br/>tiles placed on the body"]
+  geodesy --> engine["isard-wgpu<br/>3D Tiles and point clouds lifted by the geoid"]
+  geodesy --> cli["isard-cli<br/>data prepared before the map"]
+  geodesy --> sdk["isard_geodesy_bg.wasm (feature module)<br/>the SDK's built-in CRSs"]
+```
+
+```sh
+cargo test -p isard-geodesy     # the tests, PROJ's reference points among them
+```
+
+| Module | |
+|---|---|
+| `body` | the bodies (WGS 84, the Moon, Mars): longitude, latitude and height to body-centered coordinates (ECEF, the frame of 3D Tiles) and back, the local east-north-up axes |
+| `geoid` | the IGN's geoid grids over mainland France (RAF20) and overseas: altitudes to heights above the ellipsoid (`data/geoid/`, made by `scripts/geoid.ts`) |
+| `projection` | Lambert-93, the CC zones and the polar stereographic grids (`Conic`), the UTM zones and the overseas territories' grids (`Transverse`, Krüger's series), forward and inverse, with the meridians' convergence and the scale factor (`convergence_and_scale`) |
+| `crs` | the CRSs built in by EPSG code or name (`epsg_code`, as `data/crs.ts`'s `epsgCode`): longitudes and latitudes, Web Mercator and the projections |
+| `orientation` | a vehicle's attitude (heading, pitch, roll as iTowns reads them), turned from a grid's north to the true north |
+
+## Checked against PROJ
+
+`tests/fixtures/crs.json` holds 77 points in 33 of the CRSs built in, computed with PROJ: easting, northing, the
+meridians' convergence and the scale factor. `projection/tests.rs` reads it (forward and back within a millimetre,
+1e-6° of convergence, 1e-7 of scale), the SDK's `bun test` of `data/crs.ts` and of `gridNorth` too.
+`tests/fixtures/geoid.json` holds a point or more of each geoid grid with PROJ's height (`geoid/tests.rs`).
+`cargo run -p isard-cli -- proj-check` makes both again with PROJ and compares; `--write` writes the files again.
+
+## In the SDK
+
+The SDK's built-in CRSs (`packages/typescript/src/data/crs.ts`) are a facade over this crate's WebAssembly module
+(feature `module`, `src/module.rs`, `isard_geodesy_bg.wasm`): embedded in the package and compiled at its import, its
+calls synchronous, arrays of points converted in one call. `bun run build` makes it.
+
+## The geoid's grids
+
+`data/geoid/grids.json` describes them (territory, PROJ grid, datum, layer, geometry); `build.rs` reads it when the
+crate is built and embeds each `<name>.bin`. A grid is added or replaced without code: the manifest, `bun
+scripts/geoid.ts`, a reference point in `tests/fixtures/geoid.json` and `isard proj-check --write`
+([changing the geodesy](../../docs/contribute/geodesy.md)).

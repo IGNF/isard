@@ -1,10 +1,24 @@
 {
-  "generator": "bun scripts/crs-fixture.ts, PROJ 9.8.0, March 2nd, 2026",
   "definitions": {
     "2154": "+proj=lcc +lat_0=46.5 +lon_0=3 +lat_1=49 +lat_2=44 +x_0=700000 +y_0=6600000 +ellps=GRS80",
+    "25828": "+proj=utm +zone=28 +ellps=GRS80",
+    "25830": "+proj=utm +zone=30 +ellps=GRS80",
+    "25832": "+proj=utm +zone=32 +ellps=GRS80",
+    "25838": "+proj=utm +zone=38 +ellps=GRS80",
     "2972": "+proj=utm +zone=22 +ellps=GRS80",
     "2975": "+proj=utm +zone=40 +south +ellps=GRS80",
     "3031": "+proj=stere +lat_0=-90 +lat_ts=-71 +lon_0=0 +x_0=0 +y_0=0 +datum=WGS84",
+    "32601": "+proj=utm +zone=1 +datum=WGS84",
+    "32620": "+proj=utm +zone=20 +datum=WGS84",
+    "32631": "+proj=utm +zone=31 +datum=WGS84",
+    "32633": "+proj=utm +zone=33 +datum=WGS84",
+    "32660": "+proj=utm +zone=60 +datum=WGS84",
+    "32661": "+proj=stere +lat_0=90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84",
+    "32701": "+proj=utm +zone=1 +south +datum=WGS84",
+    "32718": "+proj=utm +zone=18 +south +datum=WGS84",
+    "32740": "+proj=utm +zone=40 +south +datum=WGS84",
+    "32760": "+proj=utm +zone=60 +south +datum=WGS84",
+    "32761": "+proj=stere +lat_0=-90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84",
     "3413": "+proj=stere +lat_0=90 +lat_ts=70 +lon_0=-45 +x_0=0 +y_0=0 +datum=WGS84",
     "3942": "+proj=lcc +lat_0=42 +lon_0=3 +lat_1=41.25 +lat_2=42.75 +x_0=1700000 +y_0=1200000 +ellps=GRS80",
     "3943": "+proj=lcc +lat_0=43 +lon_0=3 +lat_1=42.25 +lat_2=43.75 +x_0=1700000 +y_0=2200000 +ellps=GRS80",
@@ -18,639 +32,779 @@
     "3995": "+proj=stere +lat_0=90 +lat_ts=71 +lon_0=0 +x_0=0 +y_0=0 +datum=WGS84",
     "4467": "+proj=utm +zone=21 +ellps=GRS80",
     "4471": "+proj=utm +zone=38 +south +ellps=GRS80",
-    "5490": "+proj=utm +zone=20 +ellps=GRS80",
-    "25828": "+proj=utm +zone=28 +ellps=GRS80",
-    "25830": "+proj=utm +zone=30 +ellps=GRS80",
-    "25832": "+proj=utm +zone=32 +ellps=GRS80",
-    "25838": "+proj=utm +zone=38 +ellps=GRS80",
-    "32601": "+proj=utm +zone=1 +datum=WGS84",
-    "32620": "+proj=utm +zone=20 +datum=WGS84",
-    "32631": "+proj=utm +zone=31 +datum=WGS84",
-    "32633": "+proj=utm +zone=33 +datum=WGS84",
-    "32660": "+proj=utm +zone=60 +datum=WGS84",
-    "32661": "+proj=stere +lat_0=90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84",
-    "32701": "+proj=utm +zone=1 +south +datum=WGS84",
-    "32718": "+proj=utm +zone=18 +south +datum=WGS84",
-    "32740": "+proj=utm +zone=40 +south +datum=WGS84",
-    "32760": "+proj=utm +zone=60 +south +datum=WGS84",
-    "32761": "+proj=stere +lat_0=-90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84"
+    "5490": "+proj=utm +zone=20 +ellps=GRS80"
   },
+  "generator": "isard proj-check --write, PROJ 9.8.0, March 2nd, 2026",
   "points": [
     {
       "code": 2154,
-      "lon": 2.3461,
+      "convergence": -0.47447492,
       "lat": 48.8462,
+      "lon": 2.3461,
+      "place": "the Panthéon",
+      "scale": 0.99988505,
       "x": 652011.881683,
-      "y": 6860882.565485,
-      "convergence": -0.47447492
+      "y": 6860882.565485
     },
     {
       "code": 2154,
-      "lon": 3,
+      "convergence": -0.0,
       "lat": 46.5,
-      "x": 700000,
-      "y": 6600000,
-      "convergence": 0
+      "lon": 3.0,
+      "place": "the natural origin",
+      "scale": 0.99905109,
+      "x": 700000.0,
+      "y": 6600000.0
     },
     {
       "code": 2154,
-      "lon": -4.4861,
+      "convergence": -5.43197229,
       "lat": 48.3904,
+      "lon": -4.4861,
+      "place": "Brest",
+      "scale": 0.99958857,
       "x": 146632.978528,
-      "y": 6836262.326656,
-      "convergence": -5.43197229
+      "y": 6836262.326656
     },
     {
       "code": 2154,
-      "lon": 7.262,
+      "convergence": 3.09254029,
       "lat": 43.7102,
+      "lon": 7.262,
+      "place": "Nice",
+      "scale": 1.00022908,
       "x": 1043410.159722,
-      "y": 6299400.042973,
-      "convergence": 3.09254029
+      "y": 6299400.042973
     },
     {
       "code": 2154,
-      "lon": 9.45,
+      "convergence": 4.68017008,
       "lat": 42.7,
+      "lon": 9.45,
+      "place": "Bastia",
+      "scale": 1.00121771,
       "x": 1228546.045316,
-      "y": 6199420.643975,
-      "convergence": 4.68017008
+      "y": 6199420.643975
     },
     {
       "code": 2154,
-      "lon": 7.7521,
+      "convergence": 3.44816066,
       "lat": 48.5734,
+      "lon": 7.7521,
+      "place": "Strasbourg",
+      "scale": 0.99969969,
       "x": 1050362.695358,
-      "y": 6840899.647188,
-      "convergence": 3.44816066
+      "y": 6840899.647188
     },
     {
       "code": 2154,
-      "lon": 2.3768,
+      "convergence": -0.45219876,
       "lat": 51.0344,
+      "lon": 2.3768,
+      "place": "Dunkirk",
+      "scale": 1.00224413,
       "x": 656187.517347,
-      "y": 7104472.92396,
-      "convergence": -0.45219876
+      "y": 7104472.92396
     },
     {
       "code": 2154,
-      "lon": 9.1592,
+      "convergence": 4.46916335,
       "lat": 41.3874,
+      "lon": 9.1592,
+      "place": "Bonifacio",
+      "scale": 1.0029393,
       "x": 1216149.832681,
-      "y": 6051869.14964,
-      "convergence": 4.46916335
+      "y": 6051869.14964
     },
     {
       "code": 2972,
-      "lon": -52.3135,
+      "convergence": -0.11272676,
       "lat": 4.9224,
+      "lon": -52.3135,
+      "place": "Cayenne",
+      "scale": 0.99986254,
       "x": 354363.155496,
-      "y": 544229.781518,
-      "convergence": -0.11272676
+      "y": 544229.781518
     },
     {
       "code": 2972,
-      "lon": -54.03,
+      "convergence": -0.29068658,
       "lat": 5.5,
+      "lon": -54.03,
+      "place": "Saint-Laurent-du-Maroni",
+      "scale": 1.0009958,
       "x": 164224.071079,
-      "y": 608785.537593,
-      "convergence": -0.29068658
+      "y": 608785.537593
     },
     {
       "code": 2975,
-      "lon": 55.4504,
+      "convergence": 0.55238771,
       "lat": -20.8789,
+      "lon": 55.4504,
+      "place": "Saint-Denis",
+      "scale": 0.9999211,
       "x": 338807.609393,
-      "y": 7690477.745404,
-      "convergence": 0.55238771
+      "y": 7690477.745404
     },
     {
       "code": 2975,
-      "lon": 55.4781,
+      "convergence": 0.55391952,
       "lat": -21.3393,
+      "lon": 55.4781,
+      "place": "Saint-Pierre",
+      "scale": 0.9999078,
       "x": 342177.21551,
-      "y": 7639537.490741,
-      "convergence": 0.55391952
+      "y": 7639537.490741
     },
     {
       "code": 2975,
-      "lon": 57,
-      "lat": -21,
-      "x": 500000,
-      "y": 7677852.361717,
-      "convergence": 0
+      "convergence": -0.0,
+      "lat": -21.0,
+      "lon": 57.0,
+      "place": "the zone's meridian",
+      "scale": 0.9996,
+      "x": 500000.0,
+      "y": 7677852.361717
     },
     {
       "code": 3031,
-      "lon": 166.67,
+      "convergence": -166.67,
       "lat": -77.85,
+      "lon": 166.67,
+      "place": "McMurdo",
+      "scale": 0.9837858,
       "x": 305467.162732,
-      "y": -1289201.537714,
-      "convergence": -166.67
+      "y": -1289201.537714
     },
     {
       "code": 3031,
-      "lon": -60,
-      "lat": -65,
+      "convergence": 60.0,
+      "lat": -65.0,
+      "lon": -60.0,
+      "place": "the Antarctic Peninsula",
+      "scale": 1.02054901,
       "x": -2388932.766882,
-      "y": 1379250.976035,
-      "convergence": 60
+      "y": 1379250.976035
     },
     {
       "code": 3031,
-      "lon": 0,
-      "lat": -71,
-      "x": 0,
-      "y": 2082760.108543,
-      "convergence": 0
+      "convergence": -0.0,
+      "lat": -71.0,
+      "lon": 0.0,
+      "place": "the standard parallel",
+      "scale": 1.0,
+      "x": 0.0,
+      "y": 2082760.108543
     },
     {
       "code": 3031,
-      "lon": 90,
-      "lat": -85,
+      "convergence": -90.0,
+      "lat": -85.0,
+      "lon": 90.0,
+      "place": "the East Antarctic Plateau",
+      "scale": 0.97462333,
       "x": 543593.298107,
-      "y": 0,
-      "convergence": -90
+      "y": 0.0
     },
     {
       "code": 3413,
-      "lon": -45,
-      "lat": 75,
-      "x": 0,
-      "y": -1633879.497471,
-      "convergence": 0
+      "convergence": -0.0,
+      "lat": 75.0,
+      "lon": -45.0,
+      "place": "the central meridian",
+      "scale": 0.98666428,
+      "x": 0.0,
+      "y": -1633879.497471
     },
     {
       "code": 3413,
-      "lon": 15.6,
+      "convergence": 60.6,
       "lat": 78.2,
+      "lon": 15.6,
+      "place": "Svalbard",
+      "scale": 0.98021397,
       "x": 1117433.72186,
-      "y": -629641.543184,
-      "convergence": 60.6
+      "y": -629641.543184
     },
     {
       "code": 3413,
-      "lon": -51.7216,
+      "convergence": -6.7216,
       "lat": 64.1814,
+      "lon": -51.7216,
+      "place": "Nuuk",
+      "scale": 1.02077378,
       "x": -332789.287645,
-      "y": -2823712.946396,
-      "convergence": -6.7216
+      "y": -2823712.946396
     },
     {
       "code": 3413,
-      "lon": 100,
-      "lat": 80,
+      "convergence": 145.0,
+      "lat": 80.0,
+      "lon": 100.0,
+      "place": "the Arctic Ocean",
+      "scale": 0.97728098,
       "x": 622858.29434,
-      "y": 889533.831544,
-      "convergence": 145
+      "y": 889533.831544
     },
     {
       "code": 3942,
-      "lon": 3,
-      "lat": 42,
-      "x": 1700000,
-      "y": 1200000,
-      "convergence": 0
+      "convergence": -0.0,
+      "lat": 42.0,
+      "lon": 3.0,
+      "place": "the zone's origin",
+      "scale": 0.99991464,
+      "x": 1700000.0,
+      "y": 1200000.0
     },
     {
       "code": 3942,
-      "lon": 2.8948,
+      "convergence": -0.07039458,
       "lat": 42.6887,
+      "lon": 2.8948,
+      "place": "Perpignan",
+      "scale": 0.99998657,
       "x": 1691378.830399,
-      "y": 1276501.374106,
-      "convergence": -0.07039458
+      "y": 1276501.374106
     },
     {
       "code": 3942,
-      "lon": 9.5,
+      "convergence": 4.349475,
       "lat": 42.4,
+      "lon": 9.5,
+      "place": "east of its central meridian",
+      "scale": 0.99993879,
       "x": 2234597.576725,
-      "y": 1264728.543358,
-      "convergence": 4.349475
+      "y": 1264728.543358
     },
     {
       "code": 3943,
-      "lon": 3,
-      "lat": 43,
-      "x": 1700000,
-      "y": 2200000,
-      "convergence": 0
+      "convergence": -0.0,
+      "lat": 43.0,
+      "lon": 3.0,
+      "place": "the zone's origin",
+      "scale": 0.99991463,
+      "x": 1700000.0,
+      "y": 2200000.0
     },
     {
       "code": 3943,
-      "lon": 3.8767,
+      "convergence": 0.59792528,
       "lat": 43.6108,
+      "lon": 3.8767,
+      "place": "Montpellier",
+      "scale": 0.99997115,
       "x": 1770771.465071,
-      "y": 2268223.841346,
-      "convergence": 0.59792528
+      "y": 2268223.841346
     },
     {
       "code": 3943,
-      "lon": -1.5,
+      "convergence": -3.06908153,
       "lat": 43.4,
+      "lon": -1.5,
+      "place": "west of its central meridian",
+      "scale": 0.99993878,
       "x": 1335651.460881,
-      "y": 2254195.820143,
-      "convergence": -3.06908153
+      "y": 2254195.820143
     },
     {
       "code": 3944,
-      "lon": 3,
-      "lat": 44,
-      "x": 1700000,
-      "y": 3200000,
-      "convergence": 0
+      "convergence": -0.0,
+      "lat": 44.0,
+      "lon": 3.0,
+      "place": "the zone's origin",
+      "scale": 0.99991462,
+      "x": 1700000.0,
+      "y": 3200000.0
     },
     {
       "code": 3944,
-      "lon": 1.4442,
+      "convergence": -1.08078079,
       "lat": 43.6047,
+      "lon": 1.4442,
+      "place": "Toulouse",
+      "scale": 0.99993848,
       "x": 1574404.87841,
-      "y": 3157266.851864,
-      "convergence": -1.08078079
+      "y": 3157266.851864
     },
     {
       "code": 3944,
-      "lon": 7.4,
+      "convergence": 3.05658534,
       "lat": 43.8,
+      "lon": 7.4,
+      "place": "east of its central meridian",
+      "scale": 0.99992079,
       "x": 2053894.594894,
-      "y": 3187221.724706,
-      "convergence": 3.05658534
+      "y": 3187221.724706
     },
     {
       "code": 3945,
-      "lon": 3,
-      "lat": 45,
-      "x": 1700000,
-      "y": 4200000,
-      "convergence": 0
+      "convergence": -0.0,
+      "lat": 45.0,
+      "lon": 3.0,
+      "place": "the zone's origin",
+      "scale": 0.99991461,
+      "x": 1700000.0,
+      "y": 4200000.0
     },
     {
       "code": 3945,
-      "lon": -0.5792,
+      "convergence": -2.53094985,
       "lat": 44.8378,
+      "lon": -0.5792,
+      "place": "Bordeaux",
+      "scale": 0.99991869,
       "x": 1417111.352248,
-      "y": 4188225.291176,
-      "convergence": -2.53094985
+      "y": 4188225.291176
     },
     {
       "code": 3945,
-      "lon": 7,
+      "convergence": 2.82850899,
       "lat": 45.5,
+      "lon": 7.0,
+      "place": "east of its central meridian",
+      "scale": 0.99995242,
       "x": 2012490.416646,
-      "y": 4263279.176255,
-      "convergence": 2.82850899
+      "y": 4263279.176255
     },
     {
       "code": 3946,
-      "lon": 3,
-      "lat": 46,
-      "x": 1700000,
-      "y": 5200000,
-      "convergence": 0
+      "convergence": -0.0,
+      "lat": 46.0,
+      "lon": 3.0,
+      "place": "the zone's origin",
+      "scale": 0.9999146,
+      "x": 1700000.0,
+      "y": 5200000.0
     },
     {
       "code": 3946,
-      "lon": 4.8357,
+      "convergence": 1.32053028,
       "lat": 45.764,
+      "lon": 4.8357,
+      "place": "Lyon",
+      "scale": 0.99992317,
       "x": 1842779.109192,
-      "y": 5175416.428308,
-      "convergence": 1.32053028
+      "y": 5175416.428308
     },
     {
       "code": 3946,
-      "lon": -1.2,
+      "convergence": -3.02131457,
       "lat": 46.2,
+      "lon": -1.2,
+      "place": "west of its central meridian",
+      "scale": 0.99992058,
       "x": 1376004.295504,
-      "y": 5230773.232316,
-      "convergence": -3.02131457
+      "y": 5230773.232316
     },
     {
       "code": 3947,
-      "lon": 3,
-      "lat": 47,
-      "x": 1700000,
-      "y": 6200000,
-      "convergence": 0
+      "convergence": -0.0,
+      "lat": 47.0,
+      "lon": 3.0,
+      "place": "the zone's origin",
+      "scale": 0.99991459,
+      "x": 1700000.0,
+      "y": 6200000.0
     },
     {
       "code": 3947,
-      "lon": -1.5536,
+      "convergence": -3.33038852,
       "lat": 47.2184,
+      "lon": -1.5536,
+      "place": "Nantes",
+      "scale": 0.99992173,
       "x": 1355306.360007,
-      "y": 6234298.855509,
-      "convergence": -3.33038852
+      "y": 6234298.855509
     },
     {
       "code": 3947,
-      "lon": 7.3,
+      "convergence": 3.14491186,
       "lat": 47.7,
+      "lon": 7.3,
+      "place": "east of its central meridian",
+      "scale": 0.99998894,
       "x": 2022579.378664,
-      "y": 6286674.904251,
-      "convergence": 3.14491186
+      "y": 6286674.904251
     },
     {
       "code": 3948,
-      "lon": 3,
-      "lat": 48,
-      "x": 1700000,
-      "y": 7200000,
-      "convergence": 0
+      "convergence": -0.0,
+      "lat": 48.0,
+      "lon": 3.0,
+      "place": "the zone's origin",
+      "scale": 0.99991458,
+      "x": 1700000.0,
+      "y": 7200000.0
     },
     {
       "code": 3948,
-      "lon": -1.6778,
+      "convergence": -3.47638335,
       "lat": 48.1173,
+      "lon": -1.6778,
+      "place": "Rennes",
+      "scale": 0.99991661,
       "x": 1351952.272821,
-      "y": 7223603.675952,
-      "convergence": -3.47638335
+      "y": 7223603.675952
     },
     {
       "code": 3948,
-      "lon": -4.7,
+      "convergence": -5.72238056,
       "lat": 48.4,
+      "lon": -4.7,
+      "place": "west of its central meridian",
+      "scale": 0.99993872,
       "x": 1130823.045146,
-      "y": 7272920.989572,
-      "convergence": -5.72238056
+      "y": 7272920.989572
     },
     {
       "code": 3949,
-      "lon": 3,
-      "lat": 49,
-      "x": 1700000,
-      "y": 8200000,
-      "convergence": 0
+      "convergence": -0.0,
+      "lat": 49.0,
+      "lon": 3.0,
+      "place": "the zone's origin",
+      "scale": 0.99991457,
+      "x": 1700000.0,
+      "y": 8200000.0
     },
     {
       "code": 3949,
-      "lon": 2.3461,
+      "convergence": -0.49351885,
       "lat": 48.8462,
+      "lon": 2.3461,
+      "place": "the Panthéon",
+      "scale": 0.99991825,
       "x": 1652010.33322,
-      "y": 8183104.292859,
-      "convergence": -0.49351885
+      "y": 8183104.292859
     },
     {
       "code": 3949,
-      "lon": 8.2,
+      "convergence": 3.9246032,
       "lat": 49.1,
+      "lon": 8.2,
+      "place": "east of its central meridian",
+      "scale": 0.99991604,
       "x": 2079402.276279,
-      "y": 8224119.214694,
-      "convergence": 3.9246032
+      "y": 8224119.214694
     },
     {
       "code": 3950,
-      "lon": 3,
-      "lat": 50,
-      "x": 1700000,
-      "y": 9200000,
-      "convergence": 0
+      "convergence": -0.0,
+      "lat": 50.0,
+      "lon": 3.0,
+      "place": "the zone's origin",
+      "scale": 0.99991456,
+      "x": 1700000.0,
+      "y": 9200000.0
     },
     {
       "code": 3950,
-      "lon": 3.0573,
+      "convergence": 0.04389561,
       "lat": 50.6292,
+      "lon": 3.0573,
+      "place": "Lille",
+      "scale": 0.99997458,
       "x": 1704054.198525,
-      "y": 9269986.104927,
-      "convergence": 0.04389561
+      "y": 9269986.104927
     },
     {
       "code": 3950,
-      "lon": 1.6,
+      "convergence": -1.07249319,
       "lat": 50.9,
+      "lon": 1.6,
+      "place": "west of its central meridian",
+      "scale": 1.00003784,
       "x": 1601514.175359,
-      "y": 9301031.275927,
-      "convergence": -1.07249319
+      "y": 9301031.275927
     },
     {
       "code": 3995,
-      "lon": 0,
-      "lat": 85,
-      "x": 0,
-      "y": -543593.298107,
-      "convergence": 0
+      "convergence": -0.0,
+      "lat": 85.0,
+      "lon": 0.0,
+      "place": "the Arctic Ocean",
+      "scale": 0.97462333,
+      "x": 0.0,
+      "y": -543593.298107
     },
     {
       "code": 3995,
-      "lon": 90,
-      "lat": 75,
+      "convergence": 90.0,
+      "lat": 75.0,
+      "lon": 90.0,
+      "place": "the Taymyr Peninsula",
+      "scale": 0.98962554,
       "x": 1638783.238407,
-      "y": 0,
-      "convergence": 90
+      "y": -0.0
     },
     {
       "code": 3995,
-      "lon": -150,
-      "lat": 71,
+      "convergence": -150.0,
+      "lat": 71.0,
+      "lon": -150.0,
+      "place": "Alaska's North Slope",
+      "scale": 1.0,
       "x": -1041380.054271,
-      "y": 1803723.163987,
-      "convergence": -150
+      "y": 1803723.163987
     },
     {
       "code": 3995,
-      "lon": 15.6,
+      "convergence": 15.6,
       "lat": 78.2,
+      "lon": 15.6,
+      "place": "Svalbard",
+      "scale": 0.98315587,
       "x": 345956.364661,
-      "y": -1239076.463105,
-      "convergence": 15.6
+      "y": -1239076.463105
     },
     {
       "code": 4467,
-      "lon": -56.1773,
+      "convergence": 0.59955619,
       "lat": 46.7811,
+      "lon": -56.1773,
+      "place": "Saint-Pierre",
+      "scale": 0.99964847,
       "x": 562801.101731,
-      "y": 5181167.597047,
-      "convergence": 0.59955619
+      "y": 5181167.597047
     },
     {
       "code": 4471,
-      "lon": 45.2279,
+      "convergence": -0.05041591,
       "lat": -12.7806,
+      "lon": 45.2279,
+      "place": "Mamoudzou",
+      "scale": 0.99960757,
       "x": 524735.37475,
-      "y": 8587115.811503,
-      "convergence": -0.05041591
+      "y": 8587115.811503
     },
     {
       "code": 5490,
-      "lon": -61.5333,
+      "convergence": 0.41029064,
       "lat": 16.2411,
+      "lon": -61.5333,
+      "place": "Pointe-à-Pitre",
+      "scale": 0.99990385,
       "x": 656749.518951,
-      "y": 1796166.022736,
-      "convergence": 0.41029064
+      "y": 1796166.022736
     },
     {
       "code": 5490,
-      "lon": -61.0588,
+      "convergence": 0.49002378,
       "lat": 14.6161,
+      "lon": -61.0588,
+      "place": "Fort-de-France",
+      "scale": 1.0001408,
       "x": 709096.315841,
-      "y": 1616759.733147,
-      "convergence": 0.49002378
+      "y": 1616759.733147
     },
     {
       "code": 5490,
-      "lon": -63,
-      "lat": 18,
-      "x": 500000,
-      "y": 1990185.542042,
-      "convergence": 0
+      "convergence": -0.0,
+      "lat": 18.0,
+      "lon": -63.0,
+      "place": "the zone's meridian",
+      "scale": 0.9996,
+      "x": 500000.0,
+      "y": 1990185.542042
     },
     {
       "code": 25828,
-      "lon": -15.4363,
+      "convergence": -0.20566346,
       "lat": 28.1235,
+      "lon": -15.4363,
+      "place": "Las Palmas",
+      "scale": 0.99962266,
       "x": 457150.659011,
-      "y": 3110960.125059,
-      "convergence": -0.20566346
+      "y": 3110960.125059
     },
     {
       "code": 25830,
-      "lon": -3.7038,
+      "convergence": -0.45631738,
       "lat": 40.4168,
+      "lon": -3.7038,
+      "place": "Madrid",
+      "scale": 0.99964388,
       "x": 440290.458054,
-      "y": 4474257.381892,
-      "convergence": -0.45631738
+      "y": 4474257.381892
     },
     {
       "code": 25832,
-      "lon": 11.582,
+      "convergence": 1.92345346,
       "lat": 48.1351,
+      "lon": 11.582,
+      "place": "Munich",
+      "scale": 1.00005342,
       "x": 692095.145202,
-      "y": 5334540.63596,
-      "convergence": 1.92345346
+      "y": 5334540.63596
     },
     {
       "code": 25838,
-      "lon": 45,
+      "convergence": -0.0,
       "lat": 55.75,
-      "x": 500000,
-      "y": 6178255.832629,
-      "convergence": 0
+      "lon": 45.0,
+      "place": "a central meridian",
+      "scale": 0.9996,
+      "x": 500000.0,
+      "y": 6178255.832629
     },
     {
       "code": 32601,
-      "lon": -179,
-      "lat": 60,
+      "convergence": -1.73222756,
+      "lat": 60.0,
+      "lon": -179.0,
+      "place": "near the antimeridian",
+      "scale": 0.99975248,
       "x": 388455.958023,
-      "y": 6653097.435295,
-      "convergence": -1.73222756
+      "y": 6653097.435295
     },
     {
       "code": 32620,
-      "lon": -61.5333,
+      "convergence": 0.41029064,
       "lat": 16.2411,
+      "lon": -61.5333,
+      "place": "Pointe-à-Pitre",
+      "scale": 0.99990385,
       "x": 656749.518951,
-      "y": 1796166.022793,
-      "convergence": 0.41029064
+      "y": 1796166.022793
     },
     {
       "code": 32631,
-      "lon": 2.3461,
+      "convergence": -0.49236059,
       "lat": 48.8462,
+      "lon": 2.3461,
+      "place": "Paris",
+      "scale": 0.99962827,
       "x": 452025.152102,
-      "y": 5410564.925966,
-      "convergence": -0.49236059
+      "y": 5410564.925966
     },
     {
       "code": 32631,
-      "lon": 9,
-      "lat": 45,
+      "convergence": 4.25048203,
+      "lat": 45.0,
+      "lon": 9.0,
+      "place": "6° off the central meridian",
+      "scale": 1.00235087,
       "x": 972891.791269,
-      "y": 5000491.005461,
-      "convergence": 4.25048203
+      "y": 5000491.005461
     },
     {
       "code": 32633,
-      "lon": 15,
-      "lat": 0,
-      "x": 500000,
-      "y": 0,
-      "convergence": 0
+      "convergence": -0.0,
+      "lat": 0.0,
+      "lon": 15.0,
+      "place": "the equator on 15° E",
+      "scale": 0.9996,
+      "x": 500000.0,
+      "y": 0.0
     },
     {
       "code": 32660,
-      "lon": 178,
-      "lat": 52,
+      "convergence": 0.78804132,
+      "lat": 52.0,
+      "lon": 178.0,
+      "place": "near the antimeridian",
+      "scale": 0.99965785,
       "x": 568649.704895,
-      "y": 5761510.316555,
-      "convergence": 0.78804132
+      "y": 5761510.316555
     },
     {
       "code": 32661,
-      "lon": 0,
-      "lat": 85,
-      "x": 2000000,
-      "y": 1444542.608617,
-      "convergence": 0
+      "convergence": -0.0,
+      "lat": 85.0,
+      "lon": 0.0,
+      "place": "near the pole",
+      "scale": 0.99589479,
+      "x": 2000000.0,
+      "y": 1444542.608617
     },
     {
       "code": 32661,
-      "lon": -45,
-      "lat": 75,
+      "convergence": -45.0,
+      "lat": 75.0,
+      "lon": -45.0,
+      "place": "Greenland",
+      "scale": 1.01122443,
       "x": 815914.202588,
-      "y": 815914.202588,
-      "convergence": -45
+      "y": 815914.202588
     },
     {
       "code": 32661,
-      "lon": 120,
-      "lat": 87,
+      "convergence": 120.0,
+      "lat": 87.0,
+      "lon": 120.0,
+      "place": "the Arctic Ocean",
+      "scale": 0.99468158,
       "x": 2288511.587527,
-      "y": 2166572.242723,
-      "convergence": 120
+      "y": 2166572.242723
     },
     {
       "code": 32701,
-      "lon": -171,
-      "lat": -14,
+      "convergence": -1.45664328,
+      "lat": -14.0,
+      "lon": -171.0,
+      "place": "Samoa",
+      "scale": 1.00481441,
       "x": 1148999.65502,
-      "y": 8444030.760837,
-      "convergence": -1.45664328
+      "y": 8444030.760837
     },
     {
       "code": 32718,
-      "lon": -77.0428,
+      "convergence": 0.42651626,
       "lat": -12.0464,
+      "lon": -77.0428,
+      "place": "Lima",
+      "scale": 1.00021188,
       "x": 277617.453174,
-      "y": 8667487.896953,
-      "convergence": 0.42651626
+      "y": 8667487.896953
     },
     {
       "code": 32740,
-      "lon": 55.4504,
+      "convergence": 0.55238771,
       "lat": -20.8789,
+      "lon": 55.4504,
+      "place": "Saint-Denis of Réunion",
+      "scale": 0.9999211,
       "x": 338807.609393,
-      "y": 7690477.745333,
-      "convergence": 0.55238771
+      "y": 7690477.745333
     },
     {
       "code": 32760,
-      "lon": 175,
-      "lat": -45,
+      "convergence": 1.4145037,
+      "lat": -45.0,
+      "lon": 175.0,
+      "place": "New Zealand",
+      "scale": 0.99990554,
       "x": 342369.35927,
-      "y": 5015103.828728,
-      "convergence": 1.4145037
+      "y": 5015103.828728
     },
     {
       "code": 32761,
-      "lon": 30,
-      "lat": -80,
+      "convergence": -30.0,
+      "lat": -80.0,
+      "lon": 30.0,
+      "place": "the Antarctic",
+      "scale": 1.00160756,
       "x": 2556475.568477,
-      "y": 2963843.957774,
-      "convergence": -30
+      "y": 2963843.957774
     },
     {
       "code": 32761,
-      "lon": -120,
-      "lat": -85,
+      "convergence": 120.0,
+      "lat": -85.0,
+      "lon": -120.0,
+      "place": "near the pole",
+      "scale": 0.99589479,
       "x": 1518959.788343,
-      "y": 1722271.304309,
-      "convergence": 120
+      "y": 1722271.304309
     },
     {
       "code": 32761,
-      "lon": 166.67,
+      "convergence": -166.67,
       "lat": -77.85,
+      "lon": 166.67,
+      "place": "McMurdo",
+      "scale": 1.00525723,
       "x": 2312134.078833,
-      "y": 682661.23663,
-      "convergence": -166.67
+      "y": 682661.23663
     }
   ]
 }

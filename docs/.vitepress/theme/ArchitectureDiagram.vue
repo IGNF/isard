@@ -161,13 +161,13 @@ const PARTS: Part[] = [
   {
     id: 'camera',
     label: 'Camera & tiles',
-    sub: 'crates/core',
+    sub: 'crates/core, geodesy',
     x: 230,
     y: 396,
     w: 170,
     h: 64,
-    info: 'The camera and its projections (globe, Mercator, first person), the bodies and the geoid, and which tiles are in view.',
-    files: ['crates/core/src/view/camera.rs', 'crates/core/src/view/tiles.rs'],
+    info: 'The camera and its views (globe, Mercator, the flat views of a projected CRS, first person) and which tiles are in view, placed by the domain computations of crates/geodesy: the bodies, the geoid, the projections.',
+    files: ['crates/core/src/view/camera.rs', 'crates/core/src/view/tiles.rs', 'crates/geodesy/src/'],
   },
   {
     id: 'ground',

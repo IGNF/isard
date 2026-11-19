@@ -7,14 +7,19 @@ the demo, the benchmark, the examples, these docs), side by side at the root, wi
 Rust, `biome.json` (format and lint) and `tsconfig.base.json` for TypeScript.
 
 ```
-crates/core/       camera and projections, geodesy (WGS 84, Moon, Mars), French geoid, tile selection, label placement,
-                   polygons; the tessellation module of the basemap workers (its `module` feature)
+crates/geodesy/    the domain computations: the bodies' ellipsoids (WGS 84, Moon, Mars), ECEF and east-north-up, the
+                   French geoid, the built-in projections with their convergence and scale factor, attitudes to true
+                   north; run by the engine and by the command line
+crates/core/       camera and its flat views, tile selection, label placement, polygons; the tessellation module of the
+                   basemap workers (its `module` feature)
 crates/tiles3d/    3D Tiles tree, traversal and decoding (meshopt, quantization, b3dm, pnts, glb)
 crates/pointcloud/ point clouds: COPC (LAS header, octree hierarchy, LAZ chunks), the octree traversal; the LAZ
                    decoder is built apart, the point cloud module of the workers
 crates/engine-wgpu/ the WebAssembly engine on wgpu: the ground, the layers (render/), picking, the passes; built twice,
                    through WebGPU and through wgpu's WebGL2 fallback (its `webgl` feature)
 crates/grid/       GRIB2 and classic NetCDF files read into grids (a model's wind): the grid module of the basemap workers
+crates/cli/        the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
+                   heights, panorama attitudes), the projections checked against PROJ
 packages/typescript/ the npm package isard: GeoMap, layer handles, overlays, workers, isard/react
 packages/react-native/  the npm package isard-react-native: the map in a React Native app's WebView (an iframe on the web)
 packages/python/   the Python package isard-map (PyPI): the map as a Jupyter widget, the page of isard-react-native
@@ -63,7 +68,7 @@ packages/typescript/test/ the same folders, mostly a test per module (fakes.ts: 
 packages/typescript/vite.js the Vite plugin (isard/vite)
 ```
 
-`crates/core`, `crates/tiles3d` and `crates/pointcloud` have no GPU and no I/O: tested natively (the raster cache,
+`crates/geodesy`, `crates/core`, `crates/tiles3d` and `crates/pointcloud` have no GPU and no I/O: tested natively (the raster cache,
 the 3D Tiles state, the styles, the labels' placement are there); `crates/engine-wgpu` is built for WebAssembly only. The package's pure
 modules (MVT, style expressions, colors, glyphs) are tested by `bun test`.
 
@@ -78,6 +83,7 @@ bun install
 bun run dev          # builds, then serves the demo on :5180, the benchmark on /bench/, the examples on /examples/
 bun run build        # the engine, the package, the demo and the examples; build:bench adds the benchmark
 bun run test         # Rust tests, then the package's (bun test)
+bun run test:cli     # the command line built natively and run on a GeoTIFF (crates/cli)
 bun run lint         # Biome, rustfmt, clippy pedantic (native and wasm, every feature), warnings as errors
 bun run typecheck    # strict TypeScript
 bun run docs:dev     # this site, with the examples live and the API reference generated
@@ -87,6 +93,14 @@ bun run docs:calls   # after build: what each example loads and calls, for its p
 ```
 
 The checks run on every push and pull request; the site is deployed once they pass on `main`.
+
+The command line runs the map's domain computations on files, before the map
+([Data prepared before the map](./prepare)):
+
+```sh
+cargo run --release -p isard-cli -- reproject parcels.geojson parcels-wgs84.geojson
+cargo run --release -p isard-cli -- proj-check       # the projections' reference points made again with PROJ
+```
 
 ## A layer from end to end
 
@@ -100,7 +114,8 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
    their TypeScript types (`packages/typescript/src/wasm/isard_webgpu.d.ts`).
 3. **The engine**: the layer's GPU side, its buffers and pipelines (`render/layers/features/circles.rs`), drawn each frame
    among the others (`engine/frame.rs`), its WGSL beside it (`circles.wgsl`). What does not need the GPU (geometry,
-   projections, tile selection, label placement) lives in `crates/core`, tested natively (`cargo test`).
+   tile selection, label placement) lives in `crates/core`, the domain computations (projections, the geoid, the
+   convergence) in `crates/geodesy`, tested natively (`cargo test`).
 4. **The example and the docs**: the example in its five versions, its page in `docs/` and its entry in
    `docs/examples/catalog.ts` (below), the method in `docs/api.md`.
 

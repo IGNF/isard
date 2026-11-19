@@ -71,6 +71,8 @@ jobs:
       # crates/engine-wgpu; skipped where no adapter exists)
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
       - run: bun run test
+      # The command line (crates/cli), built for the runner and run on a GeoTIFF of the tests
+      - run: bun run test:cli
       # The QGIS plugin's server and conversions (the runner's python3, no QGIS)
       - run: bun run test:qgis
       # The Python package (packages/python): its widget's script as its sources make it, lint, tests

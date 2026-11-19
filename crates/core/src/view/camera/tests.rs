@@ -1,8 +1,8 @@
 //! Tests of the camera: projections, picking, interactions and the frames of reference.
 
 use super::*;
-use crate::body::geodesy;
 use glam::{DMat4, DVec4};
+use isard_geodesy::body as geodesy;
 
 fn camera() -> Camera {
     let mut c = Camera::new(2.424_573, 48.845_726, 14.0);
@@ -980,7 +980,7 @@ fn a_conic_view_places_the_ground_and_finds_it_again() {
     c.width = 1024.0;
     c.height = 640.0;
     c.globe = true;
-    c.plane = Plane::from_epsg(2154);
+    c.plane = Projection::from_epsg(2154);
     c.clamp();
 
     let view = c.view();
@@ -1018,7 +1018,7 @@ fn a_transverse_view_places_the_ground_and_finds_it_again() {
     c.width = 1024.0;
     c.height = 640.0;
     c.globe = true;
-    c.plane = Plane::from_epsg(5490);
+    c.plane = Projection::from_epsg(5490);
     c.clamp();
 
     let view = c.view();

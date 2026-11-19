@@ -1,0 +1,83 @@
+# Changing the geodesy
+
+For a geodesist, a geodesy team or a company maintaining isard's projections and geoid without knowing the engine.
+Everything isard computes about the Earth's shape lives in one place, `crates/geodesy` (Rust, no GPU, no browser), and
+is checked against [PROJ](https://proj.org) by one command. Change it there, run the command, and every part of isard
+follows.
+
+## What is there
+
+| | Files |
+|---|---|
+| The ellipsoids, ECEF and east-north-up frames | `crates/geodesy/src/body.rs` |
+| The projections (Lambert conformal conic, polar stereographic, transverse Mercator) on any ellipsoid, their meridians' convergence and scale factor | `crates/geodesy/src/projection/` (`conic.rs`, `transverse.rs`, `ellipsoid.rs`) |
+| The CRSs built in, by EPSG code or name | `crates/geodesy/src/crs.rs` |
+| The geoid grids | `crates/geodesy/data/geoid/grids.json` (the manifest) and `<name>.bin` (the nodes), read by `geoid.rs` |
+| A vehicle's attitude turned to true north | `crates/geodesy/src/orientation.rs` |
+
+## Who uses it
+
+One implementation, three users: a change reaches all of them, with the same numbers.
+
+- **The engine** (the map's WebAssembly): its flat views in Lambert-93, the CC zones, UTM and the polar grids, the
+  relief, 3D Tiles and point clouds raised by the geoid.
+- **The SDK** (`packages/typescript`): its built-in CRSs (`getCrs`, `reproject`, `gridNorth`, the rasters and vector
+  tiles in another grid, the data files read) are a thin facade over the crate's WebAssembly module
+  (`data/crs.ts` over `geodesy.ts`); only the CRSs plugged by an application (proj4) are computed elsewhere.
+- **The command line** (`isard`): data prepared before the map ([data prepared before the map](../guide/prepare)).
+
+## The acceptance test
+
+```sh
+cargo run --release -p isard-cli -- proj-check
+```
+
+It runs PROJ (`projinfo`, `proj` and `cct` on the PATH, its grids in PROJ's data) on two files of reference points
+and compares, with the files and with isard:
+
+- `tests/fixtures/crs.json`: 77 points in 33 CRSs, each with PROJ's easting, northing, meridians' convergence and scale
+  factor. isard must stay within **1 mm** forward and back, **1e-6°** of convergence and **1e-7** of scale (today:
+  under a micrometre, 5e-9°, 5e-9).
+- `tests/fixtures/geoid.json`: points in each grid's territory with PROJ's geoid height there. isard must stay within
+  the grid's `within` (the error of the nodes it keeps, in the manifest) and a centimetre.
+
+The same files are read by `cargo test` (the crate and the engine's flat views) and by `bun test` (the SDK's CRSs
+and `gridNorth`): the checks of every pull request fail when a number moves past its tolerance.
+
+## Changing a projection
+
+1. Change `crates/geodesy/src/projection/`. A new CRS built in: its EPSG code in `Conic::from_epsg` or
+   `Transverse::from_epsg` (and a point or more in `tests/fixtures/crs.json`: its code, a `place`, its `lon` and `lat`).
+2. `cargo run --release -p isard-cli -- proj-check --write`: the points' PROJ values written again, isard compared.
+3. `cargo test -p isard-geodesy`, then `bun run build && bun run test`: the engine and the SDK follow.
+
+## Adding or replacing a geoid grid
+
+No code: data, the manifest and the acceptance test.
+
+1. Add the grid to `crates/geodesy/data/geoid/grids.json`: its `name` (its file, lowercase), `territory`, `proj` (the
+   PROJ grid, `fr_ign_*.tif`), `datum` (the altitudes it lifts), `every` (one node in so many kept: the fewest within
+   about 0.1 m) and `layer` (`base` for a territory, `island` for an island laid over one). The base grids first: the
+   first a place is in wins.
+2. `bun scripts/geoid.ts`: each grid's nodes read through PROJ, written to `<name>.bin`, and its geometry and `within`
+   written into the manifest.
+3. A reference point in its territory in `tests/fixtures/geoid.json` (`grid`, `place`, `lon`, `lat`), then
+   `cargo run --release -p isard-cli -- proj-check --write`: its height from PROJ, isard compared.
+
+A manifest that does not hold fails the build (`cargo build`), saying which grid and which field (`build.rs`, its
+rules in `src/geoid/manifest.rs`): a step not positive, a size its file disagrees with, a grid named twice. Beyond a
+grid its edge value holds over `margin` degrees then fades to 0 over `fade` (the manifest's), so that the surface has
+no step anywhere.
+
+## What must stay true
+
+- The tolerances above, on every reference point.
+- The projections conformal and continuous over their zones: the engine sums a transverse Mercator's power series round
+  the view's center from them, and the GPU draws in 32-bit floats from there.
+- The geoid continuous everywhere (`continuous_everywhere` in `src/geoid/tests.rs`).
+- No GPU, no browser, no I/O in the crate: `bun run lint` checks it ([the dependency rule](../architecture#the-pattern)).
+- Its WebAssembly module within its size budget (`isard_geodesy` in `scripts/size.ts`): it is embedded in the SDK.
+- No slower than before: every reprojected point goes through `forward` or `inverse`. On WebAssembly, libm's `hypot`
+  (and so `f64::asinh`) costs some ten sines and `f64::sin_cos` two reductions of the angle: the projections take
+  `hypot`, `asinh` and `sin_cos` of `projection/ellipsoid.rs` instead, a series by Clenshaw's recurrence. Measured by
+  `cargo bench -p isard-core --bench core` (`grid::`) and `bun run perf features --crs=2154` against `main`.

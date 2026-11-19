@@ -22,11 +22,11 @@ impl Engine {
         self.camera.globe = globe;
     }
 
-    /// A flat view in a projected CRS in place of Web Mercator's plane, by its EPSG code (`Plane::from_epsg`):
+    /// A flat view in a projected CRS in place of Web Mercator's plane, by its EPSG code (`Projection::from_epsg`):
     /// Lambert-93, the CC zones, the UTM zones; none (or another code): Web Mercator's
     #[wasm_bindgen(js_name = setPlane)]
     pub fn set_plane(&mut self, code: Option<u32>) {
-        self.camera.plane = code.and_then(isard_core::view::camera::Plane::from_epsg);
+        self.camera.plane = code.and_then(isard_geodesy::projection::Projection::from_epsg);
     }
 
     /// Seen through parallel rays (an orthographic projection) on the plane, at the scale the perspective has at the
@@ -61,7 +61,7 @@ impl Engine {
                 (-0.01 * radius, 0.01 * radius)
             };
 
-            self.camera.body = isard_core::body::geodesy::Body {
+            self.camera.body = isard_geodesy::body::Body {
                 radius,
                 flattening,
                 relief,

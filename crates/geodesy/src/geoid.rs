@@ -4,7 +4,8 @@
 //! ellipsoidal heights: adding the geoid height to the altitudes puts both on the same surface (about 45 m apart in
 //! France, -40 m in the Antilles).
 //!
-//! `data/geoid/*.bin`: nodes of PROJ's `fr_ign_*.tif` grids (converted by IGN, Licence Ouverte), every few ones, in
+//! `data/geoid/grids.json`: the grids, their territory, PROJ grid, datum and geometry, read when the crate is built
+//! (`build.rs`): a grid is added or replaced there and in its file, no code. `data/geoid/*.bin`: nodes of PROJ's `fr_ign_*.tif` grids (converted by IGN, Licence Ouverte), every few ones, in
 //! centimetres, northern row first, each as its difference from the plane of its west, north and north-west neighbours
 //! (from its west one on the first row, its north one in the first column), zigzagged in 7-bit groups (LEB128): small
 //! numbers on a smooth surface, most of them a byte, 11 KB gzipped for all (25 KB as `i16` heights). Made by
@@ -206,88 +207,39 @@ impl Grid {
     }
 }
 
-/// The territories' grids, each held beyond its edge over `MARGIN` then faded over `FADE`; mainland France first, where
-/// most of the calls are
-const SOURCES: [Source; 8] = [
-    Source::new(
-        include_bytes!("../../data/geoid/raf20.bin"),
-        (106, 96),
-        (-5.5, 51.5),
-        (4.0 / 30.0, 0.1),
-    ),
-    Source::new(
-        include_bytes!("../../data/geoid/guadeloupe.bin"),
-        (24, 21),
-        (-61.9, 16.589),
-        (0.036, 0.036),
-    ),
-    Source::new(
-        include_bytes!("../../data/geoid/martinique.bin"),
-        (17, 21),
-        (-61.3, 15.0),
-        (0.036, 0.036),
-    ),
-    Source::new(
-        include_bytes!("../../data/geoid/saint-martin.bin"),
-        (7, 5),
-        (-63.2, 18.2),
-        (0.05, 0.05),
-    ),
-    Source::new(
-        include_bytes!("../../data/geoid/guyane.bin"),
-        (41, 41),
-        (-55.0, 6.0),
-        (0.1, 0.1),
-    ),
-    Source::new(
-        include_bytes!("../../data/geoid/reunion.bin"),
-        (81, 76),
-        (55.14, -20.75),
-        (0.01, 0.01),
-    ),
-    Source::new(
-        include_bytes!("../../data/geoid/mayotte.bin"),
-        (12, 16),
-        (44.91, -12.42),
-        (0.045, 0.045),
-    ),
-    Source::new(
-        include_bytes!("../../data/geoid/saint-pierre-et-miquelon.bin"),
-        (21, 32),
-        (-56.52, 47.29),
-        (8.0 / 300.0, 8.0 / 300.0),
-    ),
-];
+// The grids of `data/geoid/grids.json` (`SOURCES`, `ISLAND_SOURCES`) and their margins (`MARGIN`, `FADE`,
+// `ISLAND_EDGE`), written by build.rs
+#[expect(clippy::unreadable_literal, reason = "the manifest's numbers as JSON writes them")]
+mod grids {
+    use super::Source;
 
-/// The islands with altitudes of their own next to a grid above (La Désirade, Les Saintes and Marie-Galante by
-/// Guadeloupe, Saint-Barthélemy by Saint-Martin), within its margin: each laid over it, faded in across `ISLAND_EDGE`
-/// inside its edge
-const ISLAND_SOURCES: [Source; 4] = [
-    Source::new(
-        include_bytes!("../../data/geoid/desirade.bin"),
-        (8, 6),
-        (-61.15, 16.4),
-        (0.03, 0.03),
-    ),
-    Source::new(
-        include_bytes!("../../data/geoid/saintes.bin"),
-        (7, 4),
-        (-61.7, 15.926),
-        (0.042, 0.042),
-    ),
-    Source::new(
-        include_bytes!("../../data/geoid/marie-galante.bin"),
-        (12, 12),
-        (-61.4, 16.13),
-        (0.03, 0.03),
-    ),
-    Source::new(
-        include_bytes!("../../data/geoid/saint-barthelemy.bin"),
-        (9, 7),
-        (-63.0, 18.025),
-        (3.0 / 80.0, 3.0 / 80.0),
-    ),
-];
+    include!(concat!(env!("OUT_DIR"), "/geoid_grids.rs"));
+}
+
+use grids::{FADE, ISLAND_EDGE, ISLAND_SOURCES, MARGIN, SOURCES};
+
+/// A geoid grid, as its manifest describes it (`data/geoid/grids.json`)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GeoidGrid {
+    /// Its name (its file, `data/geoid/<name>.bin`)
+    pub name: &'static str,
+    /// The territory it covers
+    pub territory: &'static str,
+    /// The PROJ grid it is made from (`fr_ign_*.tif`), its reference values
+    pub proj: &'static str,
+    /// The datum of the altitudes it lifts
+    pub datum: &'static str,
+    /// Laid over a territory's grid (an island with altitudes of its own), else a territory's
+    pub island: bool,
+    /// Its kept nodes' error against the full grid (metres)
+    pub within: f64,
+}
+
+/// The grids embedded, the territories' first
+#[must_use]
+pub fn grids() -> &'static [GeoidGrid] {
+    &grids::GRIDS
+}
 
 /// The grids decoded
 struct Grids {
@@ -308,13 +260,6 @@ static GRIDS: LazyLock<Grids> = LazyLock::new(|| {
         islands,
     }
 });
-
-/// Beyond a grid, its edge value holds this far (degrees: Corsica's south, the coasts)
-const MARGIN: f64 = 1.0;
-/// Then fades smoothly to 0 over this distance (degrees): no step in the surface at the border of the grid
-const FADE: f64 = 3.0;
-/// An island's grid fades in over this distance inside its edge (degrees: at sea, short of the land)
-const ISLAND_EDGE: f64 = 0.015;
 
 /// 0 to 1 with no slope at either end
 fn smoothstep(t: f64) -> f64 {
@@ -392,5 +337,7 @@ fn around(grids: &[Grid], lon: f64, lat: f64) -> f64 {
     if weights > 0.0 { fade * sum / weights } else { 0.0 }
 }
 
+#[cfg(test)]
+mod manifest;
 #[cfg(test)]
 mod tests;

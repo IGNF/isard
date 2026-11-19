@@ -6,7 +6,7 @@
  * in NGF-IGN69 (Lambert-93, the CC zones) are raised by the RAF20 geoid height onto the ellipsoid of the relief and
  * the 3D Tiles.
  */
-import { type Crs, type CrsLike, epsgCode, getCrs } from '../data/crs.ts';
+import { type Crs, type CrsLike, epsgCode, getCrs, inverseMany } from '../data/crs.ts';
 import type { GeoMap } from '../map.ts';
 import type { LayerHost, LonLat, Placement } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
@@ -261,15 +261,11 @@ export const pointCloudCrs = (
     }
   })();
   const code = typeof options.crs === 'string' ? (epsgCode(options.crs) ?? parsed.code) : parsed.code;
+  // All the points in one call to the geodesy module for a built-in CRS
   const inverse = (xy: Float64Array) => {
-    const out = new Float64Array(xy.length);
+    const out = xy.slice();
 
-    for (let i = 0; i + 1 < xy.length; i += 2) {
-      const [lon = Number.NaN, lat = Number.NaN] = crs.inverse([xy[i] as number, xy[i + 1] as number]);
-
-      out[i] = lon;
-      out[i + 1] = lat;
-    }
+    inverseMany(crs, out);
 
     return out;
   };

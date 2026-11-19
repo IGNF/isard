@@ -1,0 +1,175 @@
+//! An ellipsoid of revolution, as the projections take it, and its conformal latitude: the isometric latitude ψ and
+//! τ′ = sinh ψ, and back (Karney's Newton steps, 2011: two or three, to the last bit).
+
+use std::f64::consts::PI;
+
+/// An ellipsoid: its semi-major axis (metres) and flattening
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ellipsoid {
+    /// Semi-major axis (metres)
+    pub a: f64,
+    /// Flattening
+    pub f: f64,
+    /// First eccentricity
+    pub e: f64,
+}
+
+impl Ellipsoid {
+    /// GRS 80, the ellipsoid of RGF93 and ETRS89 (Lambert-93's, the CC zones', the ETRS89 and overseas UTM zones')
+    pub const GRS80: Self = Self::new(6_378_137.0, 1.0 / 298.257_222_101);
+    /// WGS 84 (the UTM zones of WGS 84, the polar stereographic grids)
+    pub const WGS84: Self = Self::new(6_378_137.0, 1.0 / 298.257_223_563);
+
+    /// Of a semi-major axis (metres) and a flattening (0: a sphere)
+    #[must_use]
+    pub const fn new(a: f64, f: f64) -> Self {
+        Self {
+            a,
+            f,
+            e: const_sqrt(f * (2.0 - f)),
+        }
+    }
+
+    /// e atanh(e x): the eccentricity's part of the isometric latitude at sin φ = x
+    #[must_use]
+    #[inline]
+    pub fn eatanhe(&self, x: f64) -> f64 {
+        let ex = self.e * x;
+
+        if ex.abs() > 0.1 {
+            return self.e * ex.atanh();
+        }
+
+        // atanh's series, Σ x^(2k+1) / (2k+1): its remainder past x^15 under 1e-17 of it for |x| ≤ 0.1 (the Earth's
+        // e is 0.082), without the logarithm atanh takes
+        let x2 = ex * ex;
+        let sum = 1.0
+            + x2 * (1.0 / 3.0
+                + x2 * (1.0 / 5.0
+                    + x2 * (1.0 / 7.0 + x2 * (1.0 / 9.0 + x2 * (1.0 / 11.0 + x2 * (1.0 / 13.0 + x2 * (1.0 / 15.0)))))));
+
+        self.e * ex * sum
+    }
+
+    /// The isometric latitude (unitless) of a latitude (radians): atanh(sin φ) − e atanh(e sin φ), what the
+    /// projections' forward mostly costs. One sine for both terms, the sphere's ½ ln((1 + s) / (1 − s)) while 1 − |s|
+    /// keeps its digits (below 82°); nearer the poles, the equal asinh(tan φ), exact there
+    #[must_use]
+    #[inline]
+    pub fn isometric(&self, lat: f64) -> f64 {
+        let s = lat.sin();
+        let sphere = if s.abs() < 0.99 {
+            0.5 * ((1.0 + s) / (1.0 - s)).ln()
+        } else {
+            asinh(lat.tan())
+        };
+
+        sphere - self.eatanhe(s)
+    }
+
+    /// The eccentricity's part of the isometric latitude of a latitude (radians): `isometric` is the sphere's less this
+    #[must_use]
+    pub fn eccentric(&self, lat: f64) -> f64 {
+        self.eatanhe(lat.sin())
+    }
+
+    /// τ′ = sinh ψ of τ = tan φ
+    fn taupf(&self, tau: f64) -> f64 {
+        let tau1 = hypot(tau, 1.0);
+        let sig = self.eatanhe(tau / tau1).sinh();
+
+        hypot(sig, 1.0) * tau - sig * tau1
+    }
+
+    /// The latitude (radians) of an isometric latitude: τ from τ′ = sinh ψ by Newton's method (Karney, 2011)
+    #[must_use]
+    pub fn from_isometric(&self, psi: f64) -> f64 {
+        let taup = psi.sinh();
+
+        if !taup.is_finite() {
+            return (PI / 2.0).copysign(psi);
+        }
+
+        let e2m = 1.0 - self.e * self.e;
+        let mut tau = if taup.abs() > 70.0 {
+            taup * self.eatanhe(1.0).exp()
+        } else {
+            taup / e2m
+        };
+
+        for _ in 0..5 {
+            let taupa = self.taupf(tau);
+            let dtau = (taup - taupa) * (1.0 + e2m * tau * tau) / (e2m * hypot(tau, 1.0) * hypot(taupa, 1.0));
+
+            tau += dtau;
+            if dtau.abs() < 1e-15 * tau.abs().max(1.0) {
+                break;
+            }
+        }
+
+        tau.atan()
+    }
+
+    /// The radius of the parallel of a latitude (radians): the ground's metres per radian of longitude, and per unit of
+    /// isometric latitude
+    #[must_use]
+    pub fn parallel_radius(&self, lat: f64) -> f64 {
+        self.a * lat.cos() / (1.0 - (self.e * lat.sin()).powi(2)).sqrt()
+    }
+}
+
+/// √x, in a constant: Newton's steps from x (for an eccentricity squared, under 1)
+const fn const_sqrt(x: f64) -> f64 {
+    if x <= 0.0 {
+        return 0.0;
+    }
+
+    let mut r = if x < 1.0 { 1.0 } else { x };
+    let mut i = 0;
+
+    while i < 64 {
+        r = f64::midpoint(r, x / r);
+        i += 1;
+    }
+
+    r
+}
+
+/// The sine and cosine of an angle (radians): in the geodesy module, libm's `sincos`, one reduction of the angle for
+/// both (`f64::sin_cos` on WebAssembly takes two, a third slower), what the SDK's points take a point at a time; the
+/// platform's elsewhere, the engine's few a frame without libm's bytes
+#[must_use]
+#[inline]
+pub fn sin_cos(x: f64) -> (f64, f64) {
+    #[cfg(all(target_arch = "wasm32", feature = "module"))]
+    return libm::sincos(x);
+    #[cfg(not(all(target_arch = "wasm32", feature = "module")))]
+    return x.sin_cos();
+}
+
+/// √(x² + y²), without `f64::hypot`'s scaling against overflow: the projections' values (metres, tangents short of
+/// 1e150) are far from it, and on WebAssembly libm's `hypot` costs some ten sines (28 ns in Chromium)
+#[must_use]
+#[inline]
+pub fn hypot(x: f64, y: f64) -> f64 {
+    (x * x + y * y).sqrt()
+}
+
+/// asinh x as ln(1 + |x| + x² / (1 + √(1 + x²))), exact for a small x (`ln_1p`), without the `hypot` of `f64::asinh`
+#[must_use]
+#[inline]
+pub fn asinh(x: f64) -> f64 {
+    let a = x.abs();
+
+    (a + a * a / (1.0 + hypot(a, 1.0))).ln_1p().copysign(x)
+}
+
+/// An angle (radians) brought into [−π, π]
+#[must_use]
+#[inline]
+pub fn wrap(angle: f64) -> f64 {
+    angle - 2.0 * PI * (angle / (2.0 * PI)).round()
+}
+
+#[cfg(test)]
+mod tests;

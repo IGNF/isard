@@ -41,17 +41,17 @@ fn tile_selection(c: &mut Criterion) {
 /// A Lambert-93 view's raster in its own grid: its tiles selected, then the window over each tile of the ground (what
 /// a frame of the raster pass does for such a layer)
 fn grid_windows(c: &mut Criterion) {
-    use isard_core::view::camera::{Conic, Plane};
     use isard_core::view::grid::Grid;
     use isard_core::view::tiles::{Previous, select_lifted};
+    use isard_geodesy::projection::Projection;
 
     let mut camera = camera(15.0, 60.0, false);
 
-    camera.plane = Plane::from_epsg(2154);
+    camera.plane = Projection::from_epsg(2154);
 
     let view = camera.view();
     let grid = Grid::new(
-        Plane::Conic(Conic::from_epsg(2154).unwrap()),
+        Projection::from_epsg(2154).unwrap(),
         DVec2::new(0.0, 12_000_000.0),
         209_715.2 * 256.0,
     );

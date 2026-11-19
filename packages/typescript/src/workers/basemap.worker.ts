@@ -21,6 +21,7 @@ import { valuesResampler } from '../basemap/cog.ts';
 import { resampler } from '../basemap/resample.ts';
 import { fetchHeights, type Surface } from '../basemap/terrain.ts';
 import { vectorKind } from '../basemap/vectorstyle.ts';
+import { loadGeodesy } from '../geodesy.ts';
 import { decodeGrids } from '../grid-module.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
@@ -164,6 +165,11 @@ postRequestTimings();
 self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   if (data.type === 'requests') {
     setRequestRules(data.rules);
+
+    return;
+  }
+  if (data.type === 'geodesy') {
+    loadGeodesy(data.module);
 
     return;
   }

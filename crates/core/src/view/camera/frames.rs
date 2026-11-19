@@ -2,8 +2,8 @@
 //! local frame (pixels around the center), ECEF and east-north-up frames placed in it, and what the horizon hides.
 
 use super::{Globe, MAX_LAT, PlaneFrame};
-use crate::body::geodesy::{self, Body};
 use glam::{DMat3, DMat4, DVec2, DVec3};
+use isard_geodesy::body::{self as geodesy, Body};
 use std::f64::consts::PI;
 
 /// Longitude and latitude (degrees) to Mercator coordinates in [0, 1], y towards the south

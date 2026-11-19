@@ -7,6 +7,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- A command line, `isard` (`crates/cli`, #499): data prepared before the map by the computations the map runs.
+  `isard reproject` turns GeoJSON or a GeoTIFF from one built-in CRS to another (longitudes and latitudes by default;
+  GeoTIFF read and written in pure Rust, bilinear or nearest), `isard heights` moves altitudes to ellipsoidal heights
+  and back by the IGN's geoid grids, `isard attitudes` turns a vehicle's panoramas to longitudes, latitudes and the
+  true north (the map then turns and raises nothing), `isard proj-check` makes the projections' reference points
+  again with PROJ and compares. `cargo run --release -p isard-cli -- reproject in.geojson out.geojson`; built and run
+  in the checks (`bun run test:cli`). When to prepare and when to reproject on the fly: the guide's
+  [data prepared before the map](https://ideal-adventure-zqn6y6p.pages.github.io/guide/prepare).
+
 - The geoid overseas (#498): the IGN's grids of Guadeloupe (and La Désirade, Les Saintes, Marie-Galante), Saint-Martin,
   Saint-Barthélemy, Martinique, French Guiana, Réunion, Mayotte and Saint Pierre and Miquelon next to RAF20, each to
   the datum of the RGE ALTI's altitudes there: the IGN relief, the 3D Tiles and point clouds in altitudes and
@@ -43,7 +52,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - The projections written twice, in Rust for the flat views and in TypeScript for the data (Lambert-93, the CC zones,
   the UTM zones and overseas grids, the polar stereographic grids), are tested on one file of reference points made
-  with PROJ (#497): `tests/fixtures/crs.json`, written by `bun scripts/crs-fixture.ts`, read by `cargo test` and
+  with PROJ (#497): `tests/fixtures/crs.json`, written by `isard proj-check --write`, read by `cargo test` and
   `bun test` (forward and back within a millimetre, the meridians' convergence within 1e-6°). Both already agreed
   with PROJ: to 0.1 mm, the convergence to 2e-8°.
 - The size budget of the package's modules counts those in `dist`'s folders too (`map`, `basemap`, `data`, `layers`,
@@ -59,11 +68,38 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   evaluated once for all the features. `FeatureLayer` takes the type of its data and of its rows
   (`FeatureLayer<P, S, D, R>`); `bun run perf features` measures a million features pushed as GeoJSON and as a
   GeoArrow table.
+- The domain computations in one crate, `isard-geodesy` (`crates/geodesy`, #499), one implementation for the whole of
+  isard: the bodies' ellipsoids and their ECEF and east-north-up frames, the French geoid, the projections forward and
+  inverse on any ellipsoid (Krüger's series to the sixth order, the latitude back by Newton's steps) with their
+  meridians' convergence and scale factor, attitudes turned to true north, moved out of `isard-core` (`body`, the
+  projections of `view::camera`). The engine runs them, the command line too, and the SDK's built-in CRSs are a facade
+  over their WebAssembly module (`isard_geodesy_bg.wasm`, 20 KB gzipped, embedded in the package and compiled the
+  first time a CRS needs it, a map without one never paying for it: `getCrs`, `reproject` and `gridNorth` stay
+  synchronous); the TypeScript formulas are gone. Arrays of points
+  cross in one call: `reproject`, the feature layers' GeoJSON in another CRS (read as given, made Mercator straight into
+  the engine's arrays, with no reprojected copy of the features kept), GeoArrow tables, point clouds, vector tiles and
+  rasters of another grid, a part at a time (the module's memory, which never shrinks, kept at 512 KB for them).
+  Faster than the TypeScript was: `reproject` of a million positions in Lambert-93 in 127 ms (603 before), in UTM in
+  163 ms (684); a point's inverse 161 ns (504), a UTM point's forward 103 ns (204); a Lambert-93 point's forward alone
+  slower, 50 ns (31: the call into the module), the few callers of a point at a time in a loop (the grids' samples)
+  given `forwardMany` instead. The transverse series summed by Clenshaw's recurrence, without WebAssembly's libm
+  `hypot`. A million GeoArrow lines in Lambert-93 added in 877 ms (1780), as GeoJSON 874 ms (1950). Within a micrometre of PROJ (0.1 mm before, in Rust and TypeScript). `tests/fixtures/crs.json`
+  is written by `isard proj-check --write` (`scripts/crs-fixture.ts` removed), each point with its place and PROJ's scale
+  factor. The WebGPU engine 0.7 KB larger gzipped (the projections on any ellipsoid), the package's modules 2 KB smaller.
+- The geoid's grids described by a manifest, `crates/geodesy/data/geoid/grids.json` (territory, PROJ grid, datum,
+  layer, geometry), read when the crate is built: a grid added or replaced without code, `bun scripts/geoid.ts` writing
+  its file and its entry; its reference points against PROJ in `tests/fixtures/geoid.json`, compared by
+  `isard proj-check`. "Changing the geodesy" in the docs says how, for a geodesist who never touched the engine.
+- `bun run lint` checks the dependency rule (`scripts/dependency-rule.ts`): the pure crates reach neither wgpu, naga,
+  web-sys, js-sys nor wasm-bindgen, but behind the features that build their WebAssembly module.
 
 ### Fixed
 
 - A vehicle's panoramas whose attitudes are given in another projected CRS than Lambert-93 (the CC zones, UTM
   overseas) are turned by its meridian convergence there too (`gridNorth`), no longer by none (#496).
+- `gridNorth` gives PROJ's meridians' convergence within 1e-6° (a step of the grid either side, its longitudes in metres
+  of the ellipsoid's parallel): it was 0.3 % short of it in Lambert-93 (0.0014° at Paris), up to 0.0025° on the polar
+  grids; tested on `tests/fixtures/crs.json` (#499).
 
 ## [2.37.0] - 2026-11-18
 

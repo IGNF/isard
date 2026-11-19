@@ -6,7 +6,7 @@ use super::source::{Cloud, Format, HeadState, Source, fail};
 use super::{Arrival, PointCloudLayer};
 use crate::render::layers::tiles3d::fetch::{fetch_bytes, fetch_range, js_get};
 use crate::render::shared::loading::{COOLDOWN_MS, State, root_retry_delay};
-use isard_core::body::geodesy;
+use isard_geodesy::body as geodesy;
 use pointcloud::copc::{Content, Copc, Head, Hierarchy, Info, MAX_PAGE, parse_page};
 use pointcloud::points::Layout;
 use pointcloud::stream::{Units, place};

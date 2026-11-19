@@ -1,0 +1,323 @@
+//! The reference points of the projections (`tests/fixtures/crs.json`, #497) made again with PROJ and compared: with
+//! the file (has PROJ, or the file, changed?) and with isard's projections (`isard_geodesy::projection`: within a
+//! millimetre forward and back, 1e-6° of convergence, 1e-7 of scale). The Rust tests and the SDK's `bun test` read
+//! the same file.
+//!
+//! Each CRS's definition from `projinfo EPSG:<code> -o PROJ -q`, its datum shift left out (WGS 84, ETRS89 and RGF93 are
+//! taken as one datum), then `proj -f %.6f` for the easting and northing (to the micrometre, easting first whatever
+//! the CRS's axes' order) and `proj -V` for the convergence (degrees, to 1e-8) and the scale (to 1e-8).
+
+use glam::DVec2;
+use isard_geodesy::projection::{Ellipsoid, Projection};
+use serde_json::{Map, Value, json};
+use std::fmt::Write as _;
+use std::io::Write as _;
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+/// A reference point: where, in which CRS, and what PROJ gives there
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Point {
+    pub code: u32,
+    pub place: Option<String>,
+    pub lon: f64,
+    pub lat: f64,
+    pub xy: DVec2,
+    /// Degrees, the grid's north clockwise from the true north
+    pub convergence: f64,
+    pub scale: Option<f64>,
+}
+
+/// A command's output, given `input`; an error if it fails
+pub(crate) fn run(command: &str, args: &[&str], input: &str) -> Result<String, String> {
+    let mut child = Command::new(command)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("{command}: {e} (PROJ's `proj` and `projinfo` on the PATH)"))?;
+
+    child
+        .stdin
+        .take()
+        .ok_or("no stdin")?
+        .write_all(input.as_bytes())
+        .map_err(|e| e.to_string())?;
+
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+
+    if !out.status.success() {
+        return Err(format!(
+            "{command} {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
+
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// PROJ's release (`proj` alone prints it on the error output)
+pub(crate) fn version() -> String {
+    Command::new("proj")
+        .output()
+        .ok()
+        .and_then(|out| {
+            String::from_utf8_lossy(&out.stderr)
+                .lines()
+                .next()
+                .map(|l| l.replace("Rel.", "PROJ").trim().to_owned())
+        })
+        .unwrap_or_else(|| "PROJ".into())
+}
+
+/// A CRS's projection as PROJ defines it, without its datum shift (a null one) or what `proj` does not take
+fn definition(code: u32) -> Result<Vec<String>, String> {
+    let text = run("projinfo", &[&format!("EPSG:{code}"), "-o", "PROJ", "-q"], "")?;
+
+    Ok(text
+        .split_whitespace()
+        .filter(|term| {
+            !["+towgs84", "+type", "+no_defs", "+units"]
+                .iter()
+                .any(|t| term.starts_with(t))
+        })
+        .map(str::to_owned)
+        .collect())
+}
+
+/// The bracketed numbers of `proj -V`'s lines starting with `label`, in order
+pub(crate) fn verbose_numbers(text: &str, label: &str) -> Vec<f64> {
+    text.lines()
+        .filter(|line| line.trim_start().starts_with(label))
+        .filter_map(|line| {
+            let inside = line.split('[').nth(1)?.split(']').next()?;
+
+            inside.trim().parse().ok()
+        })
+        .collect()
+}
+
+/// The first number after `label` on `proj -V`'s lines starting with it (the scales: `Parallel scale (k) : 0.99988505`)
+pub(crate) fn verbose_values(text: &str, label: &str) -> Vec<f64> {
+    text.lines()
+        .filter_map(|line| line.trim_start().strip_prefix(label))
+        .filter_map(|rest| {
+            rest.trim_start_matches([' ', ':'])
+                .split_whitespace()
+                .next()?
+                .parse()
+                .ok()
+        })
+        .collect()
+}
+
+/// The points of one CRS computed by PROJ, as `points` places them
+fn with_proj(code: u32, points: &[Point], definition: &[String]) -> Result<Vec<Point>, String> {
+    let args: Vec<&str> = definition.iter().map(String::as_str).collect();
+    let input = points.iter().fold(String::new(), |mut input, p| {
+        let _ = writeln!(input, "{} {}", p.lon, p.lat);
+
+        input
+    });
+    let xy: Vec<DVec2> = run("proj", &[&["-f", "%.6f"], args.as_slice()].concat(), &input)?
+        .lines()
+        .filter_map(|line| {
+            let mut numbers = line.split_whitespace().map(str::parse::<f64>);
+
+            Some(DVec2::new(numbers.next()?.ok()?, numbers.next()?.ok()?))
+        })
+        .collect();
+    let verbose = run("proj", &[&["-V"], args.as_slice()].concat(), &input)?;
+    let convergences = verbose_numbers(&verbose, "Convergence");
+    let scales = verbose_values(&verbose, "Parallel scale (k)");
+
+    if xy.len() != points.len() || convergences.len() != points.len() || scales.len() != points.len() {
+        return Err(format!(
+            "EPSG:{code}: proj answered for {} points of {}",
+            xy.len(),
+            points.len()
+        ));
+    }
+
+    Ok(points
+        .iter()
+        .enumerate()
+        .map(|(i, p)| Point {
+            xy: xy[i],
+            convergence: convergences[i],
+            scale: Some(scales[i]),
+            ..p.clone()
+        })
+        .collect())
+}
+
+/// How far isard's projection is from a point: metres forward, metres of the ground back, degrees of convergence,
+/// scale; None for a CRS isard does not project
+pub(crate) fn deviation(point: &Point) -> Option<[f64; 4]> {
+    let projection = Projection::from_epsg(point.code)?;
+    let forward = (projection.forward(point.lon, point.lat) - point.xy).length();
+    let back = projection.inverse(point.xy);
+    // On the sphere of radius a: near enough for a millimetre
+    let ground = Ellipsoid::GRS80.a
+        * DVec2::new((back.x - point.lon) * point.lat.to_radians().cos(), back.y - point.lat)
+            .length()
+            .to_radians();
+    let (convergence, scale) = projection.convergence_and_scale(point.lon, point.lat);
+    let turn = convergence.to_degrees() - point.convergence;
+
+    Some([
+        forward,
+        ground,
+        (turn - 360.0 * (turn / 360.0).round()).abs(),
+        point.scale.map_or(0.0, |k| (scale - k).abs()),
+    ])
+}
+
+/// The tolerances of `deviation`'s four numbers
+const TOLERANCES: [f64; 4] = [1e-3, 1e-3, 1e-6, 1e-7];
+
+/// A fixture's points
+pub(crate) fn points(fixture: &Value) -> Result<Vec<Point>, String> {
+    fixture["points"]
+        .as_array()
+        .ok_or("no points")?
+        .iter()
+        .map(|p| {
+            let number = |key: &str| p[key].as_f64().ok_or_else(|| format!("a point without {key}: {p}"));
+
+            Ok(Point {
+                code: p["code"]
+                    .as_u64()
+                    .and_then(|c| u32::try_from(c).ok())
+                    .ok_or_else(|| format!("a point without a code: {p}"))?,
+                place: p["place"].as_str().map(str::to_owned),
+                lon: number("lon")?,
+                lat: number("lat")?,
+                xy: DVec2::new(number("x")?, number("y")?),
+                convergence: number("convergence")?,
+                scale: p["scale"].as_f64(),
+            })
+        })
+        .collect()
+}
+
+/// A point as the fixture holds it
+fn point_json(p: &Point) -> Value {
+    let mut object = Map::new();
+
+    object.insert("code".into(), json!(p.code));
+    if let Some(place) = &p.place {
+        object.insert("place".into(), json!(place));
+    }
+    object.insert("lon".into(), json!(p.lon));
+    object.insert("lat".into(), json!(p.lat));
+    object.insert("x".into(), json!(p.xy.x));
+    object.insert("y".into(), json!(p.xy.y));
+    object.insert("convergence".into(), json!(p.convergence));
+    if let Some(scale) = p.scale {
+        object.insert("scale".into(), json!(scale));
+    }
+
+    Value::Object(object)
+}
+
+/// The command: the points made again with PROJ, compared with the file and with isard; the file written again with
+/// `write`
+pub(crate) fn check(path: &Path, write: bool) -> Result<String, String> {
+    let fixture = crate::geojson::read(path)?;
+    let points = points(&fixture)?;
+    let codes: Vec<u32> = points.iter().fold(Vec::new(), |mut codes, p| {
+        if !codes.contains(&p.code) {
+            codes.push(p.code);
+        }
+
+        codes
+    });
+    let mut definitions = Map::new();
+    let mut computed = std::collections::HashMap::new();
+
+    for &code in &codes {
+        let definition = definition(code)?;
+        let of_code: Vec<Point> = points.iter().filter(|p| p.code == code).cloned().collect();
+
+        computed.insert(code, with_proj(code, &of_code, &definition)?.into_iter());
+        definitions.insert(code.to_string(), json!(definition.join(" ")));
+    }
+
+    // In the file's order
+    let fresh: Vec<Point> = points
+        .iter()
+        .filter_map(|p| computed.get_mut(&p.code).and_then(Iterator::next))
+        .collect();
+
+    let mut report = String::new();
+    let changed: Vec<&Point> = points
+        .iter()
+        .zip(&fresh)
+        .filter(|(old, new)| {
+            (old.xy - new.xy).length() > 2e-6
+                || (old.convergence - new.convergence).abs() > 2e-8
+                || old.scale.is_some_and(|k| (k - new.scale.unwrap_or(k)).abs() > 2e-8)
+        })
+        .map(|(_, new)| new)
+        .collect();
+    let worst = fresh
+        .iter()
+        .filter_map(deviation)
+        .fold([0.0f64; 4], |worst, d| std::array::from_fn(|i| worst[i].max(d[i])));
+    let failures: Vec<String> = fresh
+        .iter()
+        .filter_map(|p| deviation(p).map(|d| (p, d)))
+        .filter(|(_, d)| d.iter().zip(TOLERANCES).any(|(d, t)| *d >= t))
+        .map(|(p, d)| {
+            format!(
+                "EPSG:{} at {}, {}: {:.4} m forward, {:.4} m back, {:e}° of convergence, {:e} of scale",
+                p.code, p.lon, p.lat, d[0], d[1], d[2], d[3]
+            )
+        })
+        .collect();
+
+    let _ = writeln!(
+        report,
+        "{} points of {} CRSs, {}: isard within {:.2e} m forward, {:.2e} m back, {:.2e}° of convergence, {:.2e} of scale",
+        fresh.len(),
+        codes.len(),
+        version(),
+        worst[0],
+        worst[1],
+        worst[2],
+        worst[3]
+    );
+
+    if write {
+        let file = json!({
+            "generator": format!("isard proj-check --write, {}", version()),
+            "definitions": definitions,
+            "points": fresh.iter().map(point_json).collect::<Vec<_>>(),
+        });
+        let text = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
+
+        std::fs::write(path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))?;
+        let _ = writeln!(report, "{} written", path.display());
+    } else if !changed.is_empty() {
+        let _ = writeln!(
+            report,
+            "{} points differ from the file (PROJ changed, or the file): --write writes it again",
+            changed.len()
+        );
+    }
+
+    if !failures.is_empty() {
+        return Err(format!("{report}isard differs from PROJ:\n  {}", failures.join("\n  ")));
+    }
+    if !write && !changed.is_empty() {
+        return Err(report);
+    }
+
+    Ok(report.trim_end().to_owned())
+}
+
+#[cfg(test)]
+mod tests;

@@ -5,7 +5,7 @@
  * work: 289 points a tile, whatever its size), picks the source level of the same pixel size, and lists the source
  * images the tile spans; the drawing (`resample.ts`) is done by a worker of the map, or in the page without workers.
  */
-import { type Crs, type CrsLike, getCrs } from '../data/crs.ts';
+import { type Crs, type CrsLike, forwardMany, getCrs } from '../data/crs.ts';
 import { latitude, longitude, mercatorX, mercatorY, tileUrl } from '../util/geo.ts';
 import { type Job, type Placed, resampler } from './resample.ts';
 
@@ -72,7 +72,7 @@ export interface Resolved {
 }
 
 /** A box of the CRS around points of it (x, y, x, y…), NaN ignored; undefined without any */
-const box = (points: ArrayLike<number>): [number, number, number, number] | undefined => {
+export const box = (points: ArrayLike<number>): [number, number, number, number] | undefined => {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
 
   for (let k = 0; k + 1 < points.length; k += 2) {
@@ -110,9 +110,12 @@ export const resolveGrid = (grid: TileGrid): Resolved => {
     // Its outline and inside, projected: the box of the CRS around them, a little larger (curved edges)
     const [w, s, e, n] = bounds;
     const steps = Array.from({ length: 9 }, (_, i) => i);
-    const points = steps.flatMap((i) =>
-      steps.flatMap((j) => crs.forward([w + ((e - w) * i) / 8, s + ((n - s) * j) / 8])),
+    const points = new Float64Array(
+      steps.flatMap((i) => steps.flatMap((j) => [w + ((e - w) * i) / 8, s + ((n - s) * j) / 8])),
     );
+
+    forwardMany(crs, points);
+
     const b = box(points);
 
     if (!b) return undefined;
@@ -287,12 +290,13 @@ const planMesh = (
 
   for (let j = 0; j <= N; j += 1) {
     for (let i = 0; i <= N; i += 1) {
-      const [px = Number.NaN, py = Number.NaN] = g.crs.forward(lonLat(i, j));
+      const [lon, lat] = lonLat(i, j);
 
-      points[2 * (j * (N + 1) + i)] = px;
-      points[2 * (j * (N + 1) + i) + 1] = py;
+      points[2 * (j * (N + 1) + i)] = lon;
+      points[2 * (j * (N + 1) + i) + 1] = lat;
     }
   }
+  forwardMany(g.crs, points);
 
   const outer = box(points);
 

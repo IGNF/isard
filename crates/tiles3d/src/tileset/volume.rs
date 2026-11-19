@@ -4,7 +4,7 @@
 use super::implicit::Coord;
 use super::json::VolumeJson;
 use glam::{DMat4, DVec3};
-use isard_core::body::geodesy;
+use isard_geodesy::body as geodesy;
 use std::f64::consts::TAU;
 
 /// Longest half-axis (metres) of a box the traversal measures a tile by: the view's map at the box's center, linear,

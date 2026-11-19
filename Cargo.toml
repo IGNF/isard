@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/engine-wgpu", "crates/core", "crates/grid", "crates/pointcloud", "crates/tiles3d"]
+members = ["crates/cli", "crates/engine-wgpu", "crates/core", "crates/geodesy", "crates/grid", "crates/pointcloud", "crates/tiles3d"]
 # The fuzz targets (cargo-fuzz, nightly) are a workspace of their own
 exclude = ["fuzz", "vendor/wgpu-hal"]
 resolver = "2"
