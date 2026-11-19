@@ -31,10 +31,15 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
 - **A machine's side**: `crates/tools`, the native command line `isard`. Files read and written around
   `crates/geodesy`: data prepared before the map by the computations the map runs
   ([data prepared before the map](./guide/prepare)).
+- **A native window's side**: `apps/native`, the application `isard-native`. The engine driven without a browser
+  through its native host's ports (below): a window and its gestures (winit), the requests and the image decoding on
+  threads of its own, OpenFreeMap's tiles read and cut there with the core's code (`isard_core::data::mvt`,
+  `cartography::vector_tiles`), as the page's workers do theirs ([its README](https://github.com/IGNF/isard/tree/main/apps/native)).
 
 **The dependency rule**: dependencies point inwards. `crates/geodesy` depends on none of the others, and the others
 on it for the domain (`core`, `tiles3d`, `lidar`, `engine-wgpu`, `tools`); `engine-wgpu` depends on the pure
-crates, `tiles3d`, `lidar` and `weather` on `core`; nothing depends on `engine-wgpu` or `tools`, and no
+crates, `tiles3d`, `lidar` and `weather` on `core`; only the native application (`apps/native`) depends on
+`engine-wgpu`, nothing on `tools` or the application, and no
 pure crate on wgpu or the browser: neither wgpu, naga, web-sys, js-sys nor wasm-bindgen but behind the features that
 build their WebAssembly module (`module`, `js`), which `bun run lint` checks (`scripts/dependency-rule.ts`). The TypeScript reaches the Rust only through the modules' generated bindings
 (`src/wasm/`). What can be computed without a GPU belongs in a pure crate, where it is tested without a browser; a
@@ -141,7 +146,10 @@ immersive sessions) are the web adapter's, built in WebAssembly only, over the e
 `pollPick`, `screen_point` under `project`). Natively the engine is built for Vulkan, Metal or DirectX 12; the layers
 loaded by the page's workers (3D Tiles, models, point clouds), the custom layers and the immersive sessions are not
 built there yet. `crates/engine-wgpu/tests/native.rs` draws a frame headless and compares it as the visual tests
-compare theirs (lavapipe's software Vulkan in the checks; skipped without an adapter).
+compare theirs (lavapipe's software Vulkan in the checks; skipped without an adapter). `apps/native` opens a map in a
+window (`Engine::windowed`): its `Network` a pool of threads making HTTPS requests with a cache on disk, its
+`Decoder` another decoding JPEG and PNG, each answer waking the event loop, which runs the engine's tasks and asks
+for a frame; one frame at most per display refresh, as a page's.
 
 Every WGSL module is made in one place (`render::shaders`: a `Shader` each, its source assembled there), which the
 tests validate with naga without a GPU, as WebGPU takes them and translated to GLSL ES 3.0 as the WebGL2 fallback does.

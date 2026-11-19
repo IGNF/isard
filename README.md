@@ -176,7 +176,8 @@ crates/tools/      the command line isard: data reprojected, heights, panoramas 
 packages/typescript/ the npm package isard: GeoMap, layer handles, overlays, workers
 packages/react-native/ the npm package isard-react-native: the map in a React Native app's WebView
 packages/python/   the Python package isard-map: the map as a Jupyter widget (anywidget)
-apps/              the demo, the viewer (local files, a bridge for other apps), the benchmark, the Expo app (mobile/)
+apps/              the demo, the viewer (local files, a bridge for other apps), the benchmark, the Expo app (mobile/),
+                   the native app (native/: the engine in a window on Metal, Vulkan or DirectX 12, no browser)
 examples/          one page per example; in React (react/), React Native (react-native/), Python (python/)
 docs/              the documentation site (VitePress)
 scripts/           build, dev server, docs, release

@@ -87,3 +87,10 @@ path = "fuzz_targets/copc.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "mvt"
+path = "fuzz_targets/mvt.rs"
+test = false
+doc = false
+bench = false

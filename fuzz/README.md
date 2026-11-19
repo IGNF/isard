@@ -26,6 +26,7 @@ flowchart LR
 | `grid` | `weather` | a GRIB2 or NetCDF file | `weather::read` |
 | `sog` | `tiles3d` (feature `sog`) | a SOG file of splats: a zip of a `meta.json` and lossless WebP images | `read_sog` |
 | `shapes` | `core` | polygons as `addFills` and `addExtrusions` get them: points on a grid, ring and polygon offsets unchecked | `shapes::triangulate`, `extrusion::extrude` |
+| `mvt` | `core` | a vector tile or a glyph range, as the native application reads them | `data::mvt::decode` (every property read back), `cartography::glyphs::read` |
 
 ## Running a target
 

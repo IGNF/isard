@@ -204,6 +204,19 @@ impl Engine {
 }
 
 impl Engine {
+    /// The camera as set or moved (`camera`): its pitch and zoom those the application set where the collisions drew
+    /// the frame with others
+    #[must_use]
+    pub fn camera_as_moved(&self) -> Camera {
+        let mut camera = self.camera.clone();
+
+        if let Some((pitch, zoom)) = self.held {
+            (camera.pitch, camera.zoom) = (pitch, zoom);
+        }
+
+        camera
+    }
+
     /// Screen point (CSS pixels) of a ground position, or `height` metres above it, None behind the camera
     #[must_use]
     pub fn screen_point(&self, lon: f64, lat: f64, height: Option<f64>) -> Option<[f64; 2]> {
@@ -509,7 +522,7 @@ impl Engine {
     }
 
     /// The Mercator position on the ground (the relief) under a screen point (CSS pixels), None above the horizon
-    pub(super) fn ground_mercator(&mut self, x: f64, y: f64) -> Option<glam::DVec2> {
+    pub fn ground_mercator(&mut self, x: f64, y: f64) -> Option<glam::DVec2> {
         let altitude = self
             .cpu_altitude(x, y)
             .or_else(|| self.surface_point(x, y).map(|(_, altitude, _)| altitude))
@@ -556,13 +569,7 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(unchecked_return_type = "Camera")]
     pub fn camera(&self) -> JsValue {
-        let mut camera = self.camera.clone();
-
-        if let Some((pitch, zoom)) = self.held {
-            (camera.pitch, camera.zoom) = (pitch, zoom);
-        }
-
-        camera_object(&camera)
+        camera_object(&self.camera_as_moved())
     }
 
     /// Position under a screen point (CSS pixels), undefined above the horizon

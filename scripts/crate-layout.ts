@@ -1,5 +1,6 @@
 /**
- * Each crate in Cargo's layout (docs/contribute/domain.md, rule 6), checked in `bun run lint`:
+ * Each crate in Cargo's layout (docs/contribute/domain.md, rule 6), checked in `bun run lint`: those of `crates/` and
+ * the Rust applications of `apps/` (a folder with a `Cargo.toml`, `apps/native`):
  *
  * - at its root only `Cargo.toml`, `README.md`, `build.rs` and the folders `src/` (the code, each module's unit tests
  *   inline at its end, `scripts/inline-tests.ts`), `tests/` (integration and acceptance tests, through the public API),
@@ -13,11 +14,12 @@
  *   bun scripts/crate-layout.ts
  */
 
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
 const root = join(import.meta.dir, '..');
 const crates = join(root, 'crates');
+const apps = join(root, 'apps');
 
 const ROOT_FILES = new Set(['Cargo.toml', 'README.md', 'build.rs']);
 const ROOT_FOLDERS = new Set(['src', 'tests', 'benches', 'data']);
@@ -40,18 +42,19 @@ const filesOf = (dir: string): string[] =>
 const readable = (crate: string, path: string) =>
   ['src', 'data'].some((folder) => !relative(join(crate, folder), path).startsWith('..'));
 
-const problemsOf = (name: string): string[] => {
-  const crate = join(crates, name);
+/** What is wrong with the crate at `crate` (an absolute path) */
+const problemsOf = (crate: string): string[] => {
+  const name = relative(root, crate);
   const entries = readdirSync(crate);
   const misplaced = entries
     .filter((entry) => (statSync(join(crate, entry)).isDirectory() ? !ROOT_FOLDERS.has(entry) : !ROOT_FILES.has(entry)))
-    .map((entry) => `crates/${name}/${entry}: not a crate's file or folder (src, tests, benches, data)`);
+    .map((entry) => `${name}/${entry}: not a crate's file or folder (src, tests, benches, data)`);
   const foreign = Object.entries(SOURCES)
     .filter(([folder]) => entries.includes(folder))
     .flatMap(([folder, allowed]) =>
       filesOf(join(crate, folder))
         .filter((file) => !allowed.test(file))
-        .map((file) => `${relative(root, file)}: data in ${folder}/, its place is crates/${name}/data/`),
+        .map((file) => `${relative(root, file)}: data in ${folder}/, its place is ${name}/data/`),
     );
   const reads = entries.includes('src')
     ? filesOf(join(crate, 'src'))
@@ -83,7 +86,11 @@ const problemsOf = (name: string): string[] => {
   return [...misplaced, ...foreign, ...reads];
 };
 
-const names = readdirSync(crates).filter((name) => statSync(join(crates, name)).isDirectory());
+const folders = (dir: string) =>
+  readdirSync(dir)
+    .map((name) => join(dir, name))
+    .filter((path) => statSync(path).isDirectory());
+const names = [...folders(crates), ...folders(apps).filter((app) => existsSync(join(app, 'Cargo.toml')))];
 const found = names.flatMap(problemsOf);
 
 if (found.length > 0) {

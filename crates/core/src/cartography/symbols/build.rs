@@ -29,6 +29,24 @@ const HEIGHT: usize = 36;
 /// Scale 1 at every zoom: what a scale whose stops are not numbers takes
 const UNIT_STOPS: [[f32; 4]; 2] = [[0.0; 4], [1.0; 4]];
 
+/// A text label's style (`LABEL_FLOATS`) with `fill` and a halo of `halo_width` CSS pixels in `halo` (RGBA): no
+/// direction, no icon, its shaped size at every zoom, on the ground. The style a native host gives a label, read back
+/// by `build` from the same places
+#[must_use]
+pub fn text_style(fill: [f32; 4], halo: [f32; 4], halo_width: f32) -> [f32; LABEL_FLOATS] {
+    let mut style = [0f32; LABEL_FLOATS];
+    let unit = [UNIT_STOPS[0], UNIT_STOPS[1]].concat();
+
+    style[COLORS][..4].copy_from_slice(&fill);
+    style[COLORS][4..].copy_from_slice(&halo);
+    style[HALO_WIDTH] = halo_width;
+    style[FLAGS] = flag::TEXT as f32;
+    style[TEXT_SIZE].copy_from_slice(&unit);
+    style[ICON_SIZE].copy_from_slice(&unit);
+
+    style
+}
+
 /// Labels as a symbol layer takes them (`Labels::set`), ready to upload
 pub struct Built {
     /// The labels, as many as the anchors, boxes and styles all describe
@@ -290,5 +308,18 @@ mod tests {
         let none = build(&[], &[], &[], &quads, &[]);
 
         assert!(none.labels.is_empty() && none.quads.is_empty());
+    }
+
+    #[test]
+    fn a_text_style_is_read_back_as_given() {
+        let style = text_style([0.1, 0.2, 0.3, 1.0], [1.0; 4], 1.5);
+        let built = build(&[0.0, 0.0], &[-1.0, -1.0, 1.0, 1.0], &style, &[], &[0.0, 0.0]);
+        let label = &built.labels[0];
+
+        assert_eq!(label.flags, flag::TEXT);
+        assert_eq!((label.size, label.icon_size), (UNIT_STOPS, UNIT_STOPS));
+        assert_eq!((label.direction, label.height), (DVec2::ZERO, 0.0));
+        assert_eq!(&style[COLORS], &[0.1, 0.2, 0.3, 1.0, 1.0, 1.0, 1.0, 1.0]);
+        assert_eq!(style[HALO_WIDTH], 1.5);
     }
 }

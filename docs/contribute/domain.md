@@ -33,6 +33,11 @@ gets a crate of its own only when it is **loaded separately**, for performance (
 the maps that use it: `lidar`, `weather`, `tiles3d`), or **owned separately** and kept pure and self-contained
 (`geodesy`). Otherwise it is a folder of its layer's crate: there are no small crates such as an `isard-networks`.
 
+An **application** (`apps/<name>`, `isard-native`) is a host, not a layer: it may depend on the layers, nothing
+depends on it, and it holds no computation a layer could test. What it would compute (a tile's polygons cut, a
+label's text shaped, the tiles in view) goes to the core, beside the SDK's version of it, and the application keeps
+its window, its requests and its choices (the sources, a style written by hand).
+
 **Why.** Cargo enforces dependencies between crates only, so the boundaries that must hold for years are crate
 boundaries, and the one that matters most is between the computations and the GPU. Kept so, replacing WebGPU in ten
 years by something else means rewriting one crate, the renderer, against the same computations and their tests;
@@ -46,8 +51,8 @@ A crate renamed for its trade keeps its WebAssembly modules' names: `isard-lidar
 name is its URL: an application serves the files, points the map at them (`assetsUrl`, `gridWasmUrl`…) and caches
 them, and a renamed module would break those deployments for nothing the reader of the code gains.
 
-**What keeps it true.** `scripts/dependency-rule.ts`, in `bun run lint` (rule 7); the size budgets, which fail the build
-when a module loaded on demand grows into the engine's.
+**What keeps it true.** `scripts/dependency-rule.ts`, in `bun run lint` (rule 7), which also forbids the pure crates
+the applications; the size budgets, which fail the build when a module loaded on demand grows into the engine's.
 
 ### 3. The folders follow the trades, with the same names everywhere
 
@@ -112,7 +117,7 @@ are grouped. A helper or fixture of the tests' `shared/` used by one folder only
 
 ### 6. Each crate in Cargo's layout, the tests beside their trade
 
-A crate holds `src/`, its unit tests in `<module>/tests.rs` beside the module (declared `#[cfg(test)] mod tests;`),
+A crate holds `src/`, its unit tests inline at the end of the module they test (`#[cfg(test)] mod tests { … }`),
 `tests/` for the integration and acceptance tests through its public API (those that read the repository's shared
 fixtures, `tests/fixtures/crs.json` and `geoid.json`, or an example's data: the geodesy's and the core's against
 PROJ), `benches/`, and `data/` for the crate's own data and fixtures (the geoid's grids, the tiles and point cloud
@@ -121,14 +126,15 @@ the repository's root. The SDK's tests are in `packages/typescript/test/<trade>/
 same name, the helpers and fixtures they share in `test/shared/`.
 
 **Why.** One layout everywhere means a reader knows where a crate's tests, benchmarks and data are before opening it,
-and a tool (the checks, an editor, `cargo`) finds them without being told. Unit tests apart from the code keep the
-modules short to read; integration tests through the public API catch what a change of the internals breaks for
-the callers.
+and a tool (the checks, an editor, `cargo`) finds them without being told. Unit tests at the end of their module, as
+Rust has them, are read and changed with the code they test; integration tests through the public API catch what a
+change of the internals breaks for the callers.
 
-**What keeps it true.** `bun run lint` fails on a data file in a crate's `src/`, a crate folder other than `src/`,
+**What keeps it true.** `bun run lint` fails, for the crates of `crates/` and the Rust applications of `apps/`, on a
+data file in a crate's `src/`, a crate folder other than `src/`,
 `tests/`, `benches/` and `data/`, and code of `src/` that reads a file outside its crate's `src/` and `data/`
 (`include_str!`, `include_bytes!`, a path joined to `CARGO_MANIFEST_DIR`: such a test belongs in `tests/`), through
-`scripts/crate-layout.ts`; on an inline test module (`scripts/split-tests.ts` moves it); and, through
+`scripts/crate-layout.ts`; on a test file under `src/` (`scripts/inline-tests.ts`); and, through
 `scripts/trades.ts`, on a folder of `test/` that is no trade and no folder of the base.
 
 ### 7. The pure crates never depend on the GPU or the browser
@@ -154,7 +160,7 @@ the trade when it has one there.
 | Trade | What it holds | TypeScript | Rust | Uses |
 |---|---|---|---|---|
 | **geodesy** | Reference systems, projections and their convergence, the geoid, MGRS | `src/geodesy/` | `crates/geodesy` | — |
-| **data** | Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers | `src/data/` | — | geodesy |
+| **data** | Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers | `src/data/` | `crates/core/src/data` | geodesy |
 | **networks** | Networks and their flows of traffic | `src/networks/` | `crates/core/src/networks.rs` | data |
 | **relief** | Elevation models, DTED, the relief composed of several sources, ground shaders | `src/relief/` | `crates/core/src/relief.rs` | data |
 | **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `crates/weather` | — |
@@ -218,7 +224,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 
 | | Files |
 |---|---|
-| Computation | `crates/core/src/style.rs` (the floats per feature, the texels each layer keeps, the zoom stops), `crates/core/src/cartography/symbols.rs` and `symbols/` (`build.rs`, `placement.rs`, `collision.rs`: the labels laid out, placed, tested in one grid) |
+| Computation | `crates/core/src/style.rs` (the floats per feature, the texels each layer keeps, the zoom stops), `crates/core/src/cartography/symbols.rs` and `symbols/` (`build.rs`, `placement.rs`, `collision.rs`: the labels laid out, placed, tested in one grid), `crates/core/src/cartography/glyphs.rs` (the glyph ranges read and a text shaped, for a native host) |
 | Drawing | `crates/engine-wgpu/src/render/layers/symbols.rs` and `symbols.wgsl` (glyphs from signed distance fields, icons, the fades), the shaders of each feature layer reading the style texels |
 | API and data | `cartography/symbols.ts`, `cartography/glyphs.ts` (the text shaped), `cartography/icons.ts`, `style/floats.ts` (what each float holds), `style/vectorstyle.ts` (MapLibre's style evaluated), `cartography/vectortiles/labels.ts`, `cartography/worker/labels.ts`; the pages: [styling](../layers/styling), [labels](../layers/labels) |
 
@@ -226,7 +232,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 
 | | Files |
 |---|---|
-| Computation | `crates/core/src/mesh.rs` and `mesh/` (`shapes/`: polygons triangulated and cut along a grid; `pieces.rs`: lines; `points.rs`; `volumes.rs`), `crates/core/src/city/extrusion.rs` (extruded, their roofs), `crates/core/src/networks.rs`, `crates/core/src/cartography/vector_tiles.rs` (a vector tile's fills and lines, also run in the basemap workers as the tessellation module) |
+| Computation | `crates/core/src/mesh.rs` and `mesh/` (`shapes/`: polygons triangulated and cut along a grid; `pieces.rs`: lines; `points.rs`; `volumes.rs`), `crates/core/src/city/extrusion.rs` (extruded, their roofs), `crates/core/src/networks.rs`, `crates/core/src/cartography/vector_tiles.rs` (a vector tile's fills and lines, also run in the basemap workers as the tessellation module; the tiles in view; `vector_tiles/cut.rs`, a source tile's polygons cut to the tile drawn), `crates/core/src/data/mvt.rs` (the vector tiles read, for a native host) |
 | Drawing | `crates/engine-wgpu/src/render/layers/features/` (fills, lines, circles, volumes), `render/layers/extrusions.rs`, `render/layers/network.rs`, `render/layers/vectors.rs` and `vectors/` |
 | API and data | `data/features.ts`, `city/extrusions.ts`, `networks/network.ts`, `city/volumes.ts`, `cartography/vectors.ts`, `decoding/basemap/geometry.ts` (vector tiles cut into geometry), the formats of `data/` (`columns.ts`, `geoarrow.ts`, `shapefile.ts`, `kml.ts`, `gpx.ts`, `mvt.ts`…) |
 

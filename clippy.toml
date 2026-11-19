@@ -1,2 +1,3 @@
-# Names written as they are in the docs, not as code: clippy's defaults and the formats read by the crates
-doc-valid-idents = ["NetCDF", "GeoTIFF", "GeoKeys", "..", "GeoJSON"]
+# Names written as they are in the docs, not as code: clippy's defaults, the formats read by the crates and the
+# sources the native application reads
+doc-valid-idents = ["NetCDF", "GeoTIFF", "GeoKeys", "..", "GeoJSON", "TileJSON", "OpenFreeMap", "OpenMapTiles"]

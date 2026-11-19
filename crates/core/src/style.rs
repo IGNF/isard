@@ -10,6 +10,14 @@
 pub const TEXELS: usize = 8;
 /// Floats per feature in the style given to a layer
 pub const FLOATS: usize = TEXELS * 4;
+/// Where a feature's color starts among its `FLOATS` (RGBA), then its second color's
+pub const COLOR: usize = 0;
+/// Where its second color starts (RGBA)
+pub const SECOND_COLOR: usize = 4;
+/// Where its first size starts: four zooms, then its four values (a block's height)
+pub const SIZE: usize = 8;
+/// Where its second size starts: four zooms, then its four values (a block's base height)
+pub const SIZE2: usize = 16;
 /// Values from here up keep the feature's own color
 pub const NO_VALUE: f32 = 1e29;
 /// Texels of a ramp: the colors of the values from its lowest to its highest
