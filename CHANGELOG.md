@@ -62,6 +62,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The scripts made readable (`scripts/`): the visual tests cut by role (`scripts/visual/`: the cases, the recorded
+  network, the drawing, the report), several examples drawn at once (`bun run test:visual --jobs=N`, 3 by default
+  locally, 1 in CI), a line per example as it ends (alike or not, pixels apart, time, data served, why) and a summary
+  (the failures and their reasons, their three pictures in `tests/visual/out/`, the command to rewrite their baselines,
+  the warnings that do not fail). Flags, exit codes and thresholds unchanged.
+
 - What the layers keep on the GPU through a port of the core (`isard_core::draw::gpu`, #529): buffers and tables by
   owned handles, made and written from the bytes the layers already have, freed by the backend at the next frame once
   given back, their groups made and kept by the backend (`render::draw::memory`). The feature tables of the lines,

@@ -1,0 +1,175 @@
+/**
+ * A case drawn: its page opened in a browser, waited on until the map is done (no request, no worker job and no frame
+ * for a while), its map's canvas taken as a PNG. Only the canvas: HTML panels, controls and markers use the system's
+ * fonts, which differ from a machine to another.
+ */
+import type { Browser, Page } from 'puppeteer-core';
+import type { Case } from './cases.ts';
+import { clear, type Traffic } from './fixtures.ts';
+
+/** Quiet network this long (and no frame asked for) means the map is done */
+const QUIET_MS = 1500;
+/** A poll of the page answered later than this: its main thread was busy */
+const BUSY_MS = 500;
+/** A case not done after this is taken as it is, and said so */
+export const TIMEOUT_MS = 90_000;
+/** A worker job unanswered this long no longer counts as activity */
+const WORKER_JOB_MS = 10_000;
+/** How often the page is asked whether it is done */
+const POLL_MS = 250;
+
+/** What a case drew, and what went wrong on the way */
+export interface Drawn {
+  /** The map's canvas, PNG */
+  shot: Buffer;
+  /** Seconds from the page's opening to the picture */
+  seconds: number;
+  /** Not done before `TIMEOUT_MS`: taken as it was */
+  timedOut: boolean;
+  /** The page's uncaught errors */
+  errors: string[];
+  /** Requests to an origin the case may not reach (a closed network) */
+  leaked: string[];
+  /** What the page's Content Security Policy refused */
+  refused: string[];
+}
+
+/**
+ * Run in the page before its scripts: counts the frames asked for (`__frames`), pins the clock of a frozen case,
+ * counts the jobs sent to workers until their answer (`__jobs()`), records what the Content Security Policy refused
+ * (`__csp`), hides everything but the map's canvas
+ */
+const instrument = (frozen: boolean) => `(() => {
+  const raf = window.requestAnimationFrame.bind(window);
+  window.__csp = [];
+  document.addEventListener('securitypolicyviolation', (e) => {
+    window.__csp.push(e.effectiveDirective + ' ' + e.blockedURI);
+  });
+  window.__frames = 0;
+  ${frozen ? 'const t = performance.now(); performance.now = () => t;' : ''}
+  window.requestAnimationFrame = (callback) => {
+    window.__frames++;
+    return raf((now) => callback(${frozen ? 't' : 'now'}));
+  };
+  // A tile decoded in a worker asks for no request nor frame meanwhile, yet the page is not done. Jobs older than
+  // WORKER_JOB_MS are dropped, for workers that do not answer each message
+  const jobs = new Map();
+  const Native = window.Worker;
+  window.__jobs = () => {
+    const now = Date.now();
+    jobs.forEach((at, key) => {
+      if (now - at > ${WORKER_JOB_MS}) jobs.delete(key);
+    });
+
+    return jobs.size;
+  };
+  window.Worker = class extends Native {
+    constructor(...args) {
+      super(...args);
+      this.tag = Math.random();
+      this.addEventListener('message', (e) => {
+        if (e.data?.id !== undefined) jobs.delete(this.tag + ':' + e.data.id);
+      });
+    }
+    postMessage(message, transfer) {
+      const key = this.tag + ':' + message?.id;
+
+      if (message?.id !== undefined) message.type === 'abort' ? jobs.delete(key) : jobs.set(key, Date.now());
+
+      return super.postMessage(message, transfer);
+    }
+  };
+  // A constructable sheet: a strict Content Security Policy (an example on a closed network) refuses a <style>
+  document.addEventListener('DOMContentLoaded', () => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('body * { visibility: hidden !important; } #map canvas, iframe { visibility: visible !important; }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
+})();`;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The requests of `traffic` to an origin `allowed` does not list, nor the tests' own (`origin`) */
+const leakedFrom = (traffic: Traffic, origin: string, allowed: readonly string[] | undefined) =>
+  allowed
+    ? [...traffic.asked].filter((u) => {
+        const at = new URL(u);
+
+        return at.origin !== origin && !['data:', 'blob:'].includes(at.protocol) && !allowed.includes(at.origin);
+      })
+    : [];
+
+/** `test`'s page opened, waited on until its map is done, its canvas taken */
+const capture = async (
+  page: Page,
+  traffic: Traffic,
+  origin: string,
+  test: Case,
+  start: number,
+): Promise<{ shot: Buffer; refused: string[] }> => {
+  await page.goto(`${origin}${test.path}`, { waitUntil: 'load' });
+
+  // The map's document: the page's, or the React Native view's iframe
+  const frame =
+    test.variant === 'react-native'
+      ? await (await page.waitForSelector('iframe', { timeout: TIMEOUT_MS }))?.contentFrame()
+      : page.mainFrame();
+
+  if (!frame) throw new Error(`${test.name}: no frame`);
+  await frame.waitForSelector('#map canvas', { timeout: TIMEOUT_MS });
+
+  // Done: no request for QUIET_MS, no worker job unanswered and, unless frozen, no frame asked for during the last
+  // second. A poll held up by the page's main thread (a long task: thousands of buildings extruded), or a tile still
+  // in a worker, is no quiet time: what the page does next (the basemap's label tiles) has not been asked for yet
+  let frames: unknown = -1;
+  let still = 0;
+
+  while (Date.now() - start < TIMEOUT_MS) {
+    await sleep(POLL_MS);
+
+    const askedAt = Date.now();
+    const now: unknown = await frame.evaluate('window.__frames');
+    const jobs: unknown = await frame.evaluate('window.__jobs()');
+    const busy = Date.now() - askedAt > BUSY_MS || (typeof jobs === 'number' && jobs > 0);
+
+    if (busy) traffic.lastActivity = Date.now();
+    still = now === frames && !busy ? still + POLL_MS : 0;
+    frames = now;
+    if (traffic.pending === 0 && Date.now() - traffic.lastActivity >= QUIET_MS && (test.frozen || still >= 1000)) break;
+  }
+  if (test.frozen) await sleep(1000);
+  // Two more frames, the last one composited
+  await frame.evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+
+  const refused: unknown = await frame.evaluate('window.__csp');
+  const canvas = await frame.$('#map canvas');
+  const shot = Buffer.from((await canvas?.screenshot({ type: 'png' })) ?? []);
+
+  return { shot, refused: Array.isArray(refused) ? refused.map(String) : [] };
+};
+
+/** `test` drawn in `browser`, its requests counted in `traffic`, its page served at `origin` */
+export const draw = async (browser: Browser, traffic: Traffic, origin: string, test: Case): Promise<Drawn> => {
+  const page = await browser.newPage();
+  const errors: string[] = [];
+  const [width, height] = test.viewport;
+
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.setViewport({ width, height, deviceScaleFactor: 1 });
+  await page.evaluateOnNewDocument(instrument(test.frozen));
+  clear(traffic);
+
+  const start = Date.now();
+  // Closed whatever happens: a page left open would go on asking for tiles, counted in the next case's traffic
+  const { shot, refused } = await capture(page, traffic, origin, test, start).finally(() => page.close());
+  const seconds = (Date.now() - start) / 1000;
+
+  return {
+    shot,
+    seconds,
+    timedOut: seconds * 1000 >= TIMEOUT_MS,
+    errors,
+    leaked: leakedFrom(traffic, origin, test.allowed),
+    refused,
+  };
+};
