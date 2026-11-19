@@ -1,7 +1,21 @@
 /**
- * Builds everything: the Rust engine to WebAssembly (cargo: through WebGPU, and its WebGL2 fallback) and the workers'
- * modules (point clouds, 3D Tiles, tessellation, grids, geodesy), their JavaScript bindings (wasm-bindgen), a size and speed pass (wasm-opt), then the `isard` package (packages/typescript/dist: module, workers, type declarations), the
- * demo, the viewer and the examples (bundled together from the package sources). `--bench` also bundles the benchmark (iTowns, three.js, MapLibre).
+ * Builds everything, in three stages:
+ *
+ * 1. The WebAssembly modules (`MODULES`): the Rust engine (through WebGPU, and its WebGL2 fallback) and the workers'
+ *    modules (point clouds, 3D Tiles, tessellation, grids, geodesy), each compiled by Cargo, bound by wasm-bindgen and
+ *    made smaller by wasm-opt.
+ * 2. The bundles, at once: the `isard` package (packages/typescript/dist: module, workers, type declarations), the
+ *    demo, the viewer and the examples (bundled together from the package sources); the benchmark too with `--bench`
+ *    (iTowns, three.js, MapLibre).
+ * 3. The map description's JSON Schema (scripts/schema.ts), then the package's sizes against their budgets
+ *    (scripts/size.ts): over one, the build fails.
+ *
+ *   bun run build              everything
+ *   bun run build:bench        and the benchmark's pages
+ *   PROFILE=1 bun run build    the engines keeping their functions' names, for a profile; sizes not checked
+ *
+ * Reading the output: a `── <module>: <what it is>` line before each module's Cargo output, then the sizes' table
+ * (scripts/size.ts says how to read it).
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -16,16 +30,69 @@ $.cwd(root);
 
 const pkg = 'packages/typescript';
 const bindings = `${pkg}/src/wasm`;
-// The engine: through WebGPU, and wgpu's WebGL2 fallback where a device has none
-const webgpuWasm = `${bindings}/isard_webgpu_bg.wasm`;
-const webgl2Wasm = `${bindings}/isard_webgl2_bg.wasm`;
-const pointsWasm = `${bindings}/isard_points_bg.wasm`;
-const potreeWasm = `${bindings}/isard_potree_bg.wasm`;
-const tiles3dWasm = `${bindings}/isard_tiles3d_bg.wasm`;
-const sogWasm = `${bindings}/isard_sog_bg.wasm`;
-const tessWasm = `${bindings}/isard_tess_bg.wasm`;
-const gridWasm = `${bindings}/isard_grid_bg.wasm`;
-const geodesyWasm = `${bindings}/isard_geodesy_bg.wasm`;
+/**
+ * The WebAssembly modules, built in this order: each a crate compiled for wasm32 with some features, its bindings
+ * generated (wasm-bindgen) under its name in `bindings`, then made smaller and faster (wasm-opt). The engine is built
+ * twice from the same crate, so each module is bound before the next is compiled (they share Cargo's output file).
+ */
+const MODULES: { name: string; crate: string; cargo: string[]; why: string }[] = [
+  { name: 'isard_webgpu', crate: 'isard_wgpu', cargo: ['-p', 'isard-wgpu'], why: 'the engine through WebGPU' },
+  {
+    name: 'isard_webgl2',
+    crate: 'isard_wgpu',
+    cargo: ['-p', 'isard-wgpu', '--no-default-features', '--features', 'webgl'],
+    // A module of its own, much larger; without wgpu's WebGPU backend, which it never uses
+    why: "the engine through wgpu's WebGL2 fallback, where a device has no WebGPU",
+  },
+  {
+    name: 'isard_points',
+    crate: 'isard_lidar',
+    cargo: ['-p', 'isard-lidar', '--features', 'module'],
+    why: 'the LAZ decoder of COPC chunks, loaded by the decoding workers with the first point cloud',
+  },
+  {
+    name: 'isard_potree',
+    crate: 'isard_lidar',
+    cargo: ['-p', 'isard-lidar', '--features', 'module,brotli'],
+    // Brotli's dictionary would weigh on every point cloud
+    why: "the point cloud module with Brotli, for Potree 2.0's BROTLI nodes, loaded with the first of them only",
+  },
+  {
+    name: 'isard_tiles3d',
+    crate: 'isard_tiles3d',
+    cargo: ['-p', 'isard-tiles3d', '--features', 'module'],
+    why: "a 3D tile's content decoded for the GPU in the decoding workers, loaded with the first tile",
+  },
+  {
+    name: 'isard_sog',
+    crate: 'isard_tiles3d',
+    cargo: ['-p', 'isard-tiles3d', '--features', 'module,sog'],
+    // Its WebP decoder left out of the 3D Tiles module
+    why: "the 3D Tiles module with SOG splats' WebP images decoded (`addSplats`), loaded with the first SOG file",
+  },
+  {
+    name: 'isard_tess',
+    crate: 'isard_core',
+    cargo: ['-p', 'isard-core', '--features', 'module'],
+    why: 'the vector tiles made ready for the GPU in the basemap workers (`vectors()`), with the first tile of geometry',
+  },
+  {
+    name: 'isard_grid',
+    crate: 'isard_weather',
+    cargo: ['-p', 'isard-weather', '--features', 'module'],
+    why: "GRIB2 and NetCDF files read into grids (a model's wind) by the decoding workers, with the first one",
+  },
+  {
+    name: 'isard_geodesy',
+    crate: 'isard_geodesy',
+    cargo: ['-p', 'isard-geodesy', '--features', 'module'],
+    // Embedded in the package as base64 (below), not a file next to the bundles
+    why: "the built-in CRSs of the SDK (`geodesy/crs.ts`) on crates/geodesy, compiled at the package's import",
+  },
+];
+/** The module embedded in the package, never fetched: not copied next to the bundles */
+const EMBEDDED = 'isard_geodesy';
+const wasmOf = (name: string) => `${bindings}/${name}_bg.wasm`;
 
 // The bindings generator must be the version of the wasm-bindgen crate (Cargo.lock), or the module does not load
 const locked = /name = "wasm-bindgen"\nversion = "([^"]+)"/.exec(readFileSync(join(root, 'Cargo.lock'), 'utf8'))?.[1];
@@ -40,41 +107,6 @@ if (!installed || installed !== locked) {
 // PROFILE=1: a build to profile, not to ship: the engines keep their functions' names (a profile of the browser names
 // them), the sizes not checked
 const profile = Boolean(process.env.PROFILE);
-// The engine twice: through WebGPU, and with wgpu's WebGL2 fallback (a module of its own, much larger; without wgpu's
-// WebGPU backend, which it never uses). The same output file: built and bound in turn
-const gpuTarget = 'target/wasm32-unknown-unknown/release/isard_wgpu.wasm';
-await $`cargo build -p isard-wgpu --target wasm32-unknown-unknown --release`;
-await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_webgpu ${gpuTarget}`;
-await $`cargo build -p isard-wgpu --target wasm32-unknown-unknown --release --no-default-features --features webgl`;
-await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_webgl2 ${gpuTarget}`;
-// The point cloud module: the LAZ decoder of COPC chunks, loaded by the decoding workers with the first point cloud
-// (the engines do not hold it)
-await $`cargo build -p isard-lidar --target wasm32-unknown-unknown --release --features module`;
-await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_points target/wasm32-unknown-unknown/release/isard_lidar.wasm`;
-// The Potree module: the point cloud module with Brotli, for Potree 2.0's BROTLI nodes, loaded by the decoding workers
-// with the first of them only (Brotli's dictionary would weigh on every point cloud)
-await $`cargo build -p isard-lidar --target wasm32-unknown-unknown --release --features module,brotli`;
-await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_potree target/wasm32-unknown-unknown/release/isard_lidar.wasm`;
-// The 3D Tiles module: a tile's content decoded for the GPU in the decoding workers, loaded with the first tile (the
-// engines do not hold its entry points)
-await $`cargo build -p isard-tiles3d --target wasm32-unknown-unknown --release --features module`;
-await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_tiles3d target/wasm32-unknown-unknown/release/isard_tiles3d.wasm`;
-// The SOG module: the 3D Tiles module with SOG splats' WebP images decoded (`addSplats`), loaded by the decoding workers
-// with the first SOG file only (its WebP decoder left out of the 3D Tiles module)
-await $`cargo build -p isard-tiles3d --target wasm32-unknown-unknown --release --features module,sog`;
-await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_sog target/wasm32-unknown-unknown/release/isard_tiles3d.wasm`;
-// The tessellation module: the vector tiles made ready for the GPU in the basemap workers (`vectors()`), loaded with
-// the first tile of geometry
-await $`cargo build -p isard-core --target wasm32-unknown-unknown --release --features module`;
-await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_tess target/wasm32-unknown-unknown/release/isard_core.wasm`;
-// The grid module: GRIB2 and NetCDF files read into grids (a model's wind) by the decoding workers, loaded with the first
-// one
-await $`cargo build -p isard-weather --target wasm32-unknown-unknown --release --features module`;
-await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_grid target/wasm32-unknown-unknown/release/isard_weather.wasm`;
-// The geodesy module: the built-in CRSs of the SDK (`geodesy/crs.ts`) on crates/geodesy, the engine's projections;
-// embedded in the package as base64 (below) and compiled at its import, its calls synchronous
-await $`cargo build -p isard-geodesy --target wasm32-unknown-unknown --release --features module`;
-await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_geodesy target/wasm32-unknown-unknown/release/isard_geodesy.wasm`;
 // Size and speed pass (binaryen, a dev dependency, run by Bun): about a third smaller, without the debug sections
 const features = [
   '--enable-bulk-memory',
@@ -84,15 +116,20 @@ const features = [
 ];
 const strip = profile ? ['-g'] : ['--strip-debug', '--strip-producers'];
 const wasmOpt = join(root, 'node_modules/.bin/wasm-opt');
-await Promise.all(
-  [webgpuWasm, webgl2Wasm, pointsWasm, potreeWasm, tiles3dWasm, sogWasm, tessWasm, gridWasm, geodesyWasm].map(
-    (file) => $`bun --bun ${wasmOpt} -O3 ${features} ${strip} ${file} -o ${file}`,
-  ),
-);
+const optimized: Promise<unknown>[] = [];
+
+for (const { name, crate, cargo, why } of MODULES) {
+  console.log(`── ${name}: ${why}`);
+  await $`cargo build ${cargo} --target wasm32-unknown-unknown --release`;
+  await $`wasm-bindgen --target web --out-dir ${bindings} --out-name ${name} target/wasm32-unknown-unknown/release/${crate}.wasm`;
+  // Its own file once bound: optimized while Cargo compiles the next
+  optimized.push($`bun --bun ${wasmOpt} -O3 ${features} ${strip} ${wasmOf(name)} -o ${wasmOf(name)}`);
+}
+await Promise.all(optimized);
 // The geodesy module's bytes as a module of the package (`geodesy/module.ts` imports it): no file to fetch at the import
 writeFileSync(
   join(root, bindings, 'isard_geodesy_wasm.js'),
-  `/** The geodesy module (crates/geodesy, isard_geodesy_bg.wasm) in base64, made by scripts/build.ts */\nexport default '${readFileSync(join(root, geodesyWasm)).toString('base64')}';\n`,
+  `/** The geodesy module (crates/geodesy, isard_geodesy_bg.wasm) in base64, made by scripts/build.ts */\nexport default '${readFileSync(join(root, wasmOf(EMBEDDED))).toString('base64')}';\n`,
 );
 writeFileSync(
   join(root, bindings, 'isard_geodesy_wasm.d.ts'),
@@ -155,14 +192,9 @@ const bundle = async (entries: string[], outdir: string, options: { split?: bool
 
   if (failed) throw new AggregateError(failed.logs, `bundling ${entries.join(', ')} failed`);
   mkdirSync(join(root, outdir), { recursive: true });
-  copyFileSync(join(root, webgpuWasm), join(root, outdir, 'isard_webgpu_bg.wasm'));
-  copyFileSync(join(root, webgl2Wasm), join(root, outdir, 'isard_webgl2_bg.wasm'));
-  copyFileSync(join(root, pointsWasm), join(root, outdir, 'isard_points_bg.wasm'));
-  copyFileSync(join(root, potreeWasm), join(root, outdir, 'isard_potree_bg.wasm'));
-  copyFileSync(join(root, tiles3dWasm), join(root, outdir, 'isard_tiles3d_bg.wasm'));
-  copyFileSync(join(root, sogWasm), join(root, outdir, 'isard_sog_bg.wasm'));
-  copyFileSync(join(root, tessWasm), join(root, outdir, 'isard_tess_bg.wasm'));
-  copyFileSync(join(root, gridWasm), join(root, outdir, 'isard_grid_bg.wasm'));
+  MODULES.filter(({ name }) => name !== EMBEDDED).forEach(({ name }) => {
+    copyFileSync(join(root, wasmOf(name)), join(root, outdir, `${name}_bg.wasm`));
+  });
 };
 
 /**
@@ -209,18 +241,7 @@ const buildPackage = async (): Promise<void> => {
   rmSync(dist, { recursive: true, force: true });
   await $`bunx tsc -p ${pkg}/tsconfig.build.json`;
   mkdirSync(join(dist, 'wasm'), { recursive: true });
-  [
-    'isard_webgpu',
-    'isard_webgl2',
-    'isard_points',
-    'isard_potree',
-    'isard_tiles3d',
-    'isard_sog',
-    'isard_tess',
-    'isard_grid',
-    'isard_geodesy',
-    'isard_geodesy_wasm',
-  ].forEach((name) => {
+  [...MODULES.map(({ name }) => name), `${EMBEDDED}_wasm`].forEach((name) => {
     copyFileSync(join(root, bindings, `${name}.js`), join(dist, `wasm/${name}.js`));
 
     // Without `Symbol.dispose` (ES2025 lib), which fails the type check of applications on an older lib
