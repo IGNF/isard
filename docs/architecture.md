@@ -378,7 +378,9 @@ page describes the code as it is today; each direction below says what it is tod
   translated to MSL by naga) and compared image by image with wgpu's; the scene (the `Engine`, its page API, the
   layers' state and `prepare`) a crate of its own without a GPU, the backends drawing its lists from the resources it
   describes. *Why*: the proof that replacing the renderer in ten years means writing one backend, and a check now that
-  nothing of wgpu leaks into the scene.
+  nothing of wgpu leaks into the scene. Native backends for Linux (Vulkan) and Windows (DirectX 12) may follow the same
+  way, so what the backends share stays in the core and names no API: the lists, the memory port, the WGSL (naga
+  writes MSL, SPIR-V and HLSL alike), the view's uniforms.
 - **Pushed data in one columnar model** ([#502](https://github.com/IGNF/isard/issues/502)). *Today*: the application's
   data goes straight to GPU-ready arrays (f32 relative to an origin, the style texels of `crates/core/src/style.rs`).
   *Target*: a columnar model in GeoArrow's layout between the input and the layers (f64 positions, indices, feature ids,

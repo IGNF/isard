@@ -3,7 +3,9 @@
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_foundation::NSString;
-use objc2_metal::{MTLCompileOptions, MTLCreateSystemDefaultDevice, MTLDevice, MTLLanguageVersion, MTLLibrary};
+use objc2_metal::{
+    MTLCommandQueue, MTLCompileOptions, MTLCreateSystemDefaultDevice, MTLDevice, MTLLanguageVersion, MTLLibrary,
+};
 
 // Without CoreGraphics linked, `MTLCreateSystemDefaultDevice` finds no device in a process with no window (a test, a
 // command line): the framework registers the GPUs
@@ -20,6 +22,22 @@ impl Device {
     #[must_use]
     pub fn new() -> Option<Self> {
         MTLCreateSystemDefaultDevice().map(|device| Self { device })
+    }
+
+    /// The device itself
+    #[must_use]
+    pub fn metal(&self) -> &Retained<ProtocolObject<dyn MTLDevice>> {
+        &self.device
+    }
+
+    /// A queue of its: the frames' commands, and the copies before them (`memory::Memory::flush`)
+    ///
+    /// # Panics
+    ///
+    /// When Metal makes no queue (out of memory)
+    #[must_use]
+    pub fn queue(&self) -> Retained<ProtocolObject<dyn MTLCommandQueue>> {
+        self.device.newCommandQueue().expect("a command queue")
     }
 
     /// Its name (the GPU's)

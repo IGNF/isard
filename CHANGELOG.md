@@ -67,7 +67,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   moves, `--screenshot` draws it headless to a PNG. The native host's `Decoder` answers later (on the application's
   threads), `Engine::windowed` opens a window's surface. What is not native yet (#516) in its README.
 - `isard-metal` (`crates/metal`, #529), the second renderer being built: Metal without wgpu. So far every WGSL module
-  translated to MSL by naga, each resource given its slot, and compiled by the system's Metal device in its tests.
+  translated to MSL by naga, each resource given its slot, and compiled by the system's Metal device in its tests;
+  the GPU's memory port on Metal (buffers, uniforms and tables by handle), checked by reading them back.
 
 ### Changed
 
