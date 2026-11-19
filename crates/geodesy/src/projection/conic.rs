@@ -6,7 +6,7 @@
 //! longitude (its x); on the ellipsoid, ψ less the term of its eccentricity (`e atanh(e sin φ)`), small and smooth.
 //! The meridians' convergence is θ itself, the scale ρ n over the parallel's radius.
 
-use super::ellipsoid::{Ellipsoid, wrap};
+use super::ellipsoid::{Ellipsoid, hypot, sin_cos, wrap};
 use glam::DVec2;
 
 /// A Lambert conformal conic projection, or a polar stereographic one
@@ -200,7 +200,7 @@ impl Conic {
     #[must_use]
     pub fn forward(&self, lon: f64, lat: f64) -> DVec2 {
         let rho = self.rho(lat.to_radians());
-        let (sin, cos) = self.theta(lon).sin_cos();
+        let (sin, cos) = sin_cos(self.theta(lon));
 
         DVec2::new(self.x0 + rho * sin, self.y0 + self.rho0 - rho * cos)
     }
@@ -211,7 +211,7 @@ impl Conic {
     pub fn inverse(&self, p: DVec2) -> DVec2 {
         let s = self.n.signum();
         let (dx, dy) = (p.x - self.x0, self.rho0 - (p.y - self.y0));
-        let rho = dx.hypot(dy) * s;
+        let rho = hypot(dx, dy) * s;
         let theta = (dx * s).atan2(dy * s);
         let psi = -(rho / self.c).ln() / self.n;
         let lon = theta / self.n + self.lon0;

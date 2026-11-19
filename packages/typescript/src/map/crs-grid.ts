@@ -3,7 +3,7 @@
  * every round step of the CRS's metres (1, 2 or 5 times a power of ten, fitted to the zoom), labelled with their
  * coordinate, made again as the camera stops. The lines are the CRS's straight lines, curved on the Mercator map.
  */
-import { type CrsLike, convergenceOf, getCrs } from '../data/crs.ts';
+import { type CrsLike, convergenceOf, forwardMany, getCrs } from '../data/crs.ts';
 import type { Feature, LineLayer } from '../layers/features.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
 import type { GeoMap } from '../map.ts';
@@ -67,11 +67,15 @@ export const addCrsGrid = (map: CrsGridHost, options: CrsGridOptions = {}): CrsG
   const draw = (): { lines: Feature[]; points: Feature<CrsGridLabel>[] } => {
     const [west, south, east, north] = map.getBounds();
     // The view's corners and edges in the CRS: its box there
-    const samples = [0, 0.25, 0.5, 0.75, 1].flatMap((u) =>
-      [0, 0.25, 0.5, 0.75, 1].map((v) => crs.forward([west + (east - west) * u, south + (north - south) * v])),
+    const quarters = [0, 0.25, 0.5, 0.75, 1];
+    const samples = new Float64Array(
+      quarters.flatMap((u) => quarters.flatMap((v) => [west + (east - west) * u, south + (north - south) * v])),
     );
-    const xs = samples.map((p) => p[0] ?? 0);
-    const ys = samples.map((p) => p[1] ?? 0);
+
+    forwardMany(crs, samples);
+
+    const xs = samples.filter((_, k) => k % 2 === 0);
+    const ys = samples.filter((_, k) => k % 2 === 1);
     const [xmin, xmax, ymin, ymax] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
     let spacing = options.spacing ?? roundLength(Math.max(1, (map.metersPerPixel() ?? 100) * 150));
 

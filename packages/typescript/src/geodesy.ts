@@ -1,9 +1,10 @@
 /**
  * The geodesy module (`crates/geodesy`, feature `module`): the projections of the built-in CRSs, the same code the
  * engine places its flat views with and the command line prepares data with. Its bytes are embedded in the package
- * (`wasm/isard_geodesy_wasm.js`, some 20 KB gzipped) and compiled when the package is imported, so that `getCrs`,
- * `reproject` and the rest stay synchronous, without a URL to resolve. A worker gets the page's compiled module in a
- * message (`loadGeodesy`) instead: the workers' bundles leave the bytes out.
+ * (`wasm/isard_geodesy_wasm.js`, some 20 KB gzipped) and compiled the first time a CRS needs them (`geodesy()`), so
+ * that `getCrs`, `reproject` and the rest stay synchronous, without a URL to resolve, and a map without a CRS never
+ * pays for them. A worker gets the page's compiled module in a message (`loadGeodesy`) instead, once the page has
+ * compiled it (`onGeodesy`): the workers' bundles leave the bytes out.
  */
 
 import { Converter, initSync, out } from './wasm/isard_geodesy.js';
@@ -13,26 +14,47 @@ export { Converter };
 
 /** The module compiled, and its memory */
 const state: { module?: WebAssembly.Module; memory?: WebAssembly.Memory; view?: Float64Array } = {};
+/** What waits for the module compiled (the workers it is sent to) */
+const waiting: ((module: WebAssembly.Module) => void)[] = [];
 
-/** Bytes from base64 */
+/** `Uint8Array.fromBase64` (Chromium 140, Firefox 133, Safari 18.2), where there is one */
+const native = (Uint8Array as { fromBase64?: (base64: string) => Uint8Array<ArrayBuffer> }).fromBase64;
+
+/** Bytes from base64: natively, else from `atob`'s string */
 const decode = (base64: string): Uint8Array<ArrayBuffer> => {
-  const text = atob(base64);
+  if (native) return native(base64);
 
-  return Uint8Array.from(text, (c) => c.charCodeAt(0));
+  const text = atob(base64);
+  const bytes = new Uint8Array(text.length);
+
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+
+  return bytes;
 };
 
-/** Instantiates a compiled module (once) */
+/** Instantiates a compiled module (once), then hands it to what waited for it */
 export const loadGeodesy = (module: WebAssembly.Module): void => {
   if (state.module) return;
   state.module = module;
   state.memory = initSync({ module }).memory;
+  waiting.splice(0).forEach((f) => {
+    f(module);
+  });
 };
 
-/** The compiled module, for a worker (`loadGeodesy` there) */
-export const geodesyModule = (): WebAssembly.Module => {
-  if (!state.module) throw new Error('isard: the geodesy module is not loaded');
+/** The module ready: compiled from the package's bytes the first time (a few milliseconds), on the page; in a worker,
+ * the page's (`loadGeodesy`) */
+export const geodesy = (): void => {
+  if (state.module) return;
+  if (embedded === undefined)
+    throw new Error('isard: the geodesy module is not loaded (a worker gets it from the page)');
+  loadGeodesy(new WebAssembly.Module(decode(embedded)));
+};
 
-  return state.module;
+/** Calls `f` with the compiled module, now if it is, else once a CRS has compiled it: what a worker is sent */
+export const onGeodesy = (f: (module: WebAssembly.Module) => void): void => {
+  if (state.module) f(state.module);
+  else waiting.push(f);
 };
 
 /** The two numbers a point's conversion left (`Converter.forward`, `inverse`), as a view of the module's memory */
@@ -46,6 +68,3 @@ export const lastPoint = (): Float64Array => {
 
   return state.view;
 };
-
-// Loaded with the package, from its own bytes (none in a worker's bundle)
-if (embedded !== undefined) loadGeodesy(new WebAssembly.Module(decode(embedded)));

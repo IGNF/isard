@@ -7,7 +7,7 @@
 //! around its center from it (`isard_core::view::camera::TransverseFrame`).
 
 use super::Complex;
-use super::ellipsoid::{Ellipsoid, wrap};
+use super::ellipsoid::{Ellipsoid, asinh, hypot, sin_cos, wrap};
 use glam::DVec2;
 
 /// The step of the derivative the convergence and the scale are read from (of the isometric coordinate)
@@ -29,14 +29,23 @@ pub struct Transverse {
     beta: [f64; 6],
 }
 
-/// ξ′ + i η′ moved by the series of coefficients `c`: ξ′ + Σ cⱼ sin(2jξ′) cosh(2jη′), η′ + Σ cⱼ cos(2jξ′) sinh(2jη′)
+/// ξ′ + i η′ moved by the series of coefficients `c`: ξ′ + Σ cⱼ sin(2jξ′) cosh(2jη′), η′ + Σ cⱼ cos(2jξ′) sinh(2jη′),
+/// that is ζ + Σ cⱼ sin(2jζ) of ζ = ξ′ + i η′. Summed by Clenshaw's recurrence (as `GeographicLib` and PROJ do), from
+/// sin 2ζ and cos 2ζ alone: bⱼ = 2 cos 2ζ bⱼ₊₁ − bⱼ₊₂ + cⱼ, the sum b₁ sin 2ζ. One sine, cosine and exponential for
+/// the six terms, in place of six of each
 fn series(xi: f64, eta: f64, coefficients: &[f64; 6], sign: f64) -> (f64, f64) {
-    coefficients.iter().enumerate().fold((xi, eta), |(x, y), (j, &k)| {
-        let w = 2.0 * (j + 1) as f64;
-        let (s, c) = (w * xi).sin_cos();
+    let (s, c) = sin_cos(2.0 * xi);
+    let e = (2.0 * eta).exp();
+    let (sh, ch) = (0.5 * (e - 1.0 / e), f64::midpoint(e, 1.0 / e));
+    let sine = Complex::new(s * ch, c * sh);
+    let twice_cosine = Complex::new(c * ch, -s * sh).scale(2.0);
+    let zero = Complex::new(0.0, 0.0);
+    let (b1, _) = coefficients.iter().rev().fold((zero, zero), |(b1, b2), &k| {
+        (twice_cosine * b1 - b2 + Complex::new(sign * k, 0.0), b1)
+    });
+    let sum = b1 * sine;
 
-        (x + sign * k * s * (w * eta).cosh(), y + sign * k * c * (w * eta).sinh())
-    })
+    (xi + sum.0.x, eta + sum.0.y)
 }
 
 impl Transverse {
@@ -132,8 +141,8 @@ impl Transverse {
     /// conformal sphere's ξ′ = atan2(sinh ψ, cos λ), η′ = asinh(sin λ / hypot(sinh ψ, cos λ)), then Krüger's α
     #[must_use]
     pub fn plane(&self, zeta: Complex) -> Complex {
-        let (t, (sin, cos)) = (zeta.0.x.sinh(), zeta.0.y.sin_cos());
-        let (xi, eta) = series(t.atan2(cos), (sin / t.hypot(cos)).asinh(), &self.alpha, 1.0);
+        let (t, (sin, cos)) = (zeta.0.x.sinh(), sin_cos(zeta.0.y));
+        let (xi, eta) = series(t.atan2(cos), asinh(sin / hypot(t, cos)), &self.alpha, 1.0);
 
         Complex::new(xi, eta).scale(self.ka)
     }
@@ -150,8 +159,8 @@ impl Transverse {
     #[must_use]
     pub fn inverse(&self, p: DVec2) -> DVec2 {
         let (xi, eta) = series((p.y - self.y0) / self.ka, (p.x - self.x0) / self.ka, &self.beta, -1.0);
-        let (sinh, (sin, cos)) = (eta.sinh(), xi.sin_cos());
-        let psi = (sin / sinh.hypot(cos)).asinh();
+        let (sinh, (sin, cos)) = (eta.sinh(), sin_cos(xi));
+        let psi = asinh(sin / hypot(sinh, cos));
 
         DVec2::new(
             (self.lon0 + sinh.atan2(cos)).to_degrees(),

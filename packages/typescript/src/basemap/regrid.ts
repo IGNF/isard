@@ -7,10 +7,10 @@
  * do not see those an application registers.
  */
 
-import { inverseMany } from '../data/crs.ts';
+import { forwardMany, inverseMany } from '../data/crs.ts';
 import { latitude, longitude, mercatorX, mercatorY, tileUrl } from '../util/geo.ts';
 import { clipLine, clipRing } from './clip.ts';
-import { type Resolved, resolveGrid, type TileGrid } from './grid.ts';
+import { box, type Resolved, resolveGrid, type TileGrid } from './grid.ts';
 import type { TileFeature, TileLayer } from './mvt.ts';
 
 /** A source in another grid: its tiles' URL template ({z} the matrix's id, {x} the column, {y} the row from the
@@ -64,15 +64,14 @@ const spanned = (g: Resolved, z: number, x: number, y: number): [number, number,
   const n = 2 ** z;
   const margin = BUFFER / EXTENT;
   const steps = Array.from({ length: SAMPLES }, (_, i) => -margin + ((1 + 2 * margin) * i) / (SAMPLES - 1));
-  const points = steps.flatMap((u) => steps.map((v) => g.crs.forward([longitude((x + u) / n), latitude((y + v) / n)])));
-  const finite = points.filter(([px, py]) => Number.isFinite(px) && Number.isFinite(py));
+  // In one call for a built-in CRS (`forwardMany`)
+  const points = new Float64Array(
+    steps.flatMap((u) => steps.flatMap((v) => [longitude((x + u) / n), latitude((y + v) / n)])),
+  );
 
-  if (finite.length === 0) return undefined;
+  forwardMany(g.crs, points);
 
-  const xs = finite.map(([px = 0]) => px);
-  const ys = finite.map(([, py = 0]) => py);
-
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  return box(points);
 };
 
 /** The source tiles a box of the CRS spans in a matrix, within its size and limits */

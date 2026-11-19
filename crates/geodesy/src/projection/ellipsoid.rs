@@ -32,15 +32,39 @@ impl Ellipsoid {
 
     /// e atanh(e x): the eccentricity's part of the isometric latitude at sin φ = x
     #[must_use]
+    #[inline]
     pub fn eatanhe(&self, x: f64) -> f64 {
-        self.e * (self.e * x).atanh()
+        let ex = self.e * x;
+
+        if ex.abs() > 0.1 {
+            return self.e * ex.atanh();
+        }
+
+        // atanh's series, Σ x^(2k+1) / (2k+1): its remainder past x^15 under 1e-17 of it for |x| ≤ 0.1 (the Earth's
+        // e is 0.082), without the logarithm atanh takes
+        let x2 = ex * ex;
+        let sum = 1.0
+            + x2 * (1.0 / 3.0
+                + x2 * (1.0 / 5.0
+                    + x2 * (1.0 / 7.0 + x2 * (1.0 / 9.0 + x2 * (1.0 / 11.0 + x2 * (1.0 / 13.0 + x2 * (1.0 / 15.0)))))));
+
+        self.e * ex * sum
     }
 
-    /// The isometric latitude (unitless) of a latitude (radians): asinh(tan φ) − e atanh(e sin φ) (the sphere's
-    /// asinh(tan φ) = atanh(sin φ), exact near the poles)
+    /// The isometric latitude (unitless) of a latitude (radians): atanh(sin φ) − e atanh(e sin φ), what the
+    /// projections' forward mostly costs. One sine for both terms, the sphere's ½ ln((1 + s) / (1 − s)) while 1 − |s|
+    /// keeps its digits (below 82°); nearer the poles, the equal asinh(tan φ), exact there
     #[must_use]
+    #[inline]
     pub fn isometric(&self, lat: f64) -> f64 {
-        lat.tan().asinh() - self.eatanhe(lat.sin())
+        let s = lat.sin();
+        let sphere = if s.abs() < 0.99 {
+            0.5 * ((1.0 + s) / (1.0 - s)).ln()
+        } else {
+            asinh(lat.tan())
+        };
+
+        sphere - self.eatanhe(s)
     }
 
     /// The eccentricity's part of the isometric latitude of a latitude (radians): `isometric` is the sphere's less this
@@ -51,10 +75,10 @@ impl Ellipsoid {
 
     /// τ′ = sinh ψ of τ = tan φ
     fn taupf(&self, tau: f64) -> f64 {
-        let tau1 = tau.hypot(1.0);
+        let tau1 = hypot(tau, 1.0);
         let sig = self.eatanhe(tau / tau1).sinh();
 
-        sig.hypot(1.0) * tau - sig * tau1
+        hypot(sig, 1.0) * tau - sig * tau1
     }
 
     /// The latitude (radians) of an isometric latitude: τ from τ′ = sinh ψ by Newton's method (Karney, 2011)
@@ -75,7 +99,7 @@ impl Ellipsoid {
 
         for _ in 0..5 {
             let taupa = self.taupf(tau);
-            let dtau = (taup - taupa) * (1.0 + e2m * tau * tau) / (e2m * tau.hypot(1.0) * taupa.hypot(1.0));
+            let dtau = (taup - taupa) * (1.0 + e2m * tau * tau) / (e2m * hypot(tau, 1.0) * hypot(taupa, 1.0));
 
             tau += dtau;
             if dtau.abs() < 1e-15 * tau.abs().max(1.0) {
@@ -111,8 +135,38 @@ const fn const_sqrt(x: f64) -> f64 {
     r
 }
 
+/// The sine and cosine of an angle (radians): in the geodesy module, libm's `sincos`, one reduction of the angle for
+/// both (`f64::sin_cos` on WebAssembly takes two, a third slower), what the SDK's points take a point at a time; the
+/// platform's elsewhere, the engine's few a frame without libm's bytes
+#[must_use]
+#[inline]
+pub fn sin_cos(x: f64) -> (f64, f64) {
+    #[cfg(all(target_arch = "wasm32", feature = "module"))]
+    return libm::sincos(x);
+    #[cfg(not(all(target_arch = "wasm32", feature = "module")))]
+    return x.sin_cos();
+}
+
+/// √(x² + y²), without `f64::hypot`'s scaling against overflow: the projections' values (metres, tangents short of
+/// 1e150) are far from it, and on WebAssembly libm's `hypot` costs some ten sines (28 ns in Chromium)
+#[must_use]
+#[inline]
+pub fn hypot(x: f64, y: f64) -> f64 {
+    (x * x + y * y).sqrt()
+}
+
+/// asinh x as ln(1 + |x| + x² / (1 + √(1 + x²))), exact for a small x (`ln_1p`), without the `hypot` of `f64::asinh`
+#[must_use]
+#[inline]
+pub fn asinh(x: f64) -> f64 {
+    let a = x.abs();
+
+    (a + a * a / (1.0 + hypot(a, 1.0))).ln_1p().copysign(x)
+}
+
 /// An angle (radians) brought into [−π, π]
 #[must_use]
+#[inline]
 pub fn wrap(angle: f64) -> f64 {
     angle - 2.0 * PI * (angle / (2.0 * PI)).round()
 }

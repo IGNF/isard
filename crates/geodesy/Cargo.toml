@@ -15,11 +15,13 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 glam.workspace = true
 wasm-bindgen = { workspace = true, optional = true }
+# sincos in the geodesy module (`projection::sin_cos`): Rust's own sin_cos on WebAssembly computes the two apart
+libm = { version = "0.2", optional = true }
 
 [features]
 # The geodesy module (isard_geodesy_bg.wasm): the SDK's coordinate reference systems on this crate, built apart by
 # scripts/build.ts and embedded in the package
-module = ["dep:wasm-bindgen"]
+module = ["dep:wasm-bindgen", "dep:libm"]
 
 [lints]
 workspace = true

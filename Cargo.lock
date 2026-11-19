@@ -553,6 +553,7 @@ name = "isard-geodesy"
 version = "2.37.0"
 dependencies = [
  "glam",
+ "libm",
  "serde_json",
  "wasm-bindgen",
 ]

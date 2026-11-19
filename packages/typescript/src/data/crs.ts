@@ -14,7 +14,7 @@
  * `proj4('EPSG:27572')`, directly or by name through `registerCrs`.
  */
 
-import { Converter, lastPoint } from '../geodesy.ts';
+import { Converter, geodesy, lastPoint } from '../geodesy.ts';
 import { isRecord } from '../util/guards.ts';
 import { epsgCode as moduleEpsgCode } from '../wasm/isard_geodesy.js';
 import type { Feature, FeatureCollection, FeatureData, Geometry, Position } from './geojson.ts';
@@ -76,6 +76,8 @@ export const lambertConformalConic = (p: {
 }): Crs => {
   const [a, f] = p.ellipsoid ?? GRS80;
 
+  geodesy();
+
   return converted(Converter.lcc(a, f, p.lat0, p.lon0, p.lat1, p.lat2, p.x0, p.y0));
 };
 
@@ -99,6 +101,8 @@ export const polarStereographic = (p: {
 }): Crs => {
   const [a, f] = p.ellipsoid ?? WGS84;
 
+  geodesy();
+
   return converted(Converter.polar(a, f, p.north, p.latTs ?? Number.NaN, p.k0 ?? 1, p.lon0, p.x0, p.y0));
 };
 
@@ -117,6 +121,8 @@ export const transverseMercator = (p: {
 }): Crs => {
   const [a, f] = p.ellipsoid ?? GRS80;
 
+  geodesy();
+
   return converted(Converter.tm(a, f, p.lon0, p.k0, p.x0, p.y0));
 };
 
@@ -124,6 +130,15 @@ export const transverseMercator = (p: {
 const GEOGRAPHIC: Crs = {
   forward: ([lon, lat]) => [lon, lat],
   inverse: ([x, y]) => [x, y],
+};
+
+/** The numbers the geodesy module converts in one call (32 768 points, 512 KB): an array is copied into its memory
+ * and back, a part at a time, so that its memory, which never shrinks, stays this small whatever the data */
+const CHUNK = 65_536;
+
+/** An array of points a part at a time, each `CHUNK` numbers at most */
+const inChunks = (points: Float64Array, convert: (chunk: Float64Array) => void): void => {
+  for (let at = 0; at < points.length; at += CHUNK) convert(points.subarray(at, Math.min(points.length, at + CHUNK)));
 };
 
 /**
@@ -134,7 +149,9 @@ const GEOGRAPHIC: Crs = {
 export const forwardMany = (crs: Crs, points: Float64Array, stride = 2): void => {
   if (crs === GEOGRAPHIC) return;
   if (isConverted(crs) && stride === 2) {
-    crs.converter.forwardMany(points);
+    inChunks(points, (chunk) => {
+      crs.converter.forwardMany(chunk);
+    });
 
     return;
   }
@@ -150,7 +167,9 @@ export const forwardMany = (crs: Crs, points: Float64Array, stride = 2): void =>
 export const inverseMany = (crs: Crs, points: Float64Array, stride = 2): void => {
   if (crs === GEOGRAPHIC) return;
   if (isConverted(crs) && stride === 2) {
-    crs.converter.inverseMany(points);
+    inChunks(points, (chunk) => {
+      crs.converter.inverseMany(chunk);
+    });
 
     return;
   }
@@ -180,7 +199,11 @@ const made = new Map<number, Crs | undefined>();
  * `http://www.opengis.net/def/crs/EPSG/0/2154`; `CRS:84`, `OGC:CRS84` and the IGN's `IGNF:WGS84G` are 4326, its
  * `IGNF:LAMB93` 2154, the old names of Web Mercator 3857. Undefined for another name
  */
-export const epsgCode = (name: string): number | undefined => moduleEpsgCode(name);
+export const epsgCode = (name: string): number | undefined => {
+  geodesy();
+
+  return moduleEpsgCode(name);
+};
 
 /** The geographic codes: WGS 84, ETRS89, RGF93 (taken as one datum) */
 const GEOGRAPHIC_CODES = new Set([4326, 4258, 4171]);
@@ -192,6 +215,8 @@ const builtin = (code: number): Crs | undefined => {
   const known = made.get(code);
 
   if (known !== undefined || made.has(code)) return known;
+
+  geodesy();
 
   const converter = Converter.epsg(code);
   const crs = converter && converted(converter);

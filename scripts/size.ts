@@ -95,9 +95,9 @@ const BUDGETS = {
   // 779.8 a server's blank tiles counted as no tile: their length, then the FNV-1a of their bytes (`blankTiles`)   +1.0
   // 780.1 the host behind ports (`host`: the requests, the decoded images, the target), built natively (#500)     +0.3
   // 780.8 the extrusions' draw list encoded by the backend (`render::draw`: its store, its materials, #501)        +0.7
-  // 783.0 the projections of crates/geodesy, the SDK's too (#499): any ellipsoid, Krüger to the sixth order, the
-  //       latitude back by Newton's steps                                                                        +2.2
-  'isard_webgpu_bg.wasm': 783.0,
+  // 781.8 the projections of crates/geodesy, the SDK's too (#499): any ellipsoid, Krüger to the sixth order summed
+  //       by Clenshaw's recurrence, the latitude back by Newton's steps                                          +1.0
+  'isard_webgpu_bg.wasm': 781.8,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured

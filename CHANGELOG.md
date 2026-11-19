@@ -73,13 +73,19 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   inverse on any ellipsoid (Krüger's series to the sixth order, the latitude back by Newton's steps) with their
   meridians' convergence and scale factor, attitudes turned to true north, moved out of `isard-core` (`body`, the
   projections of `view::camera`). The engine runs them, the command line too, and the SDK's built-in CRSs are a facade
-  over their WebAssembly module (`isard_geodesy_bg.wasm`, 20 KB gzipped, embedded in the package and compiled at its
-  import: `getCrs`, `reproject` and `gridNorth` stay synchronous); the TypeScript formulas are gone. Arrays of points
+  over their WebAssembly module (`isard_geodesy_bg.wasm`, 20 KB gzipped, embedded in the package and compiled the
+  first time a CRS needs it, a map without one never paying for it: `getCrs`, `reproject` and `gridNorth` stay
+  synchronous); the TypeScript formulas are gone. Arrays of points
   cross in one call: `reproject`, the feature layers' GeoJSON in another CRS (read as given, made Mercator straight into
   the engine's arrays, with no reprojected copy of the features kept), GeoArrow tables, point clouds, vector tiles and
-  rasters of another grid. Within a micrometre of PROJ (0.1 mm before, in Rust and TypeScript). `tests/fixtures/crs.json`
+  rasters of another grid, a part at a time (the module's memory, which never shrinks, kept at 512 KB for them).
+  Faster than the TypeScript was: `reproject` of a million positions in Lambert-93 in 127 ms (603 before), in UTM in
+  163 ms (684); a point's inverse 161 ns (504), a UTM point's forward 103 ns (204); a Lambert-93 point's forward alone
+  slower, 50 ns (31: the call into the module), the few callers of a point at a time in a loop (the grids' samples)
+  given `forwardMany` instead. The transverse series summed by Clenshaw's recurrence, without WebAssembly's libm
+  `hypot`. A million GeoArrow lines in Lambert-93 added in 877 ms (1780), as GeoJSON 874 ms (1950). Within a micrometre of PROJ (0.1 mm before, in Rust and TypeScript). `tests/fixtures/crs.json`
   is written by `isard proj-check --write` (`scripts/crs-fixture.ts` removed), each point with its place and PROJ's scale
-  factor. The WebGPU engine 2.2 KB larger gzipped (the projections on any ellipsoid), the package's modules 2 KB smaller.
+  factor. The WebGPU engine 0.7 KB larger gzipped (the projections on any ellipsoid), the package's modules 2 KB smaller.
 - The geoid's grids described by a manifest, `crates/geodesy/data/geoid/grids.json` (territory, PROJ grid, datum,
   layer, geometry), read when the crate is built: a grid added or replaced without code, `bun scripts/geoid.ts` writing
   its file and its entry; its reference points against PROJ in `tests/fixtures/geoid.json`, compared by

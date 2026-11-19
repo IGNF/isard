@@ -72,7 +72,7 @@ export interface Resolved {
 }
 
 /** A box of the CRS around points of it (x, y, x, y…), NaN ignored; undefined without any */
-const box = (points: ArrayLike<number>): [number, number, number, number] | undefined => {
+export const box = (points: ArrayLike<number>): [number, number, number, number] | undefined => {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
 
   for (let k = 0; k + 1 < points.length; k += 2) {
@@ -110,9 +110,12 @@ export const resolveGrid = (grid: TileGrid): Resolved => {
     // Its outline and inside, projected: the box of the CRS around them, a little larger (curved edges)
     const [w, s, e, n] = bounds;
     const steps = Array.from({ length: 9 }, (_, i) => i);
-    const points = steps.flatMap((i) =>
-      steps.flatMap((j) => crs.forward([w + ((e - w) * i) / 8, s + ((n - s) * j) / 8])),
+    const points = new Float64Array(
+      steps.flatMap((i) => steps.flatMap((j) => [w + ((e - w) * i) / 8, s + ((n - s) * j) / 8])),
     );
+
+    forwardMany(crs, points);
+
     const b = box(points);
 
     if (!b) return undefined;

@@ -86,7 +86,7 @@ It ships as nine WebAssembly modules, eight loaded only when needed:
 | `isard_tiles3d_bg.wasm` | ~66 KB | in the decoding workers, with the first tile of a 3D Tiles layer or a model: its content decoded for the GPU (b3dm, glb, pnts, meshopt), the engine then only uploading it |
 | `isard_sog_bg.wasm` | ~136 KB | in the decoding workers, with the first SOG file of splats (`addSplats`): the 3D Tiles module with a lossless WebP decoder |
 | `isard_grid_bg.wasm` | ~68 KB | in the basemap workers, with the first GRIB2 or NetCDF file `map.readGrids` reads (its grids to the page) or the first `vectorTiles().streetWind` (the potential flow round the buildings) |
-| `isard_geodesy_bg.wasm` | ~20 KB | with the package itself, embedded in it (base64) and compiled at its import: the projections of the built-in CRSs (`crates/geodesy`, `data/crs.ts` a facade over it); the basemap workers get the page's compiled module |
+| `isard_geodesy_bg.wasm` | ~20 KB | with the package itself, embedded in it (base64) and compiled the first time a CRS needs it (a map without one never pays for it): the projections of the built-in CRSs (`crates/geodesy`, `data/crs.ts` a facade over it); the basemap workers get the page's compiled module |
 | `isard_tess_bg.wasm` | ~37 KB | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`isard_core::mesh::vector_tiles`), which then only uploads them |
 
 The engine holds no network code of its own beyond the raster downloads: it says what it wants (`wantedTiles`, the
@@ -306,7 +306,7 @@ page describes the code as it is today; each direction below says what it is tod
   holds the domain computations (ellipsoids, geoids, projections forward and inverse on any ellipsoid, the meridians'
   convergence and the scale factor, the ECEF and east-north-up frames, attitudes to true north), moved out of
   `crates/core`: the engine runs them in the map, the SDK's built-in CRSs through its WebAssembly module (embedded in
-  the package, compiled at its import, its calls synchronous, the bulk paths one call for all their points), the
+  the package, compiled the first time a CRS needs it, its calls synchronous, the bulk paths one call for all their points), the
   native command line `crates/cli` before the map. The geoid's grids are described by a manifest read when the crate is
   built. *Why*: one source of truth per domain, kept by people who need not know the engine
   ([changing the geodesy](./contribute/geodesy)); the map and the data prepared for it give the same numbers, checked
