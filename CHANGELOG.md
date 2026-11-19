@@ -66,6 +66,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the rasters' masks' and the vector tiles' cut. `cargo run --release -p isard-native`; `--profile` measures its frames on `bun run profile`'s
   moves, `--screenshot` draws it headless to a PNG. The native host's `Decoder` answers later (on the application's
   threads), `Engine::windowed` opens a window's surface. What is not native yet (#516) in its README.
+- `isard-metal` (`crates/metal`, #529), the second renderer being built: Metal without wgpu. So far every WGSL module
+  translated to MSL by naga, each resource given its slot, and compiled by the system's Metal device in its tests.
 
 ### Changed
 

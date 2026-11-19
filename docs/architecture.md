@@ -101,6 +101,7 @@ the base every trade uses. A trade has a crate of its own only when its WebAssem
 | `crates/tiles3d` | the 3D Tiles tree and its traversal (refinement, implicit tiling), the decoding of b3dm, pnts and glb (meshopt, quantization, metadata) |
 | `crates/lidar` | point clouds (COPC, EPT, Potree): the LAS header, the octree hierarchy, its traversal; the LAZ decoder built apart |
 | `crates/engine-wgpu` | the engine on wgpu, exported to JavaScript and built natively too (its host behind ports, below): the ground (rasters over the relief), the layers (`render/`, their shaders in WGSL), the passes (shadows and night, viewsheds, panoramas, custom layers), picking |
+| `crates/metal` | the second renderer (#529), Metal without wgpu, being built: the WGSL modules translated to MSL by naga and compiled on the system's device so far |
 | `crates/weather` | GRIB2 and classic NetCDF files read into grids of longitudes and latitudes (a model's wind), the wind through a city's streets, the flow layers' particles |
 | `crates/tools` | the command line `isard`, native: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ; built and run in the checks (`bun run test:tools`) |
 

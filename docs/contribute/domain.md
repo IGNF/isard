@@ -28,7 +28,8 @@ when a WebAssembly module, the package's modules or a worker grows past its budg
 ### 2. The crates follow the layers
 
 Rust's crates are cut by layer, not by trade: **`isard-core`**, the computations, pure (no GPU, no browser, no I/O);
-**the renderer, `isard-wgpu`**, the only crate that knows the GPU; **`isard-tools`**, the command line `isard`. A trade
+**the renderers**, the only crates that know the GPU: `isard-wgpu`, and `isard-metal` beside it, the same draw lists
+and WGSL on Metal without wgpu ([#529](https://github.com/IGNF/isard/issues/529)); **`isard-tools`**, the command line `isard`. A trade
 gets a crate of its own only when it is **loaded separately**, for performance (its WebAssembly module fetched only by
 the maps that use it: `lidar`, `weather`, `tiles3d`), or **owned separately** and kept pure and self-contained
 (`geodesy`). Otherwise it is a folder of its layer's crate: there are no small crates such as an `isard-networks`.
