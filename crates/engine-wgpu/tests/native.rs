@@ -16,7 +16,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-/// The visual tests' size, color threshold and share of differing pixels that fails (`scripts/visual.ts`)
+/// The visual tests' size, color threshold and share of differing pixels that fails (`scripts/test/visual.ts`)
 const WIDTH: u32 = 640;
 const HEIGHT: u32 = 400;
 const THRESHOLD: f64 = 0.1;

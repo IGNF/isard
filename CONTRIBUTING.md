@@ -11,7 +11,7 @@ goes from the setup to a first pull request, editors and visual tests included, 
 - Open an issue first for a change of behaviour or of the API, so that it can be discussed before the code.
 - Requirements: Rust (the version of `rust-toolchain.toml`), `wasm-bindgen-cli` at the version of `Cargo.lock`, Bun.
   Then `bun install`, `bun run build` and, once per clone, `bun run setup:git`: it lets git merge `CHANGELOG.md` by
-  its entries (`scripts/changelog-merge.ts`), so that branches merged one after the other no longer conflict on
+  its entries (`scripts/release/changelog-merge.ts`), so that branches merged one after the other no longer conflict on
   `[Unreleased]`.
 
 ## Where new code goes
@@ -20,9 +20,9 @@ The repository is cut by layer into crates (the core, pure; the renderer, the on
 and by trade into folders, the same English names in every layer: geodesy, data, networks, relief, weather, lidar,
 city, cartography, imagery, defense, analysis. New code goes to its trade's folder (`packages/typescript/src/<trade>/`,
 its tests in `packages/typescript/test/<trade>/`, the core's `src/<trade>/`); the base (`map/`, `layers/`, `ui/`,
-`util/`…) takes only what every trade uses. A trade imports another only as `scripts/trades.json` declares, without
-cycles: a new dependency is added there and said in the pull request. `bun run lint` checks it (`scripts/trades.ts`),
-as it checks that the pure crates depend on no GPU and no browser (`scripts/dependency-rule.ts`). Why each rule, and the
+`util/`…) takes only what every trade uses. A trade imports another only as `scripts/lint/trades.json` declares, without
+cycles: a new dependency is added there and said in the pull request. `bun run lint` checks it (`scripts/lint/trades.ts`),
+as it checks that the pure crates depend on no GPU and no browser (`scripts/lint/dependency-rule.ts`). Why each rule, and the
 table of the trades: [Trades, and where their code lives](https://ideal-adventure-zqn6y6p.pages.github.io/contribute/domain).
 
 ## A change
@@ -41,11 +41,11 @@ table of the trades: [Trades, and where their code lives](https://ideal-adventur
    on the WebGL2 fallback, `--report` with a `map.report()` recorded during the drag).
 
    The build fails when a WebAssembly module, the package's modules or a worker grows over its size budget
-   (`scripts/size.ts`): raise it deliberately, with a line saying why.
+   (`scripts/build/size.ts`): raise it deliberately, with a line saying why.
 3. Code: English, the conventions of the code around (`biome.json` for TypeScript, `rustfmt.toml` and the workspace
    lints for Rust: every public item documented, every `unsafe` justified). A Rust module's unit tests are inline at the
    end of its file, in `#[cfg(test)] mod tests { use super::*; … }` (`bun run lint` fails on a `tests.rs` under `src/`,
-   `bun scripts/inline-tests.ts` moves it back), a crate's integration tests in its `tests/`; the TypeScript ones in
+   `bun scripts/lint/inline-tests.ts` moves it back), a crate's integration tests in its `tests/`; the TypeScript ones in
    each package's `test/` (`packages/typescript/test/<trade>/`, `packages/react-native/test/`; the scripts' beside them
    in `scripts/`), the Python ones in `packages/python/tests/`. A new feature comes with its tests, its docs page and,
    when it shows on a map, an example: in its five versions (TypeScript, React, Python, React Native, web component),

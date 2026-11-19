@@ -12,7 +12,7 @@ files that compute, draw and expose each. The [architecture](../architecture) sa
 
 Nothing gets slower: no data path, frame or load, measured against `main` before a change merges (`bun run perf`, the
 first frame, `bun run profile` when a number moves; [Performance](../guide/performance)). A cost in bytes can be
-accepted on purpose, written down where the budget is raised (`scripts/size.ts`, its history line); a cost in time
+accepted on purpose, written down where the budget is raised (`scripts/build/size.ts`, its history line); a cost in time
 cannot. A change that cannot keep its numbers is reported with them, not merged.
 
 **Why.** Speed and lightness are what isard is for: a map that stutters while dragged is a map nobody uses, whatever
@@ -51,7 +51,7 @@ A crate renamed for its trade keeps its WebAssembly modules' names: `isard-lidar
 name is its URL: an application serves the files, points the map at them (`assetsUrl`, `gridWasmUrl`…) and caches
 them, and a renamed module would break those deployments for nothing the reader of the code gains.
 
-**What keeps it true.** `scripts/dependency-rule.ts`, in `bun run lint` (rule 7), which also forbids the pure crates
+**What keeps it true.** `scripts/lint/dependency-rule.ts`, in `bun run lint` (rule 7), which also forbids the pure crates
 the applications; the size budgets, which fail the build when a module loaded on demand grows into the engine's.
 
 ### 3. The folders follow the trades, with the same names everywhere
@@ -70,8 +70,8 @@ the parts of the map that serve it, with its tests in the folder of the same nam
 which a code owners' file, a review or a workshop can name. The tests in the same folders as the code do not drift
 into a tree of their own, as a mirror of an older layout would.
 
-**What keeps it true.** `scripts/trades.ts`, in `bun run lint`: every folder of `src/` and `test/`, and of the core's
-`crates/core/src/`, is a trade of `scripts/trades.json` or a folder of the base, and every trade's folder exists.
+**What keeps it true.** `scripts/lint/trades.ts`, in `bun run lint`: every folder of `src/` and `test/`, and of the core's
+`crates/core/src/`, is a trade of `scripts/lint/trades.json` or a folder of the base, and every trade's folder exists.
 
 ### 4. The base holds only what every trade uses
 
@@ -93,12 +93,12 @@ polygons, lines, points, volumes) and the styles (`style`).
 its views, tile selection, labels and geometry"), where every trade depends on everything and no one owns anything.
 Holding only what every trade uses, it stays small and stable, and the code of a trade stays in the trade.
 
-**What keeps it true.** The list of the base's folders is in `scripts/trades.json`, so a new folder is a reviewed
+**What keeps it true.** The list of the base's folders is in `scripts/lint/trades.json`, so a new folder is a reviewed
 decision; the review asks of a file put there which trades use it.
 
 ### 5. The dependencies between trades are declared, without cycles
 
-A trade may import another only as `scripts/trades.json` declares (`uses`): cartography uses city for its extruded
+A trade may import another only as `scripts/lint/trades.json` declares (`uses`): cartography uses city for its extruded
 buildings and its trees, city uses data for its features, every trade may use geodesy and the base. The declared
 graph has no cycle.
 
@@ -107,7 +107,7 @@ without the others: the same tangle as one folder, spread over eleven. Declared,
 can reach, which a newcomer can ignore, and what a trade needs to be loaded or moved on its own; without cycles,
 the trades can be read, built and tested from the bottom up.
 
-**What keeps it true.** `scripts/trades.ts` reads every import between the trades' folders of `src/` and fails on an
+**What keeps it true.** `scripts/lint/trades.ts` reads every import between the trades' folders of `src/` and fails on an
 undeclared one or a cycle, naming the file; in the core, the same of its `crate::<trade>` paths (the base never uses
 a trade); between the trades' crates, the same of their `Cargo.toml` dependencies (a crate is a trade's when it is
 among the trade's Rust places, the core is the base). Two edges come from Rust: imagery uses analysis (a projector's
@@ -134,8 +134,8 @@ change of the internals breaks for the callers.
 data file in a crate's `src/`, a crate folder other than `src/`,
 `tests/`, `benches/` and `data/`, and code of `src/` that reads a file outside its crate's `src/` and `data/`
 (`include_str!`, `include_bytes!`, a path joined to `CARGO_MANIFEST_DIR`: such a test belongs in `tests/`), through
-`scripts/crate-layout.ts`; on a test file under `src/` (`scripts/inline-tests.ts`); and, through
-`scripts/trades.ts`, on a folder of `test/` that is no trade and no folder of the base.
+`scripts/lint/crate-layout.ts`; on a test file under `src/` (`scripts/lint/inline-tests.ts`); and, through
+`scripts/lint/trades.ts`, on a folder of `test/` that is no trade and no folder of the base.
 
 ### 7. The pure crates never depend on the GPU or the browser
 
@@ -146,16 +146,16 @@ but behind the features that build their WebAssembly module (`module`, `js`).
 line and in a native application as in the page; one such dependency, even indirect, would pull the GPU or the
 browser into every test and every user of the crate, and the renderer would no longer be replaceable on its own.
 
-**What keeps it true.** `scripts/dependency-rule.ts`, in `bun run lint`: each pure crate's whole tree read by
+**What keeps it true.** `scripts/lint/dependency-rule.ts`, in `bun run lint`: each pure crate's whole tree read by
 `cargo tree`, every target, every feature but those of its module.
 
 ## The trades
 
-One table for every layer, made from `scripts/trades.json` (`bun scripts/trades.ts --write`; `bun run lint` fails when
+One table for every layer, made from `scripts/lint/trades.json` (`bun scripts/lint/trades.ts --write`; `bun run lint` fails when
 it differs). "Uses" are the trades a trade may import; "Rust" is where its code lives, a folder of `crates/core/src` named after
 the trade when it has one there.
 
-<!-- trades: made by `bun scripts/trades.ts --write` from scripts/trades.json -->
+<!-- trades: made by `bun scripts/lint/trades.ts --write` from scripts/lint/trades.json -->
 
 | Trade | What it holds | TypeScript | Rust | Uses |
 |---|---|---|---|---|
@@ -174,7 +174,7 @@ the trade when it has one there.
 
 <!-- trades: end -->
 
-A trade added: its entry in `scripts/trades.json`, its folders, then `bun scripts/trades.ts --write`. A dependency
+A trade added: its entry in `scripts/lint/trades.json`, its folders, then `bun scripts/lint/trades.ts --write`. A dependency
 added between two trades: its `uses`, said and reviewed in the pull request, never one that closes a cycle (what both
 need goes to the lower trade, or to the base when every trade uses it).
 
@@ -283,7 +283,7 @@ made again by `isard proj-check`. How to change them: [changing the geodesy](./g
 **Why one implementation, at the cost of a module.** Written twice, the projections drifted apart unseen (the panoramas'
 convergence was 0.3 % short in the page, its metric spherical): isard is to be kept up for years by many people, a
 geodesy team among them, who should find one source of truth and not need to know the page or the engine. The module
-weighs 20 KB of WebAssembly gzipped (30 KB with its base64 and bindings, `isard_geodesy` in `scripts/size.ts`) where
+weighs 20 KB of WebAssembly gzipped (30 KB with its base64 and bindings, `isard_geodesy` in `scripts/build/size.ts`) where
 the TypeScript formulas took 2.5 KB.
 
 **How it stays synchronous and fast.**

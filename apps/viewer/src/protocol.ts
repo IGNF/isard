@@ -2,7 +2,7 @@
  * The viewer's bridge protocol (v1), as docs/guide/viewer.md describes it: the messages a host (the local server, the
  * QGIS plugin, a Tauri or any other app) sends the viewer, and those the viewer sends back. Plain JSON, the same over
  * every transport: Server-Sent Events and POST (`?bridge=1`), `postMessage` (`{ isard: 1, ...message }`), or
- * `window.isardViewer`. Types and their guards, no dependency: imported by the viewer and by scripts/viewer.ts.
+ * `window.isardViewer`. Types and their guards, no dependency: imported by the viewer and by scripts/dev/viewer.ts.
  */
 
 export const PROTOCOL_VERSION = 1;

@@ -293,7 +293,7 @@ Past the edge of a grid, its edge holds over 1° (Corsica, the coasts), then fad
 of each other (the Antilles), those in reach are blended by their distance, and the islands' own grids are laid over
 Guadeloupe's and Saint-Martin's, faded in at their edge (at sea): the surface has no step anywhere. Away from France
 (and in French Polynesia, New Caledonia, the TAAF, which have no grid here) the height is 0: altitudes there are taken
-as heights above the ellipsoid. The grids are made again from PROJ's data by `bun scripts/geoid.ts`. The same grids
+as heights above the ellipsoid. The grids are made again from PROJ's data by `bun scripts/dev/geoid.ts`. The same grids
 raise a file's altitudes before the map, or lower its heights, with the command line (`isard heights`, GeoJSON or a
 GeoTIFF: [data prepared before the map](./prepare#heights)).
 

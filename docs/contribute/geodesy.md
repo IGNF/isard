@@ -60,7 +60,7 @@ No code: data, the manifest and the acceptance test.
    PROJ grid, `fr_ign_*.tif`), `datum` (the altitudes it lifts), `every` (one node in so many kept: the fewest within
    about 0.1 m) and `layer` (`base` for a territory, `island` for an island laid over one). The base grids first: the
    first a place is in wins.
-2. `bun scripts/geoid.ts`: each grid's nodes read through PROJ, written to `<name>.bin`, and its geometry and `within`
+2. `bun scripts/dev/geoid.ts`: each grid's nodes read through PROJ, written to `<name>.bin`, and its geometry and `within`
    written into the manifest.
 3. A reference point in its territory in `tests/fixtures/geoid.json` (`grid`, `place`, `lon`, `lat`), then
    `cargo run --release -p isard-tools -- proj-check --write`: its height from PROJ, isard compared.
@@ -77,7 +77,7 @@ no step anywhere.
   the view's center from them, and the GPU draws in 32-bit floats from there.
 - The geoid continuous everywhere (`continuous_everywhere` in `src/geoid.rs`'s tests).
 - No GPU, no browser, no I/O in the crate: `bun run lint` checks it ([the dependency rule](../architecture#the-pattern)).
-- Its WebAssembly module within its size budget (`isard_geodesy` in `scripts/size.ts`): it is embedded in the SDK.
+- Its WebAssembly module within its size budget (`isard_geodesy` in `scripts/build/size.ts`): it is embedded in the SDK.
 - No slower than before: every reprojected point goes through `forward` or `inverse`. On WebAssembly, libm's `hypot`
   (and so `f64::asinh`) costs some ten sines and `f64::sin_cos` two reductions of the angle: the projections take
   `hypot`, `asinh` and `sin_cos` of `projection/ellipsoid.rs` instead, a series by Clenshaw's recurrence. Measured by

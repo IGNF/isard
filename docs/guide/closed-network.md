@@ -105,5 +105,5 @@ refuses, or on any request to another origin than the ones it allows: checked on
 - **A bill of materials**: each GitHub release has its `isard-<version>.cdx.json` (CycloneDX 1.5). The npm packages
   have no dependency of their own, React, React Native and three.js being the application's (their peers); it lists
   the crates `isard`'s WebAssembly modules are built from, each with the modules it is in and its licence, and the
-  Python package's dependencies from PyPI. `bun scripts/sbom.ts` makes it from the repository.
+  Python package's dependencies from PyPI. `bun scripts/build/sbom.ts` makes it from the repository.
 - **The crates checked**: `cargo deny` on every pull request (known vulnerabilities, licences, sources: `deny.toml`).

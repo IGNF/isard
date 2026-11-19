@@ -4,7 +4,7 @@ members = ["apps/native", "crates/core", "crates/engine-wgpu", "crates/geodesy",
 exclude = ["fuzz", "vendor/wgpu-hal"]
 resolver = "2"
 
-# What the crates share; the version is the npm package's (scripts/release.ts checks it)
+# What the crates share; the version is the npm package's (scripts/release/release.ts checks it)
 [workspace.package]
 version = "2.37.0"
 edition = "2024"

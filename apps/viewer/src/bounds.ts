@@ -1,4 +1,4 @@
-/** The bounds of GeoJSON, shared by the viewer and its server (scripts/viewer.ts): no dependency */
+/** The bounds of GeoJSON, shared by the viewer and its server (scripts/dev/viewer.ts): no dependency */
 import type { Bounds, GeoJsonCollection } from './protocol.ts';
 
 /** The bounds of a feature collection's coordinates (west, south, east, north), undefined if it has no position */

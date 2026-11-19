@@ -131,7 +131,7 @@ Live in the [documentation](https://ideal-adventure-zqn6y6p.pages.github.io/exam
 Plus markers, popups, controls, picking within a radius, `easeTo`, `flyTo`, a sky and fog for tilted views. All in
 the [API reference](https://ideal-adventure-zqn6y6p.pages.github.io/api).
 
-Local files on a map: `bun scripts/viewer.ts data.geojson lidar.copc.laz tiles.pmtiles` serves the viewer
+Local files on a map: `bun scripts/dev/viewer.ts data.geojson lidar.copc.laz tiles.pmtiles` serves the viewer
 (`apps/viewer`: files dropped or given, a layer list, a bridge any app can drive) on 127.0.0.1
 ([The viewer](https://ideal-adventure-zqn6y6p.pages.github.io/guide/viewer)).
 
@@ -180,7 +180,7 @@ apps/              the demo, the viewer (local files, a bridge for other apps), 
                    the native app (native/: the engine in a window on Metal, Vulkan or DirectX 12, no browser)
 examples/          one page per example; in React (react/), React Native (react-native/), Python (python/)
 docs/              the documentation site (VitePress)
-scripts/           build, dev server, docs, release
+scripts/           the tools by folder (scripts/README.md): build, test, lint, perf, docs, release, dev
 integrations/qgis/ the QGIS plugin (Python), its server tested with python3 -m unittest; integrations/README.md: the bridge
 ```
 
@@ -198,8 +198,8 @@ Built to be kept up for ten years by many trades, so each finds its own code in 
 - **Folders by trade**, the same English names in every layer: geodesy, data, networks, relief, weather, lidar, city,
   cartography, imagery, defense, analysis (`packages/typescript/src/<trade>/`, `test/<trade>/`, the core's
   `src/<trade>/`). The base holds only what every trade uses.
-- **Checked by `bun run lint`**: the dependencies between trades as `scripts/trades.json` declares them, without cycles
-  (`scripts/trades.ts`); no GPU or browser in a pure crate (`scripts/dependency-rule.ts`); unit tests inline at the end
+- **Checked by `bun run lint`**: the dependencies between trades as `scripts/lint/trades.json` declares them, without cycles
+  (`scripts/lint/trades.ts`); no GPU or browser in a pure crate (`scripts/lint/dependency-rule.ts`); unit tests inline at the end
   of their module, as Rust has them.
 
 The rules, why each one, and the table of the trades:

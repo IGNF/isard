@@ -47,7 +47,7 @@ Fuzzed in [`fuzz/`](../../fuzz/README.md): `copc`.
   (`isard_points_bg.wasm`, `isard_potree_bg.wasm`).
 - **What it uses.** `isard-core` (the camera, the tiles' loading state) and `isard-geodesy` (a file's CRS to ECEF);
   [`isard-tiles3d`](../tiles3d/) uses its vertices for the pnts tiles.
-- **Pure: no GPU, no browser, no I/O.** wasm-bindgen only behind the `module` feature (`scripts/dependency-rule.ts`).
+- **Pure: no GPU, no browser, no I/O.** wasm-bindgen only behind the `module` feature (`scripts/lint/dependency-rule.ts`).
 - **Cargo's layout.** `src/`: the code, each module's unit tests inline at its end; `data/`: the files they read
   (COPC headers and chunks of Paris and Autzen, EPT and Potree hierarchies), the fuzzer's seeds too.
 

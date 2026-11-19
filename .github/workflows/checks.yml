@@ -87,8 +87,8 @@ jobs:
       - run: bun run docs:site
       # The crates' dependencies: known vulnerabilities (RustSec), licences, sources (deny.toml)
       - uses: EmbarkStudios/cargo-deny-action@v2
-      # The bill of materials a release attaches (scripts/sbom.ts): made here too, so that it never breaks unseen
-      - run: bun scripts/sbom.ts "$RUNNER_TEMP/isard.cdx.json"
+      # The bill of materials a release attaches (scripts/build/sbom.ts): made here too, so that it never breaks unseen
+      - run: bun scripts/build/sbom.ts "$RUNNER_TEMP/isard.cdx.json"
       # The tree a pull request's run tested (its merge commit's): main skips the checks of a push with that tree
       - if: github.event_name == 'pull_request'
         run: git rev-parse 'HEAD^{tree}' > tree
@@ -100,7 +100,7 @@ jobs:
           retention-days: 7
 
   # Visual regression tests: the examples rendered by headless Chrome (SwiftShader), the network answered from
-  # tests/visual/fixtures, compared with tests/visual/baseline. The Chrome pinned in scripts/chrome.ts, downloaded by
+  # tests/visual/fixtures, compared with tests/visual/baseline. The Chrome pinned in scripts/shared/chrome.ts, downloaded by
   # the test itself. Not for Dependabot's updates of the JavaScript, Python and workflow tools (its branches other than
   # dependabot/cargo/…): they reach no drawing, while a Rust update reaches the engine and is drawn.
   visual-shard:
@@ -139,12 +139,46 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: packages/python/uv.lock
-      - run: bun run test:visual --shard=${{ matrix.shard }}/5
+      # Playwright Test (playwright.config.ts): its fifth of the cases, a blob report of them for the HTML report below
+      - run: bunx --bun playwright test --shard=${{ matrix.shard }}/5
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: visual-diffs-${{ matrix.shard }}
           path: tests/visual/out
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-blob-${{ matrix.shard }}
+          path: tests/visual/blob
+          retention-days: 7
+
+  # The five parts' blob reports merged into one HTML report (`visual-report` in the run's artifacts: unzip it, then
+  # `bunx playwright show-report <folder>`)
+  visual-report:
+    needs: visual-shard
+    if: ${{ !cancelled() && (needs.visual-shard.result == 'success' || needs.visual-shard.result == 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: visual-blob-*
+          path: tests/visual/blob
+          merge-multiple: true
+      - run: bunx --bun playwright merge-reports --reporter html tests/visual/blob
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: tests/visual/report
+      - uses: actions/upload-artifact@v7
+        with:
+          name: visual-report
+          path: tests/visual/report
+          retention-days: 14
 
   # The check the branch's rules ask for: the five parts of the visual tests passed (or a pull request's run tested
   # the same tree, or the pull request is a Dependabot update that draws nothing)

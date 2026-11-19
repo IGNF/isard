@@ -30,7 +30,7 @@ laz = ["dep:laz"]
 # Potree 2.0's BROTLI nodes: the Potree module (isard_potree_bg.wasm, the point cloud module with Brotli and its
 # dictionary), loaded by the decoding workers with the first BROTLI node only
 brotli = ["dep:brotli-decompressor"]
-# The point cloud module (isard_points_bg.wasm): the LAZ decoder exported to the decoding workers. scripts/build.ts
+# The point cloud module (isard_points_bg.wasm): the LAZ decoder exported to the decoding workers. scripts/build/build.ts
 # builds it apart from the engines, which hold the rest of this crate (the hierarchy, the traversal) but not the LAZ
 # decoder: it is downloaded with the first point cloud only
 module = ["laz", "dep:wasm-bindgen"]

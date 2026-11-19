@@ -1,0 +1,12 @@
+# Build
+
+| Script | Command | What it does |
+| --- | --- | --- |
+| `build.ts` | `bun run build` (`build:bench` with the benchmark; `PROFILE=1` keeps the engines' names) | the WebAssembly modules (Cargo, wasm-bindgen, wasm-opt), then the package, the demo, the viewer and the examples bundled, the map description's schema, the sizes checked |
+| `size.ts` | at the end of the build; `bun scripts/build/size.ts` again | the package's gzipped sizes against their budgets: over one, the build fails. Raising a budget is deliberate: see its header |
+| `sbom.ts` | `bun scripts/build/sbom.ts [out.cdx.json]` | the release's bill of materials (CycloneDX), also made by the checks |
+| `qgis.ts` | `bun run qgis:package` | the QGIS plugin's archive, the viewer's build inside |
+
+Reading the output: the build prints `── <module>: <what it is>` before each module's Cargo output, then the sizes'
+table: per budget its raw and gzipped size, the budget and how much of it is used (`OVER BUDGET` fails the build), the
+package's modules folder by folder below.

@@ -41,7 +41,7 @@ on it for the domain (`core`, `tiles3d`, `lidar`, `engine-wgpu`, `tools`); `engi
 crates, `tiles3d`, `lidar` and `weather` on `core`; only the native application (`apps/native`) depends on
 `engine-wgpu`, nothing on `tools` or the application, and no
 pure crate on wgpu or the browser: neither wgpu, naga, web-sys, js-sys nor wasm-bindgen but behind the features that
-build their WebAssembly module (`module`, `js`), which `bun run lint` checks (`scripts/dependency-rule.ts`). The TypeScript reaches the Rust only through the modules' generated bindings
+build their WebAssembly module (`module`, `js`), which `bun run lint` checks (`scripts/lint/dependency-rule.ts`). The TypeScript reaches the Rust only through the modules' generated bindings
 (`src/wasm/`). What can be computed without a GPU belongs in a pure crate, where it is tested without a browser; a
 domain computation the map and the data prepared for it share, in `crates/geodesy`.
 
@@ -81,9 +81,9 @@ crates of a trade   geodesy (owned apart), lidar, weather, tiles3d (loaded apart
 the tools           the command line isard
 ```
 
-A trade may use another only as `scripts/trades.json` declares, without cycles: cartography uses city (the extruded
+A trade may use another only as `scripts/lint/trades.json` declares, without cycles: cartography uses city (the extruded
 buildings, the trees), city uses data (its features), every trade geodesy and the base. `bun run lint` checks it
-(`scripts/trades.ts`) with the table of the trades in [trades, and where their code lives](./contribute/domain#the-trades).
+(`scripts/lint/trades.ts`) with the table of the trades in [trades, and where their code lives](./contribute/domain#the-trades).
 
 
 ## The engines
@@ -392,9 +392,9 @@ page describes the code as it is today; each direction below says what it is tod
 
 ## Building and packaging
 
-`bun run build` (`scripts/build.ts`) compiles the crates to the six modules, generates their bindings
+`bun run build` (`scripts/build/build.ts`) compiles the crates to the six modules, generates their bindings
 (wasm-bindgen), optimises them (wasm-opt), compiles the package's TypeScript, bundles the two workers on their own, and
-checks the gzipped sizes against their budgets (`scripts/size.ts`): a build over budget fails. The npm package
+checks the gzipped sizes against their budgets (`scripts/build/size.ts`): a build over budget fails. The npm package
 ships the modules, the workers and the ES modules side by side; `engine-loader.ts` finds them next to itself, at the
 `assetsUrl` given, or where the [Vite plugin](./guide/getting-started#with-a-bundler) copied them.
 

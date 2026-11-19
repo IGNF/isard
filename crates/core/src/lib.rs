@@ -16,7 +16,7 @@
 //! - `style`: the styles of the feature layers, as the GPU reads them
 //!
 //! The trades, one folder each (the trades and what each may use: `docs/contribute/domain.md`, checked by
-//! `scripts/trades.ts`):
+//! `scripts/lint/trades.ts`):
 //!
 //! - `cartography`: the basemaps: the vector tiles, the labels, a raster in a projected CRS's own grid
 //! - `data`: the exchange formats read in Rust: the protobuf wire format, the Mapbox Vector Tiles

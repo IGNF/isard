@@ -32,7 +32,7 @@ default = ["animation"]
 animation = []
 # The features' properties as JavaScript, for the engines
 js = ["dep:js-sys", "dep:wasm-bindgen"]
-# The 3D Tiles module (isard_tiles3d_bg.wasm): the decoding exported to the decoding workers. scripts/build.ts builds it
+# The 3D Tiles module (isard_tiles3d_bg.wasm): the decoding exported to the decoding workers. scripts/build/build.ts builds it
 # apart from the engines, which hold the rest of this crate but not these entry points
 module = ["js", "animation"]
 # SOG splats (`addSplats`): their WebP images decoded. The SOG module (`isard_sog_bg.wasm`, with `module`) is the 3D Tiles

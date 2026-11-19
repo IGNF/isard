@@ -39,7 +39,7 @@ A browser with WebGPU shows the examples as they are meant; elsewhere the map dr
 
 The visual tests draw the examples in a headless Chrome, on the CPU (SwiftShader). The pictures depend on its version,
 so they bring their own: the first `bun run test:visual` downloads chrome-headless-shell at the version the checks use
-(`TEST_CHROME` in `scripts/chrome.ts`) into `~/.cache/isard-chrome`, about 100 MB, through `https_proxy` behind a
+(`TEST_CHROME` in `scripts/shared/chrome.ts`) into `~/.cache/isard-chrome`, about 100 MB, through `https_proxy` behind a
 proxy. Nothing to set up.
 
 The other scripts (`bun run perf`, `profile`, `port`, the thumbnails) draw on the GPU or in a window: they take the

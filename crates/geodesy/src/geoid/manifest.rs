@@ -1,6 +1,6 @@
 //! The geoid grids' manifest (`data/geoid/grids.json`): read by `build.rs` when the crate is built, which writes the
 //! grids' constants for `geoid.rs`, and by the tests. A grid is added or replaced in data alone (its file, its entry,
-//! `bun scripts/geoid.ts`), its error said with the grid's name and the field at fault.
+//! `bun scripts/dev/geoid.ts`), its error said with the grid's name and the field at fault.
 
 use serde_json::Value;
 

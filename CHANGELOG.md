@@ -62,6 +62,25 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The visual tests on Playwright Test (`playwright.config.ts`, `scripts/visual/visual.playwright.ts`): a test per
+  example, view and version, the same Chrome, fixtures, wait and comparison (pixelmatch, at most 0.5 % of pixels), the
+  same pictures. A failure's baseline, picture and difference are attached to an HTML report
+  (`bunx playwright show-report tests/visual/report`) that shows them side by side or under a slider; in the checks the
+  five runners' reports are merged into one (`visual-report` in the run's artifacts). `bun run test:visual` keeps its
+  flags; the baselines are written only with `--update` or `--record`.
+- The scripts grouped by what they are for, each folder with a README (`scripts/README.md`): `build/`, `test/`,
+  `lint/`, `perf/`, `docs/`, `release/`, `dev/`, `shared/`. The `bun run` names are unchanged; a script run by its path
+  takes its folder (`bun scripts/build/sbom.ts`, `bun scripts/lint/inline-tests.ts`, `bun scripts/dev/viewer.ts`).
+- The scripts made readable (`scripts/`): the visual tests cut by role (`scripts/visual/`: the cases, the recorded
+  network, the drawing, the comparison), several examples drawn at once (`bun run test:visual --jobs=N`, 3 by default
+  locally, 1 in CI) and a summary at the end (the failures and their reasons, their pictures in `tests/visual/out/`,
+  the command to rewrite their baselines, the warnings that do not fail). The arguments, the local server, Chrome's flags and the numbers printed shared in
+  `scripts/shared/` and `scripts/chrome.ts` instead of copied in ten scripts; `perf`, `profile` and `port` cut into
+  named steps, their header showing a line of output and what each number means, `port` ending on a summary;
+  `check` ending on a line per step and the commands to rerun the failed ones; `size` saying how much of each budget
+  is used; `build` listing its WebAssembly modules in one table, each named as it builds (its output byte for byte
+  the same). Flags, exit codes, budgets and thresholds unchanged.
+
 - What the layers keep on the GPU through a port of the core (`isard_core::draw::gpu`, #529): buffers and tables by
   owned handles, made and written from the bytes the layers already have, freed by the backend at the next frame once
   given back, their groups made and kept by the backend (`render::draw::memory`). The feature tables of the lines,

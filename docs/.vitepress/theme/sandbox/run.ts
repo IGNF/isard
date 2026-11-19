@@ -3,7 +3,7 @@
  * as the site's copy of the example serves it (`live/`), and the link that carries the code changed
  */
 
-/** An example as the sandbox opens it (docs/public/sandbox/examples/<slug>.<version>.json, scripts/sandbox.ts) */
+/** An example as the sandbox opens it (docs/public/sandbox/examples/<slug>.<version>.json, scripts/docs/sandbox.ts) */
 export interface SandboxProject {
   title: string;
   /** Its script, a path of `examples/` (`basic/main.ts`) */

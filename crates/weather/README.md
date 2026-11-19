@@ -42,7 +42,7 @@ The crate does not read GRIB2 packed with JPEG 2000 or PNG, nor NetCDF-4 (HDF5).
 ## As a module
 
 With its `module` feature, the crate is the grid module, loaded by the basemap workers with the first file
-`map.readGrids` reads. `scripts/build.ts` builds it, and `scripts/size.ts` budgets its gzipped size.
+`map.readGrids` reads. `scripts/build/build.ts` builds it, and `scripts/build/size.ts` budgets its gzipped size.
 
 Fuzzed in [`fuzz/`](../../fuzz/README.md): `grid`.
 
@@ -55,7 +55,7 @@ Fuzzed in [`fuzz/`](../../fuzz/README.md): `grid`.
 - **What it uses.** `isard-core` (the camera the particles are thrown in), for `flow` only; the readers use no other
   crate.
 - **Pure: no GPU, no browser, no I/O.** wasm-bindgen and js-sys only behind the `module` feature
-  (`scripts/dependency-rule.ts`).
+  (`scripts/lint/dependency-rule.ts`).
 - **Cargo's layout.** `src/`: the code, each module's unit tests inline at its end; `tests/`: the tests through
   the public API on files from outside the crate; `data/`: the crate's test files, the fuzzer's seeds too.
 

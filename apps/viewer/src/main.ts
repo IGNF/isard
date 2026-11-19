@@ -300,7 +300,7 @@ const addSource = async (name: string, source: File | string, at?: LonLat): Prom
         layers.add({ type: 'addTiles3d', id, name, url: url() });
         break;
       case 'mbtiles':
-        throw new Error('MBTiles are read by the local server: bun scripts/viewer.ts file.mbtiles');
+        throw new Error('MBTiles are read by the local server: bun scripts/dev/viewer.ts file.mbtiles');
     }
   } catch (error) {
     report(error instanceof Error ? error.message : String(error), id);
