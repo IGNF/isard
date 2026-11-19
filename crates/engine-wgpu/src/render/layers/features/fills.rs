@@ -23,6 +23,7 @@
 use super::lines::buffer;
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
+use crate::render::draw::groups::Described;
 use crate::render::layers::features::Features;
 use crate::render::shaders::{self, Shader};
 use crate::render::{Shared, shared::table};

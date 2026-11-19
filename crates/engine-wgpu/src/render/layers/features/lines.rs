@@ -9,6 +9,7 @@
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::render::draw::groups::Described;
 use crate::render::layers::features::Features;
 use crate::render::shaders::{self, Shader};
 use crate::render::shared::overlay::{self, Overlay};
@@ -495,7 +496,7 @@ impl LineLayer {
             self.sorting = PartsReading::start(
                 (frame.device, frame.queue),
                 &self.pipelines.parts,
-                (&self.pieces, STRIDE, self.overlay.group()),
+                (&self.pieces, STRIDE, &self.overlay.group(frame.shared)),
                 (self.serial, generation),
             );
         }
@@ -508,7 +509,7 @@ impl LineLayer {
         let segments = if self.relief { RELIEF_SEGMENTS } else { 1 };
 
         pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_bind_group(1, self.overlay.group(), &[]);
+        pass.set_bind_group(1, &self.overlay.group(encode.shared), &[]);
         pass.set_bind_group(2, &self.features.group(encode.shared), &[]);
         pass.set_bind_group(3, &self.group, &[]);
         // Over the relief, sorted by their parts: each bucket with the vertices of its parts, told by the first vertex

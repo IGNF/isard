@@ -20,6 +20,7 @@ mod sort;
 mod tile;
 
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
+use crate::render::draw::groups::Described;
 use crate::render::draw::{self, Groups, Mesh, Resources, blocks};
 use crate::render::layers::extrusions::BlockUniforms;
 use crate::render::layers::features::lines::{self, RELIEF_SEGMENTS};
@@ -1136,6 +1137,7 @@ impl VectorLayer {
                     (tile.grid.min - pad, max + pad),
                     drape.filter(|_| blocks),
                 );
+                tile.overlay_group = tile.overlay.group(frame.shared);
                 tile.bind(frame.device, frame.shared, &self.feature_slots, self.generation);
             }
         });
@@ -1200,7 +1202,7 @@ impl VectorLayer {
                 continue;
             };
 
-            pass.set_bind_group(1, tile.overlay.group(), &[]);
+            pass.set_bind_group(1, &tile.overlay_group, &[]);
             pass.set_bind_group(2, tile_group, &[feature_offset]);
             draw(pass, tile);
         }
@@ -1411,7 +1413,7 @@ impl Resources for VectorLayer {
         let s = draw.bindings.0;
 
         Some([
-            (tile.overlay.group().clone(), None),
+            (tile.overlay_group.clone(), None),
             (tile.group.as_ref()?.1.clone(), Some(s * SLOT as u32)),
             (self.group.as_ref()?.1.clone(), Some(2 * s * SLOT as u32)),
         ])
@@ -1567,7 +1569,7 @@ impl Layer for VectorLayer {
                     continue;
                 };
 
-                pass.set_bind_group(1, tile.overlay.group(), &[]);
+                pass.set_bind_group(1, &tile.overlay_group, &[]);
                 pass.set_bind_group(2, tile_group, &[feature_offset]);
                 pass.set_bind_group(3, group, &[]);
                 // Its box's faces in front of the ground mark its pixels, its faces behind them draw there

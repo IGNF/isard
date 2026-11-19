@@ -12,6 +12,7 @@ use super::lines::buffer;
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::Shared;
+use crate::render::draw::groups::Described;
 use crate::render::layers::features::Features;
 use crate::render::shaders::{self, Shader};
 use crate::render::shared::overlay::{self, DRAPE_MARGIN, Overlay};
@@ -258,7 +259,7 @@ impl CircleLayer {
     /// Records the draws of its points in view, the pipeline set
     fn record(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_bind_group(1, self.overlay.group(), &[]);
+        pass.set_bind_group(1, &self.overlay.group(encode.shared), &[]);
         pass.set_bind_group(2, &self.features.group(encode.shared), &[]);
         pass.set_bind_group(3, &self.group, &[]);
         // Each range from its own first point (no first instance on WebGL2)

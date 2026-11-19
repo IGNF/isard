@@ -17,6 +17,7 @@ mod heat;
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
+use crate::render::draw::groups::Described;
 use crate::render::layers::features;
 use crate::render::layers::features::lines::{RELIEF_SEGMENTS, buffer, grid_extent};
 use crate::render::shaders::{self, Shader};
@@ -168,6 +169,8 @@ pub struct NetworkLayer {
     pub style: NetworkStyle,
     pipelines: Rc<Pipelines>,
     overlay: Overlay,
+    /// Its overlay's group, made again as it prepares (the layer is drawn by wgpu alone until #529's step 8)
+    overlay_group: wgpu::BindGroup,
     /// The uniforms of the lines' pass, then the halo's (`SLOT` apart), and their groups (2)
     uniforms: wgpu::Buffer,
     groups: [wgpu::BindGroup; 2],
@@ -269,9 +272,11 @@ impl NetworkLayer {
             })
             .collect();
         let extent = grid_extent(&levels[0].grid);
+        let overlay = Overlay::new(shared);
         let mut layer = Self {
             style,
-            overlay: Overlay::new(shared),
+            overlay_group: overlay.group(shared),
+            overlay,
             uniforms,
             groups,
             values,
@@ -378,7 +383,7 @@ impl NetworkLayer {
         let pieces = &self.levels[self.level].pieces;
 
         pass.set_bind_group(0, view_group, &[]);
-        pass.set_bind_group(1, self.overlay.group(), &[]);
+        pass.set_bind_group(1, &self.overlay_group, &[]);
         pass.set_bind_group(2, &self.groups[slot], &[]);
         // Each range from its own first piece (no first instance on WebGL2)
         for &(first, end) in &self.ranges {
@@ -492,6 +497,7 @@ impl Layer for NetworkLayer {
             return false;
         }
         self.overlay.prepare(frame, self.origin, self.extent);
+        self.overlay_group = self.overlay.group(frame.shared);
 
         let ratio = frame.pixel_ratio;
         let relief = frame.relief.is_some();

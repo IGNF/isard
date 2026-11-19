@@ -4,6 +4,8 @@
 
 use crate::render::Shared;
 use crate::render::draw::memory::{GroupKey, Objects};
+use crate::render::layers::features::Features;
+use crate::render::shared::overlay::Overlay;
 use isard_core::draw::Group;
 
 /// A slot's texture view, or `empty` when the slot is empty or its object freed
@@ -112,4 +114,23 @@ pub fn blocks(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
 
         create(shared, "extrusions", layout, &entries)
     }))
+}
+
+/// The wgpu group of a part of a layer that describes its own (`Overlay`, `Features`): made from its description, kept
+/// by the memory while what it binds lives
+pub trait Described {
+    /// Its group
+    fn group(&self, shared: &Shared) -> wgpu::BindGroup;
+}
+
+impl Described for Overlay {
+    fn group(&self, shared: &Shared) -> wgpu::BindGroup {
+        overlay(shared, &self.bindings())
+    }
+}
+
+impl Described for Features {
+    fn group(&self, shared: &Shared) -> wgpu::BindGroup {
+        features(shared, &self.bindings())
+    }
 }

@@ -23,8 +23,6 @@ pub mod parts;
 pub mod volumes;
 
 use crate::engine::Engine;
-use crate::render::Shared;
-use crate::render::draw::groups;
 use crate::render::layers::extrusions::ExtrusionLayer;
 use crate::render::layers::vectors::VectorLayer;
 use crate::render::shared::table;
@@ -292,12 +290,6 @@ impl Features {
             uniforms: &self.uniforms,
             objects: self.tables().map(|table| Some(table.object())),
         }
-    }
-
-    /// The group (2) the layer's pipelines read them from, made by the backend from `bindings` and kept while they are
-    #[must_use]
-    pub fn group(&self, shared: &Shared) -> wgpu::BindGroup {
-        groups::features(shared, &self.bindings())
     }
 
     /// GPU memory of its tables and uniforms (bytes)

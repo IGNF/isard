@@ -10,6 +10,7 @@
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::render::draw::groups::Described;
 use crate::render::layers::tiles3d::draw::{FEATURE, MESH};
 use crate::render::layers::tiles3d::fetch::{
     abort_in_worker, close, close_decoded, decode_images, fetch_bytes, get_array, js_get, load_in_worker,
@@ -962,7 +963,7 @@ impl ModelLayer {
         }
 
         pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_bind_group(1, self.overlay.group(), &[]);
+        pass.set_bind_group(1, &self.overlay.group(encode.shared), &[]);
         pass.set_vertex_buffer(
             1,
             instances.slice(u64::from(first) * INSTANCE_BYTES..u64::from(first + count) * INSTANCE_BYTES),

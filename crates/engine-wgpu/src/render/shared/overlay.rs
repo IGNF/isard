@@ -7,7 +7,6 @@
 //! its own over the same extent.
 
 use crate::layer::Frame;
-use crate::render::draw::memory::Memory;
 use crate::render::shared::draped::DrapeStyle;
 use glam::DVec2;
 use isard_core::draw::Group;
@@ -183,7 +182,6 @@ pub struct Overlay {
     uniforms: Buffer,
     drape: Drape,
     raster: Drape,
-    group: wgpu::BindGroup,
     binds: Binds,
     /// The bottom and top of a vector tile's prisms (metres), written with the anchor
     pub heights: (f64, f64),
@@ -194,13 +192,11 @@ pub struct Overlay {
 impl Overlay {
     pub fn new(shared: &crate::render::Shared) -> Self {
         let uniforms = shared.memory.uniforms(size_of::<AnchorUniforms>() as u64);
-        let group = group(shared, &uniforms, [None; 4]);
 
         Self {
             uniforms,
             drape: Drape::default(),
             raster: Drape::default(),
-            group,
             binds: [None; 4],
             heights: (0.0, 0.0),
             pick_base: 0,
@@ -252,10 +248,7 @@ impl Overlay {
             raster.map(|(source, _)| source.pool().object()),
         ];
 
-        if binds != self.binds {
-            self.group = group(frame.shared, &self.uniforms, binds);
-            self.binds = binds;
-        }
+        self.binds = binds;
 
         let anchor = Anchor {
             origin,
@@ -285,11 +278,6 @@ impl Overlay {
             objects: self.binds,
         }
     }
-
-    /// The group (1) the layer's pipelines read
-    pub fn group(&self) -> &wgpu::BindGroup {
-        &self.group
-    }
 }
 
 /// The draped raster's uniforms (`Anchor::raster`, `raster_first`, `raster_style`) from its page `table`, once built:
@@ -309,42 +297,5 @@ fn raster_uniforms(table: &Drape, origin: DVec2, drape: Option<(&dyn TilePool, D
             ]
         }
         _ => [[0.0; 4]; 3],
-    }
-}
-
-/// The overlay's group: its uniforms, the relief's page table and pool, the draped raster's (`Binds`), else the empty
-/// ones. What it binds is freed at a frame's start only, once given back: the group made again before, as `binds`
-/// changes
-fn group(shared: &crate::render::Shared, uniforms: &Buffer, binds: Binds) -> wgpu::BindGroup {
-    let memory: &Memory = &shared.memory;
-    let objects = memory.objects();
-    let [relief_page, relief_pool, raster_page, raster_pool] =
-        binds.map(|bound| bound.and_then(|object| objects.view(object)));
-
-    memory.device().create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("overlay"),
-        layout: &shared.overlay_layout,
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: objects.buffer(uniforms).as_entire_binding(),
-            },
-            view(1, relief_page.unwrap_or(&shared.empty_page)),
-            view(2, relief_pool.unwrap_or(&shared.empty_heights)),
-            view(3, raster_page.unwrap_or(&shared.empty_page)),
-            view(4, raster_pool.unwrap_or(&shared.empty_pool)),
-            wgpu::BindGroupEntry {
-                binding: 5,
-                resource: wgpu::BindingResource::Sampler(&shared.linear),
-            },
-        ],
-    })
-}
-
-/// A texture of the overlay's group
-fn view(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
-    wgpu::BindGroupEntry {
-        binding,
-        resource: wgpu::BindingResource::TextureView(view),
     }
 }

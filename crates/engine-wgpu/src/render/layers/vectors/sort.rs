@@ -23,7 +23,7 @@ impl Sorting {
         let reading = PartsReading::start(
             gpu,
             pipeline,
-            (&tile.pieces, size_of::<TilePiece>() as u64, tile.overlay.group()),
+            (&tile.pieces, size_of::<TilePiece>() as u64, &tile.overlay_group),
             (tile.serial, generation),
         )?;
 
