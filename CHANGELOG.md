@@ -68,6 +68,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`bunx playwright show-report tests/visual/report`) that shows them side by side or under a slider; in the checks the
   five runners' reports are merged into one (`visual-report` in the run's artifacts). `bun run test:visual` keeps its
   flags; the baselines are written only with `--update` or `--record`.
+- The scripts grouped by what they are for, each folder with a README (`scripts/README.md`): `build/`, `test/`,
+  `lint/`, `perf/`, `docs/`, `release/`, `dev/`, `shared/`. The `bun run` names are unchanged; a script run by its path
+  takes its folder (`bun scripts/build/sbom.ts`, `bun scripts/lint/inline-tests.ts`, `bun scripts/dev/viewer.ts`).
 - The scripts made readable (`scripts/`): the visual tests cut by role (`scripts/visual/`: the cases, the recorded
   network, the drawing, the comparison), several examples drawn at once (`bun run test:visual --jobs=N`, 3 by default
   locally, 1 in CI) and a summary at the end (the failures and their reasons, their pictures in `tests/visual/out/`,
