@@ -42,6 +42,32 @@ frames a second and their intervals, the engine's CPU time a frame (`render`, as
 frame on the main thread, the GPU time from the frame's timestamps and by part. `--screenshot out.png` draws the map
 headless once loaded and writes it.
 
+### As a Mac application
+
+```sh
+bun run app:macos               # target/dist/isard.app and target/dist/isard-<version>.dmg
+bun run app:macos --host-only   # this Mac's architecture alone: quicker, not universal
+```
+
+`scripts/build/macos-app.ts` builds the binary in release for Apple Silicon and Intel (`aarch64-apple-darwin`,
+`x86_64-apple-darwin`, added to rustup when missing) and joins them with `lipo`; it makes the bundle
+(`Contents/MacOS/isard-native`, `Contents/Info.plist` at the workspace's version, identifier `fr.ign.isard`, macOS
+11 and later, `Contents/Resources/isard.icns` drawn from `docs/public/logo.svg`), signs it ad hoc, and puts it in a
+disk image beside a link to Applications. The app needs nothing else: its tiles, glyphs and styles come over the
+network, its cache is in `~/Library/Caches/isard-native`. It is made on demand, on a Mac, not by the CI: after a
+release, `bun run app:macos --upload` attaches the dmg to the version's GitHub release.
+
+It is not signed with a Developer ID nor notarized yet ([#540](https://github.com/IGNF/isard/issues/540)), so
+macOS 14 and 15 refuse a copy downloaded at its first opening ("cannot be opened because Apple cannot check it"):
+
+- right-click (or Control-click) the app in Applications → **Open**, then **Open** in the dialog; on macOS 15, where
+  that dialog no longer offers to open it, open it once, then **System Settings → Privacy & Security → Open
+  Anyway**, and confirm;
+- or remove the quarantine the download put on it: `xattr -dr com.apple.quarantine /Applications/isard.app`.
+
+macOS asks once; the app then opens as any other. A bundle built on this Mac carries no quarantine and opens
+directly (`open target/dist/isard.app`).
+
 ## What it shows
 
 Public data, no key:

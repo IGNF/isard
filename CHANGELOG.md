@@ -7,6 +7,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The native app as a Mac application (#540, its first part): `bun run app:macos` makes `target/dist/isard.app`, a
+  universal binary (Apple Silicon and Intel joined by `lipo`), its `Info.plist` at the workspace's version (macOS 11
+  and later) and its icon from the logo, signed ad hoc, and `target/dist/isard-<version>.dmg` with a link to
+  Applications; made on demand on a Mac, `--upload` attaching it to the version's GitHub release. Not notarized yet: opened the
+  first time with right-click → Open, or System Settings → Privacy & Security → Open Anyway
+  ([apps/native](https://github.com/IGNF/isard/tree/main/apps/native#as-a-mac-application)).
+
 - A command line, `isard` (`crates/tools`, #499): data prepared before the map by the computations the map runs.
   `isard reproject` turns GeoJSON or a GeoTIFF from one built-in CRS to another (longitudes and latitudes by default;
   GeoTIFF read and written in pure Rust, bilinear or nearest), `isard heights` moves altitudes to ellipsoidal heights

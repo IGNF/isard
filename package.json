@@ -31,6 +31,7 @@
     "test:python": "bun packages/python/scripts/build-widget.ts --check && uv --directory packages/python run ruff check . ../../examples/python && uv --directory packages/python run ruff format --check . ../../examples/python && uv --directory packages/python run pytest -q && uv --directory packages/python run python scripts/snapshot.py basic --check && uv --directory packages/python run python scripts/reference.py --check",
     "test:qgis": "python3 -m unittest discover -s integrations/qgis/tests -t integrations/qgis",
     "qgis:package": "bun scripts/build/qgis.ts",
+    "app:macos": "bun scripts/build/macos-app.ts",
     "release:dry": "bun scripts/release/release.ts",
     "release:prepare": "bun scripts/release/release-prepare.ts",
     "docs:dev": "bun run build && bun scripts/docs/docs.ts && bun --filter @isard/docs dev",
