@@ -20,7 +20,7 @@
  * 1. The lock: `/tmp/isard-perf.lock` (a folder, its holder's pid inside), shared by every measure on the machine; it
  *    waits while another holds it and takes over one whose holder died. Released on exit, Ctrl+C included.
  * 2. A quiet machine: it refuses while a build or another measure runs (`BUILDS`), and stops, unless `--force`, while
- *    a game runs (`GAMES`) or the 1-minute load average is over `maxLoad`. Checked again before each measure: one
+ *    a game is played (`GAMES`, over `IDLE_GAME_CPU`: a launcher left open is not) or the 1-minute load average is over `maxLoad`. Checked again before each measure: one
  *    started meanwhile voids the numbers, and it stops.
  * 3. Main built apart: a worktree of origin/main (fetched) in `$TMPDIR/isard-perf/main`, out of the repository (the
  *    IDE does not index it), `bun install --frozen-lockfile` and `bun run build` there, its Cargo target beside it.
@@ -282,15 +282,24 @@ export const GAMES = [
   'StarCraft',
 ];
 
-/** The processes of a `ps -axo pid=,command=` output matching each list, this process left out */
-export const busyProcesses = (ps: string, self: number): { builds: string[]; games: string[] } => {
-  const commands = ps
-    .split('\n')
-    .map((line) => /^\s*(\d+)\s+(.*)$/.exec(line))
-    .flatMap((m) => (m && Number(m[1]) !== self && !m[2]?.includes('against-main') ? [m[2] ?? ''] : []));
-  const matching = (needles: string[]) => commands.filter((c) => needles.some((n) => c.includes(n)));
+/**
+ * A game's CPU share (`ps`'s %CPU, a core is 100) under which it sits idle: a launcher or a streaming app left open
+ * (GeForce NOW's container idles at 0 % for days) spoils nothing, a game played takes tens of percent
+ */
+export const IDLE_GAME_CPU = 5;
 
-  return { builds: matching(BUILDS), games: matching(GAMES) };
+/** The processes of a `ps -axo pid=,pcpu=,command=` output matching each list, this process and idle games left out */
+export const busyProcesses = (ps: string, self: number): { builds: string[]; games: string[] } => {
+  const processes = ps
+    .split('\n')
+    .map((line) => /^\s*(\d+)\s+([\d.]+)\s+(.*)$/.exec(line))
+    .flatMap((m) =>
+      m && Number(m[1]) !== self && !m[3]?.includes('against-main') ? [{ cpu: Number(m[2]), command: m[3] ?? '' }] : [],
+    );
+  const matching = (needles: string[], minCpu: number) =>
+    processes.filter((p) => p.cpu >= minCpu && needles.some((n) => p.command.includes(n))).map((p) => p.command);
+
+  return { builds: matching(BUILDS, 0), games: matching(GAMES, IDLE_GAME_CPU) };
 };
 
 /**
@@ -363,7 +372,7 @@ const checkQuiet = async (
   when: string,
   { load, games: watched, force }: { load: number | undefined; games: boolean; force: boolean },
 ) => {
-  const ps = await $`ps -axo pid=,command=`.quiet().text();
+  const ps = await $`ps -axo pid=,pcpu=,command=`.quiet().text();
   const { builds, games } = busyProcesses(ps, process.pid);
   const short = (c: string) => (c.length > 100 ? `${c.slice(0, 100)}…` : c);
   const listed = (processes: string[]) => processes.map((c) => `\n    ${short(c)}`).join('');

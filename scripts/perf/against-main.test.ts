@@ -152,17 +152,19 @@ describe('the table and its conclusion', () => {
 });
 
 describe('busyProcesses', () => {
-  const ps = `  101 /Applications/World of Warcraft/_retail_/World of Warcraft.app/Contents/MacOS/World of Warcraft
-  102 /Users/k/.rustup/toolchains/stable/bin/rustc --crate-name isard_core
-  103 bun scripts/perf/against-main.ts
-  104 /Applications/Safari.app/Contents/MacOS/Safari
-  105 /Users/k/Library/Application Support/Steam/steamapps/common/Hades/Hades.app/Contents/MacOS/Hades
-  106 bun scripts/perf/perf.ts vector-3d`;
+  const ps = `  101  48.2 /Applications/World of Warcraft/_retail_/World of Warcraft.app/Contents/MacOS/World of Warcraft
+  102  97.0 /Users/k/.rustup/toolchains/stable/bin/rustc --crate-name isard_core
+  103   1.1 bun scripts/perf/against-main.ts
+  104   3.4 /Applications/Safari.app/Contents/MacOS/Safari
+  105  22.5 /Users/k/Library/Application Support/Steam/steamapps/common/Hades/Hades.app/Contents/MacOS/Hades
+  106  12.0 bun scripts/perf/perf.ts vector-3d
+  107   0.0 /Applications/GeForceNOW.app/Contents/MacOS/GeForceNOWContainer.app/Contents/MacOS/GeForceNOWContainer`;
 
-  test('the games, the builds and measures; this process and the rest left out', () => {
+  test('the games played, the builds and measures; this process, idle games and the rest left out', () => {
     const { builds, games } = busyProcesses(ps, 106);
 
     expect(games).toHaveLength(2);
+    expect(games.some((g) => g.includes('GeForceNOW'))).toBe(false);
     expect(builds).toEqual(['/Users/k/.rustup/toolchains/stable/bin/rustc --crate-name isard_core']);
   });
 });
