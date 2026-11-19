@@ -418,7 +418,7 @@ impl ModelLayer {
             drape: None,
             reach: 0.0,
             pipelines: Pipelines::of(device, queue, shared),
-            overlay: Overlay::new(shared),
+            overlay: Overlay::new(&shared.memory),
             buffer: None,
             data: Vec::new(),
             seen: [None, None],
@@ -884,7 +884,7 @@ impl Layer for ModelLayer {
             (self.origin, self.origin)
         };
 
-        self.overlay.prepare_draped(frame, self.origin, extent, drape);
+        self.overlay.prepare_draped(&frame.scene(), self.origin, extent, drape);
         self.write_uniforms(frame, primitives);
 
         false

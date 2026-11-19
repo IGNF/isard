@@ -136,7 +136,7 @@ impl FlowLayer {
         Ok(Self {
             flow,
             pipelines,
-            overlay: Overlay::new(shared),
+            overlay: Overlay::new(&shared.memory),
             uniforms,
             history,
             group,
@@ -205,7 +205,8 @@ impl Layer for FlowLayer {
         frame
             .queue
             .write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));
-        self.overlay.prepare(frame, self.flow.origin(), self.flow.extent());
+        self.overlay
+            .prepare(&frame.scene(), self.flow.origin(), self.flow.extent());
         self.segments = (drawn * (slots - 1)) as u32;
 
         false

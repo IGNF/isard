@@ -1132,7 +1132,7 @@ impl VectorLayer {
 
                 tile.overlay.heights = tile.heights;
                 tile.overlay.prepare_draped(
-                    frame,
+                    &frame.scene(),
                     tile.origin,
                     (tile.grid.min - pad, max + pad),
                     drape.filter(|_| blocks),

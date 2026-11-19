@@ -265,7 +265,7 @@ impl LineLayer {
             sea,
             group: group(device, &pipelines, &uniforms, &table),
             pipelines,
-            overlay: Overlay::new(shared),
+            overlay: Overlay::new(&shared.memory),
             uniforms,
             pieces: buffer(device, PIECES_USAGE, bytemuck::cast_slice(&built.pieces)),
             heights: lifted.map(|h| buffer(device, wgpu::BufferUsages::VERTEX, bytemuck::cast_slice(&h))),
@@ -390,7 +390,8 @@ impl Layer for LineLayer {
         self.relief = frame.relief.is_some();
         // A translucent color too (a feature's, or the ramp's): the joins would show as darker dots
         self.translucent = self.features.translucent();
-        self.overlay.prepare(frame, self.origin, grid_extent(&self.grid));
+        self.overlay
+            .prepare(&frame.scene(), self.origin, grid_extent(&self.grid));
         // Through WebGPU, its pieces over the relief sorted by their parts (the relief read from the overlay just prepared)
         #[cfg(not(feature = "webgl"))]
         let sorting = self.sort_pieces(frame);

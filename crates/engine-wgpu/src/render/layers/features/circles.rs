@@ -159,7 +159,7 @@ impl CircleLayer {
             features,
             on_ground: false,
             pipelines,
-            overlay: Overlay::new(shared),
+            overlay: Overlay::new(&shared.memory),
             uniforms,
             group,
             points: buffer(device, wgpu::BufferUsages::VERTEX, &[]),
@@ -216,7 +216,7 @@ impl Layer for CircleLayer {
         let pad = DVec2::splat(DRAPE_MARGIN);
 
         self.overlay
-            .prepare(frame, self.origin, (self.min - pad, self.max + pad));
+            .prepare(&frame.scene(), self.origin, (self.min - pad, self.max + pad));
         self.features
             .prepare(&frame.shared.memory, frame.camera.zoom, frame.pixel_ratio);
         frame.queue.write_buffer(

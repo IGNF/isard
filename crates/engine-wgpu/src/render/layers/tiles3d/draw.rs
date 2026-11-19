@@ -11,9 +11,9 @@ use crate::render::shaders::{self, Shader};
 use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::loading::State;
 use crate::render::shared::mips::Mips;
-use crate::render::shared::overlay::Drape;
 use crate::render::{Clippable, PICK_ID_MAX, Shared};
 use glam::DVec3;
+use isard_scene::overlay::Drape;
 use lidar::points::STRIDE;
 use std::rc::Rc;
 

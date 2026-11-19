@@ -136,7 +136,7 @@ impl VolumeLayer {
         });
         let mut layer = Self {
             features,
-            overlay: Overlay::new(shared),
+            overlay: Overlay::new(&shared.memory),
             pipelines,
             heights,
             group,
@@ -203,7 +203,7 @@ impl Layer for VolumeLayer {
         let pad = DVec2::splat(DRAPE_MARGIN);
 
         self.overlay
-            .prepare(frame, self.origin, (self.extent.0 - pad, self.extent.1 + pad));
+            .prepare(&frame.scene(), self.origin, (self.extent.0 - pad, self.extent.1 + pad));
         self.features
             .prepare(&frame.shared.memory, frame.camera.zoom, frame.pixel_ratio);
 

@@ -3,7 +3,8 @@
  * the core, the formats') depend on no GPU and no browser. Neither wgpu, naga, web-sys, js-sys nor wasm-bindgen in their
  * dependencies, but optional ones behind the features that build their WebAssembly module (`module`, `js`); none of
  * the engine's or the command line's crates. Each pure crate's tree is read by `cargo tree` with every feature but
- * those, for every target.
+ * those, for every target. The backends besides wgpu (`isard-metal`) never reach wgpu: the second renderer proves the
+ * scene stands without it (#529).
  *
  *   bun scripts/lint/dependency-rule.ts
  */
@@ -13,10 +14,17 @@ import { $ } from 'bun';
 
 const root = join(import.meta.dir, '../..');
 
-/** The crates without GPU, browser or I/O */
-const PURE = ['isard-geodesy', 'isard-core', 'isard-tiles3d', 'isard-lidar', 'isard-weather'];
+/** The crates without GPU, browser or I/O: the domain's, the core, the scene (its layers, drawn by any backend) */
+const PURE = ['isard-geodesy', 'isard-core', 'isard-scene', 'isard-tiles3d', 'isard-lidar', 'isard-weather'];
 /** What they never depend on, but through the features below */
-const FORBIDDEN = /^(wgpu(-.*)?|naga|web-sys|js-sys|wasm-bindgen(-.*)?|isard-wgpu|isard-tools|isard-native)$/;
+const FORBIDDEN =
+  /^(wgpu(-.*)?|naga|web-sys|js-sys|wasm-bindgen(-.*)?|isard-wgpu|isard-metal|isard-tools|isard-native)$/;
+/**
+ * The backends other than wgpu, each on its own API (#529: isard is not tied to one): never wgpu nor another
+ * backend, so that what they draw proves the scene needs nothing of them
+ */
+const BACKENDS = ['isard-metal'];
+const OTHER_BACKENDS = /^(wgpu(-.*)?|isard-wgpu)$/;
 /** The features that build a crate's module for the browser: they may bring wasm-bindgen and js-sys */
 const MODULE_FEATURES = new Set(['module', 'js']);
 
@@ -78,7 +86,19 @@ const problemsOf = async (name: string): Promise<string[]> => {
   return [...declared, ...reached];
 };
 
-const found = (await Promise.all(PURE.map(problemsOf))).flat();
+/** What is wrong with a backend: wgpu or another backend in its tree */
+const backendProblemsOf = async (name: string): Promise<string[]> => {
+  const tree = await $`cargo tree -q -p ${name} -e normal,build --target all --prefix none`.cwd(root).quiet().text();
+
+  return [...new Set(tree.split('\n').map((line) => line.split(' ')[0] ?? ''))]
+    .filter((dep) => OTHER_BACKENDS.test(dep))
+    .map((dep) => `${name} reaches ${dep}: a backend stands on its own API (\`cargo tree -p ${name} -i ${dep}\`)`);
+};
+
+const found = [
+  ...(await Promise.all(PURE.map(problemsOf))).flat(),
+  ...(await Promise.all(BACKENDS.map(backendProblemsOf))).flat(),
+];
 
 if (found.length > 0) {
   console.error(
@@ -86,4 +106,6 @@ if (found.length > 0) {
   );
   process.exit(1);
 }
-console.log(`dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features)`);
+console.log(
+  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${BACKENDS.join(', ')} free of wgpu`,
+);

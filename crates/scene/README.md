@@ -1,0 +1,27 @@
+# isard-scene
+
+> **The scene without a GPU ([#529](https://github.com/IGNF/isard/issues/529)).** The layers' state and what they
+> prepare each frame: their draws said in the core's draw lists (`isard_core::draw`), what they keep on the GPU held by
+> handle through its memory port (`draw::gpu`), their groups described (`draw::Bindings`). A backend draws them:
+> `isard-wgpu` on WebGPU and its WebGL2 fallback, `isard-metal` on Metal, another one (Vulkan, DirectX 12, a host's
+> engine, #538) from the same lists. Nothing here names a graphics API, and the lint keeps it so
+> (`scripts/dependency-rule.ts`).
+
+```sh
+cargo test -p isard-scene
+```
+
+## What is where
+
+| Module | |
+|---|---|
+| `frame` | what a layer reads to prepare a frame: the GPU's memory port, the camera and its view, the relief and the raster draped on the layer (`TilePool`), the night |
+| `overlay` | what the layers over the ground share: their anchor's uniforms, the page tables of the relief and of a draped raster (`Drape`), how a layer looks for its squares in view (`look`) |
+| `features` | the feature tables of a layer (styles, values, visibility, ramp) and its uniforms |
+| `extrusions` | the extrusion layer: its batches of blocks, their squares in view, its draw list and its resources |
+
+## Where it goes
+
+The layers join it one by one as #529's steps take them out of `isard-wgpu` (the vector tiles, the rasters and the
+ground, the engine's own passes, then the others); the page API (`#[wasm_bindgen] impl Engine`) stays the engine's,
+calling into the scene. The extrusions came first: they are the blocks both renderers draw and compare.

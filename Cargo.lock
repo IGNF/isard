@@ -904,6 +904,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-scene"
+version = "2.37.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "isard-core",
+]
+
+[[package]]
 name = "isard-tiles3d"
 version = "2.37.0"
 dependencies = [
@@ -950,6 +959,7 @@ dependencies = [
  "isard-core",
  "isard-geodesy",
  "isard-lidar",
+ "isard-scene",
  "isard-tiles3d",
  "isard-weather",
  "js-sys",

@@ -272,7 +272,7 @@ impl NetworkLayer {
             })
             .collect();
         let extent = grid_extent(&levels[0].grid);
-        let overlay = Overlay::new(shared);
+        let overlay = Overlay::new(&shared.memory);
         let mut layer = Self {
             style,
             overlay_group: overlay.group(shared),
@@ -496,7 +496,7 @@ impl Layer for NetworkLayer {
         if self.ranges.is_empty() {
             return false;
         }
-        self.overlay.prepare(frame, self.origin, self.extent);
+        self.overlay.prepare(&frame.scene(), self.origin, self.extent);
         self.overlay_group = self.overlay.group(frame.shared);
 
         let ratio = frame.pixel_ratio;

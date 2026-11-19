@@ -243,7 +243,7 @@ impl SymbolLayer {
         Ok(Self {
             labels: Labels::default(),
             pipelines: Pipelines::of(device, shared),
-            overlay: Overlay::new(shared),
+            overlay: Overlay::new(&shared.memory),
             uniforms: device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("symbol layer"),
                 size: size_of::<SymbolUniforms>() as u64,
@@ -420,7 +420,7 @@ impl Layer for SymbolLayer {
         let pad = DVec2::splat(DRAPE_MARGIN);
 
         self.overlay
-            .prepare(frame, self.origin, (self.min - pad, self.max + pad));
+            .prepare(&frame.scene(), self.origin, (self.min - pad, self.max + pad));
 
         let labels = &mut self.labels;
 

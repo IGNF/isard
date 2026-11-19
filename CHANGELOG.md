@@ -69,6 +69,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `isard-metal` (`crates/metal`, #529), the second renderer being built: Metal without wgpu. So far every WGSL module
   translated to MSL by naga, each resource given its slot, and compiled by the system's Metal device in its tests;
   the GPU's memory port on Metal (buffers, uniforms and tables by handle), checked by reading them back.
+- `isard-scene` (`crates/scene`, #529): the scene without a GPU, the layers' state and what they prepare each frame,
+  drawn by any backend. The extrusion layer, its overlay (anchor, page tables) and its feature tables moved there from
+  `isard-wgpu`, which keeps their page API and draws them from their list; a draw's groups described in the core
+  (`draw::Group`, `Bindings`, `Resources`). The lint keeps the scene free of the GPU and `isard-metal` free of wgpu.
 
 ### Changed
 

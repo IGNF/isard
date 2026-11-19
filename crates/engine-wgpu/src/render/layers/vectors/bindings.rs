@@ -84,7 +84,7 @@ impl VectorLayer {
         let blocks = buffer(device, wgpu::BufferUsages::VERTEX, ready.blocks);
         let polygon_count = fills.polygons.polygon_start.len().saturating_sub(1);
         let (min, max) = (ready.min, ready.max);
-        let overlay = Overlay::new(shared);
+        let overlay = Overlay::new(&shared.memory);
         let mut tile = Tile {
             features,
             feature_ranges: feature_ranges(feature_sublayer),
