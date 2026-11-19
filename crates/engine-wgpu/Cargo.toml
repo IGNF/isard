@@ -62,7 +62,7 @@ web-sys = { version = "0.3.106", features = [
 
 # Natively: Vulkan, Metal or DirectX 12 (`host::native`)
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-wgpu = { version = "=30.0.1", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
+wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
 
 [dev-dependencies]
 # Every WGSL module validated, and translated to GLSL ES as the WebGL2 fallback takes it (`render/shaders/tests.rs`):
