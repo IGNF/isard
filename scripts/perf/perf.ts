@@ -44,6 +44,7 @@ import { readArgs } from '../shared/args.ts';
 import { gpuFlags, HIDE_WEBGPU, proxyFlags, systemChrome } from '../shared/chrome.ts';
 import { serveFiles } from '../shared/server.ts';
 import { gaps, percentile, sum } from '../shared/stats.ts';
+import { PERF_EXAMPLES } from './examples.ts';
 
 const root = join(import.meta.dir, '../..');
 const args = readArgs();
@@ -61,8 +62,6 @@ const LOAD_MS = 8000;
 const DRAG_MS = 6000;
 /** Left alone after the drag, its frames drawn counted */
 const IDLE_MS = 3000;
-/** The examples measured when none is named */
-const DEFAULT_EXAMPLES = ['vector-3d', 'vector-night', 'react/vector-3d', 'wind', 'wind-streets'];
 /** The width of the label column */
 const LABEL = 20;
 
@@ -96,7 +95,7 @@ const featureTargets = (): Target[] => {
   );
 };
 
-const chosen = args.named.length ? args.named : DEFAULT_EXAMPLES;
+const chosen = args.named.length ? args.named : PERF_EXAMPLES;
 const examples = moves || features ? [] : chosen;
 const targets: Target[] = [
   ...examples.map((example) => ({ label: example, path: `/examples/${example}/`, features: false })),

@@ -25,6 +25,7 @@
     "test:tools": "cargo build --release -p isard-tools && target/release/isard reproject packages/typescript/test/cartography/fixtures/cog/dem-deflate.tif target/tools-dem-wgs84.tif && target/release/isard heights packages/typescript/test/cartography/fixtures/cog/dem-deflate.tif target/tools-dem-ellipsoidal.tif --to ellipsoidal",
     "viewer": "bun scripts/dev/viewer.ts",
     "perf": "bun scripts/perf/perf.ts",
+    "perf:main": "bun scripts/perf/against-main.ts",
     "port": "bun scripts/test/port.ts",
     "feature-colors": "bun scripts/perf/feature-colors.ts",
     "profile": "bun scripts/perf/profile.ts",

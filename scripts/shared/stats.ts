@@ -13,6 +13,15 @@ export const gaps = (times: number[]): number[] =>
 
 export const sum = (values: number[]): number => values.reduce((a, b) => a + b, 0);
 
+/** The middle value (the mean of the two middle ones for an even count); undefined when there is none */
+export const median = (values: number[]): number | undefined => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const half = Math.floor(sorted.length / 2);
+  const [low, high] = [sorted[half - 1], sorted[half]];
+
+  return sorted.length % 2 || low === undefined || high === undefined ? high : (low + high) / 2;
+};
+
 export const mean = (values: number[]): number => (values.length ? sum(values) / values.length : 0);
 
 /** Bytes as megabytes (10⁶ bytes) */

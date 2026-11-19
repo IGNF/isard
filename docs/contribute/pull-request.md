@@ -22,7 +22,7 @@ git switch -c circles-blur      # a short name saying what it does
   tests](./visual-tests)).
 - **Its docs**: the page of the guide or of the layer, `docs/api.md` for a new method.
 - **Its line in `CHANGELOG.md`**, under `[Unreleased]`.
-- **Its cost**: a change of the drawing, the workers or the data path measured before and after (`bun run perf`, see
+- **Its cost**: a change of the drawing, the workers or the data path measured before and after (`bun run perf:main`, see
   [Performance](../guide/performance)).
 
 ## 4. Commits

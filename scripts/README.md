@@ -9,7 +9,7 @@ header says the same in more detail.
 | [build/](./build/README.md) | the WebAssembly modules, the package, the examples; the size budgets; the bill of materials; the QGIS plugin | `bun run build`, `qgis:package` |
 | [test/](./test/README.md) | the visual tests, the examples on both renderers, every check of the CI at once | `bun run test:visual`, `port`, `check` |
 | [lint/](./lint/README.md) | the repository's rules: trades, pure crates, crate layout, inline unit tests, the docs' crate paths | `bun run lint` |
-| [perf/](./perf/README.md) | frames, profiles, the benchmark, a phone's memory, a thematic map kept steady | `bun run perf`, `profile`, `bench`, `feature-colors` |
+| [perf/](./perf/README.md) | frames, profiles, a branch against main, the benchmark, a phone's memory, a thematic map kept steady | `bun run perf`, `perf:main`, `profile`, `bench`, `feature-colors` |
 | [docs/](./docs/README.md) | what the documentation site is built with: live examples, sandbox, StackBlitz, schema, calls, thumbnails | `bun run docs:site`, `docs:calls`, `docs:examples`, `docs:thumbs` |
 | [release/](./release/README.md) | the npm release, its preparation, the CHANGELOG's merge driver | `bun run release:dry`, `release:prepare`, `setup:git` |
 | [dev/](./dev/README.md) | the local servers (demo and examples, the viewer) and the geoid grids' generator | `bun run dev`, `viewer` |
