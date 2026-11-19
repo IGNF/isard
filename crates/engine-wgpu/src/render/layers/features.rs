@@ -23,9 +23,12 @@ pub mod parts;
 pub mod volumes;
 
 use crate::engine::Engine;
+use crate::render::Shared;
+use crate::render::draw::memory::GroupKey;
 use crate::render::layers::extrusions::ExtrusionLayer;
 use crate::render::layers::vectors::VectorLayer;
 use crate::render::shared::table;
+use isard_core::draw::gpu::{Buffer, Gpu, Table, TableFormat};
 use isard_core::style::{FLOATS, LayerStyle, Layout, NO_VALUE, RAMP_TEXELS as RAMP};
 
 /// WGSL of the feature styles for a layout (after `view.wgsl`): `table_texel`, `feature_visible`, `feature_color`
@@ -128,18 +131,17 @@ impl FeatureUniforms {
     }
 }
 
-/// The feature tables of a layer and their group
+/// The feature tables of a layer and its uniforms, by handle (`isard_core::draw::gpu`); their group made by the backend
+/// (`group`)
 pub struct Features {
     /// Number of features, the size of each per-feature table
     pub count: usize,
     layout: Layout,
-    styles: wgpu::Texture,
-    values: wgpu::Texture,
-    mask: wgpu::Texture,
-    ramp: wgpu::Texture,
-    uniforms: wgpu::Buffer,
-    /// The group (2) the layer's pipelines read them from
-    pub group: wgpu::BindGroup,
+    styles: Table,
+    values: Table,
+    mask: Table,
+    ramp: Table,
+    uniforms: Buffer,
     ramp_range: Option<(f32, f32)>,
     /// A feature's color or the ramp has an alpha under 1 (`colors_translucent`)
     translucent_style: bool,
@@ -163,59 +165,12 @@ impl Features {
     /// # Errors
     ///
     /// When a table needs more rows than the GPU's largest texture
-    pub fn new(
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        shared: &crate::render::Shared,
-        count: usize,
-        layout: Layout,
-    ) -> Result<Self, String> {
-        let styles = table::texture(
-            device,
-            "feature styles",
-            wgpu::TextureFormat::Rgba32Float,
-            count.saturating_mul(layout.texels()),
-        )?;
-        let values = table::texture(device, "feature values", wgpu::TextureFormat::R32Float, count)?;
-        let mask = table::texture(device, "feature mask", wgpu::TextureFormat::R8Unorm, count)?;
-        let ramp = ramp_texture(device, "feature ramp");
-        let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("feature layer"),
-            size: size_of::<FeatureUniforms>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("features"),
-            layout: &shared.features_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: uniforms.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&view(&styles)),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&view(&values)),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&view(&mask)),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: wgpu::BindingResource::TextureView(&view(&ramp)),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: wgpu::BindingResource::Sampler(&shared.linear),
-                },
-            ],
-        });
+    pub fn new(gpu: &dyn Gpu, count: usize, layout: Layout) -> Result<Self, String> {
+        let styles = gpu.table(TableFormat::Rgba32Float, count.saturating_mul(layout.texels()))?;
+        let values = gpu.table(TableFormat::R32Float, count)?;
+        let mask = gpu.table(TableFormat::R8, count)?;
+        let ramp = gpu.table(TableFormat::Rgba8, RAMP)?;
+        let uniforms = gpu.uniforms(size_of::<FeatureUniforms>() as u64);
         let mut features = Self {
             count,
             layout,
@@ -224,7 +179,6 @@ impl Features {
             mask,
             ramp,
             uniforms,
-            group,
             ramp_range: None,
             translucent_style: false,
             translucent_ramp: false,
@@ -234,16 +188,16 @@ impl Features {
             layer: LayerStyle::default(),
         };
 
-        features.set_style(queue, &isard_core::style::default_style(count));
-        features.set_values(queue, &vec![NO_VALUE; count]);
-        features.set_mask(queue, &vec![255u8; count]);
+        features.set_style(gpu, &isard_core::style::default_style(count));
+        features.set_values(gpu, &vec![NO_VALUE; count]);
+        features.set_mask(gpu, &vec![255u8; count]);
 
         Ok(features)
     }
 
     /// `FLOATS` per feature: color (RGBA 0-1), second color, then two sizes as stops: four zooms, four values each.
     /// What the layout keeps of it is written
-    pub fn set_style(&mut self, queue: &wgpu::Queue, style: &[f32]) {
+    pub fn set_style(&mut self, gpu: &dyn Gpu, style: &[f32]) {
         let given = &style[..(style.len() / FLOATS).min(self.count) * FLOATS];
         // The features past the style given keep theirs, and whether one of them was translucent
         let translucent = isard_core::style::style_translucent(given, 3);
@@ -265,29 +219,28 @@ impl Features {
                 .fold(0u64, |key, c| key.rotate_left(8) ^ u64::from(c.to_bits()));
         }
 
-        table::write(queue, &self.styles, bytemuck::cast_slice(&self.layout.pack(given)));
+        gpu.write_table(&self.styles, bytemuck::cast_slice(&self.layout.pack(given)));
     }
 
     /// One value per feature; from `NO_VALUE` up (or NaN), the feature keeps its own color
-    pub fn set_values(&self, queue: &wgpu::Queue, values: &[f32]) {
+    pub fn set_values(&self, gpu: &dyn Gpu, values: &[f32]) {
         let n = values.len().min(self.count);
 
-        table::write(
-            queue,
+        gpu.write_table(
             &self.values,
             bytemuck::cast_slice(&isard_core::style::clean_values(&values[..n])),
         );
     }
 
     /// One byte per feature: 0 hides it
-    pub fn set_mask(&self, queue: &wgpu::Queue, mask: &[u8]) {
+    pub fn set_mask(&self, gpu: &dyn Gpu, mask: &[u8]) {
         let n = mask.len().min(self.count);
 
-        table::write(queue, &self.mask, &mask[..n]);
+        gpu.write_table(&self.mask, &mask[..n]);
     }
 
     /// Colors of the values from `min` to `max`: 256 RGBA texels; None: features keep their own colors
-    pub fn set_ramp(&mut self, queue: &wgpu::Queue, ramp: Option<(&[u8], f32, f32)>) {
+    pub fn set_ramp(&mut self, gpu: &dyn Gpu, ramp: Option<(&[u8], f32, f32)>) {
         self.ramp_range = ramp.map(|(_, min, max)| (min, max));
 
         let Some((rgba, _, _)) = ramp else {
@@ -301,7 +254,7 @@ impl Features {
         }
 
         self.translucent_ramp = isard_core::style::ramp_translucent(&rgba[..RAMP * 4]);
-        table::write(queue, &self.ramp, &rgba[..RAMP * 4]);
+        gpu.write_table(&self.ramp, &rgba[..RAMP * 4]);
     }
 
     /// Whether the features' colors differ, one from another or through the ramp of their values
@@ -338,20 +291,67 @@ impl Features {
         (self.ramp_range.is_some() && self.translucent_ramp) || self.translucent[first..end].contains(&true)
     }
 
-    /// The views of its tables, for a group of another layout (a vector tile's): styles, values, mask, ramp
+    /// Its tables, for a group of another layout (a vector tile's): styles, values, mask, ramp
     #[must_use]
-    pub fn views(&self) -> [wgpu::TextureView; 4] {
+    pub fn tables(&self) -> [&Table; 4] {
         [&self.styles, &self.values, &self.mask, &self.ramp]
-            .map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()))
+    }
+
+    /// The group (2) the layer's pipelines read them from: its uniforms, tables and the ramp's sampler, made by the
+    /// backend the first time and kept while they are
+    #[must_use]
+    pub fn group(&self, shared: &Shared) -> wgpu::BindGroup {
+        let key = GroupKey {
+            kind: "features",
+            own: self.uniforms.id(),
+            binds: [
+                Some(self.styles.object()),
+                Some(self.values.object()),
+                Some(self.mask.object()),
+                Some(self.ramp.object()),
+            ],
+        };
+
+        shared.memory.group(key, |objects| {
+            let [styles, values, mask, ramp] = self.tables().map(|t| objects.table(t));
+
+            shared.memory.device().create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("features"),
+                layout: &shared.features_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: objects.buffer(&self.uniforms).as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(styles),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(values),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(mask),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::TextureView(ramp),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: wgpu::BindingResource::Sampler(&shared.linear),
+                    },
+                ],
+            })
+        })
     }
 
     /// GPU memory of its tables and uniforms (bytes)
     #[must_use]
     pub fn bytes(&self) -> usize {
-        let tables: usize = [&self.styles, &self.values, &self.mask, &self.ramp]
-            .into_iter()
-            .map(table::bytes)
-            .sum();
+        let tables: usize = self.tables().into_iter().map(Table::bytes).sum();
 
         tables + self.uniforms.size() as usize
     }
@@ -363,34 +363,35 @@ impl Features {
     }
 
     /// Writes the layer's uniforms for a frame at this zoom and pixel ratio
-    pub fn prepare(&self, queue: &wgpu::Queue, zoom: f64, pixel_ratio: f64) {
+    pub fn prepare(&self, gpu: &dyn Gpu, zoom: f64, pixel_ratio: f64) {
         let uniforms = FeatureUniforms::new(zoom, pixel_ratio, &self.layer, self.ramp_range, false);
 
-        queue.write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));
+        gpu.write(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));
     }
 }
 
 impl Engine {
     /// Runs `f` on the feature tables of a line, circle or fill layer, or of the batch `key` of an extrusion layer or of
     /// the tile `key` of a vector tile layer (all its batches or tiles without a key)
-    fn with_features(&mut self, id: u32, key: Option<u32>, mut f: impl FnMut(&mut Features, &wgpu::Queue)) {
-        let queue = self.gpu.queue.clone();
+    fn with_features(&mut self, id: u32, key: Option<u32>, mut f: impl FnMut(&mut Features, &dyn Gpu)) {
+        let shared = self.shared.clone();
+        let gpu: &dyn Gpu = &shared.memory;
 
         if let Some(layer) = self.layer_mut::<lines::LineLayer>(id) {
-            f(&mut layer.features, &queue);
+            f(&mut layer.features, gpu);
         } else if let Some(layer) = self.layer_mut::<circles::CircleLayer>(id) {
-            f(&mut layer.features, &queue);
+            f(&mut layer.features, gpu);
         } else if let Some(layer) = self.layer_mut::<fills::FillLayer>(id) {
-            f(&mut layer.features, &queue);
+            f(&mut layer.features, gpu);
         } else if let Some(layer) = self.layer_mut::<volumes::VolumeLayer>(id) {
-            f(&mut layer.features, &queue);
+            f(&mut layer.features, gpu);
         } else if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
             for features in layer.features(key) {
-                f(features, &queue);
+                f(features, gpu);
             }
         } else if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
             for features in layer.features(key) {
-                f(features, &queue);
+                f(features, gpu);
             }
         }
     }

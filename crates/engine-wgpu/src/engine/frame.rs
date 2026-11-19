@@ -64,6 +64,7 @@ impl Engine {
     /// through `redraw`)
     pub fn render(&mut self) -> bool {
         self.frame += 1;
+        self.begin_frame();
         self.release_held();
         self.follow_relief();
         if let Some(timing) = &mut self.timing {
@@ -224,6 +225,12 @@ impl Engine {
 }
 
 impl Engine {
+    /// What every way of drawing a frame does first (the page's `render`, an immersive session's eyes): the objects
+    /// the layers gave back since the last frame freed, as no list names them once the layers make their lists again
+    pub(super) fn begin_frame(&self) {
+        isard_core::draw::gpu::Gpu::release(&self.shared.memory);
+    }
+
     /// Prepares the slots bottom to top: each layer over the ground on its own, consecutive raster layers in one
     /// composited draw over the relief, which is prepared before them and finished after. The steps to encode, and
     /// whether tiles are still loading

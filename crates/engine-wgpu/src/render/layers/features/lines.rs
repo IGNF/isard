@@ -255,7 +255,7 @@ impl LineLayer {
     ) -> Result<Self, String> {
         let (device, queue, shared) = (&engine.gpu.device, &engine.gpu.queue, &engine.shared);
         let pipelines = Pipelines::of(device, shared);
-        let features = Features::new(device, queue, shared, feature_count, Layout::LINE)?;
+        let features = Features::new(&shared.memory, feature_count, Layout::LINE)?;
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("line layer"),
             size: size_of::<LineUniforms>() as u64,
@@ -373,6 +373,7 @@ fn group(
 
 /// A buffer of `usage` holding `bytes` (at least 4: a buffer is never empty). One usage each: WebGL2 binds a buffer
 /// as vertices or as indices, never both
+#[inline(never)]
 pub(crate) fn buffer(device: &wgpu::Device, usage: wgpu::BufferUsages, bytes: &[u8]) -> wgpu::Buffer {
     use wgpu::util::DeviceExt as _;
 
@@ -413,7 +414,8 @@ impl Layer for LineLayer {
                 ranges_into(self.visible.squares(), starts, ranges);
             }
         }
-        self.features.prepare(frame.queue, frame.camera.zoom, frame.pixel_ratio);
+        self.features
+            .prepare(&frame.shared.memory, frame.camera.zoom, frame.pixel_ratio);
 
         let segments = if self.relief { RELIEF_SEGMENTS } else { 1 };
 
@@ -520,7 +522,7 @@ impl LineLayer {
 
         pass.set_bind_group(0, encode.view_group, &[]);
         pass.set_bind_group(1, self.overlay.group(), &[]);
-        pass.set_bind_group(2, &self.features.group, &[]);
+        pass.set_bind_group(2, &self.features.group(encode.shared), &[]);
         pass.set_bind_group(3, &self.group, &[]);
         // Over the relief, sorted by their parts: each bucket with the vertices of its parts, told by the first vertex
         if self.sorted.is_some() && self.relief && self.heights.is_none() {

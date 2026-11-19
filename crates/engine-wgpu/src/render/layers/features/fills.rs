@@ -520,7 +520,7 @@ impl FillLayer {
     pub fn new(engine: &Engine, polygons: &Polygons, feature: &[u32], feature_count: usize) -> Result<Self, String> {
         let (device, queue, shared) = (&engine.gpu.device, &engine.gpu.queue, &engine.shared);
         let pipelines = Pipelines::of(device, shared);
-        let features = Features::new(device, queue, shared, feature_count, Layout::FILL)?;
+        let features = Features::new(&shared.memory, feature_count, Layout::FILL)?;
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("fill layer"),
             size: size_of::<FillUniforms>() as u64,
@@ -618,7 +618,7 @@ impl FillLayer {
     fn bind(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, group: &wgpu::BindGroup) {
         pass.set_bind_group(0, encode.view_group, &[]);
         pass.set_bind_group(1, group, &[]);
-        pass.set_bind_group(2, &self.features.group, &[]);
+        pass.set_bind_group(2, &self.features.group(encode.shared), &[]);
         pass.set_vertex_buffer(0, self.vertices.slice(..));
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
     }
@@ -762,7 +762,8 @@ impl Layer for FillLayer {
             isard_core::view::anchor::split(self.grid.min.y),
         );
 
-        self.features.prepare(frame.queue, frame.camera.zoom, frame.pixel_ratio);
+        self.features
+            .prepare(&frame.shared.memory, frame.camera.zoom, frame.pixel_ratio);
         frame.queue.write_buffer(
             &self.uniforms,
             0,
@@ -814,7 +815,7 @@ impl Layer for FillLayer {
 
         pass.set_bind_group(0, encode.view_group, &[]);
         pass.set_bind_group(1, group, &[]);
-        pass.set_bind_group(2, &self.features.group, &[]);
+        pass.set_bind_group(2, &self.features.group(encode.shared), &[]);
         pass.set_pipeline(&self.pipelines.feature);
         pass.draw(0..3, 0..1);
     }

@@ -7,7 +7,11 @@
 //! shader: nothing is converted to a generic format on the way, so that a draw through the list costs what the layer's
 //! own encoding cost.
 
+pub mod gpu;
 pub mod graph;
+mod slots;
+
+pub use slots::Slots;
 
 use std::ops::Range;
 

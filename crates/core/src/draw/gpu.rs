@@ -1,0 +1,306 @@
+//! What a scene keeps on the GPU, said in plain types: buffers (vertices, indices, uniforms) and tables (the textures
+//! the shaders read an entry per texel, `TABLE_WIDTH` wide), made and written through a port its backend implements
+//! (`Gpu`), each by a handle the backend maps to its own object. A layer holds handles, never a GPU object: a renderer
+//! other than wgpu then draws its lists from the same resources, the bindings of each material describing which
+//! handles a draw reads (`Material`, `draw::Draw`).
+//!
+//! A handle is owned (`Buffer`, `Table`): dropped, it goes back to the backend, which frees its object once the lists
+//! that could name it are made again (`Released`), so that a list encoded meanwhile never finds another's object under
+//! it. The bytes a layer writes are borrowed for the call, copied by the backend as it uploads them (as
+//! `wgpu::Queue::write_*` copies): no copy is added on the way.
+//!
+//! The handles are not `Send`: a scene and its backend run on one thread (the page's in WebAssembly, the host's main
+//! thread natively), the threads of a native host making only bytes (decoded tiles, meshes) that it then gives the
+//! scene.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// Width of the tables: 4096 is supported everywhere WebGL2 is. WGSL: `table_texel(i)` (`TABLE_WGSL`)
+pub const TABLE_WIDTH: u32 = 4096;
+const _: () = assert!(TABLE_WIDTH == 1 << 12, "TABLE_WGSL's mask and shift");
+
+/// WGSL of the tables: `table_texel(i)`, the texel of entry `i` (`TABLE_WIDTH` entries a row)
+pub const TABLE_WGSL: &str =
+    "fn table_texel(i: u32) -> vec2<i32> { return vec2<i32>(i32(i & 4095u), i32(i >> 12u)); }\n";
+
+/// What a buffer holds
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BufferUse {
+    /// A mesh's vertices
+    Vertices,
+    /// A mesh's indices (u32)
+    Indices,
+}
+
+/// The format of a table's entries
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TableFormat {
+    /// One byte, read as 0 to 1 (a feature's visibility)
+    R8,
+    /// One float (a feature's value)
+    R32Float,
+    /// Four floats (a feature's style texels, a block's anchors)
+    Rgba32Float,
+    /// Four bytes, read as 0 to 1 (a ramp's colors)
+    Rgba8,
+}
+
+impl TableFormat {
+    /// Bytes of an entry
+    #[must_use]
+    pub const fn bytes(self) -> usize {
+        match self {
+            Self::R8 => 1,
+            Self::R32Float | Self::Rgba8 => 4,
+            Self::Rgba32Float => 16,
+        }
+    }
+}
+
+/// The size of a table of `entries` (one at least): as wide as they are up to `TABLE_WIDTH`, as many rows as they need
+#[must_use]
+pub fn table_size(entries: usize) -> (u32, u32) {
+    let entries = u32::try_from(entries.max(1)).unwrap_or(u32::MAX);
+
+    (entries.min(TABLE_WIDTH), entries.div_ceil(TABLE_WIDTH))
+}
+
+/// An object of the backend's, by its number: what a handle names, what it gives back when dropped (`Released`),
+/// what a backend's group binds
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Object {
+    /// A buffer, by its number
+    Buffer(u32),
+    /// A table, by its number
+    Table(u32),
+}
+
+/// The objects given back since the backend last freed them, shared by its handles (one thread: see the module)
+pub type Released = Rc<RefCell<Vec<Object>>>;
+
+/// A buffer of the backend's, by its number; given back when dropped
+#[derive(Debug)]
+pub struct Buffer {
+    id: u32,
+    size: u64,
+    released: Released,
+}
+
+impl Buffer {
+    /// The backend's handle (`id`) of a buffer of `size` bytes, given back into `released` when dropped. For a backend
+    /// only, as its `Gpu::buffer` makes one: `id` names a live object of its own, no other handle naming it
+    #[must_use]
+    pub fn new(id: u32, size: u64, released: Released) -> Self {
+        Self { id, size, released }
+    }
+
+    /// Its number in the backend
+    #[must_use]
+    pub fn id(&self) -> u32 {
+        self.id
+    }
+
+    /// The object it names
+    #[must_use]
+    pub fn object(&self) -> Object {
+        Object::Buffer(self.id)
+    }
+
+    /// Its bytes
+    #[must_use]
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+}
+
+impl Drop for Buffer {
+    fn drop(&mut self) {
+        self.released.borrow_mut().push(Object::Buffer(self.id));
+    }
+}
+
+/// A table of the backend's, by its number; given back when dropped
+#[derive(Debug)]
+pub struct Table {
+    id: u32,
+    format: TableFormat,
+    size: (u32, u32),
+    released: Released,
+}
+
+impl Table {
+    /// The backend's handle (`id`) of a table of `format` and `size` (width, rows), given back into `released` when
+    /// dropped. For a backend only, as its `Gpu::table` makes one: `id` names a live object of its own, no other handle
+    /// naming it
+    #[must_use]
+    pub fn new(id: u32, format: TableFormat, size: (u32, u32), released: Released) -> Self {
+        Self {
+            id,
+            format,
+            size,
+            released,
+        }
+    }
+
+    /// Its number in the backend
+    #[must_use]
+    pub fn id(&self) -> u32 {
+        self.id
+    }
+
+    /// The object it names
+    #[must_use]
+    pub fn object(&self) -> Object {
+        Object::Table(self.id)
+    }
+
+    /// Its entries' format
+    #[must_use]
+    pub fn format(&self) -> TableFormat {
+        self.format
+    }
+
+    /// Its width and rows
+    #[must_use]
+    pub fn size(&self) -> (u32, u32) {
+        self.size
+    }
+
+    /// The entries it holds
+    #[must_use]
+    pub fn capacity(&self) -> usize {
+        self.size.0 as usize * self.size.1 as usize
+    }
+
+    /// Its bytes on the GPU: every row whole
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        self.capacity() * self.format.bytes()
+    }
+}
+
+impl Drop for Table {
+    fn drop(&mut self) {
+        self.released.borrow_mut().push(Object::Table(self.id));
+    }
+}
+
+/// A copy into a table: `rows` rows from `row`, `width` entries each, from `bytes`
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TableWrite<'a> {
+    /// The first row written
+    pub row: u32,
+    /// How many rows
+    pub rows: u32,
+    /// Entries per row
+    pub width: u32,
+    /// Their bytes, row after row
+    pub bytes: &'a [u8],
+}
+
+/// The writes of a table's first entries (`bytes`, whole entries, no more than it holds): its whole rows, then what
+/// starts the next: what a backend copies into its texture
+#[must_use]
+pub fn table_writes<'a>(table: &Table, bytes: &'a [u8]) -> [Option<TableWrite<'a>>; 2] {
+    rows_of(table.size, table.format.bytes(), bytes)
+}
+
+/// The same for a table of `size` (width, rows) of entries of `texel` bytes: the one cut of a table's writes, the
+/// tables not yet on handles' too (`isard-wgpu`'s `render::shared::table`)
+#[must_use]
+pub fn rows_of((width, height): (u32, u32), texel: usize, bytes: &[u8]) -> [Option<TableWrite<'_>>; 2] {
+    let width = width as usize;
+    let entries = (bytes.len() / texel.max(1)).min(width * height as usize);
+    let (rows, rest) = (entries / width.max(1), entries % width.max(1));
+    let row = width * texel;
+    let whole = (rows > 0).then(|| TableWrite {
+        row: 0,
+        rows: rows as u32,
+        width: width as u32,
+        bytes: &bytes[..rows * row],
+    });
+    let part = (rest > 0).then(|| TableWrite {
+        row: rows as u32,
+        rows: 1,
+        width: rest as u32,
+        bytes: &bytes[rows * row..rows * row + rest * texel],
+    });
+
+    [whole, part]
+}
+
+/// The port of the GPU's memory a backend implements: buffers and tables made, written, and freed once given back.
+/// Its methods take `&self`, as a frame's layers prepare through a shared frame: the backend keeps its objects inside.
+/// Nothing is made while a pass is encoded (the backend reads its objects then); the layers make and write in
+/// `prepare` and between frames
+pub trait Gpu {
+    /// A buffer of `usage` holding `bytes`
+    fn buffer(&self, usage: BufferUse, bytes: &[u8]) -> Buffer;
+
+    /// A buffer of uniforms of `size` bytes, written later (`write`)
+    fn uniforms(&self, size: u64) -> Buffer;
+
+    /// Writes `bytes` into `buffer` from `offset`
+    fn write(&self, buffer: &Buffer, offset: u64, bytes: &[u8]);
+
+    /// A table of `format` for `entries`, its content undefined until written
+    ///
+    /// # Errors
+    ///
+    /// When its rows pass the device's largest texture
+    fn table(&self, format: TableFormat, entries: usize) -> Result<Table, String>;
+
+    /// Writes a table's first entries (`table_writes`)
+    fn write_table(&self, table: &Table, bytes: &[u8]);
+
+    /// Frees what was given back: called once per frame, at its start, by every way the frame is drawn (the page's, an
+    /// immersive session's), before the layers make their lists again
+    fn release(&self);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_table_is_as_wide_as_its_entries_up_to_its_width() {
+        assert_eq!(table_size(0), (1, 1));
+        assert_eq!(table_size(100), (100, 1));
+        assert_eq!(table_size(4096), (4096, 1));
+        assert_eq!(table_size(4097), (4096, 2));
+    }
+
+    #[test]
+    fn a_table_is_written_in_whole_rows_then_the_rest() {
+        let released = Released::default();
+        let table = Table::new(0, TableFormat::R8, table_size(5000), released.clone());
+        let bytes = vec![7u8; 4100];
+        let [whole, part] = table_writes(&table, &bytes);
+
+        let of = |w: TableWrite| (w.row, w.rows, w.width, w.bytes.len());
+
+        assert_eq!(whole.map(of), Some((0, 1, 4096, 4096)));
+        assert_eq!(part.map(of), Some((1, 1, 4, 4)));
+        // No more than it holds, whole entries only
+        let floats = Table::new(1, TableFormat::Rgba32Float, table_size(2), released.clone());
+
+        assert_eq!(
+            table_writes(&floats, &[0; 16 * 3 + 5])[0].map(|w| w.bytes.len()),
+            Some(32)
+        );
+        assert!(table_writes(&floats, &[0; 15]).iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn a_handle_dropped_is_given_back() {
+        let released = Released::default();
+        let buffer = Buffer::new(3, 48, released.clone());
+        let table = Table::new(4, TableFormat::Rgba8, table_size(256), released.clone());
+
+        assert_eq!((buffer.id(), buffer.size(), table.bytes()), (3, 48, 1024));
+        drop(buffer);
+        drop(table);
+        assert_eq!(*released.borrow(), [Object::Buffer(3), Object::Table(4)]);
+    }
+}

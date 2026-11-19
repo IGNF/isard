@@ -221,7 +221,8 @@ impl Tile {
             return;
         }
 
-        let [styles, values, mask, ramp] = self.features.views();
+        let objects = shared.memory.objects();
+        let [styles, values, mask, ramp] = self.features.tables().map(|t| objects.table(t));
         let table = self.line_table.create_view(&wgpu::TextureViewDescriptor::default());
         let view = |binding, view| wgpu::BindGroupEntry {
             binding,
@@ -241,10 +242,10 @@ impl Tile {
                         ),
                     }),
                 },
-                view(1, &styles),
-                view(2, &values),
-                view(3, &mask),
-                view(4, &ramp),
+                view(1, styles),
+                view(2, values),
+                view(3, mask),
+                view(4, ramp),
                 wgpu::BindGroupEntry {
                     binding: 5,
                     resource: wgpu::BindingResource::Sampler(&shared.linear),

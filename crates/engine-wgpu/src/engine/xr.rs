@@ -460,6 +460,8 @@ impl Engine {
         (eyes, placement, rays): (&[f64], [f64; 6], &[f64]),
         target: impl Fn(usize, [f64; 4]) -> Option<(Target, [f64; 4])>,
     ) -> bool {
+        self.begin_frame();
+
         let device = self.gpu.device.clone();
         let base = self.camera.view();
         let (css_width, css_height) = (self.camera.width, self.camera.height);

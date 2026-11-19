@@ -285,7 +285,7 @@ impl Engine {
             raster_pass: RasterPass::new(&gpu.device, target, &view_binding.layout),
             raster_masks: None,
             shared: Rc::new(Shared::new(
-                &gpu.device,
+                (&gpu.device, &gpu.queue),
                 (target, gpu.float_targets),
                 &view_binding.layout,
             )),

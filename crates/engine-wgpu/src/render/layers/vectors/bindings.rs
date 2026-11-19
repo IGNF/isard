@@ -64,7 +64,7 @@ impl VectorLayer {
         let index_count = ready.indices.len() as u32;
         let piece_count = (ready.pieces.len() / size_of::<TilePiece>()) as u32;
         let block_count = ready.block_indices.len() as u32;
-        let features = Features::new(device, queue, shared, feature_sublayer.len(), super::LAYOUT)?;
+        let features = Features::new(&shared.memory, feature_sublayer.len(), super::LAYOUT)?;
         let line_table = table::filled(
             device,
             queue,

@@ -1,0 +1,214 @@
+//! The GPU's memory port (`isard_core::draw::gpu::Gpu`) on wgpu: the buffers and tables the layers hold by handle,
+//! made and written here, looked up when a pass is encoded (`objects`), freed once given back and the lists made again
+//! (`release`, at the start of a frame). The groups binding them are made here too, kept by the uniforms buffer each
+//! binds as its own (`group`: an index, no hashing a draw) and dropped with the first object they bind freed.
+
+use crate::render::layers::features::lines::buffer;
+use crate::render::shared::table;
+use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Object, Released, Table, TableFormat};
+use isard_core::draw::{Handle, Slots};
+use std::cell::{Ref, RefCell};
+
+/// The objects behind the handles, by number (the core's slots: a number given back is not given again before
+/// `release`)
+#[derive(Default)]
+pub struct Objects {
+    buffers: Slots<wgpu::Buffer>,
+    tables: Slots<(wgpu::Texture, wgpu::TextureView)>,
+}
+
+impl Objects {
+    /// The buffer behind `buffer`
+    #[must_use]
+    pub fn buffer(&self, buffer: &Buffer) -> &wgpu::Buffer {
+        self.buffers
+            .get(Handle(buffer.id()))
+            .unwrap_or_else(|| unreachable!("a live handle's buffer is kept"))
+    }
+
+    /// The view of the table behind `table`
+    #[must_use]
+    pub fn table(&self, table: &Table) -> &wgpu::TextureView {
+        &self.texture(table).1
+    }
+
+    fn texture(&self, table: &Table) -> &(wgpu::Texture, wgpu::TextureView) {
+        self.tables
+            .get(Handle(table.id()))
+            .unwrap_or_else(|| unreachable!("a live handle's table is kept"))
+    }
+}
+
+/// What a group binds: its layout's name, its own uniforms (a buffer no other group binds as its own: what it is
+/// kept by) and the other objects it binds, by number. It is dropped with the first of them freed, and made again on
+/// its next use; one binding other objects than it was made with is made again. What else it binds (its layout, a
+/// sampler, an empty table of the engine's) lives as long as the engine's `Shared`: never in the key
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GroupKey {
+    /// Whose group it is (its layout's)
+    pub kind: &'static str,
+    /// The number of its own uniforms buffer
+    pub own: u32,
+    /// The other objects it binds (as many as the largest group binds: a feature layer's four tables)
+    pub binds: [Option<Object>; 4],
+}
+
+/// The memory of a device
+pub struct Memory {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    objects: RefCell<Objects>,
+    released: Released,
+    /// By the number of their own uniforms
+    groups: RefCell<Vec<Option<(GroupKey, wgpu::BindGroup)>>>,
+}
+
+impl Memory {
+    /// The memory of `device`, written through `queue`
+    #[must_use]
+    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
+        Self {
+            device: device.clone(),
+            queue: queue.clone(),
+            objects: RefCell::default(),
+            released: Released::default(),
+            groups: RefCell::default(),
+        }
+    }
+
+    /// The device the objects are made on: the groups binding them
+    #[must_use]
+    pub fn device(&self) -> &wgpu::Device {
+        &self.device
+    }
+
+    /// The objects behind the handles, while a pass is encoded or a group made
+    #[must_use]
+    pub fn objects(&self) -> Ref<'_, Objects> {
+        self.objects.borrow()
+    }
+
+    /// The group binding what `key` says, made by `make` the first time
+    pub fn group(&self, key: GroupKey, make: impl FnOnce(&Objects) -> wgpu::BindGroup) -> wgpu::BindGroup {
+        let at = key.own as usize;
+
+        if let Some(Some((kept, group))) = self.groups.borrow().get(at)
+            && *kept == key
+        {
+            return group.clone();
+        }
+
+        let group = make(&self.objects());
+        let groups = &mut *self.groups.borrow_mut();
+
+        if groups.len() <= at {
+            groups.resize_with(at + 1, || None);
+        }
+        groups[at] = Some((key, group.clone()));
+
+        group
+    }
+}
+
+/// The texture format of a table's entries
+const fn format(format: TableFormat) -> wgpu::TextureFormat {
+    match format {
+        TableFormat::R8 => wgpu::TextureFormat::R8Unorm,
+        TableFormat::R32Float => wgpu::TextureFormat::R32Float,
+        TableFormat::Rgba32Float => wgpu::TextureFormat::Rgba32Float,
+        TableFormat::Rgba8 => wgpu::TextureFormat::Rgba8Unorm,
+    }
+}
+
+impl Gpu for Memory {
+    fn buffer(&self, usage: BufferUse, bytes: &[u8]) -> Buffer {
+        let usage = match usage {
+            BufferUse::Vertices => wgpu::BufferUsages::VERTEX,
+            BufferUse::Indices => wgpu::BufferUsages::INDEX,
+        };
+        let buffer = buffer(&self.device, usage, bytes);
+        let size = buffer.size();
+        let Handle(id) = self.objects.borrow_mut().buffers.insert(buffer);
+
+        Buffer::new(id, size, self.released.clone())
+    }
+
+    fn uniforms(&self, size: u64) -> Buffer {
+        let size = size.max(16).next_multiple_of(16);
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let Handle(id) = self.objects.borrow_mut().buffers.insert(buffer);
+
+        Buffer::new(id, size, self.released.clone())
+    }
+
+    fn write(&self, buffer: &Buffer, offset: u64, bytes: &[u8]) {
+        self.queue.write_buffer(self.objects().buffer(buffer), offset, bytes);
+    }
+
+    fn table(&self, table_format: TableFormat, entries: usize) -> Result<Table, String> {
+        let texture = table::texture(&self.device, "table", format(table_format), entries)?;
+        let size = (texture.width(), texture.height());
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let Handle(id) = self.objects.borrow_mut().tables.insert((texture, view));
+
+        Ok(Table::new(id, table_format, size, self.released.clone()))
+    }
+
+    fn write_table(&self, table: &Table, bytes: &[u8]) {
+        table::write(&self.queue, &self.objects().texture(table).0, bytes);
+    }
+
+    fn release(&self) {
+        let freed = std::mem::take(&mut *self.released.borrow_mut());
+        let objects = &mut *self.objects.borrow_mut();
+
+        for &object in &freed {
+            match object {
+                Object::Buffer(id) => drop(objects.buffers.remove(Handle(id))),
+                Object::Table(id) => drop(objects.tables.remove(Handle(id))),
+            }
+        }
+        // Their numbers given again from now on: the groups binding them dropped first
+        if !freed.is_empty() {
+            for kept in self.groups.borrow_mut().iter_mut() {
+                if kept.as_ref().is_some_and(|(key, _)| key.binds_any(&freed)) {
+                    *kept = None;
+                }
+            }
+        }
+        objects.buffers.release();
+        objects.tables.release();
+    }
+}
+
+impl GroupKey {
+    /// Whether it binds one of `objects`
+    fn binds_any(&self, objects: &[Object]) -> bool {
+        objects.contains(&Object::Buffer(self.own)) || self.binds.iter().flatten().any(|bound| objects.contains(bound))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_group_goes_with_the_first_object_it_binds_freed() {
+        let key = GroupKey {
+            kind: "features",
+            own: 1,
+            binds: [Some(Object::Table(1)), Some(Object::Table(2)), None, None],
+        };
+
+        assert!(key.binds_any(&[Object::Table(2)]));
+        assert!(key.binds_any(&[Object::Buffer(1)]));
+        // A buffer and a table are numbered apart
+        assert!(!key.binds_any(&[Object::Buffer(2), Object::Table(3)]));
+        assert!(!key.binds_any(&[]));
+    }
+}
