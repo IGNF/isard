@@ -21,9 +21,11 @@
  * Chrome: chrome-headless-shell at `TEST_CHROME`, downloaded once (`chrome.ts`), or CHROME_PATH.
  */
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
-import { join, normalize } from 'node:path';
+import { join } from 'node:path';
 import puppeteer, { type Browser } from 'puppeteer-core';
 import { testChrome } from './chrome.ts';
+import { readArgs } from './shared/args.ts';
+import { serveFiles } from './shared/server.ts';
 import { type Case, casesToRun, HEIGHT, WIDTH } from './visual/cases.ts';
 import { draw } from './visual/draw.ts';
 import { fixtures, intercept } from './visual/fixtures.ts';
@@ -35,25 +37,21 @@ const baselines = join(dir, 'baseline');
 const out = join(dir, 'out');
 const pythonStates = join(dir, 'python');
 
-const args = process.argv.slice(2);
-const flag = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
-const record = args.includes('--record');
-const update = args.includes('--update') || record;
-const only = args.filter((a) => !a.startsWith('--'));
+const args = readArgs();
+const record = args.has('record');
+const update = args.has('update') || record;
+const only = args.named;
 /** `--shard=i/n`: the i-th of n parts of the cases */
-const shard = /^(\d+)\/(\d+)$/
-  .exec(flag('shard') ?? '')
-  ?.slice(1)
-  .map(Number);
+const [shard, shards] = (/^(\d+)\/(\d+)$/.exec(args.option('shard') ?? '') ?? []).slice(1).map(Number);
 /**
  * Browsers drawing at once. SwiftShader draws on the CPU, each browser on several threads: three keep a laptop's cores
  * busy without a page timing out; the CI's runners have two cores, one browser each (five runners at once). A
  * recording runs one by default: the servers recorded from turn away too many requests at once (the Géoplateforme
  * past 10 a second)
  */
-const jobs = Math.max(1, Number(flag('jobs') ?? (process.env.CI || record ? 1 : 3)) || 1);
+const jobs = Math.max(1, Number(args.option('jobs') ?? (process.env.CI || record ? 1 : 3)) || 1);
 
-const cases = casesToRun(root, only, shard?.length === 2 ? [shard[0] ?? 1, shard[1] ?? 1] : undefined);
+const cases = casesToRun(root, only, shard && shards ? [shard, shards] : undefined);
 
 if (cases.length === 0) {
   console.error('no built example: bun run build');
@@ -90,41 +88,30 @@ const pythonPage =
   '<!doctype html><html><head><meta charset="utf-8"><style>html, body { margin: 0; height: 100%; }</style></head>' +
   '<body><div id="map"></div><script type="module" src="../replay.js"></script></body></html>';
 
-/** Where the tests' server finds a path: the examples, the viewer's build and the data it is given */
-const MOUNTS: [prefix: string, folder: string][] = [
-  ['/examples/', 'examples/'],
-  ['/viewer/', 'apps/viewer/dist/'],
-  ['/data/', 'tests/visual/data/'],
-];
+/** The Python versions' pages, made here: the replaying page, its script, the widget's, each one's state */
+const pythonRoute = (path: string): Response | undefined => {
+  const state = /^\/python-live\/([a-z0-9-]+)\/state\.json$/.exec(path);
 
-// The examples folder, as scripts/serve.ts serves it (its own port), and the Python versions' pages
-const server = Bun.serve({
-  hostname: '127.0.0.1',
-  port: 0,
-  async fetch(request) {
-    const path = normalize(new URL(request.url).pathname).replace(/^(\.\.[/\\])+/, '');
-    const state = /^\/python-live\/([a-z0-9-]+)\/state\.json$/.exec(path);
+  if (/^\/python-live\/([a-z0-9-]+)\/(index\.html)?$/.test(path)) {
+    return new Response(pythonPage, { headers: { 'Content-Type': 'text/html' } });
+  }
+  if (path === '/python-live/replay.js') return new Response(Bun.file(join(root, 'examples/python/live/replay.js')));
+  if (path === '/python-live/widget.js') {
+    return new Response(Bun.file(join(root, 'packages/python/src/isard_map/static/widget.js')));
+  }
 
-    if (/^\/python-live\/([a-z0-9-]+)\/(index\.html)?$/.test(path)) {
-      return new Response(pythonPage, { headers: { 'Content-Type': 'text/html' } });
-    }
-    if (path === '/python-live/replay.js') return new Response(Bun.file(join(root, 'examples/python/live/replay.js')));
-    if (path === '/python-live/widget.js') {
-      return new Response(Bun.file(join(root, 'packages/python/src/isard_map/static/widget.js')));
-    }
-    if (state) return new Response(Bun.file(join(pythonStates, `${state[1]}.json`)));
+  return state ? new Response(Bun.file(join(pythonStates, `${state[1]}.json`))) : undefined;
+};
 
-    const mount = MOUNTS.find(([prefix]) => path.startsWith(prefix));
-
-    if (!mount) return new Response('Not found', { status: 404 });
-
-    const local = mount[1] + path.slice(mount[0].length);
-    const file = Bun.file(join(root, local.endsWith('/') ? `${local}index.html` : local));
-
-    return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
-  },
+// The examples, the viewer's build and the data it is given, and the Python versions' pages
+const { origin, stop } = serveFiles(root, {
+  mounts: [
+    ['/examples/', 'examples/'],
+    ['/viewer/', 'apps/viewer/dist/'],
+    ['/data/', 'tests/visual/data/'],
+  ],
+  route: pythonRoute,
 });
-const origin = `http://127.0.0.1:${server.port}`;
 const store = fixtures(join(dir, 'fixtures'), record);
 
 // Found (or downloaded) once, before the browsers start: several at once would download it side by side
@@ -192,7 +179,7 @@ await Promise.all(Array.from({ length: Math.min(jobs, cases.length) }, worker));
 
 // Recording rewrites the set: without a name, the fixtures no request asked for are removed
 if (record) store.save(only.length === 0);
-server.stop(true);
+stop();
 results.sort((a, b) => a.name.localeCompare(b.name));
 console.log(summary(results, { out, root, seconds: (Date.now() - start) / 1000, jobs }));
 if (results.some((r) => r.status === 'fail')) process.exit(1);

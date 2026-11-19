@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Browser, CDPSession, Protocol } from 'puppeteer-core';
+import { isardFromBuild } from '../chrome.ts';
 
 /** A recorded answer: the URL, the range asked for (point clouds, part of its key), the status and the type */
 interface Fixture {
@@ -164,20 +165,11 @@ export const intercept = async (browser: Browser, origin: string, dist: string, 
 
   session.on('Fetch.requestPaused', (event: Protocol.Fetch.RequestPausedEvent) => {
     const { requestId, request } = event;
-    const isard = /^https:\/\/cdn\.jsdelivr\.net\/npm\/isard@[^/]+\/dist\/(.+)$/.exec(request.url)?.[1];
+    const isard = isardFromBuild(request.url, dist);
 
     traffic.asked.add(request.url);
     if (isard) {
-      const file = join(dist, isard.split('?')[0] ?? '');
-      const type = file.endsWith('.wasm') ? 'application/wasm' : 'text/javascript';
-      const found = existsSync(file);
-
-      fulfill(
-        requestId,
-        found ? 200 : 404,
-        [{ name: 'Content-Type', value: type }],
-        found ? readFileSync(file) : Buffer.alloc(0),
-      ).catch(() => {});
+      session.send('Fetch.fulfillRequest', { requestId, ...isard }).catch(() => {});
 
       return;
     }

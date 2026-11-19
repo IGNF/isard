@@ -10,6 +10,7 @@ import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
+import { duration, megabytes } from '../shared/stats.ts';
 import type { Case } from './cases.ts';
 import type { Drawn } from './draw.ts';
 import type { Traffic } from './fixtures.ts';
@@ -123,8 +124,6 @@ export const line = (result: Result, done: number, total: number) => {
   return `${count} ${MARKS[result.status]} ${result.name.padEnd(32)} ${apart.padStart(9)} ${seconds.padStart(7)} ${data.padStart(16)}  ${why}`;
 };
 
-const megabytes = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
-
 /** The summary after every case: counts, the failures and where their pictures are, the warnings to look at */
 export const summary = (
   results: Result[],
@@ -134,11 +133,9 @@ export const summary = (
   const failed = of('fail');
   const warned = results.filter((r) => r.status !== 'fail' && r.warnings.length);
   const slowest = [...results].sort((a, b) => (b.seconds ?? 0) - (a.seconds ?? 0)).slice(0, 3);
-  const time =
-    seconds >= 60 ? `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s` : `${seconds.toFixed(0)} s`;
   const lines = [
     '',
-    `Visual tests: ${results.length} cases in ${time}, ${jobs} at once`,
+    `Visual tests: ${results.length} cases in ${duration(seconds)}, ${jobs} at once`,
     `  ✓ ${of('ok').length} alike (at most ${percent(MAX_DIFF)} of the pixels apart from their baseline)`,
     ...(of('written').length ? [`  ✎ ${of('written').length} baselines written`] : []),
     ...(of('drawn').length ? [`  · ${of('drawn').length} versions drawn, not compared (--update)`] : []),
