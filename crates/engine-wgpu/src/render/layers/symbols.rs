@@ -242,7 +242,7 @@ impl SymbolLayer {
         Ok(Self {
             labels: Labels::default(),
             pipelines: Pipelines::of(device, shared),
-            overlay: Overlay::new(device, shared),
+            overlay: Overlay::new(shared),
             uniforms: device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("symbol layer"),
                 size: size_of::<SymbolUniforms>() as u64,

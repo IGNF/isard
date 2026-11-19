@@ -334,8 +334,7 @@ impl Tiles3dLayer {
                 self.tables.resize_with(tile + 1, || None);
             }
             self.tables[tile].get_or_insert_with(Drape::default).update(
-                frame.device,
-                frame.queue,
+                &frame.shared.memory,
                 (center - radius, center + radius),
                 source,
             );

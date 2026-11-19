@@ -158,7 +158,7 @@ impl CircleLayer {
             features,
             on_ground: false,
             pipelines,
-            overlay: Overlay::new(device, shared),
+            overlay: Overlay::new(shared),
             uniforms,
             group,
             points: buffer(device, wgpu::BufferUsages::VERTEX, &[]),

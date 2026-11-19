@@ -27,8 +27,8 @@ pub type MetalBuffer = Retained<ProtocolObject<dyn MTLBuffer>>;
 /// A texture of Metal's
 pub type MetalTexture = Retained<ProtocolObject<dyn MTLTexture>>;
 
-/// The rows of the largest 2D texture of every Apple GPU Metal runs on
-const MAX_ROWS: u32 = 16_384;
+/// The side of the largest 2D texture of every Apple GPU Metal runs on
+const MAX_SIDE: u32 = 16_384;
 
 /// The objects behind the handles, by number
 #[derive(Default)]
@@ -142,6 +142,7 @@ const fn format(format: TableFormat) -> MTLPixelFormat {
         TableFormat::R32Float => MTLPixelFormat::R32Float,
         TableFormat::Rgba32Float => MTLPixelFormat::RGBA32Float,
         TableFormat::Rgba8 => MTLPixelFormat::RGBA8Unorm,
+        TableFormat::Rgba8Uint => MTLPixelFormat::RGBA8Uint,
     }
 }
 
@@ -192,10 +193,18 @@ impl Gpu for Memory {
     fn table(&self, table_format: TableFormat, entries: usize) -> Result<Table, String> {
         let (width, rows) = table_size(entries);
 
-        if rows > MAX_ROWS {
+        if rows > MAX_SIDE {
             return Err(format!(
-                "a table of {entries} entries: {rows} rows of {TABLE_WIDTH}, past {MAX_ROWS}"
+                "a table of {entries} entries: {rows} rows of {TABLE_WIDTH}, past {MAX_SIDE}"
             ));
+        }
+
+        self.grid(table_format, (width, rows))
+    }
+
+    fn grid(&self, table_format: TableFormat, (width, rows): (u32, u32)) -> Result<Table, String> {
+        if width > MAX_SIDE || rows > MAX_SIDE {
+            return Err(format!("a grid of {width} × {rows}, past {MAX_SIDE}"));
         }
 
         // SAFETY: a width and rows within the largest 2D texture of the GPUs Metal runs on

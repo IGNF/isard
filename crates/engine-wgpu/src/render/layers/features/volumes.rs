@@ -135,7 +135,7 @@ impl VolumeLayer {
         });
         let mut layer = Self {
             features,
-            overlay: Overlay::new(device, shared),
+            overlay: Overlay::new(shared),
             pipelines,
             heights,
             group,

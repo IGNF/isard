@@ -135,7 +135,7 @@ impl FlowLayer {
         Ok(Self {
             flow,
             pipelines,
-            overlay: Overlay::new(device, shared),
+            overlay: Overlay::new(shared),
             uniforms,
             history,
             group,

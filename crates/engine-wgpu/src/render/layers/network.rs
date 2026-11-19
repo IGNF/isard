@@ -271,7 +271,7 @@ impl NetworkLayer {
         let extent = grid_extent(&levels[0].grid);
         let mut layer = Self {
             style,
-            overlay: Overlay::new(device, shared),
+            overlay: Overlay::new(shared),
             uniforms,
             groups,
             values,

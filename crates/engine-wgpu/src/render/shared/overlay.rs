@@ -7,9 +7,11 @@
 //! its own over the same extent.
 
 use crate::layer::Frame;
+use crate::render::draw::memory::Memory;
 use crate::render::layers::raster::RasterSource;
 use crate::render::shared::draped::DrapeStyle;
 use glam::DVec2;
+use isard_core::draw::gpu::{Buffer, Gpu, Table, TableFormat};
 use isard_core::draw::overlay::{Anchor, AnchorUniforms};
 use isard_core::mesh::pieces::Look;
 use isard_core::view::anchor;
@@ -95,7 +97,7 @@ pub fn look(origin: DVec2, view: &View, exaggeration: Option<f32>, margin: f64) 
 
 /// The page table of a pool over an extent: the relief's under a layer, a raster's draped on a 3D Tiles tile
 pub struct Drape {
-    texture: Option<wgpu::Texture>,
+    texture: Option<Table>,
     /// Pool generation the table was built from (0: never), and its extent
     generation: u64,
     extent: (DVec2, DVec2),
@@ -119,7 +121,7 @@ impl Default for Drape {
 impl Drape {
     /// The table, once an `update` built it
     #[cfg(target_arch = "wasm32")]
-    pub fn texture(&self) -> Option<&wgpu::Texture> {
+    pub fn texture(&self) -> Option<&Table> {
         self.texture.as_ref()
     }
 
@@ -144,13 +146,7 @@ impl Drape {
     /// Rebuilds the table of the extent `min`..`max` if the pool changed there since (a tile in or out over it), or
     /// the extent changed. Not on every change of the pool: each elevation tile arriving anywhere rebuilt every draped
     /// layer's table, frame after frame while the relief streamed in
-    pub fn update(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        (min, max): (DVec2, DVec2),
-        source: &RasterSource,
-    ) {
+    pub fn update(&mut self, gpu: &dyn Gpu, (min, max): (DVec2, DVec2), source: &RasterSource) {
         if source.generation() == self.generation {
             return;
         }
@@ -172,38 +168,14 @@ impl Drape {
         self.extent = (min, max);
 
         let table = isard_core::raster::page::table(min, max, source.options.max_z, source.loaded());
-        let size = wgpu::Extent3d {
-            width: table.size.0,
-            height: table.size.1,
-            depth_or_array_layers: 1,
-        };
-
         self.first = table.first;
         self.level = table.level;
         // Of the same size (its extent's): written over, not made again
-        if self.texture.as_ref().is_none_or(|texture| texture.size() != size) {
-            self.texture = Some(device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("drape"),
-                size,
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Uint,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-            }));
+        if self.texture.as_ref().is_none_or(|texture| texture.size() != table.size) {
+            self.texture = gpu.grid(TableFormat::Rgba8Uint, table.size).ok();
         }
         if let Some(texture) = &self.texture {
-            queue.write_texture(
-                texture.as_image_copy(),
-                table.cells.as_flattened(),
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(table.size.0 * 4),
-                    rows_per_image: None,
-                },
-                size,
-            );
+            gpu.write_table(texture, table.cells.as_flattened());
         }
     }
 }
@@ -211,14 +183,14 @@ impl Drape {
 /// What an overlay's group binds: the relief's page table and pool, the draped raster's (None: the empty ones)
 #[derive(Default, PartialEq)]
 struct Bound {
-    relief: (Option<wgpu::Texture>, Option<wgpu::TextureView>),
-    raster: (Option<wgpu::Texture>, Option<wgpu::TextureView>),
+    relief: (Option<u32>, Option<wgpu::TextureView>),
+    raster: (Option<u32>, Option<wgpu::TextureView>),
 }
 
 /// The group (1) of a layer drawn over the ground: its anchor's uniforms, its drape over the relief and the page table
 /// of the raster draped on it
 pub struct Overlay {
-    uniforms: wgpu::Buffer,
+    uniforms: Buffer,
     drape: Drape,
     raster: Drape,
     group: wgpu::BindGroup,
@@ -230,15 +202,10 @@ pub struct Overlay {
 }
 
 impl Overlay {
-    pub fn new(device: &wgpu::Device, shared: &crate::render::Shared) -> Self {
-        let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("anchor"),
-            size: size_of::<AnchorUniforms>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+    pub fn new(shared: &crate::render::Shared) -> Self {
+        let uniforms = shared.memory.uniforms(size_of::<AnchorUniforms>() as u64);
         let bound = Bound::default();
-        let group = group(device, shared, &uniforms, &bound);
+        let group = group(shared, &uniforms, &bound, (None, None));
 
         Self {
             uniforms,
@@ -272,11 +239,13 @@ impl Overlay {
     ) {
         let view = frame.view;
 
+        let memory = &frame.shared.memory;
+
         if let Some((source, _)) = frame.relief {
-            self.drape.update(frame.device, frame.queue, extent, source);
+            self.drape.update(memory, extent, source);
         }
         match drape {
-            Some((source, _)) => self.raster.update(frame.device, frame.queue, extent, source),
+            Some((source, _)) => self.raster.update(memory, extent, source),
             None => self.raster = Drape::default(),
         }
 
@@ -284,17 +253,22 @@ impl Overlay {
         let raster = drape.filter(|_| self.raster.texture.is_some());
         let bound = Bound {
             relief: (
-                relief.and(self.drape.texture.clone()),
+                relief.and(self.drape.texture.as_ref().map(Table::id)),
                 relief.map(|(source, _)| source.pool().clone()),
             ),
             raster: (
-                raster.and(self.raster.texture.clone()),
+                raster.and(self.raster.texture.as_ref().map(Table::id)),
                 raster.map(|(source, _)| source.pool().clone()),
             ),
         };
 
         if bound != self.bound {
-            self.group = group(frame.device, frame.shared, &self.uniforms, &bound);
+            let pages = (
+                relief.and(self.drape.texture.as_ref()),
+                raster.and(self.raster.texture.as_ref()),
+            );
+
+            self.group = group(frame.shared, &self.uniforms, &bound, pages);
             self.bound = bound;
         }
 
@@ -311,7 +285,7 @@ impl Overlay {
             raster: raster_uniforms(&self.raster, origin, raster),
         };
 
-        frame.queue.write_buffer(
+        memory.write(
             &self.uniforms,
             0,
             bytemuck::bytes_of(&AnchorUniforms::new(view, &anchor)),
@@ -344,32 +318,29 @@ fn raster_uniforms(table: &Drape, origin: DVec2, drape: Option<(&RasterSource, D
     }
 }
 
-/// The overlay's group: its uniforms, the relief's page table and pool, the draped raster's, else the empty ones
+/// The overlay's group: its uniforms, the relief's page table and pool, the draped raster's, else the empty ones. A
+/// page table given back is freed at a frame's start only: the group made again before, when the table changes
 fn group(
-    device: &wgpu::Device,
     shared: &crate::render::Shared,
-    uniforms: &wgpu::Buffer,
+    uniforms: &Buffer,
     bound: &Bound,
+    (relief_page, raster_page): (Option<&Table>, Option<&Table>),
 ) -> wgpu::BindGroup {
-    let page = |texture: &Option<wgpu::Texture>| {
-        texture.as_ref().map_or_else(
-            || shared.empty_page.clone(),
-            |t| t.create_view(&wgpu::TextureViewDescriptor::default()),
-        )
-    };
-    let (relief_page, raster_page) = (page(&bound.relief.0), page(&bound.raster.0));
+    let memory: &Memory = &shared.memory;
+    let objects = memory.objects();
+    let page = |table: Option<&Table>| table.map_or(&shared.empty_page, |t| objects.table(t));
 
-    device.create_bind_group(&wgpu::BindGroupDescriptor {
+    memory.device().create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("overlay"),
         layout: &shared.overlay_layout,
         entries: &[
             wgpu::BindGroupEntry {
                 binding: 0,
-                resource: uniforms.as_entire_binding(),
+                resource: objects.buffer(uniforms).as_entire_binding(),
             },
-            view(1, &relief_page),
+            view(1, page(relief_page)),
             view(2, bound.relief.1.as_ref().unwrap_or(&shared.empty_heights)),
-            view(3, &raster_page),
+            view(3, page(raster_page)),
             view(4, bound.raster.1.as_ref().unwrap_or(&shared.empty_pool)),
             wgpu::BindGroupEntry {
                 binding: 5,

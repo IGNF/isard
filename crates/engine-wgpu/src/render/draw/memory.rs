@@ -88,6 +88,15 @@ impl Memory {
         self.objects.borrow()
     }
 
+    /// A table's texture kept, its handle given
+    fn keep(&self, texture: wgpu::Texture, table_format: TableFormat) -> Table {
+        let size = (texture.width(), texture.height());
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let Handle(id) = self.objects.borrow_mut().tables.insert((texture, view));
+
+        Table::new(id, table_format, size, self.released.clone())
+    }
+
     /// The group binding what `key` says, made by `make` the first time
     pub fn group(&self, key: GroupKey, make: impl FnOnce(&Objects) -> wgpu::BindGroup) -> wgpu::BindGroup {
         let at = key.own as usize;
@@ -117,6 +126,7 @@ const fn format(format: TableFormat) -> wgpu::TextureFormat {
         TableFormat::R32Float => wgpu::TextureFormat::R32Float,
         TableFormat::Rgba32Float => wgpu::TextureFormat::Rgba32Float,
         TableFormat::Rgba8 => wgpu::TextureFormat::Rgba8Unorm,
+        TableFormat::Rgba8Uint => wgpu::TextureFormat::Rgba8Uint,
     }
 }
 
@@ -152,11 +162,33 @@ impl Gpu for Memory {
 
     fn table(&self, table_format: TableFormat, entries: usize) -> Result<Table, String> {
         let texture = table::texture(&self.device, "table", format(table_format), entries)?;
-        let size = (texture.width(), texture.height());
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let Handle(id) = self.objects.borrow_mut().tables.insert((texture, view));
 
-        Ok(Table::new(id, table_format, size, self.released.clone()))
+        Ok(self.keep(texture, table_format))
+    }
+
+    fn grid(&self, table_format: TableFormat, (width, rows): (u32, u32)) -> Result<Table, String> {
+        let most = self.device.limits().max_texture_dimension_2d;
+
+        if width > most || rows > most {
+            return Err(format!("a grid of {width} × {rows}, the GPU takes {most}"));
+        }
+
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("grid"),
+            size: wgpu::Extent3d {
+                width,
+                height: rows,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: format(table_format),
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+
+        Ok(self.keep(texture, table_format))
     }
 
     fn write_table(&self, table: &Table, bytes: &[u8]) {

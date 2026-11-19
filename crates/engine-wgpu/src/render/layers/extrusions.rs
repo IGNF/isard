@@ -153,7 +153,7 @@ impl ExtrusionLayer {
         );
         let handle = self.batches.insert(Batch {
             features,
-            overlay: Overlay::new(gpu.device(), shared),
+            overlay: Overlay::new(shared),
             uniforms: gpu.uniforms(size_of::<BlockUniforms>() as u64),
             anchors: None,
             vertices: gpu.buffer(BufferUse::Vertices, bytemuck::cast_slice(&blocks.vertices)),

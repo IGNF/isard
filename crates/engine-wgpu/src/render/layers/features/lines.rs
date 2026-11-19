@@ -264,7 +264,7 @@ impl LineLayer {
             sea,
             group: group(device, &pipelines, &uniforms, &table),
             pipelines,
-            overlay: Overlay::new(device, shared),
+            overlay: Overlay::new(shared),
             uniforms,
             pieces: buffer(device, PIECES_USAGE, bytemuck::cast_slice(&built.pieces)),
             heights: lifted.map(|h| buffer(device, wgpu::BufferUsages::VERTEX, bytemuck::cast_slice(&h))),

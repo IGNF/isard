@@ -44,6 +44,8 @@ pub enum TableFormat {
     Rgba32Float,
     /// Four bytes, read as 0 to 1 (a ramp's colors)
     Rgba8,
+    /// Four bytes, read as integers (a page table's cells: a tile's slot and level)
+    Rgba8Uint,
 }
 
 impl TableFormat {
@@ -52,7 +54,7 @@ impl TableFormat {
     pub const fn bytes(self) -> usize {
         match self {
             Self::R8 => 1,
-            Self::R32Float | Self::Rgba8 => 4,
+            Self::R32Float | Self::Rgba8 | Self::Rgba8Uint => 4,
             Self::Rgba32Float => 16,
         }
     }
@@ -250,6 +252,14 @@ pub trait Gpu {
     ///
     /// When its rows pass the device's largest texture
     fn table(&self, format: TableFormat, entries: usize) -> Result<Table, String>;
+
+    /// A table of `format` of `size` (width, rows): a grid over an extent (a page table), written whole
+    /// (`write_table`, its rows as wide as it is)
+    ///
+    /// # Errors
+    ///
+    /// When it passes the device's largest texture
+    fn grid(&self, format: TableFormat, size: (u32, u32)) -> Result<Table, String>;
 
     /// Writes a table's first entries (`table_writes`)
     fn write_table(&self, table: &Table, bytes: &[u8]);

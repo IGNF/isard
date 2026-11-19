@@ -689,7 +689,7 @@ impl Tiles3dLayer {
             draws.tiles.push(TileDraw { tile, reference });
         }
 
-        self.tile_groups(frame.device, &draws.tiles, drape.is_some());
+        self.tile_groups(&frame.shared.memory, &draws.tiles, drape.is_some());
         self.sort_splats(frame, &mut draws);
         // Splats drawn off the frame's pass, single-sampled, hidden by the scene's depth (WebGPU)
         draws.alone = match (&self.pipelines.alone, frame.scene_depth) {
@@ -786,7 +786,8 @@ impl Tiles3dLayer {
     }
 
     /// The group (2) of each tile drawn: made again when its features' colors or its drape table changed
-    fn tile_groups(&mut self, device: &wgpu::Device, tiles: &[TileDraw], draped: bool) {
+    fn tile_groups(&mut self, memory: &crate::render::draw::memory::Memory, tiles: &[TileDraw], draped: bool) {
+        let device = memory.device();
         let pipelines = &self.pipelines;
 
         for draw in tiles {
@@ -806,7 +807,7 @@ impl Tiles3dLayer {
             }
 
             let colors = colors.map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
-            let page = page.map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
+            let page = page.map(|t| memory.objects().table(t).clone());
             let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("3d tiles tile"),
                 layout: &pipelines.tile_layout,

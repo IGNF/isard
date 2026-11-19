@@ -59,7 +59,8 @@ flowchart TB
     - `passes/`, what is drawn once a frame around the layers: `backdrop` (sky, globe), `effects` (post-processing).
     - `shared/`, what the layers share: `view` (the view's uniforms, `isard_core::draw::view`, bound as group 0 of
       every pipeline), `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the
-      depth bias, the relief through a page table), `draped`, `table` (the tables read with `textureLoad`), `grid`,
+      depth bias, the relief through a page table; its uniforms and page tables on the memory port, the tables
+      `Gpu::grid`s sized by the extent, the pools the engine's until #529's step 4), `draped`, `table` (the tables read with `textureLoad`), `grid`,
       `mips` (mipmaps drawn on the GPU), `inputs` (the uniforms and textures of the page's WGSL: ground and shader
       layers).
   - `render::Shared` (`engine.shared`): the groups' layouts, the empty textures, the pipelines of each kind of layer,

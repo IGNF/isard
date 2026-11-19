@@ -417,7 +417,7 @@ impl ModelLayer {
             drape: None,
             reach: 0.0,
             pipelines: Pipelines::of(device, queue, shared),
-            overlay: Overlay::new(device, shared),
+            overlay: Overlay::new(shared),
             buffer: None,
             data: Vec::new(),
             seen: [None, None],

@@ -88,7 +88,7 @@ impl VectorLayer {
             feature_ranges: feature_ranges(feature_sublayer),
             origin: (min + max) / 2.0,
             grid: tile_grid(min, max),
-            overlay: Overlay::new(device, shared),
+            overlay: Overlay::new(shared),
             fill_vertices: buffer(device, wgpu::BufferUsages::VERTEX, &[]),
             fill_indices: buffer(device, wgpu::BufferUsages::INDEX, &[]),
             polygons: OwnedPolygons::new(&fills.polygons),
