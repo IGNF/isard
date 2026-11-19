@@ -6,9 +6,9 @@
     "3d-tiles-renderer": "0.5.4",
     "isard": "workspace:*",
     "itowns": "2.46.1-next.74",
-    "maplibre-gl": "6.17.0",
+    "maplibre-gl": "6.18.0",
     "postprocessing": "6.39.6",
-    "proj4": "^2.20.4",
+    "proj4": "^2.23.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
