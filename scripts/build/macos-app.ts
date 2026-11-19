@@ -2,8 +2,9 @@
  * The native app (`apps/native`, `isard-native`) as a Mac application: `target/dist/isard.app`, a universal binary
  * (Apple Silicon and Intel joined by `lipo`), its `Info.plist` (the workspace's version) and its icon made from
  * `docs/public/logo.svg`, signed ad hoc; then `target/dist/isard-<version>.dmg`, the app beside a link to
- * /Applications. Run on macOS only (`lipo`, `codesign`, `sips`, `iconutil`, `hdiutil` are Apple's), by hand or by the
- * Release workflow, which attaches the dmg to the version's GitHub release.
+ * /Applications. Run by hand on a Mac (`lipo`, `codesign`, `sips`, `iconutil`, `hdiutil` are Apple's), when a dmg is
+ * wanted: after a release, `--upload` attaches it to the version's GitHub release (not built by the CI: a macOS runner
+ * for every release, for an app made on demand).
  *
  * Not signed with a Developer ID nor notarized yet (#540: an Apple Developer account first): the ad-hoc signature only
  * lets the binary run (lipo drops the linker's own, and an unsigned arm64 binary is killed on Apple Silicon), and
@@ -11,6 +12,7 @@
  *
  *   bun run app:macos               both architectures, the rustup targets added when missing
  *   bun run app:macos --host-only   this Mac's architecture alone (no cross build, no lipo): quicker, not universal
+ *   bun run app:macos --upload      then attached to the GitHub release of its version (`gh`, the release made first)
  *
  * Reading the output: `── <step>` before each step and its tools' output (Cargo's, hdiutil's), then what was made:
  * the app and the dmg with their sizes, the binary's architectures, and how to open them.
@@ -122,6 +124,7 @@ const main = async () => {
 
   const args = readArgs();
   const hostOnly = args.has('host-only');
+  const upload = args.has('upload');
   const version =
     workspaceVersion(readFileSync(join(root, 'Cargo.toml'), 'utf8')) ??
     fail('No [workspace.package] version in Cargo.toml');
@@ -210,6 +213,17 @@ isard ${version} for macOS ${MINIMUM_MACOS} and later (${architectures}${hostOnl
 
 Not notarized: a copy downloaded is opened once with right-click → Open (or System Settings → Privacy & Security →
 Open Anyway), or after xattr -dr com.apple.quarantine /Applications/isard.app.`);
+
+  if (upload) {
+    const tag = `v${version}`;
+
+    // The release is the Release workflow's (`bun run release`): a dmg goes to an existing one only
+    if ((await $`gh release view ${tag}`.quiet().nothrow()).exitCode !== 0) {
+      fail(`No GitHub release ${tag}: release the version first, then upload its dmg`);
+    }
+    await $`gh release upload ${tag} ${dmg} --clobber`;
+    console.log(`\n${dmgPath} attached to the GitHub release ${tag}`);
+  }
 };
 
 if (import.meta.main) {

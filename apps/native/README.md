@@ -54,8 +54,8 @@ bun run app:macos --host-only   # this Mac's architecture alone: quicker, not un
 (`Contents/MacOS/isard-native`, `Contents/Info.plist` at the workspace's version, identifier `fr.ign.isard`, macOS
 11 and later, `Contents/Resources/isard.icns` drawn from `docs/public/logo.svg`), signs it ad hoc, and puts it in a
 disk image beside a link to Applications. The app needs nothing else: its tiles, glyphs and styles come over the
-network, its cache is in `~/Library/Caches/isard-native`. The Release workflow makes the same dmg and attaches it to
-each version's GitHub release.
+network, its cache is in `~/Library/Caches/isard-native`. It is made on demand, on a Mac, not by the CI: after a
+release, `bun run app:macos --upload` attaches the dmg to the version's GitHub release.
 
 It is not signed with a Developer ID nor notarized yet ([#540](https://github.com/IGNF/isard/issues/540)), so
 macOS 14 and 15 refuse a copy downloaded at its first opening ("cannot be opened because Apple cannot check it"):
