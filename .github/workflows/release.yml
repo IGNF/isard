@@ -87,6 +87,44 @@ jobs:
           # npm attests the build (provenance) for public repositories only
           PROVENANCE: ${{ github.event.repository.private && 'false' || 'true' }}
 
+  # The native app (apps/native) as a Mac application: once `publish` made the version's GitHub release, the universal
+  # isard.app in isard-<version>.dmg (scripts/build/macos-app.ts) attached to it. Signed ad hoc only, so Gatekeeper asks
+  # once before opening it: the Developer ID signature and the notarization come with #540's Apple Developer account
+  # (its certificate and notarization credentials in this repository's secrets, used by this job alone)
+  macos:
+    needs: publish
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      # A GitHub release is made when isard's version is new, not when isard-react-native's alone is
+      - id: release
+        run: |
+          version=$(jq -r .version packages/typescript/package.json)
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          else
+            echo "No GitHub release v$version: no dmg to attach"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.release.outputs.tag
+        run: rustup toolchain install
+      - if: steps.release.outputs.tag
+        uses: Swatinem/rust-cache@v2
+      - if: steps.release.outputs.tag
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - if: steps.release.outputs.tag
+        run: bun run app:macos
+      - if: steps.release.outputs.tag
+        run: gh release upload "${{ steps.release.outputs.tag }}" target/dist/isard-*.dmg --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   # The Python package (packages/python, isard-map on PyPI): its version not on PyPI yet, built and published through
   # PyPI's trusted publishing (a pending publisher set up on pypi.org before its first version: this repository,
   # workflow release.yml)
