@@ -725,9 +725,9 @@ pub struct VectorLayer {
     #[cfg(not(feature = "webgl"))]
     sorting: Option<sort::Sorting>,
     /// Per sublayer, a slot: its feature uniforms (`FeatureUniforms`)
-    feature_slots: wgpu::Buffer,
+    feature_slots: isard_core::draw::gpu::Buffer,
     /// Per sublayer, two slots: what it draws (`LineSlot`, `FillSlot`…), then its fills' outlines (a `LineSlot`)
-    sublayer_slots: wgpu::Buffer,
+    sublayer_slots: isard_core::draw::gpu::Buffer,
     /// Sublayers the slots hold, and their generation (the groups binding them made again when it changes)
     capacity: usize,
     generation: u64,
@@ -750,14 +750,9 @@ pub struct VectorLayer {
     block_draws: Vec<Range<usize>>,
 }
 
-/// A buffer of `slots` uniform slots
-fn slots(device: &wgpu::Device, label: &str, slots: usize) -> wgpu::Buffer {
-    device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some(label),
-        size: slots as u64 * SLOT,
-        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    })
+/// A buffer of `slots` uniform slots, in the GPU's memory
+fn slots(gpu: &dyn isard_core::draw::gpu::Gpu, slots: usize) -> isard_core::draw::gpu::Buffer {
+    gpu.uniforms(slots as u64 * SLOT)
 }
 
 /// The bytes of a slot holding `value`
@@ -785,8 +780,8 @@ impl VectorLayer {
             pipelines: Pipelines::of(device, shared),
             #[cfg(not(feature = "webgl"))]
             sorting: None,
-            feature_slots: slots(device, "vector features", capacity),
-            sublayer_slots: slots(device, "vector sublayers", 2 * capacity),
+            feature_slots: slots(&shared.memory, capacity),
+            sublayer_slots: slots(&shared.memory, 2 * capacity),
             capacity,
             generation: 1,
             group: None,
@@ -820,15 +815,15 @@ impl VectorLayer {
 
     /// Room for the sublayers' slots: larger buffers (twice as large as needed) when they have none, the groups
     /// binding them made again
-    fn reserve(&mut self, device: &wgpu::Device) {
+    fn reserve(&mut self) {
         let n = self.sublayers.len();
 
         if n <= self.capacity {
             return;
         }
         self.capacity = 2 * n;
-        self.feature_slots = slots(device, "vector features", self.capacity);
-        self.sublayer_slots = slots(device, "vector sublayers", 2 * self.capacity);
+        self.feature_slots = slots(&self.shared.memory, self.capacity);
+        self.sublayer_slots = slots(&self.shared.memory, 2 * self.capacity);
         self.generation += 1;
         self.group = None;
     }
@@ -848,6 +843,7 @@ impl VectorLayer {
             return;
         }
 
+        let objects = frame.shared.memory.objects();
         let group = frame.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("vector sublayers"),
             layout: &self.pipelines.layout,
@@ -855,7 +851,7 @@ impl VectorLayer {
                 wgpu::BindGroupEntry {
                     binding: 0,
                     resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                        buffer: &self.sublayer_slots,
+                        buffer: objects.buffer(&self.sublayer_slots),
                         offset: 0,
                         size: wgpu::BufferSize::new(SLOT),
                     }),
@@ -1068,8 +1064,8 @@ impl VectorLayer {
             }));
         }
 
-        frame.queue.write_buffer(&self.feature_slots, 0, &features);
-        frame.queue.write_buffer(&self.sublayer_slots, 0, &own);
+        isard_core::draw::gpu::Gpu::write(&frame.shared.memory, &self.feature_slots, 0, &features);
+        isard_core::draw::gpu::Gpu::write(&frame.shared.memory, &self.sublayer_slots, 0, &own);
     }
 
     /// Works out which tiles are in view (their fills, their lines, their blocks), builds the prisms on the first frame
@@ -1470,7 +1466,7 @@ impl Layer for VectorLayer {
 
         self.relief = frame.relief.is_some();
         self.bearing = frame.camera.bearing;
-        self.reserve(frame.device);
+        self.reserve();
         self.prepare_tiles(frame);
         self.shows = self
             .sublayers

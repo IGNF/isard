@@ -217,7 +217,7 @@ impl Tile {
 
     /// Makes its group (2) again if the layer's uniforms changed (`generation`): its tables, the sublayers' feature
     /// uniforms (`slots`, a dynamic offset a sublayer), its line table
-    pub(super) fn bind(&mut self, device: &wgpu::Device, shared: &Shared, slots: &wgpu::Buffer, generation: u64) {
+    pub(super) fn bind(&mut self, device: &wgpu::Device, shared: &Shared, slots: &Buffer, generation: u64) {
         if self.group.as_ref().is_some_and(|(g, _)| *g == generation) {
             return;
         }
@@ -236,7 +236,7 @@ impl Tile {
                 wgpu::BindGroupEntry {
                     binding: 0,
                     resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                        buffer: slots,
+                        buffer: objects.buffer(slots),
                         offset: 0,
                         size: wgpu::BufferSize::new(
                             size_of::<crate::render::layers::features::FeatureUniforms>() as u64
