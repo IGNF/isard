@@ -105,7 +105,8 @@ const BUDGETS = {
   //       by Clenshaw's recurrence, the latitude back by Newton's steps                                          +1.0
   // 782.2 the page's effects listed by the scene and described in the core (#529, step 5: Metal draws them too)    +0.4
   // 782.3 the renderers in crates/renderers/ (#529): the panics' source paths a few bytes longer                  +0.1
-  'isard_webgpu_bg.wasm': 782.3,
+  // 783.1 the frame walked from its graph's order (`graph::ORDER`, #529, step 6): a node at a time            +0.8
+  'isard_webgpu_bg.wasm': 783.1,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -176,7 +177,8 @@ const BUDGETS = {
   // 1666.3 the extrusions' draw list encoded by the backend (`render::draw`: its store, its materials, #501)  +1.3
   // 1666.6 the page's effects listed by the scene and described in the core (#529, step 5)                   +0.3
   // 1666.9 the scene's depths made through the GPU's memory port (`Gpu::target`, #529, step 5)               +0.3
-  'isard_webgl2_bg.wasm': 1666.9,
+  // 1667.3 the frame walked from its graph's order (`graph::ORDER`, #529, step 6)                          +0.4
+  'isard_webgl2_bg.wasm': 1667.3,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

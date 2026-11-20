@@ -11,6 +11,7 @@ use crate::layer::{Encode, Frame, Layer};
 use crate::render::layers::raster::{DrawContext, RasterSource, UNCLIPPED};
 use crate::render::shared::loading::{Memory, over_budget};
 use isard_core::cartography::symbols::FADE_MS;
+use isard_core::draw::graph::{Id, ORDER};
 use isard_core::raster::STACK;
 use isard_core::view::camera::View;
 use isard_scene::ground::Clock;
@@ -715,55 +716,74 @@ impl Engine {
             shared: &self.shared,
         };
 
-        // The solid scene's depth from the sun and the camera, then what the layers draw off the frame, before its pass
-        // (the splats hidden by that depth)
-        self.encode_scene_depths(&mut encoder, &encode, parts.as_mut());
-        for step in steps {
-            if let Step::Layer(i) = step
-                && let Some((id, Slot::Layer(layer))) = self.layers.get(*i)
-            {
-                layer.offscreen(&mut encoder, &encode, &mut timing::PassTimes::new(parts.as_mut(), *id));
-            }
-        }
-
-        self.encode_viewshed(&mut encoder, &encode, parts.as_mut());
-        self.encode_projectors(&mut encoder, &encode, parts.as_mut());
-
-        // The custom layers: what the engine encoded so far submitted (the scene's depth they test against), then the
-        // page draws them and submits its own work, laid over the frame at their places in the frame's pass
-        if self
-            .layers
+        // The frame walked from its graph (`isard_core::draw::graph::FRAME`): the nodes before the frame's pass on the
+        // encoder, then those of the frame's pass (the frame, the shadows, the lights, the labels above them, the
+        // overlays) and after it (the effects, which draw the ids they read)
+        let at = ORDER
             .iter()
-            .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.draws_page()))
-        {
-            let done = std::mem::replace(
-                &mut encoder,
-                self.gpu
-                    .device
-                    .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") }),
-            );
+            .position(|&id| id == Id::Frame)
+            .unwrap_or_else(|| unreachable!("the frame is a node of its graph"));
+        let mut copied = None;
 
-            self.gpu.queue.submit([done.finish()]);
-            for (_, slot) in &self.layers {
-                if let Slot::Layer(layer) = slot {
-                    layer.draw_page((&self.gpu.device, &self.gpu.queue), view);
+        for &id in &ORDER[..at] {
+            match id {
+                Id::GroundDepth => self.encode_ground_depth(&mut encoder, &encode, parts.as_mut()),
+                Id::SunDepth => self.encode_scene_depth(&mut encoder, &encode, parts.as_mut(), true),
+                Id::SceneDepth => self.encode_scene_depth(&mut encoder, &encode, parts.as_mut(), false),
+                // What the layers draw off the frame, before its pass (the splats hidden by the scene's depth)
+                Id::Offscreen => {
+                    for step in steps {
+                        if let Step::Layer(i) = step
+                            && let Some((id, Slot::Layer(layer))) = self.layers.get(*i)
+                        {
+                            layer.offscreen(&mut encoder, &encode, &mut timing::PassTimes::new(parts.as_mut(), *id));
+                        }
+                    }
                 }
+                Id::ViewshedDepths => self.encode_viewshed(&mut encoder, &encode, parts.as_mut()),
+                Id::ProjectorDepths => self.encode_projectors(&mut encoder, &encode, parts.as_mut()),
+                // What the engine encoded so far submitted (the scene's depth they test against), then the page draws
+                // its custom layers and submits its own work, laid over the frame at their places in the frame's pass
+                Id::PageLayers => {
+                    if self
+                        .layers
+                        .iter()
+                        .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.draws_page()))
+                    {
+                        let done = std::mem::replace(
+                            &mut encoder,
+                            self.gpu
+                                .device
+                                .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") }),
+                        );
+
+                        self.gpu.queue.submit([done.finish()]);
+                        for (_, slot) in &self.layers {
+                            if let Slot::Layer(layer) = slot {
+                                layer.draw_page((&self.gpu.device, &self.gpu.queue), view);
+                            }
+                        }
+                    }
+                }
+                // Copied for what is under a screen point (`surface`), read back a frame or two later
+                Id::DepthCopy => {
+                    copied = self.scene_depth.as_ref().and_then(|depth| {
+                        self.depth_copy
+                            .borrow_mut()
+                            .get_or_insert_with(|| surface::DepthCopy::new(&self.gpu.device))
+                            .encode(
+                                (&self.gpu.device, &self.gpu.queue),
+                                &mut encoder,
+                                (&depth.color, self.gpu.size()),
+                                (view, self.pixel_ratio),
+                                (now, moving, &self.redraw),
+                            )
+                    });
+                }
+                // The frame's pass and after it: the second walk's
+                other => debug_assert!(false, "{other:?} before the frame's pass"),
             }
         }
-
-        // Copied for what is under a screen point (`surface`), read back a frame or two later
-        let copied = self.scene_depth.as_ref().and_then(|depth| {
-            self.depth_copy
-                .borrow_mut()
-                .get_or_insert_with(|| surface::DepthCopy::new(&self.gpu.device))
-                .encode(
-                    (&self.gpu.device, &self.gpu.queue),
-                    &mut encoder,
-                    (&depth.color, self.gpu.size()),
-                    (view, self.pixel_ratio),
-                    (now, moving, &self.redraw),
-                )
-        });
 
         let mut pass = FramePass {
             pass: None,
@@ -775,18 +795,6 @@ impl Engine {
             dirty: false,
             next: 1,
         };
-
-        pass.part(Part::Backdrop);
-        self.backdrop.draw(pass.render(), &self.shared);
-        self.backdrop.draw_caps(
-            pass.render(),
-            (&self.shared, &self.grid),
-            self.layers.iter().filter_map(|(_, slot)| match slot {
-                Slot::Raster(source) => source.caps(),
-                Slot::Layer(_) => None,
-            }),
-        );
-
         // With a sun, the labels wait for the end: the shadows and the night darken all the rest, under them, and the
         // lights go over it
         let mut above = Vec::new();
@@ -805,95 +813,129 @@ impl Engine {
             })
             .collect::<Vec<_>>();
 
-        // Each step on every copy before the next: the ground of a copy under the layers of the others
-        for step in steps {
-            for (copy, encode) in per_world.iter().enumerate() {
-                match step {
-                    Step::Rasters(draw) => {
-                        pass.part(Part::Ground);
-                        self.raster_pass
-                            .encode(pass.render(), *draw, encode.view, encode.view_group, &self.grid);
-                    }
-                    Step::Layer(i) => {
-                        let Some((id, Slot::Layer(layer))) = self.layers.get(*i) else {
-                            continue;
-                        };
+        for &id in &ORDER[at..] {
+            match id {
+                Id::Frame => {
+                    pass.part(Part::Backdrop);
+                    self.backdrop.draw(pass.render(), &self.shared);
+                    self.backdrop.draw_caps(
+                        pass.render(),
+                        (&self.shared, &self.grid),
+                        self.layers.iter().filter_map(|(_, slot)| match slot {
+                            Slot::Raster(source) => source.caps(),
+                            Slot::Layer(_) => None,
+                        }),
+                    );
+                    // Each step on every copy before the next: the ground of a copy under the layers of the others
+                    for step in steps {
+                        for (copy, encode) in per_world.iter().enumerate() {
+                            match step {
+                                Step::Rasters(draw) => {
+                                    pass.part(Part::Ground);
+                                    self.raster_pass.encode(
+                                        pass.render(),
+                                        *draw,
+                                        encode.view,
+                                        encode.view_group,
+                                        &self.grid,
+                                    );
+                                }
+                                Step::Layer(i) => {
+                                    let Some((id, Slot::Layer(layer))) = self.layers.get(*i) else {
+                                        continue;
+                                    };
 
-                        if copy > 0 && !layer.repeats() {
-                            continue;
-                        }
-                        if self.scene.is_some() && layer.above_shadows() {
-                            if copy == 0 {
-                                above.push((*id, layer));
+                                    if copy > 0 && !layer.repeats() {
+                                        continue;
+                                    }
+                                    if self.scene.is_some() && layer.above_shadows() {
+                                        if copy == 0 {
+                                            above.push((*id, layer));
+                                        }
+                                    } else {
+                                        pass.part(Part::Layer(*id));
+                                        self.in_columns(&mut pass, *id, |pass| layer.encode(pass, encode));
+                                    }
+                                }
                             }
-                        } else {
-                            pass.part(Part::Layer(*id));
-                            self.in_columns(&mut pass, *id, |pass| layer.encode(pass, encode));
                         }
                     }
                 }
-            }
-        }
-        if let Some(scene) = &self.scene {
-            pass.part(Part::Shadows);
-            scene.draw(pass.render(), &self.shared);
-            if scene.night() > 0.0 {
+                Id::Shadows => {
+                    if let Some(scene) = &self.scene {
+                        pass.part(Part::Shadows);
+                        scene.draw(pass.render(), &self.shared);
+                    }
+                }
                 // Each in its columns of the swipe, as the layer itself
-                for (id, slot) in &self.layers {
-                    if let Slot::Layer(layer) = slot {
-                        self.in_columns(&mut pass, *id, |pass| {
-                            layer.encode_lights(pass.render(), &encode, scene.night());
-                        });
+                Id::Lights => {
+                    if let Some(scene) = self.scene.as_ref().filter(|scene| scene.night() > 0.0) {
+                        for (id, slot) in &self.layers {
+                            if let Slot::Layer(layer) = slot {
+                                self.in_columns(&mut pass, *id, |pass| {
+                                    layer.encode_lights(pass.render(), &encode, scene.night());
+                                });
+                            }
+                        }
                     }
                 }
-            }
-            for &(id, layer) in &above {
-                for (copy, encode) in per_world.iter().enumerate() {
-                    if copy == 0 || layer.repeats() {
-                        pass.part(Part::Layer(id));
-                        self.in_columns(&mut pass, id, |pass| layer.encode(pass, encode));
+                Id::AboveShadows => {
+                    for &(id, layer) in &above {
+                        for (copy, encode) in per_world.iter().enumerate() {
+                            if copy == 0 || layer.repeats() {
+                                pass.part(Part::Layer(id));
+                                self.in_columns(&mut pass, id, |pass| layer.encode(pass, encode));
+                            }
+                        }
                     }
                 }
+                // The quads' images, behind what stands before them; a panorama's images over the scene, the
+                // projectors' images, then what can be seen from the viewshed's observers, over everything
+                Id::Overlays => {
+                    if self.wants_quads() {
+                        pass.part(Part::Projectors);
+                        self.draw_quads(pass.render());
+                    }
+                    if self.wants_sights() {
+                        pass.part(Part::Viewshed);
+                        self.draw_sights(pass.render());
+                    }
+                    if self.wants_panorama() {
+                        pass.part(Part::Panorama);
+                        self.draw_panorama(pass.render());
+                    }
+                    if self.wants_projectors() {
+                        pass.part(Part::Projectors);
+                        self.draw_projectors(pass.render());
+                    }
+                    if self.wants_viewshed() {
+                        pass.part(Part::Viewshed);
+                        self.draw_viewshed(pass.render());
+                    }
+                }
+                // The features' ids the effects read: drawn by them, first (`effects::encode_ids`)
+                Id::Ids => {}
+                Id::Effects => {
+                    if self.effects.frame_view().is_some() {
+                        let (encoder, timestamps) = pass.standalone(Part::Effects);
+                        let ids_views: Vec<View> =
+                            std::iter::once(view.clone()).chain(worlds.iter().cloned()).collect();
+
+                        self.effects.encode(
+                            &self.shared.memory,
+                            encoder,
+                            canvas,
+                            (view, &self.view_binding.group),
+                            self.scene_depth.as_ref().map(|d| (&d.color, &d.image)),
+                            (now / 1000.0, self.pixel_ratio),
+                            timestamps.as_ref(),
+                            |pass| self.encode_pick_layers(pass, &ids_views, (&self.effect_slots, true)),
+                        );
+                    }
+                }
+                // Before the frame's pass: the first walk's; the picking pass's, not the frame's
+                other => debug_assert!(false, "{other:?} in the frame's pass"),
             }
-        }
-
-        // The quads' images, behind what stands before them; a panorama's images over the scene, the projectors'
-        // images, then what can be seen from the viewshed's observers, over everything
-        if self.wants_quads() {
-            pass.part(Part::Projectors);
-            self.draw_quads(pass.render());
-        }
-        if self.wants_sights() {
-            pass.part(Part::Viewshed);
-            self.draw_sights(pass.render());
-        }
-        if self.wants_panorama() {
-            pass.part(Part::Panorama);
-            self.draw_panorama(pass.render());
-        }
-        if self.wants_projectors() {
-            pass.part(Part::Projectors);
-            self.draw_projectors(pass.render());
-        }
-        if self.wants_viewshed() {
-            pass.part(Part::Viewshed);
-            self.draw_viewshed(pass.render());
-        }
-
-        if self.effects.frame_view().is_some() {
-            let (encoder, timestamps) = pass.standalone(Part::Effects);
-            let ids_views: Vec<View> = std::iter::once(view.clone()).chain(worlds.iter().cloned()).collect();
-
-            self.effects.encode(
-                &self.shared.memory,
-                encoder,
-                canvas,
-                (view, &self.view_binding.group),
-                self.scene_depth.as_ref().map(|d| (&d.color, &d.image)),
-                (now / 1000.0, self.pixel_ratio),
-                timestamps.as_ref(),
-                |pass| self.encode_pick_layers(pass, &ids_views, (&self.effect_slots, true)),
-            );
         }
 
         let parts = pass.finish();
@@ -957,18 +999,13 @@ impl Engine {
         pass.render().set_scissor_rect(0, 0, width, height);
     }
 
-    /// The solid scene's depth from the sun into its map, with a sun or a night (`setSun`), and from the camera, with
-    /// them or for a layer asking for it (`Layer::wants_scene_depth`), before the frame's pass: the relief and the
-    /// layers' solid surfaces (`Layer::encode_depth`)
-    fn encode_scene_depths(
+    /// The relief's ground alone from the camera (`Frame::ground_depth`), its depth in a color
+    fn encode_ground_depth(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         encode: &Encode,
         mut parts: Option<&mut timing::FrameParts>,
     ) {
-        let sun = self.scene.as_ref().zip(self.sun_view.as_ref());
-
-        // The relief's ground alone (`Frame::ground_depth`)
         if let Some(ground) = &self.ground_depth {
             let writes = parts.as_mut().and_then(|p| p.next(Part::Ground));
             let mut pass = ground.pass(encoder, true, writes);
@@ -976,32 +1013,37 @@ impl Engine {
             self.raster_pass
                 .encode_depth(&mut pass, encode.view, encode.view_group, &self.grid, false);
         }
+    }
 
-        for from_sun in [true, false] {
-            let wanted = if from_sun {
-                sun.is_some()
-            } else {
-                self.scene_depth.is_some()
-            };
+    /// The solid scene's depth from the sun into its map (`from_sun`), or from the camera into its depth, when wanted
+    fn encode_scene_depth(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        encode: &Encode,
+        mut parts: Option<&mut timing::FrameParts>,
+        from_sun: bool,
+    ) {
+        let sun = self.scene.as_ref().zip(self.sun_view.as_ref());
+        let (mut pass, (view, view_group)) = match (from_sun, sun, &self.scene_depth) {
+            (true, Some((scene, sun)), _) => {
+                let writes = parts.as_mut().and_then(|p| p.next(Part::Shadows));
 
-            if !wanted {
-                continue;
+                (scene.sun_pass(encoder, writes), (sun, scene.sun_group()))
             }
+            (false, _, Some(depth)) => {
+                let writes = parts.as_mut().and_then(|p| p.next(Part::Shadows));
 
-            let writes = parts.as_mut().and_then(|p| p.next(Part::Shadows));
-            let (mut pass, (view, view_group)) = match (from_sun, sun, &self.scene_depth) {
-                (true, Some((scene, sun)), _) => (scene.sun_pass(encoder, writes), (sun, scene.sun_group())),
-                (false, _, Some(depth)) => (depth.pass(encoder, true, writes), (encode.view, encode.view_group)),
-                _ => continue,
-            };
-            let encode = Encode {
-                view,
-                view_group,
-                ..*encode
-            };
+                (depth.pass(encoder, true, writes), (encode.view, encode.view_group))
+            }
+            _ => return,
+        };
+        let encode = Encode {
+            view,
+            view_group,
+            ..*encode
+        };
 
-            self.encode_solid_depth(&mut pass, &encode, Solid::All);
-        }
+        self.encode_solid_depth(&mut pass, &encode, Solid::All);
     }
 
     /// Records the solid scene's depth seen with `encode`'s view into a scene's depth (the sun's map, the camera's, a

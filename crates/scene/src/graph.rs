@@ -8,7 +8,7 @@
 use crate::backdrop::Backdrop;
 use crate::shadows::Shadows;
 use isard_core::draw::gpu::{Gpu, Image, Object, TargetFormat};
-use isard_core::draw::graph::{Drawn, FRAME, Part};
+use isard_core::draw::graph::{Drawn, FRAME, Id, Part};
 use isard_core::draw::shaders::SHADOW_MAP;
 use isard_core::draw::{DrawList, Pass, Resources};
 use isard_core::view::camera::View;
@@ -101,8 +101,8 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
             lists,
         };
 
-        match node.name {
-            "sun depth" => {
+        match node.id {
+            Id::SunDepth => {
                 if let (Some((_, sun)), Some(map)) = (scene.shadows, &targets.sun) {
                     nodes.push(Drawn {
                         view: sun,
@@ -112,7 +112,7 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
                     });
                 }
             }
-            "scene depth" => {
+            Id::SceneDepth => {
                 if let Some((depth, _)) = &targets.camera {
                     nodes.push(Drawn {
                         view: scene.view,
@@ -122,7 +122,7 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
                     });
                 }
             }
-            "frame" => {
+            Id::Frame => {
                 let backdrop = scene.backdrop.map(|b| (b.list(), b as &dyn Resources)).into_iter();
 
                 nodes.push(Drawn {
@@ -136,7 +136,7 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
                 });
             }
             // Into the frame's pass, after it
-            "shadows" | "lights" => {
+            Id::Shadows | Id::Lights => {
                 let Some((shadows, _)) = scene.shadows else {
                     continue;
                 };
@@ -144,7 +144,7 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
                     continue;
                 };
 
-                if node.name == "shadows" {
+                if node.id == Id::Shadows {
                     frame
                         .parts
                         .push(part(Pass::Color, vec![(shadows.list(), shadows as &dyn Resources)]));

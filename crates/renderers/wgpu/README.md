@@ -84,7 +84,8 @@ flowchart TB
     `draw/blocks.rs`), each handle resolved by the layer (`render::draw::Resources`, kept in a `Store`). The
     extrusions and the vector tiles' blocks are drawn so (#501): a vector layer encodes the part of its list of one
     sublayer at a time (`render::draw::encode_part`), between its fills and lines, its tiles' groups bound at the
-    sublayer's dynamic offsets; the frame's passes, what each reads and writes, in `isard_core::draw::graph`.
+    sublayer's dynamic offsets; the frame's passes, what each reads and writes, in `isard_core::draw::graph`, the frame
+    walked from its order (`graph::ORDER`, `engine::frame::encode`: a node at a time).
   - `render/draw/memory.rs`: the GPU's memory port (`isard_core::draw::gpu::Gpu`) on wgpu, in `Shared`: the buffers and
     tables the layers hold by handle (the feature tables, the extrusions' meshes, uniforms and anchors, a network's
     node values, the vector tiles' meshes, the ground's instances, a raster source's pool), looked

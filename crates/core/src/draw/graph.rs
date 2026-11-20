@@ -36,10 +36,49 @@ pub enum Resource {
     Pick,
 }
 
+/// A pass of the frame by what it is: what a backend matches it by (`Node::name` its name in messages and timings)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Id {
+    /// "ground depth"
+    GroundDepth,
+    /// "sun depth"
+    SunDepth,
+    /// "scene depth"
+    SceneDepth,
+    /// "offscreen"
+    Offscreen,
+    /// "viewshed depths"
+    ViewshedDepths,
+    /// "projector depths"
+    ProjectorDepths,
+    /// "page layers"
+    PageLayers,
+    /// "depth copy"
+    DepthCopy,
+    /// "frame"
+    Frame,
+    /// "shadows"
+    Shadows,
+    /// "lights"
+    Lights,
+    /// "above shadows"
+    AboveShadows,
+    /// "overlays"
+    Overlays,
+    /// "ids"
+    Ids,
+    /// "effects"
+    Effects,
+    /// "pick"
+    Pick,
+}
+
 /// A pass of the frame
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Node {
-    /// What it is, as the engine's timing parts name it
+    /// What it is
+    pub id: Id,
+    /// Its name, as the engine's timing parts and the messages say it
     pub name: &'static str,
     /// The layers' pass drawn in it, their draw lists encoded there; None: the engine's own drawing only
     pub layers: Option<Pass>,
@@ -52,84 +91,105 @@ pub struct Node {
 /// The frame's passes, in their order; those with nothing to draw (no sun, no effect, no viewshed) are skipped
 pub const FRAME: &[Node] = &[
     Node {
+        id: Id::GroundDepth,
         name: "ground depth",
         layers: None,
         reads: &[],
         writes: &[Resource::GroundDepth],
     },
     Node {
+        id: Id::SunDepth,
         name: "sun depth",
         layers: Some(Pass::Depth),
         reads: &[],
         writes: &[Resource::SunMap],
     },
     Node {
+        id: Id::SceneDepth,
         name: "scene depth",
         layers: Some(Pass::Depth),
         reads: &[],
         writes: &[Resource::SceneDepth],
     },
     Node {
+        id: Id::Offscreen,
         name: "offscreen",
         layers: None,
         reads: &[Resource::SceneDepth],
         writes: &[Resource::LayerTargets],
     },
     Node {
+        id: Id::ViewshedDepths,
         name: "viewshed depths",
         layers: Some(Pass::Depth),
         reads: &[],
         writes: &[Resource::ViewshedDepths],
     },
     Node {
+        id: Id::ProjectorDepths,
         name: "projector depths",
         layers: Some(Pass::Depth),
         reads: &[],
         writes: &[Resource::ProjectorDepths],
     },
     Node {
+        id: Id::PageLayers,
+        name: "page layers",
+        layers: None,
+        reads: &[Resource::SceneDepth],
+        writes: &[Resource::LayerTargets],
+    },
+    Node {
+        id: Id::DepthCopy,
         name: "depth copy",
         layers: None,
         reads: &[Resource::SceneDepth],
         writes: &[Resource::DepthReadback],
     },
     Node {
+        id: Id::Frame,
         name: "frame",
         layers: Some(Pass::Color),
         reads: &[Resource::GroundDepth, Resource::SceneDepth, Resource::LayerTargets],
         writes: &[Resource::Frame],
     },
     Node {
+        id: Id::Shadows,
         name: "shadows",
         layers: None,
         reads: &[Resource::SunMap, Resource::SceneDepth, Resource::Frame],
         writes: &[Resource::Frame],
     },
     Node {
+        id: Id::Lights,
         name: "lights",
         layers: Some(Pass::Lights),
         reads: &[Resource::Frame],
         writes: &[Resource::Frame],
     },
     Node {
+        id: Id::AboveShadows,
         name: "above shadows",
         layers: Some(Pass::Color),
         reads: &[Resource::SceneDepth, Resource::Frame],
         writes: &[Resource::Frame],
     },
     Node {
+        id: Id::Overlays,
         name: "overlays",
         layers: None,
         reads: &[Resource::ViewshedDepths, Resource::ProjectorDepths, Resource::Frame],
         writes: &[Resource::Frame],
     },
     Node {
+        id: Id::Ids,
         name: "ids",
         layers: Some(Pass::Pick),
         reads: &[],
         writes: &[Resource::Ids],
     },
     Node {
+        id: Id::Effects,
         name: "effects",
         layers: None,
         reads: &[Resource::Frame, Resource::Ids, Resource::SceneDepth],
@@ -137,8 +197,25 @@ pub const FRAME: &[Node] = &[
     },
 ];
 
+/// The frame's nodes by their id alone, in their order: what a backend walks (its code then holds none of the graph's
+/// names, reads and writes)
+pub const ORDER: [Id; FRAME.len()] = order();
+
+const fn order() -> [Id; FRAME.len()] {
+    let mut ids = [Id::Frame; FRAME.len()];
+    let mut k = 0;
+
+    while k < FRAME.len() {
+        ids[k] = FRAME[k].id;
+        k += 1;
+    }
+
+    ids
+}
+
 /// The picking pass, asked apart from the frame (`requestPick`)
 pub const PICK: &[Node] = &[Node {
+    id: Id::Pick,
     name: "pick",
     layers: Some(Pass::Pick),
     reads: &[],
@@ -200,12 +277,14 @@ mod tests {
     fn a_pass_reading_ahead_is_found() {
         let nodes = [
             Node {
+                id: Id::Shadows,
                 name: "shadows",
                 layers: None,
                 reads: &[Resource::SunMap],
                 writes: &[Resource::Frame],
             },
             Node {
+                id: Id::SunDepth,
                 name: "sun depth",
                 layers: Some(Pass::Depth),
                 reads: &[],
