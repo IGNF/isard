@@ -8,11 +8,11 @@ use crate::render::Shared;
 use crate::render::draw::groups;
 use crate::render::draw::steps::Steps;
 use crate::render::shared::grid::Grid;
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu};
 use isard_core::draw::{Material, Pass};
 use isard_core::view::camera::View;
-use isard_scene::ground::{Ground, UNIFORM_STRIDE, indices};
+use isard_scene::ground::{self, Ground, indices};
 use std::ops::Range;
+use std::rc::Rc;
 
 /// Bytes of an instance
 const INSTANCE_STRIDE: u64 = (INSTANCE * 4) as u64;
@@ -27,11 +27,8 @@ pub struct RasterPass {
     /// picking pass's
     steps: Steps,
     layout: wgpu::BindGroupLayout,
-    /// The frame's instances and the draws' uniforms (a slot of `UNIFORM_STRIDE` each), in the GPU's memory, and the
-    /// instances' buffer as the passes bind it
-    instances: Buffer,
-    instance_buffer: wgpu::Buffer,
-    uniforms: Buffer,
+    /// The scene's instances (`Ground::upload`) as the passes bind them
+    instance_buffer: Option<wgpu::Buffer>,
     /// The groups of the frame's draws, by index, and the offsets of their uniforms' slots (`upload`)
     groups: Vec<(wgpu::BindGroup, u32)>,
 }
@@ -51,23 +48,17 @@ impl std::ops::DerefMut for RasterPass {
 }
 
 impl RasterPass {
-    /// The ground's pipelines (`MATERIALS`), drawing into the engine's frame
-    pub fn new(shared: &Shared) -> Self {
-        let memory = &shared.memory;
-        let device = memory.device();
+    /// The ground's pipelines (`MATERIALS`), drawing into the engine's frame its tiles as instances of `grid`
+    pub fn new(shared: &Shared, grid: Rc<ground::Grid>) -> Self {
+        let device = shared.memory.device();
         let layout = bind_group_layout(device);
         let pipeline_layout = shared.pipeline_layout(device, "raster", &[&layout]);
 
-        let instances = memory.buffer(BufferUse::Instances, &vec![0; 1 << 16]);
-        let instance_buffer = memory.objects().buffer(&instances).clone();
-
         Self {
-            scene: Ground::default(),
+            scene: Ground::new(grid),
             steps: Steps::new(device, shared, pipeline_layout, ("ground", &MATERIALS)),
             layout,
-            instance_buffer,
-            instances,
-            uniforms: memory.uniforms(UNIFORM_STRIDE * 4),
+            instance_buffer: None,
             groups: Vec::new(),
         }
     }
@@ -85,24 +76,16 @@ impl RasterPass {
             return;
         }
 
-        let memory = &shared.memory;
-        let instances: &[u8] = bytemuck::cast_slice(self.scene.instances());
-        let uniforms = self.scene.uniforms();
+        self.scene.upload(&shared.memory);
 
-        // Twice as large as the frame asks when it outgrows them: a frame of more tiles makes them again, seldom
-        if self.instances.size() < instances.len() as u64 {
-            self.instances = memory.buffer(BufferUse::Instances, &vec![0; 2 * instances.len()]);
-            self.instance_buffer = memory.objects().buffer(&self.instances).clone();
-        }
-        if self.uniforms.size() < uniforms.len() as u64 {
-            self.uniforms = memory.uniforms(2 * uniforms.len() as u64);
-        }
-        memory.write(&self.instances, 0, instances);
-        memory.write(&self.uniforms, 0, &uniforms);
+        let Some((instances, uniforms)) = self.scene.buffers() else {
+            return;
+        };
 
+        self.instance_buffer = Some(shared.memory.objects().buffer(instances).clone());
         self.groups = (0..self.draws().len())
             .map(|k| {
-                let group = self.scene.group(k, &self.uniforms);
+                let group = self.scene.group(k, uniforms);
 
                 (groups::ground(shared, &self.layout, &group), group.offset.unwrap_or(0))
             })
@@ -216,9 +199,11 @@ impl RasterPass {
         }
     }
 
-    /// The frame's instances from `first` to `end` (excluded)
+    /// The frame's instances from `first` to `end` (excluded); uploaded before any draw is encoded (`upload`)
     fn instances_of(&self, first: u32, end: u32) -> wgpu::BufferSlice<'_> {
         self.instance_buffer
+            .as_ref()
+            .unwrap_or_else(|| unreachable!("a draw encoded after its upload"))
             .slice(u64::from(first) * INSTANCE_STRIDE..u64::from(end) * INSTANCE_STRIDE)
     }
 }

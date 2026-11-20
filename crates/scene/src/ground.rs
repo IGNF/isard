@@ -6,9 +6,9 @@
 //! `group`): a buffer written during a frame holds its last content for every draw of it.
 
 use glam::DVec2;
-use isard_core::draw::Group;
-use isard_core::draw::gpu::{Buffer, Object};
+use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Object};
 use isard_core::draw::overlay::TilePool;
+use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Passes, Resources};
 use isard_core::mesh::tile_grid;
 use isard_core::raster::cache::Sample;
 use isard_core::raster::{INSTANCE, STACK};
@@ -16,6 +16,7 @@ use isard_core::view::camera::{ReliefTops, View};
 use isard_core::view::tiles::{self, TileId};
 use std::collections::HashSet;
 use std::ops::Range;
+use std::rc::Rc;
 
 /// Target size of a tile on screen, CSS pixels: tiles are shown between 181 and 362 px
 pub const TILE_PX: f64 = 362.0;
@@ -102,10 +103,36 @@ pub struct GroundDraw {
     pub kept: Option<Vec<Range<u32>>>,
 }
 
+/// The mesh every tile of the ground is drawn as (`tile_grid::mesh`) in the GPU's memory: its vertices (a vec2 each)
+/// and indices (u32). Shared with what else draws tiles of it (the globe's base)
+pub struct Grid {
+    /// Its vertices
+    pub vertices: Buffer,
+    /// Its indices
+    pub indices: Buffer,
+}
+
+impl Grid {
+    /// The mesh made into `gpu`'s memory
+    pub fn new(gpu: &dyn Gpu) -> Self {
+        let (vertices, indices) = tile_grid::mesh();
+
+        Self {
+            vertices: gpu.buffer(BufferUse::Vertices, bytemuck::cast_slice(&vertices)),
+            indices: gpu.buffer(BufferUse::Indices, bytemuck::cast_slice(&indices)),
+        }
+    }
+}
+
 /// The ground's draws of a frame: stacks of raster sources, each the tiles of its finest composited with what the
-/// others have on their area, and the relief's ground alone
+/// others have on their area, and the relief's ground alone; their instances and uniforms in the GPU's memory once
+/// uploaded (`upload`), drawn from a list a draw (`list`)
 #[derive(Default)]
 pub struct Ground {
+    /// The tiles' mesh (none: not drawn, the tests' recording alone)
+    grid: Option<Rc<Grid>>,
+    /// The frame's instances and the draws' uniforms (a slot of `UNIFORM_STRIDE` each), uploaded
+    buffers: Option<(Buffer, Buffer)>,
     /// The instances of the frame's draws (`INSTANCE` floats each)
     data: Vec<f32>,
     draws: Vec<GroundDraw>,
@@ -116,6 +143,70 @@ pub struct Ground {
 }
 
 impl Ground {
+    /// The ground drawn as instances of `grid`
+    #[must_use]
+    pub fn new(grid: Rc<Grid>) -> Self {
+        Self {
+            grid: Some(grid),
+            ..Self::default()
+        }
+    }
+
+    /// Uploads the frame's instances and the draws' uniforms into `gpu`'s memory, their buffers made again twice as
+    /// large as the frame asks when it outgrows them (seldom: a frame of more tiles)
+    pub fn upload(&mut self, gpu: &dyn Gpu) {
+        if self.draws.is_empty() {
+            return;
+        }
+
+        let instances: &[u8] = bytemuck::cast_slice(&self.data);
+        let uniforms = self.uniforms();
+        let (instance_buffer, uniform_buffer) = self.buffers.get_or_insert_with(|| {
+            (
+                gpu.buffer(BufferUse::Instances, &vec![0; (2 * instances.len()).max(1 << 16)]),
+                gpu.uniforms((2 * uniforms.len() as u64).max(UNIFORM_STRIDE * 4)),
+            )
+        });
+
+        if instance_buffer.size() < instances.len() as u64 {
+            *instance_buffer = gpu.buffer(BufferUse::Instances, &vec![0; 2 * instances.len()]);
+        }
+        if uniform_buffer.size() < uniforms.len() as u64 {
+            *uniform_buffer = gpu.uniforms(2 * uniforms.len() as u64);
+        }
+        gpu.write(instance_buffer, 0, instances);
+        gpu.write(uniform_buffer, 0, &uniforms);
+    }
+
+    /// The instances' and the uniforms' buffers, once uploaded
+    #[must_use]
+    pub fn buffers(&self) -> Option<&(Buffer, Buffer)> {
+        self.buffers.as_ref()
+    }
+
+    /// Draw `k` (`draw`, `draw_ground`, uploaded) as a list of one draw in the frame (`Material::Ground`, the
+    /// draw's handles its number): the grid's indices `view` draws a tile with (`indices`), its tiles as instances
+    #[must_use]
+    pub fn list(&self, k: usize, view: &View) -> DrawList {
+        let mut list = DrawList::default();
+
+        if let Some(draw) = self.draws.get(k) {
+            let indices = indices(draw.lifted, view);
+
+            list.clear(Material::Ground { lifted: draw.lifted }.passes());
+            list.push_instanced(
+                Material::Ground { lifted: draw.lifted },
+                (Handle(k as u32), Handle(k as u32)),
+                (indices.start, indices.end),
+                (draw.first, draw.first + draw.count),
+            );
+        } else {
+            list.clear(Passes::NONE);
+        }
+
+        list
+    }
+
     /// A new frame: no draw recorded
     pub fn begin_frame(&mut self) {
         self.data.clear();
@@ -382,6 +473,28 @@ impl Ground {
         }
 
         lifted
+    }
+}
+
+/// The ground's draws (`list`), by their number: the grid and the frame's instances, the draw's group
+impl Resources for Ground {
+    fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
+        let (grid, (instances, _)) = (self.grid.as_deref()?, self.buffers.as_ref()?);
+
+        ((draw.mesh.0 as usize) < self.draws.len()).then_some(Mesh {
+            vertices: &grid.vertices,
+            indices: Some(&grid.indices),
+            instances: Some(instances),
+        })
+    }
+
+    fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
+        let k = draw.bindings.0 as usize;
+        let (_, uniforms) = self.buffers.as_ref()?;
+
+        (k < self.draws.len()).then(|| Bindings::Ground {
+            ground: self.group(k, uniforms),
+        })
     }
 }
 

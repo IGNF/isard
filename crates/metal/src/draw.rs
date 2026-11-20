@@ -581,12 +581,13 @@ impl Renderer {
                             overlay,
                             features,
                             batch,
-                        } => [overlay, features, batch],
+                        } => vec![overlay, features, batch],
                         Bindings::Tiles {
                             overlay,
                             features,
                             sublayer,
-                        } => [overlay, features, sublayer],
+                        } => vec![overlay, features, sublayer],
+                        Bindings::Ground { ground } => vec![ground],
                     };
 
                     self.bind(encoder, &steps.translated, 0, &Group::new(&self.view, &[]));
@@ -595,6 +596,25 @@ impl Renderer {
                     }
 
                     let vertices = objects.buffer(mesh.vertices);
+                    // The instances of a second buffer bound from the draw's first, as wgpu's backend; else the
+                    // draw's own
+                    let (base, count) = match mesh.instances {
+                        Some(instances) => {
+                            let stride = material.vertices().buffers[1].stride as usize;
+
+                            // SAFETY: the instances at the slot the pipeline reads its second buffer from, the
+                            // offset within them (the draw's own)
+                            unsafe {
+                                encoder.setVertexBuffer_offset_atIndex(
+                                    Some(objects.buffer(instances)),
+                                    draw.instances.0 as usize * stride,
+                                    vertex_buffer(1) as usize,
+                                );
+                            }
+                            (0, draw.instances.1 - draw.instances.0)
+                        }
+                        None => (draw.instances.0, draw.instances.1 - draw.instances.0),
+                    };
 
                     for span in list.spans(draw) {
                         // The vertices whole, or the instances from the span's first
@@ -618,9 +638,9 @@ impl Renderer {
                                     MTLIndexType::UInt32,
                                     objects.buffer(indices),
                                     span.first as usize * 4,
-                                    (draw.instances.1 - draw.instances.0) as usize,
+                                    count as usize,
                                     0,
-                                    draw.instances.0 as usize,
+                                    base as usize,
                                 );
                             },
                             // SAFETY: the instances bound above, each the span's vertices

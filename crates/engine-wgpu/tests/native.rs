@@ -248,6 +248,33 @@ fn raster_over_relief() {
     compare("raster-over-relief", &frame);
 }
 
+/// The ground alone: a raster layer over Web Mercator's plane, seen from above and turned, its tiles covering the
+/// frame (no backdrop seen, no relief): the picture `isard-metal` draws from the scene's ground too
+#[test]
+fn raster_alone() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    set_network(Some(Rc::new(Server)));
+    set_decoder(Some(Rc::new(Png)));
+    engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.set_camera(CENTER.0, CENTER.1, RASTER_ALONE_ZOOM, 0.0, 30.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("raster-alone", &frame);
+}
+
+/// `raster_alone`'s zoom: between two levels, its tiles enlarged
+const RASTER_ALONE_ZOOM: f64 = 10.6;
+
 /// Floats of a feature's style (`setFeatureStyle`): its color, its second color, its two sizes as zoom stops
 const STYLE_FLOATS: usize = 32;
 /// Metres per Mercator unit at the equator (the world's width)

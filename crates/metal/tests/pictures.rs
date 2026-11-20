@@ -1,9 +1,10 @@
 //! The second renderer's proof (#529): the scenes of `isard-wgpu`'s native tests `blocks_alone` (a grid of blocks and
-//! a translucent tower) and `vector_blocks_alone` (a vector style's tiles: a fill, solid blocks with their windows, a
-//! translucent tower), no ground, no sun, made by the scene's layers (`isard-scene`) into Metal's memory, prepared from
-//! the same camera, drawn by `isard-metal` from their draw lists, and compared with the pictures wgpu drew of them
-//! (`crates/engine-wgpu/data/native/`) as the visual tests compare theirs. Without Metal (not an Apple system, no
-//! device), a test says so and passes.
+//! a translucent tower), `vector_blocks_alone` (a vector style's tiles: a fill, solid blocks with their windows, a
+//! translucent tower), no ground, no sun, and `raster_alone` (the ground: a raster layer over Web Mercator's plane, its
+//! tiles in a pool written as the host's images are copied in), made by the scene (`isard-scene`) into Metal's memory,
+//! prepared from the same camera, drawn by `isard-metal` from their draw lists, and compared with the pictures wgpu drew
+//! of them (`crates/engine-wgpu/data/native/`) as the visual tests compare theirs. Without Metal (not an Apple system,
+//! no device), a test says so and passes.
 
 #![cfg(target_vendor = "apple")]
 
@@ -12,15 +13,22 @@ use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays};
 use isard_core::cartography::vector_tiles::{self, Polylines, TileFills, TileLines};
 use isard_core::city::extrusion::Roofs;
 use isard_core::draw::gpu::Gpu;
+use isard_core::draw::gpu::{ArrayFormat, Image};
+use isard_core::draw::overlay::TilePool;
 use isard_core::draw::{DrawList, Resources};
 use isard_core::mesh::shapes::Polygons;
+use isard_core::raster::cache::{Cache, Install, Motion, Plan, Sample};
 use isard_core::view::camera::Camera;
+use isard_core::view::camera::ReliefTops;
+use isard_core::view::tiles::{self, TileId};
 use isard_metal::draw::Renderer;
 use isard_scene::Frame;
 use isard_scene::extrusions::ExtrusionLayer;
+use isard_scene::ground::{Clock, Grid, Ground, GroundSource, Look, TILE_PX};
 use isard_scene::vectors::{ReadyTile, VectorLayer};
 use std::io::Write;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 /// The native tests' size, color threshold and share of differing pixels that fails
 const WIDTH: u32 = 640;
@@ -410,4 +418,152 @@ fn vector_blocks() {
     }
 
     compare(&renderer, &view, &[(&layer.list, &layer)], "vector-blocks-alone");
+}
+
+/// `raster_alone`'s zoom: between two levels, its tiles enlarged
+const RASTER_ALONE_ZOOM: f64 = 10.6;
+/// The slots of `raster_alone`'s pool
+const SLOTS: usize = 256;
+
+/// A tile's pixels as `isard-wgpu`'s native tests serve them: its color, darker squares of 32 pixels, a border of 2
+fn tile_pixels(tile: TileId) -> Vec<u8> {
+    let (z, x, y) = (u32::from(tile.z), tile.x, tile.y);
+    let hash = (z.wrapping_mul(73_856_093) ^ x.wrapping_mul(19_349_663) ^ y.wrapping_mul(83_492_791)).to_le_bytes();
+    let base = [96 + hash[0] / 2, 96 + hash[1] / 2, 96 + hash[2] / 2];
+
+    (0..256u32 * 256)
+        .flat_map(|i| {
+            let (px, py) = (i % 256, i / 256);
+            let border = px < 2 || py < 2 || px > 253 || py > 253;
+            let dark = (px / 32 + py / 32) % 2 == 1;
+            let shade = |c: u8| match (border, dark) {
+                (true, _) => c / 3,
+                (false, true) => c - c / 5,
+                (false, false) => c,
+            };
+
+            [shade(base[0]), shade(base[1]), shade(base[2]), 255]
+        })
+        .collect()
+}
+
+/// A raster source as `isard-wgpu`'s, its tiles all loaded: the core's cache over a pool in Metal's memory
+struct Raster {
+    cache: Cache,
+    plan: Plan,
+    pool: Image,
+}
+
+impl Raster {
+    /// Every tile `view` wants loaded into the pool (as the host's images are copied in), then the frame's plan
+    fn loaded(gpu: &dyn Gpu, view: &isard_core::view::camera::View) -> Self {
+        let pool = gpu.array(ArrayFormat::Rgba8, 256, SLOTS as u32).expect("a pool");
+        let mut cache = Cache::new(0, 19, SLOTS);
+        let wanted = tiles::select_lifted(
+            view,
+            (0, 19),
+            TILE_PX,
+            f64::INFINITY,
+            (&ReliefTops::default(), &tiles::Previous::default()),
+        );
+
+        for selected in &wanted {
+            if let Install::Slot(slot, _) = cache.install(selected.tile, None, 1, 0.0) {
+                gpu.write_array(&pool, u32::from(slot), &tile_pixels(selected.tile));
+            }
+        }
+
+        let mut plan = Plan::default();
+
+        cache.plan(&mut plan, &wanted, &[], 2, 0.0, Motion::default());
+
+        Self { cache, plan, pool }
+    }
+}
+
+impl TilePool for Raster {
+    fn generation(&self) -> u64 {
+        0
+    }
+
+    fn changed_outside(&self, _: u64, _: (DVec2, DVec2)) -> Option<bool> {
+        None
+    }
+
+    fn loaded(&self) -> Box<dyn Iterator<Item = (TileId, u16)> + '_> {
+        Box::new(self.cache.loaded())
+    }
+
+    fn max_z(&self) -> u8 {
+        19
+    }
+
+    fn strength(&self) -> [f32; 2] {
+        [1.0, 1.0]
+    }
+
+    fn pool(&self) -> &Image {
+        &self.pool
+    }
+
+    fn height_range(&self, min: DVec2, max: DVec2) -> (f32, f32) {
+        self.cache.height_range(min, max)
+    }
+}
+
+impl GroundSource for Raster {
+    fn tiles(&self) -> &[TileId] {
+        &self.plan.tiles
+    }
+
+    fn look(&self) -> Look {
+        Look {
+            opacity: 1.0,
+            saturation: 1.0,
+            clip: [-1e9, 1e9],
+        }
+    }
+
+    fn sample(&mut self, tile: TileId, clock: Clock) -> Sample {
+        self.cache.sample(tile, clock.frame, clock.now, clock.fade_ms).0
+    }
+
+    fn heights(&mut self, tile: TileId, frame: u64) -> [f32; 4] {
+        self.cache.heights(tile, frame)
+    }
+}
+
+/// `isard-wgpu`'s `raster_alone`: a raster layer over Web Mercator's plane from above, turned, its tiles covering the
+/// frame, drawn by the scene's ground (`isard_scene::ground`) from its draw list
+#[test]
+fn raster_alone() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut camera = Camera::new(CENTER.0, CENTER.1, RASTER_ALONE_ZOOM);
+
+    camera.set_view(CENTER.0, CENTER.1, RASTER_ALONE_ZOOM, 0.0, 30.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let view = camera.view();
+    let mut raster = Raster::loaded(gpu, &view);
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: 3,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let index = ground
+        .draw(&view, &mut [&mut raster], None, clock, None)
+        .expect("tiles to draw");
+
+    ground.upload(gpu);
+
+    let list = ground.list(index, &view);
+
+    compare(&renderer, &view, &[(&list, &ground)], "raster-alone");
 }

@@ -7,8 +7,9 @@
 > one crate like this one, and nothing of wgpu leaks into the scene meanwhile.
 
 ```sh
-cargo test -p isard-metal     # every module translated to MSL and compiled; the memory read back; the blocks drawn
-                              # (tests/blocks.rs) and compared with wgpu's picture of the same scene
+cargo test -p isard-metal     # every module translated to MSL and compiled; the memory read back; the blocks, a
+                              # vector style's tiles and the ground drawn (tests/pictures.rs) and compared with
+                              # wgpu's pictures of the same scenes
 ```
 
 ## What is where
@@ -22,12 +23,13 @@ cargo test -p isard-metal     # every module translated to MSL and compiled; the
 
 ## Where it goes
 
-The proof stands for the blocks: `tests/blocks.rs` makes `isard-wgpu`'s native scene `blocks_alone` (a grid of blocks
-and a translucent tower) with the scene's extrusion layer (`isard-scene`) in Metal's memory, draws it from the same
-draw list, the same WGSL and the same material description, and compares it with wgpu's picture
-(`crates/engine-wgpu/data/native/blocks-alone.png`): 255 999 of its 256 000 pixels alike, the last one an antialiased
-edge. Next (#529): the other passes of the blocks (the sun's depth, the lights, picking), the ground and the rasters,
-the engine's own passes, then the whole native scenes.
+The proof stands for the blocks, a vector style's tiles and the ground: `tests/pictures.rs` makes `isard-wgpu`'s
+native scenes `blocks_alone` (a grid of blocks and a translucent tower), `vector_blocks_alone` and `raster_alone` (a
+raster layer over Web Mercator's plane) with the scene's layers and ground (`isard-scene`) in Metal's memory, draws
+them from the same draw lists, the same WGSL and the same material descriptions, and compares them with wgpu's
+pictures (`crates/engine-wgpu/data/native/`): `blocks_alone` 255 999 of its 256 000 pixels alike (the last an
+antialiased edge), the other two alike. Next (#529): the other passes (the sun's depth, the lights, picking), the
+relief, the engine's own passes, then the whole native scenes.
 
 ## Pitfalls met
 

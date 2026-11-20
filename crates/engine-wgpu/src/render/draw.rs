@@ -57,6 +57,8 @@ impl<T: draw::Resources> Resources for T {
                 (groups::tile_features(shared, &features), features.offset),
                 (groups::vector_sublayers(shared, &sublayer)?, sublayer.offset),
             ]),
+            // Drawn by the ground's own pass (`RasterPass`), in the frame's order, its one group of its layout
+            draw::Bindings::Ground { .. } => None,
         }
     }
 }
@@ -130,10 +132,27 @@ pub fn encode_part(
                     }
                 }
                 if let Some(indices) = mesh.indices {
+                    // The instances of a second buffer bound from the draw's first (the WebGL2 fallback has no first
+                    // instance), else the draw's own
+                    let instances = match mesh.instances {
+                        Some(buffer) => {
+                            let stride = u64::from(material.vertices().buffers[1].stride);
+
+                            pass.set_vertex_buffer(
+                                1,
+                                objects
+                                    .buffer(buffer)
+                                    .slice(u64::from(draw.instances.0) * stride..u64::from(draw.instances.1) * stride),
+                            );
+                            0..draw.instances.1 - draw.instances.0
+                        }
+                        None => draw.instances.0..draw.instances.1,
+                    };
+
                     pass.set_vertex_buffer(0, vertices.slice(..));
                     pass.set_index_buffer(objects.buffer(indices).slice(..), wgpu::IndexFormat::Uint32);
                     for span in list.spans(draw) {
-                        pass.draw_indexed(span.first..span.end, 0, draw.instances.0..draw.instances.1);
+                        pass.draw_indexed(span.first..span.end, 0, instances.clone());
                     }
                 } else {
                     let stride = u64::from(material.vertices().buffers[0].stride);

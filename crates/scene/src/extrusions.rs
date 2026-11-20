@@ -338,6 +338,7 @@ impl Resources for ExtrusionLayer {
         self.batches.get(draw.mesh).map(|b| Mesh {
             vertices: &b.vertices,
             indices: Some(&b.indices),
+            instances: None,
         })
     }
 

@@ -178,6 +178,9 @@ pub struct Mesh<'a> {
     pub vertices: &'a gpu::Buffer,
     /// Its indices
     pub indices: Option<&'a gpu::Buffer>,
+    /// The instances of its material's second buffer (the ground's tiles over its grid), bound from the draw's first
+    /// (`Draw::instances`: the WebGL2 fallback has no first instance)
+    pub instances: Option<&'a gpu::Buffer>,
 }
 
 /// What a layer holds on the GPU for a draw (a mesh's buffers, a draw's bindings), by a number the layer gives
@@ -221,6 +224,31 @@ impl DrawList {
     /// (none when no range is given)
     pub fn push(&mut self, material: Material, handles: (Handle, Handle), ranges: &[(u32, u32)]) {
         self.push_spans(material, handles, ranges.iter().copied().map(Span::indices));
+    }
+
+    /// Adds a draw of `material`: the mesh's `indices` drawn as `instances` (first, end) of its second buffer (the
+    /// ground's tiles over its grid); none when either is empty
+    pub fn push_instanced(
+        &mut self,
+        material: Material,
+        handles: (Handle, Handle),
+        indices: (u32, u32),
+        instances: (u32, u32),
+    ) {
+        if instances.1 <= instances.0 || indices.1 <= indices.0 {
+            return;
+        }
+
+        let first = self.spans.len() as u32;
+
+        self.spans.push(Span::indices(indices));
+        self.draws.push(Draw {
+            material,
+            mesh: handles.0,
+            bindings: handles.1,
+            spans: (first, first + 1),
+            instances,
+        });
     }
 
     /// Adds a draw of `material` of the spans given (an instanced material's: `Span::instances`), the empty ones left
@@ -354,6 +382,11 @@ pub enum Bindings<'a> {
         features: Group<'a>,
         /// The layer's slot of what the sublayer draws, the icon atlas, the relief's ground depth, the pixels' colors
         sublayer: Group<'a>,
+    },
+    /// A draw of the ground (`Material::Ground`)
+    Ground {
+        /// Its slot of the frame's uniforms, the sampler, the stack's pools (`raster::STACK`), the relief's
+        ground: Group<'a>,
     },
 }
 

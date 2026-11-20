@@ -279,14 +279,16 @@ impl Engine {
             &view_binding.layout,
         ));
 
+        let grid = Grid::new(&shared.memory);
+
         Self {
-            grid: Grid::new(&shared.memory),
+            raster_pass: RasterPass::new(&shared, grid.scene()),
+            grid,
             stencil_clear: crate::render::stencil_clear(&gpu.device, target),
             effects: crate::render::passes::effects::Effects::new(&gpu.device),
             effect_slots: Vec::new(),
             globe: GlobeBase::new(&gpu.device, target),
             sky: Sky::new(&gpu.device, target),
-            raster_pass: RasterPass::new(&shared),
             raster_masks: None,
             shared,
             glyphs: None,
