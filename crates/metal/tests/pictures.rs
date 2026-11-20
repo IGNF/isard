@@ -21,8 +21,8 @@ use isard_core::raster::cache::{Cache, Install, Motion, Plan, Sample};
 use isard_core::view::camera::Camera;
 use isard_core::view::camera::ReliefTops;
 use isard_core::view::tiles::{self, TileId};
-use isard_metal::draw::Node;
 use isard_metal::draw::Renderer;
+use isard_metal::draw::{Node, Part};
 use isard_metal::memory::Target;
 use isard_scene::Frame;
 use isard_scene::backdrop::{Backdrop, depth};
@@ -220,12 +220,86 @@ fn compare(
     let frame = Node {
         view,
         off_camera: false,
-        pass: Pass::Color,
-        lists,
+        parts: &[Part {
+            pass: Pass::Color,
+            lists,
+        }],
         target: None,
     };
 
     compare_nodes(renderer, &[frame], name);
+}
+
+/// A scene under `sun` drawn through the frame's graph and compared with wgpu's picture `name`: the `solid` lists'
+/// depth from the sun into its map and from the camera, then the frame (the ground, the lists, the shadows and the
+/// night multiplied into them, the lists' lights added on the depth drawn), the canvas the frame's
+fn compare_sunlit(
+    renderer: &Renderer,
+    (view, ground): (&isard_core::view::camera::View, (&DrawList, &dyn Resources)),
+    solid: &[(&DrawList, &dyn Resources)],
+    (sun, name): (Sun, &str),
+) {
+    let gpu = renderer.memory();
+    let mut shadows = Shadows::new(gpu, sun);
+    let sun_view = shadows.sun_view(view);
+    let sun_map = (
+        gpu.target(Target::Packed, (MAP, MAP)),
+        gpu.target(Target::Depth, (MAP, MAP)),
+    );
+    let camera_depth = (
+        gpu.target(Target::Packed, (WIDTH, HEIGHT)),
+        gpu.target(Target::Depth, (WIDTH, HEIGHT)),
+    );
+
+    shadows.prepare(
+        gpu,
+        (view, &sun_view),
+        ((WIDTH, HEIGHT), true),
+        (camera_depth.0.object(), sun_map.1.object()),
+    );
+
+    let colors: Vec<(&DrawList, &dyn Resources)> = std::iter::once(ground).chain(solid.iter().copied()).collect();
+    let shade: [(&DrawList, &dyn Resources); 1] = [(shadows.list(), &shadows)];
+    let depth = [Part {
+        pass: Pass::Depth,
+        lists: solid,
+    }];
+    let frame = [
+        Part {
+            pass: Pass::Color,
+            lists: &colors,
+        },
+        Part {
+            pass: Pass::Color,
+            lists: &shade,
+        },
+        Part {
+            pass: Pass::Lights,
+            lists: solid,
+        },
+    ];
+    let nodes = [
+        Node {
+            view: &sun_view,
+            off_camera: true,
+            parts: &depth,
+            target: Some((&sun_map.0, &sun_map.1)),
+        },
+        Node {
+            view,
+            off_camera: false,
+            parts: &depth,
+            target: Some((&camera_depth.0, &camera_depth.1)),
+        },
+        Node {
+            view,
+            off_camera: false,
+            parts: &frame,
+            target: None,
+        },
+    ];
+
+    compare_nodes(renderer, &nodes, name);
 }
 
 /// The frame's `nodes` drawn by `renderer` in turn, written to the test's folder as `metal-<name>.png`, compared with
@@ -436,6 +510,40 @@ fn vector_blocks() {
     }
 
     compare(&renderer, &view, &[(&layer.list, &layer)], "vector-blocks-alone");
+
+    // Over `raster_alone`'s raster, in the sun, then at night: their windows lit
+    let mut raster = Raster::loaded(gpu, &view);
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: 3,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let index = ground
+        .draw(&view, &mut [&mut raster], None, clock, None)
+        .expect("tiles to draw");
+
+    ground.upload(gpu);
+
+    let ground_list = ground.list(index, &view);
+    let sunlit = [
+        (Sun::new(220.0, 35.0, 0.6, 0.0), 0.0, "vector-blocks-in-the-sun"),
+        (Sun::new(f64::NAN, f64::NAN, 0.0, 0.9), 0.9, "vector-blocks-at-night"),
+    ];
+
+    for (sun, night, name) in sunlit {
+        let frame = Frame { night, ..frame };
+
+        if layer.prepare(&frame) {
+            layer.finish(&frame, None);
+        }
+        compare_sunlit(
+            &renderer,
+            (&view, (&ground_list, &ground)),
+            &[(&layer.list, &layer)],
+            (sun.expect("a sun or a night"), name),
+        );
+    }
 }
 
 /// `raster_alone`'s zoom: between two levels, its tiles enlarged
@@ -625,55 +733,17 @@ fn blocks_in_the_sun() {
 
     let ground_list = ground.list(index, &view);
 
-    // The sun, its map and the camera's depth
-    let mut shadows = Shadows::new(gpu, Sun::new(220.0, 35.0, 0.6, 0.0).expect("a sun casting shadows"));
-    let sun_view = shadows.sun_view(&view);
-    let sun_map = (
-        gpu.target(Target::Packed, (MAP, MAP)),
-        gpu.target(Target::Depth, (MAP, MAP)),
-    );
-    let camera_depth = (
-        gpu.target(Target::Packed, (WIDTH, HEIGHT)),
-        gpu.target(Target::Depth, (WIDTH, HEIGHT)),
-    );
-
-    shadows.prepare(
-        gpu,
-        (&view, &sun_view),
-        ((WIDTH, HEIGHT), true),
-        (camera_depth.0.object(), sun_map.1.object()),
-    );
-
     let blocks: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
-    let frame_lists: Vec<(&DrawList, &dyn Resources)> = std::iter::once((&ground_list, &ground as &dyn Resources))
-        .chain(blocks.iter().copied())
-        .chain(std::iter::once((shadows.list(), &shadows as &dyn Resources)))
-        .collect();
-    let nodes = [
-        Node {
-            view: &sun_view,
-            off_camera: true,
-            pass: Pass::Depth,
-            lists: &blocks,
-            target: Some((&sun_map.0, &sun_map.1)),
-        },
-        Node {
-            view: &view,
-            off_camera: false,
-            pass: Pass::Depth,
-            lists: &blocks,
-            target: Some((&camera_depth.0, &camera_depth.1)),
-        },
-        Node {
-            view: &view,
-            off_camera: false,
-            pass: Pass::Color,
-            lists: &frame_lists,
-            target: None,
-        },
-    ];
 
-    compare_nodes(&renderer, &nodes, "blocks-in-the-sun");
+    compare_sunlit(
+        &renderer,
+        (&view, (&ground_list, &ground)),
+        &blocks,
+        (
+            Sun::new(220.0, 35.0, 0.6, 0.0).expect("a sun casting shadows"),
+            "blocks-in-the-sun",
+        ),
+    );
 }
 
 /// `globe_alone`'s zoom: the whole globe in the frame

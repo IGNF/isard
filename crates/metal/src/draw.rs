@@ -110,17 +110,24 @@ impl Frame {
     }
 }
 
-/// A pass of a frame (`isard_core::draw::graph::Node`): its lists drawn from its view in its pass, into its target
-/// or the frame
+/// A part of a node: lists drawn in turn in one of the layers' passes
+#[derive(Clone, Copy)]
+pub struct Part<'a> {
+    /// The layers' pass they are drawn in
+    pub pass: Pass,
+    /// The lists, in turn
+    pub lists: &'a [(&'a DrawList, &'a dyn Resources)],
+}
+
+/// A pass of a frame (`isard_core::draw::graph::Node`): its parts drawn from its view, in turn in one render pass (the
+/// frame's colors, the shadows over them, the lights added on the depth drawn), into its target or the frame
 pub struct Node<'a> {
     /// What it is drawn from
     pub view: &'a View,
     /// The view is not the camera's (the sun's: `ViewUniforms`' ordinal and flag)
     pub off_camera: bool,
-    /// The layers' pass drawn in it
-    pub pass: Pass,
-    /// The lists drawn, in turn
-    pub lists: &'a [(&'a DrawList, &'a dyn Resources)],
+    /// What is drawn in it, in turn
+    pub parts: &'a [Part<'a>],
     /// Drawn into these, single sampled, cleared (a depth packed in a color, a depth: `Memory::target`); None, the
     /// frame
     pub target: Option<(&'a Image, &'a Image)>,
@@ -456,8 +463,10 @@ impl Renderer {
         let frame = Node {
             view,
             off_camera: false,
-            pass: Pass::Color,
-            lists,
+            parts: &[Part {
+                pass: Pass::Color,
+                lists,
+            }],
             target: None,
         };
 
@@ -516,9 +525,11 @@ impl Renderer {
                 bytemuck::bytes_of(&ViewUniforms::new(node.view, (0, node.off_camera), &NO_CLIP)),
             );
             // The pipelines first: they write nothing, the frame's copies then go before its commands
-            for (list, _) in node.lists {
-                for (material, _) in list.runs() {
-                    self.make(material, node.pass, node.samples())?;
+            for part in node.parts {
+                for (list, _) in part.lists {
+                    for (material, _) in list.runs() {
+                        self.make(material, part.pass, node.samples())?;
+                    }
                 }
             }
         }
@@ -553,8 +564,10 @@ impl Renderer {
                 samples: node.samples(),
             };
 
-            for (list, resources) in node.lists {
-                self.encode(&mut frame, (list, *resources), (node.pass, view))?;
+            for part in node.parts {
+                for (list, resources) in part.lists {
+                    self.encode(&mut frame, (list, *resources), (part.pass, view))?;
+                }
             }
             frame.encoder.endEncoding();
         }
