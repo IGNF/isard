@@ -27,8 +27,8 @@
  *                left alone 3 s: frames drawn 0
  *
  * - During the drag: the frames a second, the 95th percentile and the longest interval between frames, the main
- *   thread's tasks over 50 ms (their count and total), the JS heap after, the WebGL draw calls a frame (0 through
- *   WebGPU: those are not counted) and the main thread's busy time a frame (Chrome's own counter).
+ *   thread's tasks over 50 ms (their count and total), the JS heap alive after (collected first), the draw calls a
+ *   frame (WebGL2's, or a WebGPU render pass's) and the main thread's busy time a frame (Chrome's own counter).
  * - Left alone: the frames the map drew while nothing moved. A still map draws 0; a playing flow draws each frame
  *   (the streets' wind is also zoomed out below street level, where its particles stop and the map should idle).
  * - Features' pages first print their layer's creation time, its first frame and its memory.
@@ -62,6 +62,8 @@ const LOAD_MS = 8000;
 const DRAG_MS = 6000;
 /** Left alone after the drag, its frames drawn counted */
 const IDLE_MS = 3000;
+/** Waited before: the drag's inertia ends (`ui/interaction.ts`: about 1.5 s), its frames not idle */
+const SETTLE_MS = 2000;
 /** The width of the label column */
 const LABEL = 20;
 
@@ -117,17 +119,20 @@ if (notBuilt.length) {
 }
 
 /**
- * Run in the page before its scripts: the times of its frames, its long tasks and its WebGL draw calls (in all, and
- * the frames that drew any), from `window.__perf.start`
+ * Run in the page before its scripts: the times of its frames, its long tasks and its draw calls, WebGL2's or a WebGPU
+ * render pass's (in all, and the frames that drew any), from `window.__perf.start`
  */
 const PROBE = `
   window.__perf = { frames: [], long: [], draws: 0, drawn: 0, start: Infinity };
   let calls = 0;
   const gl = WebGL2RenderingContext.prototype;
-  ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced'].forEach((name) => {
-    const draw = gl[name];
-    gl[name] = function (...a) { calls++; return draw.apply(this, a); };
+  const count = (proto, names) => names.forEach((name) => {
+    const draw = proto[name];
+    proto[name] = function (...a) { calls++; return draw.apply(this, a); };
   });
+  count(gl, ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']);
+  if (typeof GPURenderPassEncoder !== 'undefined')
+    count(GPURenderPassEncoder.prototype, ['draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect']);
   const frame = (t) => {
     if (t >= window.__perf.start) {
       window.__perf.frames.push(t);
@@ -149,14 +154,13 @@ interface Measure {
   long: number[];
   draws: number;
   drawn: number;
-  heap: number;
 }
 
 const isMeasure = (value: unknown): value is Measure =>
-  typeof value === 'object' && value !== null && 'frames' in value && 'long' in value && 'heap' in value;
+  typeof value === 'object' && value !== null && 'frames' in value && 'long' in value && 'drawn' in value;
 
 const MEASURE =
-  '({ frames: window.__perf.frames, long: window.__perf.long, draws: window.__perf.draws, drawn: window.__perf.drawn, heap: performance.memory?.usedJSHeapSize ?? 0 })';
+  '({ frames: window.__perf.frames, long: window.__perf.long, draws: window.__perf.draws, drawn: window.__perf.drawn })';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -182,14 +186,30 @@ const isFeaturesResult = (
 ): value is { addMs: number; firstFrameMs: number; dataMb: number; layerMb: number } =>
   typeof value === 'object' && value !== null && 'addMs' in value && 'layerMb' in value;
 
-/** The frames the map drew while left alone for `IDLE_MS` */
+/** The frames the map drew while left alone for `IDLE_MS`, once what moved it settled (`SETTLE_MS`) */
 const idleFrames = async (page: Page): Promise<number> => {
+  await sleep(SETTLE_MS);
   await page.evaluate('window.__perf.drawn = 0; window.__perf.start = performance.now()');
   await sleep(IDLE_MS);
 
   const measure: unknown = await page.evaluate(MEASURE);
 
   return isMeasure(measure) ? measure.drawn : -1;
+};
+
+/**
+ * The JS heap still alive (bytes): read after a collection, once the drag's frames are read (its pause not among
+ * them). Without it, the heap is wherever the collector last ran: the same build's runs differed by 80 MB
+ */
+const liveHeap = async (page: Page): Promise<number> => {
+  const cdp = await page.createCDPSession();
+
+  await cdp.send('HeapProfiler.collectGarbage');
+  await cdp.detach();
+
+  const heap: unknown = await page.evaluate('performance.memory?.usedJSHeapSize ?? 0');
+
+  return typeof heap === 'number' ? heap : 0;
 };
 
 /** The main thread's busy time so far (ms), from Chrome's own counters */
@@ -258,8 +278,6 @@ const idleLine = async (page: Page, label: string) => {
       await page.mouse.wheel({ deltaY: 400 });
       await sleep(50);
     }
-    await sleep(2000);
-
     return `, zoomed out ${await idleFrames(page)}`;
   };
   const below = label.endsWith('wind-streets') ? await zoomedOut() : '';
@@ -293,7 +311,8 @@ const measureTarget = async (browser: Browser, origin: string, { label, path, fe
 
   const busyMs = (await busy()) - busyBefore;
   const measure: unknown = await page.evaluate(MEASURE);
-  const { frames, long, draws, heap } = isMeasure(measure) ? measure : { frames: [], long: [], draws: 0, heap: 0 };
+  const { frames, long, draws } = isMeasure(measure) ? measure : { frames: [], long: [], draws: 0 };
+  const heap = await liveHeap(page);
   const intervals = gaps(frames);
   const seconds = ((frames.at(-1) ?? 0) - (frames[0] ?? 0)) / 1000;
   const perFrame = Math.max(frames.length, 1);
