@@ -27,8 +27,8 @@
  *                left alone 3 s: frames drawn 0
  *
  * - During the drag: the frames a second, the 95th percentile and the longest interval between frames, the main
- *   thread's tasks over 50 ms (their count and total), the JS heap after, the WebGL draw calls a frame (0 through
- *   WebGPU: those are not counted) and the main thread's busy time a frame (Chrome's own counter).
+ *   thread's tasks over 50 ms (their count and total), the JS heap after, the draw calls a frame (WebGL2's, or a WebGPU
+ *   render pass's) and the main thread's busy time a frame (Chrome's own counter).
  * - Left alone: the frames the map drew while nothing moved. A still map draws 0; a playing flow draws each frame
  *   (the streets' wind is also zoomed out below street level, where its particles stop and the map should idle).
  * - Features' pages first print their layer's creation time, its first frame and its memory.
@@ -117,17 +117,20 @@ if (notBuilt.length) {
 }
 
 /**
- * Run in the page before its scripts: the times of its frames, its long tasks and its WebGL draw calls (in all, and
- * the frames that drew any), from `window.__perf.start`
+ * Run in the page before its scripts: the times of its frames, its long tasks and its draw calls, WebGL2's or a WebGPU
+ * render pass's (in all, and the frames that drew any), from `window.__perf.start`
  */
 const PROBE = `
   window.__perf = { frames: [], long: [], draws: 0, drawn: 0, start: Infinity };
   let calls = 0;
   const gl = WebGL2RenderingContext.prototype;
-  ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced'].forEach((name) => {
-    const draw = gl[name];
-    gl[name] = function (...a) { calls++; return draw.apply(this, a); };
+  const count = (proto, names) => names.forEach((name) => {
+    const draw = proto[name];
+    proto[name] = function (...a) { calls++; return draw.apply(this, a); };
   });
+  count(gl, ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']);
+  if (typeof GPURenderPassEncoder !== 'undefined')
+    count(GPURenderPassEncoder.prototype, ['draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect']);
   const frame = (t) => {
     if (t >= window.__perf.start) {
       window.__perf.frames.push(t);
