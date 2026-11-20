@@ -1,0 +1,214 @@
+//! A 3D tile's Gaussian splats in the GPU's memory, without a GPU, as every backend with compute draws them: their data
+//! in a table (two `Rgba32Uint` texels a splat, `tiles3d::vertices::SPLAT_STRIDE` bytes), their order back to front (a
+//! storage buffer), sorted again on the GPU when the view turned by more than a degree (a counting sort of their depths
+//! in 65,536 bins: `compute::Kernel::Splats*`, `sort.wgsl`), then projected once a frame in that order
+//! (`Kernel::SplatsProject`, `splats.wgsl`) into the instances their quads are drawn from (`Material::Splats`).
+//!
+//! Two splats in one bin keep no order between them (the sort's places are taken atomically): a bin is a 65,536th of
+//! the tile's depth. The browser's WebGL2 fallback, without compute, sorts and projects them its own way.
+
+use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Table, TableFormat};
+use tiles3d::vertices::SPLAT_STRIDE;
+
+/// Texels a row of a splats' table (two a splat), at least: wider for a tile of more splats than this many rows hold
+/// (a single file's millions), the rows kept within the `MAX_SIDE` every GPU has
+const SPLAT_ROW: u32 = 2048;
+/// The side of a texture every GPU has: its rows, its width
+const MAX_SIDE: u32 = 8192;
+/// Bytes of a texel of a splats' table (`Rgba32Uint`)
+const SPLAT_TEXEL: usize = 16;
+/// Bytes of a projected splat (`splats.wgsl`'s `projected`, `Material::Splats`' instances)
+pub const PROJECTED_STRIDE: usize = 32;
+/// The sort's bins (`sort.wgsl`)
+pub const BINS: u32 = 65_536;
+/// The view's turn (the cosine between the directions) under which a tile's order is kept: about a degree
+const KEEP: f32 = 0.999_85;
+
+/// The texels a row of the table of `count` splats: `SPLAT_ROW`, doubled until its rows fit (`MAX_SIDE` wide at most,
+/// 32 million splats)
+#[must_use]
+pub const fn splat_row(count: usize) -> u32 {
+    let mut row = SPLAT_ROW;
+
+    while (count * 2).div_ceil(row as usize) > MAX_SIDE as usize && row < MAX_SIDE {
+        row *= 2;
+    }
+
+    row
+}
+
+/// The sort's uniforms (`sort.wgsl`'s `Sort`)
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct SortUniforms {
+    direction: [f32; 4],
+    span: f32,
+    count: u32,
+    pad: [u32; 2],
+}
+
+/// The dot product of two vectors
+fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0].mul_add(b[0], a[1].mul_add(b[1], a[2] * b[2]))
+}
+
+/// A tile's splats (a piece a file): their data, their order, what their sort and projection work in
+pub struct SplatPiece {
+    /// Their data, two texels a splat, `splat_row` texels a row
+    pub data: Table,
+    /// Their order back to front: written by the sort, read by the projection
+    pub order: Buffer,
+    /// How many
+    pub count: u32,
+    /// The box of their centers (tile frame): the depths the sort spreads its bins between
+    pub bounds: [[f32; 3]; 2],
+    /// The depth of the box's farthest corner along the last frame's view: a tile's pieces drawn the farthest first
+    pub depth: f32,
+    /// The view direction (in the tile's frame) the order was sorted for, none yet
+    pub sorted_for: Option<[f32; 3]>,
+    /// The sort's uniforms and each splat's bin, made the first time it is sorted
+    pub sort: Option<(Buffer, Buffer)>,
+    /// Their projection for the frame, made the first time they are drawn
+    pub projected: Option<Buffer>,
+    /// To sort before they are projected this frame (the view turned)
+    pub due: bool,
+}
+
+impl SplatPiece {
+    /// Splats in `gpu`'s memory from their vertices (`SPLAT_STRIDE` bytes each), their order first as they come; None
+    /// for none
+    ///
+    /// # Errors
+    ///
+    /// When the GPU cannot make their table
+    pub fn new(gpu: &dyn Gpu, vertices: &[u8]) -> Result<Option<Self>, String> {
+        let count = vertices.len() / SPLAT_STRIDE;
+
+        if count == 0 {
+            return Ok(None);
+        }
+
+        let row = splat_row(count);
+        let rows = (count * 2).div_ceil(row as usize) as u32;
+        let data = gpu.grid(TableFormat::Rgba32Uint, (row, rows))?;
+        let mut texels = vertices[..count * SPLAT_STRIDE].to_vec();
+
+        texels.resize(row as usize * rows as usize * SPLAT_TEXEL, 0);
+        gpu.write_table(&data, &texels);
+
+        let order: Vec<u32> = (0..count as u32).collect();
+        let center = |v: &[u8; SPLAT_STRIDE]| -> [f32; 3] {
+            std::array::from_fn(|i| f32::from_le_bytes([v[i * 4], v[i * 4 + 1], v[i * 4 + 2], v[i * 4 + 3]]))
+        };
+        let bounds = vertices[..count * SPLAT_STRIDE]
+            .as_chunks::<SPLAT_STRIDE>()
+            .0
+            .iter()
+            .map(center)
+            .fold([[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]], |[lo, hi], c| {
+                [
+                    std::array::from_fn(|i| lo[i].min(c[i])),
+                    std::array::from_fn(|i| hi[i].max(c[i])),
+                ]
+            });
+
+        Ok(Some(Self {
+            data,
+            order: gpu.buffer(BufferUse::Storage, bytemuck::cast_slice(&order)),
+            count: count as u32,
+            bounds,
+            depth: 0.0,
+            sorted_for: None,
+            sort: None,
+            projected: None,
+            due: false,
+        }))
+    }
+
+    /// Its bytes in the GPU's memory (its table, its order; its sort's and projection's once made)
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        let count = self.count as usize;
+        let row = splat_row(count) as usize;
+
+        (count * 2).div_ceil(row) * row * SPLAT_TEXEL
+            + count * 4
+            + self.sort.as_ref().map_or(0, |_| count * 4)
+            + self.projected.as_ref().map_or(0, |_| count * PROJECTED_STRIDE)
+    }
+
+    /// Whether its order was sorted for a view turned from `direction` (the view's in the tile's frame, unit)
+    #[must_use]
+    pub fn turned(&self, direction: [f32; 3]) -> bool {
+        self.sorted_for.is_none_or(|sorted| dot(sorted, direction) < KEEP)
+    }
+
+    /// Sorted again on the GPU this frame when the view turned from its order (`due`), along `direction`; projected
+    /// this frame, its projection made the first time
+    pub fn prepare(&mut self, gpu: &dyn Gpu, direction: [f32; 3]) {
+        self.due = false;
+        if self.projected.is_none() {
+            self.projected = Some(gpu.buffer(BufferUse::Storage, &vec![0; self.count as usize * PROJECTED_STRIDE]));
+        }
+        if !self.turned(direction) {
+            return;
+        }
+
+        let (uniforms, _) = self.sort.get_or_insert_with(|| {
+            (
+                gpu.uniforms(size_of::<SortUniforms>() as u64),
+                gpu.buffer(BufferUse::Storage, &vec![0; self.count as usize * 4]),
+            )
+        });
+        // The depths of the box's corners along the view: the farthest and the nearest
+        let [lo, hi] = self.bounds;
+        let (near, far) = (0..8)
+            .map(|k| {
+                let corner = [0, 1, 2].map(|axis| if k >> axis & 1 == 0 { lo[axis] } else { hi[axis] });
+
+                dot(corner, direction)
+            })
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(n, f), d| (n.min(d), f.max(d)));
+
+        gpu.write(
+            uniforms,
+            0,
+            bytemuck::bytes_of(&SortUniforms {
+                direction: [direction[0], direction[1], direction[2], far],
+                span: (near - far).min(-1e-6),
+                count: self.count,
+                pad: [0; 2],
+            }),
+        );
+        self.sorted_for = Some(direction);
+        self.due = true;
+    }
+}
+
+/// The view of a tile's splats from `view`: the depth of its anchor (ECEF, its clip `w`: the farthest tile drawn
+/// first) and the view's direction in the tile's frame (unit), along which they are sorted
+#[must_use]
+pub fn view_of(view: &isard_core::view::camera::View, anchor: glam::DVec3) -> (f64, [f32; 3]) {
+    let row = (view.view_proj * view.ecef_matrix(anchor)).row(3);
+
+    (row.w, row.truncate().normalize_or_zero().as_vec3().to_array())
+}
+
+/// A tile's splats, a piece a file (`addSplats`): each by the depth of its box's farthest corner along `direction` (a
+/// capture's background, kilometres across, before the scene in front of it), then in the order they draw, the
+/// farthest first (a few, by insertion)
+pub fn order_pieces(pieces: &mut [SplatPiece], direction: [f32; 3]) {
+    for piece in pieces.iter_mut() {
+        let [lo, hi] = piece.bounds;
+
+        piece.depth = (0..3).map(|i| (lo[i] * direction[i]).max(hi[i] * direction[i])).sum();
+    }
+    for i in 1..pieces.len() {
+        let mut j = i;
+
+        while j > 0 && pieces[j - 1].depth < pieces[j].depth {
+            pieces.swap(j - 1, j);
+            j -= 1;
+        }
+    }
+}

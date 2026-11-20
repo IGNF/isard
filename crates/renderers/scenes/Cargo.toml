@@ -10,6 +10,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+bytemuck = "1"
 glam = { workspace = true }
 isard-core = { path = "../../core" }
 # The 3D Tiles' tileset placed at the center (`tileset_json`: the ground's frame there)

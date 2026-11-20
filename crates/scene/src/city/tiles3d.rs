@@ -6,10 +6,12 @@
 //! the layer's (`isard-wgpu`'s `tiles3d`), its Gaussian splats too (a pass of their own).
 
 use super::meshes::Mesh;
+use super::splats::{BINS, SplatPiece};
 use crate::frame::Frame;
 use crate::overlay::{Drape, DrapeStyle};
 use glam::DVec3;
-use isard_core::draw::gpu::{Buffer, Gpu, Object, Table, TableFormat};
+use isard_core::draw::compute::{Dispatch, DispatchList, Kernel, workgroups_of};
+use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Object, Table, TableFormat};
 use isard_core::draw::material::ModelPart;
 use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Pass, Passes};
 
@@ -84,6 +86,16 @@ fn tile_frame(anchor: DVec3, tile: usize, table: Option<&Drape>) -> [[f32; 4]; 4
     ]
 }
 
+/// A dispatch's bindings: a piece of splats (`p`) of the tile drawn `k`-th
+const fn piece_handle(k: usize, p: usize) -> Handle {
+    Handle(((k as u32) << 12) | p as u32)
+}
+
+/// The tile's place and the piece of a dispatch's bindings (`piece_handle`)
+const fn piece_of(handle: Handle) -> (usize, usize) {
+    ((handle.0 >> 12) as usize, (handle.0 & 0xfff) as usize)
+}
+
 /// A tile's content once loaded: its mesh and its features' colors
 pub struct Tile {
     /// Its primitives (quantized), textures and points, about its anchor
@@ -91,13 +103,19 @@ pub struct Tile {
     /// Its features' colors (`color_features`): a table of `feature_count` RGBA8 texels, and the version of the
     /// layer's colors it holds (0: none)
     pub colors: Option<(Table, u32)>,
+    /// Its Gaussian splats, a piece a file (drawn by a backend with compute; the WebGL2 fallback keeps its own)
+    pub splats: Vec<SplatPiece>,
 }
 
 impl Tile {
     /// A tile of `mesh`, its features in the layer's color
     #[must_use]
     pub const fn new(mesh: Mesh) -> Self {
-        Self { mesh, colors: None }
+        Self {
+            mesh,
+            colors: None,
+            splats: Vec::new(),
+        }
     }
 
     /// Its features' colors written (`rgba`: four bytes a feature, alpha 0 the layer's color, 1 hidden), of the
@@ -192,6 +210,10 @@ pub struct TileDraws {
     /// The draped raster's pool
     pool: Option<Object>,
     list: DrawList,
+    /// The splats' sort and projection of the frame (`list_splats`), and the bins every sort counts in, one tile
+    /// after the other
+    dispatches: DispatchList,
+    bins: Option<Buffer>,
 }
 
 impl TileDraws {
@@ -276,6 +298,17 @@ impl TileDraws {
     pub fn mesh_of<'a>(&self, draw: &Draw, tile: &'a Tile) -> Option<isard_core::draw::Mesh<'a>> {
         let part = draw.bindings.0 as usize;
 
+        if draw.material == Material::Splats {
+            let piece = tile.splats.get(part)?;
+
+            return Some(isard_core::draw::Mesh {
+                vertices: Some(piece.projected.as_ref()?),
+                indices: None,
+                instances: None,
+                more: None,
+                short: false,
+            });
+        }
         if draw.material == Material::TilePoints {
             return Some(isard_core::draw::Mesh {
                 vertices: Some(&tile.mesh.points.get(part)?.buffer),
@@ -312,6 +345,16 @@ impl TileDraws {
             _ => None,
         };
 
+        if draw.material == Material::Splats {
+            let piece = tile.splats.get(draw.bindings.0 as usize)?;
+
+            return Some(Bindings::Splats {
+                layer: self.layer_group(k)?,
+                tile: self.tile_group(k, tile),
+                data: Group::tables(&[Some(piece.data.object())]),
+            });
+        }
+
         Some(Bindings::Tiles3d {
             layer: self.layer_group(k)?,
             tile: self.tile_group(k, tile),
@@ -323,6 +366,94 @@ impl TileDraws {
     #[must_use]
     pub const fn list(&self) -> &DrawList {
         &self.list
+    }
+
+    /// The dispatches of the frame: its splats sorted where the view turned, then projected
+    #[must_use]
+    pub const fn dispatches(&self) -> &DispatchList {
+        &self.dispatches
+    }
+
+    /// The splats of the tiles drawn `splatted` (their places in the frame's order, the farthest first; each tile's
+    /// pieces in their order, `splats::order_pieces`): their sort where due and their projection dispatched, their
+    /// quads drawn after the meshes and points, each with its tile's level. Their pieces prepared before
+    /// (`SplatPiece::prepare`); `content`: a drawn tile's by its place
+    pub fn list_splats<'a>(&mut self, gpu: &dyn Gpu, splatted: &[usize], content: impl Fn(usize) -> Option<&'a Tile>) {
+        self.dispatches.clear();
+
+        if self.bins.is_none() {
+            self.bins = Some(gpu.buffer(BufferUse::Storage, &vec![0; BINS as usize * 4]));
+        }
+
+        for &k in splatted {
+            let (Some(tile), Some(drawn)) = (content(k), self.drawn.get(k)) else {
+                continue;
+            };
+
+            self.list.set_reference(drawn.reference);
+            for (p, piece) in tile.splats.iter().enumerate() {
+                let handles = (Handle(k as u32), Handle(p as u32));
+                let grid = workgroups_of(piece.count);
+
+                if piece.due {
+                    self.dispatches
+                        .push(Kernel::SplatsClear, piece_handle(k, p), [BINS / 256, 1, 1]);
+                    self.dispatches.push(Kernel::SplatsCount, piece_handle(k, p), grid);
+                    self.dispatches.push(Kernel::SplatsScan, piece_handle(k, p), [1, 1, 1]);
+                    self.dispatches.push(Kernel::SplatsPlace, piece_handle(k, p), grid);
+                }
+                self.dispatches.push(Kernel::SplatsProject, piece_handle(k, p), grid);
+                self.list.push_spans(
+                    Material::Splats,
+                    handles,
+                    [isard_core::draw::Span::instances((0, piece.count), (0, 4))],
+                );
+            }
+        }
+    }
+
+    /// The groups of a dispatch of `tile`'s splats (`list_splats`), from group 1: the tile's slot of uniforms and the
+    /// layer's (1), the sort's or the projection's (2), the piece's data (3)
+    #[must_use]
+    pub fn dispatch_groups<'a>(&'a self, dispatch: &Dispatch, tile: &'a Tile) -> Option<Vec<Group<'a>>> {
+        let (k, p) = piece_of(dispatch.bindings);
+        let piece = tile.splats.get(p)?;
+        let group = match dispatch.kernel {
+            Kernel::SplatsProject => Group::tables(&[
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(piece.order.object()),
+                Some(piece.projected.as_ref()?.object()),
+            ]),
+            _ => {
+                let (uniforms, keys) = piece.sort.as_ref()?;
+
+                Group::tables(&[
+                    None,
+                    None,
+                    Some(uniforms.object()),
+                    Some(self.bins.as_ref()?.object()),
+                    Some(keys.object()),
+                    Some(piece.order.object()),
+                ])
+            }
+        };
+
+        Some(vec![
+            self.layer_group(k)?,
+            group,
+            Group::tables(&[Some(piece.data.object())]),
+        ])
+    }
+
+    /// The tile a dispatch works on (its index in the tree)
+    #[must_use]
+    pub fn dispatch_tile(&self, dispatch: &Dispatch) -> Option<usize> {
+        self.drawn.get(piece_of(dispatch.bindings).0).map(|d| d.tile)
     }
 
     /// The layer's group of the tile drawn `k`-th (`drawn`): its slot of uniforms, the layer's, the drape's pool (what

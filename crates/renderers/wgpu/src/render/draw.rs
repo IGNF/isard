@@ -132,7 +132,7 @@ fn groups_of(bindings: draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
             Some((groups::tiles3d_tile(shared, &tile)?, None)),
             Some((groups::tiles3d_image(shared, &image)?, None)),
         ]),
-        draw::Bindings::Ground { .. } | draw::Bindings::Own { .. } => None,
+        draw::Bindings::Ground { .. } | draw::Bindings::Own { .. } | draw::Bindings::Splats { .. } => None,
     }
 }
 

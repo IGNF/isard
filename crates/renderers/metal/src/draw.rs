@@ -169,6 +169,7 @@ fn vertex_descriptor(vertices: material::Vertices) -> Retained<MTLVertexDescript
                     material::Format::Unorm16x2 => MTLVertexFormat::UShort2Normalized,
                     material::Format::Unorm8x4 => MTLVertexFormat::UChar4Normalized,
                     material::Format::Uint16x2 => MTLVertexFormat::UShort2,
+                    material::Format::Float16x2 => MTLVertexFormat::Half2,
                 });
                 at.setOffset(attribute.offset as usize);
                 at.setBufferIndex(buffer);
@@ -216,6 +217,7 @@ fn groups_of(bindings: Bindings<'_>) -> Vec<Group<'_>> {
             image,
         } => vec![overlay, primitive, image],
         Bindings::Tiles3d { layer, tile, image } => vec![layer, tile, image],
+        Bindings::Splats { layer, tile, data } => vec![layer, tile, data],
         Bindings::Volumes {
             overlay,
             features,

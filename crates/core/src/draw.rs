@@ -137,6 +137,9 @@ pub enum Material {
     },
     /// A 3D tile's points (`lidar::points` instances), facing the screen, over the finest level
     TilePoints,
+    /// A 3D tile's Gaussian splats, projected by compute (`compute::Kernel::SplatsProject`) back to front: a quad an
+    /// instance, blended over the finest level
+    Splats,
     /// A model's primitive (`Mesh`: its vertices, the instances, its features or skin; indexed), at every instance:
     /// textured or not (`TEXTURED`), glass (its color's alpha under 1) or not, and the part of its draws: those the
     /// camera can show in the frame, the same lit at night, all in the picking pass (their index the instance's), those
@@ -220,6 +223,7 @@ impl Material {
                 ..
             }
             | Self::TilePoints
+            | Self::Splats
             | Self::Ground { lifted: false }
             | Self::Space
             | Self::Atmosphere
@@ -266,9 +270,10 @@ impl Material {
     pub const fn constants(self) -> &'static [(&'static str, f64)] {
         match self {
             Self::Models { textured: true, .. } | Self::Tiles3d { textured: true, .. } => &[("TEXTURED", 1.0)],
-            Self::Models { textured: false, .. } | Self::Tiles3d { textured: false, .. } | Self::TilePoints => {
-                &[("TEXTURED", 0.0)]
-            }
+            Self::Models { textured: false, .. }
+            | Self::Tiles3d { textured: false, .. }
+            | Self::TilePoints
+            | Self::Splats => &[("TEXTURED", 0.0)],
             _ => &[],
         }
     }
@@ -594,6 +599,15 @@ pub enum Bindings<'a> {
         tile: Group<'a>,
         /// Its primitive's image (binding 1, `Group::tables`; the backend's white texel without)
         image: Group<'a>,
+    },
+    /// A 3D tile's splats' draw (`Material::Splats`): the tile's groups (as `Tiles3d`'s), their data at 3
+    Splats {
+        /// Its slot of the tiles' uniforms, the layer's (as `Tiles3d::layer`)
+        layer: Group<'a>,
+        /// Its features' colors and drape's page table (as `Tiles3d::tile`)
+        tile: Group<'a>,
+        /// Their data (binding 1, `Group::tables`: a table of `Rgba32Uint` texels, two a splat)
+        data: Group<'a>,
     },
     /// A symbol layer's draw (`Material::Symbols`): no features' group, its own at 2, the scene's depth at 3
     Symbols {
