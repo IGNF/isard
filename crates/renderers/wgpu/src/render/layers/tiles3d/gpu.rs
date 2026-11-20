@@ -77,9 +77,11 @@ pub struct GpuMesh {
     /// The properties of its features, a JavaScript array of one object per feature (its vertices' features index it)
     #[cfg(target_arch = "wasm32")]
     pub properties: Option<JsValue>,
+    /// The properties of its features natively (its vertices' features index their rows)
+    #[cfg(not(target_arch = "wasm32"))]
+    pub properties: Option<std::rc::Rc<tiles3d::decode::Properties>>,
     /// The version of the layer's colors last asked of the page for its features (`Tiles3dLayer::feature_colors`),
     /// whether or not it answered: 0 for none
-    #[cfg(target_arch = "wasm32")]
     pub colors_asked: u32,
     /// Its splats' bytes on the GPU (its mesh's counted by the mesh)
     bytes: usize,
@@ -132,6 +134,9 @@ pub struct Upload<'a> {
     pub device: &'a wgpu::Device,
     pub queue: &'a wgpu::Queue,
     pub splat_layout: &'a wgpu::BindGroupLayout,
+    /// Its opaque images compressed for the GPU, as the workers do (`setTiles3dCompressTextures`; natively)
+    #[cfg(not(target_arch = "wasm32"))]
+    pub compress: bool,
     #[cfg(target_arch = "wasm32")]
     pub mips: &'a Mips,
     #[cfg(target_arch = "wasm32")]
@@ -147,9 +152,7 @@ impl GpuMesh {
         Self {
             tile: Tile::new(mesh),
             splats: Vec::new(),
-            #[cfg(target_arch = "wasm32")]
             properties: None,
-            #[cfg(target_arch = "wasm32")]
             colors_asked: 0,
             bytes: 0,
             used: frame,
@@ -166,24 +169,55 @@ fn buffer(device: &wgpu::Device, label: &str, usage: wgpu::BufferUsages, bytes: 
     })
 }
 
-/// A decoded image made a mipmapped image of the GPU's memory natively, and its bytes there (RGBA8, its mipmaps a
-/// third more)
+/// A tile's image natively: decoded by the application's decoder, or a KTX2 image's bytes (transcoded as it is
+/// uploaded, `texture`)
+#[cfg(not(target_arch = "wasm32"))]
+pub enum TileImage {
+    /// Decoded, straight alpha
+    Decoded(crate::host::Image),
+    /// A KTX2 (Basis Universal) image
+    Ktx2(Vec<u8>),
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl TileImage {
+    /// An image of a tile (`bytes` of media type `mime`): a KTX2 one kept, another decoded by the application's
+    /// decoder; None where it cannot be
+    pub async fn of(bytes: &[u8], mime: &str) -> Option<Self> {
+        if mime == "image/ktx2" {
+            return Some(Self::Ktx2(bytes.to_vec()));
+        }
+
+        crate::host::native::decode_file_image(bytes.to_vec())
+            .await
+            .map(Self::Decoded)
+    }
+}
+
+/// A tile's image made an image of the GPU's memory natively, as the page's decoding workers make it: a KTX2 image
+/// transcoded to the best format the GPU reads (`tiles3d::texture::ktx2`), an opaque one compressed in BC1 or ETC1 when
+/// `up.compress` (`tiles3d::texture::compress`), else RGBA8 mipmapped; and its bytes there
 #[cfg(not(target_arch = "wasm32"))]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "taken as in a browser, where the bitmap is closed once copied"
 )]
-fn texture(up: &Upload, image: crate::host::Image) -> Option<(isard_core::draw::gpu::Image, usize)> {
-    use isard_core::draw::gpu::Gpu as _;
+fn texture(up: &Upload, image: std::rc::Rc<TileImage>) -> Option<(isard_core::draw::gpu::Image, usize)> {
+    tile_image(up.memory, &image, up.compress)
+}
 
-    let (width, height) = image.dimensions();
-    let made = up
-        .memory
-        .image(image.pixels(), (width, height), true)
-        .inspect_err(|e| crate::host::warn(&format!("3D Tiles: {e}")))
-        .ok()?;
+/// An image of a tile or a model made an image of the GPU's memory natively (`texture`); `compress`: an opaque one
+/// compressed in BC1 or ETC1 (a 3D Tiles layer's, `setTiles3dCompressTextures`)
+#[cfg(not(target_arch = "wasm32"))]
+pub fn tile_image(memory: &Memory, image: &TileImage, compress: bool) -> Option<(isard_core::draw::gpu::Image, usize)> {
+    let made = match image {
+        TileImage::Ktx2(bytes) => isard_scene::city::images::ktx2(memory, bytes),
+        TileImage::Decoded(image) => {
+            isard_scene::city::images::decoded(memory, image.pixels(), image.dimensions(), compress)
+        }
+    };
 
-    Some((made, (width * height) as usize * 4 * 4 / 3))
+    made.inspect_err(|e| crate::host::warn(&format!("3D Tiles: {e}"))).ok()
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -205,6 +239,10 @@ pub fn upload(up: &mut Upload, mesh: &Mesh, images: Images, frame: u64) -> GpuMe
     #[cfg(target_arch = "wasm32")]
     {
         gpu.properties = mesh.properties.as_ref().map(tiles3d::js::feature_properties);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        gpu.properties = mesh.properties.clone().map(std::rc::Rc::new);
     }
     for splats in &mesh.splats {
         gpu.add_splats(up, &tiles3d::vertices::splats(splats));

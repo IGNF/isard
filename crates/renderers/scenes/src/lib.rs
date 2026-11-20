@@ -534,3 +534,74 @@ pub fn tileset_json() -> String {
         transform.join(",")
     )
 }
+
+/// Where `tiles3d_ktx2`'s tileset is served (its tile beside it: `KTX2_TILE`)
+pub const KTX2_TILESET_URL: &str = "https://tiles3d.test/ktx2/tileset.json";
+/// Where its tile is served: the Lille photomesh tile, its images in KTX2 (`crates/tiles3d/data/lille_ktx2.glb`)
+pub const KTX2_TILE: &str = "https://tiles3d.test/ktx2/lille_ktx2.glb";
+/// The centre of that tile's mesh (ECEF metres): its glb was cut from a b3dm without its `RTC_CENTER`
+pub const KTX2_CENTER: [f64; 3] = [4_056_896.270_481_2, 202_047.449_822_138, 4_900_910.163_547_64];
+/// `tiles3d_ktx2`'s zoom
+pub const KTX2_ZOOM: f64 = 12.0;
+
+/// `tiles3d_ktx2`'s tileset: the Lille tile at its centre (`y` up as glTF), refined no further
+#[must_use]
+pub fn ktx2_tileset_json() -> String {
+    let [x, y, z] = KTX2_CENTER;
+
+    format!(
+        r#"{{"asset":{{"version":"1.1"}},"geometricError":1000,"root":{{"transform":[1,0,0,0,0,1,0,0,0,0,1,0,{x},{y},{z},1],"boundingVolume":{{"sphere":[0,0,0,7000]}},"geometricError":0,"refine":"REPLACE","content":{{"uri":"lille_ktx2.glb"}}}}}}"#
+    )
+}
+
+/// Where `tiles3d_ktx2`'s camera looks: 5.5 km south of the tile's centre, on the bare ground (as `TILESET_VIEW`)
+#[must_use]
+pub fn ktx2_view() -> (f64, f64) {
+    let [x, y, z] = KTX2_CENTER;
+    let geodetic = isard_geodesy::body::from_ecef(glam::DVec3::new(x, y, z));
+
+    (geodetic.x, geodetic.y - 0.05)
+}
+
+/// Where `tiles3d_features`' tileset is served (its tile beside it: `FEATURES_TILE`)
+pub const FEATURES_TILESET_URL: &str = "https://tiles3d.test/features/tileset.json";
+/// Where its tile is served: the 3D Tiles samples' instanced tile, 25 instances each a feature of its batch table
+/// (`crates/tiles3d/data/instancedWithBatchTable.i3dm`)
+pub const FEATURES_TILE: &str = "https://tiles3d.test/features/instanced.i3dm";
+/// The centre of its instances (ECEF metres)
+pub const FEATURES_CENTER: [f64; 3] = [1_215_013.84, -4_736_316.76, 4_081_608.45];
+/// `tiles3d_features`' zoom
+pub const FEATURES_ZOOM: f64 = 16.4;
+
+/// `tiles3d_features`' tileset: the instanced tile (its instances in ECEF), as 3D Tiles 1.0 (`y` up), refined no
+/// further
+#[must_use]
+pub fn features_tileset_json() -> String {
+    let [x, y, z] = FEATURES_CENTER;
+
+    format!(
+        r#"{{"asset":{{"version":"1.0"}},"geometricError":100,"root":{{"boundingVolume":{{"sphere":[{x},{y},{z},200]}},"geometricError":0,"refine":"REPLACE","content":{{"uri":"instanced.i3dm"}}}}}}"#
+    )
+}
+
+/// Where `tiles3d_features`' camera looks: 250 metres south of the instances, on the bare ground (as `TILESET_VIEW`)
+#[must_use]
+pub fn features_view() -> (f64, f64) {
+    let [x, y, z] = FEATURES_CENTER;
+    let geodetic = isard_geodesy::body::from_ecef(glam::DVec3::new(x, y, z));
+
+    (geodetic.x, geodetic.y - 0.002_25)
+}
+
+/// `tiles3d_features`' colors of a tile's `count` features: each its own (RGBA, opaque), every fifth hidden (alpha
+/// 1/255), as an application's function gives them
+#[must_use]
+pub fn feature_rgba(count: u32) -> Vec<u8> {
+    (0..count)
+        .flat_map(|i| {
+            let alpha = if i % 5 == 4 { 1 } else { 255 };
+
+            [(i * 37 % 256) as u8, (i * 91 % 256) as u8, 180, alpha]
+        })
+        .collect()
+}

@@ -1238,14 +1238,14 @@ fn tiles3d() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../wgpu/data/native/model.glb");
     let bytes = std::fs::read(path).expect("wgpu's model");
     let mesh = tiles3d::decode::decode(&bytes, &node.transform, node.y_up, &[], &[]).expect("a tile");
+    // Made as the layer makes them: compressed where opaque (`setTiles3dCompressTextures`, on by default)
     let images = mesh
         .images
         .iter()
         .map(|(bytes, _)| {
             let (width, height, rgba) = decode_png(bytes);
-            let image = gpu.image(&rgba, (width, height), true).expect("an image");
 
-            Some((image, (width * height) as usize * 4 * 4 / 3))
+            Some(isard_scene::city::images::decoded(gpu, &rgba, (width, height), true).expect("an image"))
         })
         .collect();
     let tile = Tile::new(SceneMesh::of_tile(gpu, &mesh, images));
@@ -1282,6 +1282,132 @@ fn tiles3d() {
     };
 
     compare(&renderer, &view, &[(draws.list(), &one)], "tiles3d");
+}
+
+/// `isard-wgpu`'s `tiles3d_ktx2`: the Lille photomesh tile, its KTX2 images transcoded as the layer transcodes them
+/// (`isard_scene::city::images::ktx2`: the best format the GPU reads), drawn from the scene's 3D Tiles draws
+#[test]
+fn tiles3d_ktx2() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut tree = tiles3d::tileset::Tree::default();
+    let root = tree
+        .add(ktx2_tileset_json().as_bytes(), KTX2_TILESET_URL, None)
+        .expect("the tileset");
+    let node = &tree.nodes[root];
+    let bytes = include_bytes!("../../../tiles3d/data/lille_ktx2.glb");
+    let mesh = tiles3d::decode::decode(bytes, &node.transform, node.y_up, &[], &[]).expect("a tile");
+    let images = mesh
+        .images
+        .iter()
+        .map(|(bytes, _)| Some(isard_scene::city::images::ktx2(gpu, bytes).expect("a KTX2 image")))
+        .collect();
+    let tile = Tile::new(SceneMesh::of_tile(gpu, &mesh, images));
+    let (lon, lat) = ktx2_view();
+    let mut camera = Camera::new(lon, lat, KTX2_ZOOM);
+
+    camera.set_view(lon, lat, KTX2_ZOOM, 55.0, 0.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+    let mut draws = TileDraws::default();
+    let ordered = Ordered {
+        tile: root,
+        reference: FINEST,
+        content: &tile,
+        fade: 1.0,
+        table: None,
+    };
+    let look = TileLook {
+        color: None,
+        opacity: 1.0,
+        facades: false,
+        point_size: 2.0,
+        colored: false,
+        drape: None,
+    };
+
+    draws.prepare(&frame, std::iter::once(ordered), &look);
+
+    let one = OneTile {
+        draws: &draws,
+        tile: &tile,
+    };
+
+    compare(&renderer, &view, &[(draws.list(), &one)], "tiles3d_ktx2");
+}
+
+/// `isard-wgpu`'s `tiles3d_features`: the instanced tile of the 3D Tiles samples, its features colored as an
+/// application's function gives them (`isard_scene::city::tiles3d::Tile::color_features`), every fifth hidden
+#[test]
+fn tiles3d_features() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut tree = tiles3d::tileset::Tree::default();
+    let root = tree
+        .add(features_tileset_json().as_bytes(), FEATURES_TILESET_URL, None)
+        .expect("the tileset");
+    let node = &tree.nodes[root];
+    let bytes = include_bytes!("../../../tiles3d/data/instancedWithBatchTable.i3dm");
+    let mesh = tiles3d::decode::decode_here(bytes, &node.transform, node.y_up).expect("a tile");
+    let images = mesh
+        .images
+        .iter()
+        .map(|(bytes, _)| {
+            let (width, height, rgba) = decode_png(bytes);
+
+            Some(isard_scene::city::images::decoded(gpu, &rgba, (width, height), true).expect("an image"))
+        })
+        .collect();
+    let mut tile = Tile::new(SceneMesh::of_tile(gpu, &mesh, images));
+    let count = tile.mesh.feature_count;
+
+    assert!(tile.color_features(gpu, &feature_rgba(count), 1));
+
+    let (lon, lat) = features_view();
+    let mut camera = Camera::new(lon, lat, FEATURES_ZOOM);
+
+    camera.set_view(lon, lat, FEATURES_ZOOM, 55.0, 0.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+    let mut draws = TileDraws::default();
+    let ordered = Ordered {
+        tile: root,
+        reference: FINEST,
+        content: &tile,
+        fade: 1.0,
+        table: None,
+    };
+    let look = TileLook {
+        color: None,
+        opacity: 1.0,
+        facades: false,
+        point_size: 2.0,
+        colored: true,
+        drape: None,
+    };
+
+    draws.prepare(&frame, std::iter::once(ordered), &look);
+
+    let one = OneTile {
+        draws: &draws,
+        tile: &tile,
+    };
+
+    compare(&renderer, &view, &[(draws.list(), &one)], "tiles3d_features");
 }
 
 /// A frame's 3D Tiles draws and the one tile they draw, as the renderer reads them

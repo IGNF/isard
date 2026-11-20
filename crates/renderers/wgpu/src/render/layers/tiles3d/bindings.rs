@@ -6,8 +6,6 @@ use super::Tiles3dLayer;
 use crate::engine::Engine;
 #[cfg(target_arch = "wasm32")]
 use crate::js;
-#[cfg(target_arch = "wasm32")]
-use crate::render::shared::loading::State;
 use tiles3d::tileset;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
@@ -195,23 +193,10 @@ impl Engine {
     #[wasm_bindgen(js_name = tiles3dFeature, unchecked_return_type = "[properties: Record<string, unknown> | undefined, feature: number] | undefined")]
     #[must_use]
     pub fn tiles3d_feature(&self, id: u32, index: u32) -> JsValue {
-        let Some(layer) = self.layer::<Tiles3dLayer>(id) else {
-            return JsValue::UNDEFINED;
-        };
-        let found = layer
-            .draws
-            .scene
-            .picked
-            .iter()
-            .rev()
-            .find(|(base, _)| *base <= index)
-            .and_then(|&(base, tile)| match layer.states.get(tile) {
-                Some(State::Ready(mesh)) if index - base < mesh.tile.mesh.feature_count.max(1) => {
-                    Some((mesh, index - base))
-                }
-                _ => None,
-            });
-        let Some((mesh, feature)) = found else {
+        let Some((mesh, feature)) = self
+            .layer::<Tiles3dLayer>(id)
+            .and_then(|layer| layer.picked_feature(index))
+        else {
             return JsValue::UNDEFINED;
         };
         let properties = mesh.properties.as_ref().map_or(JsValue::UNDEFINED, |list| {
@@ -258,5 +243,49 @@ impl Engine {
                 ("splats", stats.splats.into()),
             ])
         })
+    }
+}
+
+/// The 3D Tiles' features natively: the application's colors, a picked feature, a search, the counters
+#[cfg(not(target_arch = "wasm32"))]
+impl Engine {
+    /// The colors of a 3D Tiles layer's features (`setTiles3dFeatureColors`): from a tile's features' properties and
+    /// their count, RGBA for each feature (alpha 0: the layer's color, 1/255: hidden); asked again for every tile when
+    /// set again; None: the layer's color for all
+    pub fn set_tiles3d_feature_colors(&mut self, id: u32, colors: Option<super::FeatureColors>) {
+        if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
+            layer.feature_colors = colors;
+            layer.colors_version = layer.colors_version.wrapping_add(1).max(1);
+        }
+    }
+
+    /// The feature of a picked handle (`pick`'s index on a 3D Tiles layer, `tiles3dFeature`): its tile's properties
+    /// (none when its tile has none) and its index in its tile; None if the handle is not of the last picking pass
+    #[must_use]
+    pub fn tiles3d_feature(
+        &self,
+        id: u32,
+        index: u32,
+    ) -> Option<(Option<std::rc::Rc<tiles3d::decode::Properties>>, u32)> {
+        let (mesh, feature) = self.layer::<Tiles3dLayer>(id)?.picked_feature(index)?;
+
+        Some((mesh.properties.clone(), feature))
+    }
+
+    /// The first feature of a 3D Tiles layer's tiles drawn that `matches` takes (its tile's properties, its row), the
+    /// finest tiles first (`tiles3dFind`): its tile's properties and its index in its tile
+    #[must_use]
+    pub fn tiles3d_find(
+        &self,
+        id: u32,
+        matches: &dyn Fn(&tiles3d::decode::Properties, usize) -> bool,
+    ) -> Option<(std::rc::Rc<tiles3d::decode::Properties>, u32)> {
+        self.layer::<Tiles3dLayer>(id)?.find(matches)
+    }
+
+    /// Counters of a 3D Tiles layer's last frame (`tiles3dStats`)
+    #[must_use]
+    pub fn tiles3d_stats(&self, id: u32) -> Option<super::Tiles3dStats> {
+        self.layer::<Tiles3dLayer>(id).map(|layer| layer.stats)
     }
 }

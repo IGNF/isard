@@ -89,13 +89,13 @@ scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as it
   circle, line and fill layers (`feature_lines`, `circles`, `feature_fills`, `fills_over_relief`: a shadow volume over
   the relief, `feature_volumes`, `network`, `network_over_relief`, `flow`, `symbols`, `models`), 0 pixels apart. The models load natively too
   (a glTF / GLB fetched through the application's network, decoded in the thread, its images by the application's
-  decoder; no Draco nor KTX2 natively yet): `addModels` in the native app. The picking on Metal too (`Renderer::pick`:
+  decoder): `addModels` in the native app. The picking on Metal too (`Renderer::pick`:
   the same answers as wgpu's at a grid of points, flat and over the relief), and the features' ids the effects read (the
   frame's graph's `ids` node, `effect_ids`). The 3D Tiles' meshes and points drawn from the scene
   (`isard_scene::city::tiles3d`: the finest tiles, then their stand-ins by level, `Stencil::Level` with a reference a
   draw; their materials `Material::Tiles3d` and `Material::TilePoints`), their splats still the layer's own pass. The
   3D Tiles natively too: a tileset fetched through the application's network, its tiles decoded here and their images
-  by the application's decoder (no Draco, KTX2 nor feature colors natively yet), `addTiles3d` in the native app; a
+  by the application's decoder, `addTiles3d` in the native app; a
   tileset drawn by Metal from the same scene's draws (`tiles3d`), 0 pixels apart from wgpu's. The
   scenes both renderers' tests draw written once, in
   `isard-test-scenes` (`crates/renderers/scenes`): their data and how two pictures are compared.
@@ -111,6 +111,12 @@ scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as it
   module is larger than three.js's transcoder (604 KB gzipped against about 220): trimmed next to glTF's sources.
 - Natively, the 3D Tiles and models decoded as in the browser's workers: Draco geometry, the splats' SPZ streams, the
   instanced, composite and SOG tiles (`isard_tiles3d::decode::decode_here`).
+- Natively, the 3D Tiles as in the browser: their KTX2 images transcoded to the best format the GPU reads, their
+  opaque images compressed in BC1 or ETC1 (`isard_scene::city::images`, the same for every backend: images given
+  whole through the GPU's port, `Gpu::compressed`, `BlockFormat`), their features colored by the application's function
+  and their properties read (`set_tiles3d_feature_colors`, `tiles3d_feature`, `tiles3d_find`, `tiles3d_stats`), the
+  decoded tiles kept on the CPU within `tilesCache`. Metal draws a KTX2 tileset and an instanced tileset of colored
+  features 0 pixels apart from wgpu (`tiles3d_ktx2`, `tiles3d_features`).
 
 - The renderers side by side in `crates/renderers/` (#529): `crates/engine-wgpu` is now `crates/renderers/wgpu`,
   `crates/metal` `crates/renderers/metal` (their crates' names kept: `isard-wgpu`, `isard-metal`); an open branch

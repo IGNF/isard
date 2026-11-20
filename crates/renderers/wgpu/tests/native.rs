@@ -41,6 +41,13 @@ impl Network for Server {
             Some(&[z, x, y]) => (200, encode_png(&tile_pixels(z, x, y), (256, 256))),
             _ if url == MODEL_URL || url == TILESET_MODEL => (200, model_glb()),
             _ if url == TILESET_URL => (200, tileset_json().into_bytes()),
+            _ if url == KTX2_TILESET_URL => (200, ktx2_tileset_json().into_bytes()),
+            _ if url == FEATURES_TILESET_URL => (200, features_tileset_json().into_bytes()),
+            _ if url == FEATURES_TILE => (
+                200,
+                include_bytes!("../../../tiles3d/data/instancedWithBatchTable.i3dm").to_vec(),
+            ),
+            _ if url == KTX2_TILE => (200, include_bytes!("../../../tiles3d/data/lille_ktx2.glb").to_vec()),
             _ => (404, Vec::new()),
         };
 
@@ -847,6 +854,78 @@ fn tiles3d() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("tiles3d", &frame);
+}
+
+/// A 3D Tiles layer of KTX2 images natively: the Lille photomesh tile, its images transcoded to the best format the
+/// GPU reads, as the page's workers transcode them: the picture `isard-metal` draws the same tile to
+#[test]
+fn tiles3d_ktx2() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let (lon, lat) = ktx2_view();
+
+    set_network(Some(Rc::new(Server)));
+    set_decoder(Some(Rc::new(Png)));
+    engine.add_tiles3d(KTX2_TILESET_URL.to_owned(), 16.0, None);
+    engine.set_camera(lon, lat, KTX2_ZOOM, 55.0, 0.0);
+    draw_loaded(&mut engine);
+
+    let start = std::time::Instant::now();
+
+    while start.elapsed() < std::time::Duration::from_millis(800) {
+        engine.render();
+    }
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("tiles3d_ktx2", &frame);
+}
+
+/// A 3D Tiles layer's features colored natively by the application (`set_tiles3d_feature_colors`: a function of a
+/// tile's properties, as the page's), every fifth hidden: the picture `isard-metal` draws the same tile to
+#[test]
+fn tiles3d_features() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let (lon, lat) = features_view();
+
+    set_network(Some(Rc::new(Server)));
+    set_decoder(Some(Rc::new(Png)));
+
+    let layer = engine.add_tiles3d(FEATURES_TILESET_URL.to_owned(), 16.0, None);
+
+    engine.set_tiles3d_feature_colors(
+        layer,
+        Some(Rc::new(|properties, count| {
+            properties.map(|p| p.features.len() as u32).filter(|&n| n == count)?;
+
+            Some(feature_rgba(count))
+        })),
+    );
+    engine.set_camera(lon, lat, FEATURES_ZOOM, 55.0, 0.0);
+    draw_loaded(&mut engine);
+
+    let start = std::time::Instant::now();
+
+    while start.elapsed() < std::time::Duration::from_millis(800) {
+        engine.render();
+    }
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("tiles3d_features", &frame);
 }
 
 /// Line layers (a GeoJSON's lines: `Material::Lines`): on the ground a road and a translucent line crossing itself

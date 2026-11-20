@@ -5,15 +5,25 @@
 //!
 //! A tile is kept as its worker delivered it, its typed arrays shared with the upload (nothing copied): those of
 //! bitmaps (to be closed once copied to the GPU) or of splats (sorted by the worker that decoded them) are not kept.
+//! Natively, as it was decoded here, its mesh and images shared with the upload; one of splats is not kept either.
 
+#[cfg(target_arch = "wasm32")]
 use super::fetch::{get_array, js_get};
 use isard_core::loading::Unloadable;
 use std::collections::HashMap;
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsValue;
+
+/// A tile as kept: as a worker delivered it
+#[cfg(target_arch = "wasm32")]
+pub type Decoded = JsValue;
+/// A tile as kept natively: its mesh and its images as decoded here
+#[cfg(not(target_arch = "wasm32"))]
+pub type Decoded = (std::rc::Rc<tiles3d::decode::Mesh>, super::Images);
 
 /// A tile kept: as decoded, its bytes, the last frame it was drawn
 struct Kept {
-    decoded: JsValue,
+    decoded: Decoded,
     bytes: usize,
     used: u64,
 }
@@ -32,7 +42,7 @@ impl Cache {
     }
 
     /// Keeps `tile` as decoded (`decoded`, just uploaded in `frame`), if it can be kept and is not already
-    pub fn keep(&mut self, tile: usize, decoded: &JsValue, frame: u64) {
+    pub fn keep(&mut self, tile: usize, decoded: &Decoded, frame: u64) {
         if let Some(kept) = self.tiles.get_mut(&tile) {
             kept.used = kept.used.max(frame);
 
@@ -55,7 +65,7 @@ impl Cache {
     }
 
     /// `tile` as decoded, if kept
-    pub fn get(&self, tile: usize) -> Option<JsValue> {
+    pub fn get(&self, tile: usize) -> Option<Decoded> {
         self.tiles.get(&tile).map(|kept| kept.decoded.clone())
     }
 
@@ -90,6 +100,7 @@ impl Cache {
 }
 
 /// The arrays a worker's decoded tile holds (bytes); None for one that is not kept: with bitmaps or splats
+#[cfg(target_arch = "wasm32")]
 fn decoded_bytes(tile: &JsValue) -> Option<usize> {
     let mut bytes = ["anchor", "quantization", "rig"]
         .iter()
@@ -121,7 +132,38 @@ fn decoded_bytes(tile: &JsValue) -> Option<usize> {
     Some(bytes)
 }
 
+/// What a tile decoded here holds (bytes): its primitives' arrays, its points, its images; None for one that is not
+/// kept: with splats
+#[cfg(not(target_arch = "wasm32"))]
+fn decoded_bytes((mesh, images): &Decoded) -> Option<usize> {
+    if !mesh.splats.is_empty() {
+        return None;
+    }
+
+    let primitives: usize = mesh
+        .primitives
+        .iter()
+        .map(|p| (p.positions.len() + p.uvs.len() + p.indices.len() + p.features.as_ref().map_or(0, |f| f.len())) * 4)
+        .sum();
+    let points: usize = mesh
+        .points
+        .iter()
+        .map(|p| p.positions.len() * 4 + p.colors.len() * 4)
+        .sum();
+    let images: usize = images
+        .iter()
+        .flatten()
+        .map(|image| match image.as_ref() {
+            super::gpu::TileImage::Decoded(image) => image.pixels().len(),
+            super::gpu::TileImage::Ktx2(bytes) => bytes.len(),
+        })
+        .sum();
+
+    Some(primitives + points + images)
+}
+
 /// A typed array's bytes, 0 for anything else
+#[cfg(target_arch = "wasm32")]
 fn byte_length(value: &JsValue) -> usize {
     js_get(value, "byteLength").as_f64().unwrap_or(0.0) as usize
 }

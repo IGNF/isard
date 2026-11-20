@@ -6,7 +6,8 @@
 use crate::render::layers::features::lines::buffer;
 use crate::render::shared::table;
 use isard_core::draw::gpu::{
-    ArrayFormat, Buffer, BufferUse, Gpu, Image, Object, Released, Table, TableFormat, TargetFormat,
+    ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, Gpu, Image, ImageLevel, Object, Released, Table,
+    TableFormat, TargetFormat,
 };
 use isard_core::draw::{Handle, Slots};
 use std::cell::{Ref, RefCell};
@@ -459,6 +460,79 @@ impl Gpu for Memory {
         Ok(Image::new(id, self.released.clone()))
     }
 
+    fn compressed(&self, format: BlockFormat, levels: &[ImageLevel<'_>]) -> Result<Image, String> {
+        let texture_format = block_format(format);
+
+        if !self.device.features().contains(texture_format.required_features()) {
+            return Err(format!("{format:?} images: not read by this GPU"));
+        }
+        if !format.fit(levels) {
+            return Err(format!("{format:?} image: its levels do not make a mip chain"));
+        }
+
+        let (width, height) = levels[0].size;
+        let most = self.device.limits().max_texture_dimension_2d;
+
+        if width.max(height) > most {
+            return Err(format!("an image of {width} × {height}, past the GPU's"));
+        }
+
+        let size = wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("compressed image"),
+            size,
+            mip_level_count: levels.len() as u32,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: texture_format,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let (block_side, block) = format.block();
+
+        for (level, data) in levels.iter().enumerate() {
+            let extent = size
+                .mip_level_size(level as u32, wgpu::TextureDimension::D2)
+                .physical_size(texture_format);
+
+            self.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &texture,
+                    mip_level: level as u32,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                data.data,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(extent.width / block_side * block as u32),
+                    rows_per_image: Some(extent.height / block_side),
+                },
+                extent,
+            );
+        }
+
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
+
+        Ok(Image::new(id, self.released.clone()))
+    }
+
+    fn block_formats(&self) -> BlockFormats {
+        let features = self.device.features();
+
+        BlockFormats {
+            astc: features.contains(wgpu::Features::TEXTURE_COMPRESSION_ASTC),
+            bptc: features.contains(wgpu::Features::TEXTURE_COMPRESSION_BC),
+            etc: features.contains(wgpu::Features::TEXTURE_COMPRESSION_ETC2),
+            s3tc: features.contains(wgpu::Features::TEXTURE_COMPRESSION_BC),
+        }
+    }
+
     fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]) {
         let objects = self.objects();
         let Some(texture) = objects.array(array) else {
@@ -514,6 +588,24 @@ impl GroupKey {
     /// Whether it binds one of `objects`
     fn binds_any(&self, objects: &[Object]) -> bool {
         objects.contains(&Object::Buffer(self.own)) || self.binds.iter().flatten().any(|bound| objects.contains(bound))
+    }
+}
+
+/// The texture format of an image given whole
+const fn block_format(format: BlockFormat) -> wgpu::TextureFormat {
+    use wgpu::TextureFormat as F;
+
+    match format {
+        BlockFormat::Rgba8 => F::Rgba8Unorm,
+        BlockFormat::Bc1 => F::Bc1RgbaUnorm,
+        BlockFormat::Bc3 => F::Bc3RgbaUnorm,
+        BlockFormat::Bc7 => F::Bc7RgbaUnorm,
+        BlockFormat::Etc2Rgb => F::Etc2Rgb8Unorm,
+        BlockFormat::Etc2Rgba => F::Etc2Rgba8Unorm,
+        BlockFormat::Astc4x4 => F::Astc {
+            block: wgpu::AstcBlock::B4x4,
+            channel: wgpu::AstcChannel::Unorm,
+        },
     }
 }
 

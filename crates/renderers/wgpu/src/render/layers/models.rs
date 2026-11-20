@@ -11,8 +11,6 @@ use crate::render::Shared;
 use crate::render::draw::steps::Steps;
 use isard_core::city::models::Instance;
 use isard_core::city::models::paths::Path;
-#[cfg(not(target_arch = "wasm32"))]
-use isard_core::draw::gpu::Gpu as _;
 use isard_core::draw::material::{ModelPart, ModelVertices};
 use isard_core::draw::{DrawList, Material, Pass};
 use isard_scene::city::meshes::Mesh as SceneMesh;
@@ -191,7 +189,7 @@ enum Arrival {
 
 /// A decoded mesh's images (one per `Mesh::images`), none where they could not be read
 #[cfg(not(target_arch = "wasm32"))]
-type Images = Vec<Option<crate::host::native::Image>>;
+type Images = Vec<Option<crate::render::layers::tiles3d::gpu::TileImage>>;
 #[cfg(target_arch = "wasm32")]
 type Images = Vec<Option<web_sys::ImageBitmap>>;
 
@@ -257,8 +255,8 @@ impl ModelLayer {
                     Ok(mesh) => {
                         let mut images = Vec::with_capacity(mesh.images.len());
 
-                        for (bytes, _) in &mesh.images {
-                            images.push(crate::host::native::decode_file_image(bytes.to_vec()).await);
+                        for (bytes, mime) in &mesh.images {
+                            images.push(crate::render::layers::tiles3d::gpu::TileImage::of(bytes, mime).await);
                         }
 
                         Arrival::Decoded(Box::new(mesh), images)
@@ -306,24 +304,13 @@ impl ModelLayer {
         }
     }
 }
-/// A mesh's images made textures of the GPU's memory, mipmapped, and their bytes there
+/// A mesh's images made textures of the GPU's memory as the 3D Tiles' natively (a KTX2 image transcoded, the others
+/// mipmapped; none compressed, as the browser's models), and their bytes there
 #[cfg(not(target_arch = "wasm32"))]
-fn textures(url: &str, frame: &Frame, images: Images) -> Vec<Option<(isard_core::draw::gpu::Image, usize)>> {
+fn textures(_url: &str, frame: &Frame, images: Images) -> Vec<Option<(isard_core::draw::gpu::Image, usize)>> {
     images
         .into_iter()
-        .map(|image| {
-            let image = image?;
-            let (width, height) = image.dimensions();
-            let made = frame
-                .shared
-                .memory
-                .image(image.pixels(), (width, height), true)
-                .inspect_err(|e| crate::host::error(&format!("Model {url}: {e}")))
-                .ok()?;
-
-            // RGBA8, its mipmaps a third more
-            Some((made, (width * height) as usize * 4 * 4 / 3))
-        })
+        .map(|image| crate::render::layers::tiles3d::gpu::tile_image(&frame.shared.memory, &image?, false))
         .collect()
 }
 

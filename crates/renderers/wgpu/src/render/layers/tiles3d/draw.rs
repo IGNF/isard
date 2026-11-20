@@ -316,7 +316,7 @@ impl Tiles3dLayer {
             opacity: self.opacity,
             facades: self.facades,
             point_size: self.point_size,
-            colored: cfg!(target_arch = "wasm32") && self.colored(),
+            colored: self.colored(),
             drape: drape.map(|(_, style)| style),
         };
 
@@ -538,17 +538,9 @@ impl Tiles3dLayer {
         }
     }
 
-    /// The page gives its features' colors (`setTiles3dFeatureColors`): none natively
-    #[cfg(target_arch = "wasm32")]
+    /// The page (or the application) gives its features' colors (`setTiles3dFeatureColors`)
     const fn colored(&self) -> bool {
         self.feature_colors.is_some()
-    }
-
-    /// The page gives its features' colors: none natively
-    #[cfg(not(target_arch = "wasm32"))]
-    #[expect(clippy::unused_self, reason = "the browser's answer is the layer's")]
-    const fn colored(&self) -> bool {
-        false
     }
 
     /// Its tiles' content by their index in the tree, as the scene's draws read it

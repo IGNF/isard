@@ -10,16 +10,16 @@
 
 use crate::device::Device;
 use isard_core::draw::gpu::{
-    self, ArrayFormat, Buffer, BufferUse, Gpu, Image, Object, Released, TABLE_WIDTH, Table, TableFormat, TargetFormat,
-    table_size,
+    self, ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, Gpu, Image, ImageLevel, Object, Released,
+    TABLE_WIDTH, Table, TableFormat, TargetFormat, table_size,
 };
 use isard_core::draw::{Handle, Slots};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{
-    MTLBlitCommandEncoder, MTLBuffer, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLDevice, MTLOrigin,
-    MTLPixelFormat, MTLResourceOptions, MTLSize, MTLStorageMode, MTLTexture, MTLTextureDescriptor, MTLTextureType,
-    MTLTextureUsage,
+    MTLBlitCommandEncoder, MTLBuffer, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLDevice, MTLGPUFamily,
+    MTLOrigin, MTLPixelFormat, MTLResourceOptions, MTLSize, MTLStorageMode, MTLTexture, MTLTextureDescriptor,
+    MTLTextureType, MTLTextureUsage,
 };
 use std::cell::{Ref, RefCell};
 use std::ptr::NonNull;
@@ -165,6 +165,30 @@ impl Memory {
         });
 
         copy(&copies.encoder, &staging);
+    }
+}
+
+/// Whether a GPU of `formats` reads `format`
+const fn readable(formats: BlockFormats, format: BlockFormat) -> bool {
+    match format {
+        BlockFormat::Rgba8 => true,
+        BlockFormat::Bc1 | BlockFormat::Bc3 => formats.s3tc,
+        BlockFormat::Bc7 => formats.bptc,
+        BlockFormat::Etc2Rgb | BlockFormat::Etc2Rgba => formats.etc,
+        BlockFormat::Astc4x4 => formats.astc,
+    }
+}
+
+/// The pixel format of an image given whole (wgpu's of the same format)
+const fn block_pixel_format(format: BlockFormat) -> MTLPixelFormat {
+    match format {
+        BlockFormat::Rgba8 => MTLPixelFormat::RGBA8Unorm,
+        BlockFormat::Bc1 => MTLPixelFormat::BC1_RGBA,
+        BlockFormat::Bc3 => MTLPixelFormat::BC3_RGBA,
+        BlockFormat::Bc7 => MTLPixelFormat::BC7_RGBAUnorm,
+        BlockFormat::Etc2Rgb => MTLPixelFormat::ETC2_RGB8,
+        BlockFormat::Etc2Rgba => MTLPixelFormat::EAC_RGBA8,
+        BlockFormat::Astc4x4 => MTLPixelFormat::ASTC_4x4_LDR,
     }
 }
 
@@ -464,6 +488,83 @@ impl Gpu for Memory {
         let Handle(id) = self.objects.borrow_mut().images.insert(texture);
 
         Ok(Image::new(id, self.released.clone()))
+    }
+
+    fn compressed(&self, format: BlockFormat, levels: &[ImageLevel<'_>]) -> Result<Image, String> {
+        if !readable(self.block_formats(), format) {
+            return Err(format!("{format:?} images: not read by this GPU"));
+        }
+        if !format.fit(levels) {
+            return Err(format!("{format:?} image: its levels do not make a mip chain"));
+        }
+
+        let (width, height) = levels[0].size;
+
+        if width.max(height) > MAX_SIDE {
+            return Err(format!("an image of {width} × {height}, past {MAX_SIDE}"));
+        }
+
+        let descriptor = MTLTextureDescriptor::new();
+
+        descriptor.setTextureType(MTLTextureType::Type2D);
+        descriptor.setPixelFormat(block_pixel_format(format));
+        // SAFETY: a size within the largest 2D texture of the GPUs Metal runs on, as many levels as given (a mip chain)
+        unsafe {
+            descriptor.setWidth(width as usize);
+            descriptor.setHeight(height as usize);
+            descriptor.setMipmapLevelCount(levels.len());
+        }
+        descriptor.setStorageMode(MTLStorageMode::Private);
+        descriptor.setUsage(MTLTextureUsage::ShaderRead);
+
+        let texture = self
+            .device
+            .newTextureWithDescriptor(&descriptor)
+            .ok_or_else(|| format!("an image of {width} × {height}"))?;
+        let (side, block) = format.block();
+
+        for (level, data) in levels.iter().enumerate() {
+            let (w, h) = data.size;
+            let row = w.div_ceil(side) as usize * block;
+
+            self.copy(data.data, |encoder, staging| {
+                // SAFETY: the staging buffer holds the level's rows of blocks (`fit`), the level within the texture's
+                // chain; Metal's command buffer keeps both alive
+                unsafe {
+                    encoder.copyFromBuffer_sourceOffset_sourceBytesPerRow_sourceBytesPerImage_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
+                        staging,
+                        0,
+                        row,
+                        data.data.len(),
+                        MTLSize {
+                            width: w as usize,
+                            height: h as usize,
+                            depth: 1,
+                        },
+                        &texture,
+                        0,
+                        level,
+                        MTLOrigin { x: 0, y: 0, z: 0 },
+                    );
+                }
+            });
+        }
+
+        let Handle(id) = self.objects.borrow_mut().images.insert(texture);
+
+        Ok(Image::new(id, self.released.clone()))
+    }
+
+    fn block_formats(&self) -> BlockFormats {
+        let device = &self.device;
+        let bc = device.supportsBCTextureCompression();
+
+        BlockFormats {
+            astc: device.supportsFamily(MTLGPUFamily::Apple2),
+            bptc: bc,
+            etc: device.supportsFamily(MTLGPUFamily::Apple1),
+            s3tc: bc,
+        }
     }
 
     fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]) {
