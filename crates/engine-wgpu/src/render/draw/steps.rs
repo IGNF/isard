@@ -1,0 +1,307 @@
+//! A material's pipelines on wgpu, made from its description alone (`isard_core::draw::material`): in each pass it
+//! takes part in, a pipeline per step, in turn; its vertices, depth, stencil, colors and blending as the step says.
+//! Each material's module is its own (`Material::shader`); the groups are the pipeline layout's of whose materials they
+//! are (an extrusion layer's, the vector tiles')
+
+use crate::render::shaders;
+use crate::render::{Clippable, Shared};
+use isard_core::draw::material::{self, Blend, Compare, Rate, Stencil, Step, Topology, Vertices};
+use isard_core::draw::{Material, Pass};
+
+/// The passes a material can take part in, in `Steps`' order
+const PASSES: [Pass; 4] = [Pass::Color, Pass::Depth, Pass::Lights, Pass::Pick];
+
+/// The pipelines of some materials binding the same groups, in each pass, in turn; plain and cut by the clipping
+/// volume (those of a material whose module reads it: `clipped`)
+pub struct Steps(Clippable<Vec<(Material, [Vec<wgpu::RenderPipeline>; 4])>>);
+
+impl Steps {
+    /// The steps of `materials`, their groups those of `pipeline_layout`; the clipped ones made when first drawn
+    pub fn new(
+        device: &wgpu::Device,
+        shared: &Shared,
+        pipeline_layout: wgpu::PipelineLayout,
+        (label, materials): (&'static str, &'static [Material]),
+    ) -> Self {
+        let device = device.clone();
+        let targets = [false, true].map(|pick| (shared.color_target(pick), shared.multisample(pick)));
+        let format = shared.format;
+
+        Self(Clippable::new(move |clipped| {
+            // A module per shader, by its label: the materials sharing one compile it once
+            let mut modules: Vec<(&'static str, wgpu::ShaderModule)> = Vec::new();
+
+            materials
+                .iter()
+                .map(|&material| {
+                    let shader = material.shader();
+                    let name = shader.label();
+
+                    if !modules.iter().any(|(n, _)| *n == name) {
+                        modules.push((name, shaders::module(&device, &shader)));
+                    }
+
+                    let module = &modules
+                        .iter()
+                        .find(|(n, _)| *n == name)
+                        .unwrap_or_else(|| unreachable!("pushed above"))
+                        .1;
+                    let made = Made {
+                        device: &device,
+                        module,
+                        layout: &pipeline_layout,
+                        label,
+                        targets: &targets,
+                        format,
+                        clipped,
+                    };
+
+                    (material, PASSES.map(|pass| made.steps(material, pass)))
+                })
+                .collect()
+        }))
+    }
+
+    /// The pipelines drawing `material` in `pass`, in turn; `clipped`, cut by the clipping volume. None for a material
+    /// not among its own, or not drawn in `pass`
+    pub fn get(&self, material: Material, pass: Pass, clipped: bool) -> &[wgpu::RenderPipeline] {
+        let at = PASSES.iter().position(|&p| p == pass).unwrap_or_else(|| unreachable!());
+
+        self.0
+            .get(clipped && clipping(material))
+            .iter()
+            .find(|(m, _)| *m == material)
+            .map_or(&[], |(_, passes)| &passes[at])
+    }
+}
+
+/// Whether `material`'s module reads the clipping volume (its pipelines then made in two variants): the blocks'
+const fn clipping(material: Material) -> bool {
+    matches!(material, Material::Blocks { .. })
+}
+
+/// What a material's pipelines are made with
+struct Made<'a> {
+    device: &'a wgpu::Device,
+    module: &'a wgpu::ShaderModule,
+    layout: &'a wgpu::PipelineLayout,
+    label: &'static str,
+    /// The frame's and the picking pass's (color, multisampling)
+    targets: &'a [(wgpu::ColorTargetState, wgpu::MultisampleState); 2],
+    /// The frame's
+    format: wgpu::TextureFormat,
+    clipped: bool,
+}
+
+impl Made<'_> {
+    /// The pipelines of `material`'s steps in `pass`
+    fn steps(&self, material: Material, pass: Pass) -> Vec<wgpu::RenderPipeline> {
+        let vertices = material.vertices();
+        let attributes = attributes(&vertices);
+        let buffers = [Some(buffer(&vertices, &attributes))];
+        let primitive = wgpu::PrimitiveState {
+            topology: match vertices.topology {
+                Topology::Triangles => wgpu::PrimitiveTopology::TriangleList,
+                Topology::Strip => wgpu::PrimitiveTopology::TriangleStrip,
+            },
+            ..Default::default()
+        };
+        let clip = clipping(material).then(|| crate::render::clip_constant(self.clipped));
+
+        material
+            .steps(pass)
+            .iter()
+            .map(|step| match pass {
+                // Into a scene's depth (its own target and format)
+                Pass::Depth => crate::render::depth_pipeline(
+                    self.device,
+                    self.layout,
+                    (self.module, step.vertex, step.fragment, self.clipped),
+                    &buffers,
+                    primitive,
+                    wgpu::StencilState::default(),
+                ),
+                Pass::Pick => self.pipeline(step, (&buffers, primitive), &self.targets[1], clip),
+                Pass::Color | Pass::Lights => {
+                    let frame = (
+                        wgpu::ColorTargetState {
+                            format: self.format,
+                            ..self.targets[0].0.clone()
+                        },
+                        self.targets[0].1,
+                    );
+
+                    self.pipeline(step, (&buffers, primitive), &frame, clip)
+                }
+            })
+            .collect()
+    }
+
+    /// A step into the frame or the picking pass (`target`), the frame's depth tested
+    fn pipeline(
+        &self,
+        step: &Step,
+        (buffers, primitive): (&[Option<wgpu::VertexBufferLayout>], wgpu::PrimitiveState),
+        (target, multisample): &(wgpu::ColorTargetState, wgpu::MultisampleState),
+        clip: Option<(&'static str, f64)>,
+    ) -> wgpu::RenderPipeline {
+        let constants: Vec<(&str, f64)> = clip.into_iter().collect();
+
+        self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(self.label),
+            layout: Some(self.layout),
+            vertex: wgpu::VertexState {
+                module: self.module,
+                entry_point: Some(step.vertex),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers,
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: self.module,
+                entry_point: Some(step.fragment),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &constants,
+                    ..Default::default()
+                },
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: target.format,
+                    blend: blend(step.blend),
+                    write_mask: if step.colors {
+                        wgpu::ColorWrites::ALL
+                    } else {
+                        wgpu::ColorWrites::empty()
+                    },
+                })],
+            }),
+            primitive,
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: crate::gpu::DEPTH,
+                depth_write_enabled: Some(step.depth_write),
+                depth_compare: Some(compare(step.compare)),
+                stencil: stencil(step.stencil),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: *multisample,
+            multiview_mask: None,
+            cache: None,
+        })
+    }
+}
+
+/// A material's vertex buffer, its `attributes` those of `vertices` (`attributes`)
+pub fn buffer<'a>(vertices: &Vertices, attributes: &'a [wgpu::VertexAttribute]) -> wgpu::VertexBufferLayout<'a> {
+    wgpu::VertexBufferLayout {
+        array_stride: u64::from(vertices.stride),
+        step_mode: match vertices.rate {
+            Rate::Vertex => wgpu::VertexStepMode::Vertex,
+            Rate::Instance => wgpu::VertexStepMode::Instance,
+        },
+        attributes,
+    }
+}
+
+/// A material's vertices (`isard_core::draw::material::Vertices`) as wgpu takes their attributes
+pub fn attributes(vertices: &Vertices) -> Vec<wgpu::VertexAttribute> {
+    vertices
+        .attributes
+        .iter()
+        .map(|a| wgpu::VertexAttribute {
+            format: match a.format {
+                material::Format::Float32 => wgpu::VertexFormat::Float32,
+                material::Format::Float32x2 => wgpu::VertexFormat::Float32x2,
+                material::Format::Float32x4 => wgpu::VertexFormat::Float32x4,
+                material::Format::Uint32 => wgpu::VertexFormat::Uint32,
+            },
+            offset: u64::from(a.offset),
+            shader_location: a.location,
+        })
+        .collect()
+}
+
+/// A step's blending (`isard_core::draw::material::Blend`)
+const fn blend(blend: Blend) -> Option<wgpu::BlendState> {
+    match blend {
+        Blend::Replace => None,
+        Blend::Alpha => Some(crate::render::BLEND),
+        Blend::Add => Some(crate::render::ADD),
+    }
+}
+
+/// A step's depth test
+const fn compare(compare: Compare) -> wgpu::CompareFunction {
+    match compare {
+        Compare::Always => wgpu::CompareFunction::Always,
+        Compare::Less => wgpu::CompareFunction::Less,
+        Compare::LessEqual => wgpu::CompareFunction::LessEqual,
+        Compare::Equal => wgpu::CompareFunction::Equal,
+    }
+}
+
+/// A step's stencil (`isard_core::draw::material::Stencil`)
+fn stencil(stencil: Stencil) -> wgpu::StencilState {
+    let face = |compare, (fail_op, depth_fail_op, pass_op)| wgpu::StencilFaceState {
+        compare,
+        fail_op,
+        depth_fail_op,
+        pass_op,
+    };
+    let both = |front, back| wgpu::StencilState {
+        front,
+        back,
+        read_mask: 0xff,
+        write_mask: 0xff,
+    };
+    let keep = wgpu::StencilOperation::Keep;
+    let zero = wgpu::StencilOperation::Zero;
+
+    match stencil {
+        Stencil::None => wgpu::StencilState::default(),
+        // z-fail: the front faces behind the ground take one away, the back ones add one
+        Stencil::Count => both(
+            face(
+                wgpu::CompareFunction::Always,
+                (keep, wgpu::StencilOperation::DecrementWrap, keep),
+            ),
+            face(
+                wgpu::CompareFunction::Always,
+                (keep, wgpu::StencilOperation::IncrementWrap, keep),
+            ),
+        ),
+        Stencil::Counted => {
+            let counted = face(wgpu::CompareFunction::NotEqual, (zero, zero, zero));
+
+            both(counted, counted)
+        }
+        Stencil::Once => {
+            let once = face(
+                wgpu::CompareFunction::NotEqual,
+                (keep, keep, wgpu::StencilOperation::Replace),
+            );
+
+            both(once, once)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_step_without_a_stencil_leaves_it_as_wgpu_does() {
+        assert_eq!(stencil(Stencil::None), wgpu::StencilState::default());
+    }
+
+    #[test]
+    fn a_shadow_volumes_count_and_colors_are_those_of_the_fills() {
+        let (count, color) = crate::render::layers::features::fills::volume();
+
+        assert_eq!(stencil(Stencil::Count), count.stencil);
+        assert_eq!(stencil(Stencil::Counted), color.stencil);
+    }
+
+    #[test]
+    fn a_translucent_lines_stencil_is_the_lines_once() {
+        assert_eq!(stencil(Stencil::Once), crate::render::layers::features::lines::once());
+    }
+}

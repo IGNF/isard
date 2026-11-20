@@ -1,15 +1,16 @@
 //! The draw lists' backend on wgpu: a layer's list (`isard_core::draw::DrawList`, made by its `prepare`) encoded into
 //! a pass of the frame (`encode`, or a part of it: `encode_part`), each material drawn with its pipelines
-//! (`Materials`), each draw with what its handles name (`Resources`): the buffers and tables of the GPU's memory
-//! (`memory`)
+//! (`Materials`, made from their description: `steps`), each draw with what its handles name (`Resources`): the
+//! buffers and tables of the GPU's memory (`memory`)
 
 pub mod blocks;
 pub mod groups;
 pub mod memory;
+pub mod steps;
 
 use crate::layer::Encode;
 use crate::render::Shared;
-use isard_core::draw::{self, Draw, DrawList, Handle, Material, Pass, gpu};
+use isard_core::draw::{self, Draw, DrawList, Material, Mesh, Pass};
 use std::cell::OnceCell;
 use std::ops::Range;
 use std::rc::Rc;
@@ -21,8 +22,8 @@ pub type Groups = [(wgpu::BindGroup, Option<u32>); 3];
 
 /// What a layer holds for the handles of its list
 pub trait Resources {
-    /// The vertices and indices of `mesh`; None when it is gone (its draws left out)
-    fn mesh(&self, mesh: Handle) -> Option<(&gpu::Buffer, &gpu::Buffer)>;
+    /// The mesh `draw` draws; None when it is gone (the draw left out)
+    fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>>;
 
     /// The groups of `draw`'s bindings (and of its mesh's, when some are bound per mesh: a vector tile's), made by the
     /// backend from what they bind (`shared.memory`); None when they are gone or not made yet (the draw left out)
@@ -32,8 +33,8 @@ pub trait Resources {
 /// A layer on the core's resources (`isard_core::draw::Resources`): its meshes by handle, its groups made here from
 /// their description (`groups`)
 impl<T: draw::Resources> Resources for T {
-    fn mesh(&self, mesh: Handle) -> Option<(&gpu::Buffer, &gpu::Buffer)> {
-        draw::Resources::mesh(self, mesh)
+    fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
+        draw::Resources::mesh(self, draw)
     }
 
     fn groups(&self, draw: &Draw, shared: &Shared) -> Option<Groups> {
@@ -47,7 +48,7 @@ impl<T: draw::Resources> Resources for T {
                 (groups::features(shared, &features), features.offset),
                 (groups::blocks(shared, &batch)?, batch.offset),
             ]),
-            draw::Bindings::TileBlocks {
+            draw::Bindings::Tiles {
                 overlay,
                 features,
                 sublayer,
@@ -65,8 +66,9 @@ impl<T: draw::Resources> Resources for T {
 pub struct Materials {
     /// An extrusion layer's blocks (`draw::Blocks::Batches`)
     pub blocks: OnceCell<Rc<blocks::Pipelines>>,
-    /// A vector style's (`draw::Blocks::Tiles`), made with the vector tiles' pipelines, whose groups they bind
-    pub tile_blocks: OnceCell<blocks::Steps>,
+    /// A vector style's (its blocks, fills, lines, glow, circles), made with the vector tiles' pipelines, whose
+    /// groups they bind
+    pub tiles: OnceCell<steps::Steps>,
 }
 
 impl Materials {
@@ -74,13 +76,15 @@ impl Materials {
     /// material's depth, then its colors); `clipped`, their variants cut by the clipping volume. None before the first
     /// layer of the material made them
     fn steps(&self, material: Material, pass: Pass, clipped: bool) -> &[wgpu::RenderPipeline] {
-        let Material::Blocks { translucent, source } = material;
-        let steps = match source {
-            draw::Blocks::Batches => self.blocks.get().map(|blocks| &blocks.steps),
-            draw::Blocks::Tiles => self.tile_blocks.get(),
+        let steps = match material {
+            Material::Blocks {
+                source: draw::Blocks::Batches,
+                ..
+            } => self.blocks.get().map(|blocks| &blocks.steps),
+            _ => self.tiles.get(),
         };
 
-        steps.map_or(&[], |steps| steps.get(pass, translucent, clipped))
+        steps.map_or(&[], |steps| steps.get(material, pass, clipped))
     }
 }
 
@@ -91,8 +95,10 @@ pub fn encode(pass: &mut wgpu::RenderPass<'_>, list: (&DrawList, &dyn Resources)
 
 /// Encodes the draws `part` of `list` (`DrawList::count` before and after them) into `pass`, one of the frame's
 /// passes taking part in `at`: the view's group of `encode`, then each run of one material with its pipelines, each
-/// draw with its mesh, its groups and its ranges of indices. A group is not bound again while it stays the same under
-/// one pipeline (the tiles of a vector style share their sublayer's)
+/// draw with its mesh, its groups and its spans (of indices, or of instances bound from the first: the WebGL2 fallback
+/// has no first instance). A group is not bound again while it stays the same under one pipeline (the tiles of a
+/// vector style share their sublayer's). A step's stencil is the caller's to prepare (`FramePass`): a clear one before
+/// a count (`Stencil::Count`), the run's reference for `Stencil::Once`
 pub fn encode_part(
     pass: &mut wgpu::RenderPass<'_>,
     (list, resources): (&DrawList, &dyn Resources),
@@ -112,12 +118,10 @@ pub fn encode_part(
 
             pass.set_pipeline(pipeline);
             for draw in draws {
-                let (Some((vertices, indices)), Some(groups)) =
-                    (resources.mesh(draw.mesh), resources.groups(draw, encode.shared))
-                else {
+                let (Some(mesh), Some(groups)) = (resources.mesh(draw), resources.groups(draw, encode.shared)) else {
                     continue;
                 };
-                let (vertices, indices) = (objects.buffer(vertices), objects.buffer(indices));
+                let vertices = objects.buffer(mesh.vertices);
 
                 for ((index, (group, offset)), last) in (1..).zip(groups).zip(&mut bound) {
                     if last.as_ref().is_none_or(|(g, o)| *g != group || *o != offset) {
@@ -125,10 +129,22 @@ pub fn encode_part(
                         *last = Some((group, offset));
                     }
                 }
-                pass.set_vertex_buffer(0, vertices.slice(..));
-                pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
-                for &(first, end) in list.ranges(draw) {
-                    pass.draw_indexed(first..end, 0, draw.instances.0..draw.instances.1);
+                if let Some(indices) = mesh.indices {
+                    pass.set_vertex_buffer(0, vertices.slice(..));
+                    pass.set_index_buffer(objects.buffer(indices).slice(..), wgpu::IndexFormat::Uint32);
+                    for span in list.spans(draw) {
+                        pass.draw_indexed(span.first..span.end, 0, draw.instances.0..draw.instances.1);
+                    }
+                } else {
+                    let stride = u64::from(material.vertices().stride);
+
+                    for span in list.spans(draw) {
+                        pass.set_vertex_buffer(
+                            0,
+                            vertices.slice(u64::from(span.first) * stride..u64::from(span.end) * stride),
+                        );
+                        pass.draw(span.vertices.0..span.vertices.1, 0..span.end - span.first);
+                    }
                 }
             }
         }

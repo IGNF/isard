@@ -10,7 +10,7 @@ use crate::device::Device;
 use crate::memory::{Memory, MetalTexture};
 use crate::shaders::{Slot, TextureKind, Translated, translate, vertex_buffer};
 use isard_core::draw::gpu::{Buffer, Gpu, Object};
-use isard_core::draw::material::{self, Blend, Compare, Step};
+use isard_core::draw::material::{self, Blend, Compare, Stencil, Step};
 use isard_core::draw::view::{NO_CLIP, ViewUniforms};
 use isard_core::draw::{Bindings, DrawList, Group, Material, Pass, Resources};
 use isard_core::view::camera::View;
@@ -23,22 +23,120 @@ use objc2_metal::{
     MTLDepthStencilState, MTLDevice, MTLIndexType, MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat,
     MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLRenderPipelineDescriptor,
     MTLRenderPipelineState, MTLResourceOptions, MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerState, MTLSize,
-    MTLStorageMode, MTLStoreAction, MTLTextureDescriptor, MTLTextureType, MTLTextureUsage, MTLVertexDescriptor,
-    MTLVertexFormat, MTLVertexStepFunction, MTLWinding,
+    MTLStencilDescriptor, MTLStencilOperation, MTLStorageMode, MTLStoreAction, MTLTextureDescriptor, MTLTextureType,
+    MTLTextureUsage, MTLVertexDescriptor, MTLVertexFormat, MTLVertexStepFunction, MTLWinding,
 };
 use std::cell::RefCell;
 
 /// The frame's color, as `isard-wgpu` draws a headless frame
 const COLOR: MTLPixelFormat = MTLPixelFormat::RGBA8Unorm;
-/// The frame's depth
-const DEPTH: MTLPixelFormat = MTLPixelFormat::Depth32Float;
+/// The frame's depth, and its stencil (a shadow volume's count, a translucent line's pixels drawn once)
+const DEPTH: MTLPixelFormat = MTLPixelFormat::Depth32Float_Stencil8;
 /// Samples a pixel of the frame (`isard-wgpu`'s antialiased frame)
 const SAMPLES: usize = 4;
 
-/// A step's pipeline and depth state
+/// A step's pipeline, its depth and stencil state, what it draws (`Topology`) and its stencil (`Stencil`)
 struct Pipeline {
     state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     depth: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
+    primitive: MTLPrimitiveType,
+    stencil: Stencil,
+}
+
+/// The frame's pass as it is encoded: its commands, its attachments, the encoder drawing into them; whether the
+/// stencil holds references (`Stencil::Once`), and the last given
+struct Frame {
+    commands: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
+    pass: Retained<MTLRenderPassDescriptor>,
+    encoder: Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>,
+    marked: bool,
+    reference: u32,
+}
+
+impl Frame {
+    /// The encoder, begun on `pass` as it is set
+    fn begin(
+        commands: &ProtocolObject<dyn MTLCommandBuffer>,
+        pass: &MTLRenderPassDescriptor,
+    ) -> Result<Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>, String> {
+        let encoder = commands
+            .renderCommandEncoderWithDescriptor(pass)
+            .ok_or("a render encoder")?;
+
+        // wgpu's: the counter-clockwise faces in front, none culled
+        encoder.setFrontFacingWinding(MTLWinding::CounterClockwise);
+        encoder.setCullMode(MTLCullMode::None);
+
+        Ok(encoder)
+    }
+
+    /// The stencil prepared for a run of `stencil`'s step: cleared before a count once references marked it (Metal
+    /// clears an attachment as a pass begins only: the pass ends, another begins on the colors and depth drawn), a
+    /// reference of its own for `Stencil::Once`
+    fn stencil(&mut self, stencil: Stencil) -> Result<(), String> {
+        match stencil {
+            Stencil::Count if self.marked => {
+                self.encoder.endEncoding();
+
+                // SAFETY: attachment 0, which the pass has
+                let color = unsafe { self.pass.colorAttachments().objectAtIndexedSubscript(0) };
+
+                color.setLoadAction(MTLLoadAction::Load);
+                self.pass.depthAttachment().setLoadAction(MTLLoadAction::Load);
+                self.pass.stencilAttachment().setLoadAction(MTLLoadAction::Clear);
+                self.encoder = Self::begin(&self.commands, &self.pass)?;
+                self.marked = false;
+                self.reference = 0;
+            }
+            Stencil::Once => {
+                // A reference never given since the stencil was cleared (255 runs: cleared again)
+                if self.reference == 255 {
+                    self.marked = true;
+                    self.stencil(Stencil::Count)?;
+                }
+                self.reference += 1;
+                self.marked = true;
+                self.encoder.setStencilReferenceValue(self.reference);
+            }
+            Stencil::None | Stencil::Count | Stencil::Counted => self.encoder.setStencilReferenceValue(0),
+        }
+
+        Ok(())
+    }
+}
+
+/// A stencil's state (`isard_core::draw::material::Stencil`), as wgpu's backend sets it
+fn stencil_state(stencil: Stencil) -> [Option<Retained<MTLStencilDescriptor>>; 2] {
+    let face = |compare, (fail, depth_fail, pass)| {
+        let face = MTLStencilDescriptor::new();
+
+        face.setStencilCompareFunction(compare);
+        face.setStencilFailureOperation(fail);
+        face.setDepthFailureOperation(depth_fail);
+        face.setDepthStencilPassOperation(pass);
+        face.setReadMask(0xff);
+        face.setWriteMask(0xff);
+        Some(face)
+    };
+    let keep = MTLStencilOperation::Keep;
+    let zero = MTLStencilOperation::Zero;
+
+    match stencil {
+        Stencil::None => [None, None],
+        // z-fail: the front faces behind the ground take one away, the back ones add one
+        Stencil::Count => [
+            face(
+                MTLCompareFunction::Always,
+                (keep, MTLStencilOperation::DecrementWrap, keep),
+            ),
+            face(
+                MTLCompareFunction::Always,
+                (keep, MTLStencilOperation::IncrementWrap, keep),
+            ),
+        ],
+        Stencil::Counted => [0, 1].map(|_| face(MTLCompareFunction::NotEqual, (zero, zero, zero))),
+        Stencil::Once => [0, 1].map(|_| face(MTLCompareFunction::NotEqual, (keep, keep, MTLStencilOperation::Replace))),
+    }
 }
 
 /// A material's module and its steps in a pass
@@ -202,7 +300,8 @@ impl Renderer {
         attachment.setTexture(Some(&color));
         attachment.setResolveTexture(Some(&resolved));
         attachment.setLoadAction(MTLLoadAction::Clear);
-        attachment.setStoreAction(MTLStoreAction::MultisampleResolve);
+        // Kept: a stencil cleared mid-frame begins another pass on them (`Frame::stencil`)
+        attachment.setStoreAction(MTLStoreAction::StoreAndMultisampleResolve);
         attachment.setClearColor(MTLClearColor {
             red: clear[0],
             green: clear[1],
@@ -215,19 +314,30 @@ impl Renderer {
         depth_attachment.setTexture(Some(&depth));
         depth_attachment.setLoadAction(MTLLoadAction::Clear);
         depth_attachment.setClearDepth(1.0);
-        depth_attachment.setStoreAction(MTLStoreAction::DontCare);
+        depth_attachment.setStoreAction(MTLStoreAction::Store);
 
-        let encoder = commands
-            .renderCommandEncoderWithDescriptor(&pass)
-            .ok_or("a render encoder")?;
+        let stencil_attachment = pass.stencilAttachment();
 
-        // wgpu's: the counter-clockwise faces in front, none culled
-        encoder.setFrontFacingWinding(MTLWinding::CounterClockwise);
-        encoder.setCullMode(MTLCullMode::None);
+        stencil_attachment.setTexture(Some(&depth));
+        stencil_attachment.setLoadAction(MTLLoadAction::Clear);
+        stencil_attachment.setClearStencil(0);
+        stencil_attachment.setStoreAction(MTLStoreAction::DontCare);
+
+        let encoder = Frame::begin(&commands, &pass)?;
+        let mut frame = Frame {
+            commands,
+            pass,
+            encoder,
+            marked: false,
+            reference: 0,
+        };
+
         for (list, resources) in lists {
-            self.encode(&encoder, (list, *resources), Pass::Color);
+            self.encode(&mut frame, (list, *resources), Pass::Color)?;
         }
-        encoder.endEncoding();
+        frame.encoder.endEncoding();
+
+        let commands = frame.commands;
 
         let row = width as usize * 4;
         let bytes = row * height as usize;
@@ -307,6 +417,7 @@ impl Renderer {
         };
         let descriptor = MTLRenderPipelineDescriptor::new();
         let layout = MTLVertexDescriptor::new();
+        let instanced = vertices.rate == material::Rate::Instance;
         let buffer = vertex_buffer(0) as usize;
 
         let (vertex, fragment) = (function(step.vertex)?, function(step.fragment)?);
@@ -323,6 +434,7 @@ impl Renderer {
                 at.setFormat(match attribute.format {
                     material::Format::Float32 => MTLVertexFormat::Float,
                     material::Format::Float32x2 => MTLVertexFormat::Float2,
+                    material::Format::Float32x4 => MTLVertexFormat::Float4,
                     material::Format::Uint32 => MTLVertexFormat::UInt,
                 });
                 at.setOffset(attribute.offset as usize);
@@ -334,7 +446,11 @@ impl Renderer {
             let at = layout.layouts().objectAtIndexedSubscript(buffer);
 
             at.setStride(vertices.stride as usize);
-            at.setStepFunction(MTLVertexStepFunction::PerVertex);
+            at.setStepFunction(if instanced {
+                MTLVertexStepFunction::PerInstance
+            } else {
+                MTLVertexStepFunction::PerVertex
+            });
         }
         descriptor.setVertexDescriptor(Some(&layout));
 
@@ -374,6 +490,7 @@ impl Renderer {
             }
         }
         descriptor.setDepthAttachmentPixelFormat(DEPTH);
+        descriptor.setStencilAttachmentPixelFormat(DEPTH);
         descriptor.setRasterSampleCount(SAMPLES);
 
         let metal = self.device.metal();
@@ -383,27 +500,43 @@ impl Renderer {
         let depth = MTLDepthStencilDescriptor::new();
 
         depth.setDepthCompareFunction(match step.compare {
+            Compare::Always => MTLCompareFunction::Always,
+            Compare::Less => MTLCompareFunction::Less,
             Compare::LessEqual => MTLCompareFunction::LessEqual,
             Compare::Equal => MTLCompareFunction::Equal,
         });
         depth.setDepthWriteEnabled(step.depth_write);
 
+        let [front, back] = stencil_state(step.stencil);
+
+        depth.setFrontFaceStencil(front.as_deref());
+        depth.setBackFaceStencil(back.as_deref());
+
         let depth = metal
             .newDepthStencilStateWithDescriptor(&depth)
             .ok_or("a depth state")?;
 
-        Ok(Pipeline { state, depth })
+        Ok(Pipeline {
+            state,
+            depth,
+            primitive: match vertices.topology {
+                material::Topology::Triangles => MTLPrimitiveType::Triangle,
+                material::Topology::Strip => MTLPrimitiveType::TriangleStrip,
+            },
+            stencil: step.stencil,
+        })
     }
 
-    /// `list`'s draws in `pass`: each run with its material's steps, each draw with its mesh and groups
+    /// `list`'s draws in `pass`: each run with its material's steps (the stencil prepared for each: `Frame::stencil`),
+    /// each draw with its mesh, groups and spans (of indices, or of instances bound from the first, as wgpu's backend)
     fn encode(
         &self,
-        encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+        frame: &mut Frame,
         (list, resources): (&DrawList, &dyn Resources),
         pass: Pass,
-    ) {
+    ) -> Result<(), String> {
         if !list.draws_in(pass) {
-            return;
+            return Ok(());
         }
 
         let objects = self.memory.objects();
@@ -414,13 +547,17 @@ impl Renderer {
                 continue;
             };
 
+            let stride = material.vertices().stride as usize;
+
             for pipeline in &steps.pipelines {
+                frame.stencil(pipeline.stencil)?;
+
+                let encoder = &*frame.encoder;
+
                 encoder.setRenderPipelineState(&pipeline.state);
                 encoder.setDepthStencilState(Some(&pipeline.depth));
                 for draw in draws {
-                    let (Some((vertices, indices)), Some(bindings)) =
-                        (resources.mesh(draw.mesh), resources.bindings(draw))
-                    else {
+                    let (Some(mesh), Some(bindings)) = (resources.mesh(draw), resources.bindings(draw)) else {
                         continue;
                     };
                     let groups = match bindings {
@@ -429,7 +566,7 @@ impl Renderer {
                             features,
                             batch,
                         } => [overlay, features, batch],
-                        Bindings::TileBlocks {
+                        Bindings::Tiles {
                             overlay,
                             features,
                             sublayer,
@@ -441,34 +578,51 @@ impl Renderer {
                         self.bind(encoder, &steps.translated, group, bound);
                     }
 
-                    let indices = objects.buffer(indices);
+                    let vertices = objects.buffer(mesh.vertices);
 
-                    // SAFETY: the mesh's vertices at the slot the pipeline reads them from
-                    unsafe {
-                        encoder.setVertexBuffer_offset_atIndex(
-                            Some(objects.buffer(vertices)),
-                            0,
-                            vertex_buffer(0) as usize,
-                        );
-                    }
-                    for &(first, end) in list.ranges(draw) {
-                        // SAFETY: indices within the mesh's (the list's ranges are its own), instances as given
+                    for span in list.spans(draw) {
+                        // The vertices whole, or the instances from the span's first
+                        let offset = if mesh.indices.is_some() {
+                            0
+                        } else {
+                            span.first as usize * stride
+                        };
+
+                        // SAFETY: the mesh's vertices at the slot the pipeline reads them from, the offset within
+                        // them (the list's spans are the mesh's own)
                         unsafe {
-                            encoder.drawIndexedPrimitives_indexCount_indexType_indexBuffer_indexBufferOffset_instanceCount_baseVertex_baseInstance(
-                                MTLPrimitiveType::Triangle,
-                                (end - first) as usize,
-                                MTLIndexType::UInt32,
-                                indices,
-                                first as usize * 4,
-                                (draw.instances.1 - draw.instances.0) as usize,
-                                0,
-                                draw.instances.0 as usize,
-                            );
+                            encoder.setVertexBuffer_offset_atIndex(Some(vertices), offset, vertex_buffer(0) as usize);
+                        }
+                        match mesh.indices {
+                            // SAFETY: indices within the mesh's, instances as given
+                            Some(indices) => unsafe {
+                                encoder.drawIndexedPrimitives_indexCount_indexType_indexBuffer_indexBufferOffset_instanceCount_baseVertex_baseInstance(
+                                    pipeline.primitive,
+                                    (span.end - span.first) as usize,
+                                    MTLIndexType::UInt32,
+                                    objects.buffer(indices),
+                                    span.first as usize * 4,
+                                    (draw.instances.1 - draw.instances.0) as usize,
+                                    0,
+                                    draw.instances.0 as usize,
+                                );
+                            },
+                            // SAFETY: the instances bound above, each the span's vertices
+                            None => unsafe {
+                                encoder.drawPrimitives_vertexStart_vertexCount_instanceCount(
+                                    pipeline.primitive,
+                                    span.vertices.0 as usize,
+                                    (span.vertices.1 - span.vertices.0) as usize,
+                                    (span.end - span.first) as usize,
+                                );
+                            },
                         }
                     }
                 }
             }
         }
+
+        Ok(())
     }
 
     /// A group of the module bound at its slots, for both stages: its uniforms (binding 0), its objects (bindings 1

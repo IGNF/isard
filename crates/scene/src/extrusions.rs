@@ -24,7 +24,9 @@ use crate::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use glam::DVec2;
 use isard_core::city::extrusion;
 use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Table, TableFormat};
-use isard_core::draw::{Bindings, Blocks, Draw, DrawList, Group, Handle, Material, Passes, Resources, Slots as Store};
+use isard_core::draw::{
+    Bindings, Blocks, Draw, DrawList, Group, Handle, Material, Mesh, Passes, Resources, Slots as Store,
+};
 use isard_core::mesh::pieces::{Grid, Look, Visible};
 use isard_core::mesh::shapes::Polygons;
 use isard_core::style::{LayerStyle, Layout};
@@ -332,8 +334,11 @@ impl ExtrusionLayer {
 }
 
 impl Resources for ExtrusionLayer {
-    fn mesh(&self, mesh: Handle) -> Option<(&Buffer, &Buffer)> {
-        self.batches.get(mesh).map(|b| (&b.vertices, &b.indices))
+    fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
+        self.batches.get(draw.mesh).map(|b| Mesh {
+            vertices: &b.vertices,
+            indices: Some(&b.indices),
+        })
     }
 
     fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
