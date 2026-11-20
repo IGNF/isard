@@ -161,6 +161,24 @@ pub fn vector_sublayers(shared: &Shared, group: &Group) -> Option<wgpu::BindGrou
     }))
 }
 
+/// A vector tile's group (3) in the pass of a fill sublayer's pixels' colors over the relief: its uniforms, the
+/// ground point under each pixel, its triangles and each square's range of them; None before the first vector layer
+/// made its pipelines (and its layout)
+pub fn vector_pixels(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let layout = shared.vectors.get()?.pixels_layout();
+
+    Some(shared.memory.group(key("vector pixels", group), |objects| {
+        let entries = [
+            uniforms(objects, group, 0),
+            texture(1, table(objects, group, 0)),
+            texture(2, table(objects, group, 1)),
+            texture(3, table(objects, group, 2)),
+        ];
+
+        create(shared, "vector pixels", layout, &entries)
+    }))
+}
+
 /// An extrusion batch's group (3): its uniforms, the linked network's values, its anchors; None before the first
 /// extrusion layer made the material's pipelines (and its layout)
 pub fn blocks(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {

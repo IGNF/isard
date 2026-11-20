@@ -158,6 +158,8 @@ const fn format(format: TableFormat) -> wgpu::TextureFormat {
         TableFormat::Rgba32Float => wgpu::TextureFormat::Rgba32Float,
         TableFormat::Rgba8 => wgpu::TextureFormat::Rgba8Unorm,
         TableFormat::Rgba8Uint => wgpu::TextureFormat::Rgba8Uint,
+        TableFormat::Rg32Uint => wgpu::TextureFormat::Rg32Uint,
+        TableFormat::Rgba32Uint => wgpu::TextureFormat::Rgba32Uint,
     }
 }
 

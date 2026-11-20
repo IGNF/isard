@@ -101,6 +101,8 @@ struct PixelColors {
     array: wgpu::TextureView,
     /// The array kept by the GPU's memory, as the layer's group (3) binds it (`gpu::Image`)
     image: Option<isard_core::draw::gpu::Image>,
+    /// The ground points kept by the GPU's memory, as a tile's group of the pass of the pixels' colors binds them
+    points_image: Option<isard_core::draw::gpu::Image>,
     layers: Vec<wgpu::TextureView>,
     points: wgpu::TextureView,
     /// The ground's depth, and each pixel's tile marked in the stencil (`pixel_states`)
@@ -177,6 +179,7 @@ impl PixelColors {
             }),
             point_group: None,
             image: None,
+            points_image: None,
             array: texture.create_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::D2Array),
                 ..Default::default()
@@ -487,6 +490,11 @@ impl Pipelines {
         (&self.layout, &self.no_pixels)
     }
 
+    /// The layout of a tile's group (3) in the pass of the pixels' colors (`groups::vector_pixels`)
+    pub fn pixels_layout(&self) -> &wgpu::BindGroupLayout {
+        &self.pixels_layout
+    }
+
     /// The pipelines of the engine's vector tile layers, made with the first
     fn of(device: &wgpu::Device, shared: &Shared) -> Rc<Self> {
         shared
@@ -768,19 +776,19 @@ impl VectorLayer {
             let mut pixels = PixelColors::new(frame.device, frame.canvas, self.varied.len() as u32);
 
             pixels.image = Some(frame.shared.memory.image(pixels.array.clone()));
+            pixels.points_image = Some(frame.shared.memory.image(pixels.points.clone()));
             self.pixel_colors = Some(pixels);
         }
 
         let camera = frame.camera;
         let ((xh, xl), (yh, yl)) = (anchor::split(camera.center.x), anchor::split(camera.center.y));
-        let layout = &self.pipelines.pixels_layout;
         let Some(target) = &mut self.pixel_colors else {
             return false;
         };
 
         target.prepare_points(frame, ground, &self.pipelines.points_layout, ((xh, xl), (yh, yl)));
 
-        let points = target.points.clone();
+        let gpu: &dyn isard_core::draw::gpu::Gpu = &frame.shared.memory;
         let (eye, altitude) = isard_core::view::camera::Camera::stand(frame.view, frame.view.eye);
 
         self.eye_tiles.clear();
@@ -793,13 +801,13 @@ impl VectorLayer {
         for tile in self.tiles.values_mut().filter(|t| t.shown.0) {
             for &s in &self.varied {
                 let uniforms = size_of::<PixelUniforms>() as u64;
-                let Some(relief) = tile.relief_fill((frame.device, frame.queue), s, uniforms) else {
+                let Some(relief) = tile.relief_fill(gpu, s, uniforms) else {
                     continue;
                 };
                 let grid = &relief.grid;
                 let ((gxh, gxl), (gyh, gyl)) = (anchor::split(grid.min.x), anchor::split(grid.min.y));
 
-                frame.queue.write_buffer(
+                gpu.write(
                     &relief.uniforms,
                     0,
                     bytemuck::bytes_of(&PixelUniforms {
@@ -809,27 +817,6 @@ impl VectorLayer {
                         grid: [grid.size as f32, grid.cols as f32, grid.rows as f32, 0.0],
                     }),
                 );
-                if relief.group.as_ref().is_none_or(|(bound, _)| *bound != points) {
-                    let view = |binding, view| wgpu::BindGroupEntry {
-                        binding,
-                        resource: wgpu::BindingResource::TextureView(view),
-                    };
-                    let group = frame.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("vector fill pixels"),
-                        layout,
-                        entries: &[
-                            wgpu::BindGroupEntry {
-                                binding: 0,
-                                resource: relief.uniforms.as_entire_binding(),
-                            },
-                            view(1, &points),
-                            view(2, &relief.triangles),
-                            view(3, &relief.squares),
-                        ],
-                    });
-
-                    relief.group = Some((points.clone(), group));
-                }
             }
         }
 
@@ -1380,7 +1367,7 @@ impl Layer for VectorLayer {
         let Some(target) = &self.pixel_colors else {
             return;
         };
-        let Some((_, point_group)) = &target.point_group else {
+        let (Some((_, point_group)), Some(points)) = (&target.point_group, &target.points_image) else {
             return;
         };
 
@@ -1451,13 +1438,13 @@ impl Layer for VectorLayer {
                 let Some(Some(relief)) = tile.relief_fills.get(s) else {
                     continue;
                 };
-                let Some((_, group)) = &relief.group else {
+                let Some(group) = groups::vector_pixels(&self.shared, &relief.pixels_group(points.object())) else {
                     continue;
                 };
 
                 pass.set_bind_group(1, &tile.overlay.group(&self.shared), &[]);
                 pass.set_bind_group(2, &self.features_group(tile, s), &[feature_offset]);
-                pass.set_bind_group(3, group, &[]);
+                pass.set_bind_group(3, &group, &[]);
                 // Its box's faces in front of the ground mark its pixels, its faces behind them draw there
                 if self.eye_tiles.contains(&key) {
                     pass.set_pipeline(inside);

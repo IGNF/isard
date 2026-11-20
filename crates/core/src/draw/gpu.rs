@@ -51,6 +51,10 @@ pub enum TableFormat {
     Rgba8,
     /// Four bytes, read as integers (a page table's cells: a tile's slot and level)
     Rgba8Uint,
+    /// Two u32 (a square's range of triangles)
+    Rg32Uint,
+    /// Four u32 (a triangle's corners and feature, as bits)
+    Rgba32Uint,
 }
 
 impl TableFormat {
@@ -60,8 +64,8 @@ impl TableFormat {
         match self {
             Self::R8 => 1,
             Self::R32Float | Self::Rgba8 | Self::Rgba8Uint => 4,
-            Self::Rg32Float => 8,
-            Self::Rgba32Float => 16,
+            Self::Rg32Float | Self::Rg32Uint => 8,
+            Self::Rgba32Float | Self::Rgba32Uint => 16,
         }
     }
 }
