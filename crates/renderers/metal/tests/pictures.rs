@@ -21,6 +21,7 @@ use isard_core::draw::{DrawList, Resources};
 use isard_core::mesh::polylines::Polylines;
 use isard_core::mesh::shapes::Polygons;
 use isard_core::networks::NetworkStyle;
+use isard_core::pick;
 use isard_core::raster::cache::Motion;
 use isard_core::relief::terrain_levels;
 use isard_core::style::stops_of;
@@ -709,17 +710,8 @@ fn circle_style(i: usize) -> [f32; STYLE_FLOATS] {
 
 /// `isard-wgpu`'s `circles`: a circle layer facing the screen, tilted, drawn from the scene's circle layer
 /// (`isard_scene::data::circles`)
-#[test]
-fn circles() {
-    let Some(renderer) = Renderer::new() else {
-        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
-
-        return;
-    };
-    let gpu = renderer.memory();
-    let center = mercator_center();
-    let lat = (std::f64::consts::PI * (1.0 - 2.0 * center.y)).sinh().atan();
-    let unit = 1.0 / (WORLD_METRES * lat.cos());
+/// `circles`' layer: its discs round `center` (`unit` Mercator units a metre), styled
+fn circle_layer(gpu: &dyn Gpu, center: DVec2, unit: f64) -> CircleLayer {
     let points: Vec<f64> = circle_points()
         .into_iter()
         .flat_map(|(east, north)| [center.x + east * unit, center.y - north * unit])
@@ -730,6 +722,19 @@ fn circles() {
 
     layer.features.set_style(gpu, &style);
 
+    layer
+}
+
+#[test]
+fn circles() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let mut layer = circle_layer(gpu, center, unit_at(center));
     let camera = camera();
     let view = camera.view();
     let frame = frame(gpu, (&camera, &view));
@@ -1280,6 +1285,98 @@ fn symbols() {
     symbols.prepare(&frame, 0.0);
     symbols.prepare(&frame, 1000.0);
     compare(&renderer, &view, &[(symbols.list(), &symbols)], "symbols");
+}
+
+/// `picking`'s points (CSS pixels): a grid of 16 × 10 over the frame
+fn pick_points() -> Vec<(u32, u32)> {
+    (0..10)
+        .flat_map(|j| (0..16).map(move |i| (20 + 40 * i, 20 + 40 * j)))
+        .collect()
+}
+
+/// `picking`'s answers as written: a line a point, `x y` then the layer's place among those picked and the feature, or
+/// `-` for none
+fn pick_lines(hits: &[((u32, u32), Option<(u32, u32)>)]) -> String {
+    hits.iter()
+        .map(|&((x, y), hit)| match hit {
+            Some((layer, index)) => format!("{x} {y} {layer} {index}\n"),
+            None => format!("{x} {y} -\n"),
+        })
+        .collect()
+}
+
+/// `isard-wgpu`'s `picking`: the same layers (volumes, lines on the ground, discs) picked by Metal's picking pass
+/// (`Renderer::pick`) at the same points, each answer as wgpu's (`data/native/picking.txt`)
+#[test]
+fn picking() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let unit = unit_at(center);
+    let (points, ring_start, polygon_start) = fill_geometry(center, unit, &FILL_POLYGONS);
+    let points = isard_core::view::anchor::points(&points);
+    let polygons = Polygons {
+        points: &points,
+        ring_start: &ring_start,
+        polygon_start: &polygon_start,
+    };
+    let mut volumes = VolumeLayer::new(gpu, &polygons, &[0, 1], 2).expect("a volume layer");
+    let style: Vec<f32> = FILL_COLORS.iter().flat_map(|&color| volume_style(color)).collect();
+
+    volumes.features.set_style(gpu, &style);
+    volumes.set_heights(gpu, &VOLUME_HEIGHTS);
+
+    let ground: Vec<&[(f64, f64)]> = LINES.iter().map(|&(_, points, ..)| points).collect();
+    let (points, start, feature) = line_geometry(center, unit, &ground);
+    let geometry = Polylines {
+        points: &points,
+        start: &start,
+        feature: &feature,
+    };
+    let mut lines = LineLayer::new(gpu, &geometry, (&[], false), LINES.len()).expect("a line layer");
+    let style: Vec<f32> = LINES
+        .iter()
+        .flat_map(|&(_, _, width, color)| line_style(color, width))
+        .collect();
+
+    lines.features.set_style(gpu, &style);
+
+    let mut circles = circle_layer(gpu, center, unit);
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    volumes.prepare(&frame);
+    lines.prepare(&frame);
+    circles.prepare(&frame);
+
+    let layers: [(&DrawList, &dyn Resources); 3] = [
+        (volumes.list(), &volumes),
+        (lines.list(), &lines),
+        (circles.list(), &circles),
+    ];
+    let hits: Vec<((u32, u32), Option<(u32, u32)>)> = pick_points()
+        .into_iter()
+        .map(|(x, y)| {
+            let block = pick::Block::around((x as i32, y as i32), 0.0, (WIDTH as i32, HEIGHT as i32));
+            let pixels = renderer
+                .pick(&view, (None, &layers), (WIDTH, HEIGHT), &block)
+                .expect("a picking pass");
+
+            ((x, y), block.hit(&pixels, &[0, 1, 2]))
+        })
+        .collect();
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../wgpu/data/native/picking.txt");
+
+    assert_eq!(
+        pick_lines(&hits),
+        std::fs::read_to_string(&path).expect("wgpu's answers")
+    );
 }
 
 /// `isard-wgpu`'s `feature_lines`: line layers on the ground (a road, a translucent line crossing itself) and in space

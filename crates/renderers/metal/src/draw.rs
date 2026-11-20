@@ -16,6 +16,7 @@ use isard_core::draw::material::{self, Blend, Compare, Stencil, Step};
 use isard_core::draw::shaders::Shader;
 use isard_core::draw::view::{NO_CLIP, ViewUniforms};
 use isard_core::draw::{Bindings, Draw, DrawList, Group, Material, Mesh, Pass, Resources};
+use isard_core::pick::Block;
 use isard_core::view::camera::View;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
@@ -402,6 +403,8 @@ pub struct Renderer {
     memory: Memory,
     /// The views' uniforms (group 0 of the modules reading it), one a node of a frame
     views: RefCell<Vec<Buffer>>,
+    /// A view's uniforms a layer picked, its ordinal in them (`pick`)
+    pick_views: RefCell<Vec<Buffer>>,
     /// The page's effects' modules and pipelines, by their WGSL
     effects: RefCell<Vec<(String, Translated, Pipeline)>>,
     /// The last frame's textures, kept while the frames are of their size
@@ -480,6 +483,7 @@ impl Renderer {
             queue,
             memory,
             views: RefCell::default(),
+            pick_views: RefCell::default(),
             effects: RefCell::default(),
             frame: RefCell::default(),
             counts: std::cell::Cell::default(),
@@ -578,6 +582,83 @@ impl Renderer {
             passes,
             draws,
         })
+    }
+
+    /// What is under a screen point: the pickable `layers` drawn from `view` in the picking pass (`Pass::Pick`), each
+    /// feature in the color of its number and its layer's ordinal (its place in `layers`, from 1) in alpha, over the
+    /// relief's depth drawn first (`ground`: the hills hide what lies behind them), into a target of `size` single
+    /// sampled, as `isard-wgpu`'s picking pass; the pixels of `block` read back (RGBA8, row after row), as
+    /// `isard_core::pick::Block::hit` reads them
+    ///
+    /// # Errors
+    ///
+    /// A module Metal does not take, or a pipeline it does not make
+    pub fn pick(
+        &self,
+        view: &View,
+        (ground, layers): (Option<(&DrawList, &dyn Resources)>, &[(&DrawList, &dyn Resources)]),
+        size: (u32, u32),
+        block: &Block,
+    ) -> Result<Vec<u8>, String> {
+        // A view's uniforms a layer, its ordinal in them; the relief's depth drawn with the first's
+        {
+            let mut views = self.pick_views.borrow_mut();
+
+            while views.len() < layers.len().max(1) {
+                views.push(self.memory.uniforms(size_of::<ViewUniforms>() as u64));
+            }
+            for (k, buffer) in views.iter().enumerate() {
+                let ordinal = u8::try_from(k + 1).map_err(|_| "more than 255 layers picked")?;
+
+                self.memory.write(
+                    buffer,
+                    0,
+                    bytemuck::bytes_of(&ViewUniforms::new(view, (ordinal, false), &NO_CLIP)),
+                );
+            }
+        }
+        for (list, _) in ground.iter().chain(layers) {
+            for (material, _) in list.runs() {
+                self.make(material, Pass::Pick, 1)?;
+            }
+        }
+        self.memory.flush();
+
+        let metal = self.device.metal();
+        let usage = MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead;
+        let color = texture(metal, (COLOR, MTLTextureType::Type2D, usage), size, 1);
+        let depth = texture(metal, (DEPTH, MTLTextureType::Type2D, usage), size, 1);
+        let commands = self.queue.commandBuffer().ok_or("a command buffer")?;
+        let pass = offscreen(&color, &depth);
+        let encoder = Frame::begin(&commands, &pass)?;
+        let mut frame = Frame {
+            commands: commands.clone(),
+            pass,
+            encoder,
+            marked: false,
+            reference: 0,
+            samples: 1,
+        };
+        let views = self.pick_views.borrow();
+
+        if let Some((list, resources)) = ground {
+            self.encode(&mut frame, (list, resources), (Pass::Pick, &views[0]))?;
+        }
+        for ((list, resources), view) in layers.iter().zip(views.iter()) {
+            self.encode(&mut frame, (list, *resources), (Pass::Pick, view))?;
+        }
+        frame.encoder.endEncoding();
+
+        let pixels = read_back(metal, &commands, (&color, size))?;
+        let row = size.0 as usize * 4;
+
+        Ok((block.y0..block.y0 + block.height)
+            .flat_map(|y| {
+                let start = y as usize * row + block.x0 as usize * 4;
+
+                pixels[start..start + block.width as usize * 4].iter().copied()
+            })
+            .collect())
     }
 
     /// The textures of a frame of `size`: the last frame's while of its size
