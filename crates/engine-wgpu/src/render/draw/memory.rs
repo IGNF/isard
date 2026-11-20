@@ -5,7 +5,9 @@
 
 use crate::render::layers::features::lines::buffer;
 use crate::render::shared::table;
-use isard_core::draw::gpu::{ArrayFormat, Buffer, BufferUse, Gpu, Image, Object, Released, Table, TableFormat};
+use isard_core::draw::gpu::{
+    ArrayFormat, Buffer, BufferUse, Gpu, Image, Object, Released, Table, TableFormat, TargetFormat,
+};
 use isard_core::draw::{Handle, Slots};
 use std::cell::{Ref, RefCell};
 
@@ -44,6 +46,14 @@ impl Objects {
             Object::Image(id) => self.images.get(Handle(id)).map(|(_, view)| view),
             Object::Buffer(_) => None,
         }
+    }
+
+    /// A view of the whole of a target (`Gpu::target`), as a pass draws into it: its colors, or its depth and stencil;
+    /// none for another image or once freed
+    #[must_use]
+    pub fn attachment(&self, image: &Image) -> Option<wgpu::TextureView> {
+        self.array(image)
+            .map(|texture| texture.create_view(&wgpu::TextureViewDescriptor::default()))
     }
 
     /// The texture of an array (`Gpu::array`), none for a view kept by handle or once freed: what the engine copies
@@ -285,6 +295,51 @@ impl Gpu for Memory {
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
+            ..Default::default()
+        });
+        let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
+
+        Ok(Image::new(id, self.released.clone()))
+    }
+
+    fn target(&self, target_format: TargetFormat, (width, height): (u32, u32)) -> Result<Image, String> {
+        let max = self.device.limits().max_texture_dimension_2d;
+
+        if width > max || height > max {
+            return Err(format!("a target of {width} × {height}, past {max}"));
+        }
+
+        let (format, usage, aspect) = match target_format {
+            // A probe's block copied out (`engine::surface`)
+            TargetFormat::Packed => (
+                crate::render::SCENE_DEPTH_FORMAT,
+                wgpu::TextureUsages::COPY_SRC,
+                wgpu::TextureAspect::All,
+            ),
+            // Its depth read (compared), its stencil the 3D Tiles' stand-ins'
+            TargetFormat::Depth => (
+                crate::gpu::DEPTH,
+                wgpu::TextureUsages::empty(),
+                wgpu::TextureAspect::DepthOnly,
+            ),
+        };
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("target"),
+            size: wgpu::Extent3d {
+                width: width.max(1),
+                height: height.max(1),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: usage | wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        // The view a group binds; a pass draws into the texture's whole (`Objects::attachment`)
+        let view = texture.create_view(&wgpu::TextureViewDescriptor {
+            aspect,
             ..Default::default()
         });
         let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));

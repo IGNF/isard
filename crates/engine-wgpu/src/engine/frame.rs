@@ -183,14 +183,12 @@ impl Engine {
         if let (Some(scene), Some(sun), Some(depth)) = (&mut self.scene, &self.sun_view, &self.scene_depth) {
             let flat = self.terrain.is_none() && view.globe.factor <= 0.0;
 
-            if let Some(camera) = &depth.image {
-                scene.prepare(
-                    (&self.shared.memory, &self.gpu.queue),
-                    (view, sun, &clip),
-                    (camera.object(), (w, h)),
-                    flat,
-                );
-            }
+            scene.prepare(
+                (&self.shared.memory, &self.gpu.queue),
+                (view, sun, &clip),
+                (depth.image.object(), (w, h)),
+                flat,
+            );
         }
         // What reads the camera's depth of the solid scene
         if let Some(depth) = self.scene_depth.as_ref().map(|d| d.color.clone()) {
@@ -544,11 +542,7 @@ impl Engine {
             night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
             scene_depth: self.scene_depth.as_ref().map(|d| &d.color),
             ground_depth: self.ground_depth.as_ref().map(|d| &d.color),
-            ground_image: self
-                .ground_depth
-                .as_ref()
-                .and_then(|d| d.image.as_ref())
-                .map(isard_core::draw::gpu::Image::object),
+            ground_image: self.ground_depth.as_ref().map(|d| d.image.object()),
             canvas: self.gpu.size(),
             effect_ids: self.effects.wants_ids(),
         }
@@ -895,9 +889,7 @@ impl Engine {
                 encoder,
                 canvas,
                 (view, &self.view_binding.group),
-                self.scene_depth
-                    .as_ref()
-                    .and_then(|d| Some((&d.color, d.image.as_ref()?))),
+                self.scene_depth.as_ref().map(|d| (&d.color, &d.image)),
                 (now / 1000.0, self.pixel_ratio),
                 timestamps.as_ref(),
                 |pass| self.encode_pick_layers(pass, &ids_views, (&self.effect_slots, true)),

@@ -10,7 +10,8 @@
 
 use crate::device::Device;
 use isard_core::draw::gpu::{
-    self, ArrayFormat, Buffer, BufferUse, Gpu, Image, Object, Released, TABLE_WIDTH, Table, TableFormat, table_size,
+    self, ArrayFormat, Buffer, BufferUse, Gpu, Image, Object, Released, TABLE_WIDTH, Table, TableFormat, TargetFormat,
+    table_size,
 };
 use isard_core::draw::{Handle, Slots};
 use objc2::rc::Retained;
@@ -94,15 +95,6 @@ pub struct Memory {
     copies: RefCell<Option<Copies>>,
 }
 
-/// What a target holds (`Memory::target`)
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Target {
-    /// A depth packed in a color (RGBA8)
-    Packed,
-    /// A depth and its stencil
-    Depth,
-}
-
 impl Memory {
     /// The memory of `device`, written through `queue` (the one the frames are sent on)
     #[must_use]
@@ -114,39 +106,6 @@ impl Memory {
             released: Released::default(),
             copies: RefCell::default(),
         }
-    }
-
-    /// A target a pass draws into and a later one reads (`isard_core::draw::graph`'s depths), `size` texels, single
-    /// sampled: the depth packed in a color (`Target::Packed`, a scene's depth as the layers' depth step writes it),
-    /// or the depth itself (`Target::Depth`, its stencil with it, read compared: the sun's map)
-    ///
-    /// # Panics
-    ///
-    /// A size past the device's largest texture
-    #[must_use]
-    pub fn target(&self, target: Target, (width, height): (u32, u32)) -> Image {
-        let descriptor = MTLTextureDescriptor::new();
-
-        descriptor.setTextureType(MTLTextureType::Type2D);
-        descriptor.setPixelFormat(match target {
-            Target::Packed => MTLPixelFormat::RGBA8Unorm,
-            Target::Depth => MTLPixelFormat::Depth32Float_Stencil8,
-        });
-        // SAFETY: a size within the largest 2D texture of the GPUs Metal runs on (the frame's, a shadow map's)
-        unsafe {
-            descriptor.setWidth(width as usize);
-            descriptor.setHeight(height as usize);
-        }
-        descriptor.setStorageMode(MTLStorageMode::Private);
-        descriptor.setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
-
-        let texture = self
-            .device
-            .newTextureWithDescriptor(&descriptor)
-            .unwrap_or_else(|| panic!("a target of {width} × {height}"));
-        let Handle(id) = self.objects.borrow_mut().images.insert(texture);
-
-        Image::new(id, self.released.clone())
     }
 
     /// A texture of the renderer's kept by handle, as a group binds it (the frame's resolved colors an effect reads)
@@ -367,6 +326,35 @@ impl Gpu for Memory {
             .device
             .newTextureWithDescriptor(&descriptor)
             .ok_or_else(|| format!("an array of {layers} images of {side} × {side}"))?;
+        let Handle(id) = self.objects.borrow_mut().images.insert(texture);
+
+        Ok(Image::new(id, self.released.clone()))
+    }
+
+    fn target(&self, format: TargetFormat, (width, height): (u32, u32)) -> Result<Image, String> {
+        if width > MAX_SIDE || height > MAX_SIDE {
+            return Err(format!("a target of {width} × {height}, past {MAX_SIDE}"));
+        }
+
+        let descriptor = MTLTextureDescriptor::new();
+
+        descriptor.setTextureType(MTLTextureType::Type2D);
+        descriptor.setPixelFormat(match format {
+            TargetFormat::Packed => MTLPixelFormat::RGBA8Unorm,
+            TargetFormat::Depth => MTLPixelFormat::Depth32Float_Stencil8,
+        });
+        // SAFETY: a size within the largest 2D texture of the GPUs Metal runs on (checked above)
+        unsafe {
+            descriptor.setWidth(width.max(1) as usize);
+            descriptor.setHeight(height.max(1) as usize);
+        }
+        descriptor.setStorageMode(MTLStorageMode::Private);
+        descriptor.setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
+
+        let texture = self
+            .device
+            .newTextureWithDescriptor(&descriptor)
+            .ok_or_else(|| format!("a target of {width} × {height}"))?;
         let Handle(id) = self.objects.borrow_mut().images.insert(texture);
 
         Ok(Image::new(id, self.released.clone()))

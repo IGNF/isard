@@ -10,31 +10,31 @@ use crate::render::draw::groups;
 use crate::render::draw::memory::Memory;
 use crate::render::draw::steps::Steps;
 use crate::render::shared::view;
-use isard_core::draw::gpu::{Image, Object};
+use isard_core::draw::gpu::{Gpu, Image, Object, TargetFormat};
 use isard_core::draw::{Bindings, Material, Pass, Resources};
 use isard_core::view::camera::View;
 use isard_scene::shadows::{MAP, Shadows, Sun};
 use wasm_bindgen::prelude::*;
 
 /// A scene's depth: its depth buffer, and its depth in a color (`render::SCENE_DEPTH_FORMAT`), which the camera's is
-/// read from (by the darkening pass, and by the labels hidden behind the buildings: `Layer::wants_scene_depth`)
+/// read from (by the darkening pass, and by the labels hidden behind the buildings: `Layer::wants_scene_depth`); both
+/// targets of the GPU's memory (`Gpu::target`), as the described groups bind them
 pub(super) struct SceneDepth {
+    /// Its depth buffer and its color, as a pass draws into them
     depth: wgpu::TextureView,
     pub(super) color: wgpu::TextureView,
-    /// Its color kept by the GPU's memory, as a described group binds it (the camera's)
-    pub(super) image: Option<isard_core::draw::gpu::Image>,
+    /// Its color and its depth kept by the memory
+    pub(super) image: Image,
+    pub(super) depth_image: Image,
     size: (u32, u32),
 }
 
 impl SceneDepth {
-    /// The camera's at the canvas's `size`, its color kept by `memory`: `depth` kept if it is that size already
+    /// The camera's at the canvas's `size`: `depth` kept if it is that size already
     pub(super) fn camera(memory: &Memory, depth: Option<Self>, size: (u32, u32)) -> Self {
-        depth.filter(|d| d.size == size).unwrap_or_else(|| {
-            let mut depth = Self::new(memory.device(), "camera depth", size).0;
-
-            depth.image = Some(memory.image(depth.color.clone()));
-            depth
-        })
+        depth
+            .filter(|d| d.size == size)
+            .unwrap_or_else(|| Self::new(memory, size))
     }
 
     /// A pass drawing the solid scene's depth into it (`keep`: its color kept after the pass, the camera's)
@@ -76,82 +76,43 @@ impl SceneDepth {
         })
     }
 
-    /// At `size`; with the depth buffer's depth to read
-    fn new(device: &wgpu::Device, label: &str, size: (u32, u32)) -> (Self, wgpu::TextureView) {
-        let (depth, read) = depth_texture(device, label, size);
-        let color = device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some(label),
-                size: wgpu::Extent3d {
-                    width: size.0,
-                    height: size.1,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: crate::render::SCENE_DEPTH_FORMAT,
-                // A probe's block copied out (`engine::surface`)
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::COPY_SRC,
-                view_formats: &[],
-            })
-            .create_view(&wgpu::TextureViewDescriptor::default());
+    /// At `size`, its two targets made by `memory`
+    pub(super) fn new(memory: &Memory, size: (u32, u32)) -> Self {
+        let target = |format| {
+            memory
+                .target(format, size)
+                .unwrap_or_else(|e| unreachable!("a scene's depth within the device's textures: {e}"))
+        };
+        let (image, depth_image) = (target(TargetFormat::Packed), target(TargetFormat::Depth));
+        let objects = memory.objects();
+        let (color, depth) = (objects.attachment(&image), objects.attachment(&depth_image));
+        let (Some(color), Some(depth)) = (color, depth) else {
+            unreachable!("targets just made")
+        };
 
-        (
-            Self {
-                depth,
-                color,
-                image: None,
-                size,
-            },
-            read,
-        )
-    }
+        drop(objects);
 
-    /// A probe's, `side` pixels square
-    pub(super) fn probe(device: &wgpu::Device, side: u32) -> Self {
-        Self::new(device, "surface probe", (side, side)).0
+        Self {
+            depth,
+            color,
+            image,
+            depth_image,
+            size,
+        }
     }
 }
 
 /// The scene's shadows, the sun's map, the darkening pass (reading the camera's depth: the engine's `scene_depth`)
 pub(super) struct Scene {
     shadows: Shadows,
-    /// The sun's map, its depth to read (compared), kept by the memory as the pass's group binds it
-    map: (SceneDepth, Image),
+    /// The sun's map, its depth read compared by the pass
+    map: SceneDepth,
     /// The view of the sun, as the layers read it (group 0)
     sun_view: (wgpu::Buffer, wgpu::BindGroup),
     /// The pass's pipeline (`Material::Shade`), its group's layout and samplers (the nearest texel, compared)
     steps: Steps,
     layout: wgpu::BindGroupLayout,
     samplers: (wgpu::Sampler, wgpu::Sampler),
-}
-
-/// A depth texture at `size` (the frame's format: the 3D Tiles' stand-ins use its stencil): to draw into, and its
-/// depth to read
-fn depth_texture(device: &wgpu::Device, label: &str, size: (u32, u32)) -> (wgpu::TextureView, wgpu::TextureView) {
-    let texture = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some(label),
-        size: wgpu::Extent3d {
-            width: size.0,
-            height: size.1,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: crate::gpu::DEPTH,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-        view_formats: &[],
-    });
-    let read = texture.create_view(&wgpu::TextureViewDescriptor {
-        aspect: wgpu::TextureAspect::DepthOnly,
-        ..Default::default()
-    });
-
-    (texture.create_view(&wgpu::TextureViewDescriptor::default()), read)
 }
 
 /// The layout of the darkening pass's group: its uniforms, the camera's depth and its sampler, the sun's map and its
@@ -187,11 +148,10 @@ impl Scene {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let (map, read) = SceneDepth::new(device, "sun map", (MAP, MAP));
 
         Self {
             shadows: Shadows::new(&shared.memory, sun),
-            map: (map, shared.memory.image(read)),
+            map: SceneDepth::new(&shared.memory, (MAP, MAP)),
             sun_view: engine.view_binding.separate_group(device),
             steps: Steps::new(device, shared, pipeline_layout, ("shade", &[Material::Shade])),
             layout,
@@ -232,8 +192,12 @@ impl Scene {
     ) {
         // The sun's view shares the camera's local frame: the box in it cuts the shadows as the layers
         view::write_as(queue, &self.sun_view.0, sun, (0, true), clip);
-        self.shadows
-            .prepare(memory, (view, sun), (size, flat), (camera, self.map.1.object()));
+        self.shadows.prepare(
+            memory,
+            (view, sun),
+            (size, flat),
+            (camera, self.map.depth_image.object()),
+        );
     }
 
     /// The group of the sun's view, as the layers read it (group 0) in the sun's map
@@ -247,7 +211,7 @@ impl Scene {
         encoder: &'a mut wgpu::CommandEncoder,
         timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
     ) -> wgpu::RenderPass<'a> {
-        self.map.0.pass(encoder, false, timestamp_writes)
+        self.map.pass(encoder, false, timestamp_writes)
     }
 
     /// Darkens the frame drawn so far where the sun does not reach, tints it at night (the scene's pass, `prepare`)

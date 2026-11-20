@@ -28,6 +28,7 @@ the base at the root, which uses no trade.
 | `backdrop` | what is drawn behind and under the tiles: space behind the globe (its stars, the halo), the plane's sky and fog (`Atmosphere`), the globe's sphere; its uniforms and a frame's draw list (`Material::Space`, `Atmosphere`, `Globe`) |
 | `shadows` | the sun's shadows and the night: the sun the page set (`Sun`), its view over the ground round the view's center, the darkening pass over the screen (`Material::Shade`: its uniforms, the depths it reads, the backend's targets) |
 | `effects` | the page's effects over the frame: their WGSL, order, numbers, what they read, their uniforms (`isard_core::draw::effect`), drawn by the backend from one image into the next |
+| `graph` | the frame walked from its graph (`isard_core::draw::graph::FRAME`): each node the scene draws as a backend draws it (`Drawn`: its view, its target, its parts), the sun's map and the camera's depth targets of the GPU's memory (`Targets`); what the scene has no part in yet left to the backend |
 | `ground` | the ground's draws of a frame: the tiles of a raster stack's finest source or of the relief alone, an instance of the grid each (what each layer has there, the relief's heights), their uniforms and groups (`Material::Ground`); the sources' loading stays the backend's (`GroundSource`) |
 
 ## Where it goes

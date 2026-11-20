@@ -36,6 +36,17 @@ pub enum BufferUse {
     Instances,
 }
 
+/// What a target holds (`Gpu::target`): what a pass of the frame draws into and a later one reads (`draw::graph`'s
+/// resources: the sun's map, the scene's depth)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TargetFormat {
+    /// A depth packed in a color (RGBA8: 24 bits of depth, the alpha 0 where nothing was drawn), as the layers' depth
+    /// step writes it
+    Packed,
+    /// A depth and its stencil, its depth read compared (the sun's map)
+    Depth,
+}
+
 /// The format of the texels of an array of images (a raster source's pool of tiles)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArrayFormat {
@@ -339,6 +350,13 @@ pub trait Gpu {
 
     /// Writes layer `layer` of an array (`array`) whole: its rows from the north, `side` texels each
     fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]);
+
+    /// A target a pass draws into and a later one reads, `size` texels, single sampled (`TargetFormat`)
+    ///
+    /// # Errors
+    ///
+    /// When it passes the device's largest texture
+    fn target(&self, format: TargetFormat, size: (u32, u32)) -> Result<Image, String>;
 
     /// Frees what was given back: called once per frame, at its start, by every way the frame is drawn (the page's, an
     /// immersive session's), before the layers make their lists again

@@ -7,10 +7,11 @@
 //! compared by.
 
 use crate::device::Device;
-use crate::memory::{Memory, MetalTexture, Objects, Target};
+use crate::memory::{Memory, MetalTexture, Objects};
 use crate::shaders::{Slot, TextureKind, Translated, translate, vertex_buffer};
 use isard_core::draw::effect::{self, EffectDraw};
-use isard_core::draw::gpu::{Buffer, Gpu, Image, Object};
+use isard_core::draw::gpu::{Buffer, Gpu, Image, Object, TargetFormat};
+use isard_core::draw::graph::{Drawn, Part};
 use isard_core::draw::material::{self, Blend, Compare, Stencil, Step};
 use isard_core::draw::shaders::Shader;
 use isard_core::draw::view::{NO_CLIP, ViewUniforms};
@@ -112,34 +113,9 @@ impl Frame {
     }
 }
 
-/// A part of a node: lists drawn in turn in one of the layers' passes
-#[derive(Clone, Copy)]
-pub struct Part<'a> {
-    /// The layers' pass they are drawn in
-    pub pass: Pass,
-    /// The lists, in turn
-    pub lists: &'a [(&'a DrawList, &'a dyn Resources)],
-}
-
-/// A pass of a frame (`isard_core::draw::graph::Node`): its parts drawn from its view, in turn in one render pass (the
-/// frame's colors, the shadows over them, the lights added on the depth drawn), into its target or the frame
-pub struct Node<'a> {
-    /// What it is drawn from
-    pub view: &'a View,
-    /// The view is not the camera's (the sun's: `ViewUniforms`' ordinal and flag)
-    pub off_camera: bool,
-    /// What is drawn in it, in turn
-    pub parts: &'a [Part<'a>],
-    /// Drawn into these, single sampled, cleared (a depth packed in a color, a depth: `Memory::target`); None, the
-    /// frame
-    pub target: Option<(&'a Image, &'a Image)>,
-}
-
-impl Node<'_> {
-    /// Samples a pixel of its attachments
-    const fn samples(&self) -> usize {
-        if self.target.is_some() { 1 } else { SAMPLES }
-    }
+/// Samples a pixel of a pass's attachments: its target's one, the frame's `SAMPLES`
+const fn samples(drawn: &Drawn<'_>) -> usize {
+    if drawn.target.is_some() { 1 } else { SAMPLES }
 }
 
 /// The frame's pass: its samples resolved into `resolved`, cleared to `clear` (RGBA 0 to 1), its depth to 1 and
@@ -465,12 +441,13 @@ impl Renderer {
         clear: [f64; 4],
         size: (u32, u32),
     ) -> Result<Vec<u8>, String> {
-        let frame = Node {
+        let frame = Drawn {
             view,
             off_camera: false,
-            parts: &[Part {
+            parts: vec![Part {
+                node: "frame",
                 pass: Pass::Color,
-                lists,
+                lists: lists.to_vec(),
             }],
             target: None,
         };
@@ -487,7 +464,7 @@ impl Renderer {
     /// A module Metal does not take, or a pipeline it does not make
     pub fn draw_nodes(
         &self,
-        nodes: &[Node<'_>],
+        nodes: &[Drawn<'_>],
         effects: &[EffectDraw<'_>],
         clear: [f64; 4],
         (width, height): (u32, u32),
@@ -531,10 +508,10 @@ impl Renderer {
                 bytemuck::bytes_of(&ViewUniforms::new(node.view, (0, node.off_camera), &NO_CLIP)),
             );
             // The pipelines first: they write nothing, the frame's copies then go before its commands
-            for part in node.parts {
-                for (list, _) in part.lists {
+            for part in &node.parts {
+                for (list, _) in &part.lists {
                     for (material, _) in list.runs() {
-                        self.make(material, part.pass, node.samples())?;
+                        self.make(material, part.pass, samples(node))?;
                     }
                 }
             }
@@ -570,11 +547,11 @@ impl Renderer {
                 encoder,
                 marked: false,
                 reference: 0,
-                samples: node.samples(),
+                samples: samples(node),
             };
 
-            for part in node.parts {
-                for (list, resources) in part.lists {
+            for part in &node.parts {
+                for (list, resources) in &part.lists {
                     self.encode(&mut frame, (list, *resources), (part.pass, view))?;
                 }
             }
@@ -633,8 +610,8 @@ impl Renderer {
 
         let frame = self.memory.keep(resolved.clone());
         let mut images = [
-            Some(self.memory.target(Target::Packed, size)),
-            Some(self.memory.target(Target::Packed, size)),
+            Some(self.memory.target(TargetFormat::Packed, size)?),
+            Some(self.memory.target(TargetFormat::Packed, size)?),
         ];
         let built = self.effects.borrow();
         let objects = self.memory.objects();

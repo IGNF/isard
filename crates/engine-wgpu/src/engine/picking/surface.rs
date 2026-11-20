@@ -544,10 +544,10 @@ impl Probe {
         self.floor.is_some_and(|(_, _, loading)| loading)
     }
 
-    fn new(device: &wgpu::Device, views: &crate::render::shared::view::ViewBinding) -> Self {
+    fn new(memory: &crate::render::draw::memory::Memory, views: &crate::render::shared::view::ViewBinding) -> Self {
         Self {
-            target: scene::SceneDepth::probe(device, SIDE),
-            view: views.separate_group(device),
+            target: scene::SceneDepth::new(memory, (SIDE, SIDE)),
+            view: views.separate_group(memory.device()),
             asked: Vec::new(),
             pending: None,
             spare: None,
@@ -959,7 +959,7 @@ impl Engine {
         let center = self.camera.center;
         let probe = self
             .probe
-            .get_or_insert_with(|| Probe::new(&self.gpu.device, &self.view_binding));
+            .get_or_insert_with(|| Probe::new(&self.shared.memory, &self.view_binding));
 
         // Again once the center moved, while nothing was found, or after an answer measured while tiles loaded: at
         // once when they are all there (the frame `render` asked for)
@@ -1028,7 +1028,7 @@ impl Engine {
     /// The probes, made on first use
     fn probe_mut(&mut self) -> &mut Probe {
         self.probe
-            .get_or_insert_with(|| Probe::new(&self.gpu.device, &self.view_binding))
+            .get_or_insert_with(|| Probe::new(&self.shared.memory, &self.view_binding))
     }
 }
 
@@ -1052,7 +1052,7 @@ impl Engine {
         let ground = self.relief_at(camera::mercator(lon, lat)).unwrap_or(0.0);
         let probe = self
             .probe
-            .get_or_insert_with(|| Probe::new(&self.gpu.device, &self.view_binding));
+            .get_or_insert_with(|| Probe::new(&self.shared.memory, &self.view_binding));
         let known = probe.tops.get(&key).copied();
 
         if known.is_none_or(|(when, _)| now - when >= PROBE_MS) {
@@ -1111,7 +1111,7 @@ impl Engine {
         let metres = (to - from).length() / view.pixels_per_metre(ends[1]);
         let probe = self
             .probe
-            .get_or_insert_with(|| Probe::new(&self.gpu.device, &self.view_binding));
+            .get_or_insert_with(|| Probe::new(&self.shared.memory, &self.view_binding));
         let known = probe
             .sights
             .iter()
@@ -1144,7 +1144,7 @@ impl Engine {
         let reliefs = points.map(|[lon, lat]| self.relief_at(camera::mercator(lon, lat)));
         let probe = self
             .probe
-            .get_or_insert_with(|| Probe::new(&self.gpu.device, &self.view_binding));
+            .get_or_insert_with(|| Probe::new(&self.shared.memory, &self.view_binding));
         let measured = points.iter().zip(reliefs).all(|(&[lon, lat], relief)| {
             let end = [lon.to_bits(), lat.to_bits()];
             let known = probe.tops.get(&end).copied();
@@ -1173,7 +1173,7 @@ impl Engine {
         let now = crate::host::now();
         let probe = self
             .probe
-            .get_or_insert_with(|| Probe::new(&self.gpu.device, &self.view_binding));
+            .get_or_insert_with(|| Probe::new(&self.shared.memory, &self.view_binding));
 
         if probe.grounds.len() >= KEPT && !probe.grounds.contains_key(&key) {
             probe.grounds.clear();

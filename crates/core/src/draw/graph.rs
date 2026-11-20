@@ -4,7 +4,9 @@
 //! only what a pass before it wrote (`unwritten`), so that its order can be checked, and a pass whose writes nothing
 //! reads can be left out.
 
-use super::Pass;
+use super::gpu::Image;
+use super::{DrawList, Pass, Resources};
+use crate::view::camera::View;
 
 /// What a pass reads or writes
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,6 +144,31 @@ pub const PICK: &[Node] = &[Node {
     reads: &[],
     writes: &[Resource::Pick],
 }];
+
+/// A part of a pass drawn: lists in one of the layers' passes, as the node of the graph it draws (`Node::name`) says
+#[derive(Clone)]
+pub struct Part<'a> {
+    /// The node it draws
+    pub node: &'static str,
+    /// The layers' pass its lists are drawn in
+    pub pass: Pass,
+    /// Its lists, in turn
+    pub lists: Vec<(&'a DrawList, &'a dyn Resources)>,
+}
+
+/// A pass of a frame as a backend draws it: from its view, into its target or the frame, its parts in turn in one
+/// render pass (the frame, the shadows over it, the lights added on its depth)
+#[derive(Clone)]
+pub struct Drawn<'a> {
+    /// What it is drawn from
+    pub view: &'a View,
+    /// The view is not the camera's (the sun's: `ViewUniforms`' flag)
+    pub off_camera: bool,
+    /// Drawn into these, single sampled, cleared (a depth packed in a color, a depth: `Gpu::target`); None, the frame
+    pub target: Option<(&'a Image, &'a Image)>,
+    /// What is drawn in it, in turn
+    pub parts: Vec<Part<'a>>,
+}
 
 /// The first pass reading what no pass before it wrote, and that resource: None when the order holds
 #[must_use]

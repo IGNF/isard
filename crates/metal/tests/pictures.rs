@@ -15,23 +15,23 @@ use isard_core::city::extrusion::Roofs;
 use isard_core::draw::effect::EffectDraw;
 use isard_core::draw::gpu::Gpu;
 use isard_core::draw::gpu::{ArrayFormat, Image};
+use isard_core::draw::graph::Drawn;
 use isard_core::draw::overlay::TilePool;
-use isard_core::draw::{DrawList, Pass, Resources};
+use isard_core::draw::{DrawList, Resources};
 use isard_core::mesh::shapes::Polygons;
 use isard_core::raster::cache::{Cache, Install, Motion, Plan, Sample};
 use isard_core::view::camera::Camera;
 use isard_core::view::camera::ReliefTops;
 use isard_core::view::tiles::{self, TileId};
 use isard_metal::draw::Renderer;
-use isard_metal::draw::{Node, Part};
-use isard_metal::memory::Target;
 use isard_scene::Frame;
 use isard_scene::backdrop::{Backdrop, depth};
 use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
 use isard_scene::city::extrusions::ExtrusionLayer;
 use isard_scene::effects::Effects;
+use isard_scene::graph::{Scene, Targets, walk};
 use isard_scene::ground::{Clock, Grid, Ground, GroundSource, Look, TILE_PX};
-use isard_scene::shadows::{MAP, Shadows, Sun};
+use isard_scene::shadows::{Shadows, Sun};
 use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -219,22 +219,19 @@ fn compare(
     lists: &[(&DrawList, &dyn Resources)],
     name: &str,
 ) {
-    let frame = Node {
+    let scene = Scene {
         view,
-        off_camera: false,
-        parts: &[Part {
-            pass: Pass::Color,
-            lists,
-        }],
-        target: None,
+        backdrop: None,
+        layers: lists.to_vec(),
+        shadows: None,
     };
 
-    compare_nodes(renderer, &[frame], name);
+    compare_nodes(renderer, &walk(&scene, &Targets::default()), name);
 }
 
-/// A scene under `sun` drawn through the frame's graph and compared with wgpu's picture `name`: the `solid` lists'
-/// depth from the sun into its map and from the camera, then the frame (the ground, the lists, the shadows and the
-/// night multiplied into them, the lists' lights added on the depth drawn), the canvas the frame's
+/// A scene under `sun` drawn through the frame's graph (`walk`) and compared with wgpu's picture `name`: the `solid`
+/// lists' depth from the sun into its map and from the camera, then the frame (the ground, the lists, the shadows and
+/// the night multiplied into them, the lists' lights added on the depth drawn)
 fn compare_sunlit(
     renderer: &Renderer,
     (view, ground): (&isard_core::view::camera::View, (&DrawList, &dyn Resources)),
@@ -244,74 +241,39 @@ fn compare_sunlit(
     let gpu = renderer.memory();
     let mut shadows = Shadows::new(gpu, sun);
     let sun_view = shadows.sun_view(view);
-    let sun_map = (
-        gpu.target(Target::Packed, (MAP, MAP)),
-        gpu.target(Target::Depth, (MAP, MAP)),
-    );
-    let camera_depth = (
-        gpu.target(Target::Packed, (WIDTH, HEIGHT)),
-        gpu.target(Target::Depth, (WIDTH, HEIGHT)),
-    );
+    let mut targets = Targets::default();
 
+    targets
+        .prepare(gpu, (WIDTH, HEIGHT), (true, true))
+        .expect("the frame's targets");
     shadows.prepare(
         gpu,
         (view, &sun_view),
         ((WIDTH, HEIGHT), true),
-        (camera_depth.0.object(), sun_map.1.object()),
+        (
+            targets.camera_depth().expect("the camera's depth"),
+            targets.sun_map().expect("the sun's map"),
+        ),
     );
 
-    let colors: Vec<(&DrawList, &dyn Resources)> = std::iter::once(ground).chain(solid.iter().copied()).collect();
-    let shade: [(&DrawList, &dyn Resources); 1] = [(shadows.list(), &shadows)];
-    let depth = [Part {
-        pass: Pass::Depth,
-        lists: solid,
-    }];
-    let frame = [
-        Part {
-            pass: Pass::Color,
-            lists: &colors,
-        },
-        Part {
-            pass: Pass::Color,
-            lists: &shade,
-        },
-        Part {
-            pass: Pass::Lights,
-            lists: solid,
-        },
-    ];
-    let nodes = [
-        Node {
-            view: &sun_view,
-            off_camera: true,
-            parts: &depth,
-            target: Some((&sun_map.0, &sun_map.1)),
-        },
-        Node {
-            view,
-            off_camera: false,
-            parts: &depth,
-            target: Some((&camera_depth.0, &camera_depth.1)),
-        },
-        Node {
-            view,
-            off_camera: false,
-            parts: &frame,
-            target: None,
-        },
-    ];
+    let scene = Scene {
+        view,
+        backdrop: None,
+        layers: std::iter::once(ground).chain(solid.iter().copied()).collect(),
+        shadows: Some((&shadows, &sun_view)),
+    };
 
-    compare_nodes(renderer, &nodes, name);
+    compare_nodes(renderer, &walk(&scene, &targets), name);
 }
 
 /// The frame's `nodes` drawn by `renderer` in turn, written to the test's folder as `metal-<name>.png`, compared with
 /// wgpu's picture `name`
-fn compare_nodes(renderer: &Renderer, nodes: &[Node<'_>], name: &str) {
+fn compare_nodes(renderer: &Renderer, nodes: &[Drawn<'_>], name: &str) {
     compare_with_effects(renderer, (nodes, &[]), name);
 }
 
 /// The same, the page's `effects` drawn over the frame
-fn compare_with_effects(renderer: &Renderer, (nodes, effects): (&[Node<'_>], &[EffectDraw<'_>]), name: &str) {
+fn compare_with_effects(renderer: &Renderer, (nodes, effects): (&[Drawn<'_>], &[EffectDraw<'_>]), name: &str) {
     let drawn = renderer
         .draw_nodes(nodes, effects, CLEAR, (WIDTH, HEIGHT))
         .unwrap_or_else(|e| panic!("drawn on {}: {e}", renderer.name()));
@@ -813,39 +775,28 @@ fn blocks_with_effects() {
         effects.set_compiled(id);
     }
 
-    let camera_depth = (
-        gpu.target(Target::Packed, (WIDTH, HEIGHT)),
-        gpu.target(Target::Depth, (WIDTH, HEIGHT)),
-    );
-    let read = (Some(camera_depth.0.object()), None);
+    let mut targets = Targets::default();
+
+    targets
+        .prepare(gpu, (WIDTH, HEIGHT), (false, effects.wants_depth()))
+        .expect("the frame's targets");
+
+    let read = (targets.camera_depth(), None);
 
     effects.prepare(gpu, &view, ((WIDTH, HEIGHT), 0.0, 1.0), read);
 
-    let blocks: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
-    let depth = [Part {
-        pass: Pass::Depth,
-        lists: &blocks,
-    }];
-    let colors = [Part {
-        pass: Pass::Color,
-        lists: &blocks,
-    }];
-    let nodes = [
-        Node {
-            view: &view,
-            off_camera: false,
-            parts: &depth,
-            target: Some((&camera_depth.0, &camera_depth.1)),
-        },
-        Node {
-            view: &view,
-            off_camera: false,
-            parts: &colors,
-            target: None,
-        },
-    ];
+    let scene = Scene {
+        view: &view,
+        backdrop: None,
+        layers: layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect(),
+        shadows: None,
+    };
 
-    compare_with_effects(&renderer, (&nodes, &effects.draws(read)), "blocks-with-effects");
+    compare_with_effects(
+        &renderer,
+        (&walk(&scene, &targets), &effects.draws(read)),
+        "blocks-with-effects",
+    );
 }
 
 /// `isard-wgpu`'s `globe_alone`: the globe seen from afar, no layer, drawn by the scene's backdrop
