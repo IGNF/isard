@@ -36,6 +36,23 @@ pub enum BufferUse {
     Instances,
 }
 
+/// The format of the texels of an array of images (a raster source's pool of tiles)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArrayFormat {
+    /// Four bytes, read as 0 to 1 and filtered (a tile's colors, straight alpha)
+    Rgba8,
+    /// One float, read unfiltered (a tile's altitudes)
+    R32Float,
+}
+
+impl ArrayFormat {
+    /// Bytes of a texel
+    #[must_use]
+    pub const fn bytes(self) -> usize {
+        4
+    }
+}
+
 /// The format of a table's entries
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TableFormat {
@@ -311,6 +328,17 @@ pub trait Gpu {
 
     /// Writes a table's first entries (`table_writes`)
     fn write_table(&self, table: &Table, bytes: &[u8]);
+
+    /// An array of `layers` square images of `side` texels, of `format`, their content undefined until written (a
+    /// raster source's pool of tiles: a layer a slot)
+    ///
+    /// # Errors
+    ///
+    /// When it passes the device's largest texture or array
+    fn array(&self, format: ArrayFormat, side: u32, layers: u32) -> Result<Image, String>;
+
+    /// Writes layer `layer` of an array (`array`) whole: its rows from the north, `side` texels each
+    fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]);
 
     /// Frees what was given back: called once per frame, at its start, by every way the frame is drawn (the page's, an
     /// immersive session's), before the layers make their lists again

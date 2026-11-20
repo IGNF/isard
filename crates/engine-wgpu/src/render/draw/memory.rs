@@ -5,7 +5,7 @@
 
 use crate::render::layers::features::lines::buffer;
 use crate::render::shared::table;
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Image, Object, Released, Table, TableFormat};
+use isard_core::draw::gpu::{ArrayFormat, Buffer, BufferUse, Gpu, Image, Object, Released, Table, TableFormat};
 use isard_core::draw::{Handle, Slots};
 use std::cell::{Ref, RefCell};
 
@@ -15,9 +15,10 @@ use std::cell::{Ref, RefCell};
 pub struct Objects {
     buffers: Slots<wgpu::Buffer>,
     tables: Slots<(wgpu::Texture, wgpu::TextureView)>,
-    /// The textures the engine made itself, kept here by handle (`Memory::image`): a raster source's pool, the icon
-    /// atlas, the relief's ground depth, a vector layer's pixels' colors
-    images: Slots<wgpu::TextureView>,
+    /// The textures behind the images, by number: an array made here (`Gpu::array`: a raster source's pool, its
+    /// texture kept), or a view of the engine's kept by handle (`Memory::image`: the icon atlas, the relief's ground
+    /// depth, a vector layer's pixels' colors)
+    images: Slots<(Option<wgpu::Texture>, wgpu::TextureView)>,
 }
 
 impl Objects {
@@ -40,9 +41,18 @@ impl Objects {
     pub fn view(&self, object: Object) -> Option<&wgpu::TextureView> {
         match object {
             Object::Table(id) => self.tables.get(Handle(id)).map(|(_, view)| view),
-            Object::Image(id) => self.images.get(Handle(id)),
+            Object::Image(id) => self.images.get(Handle(id)).map(|(_, view)| view),
             Object::Buffer(_) => None,
         }
+    }
+
+    /// The texture of an array (`Gpu::array`), none for a view kept by handle or once freed: what the engine copies
+    /// the host's images into, and the mask cuts
+    #[must_use]
+    pub fn array(&self, image: &Image) -> Option<&wgpu::Texture> {
+        self.images
+            .get(Handle(image.id()))
+            .and_then(|(texture, _)| texture.as_ref())
     }
 
     fn texture(&self, table: &Table) -> &(wgpu::Texture, wgpu::TextureView) {
@@ -109,7 +119,7 @@ impl Memory {
 
     /// A texture the engine made, kept by handle (its view, as the groups bind it)
     pub fn image(&self, view: wgpu::TextureView) -> Image {
-        let Handle(id) = self.objects.borrow_mut().images.insert(view);
+        let Handle(id) = self.objects.borrow_mut().images.insert((None, view));
 
         Image::new(id, self.released.clone())
     }
@@ -229,6 +239,73 @@ impl Gpu for Memory {
 
     fn write_table(&self, table: &Table, bytes: &[u8]) {
         table::write(&self.queue, &self.objects().texture(table).0, bytes);
+    }
+
+    fn array(&self, array_format: ArrayFormat, side: u32, layers: u32) -> Result<Image, String> {
+        let limits = self.device.limits();
+
+        if side > limits.max_texture_dimension_2d || layers > limits.max_texture_array_layers {
+            return Err(format!(
+                "an array of {layers} images of {side} × {side}, past the GPU's"
+            ));
+        }
+
+        // Colors filtered, and drawn into by the mask (`raster::mask`) and the host's image copies (a render
+        // attachment, as the browser's copies ask); altitudes read with `textureLoad` (R32Float cannot be filtered
+        // everywhere)
+        let (format, usage) = match array_format {
+            ArrayFormat::Rgba8 => (wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::RENDER_ATTACHMENT),
+            ArrayFormat::R32Float => (wgpu::TextureFormat::R32Float, wgpu::TextureUsages::empty()),
+        };
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("array"),
+            size: wgpu::Extent3d {
+                width: side,
+                height: side,
+                depth_or_array_layers: crate::render::array_layers(layers),
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: usage | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2Array),
+            ..Default::default()
+        });
+        let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
+
+        Ok(Image::new(id, self.released.clone()))
+    }
+
+    fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]) {
+        let objects = self.objects();
+        let Some(texture) = objects.array(array) else {
+            return;
+        };
+        let side = texture.width();
+
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d { x: 0, y: 0, z: layer },
+                aspect: wgpu::TextureAspect::All,
+            },
+            bytes,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(bytes.len() as u32 / side.max(1)),
+                rows_per_image: None,
+            },
+            wgpu::Extent3d {
+                width: side,
+                height: side,
+                depth_or_array_layers: 1,
+            },
+        );
     }
 
     fn release(&self) {

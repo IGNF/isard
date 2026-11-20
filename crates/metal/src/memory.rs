@@ -10,14 +10,15 @@
 
 use crate::device::Device;
 use isard_core::draw::gpu::{
-    self, Buffer, BufferUse, Gpu, Object, Released, TABLE_WIDTH, Table, TableFormat, table_size,
+    self, ArrayFormat, Buffer, BufferUse, Gpu, Image, Object, Released, TABLE_WIDTH, Table, TableFormat, table_size,
 };
 use isard_core::draw::{Handle, Slots};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{
     MTLBlitCommandEncoder, MTLBuffer, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLDevice, MTLOrigin,
-    MTLPixelFormat, MTLResourceOptions, MTLSize, MTLStorageMode, MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
+    MTLPixelFormat, MTLResourceOptions, MTLSize, MTLStorageMode, MTLTexture, MTLTextureDescriptor, MTLTextureType,
+    MTLTextureUsage,
 };
 use std::cell::{Ref, RefCell};
 use std::ptr::NonNull;
@@ -29,13 +30,15 @@ pub type MetalTexture = Retained<ProtocolObject<dyn MTLTexture>>;
 
 /// The side of the largest 2D texture of every Apple GPU Metal runs on
 const MAX_SIDE: u32 = 16_384;
+/// The layers of the largest texture array of every Apple GPU Metal runs on
+const MAX_LAYERS: u32 = 2048;
 
 /// The objects behind the handles, by number
 #[derive(Default)]
 pub struct Objects {
     buffers: Slots<MetalBuffer>,
     tables: Slots<MetalTexture>,
-    /// The textures the backend made itself, kept by handle (`gpu::Image`: none made on Metal before #529's step 4)
+    /// The textures the backend made itself, kept by handle (`gpu::Image`): the arrays of the raster sources' tiles
     images: Slots<MetalTexture>,
 }
 
@@ -276,6 +279,69 @@ impl Gpu for Memory {
                 }
             });
         }
+    }
+
+    fn array(&self, array_format: ArrayFormat, side: u32, layers: u32) -> Result<Image, String> {
+        if side > MAX_SIDE || layers > MAX_LAYERS {
+            return Err(format!(
+                "an array of {layers} images of {side} × {side}, past {MAX_SIDE} or {MAX_LAYERS}"
+            ));
+        }
+
+        let descriptor = MTLTextureDescriptor::new();
+
+        descriptor.setTextureType(MTLTextureType::Type2DArray);
+        descriptor.setPixelFormat(match array_format {
+            ArrayFormat::Rgba8 => MTLPixelFormat::RGBA8Unorm,
+            ArrayFormat::R32Float => MTLPixelFormat::R32Float,
+        });
+        // SAFETY: a side within the largest 2D texture, layers within the largest array, of the GPUs Metal runs on
+        unsafe {
+            descriptor.setWidth(side as usize);
+            descriptor.setHeight(side as usize);
+            descriptor.setArrayLength(layers.max(1) as usize);
+        }
+        descriptor.setStorageMode(MTLStorageMode::Private);
+        descriptor.setUsage(MTLTextureUsage::ShaderRead);
+
+        let texture = self
+            .device
+            .newTextureWithDescriptor(&descriptor)
+            .ok_or_else(|| format!("an array of {layers} images of {side} × {side}"))?;
+        let Handle(id) = self.objects.borrow_mut().images.insert(texture);
+
+        Ok(Image::new(id, self.released.clone()))
+    }
+
+    fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]) {
+        let objects = self.objects();
+        let Some(texture) = objects.texture(array.object()) else {
+            return;
+        };
+        let side = texture.width();
+        let row = bytes.len() / side.max(1);
+
+        self.copy(bytes, |encoder, staging| {
+            // SAFETY: the staging buffer holds the layer's `side` rows of `row` bytes, the layer within the array (the
+            // scene writes the slots it made it with); Metal's command buffer keeps both alive
+            unsafe {
+                encoder.copyFromBuffer_sourceOffset_sourceBytesPerRow_sourceBytesPerImage_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
+                    staging,
+                    0,
+                    row,
+                    bytes.len(),
+                    MTLSize {
+                        width: side,
+                        height: side,
+                        depth: 1,
+                    },
+                    texture,
+                    layer as usize,
+                    0,
+                    MTLOrigin { x: 0, y: 0, z: 0 },
+                );
+            }
+        });
     }
 
     fn release(&self) {

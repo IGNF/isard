@@ -34,7 +34,7 @@ use crate::layer::Loading;
 use crate::render::draw::memory::Memory;
 use fetch::Pixels;
 use glam::DVec2;
-use isard_core::draw::gpu::Image;
+use isard_core::draw::gpu::{ArrayFormat, Gpu, Image};
 use isard_core::draw::overlay::TilePool;
 use isard_core::raster::cache::{Cache, Install, Motion, Plan, Sample};
 use isard_core::raster::mask::{Cover, Mask};
@@ -213,11 +213,11 @@ pub struct RasterSource {
     pub options: RasterOptions,
     /// The columns of the canvas it shows in (device pixels, from the left): `UNCLIPPED`, or one side of a swipe
     pub clip: [f32; 2],
-    pool: wgpu::Texture,
-    /// The pool as the pass binds it
-    view: wgpu::TextureView,
-    /// The pool as the layers over the ground bind it (`TilePool`)
+    /// The pool in the GPU's memory (`Gpu::array`, a layer a slot), as the layers over the ground bind it (`TilePool`)
     handle: Image,
+    /// Its texture, which the host's images are copied into and the mask cuts, and its view as the pass binds it
+    pool: wgpu::Texture,
+    view: wgpu::TextureView,
     cache: Cache,
     /// Requests in flight: their abort handle, start time (ms) and whether their server answered
     in_flight: HashMap<TileId, (Abort, f64, Rc<Cell<bool>>)>,
@@ -286,42 +286,34 @@ impl RasterSource {
 
     /// Makes the pool (an empty texture array of `slots` tiles) and the cache; nothing is requested before the first frame
     pub fn new(memory: &Memory, mut options: RasterOptions) -> Self {
-        let device = memory.device();
         options.max_z = options.max_z.min(MAX_Z);
         options.min_z = options.min_z.min(options.max_z);
 
         let slots = options.slots();
-        // Altitudes are read with textureLoad (R32Float cannot be filtered everywhere); images copied from the
-        // decoded bitmaps (a render attachment, as the copy asks)
-        let (format, usage, size) = if options.elevation {
-            (wgpu::TextureFormat::R32Float, wgpu::TextureUsages::empty(), TILE)
+        let (format, size) = if options.elevation {
+            (ArrayFormat::R32Float, TILE)
         } else {
+            (ArrayFormat::Rgba8, options.size.max(1))
+        };
+        // The slots' number the cache was made for (`RasterOptions::slots`: within the GPU's arrays)
+        let handle = memory
+            .array(format, size as u32, slots as u32)
+            .unwrap_or_else(|e| unreachable!("a pool within the GPU's arrays: {e}"));
+        let (pool, view) = {
+            let objects = memory.objects();
+
             (
-                wgpu::TextureFormat::Rgba8Unorm,
-                wgpu::TextureUsages::RENDER_ATTACHMENT,
-                options.size.max(1),
+                objects
+                    .array(&handle)
+                    .cloned()
+                    .unwrap_or_else(|| unreachable!("an array made")),
+                objects
+                    .view(handle.object())
+                    .cloned()
+                    .unwrap_or_else(|| unreachable!("an array made")),
             )
         };
-        let pool = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("raster pool"),
-            size: wgpu::Extent3d {
-                width: size as u32,
-                height: size as u32,
-                depth_or_array_layers: crate::render::array_layers(slots as u32),
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: usage | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        let view = pool.create_view(&wgpu::TextureViewDescriptor {
-            dimension: Some(wgpu::TextureViewDimension::D2Array),
-            ..Default::default()
-        });
         let generation = next_generation();
-        let handle = memory.image(view.clone());
 
         Self {
             clip: UNCLIPPED,
