@@ -1,13 +1,20 @@
-//! The loading half of a 3D Tiles layer: the root tileset fetched (and retried), the tiles requested (in the decoding
-//! workers, or here), their arrivals received and uploaded a few per frame, external tilesets grafted
+//! The loading half of a 3D Tiles layer: the root tileset fetched (and retried), the tiles requested (in a browser in
+//! the decoding workers, or here; natively here, through the application's network and image decoder), their arrivals
+//! received and uploaded a few per frame, external tilesets grafted
 
+#[cfg(target_arch = "wasm32")]
 use super::fetch::{abort_in_worker, decode_images, fetch_bytes, load_in_worker};
-use super::gpu::{GpuMesh, Upload, upload, upload_decoded};
+#[cfg(target_arch = "wasm32")]
+use super::gpu::upload_decoded;
+use super::gpu::{GpuMesh, Upload, upload};
 use super::{Arrival, ROOT, Root, TileRequest, Tiles3dLayer, discard, next_request};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::host::Aborts as _;
 use crate::layer::Frame;
 use crate::render::shared::loading::{COOLDOWN_MS, Loading, State, root_retry_delay};
 use tiles3d::decode;
 use tiles3d::tileset::{self, Content};
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen_futures::JsFuture;
 
 impl Tiles3dLayer {
@@ -15,13 +22,17 @@ impl Tiles3dLayer {
     pub(super) fn fetch_root(&self, delay_ms: f64) {
         let (inbox, redraw, url) = (self.inbox.clone(), self.redraw.clone(), self.url.clone());
 
-        wasm_bindgen_futures::spawn_local(async move {
+        crate::host::spawn(async move {
             if delay_ms > 0.0 {
                 crate::host::sleep(delay_ms).await;
             }
 
             // After a failure, past the HTTP cache (it may hold the error); nothing shows before the root tileset: urgent
-            let arrival = match fetch_bytes(&url, None, delay_ms > 0.0, "high").await {
+            #[cfg(target_arch = "wasm32")]
+            let fetched = fetch_bytes(&url, None, delay_ms > 0.0, "high").await;
+            #[cfg(not(target_arch = "wasm32"))]
+            let fetched = crate::host::native::fetch_bytes(&url, delay_ms > 0.0, &crate::host::Abort::default()).await;
+            let arrival = match fetched {
                 Ok(bytes) => Arrival::Tileset(bytes, url),
                 Err(e) => refused_or_failed(&e),
             };
@@ -56,7 +67,7 @@ impl Tiles3dLayer {
     /// Takes in what arrived (the root tileset, tiles' contents), then uploads the meshes queued within the frame's
     /// budget (at least one), the rest waiting for the next frames
     pub(super) fn receive(&mut self, frame: &Frame) {
-        let now = js_sys::Date::now();
+        let now = crate::host::now();
         let arrivals: Vec<_> = self.inbox.borrow_mut().drain(..).collect();
 
         for (tile, id, arrival) in arrivals {
@@ -79,7 +90,7 @@ impl Tiles3dLayer {
                     self.root_failed(&e, false);
                 }
             }
-            Arrival::Refused => self.root_failed(crate::host::web::REFUSED, false),
+            Arrival::Refused => self.root_failed(REFUSED, false),
             other => {
                 discard(other);
                 self.root_failed("the tileset could not be loaded", true);
@@ -99,7 +110,9 @@ impl Tiles3dLayer {
                     crate::host::warn(&format!("3D Tiles {}: {e}", self.url));
                 }
             }
-            Arrival::Mesh(_, _) | Arrival::Decoded(_) if current => self.queue.push_back((tile, arrival)),
+            Arrival::Mesh(..) if current => self.queue.push_back((tile, arrival)),
+            #[cfg(target_arch = "wasm32")]
+            Arrival::Decoded(_) if current => self.queue.push_back((tile, arrival)),
             Arrival::NotMesh if current => {
                 self.json.insert(tile);
                 self.states.replace(tile, State::Unloaded);
@@ -117,6 +130,7 @@ impl Tiles3dLayer {
     /// Uploads the queued meshes in arrival order for the frame's budget at most (at least one): those of tiles no
     /// longer loading are discarded. Their mipmaps drawn by an encoder of their own, submitted after them; the bitmaps
     /// closed then
+    #[cfg(target_arch = "wasm32")]
     fn upload_queued(&mut self, frame: &Frame) {
         let start = crate::host::now();
         let mut uploaded = 0;
@@ -185,6 +199,35 @@ impl Tiles3dLayer {
         self.copied = copied;
     }
 
+    /// Uploads the queued meshes in arrival order for the frame's budget at most (at least one), natively: their
+    /// images made mipmapped images of the GPU's memory; those of tiles no longer loading dropped
+    #[cfg(not(target_arch = "wasm32"))]
+    fn upload_queued(&mut self, frame: &Frame) {
+        let start = crate::host::now();
+        let mut uploaded = 0;
+        let pipelines = self.pipelines.clone();
+        let mut up = Upload {
+            memory: &frame.shared.memory,
+            device: frame.device,
+            queue: frame.queue,
+            splat_layout: &pipelines.splat_layout,
+        };
+
+        while uploaded == 0 || crate::host::now() - start < frame.loading.upload_budget_ms {
+            let Some((tile, arrival)) = self.queue.pop_front() else {
+                break;
+            };
+
+            uploaded += 1;
+            if !matches!(self.states.get(tile), Some(State::Loading(_))) {
+                continue;
+            }
+            if let Arrival::Mesh(mesh, images) = arrival {
+                self.install(tile, Ok(upload(&mut up, &mesh, images, frame.number)));
+            }
+        }
+    }
+
     /// A tile's mesh uploaded (raised by the geoid if the layer's heights are altitudes) becomes ready; a failed
     /// upload waits for the cooldown
     fn install(&mut self, tile: usize, mesh: Result<GpuMesh, String>) {
@@ -203,7 +246,7 @@ impl Tiles3dLayer {
             Err(e) => {
                 crate::host::warn(&format!("3D Tiles upload: {e}"));
                 self.states
-                    .replace(tile, State::Failed(js_sys::Date::now() + COOLDOWN_MS));
+                    .replace(tile, State::Failed(crate::host::now() + COOLDOWN_MS));
             }
         }
     }
@@ -232,6 +275,7 @@ impl Tiles3dLayer {
     }
 
     /// Stops a tile's download: by its abort controller on this thread, else in the worker pool
+    #[cfg(target_arch = "wasm32")]
     pub(super) fn abort(&self, loading: &Loading) {
         match &loading.controller {
             Some(controller) => controller.abort(),
@@ -240,6 +284,15 @@ impl Tiles3dLayer {
                     abort_in_worker(loader, loading.id);
                 }
             }
+        }
+    }
+
+    /// Stops a tile's download: by its abort, natively
+    #[cfg(not(target_arch = "wasm32"))]
+    #[expect(clippy::unused_self, reason = "the browser's workers are the layer's")]
+    pub(super) fn abort(&self, loading: &Loading) {
+        if let Some(controller) = &loading.controller {
+            controller.abort();
         }
     }
 
@@ -275,6 +328,7 @@ impl Tiles3dLayer {
 
         // A tile kept on the CPU as decoded: uploaded again from there, neither downloaded nor decoded (after a failure,
         // asked again from the start)
+        #[cfg(target_arch = "wasm32")]
         if !request.is_tileset
             && !request.reload
             && let Some(decoded) = self.cache.get(tile)
@@ -293,6 +347,7 @@ impl Tiles3dLayer {
         }
 
         // Meshes go to the worker pool when there is one: fetched and decoded off the main thread
+        #[cfg(target_arch = "wasm32")]
         if !request.is_tileset
             && let Some(loader) = &self.loader
             && let Some(promise) = load_in_worker(
@@ -313,6 +368,7 @@ impl Tiles3dLayer {
     }
 
     /// The tile is loading in a worker: its arrival (decoded, a JSON document, a failure) is awaited
+    #[cfg(target_arch = "wasm32")]
     fn wait_for_worker(&mut self, request: &TileRequest, promise: js_sys::Promise) {
         let (tile, id) = (request.tile, request.id);
         let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
@@ -334,6 +390,7 @@ impl Tiles3dLayer {
     }
 
     /// Fetches the tile on this thread (abortable) and decodes it here: a tileset, or a mesh and its images
+    #[cfg(target_arch = "wasm32")]
     fn fetch_here(&mut self, request: TileRequest) {
         let Ok(controller) = web_sys::AbortController::new() else {
             return;
@@ -368,7 +425,7 @@ impl Tiles3dLayer {
                     Ok(mesh) => {
                         let images = decode_images(&mesh).await;
 
-                        Arrival::Mesh(mesh, images)
+                        Arrival::Mesh(Box::new(mesh), images)
                     }
                     Err(e) => {
                         crate::host::warn(&format!("{url}: {e}"));
@@ -390,7 +447,82 @@ impl Tiles3dLayer {
     }
 }
 
+/// Natively, fetches the tile through the application's network (abortable) and decodes it here: a tileset, or a
+/// mesh and its images, decoded by the application's decoder
+#[cfg(not(target_arch = "wasm32"))]
+impl Tiles3dLayer {
+    fn fetch_here(&mut self, request: TileRequest) {
+        let Some(abort) = crate::host::Abort::start() else {
+            return;
+        };
+        let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
+        let TileRequest {
+            tile,
+            id,
+            url,
+            is_tileset,
+            transform,
+            y_up,
+            reload,
+            ..
+        } = request;
+
+        self.states.replace(
+            tile,
+            State::Loading(Loading {
+                id,
+                controller: Some(abort.clone()),
+            }),
+        );
+        crate::host::spawn(async move {
+            let arrival = match crate::host::native::fetch_bytes(&url, reload, &abort).await {
+                // The content tells what it is when the URI does not
+                Ok(bytes) if is_tileset || tileset::sniff(&bytes) == tileset::Kind::Json => {
+                    Arrival::Tileset(bytes, url)
+                }
+                Ok(bytes) => match decode::decode(&bytes, &transform, y_up, &[], &[]) {
+                    Ok(mesh) => {
+                        let mut images = Vec::with_capacity(mesh.images.len());
+
+                        for (bytes, _) in &mesh.images {
+                            images.push(crate::host::native::decode_file_image(bytes.to_vec()).await);
+                        }
+
+                        Arrival::Mesh(Box::new(mesh), images)
+                    }
+                    Err(e) => {
+                        crate::host::warn(&format!("{url}: {e}"));
+
+                        Arrival::Failed
+                    }
+                },
+                Err(_) => Arrival::Failed,
+            };
+
+            if abort.aborted() {
+                return;
+            }
+            inbox.borrow_mut().push((tile, id, arrival));
+            redraw();
+        });
+    }
+}
+
+/// A root tileset outside the allowed origins
+#[cfg(target_arch = "wasm32")]
+const REFUSED: &str = crate::host::web::REFUSED;
+/// A root tileset outside the allowed origins (natively, the application's network says)
+#[cfg(not(target_arch = "wasm32"))]
+const REFUSED: &str = "outside the allowed origins";
+
+/// A download's failure natively: worth another attempt
+#[cfg(not(target_arch = "wasm32"))]
+fn refused_or_failed(_error: &str) -> Arrival {
+    Arrival::Failed
+}
+
 /// A download's or a worker's failure: refused for good (`setAllowedOrigins`), or worth another attempt
+#[cfg(target_arch = "wasm32")]
 fn refused_or_failed(error: &wasm_bindgen::JsValue) -> Arrival {
     if crate::host::web::is_refused(&format!("{error:?}")) {
         Arrival::Refused

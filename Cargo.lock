@@ -929,6 +929,7 @@ version = "2.37.0"
 dependencies = [
  "glam",
  "isard-core",
+ "isard-geodesy",
 ]
 
 [[package]]

@@ -20,10 +20,6 @@ pub type PickDetail = wasm_bindgen::JsValue;
 pub type PickDetail = std::convert::Infallible;
 
 /// How tiles load and show: the engine's two profiles
-#[cfg_attr(
-    not(target_arch = "wasm32"),
-    expect(dead_code, reason = "the 3D Tiles' requests, in WebAssembly only")
-)]
 #[derive(Clone, Copy, Debug)]
 pub struct Loading {
     /// New tiles fade in over their stand-in during this time (ms); 0: they show at once

@@ -12,6 +12,7 @@ use crate::render::draw::groups;
 use crate::render::shaders::{self, Shader};
 use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::loading::State;
+#[cfg(target_arch = "wasm32")]
 use crate::render::shared::mips::Mips;
 use crate::render::{Clippable, Shared};
 use isard_core::draw::{Bindings, Draw, DrawList, Resources};
@@ -31,6 +32,8 @@ pub struct Pipelines {
     /// The frame's format, the splats' own target's
     format: wgpu::TextureFormat,
     splats: Clippable<SplatPipelines>,
+    /// The mipmaps of the bitmaps the browser decodes
+    #[cfg(target_arch = "wasm32")]
     pub mips: Mips,
 }
 
@@ -88,6 +91,7 @@ impl Pipelines {
             alone,
             format: shared.format,
             splats,
+            #[cfg(target_arch = "wasm32")]
             mips: Mips::new(device),
         }
     }
@@ -312,7 +316,7 @@ impl Tiles3dLayer {
             opacity: self.opacity,
             facades: self.facades,
             point_size: self.point_size,
-            colored: self.feature_colors.is_some(),
+            colored: cfg!(target_arch = "wasm32") && self.colored(),
             drape: drape.map(|(_, style)| style),
         };
 
@@ -381,6 +385,7 @@ impl Tiles3dLayer {
             }
             for piece in &mut mesh.splats {
                 // The WebGL2 fallback's (WebGPU sorts on the GPU above: none of this in its module)
+                #[cfg(target_arch = "wasm32")]
                 if !splats::PROJECTED {
                     splats::receive(piece, frame.queue);
                 }
@@ -388,6 +393,7 @@ impl Tiles3dLayer {
                     continue;
                 }
                 // In a worker when there is a pool: as many as there are, off this thread
+                #[cfg(target_arch = "wasm32")]
                 if !splats::PROJECTED
                     && let Some(loader) = &self.loader
                 {
@@ -530,6 +536,19 @@ impl Tiles3dLayer {
                 pass.draw(0..4, 0..piece.count);
             }
         }
+    }
+
+    /// The page gives its features' colors (`setTiles3dFeatureColors`): none natively
+    #[cfg(target_arch = "wasm32")]
+    const fn colored(&self) -> bool {
+        self.feature_colors.is_some()
+    }
+
+    /// The page gives its features' colors: none natively
+    #[cfg(not(target_arch = "wasm32"))]
+    #[expect(clippy::unused_self, reason = "the browser's answer is the layer's")]
+    const fn colored(&self) -> bool {
+        false
     }
 
     /// Its tiles' content by their index in the tree, as the scene's draws read it

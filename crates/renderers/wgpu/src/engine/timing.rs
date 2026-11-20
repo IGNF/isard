@@ -99,7 +99,6 @@ impl<'p, 'a> PassTimes<'p, 'a> {
     }
 
     /// The timestamps of a compute pass
-    #[cfg(target_arch = "wasm32")]
     pub fn compute(&mut self) -> Option<wgpu::ComputePassTimestampWrites<'a>> {
         let layer = self.layer;
         let parts = self.parts.as_mut()?;

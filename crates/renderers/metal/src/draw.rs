@@ -1350,8 +1350,11 @@ impl Renderer {
                     }
                 }
                 Slot::Texture(at) => {
-                    // The object of binding `i + 1` at `i` (`Group::objects`)
-                    let object: Option<Object> = bound.objects.get(binding as usize - 1).copied().flatten();
+                    // The object of binding `i + 1` at `i` (`Group::objects`); a texture at binding 0 the group does not
+                    // bind (the 3D tiles' splats' data, declared beside their meshes' image): an empty one
+                    let object: Option<Object> = (binding as usize)
+                        .checked_sub(1)
+                        .and_then(|i| bound.objects.get(i).copied().flatten());
                     let texture = object.and_then(|o| objects.texture(o)).unwrap_or_else(|| {
                         match translated.textures.get(&(group, binding)) {
                             Some(TextureKind::Uint) => &self.empties.uint,
