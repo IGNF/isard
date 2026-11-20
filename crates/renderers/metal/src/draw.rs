@@ -327,6 +327,30 @@ struct Empties {
     float_array: MetalTexture,
 }
 
+/// The textures of a frame of a size, kept from one to the next: its samples, its resolved colors and its depth, then
+/// the resolved colors kept by the memory and the effects' two images (as their groups bind them)
+struct FrameTextures {
+    size: (u32, u32),
+    color: MetalTexture,
+    resolved: MetalTexture,
+    depth: MetalTexture,
+    frame: Image,
+    effects: [Image; 2],
+}
+
+/// What a frame drew, and its time (`Renderer::time_nodes`)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FrameTime {
+    /// To encode it (ms)
+    pub cpu: f64,
+    /// Until the GPU is done with it, encoding included (ms)
+    pub whole: f64,
+    /// Its render passes (its targets', the frame's, the effects')
+    pub passes: u32,
+    /// Its draw calls
+    pub draws: u32,
+}
+
 /// The renderer: a device, its queue and memory, the pipelines made so far
 pub struct Renderer {
     device: Device,
@@ -336,6 +360,10 @@ pub struct Renderer {
     views: RefCell<Vec<Buffer>>,
     /// The page's effects' modules and pipelines, by their WGSL
     effects: RefCell<Vec<(String, Translated, Pipeline)>>,
+    /// The last frame's textures, kept while the frames are of their size
+    frame: RefCell<Option<FrameTextures>>,
+    /// The render passes and draw calls of the frame encoded (`encode_nodes`)
+    counts: std::cell::Cell<(u32, u32)>,
     empties: Empties,
     /// The samplers: linear, and compared (a depth map's, `Slot::Comparison`)
     linear: Retained<ProtocolObject<dyn MTLSamplerState>>,
@@ -409,6 +437,8 @@ impl Renderer {
             memory,
             views: RefCell::default(),
             effects: RefCell::default(),
+            frame: RefCell::default(),
+            counts: std::cell::Cell::default(),
             empties,
             linear,
             compare,
@@ -467,28 +497,117 @@ impl Renderer {
         nodes: &[Drawn<'_>],
         effects: &[EffectDraw<'_>],
         clear: [f64; 4],
-        (width, height): (u32, u32),
+        size: (u32, u32),
     ) -> Result<Vec<u8>, String> {
+        let (commands, resolved, output) = self.encode_nodes(nodes, effects, clear, size)?;
+        let objects = self.memory.objects();
+        let last = output.and_then(|image| objects.texture(image)).unwrap_or(&resolved);
+
+        read_back(self.device.metal(), &commands, (last, size))
+    }
+
+    /// The same frame drawn and not read back: the time to encode it (ms), and until the GPU is done with it, encoding
+    /// included (the frame's whole time, as `isard-wgpu`'s native timing takes it)
+    ///
+    /// # Errors
+    ///
+    /// A module Metal does not take, or a pipeline it does not make
+    pub fn time_nodes(
+        &self,
+        nodes: &[Drawn<'_>],
+        effects: &[EffectDraw<'_>],
+        clear: [f64; 4],
+        size: (u32, u32),
+    ) -> Result<FrameTime, String> {
+        let start = std::time::Instant::now();
+        let (commands, _, _) = self.encode_nodes(nodes, effects, clear, size)?;
+        let encoded = start.elapsed();
+
+        commands.commit();
+        commands.waitUntilCompleted();
+
+        let (passes, draws) = self.counts.get();
+
+        Ok(FrameTime {
+            cpu: encoded.as_secs_f64() * 1000.0,
+            whole: start.elapsed().as_secs_f64() * 1000.0,
+            passes,
+            draws,
+        })
+    }
+
+    /// The textures of a frame of `size`: the last frame's while of its size
+    fn frame_textures(&self, (width, height): (u32, u32)) -> Result<(), String> {
+        if self.frame.borrow().as_ref().is_some_and(|f| f.size == (width, height)) {
+            return Ok(());
+        }
+
         let metal = self.device.metal();
         let target = MTLTextureUsage::RenderTarget;
-        let color = texture(
-            metal,
-            (COLOR, MTLTextureType::Type2DMultisample, target),
-            (width, height),
-            SAMPLES,
-        );
         let resolved = texture(
             metal,
             (COLOR, MTLTextureType::Type2D, target | MTLTextureUsage::ShaderRead),
             (width, height),
             1,
         );
-        let depth = texture(
-            metal,
-            (DEPTH, MTLTextureType::Type2DMultisample, target),
-            (width, height),
-            SAMPLES,
-        );
+        let frame = FrameTextures {
+            size: (width, height),
+            color: texture(
+                metal,
+                (COLOR, MTLTextureType::Type2DMultisample, target),
+                (width, height),
+                SAMPLES,
+            ),
+            frame: self.memory.keep(resolved.clone()),
+            resolved,
+            depth: texture(
+                metal,
+                (DEPTH, MTLTextureType::Type2DMultisample, target),
+                (width, height),
+                SAMPLES,
+            ),
+            effects: [
+                self.memory.target(TargetFormat::Packed, (width, height))?,
+                self.memory.target(TargetFormat::Packed, (width, height))?,
+            ],
+        };
+
+        *self.frame.borrow_mut() = Some(frame);
+
+        Ok(())
+    }
+
+    /// `nodes` and the page's `effects` encoded into a command buffer, not committed: it, the frame's resolved colors
+    /// and the last effect's image (none without one)
+    fn encode_nodes(
+        &self,
+        nodes: &[Drawn<'_>],
+        effects: &[EffectDraw<'_>],
+        clear: [f64; 4],
+        (width, height): (u32, u32),
+    ) -> Result<
+        (
+            Retained<ProtocolObject<dyn MTLCommandBuffer>>,
+            MetalTexture,
+            Option<Object>,
+        ),
+        String,
+    > {
+        self.frame_textures((width, height))?;
+        self.counts.set((0, 0));
+
+        let (color, resolved, depth, frame_image, effect_images) = {
+            let kept = self.frame.borrow();
+            let kept = kept.as_ref().ok_or("the frame's textures")?;
+
+            (
+                kept.color.clone(),
+                kept.resolved.clone(),
+                kept.depth.clone(),
+                kept.frame.object(),
+                [kept.effects[0].object(), kept.effects[1].object()],
+            )
+        };
 
         // A view's uniforms a node, each written before the frame: each pass reads its own
         {
@@ -541,6 +660,9 @@ impl Renderer {
                 None => frame_pass.take().ok_or("the frame drawn by one node")?,
             };
             let encoder = Frame::begin(&commands, &pass)?;
+
+            self.count(1, 0);
+
             let mut frame = Frame {
                 commands: commands.clone(),
                 pass,
@@ -561,14 +683,16 @@ impl Renderer {
 
         // The page's effects over the frame, from its colors, the view the frame's
         let frame_view = nodes.iter().position(|n| n.target.is_none()).unwrap_or(0);
-        let output = self.encode_effects(&commands, effects, &views[frame_view], (&resolved, (width, height)))?;
-        let objects = self.memory.objects();
-        let last = output
-            .as_ref()
-            .and_then(|image| objects.texture(image.object()))
-            .unwrap_or(&resolved);
+        let output = self.encode_effects(&commands, effects, &views[frame_view], (frame_image, effect_images))?;
 
-        read_back(metal, &commands, (last, (width, height)))
+        Ok((commands, resolved, output))
+    }
+
+    /// Counts `passes` render passes and `draws` draw calls more into the frame encoded
+    fn count(&self, passes: u32, draws: u32) {
+        let (p, d) = self.counts.get();
+
+        self.counts.set((p + passes, d + draws));
     }
 
     /// An effect's module (`Shader::Effect`, the page's WGSL after the prelude) and its pipeline (`effect::STEP`: over
@@ -595,34 +719,30 @@ impl Renderer {
         Ok(())
     }
 
-    /// The `effects` encoded in turn after the frame (its colors `resolved`, of `size`): each from the last one's image
-    /// (the frame's for the first) into the next, its view `view`; the last's image, none without an effect
+    /// The `effects` encoded in turn after the frame (its colors kept by the memory, `frame`): each from the last one's
+    /// image (the frame's for the first) into the next of `images`, its view `view`; the last's image, none without an
+    /// effect
     fn encode_effects(
         &self,
         commands: &ProtocolObject<dyn MTLCommandBuffer>,
         effects: &[EffectDraw<'_>],
         view: &Buffer,
-        (resolved, size): (&MetalTexture, (u32, u32)),
-    ) -> Result<Option<Image>, String> {
+        (frame, images): (Object, [Object; 2]),
+    ) -> Result<Option<Object>, String> {
         if effects.is_empty() {
             return Ok(None);
         }
 
-        let frame = self.memory.keep(resolved.clone());
-        let mut images = [
-            Some(self.memory.target(TargetFormat::Packed, size)?),
-            Some(self.memory.target(TargetFormat::Packed, size)?),
-        ];
         let built = self.effects.borrow();
         let objects = self.memory.objects();
-        let mut input = frame.object();
-        let mut last = 0;
+        let mut input = frame;
+        let mut last = None;
 
         for (k, effect) in effects.iter().enumerate() {
             let Some((_, translated, pipeline)) = built.iter().find(|(s, ..)| s == effect.source) else {
                 continue;
             };
-            let output = images[k % 2].as_ref().map(Image::object).ok_or("an effect's image")?;
+            let output = images[k % 2];
             let target = objects.texture(output).ok_or("an effect's image gone")?;
             let pass = MTLRenderPassDescriptor::new();
             // SAFETY: attachment 0, which every render pass has
@@ -650,11 +770,12 @@ impl Renderer {
                 encoder.drawPrimitives_vertexStart_vertexCount(pipeline.primitive, 0, 3);
             }
             encoder.endEncoding();
+            self.count(1, 1);
             input = output;
-            last = k % 2;
+            last = Some(output);
         }
 
-        Ok(images[last].take())
+        Ok(last)
     }
 
     /// The pipelines of `material`'s steps in `pass` into attachments of `samples` a pixel, made the first time
@@ -900,6 +1021,7 @@ impl Renderer {
                                 );
                             }
                         }
+                        self.count(0, 1);
                         match mesh.indices {
                             // SAFETY: indices within the mesh's, instances as given
                             Some(indices) => unsafe {

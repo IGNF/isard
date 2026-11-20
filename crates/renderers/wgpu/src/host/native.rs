@@ -357,6 +357,11 @@ impl Engine {
         Ok(engine)
     }
 
+    /// Waits until the GPU is done with the frames sent: a frame's whole time measured natively (`render`, then this)
+    pub fn finish_gpu(&self) {
+        let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+    }
+
     /// The last frame drawn: RGBA8, rows from the top; None but headless
     #[must_use]
     pub fn read_frame(&self) -> Option<Image> {

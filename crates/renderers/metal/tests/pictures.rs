@@ -537,17 +537,11 @@ fn vector_lines() {
     compare(&renderer, &view, &[(&layer.list, &layer)], "vector-lines");
 }
 
-#[test]
-fn vector_blocks() {
-    let Some(renderer) = Renderer::new() else {
-        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
-
-        return;
-    };
-    let gpu = renderer.memory();
+/// `isard-wgpu`'s `vector_blocks`' layer: a fill, solid blocks, translucent blocks (its `VECTOR_SUBLAYERS`, as
+/// `setVectorSublayers` parses them), its two tiles, their walls' windows shown
+fn vector_blocks_layer(gpu: &dyn Gpu) -> VectorLayer {
     let mut layer = VectorLayer::new(gpu);
 
-    // A fill, solid blocks, translucent blocks (`isard-wgpu`'s `VECTOR_SUBLAYERS`), as `setVectorSublayers` parses them
     layer.sublayers = Sublayer::parse(&SublayerArrays {
         kinds: &[0, 2, 2],
         zooms: &[],
@@ -565,6 +559,128 @@ fn vector_blocks() {
     }
     layer.facades = true;
 
+    layer
+}
+
+/// Frames a timing draws, after as many to warm up
+const TIMED_FRAMES: usize = 200;
+
+/// `isard-wgpu`'s `frame_time` on Metal: the frame of `vector_blocks` at night (the raster, the vector style's fills
+/// and blocks, the sun's map, the camera's depth, the night and the lights), each prepared by the scene, walked from
+/// its graph and encoded, then drawn: its CPU time and whole time until the GPU is done, the median of
+/// `TIMED_FRAMES` (ms), the camera turned a little each frame as wgpu's. `cargo test --release -p isard-metal --test
+/// pictures -- --ignored --nocapture frame_time`
+#[test]
+#[ignore = "a timing, run on a quiet machine"]
+fn frame_time() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer = vector_blocks_layer(gpu);
+    let mut raster = raster(gpu, &camera().view(), &ReliefTops::default());
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let mut shadows = Shadows::new(gpu, Sun::new(f64::NAN, f64::NAN, 0.0, 0.9).expect("a night"));
+    let mut targets = Targets::default();
+
+    targets
+        .prepare(gpu, (WIDTH, HEIGHT), (true, true))
+        .expect("the frame's targets");
+
+    // The last frame at the native tests' bearing: the picture compared below
+    let mut drawn = (0, 0);
+    let mut times: Vec<(f64, f64)> = (0..=2 * TIMED_FRAMES)
+        .map(|k| {
+            let mut camera = camera();
+
+            camera.set_view(CENTER.0, CENTER.1, 15.6, 55.0, if k % 2 == 0 { 20.0 } else { 20.001 });
+
+            let view = camera.view();
+            let start = std::time::Instant::now();
+            let frame = Frame {
+                night: 0.9,
+                ..frame(gpu, (&camera, &view))
+            };
+
+            gpu.release();
+            if layer.prepare(&frame) {
+                layer.finish(&frame, None);
+            }
+            ground.begin_frame();
+
+            let clock = Clock {
+                frame: k as u64 + LOADING_FRAMES + 1,
+                now: 0.0,
+                fade_ms: 0.0,
+            };
+            let index = ground
+                .draw(&view, &mut [&mut raster], None, clock, None)
+                .expect("tiles to draw");
+
+            ground.upload(gpu);
+
+            let ground_list = ground.list(index, &view);
+            let sun_view = shadows.sun_view(&view);
+
+            shadows.prepare(
+                gpu,
+                (&view, &sun_view),
+                ((WIDTH, HEIGHT), true),
+                (
+                    targets.camera_depth().expect("the camera's depth"),
+                    targets.sun_map().expect("the sun's map"),
+                ),
+            );
+
+            let scene = Scene {
+                view: &view,
+                backdrop: None,
+                layers: vec![(&ground_list, &ground as &dyn Resources), (&layer.list, &layer)],
+                shadows: Some((&shadows, &sun_view)),
+            };
+            let prepared = start.elapsed().as_secs_f64() * 1000.0;
+            let nodes = walk(&scene, &targets);
+            let time = renderer
+                .time_nodes(&nodes, &[], CLEAR, (WIDTH, HEIGHT))
+                .expect("the frame drawn");
+
+            drawn = (time.passes, time.draws);
+            if k == 2 * TIMED_FRAMES {
+                // What it drew: wgpu's picture of the same frame
+                compare_nodes(&renderer, &nodes, "vector-blocks-at-night");
+            }
+
+            (prepared + time.cpu, prepared + time.whole)
+        })
+        .skip(TIMED_FRAMES)
+        .collect();
+    let median = |times: &mut Vec<(f64, f64)>, pick: fn(&(f64, f64)) -> f64| {
+        times.sort_by(|a, b| pick(a).total_cmp(&pick(b)));
+        pick(&times[times.len() / 2])
+    };
+    let (cpu, whole) = (median(&mut times, |t| t.0), median(&mut times, |t| t.1));
+
+    let _ = writeln!(
+        std::io::stdout(),
+        "Metal ({}): vector blocks at night ({} passes, {} draws, the picture wgpu's), CPU {cpu:.2} ms, whole frame \
+         {whole:.2} ms (median of {TIMED_FRAMES}; the frame's textures kept)",
+        renderer.name(),
+        drawn.0,
+        drawn.1
+    );
+}
+
+#[test]
+fn vector_blocks() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer = vector_blocks_layer(gpu);
     let camera = camera();
     let view = camera.view();
     let frame = frame(gpu, (&camera, &view));

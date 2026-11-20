@@ -300,6 +300,79 @@ fn globe_alone() {
 /// `globe_alone`'s zoom: the whole globe in the frame
 const GLOBE_ALONE_ZOOM: f64 = 1.2;
 
+/// Frames a timing draws, after as many to warm up
+const TIMED_FRAMES: usize = 200;
+
+/// The CPU time of a frame (`render`: the scene prepared and encoded) and its whole time until the GPU is done, the
+/// median of `TIMED_FRAMES` (ms), the camera turned a little each frame (a still map draws none)
+fn frame_times(engine: &mut Engine, bearing: f64) -> (f64, f64) {
+    let mut times: Vec<(f64, f64)> = (0..2 * TIMED_FRAMES)
+        .map(|k| {
+            let turn = if k % 2 == 0 { 0.0 } else { 0.001 };
+
+            engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, bearing + turn);
+
+            let start = std::time::Instant::now();
+
+            engine.render();
+
+            let cpu = start.elapsed();
+
+            engine.finish_gpu();
+
+            (cpu.as_secs_f64() * 1000.0, start.elapsed().as_secs_f64() * 1000.0)
+        })
+        .skip(TIMED_FRAMES)
+        .collect();
+    let median = |times: &mut Vec<(f64, f64)>, pick: fn(&(f64, f64)) -> f64| {
+        times.sort_by(|a, b| pick(a).total_cmp(&pick(b)));
+        pick(&times[times.len() / 2])
+    };
+
+    (median(&mut times, |t| t.0), median(&mut times, |t| t.1))
+}
+
+/// The frame of `vector_blocks` at night (the raster, the vector style's fills and blocks, the sun's map, the camera's
+/// depth, the night and the lights) timed on wgpu natively: `cargo test --release -p isard-wgpu --test native --
+/// --ignored --nocapture frame_time`; `isard-metal`'s `frame_time` times the same frame
+#[test]
+#[ignore = "a timing, run on a quiet machine"]
+fn frame_time() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    set_network(Some(Rc::new(Server)));
+    set_decoder(Some(Rc::new(Png)));
+    engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
+    add_vector_blocks(&mut engine);
+    engine.set_sun(f64::NAN, f64::NAN, 0.0, 0.9);
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let (cpu, whole) = frame_times(&mut engine, 20.0);
+
+    // What it drew: its picture of the frame at the bearing of `vector_blocks`
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    engine.render();
+    compare(
+        "vector-blocks-at-night",
+        &engine.read_frame().expect("a headless frame read back"),
+    );
+
+    let _ = writeln!(
+        std::io::stdout(),
+        "wgpu ({}): vector blocks at night (the picture vector_blocks' at night), CPU {cpu:.2} ms, whole frame \
+         {whole:.2} ms (median of {TIMED_FRAMES})",
+        engine.backend()
+    );
+}
+
 /// `vector_lines`' style (a basemap's, `basic`'s): a fill, an opaque line, a translucent one, each pixel of which is
 /// blended once
 const LINE_SUBLAYERS: [u8; 3] = [0, 1, 1];
