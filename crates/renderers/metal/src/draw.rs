@@ -114,6 +114,9 @@ impl Frame {
     }
 }
 
+/// A list and what its handles name, as a pass draws them
+type Listed<'a> = (&'a DrawList, &'a dyn Resources);
+
 /// Samples a pixel of a pass's attachments: its target's one, the frame's `SAMPLES`
 const fn samples(drawn: &Drawn<'_>) -> usize {
     if drawn.target.is_some() { 1 } else { SAMPLES }
@@ -596,7 +599,7 @@ impl Renderer {
     pub fn pick(
         &self,
         view: &View,
-        (ground, layers): (Option<(&DrawList, &dyn Resources)>, &[(&DrawList, &dyn Resources)]),
+        (ground, layers): (Option<Listed<'_>>, &[Listed<'_>]),
         size: (u32, u32),
         block: &Block,
     ) -> Result<Vec<u8>, String> {

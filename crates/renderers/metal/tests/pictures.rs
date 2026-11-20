@@ -1294,9 +1294,12 @@ fn pick_points() -> Vec<(u32, u32)> {
         .collect()
 }
 
+/// A point picked (CSS pixels) and what is under it: the layer's place among those picked and the feature
+type Picked = ((u32, u32), Option<(u32, u32)>);
+
 /// `picking`'s answers as written: a line a point, `x y` then the layer's place among those picked and the feature, or
 /// `-` for none
-fn pick_lines(hits: &[((u32, u32), Option<(u32, u32)>)]) -> String {
+fn pick_lines(hits: &[Picked]) -> String {
     hits.iter()
         .map(|&((x, y), hit)| match hit {
             Some((layer, index)) => format!("{x} {y} {layer} {index}\n"),
@@ -1360,7 +1363,7 @@ fn picking() {
         (lines.list(), &lines),
         (circles.list(), &circles),
     ];
-    let hits: Vec<((u32, u32), Option<(u32, u32)>)> = pick_points()
+    let hits: Vec<Picked> = pick_points()
         .into_iter()
         .map(|(x, y)| {
             let block = pick::Block::around((x as i32, y as i32), 0.0, (WIDTH as i32, HEIGHT as i32));

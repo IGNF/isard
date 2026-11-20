@@ -805,9 +805,12 @@ fn pick_points() -> Vec<(u32, u32)> {
         .collect()
 }
 
+/// A point picked (CSS pixels) and what is under it: the layer's place among those picked and the feature
+type Picked = ((u32, u32), Option<(u32, u32)>);
+
 /// `picking`'s answers as written: a line a point, `x y` then the layer's place among those picked and the feature, or
 /// `-` for none
-fn pick_lines(hits: &[((u32, u32), Option<(u32, u32)>)]) -> String {
+fn pick_lines(hits: &[Picked]) -> String {
     hits.iter()
         .map(|&((x, y), hit)| match hit {
             Some((layer, index)) => format!("{x} {y} {layer} {index}\n"),
@@ -871,7 +874,7 @@ fn picking() {
     draw_loaded(&mut engine);
 
     // One at a time (a few in flight at most), each read back a frame or two later
-    let hits: Vec<((u32, u32), Option<(u32, u32)>)> = pick_points()
+    let hits: Vec<Picked> = pick_points()
         .into_iter()
         .map(|(x, y)| {
             let id = engine.request_pick(f64::from(x), f64::from(y), None, None);
