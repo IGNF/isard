@@ -27,4 +27,5 @@ objc2-metal = { version = "0.3.2", default-features = false, features = ["std", 
 [dev-dependencies]
 glam = { workspace = true }
 isard-scene = { path = "../../scene" }
+isard-weather = { path = "../../weather" }
 png = "0.18"

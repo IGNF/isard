@@ -265,12 +265,12 @@ impl Gpu for Memory {
         Ok(Table::new(id, table_format, (width, rows), self.released.clone()))
     }
 
-    fn write_table(&self, table: &Table, bytes: &[u8]) {
+    fn write_rows(&self, table: &Table, row: u32, bytes: &[u8]) {
         let texel = table.format().bytes();
         let objects = self.objects();
         let texture = objects.table(table);
 
-        for write in gpu::table_writes(table, bytes).into_iter().flatten() {
+        for write in gpu::table_writes_from(table, row, bytes).into_iter().flatten() {
             self.copy(write.bytes, |encoder, staging| {
                 // SAFETY: the staging buffer holds `rows` rows of `width` entries, within the table (`table_writes`
                 // cuts them to its size); Metal's command buffer keeps both alive

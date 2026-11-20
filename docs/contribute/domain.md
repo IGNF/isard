@@ -168,7 +168,7 @@ the trade when it has one there.
 | **data** | Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers | `src/data/` | `crates/core/src/data`, `crates/scene/src/data` | geodesy |
 | **networks** | Networks and their flows of traffic | `src/networks/` | `crates/core/src/networks.rs`, `crates/scene/src/networks` | data |
 | **relief** | Elevation models, DTED, the relief composed of several sources, ground shaders | `src/relief/` | `crates/core/src/relief.rs` | data |
-| **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `crates/weather` | — |
+| **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `crates/weather`, `crates/scene/src/weather` | — |
 | **lidar** | Point clouds (COPC, LAZ, EPT, Potree) and Gaussian splats | `src/lidar/` | `crates/lidar` | data, geodesy |
 | **city** | Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes | `src/city/` | `crates/core/src/city`, `crates/scene/src/city`, `crates/tiles3d` | data, geodesy, lidar, networks |
 | **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `crates/core/src/cartography`, `crates/scene/src/cartography` | city, data, geodesy, lidar, relief, weather |

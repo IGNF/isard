@@ -1,36 +1,22 @@
-//! Flow layer: particles carried by a field of velocities (`isard_weather::flow`: the field, the particles, the ring of their
-//! trails), their trails drawn on the globe and the relief, animated: wind maps, currents. The ring is a table (one
-//! slot of rows uploaded per step), drawn as segments from the oldest to the newest, fading with their age, colored by
-//! the speed (`flow.wgsl`). Drawn in 3D, the trails stay where they are as the camera moves.
+//! The flow layer on wgpu: its page API. The layer itself, without a GPU, is the scene's
+//! (`isard_scene::weather::flow`), drawn from its list by `render::draw` (`Material::Flow`, its pipeline made from its
+//! description: `Pipelines`).
 
 use crate::engine::Engine;
-use crate::layer::{Encode, Frame, FramePass, Layer};
-use crate::render::draw::groups::Described;
-use crate::render::shaders::{self, Shader};
-use crate::render::shared::overlay::Overlay;
-use crate::render::{Shared, shared::table};
-use isard_weather::flow::{Flow, ROW, Spawn};
+use crate::layer::{Frame, Layer};
+use crate::render::Shared;
+use crate::render::draw::steps::Steps;
+use crate::render::shared::table;
+use isard_core::draw::{DrawList, Material};
+pub use isard_scene::weather::flow::FlowLayer as SceneFlow;
+use isard_weather::flow::Spawn;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
-/// Most speeds (and their colors) a style holds: as many as `flow.wgsl` reads
-const MAX_SPEEDS: usize = 8;
-
-/// The layer's uniforms, as `flow.wgsl` reads them
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct FlowUniforms {
-    ring: [u32; 4],
-    counts: [u32; 4],
-    look: [f32; 4],
-    speeds: [f32; MAX_SPEEDS],
-    colors: [[f32; 4]; MAX_SPEEDS],
-}
-
 /// The pipeline of the flow layers, made with the first, and the layout of their group (2: the uniforms, the ring)
 pub struct Pipelines {
-    layout: wgpu::BindGroupLayout,
-    trails: wgpu::RenderPipeline,
+    pub layout: wgpu::BindGroupLayout,
+    pub(crate) steps: Steps,
 }
 
 impl Pipelines {
@@ -51,179 +37,50 @@ impl Pipelines {
                 table::layout_entry(1),
             ],
         });
-        let module = shaders::module(device, &Shader::Flow);
         let pipeline_layout = shared.pipeline_layout(device, "flow", &[&shared.overlay_layout, &layout]);
-        let trails = crate::render::pipeline(
-            device,
-            &pipeline_layout,
-            &module,
-            shared.target(),
-            crate::render::PipelineParts {
-                label: "flow",
-                vertex: "vertex",
-                buffers: &[],
-                fragment: "fragment",
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                // Hidden by the relief, and by the buildings in front of the particles of a street
-                depth_stencil: crate::render::occluded(wgpu::StencilState::default()),
-                write_mask: wgpu::ColorWrites::ALL,
-                pick: false,
-            },
-        );
 
-        Self { layout, trails }
+        Self {
+            steps: Steps::new(device, shared, pipeline_layout, ("flow", &[Material::Flow])),
+            layout,
+        }
     }
 
     /// The pipeline of the engine's flow layers, made with the first
     fn of(device: &wgpu::Device, shared: &Shared) -> Rc<Self> {
-        shared.flow.get_or_init(|| Rc::new(Self::new(device, shared))).clone()
+        shared
+            .materials
+            .flow
+            .get_or_init(|| Rc::new(Self::new(device, shared)))
+            .clone()
     }
 }
 
-/// A flow layer: its particles, the ring of their positions on the GPU
-pub struct FlowLayer {
-    flow: Flow,
-    pipelines: Rc<Pipelines>,
-    overlay: Overlay,
-    uniforms: wgpu::Buffer,
-    /// The ring: a slot of rows a step (RGBA32F: Mercator offset, speed, whether it goes on)
-    history: wgpu::Texture,
-    /// Group 2: the uniforms and the ring
-    group: wgpu::BindGroup,
-    /// Segments drawn this frame (none: nothing drawn)
-    segments: u32,
+/// The scene's flow layer, drawn from its list
+pub struct FlowLayer(SceneFlow);
+
+impl std::ops::Deref for FlowLayer {
+    type Target = SceneFlow;
+
+    fn deref(&self) -> &SceneFlow {
+        &self.0
+    }
 }
 
-impl FlowLayer {
-    /// A layer of `particles` particles (rounded up to whole rows of the table) with trails of `slots` positions
-    ///
-    /// # Errors
-    ///
-    /// When the trails need a table past the GPU's largest texture
-    pub fn new(engine: &Engine, particles: usize, slots: usize) -> Result<Self, String> {
-        let (device, shared) = (&engine.gpu.device, &engine.shared);
-        let flow = Flow::new(particles, slots);
-        let pipelines = Pipelines::of(device, shared);
-        let history = table::texture(
-            device,
-            "flow trails",
-            wgpu::TextureFormat::Rgba32Float,
-            flow.particles() * flow.ring().0,
-        )?;
-        let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("flow"),
-            size: size_of::<FlowUniforms>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("flow"),
-            layout: &pipelines.layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: uniforms.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(
-                        &history.create_view(&wgpu::TextureViewDescriptor::default()),
-                    ),
-                },
-            ],
-        });
-
-        Ok(Self {
-            flow,
-            pipelines,
-            overlay: Overlay::new(&shared.memory),
-            uniforms,
-            history,
-            group,
-            segments: 0,
-        })
-    }
-
-    /// Moves the particles by `seconds` of the page's time, each slot uploaded; whether they moved
-    fn step(&mut self, queue: &wgpu::Queue, seconds: f64, spawn: &Spawn) -> bool {
-        let history = &self.history;
-
-        self.flow.step(seconds, spawn, |row, floats| {
-            queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: history,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d {
-                        x: 0,
-                        y: row as u32,
-                        z: 0,
-                    },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                bytemuck::cast_slice(floats),
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some((ROW * 16) as u32),
-                    rows_per_image: None,
-                },
-                wgpu::Extent3d {
-                    width: ROW as u32,
-                    height: (floats.len() / 4 / ROW) as u32,
-                    depth_or_array_layers: 1,
-                },
-            );
-        })
+impl std::ops::DerefMut for FlowLayer {
+    fn deref_mut(&mut self) -> &mut SceneFlow {
+        &mut self.0
     }
 }
 
 impl Layer for FlowLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        // The trails of the particles that moved in any slot of the ring: the others have none
-        let drawn = self.flow.drawn();
-        let (slots, head, filled) = self.flow.ring();
-        let style = &self.flow.style;
-
-        self.segments = 0;
-        if filled < 2 || style.opacity <= 0.0 || drawn == 0 {
-            return false;
-        }
-
-        let speed_count = style.speeds.len().min(MAX_SPEEDS);
-        let mut uniforms = FlowUniforms {
-            ring: [slots as u32, head as u32, filled as u32, self.flow.rows() as u32],
-            counts: [drawn as u32, speed_count as u32, 0, 0],
-            look: [style.width * frame.pixel_ratio as f32, style.height, style.opacity, 0.0],
-            speeds: [0.0; MAX_SPEEDS],
-            colors: [[0.0; 4]; MAX_SPEEDS],
-        };
-
-        uniforms.speeds[..speed_count].copy_from_slice(&style.speeds[..speed_count]);
-        for (color, rgba) in uniforms.colors.iter_mut().zip(style.colors.as_chunks::<4>().0) {
-            *color = *rgba;
-        }
-
-        frame
-            .queue
-            .write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));
-        self.overlay
-            .prepare(&frame.scene(), self.flow.origin(), self.flow.extent());
-        self.segments = (drawn * (slots - 1)) as u32;
+        self.0.prepare(&frame.scene());
 
         false
     }
 
-    fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
-        if self.segments == 0 {
-            return;
-        }
-
-        let pass = frame.render();
-
-        pass.set_pipeline(&self.pipelines.trails);
-        pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_bind_group(1, &self.overlay.group(encode.shared), &[]);
-        pass.set_bind_group(2, &self.group, &[]);
-        pass.draw(0..4, 0..self.segments);
+    fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
+        Some((self.0.list(), &self.0))
     }
 }
 
@@ -237,9 +94,12 @@ impl Engine {
     /// Throws (to JavaScript) when the trails need a table past the GPU's largest texture
     #[wasm_bindgen(js_name = addFlow)]
     pub fn add_flow(&mut self, particles: usize, trail: usize) -> Result<u32, crate::host::Error> {
-        let layer = FlowLayer::new(self, particles, trail)?;
+        // The flows' pipeline made with the first layer drawing them
+        Pipelines::of(&self.gpu.device, &self.shared);
 
-        Ok(self.add_layer(Box::new(layer)))
+        let layer = SceneFlow::new(&self.shared.memory, particles, trail)?;
+
+        Ok(self.add_layer(Box::new(FlowLayer(layer))))
     }
 
     /// The field of a flow layer: `width` × `height` points over `bounds` (west, south, east, north, degrees: the
@@ -248,11 +108,8 @@ impl Engine {
     /// field before, the particles go on (its next field and blend kept); on another one, they start again
     #[wasm_bindgen(js_name = setFlowField)]
     pub fn set_flow_field(&mut self, id: u32, width: usize, height: usize, u: Vec<f32>, v: Vec<f32>, bounds: &[f64]) {
-        if let Some(layer) = self.layer_mut::<FlowLayer>(id)
-            && layer.flow.set_field(width, height, u, v, bounds)
-        {
-            // Started again: the relief read over its new extent
-            layer.overlay.invalidate();
+        if let Some(layer) = self.layer_mut::<FlowLayer>(id) {
+            layer.set_field((width, height), (u, v), bounds);
         }
     }
 
@@ -322,9 +179,9 @@ impl Engine {
     #[wasm_bindgen(js_name = stepFlow)]
     pub fn step_flow(&mut self, id: u32, seconds: f64) -> bool {
         let spawn = Spawn::new(&self.camera, self.view_bounds());
-        let queue = self.gpu.queue.clone();
+        let shared = self.shared.clone();
 
         self.layer_mut::<FlowLayer>(id)
-            .is_some_and(|layer| layer.step(&queue, seconds, &spawn))
+            .is_some_and(|layer| layer.step(&shared.memory, seconds, &spawn))
     }
 }

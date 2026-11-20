@@ -281,7 +281,16 @@ pub struct TableWrite<'a> {
 /// starts the next: what a backend copies into its texture
 #[must_use]
 pub fn table_writes<'a>(table: &Table, bytes: &'a [u8]) -> [Option<TableWrite<'a>>; 2] {
-    rows_of(table.size, table.format.bytes(), bytes)
+    table_writes_from(table, 0, bytes)
+}
+
+/// The same from row `row` on (a flow's ring of trails, a slot of rows a step): no more than the rows after it hold
+#[must_use]
+pub fn table_writes_from<'a>(table: &Table, row: u32, bytes: &'a [u8]) -> [Option<TableWrite<'a>>; 2] {
+    let (width, height) = table.size;
+
+    rows_of((width, height.saturating_sub(row)), table.format.bytes(), bytes)
+        .map(|write| write.map(|w| TableWrite { row: w.row + row, ..w }))
 }
 
 /// The same for a table of `size` (width, rows) of entries of `texel` bytes: the one cut of a table's writes, the
@@ -338,7 +347,12 @@ pub trait Gpu {
     fn grid(&self, format: TableFormat, size: (u32, u32)) -> Result<Table, String>;
 
     /// Writes a table's first entries (`table_writes`)
-    fn write_table(&self, table: &Table, bytes: &[u8]);
+    fn write_table(&self, table: &Table, bytes: &[u8]) {
+        self.write_rows(table, 0, bytes);
+    }
+
+    /// Writes a table's entries from the start of row `row` (`table_writes_from`)
+    fn write_rows(&self, table: &Table, row: u32, bytes: &[u8]);
 
     /// An array of `layers` square images of `side` texels, of `format`, their content undefined until written (a
     /// raster source's pool of tiles: a layer a slot)

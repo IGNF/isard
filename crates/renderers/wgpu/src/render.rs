@@ -39,7 +39,6 @@ pub struct Shared {
     pub materials: draw::Materials,
     pub symbols: OnceCell<Rc<layers::symbols::Pipelines>>,
     pub vectors: OnceCell<Rc<layers::vectors::Pipelines>>,
-    pub flow: OnceCell<Rc<layers::flow::Pipelines>>,
     #[cfg(target_arch = "wasm32")]
     pub tiles3d: OnceCell<Rc<layers::tiles3d::draw::Pipelines>>,
     #[cfg(target_arch = "wasm32")]
@@ -84,7 +83,6 @@ impl Shared {
             materials: draw::Materials::default(),
             symbols: OnceCell::new(),
             vectors: OnceCell::new(),
-            flow: OnceCell::new(),
             #[cfg(target_arch = "wasm32")]
             tiles3d: OnceCell::new(),
             #[cfg(target_arch = "wasm32")]

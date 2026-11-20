@@ -119,6 +119,9 @@ pub enum Material {
         /// In space
         lifted: bool,
     },
+    /// A flow's trails (`isard_weather::flow`): a segment an instance, its ends read from the ring of trails, no vertex
+    /// buffer
+    Flow,
     /// A network's pieces (`mesh::pieces::Piece` instances, as a line layer's), colored by the values of their edges'
     /// nodes; `halo`, its halo drawn directly, wide and faint, before its lines (in relief, or where the backend draws
     /// no heat map)
@@ -168,6 +171,7 @@ impl Material {
                 varied: false,
             }
             | Self::Network { halo: true }
+            | Self::Flow
             | Self::Ground { lifted: false }
             | Self::Space
             | Self::Atmosphere
@@ -468,6 +472,13 @@ pub enum Bindings<'a> {
         features: Group<'a>,
         /// The layer's uniforms
         circles: Group<'a>,
+    },
+    /// A flow's draw (`Material::Flow`): no features' group, its own at 2
+    Flow {
+        /// Its anchor over the ground (`draw::overlay`)
+        overlay: Group<'a>,
+        /// Its uniforms (the ring, the counts, the look, the speeds and their colors) and the ring of trails
+        flow: Group<'a>,
     },
     /// A network's draw (`Material::Network`): no features' group, its own at 2
     Network {

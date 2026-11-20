@@ -57,6 +57,11 @@ impl<T: draw::Resources> Resources for T {
                 Some((groups::tile_features(shared, &features), features.offset)),
                 Some((groups::vector_sublayers(shared, &sublayer)?, sublayer.offset)),
             ]),
+            draw::Bindings::Flow { overlay, flow } => Some([
+                Some((groups::overlay(shared, &overlay), overlay.offset)),
+                Some((groups::flow(shared, &flow)?, flow.offset)),
+                None,
+            ]),
             draw::Bindings::Network { overlay, network } => Some([
                 Some((groups::overlay(shared, &overlay), overlay.offset)),
                 Some((groups::network(shared, &network)?, network.offset)),
@@ -111,6 +116,8 @@ pub struct Materials {
     pub tiles: OnceCell<steps::Steps>,
     /// A circle layer's (`Material::Circles`)
     pub circles: OnceCell<Rc<crate::render::layers::features::circles::Pipelines>>,
+    /// A flow's (`Material::Flow`)
+    pub flow: OnceCell<Rc<crate::render::layers::flow::Pipelines>>,
     /// A network's (`Material::Network`)
     pub network: OnceCell<Rc<crate::render::layers::network::Pipelines>>,
     /// A volume layer's (`Material::Volumes`)
@@ -136,6 +143,7 @@ impl Materials {
             Material::Fills { .. } => self.fills.get().map(|fills| &fills.steps),
             Material::Volumes => self.volumes.get().map(|volumes| &volumes.steps),
             Material::Network { .. } => self.network.get().map(|network| &network.steps),
+            Material::Flow => self.flow.get().map(|flow| &flow.steps),
             _ => self.tiles.get(),
         };
 

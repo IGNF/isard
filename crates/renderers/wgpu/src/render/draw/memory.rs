@@ -266,8 +266,8 @@ impl Gpu for Memory {
         Ok(self.keep(texture, table_format))
     }
 
-    fn write_table(&self, table: &Table, bytes: &[u8]) {
-        table::write(&self.queue, &self.objects().texture(table).0, bytes);
+    fn write_rows(&self, table: &Table, row: u32, bytes: &[u8]) {
+        table::write_from(&self.queue, &self.objects().texture(table).0, row, bytes);
     }
 
     fn array(&self, array_format: ArrayFormat, side: u32, layers: u32) -> Result<Image, String> {

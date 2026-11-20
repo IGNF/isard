@@ -311,6 +311,18 @@ pub fn network(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
     }))
 }
 
+/// A flow's group (2): its uniforms and its ring of trails; None before the first flow made the material's pipeline
+/// (and its layout)
+pub fn flow(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let layout = &shared.materials.flow.get()?.layout;
+
+    Some(shared.memory.group(key("flow", group), |objects| {
+        let entries = [uniforms(objects, group, 0), texture(1, table(objects, group, 0))];
+
+        create(shared, "flow", layout, &entries)
+    }))
+}
+
 /// A volume layer's group (3): its features' floors and ceilings (binding 1, no uniforms); None before the first
 /// volume layer made the material's pipelines (and its layout)
 pub fn volumes(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {

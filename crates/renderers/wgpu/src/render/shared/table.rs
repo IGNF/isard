@@ -45,15 +45,25 @@ pub fn texture(
 
 /// Writes the first entries of a table (`bytes`, whole entries of `format`; no more than it holds): its whole rows,
 /// then what starts the next (`isard_core::draw::gpu::rows_of`)
-#[inline(never)]
 pub fn write(queue: &wgpu::Queue, texture: &wgpu::Texture, bytes: &[u8]) {
+    write_from(queue, texture, 0, bytes);
+}
+
+/// The same from the start of row `row` on
+#[inline(never)]
+pub fn write_from(queue: &wgpu::Queue, texture: &wgpu::Texture, row: u32, bytes: &[u8]) {
     let Some(texel) = texture.format().block_copy_size(None) else {
         return;
     };
+    let size = (texture.width(), texture.height().saturating_sub(row));
 
-    for write in isard_core::draw::gpu::rows_of((texture.width(), texture.height()), texel as usize, bytes)
+    for write in isard_core::draw::gpu::rows_of(size, texel as usize, bytes)
         .into_iter()
         .flatten()
+        .map(|write| isard_core::draw::gpu::TableWrite {
+            row: write.row + row,
+            ..write
+        })
     {
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {

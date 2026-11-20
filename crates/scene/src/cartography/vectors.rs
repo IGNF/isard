@@ -882,7 +882,8 @@ impl Resources for VectorLayer {
             | Material::Lines { .. }
             | Material::Fills { .. }
             | Material::Volumes
-            | Material::Network { .. } => None,
+            | Material::Network { .. }
+            | Material::Flow => None,
         }
     }
 

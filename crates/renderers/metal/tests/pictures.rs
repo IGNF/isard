@@ -39,6 +39,8 @@ use isard_scene::ground::{Clock, Grid, Ground, Look};
 use isard_scene::networks::network::NetworkLayer;
 use isard_scene::raster::{Kind, RasterTiles};
 use isard_scene::shadows::{Shadows, Sun};
+use isard_scene::weather::flow::FlowLayer;
+use isard_weather::flow::Spawn;
 use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -1102,6 +1104,54 @@ fn network_over_relief() {
         &[(&list, &ground), (network.list(), &network)],
         "network-over-relief",
     );
+}
+
+/// `flow`'s field: 4 × 4 points over a tenth of a degree round the center, a wind of 5 m/s towards the east and 2
+/// towards the north; its bounds (west, south, east, north)
+fn flow_field() -> (Vec<f32>, Vec<f32>, [f64; 4]) {
+    (
+        vec![5.0; 16],
+        vec![2.0; 16],
+        [CENTER.0 - 0.05, CENTER.1 - 0.05, CENTER.0 + 0.05, CENTER.1 + 0.05],
+    )
+}
+
+/// `flow`'s look: blue to red from 0 to 10 m/s, 2 CSS pixels wide, opaque, on the ground, 80 pixels a second for 10
+/// m/s, 40 particles each 100 × 100 CSS pixels
+const FLOW_SPEEDS: [f32; 2] = [0.0, 10.0];
+const FLOW_COLORS: [f32; 8] = [0.2, 0.4, 0.9, 1.0, 0.9, 0.2, 0.2, 1.0];
+
+/// `flow`'s steps: a second at 30 frames a second
+const FLOW_STEPS: usize = 30;
+
+/// `isard-wgpu`'s `flow`: wind particles moved for a second on flat ground, their trails drawn from the scene's flow
+/// (`isard_scene::weather::flow`)
+#[test]
+fn flow() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let camera = camera();
+    let mut flow = FlowLayer::new(gpu, 4096, 16).expect("a flow");
+    let (u, v, bounds) = flow_field();
+    let spawn = Spawn::new(&camera, camera.view_bounds());
+
+    flow.set_field((4, 4), (u, v), &bounds);
+    flow.flow
+        .set_style(&FLOW_SPEEDS, &FLOW_COLORS, [2.0, 1.0, 0.0], 80.0, 40.0);
+    for _ in 0..FLOW_STEPS {
+        flow.step(gpu, 1.0 / 30.0, &spawn);
+    }
+
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    flow.prepare(&frame);
+    compare(&renderer, &view, &[(flow.list(), &flow)], "flow");
 }
 
 /// `isard-wgpu`'s `feature_lines`: line layers on the ground (a road, a translucent line crossing itself) and in space

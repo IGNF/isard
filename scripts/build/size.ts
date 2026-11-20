@@ -109,7 +109,8 @@ const BUDGETS = {
   // 783.2 a raster source's tiles in the scene (`isard_scene::raster::RasterTiles`, #529, step 7)              +0.1
   // 783.5 the circle layers in the scene (`isard_scene::data::circles`, `Material::Circles`, #529, step 8)        +0.3
   // 785.4 the line layers in the scene (`isard_scene::data::lines`, `Material::Lines`, #529, step 8)            +1.9
-  'isard_webgpu_bg.wasm': 785.4,
+  // 785.7 the network and the flows in the scene (`isard_scene::networks`, `isard_scene::weather`, #529, step 8)  +0.3
+  'isard_webgpu_bg.wasm': 785.7,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured

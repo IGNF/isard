@@ -16,3 +16,5 @@ workspace = true
 bytemuck = { version = "1", features = ["derive"] }
 glam = { workspace = true }
 isard-core = { path = "../core" }
+# The flow layers' particles (`isard_weather::flow`)
+isard-weather = { path = "../weather" }

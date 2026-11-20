@@ -5,7 +5,7 @@ use super::{Control, Engine};
 #[cfg(target_arch = "wasm32")]
 use crate::js;
 use glam::DVec2;
-use isard_core::view::camera::{self, Camera, MAX_LAT, View};
+use isard_core::view::camera::{self, Camera, View};
 use wasm_bindgen::prelude::*;
 
 /// The camera counts as moving until this long after its last change (ms)
@@ -247,40 +247,9 @@ impl Engine {
         ])
     }
 
-    /// `bounds` with its longitudes on the copy of the world of the camera's center, past ±180° across the antimeridian
-    /// (a view of more than the world: the whole world, -180° to 180°)
+    /// The longitudes and latitudes the view covers (`Camera::view_bounds`)
     pub(crate) fn view_bounds(&self) -> [f64; 4] {
-        const STEPS: u32 = 8;
-        let view = self.camera.view();
-        let (w, h) = (self.camera.width, self.camera.height);
-        let (lo, hi) = (0..=STEPS)
-            .flat_map(|k| {
-                let t = f64::from(k) / f64::from(STEPS);
-
-                [(t * w, 0.0), (t * w, h), (0.0, t * h), (w, t * h)]
-            })
-            .map(|(x, y)| {
-                let m = self
-                    .camera
-                    .ground_at(&view, x, y, self.camera.elevation)
-                    .unwrap_or_else(|| {
-                        let (_, far) = self.camera.ray(&view, x, y);
-
-                        view.plane_mercator(DVec2::new(far.x, far.y))
-                    });
-
-                camera::lon_lat(m)
-            })
-            .fold((DVec2::INFINITY, DVec2::NEG_INFINITY), |(lo, hi), p| {
-                (lo.min(p), hi.max(p))
-            });
-        let (west, east) = if hi.x - lo.x >= 360.0 {
-            (-180.0, 180.0)
-        } else {
-            (lo.x, hi.x)
-        };
-
-        [west, lo.y.max(-MAX_LAT), east, hi.y.min(MAX_LAT)]
+        self.camera.view_bounds()
     }
 
     /// The time of this frame (ms) and whether the camera changed less than `MOVING_MS` ago, for the foveated loading

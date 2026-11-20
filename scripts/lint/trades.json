@@ -35,7 +35,7 @@
     "weather": {
       "about": "A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow",
       "ts": "weather",
-      "rust": ["crates/weather"],
+      "rust": ["crates/weather", "crates/scene/src/weather"],
       "uses": []
     },
     "lidar": {

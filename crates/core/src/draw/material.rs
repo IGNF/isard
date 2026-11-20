@@ -411,6 +411,13 @@ const NETWORK_HALO: [Step; 1] = [over(
     Stencil::None,
     Blend::Alpha,
 )];
+/// A flow's trails, hidden by the relief and by the buildings in front of them
+const FLOW: [Step; 1] = [over(
+    ("vertex", "fragment"),
+    Compare::LessEqual,
+    Stencil::None,
+    Blend::Alpha,
+)];
 /// Bent along the relief, hidden by what is nearer
 const LINES: [Step; 1] = [over(
     ("vertex_bent", "fragment_bent"),
@@ -684,6 +691,7 @@ impl Material {
             Self::Fills { .. } => Shader::Fills,
             Self::Volumes => Shader::Volumes,
             Self::Network { .. } => Shader::Network,
+            Self::Flow => Shader::Flow,
         }
     }
 
@@ -703,6 +711,13 @@ impl Material {
             Self::TileFills { .. } | Self::Fills { .. } | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
             Self::TileLines { .. } | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
             Self::TileCircles | Self::Circles => one(&POINT_BUFFER, Topology::Strip),
+            // Each segment of a trail a strip, its ends read from the ring of trails by its instance
+            Self::Flow => Vertices {
+                buffers: &[],
+                topology: Topology::Strip,
+                front: Winding::Counterclockwise,
+                cull: false,
+            },
             // Each piece a strip built on screen, as a line layer's
             Self::Network { .. } => Vertices {
                 buffers: LINE_BUFFERS.split_at(1).0,
@@ -810,6 +825,7 @@ impl Material {
             (Self::Network { halo: false }, Pass::Color) => &NETWORK,
             (Self::Network { halo: false }, Pass::Pick) => &PICK_NETWORK,
             (Self::Network { halo: true }, Pass::Color) => &NETWORK_HALO,
+            (Self::Flow, Pass::Color) => &FLOW,
             (Self::Volumes, Pass::Pick) => &PICK_VOLUMES,
             (
                 Self::Fills {
@@ -841,7 +857,8 @@ impl Material {
                 | Self::Lines { .. }
                 | Self::Fills { .. }
                 | Self::Volumes
-                | Self::Network { .. },
+                | Self::Network { .. }
+                | Self::Flow,
                 _,
             ) => &[],
         }
@@ -935,6 +952,7 @@ mod tests {
             Material::Volumes,
             Material::Network { halo: false },
             Material::Network { halo: true },
+            Material::Flow,
         ];
 
         for material in materials {
