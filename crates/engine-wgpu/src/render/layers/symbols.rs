@@ -66,14 +66,16 @@ pub struct GlyphAtlas {
 pub struct IconAtlas {
     texture: wgpu::Texture,
     view: wgpu::TextureView,
+    /// Its view kept by the GPU's memory, as a described group binds it
+    image: isard_core::draw::gpu::Image,
     /// Its size, pixels
     size: (u32, u32),
 }
 
 impl IconAtlas {
-    /// The view the groups bind
-    pub fn view(&self) -> &wgpu::TextureView {
-        &self.view
+    /// What a described group binds (`gpu::Image`)
+    pub fn object(&self) -> isard_core::draw::gpu::Object {
+        self.image.object()
     }
 
     /// Its size, pixels
@@ -768,7 +770,14 @@ impl Engine {
         let texture = atlas_texture(&self.gpu.device, "icon atlas", wgpu::TextureFormat::Rgba8Unorm, size, 1);
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
 
-        self.icons = Some(IconAtlas { texture, view, size });
+        let image = self.shared.memory.image(view.clone());
+
+        self.icons = Some(IconAtlas {
+            texture,
+            view,
+            image,
+            size,
+        });
 
         Ok(())
     }

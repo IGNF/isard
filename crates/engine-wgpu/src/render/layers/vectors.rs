@@ -25,6 +25,7 @@ use crate::render::draw::{self, Groups, Resources, blocks};
 use crate::render::layers::extrusions::BlockUniforms;
 use crate::render::layers::features::lines::{self, RELIEF_SEGMENTS};
 use crate::render::layers::features::{self, FeatureUniforms, fills};
+use crate::render::layers::symbols::IconAtlas;
 use crate::render::shaders::{self, Shader};
 use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::loading::Unloadable;
@@ -32,7 +33,8 @@ use crate::render::{PipelineParts, Shared, shared::overlay};
 use glam::DVec2;
 use isard_core::cartography::vector_layer::{Kind, Sublayer, pattern_origin, prism_heights};
 use isard_core::cartography::vector_tiles::TilePiece;
-use isard_core::draw::{Blocks, Draw, DrawList, Handle, Material, Pass, Passes};
+use isard_core::draw::gpu::Image;
+use isard_core::draw::{Blocks, Draw, DrawList, Group, Handle, Material, Pass, Passes};
 use isard_core::mesh::pieces::{self, Grid};
 use isard_core::mesh::points::Point;
 use isard_core::mesh::shapes::Vertex;
@@ -44,7 +46,7 @@ use std::rc::Rc;
 use tile::{Tile, Tiles};
 
 /// Bytes of a sublayer's slot in the layer's uniform buffers (the offset alignment of uniform bindings)
-const SLOT: u64 = 256;
+pub(crate) const SLOT: u64 = 256;
 /// Highest block above its ground, metres, to bound the tiles in view (the tallest towers are lower)
 const MAX_HEIGHT: f64 = 1000.0;
 /// How far the light of a lit street spreads past its width at night (CSS pixels)
@@ -65,14 +67,6 @@ struct LineSlot {
     joins: [f32; 4],
     atlas: [f32; 4],
 }
-
-/// What a vector tile layer's group (3) binds: the icon atlas, the relief's ground depth, the pixels' colors of its fill
-/// sublayers over the relief
-type Bound = (
-    Option<wgpu::TextureView>,
-    Option<wgpu::TextureView>,
-    Option<wgpu::TextureView>,
-);
 
 /// The pixels' colors over the relief of fill sublayers of colors of their own: a layer of the array per sublayer
 const PIXEL_COLORS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -106,6 +100,8 @@ struct PointUniforms {
 struct PixelColors {
     size: (u32, u32),
     array: wgpu::TextureView,
+    /// The array kept by the GPU's memory, as the layer's group (3) binds it (`gpu::Image`)
+    image: Option<isard_core::draw::gpu::Image>,
     layers: Vec<wgpu::TextureView>,
     points: wgpu::TextureView,
     /// The ground's depth, and each pixel's tile marked in the stencil (`pixel_states`)
@@ -181,6 +177,7 @@ impl PixelColors {
                 mapped_at_creation: false,
             }),
             point_group: None,
+            image: None,
             array: texture.create_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::D2Array),
                 ..Default::default()
@@ -731,8 +728,9 @@ pub struct VectorLayer {
     /// Sublayers the slots hold, and their generation (the groups binding them made again when it changes)
     capacity: usize,
     generation: u64,
-    /// Group 3, and the icon atlas and the relief's ground depth it binds
-    group: Option<(Bound, wgpu::BindGroup)>,
+    /// What its group (3) binds besides the sublayers' slots, this frame: the icon atlas, the relief's ground depth,
+    /// the pixels' colors of its fill sublayers over the relief (`sublayer_group`)
+    bound: [Option<isard_core::draw::gpu::Object>; 3],
     /// The camera's bearing this frame (degrees): the picking on the CPU undoes the translations anchored to the screen
     bearing: f64,
     /// This frame: drawn at all, in relief, per sublayer whether it shows and is translucent
@@ -784,7 +782,7 @@ impl VectorLayer {
             sublayer_slots: slots(&shared.memory, 2 * capacity),
             capacity,
             generation: 1,
-            group: None,
+            bound: [None; 3],
             draw: false,
             bearing: 0.0,
             relief: false,
@@ -825,53 +823,17 @@ impl VectorLayer {
         self.feature_slots = slots(&self.shared.memory, self.capacity);
         self.sublayer_slots = slots(&self.shared.memory, 2 * self.capacity);
         self.generation += 1;
-        self.group = None;
     }
 
-    /// Group 3: the sublayers' slots, the icon atlas and the relief's ground depth (empty ones without), made again
-    /// when they change
-    fn bind(&mut self, frame: &Frame) {
-        let atlas = frame.icons.map(|i| i.view().clone());
-        let ground = frame.ground_depth.cloned();
-        let pixels = self.pixel_colors.as_ref().map(|p| p.array.clone());
+    /// Its group (3) at the slot `slot` of the sublayers': the icon atlas, the relief's ground depth, the pixels'
+    /// colors (`bound`)
+    fn sublayer_bindings(&self, slot: usize) -> Group<'_> {
+        Group::new(&self.sublayer_slots, &self.bound).at((slot as u64 * SLOT) as u32)
+    }
 
-        if self
-            .group
-            .as_ref()
-            .is_some_and(|(bound, _)| *bound == (atlas.clone(), ground.clone(), pixels.clone()))
-        {
-            return;
-        }
-
-        let objects = frame.shared.memory.objects();
-        let group = frame.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("vector sublayers"),
-            layout: &self.pipelines.layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                        buffer: objects.buffer(&self.sublayer_slots),
-                        offset: 0,
-                        size: wgpu::BufferSize::new(SLOT),
-                    }),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(atlas.as_ref().unwrap_or(&frame.shared.empty_icons)),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(ground.as_ref().unwrap_or(&frame.shared.empty_icons)),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(pixels.as_ref().unwrap_or(&self.pipelines.no_pixels)),
-                },
-            ],
-        });
-
-        self.group = Some(((atlas, ground, pixels), group));
+    /// The wgpu group of `group` (`sublayer_bindings`), made by the memory
+    fn sublayer_group(&self, group: &Group) -> wgpu::BindGroup {
+        groups::vector_sublayers(&self.shared, (&self.pipelines.layout, &self.pipelines.no_pixels), group)
     }
 
     /// The fill sublayers of colors of their own (no pattern) shown over the relief: their pixels' colors drawn before
@@ -909,7 +871,10 @@ impl VectorLayer {
             .as_ref()
             .is_none_or(|p| p.size != frame.canvas || p.layers.len() < self.varied.len())
         {
-            self.pixel_colors = Some(PixelColors::new(frame.device, frame.canvas, self.varied.len() as u32));
+            let mut pixels = PixelColors::new(frame.device, frame.canvas, self.varied.len() as u32);
+
+            pixels.image = Some(frame.shared.memory.image(pixels.array.clone()));
+            self.pixel_colors = Some(pixels);
         }
 
         let camera = frame.camera;
@@ -1191,14 +1156,11 @@ impl VectorLayer {
         wants: impl Fn(&Tile) -> bool,
         mut draw: impl FnMut(&mut wgpu::RenderPass<'_>, &Tile),
     ) {
-        let Some((_, group)) = &self.group else {
-            return;
-        };
+        let own = self.sublayer_bindings(2 * s + usize::from(outline));
         let feature_offset = s as u32 * SLOT as u32;
-        let own_offset = (2 * s + usize::from(outline)) as u32 * SLOT as u32;
 
         pass.set_bind_group(0, view, &[]);
-        pass.set_bind_group(3, group, &[own_offset]);
+        pass.set_bind_group(3, &self.sublayer_group(&own), &[own.offset.unwrap_or(0)]);
         for tile in self.tiles.values().filter(|t| wants(t)) {
             pass.set_bind_group(1, &tile.overlay.group(&self.shared), &[]);
             pass.set_bind_group(2, &self.features_group(tile, s), &[feature_offset]);
@@ -1421,11 +1383,12 @@ impl Resources for VectorLayer {
         let s = draw.bindings.0;
 
         let features = tile.features_group(&self.feature_slots, s as usize);
+        let own = self.sublayer_bindings(2 * s as usize);
 
         Some([
             (tile.overlay.group(&self.shared), None),
             (groups::tile_features(&self.shared, &features), features.offset),
-            (self.group.as_ref()?.1.clone(), Some(2 * s * SLOT as u32)),
+            (self.sublayer_group(&own), own.offset),
         ])
     }
 }
@@ -1494,7 +1457,14 @@ impl Layer for VectorLayer {
         #[cfg(feature = "webgl")]
         let sorting = false;
 
-        self.bind(frame);
+        self.bound = [
+            frame.icons.map(IconAtlas::object),
+            frame.ground_image,
+            self.pixel_colors
+                .as_ref()
+                .and_then(|p| p.image.as_ref())
+                .map(Image::object),
+        ];
         self.write_slots(frame);
 
         waits || sorting

@@ -150,13 +150,13 @@ impl Engine {
                 .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.wants_ground_depth(self.camera.zoom)));
 
         self.ground_depth =
-            wants_ground.then(|| scene::SceneDepth::camera(&self.gpu.device, self.ground_depth.take(), (w, h)));
+            wants_ground.then(|| scene::SceneDepth::camera(&self.shared.memory, self.ground_depth.take(), (w, h)));
         if !wants_depth && let Some(copy) = self.depth_copy.get_mut() {
             copy.forget();
         }
 
         self.scene_depth =
-            wants_depth.then(|| scene::SceneDepth::camera(&self.gpu.device, self.scene_depth.take(), (w, h)));
+            wants_depth.then(|| scene::SceneDepth::camera(&self.shared.memory, self.scene_depth.take(), (w, h)));
 
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
         // at the horizon shows the halo beyond, not the base)
@@ -542,6 +542,11 @@ impl Engine {
             night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
             scene_depth: self.scene_depth.as_ref().map(|d| &d.color),
             ground_depth: self.ground_depth.as_ref().map(|d| &d.color),
+            ground_image: self
+                .ground_depth
+                .as_ref()
+                .and_then(|d| d.image.as_ref())
+                .map(isard_core::draw::gpu::Image::object),
             canvas: self.gpu.size(),
             effect_ids: self.effects.wants_ids(),
         }

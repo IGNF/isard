@@ -5,9 +5,9 @@
 use crate::render::Shared;
 use crate::render::draw::memory::{GroupKey, Objects};
 use crate::render::layers::features::Features;
+use crate::render::layers::vectors::SLOT;
 use crate::render::shared::overlay::Overlay;
 use isard_core::draw::Group;
-use isard_core::draw::gpu::Object;
 
 /// A slot's texture view, or `empty` when the slot is empty or its object freed
 fn view<'a>(objects: &'a Objects, group: &Group, slot: usize, empty: &'a wgpu::TextureView) -> &'a wgpu::TextureView {
@@ -32,19 +32,22 @@ fn texture(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
     }
 }
 
-/// The key a group is kept by: its kind, its uniforms, its other objects; kept by its uniforms, or by its first
-/// table when it reads a slot of them (others bind them too)
+/// The key a group is kept by: its kind, its uniforms, its other objects; kept by its uniforms (no other group binds
+/// them)
 fn key(kind: &'static str, group: &Group) -> GroupKey {
-    let own = group.uniforms.id();
-
     GroupKey {
         kind,
-        own,
-        owner: match (group.offset, group.objects[0]) {
-            (Some(_), Some(table)) => table,
-            _ => Object::Buffer(own),
-        },
+        own: group.uniforms.id(),
+        owner: group.uniforms.object(),
         binds: group.objects,
+    }
+}
+
+/// The same for a group whose uniforms others bind too (a slot of them read each): kept by its first table, its own
+fn key_by_table(kind: &'static str, group: &Group) -> GroupKey {
+    GroupKey {
+        owner: group.objects[0].unwrap_or_else(|| unreachable!("a described group's tables are alive")),
+        ..key(kind, group)
     }
 }
 
@@ -121,7 +124,7 @@ pub fn features(shared: &Shared, group: &Group) -> wgpu::BindGroup {
 /// A vector tile's features' group (2): its sublayer's slot of the layer's feature uniforms, its styles, values,
 /// visibility and ramp, the ramp's sampler, its line table
 pub fn tile_features(shared: &Shared, group: &Group) -> wgpu::BindGroup {
-    shared.memory.group(key("tile features", group), |objects| {
+    shared.memory.group(key_by_table("tile features", group), |objects| {
         let slot = size_of::<isard_scene::features::FeatureUniforms>() as u64;
         let entries = [
             uniforms(objects, group, slot),
@@ -137,6 +140,26 @@ pub fn tile_features(shared: &Shared, group: &Group) -> wgpu::BindGroup {
         ];
 
         create(shared, "tile features", &shared.tile_features_layout, &entries)
+    })
+}
+
+/// A vector tile layer's group (3) for a slot of its sublayers' (`SLOT` bytes, read at the group's offset): what the
+/// sublayer draws, the icon atlas, the relief's ground depth, the pixels' colors of its fill sublayers over the relief
+/// (`no_pixels` without); the layout its pipelines made
+pub fn vector_sublayers(
+    shared: &Shared,
+    (layout, no_pixels): (&wgpu::BindGroupLayout, &wgpu::TextureView),
+    group: &Group,
+) -> wgpu::BindGroup {
+    shared.memory.group(key("vector sublayers", group), |objects| {
+        let entries = [
+            uniforms(objects, group, SLOT),
+            texture(1, view(objects, group, 0, &shared.empty_icons)),
+            texture(2, view(objects, group, 1, &shared.empty_icons)),
+            texture(3, view(objects, group, 2, no_pixels)),
+        ];
+
+        create(shared, "vector sublayers", layout, &entries)
     })
 }
 

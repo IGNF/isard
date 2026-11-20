@@ -117,6 +117,8 @@ pub struct Frame<'a> {
     /// The relief's ground alone from the camera in a color (`engine::scene`), in relief when a layer asks for it
     /// (`Layer::wants_ground_depth`)
     pub ground_depth: Option<&'a wgpu::TextureView>,
+    /// The same, as a described group binds it (`gpu::Image`)
+    pub ground_image: Option<isard_core::draw::gpu::Object>,
     /// The canvas (device pixels)
     pub canvas: (u32, u32),
     /// An effect reads the features' ids this frame (`Layer::encode_ids`)
