@@ -852,24 +852,26 @@ impl Resources for VectorLayer {
     fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
         let tile = self.tiles.get(draw.mesh)?;
 
-        Some(match draw.material {
-            Material::Blocks { .. } => Mesh {
+        match draw.material {
+            Material::Blocks { .. } => Some(Mesh {
                 vertices: &tile.blocks,
                 indices: Some(&tile.block_indices),
-            },
-            Material::TileFills { .. } => Mesh {
+            }),
+            Material::TileFills { .. } => Some(Mesh {
                 vertices: &tile.fill_vertices,
                 indices: Some(&tile.fill_indices),
-            },
-            Material::TileLines { .. } | Material::TileGlow => Mesh {
+            }),
+            Material::TileLines { .. } | Material::TileGlow => Some(Mesh {
                 vertices: &tile.pieces,
                 indices: None,
-            },
-            Material::TileCircles => Mesh {
+            }),
+            Material::TileCircles => Some(Mesh {
                 vertices: &tile.points,
                 indices: None,
-            },
-        })
+            }),
+            // Not a vector tile's: the ground's
+            Material::Ground { .. } => None,
+        }
     }
 
     /// A draw's tile's anchor and features (`mesh`), at its sublayer's slots, and the layer's group at the draw's

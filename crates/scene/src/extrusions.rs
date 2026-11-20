@@ -364,6 +364,6 @@ mod tests {
         }
         .vertices();
 
-        assert_eq!(vertices.stride as usize, size_of::<extrusion::Block>());
+        assert_eq!(vertices.buffers[0].stride as usize, size_of::<extrusion::Block>());
     }
 }

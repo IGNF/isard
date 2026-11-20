@@ -90,6 +90,13 @@ pub enum Material {
     TileGlow,
     /// A vector style's circles (`mesh::points::Point` instances), facing the screen
     TileCircles,
+    /// The ground: a stack of raster layers (`raster::STACK`) composited over the tiles of the finest (instances of
+    /// the grid, `mesh::tile_grid`), over the plane, the globe or the relief (`lifted`: its depth written, and drawn
+    /// into a scene's and the picking pass's)
+    Ground {
+        /// In relief
+        lifted: bool,
+    },
 }
 
 /// Whose blocks a `Material::Blocks` draws: each its own shader and groups, so its own pipelines
@@ -113,16 +120,24 @@ impl Material {
                 .with(Pass::Depth)
                 .with(Pass::Lights)
                 .with(Pass::Pick),
-            Self::TileFills { .. } => Passes::NONE.with(Pass::Color),
+            Self::TileFills { .. } | Self::Ground { lifted: false } => Passes::NONE.with(Pass::Color),
             Self::TileLines { .. } | Self::TileCircles => Passes::NONE.with(Pass::Color).with(Pass::Pick),
             Self::TileGlow => Passes::NONE.with(Pass::Lights),
+            Self::Ground { lifted: true } => Passes::NONE.with(Pass::Color).with(Pass::Depth).with(Pass::Pick),
         }
     }
 
-    /// Whether its vertices are instances (`material::Rate::Instance`): its draws' spans are of instances, no indices
+    /// Whether its vertices are instances alone (one buffer, `material::Rate::Instance`): its draws' spans are of
+    /// instances, no indices
     #[must_use]
     pub const fn instanced(self) -> bool {
-        matches!(self.vertices().rate, material::Rate::Instance)
+        matches!(
+            self.vertices().buffers,
+            [material::VertexBuffer {
+                rate: material::Rate::Instance,
+                ..
+            }]
+        )
     }
 }
 

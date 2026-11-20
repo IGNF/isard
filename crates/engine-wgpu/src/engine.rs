@@ -286,7 +286,7 @@ impl Engine {
             effect_slots: Vec::new(),
             globe: GlobeBase::new(&gpu.device, target),
             sky: Sky::new(&gpu.device, target),
-            raster_pass: RasterPass::new(&shared.memory, target, &view_binding.layout),
+            raster_pass: RasterPass::new(&shared),
             raster_masks: None,
             shared,
             glyphs: None,

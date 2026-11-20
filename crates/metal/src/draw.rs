@@ -41,6 +41,9 @@ struct Pipeline {
     depth: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
     primitive: MTLPrimitiveType,
     stencil: Stencil,
+    /// The faces turned to the camera, and those left out (the encoder's state, set with the pipeline)
+    winding: MTLWinding,
+    cull: MTLCullMode,
 }
 
 /// The frame's pass as it is encoded: its commands, its attachments, the encoder drawing into them; whether the
@@ -102,6 +105,19 @@ impl Frame {
         }
 
         Ok(())
+    }
+}
+
+/// A step's blending (`isard_core::draw::material::Blend`) as Metal's factors: the source's and the destination's
+/// colors, the destination's alpha (the source's alpha taken whole); None, not blended
+const fn factors(blend: Blend) -> Option<(MTLBlendFactor, MTLBlendFactor, MTLBlendFactor)> {
+    let (one, over) = (MTLBlendFactor::One, MTLBlendFactor::OneMinusSourceAlpha);
+
+    match blend {
+        Blend::Replace => None,
+        Blend::Alpha => Some((MTLBlendFactor::SourceAlpha, over, over)),
+        Blend::Add => Some((one, one, one)),
+        Blend::Premultiplied => Some((one, over, over)),
     }
 }
 
@@ -401,7 +417,8 @@ impl Renderer {
         Ok(())
     }
 
-    /// A step's pipeline: its entry points, its vertices at the first vertex buffer, its colors and depth
+    /// A step's pipeline: its entry points, its vertices' buffers from the first vertex buffer on, its colors and
+    /// depth
     fn pipeline(
         &self,
         library: &ProtocolObject<dyn MTLLibrary>,
@@ -417,40 +434,42 @@ impl Renderer {
         };
         let descriptor = MTLRenderPipelineDescriptor::new();
         let layout = MTLVertexDescriptor::new();
-        let instanced = vertices.rate == material::Rate::Instance;
-        let buffer = vertex_buffer(0) as usize;
 
         let (vertex, fragment) = (function(step.vertex)?, function(step.fragment)?);
 
         descriptor.setVertexFunction(Some(&*vertex));
         descriptor.setFragmentFunction(Some(&*fragment));
-        for attribute in vertices.attributes {
-            // SAFETY: an attribute's location under Metal's 31, a buffer index under its 31
-            unsafe {
-                let at = layout
-                    .attributes()
-                    .objectAtIndexedSubscript(attribute.location as usize);
+        for (k, vertex_layout) in (0u8..).zip(vertices.buffers) {
+            let buffer = vertex_buffer(k) as usize;
 
-                at.setFormat(match attribute.format {
-                    material::Format::Float32 => MTLVertexFormat::Float,
-                    material::Format::Float32x2 => MTLVertexFormat::Float2,
-                    material::Format::Float32x4 => MTLVertexFormat::Float4,
-                    material::Format::Uint32 => MTLVertexFormat::UInt,
-                });
-                at.setOffset(attribute.offset as usize);
-                at.setBufferIndex(buffer);
+            for attribute in vertex_layout.attributes {
+                // SAFETY: an attribute's location under Metal's 31, a buffer index under its 31
+                unsafe {
+                    let at = layout
+                        .attributes()
+                        .objectAtIndexedSubscript(attribute.location as usize);
+
+                    at.setFormat(match attribute.format {
+                        material::Format::Float32 => MTLVertexFormat::Float,
+                        material::Format::Float32x2 => MTLVertexFormat::Float2,
+                        material::Format::Float32x3 => MTLVertexFormat::Float3,
+                        material::Format::Float32x4 => MTLVertexFormat::Float4,
+                        material::Format::Uint32 => MTLVertexFormat::UInt,
+                    });
+                    at.setOffset(attribute.offset as usize);
+                    at.setBufferIndex(buffer);
+                }
             }
-        }
-        // SAFETY: a buffer index under Metal's 31, the vertex's stride
-        unsafe {
-            let at = layout.layouts().objectAtIndexedSubscript(buffer);
+            // SAFETY: a buffer index under Metal's 31, the vertex's stride
+            unsafe {
+                let at = layout.layouts().objectAtIndexedSubscript(buffer);
 
-            at.setStride(vertices.stride as usize);
-            at.setStepFunction(if instanced {
-                MTLVertexStepFunction::PerInstance
-            } else {
-                MTLVertexStepFunction::PerVertex
-            });
+                at.setStride(vertex_layout.stride as usize);
+                at.setStepFunction(match vertex_layout.rate {
+                    material::Rate::Instance => MTLVertexStepFunction::PerInstance,
+                    material::Rate::Vertex => MTLVertexStepFunction::PerVertex,
+                });
+            }
         }
         descriptor.setVertexDescriptor(Some(&layout));
 
@@ -463,30 +482,16 @@ impl Renderer {
         } else {
             MTLColorWriteMask::None
         });
-        match step.blend {
-            Blend::Replace => color.setBlendingEnabled(false),
-            Blend::Alpha | Blend::Add => {
-                let add = step.blend == Blend::Add;
-
+        match factors(step.blend) {
+            None => color.setBlendingEnabled(false),
+            Some((source, destination, destination_alpha)) => {
                 color.setBlendingEnabled(true);
                 color.setRgbBlendOperation(MTLBlendOperation::Add);
                 color.setAlphaBlendOperation(MTLBlendOperation::Add);
-                color.setSourceRGBBlendFactor(if add {
-                    MTLBlendFactor::One
-                } else {
-                    MTLBlendFactor::SourceAlpha
-                });
-                color.setDestinationRGBBlendFactor(if add {
-                    MTLBlendFactor::One
-                } else {
-                    MTLBlendFactor::OneMinusSourceAlpha
-                });
+                color.setSourceRGBBlendFactor(source);
+                color.setDestinationRGBBlendFactor(destination);
                 color.setSourceAlphaBlendFactor(MTLBlendFactor::One);
-                color.setDestinationAlphaBlendFactor(if add {
-                    MTLBlendFactor::One
-                } else {
-                    MTLBlendFactor::OneMinusSourceAlpha
-                });
+                color.setDestinationAlphaBlendFactor(destination_alpha);
             }
         }
         descriptor.setDepthAttachmentPixelFormat(DEPTH);
@@ -524,6 +529,15 @@ impl Renderer {
                 material::Topology::Strip => MTLPrimitiveType::TriangleStrip,
             },
             stencil: step.stencil,
+            winding: match vertices.front {
+                material::Winding::Counterclockwise => MTLWinding::CounterClockwise,
+                material::Winding::Clockwise => MTLWinding::Clockwise,
+            },
+            cull: if vertices.cull {
+                MTLCullMode::Back
+            } else {
+                MTLCullMode::None
+            },
         })
     }
 
@@ -547,7 +561,7 @@ impl Renderer {
                 continue;
             };
 
-            let stride = material.vertices().stride as usize;
+            let stride = material.vertices().buffers[0].stride as usize;
 
             for pipeline in &steps.pipelines {
                 frame.stencil(pipeline.stencil)?;
@@ -556,6 +570,8 @@ impl Renderer {
 
                 encoder.setRenderPipelineState(&pipeline.state);
                 encoder.setDepthStencilState(Some(&pipeline.depth));
+                encoder.setFrontFacingWinding(pipeline.winding);
+                encoder.setCullMode(pipeline.cull);
                 for draw in draws {
                     let (Some(mesh), Some(bindings)) = (resources.mesh(draw), resources.bindings(draw)) else {
                         continue;

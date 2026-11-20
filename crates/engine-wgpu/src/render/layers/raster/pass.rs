@@ -3,16 +3,14 @@
 //! (`encode`): a buffer written during a frame holds its last content for every draw of it
 
 use super::{INSTANCE, RasterSource, STACK, TILE_PX};
-use crate::gpu::DEPTH;
 use crate::render::Shared;
 use crate::render::draw::groups;
-use crate::render::draw::memory::Memory;
-use crate::render::shaders::{self, Shader};
+use crate::render::draw::steps::Steps;
 use crate::render::shared::grid::Grid;
 use glam::DVec2;
-use isard_core::draw::Group;
 use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Object};
 use isard_core::draw::overlay::TilePool;
+use isard_core::draw::{Group, Material, Pass};
 use isard_core::raster::cache::Sample;
 use isard_core::view::camera::View;
 use isard_core::view::tiles::{self, TileId};
@@ -28,51 +26,8 @@ const AROUND_SPLITS: u8 = 3;
 /// Bytes of an instance
 const INSTANCE_STRIDE: u64 = (INSTANCE * 4) as u64;
 
-/// The instance attributes: the rects (locations 1, 2), then per layer its uv, its stand-in's and its slots (3 each),
-/// then the heights (15)
-const ATTRIBUTES: [wgpu::VertexAttribute; 3 + 3 * STACK] = attributes();
-
-const fn attributes() -> [wgpu::VertexAttribute; 3 + 3 * STACK] {
-    const fn at(format: wgpu::VertexFormat, offset: u64, shader_location: u32) -> wgpu::VertexAttribute {
-        wgpu::VertexAttribute {
-            format,
-            offset,
-            shader_location,
-        }
-    }
-
-    let (x4, x3) = (wgpu::VertexFormat::Float32x4, wgpu::VertexFormat::Float32x3);
-    let mut out = [at(x4, 0, 1); 3 + 3 * STACK];
-
-    out[1] = at(x4, 16, 2);
-
-    // A layer's 11 floats, after the two rects
-    let layer_bytes = 11 * 4;
-    let mut layer = 0;
-
-    while layer < STACK {
-        let base = 32 + layer as u64 * layer_bytes;
-        let location = 3 + 3 * layer as u32;
-
-        out[2 + 3 * layer] = at(x4, base, location);
-        out[3 + 3 * layer] = at(x4, base + 16, location + 1);
-        out[4 + 3 * layer] = at(x3, base + 32, location + 2);
-        layer += 1;
-    }
-    out[2 + 3 * STACK] = at(x4, 32 + STACK as u64 * layer_bytes, 15);
-
-    out
-}
-
-/// The vertex buffers of the ground's pipelines: the grid, then the instances
-pub const VERTEX_BUFFERS: [Option<wgpu::VertexBufferLayout<'static>>; 2] = [
-    Some(Grid::LAYOUT),
-    Some(wgpu::VertexBufferLayout {
-        array_stride: INSTANCE_STRIDE,
-        step_mode: wgpu::VertexStepMode::Instance,
-        attributes: &ATTRIBUTES,
-    }),
-];
+/// The ground's materials, flat and in relief: their pipelines made from their description
+const MATERIALS: [Material; 2] = [Material::Ground { lifted: false }, Material::Ground { lifted: true }];
 
 /// The uniforms of a draw, as `vertex.wgsl` and `compose.wgsl` read them
 #[repr(C)]
@@ -114,12 +69,9 @@ struct Draw {
 
 /// Draws stacks of raster sources: the tiles of the finest one, each composited with what the others have on its area
 pub struct RasterPass {
-    /// Over the plane or the sphere, the far side culled; in relief, depth tested and written, both faces (the skirts)
-    flat: wgpu::RenderPipeline,
-    lifted: wgpu::RenderPipeline,
-    /// The relief's depth alone, into a scene's depth (the sun's map, the camera's), and into the picking pass
-    depth: wgpu::RenderPipeline,
-    pick_depth: wgpu::RenderPipeline,
+    /// The pipelines of `MATERIALS`: over the plane or the sphere, in relief, its depth into a scene's and the
+    /// picking pass's
+    steps: Steps,
     layout: wgpu::BindGroupLayout,
     /// The frame's instances and the draws' uniforms (a slot of `UNIFORM_STRIDE` each), in the GPU's memory, and the
     /// instances' buffer as the passes bind it
@@ -146,44 +98,18 @@ pub struct Clock {
 }
 
 impl RasterPass {
-    /// Both pipelines, drawing into the frame (its format and samples a pixel), the view read from `view_layout`
-    pub fn new(memory: &Memory, target: (wgpu::TextureFormat, u32), view_layout: &wgpu::BindGroupLayout) -> Self {
+    /// The ground's pipelines (`MATERIALS`), drawing into the engine's frame
+    pub fn new(shared: &Shared) -> Self {
+        let memory = &shared.memory;
         let device = memory.device();
         let layout = bind_group_layout(device);
-        let module = shaders::module(device, &Shader::RasterCompose);
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("raster"),
-            bind_group_layouts: &[Some(view_layout), Some(&layout)],
-            immediate_size: 0,
-        });
+        let pipeline_layout = shared.pipeline_layout(device, "raster", &[&layout]);
 
         let instances = memory.buffer(BufferUse::Instances, &vec![0; 1 << 16]);
         let instance_buffer = memory.objects().buffer(&instances).clone();
 
         Self {
-            flat: pipeline(device, &pipeline_layout, &module, target, false),
-            lifted: pipeline(device, &pipeline_layout, &module, target, true),
-            depth: crate::render::depth_pipeline(
-                device,
-                &pipeline_layout,
-                (&module, "vertex", "fragment_depth", false),
-                &VERTEX_BUFFERS,
-                wgpu::PrimitiveState {
-                    front_face: wgpu::FrontFace::Cw,
-                    ..Default::default()
-                },
-                wgpu::StencilState::default(),
-            ),
-            pick_depth: crate::render::pick_depth_pipeline(
-                device,
-                &pipeline_layout,
-                (&module, "vertex"),
-                &VERTEX_BUFFERS,
-                wgpu::PrimitiveState {
-                    front_face: wgpu::FrontFace::Cw,
-                    ..Default::default()
-                },
-            ),
+            steps: Steps::new(device, shared, pipeline_layout, ("ground", &MATERIALS)),
             layout,
             instance_buffer,
             instances,
@@ -450,7 +376,11 @@ impl RasterPass {
             return;
         };
 
-        pass.set_pipeline(if draw.lifted { &self.lifted } else { &self.flat });
+        let Some(pipeline) = self.pipeline(Material::Ground { lifted: draw.lifted }, Pass::Color) else {
+            return;
+        };
+
+        pass.set_pipeline(pipeline);
         pass.set_bind_group(0, view_group, &[]);
         pass.set_bind_group(1, group, &[*offset]);
         grid.bind(pass);
@@ -468,8 +398,10 @@ impl RasterPass {
         grid: &Grid,
         around: bool,
     ) {
-        pass.set_pipeline(&self.depth);
-        self.record_relief(pass, view, view_group, grid, around);
+        if let Some(pipeline) = self.pipeline(Material::Ground { lifted: true }, Pass::Depth) {
+            pass.set_pipeline(pipeline);
+            self.record_relief(pass, view, view_group, grid, around);
+        }
     }
 
     /// Records the relief's depth into the picking pass, its color left: the hills hide what lies behind them
@@ -480,8 +412,15 @@ impl RasterPass {
         view_group: &wgpu::BindGroup,
         grid: &Grid,
     ) {
-        pass.set_pipeline(&self.pick_depth);
-        self.record_relief(pass, view, view_group, grid, false);
+        if let Some(pipeline) = self.pipeline(Material::Ground { lifted: true }, Pass::Pick) {
+            pass.set_pipeline(pipeline);
+            self.record_relief(pass, view, view_group, grid, false);
+        }
+    }
+
+    /// The pipeline of `material`'s one step in `pass`
+    fn pipeline(&self, material: Material, pass: Pass) -> Option<&wgpu::RenderPipeline> {
+        self.steps.get(material, pass, false).first()
     }
 
     /// Records the relief's tiles, the pipeline set: the frame's, and those round a viewshed's observers (`around`)
@@ -614,58 +553,6 @@ fn bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 texture(wgpu::TextureSampleType::Float { filterable: false }),
             ),
         ],
-    })
-}
-
-/// The ground's pipeline: over the plane or the sphere, the far side culled; `lifted`, in relief: depth tested and
-/// written, both faces (the skirts)
-fn pipeline(
-    device: &wgpu::Device,
-    layout: &wgpu::PipelineLayout,
-    module: &wgpu::ShaderModule,
-    (format, samples): (wgpu::TextureFormat, u32),
-    lifted: bool,
-) -> wgpu::RenderPipeline {
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some(if lifted { "ground in relief" } else { "ground" }),
-        layout: Some(layout),
-        vertex: wgpu::VertexState {
-            module,
-            entry_point: Some("vertex"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &VERTEX_BUFFERS,
-        },
-        fragment: Some(wgpu::FragmentState {
-            module,
-            entry_point: Some("fragment"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format,
-                // The shader composites the stack and outputs premultiplied alpha
-                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        primitive: wgpu::PrimitiveState {
-            front_face: wgpu::FrontFace::Cw,
-            cull_mode: (!lifted).then_some(wgpu::Face::Back),
-            ..Default::default()
-        },
-        // In relief the ground hides itself (hills) and the 3D layers drawn after
-        depth_stencil: Some(if lifted {
-            wgpu::DepthStencilState {
-                format: DEPTH,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::LessEqual),
-                stencil: wgpu::StencilState::default(),
-                bias: wgpu::DepthBiasState::default(),
-            }
-        } else {
-            crate::render::no_depth()
-        }),
-        multisample: crate::render::multisample(samples),
-        multiview_mask: None,
-        cache: None,
     })
 }
 

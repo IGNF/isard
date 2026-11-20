@@ -136,7 +136,7 @@ pub fn encode_part(
                         pass.draw_indexed(span.first..span.end, 0, draw.instances.0..draw.instances.1);
                     }
                 } else {
-                    let stride = u64::from(material.vertices().stride);
+                    let stride = u64::from(material.vertices().buffers[0].stride);
 
                     for span in list.spans(draw) {
                         pass.set_vertex_buffer(

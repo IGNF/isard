@@ -327,7 +327,7 @@ impl Pipelines {
             "vector tiles",
             &[&shared.overlay_layout, &shared.tile_features_layout, &layout],
         );
-        let fill_attributes = steps::attributes(&Material::TileFills { volume: false }.vertices());
+        let fill_attributes = steps::attributes(&Material::TileFills { volume: false }.vertices().buffers[0]);
         let fill_ids = crate::render::pipeline(
             device,
             &pipeline_layout,
@@ -337,7 +337,7 @@ impl Pipelines {
                 label: "vector fill ids",
                 vertex: "vertex",
                 buffers: &[Some(steps::buffer(
-                    &Material::TileFills { volume: false }.vertices(),
+                    &Material::TileFills { volume: false }.vertices().buffers[0],
                     &fill_attributes,
                 ))],
                 fragment: "fragment_ids",
@@ -410,8 +410,8 @@ impl Pipelines {
                 device,
                 &shaders::module(device, &Shader::VectorLines),
                 &[Some(steps::buffer(
-                    &LINES.vertices(),
-                    &steps::attributes(&LINES.vertices()),
+                    &LINES.vertices().buffers[0],
+                    &steps::attributes(&LINES.vertices().buffers[0]),
                 ))],
                 &shared.overlay_layout,
             ),

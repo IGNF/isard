@@ -7,6 +7,7 @@ use crate::draw::shaders::Shader;
 use crate::draw::{Blocks, Material, Pass};
 use crate::mesh::points::Point;
 use crate::mesh::shapes::Vertex;
+use crate::raster::{INSTANCE, STACK};
 
 /// The format of a vertex attribute
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,6 +16,8 @@ pub enum Format {
     Float32,
     /// Two f32
     Float32x2,
+    /// Three f32
+    Float32x3,
     /// Four f32
     Float32x4,
     /// One u32
@@ -28,6 +31,7 @@ impl Format {
         match self {
             Self::Float32 | Self::Uint32 => 4,
             Self::Float32x2 => 8,
+            Self::Float32x3 => 12,
             Self::Float32x4 => 16,
         }
     }
@@ -44,12 +48,13 @@ pub struct Attribute {
     pub offset: u32,
 }
 
-/// What a step of the vertex buffer is
+/// What a step of a vertex buffer is
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rate {
     /// A vertex: the mesh's triangles, through its indices
     Vertex,
-    /// An instance: each drawn as the same vertices (`draw::Span::vertices`), told apart by their number alone
+    /// An instance: each drawn as the same vertices (`draw::Span::vertices`, or a mesh's at the buffer before),
+    /// told apart by their number alone
     Instance,
 }
 
@@ -62,17 +67,37 @@ pub enum Topology {
     Strip,
 }
 
-/// The vertices of a material: one buffer
+/// Which way a triangle's corners turn on screen when it faces the camera
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Winding {
+    /// Counterclockwise (most meshes)
+    Counterclockwise,
+    /// Clockwise (the ground's grid)
+    Clockwise,
+}
+
+/// A vertex buffer of a material: bound at its index among the material's
 #[derive(Clone, Copy, Debug)]
-pub struct Vertices {
+pub struct VertexBuffer {
     /// Bytes from a step to the next
     pub stride: u32,
     /// Its attributes
     pub attributes: &'static [Attribute],
     /// What a step is
     pub rate: Rate,
+}
+
+/// The vertices of a material: its buffers, and how they make triangles
+#[derive(Clone, Copy, Debug)]
+pub struct Vertices {
+    /// Its buffers, in turn: one, or a mesh then its instances (the ground's grid and tiles)
+    pub buffers: &'static [VertexBuffer],
     /// How they make triangles
     pub topology: Topology,
+    /// The winding of the faces turned to the camera
+    pub front: Winding,
+    /// The faces turned away left out (the ground's far side on the globe)
+    pub cull: bool,
 }
 
 /// The depth test of a step
@@ -98,6 +123,9 @@ pub enum Blend {
     Alpha,
     /// Added (`src + dst`, both): the lights at night
     Add,
+    /// Premultiplied by their alpha, over what is drawn (`src + dst·(1 − a)`, both): the ground's stack, composited
+    /// by its shader
+    Premultiplied,
 }
 
 /// What a step does with the stencil
@@ -353,6 +381,120 @@ const PICK_CIRCLES: [Step; 1] = [over(
     Blend::Replace,
 )];
 
+/// The ground's grid (`mesh::tile_grid`): a vec2 a vertex
+const GRID_ATTRIBUTES: [Attribute; 1] = [Attribute {
+    location: 0,
+    format: Format::Float32x2,
+    offset: 0,
+}];
+
+/// A tile of the ground (`raster::INSTANCE` floats): its rects (locations 1, 2), then a layer's uv, its stand-in's
+/// and their slots (3 each), then the heights (15)
+const TILE_ATTRIBUTES: [Attribute; 3 + 3 * STACK] = tile_attributes();
+
+const fn tile_attributes() -> [Attribute; 3 + 3 * STACK] {
+    const fn at(format: Format, offset: u32, location: u32) -> Attribute {
+        Attribute {
+            location,
+            format,
+            offset,
+        }
+    }
+
+    // A layer's 11 floats, after the two rects
+    const LAYER_BYTES: u32 = 11 * 4;
+
+    let mut out = [at(Format::Float32x4, 0, 1); 3 + 3 * STACK];
+    let mut layer = 0;
+
+    out[1] = at(Format::Float32x4, 16, 2);
+    while layer < STACK {
+        let base = 32 + layer as u32 * LAYER_BYTES;
+        let location = 3 + 3 * layer as u32;
+
+        out[2 + 3 * layer] = at(Format::Float32x4, base, location);
+        out[3 + 3 * layer] = at(Format::Float32x4, base + 16, location + 1);
+        out[4 + 3 * layer] = at(Format::Float32x3, base + 32, location + 2);
+        layer += 1;
+    }
+    out[2 + 3 * STACK] = at(Format::Float32x4, 32 + STACK as u32 * LAYER_BYTES, 15);
+
+    out
+}
+
+/// The ground's buffers: its grid a vertex, its tiles an instance
+const GROUND_BUFFERS: [VertexBuffer; 2] = [
+    VertexBuffer {
+        stride: 8,
+        attributes: &GRID_ATTRIBUTES,
+        rate: Rate::Vertex,
+    },
+    VertexBuffer {
+        stride: (INSTANCE * 4) as u32,
+        attributes: &TILE_ATTRIBUTES,
+        rate: Rate::Instance,
+    },
+];
+
+/// A step of the ground's (`vertex`, then `fragment`), the stack composited premultiplied
+const fn ground(fragment: &'static str, depth_write: bool, compare: Compare, colors: bool, blend: Blend) -> Step {
+    Step {
+        vertex: "vertex",
+        fragment,
+        depth_write,
+        compare,
+        stencil: Stencil::None,
+        colors,
+        blend,
+    }
+}
+
+/// Over the plane or the sphere: drawn first, under all the rest
+const FLAT_GROUND: [Step; 1] = [ground("fragment", false, Compare::Always, true, Blend::Premultiplied)];
+/// In relief: its hills hide one another and what is drawn after
+const LIFTED_GROUND: [Step; 1] = [ground("fragment", true, Compare::LessEqual, true, Blend::Premultiplied)];
+/// The relief's depth into a scene's (the sun's map, the camera's)
+const GROUND_DEPTH: [Step; 1] = [ground("fragment_depth", true, Compare::LessEqual, true, Blend::Replace)];
+/// Its depth alone into the picking pass, its color left: the hills hide what lies behind them
+const GROUND_PICK: [Step; 1] = [ground(
+    "fragment_depth",
+    true,
+    Compare::LessEqual,
+    false,
+    Blend::Replace,
+)];
+
+/// The one buffer of the materials of a single one
+const fn one(buffer: &'static [VertexBuffer; 1], topology: Topology) -> Vertices {
+    Vertices {
+        buffers: buffer,
+        topology,
+        front: Winding::Counterclockwise,
+        cull: false,
+    }
+}
+
+const BLOCK_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
+    stride: 40,
+    attributes: &BLOCK_ATTRIBUTES,
+    rate: Rate::Vertex,
+}];
+const FILL_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
+    stride: size_of::<Vertex>() as u32,
+    attributes: &FILL_ATTRIBUTES,
+    rate: Rate::Vertex,
+}];
+const PIECE_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
+    stride: PIECE_BYTES,
+    attributes: &PIECE_ATTRIBUTES,
+    rate: Rate::Instance,
+}];
+const POINT_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
+    stride: size_of::<Point>() as u32,
+    attributes: &POINT_ATTRIBUTES,
+    rate: Rate::Instance,
+}];
+
 impl Material {
     /// Its module (`draw::shaders`)
     #[must_use]
@@ -368,6 +510,7 @@ impl Material {
             Self::TileFills { .. } => Shader::VectorFills,
             Self::TileLines { .. } | Self::TileGlow => Shader::VectorLines,
             Self::TileCircles => Shader::VectorCircles,
+            Self::Ground { .. } => Shader::RasterCompose,
         }
     }
 
@@ -375,29 +518,16 @@ impl Material {
     #[must_use]
     pub const fn vertices(self) -> Vertices {
         match self {
-            Self::Blocks { .. } => Vertices {
-                stride: 40,
-                attributes: &BLOCK_ATTRIBUTES,
-                rate: Rate::Vertex,
+            Self::Blocks { .. } => one(&BLOCK_BUFFER, Topology::Triangles),
+            Self::TileFills { .. } => one(&FILL_BUFFER, Topology::Triangles),
+            Self::TileLines { .. } | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
+            Self::TileCircles => one(&POINT_BUFFER, Topology::Strip),
+            // Flat, the far side of the globe culled; in relief both faces (the skirts hang under the edges)
+            Self::Ground { lifted } => Vertices {
+                buffers: &GROUND_BUFFERS,
                 topology: Topology::Triangles,
-            },
-            Self::TileFills { .. } => Vertices {
-                stride: size_of::<Vertex>() as u32,
-                attributes: &FILL_ATTRIBUTES,
-                rate: Rate::Vertex,
-                topology: Topology::Triangles,
-            },
-            Self::TileLines { .. } | Self::TileGlow => Vertices {
-                stride: PIECE_BYTES,
-                attributes: &PIECE_ATTRIBUTES,
-                rate: Rate::Instance,
-                topology: Topology::Strip,
-            },
-            Self::TileCircles => Vertices {
-                stride: size_of::<Point>() as u32,
-                attributes: &POINT_ATTRIBUTES,
-                rate: Rate::Instance,
-                topology: Topology::Strip,
+                front: Winding::Clockwise,
+                cull: !lifted,
             },
         }
     }
@@ -419,7 +549,18 @@ impl Material {
             (Self::TileGlow, Pass::Lights) => &GLOW,
             (Self::TileCircles, Pass::Color) => &CIRCLES,
             (Self::TileCircles, Pass::Pick) => &PICK_CIRCLES,
-            (Self::TileFills { .. } | Self::TileLines { .. } | Self::TileGlow | Self::TileCircles, _) => &[],
+            (Self::Ground { lifted: false }, Pass::Color) => &FLAT_GROUND,
+            (Self::Ground { lifted: true }, Pass::Color) => &LIFTED_GROUND,
+            (Self::Ground { lifted: true }, Pass::Depth) => &GROUND_DEPTH,
+            (Self::Ground { lifted: true }, Pass::Pick) => &GROUND_PICK,
+            (
+                Self::TileFills { .. }
+                | Self::TileLines { .. }
+                | Self::TileGlow
+                | Self::TileCircles
+                | Self::Ground { .. },
+                _,
+            ) => &[],
         }
     }
 }
@@ -438,21 +579,35 @@ mod tests {
             Material::TileFills { volume: false },
             Material::TileLines { translucent: false },
             Material::TileCircles,
+            Material::Ground { lifted: true },
         ];
 
         for material in materials {
-            let vertices = material.vertices();
-            let end = vertices.attributes.iter().fold(0, |at, a| {
-                assert_eq!(
-                    a.offset, at,
-                    "{material:?}: attribute {} where the last ended",
-                    a.location
-                );
-                at + a.format.bytes()
-            });
+            for buffer in material.vertices().buffers {
+                let end = buffer.attributes.iter().fold(0, |at, a| {
+                    assert_eq!(
+                        a.offset, at,
+                        "{material:?}: attribute {} where the last ended",
+                        a.location
+                    );
+                    at + a.format.bytes()
+                });
 
-            assert_eq!(end, vertices.stride, "{material:?}");
+                assert_eq!(end, buffer.stride, "{material:?}");
+            }
         }
+    }
+
+    #[test]
+    fn the_grounds_locations_are_its_buffers_own() {
+        let locations: Vec<u32> = Material::Ground { lifted: false }
+            .vertices()
+            .buffers
+            .iter()
+            .flat_map(|b| b.attributes.iter().map(|a| a.location))
+            .collect();
+
+        assert_eq!(locations, (0..locations.len() as u32).collect::<Vec<_>>());
     }
 
     #[test]
@@ -466,6 +621,8 @@ mod tests {
             Material::TileLines { translucent: true },
             Material::TileGlow,
             Material::TileCircles,
+            Material::Ground { lifted: false },
+            Material::Ground { lifted: true },
         ];
 
         for material in materials {

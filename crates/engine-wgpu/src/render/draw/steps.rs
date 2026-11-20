@@ -5,7 +5,9 @@
 
 use crate::render::shaders;
 use crate::render::{Clippable, Shared};
-use isard_core::draw::material::{self, Blend, Compare, Rate, Stencil, Step, Topology, Vertices};
+use isard_core::draw::material::{
+    self, Blend, Compare, Rate, Stencil, Step, Topology, VertexBuffer, Vertices, Winding,
+};
 use isard_core::draw::{Material, Pass};
 
 /// The passes a material can take part in, in `Steps`' order
@@ -97,15 +99,14 @@ impl Made<'_> {
     /// The pipelines of `material`'s steps in `pass`
     fn steps(&self, material: Material, pass: Pass) -> Vec<wgpu::RenderPipeline> {
         let vertices = material.vertices();
-        let attributes = attributes(&vertices);
-        let buffers = [Some(buffer(&vertices, &attributes))];
-        let primitive = wgpu::PrimitiveState {
-            topology: match vertices.topology {
-                Topology::Triangles => wgpu::PrimitiveTopology::TriangleList,
-                Topology::Strip => wgpu::PrimitiveTopology::TriangleStrip,
-            },
-            ..Default::default()
-        };
+        let attributes: Vec<Vec<wgpu::VertexAttribute>> = vertices.buffers.iter().map(attributes).collect();
+        let buffers: Vec<Option<wgpu::VertexBufferLayout>> = vertices
+            .buffers
+            .iter()
+            .zip(&attributes)
+            .map(|(b, a)| Some(buffer(b, a)))
+            .collect();
+        let primitive = primitive(&vertices);
         let clip = clipping(material).then(|| crate::render::clip_constant(self.clipped));
 
         material
@@ -188,8 +189,24 @@ impl Made<'_> {
     }
 }
 
+/// How a material's vertices make triangles, and the faces it leaves out
+pub fn primitive(vertices: &Vertices) -> wgpu::PrimitiveState {
+    wgpu::PrimitiveState {
+        topology: match vertices.topology {
+            Topology::Triangles => wgpu::PrimitiveTopology::TriangleList,
+            Topology::Strip => wgpu::PrimitiveTopology::TriangleStrip,
+        },
+        front_face: match vertices.front {
+            Winding::Counterclockwise => wgpu::FrontFace::Ccw,
+            Winding::Clockwise => wgpu::FrontFace::Cw,
+        },
+        cull_mode: vertices.cull.then_some(wgpu::Face::Back),
+        ..Default::default()
+    }
+}
+
 /// A material's vertex buffer, its `attributes` those of `vertices` (`attributes`)
-pub fn buffer<'a>(vertices: &Vertices, attributes: &'a [wgpu::VertexAttribute]) -> wgpu::VertexBufferLayout<'a> {
+pub fn buffer<'a>(vertices: &VertexBuffer, attributes: &'a [wgpu::VertexAttribute]) -> wgpu::VertexBufferLayout<'a> {
     wgpu::VertexBufferLayout {
         array_stride: u64::from(vertices.stride),
         step_mode: match vertices.rate {
@@ -200,8 +217,8 @@ pub fn buffer<'a>(vertices: &Vertices, attributes: &'a [wgpu::VertexAttribute]) 
     }
 }
 
-/// A material's vertices (`isard_core::draw::material::Vertices`) as wgpu takes their attributes
-pub fn attributes(vertices: &Vertices) -> Vec<wgpu::VertexAttribute> {
+/// A material's vertex buffer (`isard_core::draw::material::VertexBuffer`) as wgpu takes its attributes
+pub fn attributes(vertices: &VertexBuffer) -> Vec<wgpu::VertexAttribute> {
     vertices
         .attributes
         .iter()
@@ -209,6 +226,7 @@ pub fn attributes(vertices: &Vertices) -> Vec<wgpu::VertexAttribute> {
             format: match a.format {
                 material::Format::Float32 => wgpu::VertexFormat::Float32,
                 material::Format::Float32x2 => wgpu::VertexFormat::Float32x2,
+                material::Format::Float32x3 => wgpu::VertexFormat::Float32x3,
                 material::Format::Float32x4 => wgpu::VertexFormat::Float32x4,
                 material::Format::Uint32 => wgpu::VertexFormat::Uint32,
             },
@@ -224,6 +242,7 @@ const fn blend(blend: Blend) -> Option<wgpu::BlendState> {
         Blend::Replace => None,
         Blend::Alpha => Some(crate::render::BLEND),
         Blend::Add => Some(crate::render::ADD),
+        Blend::Premultiplied => Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
     }
 }
 

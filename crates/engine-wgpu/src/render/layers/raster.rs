@@ -25,9 +25,10 @@ mod pass;
 
 pub use mask::MaskPass;
 
+pub use isard_core::raster::{INSTANCE, STACK};
 pub use isard_core::relief::{terrain_geoid, terrain_levels};
 pub(crate) use pass::empty;
-pub use pass::{Clock, GROUND_UNIFORMS, RasterPass, VERTEX_BUFFERS};
+pub use pass::{Clock, GROUND_UNIFORMS, RasterPass};
 
 use crate::host::{Abort, Aborts, CapLoader, DecodedImage, Fetch, TileLoader};
 use crate::layer::Loading;
@@ -89,11 +90,6 @@ const WAKE_MARGIN_MS: f64 = 500.0;
 const PRELOAD_TILES: usize = 48;
 /// The pool's last changes kept (`RasterSource::changed_since`): past them, a reader looks at the whole pool again
 const CHANGES: usize = 256;
-/// Layers composited in one pass (vertex attributes: 3 per layer + 4, the 16 of WebGL2)
-pub const STACK: usize = 4;
-/// Floats per instance: plane rect (4), Mercator rect (4), then per layer: uv of the tile (4), uv of its stand-in
-/// (4), slots of both and fade (3), and the heights: offset (2), scale (1) and slot (1) in the elevation pool
-const INSTANCE: usize = 8 + STACK * 11 + 4;
 /// Elevation tiles are chosen this many times larger on screen than imagery tiles: three levels coarser
 const ELEVATION_SCALE: f64 = 8.0;
 
