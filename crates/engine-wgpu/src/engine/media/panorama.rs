@@ -70,7 +70,12 @@ impl Panorama {
                 },
             ],
         });
-        let module = shaders::module(device, &Shader::Panorama);
+        let module = shaders::module(
+            device,
+            &Shader::Panorama {
+                cameras: isard_core::imagery::panorama::CAMERAS,
+            },
+        );
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("panorama"),
             bind_group_layouts: &[Some(&layout)],

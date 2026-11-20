@@ -28,7 +28,10 @@ when a WebAssembly module, the package's modules or a worker grows past its budg
 ### 2. The crates follow the layers
 
 Rust's crates are cut by layer, not by trade: **`isard-core`**, the computations, pure (no GPU, no browser, no I/O);
-**the renderer, `isard-wgpu`**, the only crate that knows the GPU; **`isard-tools`**, the command line `isard`. A trade
+**`isard-scene`**, the layers' state and what they prepare each frame, without a GPU (their draws in the core's lists,
+their GPU memory by handle); **the renderers**, the only crates that know the GPU: `isard-wgpu`, and `isard-metal`
+beside it, the same draw lists and WGSL on Metal without wgpu, never depending on wgpu
+([#529](https://github.com/IGNF/isard/issues/529)); **`isard-tools`**, the command line `isard`. A trade
 gets a crate of its own only when it is **loaded separately**, for performance (its WebAssembly module fetched only by
 the maps that use it: `lidar`, `weather`, `tiles3d`), or **owned separately** and kept pure and self-contained
 (`geodesy`). Otherwise it is a folder of its layer's crate: there are no small crates such as an `isard-networks`.
@@ -199,7 +202,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 | | Files |
 |---|---|
 | Computation | `crates/geodesy/src/projection/conic.rs` (Lambert-93, the CC zones, the polar stereographic grids: `Conic`), `crates/geodesy/src/projection/transverse.rs` (the UTM zones and the overseas grids, Krüger's series), `crates/geodesy/src/projection.rs` (`Projection`: either, by EPSG code), `crates/geodesy/src/crs.rs` (the CRSs by name, longitudes and latitudes and Web Mercator with them); the flat views' planes round their center in `crates/core/src/view/camera/conic.rs`, `transverse.rs` (its series for the GPU) and `plane.rs` (`PlaneFrame`) |
-| Drawing | `crates/engine-wgpu/src/render/shared/view.wgsl` (a point placed on the projection's plane: `project_up`, `isard_series_offset`), `render/shared/view.rs` |
+| Drawing | `crates/core/src/draw/shaders/shared/view.wgsl` (a point placed on the projection's plane: `project_up`, `isard_series_offset`), `crates/core/src/draw/view.rs` |
 | API and data | `geodesy/crs.ts` (the CRSs: the built-in ones a facade over the geodesy module, `geodesy/module.ts`; forward and inverse, `forwardMany` and `inverseMany` for arrays, `reproject`), `projections.ts` (`isard/projections`), `cartography/grid.ts` and `cartography/resample.ts` (rasters in another grid), `cartography/regrid.ts` (vector tiles in another grid), `geodesy/prj.ts`, `geodesy/mgrs.ts`; the guides: [projections](../guide/projections), [Lambert-93](../guide/lambert93) |
 | Before the map | `crates/tools/src/geojson.rs` (`isard reproject` of GeoJSON), `raster.rs` and `warp.rs` (of a GeoTIFF), `proj.rs` and `geoid_check.rs` (`isard proj-check`: `tests/fixtures/crs.json` and `geoid.json` made again with PROJ); the guide: [data prepared before the map](../guide/prepare) |
 
@@ -208,7 +211,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 | | Files |
 |---|---|
 | Computation | `crates/geodesy/src/projection.rs` (`convergence_and_scale`: the meridians' convergence and the scale factor of each projection), `crates/geodesy/src/orientation.rs` (`Attitude::true_north`: a vehicle's attitude turned from a grid's north), `crates/core/src/view/camera/plane.rs` (`PlaneFrame::axes`: the east and north on a flat view's plane, turned by the convergence), `crates/core/src/view/camera/frames.rs` (the ECEF and east-north-up frames placed in the view) |
-| Drawing | `crates/engine-wgpu/src/render/shared/view.wgsl` (a conic plane turned by the convergence at its center), `render/layers/models.wgsl` (`enu_at`: a model's axes turned by it) |
+| Drawing | `crates/core/src/draw/shaders/shared/view.wgsl` (a conic plane turned by the convergence at its center), `shaders/layers/models.wgsl` (`enu_at`: a model's axes turned by it) |
 | API and data | `geodesy/crs.ts` (`gridNorth`: a CRS's north as a bearing, behind `map.gridNorth`; `cartography/crs-grid.ts` draws the grid), `imagery/panoramas.ts` (`panoramaRotation`: a vehicle's attitude in a CRS's grid turned to true north by `gridNorth`), `city/ifc.ts` |
 | Before the map | `crates/tools/src/panoramas.rs` (`isard attitudes`: a vehicle's panoramas to longitudes, latitudes and true north) |
 
@@ -225,7 +228,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 | | Files |
 |---|---|
 | Computation | `crates/core/src/style.rs` (the floats per feature, the texels each layer keeps, the zoom stops), `crates/core/src/cartography/symbols.rs` and `symbols/` (`build.rs`, `placement.rs`, `collision.rs`: the labels laid out, placed, tested in one grid), `crates/core/src/cartography/glyphs.rs` (the glyph ranges read and a text shaped, for a native host) |
-| Drawing | `crates/engine-wgpu/src/render/layers/symbols.rs` and `symbols.wgsl` (glyphs from signed distance fields, icons, the fades), the shaders of each feature layer reading the style texels |
+| Drawing | `crates/engine-wgpu/src/render/layers/symbols.rs` and `crates/core/src/draw/shaders/layers/symbols.wgsl` (glyphs from signed distance fields, icons, the fades), the shaders of each feature layer reading the style texels |
 | API and data | `cartography/symbols.ts`, `cartography/glyphs.ts` (the text shaped), `cartography/icons.ts`, `style/floats.ts` (what each float holds), `style/vectorstyle.ts` (MapLibre's style evaluated), `cartography/vectortiles/labels.ts`, `cartography/worker/labels.ts`; the pages: [styling](../layers/styling), [labels](../layers/labels) |
 
 ### Geometry
@@ -241,7 +244,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 | | Files |
 |---|---|
 | Computation | `crates/tiles3d/src/tileset.rs` and `tileset/` (the tree, its traversal, implicit tiling, bounding volumes), `crates/tiles3d/src/decode.rs` and `decode/` (b3dm, i3dm, pnts, glb, meshopt, splats, SOG), `crates/tiles3d/src/texture.rs` (images compressed for the GPU); `crates/lidar/src` (`copc.rs`, `ept.rs`, `potree.rs`, `las.rs`, `laz.rs`, `traversal.rs`) |
-| Drawing | `crates/engine-wgpu/src/render/layers/tiles3d.rs` and `tiles3d/` (`load.rs`: requests and uploads; `draw.rs`; `splats.rs`), `render/layers/points.rs` and `points/copc/`, `points/edl.wgsl` |
+| Drawing | `crates/engine-wgpu/src/render/layers/tiles3d.rs` and `tiles3d/` (`load.rs`: requests and uploads; `draw.rs`; `splats.rs`), `render/layers/points.rs` and `points/copc/`, `crates/core/src/draw/shaders/layers/points/edl.wgsl` |
 | API and data | `city/tiles3d.ts`, `lidar/pointclouds.ts`, `lidar/splats.ts`, `city/models.ts`, `decoding/loader.ts` (the tile loader), `decoding/protocol.ts`, `workers/decoder.worker.ts`; the pages: [3D Tiles](../layers/tiles3d), [point clouds](../layers/pointclouds) |
 
 ### Analyses
@@ -249,7 +252,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 | | Files |
 |---|---|
 | Computation | `crates/core/src/analysis/viewshed.rs` (the observers, their views), `crates/core/src/analysis/sight.rs` (lines of sight) |
-| Drawing | `crates/engine-wgpu/src/engine/analysis/viewshed.rs` and `viewshed/*.wgsl` (a depth cube per observer, the tint), `engine/analysis/sights.rs`, `engine/analysis/clip.rs` (the clipping volume) |
+| Drawing | `crates/engine-wgpu/src/engine/analysis/viewshed.rs` and `crates/core/src/draw/shaders/analysis/viewshed/*.wgsl` (a depth cube per observer, the tint), `engine/analysis/sights.rs`, `engine/analysis/clip.rs` (the clipping volume) |
 | API and data | `analysis/viewshed.ts`, `analysis/sight.ts`, `analysis/clip-volume.ts` |
 
 ### Panoramas
@@ -257,7 +260,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 | | Files |
 |---|---|
 | Computation | `crates/core/src/imagery/panorama.rs` (the cameras, their intrinsics and distortion, their matrices), `crates/core/src/imagery/projector.rs` (an image thrown from where it was taken) |
-| Drawing | `crates/engine-wgpu/src/engine/media/panorama.rs` and `panorama.wgsl`, `engine/media/projectors.rs`, `engine/media/images.rs` |
+| Drawing | `crates/engine-wgpu/src/engine/media/panorama.rs` and `crates/core/src/draw/shaders/media/panorama.wgsl`, `engine/media/projectors.rs`, `engine/media/images.rs` |
 | API and data | `imagery/panoramas.ts`, `imagery/photos.ts`, `imagery/panorama-host.ts`, `imagery/projected-image.ts`, `imagery/video.ts`, `imagery/panoramax.ts`; the guide: [street view](../guide/streetview) |
 
 ### Weather
@@ -265,7 +268,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 | | Files |
 |---|---|
 | Computation | `crates/weather/src` (`grib.rs`, `netcdf.rs`, `ccsds.rs`, `time.rs`: a model's files read into grids; `street.rs`: the wind round a city's buildings), `crates/weather/src/flow.rs` (the particles carried by the field) |
-| Drawing | `crates/engine-wgpu/src/render/layers/flow.rs` and `flow.wgsl` (the trails) |
+| Drawing | `crates/engine-wgpu/src/render/layers/flow.rs` and `crates/core/src/draw/shaders/layers/flow.wgsl` (the trails) |
 | API and data | `weather/grids.ts` (`map.readGrids`), `weather/grid-module.ts`, `weather/flow.ts`, `weather/worker/street.ts`, `cartography/vectortiles/street-wind.ts`; the page: [flows](../layers/flows) |
 
 ## Choices, and why

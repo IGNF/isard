@@ -25,6 +25,8 @@ pub(super) struct Tile {
     pub(super) grid: Grid,
     /// Its anchor and its drape over the relief (group 1), its prisms' heights with them
     pub(super) overlay: Overlay,
+    /// Its overlay's group, made again as it prepares (the vector tiles drawn by wgpu alone until #529's step 3)
+    pub(super) overlay_group: wgpu::BindGroup,
     pub(super) fill_vertices: wgpu::Buffer,
     pub(super) fill_indices: wgpu::Buffer,
     pub(super) polygons: OwnedPolygons,

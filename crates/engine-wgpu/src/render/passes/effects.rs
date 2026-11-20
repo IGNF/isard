@@ -5,7 +5,7 @@
 //! goes through wgpu: the WebGL2 fallback runs them too.
 //!
 //! An effect defines `fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32>`, the color of the device pixel `p`
-//! (`uv` from 0 to 1 over the canvas), with `EFFECT_PRELUDE`'s helpers before it (`color_at`, `color`, `depth_at`,
+//! (`uv` from 0 to 1 over the canvas), with `effects.wgsl`'s helpers before it (`isard_core::draw::shaders`) (`color_at`, `color`, `depth_at`,
 //! `position_at`, `layer_at`, `feature_at`, `fx.values`). One that asks for the features' ids has the picking pass
 //! drawn over the whole canvas each frame (`engine::pick`), each pixel's layer and feature read from it. One is drawn once its WGSL compiled; one that does not is reported in the console and
 //! left out.
@@ -13,10 +13,6 @@
 use crate::render::shaders::{self, Shader};
 use std::cell::Cell;
 use std::rc::Rc;
-
-/// The helpers of an effect's WGSL, after `view.wgsl` (group 0): its uniforms and inputs (group 1), the fullscreen
-/// triangle, the fragment entry calling the page's `effect`
-pub(crate) const EFFECT_PRELUDE: &str = include_str!("effects.wgsl");
 
 /// Numbers an effect gives its WGSL (`fx.values`), four a vec4
 pub const VALUES: usize = 4 * 12;

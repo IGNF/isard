@@ -10,6 +10,7 @@
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::render::draw::groups::Described;
 use crate::render::layers::tiles3d::draw::{FEATURE, MESH};
 use crate::render::layers::tiles3d::fetch::{
     abort_in_worker, close, close_decoded, decode_images, fetch_bytes, get_array, js_get, load_in_worker,
@@ -417,7 +418,7 @@ impl ModelLayer {
             drape: None,
             reach: 0.0,
             pipelines: Pipelines::of(device, queue, shared),
-            overlay: Overlay::new(device, shared),
+            overlay: Overlay::new(&shared.memory),
             buffer: None,
             data: Vec::new(),
             seen: [None, None],
@@ -739,7 +740,7 @@ impl ModelLayer {
         // Half the height of each target, device pixels: the canvas's, the sun's shadow map's
         let halves = [
             frame.camera.height * frame.pixel_ratio / 2.0,
-            f64::from(crate::engine::SHADOW_MAP) / 2.0,
+            f64::from(isard_core::draw::shaders::SHADOW_MAP) / 2.0,
         ];
 
         for (slot, (view, half_height)) in [Some(frame.view), frame.sun].into_iter().zip(halves).enumerate() {
@@ -872,7 +873,10 @@ impl Layer for ModelLayer {
         self.pick_seen(frame);
         self.pose(frame.queue);
 
-        let drape = frame.drape.zip(self.drape);
+        let drape = frame
+            .drape
+            .map(|source| source as &dyn isard_core::draw::overlay::TilePool)
+            .zip(self.drape);
         // The relief under the instances is read on the CPU: a table only for the drape
         let extent = if drape.is_some() {
             self.extent
@@ -880,7 +884,7 @@ impl Layer for ModelLayer {
             (self.origin, self.origin)
         };
 
-        self.overlay.prepare_draped(frame, self.origin, extent, drape);
+        self.overlay.prepare_draped(&frame.scene(), self.origin, extent, drape);
         self.write_uniforms(frame, primitives);
 
         false
@@ -959,7 +963,7 @@ impl ModelLayer {
         }
 
         pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_bind_group(1, self.overlay.group(), &[]);
+        pass.set_bind_group(1, &self.overlay.group(encode.shared), &[]);
         pass.set_vertex_buffer(
             1,
             instances.slice(u64::from(first) * INSTANCE_BYTES..u64::from(first + count) * INSTANCE_BYTES),

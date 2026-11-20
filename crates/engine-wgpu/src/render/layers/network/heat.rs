@@ -7,11 +7,10 @@
 use crate::layer::PassTimes;
 use crate::render::Shared;
 use crate::render::shaders::{self, Shader};
+use isard_core::draw::shaders::HEAT_SCALE;
 
 /// The heat map's format: weights summed over many lines
 pub const HEAT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-/// The heat map's resolution, a share of the canvas's
-pub const HEAT_SCALE: f64 = 0.25;
 /// Its lines' width (texels of the heat map)
 const HEAT_LINE: f64 = 1.5;
 /// The blur's sigma, a share of the halo's half width, and the opacity's scale: the least color difference with the

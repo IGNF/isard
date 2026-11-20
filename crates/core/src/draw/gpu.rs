@@ -44,6 +44,8 @@ pub enum TableFormat {
     Rgba32Float,
     /// Four bytes, read as 0 to 1 (a ramp's colors)
     Rgba8,
+    /// Four bytes, read as integers (a page table's cells: a tile's slot and level)
+    Rgba8Uint,
 }
 
 impl TableFormat {
@@ -52,7 +54,7 @@ impl TableFormat {
     pub const fn bytes(self) -> usize {
         match self {
             Self::R8 => 1,
-            Self::R32Float | Self::Rgba8 => 4,
+            Self::R32Float | Self::Rgba8 | Self::Rgba8Uint => 4,
             Self::Rgba32Float => 16,
         }
     }
@@ -74,6 +76,8 @@ pub enum Object {
     Buffer(u32),
     /// A table, by its number
     Table(u32),
+    /// A pool of tiles, by its number
+    Pool(u32),
 }
 
 /// The objects given back since the backend last freed them, shared by its handles (one thread: see the module)
@@ -117,6 +121,42 @@ impl Buffer {
 impl Drop for Buffer {
     fn drop(&mut self) {
         self.released.borrow_mut().push(Object::Buffer(self.id));
+    }
+}
+
+/// A pool of tiles of the backend's (the slots of a raster source's tiles, as layers a texture array), by its number;
+/// given back when dropped. The backend makes and fills it (the tiles' images are its uploads until #529's step 4):
+/// the scene names it, to bind it under a layer (its relief, a raster draped on it)
+#[derive(Debug)]
+pub struct Pool {
+    id: u32,
+    released: Released,
+}
+
+impl Pool {
+    /// The backend's handle (`id`) of a pool, given back into `released` when dropped. For a backend only: `id` names a
+    /// live object of its own, no other handle naming it
+    #[must_use]
+    pub fn new(id: u32, released: Released) -> Self {
+        Self { id, released }
+    }
+
+    /// Its number in the backend
+    #[must_use]
+    pub fn id(&self) -> u32 {
+        self.id
+    }
+
+    /// The object it names
+    #[must_use]
+    pub fn object(&self) -> Object {
+        Object::Pool(self.id)
+    }
+}
+
+impl Drop for Pool {
+    fn drop(&mut self) {
+        self.released.borrow_mut().push(Object::Pool(self.id));
     }
 }
 
@@ -250,6 +290,14 @@ pub trait Gpu {
     ///
     /// When its rows pass the device's largest texture
     fn table(&self, format: TableFormat, entries: usize) -> Result<Table, String>;
+
+    /// A table of `format` of `size` (width, rows): a grid over an extent (a page table), written whole
+    /// (`write_table`, its rows as wide as it is)
+    ///
+    /// # Errors
+    ///
+    /// When it passes the device's largest texture
+    fn grid(&self, format: TableFormat, size: (u32, u32)) -> Result<Table, String>;
 
     /// Writes a table's first entries (`table_writes`)
     fn write_table(&self, table: &Table, bytes: &[u8]);

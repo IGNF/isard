@@ -20,6 +20,7 @@ mod sort;
 mod tile;
 
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
+use crate::render::draw::groups::Described;
 use crate::render::draw::{self, Groups, Mesh, Resources, blocks};
 use crate::render::layers::extrusions::BlockUniforms;
 use crate::render::layers::features::lines::{self, RELIEF_SEGMENTS};
@@ -55,23 +56,7 @@ const EMPTY_SIZE: f64 = 1e-9;
 /// zoom range it shows over, then the color at the last zoom of the tile's range
 pub(crate) const LAYOUT: Layout = Layout::VECTOR;
 
-/// The declarations of the vector tiles' lines (`lines::WGSL` after them): a sublayer's uniforms (as a line layer's,
-/// then the joins, the miter limit and the translation along the ground, the icon atlas's size), the line table of a tile, the icon
-/// atlas
-pub(crate) const LINE_DECLARATIONS: &str = "
-struct Line {
-  dash: vec4<f32>,
-  params: vec4<f32>,
-  joins: vec4<f32>,
-  atlas: vec4<f32>,
-}
-
-@group(3) @binding(0) var<uniform> line: Line;
-@group(3) @binding(1) var icon_atlas: texture_2d<f32>;
-@group(2) @binding(6) var line_table: texture_2d<f32>;
-";
-
-/// A line sublayer's slot, as `LINE_DECLARATIONS` reads it
+/// A line sublayer's slot, as the vector tiles' line declarations read it (`isard_core::draw::shaders`)
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct LineSlot {
@@ -576,7 +561,12 @@ impl Pipelines {
         shared.materials.tile_blocks.get_or_init(|| {
             let module = shaders::module(device, &Shader::VectorBlocks);
 
-            blocks::Steps::new(device, shared, (module, pipeline_layout.clone()), "vector blocks")
+            blocks::Steps::new(
+                device,
+                shared,
+                (module, pipeline_layout.clone()),
+                ("vector blocks", isard_core::draw::Blocks::Tiles),
+            )
         });
 
         Self {
@@ -1084,7 +1074,10 @@ impl VectorLayer {
     fn prepare_tiles(&mut self, frame: &Frame) {
         let view = frame.view;
         // On the tiles whose buildings show
-        let drape = frame.drape.zip(self.drape);
+        let drape = frame
+            .drape
+            .map(|source| source as &dyn isard_core::draw::overlay::TilePool)
+            .zip(self.drape);
         let relief = frame.relief;
         let volume = relief.is_some();
         let whole = relief.map_or((0.0, 0.0), |(_, exaggeration)| {
@@ -1144,11 +1137,12 @@ impl VectorLayer {
 
                 tile.overlay.heights = tile.heights;
                 tile.overlay.prepare_draped(
-                    frame,
+                    &frame.scene(),
                     tile.origin,
                     (tile.grid.min - pad, max + pad),
                     drape.filter(|_| blocks),
                 );
+                tile.overlay_group = tile.overlay.group(frame.shared);
                 tile.bind(frame.device, frame.shared, &self.feature_slots, self.generation);
             }
         });
@@ -1213,7 +1207,7 @@ impl VectorLayer {
                 continue;
             };
 
-            pass.set_bind_group(1, tile.overlay.group(), &[]);
+            pass.set_bind_group(1, &tile.overlay_group, &[]);
             pass.set_bind_group(2, tile_group, &[feature_offset]);
             draw(pass, tile);
         }
@@ -1424,7 +1418,7 @@ impl Resources for VectorLayer {
         let s = draw.bindings.0;
 
         Some([
-            (tile.overlay.group().clone(), None),
+            (tile.overlay_group.clone(), None),
             (tile.group.as_ref()?.1.clone(), Some(s * SLOT as u32)),
             (self.group.as_ref()?.1.clone(), Some(2 * s * SLOT as u32)),
         ])
@@ -1580,7 +1574,7 @@ impl Layer for VectorLayer {
                     continue;
                 };
 
-                pass.set_bind_group(1, tile.overlay.group(), &[]);
+                pass.set_bind_group(1, &tile.overlay_group, &[]);
                 pass.set_bind_group(2, tile_group, &[feature_offset]);
                 pass.set_bind_group(3, group, &[]);
                 // Its box's faces in front of the ground mark its pixels, its faces behind them draw there

@@ -8,44 +8,11 @@ use crate::engine::Engine;
 use crate::render::layers::extrusions::ExtrusionLayer;
 #[cfg(target_arch = "wasm32")]
 use crate::render::layers::models::ModelLayer;
-use crate::render::layers::raster::RasterSource;
 #[cfg(target_arch = "wasm32")]
 use crate::render::layers::tiles3d::Tiles3dLayer;
 use crate::render::layers::vectors::VectorLayer;
+pub use isard_scene::overlay::DrapeStyle;
 use wasm_bindgen::prelude::*;
-
-/// A raster layer draped on a 3D layer
-#[derive(Clone, Copy)]
-pub struct DrapeStyle {
-    /// The raster layer's id
-    pub raster: u32,
-    /// On all the faces, not only those looking up (the roofs)
-    pub all_faces: bool,
-    /// 0 to 1, times the raster layer's
-    pub opacity: f32,
-}
-
-impl DrapeStyle {
-    /// Its opacity (times the raster layer's and the 3D layer's `opacity`) and its saturation, as `draped_color`
-    /// takes them
-    #[must_use]
-    pub fn strength(self, source: &RasterSource, opacity: f32) -> [f32; 2] {
-        [
-            self.opacity * opacity * source.options.opacity,
-            source.options.saturation,
-        ]
-    }
-}
-
-/// WGSL of `draped_color`, reading the shader's bindings `page` (the page table), `pool` (the raster's tiles) and
-/// `sampler`
-#[must_use]
-pub fn wgsl(page: &str, pool: &str, sampler: &str) -> String {
-    include_str!("draped.wgsl")
-        .replace("DRAPED_PAGE", page)
-        .replace("DRAPED_POOL", pool)
-        .replace("DRAPED_SAMPLER", sampler)
-}
 
 #[wasm_bindgen]
 impl Engine {

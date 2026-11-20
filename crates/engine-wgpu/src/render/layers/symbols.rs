@@ -12,6 +12,7 @@
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::Shared;
+use crate::render::draw::groups::Described;
 use crate::render::shaders::{self, Shader};
 use crate::render::shared::overlay::{DRAPE_MARGIN, Overlay};
 use crate::render::shared::table::Table;
@@ -242,7 +243,7 @@ impl SymbolLayer {
         Ok(Self {
             labels: Labels::default(),
             pipelines: Pipelines::of(device, shared),
-            overlay: Overlay::new(device, shared),
+            overlay: Overlay::new(&shared.memory),
             uniforms: device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("symbol layer"),
                 size: size_of::<SymbolUniforms>() as u64,
@@ -419,7 +420,7 @@ impl Layer for SymbolLayer {
         let pad = DVec2::splat(DRAPE_MARGIN);
 
         self.overlay
-            .prepare(frame, self.origin, (self.min - pad, self.max + pad));
+            .prepare(&frame.scene(), self.origin, (self.min - pad, self.max + pad));
 
         let labels = &mut self.labels;
 
@@ -506,7 +507,7 @@ impl Layer for SymbolLayer {
 
         pass.set_pipeline(&self.pipelines.render[usize::from(self.tested)]);
         pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_bind_group(1, self.overlay.group(), &[]);
+        pass.set_bind_group(1, &self.overlay.group(encode.shared), &[]);
         pass.set_bind_group(2, group, &[]);
         pass.set_bind_group(3, scene_group, &[]);
         pass.set_vertex_buffer(0, self.quads.slice(..));

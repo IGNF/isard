@@ -5,6 +5,7 @@
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::render::draw::groups::Described;
 use crate::render::shaders::{self, Shader};
 use crate::render::shared::overlay::Overlay;
 use crate::render::{Shared, shared::table};
@@ -135,7 +136,7 @@ impl FlowLayer {
         Ok(Self {
             flow,
             pipelines,
-            overlay: Overlay::new(device, shared),
+            overlay: Overlay::new(&shared.memory),
             uniforms,
             history,
             group,
@@ -204,7 +205,8 @@ impl Layer for FlowLayer {
         frame
             .queue
             .write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));
-        self.overlay.prepare(frame, self.flow.origin(), self.flow.extent());
+        self.overlay
+            .prepare(&frame.scene(), self.flow.origin(), self.flow.extent());
         self.segments = (drawn * (slots - 1)) as u32;
 
         false
@@ -219,7 +221,7 @@ impl Layer for FlowLayer {
 
         pass.set_pipeline(&self.pipelines.trails);
         pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_bind_group(1, self.overlay.group(), &[]);
+        pass.set_bind_group(1, &self.overlay.group(encode.shared), &[]);
         pass.set_bind_group(2, &self.group, &[]);
         pass.draw(0..4, 0..self.segments);
     }

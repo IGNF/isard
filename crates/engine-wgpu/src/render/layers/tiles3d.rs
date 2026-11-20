@@ -28,13 +28,14 @@ use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::layers::raster::RasterSource;
 use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::loading::{Loading, Memory, Resident as _, State, States, Unloadable};
-use crate::render::shared::overlay::{DRAPE_MARGIN, Drape};
+use crate::render::shared::overlay::DRAPE_MARGIN;
 use draw::{Draws, Pipelines};
 use fetch::{close, close_decoded};
 use gpu::GpuMesh;
 use isard_core::loading::Readiness;
 use isard_core::view::camera;
 use isard_geodesy::body as geodesy;
+use isard_scene::overlay::Drape;
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
 use std::rc::Rc;
@@ -334,8 +335,7 @@ impl Tiles3dLayer {
                 self.tables.resize_with(tile + 1, || None);
             }
             self.tables[tile].get_or_insert_with(Drape::default).update(
-                frame.device,
-                frame.queue,
+                &frame.shared.memory,
                 (center - radius, center + radius),
                 source,
             );

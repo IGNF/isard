@@ -10,10 +10,6 @@ use crate::render::shaders::{self, Shader};
 use crate::render::{self, BLEND, axis, matrix};
 use isard_core::view::camera::View;
 
-pub(crate) const SCREEN: &str = include_str!("screen.wgsl");
-pub(crate) const SPACE: &str = include_str!("space.wgsl");
-pub(crate) const ATMOSPHERE: &str = include_str!("atmosphere.wgsl");
-
 /// Sky, horizon and fog over the plane (`MapLibre`'s `setSky`)
 #[derive(Clone, Copy, Debug)]
 pub struct Atmosphere {

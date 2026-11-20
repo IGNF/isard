@@ -123,6 +123,26 @@ pub struct Frame<'a> {
     pub effect_ids: bool,
 }
 
+impl Frame<'_> {
+    /// The frame as the scene's layers prepare it (`isard_scene::Frame`): no GPU object but the memory's port
+    #[must_use]
+    pub fn scene(&self) -> isard_scene::Frame<'_> {
+        isard_scene::Frame {
+            gpu: &self.shared.memory,
+            camera: self.camera,
+            view: self.view,
+            pixel_ratio: self.pixel_ratio,
+            relief: self
+                .relief
+                .map(|(source, exaggeration)| (source as &dyn isard_core::draw::overlay::TilePool, exaggeration)),
+            drape: self
+                .drape
+                .map(|source| source as &dyn isard_core::draw::overlay::TilePool),
+            night: self.night,
+        }
+    }
+}
+
 /// What a layer gets to encode its draws into the frame's pass
 pub struct Encode<'a> {
     pub view: &'a View,

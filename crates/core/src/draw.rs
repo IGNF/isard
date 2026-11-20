@@ -9,7 +9,11 @@
 
 pub mod gpu;
 pub mod graph;
+pub mod material;
+pub mod overlay;
+pub mod shaders;
 mod slots;
+pub mod view;
 
 pub use slots::Slots;
 
@@ -191,6 +195,42 @@ impl DrawList {
             .chunk_by(|a, b| a.material == b.material)
             .map(|run| (run[0].material, run))
     }
+}
+
+/// A group of a draw's bindings, as a backend makes it: its own uniforms and the objects of its other slots (the
+/// material's layout says what each slot holds: `Bindings`). An empty slot binds the backend's empty object of its kind.
+/// No API's type: a backend (wgpu, Metal, a host's engine) makes its own group from it, and keeps it while what it
+/// binds lives
+#[derive(Clone, Copy, Debug)]
+pub struct Group<'a> {
+    /// Its own uniforms: no other group binds them as its own
+    pub uniforms: &'a gpu::Buffer,
+    /// Its other objects, slot by slot
+    pub objects: [Option<gpu::Object>; 4],
+}
+
+/// The groups a draw binds after the view's (groups 1 to 3), by material
+#[derive(Clone, Copy, Debug)]
+pub enum Bindings<'a> {
+    /// An extrusion layer's batch (`Material::Blocks` of `Blocks::Batches`)
+    Blocks {
+        /// Its anchor over the ground (`draw::overlay`): the relief's page table and pool, the draped raster's
+        overlay: Group<'a>,
+        /// Its features' tables: their styles, values, visibility and the ramp
+        features: Group<'a>,
+        /// The batch's own: the linked network's values, the batch's anchors on it
+        batch: Group<'a>,
+    },
+}
+
+/// What a layer holds for the handles of its list: the meshes and the bindings its draws name, in the GPU's memory
+/// (`gpu`). A backend draws the list from them alone
+pub trait Resources {
+    /// The vertices and indices (u32) of `mesh`; None when it is gone (its draws left out)
+    fn mesh(&self, mesh: Handle) -> Option<(&gpu::Buffer, &gpu::Buffer)>;
+
+    /// The bindings of `draw`; None when they are gone (the draw left out)
+    fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>>;
 }
 
 #[cfg(test)]

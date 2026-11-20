@@ -12,6 +12,7 @@ use super::lines::buffer;
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::Shared;
+use crate::render::draw::groups::Described;
 use crate::render::layers::features::Features;
 use crate::render::shaders::{self, Shader};
 use crate::render::shared::overlay::{self, DRAPE_MARGIN, Overlay};
@@ -158,7 +159,7 @@ impl CircleLayer {
             features,
             on_ground: false,
             pipelines,
-            overlay: Overlay::new(device, shared),
+            overlay: Overlay::new(&shared.memory),
             uniforms,
             group,
             points: buffer(device, wgpu::BufferUsages::VERTEX, &[]),
@@ -215,7 +216,7 @@ impl Layer for CircleLayer {
         let pad = DVec2::splat(DRAPE_MARGIN);
 
         self.overlay
-            .prepare(frame, self.origin, (self.min - pad, self.max + pad));
+            .prepare(&frame.scene(), self.origin, (self.min - pad, self.max + pad));
         self.features
             .prepare(&frame.shared.memory, frame.camera.zoom, frame.pixel_ratio);
         frame.queue.write_buffer(
@@ -258,7 +259,7 @@ impl CircleLayer {
     /// Records the draws of its points in view, the pipeline set
     fn record(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_bind_group(1, self.overlay.group(), &[]);
+        pass.set_bind_group(1, &self.overlay.group(encode.shared), &[]);
         pass.set_bind_group(2, &self.features.group(encode.shared), &[]);
         pass.set_bind_group(3, &self.group, &[]);
         // Each range from its own first point (no first instance on WebGL2)

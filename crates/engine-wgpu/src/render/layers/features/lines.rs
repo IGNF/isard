@@ -9,6 +9,7 @@
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::render::draw::groups::Described;
 use crate::render::layers::features::Features;
 use crate::render::shaders::{self, Shader};
 use crate::render::shared::overlay::{self, Overlay};
@@ -45,19 +46,6 @@ const SETTLED_FRAMES: u32 = 10;
 const PIECES_USAGE: wgpu::BufferUsages = wgpu::BufferUsages::VERTEX
     .union(wgpu::BufferUsages::COPY_SRC)
     .union(wgpu::BufferUsages::COPY_DST);
-/// The line shaders, after the declarations of `line` and `line_table` (`DECLARATIONS`): also the vector tiles' lines
-pub const WGSL: &str = include_str!("lines.wgsl");
-/// A line layer's declarations: its uniforms (dashes, then the parts of a piece, the caps, the extra width, whether
-/// the heights are above the sea) and the table of its lines (feature and length of each)
-pub(crate) const DECLARATIONS: &str = "
-struct Line {
-  dash: vec4<f32>,
-  params: vec4<f32>,
-}
-
-@group(3) @binding(0) var<uniform> line: Line;
-@group(3) @binding(1) var line_table: texture_2d<f32>;
-";
 const _: () = assert!(STRIDE == 28);
 
 /// Geometry of a line layer: polylines in Mercator, each with its feature
@@ -277,7 +265,7 @@ impl LineLayer {
             sea,
             group: group(device, &pipelines, &uniforms, &table),
             pipelines,
-            overlay: Overlay::new(device, shared),
+            overlay: Overlay::new(&shared.memory),
             uniforms,
             pieces: buffer(device, PIECES_USAGE, bytemuck::cast_slice(&built.pieces)),
             heights: lifted.map(|h| buffer(device, wgpu::BufferUsages::VERTEX, bytemuck::cast_slice(&h))),
@@ -402,7 +390,8 @@ impl Layer for LineLayer {
         self.relief = frame.relief.is_some();
         // A translucent color too (a feature's, or the ramp's): the joins would show as darker dots
         self.translucent = self.features.translucent();
-        self.overlay.prepare(frame, self.origin, grid_extent(&self.grid));
+        self.overlay
+            .prepare(&frame.scene(), self.origin, grid_extent(&self.grid));
         // Through WebGPU, its pieces over the relief sorted by their parts (the relief read from the overlay just prepared)
         #[cfg(not(feature = "webgl"))]
         let sorting = self.sort_pieces(frame);
@@ -508,7 +497,7 @@ impl LineLayer {
             self.sorting = PartsReading::start(
                 (frame.device, frame.queue),
                 &self.pipelines.parts,
-                (&self.pieces, STRIDE, self.overlay.group()),
+                (&self.pieces, STRIDE, &self.overlay.group(frame.shared)),
                 (self.serial, generation),
             );
         }
@@ -521,7 +510,7 @@ impl LineLayer {
         let segments = if self.relief { RELIEF_SEGMENTS } else { 1 };
 
         pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_bind_group(1, self.overlay.group(), &[]);
+        pass.set_bind_group(1, &self.overlay.group(encode.shared), &[]);
         pass.set_bind_group(2, &self.features.group(encode.shared), &[]);
         pass.set_bind_group(3, &self.group, &[]);
         // Over the relief, sorted by their parts: each bucket with the vertices of its parts, told by the first vertex

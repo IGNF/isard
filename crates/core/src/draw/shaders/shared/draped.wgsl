@@ -1,7 +1,7 @@
 // The color of a raster draped on a 3D layer at `at` (cells of the layer's page table from its first cell, `first`, at
 // `level`; `style`: the opacity and the saturation): its tile's texel found in integers, exact at any level; straight
 // alpha, transparent off the table or before any tile. The table, the pool and the sampler are the shader's own
-// bindings (`draped::wgsl`)
+// bindings (`draped`)
 fn draped_color(at: vec2<f32>, first: vec2<u32>, level: u32, style: vec2<f32>) -> vec4<f32> {
   let cell = vec2<i32>(floor(at));
   let size = vec2<i32>(textureDimensions(DRAPED_PAGE));

@@ -29,12 +29,13 @@ pub use isard_core::relief::{terrain_geoid, terrain_levels};
 pub(crate) use pass::empty;
 pub use pass::{Clock, RasterPass, VERTEX_BUFFERS};
 
-/// The ground's vertex shader (after `view.wgsl`), shared by the raster pass and the ground layers
-pub const VERTEX: &str = include_str!("raster/vertex.wgsl");
-
 use crate::host::{Abort, Aborts, CapLoader, DecodedImage, Fetch, TileLoader};
 use crate::layer::Loading;
+use crate::render::draw::memory::Memory;
 use fetch::Pixels;
+use glam::DVec2;
+use isard_core::draw::gpu::Pool;
+use isard_core::draw::overlay::TilePool;
 use isard_core::raster::cache::{Cache, Install, Motion, Plan, Sample};
 use isard_core::raster::mask::{Cover, Mask};
 use isard_core::raster::{DESCENDANT_LEVELS, TILE, data};
@@ -215,6 +216,8 @@ pub struct RasterSource {
     pool: wgpu::Texture,
     /// The pool as the pass binds it
     view: wgpu::TextureView,
+    /// The pool as the layers over the ground bind it (`TilePool`)
+    handle: Pool,
     cache: Cache,
     /// Requests in flight: their abort handle, start time (ms) and whether their server answered
     in_flight: HashMap<TileId, (Abort, f64, Rc<Cell<bool>>)>,
@@ -282,7 +285,8 @@ impl RasterSource {
     }
 
     /// Makes the pool (an empty texture array of `slots` tiles) and the cache; nothing is requested before the first frame
-    pub fn new(device: &wgpu::Device, mut options: RasterOptions) -> Self {
+    pub fn new(memory: &Memory, mut options: RasterOptions) -> Self {
+        let device = memory.device();
         options.max_z = options.max_z.min(MAX_Z);
         options.min_z = options.min_z.min(options.max_z);
 
@@ -317,6 +321,7 @@ impl RasterSource {
             ..Default::default()
         });
         let generation = next_generation();
+        let handle = memory.pool(view.clone());
 
         Self {
             clip: UNCLIPPED,
@@ -324,6 +329,7 @@ impl RasterSource {
             options,
             pool,
             view,
+            handle,
             in_flight: HashMap::new(),
             inbox: Rc::default(),
             queue: VecDeque::new(),
@@ -547,11 +553,6 @@ impl RasterSource {
         let first = self.changes.partition_point(|&(g, _)| g <= generation);
 
         (self.forgotten <= generation).then(|| self.changes.range(first..).map(|&(_, tile)| tile))
-    }
-
-    /// Tiles in the pool and their slots
-    pub fn loaded(&self) -> impl Iterator<Item = (TileId, u16)> + '_ {
-        self.cache.loaded()
     }
 
     /// Tiles the last frame's view wanted, by priority (the nearest to the eye first)
@@ -978,4 +979,36 @@ fn redraw_in(ms: f64, redraw: &Rc<dyn Fn()>, done: Option<Rc<Cell<bool>>>) {
             redraw();
         }
     });
+}
+
+impl TilePool for RasterSource {
+    fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    fn changed_outside(&self, generation: u64, (min, max): (DVec2, DVec2)) -> Option<bool> {
+        self.changed_since(generation).map(|mut tiles| {
+            tiles.all(|tile| {
+                let (tile_min, tile_max) = tile.bounds();
+
+                tile_min.x > max.x || tile_min.y > max.y || tile_max.x < min.x || tile_max.y < min.y
+            })
+        })
+    }
+
+    fn loaded(&self) -> Box<dyn Iterator<Item = (TileId, u16)> + '_> {
+        Box::new(self.cache.loaded())
+    }
+
+    fn max_z(&self) -> u8 {
+        self.options.max_z
+    }
+
+    fn strength(&self) -> [f32; 2] {
+        [self.options.opacity, self.options.saturation]
+    }
+
+    fn pool(&self) -> &Pool {
+        &self.handle
+    }
 }

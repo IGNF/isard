@@ -10,6 +10,7 @@
 use super::lines::buffer;
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::render::draw::groups::Described;
 use crate::render::layers::features::Features;
 use crate::render::shaders::{self, Shader};
 use crate::render::shared::overlay::Overlay;
@@ -27,9 +28,6 @@ const ATTRIBUTES: [wgpu::VertexAttribute; 4] =
 const _: () = assert!(size_of::<VolumeVertex>() == 24);
 /// The heights' table: per feature its floor and ceiling (metres), 1 where each is above the sea
 const HEIGHTS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
-/// The volume shaders, after the declaration of their heights' table
-pub(crate) const WGSL: &str = include_str!("volumes.wgsl");
-pub(crate) const DECLARATIONS: &str = "@group(3) @binding(0) var volume_heights: texture_2d<f32>;\n";
 
 /// The pipelines of the volume layers, made with the first
 pub struct Pipelines {
@@ -138,7 +136,7 @@ impl VolumeLayer {
         });
         let mut layer = Self {
             features,
-            overlay: Overlay::new(device, shared),
+            overlay: Overlay::new(&shared.memory),
             pipelines,
             heights,
             group,
@@ -183,7 +181,7 @@ impl VolumeLayer {
     /// Records its triangles, the pipeline set
     fn record(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_bind_group(1, self.overlay.group(), &[]);
+        pass.set_bind_group(1, &self.overlay.group(encode.shared), &[]);
         pass.set_bind_group(2, &self.features.group(encode.shared), &[]);
         pass.set_bind_group(3, &self.group, &[]);
         pass.set_vertex_buffer(0, self.vertices.slice(..));
@@ -205,7 +203,7 @@ impl Layer for VolumeLayer {
         let pad = DVec2::splat(DRAPE_MARGIN);
 
         self.overlay
-            .prepare(frame, self.origin, (self.extent.0 - pad, self.extent.1 + pad));
+            .prepare(&frame.scene(), self.origin, (self.extent.0 - pad, self.extent.1 + pad));
         self.features
             .prepare(&frame.shared.memory, frame.camera.zoom, frame.pixel_ratio);
 

@@ -101,6 +101,8 @@ the base every trade uses. A trade has a crate of its own only when its WebAssem
 | `crates/tiles3d` | the 3D Tiles tree and its traversal (refinement, implicit tiling), the decoding of b3dm, pnts and glb (meshopt, quantization, metadata) |
 | `crates/lidar` | point clouds (COPC, EPT, Potree): the LAS header, the octree hierarchy, its traversal; the LAZ decoder built apart |
 | `crates/engine-wgpu` | the engine on wgpu, exported to JavaScript and built natively too (its host behind ports, below): the ground (rasters over the relief), the layers (`render/`, their shaders in WGSL), the passes (shadows and night, viewsheds, panoramas, custom layers), picking |
+| `crates/scene` | the scene without a GPU (#529), being filled: the layers' state and what they prepare each frame, drawn by any backend from the core's draw lists; the extrusions so far, with their overlay and feature tables |
+| `crates/metal` | the second renderer (#529), Metal without wgpu, being built: the WGSL modules translated to MSL by naga and compiled on the system's device so far |
 | `crates/weather` | GRIB2 and classic NetCDF files read into grids of longitudes and latitudes (a model's wind), the wind through a city's streets, the flow layers' particles |
 | `crates/tools` | the command line `isard`, native: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ; built and run in the checks (`bun run test:tools`) |
 
@@ -151,8 +153,10 @@ window (`Engine::windowed`): its `Network` a pool of threads making HTTPS reques
 `Decoder` another decoding JPEG and PNG, each answer waking the event loop, which runs the engine's tasks and asks
 for a frame; one frame at most per display refresh, as a page's.
 
-Every WGSL module is made in one place (`render::shaders`: a `Shader` each, its source assembled there), which the
-tests validate with naga without a GPU, as WebGPU takes them and translated to GLSL ES 3.0 as the WebGL2 fallback does.
+Every WGSL module is assembled in one place, the core (`isard_core::draw::shaders`: a `Shader` each, one source for
+every renderer), and made by the engine in one place (`render::shaders`), whose tests validate them with naga without
+a GPU, as WebGPU takes them and translated to GLSL ES 3.0 as the WebGL2 fallback does. The view's uniforms are the
+core's too (`draw::view`).
 
 ## The SDK
 
@@ -375,7 +379,9 @@ page describes the code as it is today; each direction below says what it is tod
   translated to MSL by naga) and compared image by image with wgpu's; the scene (the `Engine`, its page API, the
   layers' state and `prepare`) a crate of its own without a GPU, the backends drawing its lists from the resources it
   describes. *Why*: the proof that replacing the renderer in ten years means writing one backend, and a check now that
-  nothing of wgpu leaks into the scene.
+  nothing of wgpu leaks into the scene. Native backends for Linux (Vulkan) and Windows (DirectX 12) may follow the same
+  way, so what the backends share stays in the core and names no API: the lists, the memory port, the WGSL (naga
+  writes MSL, SPIR-V and HLSL alike), the view's uniforms.
 - **Pushed data in one columnar model** ([#502](https://github.com/IGNF/isard/issues/502)). *Today*: the application's
   data goes straight to GPU-ready arrays (f32 relative to an origin, the style texels of `crates/core/src/style.rs`).
   *Target*: a columnar model in GeoArrow's layout between the input and the layers (f64 positions, indices, feature ids,

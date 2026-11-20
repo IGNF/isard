@@ -5,6 +5,7 @@ use super::tile::Tile;
 use super::{EMPTY_SIZE, VectorLayer, tile_grid};
 use crate::engine::Engine;
 use crate::render::Shared;
+use crate::render::draw::groups::Described;
 use crate::render::layers::features::Features;
 use crate::render::layers::features::lines::buffer;
 use crate::render::shared::overlay::Overlay;
@@ -83,12 +84,14 @@ impl VectorLayer {
         let blocks = buffer(device, wgpu::BufferUsages::VERTEX, ready.blocks);
         let polygon_count = fills.polygons.polygon_start.len().saturating_sub(1);
         let (min, max) = (ready.min, ready.max);
+        let overlay = Overlay::new(&shared.memory);
         let mut tile = Tile {
             features,
             feature_ranges: feature_ranges(feature_sublayer),
             origin: (min + max) / 2.0,
             grid: tile_grid(min, max),
-            overlay: Overlay::new(device, shared),
+            overlay_group: overlay.group(shared),
+            overlay,
             fill_vertices: buffer(device, wgpu::BufferUsages::VERTEX, &[]),
             fill_indices: buffer(device, wgpu::BufferUsages::INDEX, &[]),
             polygons: OwnedPolygons::new(&fills.polygons),

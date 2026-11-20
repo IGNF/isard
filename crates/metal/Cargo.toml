@@ -1,0 +1,30 @@
+[package]
+name = "isard-metal"
+description = "isard's renderer on Metal, without wgpu: the same draw lists and WGSL as isard-wgpu, translated by naga"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+bytemuck = "1"
+isard-core = { path = "../core" }
+# The version wgpu uses: the same parsing and validation of the WGSL as isard-wgpu's
+naga = { version = "=30.0.2", features = ["wgsl-in", "msl-out"] }
+
+# The versions wgpu-hal's Metal backend brings already
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSString"] }
+objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLAllocation", "MTLBlitCommandEncoder", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLDepthStencil", "MTLDevice", "MTLLibrary", "MTLPixelFormat", "MTLRenderCommandEncoder", "MTLRenderPass", "MTLRenderPipeline", "MTLResource", "MTLSampler", "MTLStageInputOutputDescriptor", "MTLTexture", "MTLTypes", "MTLVertexDescriptor"] }
+
+[dev-dependencies]
+glam = { workspace = true }
+isard-scene = { path = "../scene" }
+png = "0.18"

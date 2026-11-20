@@ -4,21 +4,43 @@
 
 use crate::render::shaders::{self, Shader};
 use crate::render::{Clippable, Shared, shared::table};
-use isard_core::city::extrusion::Block;
-use isard_core::draw::Pass;
+use isard_core::draw::material::{self, Blend, Compare, Step, Vertices};
+use isard_core::draw::{Blocks, Material, Pass};
 use std::rc::Rc;
 
-/// The attributes of a block's vertex: offset, centroid, feature, level, shade, along, roof
-const ATTRIBUTES: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
-    0 => Float32x2, 1 => Float32x2, 2 => Uint32, 3 => Float32, 4 => Float32, 5 => Float32, 6 => Float32x2
-];
-const _: () = assert!(size_of::<Block>() == 40);
-/// The vertex buffer of the blocks' pipelines
-const BUFFERS: [Option<wgpu::VertexBufferLayout<'static>>; 1] = [Some(wgpu::VertexBufferLayout {
-    array_stride: size_of::<Block>() as u64,
-    step_mode: wgpu::VertexStepMode::Vertex,
-    attributes: &ATTRIBUTES,
-})];
+/// A material's vertices (`isard_core::draw::material::Vertices`) as wgpu takes their attributes
+fn attributes(vertices: &Vertices) -> Vec<wgpu::VertexAttribute> {
+    vertices
+        .attributes
+        .iter()
+        .map(|a| wgpu::VertexAttribute {
+            format: match a.format {
+                material::Format::Float32 => wgpu::VertexFormat::Float32,
+                material::Format::Float32x2 => wgpu::VertexFormat::Float32x2,
+                material::Format::Uint32 => wgpu::VertexFormat::Uint32,
+            },
+            offset: u64::from(a.offset),
+            shader_location: a.location,
+        })
+        .collect()
+}
+
+/// A step's blending (`isard_core::draw::material::Blend`)
+const fn blend(blend: Blend) -> Option<wgpu::BlendState> {
+    match blend {
+        Blend::Replace => None,
+        Blend::Alpha => Some(crate::render::BLEND),
+        Blend::Add => Some(crate::render::ADD),
+    }
+}
+
+/// A step's depth test
+const fn compare(compare: Compare) -> wgpu::CompareFunction {
+    match compare {
+        Compare::LessEqual => wgpu::CompareFunction::LessEqual,
+        Compare::Equal => wgpu::CompareFunction::Equal,
+    }
+}
 
 /// An extrusion layer's blocks' pipelines (`Blocks::Batches`), made with the first layer drawing them
 pub struct Pipelines {
@@ -52,7 +74,12 @@ impl Pipelines {
             &[&shared.overlay_layout, &shared.features_layout, &layout],
         );
         let module = shaders::module(device, &Shader::Extrusions);
-        let steps = Steps::new(device, shared, (module, pipeline_layout), "extrusions");
+        let steps = Steps::new(
+            device,
+            shared,
+            (module, pipeline_layout),
+            ("extrusions", Blocks::Batches),
+        );
 
         Self { layout, steps }
     }
@@ -70,18 +97,13 @@ impl Pipelines {
 /// The pipelines of a shader of blocks in each pass, in turn, plain and cut by the clipping volume
 pub struct Steps(Clippable<PassSteps>);
 
-/// The pipelines of each pass, in turn
+/// The pipelines of each pass, in turn (`Material::steps`)
 struct PassSteps {
-    /// Tested and written, the blocks hiding one another
-    solid: [wgpu::RenderPipeline; 1],
-    /// Translucent: their depth, colors not written, then their colors only where the depth just drawn is
-    translucent: [wgpu::RenderPipeline; 2],
-    /// The picking pass's
-    pick: [wgpu::RenderPipeline; 1],
-    /// Their depth alone, into a scene's depth (the sun's map, the camera's)
-    depth: [wgpu::RenderPipeline; 1],
-    /// The lit windows at night, added on the faces drawn
-    lights: [wgpu::RenderPipeline; 1],
+    solid: Vec<wgpu::RenderPipeline>,
+    translucent: Vec<wgpu::RenderPipeline>,
+    pick: Vec<wgpu::RenderPipeline>,
+    depth: Vec<wgpu::RenderPipeline>,
+    lights: Vec<wgpu::RenderPipeline>,
 }
 
 impl Steps {
@@ -91,14 +113,19 @@ impl Steps {
         device: &wgpu::Device,
         shared: &Shared,
         (module, pipeline_layout): (wgpu::ShaderModule, wgpu::PipelineLayout),
-        label: &'static str,
+        (label, source): (&'static str, Blocks),
     ) -> Self {
         let device = device.clone();
         let targets = [false, true].map(|pick| (shared.color_target(pick), shared.multisample(pick)));
         let format = shared.format;
 
         Self(Clippable::new(move |clipped| {
-            PassSteps::new(&device, (&module, &pipeline_layout, label), (&targets, format), clipped)
+            PassSteps::new(
+                &device,
+                (&module, &pipeline_layout, label),
+                (&targets, format),
+                (source, clipped),
+            )
         }))
     }
 
@@ -118,8 +145,8 @@ impl Steps {
 }
 
 impl PassSteps {
-    /// The steps' pipelines, `clipped` cut by the clipping volume; `targets` the frame's and the picking pass's (color,
-    /// multisampling), `format` the frame's
+    /// The pipelines of the steps of the blocks of `source` (`isard_core::draw::material`), `clipped` cut by the
+    /// clipping volume; `targets` the frame's and the picking pass's (color, multisampling), `format` the frame's
     fn new(
         device: &wgpu::Device,
         (module, pipeline_layout, label): (&wgpu::ShaderModule, &wgpu::PipelineLayout, &str),
@@ -127,93 +154,94 @@ impl PassSteps {
             &[(wgpu::ColorTargetState, wgpu::MultisampleState); 2],
             wgpu::TextureFormat,
         ),
-        clipped: bool,
+        (source, clipped): (Blocks, bool),
     ) -> Self {
-        // `pick`: into the picking pass, its depth tested and written, else the frame
-        let pipeline = |write: bool, compare, write_mask, pick: bool| {
+        let material = |translucent| Material::Blocks { translucent, source };
+        let vertices = material(false).vertices();
+        let attributes = attributes(&vertices);
+        let buffers = [Some(wgpu::VertexBufferLayout {
+            array_stride: u64::from(vertices.stride),
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &attributes,
+        })];
+        let constants = [crate::render::clip_constant(clipped)];
+        // A step into the frame (`pick`: into the picking pass), the frame's depth tested
+        let pipeline = |step: &Step, (target, multisample): &(wgpu::ColorTargetState, wgpu::MultisampleState)| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(pipeline_layout),
                 vertex: wgpu::VertexState {
                     module,
-                    entry_point: Some("vertex"),
+                    entry_point: Some(step.vertex),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    buffers: &BUFFERS,
+                    buffers: &buffers,
                 },
                 fragment: Some(wgpu::FragmentState {
                     module,
-                    entry_point: Some(if pick { "fragment_pick" } else { "fragment" }),
+                    entry_point: Some(step.fragment),
                     compilation_options: wgpu::PipelineCompilationOptions {
-                        constants: &[crate::render::clip_constant(clipped)],
+                        constants: &constants,
                         ..Default::default()
                     },
                     targets: &[Some(wgpu::ColorTargetState {
-                        write_mask,
-                        ..targets[usize::from(pick)].0.clone()
+                        format: target.format,
+                        blend: blend(step.blend),
+                        write_mask: if step.colors {
+                            wgpu::ColorWrites::ALL
+                        } else {
+                            wgpu::ColorWrites::empty()
+                        },
                     })],
                 }),
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: crate::gpu::DEPTH,
-                    depth_write_enabled: Some(write),
-                    depth_compare: Some(compare),
+                    depth_write_enabled: Some(step.depth_write),
+                    depth_compare: Some(compare(step.compare)),
                     stencil: wgpu::StencilState::default(),
                     bias: wgpu::DepthBiasState::default(),
                 }),
-                multisample: targets[usize::from(pick)].1,
+                multisample: *multisample,
                 multiview_mask: None,
                 cache: None,
             })
         };
-        let less_equal = wgpu::CompareFunction::LessEqual;
-
-        let depth = crate::render::depth_pipeline(
-            device,
-            pipeline_layout,
-            (module, "vertex", "fragment_clip_depth", clipped),
-            &BUFFERS,
-            wgpu::PrimitiveState::default(),
-            wgpu::StencilState::default(),
-        );
-
-        let lights = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(label),
-            layout: Some(pipeline_layout),
-            vertex: wgpu::VertexState {
-                module,
-                entry_point: Some("vertex"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &BUFFERS,
+        let frame = (
+            wgpu::ColorTargetState {
+                format,
+                ..targets[0].0.clone()
             },
-            fragment: Some(wgpu::FragmentState {
-                module,
-                entry_point: Some("fragment_lights"),
-                compilation_options: wgpu::PipelineCompilationOptions {
-                    constants: &[crate::render::clip_constant(clipped)],
-                    ..Default::default()
-                },
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(crate::render::ADD),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: Some(crate::render::lights_depth()),
-            multisample: targets[0].1,
-            multiview_mask: None,
-            cache: None,
-        });
+            targets[0].1,
+        );
+        let steps = |pass, translucent, target: &(wgpu::ColorTargetState, wgpu::MultisampleState)| {
+            material(translucent)
+                .steps(pass)
+                .iter()
+                .map(|step| pipeline(step, target))
+                .collect::<Vec<_>>()
+        };
+        // Into a scene's depth (its own target and format)
+        let depth = material(false)
+            .steps(Pass::Depth)
+            .iter()
+            .map(|step| {
+                crate::render::depth_pipeline(
+                    device,
+                    pipeline_layout,
+                    (module, step.vertex, step.fragment, clipped),
+                    &buffers,
+                    wgpu::PrimitiveState::default(),
+                    wgpu::StencilState::default(),
+                )
+            })
+            .collect();
 
         Self {
-            depth: [depth],
-            lights: [lights],
-            solid: [pipeline(true, less_equal, wgpu::ColorWrites::ALL, false)],
-            pick: [pipeline(true, less_equal, wgpu::ColorWrites::ALL, true)],
-            translucent: [
-                pipeline(true, less_equal, wgpu::ColorWrites::empty(), false),
-                pipeline(false, wgpu::CompareFunction::Equal, wgpu::ColorWrites::ALL, false),
-            ],
+            solid: steps(Pass::Color, false, &frame),
+            translucent: steps(Pass::Color, true, &frame),
+            pick: steps(Pass::Pick, false, &targets[1]),
+            depth,
+            lights: steps(Pass::Lights, false, &frame),
         }
     }
 }

@@ -16,12 +16,11 @@ use super::analysis::viewshed::{texture_entry, uniform_entry};
 use crate::render::shaders::{self, Shader};
 use crate::render::shared::view;
 use glam::DVec3;
+use isard_core::draw::shaders::SHADOW_MAP as MAP;
 use isard_core::view::camera::View;
 use isard_core::view::sun::{sun_light, sun_view, toward_sun};
 use wasm_bindgen::prelude::*;
 
-/// Pixels of a side of the sun's depth map
-pub(crate) const MAP: u32 = 2048;
 /// Radius of the ground the sun's map covers around the view's center, in distances from the camera to the center
 const REACH: f64 = 1.6;
 /// How far around a pixel the night looks for the sky the buildings hide (metres): a street's width or two

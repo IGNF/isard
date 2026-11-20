@@ -9,7 +9,6 @@ mod frame;
 mod media;
 mod picking;
 mod scene;
-pub(crate) use scene::MAP as SHADOW_MAP;
 mod settings;
 mod timing;
 #[cfg(target_arch = "wasm32")]
@@ -718,7 +717,7 @@ impl Engine {
         blank: Option<Box<[u32]>>,
     ) -> u32 {
         let mut layer = RasterSource::new(
-            &self.gpu.device,
+            &self.shared.memory,
             RasterOptions {
                 url,
                 min_z,

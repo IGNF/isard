@@ -6,6 +6,7 @@ pub mod passes;
 pub mod shaders;
 pub mod shared;
 
+pub use isard_core::draw::view::{axis, clip_matrix};
 use std::cell::OnceCell;
 use std::rc::Rc;
 
@@ -173,27 +174,9 @@ fn empty_texel(device: &wgpu::Device, label: &str, format: wgpu::TextureFormat) 
         .create_view(&wgpu::TextureViewDescriptor::default())
 }
 
-/// A 4 × 4 matrix of the view (column-major, `f64`) as WGSL takes it: `f32`, its clip depth from WebGL's -1 to 1
-/// moved to WebGPU's 0 to 1 (`z' = (z + w) / 2`)
-pub fn clip_matrix(m: &glam::DMat4) -> [f32; 16] {
-    let depth = glam::DMat4::from_cols_array(&[
-        1.0, 0.0, 0.0, 0.0, //
-        0.0, 1.0, 0.0, 0.0, //
-        0.0, 0.0, 0.5, 0.0, //
-        0.0, 0.0, 0.5, 1.0,
-    ]);
-
-    (depth * *m).as_mat4().to_cols_array()
-}
-
 /// A 4 × 4 matrix as it is (`f32`), the inverse of the view as the sky reads it
 pub fn matrix(m: &glam::DMat4) -> [f32; 16] {
     m.as_mat4().to_cols_array()
-}
-
-/// A vector of the local frame (`f64`) and a fourth number as a shader's `vec4<f32>`
-pub fn axis(v: glam::DVec3, w: f64) -> [f32; 4] {
-    [v.x as f32, v.y as f32, v.z as f32, w as f32]
 }
 
 /// Blending over what is drawn (alpha, the color's alpha kept for the canvas): as the WebGL2 engine's
@@ -454,6 +437,13 @@ fn depth_writing(
 
 /// The depth of a layer's lights at night: added on the very surfaces drawn before them (the same vertex shader, an
 /// `@invariant` position), not written
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(
+        dead_code,
+        reason = "the models' and 3D Tiles' lights, built in WebAssembly only (the blocks' from their material)"
+    )
+)]
 pub fn lights_depth() -> wgpu::DepthStencilState {
     wgpu::DepthStencilState {
         format: crate::gpu::DEPTH,
