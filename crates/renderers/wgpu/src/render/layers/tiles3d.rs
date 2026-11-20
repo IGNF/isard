@@ -8,9 +8,10 @@
 //! is drawn with a matrix computed in f64 (`View::ecef_matrix`), its vertices in f32 around the tile's center: exact at
 //! any zoom, on the plane and on the globe.
 //!
-//! - `load`: the root tileset and the tiles requested, received and uploaded; `gpu`: the uploads; `fetch`: the
-//!   downloads
-//! - `draw`: the pipelines and the frame's draws; `tiles3d.wgsl`: their shaders
+//! - `load`: the root tileset and the tiles requested, received and uploaded; `gpu`: the uploads into the scene's
+//!   meshes; `fetch`: the downloads
+//! - `draw`: the frame's draws, listed by the scene (`isard_scene::city::tiles3d`), and the splats' own;
+//!   `materials`: the meshes' and points' pipelines; `tiles3d.wgsl`: their shaders
 //! - `bindings`: the JavaScript API
 //!
 //! A root tileset that cannot be loaded is retried a few times, with a growing pause; meanwhile the layer does not

@@ -36,12 +36,6 @@ fn splat_row(count: usize) -> u32 {
     row
 }
 
-/// A tile's points (`.pnts`, glTF points): their vertices (`lidar::points::STRIDE` bytes each), a quad each
-pub struct GpuPoints {
-    pub buffer: wgpu::Buffer,
-    pub count: u32,
-}
-
 /// A tile's Gaussian splats: their data in a texture (`SPLAT_STRIDE` bytes a splat, two texels of four u32), the order
 /// they are drawn in (back to front, sorted as the camera turns: an instance buffer of their indices), their centers
 /// kept for the sorting

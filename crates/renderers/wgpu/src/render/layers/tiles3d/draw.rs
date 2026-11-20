@@ -415,7 +415,7 @@ impl Tiles3dLayer {
     /// What the splats of the tile drawn `k`-th bind; None while one of them is not there
     fn splat_groups(&self, shared: &Shared, k: usize) -> Option<SplatGroups<'_>> {
         let scene = &self.draws.scene;
-        let (tile, reference) = scene.drawn().nth(k)?;
+        let (tile, reference) = scene.drawn_at(k)?;
         let Some(State::Ready(mesh)) = self.states.get(tile) else {
             return None;
         };

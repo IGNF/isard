@@ -15,7 +15,7 @@ use crate::render::Shared;
 use crate::render::draw::steps::Steps;
 use isard_core::draw::Material;
 use isard_core::draw::material::ModelPart;
-use isard_scene::city::tiles3d::TileUniforms;
+use isard_scene::city::tiles3d::TILE_UNIFORMS;
 use std::sync::LazyLock;
 
 /// The tiles' materials: with features or not, textured or not, in the frame; their lit windows, picking and depth;
@@ -137,7 +137,7 @@ fn group_layouts(device: &wgpu::Device) -> [wgpu::BindGroupLayout; 3] {
         ty: wgpu::BindingType::Buffer {
             ty: wgpu::BufferBindingType::Uniform,
             has_dynamic_offset: dynamic,
-            min_binding_size: wgpu::BufferSize::new(if dynamic { size_of::<TileUniforms>() as u64 } else { 0 }),
+            min_binding_size: wgpu::BufferSize::new(if dynamic { TILE_UNIFORMS } else { 0 }),
         },
         count: None,
     };

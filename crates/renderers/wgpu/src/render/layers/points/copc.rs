@@ -28,7 +28,7 @@ mod upload;
 
 use super::PointDraws;
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
-use crate::render::layers::tiles3d::gpu::GpuPoints;
+use crate::render::layers::points::GpuPoints;
 use crate::render::shared::loading::{Resident, State, Unloadable};
 use glam::DVec3;
 use lidar::stream::{Bucket, Style};

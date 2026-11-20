@@ -6,9 +6,11 @@
 > `isard-wgpu` on WebGPU and its WebGL2 fallback, `isard-metal` on Metal, another one (Vulkan, DirectX 12, a host's
 > engine, #538) from the same lists. Nothing here names a graphics API, and the lint keeps it so
 > (`scripts/lint/dependency-rule.ts`): it imports the core, never wgpu, the browser or a renderer. Two trades' folders
-> import their pure crate as well: the flows (`weather::flow`) `isard_weather::flow`, the models (`city::meshes`,
-> `city::models`) `tiles3d` (their decoded meshes, their rigs); the base never does. `isard-wgpu` already held both, so
-> the engine's WebAssembly modules carry no new code for it. Its tests are in its modules (no `tests/` nor `data/` yet).
+> import their pure crate as well: the flows (`weather::flow`) `isard_weather::flow`, the models and the 3D Tiles
+> (`city::meshes`, `city::models`, `city::tiles3d`) `tiles3d` (their decoded meshes, their rigs, a tile's
+> quantization); and the 3D Tiles `isard_geodesy::body` (a tile's up and height over the ellipsoid: geodesy is owned
+> apart, never copied); the base never does. `isard-wgpu` already held all three, so the engine's WebAssembly modules
+> carry no new code for it. Its tests are in its modules (no `tests/` nor `data/` yet).
 
 ```sh
 cargo test -p isard-scene

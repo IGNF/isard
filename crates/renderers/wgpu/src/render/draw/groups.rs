@@ -487,11 +487,7 @@ pub fn tiles3d_layer(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> 
             .and_then(|object| objects.buffer_of(object))
             .unwrap_or_else(|| unreachable!("a 3D Tiles layer's uniforms are alive"));
         let entries = [
-            uniforms(
-                objects,
-                group,
-                size_of::<isard_scene::city::tiles3d::TileUniforms>() as u64,
-            ),
+            uniforms(objects, group, isard_scene::city::tiles3d::TILE_UNIFORMS),
             wgpu::BindGroupEntry {
                 binding: 1,
                 resource: layer.as_entire_binding(),

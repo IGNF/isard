@@ -3,7 +3,7 @@
 
 use super::{Arrival, NodePoints, PointCloudLayer};
 use crate::layer::Frame;
-use crate::render::layers::tiles3d::gpu::GpuPoints;
+use crate::render::layers::points::GpuPoints;
 use crate::render::shared::loading::{COOLDOWN_MS, State};
 use lidar::stream::intensity_range;
 use lidar::traversal::NodeId;
