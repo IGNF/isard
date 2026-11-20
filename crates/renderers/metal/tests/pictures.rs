@@ -358,7 +358,12 @@ fn vector_tile(key: u32) -> Vec<Square> {
 
 /// Tile `key` installed in `layer` as the page API does it (`setVectorTile`, then `setFeatureStyle` with the key):
 /// its squares round `center`, tessellated flat, each its feature, styled
-fn add_vector_tile(layer: &mut VectorLayer, gpu: &dyn Gpu, (key, center): (u32, DVec2), squares: &[Square]) {
+fn add_vector_tile(
+    layer: &mut VectorLayer,
+    gpu: &dyn Gpu,
+    (key, center): (u32, DVec2),
+    (squares, lines): (&[Square], &[Line]),
+) {
     let lat = (std::f64::consts::PI * (1.0 - 2.0 * center.y)).sinh().atan();
     let unit = 1.0 / (WORLD_METRES * lat.cos());
     let points: Vec<DVec2> = squares
@@ -375,11 +380,30 @@ fn add_vector_tile(layer: &mut VectorLayer, gpu: &dyn Gpu, (key, center): (u32, 
     let ring_start: Vec<u32> = (0..=count).map(|i| i * 5).collect();
     let polygon_start: Vec<u32> = (0..=count).collect();
     let feature: Vec<u32> = (0..count).collect();
-    let sublayer: Vec<u16> = squares.iter().map(|&(s, _)| s).collect();
-    // The first polygon of each sublayer, and the end
-    let fill_start: Vec<u32> = (0..=3u16)
-        .map(|s| sublayer.iter().filter(|&&of| of < s).count() as u32)
+    let sublayer: Vec<u16> = squares
+        .iter()
+        .map(|&(s, _)| s)
+        .chain(lines.iter().map(|&(s, ..)| s))
         .collect();
+    // The first polygon of each sublayer, and the end; the same of the lines, their features after the polygons'
+    let fill_start: Vec<u32> = (0..=3u16)
+        .map(|s| squares.iter().filter(|&&(of, _)| of < s).count() as u32)
+        .collect();
+    let line_start: Vec<u32> = (0..=3u16)
+        .map(|s| lines.iter().filter(|&&(of, ..)| of < s).count() as u32)
+        .collect();
+    let line_points: Vec<f64> = lines
+        .iter()
+        .flat_map(|(_, points, ..)| points.iter())
+        .flat_map(|&(east, north)| [center.x + east * unit, center.y - north * unit])
+        .collect();
+    let line_first: Vec<u32> = std::iter::once(0)
+        .chain(lines.iter().scan(0, |end, (_, points, ..)| {
+            *end += points.len() as u32;
+            Some(*end)
+        }))
+        .collect();
+    let line_feature: Vec<u32> = (count..count + lines.len() as u32).collect();
     let raised = layer.raised();
     let fills = TileFills {
         polygons: Polygons {
@@ -396,15 +420,15 @@ fn add_vector_tile(layer: &mut VectorLayer, gpu: &dyn Gpu, (key, center): (u32, 
             ..Roofs::default()
         },
     };
-    let lines = TileLines {
+    let tile_lines = TileLines {
         lines: Polylines {
-            points: &[],
-            start: &[0],
-            feature: &[],
+            points: &line_points,
+            start: &line_first,
+            feature: &line_feature,
         },
-        start: &[0; 4],
+        start: &line_start,
     };
-    let mesh = vector_tiles::tessellate(&fills, &lines, false);
+    let mesh = vector_tiles::tessellate(&fills, &tile_lines, false);
     let ready = ReadyTile {
         vertices: bytemuck::cast_slice(&mesh.vertices),
         indices: &mesh.indices,
@@ -431,6 +455,15 @@ fn add_vector_tile(layer: &mut VectorLayer, gpu: &dyn Gpu, (key, center): (u32, 
 
             floats
         })
+        .chain(lines.iter().flat_map(|&(_, _, width, color)| {
+            let mut floats = [0.0; STYLE_FLOATS];
+
+            floats[..4].copy_from_slice(&color);
+            floats[4..8].copy_from_slice(&color);
+            floats[12..16].fill(width);
+
+            floats
+        }))
         .collect();
 
     layer
@@ -439,6 +472,69 @@ fn add_vector_tile(layer: &mut VectorLayer, gpu: &dyn Gpu, (key, center): (u32, 
     for features in layer.features(Some(key)) {
         features.set_style(gpu, &style);
     }
+}
+
+/// A line of `isard-wgpu`'s `vector_lines`: its sublayer, its points (metres east and north of the center), its width
+/// (CSS pixels) and color
+type Line = (u16, &'static [(f64, f64)], f32, [f32; 4]);
+
+/// `vector_lines`' lines: a road zigzagging across the fill, then a translucent line crossing itself over it
+const LINES: [Line; 2] = [
+    (
+        1,
+        &[(-180.0, -60.0), (-60.0, 40.0), (60.0, -40.0), (180.0, 60.0)],
+        8.0,
+        [0.25, 0.25, 0.3, 1.0],
+    ),
+    (
+        2,
+        &[(-120.0, -100.0), (120.0, 100.0), (120.0, -100.0), (-120.0, 100.0)],
+        14.0,
+        [0.9, 0.3, 0.2, 0.5],
+    ),
+];
+
+/// `isard-wgpu`'s `vector_lines` (`basic`'s basemap without its labels): a vector style's fill, an opaque road and a
+/// translucent line crossing itself, each pixel of it blended once (`Stencil::Once`), drawn from the scene's vector
+/// layer
+#[test]
+fn vector_lines() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer = VectorLayer::new(gpu);
+
+    // A fill, two line sublayers (`isard-wgpu`'s `LINE_SUBLAYERS`)
+    layer.sublayers = Sublayer::parse(&SublayerArrays {
+        kinds: &[0, 1, 1],
+        zooms: &[],
+        visible: &[],
+        dashes: &[],
+        opacities: &[],
+        caps: &[],
+        lit: &[],
+        joins: &[],
+        translates: &[],
+        patterned: &[],
+    });
+
+    let ground: [Square; 1] = [(0, ((0.0, 0.0), 400.0, 0.0, [0.35, 0.5, 0.3, 1.0]))];
+
+    add_vector_tile(&mut layer, gpu, (0, mercator_center()), (&ground, &LINES));
+
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    if layer.prepare(&frame) {
+        layer.finish(&frame, None);
+    }
+
+    compare(&renderer, &view, &[(&layer.list, &layer)], "vector-lines");
 }
 
 #[test]
@@ -465,7 +561,7 @@ fn vector_blocks() {
         patterned: &[],
     });
     for key in 0..2 {
-        add_vector_tile(&mut layer, gpu, (key, mercator_center()), &vector_tile(key));
+        add_vector_tile(&mut layer, gpu, (key, mercator_center()), (&vector_tile(key), &[]));
     }
     layer.facades = true;
 

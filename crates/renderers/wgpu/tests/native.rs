@@ -300,6 +300,113 @@ fn globe_alone() {
 /// `globe_alone`'s zoom: the whole globe in the frame
 const GLOBE_ALONE_ZOOM: f64 = 1.2;
 
+/// `vector_lines`' style (a basemap's, `basic`'s): a fill, an opaque line, a translucent one, each pixel of which is
+/// blended once
+const LINE_SUBLAYERS: [u8; 3] = [0, 1, 1];
+
+/// A line of `vector_lines`: its sublayer, its points (metres east and north of the center), its width (CSS pixels)
+/// and color
+type Line = (u16, &'static [(f64, f64)], f32, [f32; 4]);
+
+/// A road zigzagging across the fill, then a translucent line crossing itself over it
+const LINES: [Line; 2] = [
+    (
+        1,
+        &[(-180.0, -60.0), (-60.0, 40.0), (60.0, -40.0), (180.0, 60.0)],
+        8.0,
+        [0.25, 0.25, 0.3, 1.0],
+    ),
+    (
+        2,
+        &[(-120.0, -100.0), (120.0, 100.0), (120.0, -100.0), (-120.0, 100.0)],
+        14.0,
+        [0.9, 0.3, 0.2, 0.5],
+    ),
+];
+
+/// `vector_lines`' fill under the lines
+const LINES_GROUND: [Square; 1] = [((0.0, 0.0), 400.0, 0.0, [0.35, 0.5, 0.3, 1.0])];
+
+/// A layer of `vector_lines`' style, its one tile: the fill, then the lines (their features after the fill's); its id
+fn add_vector_lines(engine: &mut Engine) -> u32 {
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let center = mercator_center();
+    let fill = squares(center, &LINES_GROUND);
+    let line_points: Vec<f64> = LINES
+        .iter()
+        .flat_map(|(_, points, ..)| points.iter())
+        .flat_map(|&(east, north)| [center.0 + east * fill.unit, center.1 - north * fill.unit])
+        .collect();
+    let line_first: Vec<u32> = std::iter::once(0)
+        .chain(LINES.iter().scan(0, |end, (_, points, ..)| {
+            *end += points.len() as u32;
+            Some(*end)
+        }))
+        .collect();
+    let line_feature: Vec<u32> = (1..=LINES.len() as u32).collect();
+    let feature_sublayer: Vec<u16> = std::iter::once(0).chain(LINES.iter().map(|&(s, ..)| s)).collect();
+    let line_styles = LINES.iter().flat_map(|&(_, _, width, color)| {
+        let mut floats = [0.0; STYLE_FLOATS];
+
+        floats[..4].copy_from_slice(&color);
+        floats[4..8].copy_from_slice(&color);
+        floats[12..16].fill(width);
+
+        floats
+    });
+    let style: Vec<f32> = fill.style.iter().copied().chain(line_styles).collect();
+
+    engine.set_vector_sublayers(id, &LINE_SUBLAYERS, &[], &[], &[], &[], &[], &[], &[], &[], &[]);
+    engine
+        .set_vector_tile(
+            id,
+            0,
+            &fill.points,
+            &fill.ring_start,
+            &fill.polygon_start,
+            &fill.feature,
+            &[0, 1, 1, 1],
+            &line_points,
+            &line_first,
+            &line_feature,
+            &[0, 0, 1, 2],
+            &feature_sublayer,
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            1.0 / fill.unit,
+        )
+        .expect("a vector tile");
+    engine.set_feature_style(id, &style, Some(0));
+
+    id
+}
+
+/// A basemap's lines (`basic`'s, without its labels): a vector style's fill, an opaque road and a translucent line
+/// crossing itself, each pixel of it blended once, tilted: the picture `isard-metal` draws the same layer to (its test
+/// `vector_lines`, from the scene's vector layer)
+#[test]
+fn vector_lines() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    add_vector_lines(&mut engine);
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("vector-lines", &frame);
+}
+
 /// `blocks_with_effects`' effects: the frame greyed (its colors, filtered), then what stands solid warmed (where the
 /// scene's depth, read pixel by pixel, has something), the rest left as it is
 const EFFECTS: [(&str, bool); 2] = [
