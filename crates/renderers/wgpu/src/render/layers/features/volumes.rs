@@ -1,5 +1,5 @@
 //! The volume layer on wgpu: its page API. The layer itself, without a GPU, is the scene's
-//! (`isard_scene::data::volumes`), drawn from its list by `render::draw` (`Material::Volumes`, its pipelines made from
+//! (`isard_scene::city::volumes`), drawn from its list by `render::draw` (`Material::Volumes`, its pipelines made from
 //! its description: `Pipelines`).
 
 use crate::engine::Engine;
@@ -9,7 +9,7 @@ use crate::render::draw::steps::Steps;
 use crate::render::shared::table;
 use isard_core::draw::{DrawList, Material, Pass};
 use isard_core::mesh::shapes::Polygons;
-pub use isard_scene::data::volumes::VolumeLayer as SceneVolumes;
+pub use isard_scene::city::volumes::VolumeLayer as SceneVolumes;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 

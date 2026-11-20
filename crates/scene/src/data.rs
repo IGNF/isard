@@ -4,4 +4,3 @@
 pub mod circles;
 pub mod fills;
 pub mod lines;
-pub mod volumes;

@@ -5,8 +5,10 @@
 > handle through its memory port (`draw::gpu`), their groups described (`draw::Bindings`). A backend draws them:
 > `isard-wgpu` on WebGPU and its WebGL2 fallback, `isard-metal` on Metal, another one (Vulkan, DirectX 12, a host's
 > engine, #538) from the same lists. Nothing here names a graphics API, and the lint keeps it so
-> (`scripts/lint/dependency-rule.ts`): it imports the core alone, never wgpu, the browser or a renderer. Its tests are
-> in its modules (no `tests/` nor `data/` yet).
+> (`scripts/lint/dependency-rule.ts`): it imports the core, never wgpu, the browser or a renderer. Two trades' folders
+> import their pure crate as well: the flows (`weather::flow`) `isard_weather::flow`, the models (`city::meshes`,
+> `city::models`) `tiles3d` (their decoded meshes, their rigs); the base never does. `isard-wgpu` already held both, so
+> the engine's WebAssembly modules carry no new code for it. Its tests are in its modules (no `tests/` nor `data/` yet).
 
 ```sh
 cargo test -p isard-scene
@@ -30,7 +32,7 @@ the base at the root, which uses no trade.
 | `data::circles`        | the circle layer: its points sorted by square, those in view a span of instances each, its overlay, feature tables and uniforms                                                                                                                                                                                                     |
 | `data::fills`          | the fill layer: its triangles sorted by square, those in view a span of indices each; over the relief a shadow volume, its prisms held to the ground under each square, each pixel's feature read from an image the backend draws (`set_pixel_features`); the picking of its polygons on the CPU                                    |
 | `data::lines`          | the line layer: its polylines cut into pieces sorted by square, a strip each, its line table, dashes and heights in space; over the relief its pieces drawn by bucket once the backend sorted them by their parts (`set_sorted`)                                                                                                    |
-| `data::volumes`        | the volume layer: its prisms between their features' floors and ceilings (a table), translucent, hidden by what stands before them                                                                                                                                                                                                  |
+| `city::volumes`        | the volume layer: its prisms between their features' floors and ceilings (a table), translucent, hidden by what stands before them                                                                                                                                                                                                  |
 | `networks::network`    | the network: its edges cut into pieces at a few levels of detail, the tables of its nodes' values, edges' nodes, costs and scales, its ramp; its lines and its halo drawn directly, a slot of uniforms each, or the halo left to the backend's heat map (`heat_draws`)                                                              |
 | `weather::flow`        | the flow: its particles moved by its field (`isard_weather::flow`), the ring of their trails written a slot of rows a step (`Gpu::write_rows`), its segments drawn from the oldest to the newest                                                                                                                                    |
 | `fills`                | the tables of a fill's triangles over the relief, by square, as the pixels' passes read them                                                                                                                                                                                                                                        |

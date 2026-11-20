@@ -73,10 +73,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   The vector tiles' layer joined it (its tiles, sublayers, slots, draw list, the picking of its fills), and the
   ground's draws of a frame (`ground`: the tiles of a raster stack or of the relief alone, their instances, uniforms
   and groups described); `isard-wgpu` wraps both with its own passes. The circle, line, fill and volume layers
-  too (`data::circles`, `data::lines`, `data::fills`, `data::volumes`) the network (`networks::network`), the flows (`weather::flow`) and the labels
+  too (`data::circles`, `data::lines`, `data::fills`, `city::volumes`) the network (`networks::network`), the flows (`weather::flow`) and the labels
   (`cartography::symbols`, their glyph and icon atlases images of the GPU's memory: `Gpu::atlas`), `isard-wgpu` keeping their page API and its own passes (the lines'
   pieces sorted by their parts over the relief, the fills' pixel features, the network's heat map).
-- `isard-metal` (`crates/metal`, #529), the second renderer being built: Metal without wgpu. So far every WGSL module
+- `isard-metal` (`crates/renderers/metal`, #529), the second renderer being built: Metal without wgpu. So far every WGSL module
   translated to MSL by naga, each resource given its slot, and compiled by the system's Metal device in its tests;
   the GPU's memory port on Metal (buffers, uniforms and tables by handle), checked by reading them back; the blocks
   drawn from the scene's extrusion layer and its draw list (`draw::Renderer`), compared with wgpu's picture of the same
@@ -94,6 +94,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   frame's graph's `ids` node, `effect_ids`).
 
 ### Changed
+
+- The renderers side by side in `crates/renderers/` (#529): `crates/engine-wgpu` is now `crates/renderers/wgpu`,
+  `crates/metal` `crates/renderers/metal` (their crates' names kept: `isard-wgpu`, `isard-metal`); an open branch
+  touching them rebases onto the new paths. `isard-scene` also depends on `isard-weather` (the flows) and
+  `isard-tiles3d` (the models' meshes), which `isard-wgpu` already held: the engine's modules carry no new code.
 
 - A branch measured against main in one command (`bun run perf:main [examples] [--runs=2] [--profile]
   [--renderer=webgl2]`, `scripts/perf/against-main.ts`): main built apart in a cached worktree (`$TMPDIR/isard-perf`,
