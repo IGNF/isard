@@ -361,7 +361,7 @@ struct Line {
 ";
 
 /// The volumes' heights: per feature its floor and ceiling (metres), 1 where each is above the sea
-const VOLUME_DECLARATIONS: &str = "@group(3) @binding(0) var volume_heights: texture_2d<f32>;\n";
+const VOLUME_DECLARATIONS: &str = "@group(3) @binding(1) var volume_heights: texture_2d<f32>;\n";
 
 /// The value a block is colored by (`extrusions.wgsl`'s `block_value`): with a linked network (`blocks.params.y`), the
 /// quickest way from its two nodes (their values, plus the costs from them: the batch's anchors), none past the highest

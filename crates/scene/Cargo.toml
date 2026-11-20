@@ -16,3 +16,7 @@ workspace = true
 bytemuck = { version = "1", features = ["derive"] }
 glam = { workspace = true }
 isard-core = { path = "../core" }
+# The flow layers' particles (`isard_weather::flow`)
+isard-weather = { path = "../weather" }
+# The models' meshes, decoded (`isard_scene::city::meshes`): their rig posed, their vertices interleaved
+tiles3d = { package = "isard-tiles3d", path = "../tiles3d", default-features = false }

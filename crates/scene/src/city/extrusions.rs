@@ -336,9 +336,11 @@ impl ExtrusionLayer {
 impl Resources for ExtrusionLayer {
     fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
         self.batches.get(draw.mesh).map(|b| Mesh {
-            vertices: &b.vertices,
+            vertices: Some(&b.vertices),
             indices: Some(&b.indices),
             instances: None,
+            more: None,
+            short: false,
         })
     }
 

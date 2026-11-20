@@ -16,7 +16,7 @@ crates/core/       the base (camera and its flat views, tile selection, draw lis
 crates/tiles3d/    3D Tiles tree, traversal and decoding (meshopt, quantization, b3dm, pnts, glb)
 crates/lidar/      point clouds: COPC (LAS header, octree hierarchy, LAZ chunks), the octree traversal; the LAZ
                    decoder is built apart, the point cloud module of the workers
-crates/engine-wgpu/ the WebAssembly engine on wgpu: the ground, the layers (render/), picking, the passes; built twice,
+crates/renderers/wgpu/ the WebAssembly engine on wgpu: the ground, the layers (render/), picking, the passes; built twice,
                    through WebGPU and through wgpu's WebGL2 fallback (its `webgl` feature)
 crates/weather/    GRIB2 and classic NetCDF files read into grids (a model's wind): the grid module of the basemap
                    workers; the flow layers' particles
@@ -85,7 +85,7 @@ packages/typescript/vite.js the Vite plugin (isard/vite)
 ```
 
 `crates/geodesy`, `crates/core`, `crates/tiles3d`, `crates/lidar` and `crates/weather` have no GPU and no I/O: tested natively (the raster cache,
-the 3D Tiles state, the styles, the labels' placement are there); `crates/engine-wgpu` is built for WebAssembly only. The package's pure
+the 3D Tiles state, the styles, the labels' placement are there); `crates/renderers/wgpu` is built for WebAssembly only. The package's pure
 modules (MVT, style expressions, colors, glyphs) are tested by `bun test`.
 
 ## Commands
@@ -126,7 +126,7 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
    (`packages/typescript/src/data/features.ts`), the handle the page keeps: it reads the GeoJSON, turns the options into
    the engine's numbers (`circleStyle`), and calls the engine.
 2. **The bindings**: the engine's methods are Rust functions exported by `#[wasm_bindgen]`, under their JavaScript name
-   (`#[wasm_bindgen(js_name = addCircles)]` in `crates/engine-wgpu/src/render/layers/features/circles.rs`); the build makes
+   (`#[wasm_bindgen(js_name = addCircles)]` in `crates/renderers/wgpu/src/render/layers/features/circles.rs`); the build makes
    their TypeScript types (`packages/typescript/src/wasm/isard_webgpu.d.ts`).
 3. **The engine**: the layer's GPU side, its buffers and pipelines (`render/layers/features/circles.rs`), drawn each frame
    among the others (`engine/frame.rs`), its WGSL in the core, one source for every renderer (`crates/core/src/draw/shaders/layers/features/circles.wgsl`). What does not need the GPU (geometry,
@@ -139,7 +139,7 @@ The engine is built twice, through WebGPU and through WebGL2 (`--no-default-feat
 backend without its WebGPU one): the same Rust and the same WGSL,
 which wgpu translates to GLSL. A difference between the two shows in `bun run port <examples>`, which draws each
 example both ways (`--browser=firefox` in Firefox, whose WebGL is the fallback's on Linux); the pitfalls met are in
-`crates/engine-wgpu/README.md`.
+`crates/renderers/wgpu/README.md`.
 
 ## Checking a change
 

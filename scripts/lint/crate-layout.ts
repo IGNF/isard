@@ -90,7 +90,13 @@ const folders = (dir: string) =>
   readdirSync(dir)
     .map((name) => join(dir, name))
     .filter((path) => statSync(path).isDirectory());
-const names = [...folders(crates), ...folders(apps).filter((app) => existsSync(join(app, 'Cargo.toml')))];
+// A folder of `crates/` without a manifest gathers crates of one kind (`renderers/`): theirs are checked
+const crateFolders = folders(crates).flatMap((folder) =>
+  existsSync(join(folder, 'Cargo.toml'))
+    ? [folder]
+    : folders(folder).filter((sub) => existsSync(join(sub, 'Cargo.toml'))),
+);
+const names = [...crateFolders, ...folders(apps).filter((app) => existsSync(join(app, 'Cargo.toml')))];
 const found = names.flatMap(problemsOf);
 
 if (found.length > 0) {

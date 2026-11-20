@@ -167,7 +167,8 @@ const rustFiles = () =>
   new TextDecoder()
     .decode(Bun.spawnSync(['git', 'ls-files', '-co', '--exclude-standard', 'crates/*.rs']).stdout)
     .split('\n')
-    .filter((file) => /^crates\/[^/]+\/src\//.test(file) && existsSync(file))
+    // A crate of `crates/`, or of a folder gathering crates of one kind (`crates/renderers/`)
+    .filter((file) => /^crates\/(renderers\/)?[^/]+\/src\//.test(file) && existsSync(file))
     .sort();
 
 const files = rustFiles();

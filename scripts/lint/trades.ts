@@ -310,7 +310,8 @@ export const crateDependencies = (manifest: string): string[] => {
       return [];
     }
 
-    const path = /\bpath\s*=\s*"\.\.\/([\w-]+)"/.exec(line);
+    // `../<crate>`, or `../../<crate>` from a folder gathering crates (`renderers/`)
+    const path = /\bpath\s*=\s*"(?:\.\.\/)+([\w-]+)"/.exec(line);
 
     return /(^|\.)dependencies$/.test(section) && path?.[1] ? [path[1]] : [];
   });

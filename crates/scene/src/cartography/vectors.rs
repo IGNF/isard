@@ -21,9 +21,7 @@ use crate::city::extrusions::BlockUniforms;
 use crate::features::{FeatureUniforms, Features};
 use crate::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use glam::DVec2;
-use isard_core::cartography::vector_layer::{
-    Kind, Sublayer, clamp_range, feature_ranges, pattern_origin, prism_heights,
-};
+use isard_core::cartography::vector_layer::{Kind, Sublayer, clamp_range, feature_ranges, pattern_origin};
 use isard_core::cartography::vector_tiles::{self, TileFills, TilePiece};
 use isard_core::city::extrusion;
 use isard_core::draw::gpu::{BufferUse, Gpu, Object, TableFormat};
@@ -33,6 +31,7 @@ use isard_core::draw::{
 };
 use isard_core::mesh::pieces::{self, Grid, PARTS_STRIDE, RELIEF_SEGMENTS};
 use isard_core::mesh::points::Point;
+use isard_core::mesh::shapes::prisms::prism_heights;
 use isard_core::mesh::shapes::{self, OwnedPolygons};
 use isard_core::style::Layout;
 use isard_core::view::anchor;
@@ -854,27 +853,47 @@ impl Resources for VectorLayer {
 
         match draw.material {
             Material::Blocks { .. } => Some(Mesh {
-                vertices: &tile.blocks,
+                vertices: Some(&tile.blocks),
                 indices: Some(&tile.block_indices),
                 instances: None,
+                more: None,
+                short: false,
             }),
             Material::TileFills { .. } => Some(Mesh {
-                vertices: &tile.fill_vertices,
+                vertices: Some(&tile.fill_vertices),
                 indices: Some(&tile.fill_indices),
                 instances: None,
+                more: None,
+                short: false,
             }),
             Material::TileLines { .. } | Material::TileGlow => Some(Mesh {
-                vertices: &tile.pieces,
+                vertices: Some(&tile.pieces),
                 indices: None,
                 instances: None,
+                more: None,
+                short: false,
             }),
             Material::TileCircles => Some(Mesh {
-                vertices: &tile.points,
+                vertices: Some(&tile.points),
                 indices: None,
                 instances: None,
+                more: None,
+                short: false,
             }),
-            // Not a vector tile's: the ground's
-            Material::Ground { .. } => None,
+            // Not a vector tile's: the ground's, the backdrop's, another layer's
+            Material::Ground { .. }
+            | Material::Space
+            | Material::Atmosphere
+            | Material::Globe
+            | Material::Shade
+            | Material::Circles
+            | Material::Lines { .. }
+            | Material::Fills { .. }
+            | Material::Volumes
+            | Material::Network { .. }
+            | Material::Flow
+            | Material::Symbols { .. }
+            | Material::Models { .. } => None,
         }
     }
 

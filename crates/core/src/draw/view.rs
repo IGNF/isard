@@ -51,6 +51,12 @@ impl ViewUniforms {
     }
 }
 
+/// A 4 × 4 matrix as it is (`f32`): the inverse of the view as the backdrop reads it
+#[must_use]
+pub fn matrix(m: &glam::DMat4) -> [f32; 16] {
+    m.as_mat4().to_cols_array()
+}
+
 /// A 4 × 4 matrix of the view (column-major, `f64`) as the modules take it: `f32`, its clip depth from WebGL's -1 to 1
 /// moved to the 0 to 1 of WebGPU and Metal (`z' = (z + w) / 2`)
 #[must_use]

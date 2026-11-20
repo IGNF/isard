@@ -103,7 +103,14 @@ const BUDGETS = {
   // 780.8 the extrusions' draw list encoded by the backend (`render::draw`: its store, its materials, #501)        +0.7
   // 781.8 the projections of crates/geodesy, the SDK's too (#499): any ellipsoid, Krüger to the sixth order summed
   //       by Clenshaw's recurrence, the latitude back by Newton's steps                                          +1.0
-  'isard_webgpu_bg.wasm': 781.8,
+  // 782.2 the page's effects listed by the scene and described in the core (#529, step 5: Metal draws them too)    +0.4
+  // 782.3 the renderers in crates/renderers/ (#529): the panics' source paths a few bytes longer                  +0.1
+  // 783.1 the frame walked from its graph's order (`graph::ORDER`, #529, step 6): a node at a time            +0.8
+  // 783.2 a raster source's tiles in the scene (`isard_scene::raster::RasterTiles`, #529, step 7)              +0.1
+  // 783.5 the circle layers in the scene (`isard_scene::data::circles`, `Material::Circles`, #529, step 8)        +0.3
+  // 785.4 the line layers in the scene (`isard_scene::data::lines`, `Material::Lines`, #529, step 8)            +1.9
+  // 785.7 the network and the flows in the scene (`isard_scene::networks`, `isard_scene::weather`, #529, step 8)  +0.3
+  'isard_webgpu_bg.wasm': 785.7,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -172,7 +179,16 @@ const BUDGETS = {
   // 1724.9 the GeoJSON lines' buckets drawn (#424)                                                             +0.6
   // 1665.0 built without wgpu's WebGPU backend, which it never uses: 1661.3 KB measured                       -59.9
   // 1666.3 the extrusions' draw list encoded by the backend (`render::draw`: its store, its materials, #501)  +1.3
-  'isard_webgl2_bg.wasm': 1666.3,
+  // 1666.6 the page's effects listed by the scene and described in the core (#529, step 5)                   +0.3
+  // 1666.9 the scene's depths made through the GPU's memory port (`Gpu::target`, #529, step 5)               +0.3
+  // 1667.3 the frame walked from its graph's order (`graph::ORDER`, #529, step 6)                          +0.4
+  // 1667.6 a raster source's tiles in the scene (`isard_scene::raster::RasterTiles`, #529, step 7)         +0.3
+  // 1668.7 the line layers in the scene (`isard_scene::data::lines`, `Material::Lines`, #529, step 8)          +1.1
+  // 1669.3 the fill and volume layers in the scene (`isard_scene::data::{fills, volumes}`, #529, step 8)      +0.6
+  // 1670.0 the network in the scene (`isard_scene::networks::network`, `Material::Network`, #529, step 8)          +0.7
+  // 1670.2 the flows and the symbols in the scene (`isard_scene::weather`, `cartography::symbols`, #529, step 8)    +0.2
+  // 1670.7 the models in the scene (`isard_scene::city::models`, `Material::Models`, #529, step 8)               +0.5
+  'isard_webgl2_bg.wasm': 1670.7,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

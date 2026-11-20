@@ -21,6 +21,7 @@
 //! `city::extrusion`.
 
 mod pick;
+pub mod prisms;
 mod triangulation;
 
 pub use pick::{Pick, contains, picks_of, prism_range};

@@ -178,4 +178,40 @@ impl Camera {
         })
         .map_or((start, h), |u| (DVec2::new(u.x, u.y), u.z / view.vertical))
     }
+
+    /// The longitudes and latitudes the view covers (west, south, east, north, degrees): its edges' ground points at
+    /// the camera's altitude, or where they go off it, on the copy of the world of the camera's center, past ±180°
+    /// across the antimeridian (a view of more than the world: the whole world, -180° to 180°). Where a flow's
+    /// particles are born (`isard_weather::flow::Spawn`)
+    #[must_use]
+    pub fn view_bounds(&self) -> [f64; 4] {
+        const STEPS: u32 = 8;
+        let view = self.view();
+        let (w, h) = (self.width, self.height);
+        let (lo, hi) = (0..=STEPS)
+            .flat_map(|k| {
+                let t = f64::from(k) / f64::from(STEPS);
+
+                [(t * w, 0.0), (t * w, h), (0.0, t * h), (w, t * h)]
+            })
+            .map(|(x, y)| {
+                let m = self.ground_at(&view, x, y, self.elevation).unwrap_or_else(|| {
+                    let (_, far) = self.ray(&view, x, y);
+
+                    view.plane_mercator(DVec2::new(far.x, far.y))
+                });
+
+                super::lon_lat(m)
+            })
+            .fold((DVec2::INFINITY, DVec2::NEG_INFINITY), |(lo, hi), p| {
+                (lo.min(p), hi.max(p))
+            });
+        let (west, east) = if hi.x - lo.x >= 360.0 {
+            (-180.0, 180.0)
+        } else {
+            (lo.x, hi.x)
+        };
+
+        [west, lo.y.max(-super::MAX_LAT), east, hi.y.min(super::MAX_LAT)]
+    }
 }

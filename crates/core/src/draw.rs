@@ -7,6 +7,7 @@
 //! shader: nothing is converted to a generic format on the way, so that a draw through the list costs what the layer's
 //! own encoding cost.
 
+pub mod effect;
 pub mod gpu;
 pub mod graph;
 pub mod material;
@@ -97,6 +98,69 @@ pub enum Material {
         /// In relief
         lifted: bool,
     },
+    /// Space behind the globe: its sky, stars fixed to the body and the halo round its silhouette
+    Space,
+    /// The sky over the plane, its horizon and fog (`MapLibre`'s `setSky`)
+    Atmosphere,
+    /// The globe's plain sphere under the tiles (instances of the grid, a patch of the sphere each)
+    Globe,
+    /// The sun's shadows and the night: over the screen, each pixel put back in the local frame from the camera's
+    /// depth and darkened where the sun's map holds something nearer the sun, the night tinting all of it
+    Shade,
+    /// A circle layer's points (`mesh::points::Point` instances), as discs with a stroke facing the screen or lying on
+    /// the ground
+    Circles,
+    /// A line layer's pieces (`mesh::pieces::Piece` instances), a strip each built on screen with its round caps and
+    /// joins, its dashes; `lifted`, in space (the heights of their ends a second buffer of instances); `translucent`,
+    /// each pixel blended once
+    Lines {
+        /// Blended once a pixel
+        translucent: bool,
+        /// In space
+        lifted: bool,
+    },
+    /// A model's primitive (`Mesh`: its vertices, the instances, its features or skin; indexed), at every instance:
+    /// textured or not (`TEXTURED`), glass (its color's alpha under 1) or not, and the part of its draws: those the
+    /// camera can show in the frame, the same lit at night, all in the picking pass (their index the instance's), those
+    /// the camera or the sun can show in a scene's depth
+    Models {
+        /// Its vertices' buffers
+        vertices: material::ModelVertices,
+        /// Textured
+        textured: bool,
+        /// Translucent
+        glass: bool,
+        /// Its draws' part
+        part: material::ModelPart,
+    },
+    /// A symbol layer's glyphs and icons (`cartography::symbols::Quad` instances), facing the screen; `tested`, against
+    /// the depth (in relief, or hidden by the buildings without the scene's depth)
+    Symbols {
+        /// Tested against the depth
+        tested: bool,
+    },
+    /// A flow's trails (`isard_weather::flow`): a segment an instance, its ends read from the ring of trails, no vertex
+    /// buffer
+    Flow,
+    /// A network's pieces (`mesh::pieces::Piece` instances, as a line layer's), colored by the values of their edges'
+    /// nodes; `halo`, its halo drawn directly, wide and faint, before its lines (in relief, or where the backend draws
+    /// no heat map)
+    Network {
+        /// Its halo
+        halo: bool,
+    },
+    /// A volume layer's prisms (`mesh::volumes::VolumeVertex`, indexed): stood between their features' floors and
+    /// ceilings, translucent, hidden by what stands before them
+    Volumes,
+    /// A fill layer's triangles (`mesh::shapes::Vertex`, indexed): on flat ground as they are; over the relief
+    /// (`volume`) a shadow volume, its prisms' faces counted behind the ground then the ground colored where they
+    /// count; `varied`, each pixel's color from its feature read where it lies (a backend's pass before the frame's)
+    Fills {
+        /// Over the relief
+        volume: bool,
+        /// Each pixel's feature read
+        varied: bool,
+    },
 }
 
 /// Whose blocks a `Material::Blocks` draws: each its own shader and groups, so its own pipelines
@@ -120,24 +184,73 @@ impl Material {
                 .with(Pass::Depth)
                 .with(Pass::Lights)
                 .with(Pass::Pick),
-            Self::TileFills { .. } | Self::Ground { lifted: false } => Passes::NONE.with(Pass::Color),
-            Self::TileLines { .. } | Self::TileCircles => Passes::NONE.with(Pass::Color).with(Pass::Pick),
-            Self::TileGlow => Passes::NONE.with(Pass::Lights),
+            // A fill layer's features' ids the effects read: over the relief from each pixel's feature only
+            Self::TileFills { .. }
+            | Self::Fills {
+                volume: true,
+                varied: false,
+            }
+            | Self::Network { halo: true }
+            | Self::Flow
+            | Self::Symbols { .. }
+            | Self::Models {
+                part: material::ModelPart::Seen,
+                ..
+            }
+            | Self::Ground { lifted: false }
+            | Self::Space
+            | Self::Atmosphere
+            | Self::Globe
+            | Self::Shade => Passes::NONE.with(Pass::Color),
+            Self::TileLines { .. }
+            | Self::TileCircles
+            | Self::Circles
+            | Self::Lines { .. }
+            | Self::Fills { .. }
+            | Self::Volumes
+            | Self::Network { halo: false } => Passes::NONE.with(Pass::Color).with(Pass::Pick),
+            Self::TileGlow
+            | Self::Models {
+                part: material::ModelPart::Lit,
+                ..
+            } => Passes::NONE.with(Pass::Lights),
+            Self::Models {
+                part: material::ModelPart::All,
+                ..
+            } => Passes::NONE.with(Pass::Pick),
+            Self::Models {
+                part: material::ModelPart::Shadow,
+                ..
+            } => Passes::NONE.with(Pass::Depth),
             Self::Ground { lifted: true } => Passes::NONE.with(Pass::Color).with(Pass::Depth).with(Pass::Pick),
         }
     }
 
-    /// Whether its vertices are instances alone (one buffer, `material::Rate::Instance`): its draws' spans are of
-    /// instances, no indices
+    /// The overrides its module takes for it (`override` in its WGSL): a model's `TEXTURED`
+    #[must_use]
+    pub const fn constants(self) -> &'static [(&'static str, f64)] {
+        match self {
+            Self::Models { textured: true, .. } => &[("TEXTURED", 1.0)],
+            Self::Models { textured: false, .. } => &[("TEXTURED", 0.0)],
+            _ => &[],
+        }
+    }
+
+    /// Whether its vertices are instances alone (its buffers' every step an instance), or none (a triangle over the
+    /// screen): its draws' spans are of instances, no indices
     #[must_use]
     pub const fn instanced(self) -> bool {
-        matches!(
-            self.vertices().buffers,
-            [material::VertexBuffer {
-                rate: material::Rate::Instance,
-                ..
-            }]
-        )
+        let buffers = self.vertices().buffers;
+        let mut k = 0;
+
+        while k < buffers.len() {
+            if !matches!(buffers[k].rate, material::Rate::Instance) {
+                return false;
+            }
+            k += 1;
+        }
+
+        true
     }
 }
 
@@ -174,13 +287,18 @@ impl Span {
 /// A draw's mesh in the GPU's memory: its vertices (or instances), its indices (u32) unless it is instanced
 #[derive(Clone, Copy, Debug)]
 pub struct Mesh<'a> {
-    /// Its vertices, or instances
-    pub vertices: &'a gpu::Buffer,
+    /// Its vertices, or instances; none for a material without buffers (a triangle over the screen)
+    pub vertices: Option<&'a gpu::Buffer>,
     /// Its indices
     pub indices: Option<&'a gpu::Buffer>,
-    /// The instances of its material's second buffer (the ground's tiles over its grid), bound from the draw's first
-    /// (`Draw::instances`: the WebGL2 fallback has no first instance)
+    /// Its material's second buffer: over a mesh of indices, its instances (the ground's tiles over its grid) bound from
+    /// the draw's first (`Draw::instances`: the WebGL2 fallback has no first instance); of a material of instances alone
+    /// (a line's pieces in space, their heights), bound from each span's first as the first buffer
     pub instances: Option<&'a gpu::Buffer>,
+    /// Its material's third buffer, of vertices, bound whole: a model's features or skin
+    pub more: Option<&'a gpu::Buffer>,
+    /// Its indices are 16 bits (u16), else 32
+    pub short: bool,
 }
 
 /// What a layer holds on the GPU for a draw (a mesh's buffers, a draw's bindings), by a number the layer gives
@@ -320,8 +438,8 @@ impl DrawList {
 /// binds lives
 #[derive(Clone, Copy, Debug)]
 pub struct Group<'a> {
-    /// Its uniforms (binding 0)
-    pub uniforms: &'a gpu::Buffer,
+    /// Its uniforms (binding 0); none for a group of tables alone, binding 0 unused (a volume layer's heights)
+    pub uniforms: Option<&'a gpu::Buffer>,
     /// Where the draw reads its uniforms (bytes), when they hold a slot per part of the layer (a vector layer's
     /// sublayers) and the material's layout binds one slot: the same group for every part, the slot chosen per draw.
     /// None: the uniforms whole
@@ -340,12 +458,21 @@ impl<'a> Group<'a> {
     /// A group binding `uniforms` whole and `objects`, the slots past them empty
     #[must_use]
     pub fn new(uniforms: &'a gpu::Buffer, objects: &[Option<gpu::Object>]) -> Self {
+        Self {
+            uniforms: Some(uniforms),
+            ..Self::tables(objects)
+        }
+    }
+
+    /// A group of `objects` alone, no uniforms at binding 0
+    #[must_use]
+    pub fn tables(objects: &[Option<gpu::Object>]) -> Self {
         let mut all = [None; GROUP_OBJECTS];
 
         all[..objects.len()].copy_from_slice(objects);
 
         Self {
-            uniforms,
+            uniforms: None,
             offset: None,
             objects: all,
         }
@@ -387,6 +514,85 @@ pub enum Bindings<'a> {
     Ground {
         /// Its slot of the frame's uniforms, the sampler, the stack's pools (`raster::STACK`), the relief's
         ground: Group<'a>,
+    },
+    /// A circle layer's draw (`Material::Circles`)
+    Circles {
+        /// Its anchor over the ground (`draw::overlay`), as an extrusion batch's
+        overlay: Group<'a>,
+        /// Its features' tables: their styles, values, visibility and the ramp
+        features: Group<'a>,
+        /// The layer's uniforms
+        circles: Group<'a>,
+    },
+    /// A model's primitive's draw (`Material::Models`): its anchor and drape, its own group at 2, its image at 3
+    Models {
+        /// Its anchor over the ground and the raster draped on it (`draw::overlay`)
+        overlay: Group<'a>,
+        /// Its slot of the primitives' uniforms (its color, the feature highlighted, its glow), the sampler (the
+        /// backend's), the palette of the model's joints (binding 2, a buffer; the backend's still one without)
+        primitive: Group<'a>,
+        /// Its image (binding 1, no uniforms: `Group::tables`; the backend's white texel without)
+        image: Group<'a>,
+    },
+    /// A symbol layer's draw (`Material::Symbols`): no features' group, its own at 2, the scene's depth at 3
+    Symbols {
+        /// Its anchor over the ground (`draw::overlay`)
+        overlay: Group<'a>,
+        /// Its uniforms, its tables (labels, their states, the curved glyphs, the fades), the glyphs' atlas (an array
+        /// of pages), the icons' (the backend's empty ones without), their sampler the backend's
+        symbols: Group<'a>,
+        /// The solid scene's depth from the camera in a color (binding 1, no uniforms: `Group::tables`; the backend's
+        /// empty image without)
+        scene: Group<'a>,
+    },
+    /// A flow's draw (`Material::Flow`): no features' group, its own at 2
+    Flow {
+        /// Its anchor over the ground (`draw::overlay`)
+        overlay: Group<'a>,
+        /// Its uniforms (the ring, the counts, the look, the speeds and their colors) and the ring of trails
+        flow: Group<'a>,
+    },
+    /// A network's draw (`Material::Network`): no features' group, its own at 2
+    Network {
+        /// Its anchor over the ground (`draw::overlay`)
+        overlay: Group<'a>,
+        /// A pass's uniforms (its slot: the lines' or the halo's), the nodes' values, the edges' nodes, costs and
+        /// scales, the ramp (its sampler the backend's)
+        network: Group<'a>,
+    },
+    /// A volume layer's draw (`Material::Volumes`)
+    Volumes {
+        /// Its anchor over the ground (`draw::overlay`)
+        overlay: Group<'a>,
+        /// Its features' tables
+        features: Group<'a>,
+        /// Its features' floors and ceilings (a table at binding 1, no uniforms: `Group::tables`)
+        heights: Group<'a>,
+    },
+    /// A fill layer's draw (`Material::Fills`)
+    Fills {
+        /// The layer's uniforms, the relief's ground from the camera (its depth in a color), each pixel's feature,
+        /// its squares' prism heights, its triangles and each square's range of them (empty slots: the backend's
+        /// empty images)
+        fills: Group<'a>,
+        /// Its features' tables
+        features: Group<'a>,
+    },
+    /// A line layer's draw (`Material::Lines`)
+    Lines {
+        /// Its anchor over the ground (`draw::overlay`)
+        overlay: Group<'a>,
+        /// Its features' tables
+        features: Group<'a>,
+        /// The layer's uniforms (its dashes, its relief's segments, its caps) and its line table (feature and length
+        /// of each line)
+        lines: Group<'a>,
+    },
+    /// A draw of a material reading no view, its one group at 0 (`Material::view`): the backdrop's (`Space`,
+    /// `Atmosphere`, `Globe`), the shadows' (`Shade`)
+    Own {
+        /// Its uniforms and what else it binds
+        group: Group<'a>,
     },
 }
 

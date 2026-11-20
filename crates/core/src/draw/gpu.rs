@@ -36,20 +36,37 @@ pub enum BufferUse {
     Instances,
 }
 
-/// The format of the texels of an array of images (a raster source's pool of tiles)
+/// What a target holds (`Gpu::target`): what a pass of the frame draws into and a later one reads (`draw::graph`'s
+/// resources: the sun's map, the scene's depth)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TargetFormat {
+    /// A depth packed in a color (RGBA8: 24 bits of depth, the alpha 0 where nothing was drawn), as the layers' depth
+    /// step writes it
+    Packed,
+    /// A depth and its stencil, its depth read compared (the sun's map)
+    Depth,
+}
+
+/// The format of the texels of an array of images (a raster source's pool of tiles) or of an atlas (the glyphs', the
+/// icons')
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArrayFormat {
-    /// Four bytes, read as 0 to 1 and filtered (a tile's colors, straight alpha)
+    /// Four bytes, read as 0 to 1 and filtered (a tile's colors, straight alpha; an icon's, premultiplied)
     Rgba8,
     /// One float, read unfiltered (a tile's altitudes)
     R32Float,
+    /// One byte, read as 0 to 1 and filtered (a glyph's signed distances)
+    R8,
 }
 
 impl ArrayFormat {
     /// Bytes of a texel
     #[must_use]
     pub const fn bytes(self) -> usize {
-        4
+        match self {
+            Self::Rgba8 | Self::R32Float => 4,
+            Self::R8 => 1,
+        }
     }
 }
 
@@ -270,7 +287,16 @@ pub struct TableWrite<'a> {
 /// starts the next: what a backend copies into its texture
 #[must_use]
 pub fn table_writes<'a>(table: &Table, bytes: &'a [u8]) -> [Option<TableWrite<'a>>; 2] {
-    rows_of(table.size, table.format.bytes(), bytes)
+    table_writes_from(table, 0, bytes)
+}
+
+/// The same from row `row` on (a flow's ring of trails, a slot of rows a step): no more than the rows after it hold
+#[must_use]
+pub fn table_writes_from<'a>(table: &Table, row: u32, bytes: &'a [u8]) -> [Option<TableWrite<'a>>; 2] {
+    let (width, height) = table.size;
+
+    rows_of((width, height.saturating_sub(row)), table.format.bytes(), bytes)
+        .map(|write| write.map(|w| TableWrite { row: w.row + row, ..w }))
 }
 
 /// The same for a table of `size` (width, rows) of entries of `texel` bytes: the one cut of a table's writes, the
@@ -327,7 +353,12 @@ pub trait Gpu {
     fn grid(&self, format: TableFormat, size: (u32, u32)) -> Result<Table, String>;
 
     /// Writes a table's first entries (`table_writes`)
-    fn write_table(&self, table: &Table, bytes: &[u8]);
+    fn write_table(&self, table: &Table, bytes: &[u8]) {
+        self.write_rows(table, 0, bytes);
+    }
+
+    /// Writes a table's entries from the start of row `row` (`table_writes_from`)
+    fn write_rows(&self, table: &Table, row: u32, bytes: &[u8]);
 
     /// An array of `layers` square images of `side` texels, of `format`, their content undefined until written (a
     /// raster source's pool of tiles: a layer a slot)
@@ -335,10 +366,39 @@ pub trait Gpu {
     /// # Errors
     ///
     /// When it passes the device's largest texture or array
-    fn array(&self, format: ArrayFormat, side: u32, layers: u32) -> Result<Image, String>;
+    fn array(&self, format: ArrayFormat, side: u32, layers: u32) -> Result<Image, String> {
+        self.atlas(format, (side, side), Some(layers))
+    }
+
+    /// An image of `size` texels (width, height) of `format`, or an array of `layers` such images, their content
+    /// undefined until written by regions (`write_region`): the glyphs' atlas (its pages an array), the icons'
+    ///
+    /// # Errors
+    ///
+    /// When it passes the device's largest texture or array
+    fn atlas(&self, format: ArrayFormat, size: (u32, u32), layers: Option<u32>) -> Result<Image, String>;
+
+    /// Writes a region of an atlas's layer `layer` (0 for an image alone): `size` texels at `origin`, its rows from
+    /// the north
+    fn write_region(&self, atlas: &Image, layer: u32, origin: (u32, u32), size: (u32, u32), bytes: &[u8]);
+
+    /// An image of `size` texels from `rgba` (RGBA8, its rows from the north), read filtered, its mipmaps made by the
+    /// backend when `mipmapped` (a model's texture, seen from afar without shimmering)
+    ///
+    /// # Errors
+    ///
+    /// When it passes the device's largest texture, or `rgba` holds fewer texels
+    fn image(&self, rgba: &[u8], size: (u32, u32), mipmapped: bool) -> Result<Image, String>;
 
     /// Writes layer `layer` of an array (`array`) whole: its rows from the north, `side` texels each
     fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]);
+
+    /// A target a pass draws into and a later one reads, `size` texels, single sampled (`TargetFormat`)
+    ///
+    /// # Errors
+    ///
+    /// When it passes the device's largest texture
+    fn target(&self, format: TargetFormat, size: (u32, u32)) -> Result<Image, String>;
 
     /// Frees what was given back: called once per frame, at its start, by every way the frame is drawn (the page's, an
     /// immersive session's), before the layers make their lists again

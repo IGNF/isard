@@ -6,8 +6,9 @@ the two sides work together. The same domain computations also run natively, bef
 (`tools`).
 
 **Crates follow the layers, folders follow the trades.** Cargo enforces dependencies only between crates, so the
-boundaries that must hold for years are crate boundaries: the pure computation (`core`), the renderer (`engine-wgpu`,
-the only crate that knows the GPU), the command line (`tools`). Within a crate, each trade has a folder named as it
+boundaries that must hold for years are crate boundaries: the pure computation (`core`), the scene without a GPU (`scene`: the layers' state and draw lists),
+the renderers gathered in `renderers/` (`renderers/wgpu`, `renderers/metal`: the only crates that know the GPU, each
+drawing the scene's lists), the command line (`tools`). Within a crate, each trade has a folder named as it
 is in the engine and in the SDK (`core/src/cartography/`, `core/src/city/`…). A trade gets a crate of its own only
 when it is loaded apart, for performance (`lidar`, `weather`, `tiles3d`: a WebAssembly module fetched only by the maps
 that use it), or owned by another team and kept self-contained (`geodesy`). The trades, the base and the rules:
@@ -16,7 +17,7 @@ that use it), or owned by another team and kept self-contained (`geodesy`). The 
 ```mermaid
 flowchart TB
   subgraph base["The map: every page loads it"]
-    engine["<b>engine-wgpu</b><br/>the renderer: WebGPU or WebGL2"]
+    engine["<b>renderers/wgpu</b><br/>the renderer: WebGPU or WebGL2"]
     core["<b>core</b><br/>the base: camera, views, tiles in view,<br/>raster pool, draw list, geometry, styles<br/>the trades: cartography, relief, city,<br/>networks, analysis, imagery"]
   end
   geodesy["<b>geodesy</b><br/>ellipsoids, geoid, projections,<br/>convergence, ECEF and ENU"]
@@ -45,18 +46,20 @@ flowchart TB
 | [`tiles3d`](tiles3d/) | `isard-tiles3d` | the 3D Tiles tree, its traversal, the decoding of b3dm, pnts, glb (meshopt, Gaussian splats) | no |
 | [`lidar`](lidar/) | `isard-lidar` | point clouds (COPC, EPT, Potree): header, octree hierarchy, traversal, LAZ chunks | no |
 | [`weather`](weather/) | `isard-weather` | GRIB2 and NetCDF files read into grids (a model's wind), the wind through a city's streets, the flow layers' particles | no |
-| [`engine-wgpu`](engine-wgpu/) | `isard-wgpu` | the engine exported to JavaScript, on wgpu (WebGPU, or its WebGL2 fallback): the ground, the layers, the passes, picking | yes |
+| [`renderers/wgpu`](renderers/wgpu/) | `isard-wgpu` | the engine exported to JavaScript, on wgpu (WebGPU, or its WebGL2 fallback): the ground, the layers, the passes, picking | yes |
+| [`scene`](scene/) | `isard-scene` | the scene without a GPU (#529): the layers' state and what they prepare each frame, their draw lists, the frame walked from its graph | no |
+| [`renderers/metal`](renderers/metal/) | `isard-metal` | the second renderer, Metal without wgpu (#529): the scene's lists drawn from the same WGSL and material descriptions, compared with wgpu's pictures | no (native, Apple) |
 | [`tools`](tools/) | `isard-tools` | the command line `isard`: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ | no (native) |
 
-`geodesy` depends on nothing of the others; `core`, `tiles3d`, `lidar`, `engine-wgpu` and `tools` on `geodesy`;
-`weather`, `tiles3d` and `lidar` on `core`. Nothing depends on `engine-wgpu` or `tools` but the native application
+`geodesy` depends on nothing of the others; `core`, `tiles3d`, `lidar`, `renderers/wgpu` and `tools` on `geodesy`;
+`weather`, `tiles3d` and `lidar` on `core`. Nothing depends on `renderers/wgpu` or `tools` but the native application
 (`apps/native`, outside `crates/`: an application, not a layer), which opens the engine in a window. Every crate but
-`engine-wgpu` and `tools` is pure Rust: no GPU, no browser, no I/O, tested natively; `tools` is their I/O for a
+`renderers/wgpu` and `tools` is pure Rust: no GPU, no browser, no I/O, tested natively; `tools` is their I/O for a
 machine, files in and out.
 
 ## The base and the crates loaded apart
 
-Two crates are the map itself: `core`, where things are and what the GPU gets from them, and `engine-wgpu`, which
+Two crates are the map itself: `core`, where things are and what the GPU gets from them, and `renderers/wgpu`, which
 draws them. Every page loads them, as `isard_webgpu_bg.wasm` (or the WebGL2 fallback's module).
 
 The three others each read a family of formats, and are loaded apart: their decoding runs in the workers, from a
@@ -87,8 +90,8 @@ it is needed, by the page or by its workers:
 ```mermaid
 flowchart LR
   subgraph page["The page (main thread)"]
-    webgpu["isard_webgpu_bg.wasm<br/><i>engine-wgpu</i>"]
-    webgl2["isard_webgl2_bg.wasm<br/><i>engine-wgpu + webgl</i>"]
+    webgpu["isard_webgpu_bg.wasm<br/><i>renderers/wgpu</i>"]
+    webgl2["isard_webgl2_bg.wasm<br/><i>renderers/wgpu + webgl</i>"]
   end
   subgraph decoding["Decoding workers"]
     t3d["isard_tiles3d_bg.wasm<br/><i>tiles3d + module</i>"]
@@ -104,8 +107,8 @@ flowchart LR
 
 | Module | Built from | Loaded |
 |---|---|---|
-| `isard_webgpu_bg.wasm` | `engine-wgpu` | by every map where the browser has WebGPU |
-| `isard_webgl2_bg.wasm` | `engine-wgpu` with `webgl` | instead, where the browser has no WebGPU |
+| `isard_webgpu_bg.wasm` | `renderers/wgpu` | by every map where the browser has WebGPU |
+| `isard_webgl2_bg.wasm` | `renderers/wgpu` with `webgl` | instead, where the browser has no WebGPU |
 | `isard_points_bg.wasm` | `lidar` with `module` | by the decoding workers, with the first point cloud |
 | `isard_potree_bg.wasm` | `lidar` with `module` and `brotli` | by the decoding workers, with the first BROTLI Potree node |
 | `isard_tiles3d_bg.wasm` | `tiles3d` with `module` | by the decoding workers, with the first tile of a 3D Tiles layer or a model |
@@ -121,10 +124,10 @@ loads, not where it is built from.
 
 | I want to… | Look in |
 |---|---|
-| draw a new layer over the ground | `engine-wgpu/src/render/`: one module per layer, implementing `layer::Layer`, its shaders in `.wgsl` files next to it (see [its README](engine-wgpu/README.md)); its pure geometry in `core` (as `isard_core::mesh::shapes` for fills, `isard_core::mesh::pieces` for lines) |
+| draw a new layer over the ground | `renderers/wgpu/src/render/`: one module per layer, implementing `layer::Layer`, its shaders in `.wgsl` files next to it (see [its README](renderers/wgpu/README.md)); its pure geometry in `core` (as `isard_core::mesh::shapes` for fills, `isard_core::mesh::pieces` for lines) |
 | change a projection, the geoid, the convergence | `geodesy/src/projection/`, `geodesy/src/geoid.rs`; checked against PROJ by `tests/fixtures/crs.json` (`cargo run -p isard-tools -- proj-check`) |
 | change the camera, a flat view, the tiles in view | `core/src/view/camera.rs`, `core/src/view/camera/plane.rs`, `core/src/view/tiles.rs` |
-| work on one trade | its folder in `core/src/<trade>/`, its layer in `engine-wgpu/src/render/layers/`, its folder in the SDK: [the trades](../docs/contribute/domain.md) |
+| work on one trade | its folder in `core/src/<trade>/`, its layer in `renderers/wgpu/src/render/layers/`, its folder in the SDK: [the trades](../docs/contribute/domain.md) |
 | read a new 3D Tiles format or extension | `tiles3d/src/decode/` (the content), `tiles3d/src/tileset/` (the tree) |
 | move work off the main thread | write it in `core` (or `lidar`), call it from the engine and from a module behind a `module` feature, as `core` does for the vector tiles |
 | read a new file format from the network | its crate, bounds-checked, and a [fuzz target](../fuzz/README.md) |
@@ -140,7 +143,7 @@ loads, not where it is built from.
   of its file (`scripts/lint/inline-tests.ts`), so that a trade's folder holds its tests; `tests/` the tests through the
   public API, those reading the repository's shared fixtures among them; `benches/`; `data/` the crate's own data and
   fixtures. No data file in `src/`.
-- In `engine-wgpu`, a render module's JavaScript bindings (its `#[wasm_bindgen] impl Engine` block) go in its own
+- In `renderers/wgpu`, a render module's JavaScript bindings (its `#[wasm_bindgen] impl Engine` block) go in its own
   `bindings.rs` once the module is a folder (`render/vectors/`, `render/tiles3d/`…), its shaders in `.wgsl` files
   (the shared WGSL: `view.wgsl`, `overlay.wgsl`, `table.rs`'s, prepended), its uniforms a `#[repr(C)]` struct written
   whole. `Engine`'s own methods are grouped by concern in `engine/` (`camera`, `settings`, `frame`, `pick`, `scene`…),

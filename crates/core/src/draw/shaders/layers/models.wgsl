@@ -24,7 +24,7 @@ override TEXTURED: bool = true;
 @group(2) @binding(1) var linear: sampler;
 // A model with animations: the matrices its vertices follow, three rows each (`tiles3d::decode::Rig::pose`)
 @group(2) @binding(2) var<uniform> palette: array<vec4<f32>, 768>;
-@group(3) @binding(0) var image: texture_2d<f32>;
+@group(3) @binding(1) var image: texture_2d<f32>;
 
 struct Vertex {
   @location(0) position: vec3<f32>,

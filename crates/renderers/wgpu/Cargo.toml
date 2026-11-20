@@ -1,0 +1,82 @@
+[package]
+name = "isard-wgpu"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "isard's engine on wgpu: WebGPU or its WebGL2 fallback in WebAssembly; Vulkan, Metal, DirectX 12 natively"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["webgpu"]
+# The browser's WebGPU, the main module
+webgpu = ["wgpu/webgpu"]
+# wgpu's WebGL2 fallback: a module of its own, loaded where a device has no WebGPU (without `webgpu`: built
+# `--no-default-features --features webgl`)
+webgl = ["wgpu/webgl"]
+
+# On every target. The exports' `#[wasm_bindgen]` annotations are inert off wasm32: the methods are plain Rust there
+[dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+isard-core = { path = "../../core" }
+isard-scene = { path = "../../scene" }
+isard-geodesy = { path = "../../geodesy" }
+# The flow layers' particles (`isard_weather::flow`)
+isard-weather = { path = "../../weather" }
+glam = { workspace = true, features = ["bytemuck"] }
+wasm-bindgen.workspace = true
+wgpu = { version = "=30.0.2", default-features = false, features = ["wgsl"] }
+# The models' files, decoded here natively (`render::layers::models`); in a browser with the page's properties too
+tiles3d = { package = "isard-tiles3d", path = "../../tiles3d", default-features = false }
+
+# The browser: its host (`host::web`), and the layers whose tiles the page's decoding workers load (3D Tiles, models,
+# point clouds)
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys.workspace = true
+lidar = { package = "isard-lidar", path = "../../lidar" }
+tiles3d = { package = "isard-tiles3d", path = "../../tiles3d", default-features = false, features = ["js"] }
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3.106", features = [
+  "AbortController",
+  "AbortSignal",
+  "Blob",
+  "BlobPropertyBag",
+  "ColorSpaceConversion",
+  "Headers",
+  "HtmlCanvasElement",
+  "HtmlVideoElement",
+  "ImageBitmap",
+  "ImageBitmapOptions",
+  "OffscreenCanvas",
+  "Performance",
+  "PremultiplyAlpha",
+  "RequestCache",
+  "RequestInit",
+  "Response",
+  "WebGlFramebuffer",
+  "Window",
+  "console",
+] }
+
+# Natively: Vulkan, Metal or DirectX 12 (`host::native`)
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
+
+[dev-dependencies]
+# Every WGSL module validated, and translated to GLSL ES as the WebGL2 fallback takes it (`render/shaders.rs`'s tests):
+# the version wgpu uses
+naga = { version = "=30.0.2", features = ["glsl-out", "wgsl-in"] }
+# wgpu's capabilities of a device, as naga validates its modules
+wgpu-naga-bridge = "=30.0.2"
+# The native test's pictures, read and written as the visual tests' (`tests/native.rs`)
+png = "0.18"
+# The model's file the native test builds
+bytemuck = "1"
+
+[lints]
+workspace = true

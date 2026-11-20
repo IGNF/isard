@@ -2,14 +2,9 @@
 //! layers (`Sublayer`: what each draws, its dashes, joins, translation, zoom range), as the page gives them, the
 //! prisms its fills are drawn as over the relief, the features of each sublayer in a tile.
 
-use crate::mesh::shapes;
 use crate::style::LayerStyle;
 use glam::DVec2;
 
-/// Grid cells across a tile of the ground: the engines' tile mesh
-const GROUND_CELLS: f64 = 16.0;
-/// Metres a margin of the prisms adds, below and above what they must hold
-const PRISM_MARGIN: f64 = 10.0;
 /// CSS pixels across a tile at zoom 0: the world
 const TILE_SIZE: f64 = 512.0;
 
@@ -146,32 +141,6 @@ impl Sublayer {
     }
 }
 
-/// How far a chord `length` metres long sags under a sphere of `radius`
-fn sag(length: f64, radius: f64) -> f64 {
-    length * length / (8.0 * radius)
-}
-
-/// Bottom and top of the prisms of a tile `size` across (Mercator) in relief (metres, exaggerated as the ground is):
-/// the ground's lowest and highest altitudes over it (`ground`, before exaggeration), the bottom lowered by how far the
-/// ground's chords sag under the globe (the ground drawn at most one level coarser than the tile: 16 cells across
-/// twice its size) and by its skirts (5 % of a tile of its size), the top raised by how far the fills' own chords sag
-/// (cut at `shapes::SQUARE`); never past the body's whole range (`whole`), which holds any ground. Tight prisms are
-/// what keeps the shadow volumes cheap: their walls cover the screen in a tilted view
-#[must_use]
-pub fn prism_heights(ground: (f32, f32), exaggeration: f32, size: f64, radius: f64, whole: (f64, f64)) -> (f64, f64) {
-    let exaggeration = f64::from(exaggeration);
-    let (low, high) = (f64::from(ground.0) * exaggeration, f64::from(ground.1) * exaggeration);
-    let (lo, hi) = (low.min(high), low.max(high));
-    // Metres across the tile at the equator: no less anywhere else
-    let metres = size * std::f64::consts::TAU * radius;
-    let ground_chord = 2.0 * metres / GROUND_CELLS * std::f64::consts::SQRT_2;
-    let fill_chord = metres.min(shapes::SQUARE * std::f64::consts::TAU * radius) * std::f64::consts::SQRT_2;
-    let bottom = lo - sag(ground_chord, radius) - 0.05 * metres - PRISM_MARGIN;
-    let top = hi + sag(fill_chord, radius) + PRISM_MARGIN;
-
-    (bottom.max(whole.0).min(lo), top.min(whole.1).max(hi))
-}
-
 /// Per sublayer, its features (first, end) from the sublayer of each feature (those of a sublayer come together, after
 /// the sublayer before's); a sublayer with none: (0, 0)
 #[must_use]
@@ -278,27 +247,6 @@ mod tests {
         assert!(line.lit && line.translate_viewport);
         assert_eq!((line.translate, circle.translate), ([3.0, 4.0], [0.0, 0.0]));
         assert!(!circle.style.visible && circle.cap == 1);
-    }
-
-    #[test]
-    fn prisms_hold_the_ground_of_their_tile_and_no_more() {
-        let radius = isard_geodesy::body::Body::EARTH.radius;
-        let whole = (-3250.0, 9400.0);
-        // A tile of level 14 over Paris: 30 to 130 m
-        let (bottom, top) = prism_heights((30.0, 130.0), 1.0, 1.0 / 16384.0, radius, whole);
-
-        assert!(bottom < 30.0 && bottom > -200.0, "{bottom}");
-        assert!(top > 130.0 && top < 150.0, "{top}");
-        // Exaggerated as the ground is
-        let (b2, t2) = prism_heights((30.0, 130.0), 2.0, 1.0 / 16384.0, radius, whole);
-
-        assert!(b2 < 60.0 && t2 > 260.0);
-        // A tile of level 3: the ground's chords sag past the body's whole range, held to it; the fills' chords cut at
-        // `shapes::SQUARE` sag some 4 km
-        let (b3, t3) = prism_heights((0.0, 100.0), 1.0, 1.0 / 8.0, radius, whole);
-
-        assert_eq!(b3, -3250.0);
-        assert!(t3 > 3000.0 && t3 < 5000.0, "{t3}");
     }
 
     #[test]

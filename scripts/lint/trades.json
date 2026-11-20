@@ -5,7 +5,7 @@
     "src": ["bind", "cli", "decoding", "layers", "map", "react", "style", "ui", "util", "wasm", "workers"],
     "test": ["bind", "cli", "decoding", "layers", "map", "react", "shared", "style", "ui", "util", "workers"],
     "rust": ["draw", "loading", "mesh", "pick", "raster", "style", "view"],
-    "scene": ["features", "fills", "frame", "ground", "overlay"]
+    "scene": ["backdrop", "effects", "features", "fills", "frame", "graph", "ground", "overlay", "raster", "shadows"]
   },
   "trades": {
     "geodesy": {
@@ -17,13 +17,13 @@
     "data": {
       "about": "Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers",
       "ts": "data",
-      "rust": ["crates/core/src/data"],
+      "rust": ["crates/core/src/data", "crates/scene/src/data"],
       "uses": ["geodesy"]
     },
     "networks": {
       "about": "Networks and their flows of traffic",
       "ts": "networks",
-      "rust": ["crates/core/src/networks.rs"],
+      "rust": ["crates/core/src/networks.rs", "crates/scene/src/networks"],
       "uses": ["data"]
     },
     "relief": {
@@ -35,7 +35,7 @@
     "weather": {
       "about": "A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow",
       "ts": "weather",
-      "rust": ["crates/weather"],
+      "rust": ["crates/weather", "crates/scene/src/weather"],
       "uses": []
     },
     "lidar": {

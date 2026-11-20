@@ -15,6 +15,8 @@ pub struct Frame<'a> {
     pub camera: &'a Camera,
     /// The frame's view
     pub view: &'a View,
+    /// The sun's view over the ground (its shadows), when the sun shines
+    pub sun: Option<&'a View>,
     /// Device pixels per CSS pixel
     pub pixel_ratio: f64,
     /// The relief: its tiles and its vertical exaggeration; None on flat ground
@@ -23,6 +25,10 @@ pub struct Frame<'a> {
     pub drape: Option<&'a dyn TilePool>,
     /// How dark the night is (0 to 1)
     pub night: f32,
+    /// The canvas (device pixels)
+    pub canvas: (u32, u32),
+    /// Whether an effect reads the features' ids this frame (the picking's pass over the whole canvas)
+    pub effect_ids: bool,
     /// The images the backend makes for the frame, as the layers' groups bind them
     pub images: Images,
 }
@@ -32,6 +38,11 @@ pub struct Frame<'a> {
 pub struct Images {
     /// The icon atlas the patterns and symbols read, and its size (pixels)
     pub icons: Option<(Object, (u32, u32))>,
+    /// The glyph atlas the symbols read (an array of pages), and the size of a page (pixels)
+    pub glyphs: Option<(Object, (u32, u32))>,
+    /// The solid scene's depth from the camera in a color (a layer asking for it: the labels hidden behind the
+    /// buildings)
+    pub scene_depth: Option<Object>,
     /// The relief's ground alone from the camera, its depth in a color (a layer asking for it, in relief)
     pub ground_depth: Option<Object>,
 }

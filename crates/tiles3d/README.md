@@ -16,7 +16,7 @@ flowchart LR
     decode["decode<br/>container · glTF · accessors ·<br/>meshopt · metadata · splats"] --> vertices["vertices<br/>as the GPU takes them"]
   end
   draco["Draco, KTX2<br/>(their official decoders)"] -.-> decode
-  vertices --> upload["engine-wgpu uploads"]
+  vertices --> upload["renderers/wgpu uploads"]
 ```
 
 ```sh

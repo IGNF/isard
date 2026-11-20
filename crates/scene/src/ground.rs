@@ -482,9 +482,11 @@ impl Resources for Ground {
         let (grid, (instances, _)) = (self.grid.as_deref()?, self.buffers.as_ref()?);
 
         ((draw.mesh.0 as usize) < self.draws.len()).then_some(Mesh {
-            vertices: &grid.vertices,
+            vertices: Some(&grid.vertices),
             indices: Some(&grid.indices),
             instances: Some(instances),
+            more: None,
+            short: false,
         })
     }
 
@@ -591,6 +593,10 @@ mod tests {
 
         fn height_range(&self, _: DVec2, _: DVec2) -> (f32, f32) {
             (0.0, 0.0)
+        }
+
+        fn altitude(&self, _: DVec2) -> Option<f64> {
+            None
         }
     }
 

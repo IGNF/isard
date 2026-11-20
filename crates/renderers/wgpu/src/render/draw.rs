@@ -1,0 +1,281 @@
+//! The draw lists' backend on wgpu: a layer's list (`isard_core::draw::DrawList`, made by its `prepare`) encoded into
+//! a pass of the frame (`encode`, or a part of it: `encode_part`), each material drawn with its pipelines
+//! (`Materials`, made from their description: `steps`), each draw with what its handles name (`Resources`): the
+//! buffers and tables of the GPU's memory (`memory`)
+
+pub mod blocks;
+pub mod groups;
+pub mod memory;
+pub mod steps;
+
+use crate::layer::Encode;
+use crate::render::Shared;
+use isard_core::draw::{self, Draw, DrawList, Material, Mesh, Pass};
+use std::cell::OnceCell;
+use std::ops::Range;
+use std::rc::Rc;
+
+/// The groups a draw binds after the view's (1 to 3): the overlay's, the features', its material's own; each with its
+/// dynamic offset when its layout has one (a vector style's sublayer's slot). Groups are shared objects: a clone costs a
+/// count, and two clones of one group are equal
+pub type Groups = [Option<(wgpu::BindGroup, Option<u32>)>; 3];
+
+/// What a layer holds for the handles of its list
+pub trait Resources {
+    /// The mesh `draw` draws; None when it is gone (the draw left out)
+    fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>>;
+
+    /// The groups of `draw`'s bindings (and of its mesh's, when some are bound per mesh: a vector tile's), made by the
+    /// backend from what they bind (`shared.memory`); None when they are gone or not made yet (the draw left out)
+    fn groups(&self, draw: &Draw, shared: &Shared) -> Option<Groups>;
+}
+
+/// A layer on the core's resources (`isard_core::draw::Resources`): its meshes by handle, its groups made here from
+/// their description (`groups`)
+impl<T: draw::Resources> Resources for T {
+    fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
+        draw::Resources::mesh(self, draw)
+    }
+
+    fn groups(&self, draw: &Draw, shared: &Shared) -> Option<Groups> {
+        match self.bindings(draw)? {
+            draw::Bindings::Blocks {
+                overlay,
+                features,
+                batch,
+            } => Some([
+                Some((groups::overlay(shared, &overlay), overlay.offset)),
+                Some((groups::features(shared, &features), features.offset)),
+                Some((groups::blocks(shared, &batch)?, batch.offset)),
+            ]),
+            draw::Bindings::Tiles {
+                overlay,
+                features,
+                sublayer,
+            } => Some([
+                Some((groups::overlay(shared, &overlay), overlay.offset)),
+                Some((groups::tile_features(shared, &features), features.offset)),
+                Some((groups::vector_sublayers(shared, &sublayer)?, sublayer.offset)),
+            ]),
+            draw::Bindings::Models {
+                overlay,
+                primitive,
+                image,
+            } => Some([
+                Some((groups::overlay(shared, &overlay), overlay.offset)),
+                Some((groups::models(shared, &primitive)?, primitive.offset)),
+                Some((groups::model_image(shared, &image)?, None)),
+            ]),
+            draw::Bindings::Symbols {
+                overlay,
+                symbols,
+                scene,
+            } => Some([
+                Some((groups::overlay(shared, &overlay), overlay.offset)),
+                Some((groups::symbols(shared, &symbols)?, symbols.offset)),
+                Some((groups::symbols_scene(shared, &scene)?, None)),
+            ]),
+            draw::Bindings::Flow { overlay, flow } => Some([
+                Some((groups::overlay(shared, &overlay), overlay.offset)),
+                Some((groups::flow(shared, &flow)?, flow.offset)),
+                None,
+            ]),
+            draw::Bindings::Network { overlay, network } => Some([
+                Some((groups::overlay(shared, &overlay), overlay.offset)),
+                Some((groups::network(shared, &network)?, network.offset)),
+                None,
+            ]),
+            draw::Bindings::Volumes {
+                overlay,
+                features,
+                heights,
+            } => Some([
+                Some((groups::overlay(shared, &overlay), overlay.offset)),
+                Some((groups::features(shared, &features), features.offset)),
+                Some((groups::volumes(shared, &heights)?, None)),
+            ]),
+            draw::Bindings::Fills { fills, features } => Some([
+                Some((groups::fills(shared, &fills)?, fills.offset)),
+                Some((groups::features(shared, &features), features.offset)),
+                None,
+            ]),
+            draw::Bindings::Lines {
+                overlay,
+                features,
+                lines,
+            } => Some([
+                Some((groups::overlay(shared, &overlay), overlay.offset)),
+                Some((groups::features(shared, &features), features.offset)),
+                Some((groups::lines(shared, &lines)?, lines.offset)),
+            ]),
+            draw::Bindings::Circles {
+                overlay,
+                features,
+                circles,
+            } => Some([
+                Some((groups::overlay(shared, &overlay), overlay.offset)),
+                Some((groups::features(shared, &features), features.offset)),
+                Some((groups::circles(shared, &circles)?, circles.offset)),
+            ]),
+            // Drawn by their own passes (`RasterPass`, `Backdrop`), in the frame's order, their one group of their
+            // layout
+            draw::Bindings::Ground { .. } | draw::Bindings::Own { .. } => None,
+        }
+    }
+}
+
+/// The pipelines of each material, made with the first layer drawing it
+#[derive(Default)]
+pub struct Materials {
+    /// An extrusion layer's blocks (`draw::Blocks::Batches`)
+    pub blocks: OnceCell<Rc<blocks::Pipelines>>,
+    /// A vector style's (its blocks, fills, lines, glow, circles), made with the vector tiles' pipelines, whose
+    /// groups they bind
+    pub tiles: OnceCell<steps::Steps>,
+    /// A circle layer's (`Material::Circles`)
+    pub circles: OnceCell<Rc<crate::render::layers::features::circles::Pipelines>>,
+    /// A model layer's (`Material::Models`)
+    pub models: OnceCell<Rc<crate::render::layers::models::Pipelines>>,
+    /// A symbol layer's (`Material::Symbols`)
+    pub symbols: OnceCell<Rc<crate::render::layers::symbols::Pipelines>>,
+    /// A flow's (`Material::Flow`)
+    pub flow: OnceCell<Rc<crate::render::layers::flow::Pipelines>>,
+    /// A network's (`Material::Network`)
+    pub network: OnceCell<Rc<crate::render::layers::network::Pipelines>>,
+    /// A volume layer's (`Material::Volumes`)
+    pub volumes: OnceCell<Rc<crate::render::layers::features::volumes::Pipelines>>,
+    /// A fill layer's (`Material::Fills`)
+    pub fills: OnceCell<Rc<crate::render::layers::features::fills::Pipelines>>,
+    /// A line layer's (`Material::Lines`)
+    pub lines: OnceCell<Rc<crate::render::layers::features::lines::Pipelines>>,
+}
+
+impl Materials {
+    /// The pipelines `material` is drawn with in `pass`, in turn, each over all the run's draws (a translucent
+    /// material's depth, then its colors); `clipped`, their variants cut by the clipping volume. None before the first
+    /// layer of the material made them
+    fn steps(&self, material: Material, pass: Pass, clipped: bool) -> &[wgpu::RenderPipeline] {
+        let steps = match material {
+            Material::Blocks {
+                source: draw::Blocks::Batches,
+                ..
+            } => self.blocks.get().map(|blocks| &blocks.steps),
+            Material::Circles => self.circles.get().map(|circles| &circles.steps),
+            Material::Lines { .. } => self.lines.get().map(|lines| &lines.steps),
+            Material::Fills { .. } => self.fills.get().map(|fills| &fills.steps),
+            Material::Volumes => self.volumes.get().map(|volumes| &volumes.steps),
+            Material::Network { .. } => self.network.get().map(|network| &network.steps),
+            Material::Flow => self.flow.get().map(|flow| &flow.steps),
+            Material::Symbols { .. } => self.symbols.get().map(|symbols| &symbols.steps),
+            Material::Models { .. } => self.models.get().map(|models| &models.steps),
+            _ => self.tiles.get(),
+        };
+
+        steps.map_or(&[], |steps| steps.get(material, pass, clipped))
+    }
+}
+
+/// Encodes `list` into `pass`, one of the frame's passes taking part in `at` (`isard_core::draw::graph`)
+pub fn encode(pass: &mut wgpu::RenderPass<'_>, list: (&DrawList, &dyn Resources), at: Pass, encode: &Encode) {
+    encode_part(pass, list, 0..list.0.count(), at, encode);
+}
+
+/// Encodes the draws `part` of `list` (`DrawList::count` before and after them) into `pass`, one of the frame's
+/// passes taking part in `at`: the view's group of `encode`, then each run of one material with its pipelines, each
+/// draw with its mesh, its groups and its spans (of indices, or of instances bound from the first: the WebGL2 fallback
+/// has no first instance). A group is not bound again while it stays the same under one pipeline (the tiles of a
+/// vector style share their sublayer's). A step's stencil is the caller's to prepare (`FramePass`): a clear one before
+/// a count (`Stencil::Count`), the run's reference for `Stencil::Once`
+pub fn encode_part(
+    pass: &mut wgpu::RenderPass<'_>,
+    (list, resources): (&DrawList, &dyn Resources),
+    part: Range<usize>,
+    at: Pass,
+    encode: &Encode,
+) {
+    if !list.draws_in(at) || part.is_empty() {
+        return;
+    }
+    let objects = encode.shared.memory.objects();
+
+    pass.set_bind_group(0, encode.view_group, &[]);
+    for (material, draws) in list.runs_in(part) {
+        for pipeline in encode.shared.materials.steps(material, at, encode.clipped) {
+            let mut bound: [Option<(wgpu::BindGroup, Option<u32>)>; 3] = [None, None, None];
+
+            pass.set_pipeline(pipeline);
+            for draw in draws {
+                let (Some(mesh), Some(groups)) = (resources.mesh(draw), resources.groups(draw, encode.shared)) else {
+                    continue;
+                };
+                let vertices = mesh.vertices.map(|v| objects.buffer(v));
+
+                for ((index, group), last) in (1..).zip(groups).zip(&mut bound) {
+                    let Some((group, offset)) = group else {
+                        continue;
+                    };
+
+                    if last.as_ref().is_none_or(|(g, o)| *g != group || *o != offset) {
+                        pass.set_bind_group(index, &group, offset.as_slice());
+                        *last = Some((group, offset));
+                    }
+                }
+                if let Some(indices) = mesh.indices {
+                    // The instances of a second buffer bound from the draw's first (the WebGL2 fallback has no first
+                    // instance), else the draw's own
+                    let instances = match mesh.instances {
+                        Some(buffer) => {
+                            let stride = u64::from(material.vertices().buffers[1].stride);
+
+                            pass.set_vertex_buffer(
+                                1,
+                                objects
+                                    .buffer(buffer)
+                                    .slice(u64::from(draw.instances.0) * stride..u64::from(draw.instances.1) * stride),
+                            );
+                            0..draw.instances.1 - draw.instances.0
+                        }
+                        None => draw.instances.0..draw.instances.1,
+                    };
+
+                    if let Some(vertices) = vertices {
+                        pass.set_vertex_buffer(0, vertices.slice(..));
+                    }
+                    // A third buffer whole (a model's features or skin)
+                    if let Some(more) = mesh.more {
+                        pass.set_vertex_buffer(2, objects.buffer(more).slice(..));
+                    }
+
+                    let format = if mesh.short {
+                        wgpu::IndexFormat::Uint16
+                    } else {
+                        wgpu::IndexFormat::Uint32
+                    };
+
+                    pass.set_index_buffer(objects.buffer(indices).slice(..), format);
+                    for span in list.spans(draw) {
+                        pass.draw_indexed(span.first..span.end, 0, instances.clone());
+                    }
+                } else {
+                    // The instances from the span's first, a second buffer's too (a line's pieces in space, their
+                    // heights); none for a triangle over the screen
+                    let buffers = material.vertices().buffers;
+                    let stride = |k: usize| buffers.get(k).map_or(0, |b| u64::from(b.stride));
+                    let second = mesh.instances.map(|b| objects.buffer(b));
+
+                    for span in list.spans(draw) {
+                        let (first, end) = (u64::from(span.first), u64::from(span.end));
+
+                        if let Some(vertices) = vertices {
+                            pass.set_vertex_buffer(0, vertices.slice(first * stride(0)..end * stride(0)));
+                        }
+                        if let Some(second) = second {
+                            pass.set_vertex_buffer(1, second.slice(first * stride(1)..end * stride(1)));
+                        }
+                        pass.draw(span.vertices.0..span.vertices.1, 0..span.end - span.first);
+                    }
+                }
+            }
+        }
+    }
+}

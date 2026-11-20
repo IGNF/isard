@@ -1,0 +1,477 @@
+//! The groups of a draw's bindings on wgpu, made from their description (`isard_core::draw::Group`): each with its
+//! layout, its slots' objects looked up in the GPU's memory, an empty slot bound to the engine's empty object of its
+//! kind; kept by the memory while what they bind lives (`Memory::group`, by their own uniforms).
+
+use crate::render::Shared;
+use crate::render::draw::memory::{GroupKey, Objects};
+use crate::render::layers::features::Features;
+use crate::render::shared::overlay::Overlay;
+use isard_core::draw::Group;
+use isard_scene::cartography::vectors::SLOT;
+use isard_scene::ground::GROUND_UNIFORMS;
+
+/// A slot's texture view, or `empty` when the slot is empty or its object freed
+fn view<'a>(objects: &'a Objects, group: &Group, slot: usize, empty: &'a wgpu::TextureView) -> &'a wgpu::TextureView {
+    group.objects[slot]
+        .and_then(|object| objects.view(object))
+        .unwrap_or(empty)
+}
+
+/// A slot's texture view, which the material never leaves empty (a described group borrows the handles of what it
+/// binds: they live)
+fn table<'a>(objects: &'a Objects, group: &Group, slot: usize) -> &'a wgpu::TextureView {
+    group.objects[slot]
+        .and_then(|object| objects.view(object))
+        .unwrap_or_else(|| unreachable!("a described group's tables are alive"))
+}
+
+/// A texture of a group
+fn texture(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
+    wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::TextureView(view),
+    }
+}
+
+/// The key a group is kept by: its kind, its uniforms, its other objects; kept by its uniforms (no other group binds
+/// them)
+fn key(kind: &'static str, group: &Group) -> GroupKey {
+    match group.uniforms {
+        Some(uniforms) => GroupKey {
+            kind,
+            own: uniforms.id(),
+            owner: uniforms.object(),
+            binds: group.objects,
+        },
+        // Tables alone: kept by its first
+        None => GroupKey {
+            kind,
+            own: u32::MAX,
+            owner: first_table(group),
+            binds: group.objects,
+        },
+    }
+}
+
+/// A group's first table, which the material never leaves empty
+fn first_table(group: &Group) -> isard_core::draw::gpu::Object {
+    group.objects[0].unwrap_or_else(|| unreachable!("a described group's tables are alive"))
+}
+
+/// The same for a group whose uniforms others bind too (a slot of them read each): kept by its first table, its own
+fn key_by_table(kind: &'static str, group: &Group) -> GroupKey {
+    GroupKey {
+        owner: first_table(group),
+        ..key(kind, group)
+    }
+}
+
+/// A group's uniforms (its binding 0): whole, or a window of `slot` bytes when it reads a slot of them (its offset
+/// given per draw)
+fn uniforms<'a>(objects: &'a Objects, group: &Group, slot: u64) -> wgpu::BindGroupEntry<'a> {
+    let buffer = objects.buffer(
+        group
+            .uniforms
+            .unwrap_or_else(|| unreachable!("a group binding uniforms is described with them")),
+    );
+
+    wgpu::BindGroupEntry {
+        binding: 0,
+        resource: match group.offset {
+            Some(_) => wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                buffer,
+                offset: 0,
+                size: wgpu::BufferSize::new(slot),
+            }),
+            None => buffer.as_entire_binding(),
+        },
+    }
+}
+
+/// A group of `layout` binding `entries`
+fn create(
+    shared: &Shared,
+    kind: &'static str,
+    layout: &wgpu::BindGroupLayout,
+    entries: &[wgpu::BindGroupEntry],
+) -> wgpu::BindGroup {
+    shared.memory.device().create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some(kind),
+        layout,
+        entries,
+    })
+}
+
+/// The overlay's group (1): the anchor, the relief's page table and pool, the draped raster's, and the sampler
+pub fn overlay(shared: &Shared, group: &Group) -> wgpu::BindGroup {
+    shared.memory.group(key("overlay", group), |objects| {
+        let entries = [
+            uniforms(objects, group, 0),
+            texture(1, view(objects, group, 0, &shared.empty_page)),
+            texture(2, view(objects, group, 1, &shared.empty_heights)),
+            texture(3, view(objects, group, 2, &shared.empty_page)),
+            texture(4, view(objects, group, 3, &shared.empty_pool)),
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::Sampler(&shared.linear),
+            },
+        ];
+
+        create(shared, "overlay", &shared.overlay_layout, &entries)
+    })
+}
+
+/// The features' group (2): their uniforms, their styles, values, visibility and ramp, and the ramp's sampler
+pub fn features(shared: &Shared, group: &Group) -> wgpu::BindGroup {
+    shared.memory.group(key("features", group), |objects| {
+        let entries = [
+            uniforms(objects, group, 0),
+            texture(1, table(objects, group, 0)),
+            texture(2, table(objects, group, 1)),
+            texture(3, table(objects, group, 2)),
+            texture(4, table(objects, group, 3)),
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::Sampler(&shared.linear),
+            },
+        ];
+
+        create(shared, "features", &shared.features_layout, &entries)
+    })
+}
+
+/// A vector tile's features' group (2): its sublayer's slot of the layer's feature uniforms, its styles, values,
+/// visibility and ramp, the ramp's sampler, its line table
+pub fn tile_features(shared: &Shared, group: &Group) -> wgpu::BindGroup {
+    shared.memory.group(key_by_table("tile features", group), |objects| {
+        let slot = size_of::<isard_scene::features::FeatureUniforms>() as u64;
+        let entries = [
+            uniforms(objects, group, slot),
+            texture(1, table(objects, group, 0)),
+            texture(2, table(objects, group, 1)),
+            texture(3, table(objects, group, 2)),
+            texture(4, table(objects, group, 3)),
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::Sampler(&shared.linear),
+            },
+            texture(6, table(objects, group, 5)),
+        ];
+
+        create(shared, "tile features", &shared.tile_features_layout, &entries)
+    })
+}
+
+/// A vector tile layer's group (3) for a slot of its sublayers' (`SLOT` bytes, read at the group's offset): what the
+/// sublayer draws, the icon atlas, the relief's ground depth, the pixels' colors of its fill sublayers over the relief
+/// (an empty array without); None before the first vector layer made their pipelines (and its layout)
+pub fn vector_sublayers(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let (layout, no_pixels) = shared.vectors.get()?.sublayers();
+
+    Some(shared.memory.group(key("vector sublayers", group), |objects| {
+        let entries = [
+            uniforms(objects, group, SLOT),
+            texture(1, view(objects, group, 0, &shared.empty_icons)),
+            texture(2, view(objects, group, 1, &shared.empty_icons)),
+            texture(3, view(objects, group, 2, no_pixels)),
+        ];
+
+        create(shared, "vector sublayers", layout, &entries)
+    }))
+}
+
+/// A vector tile's group (3) in the pass of a fill sublayer's pixels' colors over the relief: its uniforms, the
+/// ground point under each pixel, its triangles and each square's range of them; None before the first vector layer
+/// made its pipelines (and its layout)
+pub fn vector_pixels(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let layout = shared.vectors.get()?.pixels_layout();
+
+    Some(shared.memory.group(key("vector pixels", group), |objects| {
+        let entries = [
+            uniforms(objects, group, 0),
+            texture(1, table(objects, group, 0)),
+            texture(2, table(objects, group, 1)),
+            texture(3, table(objects, group, 2)),
+        ];
+
+        create(shared, "vector pixels", layout, &entries)
+    }))
+}
+
+/// The ground's group (1) of a draw of the raster pass: its slot of the pass's uniforms (`SLOT` bytes, read at the
+/// group's offset), the sampler, the pools of its stack's sources (the engine's empty one where it has none), the
+/// relief's pool of altitudes (the empty one on flat ground); `layout` the pass's
+pub fn ground(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) -> wgpu::BindGroup {
+    shared.memory.group(key("ground", group), |objects| {
+        let entries = [
+            uniforms(objects, group, GROUND_UNIFORMS),
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(&shared.linear),
+            },
+            texture(2, view(objects, group, 1, &shared.empty_pool)),
+            texture(3, view(objects, group, 2, &shared.empty_pool)),
+            texture(4, view(objects, group, 3, &shared.empty_pool)),
+            texture(5, view(objects, group, 4, &shared.empty_pool)),
+            texture(6, view(objects, group, 5, &shared.empty_heights)),
+        ];
+
+        create(shared, "ground", layout, &entries)
+    })
+}
+
+/// A group of its uniforms alone (`layout`'s binding 0): the backdrop's, each its own
+pub fn own_uniforms(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) -> wgpu::BindGroup {
+    shared.memory.group(key("uniforms", group), |objects| {
+        create(shared, "uniforms", layout, &[uniforms(objects, group, 0)])
+    })
+}
+
+/// The shadows' group (`Material::Shade`, at 0): their uniforms, the camera's depth in a color and `samplers`' first
+/// (the nearest texel), the sun's map's depth and `samplers`' second (compared)
+pub fn shade(
+    shared: &Shared,
+    layout: &wgpu::BindGroupLayout,
+    group: &Group,
+    samplers: (&wgpu::Sampler, &wgpu::Sampler),
+) -> wgpu::BindGroup {
+    shared.memory.group(key("shade", group), |objects| {
+        let entries = [
+            uniforms(objects, group, 0),
+            texture(1, table(objects, group, 0)),
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::Sampler(samplers.0),
+            },
+            texture(3, table(objects, group, 2)),
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::Sampler(samplers.1),
+            },
+        ];
+
+        create(shared, "shade", layout, &entries)
+    })
+}
+
+/// A line layer's group (3): its uniforms and its line table; None before the first line layer made the material's
+/// pipelines (and its layout)
+pub fn lines(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let layout = &shared.materials.lines.get()?.layout;
+
+    Some(shared.memory.group(key("lines", group), |objects| {
+        let entries = [uniforms(objects, group, 0), texture(1, table(objects, group, 0))];
+
+        create(shared, "lines", layout, &entries)
+    }))
+}
+
+/// A fill layer's group (1): its uniforms, the relief's ground and each pixel's feature (stand-ins where empty), its
+/// squares' heights, its triangles and each square's range of them; None before the first fill layer made the
+/// material's pipelines (and its layout)
+pub fn fills(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let (layout, (no_ground, no_features)) = shared.materials.fills.get()?.group();
+
+    Some(shared.memory.group(key("fills", group), |objects| {
+        let entries = [
+            uniforms(objects, group, 0),
+            texture(1, view(objects, group, 0, no_ground)),
+            texture(2, view(objects, group, 1, no_features)),
+            texture(3, table(objects, group, 2)),
+            texture(4, table(objects, group, 3)),
+            texture(5, table(objects, group, 4)),
+        ];
+
+        create(shared, "fills", layout, &entries)
+    }))
+}
+
+/// A network's group (2): a pass's slot of its uniforms (its offset given per draw), the nodes' values, the edges'
+/// nodes, costs and scales, the ramp and its sampler; None before the first network made the material's pipelines (and
+/// its layout)
+pub fn network(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let layout = &shared.materials.network.get()?.layout;
+
+    Some(shared.memory.group(key("network", group), |objects| {
+        let slot = size_of::<isard_scene::networks::network::NetworkUniforms>() as u64;
+        let entries = [
+            uniforms(objects, group, slot),
+            texture(1, table(objects, group, 0)),
+            texture(2, table(objects, group, 1)),
+            texture(3, table(objects, group, 2)),
+            texture(4, table(objects, group, 3)),
+            texture(5, table(objects, group, 4)),
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: wgpu::BindingResource::Sampler(&shared.linear),
+            },
+        ];
+
+        create(shared, "network", layout, &entries)
+    }))
+}
+
+/// A model's primitive's group (2): its slot of the primitives' uniforms (a dynamic offset), the images' sampler, the
+/// palette of its joints (a buffer); None before the first model layer made the material's pipelines (and its layout)
+pub fn models(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let pipelines = shared.materials.models.get()?;
+
+    Some(shared.memory.group(key("models", group), |objects| {
+        let palette = group.objects[1]
+            .and_then(|object| objects.buffer_of(object))
+            .unwrap_or_else(|| unreachable!("a model's palette is alive"));
+        let entries = [
+            uniforms(
+                objects,
+                group,
+                size_of::<isard_scene::city::models::PrimitiveUniforms>() as u64,
+            ),
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(&pipelines.sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: palette.as_entire_binding(),
+            },
+        ];
+
+        create(shared, "models", &pipelines.layout, &entries)
+    }))
+}
+
+/// A model's primitive's image (group 3, binding 1): its texture, else the pipelines' white texel. None before the
+/// first model layer made the material's pipelines (and its layout)
+pub fn model_image(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let pipelines = shared.materials.models.get()?;
+
+    if group.objects[0].is_none() {
+        return Some(pipelines.white.clone());
+    }
+
+    Some(shared.memory.group(key("models image", group), |objects| {
+        create(
+            shared,
+            "models image",
+            &pipelines.image_layout,
+            &[texture(1, view(objects, group, 0, &shared.empty_icons))],
+        )
+    }))
+}
+
+/// A symbol layer's group (2): its uniforms, its tables, the glyphs' atlas and the icons' (the empty ones without), their
+/// sampler; None before the first symbol layer made the material's pipelines (and its layout)
+pub fn symbols(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let layout = &shared.materials.symbols.get()?.layout;
+
+    Some(shared.memory.group(key("symbols", group), |objects| {
+        let entries = [
+            uniforms(objects, group, 0),
+            texture(1, table(objects, group, 0)),
+            texture(2, table(objects, group, 1)),
+            texture(3, table(objects, group, 2)),
+            texture(4, table(objects, group, 3)),
+            texture(5, view(objects, group, 4, &shared.empty_glyphs)),
+            texture(6, view(objects, group, 5, &shared.empty_icons)),
+            wgpu::BindGroupEntry {
+                binding: 7,
+                resource: wgpu::BindingResource::Sampler(&shared.linear),
+            },
+        ];
+
+        create(shared, "symbols", layout, &entries)
+    }))
+}
+
+/// A symbol layer's group (3): the solid scene's depth from the camera (binding 1), its first object; without, the
+/// pipelines' group of an empty image. None before the first symbol layer made the material's pipelines (and its
+/// layout)
+pub fn symbols_scene(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let pipelines = shared.materials.symbols.get()?;
+
+    if group.objects[0].is_none() {
+        return Some(pipelines.no_scene.clone());
+    }
+
+    Some(shared.memory.group(
+        GroupKey {
+            owner: first_table(group),
+            ..key("symbols scene depth", group)
+        },
+        |objects| {
+            create(
+                shared,
+                "symbols scene depth",
+                &pipelines.scene_layout,
+                &[texture(1, view(objects, group, 0, &shared.empty_icons))],
+            )
+        },
+    ))
+}
+
+/// A flow's group (2): its uniforms and its ring of trails; None before the first flow made the material's pipeline
+/// (and its layout)
+pub fn flow(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let layout = &shared.materials.flow.get()?.layout;
+
+    Some(shared.memory.group(key("flow", group), |objects| {
+        let entries = [uniforms(objects, group, 0), texture(1, table(objects, group, 0))];
+
+        create(shared, "flow", layout, &entries)
+    }))
+}
+
+/// A volume layer's group (3): its features' floors and ceilings (binding 1, no uniforms); None before the first
+/// volume layer made the material's pipelines (and its layout)
+pub fn volumes(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let layout = &shared.materials.volumes.get()?.layout;
+
+    Some(shared.memory.group(key("volumes", group), |objects| {
+        create(shared, "volumes", layout, &[texture(1, table(objects, group, 0))])
+    }))
+}
+
+/// A circle layer's group (3): its uniforms; None before the first circle layer made the material's pipelines (and its
+/// layout)
+pub fn circles(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let layout = &shared.materials.circles.get()?.layout;
+
+    Some(shared.memory.group(key("circles", group), |objects| {
+        create(shared, "circles", layout, &[uniforms(objects, group, 0)])
+    }))
+}
+
+/// An extrusion batch's group (3): its uniforms, the linked network's values, its anchors; None before the first
+/// extrusion layer made the material's pipelines (and its layout)
+pub fn blocks(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let layout = &shared.materials.blocks.get()?.layout;
+
+    Some(shared.memory.group(key("extrusions", group), |objects| {
+        let entries = [
+            uniforms(objects, group, 0),
+            texture(1, table(objects, group, 0)),
+            texture(2, table(objects, group, 1)),
+        ];
+
+        create(shared, "extrusions", layout, &entries)
+    }))
+}
+
+/// The wgpu group of a part of a layer that describes its own (`Overlay`, `Features`): made from its description, kept
+/// by the memory while what it binds lives
+pub trait Described {
+    /// Its group
+    fn group(&self, shared: &Shared) -> wgpu::BindGroup;
+}
+
+impl Described for Overlay {
+    fn group(&self, shared: &Shared) -> wgpu::BindGroup {
+        overlay(shared, &self.bindings())
+    }
+}
+
+impl Described for Features {
+    fn group(&self, shared: &Shared) -> wgpu::BindGroup {
+        features(shared, &self.bindings())
+    }
+}
