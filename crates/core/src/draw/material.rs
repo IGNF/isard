@@ -343,6 +343,42 @@ const VOLUME_FILLS: [Step; 2] = [
     },
     over(("vertex", "fragment"), Compare::Always, Stencil::Counted, Blend::Alpha),
 ];
+/// A fill layer's shadow volume, each pixel's feature read where it lies over the relief (`fragment_varied`: the
+/// features of colors of their own, the last polygon drawn on top)
+const VOLUME_FILLS_VARIED: [Step; 2] = [
+    VOLUME_FILLS[0],
+    over(
+        ("vertex", "fragment_varied"),
+        Compare::Always,
+        Stencil::Counted,
+        Blend::Alpha,
+    ),
+];
+/// A fill layer's features' ids, the effects read (the picking's pass): flat, and over the relief the shadow volume's
+/// count then each pixel's feature
+const FILL_IDS: [Step; 1] = [over(
+    ("vertex", "fragment_ids"),
+    Compare::Always,
+    Stencil::None,
+    Blend::Replace,
+)];
+const VOLUME_FILL_IDS: [Step; 2] = [
+    Step {
+        colors: false,
+        ..over(
+            ("vertex", "fragment_ids"),
+            Compare::Less,
+            Stencil::Count,
+            Blend::Replace,
+        )
+    },
+    over(
+        ("vertex", "fragment_ids_varied"),
+        Compare::Always,
+        Stencil::Counted,
+        Blend::Replace,
+    ),
+];
 /// Bent along the relief, hidden by what is nearer
 const LINES: [Step; 1] = [over(
     ("vertex_bent", "fragment_bent"),
@@ -613,6 +649,7 @@ impl Material {
             Self::Shade => Shader::Scene,
             Self::Circles => Shader::Circles,
             Self::Lines { .. } => Shader::Lines,
+            Self::Fills { .. } => Shader::Fills,
         }
     }
 
@@ -628,7 +665,7 @@ impl Material {
     pub const fn vertices(self) -> Vertices {
         match self {
             Self::Blocks { .. } => one(&BLOCK_BUFFER, Topology::Triangles),
-            Self::TileFills { .. } => one(&FILL_BUFFER, Topology::Triangles),
+            Self::TileFills { .. } | Self::Fills { .. } => one(&FILL_BUFFER, Topology::Triangles),
             Self::TileLines { .. } | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
             Self::TileCircles | Self::Circles => one(&POINT_BUFFER, Topology::Strip),
             // Each piece a strip built on screen
@@ -675,8 +712,15 @@ impl Material {
             (Self::Blocks { .. }, Pass::Pick) => &PICK,
             (Self::Blocks { .. }, Pass::Depth) => &DEPTH,
             (Self::Blocks { .. }, Pass::Lights) => &LIGHTS,
-            (Self::TileFills { volume: false }, Pass::Color) => &FLAT_FILLS,
-            (Self::TileFills { volume: true }, Pass::Color) => &VOLUME_FILLS,
+            (Self::TileFills { volume: false } | Self::Fills { volume: false, .. }, Pass::Color) => &FLAT_FILLS,
+            (
+                Self::TileFills { volume: true }
+                | Self::Fills {
+                    volume: true,
+                    varied: false,
+                },
+                Pass::Color,
+            ) => &VOLUME_FILLS,
             (Self::TileLines { translucent: false }, Pass::Color) => &LINES,
             (Self::TileLines { translucent: true }, Pass::Color) => &TRANSLUCENT_LINES,
             (Self::TileLines { .. }, Pass::Pick) => &PICK_LINES,
@@ -712,6 +756,21 @@ impl Material {
             ) => &LIFTED_LINES_ONCE,
             (Self::Lines { lifted: false, .. }, Pass::Pick) => &PICK_FEATURE_LINES,
             (Self::Lines { lifted: true, .. }, Pass::Pick) => &PICK_LIFTED_LINES,
+            (
+                Self::Fills {
+                    volume: true,
+                    varied: true,
+                },
+                Pass::Color,
+            ) => &VOLUME_FILLS_VARIED,
+            (Self::Fills { volume: false, .. }, Pass::Pick) => &FILL_IDS,
+            (
+                Self::Fills {
+                    volume: true,
+                    varied: true,
+                },
+                Pass::Pick,
+            ) => &VOLUME_FILL_IDS,
             (Self::TileCircles | Self::Circles, Pass::Pick) => &PICK_CIRCLES,
             (Self::Ground { lifted: false }, Pass::Color) => &FLAT_GROUND,
             (Self::Ground { lifted: true }, Pass::Color) => &LIFTED_GROUND,
@@ -732,7 +791,8 @@ impl Material {
                 | Self::Globe
                 | Self::Shade
                 | Self::Circles
-                | Self::Lines { .. },
+                | Self::Lines { .. }
+                | Self::Fills { .. },
                 _,
             ) => &[],
         }
@@ -810,6 +870,18 @@ mod tests {
             Material::Lines {
                 translucent: true,
                 lifted: true,
+            },
+            Material::Fills {
+                volume: false,
+                varied: false,
+            },
+            Material::Fills {
+                volume: true,
+                varied: false,
+            },
+            Material::Fills {
+                volume: true,
+                varied: true,
             },
         ];
 

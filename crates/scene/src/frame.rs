@@ -23,6 +23,10 @@ pub struct Frame<'a> {
     pub drape: Option<&'a dyn TilePool>,
     /// How dark the night is (0 to 1)
     pub night: f32,
+    /// The canvas (device pixels)
+    pub canvas: (u32, u32),
+    /// Whether an effect reads the features' ids this frame (the picking's pass over the whole canvas)
+    pub effect_ids: bool,
     /// The images the backend makes for the frame, as the layers' groups bind them
     pub images: Images,
 }

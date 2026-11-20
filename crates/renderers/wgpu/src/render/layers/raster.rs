@@ -765,11 +765,6 @@ impl RasterSource {
         }
     }
 
-    /// The lowest and highest altitudes (metres) the loaded elevation tiles give over a Mercator extent
-    pub fn height_range(&self, min: glam::DVec2, max: glam::DVec2) -> (f32, f32) {
-        self.tiles.height_range(min, max)
-    }
-
     /// The highest altitude of each elevation tile loaded and of their ancestors, times `scale` (`Cache::tops`)
     pub fn tops(&self, scale: f32) -> std::collections::HashMap<isard_core::view::tiles::TileId, f32> {
         self.tiles.tops(scale)

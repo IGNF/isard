@@ -29,6 +29,7 @@ use isard_scene::backdrop::{Backdrop, depth};
 use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
 use isard_scene::city::extrusions::ExtrusionLayer;
 use isard_scene::data::circles::CircleLayer;
+use isard_scene::data::fills::FillLayer;
 use isard_scene::data::lines::LineLayer;
 use isard_scene::effects::Effects;
 use isard_scene::graph::{Scene, Targets, walk};
@@ -210,6 +211,8 @@ fn frame<'a>(gpu: &'a dyn Gpu, (camera, view): (&'a Camera, &'a isard_core::view
         relief: None,
         drape: None,
         night: 0.0,
+        canvas: (WIDTH, HEIGHT),
+        effect_ids: false,
         images: isard_scene::Images::default(),
     }
 }
@@ -763,6 +766,158 @@ fn line_style(color: [f32; 4], width: f32) -> [f32; STYLE_FLOATS] {
     floats[12..16].fill(width);
 
     floats
+}
+
+/// `feature_fills`' polygons (metres east and north round the center, outer ring first): a square with a hole, a
+/// triangle over it
+const FILL_POLYGONS: [&[&[(f64, f64)]]; 2] = [
+    &[
+        &[(-250.0, -150.0), (150.0, -150.0), (150.0, 200.0), (-250.0, 200.0)],
+        &[(-120.0, -40.0), (20.0, -40.0), (20.0, 80.0), (-120.0, 80.0)],
+    ],
+    &[&[(-50.0, -250.0), (250.0, -50.0), (-50.0, 250.0)]],
+];
+
+/// Their colors: translucent, the triangle's over the square's
+const FILL_COLORS: [[f32; 4]; 2] = [[0.9, 0.3, 0.2, 0.7], [0.2, 0.4, 0.9, 0.8]];
+
+/// `fills_over_relief`'s polygon over the hill (kilometres, outer ring first): a square with a hole, of one color
+const RELIEF_POLYGON: [&[(f64, f64)]; 2] = [
+    &[(-14.0, -10.0), (12.0, -10.0), (12.0, 14.0), (-14.0, 14.0)],
+    &[(-5.0, -2.0), (3.0, -2.0), (3.0, 5.0), (-5.0, 5.0)],
+];
+
+/// A fill layer's points (Mercator, interleaved), its rings' first points and its polygons' first rings, from
+/// `polygons` (each its rings, the outer first; metres round `center`, `unit` Mercator units a metre)
+fn fill_geometry(center: DVec2, unit: f64, polygons: &[&[&[(f64, f64)]]]) -> (Vec<f64>, Vec<u32>, Vec<u32>) {
+    let rings: Vec<&[(f64, f64)]> = polygons.iter().flat_map(|rings| rings.iter().copied()).collect();
+    let points = rings
+        .iter()
+        .flat_map(|ring| ring.iter())
+        .flat_map(|&(east, north)| [center.x + east * unit, center.y - north * unit])
+        .collect();
+    let ring_start = std::iter::once(0)
+        .chain(rings.iter().scan(0, |end, ring| {
+            *end += ring.len() as u32;
+            Some(*end)
+        }))
+        .collect();
+    let polygon_start = std::iter::once(0)
+        .chain(polygons.iter().scan(0, |end, rings| {
+            *end += rings.len() as u32;
+            Some(*end)
+        }))
+        .collect();
+
+    (points, ring_start, polygon_start)
+}
+
+/// A fill's style: its color
+fn fill_style(color: [f32; 4]) -> [f32; STYLE_FLOATS] {
+    let mut floats = [0.0; STYLE_FLOATS];
+
+    floats[..4].copy_from_slice(&color);
+    floats[4..8].copy_from_slice(&color);
+
+    floats
+}
+
+/// Mercator units a metre at `center`
+fn unit_at(center: DVec2) -> f64 {
+    let lat = (std::f64::consts::PI * (1.0 - 2.0 * center.y)).sinh().atan();
+
+    1.0 / (WORLD_METRES * lat.cos())
+}
+
+/// `isard-wgpu`'s `feature_fills`: a fill layer on flat ground (a square with a hole, a triangle over it,
+/// translucent), drawn from the scene's fill layer (`isard_scene::data::fills`)
+#[test]
+fn feature_fills() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let (points, ring_start, polygon_start) = fill_geometry(center, unit_at(center), &FILL_POLYGONS);
+    let points = isard_core::view::anchor::points(&points);
+    let polygons = Polygons {
+        points: &points,
+        ring_start: &ring_start,
+        polygon_start: &polygon_start,
+    };
+    let mut fills = FillLayer::new(gpu, &polygons, &[0, 1], 2).expect("a fill layer");
+    let style: Vec<f32> = FILL_COLORS.iter().flat_map(|&color| fill_style(color)).collect();
+
+    fills.features.set_style(gpu, &style);
+
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    fills.prepare(&frame);
+    compare(&renderer, &view, &[(fills.list(), &fills)], "feature-fills");
+}
+
+/// `isard-wgpu`'s `fills_over_relief`: a fill layer of one color over `raster_over_relief`'s ground, a shadow volume
+/// counted behind the ground then colored, drawn from the scene's fill layer
+#[test]
+fn fills_over_relief() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut camera = Camera::new(CENTER.0, CENTER.1, 10.0);
+
+    camera.set_view(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let mut relief = relief(gpu, &mut camera);
+    let view = camera.view();
+    let tops = ReliefTops::new(relief.tops(1.0));
+    let mut raster = raster(gpu, &view, &tops);
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: LOADING_FRAMES + 1,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let index = ground
+        .draw(&view, &mut [&mut raster], Some((&mut relief, 1.0)), clock, None)
+        .expect("tiles to draw");
+
+    ground.upload(gpu);
+
+    let list = ground.list(index, &view);
+    let center = mercator_center();
+    let (points, ring_start, polygon_start) = fill_geometry(center, unit_at(center) * 1000.0, &[&RELIEF_POLYGON]);
+    let points = isard_core::view::anchor::points(&points);
+    let polygons = Polygons {
+        points: &points,
+        ring_start: &ring_start,
+        polygon_start: &polygon_start,
+    };
+    let mut fills = FillLayer::new(gpu, &polygons, &[0], 1).expect("a fill layer");
+
+    fills.features.set_style(gpu, &fill_style([0.95, 0.6, 0.1, 0.6]));
+
+    let frame = Frame {
+        relief: Some((&relief, 1.0)),
+        ..frame(gpu, (&camera, &view))
+    };
+
+    fills.prepare(&frame);
+    compare(
+        &renderer,
+        &view,
+        &[(&list, &ground), (fills.list(), &fills)],
+        "fills-over-relief",
+    );
 }
 
 /// `isard-wgpu`'s `feature_lines`: line layers on the ground (a road, a translucent line crossing itself) and in space

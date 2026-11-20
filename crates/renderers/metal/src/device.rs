@@ -55,6 +55,8 @@ impl Device {
         let options = MTLCompileOptions::new();
 
         options.setLanguageVersion(MTLLanguageVersion::Version2_4);
+        // As wgpu compiles them: the positions worked out alike in every pipeline drawing the same vertices
+        options.setPreserveInvariance(true);
         self.device
             .newLibraryWithSource_options_error(&NSString::from_str(msl), Some(&options))
             .map_err(|e| e.localizedDescription().to_string())

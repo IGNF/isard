@@ -119,9 +119,9 @@ flowchart TB
 - In `crates/core`, shared with the workers' modules and tested natively, the base: the feature styles (`style`), the
   layers' anchor (`view::anchor`), the points of the circles (`mesh::points`), the line layers' pieces
   (`mesh::polylines`), the fills' picking and prisms
-  (`mesh::shapes::pick`), the raster tiles' pool (`raster::cache`, `raster::data`), a 3D tile's drape rows
+  (`mesh::shapes::pick`, `mesh::shapes::prisms`), the raster tiles' pool (`raster::cache`, `raster::data`), a 3D tile's drape rows
   (`raster::page::drape_rows`); and each trade's folder: the relief's altitudes (`relief`), the labels, their placement and fading (`cartography::symbols::Labels`:
-  the engine uploads what it holds), the vector tiles' sublayers, prisms and patterns' origin
+  the engine uploads what it holds), the vector tiles' sublayers and patterns' origin
   (`cartography::vector_layer`), the extruded blocks (`city::extrusion`), the models' instances (`city::models`), the
   network's style, costs, default ramp and levels of detail (`networks`). The flows' field and particles are
   `isard_weather::flow`'s.

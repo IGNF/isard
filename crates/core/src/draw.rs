@@ -119,6 +119,15 @@ pub enum Material {
         /// In space
         lifted: bool,
     },
+    /// A fill layer's triangles (`mesh::shapes::Vertex`, indexed): on flat ground as they are; over the relief
+    /// (`volume`) a shadow volume, its prisms' faces counted behind the ground then the ground colored where they
+    /// count; `varied`, each pixel's color from its feature read where it lies (a backend's pass before the frame's)
+    Fills {
+        /// Over the relief
+        volume: bool,
+        /// Each pixel's feature read
+        varied: bool,
+    },
 }
 
 /// Whose blocks a `Material::Blocks` draws: each its own shader and groups, so its own pipelines
@@ -142,13 +151,18 @@ impl Material {
                 .with(Pass::Depth)
                 .with(Pass::Lights)
                 .with(Pass::Pick),
+            // A fill layer's features' ids the effects read: over the relief from each pixel's feature only
             Self::TileFills { .. }
+            | Self::Fills {
+                volume: true,
+                varied: false,
+            }
             | Self::Ground { lifted: false }
             | Self::Space
             | Self::Atmosphere
             | Self::Globe
             | Self::Shade => Passes::NONE.with(Pass::Color),
-            Self::TileLines { .. } | Self::TileCircles | Self::Circles | Self::Lines { .. } => {
+            Self::TileLines { .. } | Self::TileCircles | Self::Circles | Self::Lines { .. } | Self::Fills { .. } => {
                 Passes::NONE.with(Pass::Color).with(Pass::Pick)
             }
             Self::TileGlow => Passes::NONE.with(Pass::Lights),
@@ -430,6 +444,15 @@ pub enum Bindings<'a> {
         features: Group<'a>,
         /// The layer's uniforms
         circles: Group<'a>,
+    },
+    /// A fill layer's draw (`Material::Fills`)
+    Fills {
+        /// The layer's uniforms, the relief's ground from the camera (its depth in a color), each pixel's feature,
+        /// its squares' prism heights, its triangles and each square's range of them (empty slots: the backend's
+        /// empty images)
+        fills: Group<'a>,
+        /// Its features' tables
+        features: Group<'a>,
     },
     /// A line layer's draw (`Material::Lines`)
     Lines {

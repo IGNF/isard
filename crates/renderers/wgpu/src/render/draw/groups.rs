@@ -248,6 +248,26 @@ pub fn lines(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
     }))
 }
 
+/// A fill layer's group (1): its uniforms, the relief's ground and each pixel's feature (stand-ins where empty), its
+/// squares' heights, its triangles and each square's range of them; None before the first fill layer made the
+/// material's pipelines (and its layout)
+pub fn fills(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let (layout, (no_ground, no_features)) = shared.materials.fills.get()?.group();
+
+    Some(shared.memory.group(key("fills", group), |objects| {
+        let entries = [
+            uniforms(objects, group, 0),
+            texture(1, view(objects, group, 0, no_ground)),
+            texture(2, view(objects, group, 1, no_features)),
+            texture(3, table(objects, group, 2)),
+            texture(4, table(objects, group, 3)),
+            texture(5, table(objects, group, 4)),
+        ];
+
+        create(shared, "fills", layout, &entries)
+    }))
+}
+
 /// A circle layer's group (3): its uniforms; None before the first circle layer made the material's pipelines (and its
 /// layout)
 pub fn circles(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {

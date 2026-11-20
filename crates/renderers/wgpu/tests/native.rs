@@ -338,6 +338,129 @@ fn line_style(color: [f32; 4], width: f32) -> [f32; STYLE_FLOATS] {
     floats
 }
 
+/// `feature_fills`' polygons (metres east and north round the center, outer ring first): a square with a hole, a
+/// triangle over it
+const FILL_POLYGONS: [&[&[(f64, f64)]]; 2] = [
+    &[
+        &[(-250.0, -150.0), (150.0, -150.0), (150.0, 200.0), (-250.0, 200.0)],
+        &[(-120.0, -40.0), (20.0, -40.0), (20.0, 80.0), (-120.0, 80.0)],
+    ],
+    &[&[(-50.0, -250.0), (250.0, -50.0), (-50.0, 250.0)]],
+];
+
+/// Their colors: translucent, the triangle's over the square's
+const FILL_COLORS: [[f32; 4]; 2] = [[0.9, 0.3, 0.2, 0.7], [0.2, 0.4, 0.9, 0.8]];
+
+/// `fills_over_relief`'s polygon over the hill (kilometres, outer ring first): a square with a hole, of one color
+const RELIEF_POLYGON: [&[(f64, f64)]; 2] = [
+    &[(-14.0, -10.0), (12.0, -10.0), (12.0, 14.0), (-14.0, 14.0)],
+    &[(-5.0, -2.0), (3.0, -2.0), (3.0, 5.0), (-5.0, 5.0)],
+];
+
+/// A fill layer's points (Mercator, interleaved), its rings' first points and its polygons' first rings, from
+/// `polygons` (each its rings, the outer first; metres round `center`, `unit` Mercator units a metre)
+fn fill_geometry(center: (f64, f64), unit: f64, polygons: &[&[&[(f64, f64)]]]) -> (Vec<f64>, Vec<u32>, Vec<u32>) {
+    let rings: Vec<&[(f64, f64)]> = polygons.iter().flat_map(|rings| rings.iter().copied()).collect();
+    let points = rings
+        .iter()
+        .flat_map(|ring| ring.iter())
+        .flat_map(|&(east, north)| [center.0 + east * unit, center.1 - north * unit])
+        .collect();
+    let ring_start = std::iter::once(0)
+        .chain(rings.iter().scan(0, |end, ring| {
+            *end += ring.len() as u32;
+            Some(*end)
+        }))
+        .collect();
+    let polygon_start = std::iter::once(0)
+        .chain(polygons.iter().scan(0, |end, rings| {
+            *end += rings.len() as u32;
+            Some(*end)
+        }))
+        .collect();
+
+    (points, ring_start, polygon_start)
+}
+
+/// A fill's style: its color
+fn fill_style(color: [f32; 4]) -> [f32; STYLE_FLOATS] {
+    let mut floats = [0.0; STYLE_FLOATS];
+
+    floats[..4].copy_from_slice(&color);
+    floats[4..8].copy_from_slice(&color);
+
+    floats
+}
+
+/// Fill layers (a GeoJSON's polygons: `Material::Fills`) on flat ground: a square with a hole and a triangle over it,
+/// translucent, tilted: the picture `isard-metal` draws the same layer to (its test `feature_fills`)
+#[test]
+fn feature_fills() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit;
+    let (points, ring_start, polygon_start) = fill_geometry(center, unit, &FILL_POLYGONS);
+    let fills = engine
+        .add_fills(&points, &ring_start, &polygon_start, &[0, 1], 2)
+        .expect("a fill layer");
+    let style: Vec<f32> = FILL_COLORS.iter().flat_map(|&color| fill_style(color)).collect();
+
+    engine.set_feature_style(fills, &style, None);
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("feature-fills", &frame);
+}
+
+/// A fill layer over the hill's relief (`raster_over_relief`'s), of one color: a shadow volume, its prisms held to
+/// the ground under each square: the picture `isard-metal` draws the same layer to (its test `fills_over_relief`)
+#[test]
+fn fills_over_relief() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    set_network(Some(Rc::new(Server)));
+    set_decoder(Some(Rc::new(Png)));
+    engine.set_terrain(
+        Some("hill".to_owned()),
+        1.0,
+        None,
+        Some(false),
+        Some(TileLoader(Rc::new(Hill))),
+    );
+    engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
+
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit * 1000.0;
+    let (points, ring_start, polygon_start) = fill_geometry(center, unit, &[&RELIEF_POLYGON]);
+    let fills = engine
+        .add_fills(&points, &ring_start, &polygon_start, &[0], 1)
+        .expect("a fill layer");
+
+    engine.set_feature_style(fills, &fill_style([0.95, 0.6, 0.1, 0.6]), None);
+    engine.set_camera(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("fills-over-relief", &frame);
+}
+
 /// Line layers (a GeoJSON's lines: `Material::Lines`): on the ground a road and a translucent line crossing itself
 /// (each pixel blended once), in space a line rising over them, tilted: the picture `isard-metal` draws the same layers
 /// to (its test `feature_lines`, from the scene's line layers)

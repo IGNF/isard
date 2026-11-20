@@ -18,7 +18,7 @@ use std::rc::Rc;
 /// The groups a draw binds after the view's (1 to 3): the overlay's, the features', its material's own; each with its
 /// dynamic offset when its layout has one (a vector style's sublayer's slot). Groups are shared objects: a clone costs a
 /// count, and two clones of one group are equal
-pub type Groups = [(wgpu::BindGroup, Option<u32>); 3];
+pub type Groups = [Option<(wgpu::BindGroup, Option<u32>)>; 3];
 
 /// What a layer holds for the handles of its list
 pub trait Resources {
@@ -44,36 +44,41 @@ impl<T: draw::Resources> Resources for T {
                 features,
                 batch,
             } => Some([
-                (groups::overlay(shared, &overlay), overlay.offset),
-                (groups::features(shared, &features), features.offset),
-                (groups::blocks(shared, &batch)?, batch.offset),
+                Some((groups::overlay(shared, &overlay), overlay.offset)),
+                Some((groups::features(shared, &features), features.offset)),
+                Some((groups::blocks(shared, &batch)?, batch.offset)),
             ]),
             draw::Bindings::Tiles {
                 overlay,
                 features,
                 sublayer,
             } => Some([
-                (groups::overlay(shared, &overlay), overlay.offset),
-                (groups::tile_features(shared, &features), features.offset),
-                (groups::vector_sublayers(shared, &sublayer)?, sublayer.offset),
+                Some((groups::overlay(shared, &overlay), overlay.offset)),
+                Some((groups::tile_features(shared, &features), features.offset)),
+                Some((groups::vector_sublayers(shared, &sublayer)?, sublayer.offset)),
+            ]),
+            draw::Bindings::Fills { fills, features } => Some([
+                Some((groups::fills(shared, &fills)?, fills.offset)),
+                Some((groups::features(shared, &features), features.offset)),
+                None,
             ]),
             draw::Bindings::Lines {
                 overlay,
                 features,
                 lines,
             } => Some([
-                (groups::overlay(shared, &overlay), overlay.offset),
-                (groups::features(shared, &features), features.offset),
-                (groups::lines(shared, &lines)?, lines.offset),
+                Some((groups::overlay(shared, &overlay), overlay.offset)),
+                Some((groups::features(shared, &features), features.offset)),
+                Some((groups::lines(shared, &lines)?, lines.offset)),
             ]),
             draw::Bindings::Circles {
                 overlay,
                 features,
                 circles,
             } => Some([
-                (groups::overlay(shared, &overlay), overlay.offset),
-                (groups::features(shared, &features), features.offset),
-                (groups::circles(shared, &circles)?, circles.offset),
+                Some((groups::overlay(shared, &overlay), overlay.offset)),
+                Some((groups::features(shared, &features), features.offset)),
+                Some((groups::circles(shared, &circles)?, circles.offset)),
             ]),
             // Drawn by their own passes (`RasterPass`, `Backdrop`), in the frame's order, their one group of their
             // layout
@@ -92,6 +97,8 @@ pub struct Materials {
     pub tiles: OnceCell<steps::Steps>,
     /// A circle layer's (`Material::Circles`)
     pub circles: OnceCell<Rc<crate::render::layers::features::circles::Pipelines>>,
+    /// A fill layer's (`Material::Fills`)
+    pub fills: OnceCell<Rc<crate::render::layers::features::fills::Pipelines>>,
     /// A line layer's (`Material::Lines`)
     pub lines: OnceCell<Rc<crate::render::layers::features::lines::Pipelines>>,
 }
@@ -108,6 +115,7 @@ impl Materials {
             } => self.blocks.get().map(|blocks| &blocks.steps),
             Material::Circles => self.circles.get().map(|circles| &circles.steps),
             Material::Lines { .. } => self.lines.get().map(|lines| &lines.steps),
+            Material::Fills { .. } => self.fills.get().map(|fills| &fills.steps),
             _ => self.tiles.get(),
         };
 
@@ -150,7 +158,11 @@ pub fn encode_part(
                 };
                 let vertices = mesh.vertices.map(|v| objects.buffer(v));
 
-                for ((index, (group, offset)), last) in (1..).zip(groups).zip(&mut bound) {
+                for ((index, group), last) in (1..).zip(groups).zip(&mut bound) {
+                    let Some((group, offset)) = group else {
+                        continue;
+                    };
+
                     if last.as_ref().is_none_or(|(g, o)| *g != group || *o != offset) {
                         pass.set_bind_group(index, &group, offset.as_slice());
                         *last = Some((group, offset));

@@ -2,4 +2,5 @@
 //! discs; `lines`, their polylines; the fills and volumes join them as #529's step 8 moves them out of `isard-wgpu`).
 
 pub mod circles;
+pub mod fills;
 pub mod lines;

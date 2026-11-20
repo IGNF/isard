@@ -1022,6 +1022,7 @@ impl Renderer {
                             features,
                             sublayer,
                         } => vec![overlay, features, sublayer],
+                        Bindings::Fills { fills, features } => vec![fills, features],
                         Bindings::Lines {
                             overlay,
                             features,

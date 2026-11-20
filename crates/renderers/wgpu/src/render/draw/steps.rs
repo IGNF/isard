@@ -311,12 +311,4 @@ mod tests {
     fn a_step_without_a_stencil_leaves_it_as_wgpu_does() {
         assert_eq!(stencil(Stencil::None), wgpu::StencilState::default());
     }
-
-    #[test]
-    fn a_shadow_volumes_count_and_colors_are_those_of_the_fills() {
-        let (count, color) = crate::render::layers::features::fills::volume();
-
-        assert_eq!(stencil(Stencil::Count), count.stencil);
-        assert_eq!(stencil(Stencil::Counted), color.stencil);
-    }
 }
