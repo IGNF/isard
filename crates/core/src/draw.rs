@@ -97,6 +97,12 @@ pub enum Material {
         /// In relief
         lifted: bool,
     },
+    /// Space behind the globe: its sky, stars fixed to the body and the halo round its silhouette
+    Space,
+    /// The sky over the plane, its horizon and fog (`MapLibre`'s `setSky`)
+    Atmosphere,
+    /// The globe's plain sphere under the tiles (instances of the grid, a patch of the sphere each)
+    Globe,
 }
 
 /// Whose blocks a `Material::Blocks` draws: each its own shader and groups, so its own pipelines
@@ -120,20 +126,22 @@ impl Material {
                 .with(Pass::Depth)
                 .with(Pass::Lights)
                 .with(Pass::Pick),
-            Self::TileFills { .. } | Self::Ground { lifted: false } => Passes::NONE.with(Pass::Color),
+            Self::TileFills { .. } | Self::Ground { lifted: false } | Self::Space | Self::Atmosphere | Self::Globe => {
+                Passes::NONE.with(Pass::Color)
+            }
             Self::TileLines { .. } | Self::TileCircles => Passes::NONE.with(Pass::Color).with(Pass::Pick),
             Self::TileGlow => Passes::NONE.with(Pass::Lights),
             Self::Ground { lifted: true } => Passes::NONE.with(Pass::Color).with(Pass::Depth).with(Pass::Pick),
         }
     }
 
-    /// Whether its vertices are instances alone (one buffer, `material::Rate::Instance`): its draws' spans are of
-    /// instances, no indices
+    /// Whether its vertices are instances alone (one buffer, `material::Rate::Instance`), or none (a triangle over the
+    /// screen): its draws' spans are of instances, no indices
     #[must_use]
     pub const fn instanced(self) -> bool {
         matches!(
             self.vertices().buffers,
-            [material::VertexBuffer {
+            [] | [material::VertexBuffer {
                 rate: material::Rate::Instance,
                 ..
             }]
@@ -174,8 +182,8 @@ impl Span {
 /// A draw's mesh in the GPU's memory: its vertices (or instances), its indices (u32) unless it is instanced
 #[derive(Clone, Copy, Debug)]
 pub struct Mesh<'a> {
-    /// Its vertices, or instances
-    pub vertices: &'a gpu::Buffer,
+    /// Its vertices, or instances; none for a material without buffers (a triangle over the screen)
+    pub vertices: Option<&'a gpu::Buffer>,
     /// Its indices
     pub indices: Option<&'a gpu::Buffer>,
     /// The instances of its material's second buffer (the ground's tiles over its grid), bound from the draw's first
@@ -387,6 +395,11 @@ pub enum Bindings<'a> {
     Ground {
         /// Its slot of the frame's uniforms, the sampler, the stack's pools (`raster::STACK`), the relief's
         ground: Group<'a>,
+    },
+    /// A draw of the backdrop (`Material::Space`, `Atmosphere`, `Globe`), its one group at 0 (`Material::view`)
+    Backdrop {
+        /// Its uniforms
+        uniforms: Group<'a>,
     },
 }
 

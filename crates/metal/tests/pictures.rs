@@ -23,6 +23,7 @@ use isard_core::view::camera::ReliefTops;
 use isard_core::view::tiles::{self, TileId};
 use isard_metal::draw::Renderer;
 use isard_scene::Frame;
+use isard_scene::backdrop::{Backdrop, depth};
 use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
 use isard_scene::city::extrusions::ExtrusionLayer;
 use isard_scene::ground::{Clock, Grid, Ground, GroundSource, Look, TILE_PX};
@@ -566,4 +567,31 @@ fn raster_alone() {
     let list = ground.list(index, &view);
 
     compare(&renderer, &view, &[(&list, &ground)], "raster-alone");
+}
+
+/// `globe_alone`'s zoom: the whole globe in the frame
+const GLOBE_ALONE_ZOOM: f64 = 1.2;
+
+/// `isard-wgpu`'s `globe_alone`: the globe seen from afar, no layer, drawn by the scene's backdrop
+/// (`isard_scene::backdrop`: space, its stars and halo, the globe's sphere) from its draw list
+#[test]
+fn globe_alone() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut camera = Camera::new(CENTER.0, CENTER.1, GLOBE_ALONE_ZOOM);
+
+    camera.globe = true;
+    camera.set_view(CENTER.0, CENTER.1, GLOBE_ALONE_ZOOM, 0.0, 0.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let view = camera.view();
+    let mut backdrop = Backdrop::new(gpu, Rc::new(Grid::new(gpu)));
+
+    backdrop.prepare(gpu, &view, depth(&view, None));
+    compare(&renderer, &view, &[(backdrop.list(), &backdrop)], "globe-alone");
 }

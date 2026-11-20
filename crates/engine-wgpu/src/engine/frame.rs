@@ -9,7 +9,6 @@ use super::{Engine, Slot, scene};
 use crate::host::DecodedImage;
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::layers::raster::{DrawContext, RasterSource, UNCLIPPED};
-use crate::render::passes::backdrop::globe;
 use crate::render::shared::loading::{Memory, over_budget};
 use isard_core::cartography::symbols::FADE_MS;
 use isard_core::raster::STACK;
@@ -162,10 +161,9 @@ impl Engine {
 
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
         // at the horizon shows the halo beyond, not the base)
-        let depth = globe::depth(view, self.terrain.as_ref().map(|(_, e)| *e));
+        let depth = isard_scene::backdrop::depth(view, self.terrain.as_ref().map(|(_, e)| *e));
 
-        self.sky.prepare(&self.gpu.queue, view, depth);
-        self.globe.prepare(&self.gpu.queue, view, depth);
+        self.backdrop.prepare(&self.shared.memory, view, depth);
 
         let clip = self.clip_in(view);
 
@@ -530,7 +528,7 @@ impl Engine {
             shared: &self.shared,
             glyphs: self.glyphs.as_ref(),
             icons: self.icons.as_ref(),
-            fog: self.sky.atmosphere.map(|a| a.fog(view)),
+            fog: self.backdrop.atmosphere.map(|a| a.fog(view)),
             number: self.frame,
             moving: ctx.moving,
             flight: ctx.preload.filter(|_| ctx.moving).map(|(_, destination)| destination),
@@ -605,7 +603,7 @@ impl Engine {
         }
 
         let clock = self.clock(ctx);
-        let fog = self.sky.atmosphere.map(|a| a.fog(ctx.view));
+        let fog = self.backdrop.atmosphere.map(|a| a.fog(ctx.view));
         let terrain = self
             .terrain
             .as_mut()
@@ -783,11 +781,10 @@ impl Engine {
         };
 
         pass.part(Part::Backdrop);
-        self.sky.draw(pass.render());
-        self.globe.draw(pass.render(), &self.grid);
-        self.globe.draw_caps(
+        self.backdrop.draw(pass.render(), &self.shared);
+        self.backdrop.draw_caps(
             pass.render(),
-            &self.grid,
+            (&self.shared, &self.grid),
             self.layers.iter().filter_map(|(_, slot)| match slot {
                 Slot::Raster(source) => source.caps(),
                 Slot::Layer(_) => None,

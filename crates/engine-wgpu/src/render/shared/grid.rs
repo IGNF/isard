@@ -13,13 +13,6 @@ pub struct Grid {
 }
 
 impl Grid {
-    /// Its vertex buffer's layout: a vec2 at location 0
-    pub const LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {
-        array_stride: 8,
-        step_mode: wgpu::VertexStepMode::Vertex,
-        attributes: &wgpu::vertex_attr_array![0 => Float32x2],
-    };
-
     /// Builds the mesh into the GPU's `memory`
     pub fn new(memory: &Memory) -> Self {
         let grid = Rc::new(ground::Grid::new(memory));

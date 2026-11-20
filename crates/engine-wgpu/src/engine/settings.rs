@@ -5,7 +5,7 @@ use super::Engine;
 use crate::host::web as js;
 use crate::layer::Loading;
 use crate::render::layers::raster::{RasterOptions, RasterSource, terrain_geoid, terrain_levels};
-use crate::render::passes::backdrop::sky::{self, Atmosphere};
+use isard_scene::backdrop::{self, Atmosphere};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -67,13 +67,13 @@ impl Engine {
                 relief,
             };
         }
-        self.sky.halo = sky::halo(halo.as_deref());
+        self.backdrop.halo = backdrop::halo(halo.as_deref());
     }
 
     /// Space behind the globe (stars, atmosphere halo), in the globe projection
     #[wasm_bindgen(js_name = setSky)]
     pub fn set_sky(&mut self, enabled: bool) {
-        self.sky.enabled = enabled;
+        self.backdrop.enabled = enabled;
     }
 
     /// Sky over the plane (`MapLibre`'s `setSky`): colors of the sky, the horizon and the fog (RGB 0-1, 9 numbers),
@@ -84,7 +84,7 @@ impl Engine {
         reason = "a wasm-bindgen export: JavaScript hands its values over"
     )]
     pub fn set_atmosphere(&mut self, settings: Option<Box<[f32]>>) {
-        self.sky.atmosphere = settings.as_deref().and_then(|s| {
+        self.backdrop.atmosphere = settings.as_deref().and_then(|s| {
             let &[sr, sg, sb, hr, hg, hb, fr, fg, fb, sky_horizon, horizon_fog, fog_ground] = s else {
                 return None;
             };
@@ -103,7 +103,7 @@ impl Engine {
     /// Color of the globe under the tiles (polar caps)
     #[wasm_bindgen(js_name = setGlobeColor)]
     pub fn set_globe_color(&mut self, r: f32, g: f32, b: f32) {
-        self.globe.color = [r, g, b];
+        self.backdrop.color = [r, g, b];
     }
 
     /// The largest texture the device takes (pixels a side): the symbol layers' atlases stay within it

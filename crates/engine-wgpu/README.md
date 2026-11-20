@@ -58,7 +58,9 @@ flowchart TB
       instanced, their meshes uploaded by `tiles3d::gpu`), `points` (point clouds: quads, the Eye-Dome Lighting
       drawn off the frame then laid over it; `points/copc` the COPC layer), `shader` (the page's geometry and WGSL
       through the engine's pipelines: both renderers, solid, picked), `custom` (the page's own drawing).
-    - `passes/`, what is drawn once a frame around the layers: `backdrop` (sky, globe), `effects` (post-processing).
+    - `passes/`, what is drawn once a frame around the layers: `backdrop` (the scene's, `isard_scene::backdrop`:
+      space, the plane's sky, the globe's sphere, from their materials; the raster layers' polar caps over it),
+      `effects` (post-processing).
     - `shared/`, what the layers share: `view` (the view's uniforms, `isard_core::draw::view`, bound as group 0 of
       every pipeline), `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the
       depth bias, the relief through a page table; its uniforms and page tables on the memory port, the tables

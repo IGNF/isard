@@ -6,7 +6,7 @@ pub mod passes;
 pub mod shaders;
 pub mod shared;
 
-pub use isard_core::draw::view::{axis, clip_matrix};
+pub use isard_core::draw::view::{clip_matrix, matrix};
 use std::cell::OnceCell;
 use std::rc::Rc;
 
@@ -172,11 +172,6 @@ fn empty_texel(device: &wgpu::Device, label: &str, format: wgpu::TextureFormat) 
             view_formats: &[],
         })
         .create_view(&wgpu::TextureViewDescriptor::default())
-}
-
-/// A 4 × 4 matrix as it is (`f32`), the inverse of the view as the sky reads it
-pub fn matrix(m: &glam::DMat4) -> [f32; 16] {
-    m.as_mat4().to_cols_array()
 }
 
 /// Blending over what is drawn (alpha, the color's alpha kept for the canvas): as the WebGL2 engine's

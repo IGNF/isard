@@ -464,6 +464,39 @@ const GROUND_PICK: [Step; 1] = [ground(
     Blend::Replace,
 )];
 
+/// The patches of the globe's base: its grid a vertex, a patch's bounds (longitudes, latitudes) an instance
+const GLOBE_BUFFERS: [VertexBuffer; 2] = [
+    GROUND_BUFFERS[0],
+    VertexBuffer {
+        stride: 16,
+        attributes: &[Attribute {
+            location: 1,
+            format: Format::Float32x4,
+            offset: 0,
+        }],
+        rate: Rate::Instance,
+    },
+];
+
+/// A step of the backdrop's: over what is drawn, the depth neither tested nor written
+const fn backdrop((vertex, fragment): (&'static str, &'static str)) -> Step {
+    Step {
+        vertex,
+        fragment,
+        depth_write: false,
+        compare: Compare::Always,
+        stencil: Stencil::None,
+        colors: true,
+        blend: Blend::Alpha,
+    }
+}
+
+/// Space behind the globe, the sky over the plane: a triangle over the screen each
+const SPACE: [Step; 1] = [backdrop(("screen", "space_color"))];
+const ATMOSPHERE: [Step; 1] = [backdrop(("screen", "atmosphere_color"))];
+/// The globe's base under the tiles
+const GLOBE: [Step; 1] = [backdrop(("vertex", "fragment"))];
+
 /// The one buffer of the materials of a single one
 const fn one(buffer: &'static [VertexBuffer; 1], topology: Topology) -> Vertices {
     Vertices {
@@ -511,7 +544,17 @@ impl Material {
             Self::TileLines { .. } | Self::TileGlow => Shader::VectorLines,
             Self::TileCircles => Shader::VectorCircles,
             Self::Ground { .. } => Shader::RasterCompose,
+            Self::Space => Shader::Space,
+            Self::Atmosphere => Shader::Atmosphere,
+            Self::Globe => Shader::Globe,
         }
+    }
+
+    /// Whether its module reads the view at group 0 (`draw::view`), its bindings' groups after it; else its bindings
+    /// are its groups from 0 (the backdrop's own uniforms, the view's inverse among them)
+    #[must_use]
+    pub const fn view(self) -> bool {
+        !matches!(self, Self::Space | Self::Atmosphere | Self::Globe)
     }
 
     /// Its vertices
@@ -528,6 +571,20 @@ impl Material {
                 topology: Topology::Triangles,
                 front: Winding::Clockwise,
                 cull: !lifted,
+            },
+            // A triangle over the screen, its corners from their number alone
+            Self::Space | Self::Atmosphere => Vertices {
+                buffers: &[],
+                topology: Topology::Triangles,
+                front: Winding::Counterclockwise,
+                cull: false,
+            },
+            // Its far side culled
+            Self::Globe => Vertices {
+                buffers: &GLOBE_BUFFERS,
+                topology: Topology::Triangles,
+                front: Winding::Clockwise,
+                cull: true,
             },
         }
     }
@@ -553,12 +610,18 @@ impl Material {
             (Self::Ground { lifted: true }, Pass::Color) => &LIFTED_GROUND,
             (Self::Ground { lifted: true }, Pass::Depth) => &GROUND_DEPTH,
             (Self::Ground { lifted: true }, Pass::Pick) => &GROUND_PICK,
+            (Self::Space, Pass::Color) => &SPACE,
+            (Self::Atmosphere, Pass::Color) => &ATMOSPHERE,
+            (Self::Globe, Pass::Color) => &GLOBE,
             (
                 Self::TileFills { .. }
                 | Self::TileLines { .. }
                 | Self::TileGlow
                 | Self::TileCircles
-                | Self::Ground { .. },
+                | Self::Ground { .. }
+                | Self::Space
+                | Self::Atmosphere
+                | Self::Globe,
                 _,
             ) => &[],
         }
@@ -580,6 +643,7 @@ mod tests {
             Material::TileLines { translucent: false },
             Material::TileCircles,
             Material::Ground { lifted: true },
+            Material::Globe,
         ];
 
         for material in materials {
@@ -623,6 +687,9 @@ mod tests {
             Material::TileCircles,
             Material::Ground { lifted: false },
             Material::Ground { lifted: true },
+            Material::Space,
+            Material::Atmosphere,
+            Material::Globe,
         ];
 
         for material in materials {

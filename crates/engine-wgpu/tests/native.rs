@@ -275,6 +275,31 @@ fn raster_alone() {
 /// `raster_alone`'s zoom: between two levels, its tiles enlarged
 const RASTER_ALONE_ZOOM: f64 = 10.6;
 
+/// The backdrop alone: the globe seen from afar, no layer, space behind it (its sky, stars, the halo round its
+/// silhouette) and its plain sphere: the picture `isard-metal` draws from the scene's backdrop too
+#[test]
+fn globe_alone() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    engine.set_globe(true);
+    engine.set_camera(CENTER.0, CENTER.1, GLOBE_ALONE_ZOOM, 0.0, 0.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("globe-alone", &frame);
+}
+
+/// `globe_alone`'s zoom: the whole globe in the frame
+const GLOBE_ALONE_ZOOM: f64 = 1.2;
+
 /// Floats of a feature's style (`setFeatureStyle`): its color, its second color, its two sizes as zoom stops
 const STYLE_FLOATS: usize = 32;
 /// Metres per Mercator unit at the equator (the world's width)

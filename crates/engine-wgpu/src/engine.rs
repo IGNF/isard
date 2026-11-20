@@ -23,8 +23,7 @@ use crate::layer::{Layer, Loading};
 use crate::render::Shared;
 use crate::render::layers::raster::{MaskPass, RasterOptions, RasterPass, RasterSource};
 use crate::render::layers::symbols::{GlyphAtlas, IconAtlas};
-use crate::render::passes::backdrop::globe::GlobeBase;
-use crate::render::passes::backdrop::sky::Sky;
+use crate::render::passes::backdrop::Backdrop;
 use crate::render::shared::grid::Grid;
 use crate::render::shared::view::ViewBinding;
 use glam::DVec2;
@@ -157,8 +156,8 @@ pub struct Engine {
     grid: Grid,
     /// Clears the frame's stencil (`FramePass`)
     stencil_clear: wgpu::RenderPipeline,
-    globe: GlobeBase,
-    sky: Sky,
+    /// Space behind the globe, the plane's sky, the globe's sphere and its caps
+    backdrop: Backdrop,
     /// The frame's view as the ground and the layers read it
     view_binding: ViewBinding,
     /// The page's effects over the frame (`addEffect`)
@@ -283,12 +282,11 @@ impl Engine {
 
         Self {
             raster_pass: RasterPass::new(&shared, grid.scene()),
+            backdrop: Backdrop::new(&shared, grid.scene()),
             grid,
             stencil_clear: crate::render::stencil_clear(&gpu.device, target),
             effects: crate::render::passes::effects::Effects::new(&gpu.device),
             effect_slots: Vec::new(),
-            globe: GlobeBase::new(&gpu.device, target),
-            sky: Sky::new(&gpu.device, target),
             raster_masks: None,
             shared,
             glyphs: None,

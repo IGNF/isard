@@ -202,6 +202,13 @@ pub fn ground(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) ->
     })
 }
 
+/// A group of its uniforms alone (`layout`'s binding 0): the backdrop's, each its own
+pub fn own_uniforms(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) -> wgpu::BindGroup {
+    shared.memory.group(key("uniforms", group), |objects| {
+        create(shared, "uniforms", layout, &[uniforms(objects, group, 0)])
+    })
+}
+
 /// An extrusion batch's group (3): its uniforms, the linked network's values, its anchors; None before the first
 /// extrusion layer made the material's pipelines (and its layout)
 pub fn blocks(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {

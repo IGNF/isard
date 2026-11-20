@@ -482,7 +482,7 @@ impl Resources for Ground {
         let (grid, (instances, _)) = (self.grid.as_deref()?, self.buffers.as_ref()?);
 
         ((draw.mesh.0 as usize) < self.draws.len()).then_some(Mesh {
-            vertices: &grid.vertices,
+            vertices: Some(&grid.vertices),
             indices: Some(&grid.indices),
             instances: Some(instances),
         })

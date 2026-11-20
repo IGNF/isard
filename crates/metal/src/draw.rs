@@ -561,7 +561,8 @@ impl Renderer {
                 continue;
             };
 
-            let stride = material.vertices().buffers[0].stride as usize;
+            // A step of the first buffer; none for a triangle over the screen
+            let stride = material.vertices().buffers.first().map_or(0, |b| b.stride as usize);
 
             for pipeline in &steps.pipelines {
                 frame.stencil(pipeline.stencil)?;
@@ -588,14 +589,19 @@ impl Renderer {
                             sublayer,
                         } => vec![overlay, features, sublayer],
                         Bindings::Ground { ground } => vec![ground],
+                        Bindings::Backdrop { uniforms } => vec![uniforms],
                     };
+                    // The view at group 0, the bindings after it; else the bindings from 0 (`Material::view`)
+                    let first = u32::from(material.view());
 
-                    self.bind(encoder, &steps.translated, 0, &Group::new(&self.view, &[]));
-                    for (group, bound) in (1..).zip(&groups) {
+                    if material.view() {
+                        self.bind(encoder, &steps.translated, 0, &Group::new(&self.view, &[]));
+                    }
+                    for (group, bound) in (first..).zip(&groups) {
                         self.bind(encoder, &steps.translated, group, bound);
                     }
 
-                    let vertices = objects.buffer(mesh.vertices);
+                    let vertices = mesh.vertices.map(|v| objects.buffer(v));
                     // The instances of a second buffer bound from the draw's first, as wgpu's backend; else the
                     // draw's own
                     let (base, count) = match mesh.instances {
@@ -624,10 +630,17 @@ impl Renderer {
                             span.first as usize * stride
                         };
 
-                        // SAFETY: the mesh's vertices at the slot the pipeline reads them from, the offset within
-                        // them (the list's spans are the mesh's own)
-                        unsafe {
-                            encoder.setVertexBuffer_offset_atIndex(Some(vertices), offset, vertex_buffer(0) as usize);
+                        // None for a triangle over the screen
+                        if let Some(vertices) = vertices {
+                            // SAFETY: the mesh's vertices at the slot the pipeline reads them from, the offset within
+                            // them (the list's spans are the mesh's own)
+                            unsafe {
+                                encoder.setVertexBuffer_offset_atIndex(
+                                    Some(vertices),
+                                    offset,
+                                    vertex_buffer(0) as usize,
+                                );
+                            }
                         }
                         match mesh.indices {
                             // SAFETY: indices within the mesh's, instances as given

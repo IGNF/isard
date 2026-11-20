@@ -57,8 +57,9 @@ impl<T: draw::Resources> Resources for T {
                 (groups::tile_features(shared, &features), features.offset),
                 (groups::vector_sublayers(shared, &sublayer)?, sublayer.offset),
             ]),
-            // Drawn by the ground's own pass (`RasterPass`), in the frame's order, its one group of its layout
-            draw::Bindings::Ground { .. } => None,
+            // Drawn by their own passes (`RasterPass`, `Backdrop`), in the frame's order, their one group of their
+            // layout
+            draw::Bindings::Ground { .. } | draw::Bindings::Backdrop { .. } => None,
         }
     }
 }
@@ -123,7 +124,7 @@ pub fn encode_part(
                 let (Some(mesh), Some(groups)) = (resources.mesh(draw), resources.groups(draw, encode.shared)) else {
                     continue;
                 };
-                let vertices = objects.buffer(mesh.vertices);
+                let vertices = mesh.vertices.map(|v| objects.buffer(v));
 
                 for ((index, (group, offset)), last) in (1..).zip(groups).zip(&mut bound) {
                     if last.as_ref().is_none_or(|(g, o)| *g != group || *o != offset) {
@@ -149,19 +150,24 @@ pub fn encode_part(
                         None => draw.instances.0..draw.instances.1,
                     };
 
-                    pass.set_vertex_buffer(0, vertices.slice(..));
+                    if let Some(vertices) = vertices {
+                        pass.set_vertex_buffer(0, vertices.slice(..));
+                    }
                     pass.set_index_buffer(objects.buffer(indices).slice(..), wgpu::IndexFormat::Uint32);
                     for span in list.spans(draw) {
                         pass.draw_indexed(span.first..span.end, 0, instances.clone());
                     }
                 } else {
-                    let stride = u64::from(material.vertices().buffers[0].stride);
+                    // The instances from the span's first; none for a triangle over the screen
+                    let stride = material.vertices().buffers.first().map_or(0, |b| u64::from(b.stride));
 
                     for span in list.spans(draw) {
-                        pass.set_vertex_buffer(
-                            0,
-                            vertices.slice(u64::from(span.first) * stride..u64::from(span.end) * stride),
-                        );
+                        if let Some(vertices) = vertices {
+                            pass.set_vertex_buffer(
+                                0,
+                                vertices.slice(u64::from(span.first) * stride..u64::from(span.end) * stride),
+                            );
+                        }
                         pass.draw(span.vertices.0..span.vertices.1, 0..span.end - span.first);
                     }
                 }

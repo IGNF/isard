@@ -854,27 +854,27 @@ impl Resources for VectorLayer {
 
         match draw.material {
             Material::Blocks { .. } => Some(Mesh {
-                vertices: &tile.blocks,
+                vertices: Some(&tile.blocks),
                 indices: Some(&tile.block_indices),
                 instances: None,
             }),
             Material::TileFills { .. } => Some(Mesh {
-                vertices: &tile.fill_vertices,
+                vertices: Some(&tile.fill_vertices),
                 indices: Some(&tile.fill_indices),
                 instances: None,
             }),
             Material::TileLines { .. } | Material::TileGlow => Some(Mesh {
-                vertices: &tile.pieces,
+                vertices: Some(&tile.pieces),
                 indices: None,
                 instances: None,
             }),
             Material::TileCircles => Some(Mesh {
-                vertices: &tile.points,
+                vertices: Some(&tile.points),
                 indices: None,
                 instances: None,
             }),
-            // Not a vector tile's: the ground's
-            Material::Ground { .. } => None,
+            // Not a vector tile's: the ground's, the backdrop's
+            Material::Ground { .. } | Material::Space | Material::Atmosphere | Material::Globe => None,
         }
     }
 

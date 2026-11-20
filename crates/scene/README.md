@@ -25,6 +25,7 @@ the base at the root, which uses no trade.
 | `city::extrusions` | the extrusion layer: its batches of blocks, their squares in view, its draw list and its resources |
 | `cartography::vectors` | the vector tiles drawn as geometry: their tiles (`vectors::tile`) and sublayers, their slots of uniforms, a frame's draw list (blocks, fills, lines, glow, circles) and its resources, the picking of their fills on the CPU; the backend adds its own passes (the pixels' colors over the relief, the lines sorted by their parts) |
 | `fills` | the tables of a fill's triangles over the relief, by square, as the pixels' passes read them |
+| `backdrop` | what is drawn behind and under the tiles: space behind the globe (its stars, the halo), the plane's sky and fog (`Atmosphere`), the globe's sphere; its uniforms and a frame's draw list (`Material::Space`, `Atmosphere`, `Globe`) |
 | `ground` | the ground's draws of a frame: the tiles of a raster stack's finest source or of the relief alone, an instance of the grid each (what each layer has there, the relief's heights), their uniforms and groups (`Material::Ground`); the sources' loading stays the backend's (`GroundSource`) |
 
 ## Where it goes
