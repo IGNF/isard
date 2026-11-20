@@ -5,7 +5,8 @@
 > handle through its memory port (`draw::gpu`), their groups described (`draw::Bindings`). A backend draws them:
 > `isard-wgpu` on WebGPU and its WebGL2 fallback, `isard-metal` on Metal, another one (Vulkan, DirectX 12, a host's
 > engine, #538) from the same lists. Nothing here names a graphics API, and the lint keeps it so
-> (`scripts/dependency-rule.ts`).
+> (`scripts/lint/dependency-rule.ts`): it imports the core alone, never wgpu, the browser or a renderer. Its tests are
+> in its modules (no `tests/` nor `data/` yet).
 
 ```sh
 cargo test -p isard-scene
@@ -13,15 +14,21 @@ cargo test -p isard-scene
 
 ## What is where
 
+Cut by trade as the core is (`scripts/lint/trades.json`, checked by `bun run lint`): a layer in its trade's folder,
+the base at the root, which uses no trade.
+
 | Module | |
 |---|---|
 | `frame` | what a layer reads to prepare a frame: the GPU's memory port, the camera and its view, the relief and the raster draped on the layer (`TilePool`), the night |
 | `overlay` | what the layers over the ground share: their anchor's uniforms, the page tables of the relief and of a draped raster (`Drape`), how a layer looks for its squares in view (`look`) |
 | `features` | the feature tables of a layer (styles, values, visibility, ramp) and its uniforms |
-| `extrusions` | the extrusion layer: its batches of blocks, their squares in view, its draw list and its resources |
+| `city::extrusions` | the extrusion layer: its batches of blocks, their squares in view, its draw list and its resources |
+| `cartography::vectors` | the vector tiles drawn as geometry: their tiles (`vectors::tile`) and sublayers, their slots of uniforms, a frame's draw list (blocks, fills, lines, glow, circles) and its resources, the picking of their fills on the CPU; the backend adds its own passes (the pixels' colors over the relief, the lines sorted by their parts) |
+| `fills` | the tables of a fill's triangles over the relief, by square, as the pixels' passes read them |
+| `ground` | the ground's draws of a frame: the tiles of a raster stack's finest source or of the relief alone, an instance of the grid each (what each layer has there, the relief's heights), their uniforms and groups (`Material::Ground`); the sources' loading stays the backend's (`GroundSource`) |
 
 ## Where it goes
 
 The layers join it one by one as #529's steps take them out of `isard-wgpu` (the vector tiles, the rasters and the
 ground, the engine's own passes, then the others); the page API (`#[wasm_bindgen] impl Engine`) stays the engine's,
-calling into the scene. The extrusions came first: they are the blocks both renderers draw and compare.
+calling into the scene. The extrusions came first: they are the blocks both renderers draw and compare; the vector tiles followed (#529, step 3).

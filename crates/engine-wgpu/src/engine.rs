@@ -273,21 +273,24 @@ impl Engine {
     pub(crate) fn with_gpu(gpu: Gpu, redraw: Rc<dyn Fn()>) -> Self {
         let target = (gpu.config.format, gpu.samples);
         let view_binding = ViewBinding::new(&gpu.device);
+        let shared = Rc::new(Shared::new(
+            (&gpu.device, &gpu.queue),
+            (target, gpu.float_targets),
+            &view_binding.layout,
+        ));
+
+        let grid = Grid::new(&shared.memory);
 
         Self {
-            grid: Grid::new(&gpu.device),
+            raster_pass: RasterPass::new(&shared, grid.scene()),
+            grid,
             stencil_clear: crate::render::stencil_clear(&gpu.device, target),
             effects: crate::render::passes::effects::Effects::new(&gpu.device),
             effect_slots: Vec::new(),
             globe: GlobeBase::new(&gpu.device, target),
             sky: Sky::new(&gpu.device, target),
-            raster_pass: RasterPass::new(&gpu.device, target, &view_binding.layout),
             raster_masks: None,
-            shared: Rc::new(Shared::new(
-                (&gpu.device, &gpu.queue),
-                (target, gpu.float_targets),
-                &view_binding.layout,
-            )),
+            shared,
             glyphs: None,
             icons: None,
             label_grid: None,
@@ -437,7 +440,7 @@ impl Engine {
         let mut tiles = isard_core::view::tiles::select_lifted(
             &view,
             (min_z, max_z),
-            2.0 * crate::render::layers::raster::TILE_PX,
+            2.0 * isard_scene::ground::TILE_PX,
             reach,
             (&self.relief_tops, &held),
         );

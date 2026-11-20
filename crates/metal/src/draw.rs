@@ -10,7 +10,7 @@ use crate::device::Device;
 use crate::memory::{Memory, MetalTexture};
 use crate::shaders::{Slot, TextureKind, Translated, translate, vertex_buffer};
 use isard_core::draw::gpu::{Buffer, Gpu, Object};
-use isard_core::draw::material::{self, Blend, Compare, Step};
+use isard_core::draw::material::{self, Blend, Compare, Stencil, Step};
 use isard_core::draw::view::{NO_CLIP, ViewUniforms};
 use isard_core::draw::{Bindings, DrawList, Group, Material, Pass, Resources};
 use isard_core::view::camera::View;
@@ -23,22 +23,136 @@ use objc2_metal::{
     MTLDepthStencilState, MTLDevice, MTLIndexType, MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat,
     MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLRenderPipelineDescriptor,
     MTLRenderPipelineState, MTLResourceOptions, MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerState, MTLSize,
-    MTLStorageMode, MTLStoreAction, MTLTextureDescriptor, MTLTextureType, MTLTextureUsage, MTLVertexDescriptor,
-    MTLVertexFormat, MTLVertexStepFunction, MTLWinding,
+    MTLStencilDescriptor, MTLStencilOperation, MTLStorageMode, MTLStoreAction, MTLTextureDescriptor, MTLTextureType,
+    MTLTextureUsage, MTLVertexDescriptor, MTLVertexFormat, MTLVertexStepFunction, MTLWinding,
 };
 use std::cell::RefCell;
 
 /// The frame's color, as `isard-wgpu` draws a headless frame
 const COLOR: MTLPixelFormat = MTLPixelFormat::RGBA8Unorm;
-/// The frame's depth
-const DEPTH: MTLPixelFormat = MTLPixelFormat::Depth32Float;
+/// The frame's depth, and its stencil (a shadow volume's count, a translucent line's pixels drawn once)
+const DEPTH: MTLPixelFormat = MTLPixelFormat::Depth32Float_Stencil8;
 /// Samples a pixel of the frame (`isard-wgpu`'s antialiased frame)
 const SAMPLES: usize = 4;
 
-/// A step's pipeline and depth state
+/// A step's pipeline, its depth and stencil state, what it draws (`Topology`) and its stencil (`Stencil`)
 struct Pipeline {
     state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     depth: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
+    primitive: MTLPrimitiveType,
+    stencil: Stencil,
+    /// The faces turned to the camera, and those left out (the encoder's state, set with the pipeline)
+    winding: MTLWinding,
+    cull: MTLCullMode,
+}
+
+/// The frame's pass as it is encoded: its commands, its attachments, the encoder drawing into them; whether the
+/// stencil holds references (`Stencil::Once`), and the last given
+struct Frame {
+    commands: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
+    pass: Retained<MTLRenderPassDescriptor>,
+    encoder: Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>,
+    marked: bool,
+    reference: u32,
+}
+
+impl Frame {
+    /// The encoder, begun on `pass` as it is set
+    fn begin(
+        commands: &ProtocolObject<dyn MTLCommandBuffer>,
+        pass: &MTLRenderPassDescriptor,
+    ) -> Result<Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>, String> {
+        let encoder = commands
+            .renderCommandEncoderWithDescriptor(pass)
+            .ok_or("a render encoder")?;
+
+        // wgpu's: the counter-clockwise faces in front, none culled
+        encoder.setFrontFacingWinding(MTLWinding::CounterClockwise);
+        encoder.setCullMode(MTLCullMode::None);
+
+        Ok(encoder)
+    }
+
+    /// The stencil prepared for a run of `stencil`'s step: cleared before a count once references marked it (Metal
+    /// clears an attachment as a pass begins only: the pass ends, another begins on the colors and depth drawn), a
+    /// reference of its own for `Stencil::Once`
+    fn stencil(&mut self, stencil: Stencil) -> Result<(), String> {
+        match stencil {
+            Stencil::Count if self.marked => {
+                self.encoder.endEncoding();
+
+                // SAFETY: attachment 0, which the pass has
+                let color = unsafe { self.pass.colorAttachments().objectAtIndexedSubscript(0) };
+
+                color.setLoadAction(MTLLoadAction::Load);
+                self.pass.depthAttachment().setLoadAction(MTLLoadAction::Load);
+                self.pass.stencilAttachment().setLoadAction(MTLLoadAction::Clear);
+                self.encoder = Self::begin(&self.commands, &self.pass)?;
+                self.marked = false;
+                self.reference = 0;
+            }
+            Stencil::Once => {
+                // A reference never given since the stencil was cleared (255 runs: cleared again)
+                if self.reference == 255 {
+                    self.marked = true;
+                    self.stencil(Stencil::Count)?;
+                }
+                self.reference += 1;
+                self.marked = true;
+                self.encoder.setStencilReferenceValue(self.reference);
+            }
+            Stencil::None | Stencil::Count | Stencil::Counted => self.encoder.setStencilReferenceValue(0),
+        }
+
+        Ok(())
+    }
+}
+
+/// A step's blending (`isard_core::draw::material::Blend`) as Metal's factors: the source's and the destination's
+/// colors, the destination's alpha (the source's alpha taken whole); None, not blended
+const fn factors(blend: Blend) -> Option<(MTLBlendFactor, MTLBlendFactor, MTLBlendFactor)> {
+    let (one, over) = (MTLBlendFactor::One, MTLBlendFactor::OneMinusSourceAlpha);
+
+    match blend {
+        Blend::Replace => None,
+        Blend::Alpha => Some((MTLBlendFactor::SourceAlpha, over, over)),
+        Blend::Add => Some((one, one, one)),
+        Blend::Premultiplied => Some((one, over, over)),
+    }
+}
+
+/// A stencil's state (`isard_core::draw::material::Stencil`), as wgpu's backend sets it
+fn stencil_state(stencil: Stencil) -> [Option<Retained<MTLStencilDescriptor>>; 2] {
+    let face = |compare, (fail, depth_fail, pass)| {
+        let face = MTLStencilDescriptor::new();
+
+        face.setStencilCompareFunction(compare);
+        face.setStencilFailureOperation(fail);
+        face.setDepthFailureOperation(depth_fail);
+        face.setDepthStencilPassOperation(pass);
+        face.setReadMask(0xff);
+        face.setWriteMask(0xff);
+        Some(face)
+    };
+    let keep = MTLStencilOperation::Keep;
+    let zero = MTLStencilOperation::Zero;
+
+    match stencil {
+        Stencil::None => [None, None],
+        // z-fail: the front faces behind the ground take one away, the back ones add one
+        Stencil::Count => [
+            face(
+                MTLCompareFunction::Always,
+                (keep, MTLStencilOperation::DecrementWrap, keep),
+            ),
+            face(
+                MTLCompareFunction::Always,
+                (keep, MTLStencilOperation::IncrementWrap, keep),
+            ),
+        ],
+        Stencil::Counted => [0, 1].map(|_| face(MTLCompareFunction::NotEqual, (zero, zero, zero))),
+        Stencil::Once => [0, 1].map(|_| face(MTLCompareFunction::NotEqual, (keep, keep, MTLStencilOperation::Replace))),
+    }
 }
 
 /// A material's module and its steps in a pass
@@ -202,7 +316,8 @@ impl Renderer {
         attachment.setTexture(Some(&color));
         attachment.setResolveTexture(Some(&resolved));
         attachment.setLoadAction(MTLLoadAction::Clear);
-        attachment.setStoreAction(MTLStoreAction::MultisampleResolve);
+        // Kept: a stencil cleared mid-frame begins another pass on them (`Frame::stencil`)
+        attachment.setStoreAction(MTLStoreAction::StoreAndMultisampleResolve);
         attachment.setClearColor(MTLClearColor {
             red: clear[0],
             green: clear[1],
@@ -215,19 +330,30 @@ impl Renderer {
         depth_attachment.setTexture(Some(&depth));
         depth_attachment.setLoadAction(MTLLoadAction::Clear);
         depth_attachment.setClearDepth(1.0);
-        depth_attachment.setStoreAction(MTLStoreAction::DontCare);
+        depth_attachment.setStoreAction(MTLStoreAction::Store);
 
-        let encoder = commands
-            .renderCommandEncoderWithDescriptor(&pass)
-            .ok_or("a render encoder")?;
+        let stencil_attachment = pass.stencilAttachment();
 
-        // wgpu's: the counter-clockwise faces in front, none culled
-        encoder.setFrontFacingWinding(MTLWinding::CounterClockwise);
-        encoder.setCullMode(MTLCullMode::None);
+        stencil_attachment.setTexture(Some(&depth));
+        stencil_attachment.setLoadAction(MTLLoadAction::Clear);
+        stencil_attachment.setClearStencil(0);
+        stencil_attachment.setStoreAction(MTLStoreAction::DontCare);
+
+        let encoder = Frame::begin(&commands, &pass)?;
+        let mut frame = Frame {
+            commands,
+            pass,
+            encoder,
+            marked: false,
+            reference: 0,
+        };
+
         for (list, resources) in lists {
-            self.encode(&encoder, (list, *resources), Pass::Color);
+            self.encode(&mut frame, (list, *resources), Pass::Color)?;
         }
-        encoder.endEncoding();
+        frame.encoder.endEncoding();
+
+        let commands = frame.commands;
 
         let row = width as usize * 4;
         let bytes = row * height as usize;
@@ -291,7 +417,8 @@ impl Renderer {
         Ok(())
     }
 
-    /// A step's pipeline: its entry points, its vertices at the first vertex buffer, its colors and depth
+    /// A step's pipeline: its entry points, its vertices' buffers from the first vertex buffer on, its colors and
+    /// depth
     fn pipeline(
         &self,
         library: &ProtocolObject<dyn MTLLibrary>,
@@ -307,34 +434,42 @@ impl Renderer {
         };
         let descriptor = MTLRenderPipelineDescriptor::new();
         let layout = MTLVertexDescriptor::new();
-        let buffer = vertex_buffer(0) as usize;
 
         let (vertex, fragment) = (function(step.vertex)?, function(step.fragment)?);
 
         descriptor.setVertexFunction(Some(&*vertex));
         descriptor.setFragmentFunction(Some(&*fragment));
-        for attribute in vertices.attributes {
-            // SAFETY: an attribute's location under Metal's 31, a buffer index under its 31
-            unsafe {
-                let at = layout
-                    .attributes()
-                    .objectAtIndexedSubscript(attribute.location as usize);
+        for (k, vertex_layout) in (0u8..).zip(vertices.buffers) {
+            let buffer = vertex_buffer(k) as usize;
 
-                at.setFormat(match attribute.format {
-                    material::Format::Float32 => MTLVertexFormat::Float,
-                    material::Format::Float32x2 => MTLVertexFormat::Float2,
-                    material::Format::Uint32 => MTLVertexFormat::UInt,
-                });
-                at.setOffset(attribute.offset as usize);
-                at.setBufferIndex(buffer);
+            for attribute in vertex_layout.attributes {
+                // SAFETY: an attribute's location under Metal's 31, a buffer index under its 31
+                unsafe {
+                    let at = layout
+                        .attributes()
+                        .objectAtIndexedSubscript(attribute.location as usize);
+
+                    at.setFormat(match attribute.format {
+                        material::Format::Float32 => MTLVertexFormat::Float,
+                        material::Format::Float32x2 => MTLVertexFormat::Float2,
+                        material::Format::Float32x3 => MTLVertexFormat::Float3,
+                        material::Format::Float32x4 => MTLVertexFormat::Float4,
+                        material::Format::Uint32 => MTLVertexFormat::UInt,
+                    });
+                    at.setOffset(attribute.offset as usize);
+                    at.setBufferIndex(buffer);
+                }
             }
-        }
-        // SAFETY: a buffer index under Metal's 31, the vertex's stride
-        unsafe {
-            let at = layout.layouts().objectAtIndexedSubscript(buffer);
+            // SAFETY: a buffer index under Metal's 31, the vertex's stride
+            unsafe {
+                let at = layout.layouts().objectAtIndexedSubscript(buffer);
 
-            at.setStride(vertices.stride as usize);
-            at.setStepFunction(MTLVertexStepFunction::PerVertex);
+                at.setStride(vertex_layout.stride as usize);
+                at.setStepFunction(match vertex_layout.rate {
+                    material::Rate::Instance => MTLVertexStepFunction::PerInstance,
+                    material::Rate::Vertex => MTLVertexStepFunction::PerVertex,
+                });
+            }
         }
         descriptor.setVertexDescriptor(Some(&layout));
 
@@ -347,33 +482,20 @@ impl Renderer {
         } else {
             MTLColorWriteMask::None
         });
-        match step.blend {
-            Blend::Replace => color.setBlendingEnabled(false),
-            Blend::Alpha | Blend::Add => {
-                let add = step.blend == Blend::Add;
-
+        match factors(step.blend) {
+            None => color.setBlendingEnabled(false),
+            Some((source, destination, destination_alpha)) => {
                 color.setBlendingEnabled(true);
                 color.setRgbBlendOperation(MTLBlendOperation::Add);
                 color.setAlphaBlendOperation(MTLBlendOperation::Add);
-                color.setSourceRGBBlendFactor(if add {
-                    MTLBlendFactor::One
-                } else {
-                    MTLBlendFactor::SourceAlpha
-                });
-                color.setDestinationRGBBlendFactor(if add {
-                    MTLBlendFactor::One
-                } else {
-                    MTLBlendFactor::OneMinusSourceAlpha
-                });
+                color.setSourceRGBBlendFactor(source);
+                color.setDestinationRGBBlendFactor(destination);
                 color.setSourceAlphaBlendFactor(MTLBlendFactor::One);
-                color.setDestinationAlphaBlendFactor(if add {
-                    MTLBlendFactor::One
-                } else {
-                    MTLBlendFactor::OneMinusSourceAlpha
-                });
+                color.setDestinationAlphaBlendFactor(destination_alpha);
             }
         }
         descriptor.setDepthAttachmentPixelFormat(DEPTH);
+        descriptor.setStencilAttachmentPixelFormat(DEPTH);
         descriptor.setRasterSampleCount(SAMPLES);
 
         let metal = self.device.metal();
@@ -383,27 +505,52 @@ impl Renderer {
         let depth = MTLDepthStencilDescriptor::new();
 
         depth.setDepthCompareFunction(match step.compare {
+            Compare::Always => MTLCompareFunction::Always,
+            Compare::Less => MTLCompareFunction::Less,
             Compare::LessEqual => MTLCompareFunction::LessEqual,
             Compare::Equal => MTLCompareFunction::Equal,
         });
         depth.setDepthWriteEnabled(step.depth_write);
 
+        let [front, back] = stencil_state(step.stencil);
+
+        depth.setFrontFaceStencil(front.as_deref());
+        depth.setBackFaceStencil(back.as_deref());
+
         let depth = metal
             .newDepthStencilStateWithDescriptor(&depth)
             .ok_or("a depth state")?;
 
-        Ok(Pipeline { state, depth })
+        Ok(Pipeline {
+            state,
+            depth,
+            primitive: match vertices.topology {
+                material::Topology::Triangles => MTLPrimitiveType::Triangle,
+                material::Topology::Strip => MTLPrimitiveType::TriangleStrip,
+            },
+            stencil: step.stencil,
+            winding: match vertices.front {
+                material::Winding::Counterclockwise => MTLWinding::CounterClockwise,
+                material::Winding::Clockwise => MTLWinding::Clockwise,
+            },
+            cull: if vertices.cull {
+                MTLCullMode::Back
+            } else {
+                MTLCullMode::None
+            },
+        })
     }
 
-    /// `list`'s draws in `pass`: each run with its material's steps, each draw with its mesh and groups
+    /// `list`'s draws in `pass`: each run with its material's steps (the stencil prepared for each: `Frame::stencil`),
+    /// each draw with its mesh, groups and spans (of indices, or of instances bound from the first, as wgpu's backend)
     fn encode(
         &self,
-        encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+        frame: &mut Frame,
         (list, resources): (&DrawList, &dyn Resources),
         pass: Pass,
-    ) {
+    ) -> Result<(), String> {
         if !list.draws_in(pass) {
-            return;
+            return Ok(());
         }
 
         let objects = self.memory.objects();
@@ -414,13 +561,19 @@ impl Renderer {
                 continue;
             };
 
+            let stride = material.vertices().buffers[0].stride as usize;
+
             for pipeline in &steps.pipelines {
+                frame.stencil(pipeline.stencil)?;
+
+                let encoder = &*frame.encoder;
+
                 encoder.setRenderPipelineState(&pipeline.state);
                 encoder.setDepthStencilState(Some(&pipeline.depth));
+                encoder.setFrontFacingWinding(pipeline.winding);
+                encoder.setCullMode(pipeline.cull);
                 for draw in draws {
-                    let (Some((vertices, indices)), Some(bindings)) =
-                        (resources.mesh(draw.mesh), resources.bindings(draw))
-                    else {
+                    let (Some(mesh), Some(bindings)) = (resources.mesh(draw), resources.bindings(draw)) else {
                         continue;
                     };
                     let groups = match bindings {
@@ -428,50 +581,84 @@ impl Renderer {
                             overlay,
                             features,
                             batch,
-                        } => [overlay, features, batch],
+                        } => vec![overlay, features, batch],
+                        Bindings::Tiles {
+                            overlay,
+                            features,
+                            sublayer,
+                        } => vec![overlay, features, sublayer],
+                        Bindings::Ground { ground } => vec![ground],
                     };
 
-                    self.bind(
-                        encoder,
-                        &steps.translated,
-                        0,
-                        &Group {
-                            uniforms: &self.view,
-                            objects: [None; 4],
-                        },
-                    );
+                    self.bind(encoder, &steps.translated, 0, &Group::new(&self.view, &[]));
                     for (group, bound) in (1..).zip(&groups) {
                         self.bind(encoder, &steps.translated, group, bound);
                     }
 
-                    let indices = objects.buffer(indices);
+                    let vertices = objects.buffer(mesh.vertices);
+                    // The instances of a second buffer bound from the draw's first, as wgpu's backend; else the
+                    // draw's own
+                    let (base, count) = match mesh.instances {
+                        Some(instances) => {
+                            let stride = material.vertices().buffers[1].stride as usize;
 
-                    // SAFETY: the mesh's vertices at the slot the pipeline reads them from
-                    unsafe {
-                        encoder.setVertexBuffer_offset_atIndex(
-                            Some(objects.buffer(vertices)),
-                            0,
-                            vertex_buffer(0) as usize,
-                        );
-                    }
-                    for &(first, end) in list.ranges(draw) {
-                        // SAFETY: indices within the mesh's (the list's ranges are its own), instances as given
+                            // SAFETY: the instances at the slot the pipeline reads its second buffer from, the
+                            // offset within them (the draw's own)
+                            unsafe {
+                                encoder.setVertexBuffer_offset_atIndex(
+                                    Some(objects.buffer(instances)),
+                                    draw.instances.0 as usize * stride,
+                                    vertex_buffer(1) as usize,
+                                );
+                            }
+                            (0, draw.instances.1 - draw.instances.0)
+                        }
+                        None => (draw.instances.0, draw.instances.1 - draw.instances.0),
+                    };
+
+                    for span in list.spans(draw) {
+                        // The vertices whole, or the instances from the span's first
+                        let offset = if mesh.indices.is_some() {
+                            0
+                        } else {
+                            span.first as usize * stride
+                        };
+
+                        // SAFETY: the mesh's vertices at the slot the pipeline reads them from, the offset within
+                        // them (the list's spans are the mesh's own)
                         unsafe {
-                            encoder.drawIndexedPrimitives_indexCount_indexType_indexBuffer_indexBufferOffset_instanceCount_baseVertex_baseInstance(
-                                MTLPrimitiveType::Triangle,
-                                (end - first) as usize,
-                                MTLIndexType::UInt32,
-                                indices,
-                                first as usize * 4,
-                                (draw.instances.1 - draw.instances.0) as usize,
-                                0,
-                                draw.instances.0 as usize,
-                            );
+                            encoder.setVertexBuffer_offset_atIndex(Some(vertices), offset, vertex_buffer(0) as usize);
+                        }
+                        match mesh.indices {
+                            // SAFETY: indices within the mesh's, instances as given
+                            Some(indices) => unsafe {
+                                encoder.drawIndexedPrimitives_indexCount_indexType_indexBuffer_indexBufferOffset_instanceCount_baseVertex_baseInstance(
+                                    pipeline.primitive,
+                                    (span.end - span.first) as usize,
+                                    MTLIndexType::UInt32,
+                                    objects.buffer(indices),
+                                    span.first as usize * 4,
+                                    count as usize,
+                                    0,
+                                    base as usize,
+                                );
+                            },
+                            // SAFETY: the instances bound above, each the span's vertices
+                            None => unsafe {
+                                encoder.drawPrimitives_vertexStart_vertexCount_instanceCount(
+                                    pipeline.primitive,
+                                    span.vertices.0 as usize,
+                                    (span.vertices.1 - span.vertices.0) as usize,
+                                    (span.end - span.first) as usize,
+                                );
+                            },
                         }
                     }
                 }
             }
         }
+
+        Ok(())
     }
 
     /// A group of the module bound at its slots, for both stages: its uniforms (binding 0), its objects (bindings 1
@@ -489,17 +676,18 @@ impl Renderer {
             match slot {
                 Slot::Buffer(at) => {
                     let buffer: &ProtocolObject<dyn MTLBuffer> = objects.buffer(bound.uniforms);
+                    let offset = bound.offset.unwrap_or(0) as usize;
 
-                    // SAFETY: the group's uniforms, as large as the module reads them (the scene made them so)
+                    // SAFETY: the group's uniforms (its slot at `offset`), as large as the module reads them (the
+                    // scene made them so)
                     unsafe {
-                        encoder.setVertexBuffer_offset_atIndex(Some(buffer), 0, usize::from(at));
-                        encoder.setFragmentBuffer_offset_atIndex(Some(buffer), 0, usize::from(at));
+                        encoder.setVertexBuffer_offset_atIndex(Some(buffer), offset, usize::from(at));
+                        encoder.setFragmentBuffer_offset_atIndex(Some(buffer), offset, usize::from(at));
                     }
                 }
                 Slot::Texture(at) => {
-                    let object: Option<Object> = binding
-                        .checked_sub(1)
-                        .and_then(|i| bound.objects.get(i as usize).copied().flatten());
+                    // The object of binding `i + 1` at `i` (`Group::objects`)
+                    let object: Option<Object> = bound.objects.get(binding as usize - 1).copied().flatten();
                     let texture = object.and_then(|o| objects.texture(o)).unwrap_or_else(|| {
                         match translated.textures.get(&(group, binding)) {
                             Some(TextureKind::Uint) => &self.empties.uint,

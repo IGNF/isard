@@ -371,29 +371,6 @@ pub fn depth_pipeline(
     )
 }
 
-/// The same depth alone into the picking pass (`engine::pick`), its color left: what stands before the layers picked
-/// (the hills) hides them
-pub fn pick_depth_pipeline(
-    device: &wgpu::Device,
-    layout: &wgpu::PipelineLayout,
-    (module, vertex): (&wgpu::ShaderModule, &str),
-    buffers: &[Option<wgpu::VertexBufferLayout>],
-    primitive: wgpu::PrimitiveState,
-) -> wgpu::RenderPipeline {
-    depth_writing(
-        device,
-        layout,
-        (module, vertex, "fragment_depth", false),
-        buffers,
-        (primitive, wgpu::StencilState::default()),
-        wgpu::ColorTargetState {
-            format: PICK_FORMAT,
-            blend: None,
-            write_mask: wgpu::ColorWrites::empty(),
-        },
-    )
-}
-
 /// A pipeline writing the depth of solid surfaces, single sampled, into `target` too (`fragment_depth`)
 fn depth_writing(
     device: &wgpu::Device,

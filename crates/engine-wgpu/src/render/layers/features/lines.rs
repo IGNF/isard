@@ -22,11 +22,6 @@ use isard_core::style::Layout;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
-/// Parts of each piece in relief: a straight piece would cut through the bumps of the ground between its ends
-pub const RELIEF_SEGMENTS: u32 = 8;
-/// Vertices a bucket of pieces sorted by their parts is drawn past per part it allows (`parts`, `lines.wgsl`'s
-/// `PARTS_STRIDE`)
-pub const PARTS_STRIDE: u32 = 32;
 /// Caps of a line's ends (`lines.wgsl`): round
 const CAP_ROUND: f32 = 1.0;
 
@@ -50,6 +45,7 @@ const _: () = assert!(STRIDE == 28);
 
 /// Geometry of a line layer: polylines in Mercator, each with its feature
 pub use isard_core::cartography::vector_tiles::Polylines;
+use isard_core::mesh::pieces::{PARTS_STRIDE, RELIEF_SEGMENTS};
 
 /// The layer's own uniforms, as `lines.wgsl` reads them
 #[repr(C)]

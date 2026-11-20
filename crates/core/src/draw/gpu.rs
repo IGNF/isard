@@ -31,6 +31,26 @@ pub enum BufferUse {
     Vertices,
     /// A mesh's indices (u32)
     Indices,
+    /// A draw's instances (a vector tile's line pieces), written again by the layer (`Gpu::write`) and read back by
+    /// the backend's own passes (the pieces sorted by their parts over the relief)
+    Instances,
+}
+
+/// The format of the texels of an array of images (a raster source's pool of tiles)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArrayFormat {
+    /// Four bytes, read as 0 to 1 and filtered (a tile's colors, straight alpha)
+    Rgba8,
+    /// One float, read unfiltered (a tile's altitudes)
+    R32Float,
+}
+
+impl ArrayFormat {
+    /// Bytes of a texel
+    #[must_use]
+    pub const fn bytes(self) -> usize {
+        4
+    }
 }
 
 /// The format of a table's entries
@@ -40,12 +60,18 @@ pub enum TableFormat {
     R8,
     /// One float (a feature's value)
     R32Float,
+    /// Two floats (a line's feature and length)
+    Rg32Float,
     /// Four floats (a feature's style texels, a block's anchors)
     Rgba32Float,
     /// Four bytes, read as 0 to 1 (a ramp's colors)
     Rgba8,
     /// Four bytes, read as integers (a page table's cells: a tile's slot and level)
     Rgba8Uint,
+    /// Two u32 (a square's range of triangles)
+    Rg32Uint,
+    /// Four u32 (a triangle's corners and feature, as bits)
+    Rgba32Uint,
 }
 
 impl TableFormat {
@@ -55,7 +81,8 @@ impl TableFormat {
         match self {
             Self::R8 => 1,
             Self::R32Float | Self::Rgba8 | Self::Rgba8Uint => 4,
-            Self::Rgba32Float => 16,
+            Self::Rg32Float | Self::Rg32Uint => 8,
+            Self::Rgba32Float | Self::Rgba32Uint => 16,
         }
     }
 }
@@ -76,8 +103,8 @@ pub enum Object {
     Buffer(u32),
     /// A table, by its number
     Table(u32),
-    /// A pool of tiles, by its number
-    Pool(u32),
+    /// A texture the backend made itself (`Image`), by its number
+    Image(u32),
 }
 
 /// The objects given back since the backend last freed them, shared by its handles (one thread: see the module)
@@ -124,17 +151,17 @@ impl Drop for Buffer {
     }
 }
 
-/// A pool of tiles of the backend's (the slots of a raster source's tiles, as layers a texture array), by its number;
-/// given back when dropped. The backend makes and fills it (the tiles' images are its uploads until #529's step 4):
-/// the scene names it, to bind it under a layer (its relief, a raster draped on it)
+/// A texture the backend made and fills itself, by its number; given back when dropped. The scene names it to bind it:
+/// a raster source's pool of tiles (its slots as layers of an array, filled by the backend until #529's step 4) under
+/// a layer, the icon atlas, the relief's ground depth, a vector layer's pixels' colors over the relief
 #[derive(Debug)]
-pub struct Pool {
+pub struct Image {
     id: u32,
     released: Released,
 }
 
-impl Pool {
-    /// The backend's handle (`id`) of a pool, given back into `released` when dropped. For a backend only: `id` names a
+impl Image {
+    /// The backend's handle (`id`) of an image, given back into `released` when dropped. For a backend only: `id` names a
     /// live object of its own, no other handle naming it
     #[must_use]
     pub fn new(id: u32, released: Released) -> Self {
@@ -150,13 +177,13 @@ impl Pool {
     /// The object it names
     #[must_use]
     pub fn object(&self) -> Object {
-        Object::Pool(self.id)
+        Object::Image(self.id)
     }
 }
 
-impl Drop for Pool {
+impl Drop for Image {
     fn drop(&mut self) {
-        self.released.borrow_mut().push(Object::Pool(self.id));
+        self.released.borrow_mut().push(Object::Image(self.id));
     }
 }
 
@@ -301,6 +328,17 @@ pub trait Gpu {
 
     /// Writes a table's first entries (`table_writes`)
     fn write_table(&self, table: &Table, bytes: &[u8]);
+
+    /// An array of `layers` square images of `side` texels, of `format`, their content undefined until written (a
+    /// raster source's pool of tiles: a layer a slot)
+    ///
+    /// # Errors
+    ///
+    /// When it passes the device's largest texture or array
+    fn array(&self, format: ArrayFormat, side: u32, layers: u32) -> Result<Image, String>;
+
+    /// Writes layer `layer` of an array (`array`) whole: its rows from the north, `side` texels each
+    fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]);
 
     /// Frees what was given back: called once per frame, at its start, by every way the frame is drawn (the page's, an
     /// immersive session's), before the layers make their lists again

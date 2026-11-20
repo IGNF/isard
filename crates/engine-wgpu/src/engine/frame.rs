@@ -8,11 +8,13 @@ use super::timing::{self, Part};
 use super::{Engine, Slot, scene};
 use crate::host::DecodedImage;
 use crate::layer::{Encode, Frame, Layer};
-use crate::render::layers::raster::{Clock, DrawContext, RasterSource, STACK, UNCLIPPED};
+use crate::render::layers::raster::{DrawContext, RasterSource, UNCLIPPED};
 use crate::render::passes::backdrop::globe;
 use crate::render::shared::loading::{Memory, over_budget};
 use isard_core::cartography::symbols::FADE_MS;
+use isard_core::raster::STACK;
 use isard_core::view::camera::View;
+use isard_scene::ground::Clock;
 use wasm_bindgen::prelude::*;
 
 /// What the layers' tiles may hold at least, the rasters' pools taking the map's budget (bytes): a 3D Tiles layer
@@ -150,13 +152,13 @@ impl Engine {
                 .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.wants_ground_depth(self.camera.zoom)));
 
         self.ground_depth =
-            wants_ground.then(|| scene::SceneDepth::camera(&self.gpu.device, self.ground_depth.take(), (w, h)));
+            wants_ground.then(|| scene::SceneDepth::camera(&self.shared.memory, self.ground_depth.take(), (w, h)));
         if !wants_depth && let Some(copy) = self.depth_copy.get_mut() {
             copy.forget();
         }
 
         self.scene_depth =
-            wants_depth.then(|| scene::SceneDepth::camera(&self.gpu.device, self.scene_depth.take(), (w, h)));
+            wants_depth.then(|| scene::SceneDepth::camera(&self.shared.memory, self.scene_depth.take(), (w, h)));
 
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
         // at the horizon shows the halo beyond, not the base)
@@ -178,7 +180,7 @@ impl Engine {
         self.keep_to_budget();
         self.keep_cache_to_budget();
 
-        self.raster_pass.upload(&self.gpu.device, &self.gpu.queue);
+        self.raster_pass.upload(&self.shared);
         self.redraw_if_relief_arrived();
         if let (Some(scene), Some(sun), Some(depth)) = (&mut self.scene, &self.sun_view, &self.scene_depth) {
             let flat = self.terrain.is_none() && view.globe.factor <= 0.0;
@@ -542,6 +544,11 @@ impl Engine {
             night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
             scene_depth: self.scene_depth.as_ref().map(|d| &d.color),
             ground_depth: self.ground_depth.as_ref().map(|d| &d.color),
+            ground_image: self
+                .ground_depth
+                .as_ref()
+                .and_then(|d| d.image.as_ref())
+                .map(isard_core::draw::gpu::Image::object),
             canvas: self.gpu.size(),
             effect_ids: self.effects.wants_ids(),
         }

@@ -28,7 +28,7 @@ use crate::render::layers::vectors::VectorLayer;
 use crate::render::shared::table;
 use isard_core::draw::gpu::Gpu;
 use isard_core::style::RAMP_TEXELS as RAMP;
-pub use isard_scene::features::{FeatureUniforms, Features};
+pub use isard_scene::features::Features;
 
 /// A ramp: `RAMP_TEXELS` RGBA8 texels, read linearly
 pub fn ramp_texture(device: &wgpu::Device, label: &str) -> wgpu::Texture {

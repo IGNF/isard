@@ -1,175 +1,15 @@
 //! The JavaScript API of the vector layers, and the tiles installed: as the page cuts them (made ready for the GPU
 //! here) or as the tessellation module made them ready
 
-use super::tile::Tile;
-use super::{EMPTY_SIZE, VectorLayer, tile_grid};
+use super::VectorLayer;
 use crate::engine::Engine;
-use crate::render::Shared;
-use crate::render::draw::groups::Described;
-use crate::render::layers::features::Features;
-use crate::render::layers::features::lines::buffer;
-use crate::render::shared::overlay::Overlay;
-use crate::render::shared::table;
 use glam::DVec2;
-use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays, clamp_range, feature_ranges, ranges};
-use isard_core::cartography::vector_tiles::{self, Polylines, TileFills, TileLines, TilePiece};
-use isard_core::city::extrusion::{self, Roofs};
-use isard_core::mesh::points::Point;
-use isard_core::mesh::shapes::{self, OwnedPolygons, Polygons};
+use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays, ranges};
+use isard_core::cartography::vector_tiles::{self, Polylines, TileFills, TileLines};
+use isard_core::city::extrusion::Roofs;
+use isard_core::mesh::shapes::Polygons;
+use isard_scene::cartography::vectors::ReadyTile;
 use wasm_bindgen::prelude::*;
-
-/// A tile ready for the GPU, as `install` takes it: from `vector_tiles::tessellate` (the geometry given alone) or from
-/// the basemap workers (the tessellation module), its vertices and pieces as the bytes the buffers take
-struct ReadyTile<'a> {
-    /// Fill vertices (`shapes::Vertex`), as bytes, and their triangles
-    vertices: &'a [u8],
-    indices: &'a [u32],
-    /// Per sublayer: its top cap, then the rest of its prism (indices: first, end)
-    fill_ranges: Vec<[(u32, u32); 2]>,
-    /// Whether the prisms were built
-    prism: bool,
-    /// Line pieces with their bends (`vector_tiles::TilePiece`), as bytes; feature and length of each line; per
-    /// sublayer its pieces
-    pieces: &'a [u8],
-    line_table: &'a [f32],
-    line_ranges: Vec<(u32, u32)>,
-    /// Blocks of the raised sublayers (`extrusion::Block`), as bytes, their triangles, per sublayer its triangles
-    blocks: &'a [u8],
-    block_indices: &'a [u32],
-    block_ranges: Vec<(u32, u32)>,
-    /// The extent of its points
-    min: DVec2,
-    max: DVec2,
-}
-
-/// The device, queue and shared state a tile is made with
-type Gpu<'a> = (&'a wgpu::Device, &'a wgpu::Queue, &'a Shared);
-
-impl VectorLayer {
-    /// Adds or replaces the tile `key` ready for the GPU (`ready`, checked: buffers of whole vertices and pieces,
-    /// ranges clamped to them), `fills` its polygons (with their prisms built later if needed)
-    fn install(
-        &mut self,
-        (device, queue, shared): Gpu,
-        key: u32,
-        ready: &ReadyTile,
-        (fills, feature_sublayer): (&TileFills, &[u16]),
-    ) -> Result<(), String> {
-        if !ready.vertices.len().is_multiple_of(size_of::<shapes::Vertex>())
-            || !ready.pieces.len().is_multiple_of(size_of::<TilePiece>())
-            || !ready.blocks.len().is_multiple_of(size_of::<extrusion::Block>())
-        {
-            return Err("vector tiles: vertices, pieces or blocks cut short".into());
-        }
-
-        let index_count = ready.indices.len() as u32;
-        let piece_count = (ready.pieces.len() / size_of::<TilePiece>()) as u32;
-        let block_count = ready.block_indices.len() as u32;
-        let features = Features::new(&shared.memory, feature_sublayer.len(), super::LAYOUT)?;
-        let line_table = table::filled(
-            device,
-            queue,
-            "lines",
-            wgpu::TextureFormat::Rg32Float,
-            bytemuck::cast_slice(ready.line_table),
-        )?;
-        let block_ranges = ready
-            .block_ranges
-            .iter()
-            .map(|&r| clamp_range(r, block_count))
-            .collect();
-        // A large tile's blocks (a pitched view's far tiles of a city: 10 MB and more) at once, mapped at creation: a
-        // copy into memory of their own. Written into the queue (`write_buffer`), even a part a frame, they filled the
-        // page's transfer buffer and held it until the GPU process caught up
-        let blocks = buffer(device, wgpu::BufferUsages::VERTEX, ready.blocks);
-        let polygon_count = fills.polygons.polygon_start.len().saturating_sub(1);
-        let (min, max) = (ready.min, ready.max);
-        let overlay = Overlay::new(&shared.memory);
-        let mut tile = Tile {
-            features,
-            feature_ranges: feature_ranges(feature_sublayer),
-            origin: (min + max) / 2.0,
-            grid: tile_grid(min, max),
-            overlay_group: overlay.group(shared),
-            overlay,
-            fill_vertices: buffer(device, wgpu::BufferUsages::VERTEX, &[]),
-            fill_indices: buffer(device, wgpu::BufferUsages::INDEX, &[]),
-            polygons: OwnedPolygons::new(&fills.polygons),
-            polygon_feature: fills.feature.to_vec(),
-            picks: isard_core::mesh::shapes::picks_of(&fills.polygons, fills.feature),
-            fill_parts: vector_tiles::parts(fills.start, polygon_count),
-            fill_ranges: ready
-                .fill_ranges
-                .iter()
-                .map(|&[top, rest]| [clamp_range(top, index_count), clamp_range(rest, index_count)])
-                .collect(),
-            prism: ready.prism,
-            // Read back to be sorted by their parts over the relief (`sort`)
-            pieces: buffer(
-                device,
-                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
-                ready.pieces,
-            ),
-            line_table,
-            line_ranges: ready.line_ranges.iter().map(|&r| clamp_range(r, piece_count)).collect(),
-            blocks,
-            block_indices: buffer(
-                device,
-                wgpu::BufferUsages::INDEX,
-                bytemuck::cast_slice(ready.block_indices),
-            ),
-            block_ranges,
-            points: buffer(device, wgpu::BufferUsages::VERTEX, &[]),
-            circle_ranges: Vec::new(),
-            raised: self.raised(),
-            ground: None,
-            heights: (0.0, 0.0),
-            shown: (false, false, false),
-            group: None,
-            relief_fills: Vec::new(),
-            sorted: None,
-            serial: super::tile::next_serial(),
-        };
-
-        tile.upload_fills(device, ready.vertices, ready.indices);
-        self.parked.remove(&key);
-        self.tiles.insert(key, tile);
-
-        Ok(())
-    }
-
-    /// The points of tile `key` (Mercator, interleaved), each with its feature, `start` the first of each sublayer
-    /// (and the end): the circle sublayers draw theirs. A tile of points alone takes their extent as its own
-    fn set_points(&mut self, device: &wgpu::Device, key: u32, (points, feature, start): (&[f64], &[u32], &[u32])) {
-        let Some(tile) = self.tiles.get_mut(key) else {
-            return;
-        };
-        let mercator = vector_tiles::points(points);
-        let count = mercator.len().min(feature.len());
-
-        // No fill nor line: its extent is nowhere yet
-        if tile.grid.size <= EMPTY_SIZE
-            && let Some((min, max)) = vector_tiles::bounds(&mercator[..count])
-        {
-            tile.origin = (min + max) / 2.0;
-            tile.grid = tile_grid(min, max);
-            tile.overlay.invalidate();
-        }
-
-        let origin = tile.origin;
-        let data: Vec<Point> = mercator[..count]
-            .iter()
-            .zip(feature)
-            .map(|(p, &feature)| Point::new(*p - origin, feature))
-            .collect();
-
-        tile.circle_ranges = start
-            .windows(2)
-            .map(|w| clamp_range((w[0], w[1]), count as u32))
-            .collect();
-        tile.points = buffer(device, wgpu::BufferUsages::VERTEX, bytemuck::cast_slice(&data));
-    }
-}
 
 #[wasm_bindgen]
 impl Engine {
@@ -272,7 +112,7 @@ impl Engine {
     ) -> Result<(), crate::host::Error> {
         let points = vector_tiles::points(points);
         let outlines = vector_tiles::points(roof_outlines);
-        let (device, queue, shared) = (self.gpu.device.clone(), self.gpu.queue.clone(), self.shared.clone());
+        let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
             let raised = layer.raised();
@@ -319,7 +159,7 @@ impl Engine {
                 max: mesh.max,
             };
 
-            layer.install((&device, &queue, &shared), key, &ready, (&fills, feature_sublayer))?;
+            layer.install(&shared.memory, key, &ready, (&fills, feature_sublayer))?;
         }
 
         Ok(())
@@ -330,10 +170,10 @@ impl Engine {
     /// stroke's color), `start` the first point of each sublayer and the end; the circle sublayers draw theirs
     #[wasm_bindgen(js_name = setVectorTilePoints)]
     pub fn set_vector_tile_points(&mut self, id: u32, key: u32, points: &[f64], feature: &[u32], start: &[u32]) {
-        let device = self.gpu.device.clone();
+        let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
-            layer.set_points(&device, key, (points, feature, start));
+            layer.set_points(&shared.memory, key, (points, feature, start));
         }
     }
 
@@ -411,10 +251,10 @@ impl Engine {
             tile: None,
             roofs: Roofs::default(),
         };
-        let (device, queue, shared) = (self.gpu.device.clone(), self.gpu.queue.clone(), self.shared.clone());
+        let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
-            layer.install((&device, &queue, &shared), key, &ready, (&fills, feature_sublayer))?;
+            layer.install(&shared.memory, key, &ready, (&fills, feature_sublayer))?;
         }
 
         Ok(())
@@ -427,12 +267,7 @@ impl Engine {
         let frame = self.frame;
 
         if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
-            let tile = layer.tiles.remove(key);
-
-            layer.parked.remove(&key);
-            if let (Some(tile), true) = (tile, keep) {
-                layer.parked.insert(key, (tile, frame));
-            }
+            layer.remove(key, keep, frame);
         }
     }
 
@@ -440,15 +275,7 @@ impl Engine {
     /// unloaded since)
     #[wasm_bindgen(js_name = restoreVectorTile)]
     pub fn restore_vector_tile(&mut self, id: u32, key: u32) -> bool {
-        let Some(layer) = self.layer_mut::<VectorLayer>(id) else {
-            return false;
-        };
-        let Some((tile, _)) = layer.parked.remove(&key) else {
-            return false;
-        };
-
-        layer.tiles.insert(key, tile);
-
-        true
+        self.layer_mut::<VectorLayer>(id)
+            .is_some_and(|layer| layer.restore(key))
     }
 }

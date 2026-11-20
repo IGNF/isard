@@ -26,15 +26,15 @@ mod pass;
 pub use mask::MaskPass;
 
 pub use isard_core::relief::{terrain_geoid, terrain_levels};
+pub use pass::RasterPass;
 pub(crate) use pass::empty;
-pub use pass::{Clock, RasterPass, VERTEX_BUFFERS};
 
 use crate::host::{Abort, Aborts, CapLoader, DecodedImage, Fetch, TileLoader};
 use crate::layer::Loading;
 use crate::render::draw::memory::Memory;
 use fetch::Pixels;
 use glam::DVec2;
-use isard_core::draw::gpu::Pool;
+use isard_core::draw::gpu::{ArrayFormat, Gpu, Image};
 use isard_core::draw::overlay::TilePool;
 use isard_core::raster::cache::{Cache, Install, Motion, Plan, Sample};
 use isard_core::raster::mask::{Cover, Mask};
@@ -42,6 +42,7 @@ use isard_core::raster::{DESCENDANT_LEVELS, TILE, data};
 use isard_core::relief;
 use isard_core::view::camera::View;
 use isard_core::view::tiles::{self, Selected, TileId};
+use isard_scene::ground::{Clock, GroundSource, Look, TILE_PX};
 use mask::Job;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -53,8 +54,6 @@ pub const MAX_Z: u8 = 30;
 const SLOTS: usize = 256;
 /// GPU memory of the pool of a layer with larger tiles (bytes): its slot count follows, from 96 to `SLOTS`
 const POOL_BYTES: usize = 96 << 20;
-/// Target size of a tile on screen, CSS pixels: tiles are shown between 181 and 362 px
-pub(crate) const TILE_PX: f64 = 362.0;
 /// Pauses before the retries of a tile after a transient error (milliseconds; the last attempt has none)
 const RETRY_PAUSES_MS: [f64; 3] = [400.0, 800.0, 0.0];
 /// Pause of a source's new requests after its server asked for fewer (429, 503; ms)
@@ -89,11 +88,6 @@ const WAKE_MARGIN_MS: f64 = 500.0;
 const PRELOAD_TILES: usize = 48;
 /// The pool's last changes kept (`RasterSource::changed_since`): past them, a reader looks at the whole pool again
 const CHANGES: usize = 256;
-/// Layers composited in one pass (vertex attributes: 3 per layer + 4, the 16 of WebGL2)
-pub const STACK: usize = 4;
-/// Floats per instance: plane rect (4), Mercator rect (4), then per layer: uv of the tile (4), uv of its stand-in
-/// (4), slots of both and fade (3), and the heights: offset (2), scale (1) and slot (1) in the elevation pool
-const INSTANCE: usize = 8 + STACK * 11 + 4;
 /// Elevation tiles are chosen this many times larger on screen than imagery tiles: three levels coarser
 const ELEVATION_SCALE: f64 = 8.0;
 
@@ -213,11 +207,10 @@ pub struct RasterSource {
     pub options: RasterOptions,
     /// The columns of the canvas it shows in (device pixels, from the left): `UNCLIPPED`, or one side of a swipe
     pub clip: [f32; 2],
+    /// The pool in the GPU's memory (`Gpu::array`, a layer a slot), as the layers over the ground bind it (`TilePool`)
+    handle: Image,
+    /// Its texture, which the host's images are copied into and the mask cuts
     pool: wgpu::Texture,
-    /// The pool as the pass binds it
-    view: wgpu::TextureView,
-    /// The pool as the layers over the ground bind it (`TilePool`)
-    handle: Pool,
     cache: Cache,
     /// Requests in flight: their abort handle, start time (ms) and whether their server answered
     in_flight: HashMap<TileId, (Abort, f64, Rc<Cell<bool>>)>,
@@ -286,49 +279,31 @@ impl RasterSource {
 
     /// Makes the pool (an empty texture array of `slots` tiles) and the cache; nothing is requested before the first frame
     pub fn new(memory: &Memory, mut options: RasterOptions) -> Self {
-        let device = memory.device();
         options.max_z = options.max_z.min(MAX_Z);
         options.min_z = options.min_z.min(options.max_z);
 
         let slots = options.slots();
-        // Altitudes are read with textureLoad (R32Float cannot be filtered everywhere); images copied from the
-        // decoded bitmaps (a render attachment, as the copy asks)
-        let (format, usage, size) = if options.elevation {
-            (wgpu::TextureFormat::R32Float, wgpu::TextureUsages::empty(), TILE)
+        let (format, size) = if options.elevation {
+            (ArrayFormat::R32Float, TILE)
         } else {
-            (
-                wgpu::TextureFormat::Rgba8Unorm,
-                wgpu::TextureUsages::RENDER_ATTACHMENT,
-                options.size.max(1),
-            )
+            (ArrayFormat::Rgba8, options.size.max(1))
         };
-        let pool = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("raster pool"),
-            size: wgpu::Extent3d {
-                width: size as u32,
-                height: size as u32,
-                depth_or_array_layers: crate::render::array_layers(slots as u32),
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: usage | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        let view = pool.create_view(&wgpu::TextureViewDescriptor {
-            dimension: Some(wgpu::TextureViewDimension::D2Array),
-            ..Default::default()
-        });
+        // The slots' number the cache was made for (`RasterOptions::slots`: within the GPU's arrays)
+        let handle = memory
+            .array(format, size as u32, slots as u32)
+            .unwrap_or_else(|e| unreachable!("a pool within the GPU's arrays: {e}"));
+        let pool = memory
+            .objects()
+            .array(&handle)
+            .cloned()
+            .unwrap_or_else(|| unreachable!("an array made"));
         let generation = next_generation();
-        let handle = memory.pool(view.clone());
 
         Self {
             clip: UNCLIPPED,
             cache: Cache::new(options.min_z, options.max_z, slots),
             options,
             pool,
-            view,
             handle,
             in_flight: HashMap::new(),
             inbox: Rc::default(),
@@ -535,11 +510,6 @@ impl RasterSource {
                 },
             ),
         }
-    }
-
-    /// The texture array of the pool, as the pass binds it
-    pub fn pool(&self) -> &wgpu::TextureView {
-        &self.view
     }
 
     /// Changes whenever the pool content changes (a tile entered it, maybe in the slot of an evicted one)
@@ -903,15 +873,6 @@ impl RasterSource {
         }
     }
 
-    /// What this source draws on the area of `tile` (see `Cache::sample`)
-    fn sample(&mut self, tile: TileId, frame: u64, now: f64, fade_ms: f64) -> Sample {
-        let (sample, fading) = self.cache.sample(tile, frame, now, fade_ms);
-
-        self.fading |= fading;
-
-        sample
-    }
-
     /// Where the altitudes of `tile` are in the pool (see `Cache::heights`)
     pub fn heights(&mut self, tile: TileId, frame: u64) -> [f32; 4] {
         self.cache.heights(tile, frame)
@@ -981,6 +942,33 @@ fn redraw_in(ms: f64, redraw: &Rc<dyn Fn()>, done: Option<Rc<Cell<bool>>>) {
     });
 }
 
+impl GroundSource for RasterSource {
+    fn tiles(&self) -> &[TileId] {
+        &self.plan.tiles
+    }
+
+    fn look(&self) -> Look {
+        Look {
+            opacity: self.options.opacity,
+            saturation: self.options.saturation,
+            clip: self.clip,
+        }
+    }
+
+    /// What it draws on the area of `tile` (see `Cache::sample`), a frame asked for while it fades in
+    fn sample(&mut self, tile: TileId, clock: Clock) -> Sample {
+        let (sample, fading) = self.cache.sample(tile, clock.frame, clock.now, clock.fade_ms);
+
+        self.fading |= fading;
+
+        sample
+    }
+
+    fn heights(&mut self, tile: TileId, frame: u64) -> [f32; 4] {
+        RasterSource::heights(self, tile, frame)
+    }
+}
+
 impl TilePool for RasterSource {
     fn generation(&self) -> u64 {
         self.generation
@@ -1008,7 +996,11 @@ impl TilePool for RasterSource {
         [self.options.opacity, self.options.saturation]
     }
 
-    fn pool(&self) -> &Pool {
+    fn pool(&self) -> &Image {
         &self.handle
+    }
+
+    fn height_range(&self, min: glam::DVec2, max: glam::DVec2) -> (f32, f32) {
+        RasterSource::height_range(self, min, max)
     }
 }

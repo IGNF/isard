@@ -10,14 +10,15 @@
 
 use crate::device::Device;
 use isard_core::draw::gpu::{
-    self, Buffer, BufferUse, Gpu, Object, Released, TABLE_WIDTH, Table, TableFormat, table_size,
+    self, ArrayFormat, Buffer, BufferUse, Gpu, Image, Object, Released, TABLE_WIDTH, Table, TableFormat, table_size,
 };
 use isard_core::draw::{Handle, Slots};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{
     MTLBlitCommandEncoder, MTLBuffer, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLDevice, MTLOrigin,
-    MTLPixelFormat, MTLResourceOptions, MTLSize, MTLStorageMode, MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
+    MTLPixelFormat, MTLResourceOptions, MTLSize, MTLStorageMode, MTLTexture, MTLTextureDescriptor, MTLTextureType,
+    MTLTextureUsage,
 };
 use std::cell::{Ref, RefCell};
 use std::ptr::NonNull;
@@ -29,14 +30,16 @@ pub type MetalTexture = Retained<ProtocolObject<dyn MTLTexture>>;
 
 /// The side of the largest 2D texture of every Apple GPU Metal runs on
 const MAX_SIDE: u32 = 16_384;
+/// The layers of the largest texture array of every Apple GPU Metal runs on
+const MAX_LAYERS: u32 = 2048;
 
 /// The objects behind the handles, by number
 #[derive(Default)]
 pub struct Objects {
     buffers: Slots<MetalBuffer>,
     tables: Slots<MetalTexture>,
-    /// The raster sources' pools (none made on Metal before #529's step 4)
-    pools: Slots<MetalTexture>,
+    /// The textures the backend made itself, kept by handle (`gpu::Image`): the arrays of the raster sources' tiles
+    images: Slots<MetalTexture>,
 }
 
 impl Objects {
@@ -48,12 +51,12 @@ impl Objects {
             .unwrap_or_else(|| unreachable!("a live handle's buffer is kept"))
     }
 
-    /// The texture of a table or a pool by its number, none once freed
+    /// The texture of a table or an image by its number, none once freed
     #[must_use]
     pub fn texture(&self, object: Object) -> Option<&ProtocolObject<dyn MTLTexture>> {
         match object {
             Object::Table(id) => self.tables.get(Handle(id)).map(|t| &**t),
-            Object::Pool(id) => self.pools.get(Handle(id)).map(|t| &**t),
+            Object::Image(id) => self.images.get(Handle(id)).map(|t| &**t),
             Object::Buffer(_) => None,
         }
     }
@@ -152,15 +155,18 @@ const fn format(format: TableFormat) -> MTLPixelFormat {
     match format {
         TableFormat::R8 => MTLPixelFormat::R8Unorm,
         TableFormat::R32Float => MTLPixelFormat::R32Float,
+        TableFormat::Rg32Float => MTLPixelFormat::RG32Float,
         TableFormat::Rgba32Float => MTLPixelFormat::RGBA32Float,
         TableFormat::Rgba8 => MTLPixelFormat::RGBA8Unorm,
         TableFormat::Rgba8Uint => MTLPixelFormat::RGBA8Uint,
+        TableFormat::Rg32Uint => MTLPixelFormat::RG32Uint,
+        TableFormat::Rgba32Uint => MTLPixelFormat::RGBA32Uint,
     }
 }
 
 impl Gpu for Memory {
     fn buffer(&self, _usage: BufferUse, bytes: &[u8]) -> Buffer {
-        // Metal's buffers have no usage: vertices and indices alike
+        // Metal's buffers have no usage: vertices, indices and instances alike
         let buffer = self.shared(bytes);
         let size = buffer.length() as u64;
         let Handle(id) = self.objects.borrow_mut().buffers.insert(buffer);
@@ -275,6 +281,69 @@ impl Gpu for Memory {
         }
     }
 
+    fn array(&self, array_format: ArrayFormat, side: u32, layers: u32) -> Result<Image, String> {
+        if side > MAX_SIDE || layers > MAX_LAYERS {
+            return Err(format!(
+                "an array of {layers} images of {side} × {side}, past {MAX_SIDE} or {MAX_LAYERS}"
+            ));
+        }
+
+        let descriptor = MTLTextureDescriptor::new();
+
+        descriptor.setTextureType(MTLTextureType::Type2DArray);
+        descriptor.setPixelFormat(match array_format {
+            ArrayFormat::Rgba8 => MTLPixelFormat::RGBA8Unorm,
+            ArrayFormat::R32Float => MTLPixelFormat::R32Float,
+        });
+        // SAFETY: a side within the largest 2D texture, layers within the largest array, of the GPUs Metal runs on
+        unsafe {
+            descriptor.setWidth(side as usize);
+            descriptor.setHeight(side as usize);
+            descriptor.setArrayLength(layers.max(1) as usize);
+        }
+        descriptor.setStorageMode(MTLStorageMode::Private);
+        descriptor.setUsage(MTLTextureUsage::ShaderRead);
+
+        let texture = self
+            .device
+            .newTextureWithDescriptor(&descriptor)
+            .ok_or_else(|| format!("an array of {layers} images of {side} × {side}"))?;
+        let Handle(id) = self.objects.borrow_mut().images.insert(texture);
+
+        Ok(Image::new(id, self.released.clone()))
+    }
+
+    fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]) {
+        let objects = self.objects();
+        let Some(texture) = objects.texture(array.object()) else {
+            return;
+        };
+        let side = texture.width();
+        let row = bytes.len() / side.max(1);
+
+        self.copy(bytes, |encoder, staging| {
+            // SAFETY: the staging buffer holds the layer's `side` rows of `row` bytes, the layer within the array (the
+            // scene writes the slots it made it with); Metal's command buffer keeps both alive
+            unsafe {
+                encoder.copyFromBuffer_sourceOffset_sourceBytesPerRow_sourceBytesPerImage_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
+                    staging,
+                    0,
+                    row,
+                    bytes.len(),
+                    MTLSize {
+                        width: side,
+                        height: side,
+                        depth: 1,
+                    },
+                    texture,
+                    layer as usize,
+                    0,
+                    MTLOrigin { x: 0, y: 0, z: 0 },
+                );
+            }
+        });
+    }
+
     fn release(&self) {
         let freed = std::mem::take(&mut *self.released.borrow_mut());
         let objects = &mut *self.objects.borrow_mut();
@@ -283,12 +352,12 @@ impl Gpu for Memory {
             match object {
                 Object::Buffer(id) => drop(objects.buffers.remove(Handle(id))),
                 Object::Table(id) => drop(objects.tables.remove(Handle(id))),
-                Object::Pool(id) => drop(objects.pools.remove(Handle(id))),
+                Object::Image(id) => drop(objects.images.remove(Handle(id))),
             }
         }
         objects.buffers.release();
         objects.tables.release();
-        objects.pools.release();
+        objects.images.release();
     }
 }
 

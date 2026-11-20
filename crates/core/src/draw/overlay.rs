@@ -3,7 +3,7 @@
 //! horizon, its page table over the relief, the depth bias, its draped raster's. Made here for every backend, written
 //! once a frame per layer.
 
-use crate::draw::gpu::Pool;
+use crate::draw::gpu::Image;
 use crate::view::anchor;
 use crate::view::camera::View;
 use crate::view::tiles::TileId;
@@ -30,7 +30,11 @@ pub trait TilePool {
     fn strength(&self) -> [f32; 2];
 
     /// The pool
-    fn pool(&self) -> &Pool;
+    fn pool(&self) -> &Image;
+
+    /// The lowest and highest values (a relief's altitudes, metres) its loaded tiles give over a Mercator extent
+    /// `min`..`max`
+    fn height_range(&self, min: DVec2, max: DVec2) -> (f32, f32);
 }
 
 /// A layer's anchor, past what the view says

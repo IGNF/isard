@@ -894,7 +894,11 @@ impl Tiles3dLayer {
             frame.queue.write_buffer(buffer, 0, &draws.bytes);
         }
 
-        let pool = drape.map(|(source, _)| source.pool().clone());
+        let pool = drape.and_then(|(source, _)| {
+            let image = isard_core::draw::overlay::TilePool::pool(source).object();
+
+            frame.shared.memory.objects().view(image).cloned()
+        });
 
         if draws.group.as_ref().is_none_or(|(bound, _)| *bound != pool) {
             let group = device.create_bind_group(&wgpu::BindGroupDescriptor {

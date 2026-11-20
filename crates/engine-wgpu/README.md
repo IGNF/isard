@@ -47,10 +47,12 @@ flowchart TB
     GPU timings; grouped by role: `picking` (`pick`, `surface`), `analysis` (`viewshed`, `sights`, `clip`), `media`
     (`images`, `projectors`, `quads`, `panorama`).
   - `render/`, three groups:
-    - `layers/`, one module a kind of layer: `raster` (pools, the stack's pass), `ground` (ground layers), `features` (group 2: the per-feature tables; `lines`, `circles`,
+    - `layers/`, one module a kind of layer: `raster` (the sources' loading and pools; the stack's pass wrapping the
+      scene's ground, `isard_scene::ground`, with its uploads, groups and passes), `ground` (ground layers), `features` (group 2: the per-feature tables; `lines`, `circles`,
       `fills`), `symbols` (the labels and the glyph and icon atlases), `extrusions` (buildings, colored by a
-      network's values when linked), `vectors` (vector tiles drawn as geometry: per sublayer a slot of uniforms,
-      bound with dynamic offsets), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`),
+      network's values when linked: the scene's layer, `isard_scene::city::extrusions`), `vectors` (vector tiles drawn as
+      geometry: the scene's layer, `isard_scene::cartography::vectors`, wrapped with wgpu's own passes: the pixels' colors over
+      the relief, the lines sorted by their parts, the features' ids), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`),
       `flow`, `tiles3d` (3D Tiles: `load`, `gpu` the uploads, `draw` the pipelines and the frame's draws, a slot of
       uniforms a tile; the stand-in parents sorted by the stencil, `FramePass::own_stencil`), `models` (glTF models
       instanced, their meshes uploaded by `tiles3d::gpu`), `points` (point clouds: quads, the Eye-Dome Lighting
@@ -61,7 +63,8 @@ flowchart TB
       every pipeline), `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the
       depth bias, the relief through a page table; its uniforms and page tables on the memory port, the tables
       `Gpu::grid`s sized by the extent; a raster source read through the core's `TilePool`, its pool bound by handle,
-      `draw::gpu::Pool`, kept by `render::draw::memory`, still made and filled by the engine until #529's step 4), `draped`, `table` (the tables read with `textureLoad`), `grid`,
+      `draw::gpu::Image`, kept by `render::draw::memory`, made by `Gpu::array` and written by `Gpu::write_array`, the
+      host's images copied in by the engine), `draped`, `table` (the tables read with `textureLoad`), `grid`,
       `mips` (mipmaps drawn on the GPU), `inputs` (the uniforms and textures of the page's WGSL: ground and shader
       layers).
   - `render::Shared` (`engine.shared`): the groups' layouts, the empty textures, the pipelines of each kind of layer,
@@ -82,15 +85,18 @@ flowchart TB
     sublayer's dynamic offsets; the frame's passes, what each reads and writes, in `isard_core::draw::graph`.
   - `render/draw/memory.rs`: the GPU's memory port (`isard_core::draw::gpu::Gpu`) on wgpu, in `Shared`: the buffers and
     tables the layers hold by handle (the feature tables, the extrusions' meshes, uniforms and anchors, a network's
-    node values; the vector tiles' meshes still their own, `render::draw::Mesh::Buffers`, until #529's step 3), looked
+    node values, the vector tiles' meshes, the ground's instances, a raster source's pool), looked
     up while a pass is encoded (nothing is made then: `Memory::objects` is borrowed), the groups binding them made and
     kept by `GroupKey`. What the layers gave back is freed at the start of a frame (`Engine::begin_frame`), by every
     way a frame is drawn (`render`, an immersive session's eyes): a way of drawing that skips it would keep every
     object given back.
   - `render/draw/groups.rs`: the groups of a draw made from their description (`isard_core::draw::Group`: its own
     uniforms, its slots' objects by number), as a layer on the core's `draw::Resources` gives them (`Bindings`, by
-    material: the extrusion layer's today). The layer holds no wgpu group: another backend makes its own from the same
-    description.
+    material: the extrusions', the vector tiles', the ground's). The layer holds no wgpu group: another backend makes its
+    own from the same description.
+  - `render/draw/steps.rs`: a material's pipelines made from its description alone (`isard_core::draw::material`: its
+    vertex buffers, faces, steps per pass, depth, stencil, blending), as `isard-metal` makes its own: the blocks', the
+    vector tiles' and the ground's.
 - The sun's shadows and the night (`engine/scene.rs`, `scene.wgsl`): the solid scene's depth from the sun (a depth
   map read by comparison) and from the camera (its depth packed in a color, `view.wgsl`'s `fragment_depth`: the
   fallback reads no depth texture back) before the frame's pass (`Layer::encode_depth`, `render::depth_pipeline`; the

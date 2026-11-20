@@ -233,10 +233,7 @@ impl Overlay {
     /// Its group (1), described: its anchor's uniforms, then the relief's page table and pool, the draped raster's
     #[must_use]
     pub fn bindings(&self) -> Group<'_> {
-        Group {
-            uniforms: &self.uniforms,
-            objects: self.binds,
-        }
+        Group::new(&self.uniforms, &self.binds)
     }
 }
 

@@ -1,8 +1,8 @@
 //! What a layer of the scene reads to prepare a frame: the camera and its view, the relief and the raster draped on
-//! it, the night, and the GPU's memory to write into. Made by the backend each frame (and for each layer: its drape);
+//! it, the night, the images the backend makes for the frame, and the GPU's memory to write into. Made by the backend each frame (and for each layer: its drape);
 //! no GPU object in it but the memory's port.
 
-use isard_core::draw::gpu::Gpu;
+use isard_core::draw::gpu::{Gpu, Object};
 use isard_core::draw::overlay::TilePool;
 use isard_core::view::camera::{Camera, View};
 
@@ -23,4 +23,15 @@ pub struct Frame<'a> {
     pub drape: Option<&'a dyn TilePool>,
     /// How dark the night is (0 to 1)
     pub night: f32,
+    /// The images the backend makes for the frame, as the layers' groups bind them
+    pub images: Images,
+}
+
+/// The images a backend makes for a frame (`gpu::Image`), by what the layers' groups bind: none where it makes none
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Images {
+    /// The icon atlas the patterns and symbols read, and its size (pixels)
+    pub icons: Option<(Object, (u32, u32))>,
+    /// The relief's ground alone from the camera, its depth in a color (a layer asking for it, in relief)
+    pub ground_depth: Option<Object>,
 }

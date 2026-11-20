@@ -13,6 +13,7 @@
 
 use super::Engine;
 use super::analysis::viewshed::{texture_entry, uniform_entry};
+use crate::render::draw::memory::Memory;
 use crate::render::shaders::{self, Shader};
 use crate::render::shared::view;
 use glam::DVec3;
@@ -56,15 +57,20 @@ struct ShadeUniforms {
 pub(super) struct SceneDepth {
     depth: wgpu::TextureView,
     pub(super) color: wgpu::TextureView,
+    /// Its color kept by the GPU's memory, as a described group binds it (the camera's)
+    pub(super) image: Option<isard_core::draw::gpu::Image>,
     size: (u32, u32),
 }
 
 impl SceneDepth {
-    /// The camera's at the canvas's `size`: `depth` kept if it is that size already
-    pub(super) fn camera(device: &wgpu::Device, depth: Option<Self>, size: (u32, u32)) -> Self {
-        depth
-            .filter(|d| d.size == size)
-            .unwrap_or_else(|| Self::new(device, "camera depth", size).0)
+    /// The camera's at the canvas's `size`, its color kept by `memory`: `depth` kept if it is that size already
+    pub(super) fn camera(memory: &Memory, depth: Option<Self>, size: (u32, u32)) -> Self {
+        depth.filter(|d| d.size == size).unwrap_or_else(|| {
+            let mut depth = Self::new(memory.device(), "camera depth", size).0;
+
+            depth.image = Some(memory.image(depth.color.clone()));
+            depth
+        })
     }
 
     /// A pass drawing the solid scene's depth into it (`keep`: its color kept after the pass, the camera's)
@@ -129,7 +135,15 @@ impl SceneDepth {
             })
             .create_view(&wgpu::TextureViewDescriptor::default());
 
-        (Self { depth, color, size }, read)
+        (
+            Self {
+                depth,
+                color,
+                image: None,
+                size,
+            },
+            read,
+        )
     }
 
     /// A probe's, `side` pixels square

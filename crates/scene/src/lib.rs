@@ -3,13 +3,18 @@
 //! (`draw::gpu`). A backend draws them: `isard-wgpu` on WebGPU and its WebGL2 fallback, `isard-metal` on Metal, another
 //! one (Vulkan, DirectX 12, a host's engine) from the same lists and the same descriptions. Nothing here names an API.
 //!
-//! Its layers so far: the extrusions (`extrusions`), with what they share with the other layers over the ground (their
-//! anchor and page tables, `overlay`; their feature tables, `features`). The others join it as their steps of #529 move
-//! them out of `isard-wgpu`.
+//! Cut as the core is, by trade (`scripts/lint/trades.json`): its layers in their trade's folder, the extrusions
+//! (`city::extrusions`) and the vector tiles (`cartography::vectors`); at the root the base, which no trade's layer is
+//! without: the ground's draws of raster stacks and relief (`ground`), what the layers over the ground share (their
+//! anchor and page tables, `overlay`; their feature tables, `features`; the tables of their fills over the relief,
+//! `fills`), a frame's state (`frame`). The other layers join it as their steps of #529 move them out of `isard-wgpu`.
 
-pub mod extrusions;
+pub mod cartography;
+pub mod city;
 pub mod features;
+pub mod fills;
 pub mod frame;
+pub mod ground;
 pub mod overlay;
 
-pub use frame::Frame;
+pub use frame::{Frame, Images};

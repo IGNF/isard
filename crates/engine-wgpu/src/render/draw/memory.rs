@@ -1,11 +1,11 @@
 //! The GPU's memory port (`isard_core::draw::gpu::Gpu`) on wgpu: the buffers and tables the layers hold by handle,
 //! made and written here, looked up when a pass is encoded (`objects`), freed once given back and the lists made again
-//! (`release`, at the start of a frame). The groups binding them are made here too, kept by the uniforms buffer each
-//! binds as its own (`group`: an index, no hashing a draw) and dropped with the first object they bind freed.
+//! (`release`, at the start of a frame). The groups binding them are made here too, kept by the object each holds as
+//! its own (`group`: an index, no hashing a draw) and dropped with the first object they bind freed.
 
 use crate::render::layers::features::lines::buffer;
 use crate::render::shared::table;
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Object, Pool, Released, Table, TableFormat};
+use isard_core::draw::gpu::{ArrayFormat, Buffer, BufferUse, Gpu, Image, Object, Released, Table, TableFormat};
 use isard_core::draw::{Handle, Slots};
 use std::cell::{Ref, RefCell};
 
@@ -15,8 +15,10 @@ use std::cell::{Ref, RefCell};
 pub struct Objects {
     buffers: Slots<wgpu::Buffer>,
     tables: Slots<(wgpu::Texture, wgpu::TextureView)>,
-    /// The raster sources' pools, made by the engine and kept here by handle (`Memory::pool`)
-    pools: Slots<wgpu::TextureView>,
+    /// The textures behind the images, by number: an array made here (`Gpu::array`: a raster source's pool, its
+    /// texture kept), or a view of the engine's kept by handle (`Memory::image`: the icon atlas, the relief's ground
+    /// depth, a vector layer's pixels' colors)
+    images: Slots<(Option<wgpu::Texture>, wgpu::TextureView)>,
 }
 
 impl Objects {
@@ -34,14 +36,23 @@ impl Objects {
         &self.texture(table).1
     }
 
-    /// The view of a table or a pool by its number, none once freed
+    /// The view of a table or an image by its number, none once freed
     #[must_use]
     pub fn view(&self, object: Object) -> Option<&wgpu::TextureView> {
         match object {
             Object::Table(id) => self.tables.get(Handle(id)).map(|(_, view)| view),
-            Object::Pool(id) => self.pools.get(Handle(id)),
+            Object::Image(id) => self.images.get(Handle(id)).map(|(_, view)| view),
             Object::Buffer(_) => None,
         }
+    }
+
+    /// The texture of an array (`Gpu::array`), none for a view kept by handle or once freed: what the engine copies
+    /// the host's images into, and the mask cuts
+    #[must_use]
+    pub fn array(&self, image: &Image) -> Option<&wgpu::Texture> {
+        self.images
+            .get(Handle(image.id()))
+            .and_then(|(texture, _)| texture.as_ref())
     }
 
     fn texture(&self, table: &Table) -> &(wgpu::Texture, wgpu::TextureView) {
@@ -51,19 +62,30 @@ impl Objects {
     }
 }
 
-/// What a group binds: its layout's name, its own uniforms (a buffer no other group binds as its own: what it is
-/// kept by) and the other objects it binds, by number. It is dropped with the first of them freed, and made again on
-/// its next use; one binding other objects than it was made with is made again. What else it binds (its layout, a
-/// sampler, an empty table of the engine's) lives as long as the engine's `Shared`: never in the key
+/// What a group binds: its layout's name, its uniforms and the other objects it binds, by number, and what it is kept
+/// by: its own uniforms, or its first table when its uniforms are shared, a slot read per draw (a vector layer's
+/// sublayers, bound by each of its tiles' groups). An owner keeps a few (`KEPT`: the ground's draws, a slot each of
+/// one buffer, bind other pools). It is dropped with the first of its objects freed, and made again on its next use;
+/// one binding other objects than those kept is made beside them, the oldest let go past `KEPT`. What else it binds
+/// (its layout, a sampler, an empty table of the engine's) lives as long as the engine's `Shared`: never in the key
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupKey {
     /// Whose group it is (its layout's)
     pub kind: &'static str,
-    /// The number of its own uniforms buffer
+    /// The number of its uniforms buffer
     pub own: u32,
-    /// The other objects it binds (as many as the largest group binds: a feature layer's four tables)
-    pub binds: [Option<Object>; 4],
+    /// What it is kept by, an object no other group holds as its own: its uniforms, else its first table
+    pub owner: Object,
+    /// The other objects it binds (`isard_core::draw::Group`'s)
+    pub binds: [Option<Object>; isard_core::draw::GROUP_OBJECTS],
 }
+
+/// Groups by the number of what they are kept by, a few each
+type Kept = Vec<Vec<(GroupKey, wgpu::BindGroup)>>;
+
+/// The groups an owner keeps at most: the ground's draws of a frame (the ground alone, a stack of raster layers or
+/// two, the relief round a viewshed's observers)
+const KEPT: usize = 4;
 
 /// The memory of a device
 pub struct Memory {
@@ -71,8 +93,8 @@ pub struct Memory {
     queue: wgpu::Queue,
     objects: RefCell<Objects>,
     released: Released,
-    /// By the number of their own uniforms
-    groups: RefCell<Vec<Option<(GroupKey, wgpu::BindGroup)>>>,
+    /// By the number of what they are kept by, a buffer's then a table's
+    groups: RefCell<[Kept; 2]>,
 }
 
 impl Memory {
@@ -100,11 +122,11 @@ impl Memory {
         self.objects.borrow()
     }
 
-    /// A raster source's pool kept by handle (its view, as the layers over the ground bind it)
-    pub fn pool(&self, view: wgpu::TextureView) -> Pool {
-        let Handle(id) = self.objects.borrow_mut().pools.insert(view);
+    /// A texture the engine made, kept by handle (its view, as the groups bind it)
+    pub fn image(&self, view: wgpu::TextureView) -> Image {
+        let Handle(id) = self.objects.borrow_mut().images.insert((None, view));
 
-        Pool::new(id, self.released.clone())
+        Image::new(id, self.released.clone())
     }
 
     /// A table's texture kept, its handle given
@@ -118,21 +140,32 @@ impl Memory {
 
     /// The group binding what `key` says, made by `make` the first time
     pub fn group(&self, key: GroupKey, make: impl FnOnce(&Objects) -> wgpu::BindGroup) -> wgpu::BindGroup {
-        let at = key.own as usize;
+        let (kind, at) = match key.owner {
+            Object::Buffer(id) => (0, id as usize),
+            Object::Table(id) => (1, id as usize),
+            Object::Image(_) => unreachable!("a group is kept by its uniforms or a table"),
+        };
 
-        if let Some(Some((kept, group))) = self.groups.borrow().get(at)
-            && *kept == key
+        if let Some((_, group)) = self.groups.borrow()[kind]
+            .get(at)
+            .and_then(|kept| kept.iter().find(|(kept, _)| *kept == key))
         {
             return group.clone();
         }
 
         let group = make(&self.objects());
-        let groups = &mut *self.groups.borrow_mut();
+        let groups = &mut self.groups.borrow_mut()[kind];
 
         if groups.len() <= at {
-            groups.resize_with(at + 1, || None);
+            groups.resize_with(at + 1, Vec::new);
         }
-        groups[at] = Some((key, group.clone()));
+
+        let kept = &mut groups[at];
+
+        if kept.len() == KEPT {
+            kept.remove(0);
+        }
+        kept.push((key, group.clone()));
 
         group
     }
@@ -143,9 +176,12 @@ const fn format(format: TableFormat) -> wgpu::TextureFormat {
     match format {
         TableFormat::R8 => wgpu::TextureFormat::R8Unorm,
         TableFormat::R32Float => wgpu::TextureFormat::R32Float,
+        TableFormat::Rg32Float => wgpu::TextureFormat::Rg32Float,
         TableFormat::Rgba32Float => wgpu::TextureFormat::Rgba32Float,
         TableFormat::Rgba8 => wgpu::TextureFormat::Rgba8Unorm,
         TableFormat::Rgba8Uint => wgpu::TextureFormat::Rgba8Uint,
+        TableFormat::Rg32Uint => wgpu::TextureFormat::Rg32Uint,
+        TableFormat::Rgba32Uint => wgpu::TextureFormat::Rgba32Uint,
     }
 }
 
@@ -154,6 +190,9 @@ impl Gpu for Memory {
         let usage = match usage {
             BufferUse::Vertices => wgpu::BufferUsages::VERTEX,
             BufferUse::Indices => wgpu::BufferUsages::INDEX,
+            BufferUse::Instances => {
+                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST
+            }
         };
         let buffer = buffer(&self.device, usage, bytes);
         let size = buffer.size();
@@ -214,6 +253,73 @@ impl Gpu for Memory {
         table::write(&self.queue, &self.objects().texture(table).0, bytes);
     }
 
+    fn array(&self, array_format: ArrayFormat, side: u32, layers: u32) -> Result<Image, String> {
+        let limits = self.device.limits();
+
+        if side > limits.max_texture_dimension_2d || layers > limits.max_texture_array_layers {
+            return Err(format!(
+                "an array of {layers} images of {side} × {side}, past the GPU's"
+            ));
+        }
+
+        // Colors filtered, and drawn into by the mask (`raster::mask`) and the host's image copies (a render
+        // attachment, as the browser's copies ask); altitudes read with `textureLoad` (R32Float cannot be filtered
+        // everywhere)
+        let (format, usage) = match array_format {
+            ArrayFormat::Rgba8 => (wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::RENDER_ATTACHMENT),
+            ArrayFormat::R32Float => (wgpu::TextureFormat::R32Float, wgpu::TextureUsages::empty()),
+        };
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("array"),
+            size: wgpu::Extent3d {
+                width: side,
+                height: side,
+                depth_or_array_layers: crate::render::array_layers(layers),
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: usage | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2Array),
+            ..Default::default()
+        });
+        let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
+
+        Ok(Image::new(id, self.released.clone()))
+    }
+
+    fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]) {
+        let objects = self.objects();
+        let Some(texture) = objects.array(array) else {
+            return;
+        };
+        let side = texture.width();
+
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d { x: 0, y: 0, z: layer },
+                aspect: wgpu::TextureAspect::All,
+            },
+            bytes,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(bytes.len() as u32 / side.max(1)),
+                rows_per_image: None,
+            },
+            wgpu::Extent3d {
+                width: side,
+                height: side,
+                depth_or_array_layers: 1,
+            },
+        );
+    }
+
     fn release(&self) {
         let freed = std::mem::take(&mut *self.released.borrow_mut());
         let objects = &mut *self.objects.borrow_mut();
@@ -222,20 +328,18 @@ impl Gpu for Memory {
             match object {
                 Object::Buffer(id) => drop(objects.buffers.remove(Handle(id))),
                 Object::Table(id) => drop(objects.tables.remove(Handle(id))),
-                Object::Pool(id) => drop(objects.pools.remove(Handle(id))),
+                Object::Image(id) => drop(objects.images.remove(Handle(id))),
             }
         }
         // Their numbers given again from now on: the groups binding them dropped first
         if !freed.is_empty() {
-            for kept in self.groups.borrow_mut().iter_mut() {
-                if kept.as_ref().is_some_and(|(key, _)| key.binds_any(&freed)) {
-                    *kept = None;
-                }
+            for kept in self.groups.borrow_mut().iter_mut().flatten() {
+                kept.retain(|(key, _)| !key.binds_any(&freed));
             }
         }
         objects.buffers.release();
         objects.tables.release();
-        objects.pools.release();
+        objects.images.release();
     }
 }
 
@@ -255,7 +359,8 @@ mod tests {
         let key = GroupKey {
             kind: "features",
             own: 1,
-            binds: [Some(Object::Table(1)), Some(Object::Table(2)), None, None],
+            owner: Object::Buffer(1),
+            binds: [Some(Object::Table(1)), Some(Object::Table(2)), None, None, None, None],
         };
 
         assert!(key.binds_any(&[Object::Table(2)]));

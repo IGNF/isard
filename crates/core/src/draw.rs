@@ -74,6 +74,29 @@ pub enum Material {
         /// Whose blocks they are: a pipeline each
         source: Blocks,
     },
+    /// A vector style's polygons on the ground (`mesh::shapes::Vertex`, through its indices): flat, or over the relief
+    /// a shadow volume (`volume`: its prisms counted in the stencil, then the ground colored where they are)
+    TileFills {
+        /// Over the relief
+        volume: bool,
+    },
+    /// A vector style's lines (`cartography::vector_tiles::TilePiece` instances, bent along the relief), or a fill
+    /// sublayer's outlines; `translucent`, each pixel blended once
+    TileLines {
+        /// Blended once a pixel
+        translucent: bool,
+    },
+    /// A lit street's glow at night (its lines' pieces, added in the lights' pass)
+    TileGlow,
+    /// A vector style's circles (`mesh::points::Point` instances), facing the screen
+    TileCircles,
+    /// The ground: a stack of raster layers (`raster::STACK`) composited over the tiles of the finest (instances of
+    /// the grid, `mesh::tile_grid`), over the plane, the globe or the relief (`lifted`: its depth written, and drawn
+    /// into a scene's and the picking pass's)
+    Ground {
+        /// In relief
+        lifted: bool,
+    },
 }
 
 /// Whose blocks a `Material::Blocks` draws: each its own shader and groups, so its own pipelines
@@ -97,15 +120,74 @@ impl Material {
                 .with(Pass::Depth)
                 .with(Pass::Lights)
                 .with(Pass::Pick),
+            Self::TileFills { .. } | Self::Ground { lifted: false } => Passes::NONE.with(Pass::Color),
+            Self::TileLines { .. } | Self::TileCircles => Passes::NONE.with(Pass::Color).with(Pass::Pick),
+            Self::TileGlow => Passes::NONE.with(Pass::Lights),
+            Self::Ground { lifted: true } => Passes::NONE.with(Pass::Color).with(Pass::Depth).with(Pass::Pick),
         }
     }
+
+    /// Whether its vertices are instances alone (one buffer, `material::Rate::Instance`): its draws' spans are of
+    /// instances, no indices
+    #[must_use]
+    pub const fn instanced(self) -> bool {
+        matches!(
+            self.vertices().buffers,
+            [material::VertexBuffer {
+                rate: material::Rate::Instance,
+                ..
+            }]
+        )
+    }
+}
+
+/// A span of a draw: of its mesh's indices, or of its instances (an instanced material), each drawn as the vertices
+/// `vertices`. A backend binds the instances from `first` (the WebGL2 fallback has no first instance)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Span {
+    /// The first index or instance
+    pub first: u32,
+    /// Its end
+    pub end: u32,
+    /// An instance's vertices (first, end); (0, 0) for indices
+    pub vertices: (u32, u32),
+}
+
+impl Span {
+    /// Indices `first..end`
+    #[must_use]
+    pub const fn indices((first, end): (u32, u32)) -> Self {
+        Self {
+            first,
+            end,
+            vertices: (0, 0),
+        }
+    }
+
+    /// Instances `first..end`, each drawn as the vertices `vertices`
+    #[must_use]
+    pub const fn instances((first, end): (u32, u32), vertices: (u32, u32)) -> Self {
+        Self { first, end, vertices }
+    }
+}
+
+/// A draw's mesh in the GPU's memory: its vertices (or instances), its indices (u32) unless it is instanced
+#[derive(Clone, Copy, Debug)]
+pub struct Mesh<'a> {
+    /// Its vertices, or instances
+    pub vertices: &'a gpu::Buffer,
+    /// Its indices
+    pub indices: Option<&'a gpu::Buffer>,
+    /// The instances of its material's second buffer (the ground's tiles over its grid), bound from the draw's first
+    /// (`Draw::instances`: the WebGL2 fallback has no first instance)
+    pub instances: Option<&'a gpu::Buffer>,
 }
 
 /// What a layer holds on the GPU for a draw (a mesh's buffers, a draw's bindings), by a number the layer gives
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Handle(pub u32);
 
-/// One draw: a mesh, the bindings of its material, ranges of the mesh's indices, its instances
+/// One draw: a mesh, the bindings of its material, spans of the mesh's indices or instances, its instances
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Draw {
     /// How it looks
@@ -114,9 +196,9 @@ pub struct Draw {
     pub mesh: Handle,
     /// Its material's bindings (uniforms, tables, textures)
     pub bindings: Handle,
-    /// Its ranges of indices: `DrawList::ranges[first..end]`
-    ranges: (u32, u32),
-    /// Its instances (first, end)
+    /// Its spans: `DrawList::spans[first..end]`
+    spans: (u32, u32),
+    /// Its instances (first, end), an indexed material's
     pub instances: (u32, u32),
 }
 
@@ -126,8 +208,8 @@ pub struct DrawList {
     /// The passes it takes part in this frame (`Passes::NONE`: not drawn)
     pub passes: Passes,
     draws: Vec<Draw>,
-    /// The draws' ranges of indices (first, end), one after the other
-    ranges: Vec<(u32, u32)>,
+    /// The draws' spans, one after the other
+    spans: Vec<Span>,
 }
 
 impl DrawList {
@@ -135,24 +217,59 @@ impl DrawList {
     pub fn clear(&mut self, passes: Passes) {
         self.passes = passes;
         self.draws.clear();
-        self.ranges.clear();
+        self.spans.clear();
     }
 
     /// Adds a draw of `material`: the ranges of `mesh`'s indices given (first, end), with `bindings`, one instance
     /// (none when no range is given)
-    pub fn push(&mut self, material: Material, (mesh, bindings): (Handle, Handle), ranges: &[(u32, u32)]) {
-        if ranges.is_empty() {
+    pub fn push(&mut self, material: Material, handles: (Handle, Handle), ranges: &[(u32, u32)]) {
+        self.push_spans(material, handles, ranges.iter().copied().map(Span::indices));
+    }
+
+    /// Adds a draw of `material`: the mesh's `indices` drawn as `instances` (first, end) of its second buffer (the
+    /// ground's tiles over its grid); none when either is empty
+    pub fn push_instanced(
+        &mut self,
+        material: Material,
+        handles: (Handle, Handle),
+        indices: (u32, u32),
+        instances: (u32, u32),
+    ) {
+        if instances.1 <= instances.0 || indices.1 <= indices.0 {
             return;
         }
 
-        let first = self.ranges.len() as u32;
+        let first = self.spans.len() as u32;
 
-        self.ranges.extend_from_slice(ranges);
+        self.spans.push(Span::indices(indices));
+        self.draws.push(Draw {
+            material,
+            mesh: handles.0,
+            bindings: handles.1,
+            spans: (first, first + 1),
+            instances,
+        });
+    }
+
+    /// Adds a draw of `material` of the spans given (an instanced material's: `Span::instances`), the empty ones left
+    /// out (none when all are)
+    pub fn push_spans(
+        &mut self,
+        material: Material,
+        (mesh, bindings): (Handle, Handle),
+        spans: impl IntoIterator<Item = Span>,
+    ) {
+        let first = self.spans.len() as u32;
+
+        self.spans.extend(spans.into_iter().filter(|s| s.end > s.first));
+        if self.spans.len() as u32 == first {
+            return;
+        }
         self.draws.push(Draw {
             material,
             mesh,
             bindings,
-            ranges: (first, self.ranges.len() as u32),
+            spans: (first, self.spans.len() as u32),
             instances: (0, 1),
         });
     }
@@ -170,10 +287,10 @@ impl DrawList {
         self.draws.len()
     }
 
-    /// The ranges of indices of `draw`, one of its own
+    /// The spans of `draw`, one of its own
     #[must_use]
-    pub fn ranges(&self, draw: &Draw) -> &[(u32, u32)] {
-        &self.ranges[draw.ranges.0 as usize..draw.ranges.1 as usize]
+    pub fn spans(&self, draw: &Draw) -> &[Span] {
+        &self.spans[draw.spans.0 as usize..draw.spans.1 as usize]
     }
 
     /// Whether it draws in `pass` this frame
@@ -203,10 +320,45 @@ impl DrawList {
 /// binds lives
 #[derive(Clone, Copy, Debug)]
 pub struct Group<'a> {
-    /// Its own uniforms: no other group binds them as its own
+    /// Its uniforms (binding 0)
     pub uniforms: &'a gpu::Buffer,
-    /// Its other objects, slot by slot
-    pub objects: [Option<gpu::Object>; 4],
+    /// Where the draw reads its uniforms (bytes), when they hold a slot per part of the layer (a vector layer's
+    /// sublayers) and the material's layout binds one slot: the same group for every part, the slot chosen per draw.
+    /// None: the uniforms whole
+    pub offset: Option<u32>,
+    /// Its textures and tables by binding: the object of binding `i + 1` at `i`. A sampler's binding is left empty
+    /// (samplers are the backend's), and so is one the material does not bind: a module declaring some of the group's
+    /// bindings only reads the objects of those
+    pub objects: [Option<gpu::Object>; GROUP_OBJECTS],
+}
+
+/// The bindings a group holds besides its uniforms, at most: a vector tile's features (four tables, the ramp's
+/// sampler, its line table)
+pub const GROUP_OBJECTS: usize = 6;
+
+impl<'a> Group<'a> {
+    /// A group binding `uniforms` whole and `objects`, the slots past them empty
+    #[must_use]
+    pub fn new(uniforms: &'a gpu::Buffer, objects: &[Option<gpu::Object>]) -> Self {
+        let mut all = [None; GROUP_OBJECTS];
+
+        all[..objects.len()].copy_from_slice(objects);
+
+        Self {
+            uniforms,
+            offset: None,
+            objects: all,
+        }
+    }
+
+    /// The same, reading its uniforms' slot at `offset` (bytes)
+    #[must_use]
+    pub fn at(self, offset: u32) -> Self {
+        Self {
+            offset: Some(offset),
+            ..self
+        }
+    }
 }
 
 /// The groups a draw binds after the view's (groups 1 to 3), by material
@@ -221,13 +373,28 @@ pub enum Bindings<'a> {
         /// The batch's own: the linked network's values, the batch's anchors on it
         batch: Group<'a>,
     },
+    /// A vector tile's draws (its blocks, fills, lines, glow, circles: `Blocks::Tiles` and the `Tile…` materials)
+    Tiles {
+        /// The tile's anchor over the ground, as an extrusion batch's
+        overlay: Group<'a>,
+        /// Its sublayer's slot of the layer's feature uniforms, the tile's styles, values, visibility, ramp and line
+        /// table
+        features: Group<'a>,
+        /// The layer's slot of what the sublayer draws, the icon atlas, the relief's ground depth, the pixels' colors
+        sublayer: Group<'a>,
+    },
+    /// A draw of the ground (`Material::Ground`)
+    Ground {
+        /// Its slot of the frame's uniforms, the sampler, the stack's pools (`raster::STACK`), the relief's
+        ground: Group<'a>,
+    },
 }
 
 /// What a layer holds for the handles of its list: the meshes and the bindings its draws name, in the GPU's memory
 /// (`gpu`). A backend draws the list from them alone
 pub trait Resources {
-    /// The vertices and indices (u32) of `mesh`; None when it is gone (its draws left out)
-    fn mesh(&self, mesh: Handle) -> Option<(&gpu::Buffer, &gpu::Buffer)>;
+    /// The mesh `draw` draws (its handle's, the buffers of its material); None when it is gone (the draw left out)
+    fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>>;
 
     /// The bindings of `draw`; None when they are gone (the draw left out)
     fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>>;
@@ -262,10 +429,28 @@ mod tests {
         let draws = list.draws();
 
         assert_eq!(draws.len(), 2);
-        assert_eq!(list.ranges(&draws[0]), [(0, 6), (12, 30)]);
+        assert_eq!(list.spans(&draws[0]), [Span::indices((0, 6)), Span::indices((12, 30))]);
         assert_eq!((draws[1].mesh, draws[1].bindings), (Handle(2), Handle(3)));
-        assert_eq!(list.ranges(&draws[1]), [(3, 9)]);
+        assert_eq!(list.spans(&draws[1]), [Span::indices((3, 9))]);
         assert_eq!(draws[1].instances, (0, 1));
+    }
+
+    #[test]
+    fn an_instanced_draw_keeps_its_spans_but_the_empty_ones() {
+        let mut list = DrawList::default();
+        let lines = Material::TileLines { translucent: false };
+
+        list.clear(lines.passes());
+        list.push_spans(
+            lines,
+            (Handle(0), Handle(1)),
+            [Span::instances((4, 10), (0, 6)), Span::instances((10, 10), (6, 14))],
+        );
+        list.push_spans(lines, (Handle(1), Handle(1)), [Span::instances((3, 3), (0, 6))]);
+
+        assert!(lines.instanced());
+        assert_eq!(list.count(), 1);
+        assert_eq!(list.spans(&list.draws()[0]), [Span::instances((4, 10), (0, 6))]);
     }
 
     #[test]

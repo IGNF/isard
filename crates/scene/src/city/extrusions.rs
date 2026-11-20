@@ -24,7 +24,9 @@ use crate::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use glam::DVec2;
 use isard_core::city::extrusion;
 use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Table, TableFormat};
-use isard_core::draw::{Bindings, Blocks, Draw, DrawList, Group, Handle, Material, Passes, Resources, Slots as Store};
+use isard_core::draw::{
+    Bindings, Blocks, Draw, DrawList, Group, Handle, Material, Mesh, Passes, Resources, Slots as Store,
+};
 use isard_core::mesh::pieces::{Grid, Look, Visible};
 use isard_core::mesh::shapes::Polygons;
 use isard_core::style::{LayerStyle, Layout};
@@ -225,10 +227,7 @@ impl ExtrusionLayer {
         let values = self.link.as_ref().map_or(&self.empty.0, |(_, values, _)| values);
         let anchors = batch.anchors.as_ref().unwrap_or(&self.empty.1);
 
-        Group {
-            uniforms: &batch.uniforms,
-            objects: [Some(values.object()), Some(anchors.object()), None, None],
-        }
+        Group::new(&batch.uniforms, &[Some(values.object()), Some(anchors.object())])
     }
 
     /// How a batch looks for its squares in view: its blocks stand on the relief, up to `MAX_HEIGHT` above it, and
@@ -335,8 +334,12 @@ impl ExtrusionLayer {
 }
 
 impl Resources for ExtrusionLayer {
-    fn mesh(&self, mesh: Handle) -> Option<(&Buffer, &Buffer)> {
-        self.batches.get(mesh).map(|b| (&b.vertices, &b.indices))
+    fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
+        self.batches.get(draw.mesh).map(|b| Mesh {
+            vertices: &b.vertices,
+            indices: Some(&b.indices),
+            instances: None,
+        })
     }
 
     fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
@@ -362,6 +365,6 @@ mod tests {
         }
         .vertices();
 
-        assert_eq!(vertices.stride as usize, size_of::<extrusion::Block>());
+        assert_eq!(vertices.buffers[0].stride as usize, size_of::<extrusion::Block>());
     }
 }
