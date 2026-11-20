@@ -1,7 +1,7 @@
 [workspace]
 members = ["apps/native", "crates/core", "crates/geodesy", "crates/lidar", "crates/renderers/metal", "crates/renderers/scenes", "crates/renderers/wgpu", "crates/scene", "crates/tiles3d", "crates/tools", "crates/weather"]
 # The fuzz targets (cargo-fuzz, nightly) are a workspace of their own
-exclude = ["fuzz", "vendor/wgpu-hal"]
+exclude = ["fuzz", "vendor/wgpu-hal", "vendor/basisu"]
 resolver = "2"
 
 # What the crates share; the version is the npm package's (scripts/release/release.ts checks it)
@@ -51,3 +51,4 @@ panic = "abort"
 # when it changes: see vendor/README.md
 [patch.crates-io]
 wgpu-hal = { path = "vendor/wgpu-hal" }
+basisu = { path = "vendor/basisu" }

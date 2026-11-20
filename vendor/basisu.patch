@@ -1,0 +1,36 @@
+diff -ru --exclude=Cargo.lock a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml	2026-11-20 20:56:54
++++ b/Cargo.toml	2026-11-20 20:56:54
+@@ -62,7 +62,7 @@
+ optional = true
+ 
+ [dependencies.ruzstd]
+-version = "0.7"
++version = "0.9.1"
+ optional = true
+ default-features = false
+ 
+diff -ru --exclude=Cargo.lock a/src/transcoder.rs b/src/transcoder.rs
+--- a/src/transcoder.rs	2026-11-20 20:56:54
++++ b/src/transcoder.rs	2026-11-20 20:57:13
+@@ -57,7 +57,7 @@
+ #[cfg(feature = "zstd")]
+ fn zstd_inflate(comp: &[u8], want: usize) -> Option<Vec<u8>> {
+     use ruzstd::io::Read;
+-    let mut dec = ruzstd::StreamingDecoder::new(comp).ok()?;
++    let mut dec = ruzstd::decoding::StreamingDecoder::new(comp).ok()?;
+     let mut out = vec![0u8; want];
+     // Require an exact fill: read_exact errors if the stream yields fewer bytes.
+     dec.read_exact(&mut out).ok()?;
+diff -ru --exclude=Cargo.lock a/src/xuastc/decode.rs b/src/xuastc/decode.rs
+--- a/src/xuastc/decode.rs	2026-11-20 20:56:54
++++ b/src/xuastc/decode.rs	2026-11-20 20:57:13
+@@ -143,7 +143,7 @@
+     // The frame may legitimately decode to fewer bytes than its declared
+     // content size, so the output is truncated to what actually decoded;
+     // decoding more than the declared size is an error.
+-    let mut dec = ruzstd::StreamingDecoder::new(comp).ok()?;
++    let mut dec = ruzstd::decoding::StreamingDecoder::new(comp).ok()?;
+     let mut out = vec![0u8; want];
+     let mut total = 0usize;
+     loop {
