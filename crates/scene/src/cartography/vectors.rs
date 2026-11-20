@@ -893,7 +893,9 @@ impl Resources for VectorLayer {
             | Material::Network { .. }
             | Material::Flow
             | Material::Symbols { .. }
-            | Material::Models { .. } => None,
+            | Material::Models { .. }
+            | Material::Tiles3d { .. }
+            | Material::TilePoints => None,
         }
     }
 

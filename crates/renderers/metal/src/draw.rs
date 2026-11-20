@@ -85,19 +85,7 @@ impl Frame {
     /// reference of its own for `Stencil::Once`
     fn stencil(&mut self, stencil: Stencil) -> Result<(), String> {
         match stencil {
-            Stencil::Count if self.marked => {
-                self.encoder.endEncoding();
-
-                // SAFETY: attachment 0, which the pass has
-                let color = unsafe { self.pass.colorAttachments().objectAtIndexedSubscript(0) };
-
-                color.setLoadAction(MTLLoadAction::Load);
-                self.pass.depthAttachment().setLoadAction(MTLLoadAction::Load);
-                self.pass.stencilAttachment().setLoadAction(MTLLoadAction::Clear);
-                self.encoder = Self::begin(&self.commands, &self.pass)?;
-                self.marked = false;
-                self.reference = 0;
-            }
+            Stencil::Count if self.marked => self.clear_stencil()?,
             Stencil::Once => {
                 // A reference never given since the stencil was cleared (255 runs: cleared again)
                 if self.reference == 255 {
@@ -109,7 +97,39 @@ impl Frame {
                 self.encoder.setStencilReferenceValue(self.reference);
             }
             Stencil::None | Stencil::Count | Stencil::Counted => self.encoder.setStencilReferenceValue(0),
+            // Each draw's reference (`Draw::reference`), the stencil the layer's own (`own_stencil`)
+            Stencil::Level | Stencil::Leveled => {}
         }
+
+        Ok(())
+    }
+
+    /// The stencil cleared: the pass ends, another begins on the colors and depth drawn, its stencil cleared
+    fn clear_stencil(&mut self) -> Result<(), String> {
+        self.encoder.endEncoding();
+
+        // SAFETY: attachment 0, which the pass has
+        let color = unsafe { self.pass.colorAttachments().objectAtIndexedSubscript(0) };
+
+        color.setLoadAction(MTLLoadAction::Load);
+        self.pass.depthAttachment().setLoadAction(MTLLoadAction::Load);
+        self.pass.stencilAttachment().setLoadAction(MTLLoadAction::Clear);
+        self.encoder = Self::begin(&self.commands, &self.pass)?;
+        self.marked = false;
+        self.reference = 0;
+
+        Ok(())
+    }
+
+    /// A clear stencil for a layer leaving its own values in it (`Stencil::Level`: the finest level of 3D Tiles drawn
+    /// at each pixel), as wgpu's `FramePass::own_stencil`: the next layer asking for the stencil gets it cleared
+    fn own_stencil(&mut self) -> Result<(), String> {
+        if self.marked {
+            self.clear_stencil()?;
+        }
+        self.marked = true;
+        // The next `Stencil::Once` clears it again
+        self.reference = 255;
 
         Ok(())
     }
@@ -144,6 +164,10 @@ fn vertex_descriptor(vertices: material::Vertices) -> Retained<MTLVertexDescript
                     material::Format::Uint32 => MTLVertexFormat::UInt,
                     material::Format::Uint16x4 => MTLVertexFormat::UShort4,
                     material::Format::Unorm16x4 => MTLVertexFormat::UShort4Normalized,
+                    material::Format::Uint32x2 => MTLVertexFormat::UInt2,
+                    material::Format::Unorm16x2 => MTLVertexFormat::UShort2Normalized,
+                    material::Format::Unorm8x4 => MTLVertexFormat::UChar4Normalized,
+                    material::Format::Uint16x2 => MTLVertexFormat::UShort2,
                 });
                 at.setOffset(attribute.offset as usize);
                 at.setBufferIndex(buffer);
@@ -190,6 +214,7 @@ fn groups_of(bindings: Bindings<'_>) -> Vec<Group<'_>> {
             primitive,
             image,
         } => vec![overlay, primitive, image],
+        Bindings::Tiles3d { layer, tile, image } => vec![layer, tile, image],
         Bindings::Volumes {
             overlay,
             features,
@@ -318,11 +343,13 @@ fn bind_span(
             encoder.setVertexBuffer_offset_atIndex(Some(objects.buffer(vertices)), offset, vertex_buffer(0) as usize);
         }
     }
-    // A third buffer whole (a model's features or skin)
+    // The last buffer whole (a model's features or skin, a 3D tile's features)
     if let Some(more) = mesh.more {
-        // SAFETY: the third buffer at its slot, whole
+        let slot = material.vertices().buffers.len().saturating_sub(1) as u8;
+
+        // SAFETY: the material's last buffer at its slot, whole
         unsafe {
-            encoder.setVertexBuffer_offset_atIndex(Some(objects.buffer(more)), 0, vertex_buffer(2) as usize);
+            encoder.setVertexBuffer_offset_atIndex(Some(objects.buffer(more)), 0, vertex_buffer(slot) as usize);
         }
     }
     if let (None, Some(second)) = (mesh.indices, mesh.instances) {
@@ -452,6 +479,20 @@ fn stencil_state(stencil: Stencil) -> [Option<Retained<MTLStencilDescriptor>>; 2
         ],
         Stencil::Counted => [0, 1].map(|_| face(MTLCompareFunction::NotEqual, (zero, zero, zero))),
         Stencil::Once => [0, 1].map(|_| face(MTLCompareFunction::NotEqual, (keep, keep, MTLStencilOperation::Replace))),
+        // Where the draw's reference is at least the finest level drawn there, which it then holds (Metal compares
+        // the reference with the stencil's value as wgpu does: reference >= value)
+        Stencil::Level => [0, 1].map(|_| {
+            face(
+                MTLCompareFunction::GreaterEqual,
+                (keep, keep, MTLStencilOperation::Replace),
+            )
+        }),
+        Stencil::Leveled => [0, 1].map(|_| {
+            let face = face(MTLCompareFunction::GreaterEqual, (keep, keep, keep))?;
+
+            face.setWriteMask(0);
+            Some(face)
+        }),
     }
 }
 
@@ -1178,7 +1219,14 @@ impl Renderer {
 
         let objects = self.memory.objects();
         let steps = self.steps.borrow();
+        let leveled = |stencil| matches!(stencil, Stencil::Level | Stencil::Leveled);
 
+        if list
+            .runs()
+            .any(|(material, _)| material.steps(pass).iter().any(|step| leveled(step.stencil)))
+        {
+            frame.own_stencil()?;
+        }
         for (material, draws) in list.runs() {
             let Some(steps) = steps
                 .iter()
@@ -1215,6 +1263,10 @@ impl Renderer {
                     }
 
                     let (base, count) = instances(encoder, &objects, (material, draw, &mesh));
+
+                    if leveled(pipeline.stencil) {
+                        encoder.setStencilReferenceValue(u32::from(draw.reference));
+                    }
 
                     for span in list.spans(draw) {
                         bind_span(encoder, &objects, (material, &mesh), (span.first, stride));

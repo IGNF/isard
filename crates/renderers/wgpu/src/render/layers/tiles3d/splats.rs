@@ -381,7 +381,7 @@ pub fn projection_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("3d tiles splats projection"),
-        entries: &[storage(2, true), storage(3, false)],
+        entries: &[storage(9, true), storage(10, false)],
     })
 }
 
@@ -403,11 +403,11 @@ pub fn project(splats: &mut GpuSplats, device: &wgpu::Device, layout: &wgpu::Bin
         layout,
         entries: &[
             wgpu::BindGroupEntry {
-                binding: 2,
+                binding: 9,
                 resource: splats.order.as_entire_binding(),
             },
             wgpu::BindGroupEntry {
-                binding: 3,
+                binding: 10,
                 resource: buffer.as_entire_binding(),
             },
         ],

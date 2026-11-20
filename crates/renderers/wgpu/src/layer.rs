@@ -221,33 +221,11 @@ pub trait Layer: Any {
 
     /// Records its draws into the frame's pass, the stencil prepared for its materials' steps: a reference of its own
     /// for each pixel drawn once (`Stencil::Once`: a translucent line's joins), a clear one to count in
-    /// (`Stencil::Count`)
+    /// (`Stencil::Count`), a clear one left with its values (`Stencil::Level`: the 3D tiles' levels)
     fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {
-        use isard_core::draw::material::Stencil;
-
-        let Some(draws) = self.draws() else {
-            return;
-        };
-        let stencils = || {
-            draws
-                .0
-                .runs()
-                .flat_map(|(material, _)| material.steps(Pass::Color).iter().map(|step| step.stencil))
-        };
-
-        if stencils().any(|s| s == Stencil::Count) {
-            pass.clear_stencil();
+        if let Some(draws) = self.draws() {
+            encode_list(pass, draws, encode);
         }
-
-        let reference = if stencils().any(|s| s == Stencil::Once) {
-            pass.stencil_reference()
-        } else {
-            0
-        };
-        let render = pass.render();
-
-        render.set_stencil_reference(reference);
-        draw::encode(render, draws, Pass::Color, encode);
     }
 
     /// The layer `id` was removed: what it held of it let go (a link to it)
@@ -392,4 +370,35 @@ pub trait Layer: Any {
     fn draws_on_ground(&self) -> bool {
         false
     }
+}
+
+/// Records a layer's list into the frame's pass, the stencil prepared for its materials' steps: a reference of its own
+/// for each pixel drawn once (`Stencil::Once`: a translucent line's joins), a clear one to count in
+/// (`Stencil::Count`), a clear one left with its values (`Stencil::Level`: the 3D tiles' levels, each draw its own)
+pub fn encode_list(pass: &mut FramePass<'_>, draws: (&DrawList, &dyn Resources), encode: &Encode) {
+    use isard_core::draw::material::Stencil;
+
+    let stencils = || {
+        draws
+            .0
+            .runs()
+            .flat_map(|(material, _)| material.steps(Pass::Color).iter().map(|step| step.stencil))
+    };
+
+    if stencils().any(|s| s == Stencil::Count) {
+        pass.clear_stencil();
+    }
+    if stencils().any(|s| matches!(s, Stencil::Level | Stencil::Leveled)) {
+        pass.own_stencil();
+    }
+
+    let reference = if stencils().any(|s| s == Stencil::Once) {
+        pass.stencil_reference()
+    } else {
+        0
+    };
+    let render = pass.render();
+
+    render.set_stencil_reference(reference);
+    draw::encode(render, draws, Pass::Color, encode);
 }

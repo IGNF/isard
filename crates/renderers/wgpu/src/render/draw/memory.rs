@@ -32,13 +32,6 @@ impl Objects {
             .unwrap_or_else(|| unreachable!("a live handle's buffer is kept"))
     }
 
-    #[cfg(target_arch = "wasm32")]
-    /// The view of the table behind `table`
-    #[must_use]
-    pub fn table(&self, table: &Table) -> &wgpu::TextureView {
-        &self.texture(table).1
-    }
-
     /// The view of a table or an image by its number, none once freed
     #[must_use]
     pub fn view(&self, object: Object) -> Option<&wgpu::TextureView> {

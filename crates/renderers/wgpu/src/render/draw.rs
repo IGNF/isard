@@ -127,6 +127,11 @@ fn groups_of(bindings: draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
         ]),
         // Drawn by their own passes (`RasterPass`, `Backdrop`), in the frame's order, their one group of their
         // layout
+        draw::Bindings::Tiles3d { layer, tile, image } => Some([
+            Some((groups::tiles3d_layer(shared, &layer)?, layer.offset)),
+            Some((groups::tiles3d_tile(shared, &tile)?, None)),
+            Some((groups::tiles3d_image(shared, &image)?, None)),
+        ]),
         draw::Bindings::Ground { .. } | draw::Bindings::Own { .. } => None,
     }
 }
@@ -155,6 +160,8 @@ pub struct Materials {
     pub fills: OnceCell<Rc<crate::render::layers::features::fills::Pipelines>>,
     /// A line layer's (`Material::Lines`)
     pub lines: OnceCell<Rc<crate::render::layers::features::lines::Pipelines>>,
+    /// A 3D Tiles layer's meshes and points (`Material::Tiles3d`, `Material::TilePoints`)
+    pub tiles3d: OnceCell<Rc<crate::render::layers::tiles3d::materials::Pipelines>>,
 }
 
 impl Materials {
@@ -173,6 +180,7 @@ impl Materials {
             Material::Volumes => self.volumes.get().map(|volumes| &volumes.steps),
             Material::Network { .. } => self.network.get().map(|network| &network.steps),
             Material::Flow => self.flow.get().map(|flow| &flow.steps),
+            Material::Tiles3d { .. } | Material::TilePoints => self.tiles3d.get().map(|tiles| &tiles.steps),
             Material::Symbols { .. } => self.symbols.get().map(|symbols| &symbols.steps),
             Material::Models { .. } => self.models.get().map(|models| &models.steps),
             _ => self.tiles.get(),
@@ -192,7 +200,8 @@ pub fn encode(pass: &mut wgpu::RenderPass<'_>, list: (&DrawList, &dyn Resources)
 /// draw with its mesh, its groups and its spans (of indices, or of instances bound from the first: the WebGL2 fallback
 /// has no first instance). A group is not bound again while it stays the same under one pipeline (the tiles of a
 /// vector style share their sublayer's). A step's stencil is the caller's to prepare (`FramePass`): a clear one before
-/// a count (`Stencil::Count`), the run's reference for `Stencil::Once`
+/// a count (`Stencil::Count`), the run's reference for `Stencil::Once`, the layer's own for `Stencil::Level` (each
+/// draw then setting its reference, `Draw::reference`)
 pub fn encode_part(
     pass: &mut wgpu::RenderPass<'_>,
     (list, resources): (&DrawList, &dyn Resources),
@@ -207,6 +216,14 @@ pub fn encode_part(
 
     pass.set_bind_group(0, encode.view_group, &[]);
     for (material, draws) in list.runs_in(part) {
+        // A 3D tile's level: each draw's reference
+        let leveled = material.steps(at).iter().any(|step| {
+            matches!(
+                step.stencil,
+                draw::material::Stencil::Level | draw::material::Stencil::Leveled
+            )
+        });
+
         for pipeline in encode.shared.materials.steps(material, at, encode.clipped) {
             let mut bound: [Option<(wgpu::BindGroup, Option<u32>)>; 3] = [None, None, None];
 
@@ -216,6 +233,10 @@ pub fn encode_part(
                     continue;
                 };
                 let vertices = mesh.vertices.map(|v| objects.buffer(v));
+
+                if leveled {
+                    pass.set_stencil_reference(u32::from(draw.reference));
+                }
 
                 for ((index, group), last) in (1..).zip(groups).zip(&mut bound) {
                     let Some((group, offset)) = group else {
@@ -248,9 +269,11 @@ pub fn encode_part(
                     if let Some(vertices) = vertices {
                         pass.set_vertex_buffer(0, vertices.slice(..));
                     }
-                    // A third buffer whole (a model's features or skin)
+                    // The last buffer whole (a model's features or skin, a 3D tile's features)
                     if let Some(more) = mesh.more {
-                        pass.set_vertex_buffer(2, objects.buffer(more).slice(..));
+                        let slot = material.vertices().buffers.len().saturating_sub(1) as u32;
+
+                        pass.set_vertex_buffer(slot, objects.buffer(more).slice(..));
                     }
 
                     let format = if mesh.short {

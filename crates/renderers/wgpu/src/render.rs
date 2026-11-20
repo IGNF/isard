@@ -391,25 +391,6 @@ fn depth_writing(
     })
 }
 
-/// The depth of a layer's lights at night: added on the very surfaces drawn before them (the same vertex shader, an
-/// `@invariant` position), not written
-#[cfg_attr(
-    not(target_arch = "wasm32"),
-    expect(
-        dead_code,
-        reason = "the models' and 3D Tiles' lights, built in WebAssembly only (the blocks' from their material)"
-    )
-)]
-pub fn lights_depth() -> wgpu::DepthStencilState {
-    wgpu::DepthStencilState {
-        format: crate::gpu::DEPTH,
-        depth_write_enabled: Some(false),
-        depth_compare: Some(wgpu::CompareFunction::Equal),
-        stencil: wgpu::StencilState::default(),
-        bias: wgpu::DepthBiasState::default(),
-    }
-}
-
 /// Adding a layer's lights at night (`Layer::encode_lights`): over what is drawn, the alpha kept
 pub const ADD: wgpu::BlendState = wgpu::BlendState {
     color: wgpu::BlendComponent {
@@ -438,9 +419,8 @@ pub const MULTIPLY: wgpu::BlendState = wgpu::BlendState {
     },
 };
 
-/// Handles of the picking pass (24 bits)
 #[cfg(target_arch = "wasm32")]
-pub const PICK_ID_MAX: u32 = 1 << 24;
+pub use isard_core::draw::PICK_ID_MAX;
 
 /// The format of the picking pass's target (`engine::pick`): a feature's number and the layer's ordinal
 pub const PICK_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
