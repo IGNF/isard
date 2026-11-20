@@ -556,6 +556,7 @@ impl Material {
             Self::Atmosphere => Shader::Atmosphere,
             Self::Globe => Shader::Globe,
             Self::Shade => Shader::Scene,
+            Self::Circles => Shader::Circles,
         }
     }
 
@@ -573,7 +574,7 @@ impl Material {
             Self::Blocks { .. } => one(&BLOCK_BUFFER, Topology::Triangles),
             Self::TileFills { .. } => one(&FILL_BUFFER, Topology::Triangles),
             Self::TileLines { .. } | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
-            Self::TileCircles => one(&POINT_BUFFER, Topology::Strip),
+            Self::TileCircles | Self::Circles => one(&POINT_BUFFER, Topology::Strip),
             // Flat, the far side of the globe culled; in relief both faces (the skirts hang under the edges)
             Self::Ground { lifted } => Vertices {
                 buffers: &GROUND_BUFFERS,
@@ -613,8 +614,8 @@ impl Material {
             (Self::TileLines { translucent: true }, Pass::Color) => &TRANSLUCENT_LINES,
             (Self::TileLines { .. }, Pass::Pick) => &PICK_LINES,
             (Self::TileGlow, Pass::Lights) => &GLOW,
-            (Self::TileCircles, Pass::Color) => &CIRCLES,
-            (Self::TileCircles, Pass::Pick) => &PICK_CIRCLES,
+            (Self::TileCircles | Self::Circles, Pass::Color) => &CIRCLES,
+            (Self::TileCircles | Self::Circles, Pass::Pick) => &PICK_CIRCLES,
             (Self::Ground { lifted: false }, Pass::Color) => &FLAT_GROUND,
             (Self::Ground { lifted: true }, Pass::Color) => &LIFTED_GROUND,
             (Self::Ground { lifted: true }, Pass::Depth) => &GROUND_DEPTH,
@@ -632,7 +633,8 @@ impl Material {
                 | Self::Space
                 | Self::Atmosphere
                 | Self::Globe
-                | Self::Shade,
+                | Self::Shade
+                | Self::Circles,
                 _,
             ) => &[],
         }
@@ -702,6 +704,7 @@ mod tests {
             Material::Atmosphere,
             Material::Globe,
             Material::Shade,
+            Material::Circles,
         ];
 
         for material in materials {

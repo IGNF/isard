@@ -985,6 +985,11 @@ impl Renderer {
                             features,
                             sublayer,
                         } => vec![overlay, features, sublayer],
+                        Bindings::Circles {
+                            overlay,
+                            features,
+                            circles,
+                        } => vec![overlay, features, circles],
                         Bindings::Ground { ground } => vec![ground],
                         Bindings::Own { group } => vec![group],
                     };

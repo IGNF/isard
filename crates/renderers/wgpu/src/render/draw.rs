@@ -57,6 +57,15 @@ impl<T: draw::Resources> Resources for T {
                 (groups::tile_features(shared, &features), features.offset),
                 (groups::vector_sublayers(shared, &sublayer)?, sublayer.offset),
             ]),
+            draw::Bindings::Circles {
+                overlay,
+                features,
+                circles,
+            } => Some([
+                (groups::overlay(shared, &overlay), overlay.offset),
+                (groups::features(shared, &features), features.offset),
+                (groups::circles(shared, &circles)?, circles.offset),
+            ]),
             // Drawn by their own passes (`RasterPass`, `Backdrop`), in the frame's order, their one group of their
             // layout
             draw::Bindings::Ground { .. } | draw::Bindings::Own { .. } => None,
@@ -72,6 +81,8 @@ pub struct Materials {
     /// A vector style's (its blocks, fills, lines, glow, circles), made with the vector tiles' pipelines, whose
     /// groups they bind
     pub tiles: OnceCell<steps::Steps>,
+    /// A circle layer's (`Material::Circles`)
+    pub circles: OnceCell<Rc<crate::render::layers::features::circles::Pipelines>>,
 }
 
 impl Materials {
@@ -84,6 +95,7 @@ impl Materials {
                 source: draw::Blocks::Batches,
                 ..
             } => self.blocks.get().map(|blocks| &blocks.steps),
+            Material::Circles => self.circles.get().map(|circles| &circles.steps),
             _ => self.tiles.get(),
         };
 

@@ -36,7 +36,6 @@ pub struct Shared {
     pub empty_glyphs: wgpu::TextureView,
     pub empty_icons: wgpu::TextureView,
     pub lines: OnceCell<Rc<layers::features::lines::Pipelines>>,
-    pub circles: OnceCell<Rc<layers::features::circles::Pipelines>>,
     pub fills: OnceCell<Rc<layers::features::fills::Pipelines>>,
     pub volumes: OnceCell<Rc<layers::features::volumes::Pipelines>>,
     /// The pipelines of the draw lists' materials (`draw`)
@@ -87,7 +86,6 @@ impl Shared {
             empty_glyphs: layers::raster::empty(device, wgpu::TextureFormat::R8Unorm),
             empty_icons: empty_texel(device, "empty icons", wgpu::TextureFormat::Rgba8Unorm),
             lines: OnceCell::new(),
-            circles: OnceCell::new(),
             fills: OnceCell::new(),
             volumes: OnceCell::new(),
             materials: draw::Materials::default(),

@@ -107,7 +107,8 @@ const BUDGETS = {
   // 782.3 the renderers in crates/renderers/ (#529): the panics' source paths a few bytes longer                  +0.1
   // 783.1 the frame walked from its graph's order (`graph::ORDER`, #529, step 6): a node at a time            +0.8
   // 783.2 a raster source's tiles in the scene (`isard_scene::raster::RasterTiles`, #529, step 7)              +0.1
-  'isard_webgpu_bg.wasm': 783.2,
+  // 783.5 the circle layers in the scene (`isard_scene::data::circles`, `Material::Circles`, #529, step 8)        +0.3
+  'isard_webgpu_bg.wasm': 783.5,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured

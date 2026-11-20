@@ -236,6 +236,16 @@ pub fn shade(
     })
 }
 
+/// A circle layer's group (3): its uniforms; None before the first circle layer made the material's pipelines (and its
+/// layout)
+pub fn circles(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let layout = &shared.materials.circles.get()?.layout;
+
+    Some(shared.memory.group(key("circles", group), |objects| {
+        create(shared, "circles", layout, &[uniforms(objects, group, 0)])
+    }))
+}
+
 /// An extrusion batch's group (3): its uniforms, the linked network's values, its anchors; None before the first
 /// extrusion layer made the material's pipelines (and its layout)
 pub fn blocks(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {

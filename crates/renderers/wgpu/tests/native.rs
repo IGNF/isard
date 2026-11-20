@@ -300,6 +300,57 @@ fn globe_alone() {
 /// `globe_alone`'s zoom: the whole globe in the frame
 const GLOBE_ALONE_ZOOM: f64 = 1.2;
 
+/// `circles`' points: a grid of 7 × 5, 40 metres apart round the center (metres east and north)
+fn circle_points() -> Vec<(f64, f64)> {
+    (0..35)
+        .map(|i| (f64::from(i % 7 - 3) * 40.0, f64::from(i / 7 - 2) * 40.0))
+        .collect()
+}
+
+/// `circles`' style of point `i`: its color across the grid, a dark stroke, its radius growing (CSS pixels)
+fn circle_style(i: usize) -> [f32; STYLE_FLOATS] {
+    let mut floats = [0.0; STYLE_FLOATS];
+    let shade = i as f32 / 35.0;
+
+    floats[..4].copy_from_slice(&[0.9 - 0.6 * shade, 0.4, 0.2 + 0.7 * shade, 1.0]);
+    floats[4..8].copy_from_slice(&[0.1, 0.1, 0.15, 1.0]);
+    floats[12..16].fill(4.0 + (i % 7) as f32 * 1.5);
+    floats[20..24].fill(1.5);
+
+    floats
+}
+
+/// A circle layer (a GeoJSON's points: `Material::Circles`), facing the screen, tilted: the picture `isard-metal` draws
+/// the same layer to (its test `circles`, from the scene's circle layer)
+#[test]
+fn circles() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit;
+    let points: Vec<f64> = circle_points()
+        .into_iter()
+        .flat_map(|(east, north)| [center.0 + east * unit, center.1 - north * unit])
+        .collect();
+    let feature: Vec<u32> = (0..35).collect();
+    let style: Vec<f32> = (0..35).flat_map(circle_style).collect();
+    let id = engine.add_circles(&points, &feature, 35).expect("a circle layer");
+
+    engine.set_feature_style(id, &style, None);
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("circles", &frame);
+}
+
 /// Frames a timing draws, after as many to warm up
 const TIMED_FRAMES: usize = 200;
 

@@ -17,7 +17,7 @@
     "data": {
       "about": "Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers",
       "ts": "data",
-      "rust": ["crates/core/src/data"],
+      "rust": ["crates/core/src/data", "crates/scene/src/data"],
       "uses": ["geodesy"]
     },
     "networks": {

@@ -874,9 +874,12 @@ impl Resources for VectorLayer {
                 instances: None,
             }),
             // Not a vector tile's: the ground's, the backdrop's
-            Material::Ground { .. } | Material::Space | Material::Atmosphere | Material::Globe | Material::Shade => {
-                None
-            }
+            Material::Ground { .. }
+            | Material::Space
+            | Material::Atmosphere
+            | Material::Globe
+            | Material::Shade
+            | Material::Circles => None,
         }
     }
 

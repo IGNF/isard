@@ -107,6 +107,9 @@ pub enum Material {
     /// The sun's shadows and the night: over the screen, each pixel put back in the local frame from the camera's
     /// depth and darkened where the sun's map holds something nearer the sun, the night tinting all of it
     Shade,
+    /// A circle layer's points (`mesh::points::Point` instances), as discs with a stroke facing the screen or lying on
+    /// the ground
+    Circles,
 }
 
 /// Whose blocks a `Material::Blocks` draws: each its own shader and groups, so its own pipelines
@@ -136,7 +139,9 @@ impl Material {
             | Self::Atmosphere
             | Self::Globe
             | Self::Shade => Passes::NONE.with(Pass::Color),
-            Self::TileLines { .. } | Self::TileCircles => Passes::NONE.with(Pass::Color).with(Pass::Pick),
+            Self::TileLines { .. } | Self::TileCircles | Self::Circles => {
+                Passes::NONE.with(Pass::Color).with(Pass::Pick)
+            }
             Self::TileGlow => Passes::NONE.with(Pass::Lights),
             Self::Ground { lifted: true } => Passes::NONE.with(Pass::Color).with(Pass::Depth).with(Pass::Pick),
         }
@@ -402,6 +407,15 @@ pub enum Bindings<'a> {
     Ground {
         /// Its slot of the frame's uniforms, the sampler, the stack's pools (`raster::STACK`), the relief's
         ground: Group<'a>,
+    },
+    /// A circle layer's draw (`Material::Circles`)
+    Circles {
+        /// Its anchor over the ground (`draw::overlay`), as an extrusion batch's
+        overlay: Group<'a>,
+        /// Its features' tables: their styles, values, visibility and the ramp
+        features: Group<'a>,
+        /// The layer's uniforms
+        circles: Group<'a>,
     },
     /// A draw of a material reading no view, its one group at 0 (`Material::view`): the backdrop's (`Space`,
     /// `Atmosphere`, `Globe`), the shadows' (`Shade`)

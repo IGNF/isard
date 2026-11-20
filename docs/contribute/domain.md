@@ -165,7 +165,7 @@ the trade when it has one there.
 | Trade | What it holds | TypeScript | Rust | Uses |
 |---|---|---|---|---|
 | **geodesy** | Reference systems, projections and their convergence, the geoid, MGRS | `src/geodesy/` | `crates/geodesy` | — |
-| **data** | Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers | `src/data/` | `crates/core/src/data` | geodesy |
+| **data** | Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers | `src/data/` | `crates/core/src/data`, `crates/scene/src/data` | geodesy |
 | **networks** | Networks and their flows of traffic | `src/networks/` | `crates/core/src/networks.rs` | data |
 | **relief** | Elevation models, DTED, the relief composed of several sources, ground shaders | `src/relief/` | `crates/core/src/relief.rs` | data |
 | **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `crates/weather` | — |

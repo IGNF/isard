@@ -27,6 +27,7 @@ use isard_scene::Frame;
 use isard_scene::backdrop::{Backdrop, depth};
 use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
 use isard_scene::city::extrusions::ExtrusionLayer;
+use isard_scene::data::circles::CircleLayer;
 use isard_scene::effects::Effects;
 use isard_scene::graph::{Scene, Targets, walk};
 use isard_scene::ground::{Clock, Grid, Ground, Look};
@@ -670,6 +671,58 @@ fn frame_time() {
         drawn.0,
         drawn.1
     );
+}
+
+/// `isard-wgpu`'s `circles`' points: a grid of 7 × 5, 40 metres apart round the center (metres east and north)
+fn circle_points() -> Vec<(f64, f64)> {
+    (0..35)
+        .map(|i| (f64::from(i % 7 - 3) * 40.0, f64::from(i / 7 - 2) * 40.0))
+        .collect()
+}
+
+/// `isard-wgpu`'s `circles`' style of point `i`: its color across the grid, a dark stroke, its radius growing (CSS pixels)
+fn circle_style(i: usize) -> [f32; STYLE_FLOATS] {
+    let mut floats = [0.0; STYLE_FLOATS];
+    let shade = i as f32 / 35.0;
+
+    floats[..4].copy_from_slice(&[0.9 - 0.6 * shade, 0.4, 0.2 + 0.7 * shade, 1.0]);
+    floats[4..8].copy_from_slice(&[0.1, 0.1, 0.15, 1.0]);
+    floats[12..16].fill(4.0 + (i % 7) as f32 * 1.5);
+    floats[20..24].fill(1.5);
+
+    floats
+}
+
+/// `isard-wgpu`'s `circles`: a circle layer facing the screen, tilted, drawn from the scene's circle layer
+/// (`isard_scene::data::circles`)
+#[test]
+fn circles() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let lat = (std::f64::consts::PI * (1.0 - 2.0 * center.y)).sinh().atan();
+    let unit = 1.0 / (WORLD_METRES * lat.cos());
+    let points: Vec<f64> = circle_points()
+        .into_iter()
+        .flat_map(|(east, north)| [center.x + east * unit, center.y - north * unit])
+        .collect();
+    let feature: Vec<u32> = (0..35).collect();
+    let style: Vec<f32> = (0..35).flat_map(circle_style).collect();
+    let mut layer = CircleLayer::new(gpu, (&points, &feature), 35).expect("a circle layer");
+
+    layer.features.set_style(gpu, &style);
+
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    layer.prepare(&frame);
+    compare(&renderer, &view, &[(layer.list(), &layer)], "circles");
 }
 
 #[test]
