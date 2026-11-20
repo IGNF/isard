@@ -103,6 +103,9 @@ pub enum Material {
     Atmosphere,
     /// The globe's plain sphere under the tiles (instances of the grid, a patch of the sphere each)
     Globe,
+    /// The sun's shadows and the night: over the screen, each pixel put back in the local frame from the camera's
+    /// depth and darkened where the sun's map holds something nearer the sun, the night tinting all of it
+    Shade,
 }
 
 /// Whose blocks a `Material::Blocks` draws: each its own shader and groups, so its own pipelines
@@ -126,9 +129,12 @@ impl Material {
                 .with(Pass::Depth)
                 .with(Pass::Lights)
                 .with(Pass::Pick),
-            Self::TileFills { .. } | Self::Ground { lifted: false } | Self::Space | Self::Atmosphere | Self::Globe => {
-                Passes::NONE.with(Pass::Color)
-            }
+            Self::TileFills { .. }
+            | Self::Ground { lifted: false }
+            | Self::Space
+            | Self::Atmosphere
+            | Self::Globe
+            | Self::Shade => Passes::NONE.with(Pass::Color),
             Self::TileLines { .. } | Self::TileCircles => Passes::NONE.with(Pass::Color).with(Pass::Pick),
             Self::TileGlow => Passes::NONE.with(Pass::Lights),
             Self::Ground { lifted: true } => Passes::NONE.with(Pass::Color).with(Pass::Depth).with(Pass::Pick),
@@ -396,10 +402,11 @@ pub enum Bindings<'a> {
         /// Its slot of the frame's uniforms, the sampler, the stack's pools (`raster::STACK`), the relief's
         ground: Group<'a>,
     },
-    /// A draw of the backdrop (`Material::Space`, `Atmosphere`, `Globe`), its one group at 0 (`Material::view`)
-    Backdrop {
-        /// Its uniforms
-        uniforms: Group<'a>,
+    /// A draw of a material reading no view, its one group at 0 (`Material::view`): the backdrop's (`Space`,
+    /// `Atmosphere`, `Globe`), the shadows' (`Shade`)
+    Own {
+        /// Its uniforms and what else it binds
+        group: Group<'a>,
     },
 }
 

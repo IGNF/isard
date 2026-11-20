@@ -126,6 +126,8 @@ pub enum Blend {
     /// Premultiplied by their alpha, over what is drawn (`src + dst·(1 − a)`, both): the ground's stack, composited
     /// by its shader
     Premultiplied,
+    /// Multiplied into what is drawn, its alpha kept (`src·dst`, alpha `dst`): the shadows and the night
+    Multiply,
 }
 
 /// What a step does with the stencil
@@ -497,6 +499,12 @@ const ATMOSPHERE: [Step; 1] = [backdrop(("screen", "atmosphere_color"))];
 /// The globe's base under the tiles
 const GLOBE: [Step; 1] = [backdrop(("vertex", "fragment"))];
 
+/// The sun's shadows and the night, multiplied into the frame from the camera's depth and the sun's map
+const SHADE: [Step; 1] = [Step {
+    blend: Blend::Multiply,
+    ..backdrop(("vertex", "fragment"))
+}];
+
 /// The one buffer of the materials of a single one
 const fn one(buffer: &'static [VertexBuffer; 1], topology: Topology) -> Vertices {
     Vertices {
@@ -547,6 +555,7 @@ impl Material {
             Self::Space => Shader::Space,
             Self::Atmosphere => Shader::Atmosphere,
             Self::Globe => Shader::Globe,
+            Self::Shade => Shader::Scene,
         }
     }
 
@@ -554,7 +563,7 @@ impl Material {
     /// are its groups from 0 (the backdrop's own uniforms, the view's inverse among them)
     #[must_use]
     pub const fn view(self) -> bool {
-        !matches!(self, Self::Space | Self::Atmosphere | Self::Globe)
+        !matches!(self, Self::Space | Self::Atmosphere | Self::Globe | Self::Shade)
     }
 
     /// Its vertices
@@ -573,7 +582,7 @@ impl Material {
                 cull: !lifted,
             },
             // A triangle over the screen, its corners from their number alone
-            Self::Space | Self::Atmosphere => Vertices {
+            Self::Space | Self::Atmosphere | Self::Shade => Vertices {
                 buffers: &[],
                 topology: Topology::Triangles,
                 front: Winding::Counterclockwise,
@@ -613,6 +622,7 @@ impl Material {
             (Self::Space, Pass::Color) => &SPACE,
             (Self::Atmosphere, Pass::Color) => &ATMOSPHERE,
             (Self::Globe, Pass::Color) => &GLOBE,
+            (Self::Shade, Pass::Color) => &SHADE,
             (
                 Self::TileFills { .. }
                 | Self::TileLines { .. }
@@ -621,7 +631,8 @@ impl Material {
                 | Self::Ground { .. }
                 | Self::Space
                 | Self::Atmosphere
-                | Self::Globe,
+                | Self::Globe
+                | Self::Shade,
                 _,
             ) => &[],
         }
@@ -690,6 +701,7 @@ mod tests {
             Material::Space,
             Material::Atmosphere,
             Material::Globe,
+            Material::Shade,
         ];
 
         for material in materials {

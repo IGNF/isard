@@ -59,7 +59,7 @@ impl<T: draw::Resources> Resources for T {
             ]),
             // Drawn by their own passes (`RasterPass`, `Backdrop`), in the frame's order, their one group of their
             // layout
-            draw::Bindings::Ground { .. } | draw::Bindings::Backdrop { .. } => None,
+            draw::Bindings::Ground { .. } | draw::Bindings::Own { .. } => None,
         }
     }
 }

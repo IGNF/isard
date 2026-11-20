@@ -26,6 +26,7 @@ the base at the root, which uses no trade.
 | `cartography::vectors` | the vector tiles drawn as geometry: their tiles (`vectors::tile`) and sublayers, their slots of uniforms, a frame's draw list (blocks, fills, lines, glow, circles) and its resources, the picking of their fills on the CPU; the backend adds its own passes (the pixels' colors over the relief, the lines sorted by their parts) |
 | `fills` | the tables of a fill's triangles over the relief, by square, as the pixels' passes read them |
 | `backdrop` | what is drawn behind and under the tiles: space behind the globe (its stars, the halo), the plane's sky and fog (`Atmosphere`), the globe's sphere; its uniforms and a frame's draw list (`Material::Space`, `Atmosphere`, `Globe`) |
+| `shadows` | the sun's shadows and the night: the sun the page set (`Sun`), its view over the ground round the view's center, the darkening pass over the screen (`Material::Shade`: its uniforms, the depths it reads, the backend's targets) |
 | `ground` | the ground's draws of a frame: the tiles of a raster stack's finest source or of the relief alone, an instance of the grid each (what each layer has there, the relief's heights), their uniforms and groups (`Material::Ground`); the sources' loading stays the backend's (`GroundSource`) |
 
 ## Where it goes

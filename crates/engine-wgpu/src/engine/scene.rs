@@ -1,56 +1,20 @@
-//! The sun's shadows and the night. The solid scene (the relief, buildings, trees and models, 3D Tiles: `Layer::
-//! encode_depth`) is drawn from the sun into a depth map, an orthographic view along its rays over the ground around the
-//! view's center, then from the camera into a depth of its own, both before the frame's pass. In the frame's pass, once
-//! the layers under the labels are drawn, a pass over the screen puts each pixel back in the local frame from that
-//! depth (the plane z = 0 where nothing was drawn, without relief) and darkens it where the sun's map holds something
-//! nearer the sun: multiplied into the frame, the colors and the shading under the shadows stay (`scene.wgsl`).
-//!
-//! At night (the sun under the horizon, or as the page says) the same pass tints the whole frame, the sky included,
-//! in the blue of the night, the shadows fading with the sun's light; then each layer adds its lights to it
-//! (`Layer::encode_lights`), which the tint does not darken. Without the sun, its map is drawn from straight above: the
-//! heights of what stands around each pixel, whose share of the sky lights it, the streets between the buildings
-//! darker than their roofs. The labels are drawn over all of it (`Layer::above_shadows`).
+//! The sun's shadows and the night on wgpu: the scene's (`isard_scene::shadows`: the sun, its view, the darkening
+//! pass's uniforms and draw), drawn here with the targets they read: the sun's map and the camera's depth (both depth
+//! buffers with their depth packed in a color, `SceneDepth`), the pass's pipeline made from its material's description
+//! (`Material::Shade`), its group from its own (`groups::shade`).
 
 use super::Engine;
 use super::analysis::viewshed::{texture_entry, uniform_entry};
+use crate::render::Shared;
+use crate::render::draw::groups;
 use crate::render::draw::memory::Memory;
-use crate::render::shaders::{self, Shader};
+use crate::render::draw::steps::Steps;
 use crate::render::shared::view;
-use glam::DVec3;
-use isard_core::draw::shaders::SHADOW_MAP as MAP;
+use isard_core::draw::gpu::{Image, Object};
+use isard_core::draw::{Bindings, Material, Pass, Resources};
 use isard_core::view::camera::View;
-use isard_core::view::sun::{sun_light, sun_view, toward_sun};
+use isard_scene::shadows::{MAP, Shadows, Sun};
 use wasm_bindgen::prelude::*;
-
-/// Radius of the ground the sun's map covers around the view's center, in distances from the camera to the center
-const REACH: f64 = 1.6;
-/// How far around a pixel the night looks for the sky the buildings hide (metres): a street's width or two
-const SKY_METRES: f64 = 25.0;
-
-/// The sun the page set: toward it in the local frame (x east, y south, z up) if it casts shadows, their opacity, how
-/// dark the night is (0 to 1), the colors of its light and of the sky's in the shadows
-#[derive(Clone, Copy, Debug)]
-struct Sun {
-    toward: Option<DVec3>,
-    opacity: f32,
-    night: f32,
-    light: [[f32; 3]; 2],
-}
-
-/// The darkening pass's uniforms (`scene.wgsl`'s `Shade`)
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct ShadeUniforms {
-    inverse: [f32; 16],
-    light: [f32; 16],
-    sun: [f32; 4],
-    eye: [f32; 4],
-    area: [f32; 4],
-    params: [f32; 4],
-    sun_light: [f32; 4],
-    sky_light: [f32; 4],
-    size: [f32; 4],
-}
 
 /// A scene's depth: its depth buffer, and its depth in a color (`render::SCENE_DEPTH_FORMAT`), which the camera's is
 /// read from (by the darkening pass, and by the labels hidden behind the buildings: `Layer::wants_scene_depth`)
@@ -152,19 +116,16 @@ impl SceneDepth {
     }
 }
 
-/// The sun, its depth map, the darkening pass (reading the camera's depth: the engine's `scene_depth`)
+/// The scene's shadows, the sun's map, the darkening pass (reading the camera's depth: the engine's `scene_depth`)
 pub(super) struct Scene {
-    sun: Sun,
-    /// The sun's map, and its depth to read (compared)
-    map: (SceneDepth, wgpu::TextureView),
-    /// The camera's depth the darkening pass's group binds
-    camera: Option<wgpu::TextureView>,
+    shadows: Shadows,
+    /// The sun's map, its depth to read (compared), kept by the memory as the pass's group binds it
+    map: (SceneDepth, Image),
     /// The view of the sun, as the layers read it (group 0)
     sun_view: (wgpu::Buffer, wgpu::BindGroup),
-    pipeline: wgpu::RenderPipeline,
+    /// The pass's pipeline (`Material::Shade`), its group's layout and samplers (the nearest texel, compared)
+    steps: Steps,
     layout: wgpu::BindGroupLayout,
-    uniforms: wgpu::Buffer,
-    group: Option<wgpu::BindGroup>,
     samplers: (wgpu::Sampler, wgpu::Sampler),
 }
 
@@ -218,54 +179,22 @@ fn shade_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 
 impl Scene {
     fn new(engine: &Engine, sun: Sun) -> Self {
-        let device = &engine.gpu.device;
+        let shared = &engine.shared;
+        let device = shared.memory.device();
         let layout = shade_layout(device);
-        let module = shaders::module(device, &Shader::Scene);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("shade"),
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("shade"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vertex"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fragment"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: engine.gpu.config.format,
-                    blend: Some(crate::render::MULTIPLY),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: Some(crate::render::no_depth()),
-            multisample: crate::render::multisample(engine.gpu.samples),
-            multiview_mask: None,
-            cache: None,
-        });
+        let (map, read) = SceneDepth::new(device, "sun map", (MAP, MAP));
 
         Self {
-            sun,
-            map: SceneDepth::new(device, "sun map", (MAP, MAP)),
-            camera: None,
+            shadows: Shadows::new(&shared.memory, sun),
+            map: (map, shared.memory.image(read)),
             sun_view: engine.view_binding.separate_group(device),
-            pipeline,
+            steps: Steps::new(device, shared, pipeline_layout, ("shade", &[Material::Shade])),
             layout,
-            uniforms: device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("shade"),
-                size: size_of::<ShadeUniforms>() as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }),
-            group: None,
             samplers: (
                 device.create_sampler(&wgpu::SamplerDescriptor {
                     label: Some("scene depth"),
@@ -284,106 +213,27 @@ impl Scene {
 
     /// How dark the night is, 0 to 1
     pub(super) fn night(&self) -> f32 {
-        self.sun.night
+        self.shadows.night()
     }
 
     /// The view of the sun over the ground around `view`'s center (from straight above without its shadows)
     pub(super) fn sun_view(&self, view: &View) -> View {
-        let center = DVec3::new(0.0, 0.0, view.lift);
-        // The tallest things around: a tower's 1000 metres
-        let height = 1000.0 * view.vertical;
-
-        sun_view(
-            view,
-            self.sun.toward.unwrap_or(DVec3::Z),
-            center,
-            view.center_distance * REACH,
-            height,
-        )
+        self.shadows.sun_view(view)
     }
 
-    /// Writes the frame's uniforms (the sun's view into its group too), the camera's depth (`camera`) bound, the
-    /// canvas's `size`; `flat`: the ground the plane z = 0 where nothing was drawn
+    /// Writes the frame's uniforms (the sun's view into its group too), reading the camera's depth (`camera`, kept by
+    /// the memory) over the canvas's `size`; `flat`: the ground the plane z = 0 where nothing was drawn
     pub(super) fn prepare(
         &mut self,
-        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        (memory, queue): (&Memory, &wgpu::Queue),
         (view, sun, clip): (&View, &View, &view::Clip),
-        (camera, size): (&wgpu::TextureView, (u32, u32)),
+        (camera, size): (Object, (u32, u32)),
         flat: bool,
     ) {
         // The sun's view shares the camera's local frame: the box in it cuts the shadows as the layers
         view::write_as(queue, &self.sun_view.0, sun, (0, true), clip);
-        if self.camera.as_ref() != Some(camera) {
-            self.camera = Some(camera.clone());
-            self.group = None;
-        }
-
-        let Sun {
-            toward,
-            opacity,
-            night,
-            light: [[sun_r, sun_g, sun_b], [sky_r, sky_g, sky_b]],
-        } = self.sun;
-        let direction = toward.unwrap_or(DVec3::Z).normalize();
-        // The width of a texel of the sun's map (the local frame's units), and over the sun's depth range
-        let radius = view.center_distance * REACH;
-        let texel = 2.0 * radius / f64::from(MAP);
-
-        queue.write_buffer(
-            &self.uniforms,
-            0,
-            bytemuck::bytes_of(&ShadeUniforms {
-                inverse: crate::render::matrix(&view.inverse),
-                light: crate::render::clip_matrix(&sun.view_proj),
-                sun: [
-                    direction.x as f32,
-                    direction.y as f32,
-                    direction.z as f32,
-                    if toward.is_some() { 1.0 } else { 0.0 },
-                ],
-                eye: [view.eye.x as f32, view.eye.y as f32, view.eye.z as f32, night],
-                area: [0.0, 0.0, texel as f32, radius as f32],
-                params: [
-                    (texel / sun.far.max(1e-9)) as f32,
-                    opacity,
-                    if flat { 1.0 } else { 0.0 },
-                    (SKY_METRES * view.vertical) as f32,
-                ],
-                sun_light: [sun_r, sun_g, sun_b, 0.0],
-                sky_light: [sky_r, sky_g, sky_b, 0.0],
-                size: [size.0 as f32, size.1 as f32, 0.0, 0.0],
-            }),
-        );
-        if self.group.is_none()
-            && let Some(camera) = &self.camera
-        {
-            self.group = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("shade"),
-                layout: &self.layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: self.uniforms.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(camera),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::Sampler(&self.samplers.0),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: wgpu::BindingResource::TextureView(&self.map.1),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 4,
-                        resource: wgpu::BindingResource::Sampler(&self.samplers.1),
-                    },
-                ],
-            }));
-        }
+        self.shadows
+            .prepare(memory, (view, sun), (size, flat), (camera, self.map.1.object()));
     }
 
     /// The group of the sun's view, as the layers read it (group 0) in the sun's map
@@ -400,15 +250,28 @@ impl Scene {
         self.map.0.pass(encoder, false, timestamp_writes)
     }
 
-    /// Darkens the frame drawn so far where the sun does not reach, tints it at night
-    pub(super) fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
-        let Some(group) = &self.group else {
-            return;
-        };
+    /// Darkens the frame drawn so far where the sun does not reach, tints it at night (the scene's pass, `prepare`)
+    pub(super) fn draw(&self, pass: &mut wgpu::RenderPass<'_>, shared: &Shared) {
+        let list = self.shadows.list();
 
-        pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, group, &[]);
-        pass.draw(0..3, 0..1);
+        for draw in list.runs().flat_map(|(_, draws)| draws) {
+            let (Some(pipeline), Some(Bindings::Own { group })) = (
+                self.steps.get(draw.material, Pass::Color, false).first(),
+                self.shadows.bindings(draw),
+            ) else {
+                continue;
+            };
+
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(
+                0,
+                &groups::shade(shared, &self.layout, &group, (&self.samplers.0, &self.samplers.1)),
+                &[],
+            );
+            for span in list.spans(draw) {
+                pass.draw(span.vertices.0..span.vertices.1, span.first..span.end);
+            }
+        }
     }
 }
 
@@ -419,26 +282,10 @@ impl Engine {
     /// 1: the frame tinted, the lights of the layers on). Neither shadows nor night: nothing drawn
     #[wasm_bindgen(js_name = setSun)]
     pub fn set_sun(&mut self, azimuth: f64, altitude: f64, opacity: f32, night: f32) {
-        let shadows = azimuth.is_finite() && altitude.is_finite() && altitude > 0.0 && opacity > 0.0;
-        let night = if night.is_finite() { night.clamp(0.0, 1.0) } else { 0.0 };
-
-        if !shadows && night <= 0.0 {
-            self.scene = None;
-            (self.redraw)();
-
-            return;
-        }
-
-        let sun = Sun {
-            toward: shadows.then(|| toward_sun(azimuth, altitude.min(90.0))),
-            opacity: opacity.min(1.0),
-            night,
-            light: sun_light(altitude),
-        };
-
-        match &mut self.scene {
-            Some(scene) => scene.sun = sun,
-            None => self.scene = Some(Scene::new(self, sun)),
+        match (Sun::new(azimuth, altitude, opacity, night), &mut self.scene) {
+            (None, _) => self.scene = None,
+            (Some(sun), Some(scene)) => scene.shadows.sun = sun,
+            (Some(sun), None) => self.scene = Some(Scene::new(self, sun)),
         }
         (self.redraw)();
     }

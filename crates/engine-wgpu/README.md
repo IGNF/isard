@@ -99,7 +99,8 @@ flowchart TB
   - `render/draw/steps.rs`: a material's pipelines made from its description alone (`isard_core::draw::material`: its
     vertex buffers, faces, steps per pass, depth, stencil, blending), as `isard-metal` makes its own: the blocks', the
     vector tiles' and the ground's.
-- The sun's shadows and the night (`engine/scene.rs`, `scene.wgsl`): the solid scene's depth from the sun (a depth
+- The sun's shadows and the night (the scene's, `isard_scene::shadows`, drawn by `engine/scene.rs` with its targets;
+  `scene.wgsl`): the solid scene's depth from the sun (a depth
   map read by comparison) and from the camera (its depth packed in a color, `view.wgsl`'s `fragment_depth`: the
   fallback reads no depth texture back) before the frame's pass (`Layer::encode_depth`, `render::depth_pipeline`; the
   3D Tiles' sun matrix in their uniforms); the darkening multiplied into the frame, then the lights

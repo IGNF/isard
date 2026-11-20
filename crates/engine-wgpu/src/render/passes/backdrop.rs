@@ -96,7 +96,7 @@ impl Backdrop {
         let list = self.scene.list();
 
         for draw in list.runs().flat_map(|(_, draws)| draws) {
-            let (Some(pipeline), Some(mesh), Some(Bindings::Backdrop { uniforms })) = (
+            let (Some(pipeline), Some(mesh), Some(Bindings::Own { group: uniforms })) = (
                 self.steps.get(draw.material, Pass::Color, false).first(),
                 self.scene.mesh(draw),
                 self.scene.bindings(draw),

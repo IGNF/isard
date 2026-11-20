@@ -15,18 +15,21 @@ use isard_core::city::extrusion::Roofs;
 use isard_core::draw::gpu::Gpu;
 use isard_core::draw::gpu::{ArrayFormat, Image};
 use isard_core::draw::overlay::TilePool;
-use isard_core::draw::{DrawList, Resources};
+use isard_core::draw::{DrawList, Pass, Resources};
 use isard_core::mesh::shapes::Polygons;
 use isard_core::raster::cache::{Cache, Install, Motion, Plan, Sample};
 use isard_core::view::camera::Camera;
 use isard_core::view::camera::ReliefTops;
 use isard_core::view::tiles::{self, TileId};
+use isard_metal::draw::Node;
 use isard_metal::draw::Renderer;
+use isard_metal::memory::Target;
 use isard_scene::Frame;
 use isard_scene::backdrop::{Backdrop, depth};
 use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
 use isard_scene::city::extrusions::ExtrusionLayer;
 use isard_scene::ground::{Clock, Grid, Ground, GroundSource, Look, TILE_PX};
+use isard_scene::shadows::{MAP, Shadows, Sun};
 use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -214,8 +217,22 @@ fn compare(
     lists: &[(&DrawList, &dyn Resources)],
     name: &str,
 ) {
+    let frame = Node {
+        view,
+        off_camera: false,
+        pass: Pass::Color,
+        lists,
+        target: None,
+    };
+
+    compare_nodes(renderer, &[frame], name);
+}
+
+/// The frame's `nodes` drawn by `renderer` in turn, written to the test's folder as `metal-<name>.png`, compared with
+/// wgpu's picture `name`
+fn compare_nodes(renderer: &Renderer, nodes: &[Node<'_>], name: &str) {
     let drawn = renderer
-        .draw(view, lists, CLEAR, (WIDTH, HEIGHT))
+        .draw_nodes(nodes, CLEAR, (WIDTH, HEIGHT))
         .unwrap_or_else(|e| panic!("drawn on {}: {e}", renderer.name()));
     let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("metal-{name}.png"));
 
@@ -567,6 +584,96 @@ fn raster_alone() {
     let list = ground.list(index, &view);
 
     compare(&renderer, &view, &[(&list, &ground)], "raster-alone");
+}
+
+/// `isard-wgpu`'s `blocks_in_the_sun`: `blocks_alone`'s blocks over `raster_alone`'s raster, the sun casting their
+/// shadows (azimuth 220°, altitude 35°, opacity 0.6): the blocks' depth drawn from the sun into its map and from the
+/// camera, then the frame, the ground and the blocks, and the shadows multiplied into it (`isard_scene::shadows`), the
+/// passes of the frame's graph drawn by `isard-metal` in turn (`Renderer::draw_nodes`)
+#[test]
+fn blocks_in_the_sun() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let mut layers = [layer(gpu, center, &grid(), 30.0), layer(gpu, center, &TOWER, 40.0)];
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    for layer in &mut layers {
+        layer.prepare(&frame);
+    }
+
+    // The ground: `raster_alone`'s raster under the camera
+    let mut raster = Raster::loaded(gpu, &view);
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: 3,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let index = ground
+        .draw(&view, &mut [&mut raster], None, clock, None)
+        .expect("tiles to draw");
+
+    ground.upload(gpu);
+
+    let ground_list = ground.list(index, &view);
+
+    // The sun, its map and the camera's depth
+    let mut shadows = Shadows::new(gpu, Sun::new(220.0, 35.0, 0.6, 0.0).expect("a sun casting shadows"));
+    let sun_view = shadows.sun_view(&view);
+    let sun_map = (
+        gpu.target(Target::Packed, (MAP, MAP)),
+        gpu.target(Target::Depth, (MAP, MAP)),
+    );
+    let camera_depth = (
+        gpu.target(Target::Packed, (WIDTH, HEIGHT)),
+        gpu.target(Target::Depth, (WIDTH, HEIGHT)),
+    );
+
+    shadows.prepare(
+        gpu,
+        (&view, &sun_view),
+        ((WIDTH, HEIGHT), true),
+        (camera_depth.0.object(), sun_map.1.object()),
+    );
+
+    let blocks: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
+    let frame_lists: Vec<(&DrawList, &dyn Resources)> = std::iter::once((&ground_list, &ground as &dyn Resources))
+        .chain(blocks.iter().copied())
+        .chain(std::iter::once((shadows.list(), &shadows as &dyn Resources)))
+        .collect();
+    let nodes = [
+        Node {
+            view: &sun_view,
+            off_camera: true,
+            pass: Pass::Depth,
+            lists: &blocks,
+            target: Some((&sun_map.0, &sun_map.1)),
+        },
+        Node {
+            view: &view,
+            off_camera: false,
+            pass: Pass::Depth,
+            lists: &blocks,
+            target: Some((&camera_depth.0, &camera_depth.1)),
+        },
+        Node {
+            view: &view,
+            off_camera: false,
+            pass: Pass::Color,
+            lists: &frame_lists,
+            target: None,
+        },
+    ];
+
+    compare_nodes(&renderer, &nodes, "blocks-in-the-sun");
 }
 
 /// `globe_alone`'s zoom: the whole globe in the frame

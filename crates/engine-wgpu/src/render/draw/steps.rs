@@ -243,6 +243,7 @@ const fn blend(blend: Blend) -> Option<wgpu::BlendState> {
         Blend::Alpha => Some(crate::render::BLEND),
         Blend::Add => Some(crate::render::ADD),
         Blend::Premultiplied => Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+        Blend::Multiply => Some(crate::render::MULTIPLY),
     }
 }
 

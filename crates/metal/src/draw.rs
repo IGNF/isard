@@ -7,12 +7,12 @@
 //! compared by.
 
 use crate::device::Device;
-use crate::memory::{Memory, MetalTexture};
+use crate::memory::{Memory, MetalTexture, Objects};
 use crate::shaders::{Slot, TextureKind, Translated, translate, vertex_buffer};
-use isard_core::draw::gpu::{Buffer, Gpu, Object};
+use isard_core::draw::gpu::{Buffer, Gpu, Image, Object};
 use isard_core::draw::material::{self, Blend, Compare, Stencil, Step};
 use isard_core::draw::view::{NO_CLIP, ViewUniforms};
-use isard_core::draw::{Bindings, DrawList, Group, Material, Pass, Resources};
+use isard_core::draw::{Bindings, Draw, DrawList, Group, Material, Mesh, Pass, Resources};
 use isard_core::view::camera::View;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
@@ -23,8 +23,8 @@ use objc2_metal::{
     MTLDepthStencilState, MTLDevice, MTLIndexType, MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat,
     MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLRenderPipelineDescriptor,
     MTLRenderPipelineState, MTLResourceOptions, MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerState, MTLSize,
-    MTLStencilDescriptor, MTLStencilOperation, MTLStorageMode, MTLStoreAction, MTLTextureDescriptor, MTLTextureType,
-    MTLTextureUsage, MTLVertexDescriptor, MTLVertexFormat, MTLVertexStepFunction, MTLWinding,
+    MTLStencilDescriptor, MTLStencilOperation, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
+    MTLTextureType, MTLTextureUsage, MTLVertexDescriptor, MTLVertexFormat, MTLVertexStepFunction, MTLWinding,
 };
 use std::cell::RefCell;
 
@@ -54,6 +54,8 @@ struct Frame {
     encoder: Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>,
     marked: bool,
     reference: u32,
+    /// Samples a pixel of its attachments: the pipelines drawing into them are of as many
+    samples: usize,
 }
 
 impl Frame {
@@ -108,16 +110,185 @@ impl Frame {
     }
 }
 
+/// A pass of a frame (`isard_core::draw::graph::Node`): its lists drawn from its view in its pass, into its target
+/// or the frame
+pub struct Node<'a> {
+    /// What it is drawn from
+    pub view: &'a View,
+    /// The view is not the camera's (the sun's: `ViewUniforms`' ordinal and flag)
+    pub off_camera: bool,
+    /// The layers' pass drawn in it
+    pub pass: Pass,
+    /// The lists drawn, in turn
+    pub lists: &'a [(&'a DrawList, &'a dyn Resources)],
+    /// Drawn into these, single sampled, cleared (a depth packed in a color, a depth: `Memory::target`); None, the
+    /// frame
+    pub target: Option<(&'a Image, &'a Image)>,
+}
+
+impl Node<'_> {
+    /// Samples a pixel of its attachments
+    const fn samples(&self) -> usize {
+        if self.target.is_some() { 1 } else { SAMPLES }
+    }
+}
+
+/// The frame's pass: its samples resolved into `resolved`, cleared to `clear` (RGBA 0 to 1), its depth to 1 and
+/// kept (a stencil cleared mid-frame begins another pass on them, `Frame::stencil`), its stencil cleared
+fn frame_pass(
+    (color, resolved, depth): (&MetalTexture, &MetalTexture, &MetalTexture),
+    clear: [f64; 4],
+) -> Retained<MTLRenderPassDescriptor> {
+    let pass = MTLRenderPassDescriptor::new();
+    // SAFETY: attachment 0, which every render pass has
+    let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
+
+    attachment.setTexture(Some(color));
+    attachment.setResolveTexture(Some(resolved));
+    attachment.setLoadAction(MTLLoadAction::Clear);
+    // Kept: a stencil cleared mid-frame begins another pass on them (`Frame::stencil`)
+    attachment.setStoreAction(MTLStoreAction::StoreAndMultisampleResolve);
+    attachment.setClearColor(MTLClearColor {
+        red: clear[0],
+        green: clear[1],
+        blue: clear[2],
+        alpha: clear[3],
+    });
+
+    let depth_attachment = pass.depthAttachment();
+
+    depth_attachment.setTexture(Some(depth));
+    depth_attachment.setLoadAction(MTLLoadAction::Clear);
+    depth_attachment.setClearDepth(1.0);
+    depth_attachment.setStoreAction(MTLStoreAction::Store);
+
+    let stencil_attachment = pass.stencilAttachment();
+
+    stencil_attachment.setTexture(Some(depth));
+    stencil_attachment.setLoadAction(MTLLoadAction::Clear);
+    stencil_attachment.setClearStencil(0);
+    stencil_attachment.setStoreAction(MTLStoreAction::DontCare);
+
+    pass
+}
+
+/// The frame's `resolved` colors of `size` copied out once `commands` are done: RGBA8, row after row
+fn read_back(
+    metal: &ProtocolObject<dyn MTLDevice>,
+    commands: &ProtocolObject<dyn MTLCommandBuffer>,
+    (resolved, (width, height)): (&MetalTexture, (u32, u32)),
+) -> Result<Vec<u8>, String> {
+    let row = width as usize * 4;
+    let bytes = row * height as usize;
+    let read = metal
+        .newBufferWithLength_options(bytes, MTLResourceOptions::StorageModeShared)
+        .ok_or("a buffer to read the frame into")?;
+    let blit = commands.blitCommandEncoder().ok_or("a blit encoder")?;
+
+    // SAFETY: the resolved frame, `width` × `height`, into a buffer as large
+    unsafe {
+        blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toBuffer_destinationOffset_destinationBytesPerRow_destinationBytesPerImage(
+            resolved,
+            0,
+            0,
+            MTLOrigin { x: 0, y: 0, z: 0 },
+            MTLSize {
+                width: width as usize,
+                height: height as usize,
+                depth: 1,
+            },
+            &read,
+            0,
+            row,
+            bytes,
+        );
+    }
+    blit.endEncoding();
+    commands.commit();
+    commands.waitUntilCompleted();
+
+    // SAFETY: the buffer holds `bytes` bytes, shared with the CPU, the GPU done with it
+    Ok(unsafe { std::slice::from_raw_parts(read.contents().cast::<u8>().as_ptr(), bytes) }.to_vec())
+}
+
+/// The instances of `draw`: a second buffer's bound from the draw's first at its slot (as wgpu's backend: the WebGL2
+/// fallback has no first instance), drawn from 0; else the draw's own (first, count)
+fn instances(
+    encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+    objects: &Objects,
+    (material, draw, mesh): (Material, &Draw, &Mesh<'_>),
+) -> (u32, u32) {
+    match mesh.instances {
+        Some(instances) => {
+            let stride = material.vertices().buffers[1].stride as usize;
+
+            // SAFETY: the instances at the slot the pipeline reads its second buffer from, the offset within them (the
+            // draw's own)
+            unsafe {
+                encoder.setVertexBuffer_offset_atIndex(
+                    Some(objects.buffer(instances)),
+                    draw.instances.0 as usize * stride,
+                    vertex_buffer(1) as usize,
+                );
+            }
+            (0, draw.instances.1 - draw.instances.0)
+        }
+        None => (draw.instances.0, draw.instances.1 - draw.instances.0),
+    }
+}
+
+/// A pass into a target (`Node::target`): its color cleared transparent and its depth to 1, both kept for a later pass
+/// to read, its stencil cleared
+fn offscreen(
+    color: &ProtocolObject<dyn MTLTexture>,
+    depth: &ProtocolObject<dyn MTLTexture>,
+) -> Retained<MTLRenderPassDescriptor> {
+    let pass = MTLRenderPassDescriptor::new();
+    // SAFETY: attachment 0, which every render pass has
+    let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
+
+    attachment.setTexture(Some(color));
+    attachment.setLoadAction(MTLLoadAction::Clear);
+    attachment.setStoreAction(MTLStoreAction::Store);
+    attachment.setClearColor(MTLClearColor {
+        red: 0.0,
+        green: 0.0,
+        blue: 0.0,
+        alpha: 0.0,
+    });
+
+    let depth_attachment = pass.depthAttachment();
+
+    depth_attachment.setTexture(Some(depth));
+    depth_attachment.setLoadAction(MTLLoadAction::Clear);
+    depth_attachment.setClearDepth(1.0);
+    depth_attachment.setStoreAction(MTLStoreAction::Store);
+
+    let stencil_attachment = pass.stencilAttachment();
+
+    stencil_attachment.setTexture(Some(depth));
+    stencil_attachment.setLoadAction(MTLLoadAction::Clear);
+    stencil_attachment.setClearStencil(0);
+    stencil_attachment.setStoreAction(MTLStoreAction::DontCare);
+
+    pass
+}
+
 /// A step's blending (`isard_core::draw::material::Blend`) as Metal's factors: the source's and the destination's
-/// colors, the destination's alpha (the source's alpha taken whole); None, not blended
-const fn factors(blend: Blend) -> Option<(MTLBlendFactor, MTLBlendFactor, MTLBlendFactor)> {
-    let (one, over) = (MTLBlendFactor::One, MTLBlendFactor::OneMinusSourceAlpha);
+/// colors, then their alphas; None, not blended
+const fn factors(blend: Blend) -> Option<[MTLBlendFactor; 4]> {
+    let (one, over, zero) = (
+        MTLBlendFactor::One,
+        MTLBlendFactor::OneMinusSourceAlpha,
+        MTLBlendFactor::Zero,
+    );
 
     match blend {
         Blend::Replace => None,
-        Blend::Alpha => Some((MTLBlendFactor::SourceAlpha, over, over)),
-        Blend::Add => Some((one, one, one)),
-        Blend::Premultiplied => Some((one, over, over)),
+        Blend::Alpha => Some([MTLBlendFactor::SourceAlpha, over, one, over]),
+        Blend::Add => Some([one, one, zero, one]),
+        Blend::Premultiplied => Some([one, over, one, over]),
+        Blend::Multiply => Some([MTLBlendFactor::DestinationColor, zero, zero, one]),
     }
 }
 
@@ -155,10 +326,11 @@ fn stencil_state(stencil: Stencil) -> [Option<Retained<MTLStencilDescriptor>>; 2
     }
 }
 
-/// A material's module and its steps in a pass
+/// A material's module and its steps in a pass, into attachments of `samples` a pixel
 struct Steps {
     material: Material,
     pass: Pass,
+    samples: usize,
     translated: Translated,
     pipelines: Vec<Pipeline>,
 }
@@ -175,10 +347,12 @@ pub struct Renderer {
     device: Device,
     queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
     memory: Memory,
-    /// The view's uniforms (group 0 of every module)
-    view: Buffer,
+    /// The views' uniforms (group 0 of the modules reading it), one a node of a frame
+    views: RefCell<Vec<Buffer>>,
     empties: Empties,
+    /// The samplers: linear, and compared (a depth map's, `Slot::Comparison`)
     linear: Retained<ProtocolObject<dyn MTLSamplerState>>,
+    compare: Retained<ProtocolObject<dyn MTLSamplerState>>,
     steps: RefCell<Vec<Steps>>,
 }
 
@@ -213,7 +387,6 @@ impl Renderer {
         let device = Device::new()?;
         let queue = device.queue();
         let memory = Memory::new(&device, &queue);
-        let view = memory.uniforms(size_of::<ViewUniforms>() as u64);
         let metal = device.metal();
         let read = MTLTextureUsage::ShaderRead;
         let empties = Empties {
@@ -238,13 +411,19 @@ impl Renderer {
 
         let linear = metal.newSamplerStateWithDescriptor(&sampler)?;
 
+        // The sun's map read as wgpu's backend compares it: linear, nearer or as near
+        sampler.setCompareFunction(MTLCompareFunction::LessEqual);
+
+        let compare = metal.newSamplerStateWithDescriptor(&sampler)?;
+
         Some(Self {
             device,
             queue,
             memory,
-            view,
+            views: RefCell::default(),
             empties,
             linear,
+            compare,
             steps: RefCell::default(),
         })
     }
@@ -272,6 +451,30 @@ impl Renderer {
         view: &View,
         lists: &[(&DrawList, &dyn Resources)],
         clear: [f64; 4],
+        size: (u32, u32),
+    ) -> Result<Vec<u8>, String> {
+        let frame = Node {
+            view,
+            off_camera: false,
+            pass: Pass::Color,
+            lists,
+            target: None,
+        };
+
+        self.draw_nodes(&[frame], clear, size)
+    }
+
+    /// `nodes` drawn in turn (the frame's graph's order, `isard_core::draw::graph`): each its lists from its view in its
+    /// pass, into its target, or into the frame of `size` cleared to `clear` (RGBA 0 to 1); the frame's colors, RGBA8,
+    /// row after row, read back once drawn
+    ///
+    /// # Errors
+    ///
+    /// A module Metal does not take, or a pipeline it does not make
+    pub fn draw_nodes(
+        &self,
+        nodes: &[Node<'_>],
+        clear: [f64; 4],
         (width, height): (u32, u32),
     ) -> Result<Vec<u8>, String> {
         let metal = self.device.metal();
@@ -295,106 +498,78 @@ impl Renderer {
             SAMPLES,
         );
 
-        self.memory.write(
-            &self.view,
-            0,
-            bytemuck::bytes_of(&ViewUniforms::new(view, (0, false), &NO_CLIP)),
-        );
-        // The pipelines first: they write nothing, the frame's copies then go before its commands
-        for (list, _) in lists {
-            for (material, _) in list.runs() {
-                self.make(material, Pass::Color)?;
+        // A view's uniforms a node, each written before the frame: each pass reads its own
+        {
+            let mut views = self.views.borrow_mut();
+
+            while views.len() < nodes.len() {
+                views.push(self.memory.uniforms(size_of::<ViewUniforms>() as u64));
+            }
+        }
+
+        let views = self.views.borrow();
+
+        for (node, view) in nodes.iter().zip(views.iter()) {
+            self.memory.write(
+                view,
+                0,
+                bytemuck::bytes_of(&ViewUniforms::new(node.view, (0, node.off_camera), &NO_CLIP)),
+            );
+            // The pipelines first: they write nothing, the frame's copies then go before its commands
+            for (list, _) in node.lists {
+                for (material, _) in list.runs() {
+                    self.make(material, node.pass, node.samples())?;
+                }
             }
         }
         self.memory.flush();
 
         let commands = self.queue.commandBuffer().ok_or("a command buffer")?;
-        let pass = MTLRenderPassDescriptor::new();
-        // SAFETY: attachment 0, which every render pass has
-        let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
+        let pass = frame_pass((&color, &resolved, &depth), clear);
 
-        attachment.setTexture(Some(&color));
-        attachment.setResolveTexture(Some(&resolved));
-        attachment.setLoadAction(MTLLoadAction::Clear);
-        // Kept: a stencil cleared mid-frame begins another pass on them (`Frame::stencil`)
-        attachment.setStoreAction(MTLStoreAction::StoreAndMultisampleResolve);
-        attachment.setClearColor(MTLClearColor {
-            red: clear[0],
-            green: clear[1],
-            blue: clear[2],
-            alpha: clear[3],
-        });
+        let objects = self.memory.objects();
+        let mut frame_pass = Some(pass);
 
-        let depth_attachment = pass.depthAttachment();
+        for (node, view) in nodes.iter().zip(views.iter()) {
+            let pass = match node.target {
+                Some((color, depth)) => {
+                    let texture = |image: &Image| {
+                        objects
+                            .texture(image.object())
+                            .ok_or_else(|| "a node's target gone".to_owned())
+                    };
 
-        depth_attachment.setTexture(Some(&depth));
-        depth_attachment.setLoadAction(MTLLoadAction::Clear);
-        depth_attachment.setClearDepth(1.0);
-        depth_attachment.setStoreAction(MTLStoreAction::Store);
+                    offscreen(texture(color)?, texture(depth)?)
+                }
+                None => frame_pass.take().ok_or("the frame drawn by one node")?,
+            };
+            let encoder = Frame::begin(&commands, &pass)?;
+            let mut frame = Frame {
+                commands: commands.clone(),
+                pass,
+                encoder,
+                marked: false,
+                reference: 0,
+                samples: node.samples(),
+            };
 
-        let stencil_attachment = pass.stencilAttachment();
-
-        stencil_attachment.setTexture(Some(&depth));
-        stencil_attachment.setLoadAction(MTLLoadAction::Clear);
-        stencil_attachment.setClearStencil(0);
-        stencil_attachment.setStoreAction(MTLStoreAction::DontCare);
-
-        let encoder = Frame::begin(&commands, &pass)?;
-        let mut frame = Frame {
-            commands,
-            pass,
-            encoder,
-            marked: false,
-            reference: 0,
-        };
-
-        for (list, resources) in lists {
-            self.encode(&mut frame, (list, *resources), Pass::Color)?;
+            for (list, resources) in node.lists {
+                self.encode(&mut frame, (list, *resources), (node.pass, view))?;
+            }
+            frame.encoder.endEncoding();
         }
-        frame.encoder.endEncoding();
+        drop(objects);
 
-        let commands = frame.commands;
-
-        let row = width as usize * 4;
-        let bytes = row * height as usize;
-        let read = metal
-            .newBufferWithLength_options(bytes, MTLResourceOptions::StorageModeShared)
-            .ok_or("a buffer to read the frame into")?;
-        let blit = commands.blitCommandEncoder().ok_or("a blit encoder")?;
-
-        // SAFETY: the resolved frame, `width` × `height`, into a buffer as large
-        unsafe {
-            blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toBuffer_destinationOffset_destinationBytesPerRow_destinationBytesPerImage(
-                &resolved,
-                0,
-                0,
-                MTLOrigin { x: 0, y: 0, z: 0 },
-                MTLSize {
-                    width: width as usize,
-                    height: height as usize,
-                    depth: 1,
-                },
-                &read,
-                0,
-                row,
-                bytes,
-            );
-        }
-        blit.endEncoding();
-        commands.commit();
-        commands.waitUntilCompleted();
-
-        // SAFETY: the buffer holds `bytes` bytes, shared with the CPU, the GPU done with it
-        Ok(unsafe { std::slice::from_raw_parts(read.contents().cast::<u8>().as_ptr(), bytes) }.to_vec())
+        read_back(metal, &commands, (&resolved, (width, height)))
     }
 
-    /// The pipelines of `material`'s steps in `pass`, made the first time
-    fn make(&self, material: Material, pass: Pass) -> Result<(), String> {
+    /// The pipelines of `material`'s steps in `pass` into attachments of `samples` a pixel, made the first time
+    fn make(&self, material: Material, pass: Pass, samples: usize) -> Result<(), String> {
         if self
             .steps
             .borrow()
             .iter()
-            .any(|s| s.material == material && s.pass == pass)
+            .any(|s| s.material == material && s.pass == pass && s.samples == samples)
         {
             return Ok(());
         }
@@ -404,12 +579,13 @@ impl Renderer {
         let pipelines = material
             .steps(pass)
             .iter()
-            .map(|step| self.pipeline(&library, &translated, material.vertices(), step))
+            .map(|step| self.pipeline(&library, &translated, (material.vertices(), samples), step))
             .collect::<Result<_, _>>()?;
 
         self.steps.borrow_mut().push(Steps {
             material,
             pass,
+            samples,
             translated,
             pipelines,
         });
@@ -423,7 +599,7 @@ impl Renderer {
         &self,
         library: &ProtocolObject<dyn MTLLibrary>,
         translated: &Translated,
-        vertices: material::Vertices,
+        (vertices, samples): (material::Vertices, usize),
         step: &Step,
     ) -> Result<Pipeline, String> {
         let function = |name: &str| {
@@ -484,19 +660,19 @@ impl Renderer {
         });
         match factors(step.blend) {
             None => color.setBlendingEnabled(false),
-            Some((source, destination, destination_alpha)) => {
+            Some([source, destination, source_alpha, destination_alpha]) => {
                 color.setBlendingEnabled(true);
                 color.setRgbBlendOperation(MTLBlendOperation::Add);
                 color.setAlphaBlendOperation(MTLBlendOperation::Add);
                 color.setSourceRGBBlendFactor(source);
                 color.setDestinationRGBBlendFactor(destination);
-                color.setSourceAlphaBlendFactor(MTLBlendFactor::One);
+                color.setSourceAlphaBlendFactor(source_alpha);
                 color.setDestinationAlphaBlendFactor(destination_alpha);
             }
         }
         descriptor.setDepthAttachmentPixelFormat(DEPTH);
         descriptor.setStencilAttachmentPixelFormat(DEPTH);
-        descriptor.setRasterSampleCount(SAMPLES);
+        descriptor.setRasterSampleCount(samples);
 
         let metal = self.device.metal();
         let state = metal
@@ -547,7 +723,7 @@ impl Renderer {
         &self,
         frame: &mut Frame,
         (list, resources): (&DrawList, &dyn Resources),
-        pass: Pass,
+        (pass, view): (Pass, &Buffer),
     ) -> Result<(), String> {
         if !list.draws_in(pass) {
             return Ok(());
@@ -557,7 +733,10 @@ impl Renderer {
         let steps = self.steps.borrow();
 
         for (material, draws) in list.runs() {
-            let Some(steps) = steps.iter().find(|s| s.material == material && s.pass == pass) else {
+            let Some(steps) = steps
+                .iter()
+                .find(|s| s.material == material && s.pass == pass && s.samples == frame.samples)
+            else {
                 continue;
             };
 
@@ -589,38 +768,20 @@ impl Renderer {
                             sublayer,
                         } => vec![overlay, features, sublayer],
                         Bindings::Ground { ground } => vec![ground],
-                        Bindings::Backdrop { uniforms } => vec![uniforms],
+                        Bindings::Own { group } => vec![group],
                     };
                     // The view at group 0, the bindings after it; else the bindings from 0 (`Material::view`)
                     let first = u32::from(material.view());
 
                     if material.view() {
-                        self.bind(encoder, &steps.translated, 0, &Group::new(&self.view, &[]));
+                        self.bind(encoder, &steps.translated, 0, &Group::new(view, &[]));
                     }
                     for (group, bound) in (first..).zip(&groups) {
                         self.bind(encoder, &steps.translated, group, bound);
                     }
 
                     let vertices = mesh.vertices.map(|v| objects.buffer(v));
-                    // The instances of a second buffer bound from the draw's first, as wgpu's backend; else the
-                    // draw's own
-                    let (base, count) = match mesh.instances {
-                        Some(instances) => {
-                            let stride = material.vertices().buffers[1].stride as usize;
-
-                            // SAFETY: the instances at the slot the pipeline reads its second buffer from, the
-                            // offset within them (the draw's own)
-                            unsafe {
-                                encoder.setVertexBuffer_offset_atIndex(
-                                    Some(objects.buffer(instances)),
-                                    draw.instances.0 as usize * stride,
-                                    vertex_buffer(1) as usize,
-                                );
-                            }
-                            (0, draw.instances.1 - draw.instances.0)
-                        }
-                        None => (draw.instances.0, draw.instances.1 - draw.instances.0),
-                    };
+                    let (base, count) = instances(encoder, &objects, (material, draw, &mesh));
 
                     for span in list.spans(draw) {
                         // The vertices whole, or the instances from the span's first
@@ -715,11 +876,17 @@ impl Renderer {
                         encoder.setFragmentTexture_atIndex(Some(texture), usize::from(at));
                     }
                 }
-                Slot::Sampler(at) => {
-                    // SAFETY: a sampler at a sampler slot
+                Slot::Sampler(at) | Slot::Comparison(at) => {
+                    let sampler = if matches!(slot, Slot::Comparison(_)) {
+                        &self.compare
+                    } else {
+                        &self.linear
+                    };
+
+                    // SAFETY: a sampler at a sampler slot, compared where the module compares
                     unsafe {
-                        encoder.setVertexSamplerState_atIndex(Some(&self.linear), usize::from(at));
-                        encoder.setFragmentSamplerState_atIndex(Some(&self.linear), usize::from(at));
+                        encoder.setVertexSamplerState_atIndex(Some(sampler), usize::from(at));
+                        encoder.setFragmentSamplerState_atIndex(Some(sampler), usize::from(at));
                     }
                 }
             }

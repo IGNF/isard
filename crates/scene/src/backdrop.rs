@@ -272,8 +272,8 @@ impl Resources for Backdrop {
     }
 
     fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
-        Some(Bindings::Backdrop {
-            uniforms: Group::new(self.uniforms.get(draw.bindings.0 as usize)?, &[]),
+        Some(Bindings::Own {
+            group: Group::new(self.uniforms.get(draw.bindings.0 as usize)?, &[]),
         })
     }
 }

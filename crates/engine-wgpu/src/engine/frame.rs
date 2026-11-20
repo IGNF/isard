@@ -183,12 +183,14 @@ impl Engine {
         if let (Some(scene), Some(sun), Some(depth)) = (&mut self.scene, &self.sun_view, &self.scene_depth) {
             let flat = self.terrain.is_none() && view.globe.factor <= 0.0;
 
-            scene.prepare(
-                (&self.gpu.device, &self.gpu.queue),
-                (view, sun, &clip),
-                (&depth.color, (w, h)),
-                flat,
-            );
+            if let Some(camera) = &depth.image {
+                scene.prepare(
+                    (&self.shared.memory, &self.gpu.queue),
+                    (view, sun, &clip),
+                    (camera.object(), (w, h)),
+                    flat,
+                );
+            }
         }
         // What reads the camera's depth of the solid scene
         if let Some(depth) = self.scene_depth.as_ref().map(|d| d.color.clone()) {
@@ -840,7 +842,7 @@ impl Engine {
         }
         if let Some(scene) = &self.scene {
             pass.part(Part::Shadows);
-            scene.draw(pass.render());
+            scene.draw(pass.render(), &self.shared);
             if scene.night() > 0.0 {
                 // Each in its columns of the swipe, as the layer itself
                 for (id, slot) in &self.layers {

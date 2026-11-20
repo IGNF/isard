@@ -85,6 +85,15 @@ pub struct Memory {
     copies: RefCell<Option<Copies>>,
 }
 
+/// What a target holds (`Memory::target`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// A depth packed in a color (RGBA8)
+    Packed,
+    /// A depth and its stencil
+    Depth,
+}
+
 impl Memory {
     /// The memory of `device`, written through `queue` (the one the frames are sent on)
     #[must_use]
@@ -96,6 +105,39 @@ impl Memory {
             released: Released::default(),
             copies: RefCell::default(),
         }
+    }
+
+    /// A target a pass draws into and a later one reads (`isard_core::draw::graph`'s depths), `size` texels, single
+    /// sampled: the depth packed in a color (`Target::Packed`, a scene's depth as the layers' depth step writes it),
+    /// or the depth itself (`Target::Depth`, its stencil with it, read compared: the sun's map)
+    ///
+    /// # Panics
+    ///
+    /// A size past the device's largest texture
+    #[must_use]
+    pub fn target(&self, target: Target, (width, height): (u32, u32)) -> Image {
+        let descriptor = MTLTextureDescriptor::new();
+
+        descriptor.setTextureType(MTLTextureType::Type2D);
+        descriptor.setPixelFormat(match target {
+            Target::Packed => MTLPixelFormat::RGBA8Unorm,
+            Target::Depth => MTLPixelFormat::Depth32Float_Stencil8,
+        });
+        // SAFETY: a size within the largest 2D texture of the GPUs Metal runs on (the frame's, a shadow map's)
+        unsafe {
+            descriptor.setWidth(width as usize);
+            descriptor.setHeight(height as usize);
+        }
+        descriptor.setStorageMode(MTLStorageMode::Private);
+        descriptor.setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
+
+        let texture = self
+            .device
+            .newTextureWithDescriptor(&descriptor)
+            .unwrap_or_else(|| panic!("a target of {width} × {height}"));
+        let Handle(id) = self.objects.borrow_mut().images.insert(texture);
+
+        Image::new(id, self.released.clone())
     }
 
     /// The objects behind the handles, while a pass is encoded

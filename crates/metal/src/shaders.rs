@@ -28,6 +28,8 @@ pub enum Slot {
     Texture(u8),
     /// A sampler
     Sampler(u8),
+    /// A comparison sampler (`sampler_comparison`: a depth map read compared, the sun's)
+    Comparison(u8),
 }
 
 /// What a module's texture binding reads: an empty one of its kind is bound where the scene leaves its slot empty
@@ -215,6 +217,7 @@ fn slots(module: &naga::Module) -> Result<BTreeMap<(u32, u32), Slot>, String> {
             };
             let slot = match inner {
                 naga::TypeInner::Image { .. } => Slot::Texture(next(&mut textures)),
+                naga::TypeInner::Sampler { comparison: true } => Slot::Comparison(next(&mut samplers)),
                 naga::TypeInner::Sampler { .. } => Slot::Sampler(next(&mut samplers)),
                 _ => Slot::Buffer(next(&mut buffers)),
             };
@@ -251,7 +254,7 @@ fn target(slot: Slot, mutable: bool) -> msl::BindTarget {
     match slot {
         Slot::Buffer(i) => target.buffer = Some(i),
         Slot::Texture(i) => target.texture = Some(i),
-        Slot::Sampler(i) => target.sampler = Some(msl::BindSamplerTarget::Resource(i)),
+        Slot::Sampler(i) | Slot::Comparison(i) => target.sampler = Some(msl::BindSamplerTarget::Resource(i)),
     }
 
     target

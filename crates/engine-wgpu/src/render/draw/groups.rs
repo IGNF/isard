@@ -209,6 +209,33 @@ pub fn own_uniforms(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Gro
     })
 }
 
+/// The shadows' group (`Material::Shade`, at 0): their uniforms, the camera's depth in a color and `samplers`' first
+/// (the nearest texel), the sun's map's depth and `samplers`' second (compared)
+pub fn shade(
+    shared: &Shared,
+    layout: &wgpu::BindGroupLayout,
+    group: &Group,
+    samplers: (&wgpu::Sampler, &wgpu::Sampler),
+) -> wgpu::BindGroup {
+    shared.memory.group(key("shade", group), |objects| {
+        let entries = [
+            uniforms(objects, group, 0),
+            texture(1, table(objects, group, 0)),
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::Sampler(samplers.0),
+            },
+            texture(3, table(objects, group, 2)),
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::Sampler(samplers.1),
+            },
+        ];
+
+        create(shared, "shade", layout, &entries)
+    })
+}
+
 /// An extrusion batch's group (3): its uniforms, the linked network's values, its anchors; None before the first
 /// extrusion layer made the material's pipelines (and its layout)
 pub fn blocks(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
