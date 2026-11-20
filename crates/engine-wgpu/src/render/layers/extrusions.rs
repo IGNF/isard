@@ -9,7 +9,7 @@ use isard_core::city::extrusion;
 use isard_core::draw::{DrawList, Pass};
 use isard_core::mesh::shapes::Polygons;
 use isard_core::view::anchor;
-pub use isard_scene::extrusions::{BlockUniforms, ExtrusionLayer};
+pub use isard_scene::extrusions::ExtrusionLayer;
 use wasm_bindgen::prelude::*;
 
 impl Layer for ExtrusionLayer {

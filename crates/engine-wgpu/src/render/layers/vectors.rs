@@ -1,87 +1,35 @@
-//! Vector tiles drawn as geometry: the fills, lines, circles and buildings of a vector style's tiles, tessellated and
-//! drawn on the globe and the relief as the fill, line, circle and extrusion layers draw theirs, sharp at any zoom and
-//! pitch, restyled without building the tiles again.
+//! Vector tiles drawn as geometry on wgpu: the scene's layer (`isard_scene::vectors`: its tiles, its sublayers, its
+//! draw list) with the passes of its own the backend adds: the pixels' colors of its fills over the relief (each
+//! pixel's ground point, then each tile's triangles of the varied sublayers, `offscreen`), the sorting of its lines by
+//! their parts over the relief (`sort`, through WebGPU only), its fills into the features' ids the effects read.
 //!
-//! One layer holds the style layers drawn (its sublayers: `isard_core::cartography::vector_layer::Sublayer`) and the tiles (by key),
-//! each with the geometry of every sublayer, one after the other, and one feature table. A frame draws sublayer after
-//! sublayer, each over every tile in view, so that the style's order holds across the tiles: a translucent line
-//! sublayer takes one stencil reference for all its tiles, a fill sublayer in relief one shadow volume.
-//!
-//! The pipelines are the engine's (`Pipelines`), shared by the layers; a layer keeps its sublayers' uniforms in two
-//! buffers, a slot of `SLOT` bytes a sublayer, bound with dynamic offsets: the feature uniforms (in each tile's group,
-//! 2) and the uniforms of what the sublayer draws (in the layer's group, 3, with the icon atlas of the patterns).
-//!
-//! The page clips the geometry to its tile: the tiles meet at their edges without overlapping. A tile is in `tile`, the
-//! JavaScript API in `bindings`.
+//! The pipelines are the engine's (`Pipelines`), shared by the layers: the tiles' draws are materials of the draw
+//! lists (`Materials::tiles`), these the passes of their own. The JavaScript API is in `bindings`.
 
 mod bindings;
 #[cfg(not(feature = "webgl"))]
 mod sort;
-mod tile;
 
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::draw::groups::{self, Described};
 use crate::render::draw::steps::{self, Steps};
 use crate::render::draw::{self, Resources};
-use crate::render::layers::extrusions::BlockUniforms;
-use crate::render::layers::features::lines::{self, RELIEF_SEGMENTS};
-use crate::render::layers::features::{self, FeatureUniforms};
-use crate::render::layers::symbols::IconAtlas;
 use crate::render::shaders::{self, Shader};
-use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::loading::Unloadable;
-use crate::render::{PipelineParts, Shared, shared::overlay};
+use crate::render::{PipelineParts, Shared};
 use glam::DVec2;
-use isard_core::cartography::vector_layer::{Kind, Sublayer, pattern_origin, prism_heights};
+use isard_core::cartography::vector_layer::Kind;
 use isard_core::draw::gpu::Image;
-use isard_core::draw::material::PIECE_BYTES;
-use isard_core::draw::{Bindings, Blocks, Draw, DrawList, Group, Handle, Material, Mesh, Pass, Passes, Span};
-use isard_core::mesh::pieces::{self, Grid};
-use isard_core::style::Layout;
-use isard_core::view::anchor;
-use std::collections::HashMap;
-use std::ops::Range;
+use isard_core::draw::{Blocks, DrawList, Group, Material, Pass};
+pub use isard_scene::vectors::SLOT;
+use isard_scene::vectors::{TILE_BLOCKS, tile::Tile};
 use std::rc::Rc;
-use tile::{Tile, Tiles};
-
-/// Bytes of a sublayer's slot in the layer's uniform buffers (the offset alignment of uniform bindings)
-pub(crate) const SLOT: u64 = 256;
-/// Highest block above its ground, metres, to bound the tiles in view (the tallest towers are lower)
-const MAX_HEIGHT: f64 = 1000.0;
-/// How far the light of a lit street spreads past its width at night (CSS pixels)
-const STREET_GLOW_PX: f64 = 10.0;
-/// The side of the grid of a tile with no extent yet (no fill nor line: its points come after it)
-const EMPTY_SIZE: f64 = 1e-9;
-
-/// The features' styles of every tile: a color, a line's width and offset or a block's height and base height, the
-/// zoom range it shows over, then the color at the last zoom of the tile's range
-pub(crate) const LAYOUT: Layout = Layout::VECTOR;
-
-/// A line sublayer's slot, as the vector tiles' line declarations read it (`isard_core::draw::shaders`)
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct LineSlot {
-    dash: [f32; 4],
-    params: [f32; 4],
-    joins: [f32; 4],
-    atlas: [f32; 4],
-}
 
 /// The pixels' colors over the relief of fill sublayers of colors of their own: a layer of the array per sublayer
 const PIXEL_COLORS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// The ground point under each pixel (`vectors/ground.wgsl`): its offset from the camera center, as f32 bits
 const GROUND_POINTS: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Uint;
-
-/// The uniforms of a tile's pass of its pixels' colors (`vectors/pixels.wgsl`)
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct PixelUniforms {
-    center_hi: [f32; 2],
-    center_lo: [f32; 2],
-    grid_min: [f32; 4],
-    grid: [f32; 4],
-}
 
 /// The uniforms of the pass of the ground points (`vectors/ground.wgsl`)
 #[repr(C)]
@@ -235,21 +183,6 @@ impl PixelColors {
             self.point_group = Some((ground.clone(), group));
         }
     }
-}
-
-/// A fill sublayer's slot, as `vectors/fills.wgsl` reads it
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct FillSlot {
-    center_hi: [f32; 2],
-    center_lo: [f32; 2],
-    pattern: [f32; 4],
-    zoom: [f32; 4],
-    translate: [f32; 4],
-    inverse: [f32; 16],
-    screen: [f32; 4],
-    /// Its layer of the pixels' colors over the relief, -1 for none
-    pixels: [f32; 4],
 }
 
 /// The layout of a vector tile layer's group (3): a sublayer's uniforms (dynamic offset), the icon atlas, the relief's
@@ -602,135 +535,46 @@ fn pixel_states() -> [wgpu::DepthStencilState; 4] {
     ]
 }
 
-/// A layer of vector tiles drawn as geometry: its sublayers (the style layers), its tiles (by key), their uniforms.
-/// Its blocks are a draw list (`isard_core::draw`), a draw per raised sublayer and tile in view, which the backend
-/// encodes (`render::draw`) between its other sublayers: the draw's mesh its tile's handle, its bindings the
-/// sublayer's
+/// A layer of vector tiles drawn as geometry/// A layer of vector tiles drawn as geometry: the scene's (its tiles, sublayers and list: read and changed through it,
+/// `Deref`), and the passes of its own on wgpu
 pub struct VectorLayer {
-    /// The engine's shared state: the GPU's memory its tiles' meshes are in
-    shared: std::rc::Rc<Shared>,
-    sublayers: Vec<Sublayer>,
-    tiles: Tiles,
-    /// Tiles out of view kept on the GPU (`removeVectorTile` keeping them), with the frame they left in: shown again at
-    /// once if the view comes back to them (a zoom out and in again), unloaded the least recent first past the map's
-    /// memory budget (`Layer::unload`)
-    parked: HashMap<u32, (Tile, u64)>,
-    /// Its buildings' walls show their windows (`setFacades`)
-    pub facades: bool,
-    /// A raster layer draped on its buildings' roofs, or every face (`setDrape`)
-    pub drape: Option<DrapeStyle>,
+    /// The scene's layer
+    scene: isard_scene::vectors::VectorLayer,
+    /// The engine's shared state: the GPU's memory its tiles are in, the groups made from their description
+    shared: Rc<Shared>,
     pipelines: Rc<Pipelines>,
     /// A tile's pieces being sorted by their parts over the relief (`sort`)
     #[cfg(not(feature = "webgl"))]
     sorting: Option<sort::Sorting>,
-    /// Per sublayer, a slot: its feature uniforms (`FeatureUniforms`)
-    feature_slots: isard_core::draw::gpu::Buffer,
-    /// Per sublayer, two slots: what it draws (`LineSlot`, `FillSlot`…), then its fills' outlines (a `LineSlot`)
-    sublayer_slots: isard_core::draw::gpu::Buffer,
-    /// Sublayers the slots hold, and their generation (the groups binding them made again when it changes)
-    capacity: usize,
-    generation: u64,
-    /// What its group (3) binds besides the sublayers' slots, this frame: the icon atlas, the relief's ground depth,
-    /// the pixels' colors of its fill sublayers over the relief (`sublayer_group`)
-    bound: [Option<isard_core::draw::gpu::Object>; 3],
-    /// The camera's bearing this frame (degrees): the picking on the CPU undoes the translations anchored to the screen
-    bearing: f64,
-    /// This frame: drawn at all, in relief, per sublayer whether it shows and is translucent
-    draw: bool,
-    relief: bool,
-    shows: Vec<(bool, bool)>,
-    /// The fill sublayers of the last frame whose pixels' colors are drawn over the relief (colors of their own, no
-    /// pattern: the relief's depth asked for), a layer of `pixel_colors` each once that depth is there
-    varied: Vec<usize>,
+    /// The pixels' colors of the varied fill sublayers over the relief (`varied`), once the relief's depth is there
     pixel_colors: Option<PixelColors>,
-    /// The tiles whose box (their prisms') holds the eye this frame: their pixels' colors drawn with no mark
-    eye_tiles: Vec<u32>,
-    /// The blocks of this frame, and per sublayer its draws among them (`DrawList::count` before and after)
-    list: DrawList,
-    parts: Vec<[Range<usize>; 2]>,
 }
 
-/// A buffer of `slots` uniform slots, in the GPU's memory
-fn slots(gpu: &dyn isard_core::draw::gpu::Gpu, slots: usize) -> isard_core::draw::gpu::Buffer {
-    gpu.uniforms(slots as u64 * SLOT)
+impl std::ops::Deref for VectorLayer {
+    type Target = isard_scene::vectors::VectorLayer;
+
+    fn deref(&self) -> &Self::Target {
+        &self.scene
+    }
 }
 
-/// The bytes of a slot holding `value`
-fn slot<T: bytemuck::Pod>(value: &T) -> [u8; SLOT as usize] {
-    let mut bytes = [0u8; SLOT as usize];
-    let value = bytemuck::bytes_of(value);
-
-    bytes[..value.len()].copy_from_slice(value);
-
-    bytes
+impl std::ops::DerefMut for VectorLayer {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.scene
+    }
 }
 
 impl VectorLayer {
     /// An empty layer: no sublayer until `set_sublayers`, no tile until a tile comes
-    pub fn new(device: &wgpu::Device, shared: &std::rc::Rc<Shared>) -> Self {
-        let capacity = 64;
-
+    pub fn new(device: &wgpu::Device, shared: &Rc<Shared>) -> Self {
         Self {
+            scene: isard_scene::vectors::VectorLayer::new(&shared.memory),
             shared: shared.clone(),
-            sublayers: Vec::new(),
-            tiles: Tiles::default(),
-            parked: HashMap::new(),
-            facades: false,
-            drape: None,
             pipelines: Pipelines::of(device, shared),
             #[cfg(not(feature = "webgl"))]
             sorting: None,
-            feature_slots: slots(&shared.memory, capacity),
-            sublayer_slots: slots(&shared.memory, 2 * capacity),
-            capacity,
-            generation: 1,
-            bound: [None; 3],
-            draw: false,
-            bearing: 0.0,
-            relief: false,
-            shows: Vec::new(),
-            varied: Vec::new(),
             pixel_colors: None,
-            eye_tiles: Vec::new(),
-            list: DrawList::default(),
-            parts: Vec::new(),
         }
-    }
-
-    /// Per sublayer, whether it is raised (its polygons extruded into blocks)
-    pub fn raised(&self) -> Vec<u8> {
-        self.sublayers
-            .iter()
-            .map(|s| u8::from(s.kind == Kind::Extrusion))
-            .collect()
-    }
-
-    /// The feature tables of one tile, or of all
-    pub fn features(&mut self, key: Option<u32>) -> Vec<&mut features::Features> {
-        match key {
-            Some(key) => self.tiles.get_mut(key).map(|t| &mut t.features).into_iter().collect(),
-            None => self.tiles.values_mut().map(|t| &mut t.features).collect(),
-        }
-    }
-
-    /// Room for the sublayers' slots: larger buffers (twice as large as needed) when they have none, the groups
-    /// binding them made again
-    fn reserve(&mut self) {
-        let n = self.sublayers.len();
-
-        if n <= self.capacity {
-            return;
-        }
-        self.capacity = 2 * n;
-        self.feature_slots = slots(&self.shared.memory, self.capacity);
-        self.sublayer_slots = slots(&self.shared.memory, 2 * self.capacity);
-        self.generation += 1;
-    }
-
-    /// Its group (3) at the slot `slot` of the sublayers': the icon atlas, the relief's ground depth, the pixels'
-    /// colors (`bound`)
-    fn sublayer_bindings(&self, slot: usize) -> Group<'_> {
-        Group::new(&self.sublayer_slots, &self.bound).at((slot as u64 * SLOT) as u32)
     }
 
     /// The wgpu group of `group` (`sublayer_bindings`), made by the memory (its pipelines made: the layer's)
@@ -738,42 +582,21 @@ impl VectorLayer {
         groups::vector_sublayers(&self.shared, group).unwrap_or_else(|| unreachable!("the layer made its pipelines"))
     }
 
-    /// The fill sublayers of colors of their own (no pattern) shown over the relief: their pixels' colors drawn before
-    /// the frame (`offscreen`), each tile's triangles of them built on their first frame there, its group made and its
-    /// uniforms written. True while they wait for the relief's depth (a frame asked)
-    fn prepare_pixels(&mut self, frame: &Frame) -> bool {
-        let zoom = frame.camera.zoom;
-        self.varied = if self.relief {
-            (0..self.sublayers.len())
-                .filter(|&s| {
-                    let sublayer = &self.sublayers[s];
-
-                    sublayer.kind == Kind::Fill
-                        && !sublayer.patterned
-                        && sublayer.style.shows(zoom)
-                        && self.tiles.values().any(|t| {
-                            t.shown.0
-                                && t.fill_ranges(s, true)[0].1 > t.fill_ranges(s, true)[0].0
-                                && t.feature_ranges.get(s).is_some_and(|&r| t.features.colors_vary_in(r))
-                        })
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
-
-        let Some(ground) = frame.ground_depth.filter(|_| !self.varied.is_empty()) else {
+    /// The pixels' colors of the varied fill sublayers over the relief (`varied`): their targets at the canvas's size
+    /// and the ground points' uniforms, once the relief's depth is there. True while they wait for it (a frame asked)
+    fn prepare_targets(&mut self, frame: &Frame) -> bool {
+        let Some(ground) = frame.ground_depth.filter(|_| !self.scene.varied.is_empty()) else {
             self.pixel_colors = None;
 
-            return !self.varied.is_empty();
+            return !self.scene.varied.is_empty();
         };
 
         if self
             .pixel_colors
             .as_ref()
-            .is_none_or(|p| p.size != frame.canvas || p.layers.len() < self.varied.len())
+            .is_none_or(|p| p.size != frame.canvas || p.layers.len() < self.scene.varied.len())
         {
-            let mut pixels = PixelColors::new(frame.device, frame.canvas, self.varied.len() as u32);
+            let mut pixels = PixelColors::new(frame.device, frame.canvas, self.scene.varied.len() as u32);
 
             pixels.image = Some(frame.shared.memory.image(pixels.array.clone()));
             pixels.points_image = Some(frame.shared.memory.image(pixels.points.clone()));
@@ -781,214 +604,16 @@ impl VectorLayer {
         }
 
         let camera = frame.camera;
-        let ((xh, xl), (yh, yl)) = (anchor::split(camera.center.x), anchor::split(camera.center.y));
-        let Some(target) = &mut self.pixel_colors else {
-            return false;
-        };
+        let center = (
+            isard_core::view::anchor::split(camera.center.x),
+            isard_core::view::anchor::split(camera.center.y),
+        );
 
-        target.prepare_points(frame, ground, &self.pipelines.points_layout, ((xh, xl), (yh, yl)));
-
-        let gpu: &dyn isard_core::draw::gpu::Gpu = &frame.shared.memory;
-        let (eye, altitude) = isard_core::view::camera::Camera::stand(frame.view, frame.view.eye);
-
-        self.eye_tiles.clear();
-        self.eye_tiles.extend(self.tiles.iter().filter_map(|(key, _, t)| {
-            let (min, max) = (t.grid.min, t.grid.min + DVec2::splat(t.grid.size));
-
-            (t.shown.0 && eye.cmpge(min).all() && eye.cmple(max).all() && altitude <= t.heights.1).then_some(key)
-        }));
-
-        for tile in self.tiles.values_mut().filter(|t| t.shown.0) {
-            for &s in &self.varied {
-                let uniforms = size_of::<PixelUniforms>() as u64;
-                let Some(relief) = tile.relief_fill(gpu, s, uniforms) else {
-                    continue;
-                };
-                let grid = &relief.grid;
-                let ((gxh, gxl), (gyh, gyl)) = (anchor::split(grid.min.x), anchor::split(grid.min.y));
-
-                gpu.write(
-                    &relief.uniforms,
-                    0,
-                    bytemuck::bytes_of(&PixelUniforms {
-                        center_hi: [xh, yh],
-                        center_lo: [xl, yl],
-                        grid_min: [gxh, gyh, gxl, gyl],
-                        grid: [grid.size as f32, grid.cols as f32, grid.rows as f32, 0.0],
-                    }),
-                );
-            }
+        if let Some(target) = &mut self.pixel_colors {
+            target.prepare_points(frame, ground, &self.pipelines.points_layout, center);
         }
 
         false
-    }
-
-    /// Writes the sublayers' slots for this frame
-    fn write_slots(&self, frame: &Frame) {
-        let camera = frame.camera;
-        let (width, height) = (camera.width, camera.height);
-        let atlas = frame
-            .icons
-            .map_or((0, 0), crate::render::layers::symbols::IconAtlas::size);
-        let atlas = [atlas.0 as f32, atlas.1 as f32, 0.0, 0.0];
-        let whole = camera.zoom.floor();
-        let ((xh, xl), (yh, yl)) = (anchor::split(camera.center.x), anchor::split(camera.center.y));
-        let segments = if self.relief { RELIEF_SEGMENTS } else { 1 } as f32;
-        let mut features = Vec::with_capacity(self.sublayers.len() * SLOT as usize);
-        let mut own = Vec::with_capacity(2 * self.sublayers.len() * SLOT as usize);
-
-        for (s, sublayer) in self.sublayers.iter().enumerate() {
-            // The second color is a circle's stroke's, not the color at the end of the tile's zooms
-            let zoom_colors = sublayer.kind != Kind::Circle;
-
-            features.extend(slot(&FeatureUniforms::new(
-                camera.zoom,
-                frame.pixel_ratio,
-                &sublayer.style,
-                None,
-                zoom_colors,
-            )));
-
-            let t = sublayer.ground_translation(camera.zoom, camera.bearing);
-            let (tx, ty) = (t.x as f32, t.y as f32);
-            let line = LineSlot {
-                dash: sublayer.dash,
-                params: [segments, f32::from(sublayer.cap.min(2)), 0.0, 0.0],
-                joins: [f32::from(sublayer.join.min(2)), sublayer.miter_limit, tx, ty],
-                atlas,
-            };
-
-            own.extend(match sublayer.kind {
-                Kind::Line => slot(&line),
-                Kind::Fill => slot(&FillSlot {
-                    center_hi: [xh, yh],
-                    center_lo: [xl, yl],
-                    pattern: pattern_origin(camera.center, whole),
-                    zoom: [
-                        whole as f32,
-                        (camera.zoom - whole) as f32,
-                        f32::from(u8::from(self.relief)),
-                        f32::from(u8::from(frame.ground_depth.is_some())),
-                    ],
-                    translate: [tx, ty, atlas[0], atlas[1]],
-                    inverse: crate::render::matrix(&frame.view.inverse),
-                    screen: [
-                        (width * frame.pixel_ratio) as f32,
-                        (height * frame.pixel_ratio) as f32,
-                        0.0,
-                        0.0,
-                    ],
-                    pixels: [
-                        self.varied
-                            .iter()
-                            .position(|&v| v == s)
-                            .filter(|_| self.pixel_colors.is_some())
-                            .map_or(-1.0, |k| k as f32),
-                        0.0,
-                        0.0,
-                        0.0,
-                    ],
-                }),
-                // Facing the screen, no extra radius
-                Kind::Circle => slot(&[0f32; 4]),
-                Kind::Extrusion => slot(&BlockUniforms {
-                    params: [f32::from(u8::from(self.facades)), 0.0, 0.0, frame.night],
-                    pattern: pattern_origin(camera.center, whole),
-                    zoom: [whole as f32, (camera.zoom - whole) as f32, atlas[0], atlas[1]],
-                }),
-            });
-            // Its fills' outlines, as lines of the sublayer; a lit line sublayer's glow at night (its spread, its
-            // strength)
-            own.extend(slot(&if sublayer.kind == Kind::Line && sublayer.lit {
-                LineSlot {
-                    params: [segments, 1.0, (STREET_GLOW_PX * frame.pixel_ratio) as f32, 0.0],
-                    atlas: [atlas[0], atlas[1], 0.55 * frame.night, 0.0],
-                    ..line
-                }
-            } else {
-                line
-            }));
-        }
-
-        isard_core::draw::gpu::Gpu::write(&frame.shared.memory, &self.feature_slots, 0, &features);
-        isard_core::draw::gpu::Gpu::write(&frame.shared.memory, &self.sublayer_slots, 0, &own);
-    }
-
-    /// Works out which tiles are in view (their fills, their lines, their blocks), builds the prisms on the first frame
-    /// in relief, writes the tiles' anchors
-    fn prepare_tiles(&mut self, frame: &Frame) {
-        let view = frame.view;
-        // On the tiles whose buildings show
-        let drape = frame
-            .drape
-            .map(|source| source as &dyn isard_core::draw::overlay::TilePool)
-            .zip(self.drape);
-        let relief = frame.relief;
-        let volume = relief.is_some();
-        let whole = relief.map_or((0.0, 0.0), |(_, exaggeration)| {
-            let exaggeration = f64::from(exaggeration.max(1.0));
-            let (bottom, top) = isard_core::mesh::shapes::prism_range(&view.body);
-
-            (bottom * exaggeration, top * exaggeration)
-        });
-        let heights = anchor::heights(view, relief.map(|(_, e)| e));
-        // The blocks stand on the relief, up to `MAX_HEIGHT` above it
-        let raised = (
-            heights.0,
-            heights.1 + MAX_HEIGHT * view.vertical * f64::from(relief.map_or(1.0, |(_, e)| e)),
-        );
-
-        // The picking pass numbers the layer's features in turn, tile after tile (in view or not)
-        let mut base = 0u32;
-
-        self.tiles.for_each_mut(|tile| {
-            tile.overlay.pick_base = base;
-            base = base.wrapping_add(tile.features.count as u32);
-
-            if volume && !tile.prism {
-                tile.build_prisms(&frame.shared.memory);
-            }
-            // The prisms reach from the ground's lowest to its highest over the tile, read again when the relief
-            // loads more
-            tile.heights = relief.map_or((0.0, 0.0), |(source, exaggeration)| {
-                let generation = source.generation();
-                let min = tile.grid.min;
-                let ground = match tile.ground {
-                    Some((read_at, ground)) if read_at == generation => ground,
-                    _ => {
-                        let ground = source.height_range(min, min + DVec2::splat(tile.grid.size));
-
-                        tile.ground = Some((generation, ground));
-
-                        ground
-                    }
-                };
-
-                prism_heights(ground, exaggeration, tile.grid.size, view.body.radius, whole)
-            });
-
-            // The fills are drawn where they are (on no other copy of the world), the lines on the nearest copy
-            let prism = (tile.heights.0 * view.vertical, tile.heights.1 * view.vertical);
-            let fills = !pieces::squares_in_view(&tile.grid, view, prism, 0.0, 0.0, !volume).is_empty();
-            let shift = anchor::shift(tile.origin, view);
-            let lines = !pieces::squares_in_view(&tile.grid, view, heights, shift, 0.0, true).is_empty();
-            let blocks = tile.block_ranges.iter().any(|r| r.1 > r.0)
-                && !pieces::squares_in_view(&tile.grid, view, raised, shift, 0.0, true).is_empty();
-
-            tile.shown = (fills, lines, blocks);
-            if fills || lines || blocks {
-                let pad = DVec2::splat(overlay::DRAPE_MARGIN);
-                let max = tile.grid.min + DVec2::splat(tile.grid.size);
-
-                tile.overlay.heights = tile.heights;
-                tile.overlay.prepare_draped(
-                    &frame.scene(),
-                    tile.origin,
-                    (tile.grid.min - pad, max + pad),
-                    drape.filter(|_| blocks),
-                );
-            }
-        });
     }
 
     #[cfg(not(feature = "webgl"))]
@@ -1006,13 +631,13 @@ impl VectorLayer {
         if let Some(sorting) = &self.sorting {
             // The WebGL2 fallback maps its buffers when polled
             let _ = frame.device.poll(wgpu::PollType::Poll);
-            if !sorting.finish(&self.shared.memory, self.tiles.get_mut(sorting.key())) {
+            if !sorting.finish(&self.shared.memory, self.scene.tiles.get_mut(sorting.key())) {
                 return true;
             }
             self.sorting = None;
         }
 
-        let next = self.tiles.iter().find(|(_, _, t)| {
+        let next = self.scene.tiles.iter().find(|(_, _, t)| {
             t.shown.1 && t.pieces.size() > 0 && t.sorted.as_ref().is_none_or(|(at, _)| *at != generation)
         });
 
@@ -1042,20 +667,11 @@ impl VectorLayer {
 
         pass.set_bind_group(0, view, &[]);
         pass.set_bind_group(3, &self.sublayer_group(&own), &[own.offset.unwrap_or(0)]);
-        for tile in self.tiles.values().filter(|t| wants(t)) {
+        for tile in self.scene.tiles.values().filter(|t| wants(t)) {
             pass.set_bind_group(1, &tile.overlay.group(&self.shared), &[]);
             pass.set_bind_group(2, &self.features_group(tile, s), &[feature_offset]);
             draw(pass, tile);
         }
-    }
-
-    /// Whether sublayer `s` has fills to draw this frame
-    fn has_fills(&self, s: usize) -> bool {
-        self.tiles.values().any(|t| {
-            let [(first, end), ..] = t.fill_ranges(s, self.relief);
-
-            t.shown.0 && end > first
-        })
     }
 
     /// Records the fills of sublayer `s` on flat ground into the features' ids the effects read (`encode_ids`)
@@ -1080,103 +696,7 @@ impl VectorLayer {
 
     /// The wgpu group (2) of `tile`'s features, at sublayer `s`'s slot, made from its description
     fn features_group(&self, tile: &Tile, s: usize) -> wgpu::BindGroup {
-        groups::tile_features(&self.shared, &tile.features_group(&self.feature_slots, s))
-    }
-
-    /// The draw list of the frame (`prepare_tiles` done, `shows` worked out, the pieces sorted): per sublayer shown,
-    /// a draw per tile with something of it in view, in the order of their keys, in two parts (`parts`): its fills,
-    /// lines, circles or blocks, then its fills' outlines or its lit lines' glow. A draw's bindings are its slot of
-    /// the sublayers' (`sublayer_bindings`): the sublayer's own, or its outlines' (its glow's)
-    fn list_draws(&mut self) {
-        // Out of the layer while it is made: its tiles and pieces read meanwhile
-        let (mut list, mut parts) = (std::mem::take(&mut self.list), std::mem::take(&mut self.parts));
-
-        list.clear(TILE_PASSES);
-        parts.clear();
-        for (s, sublayer) in self.sublayers.iter().enumerate() {
-            let start = list.count();
-            let shown = self
-                .shows
-                .get(s)
-                .filter(|&&(shows, _)| shows)
-                .map(|&(_, translucent)| translucent);
-            let (own, outline) = (Handle(2 * s as u32), Handle(2 * s as u32 + 1));
-            let lines = |list: &mut DrawList, material, slot| {
-                for (_, handle, tile) in self.tiles.iter() {
-                    list.push_spans(material, (handle, slot), self.line_spans(tile, s));
-                }
-            };
-
-            match (sublayer.kind, shown) {
-                (_, None) => {}
-                (Kind::Fill, Some(_)) => {
-                    let material = Material::TileFills { volume: self.relief };
-
-                    for (_, handle, tile) in self.tiles.iter().filter(|(_, _, t)| t.shown.0) {
-                        list.push(material, (handle, own), &tile.fill_ranges(s, self.relief));
-                    }
-                }
-                (Kind::Line, Some(translucent)) => lines(&mut list, Material::TileLines { translucent }, own),
-                (Kind::Circle, Some(_)) => {
-                    for (_, handle, tile) in self.tiles.iter() {
-                        if let Some(range) = tile.circles_shown(s) {
-                            list.push_spans(Material::TileCircles, (handle, own), [Span::instances(range, (0, 4))]);
-                        }
-                    }
-                }
-                (Kind::Extrusion, Some(translucent)) => {
-                    let material = Material::Blocks {
-                        translucent,
-                        source: Blocks::Tiles,
-                    };
-
-                    for (_, handle, tile) in self.tiles.iter() {
-                        if let Some(range) = tile.blocks_shown(s) {
-                            list.push(material, (handle, own), &[range]);
-                        }
-                    }
-                }
-            }
-
-            let middle = list.count();
-
-            match (sublayer.kind, shown) {
-                // Its outlines (`fill-outline-color`), as lines of the sublayer
-                (Kind::Fill, Some(translucent)) => lines(&mut list, Material::TileLines { translucent }, outline),
-                (Kind::Line, Some(_)) if sublayer.lit => lines(&mut list, Material::TileGlow, outline),
-                _ => {}
-            }
-            parts.push([start..middle, middle..list.count()]);
-        }
-        (self.list, self.parts) = (list, parts);
-    }
-
-    /// The spans of `tile`'s pieces of sublayer `s` in view: over the relief, sorted by their parts, each bucket with
-    /// the vertices of its parts, told by the first vertex (`lines.wgsl`'s `PARTS_STRIDE`); else all with the vertices
-    /// of the most parts
-    fn line_spans(&self, tile: &Tile, s: usize) -> impl Iterator<Item = Span> + use<> {
-        let segments = if self.relief { RELIEF_SEGMENTS } else { 1 };
-        let shown = tile.lines_shown(s);
-        let buckets = tile
-            .sorted
-            .as_ref()
-            .and_then(|(_, b)| b.get(s).copied())
-            .filter(|_| self.relief && shown.is_some());
-        let whole = shown
-            .filter(|_| buckets.is_none())
-            .map(|range| Span::instances(range, (0, 2 * (segments + 1))));
-        let sorted = buckets.into_iter().flat_map(|buckets| {
-            isard_core::mesh::pieces::BUCKETS
-                .iter()
-                .zip(buckets)
-                .map(|(&parts, (start, count))| {
-                    let first = parts * lines::PARTS_STRIDE;
-
-                    Span::instances((start, start + count), (first, first + 2 * (parts + 1)))
-                })
-        });
-
-        whole.into_iter().chain(sorted)
+        groups::tile_features(&self.shared, &self.scene.features_group(tile, s))
     }
 
     /// Encodes part `part` (0: its own draws, 1: its outlines' or glow's) of sublayer `s` into the frame's pass, the
@@ -1190,7 +710,7 @@ impl VectorLayer {
         else {
             return;
         };
-        let reference = match self.list.draws()[range.start].material {
+        let reference = match self.scene.list.draws()[range.start].material {
             Material::TileFills { volume: true } => {
                 frame.clear_stencil();
                 0
@@ -1203,35 +723,21 @@ impl VectorLayer {
         let pass = frame.render();
 
         pass.set_stencil_reference(reference);
-        draw::encode_part(pass, (&self.list, self), range, Pass::Color, encode);
+        draw::encode_part(pass, (&self.scene.list, &self.scene), range, Pass::Color, encode);
     }
 
     /// Encodes sublayer `s`'s draws into `pass`, one of the frame's passes taking part in `at` other than its colors
     /// (the lights, the picking): no stencil
     fn encode_in(&self, pass: &mut wgpu::RenderPass<'_>, s: usize, at: Pass, encode: &Encode) {
-        if let Some([own, second]) = self.parts.get(s) {
-            draw::encode_part(pass, (&self.list, self), own.start..second.end, at, encode);
+        if let Some([own, second]) = self.scene.parts.get(s) {
+            draw::encode_part(pass, (&self.scene.list, &self.scene), own.start..second.end, at, encode);
         }
     }
 }
 
-/// The passes of the vector tiles' lists: their blocks', their lines' and circles' picking, their glow's lights
-const TILE_PASSES: Passes = Passes::NONE
-    .with(Pass::Color)
-    .with(Pass::Depth)
-    .with(Pass::Lights)
-    .with(Pass::Pick);
-
-/// The material of the vector tiles' blocks, solid (their passes: a translucent one's are the same)
-const TILE_BLOCKS: Material = Material::Blocks {
-    translucent: false,
-    source: Blocks::Tiles,
-};
-
 /// A vector style's lines, as their parts are sorted by over the relief (`sort`: through WebGPU only)
 #[cfg(not(feature = "webgl"))]
 const LINES: Material = Material::TileLines { translucent: false };
-const _: () = assert!(size_of::<isard_core::cartography::vector_tiles::TilePiece>() as u32 == PIECE_BYTES);
 
 /// The vector tiles' materials (`Materials::tiles`), their groups the tiles' (anchor, features, sublayer)
 const TILE_MATERIALS: [Material; 8] = [
@@ -1248,117 +754,48 @@ const TILE_MATERIALS: [Material; 8] = [
     Material::TileCircles,
 ];
 
-impl isard_core::draw::Resources for VectorLayer {
-    fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
-        let tile = self.tiles.get(draw.mesh)?;
-
-        Some(match draw.material {
-            Material::Blocks { .. } => Mesh {
-                vertices: &tile.blocks,
-                indices: Some(&tile.block_indices),
-            },
-            Material::TileFills { .. } => Mesh {
-                vertices: &tile.fill_vertices,
-                indices: Some(&tile.fill_indices),
-            },
-            Material::TileLines { .. } | Material::TileGlow => Mesh {
-                vertices: &tile.pieces,
-                indices: None,
-            },
-            Material::TileCircles => Mesh {
-                vertices: &tile.points,
-                indices: None,
-            },
-        })
-    }
-
-    /// A draw's tile's anchor and features (`mesh`), at its sublayer's slots, and the layer's group at the draw's
-    /// slot of the sublayers' (`bindings`: the sublayer's own, or its outlines')
-    fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
-        let tile = self.tiles.get(draw.mesh)?;
-        let slot = draw.bindings.0 as usize;
-
-        Some(Bindings::Tiles {
-            overlay: tile.overlay.bindings(),
-            features: tile.features_group(&self.feature_slots, slot / 2),
-            sublayer: self.sublayer_bindings(slot),
-        })
-    }
-}
-
 impl Layer for VectorLayer {
     fn drape(&self) -> Option<u32> {
-        self.drape.map(|d| d.raster)
+        self.scene.drape.map(|d| d.raster)
     }
 
     fn held(&self) -> usize {
-        self.tiles
-            .values()
-            .chain(self.parked.values().map(|(tile, _)| tile))
-            .map(Tile::bytes)
-            .sum()
+        self.scene.bytes()
     }
 
     fn unloadable(&self, _frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
         out.extend(
-            self.parked
+            self.scene
+                .parked
                 .iter()
                 .map(|(&key, (tile, left))| (*left, tile.bytes(), (layer, key as usize))),
         );
     }
 
     fn unload(&mut self, tile: usize) {
-        self.parked.remove(&(tile as u32));
+        self.scene.parked.remove(&(tile as u32));
     }
 
     fn prepare(&mut self, frame: &Frame) -> bool {
-        let zoom = frame.camera.zoom;
+        let scene = frame.scene();
 
-        // The list made again: the handles of the tiles let go of since the last one can be given again
-        self.list.clear(Passes::NONE);
-        self.parts.clear();
-        self.tiles.release();
-        self.draw = !self.tiles.is_empty() && self.sublayers.iter().any(|s| s.style.shows(zoom));
-        if !self.draw {
+        if !self.scene.prepare(&scene) {
             return false;
         }
 
-        self.relief = frame.relief.is_some();
-        self.bearing = frame.camera.bearing;
-        self.reserve();
-        self.prepare_tiles(frame);
-        self.shows = self
-            .sublayers
-            .iter()
-            .enumerate()
-            .map(|(s, sublayer)| {
-                let shows = sublayer.style.shows(zoom);
-                // A translucent color too (a feature's at either end of its tile's zooms): what overlaps shows through
-                let translucent = shows
-                    && matches!(sublayer.kind, Kind::Line | Kind::Fill | Kind::Extrusion)
-                    && (sublayer.style.translucent() || self.tiles.values().any(|t| t.translucent(s)));
-
-                (shows, translucent)
-            })
-            .collect();
-        let waits = self.prepare_pixels(frame);
+        let waits = self.prepare_targets(frame);
         // Through WebGPU, its lines over the relief sorted by their parts
         #[cfg(not(feature = "webgl"))]
         let sorting = self.sort_pieces(frame);
         #[cfg(feature = "webgl")]
         let sorting = false;
+        let pixels = self
+            .pixel_colors
+            .as_ref()
+            .and_then(|p| p.image.as_ref())
+            .map(Image::object);
 
-        self.list_draws();
-
-        self.bound = [
-            frame.icons.map(IconAtlas::object),
-            frame.ground_image,
-            self.pixel_colors
-                .as_ref()
-                .and_then(|p| p.image.as_ref())
-                .map(Image::object),
-        ];
-        self.write_slots(frame);
+        self.scene.finish(&scene, pixels);
 
         waits || sorting
     }
@@ -1404,7 +841,7 @@ impl Layer for VectorLayer {
             pass.set_bind_group(1, point_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        for (&s, view) in self.varied.iter().zip(&target.layers) {
+        for (&s, view) in self.scene.varied.iter().zip(&target.layers) {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("vector fill pixels"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -1434,7 +871,7 @@ impl Layer for VectorLayer {
             let [mark, color, inside] = &self.pipelines.pixels;
 
             pass.set_bind_group(0, encode.view_group, &[]);
-            for (n, (key, _, tile)) in self.tiles.iter().filter(|(_, _, t)| t.shown.0).enumerate() {
+            for (n, (key, _, tile)) in self.scene.tiles.iter().filter(|(_, _, t)| t.shown.0).enumerate() {
                 let Some(Some(relief)) = tile.relief_fills.get(s) else {
                     continue;
                 };
@@ -1446,7 +883,7 @@ impl Layer for VectorLayer {
                 pass.set_bind_group(2, &self.features_group(tile, s), &[feature_offset]);
                 pass.set_bind_group(3, &group, &[]);
                 // Its box's faces in front of the ground mark its pixels, its faces behind them draw there
-                if self.eye_tiles.contains(&key) {
+                if self.scene.eye_tiles.contains(&key) {
                     pass.set_pipeline(inside);
                 } else {
                     pass.set_stencil_reference((n % 255 + 1) as u32);
@@ -1460,57 +897,53 @@ impl Layer for VectorLayer {
     }
 
     fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
-        if !self.draw {
+        if !self.scene.draw {
             return;
         }
 
-        for s in 0..self.parts.len() {
+        for s in 0..self.scene.parts.len() {
             self.encode_part(frame, (s, 0), encode);
             self.encode_part(frame, (s, 1), encode);
         }
     }
 
     fn pickable(&self) -> bool {
-        self.draw
+        self.scene.draw
     }
 
     fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
-        if !self.draw {
+        if !self.scene.draw {
             return;
         }
 
         // Its blocks' windows, its lit lines' glow
-        for s in 0..self.parts.len() {
+        for s in 0..self.scene.parts.len() {
             self.encode_in(pass, s, Pass::Lights, encode);
         }
     }
 
     fn solid(&self) -> bool {
-        self.sublayers.iter().any(|s| s.kind == Kind::Extrusion)
+        self.scene.solid()
     }
 
     fn wants_ground_depth(&self, zoom: f64) -> bool {
-        !self.varied.is_empty()
-            || self
-                .sublayers
-                .iter()
-                .any(|s| s.kind == Kind::Fill && s.patterned && s.style.shows(zoom))
+        self.scene.wants_ground_depth(zoom)
     }
 
     /// Its blocks: their depth drawn from the list as is (`Layer::encode_depth`), their colors, lights and ids between
     /// its other sublayers
     fn draws(&self) -> Option<(&DrawList, &dyn Resources)> {
-        Some((&self.list, self))
+        Some((&self.scene.list, &self.scene))
     }
 
     /// Its fills too on flat ground, under their outlines: the picking tests them on the CPU (`pick_ground`), the
     /// effects read them. Over the relief, the shadow volume colors a pixel from whichever prism's face it meets first,
     /// a neighbour's at times: their ids would be as wrong, their outlines alone are drawn
     fn encode_ids(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        if self.draw && !self.relief {
-            for (s, sublayer) in self.sublayers.iter().enumerate() {
+        if self.scene.draw && !self.scene.relief {
+            for (s, sublayer) in self.scene.sublayers.iter().enumerate() {
                 if sublayer.kind == Kind::Fill
-                    && self.shows.get(s).is_some_and(|&(shows, _)| shows)
+                    && self.scene.shows.get(s).is_some_and(|&(shows, _)| shows)
                     && self.has_fills(s)
                 {
                     self.record_fill_ids(pass, s, encode.view_group);
@@ -1522,56 +955,16 @@ impl Layer for VectorLayer {
 
     /// Its lines (a fill sublayer's outlines), circles and blocks; its fills are picked on the CPU (`pick_ground`)
     fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        if !self.draw {
+        if !self.scene.draw {
             return;
         }
 
-        for s in 0..self.parts.len() {
+        for s in 0..self.scene.parts.len() {
             self.encode_in(pass, s, Pass::Pick, encode);
         }
     }
 
     fn pick_ground(&self, m: DVec2, zoom: f64) -> Option<u32> {
-        // The highest sublayer first, the last polygon drawn in it on top
-        for (s, sublayer) in self.sublayers.iter().enumerate().rev() {
-            if sublayer.kind != Kind::Fill || !sublayer.style.shows(zoom) {
-                continue;
-            }
-
-            let at = sublayer.untranslated(m, zoom, self.bearing);
-            let mut first = 0u32;
-
-            for tile in self.tiles.values() {
-                let base = first;
-
-                first = first.wrapping_add(tile.features.count as u32);
-
-                let Some(part) = tile.fill_parts.get(s) else {
-                    continue;
-                };
-                let polygons = tile.polygons.as_polygons();
-                let hit = tile.picks[part.clone()].iter().rev().find(|p| p.holds(&polygons, at));
-
-                if let Some(p) = hit
-                    && (p.feature as usize) < tile.features.count
-                {
-                    return Some(base.wrapping_add(p.feature));
-                }
-            }
-        }
-
-        None
-    }
-}
-
-/// A tile's grid of one square over the extent `min`..`max`
-fn tile_grid(min: DVec2, max: DVec2) -> Grid {
-    let size = (max - min).max_element();
-
-    Grid {
-        min,
-        size: if size > 0.0 { size } else { EMPTY_SIZE },
-        cols: 1,
-        rows: 1,
+        self.scene.pick_ground(m, zoom)
     }
 }

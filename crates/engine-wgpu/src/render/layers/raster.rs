@@ -1011,4 +1011,8 @@ impl TilePool for RasterSource {
     fn pool(&self) -> &Image {
         &self.handle
     }
+
+    fn height_range(&self, min: glam::DVec2, max: glam::DVec2) -> (f32, f32) {
+        RasterSource::height_range(self, min, max)
+    }
 }

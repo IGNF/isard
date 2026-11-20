@@ -150,7 +150,3 @@ pub fn encode_part(
         }
     }
 }
-
-/// A layer's things by handle (its batches, its tiles: what its list names), given again only once no list can name
-/// them: the core's slots, which the GPU's memory keeps its objects in too
-pub use isard_core::draw::Slots as Store;

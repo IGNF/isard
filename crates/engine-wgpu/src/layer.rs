@@ -141,6 +141,10 @@ impl Frame<'_> {
                 .drape
                 .map(|source| source as &dyn isard_core::draw::overlay::TilePool),
             night: self.night,
+            images: isard_scene::Images {
+                icons: self.icons.map(|icons| (icons.object(), icons.size())),
+                ground_depth: self.ground_image,
+            },
         }
     }
 }

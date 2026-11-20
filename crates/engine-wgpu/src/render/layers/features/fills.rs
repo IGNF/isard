@@ -32,6 +32,7 @@ use isard_core::cartography::vector_layer::prism_heights;
 use isard_core::mesh::pieces::{self, Grid, Visible};
 use isard_core::mesh::shapes::{self, Mesh, OwnedPolygons, Pick, Polygons, Vertex, picks_of, prism_range};
 use isard_core::style::Layout;
+use isard_scene::fills::triangle_tables;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -39,46 +40,6 @@ use wasm_bindgen::prelude::*;
 const ATTRIBUTES: [wgpu::VertexAttribute; 4] =
     wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Uint32, 3 => Float32];
 const _: () = assert!(size_of::<Vertex>() == 24);
-/// Texels of a triangle in the triangles' table (`fills.wgsl`'s `fill_triangles`): its three corners, its feature
-const TRIANGLE_TEXELS: usize = 2;
-
-/// The tables the pixels' features' pass reads (in relief): the top cap's triangles (`TRIANGLE_TEXELS` each: its
-/// corners against their square's north-west corner as f32 bits, a, b in the first, c and its feature in the second)
-/// in the cap's order, sorted by square and the painter's within one; and each square's first triangle and its end
-/// (`top`: each square's first index in the cap, with the end, along `grid`)
-pub(in crate::render) fn triangle_tables(mesh: &Mesh, top: &[u32], grid: &Grid) -> (Vec<[u32; 4]>, Vec<[u32; 2]>) {
-    let first = top.first().copied().unwrap_or(0);
-    let mut triangles = Vec::new();
-
-    for (square, w) in (0u32..).zip(top.windows(2)) {
-        let origin = grid.min + grid.corner(square);
-        let cap = mesh.indices.get(w[0] as usize..w[1] as usize).unwrap_or_default();
-        let corner = |i: u32| {
-            let at = mesh.vertices.get(i as usize).map_or(origin, Vertex::position) - origin;
-
-            [(at.x as f32).to_bits(), (at.y as f32).to_bits()]
-        };
-
-        triangles.extend(
-            cap.as_chunks::<3>()
-                .0
-                .iter()
-                .flat_map(|&[a, b, c]| -> [[u32; 4]; TRIANGLE_TEXELS] {
-                    let feature = mesh.vertices.get(a as usize).map_or(u32::MAX, |v| v.feature);
-                    let ([ax, ay], [bx, by], [cx, cy]) = (corner(a), corner(b), corner(c));
-
-                    [[ax, ay, bx, by], [cx, cy, feature, 0]]
-                }),
-        );
-    }
-
-    let squares = top
-        .windows(2)
-        .map(|w| [(w[0] - first) / 3, (w[1] - first) / 3])
-        .collect();
-
-    (triangles, squares)
-}
 
 /// The layer's own uniforms, as `fills.wgsl` reads them
 #[repr(C)]

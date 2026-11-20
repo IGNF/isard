@@ -193,6 +193,7 @@ fn blocks() {
         relief: None,
         drape: None,
         night: 0.0,
+        images: isard_scene::Images::default(),
     };
 
     gpu.release();

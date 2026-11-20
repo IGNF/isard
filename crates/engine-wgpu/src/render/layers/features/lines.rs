@@ -22,11 +22,7 @@ use isard_core::style::Layout;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
-/// Parts of each piece in relief: a straight piece would cut through the bumps of the ground between its ends
-pub const RELIEF_SEGMENTS: u32 = 8;
-/// Vertices a bucket of pieces sorted by their parts is drawn past per part it allows (`parts`, `lines.wgsl`'s
-/// `PARTS_STRIDE`)
-pub const PARTS_STRIDE: u32 = 32;
+pub use isard_core::mesh::pieces::{PARTS_STRIDE, RELIEF_SEGMENTS};
 /// Caps of a line's ends (`lines.wgsl`): round
 const CAP_ROUND: f32 = 1.0;
 

@@ -19,9 +19,11 @@ cargo test -p isard-scene
 | `overlay` | what the layers over the ground share: their anchor's uniforms, the page tables of the relief and of a draped raster (`Drape`), how a layer looks for its squares in view (`look`) |
 | `features` | the feature tables of a layer (styles, values, visibility, ramp) and its uniforms |
 | `extrusions` | the extrusion layer: its batches of blocks, their squares in view, its draw list and its resources |
+| `vectors` | the vector tiles drawn as geometry: their tiles (`vectors::tile`) and sublayers, their slots of uniforms, a frame's draw list (blocks, fills, lines, glow, circles) and its resources, the picking of their fills on the CPU; the backend adds its own passes (the pixels' colors over the relief, the lines sorted by their parts) |
+| `fills` | the tables of a fill's triangles over the relief, by square, as the pixels' passes read them |
 
 ## Where it goes
 
 The layers join it one by one as #529's steps take them out of `isard-wgpu` (the vector tiles, the rasters and the
 ground, the engine's own passes, then the others); the page API (`#[wasm_bindgen] impl Engine`) stays the engine's,
-calling into the scene. The extrusions came first: they are the blocks both renderers draw and compare.
+calling into the scene. The extrusions came first: they are the blocks both renderers draw and compare; the vector tiles followed (#529, step 3).
