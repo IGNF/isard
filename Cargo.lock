@@ -917,6 +917,8 @@ dependencies = [
  "bytemuck",
  "glam",
  "isard-core",
+ "isard-geodesy",
+ "isard-lidar",
  "isard-tiles3d",
  "isard-weather",
 ]

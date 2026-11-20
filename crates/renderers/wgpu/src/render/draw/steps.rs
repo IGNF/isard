@@ -126,7 +126,8 @@ impl Made<'_> {
                     (self.module, step.vertex, step.fragment, self.clipped),
                     &buffers,
                     primitive,
-                    wgpu::StencilState::default(),
+                    // The 3D tiles' stand-ins sorted by the stencil in a scene's depth too
+                    stencil(step.stencil),
                 ),
                 Pass::Pick => self.pipeline(step, (&buffers, primitive), &self.targets[1], &constants),
                 Pass::Color | Pass::Lights => {
@@ -235,6 +236,10 @@ pub fn attributes(vertices: &VertexBuffer) -> Vec<wgpu::VertexAttribute> {
                 material::Format::Uint32 => wgpu::VertexFormat::Uint32,
                 material::Format::Uint16x4 => wgpu::VertexFormat::Uint16x4,
                 material::Format::Unorm16x4 => wgpu::VertexFormat::Unorm16x4,
+                material::Format::Uint32x2 => wgpu::VertexFormat::Uint32x2,
+                material::Format::Unorm16x2 => wgpu::VertexFormat::Unorm16x2,
+                material::Format::Unorm8x4 => wgpu::VertexFormat::Unorm8x4,
+                material::Format::Uint16x2 => wgpu::VertexFormat::Uint16x2,
             },
             offset: u64::from(a.offset),
             shader_location: a.location,
@@ -264,7 +269,7 @@ const fn compare(compare: Compare) -> wgpu::CompareFunction {
 }
 
 /// A step's stencil (`isard_core::draw::material::Stencil`)
-fn stencil(stencil: Stencil) -> wgpu::StencilState {
+pub(crate) fn stencil(stencil: Stencil) -> wgpu::StencilState {
     let face = |compare, (fail_op, depth_fail_op, pass_op)| wgpu::StencilFaceState {
         compare,
         fail_op,
@@ -305,6 +310,19 @@ fn stencil(stencil: Stencil) -> wgpu::StencilState {
             );
 
             both(once, once)
+        }
+        // Where the draw's reference is at least the finest level drawn there, which it then holds (or not: the
+        // points over the tiles)
+        Stencil::Level | Stencil::Leveled => {
+            let level = face(
+                wgpu::CompareFunction::GreaterEqual,
+                (keep, keep, wgpu::StencilOperation::Replace),
+            );
+
+            wgpu::StencilState {
+                write_mask: if stencil == Stencil::Level { 0xff } else { 0 },
+                ..both(level, level)
+            }
         }
     }
 }

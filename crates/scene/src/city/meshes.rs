@@ -1,10 +1,12 @@
-//! A decoded glTF mesh in the GPU's memory, without a GPU: its primitives' buffers (vertices x, y, z, u, v; indices of
-//! 16 bits where they fit; the feature or the skin of each vertex), their images (each a texture of the memory, shared
-//! by the primitives using it), their base colors and morph targets. A model's file once loaded (`models`); made from a
-//! mesh decoded on this thread (`Mesh::of_decoded`), or from the arrays a decoding worker delivers (`Mesh::add`).
+//! A decoded glTF mesh in the GPU's memory, without a GPU: its primitives' buffers (vertices x, y, z, u, v, or
+//! quantized in a 3D tile's box; indices of 16 bits where they fit; the feature or the skin of each vertex), their
+//! images (each a texture of the memory, shared by the primitives using it), their base colors and morph targets; a 3D
+//! tile's points. A model's file once loaded (`models`), a 3D tile's content (`tiles3d`); made from a mesh decoded on
+//! this thread (`Mesh::of_decoded`), or from the arrays a decoding worker delivers (`Mesh::add`).
 
 use glam::DVec3;
 use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Image};
+use tiles3d::vertices::Quantization;
 
 /// A primitive's bytes as decoded: what `Mesh::add` puts in the GPU's memory
 pub struct PrimitiveBytes<'a> {
@@ -77,7 +79,16 @@ pub struct Primitive {
     pub morph: Option<Morph>,
 }
 
-/// A decoded mesh in the GPU's memory: its primitives about `anchor` (ECEF), their textures, its features' count
+/// Points in the GPU's memory (`lidar::points::STRIDE` bytes each, a quad each: `Material::TilePoints`)
+pub struct Points {
+    /// Their vertices
+    pub buffer: Buffer,
+    /// How many
+    pub count: u32,
+}
+
+/// A decoded mesh in the GPU's memory: its primitives about `anchor` (ECEF), their textures, its features' count; a
+/// 3D tile's points, and the box its vertices are quantized in
 pub struct Mesh {
     /// Where its vertices are about (ECEF)
     pub anchor: DVec3,
@@ -89,6 +100,10 @@ pub struct Mesh {
     pub feature_count: u32,
     /// Its bytes in the GPU's memory
     pub bytes: usize,
+    /// Its points (a 3D tile's `.pnts`, glTF points)
+    pub points: Vec<Points>,
+    /// The box and range its primitives' vertices are quantized in (a 3D tile's), None in f32 (a model's)
+    pub quantization: Option<Quantization>,
 }
 
 impl Mesh {
@@ -101,7 +116,25 @@ impl Mesh {
             textures: Vec::new(),
             feature_count: 0,
             bytes: 0,
+            points: Vec::new(),
+            quantization: None,
         }
+    }
+
+    /// Points put in `gpu`'s memory (`lidar::points::STRIDE` bytes each); none of an empty array (a buffer of no bytes
+    /// cannot be bound)
+    pub fn add_points(&mut self, gpu: &dyn Gpu, bytes: &[u8]) {
+        let stride = isard_core::draw::Material::TilePoints.vertices().buffers[0].stride as usize;
+        let count = bytes.len() / stride;
+
+        if count == 0 {
+            return;
+        }
+        self.bytes += bytes.len();
+        self.points.push(Points {
+            buffer: gpu.buffer(BufferUse::Vertices, &bytes[..count * stride]),
+            count: count as u32,
+        });
     }
 
     /// A texture its primitives may read: its number

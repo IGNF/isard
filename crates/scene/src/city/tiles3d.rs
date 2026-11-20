@@ -1,0 +1,610 @@
+//! The drawing half of a 3D Tiles layer, without a GPU: the tiles of the frame in the order they are drawn (the finest
+//! ones selected, then the stand-ins of those still loading, each by its level: `Stencil::Level`), a slot of uniforms
+//! a tile (its matrix worked out in f64 about its anchor, its drape, its handles in the picking pass), the layer's
+//! uniforms, and the draw list of their meshes then their points. What a tile holds once loaded is a `meshes::Mesh` (its
+//! vertices quantized in the tile's box) and its features' colors (`Tile`). The tree, the selection and the loading are
+//! the layer's (`isard-wgpu`'s `tiles3d`), its Gaussian splats too (a pass of their own).
+
+use super::meshes::Mesh;
+use crate::frame::Frame;
+use crate::overlay::{Drape, DrapeStyle};
+use glam::DVec3;
+use isard_core::draw::gpu::{Buffer, Gpu, Object, Table, TableFormat};
+use isard_core::draw::material::ModelPart;
+use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Pass, Passes};
+
+/// Bytes between the slots of the tiles' uniforms (WebGPU's offset alignment)
+pub const SLOT: usize = 256;
+/// The stencil reference of the finest tiles drawn; a stand-in parent's is its depth + 1, at most `BACKFILL_MAX`
+pub const FINEST: u8 = 255;
+/// The highest level of a stand-in
+pub const BACKFILL_MAX: u8 = 254;
+
+/// The bytes of a tile's uniforms (the window a backend binds of its slot)
+pub const TILE_UNIFORMS: u64 = size_of::<TileUniforms>() as u64;
+
+/// A tile's uniforms (`tiles3d.wgsl`'s `Tile`)
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct TileUniforms {
+    matrix: [f32; 16],
+    local: [f32; 16],
+    frame: [[f32; 4]; 4],
+    own: [f32; 4],
+    /// The box and range its vertices are quantized in (`tiles3d::vertices::Quantization`): min x, y, z; the steps;
+    /// min u, v and their range
+    quantized: [[f32; 4]; 3],
+}
+
+const _: () = assert!(size_of::<TileUniforms>() <= SLOT, "a tile's uniforms fit in its slot");
+
+/// The layer's uniforms (`tiles3d.wgsl`'s `Layer`)
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct LayerUniforms {
+    color: [f32; 4],
+    style: [f32; 4],
+    drape: [f32; 4],
+    night: [f32; 4],
+}
+
+/// The uniforms of a tile's quantization (`TileUniforms::quantized`); a tile without one is never drawn by these
+/// pipelines (a 3D Tiles layer's tiles are all quantized), the steps of 1 metre then
+fn quantized(q: Option<&tiles3d::vertices::Quantization>) -> [[f32; 4]; 3] {
+    q.map_or([[0.0; 4], [1.0, 1.0, 1.0, 0.0], [0.0, 0.0, 1.0, 1.0]], |q| {
+        let [x, y, z] = q.min;
+        let [sx, sy, sz] = q.step;
+        let [u, v] = q.uv_min;
+        let [ru, rv] = q.uv_range;
+
+        [[x, y, z, 0.0], [sx, sy, sz, 0.0], [u, v, ru, rv]]
+    })
+}
+
+/// A tile's frame (`TileUniforms::frame`): its anchor's up and height over the ellipsoid, a number of the tile's own
+/// (`tile`: its index in the tree, the same from frame to frame), its drape (`table`: its table, once built)
+fn tile_frame(anchor: DVec3, tile: usize, table: Option<&Drape>) -> [[f32; 4]; 4] {
+    let geodetic = isard_geodesy::body::from_ecef(anchor);
+    let [_, _, up] = isard_geodesy::body::enu(geodetic.x, geodetic.y);
+    // The drape's first page, its level + 1 (0: none) and its rows
+    let (first, level, rows) = match table.and_then(|drape| Some((drape.table()?, drape))) {
+        Some(((first, level), drape)) => (
+            first,
+            f32::from(level) + 1.0,
+            isard_core::raster::page::drape_rows(|m| drape.cells(m), anchor),
+        ),
+        None => ((0, 0), 0.0, [0.0; 8]),
+    };
+
+    [
+        [up.x as f32, up.y as f32, up.z as f32, geodetic.z as f32],
+        [(tile % 4096) as f32, level, first.0 as f32, first.1 as f32],
+        [rows[0], rows[1], rows[2], rows[3]],
+        [rows[4], rows[5], rows[6], rows[7]],
+    ]
+}
+
+/// A tile's content once loaded: its mesh and its features' colors
+pub struct Tile {
+    /// Its primitives (quantized), textures and points, about its anchor
+    pub mesh: Mesh,
+    /// Its features' colors (`color_features`): a table of `feature_count` RGBA8 texels, and the version of the
+    /// layer's colors it holds (0: none)
+    pub colors: Option<(Table, u32)>,
+}
+
+impl Tile {
+    /// A tile of `mesh`, its features in the layer's color
+    #[must_use]
+    pub const fn new(mesh: Mesh) -> Self {
+        Self { mesh, colors: None }
+    }
+
+    /// Its features' colors written (`rgba`: four bytes a feature, alpha 0 the layer's color, 1 hidden), of the
+    /// layer's colors' `version`; its table made with the first. Whether they were (a table the GPU cannot make: not)
+    pub fn color_features(&mut self, gpu: &dyn Gpu, rgba: &[u8], version: u32) -> bool {
+        let count = self.mesh.feature_count as usize;
+
+        if count == 0 || rgba.len() < count * 4 {
+            return false;
+        }
+        if self.colors.is_none() {
+            match gpu.table(TableFormat::Rgba8, count) {
+                Ok(table) => self.colors = Some((table, 0)),
+                Err(_) => return false,
+            }
+        }
+
+        let Some((table, held)) = &mut self.colors else {
+            return false;
+        };
+
+        gpu.write_table(table, &rgba[..count * 4]);
+        *held = version;
+
+        true
+    }
+
+    /// The version of the layer's colors its features hold (0: none)
+    #[must_use]
+    pub fn colors_version(&self) -> u32 {
+        self.colors.as_ref().map_or(0, |(_, version)| *version)
+    }
+
+    /// Its features' colors as drawn: once some were written
+    fn colored(&self) -> Option<&Table> {
+        self.colors
+            .as_ref()
+            .filter(|(_, version)| *version > 0)
+            .map(|(table, _)| table)
+    }
+}
+
+/// How the layer looks this frame
+#[derive(Clone, Copy)]
+pub struct Look {
+    /// A color tinting the textures, and of the untextured meshes (RGB 0-1)
+    pub color: Option<[f32; 3]>,
+    /// 0 to 1
+    pub opacity: f32,
+    /// The walls of its untextured meshes show their windows (glass by day, some lit at night)
+    pub facades: bool,
+    /// The size of its points (CSS pixels)
+    pub point_size: f64,
+    /// The page gives its features' colors (`Tile::color_features`)
+    pub colored: bool,
+    /// The raster draped on its meshes (the frame's `drape`), when it has one
+    pub drape: Option<DrapeStyle>,
+}
+
+/// A tile of the frame: what the order gives of it
+pub struct Ordered<'a> {
+    /// Its index in the tree
+    pub tile: usize,
+    /// Its stencil reference: `FINEST`, or a stand-in's level
+    pub reference: u8,
+    /// Its content
+    pub content: &'a Tile,
+    /// How far it faded in (1: whole)
+    pub fade: f32,
+    /// Its drape's page table, when the layer has a drape
+    pub table: Option<&'a Drape>,
+}
+
+/// A tile drawn this frame: its index in the tree, its stencil reference, its drape's page table (its object)
+struct Drawn {
+    tile: usize,
+    reference: u8,
+    page: Option<Object>,
+}
+
+/// The layer's draws of the frame and their uniforms, made again each frame (`prepare`)
+#[derive(Default)]
+pub struct TileDraws {
+    drawn: Vec<Drawn>,
+    /// The tiles' first handles in the picking pass, and the tiles
+    pub picked: Vec<(u32, usize)>,
+    /// The tiles' uniforms, a slot each, and the buffer holding them and how many slots it holds
+    bytes: Vec<u8>,
+    uniforms: Option<(Buffer, usize)>,
+    /// The layer's uniforms
+    layer: Option<Buffer>,
+    /// The draped raster's pool
+    pool: Option<Object>,
+    list: DrawList,
+}
+
+impl TileDraws {
+    /// The tiles of the frame (`order`: the selected ones, then the stand-ins, each loaded), their uniforms and the
+    /// layer's written, their draws listed: the meshes' primitives tile after tile, then their points
+    pub fn prepare<'a>(&mut self, frame: &Frame, order: impl Iterator<Item = Ordered<'a>>, look: &Look) {
+        let view = frame.view;
+        let mut contents = Vec::new();
+
+        self.drawn.clear();
+        self.bytes.clear();
+        self.picked.clear();
+
+        // The tiles' first handles in the picking pass, 24 bits in all
+        let mut base = 0u32;
+
+        for ordered in order {
+            let mesh = &ordered.content.mesh;
+            let by_feature = look.colored && ordered.content.colored().is_some();
+            // Its handles in the picking pass: one a feature, one at least (the tile as a whole)
+            let handles = mesh.feature_count.max(1);
+            let uniforms = TileUniforms {
+                matrix: isard_core::draw::view::clip_matrix(&(view.view_proj * view.ecef_matrix(mesh.anchor))),
+                local: isard_core::draw::view::matrix(&view.ecef_matrix(mesh.anchor)),
+                frame: tile_frame(mesh.anchor, ordered.tile, ordered.table),
+                own: [
+                    if by_feature { 1.0 } else { 0.0 },
+                    base as f32,
+                    handles as f32,
+                    ordered.fade,
+                ],
+                quantized: quantized(mesh.quantization.as_ref()),
+            };
+
+            if base.saturating_add(handles) < isard_core::draw::PICK_ID_MAX {
+                self.picked.push((base, ordered.tile));
+                base += handles;
+            }
+            self.bytes.extend_from_slice(bytemuck::bytes_of(&uniforms));
+            self.bytes.resize(self.drawn.len() * SLOT + SLOT, 0);
+            self.drawn.push(Drawn {
+                tile: ordered.tile,
+                reference: ordered.reference,
+                page: ordered.table.and_then(Drape::texture).map(Table::object),
+            });
+            contents.push((ordered.content, ordered.reference));
+        }
+
+        self.write_uniforms(frame, look);
+        self.list_draws(&contents, look.facades);
+    }
+
+    /// The tiles drawn in the frame's order (their indices in the tree) and their stencil references: a draw's mesh
+    /// handle is its place in it
+    pub fn drawn(&self) -> impl Iterator<Item = (usize, u8)> + '_ {
+        self.drawn.iter().map(|d| (d.tile, d.reference))
+    }
+
+    /// The tile drawn `k`-th (its index in the tree) and its stencil reference
+    #[must_use]
+    pub fn drawn_at(&self, k: usize) -> Option<(usize, u8)> {
+        self.drawn.get(k).map(|d| (d.tile, d.reference))
+    }
+
+    /// The tile a draw draws (its index in the tree)
+    #[must_use]
+    pub fn tile_of(&self, draw: &Draw) -> Option<usize> {
+        self.drawn.get(draw.mesh.0 as usize).map(|d| d.tile)
+    }
+
+    /// The group of the tile drawn `k`-th, of content `tile`: its features' colors, its drape's page table (what the
+    /// splats bind too)
+    #[must_use]
+    pub fn tile_group<'a>(&self, k: usize, tile: &'a Tile) -> Group<'a> {
+        let page = self.drawn.get(k).and_then(|d| d.page);
+
+        Group::tables(&[tile.colored().map(Table::object), page])
+    }
+
+    /// The mesh of `draw`, of `tile`'s content
+    #[must_use]
+    pub fn mesh_of<'a>(&self, draw: &Draw, tile: &'a Tile) -> Option<isard_core::draw::Mesh<'a>> {
+        let part = draw.bindings.0 as usize;
+
+        if draw.material == Material::TilePoints {
+            return Some(isard_core::draw::Mesh {
+                vertices: Some(&tile.mesh.points.get(part)?.buffer),
+                indices: None,
+                instances: None,
+                more: None,
+                short: false,
+            });
+        }
+
+        let primitive = tile.mesh.primitives.get(part)?;
+
+        Some(isard_core::draw::Mesh {
+            vertices: Some(&primitive.vertices),
+            indices: Some(&primitive.indices),
+            instances: None,
+            more: primitive.features.as_ref(),
+            short: primitive.short,
+        })
+    }
+
+    /// The bindings of `draw`, of `tile`'s content
+    #[must_use]
+    pub fn bindings_of<'a>(&'a self, draw: &Draw, tile: &'a Tile) -> Option<Bindings<'a>> {
+        let k = draw.mesh.0 as usize;
+        let image = match draw.material {
+            Material::Tiles3d { textured: true, .. } => tile
+                .mesh
+                .primitives
+                .get(draw.bindings.0 as usize)?
+                .texture
+                .and_then(|t| tile.mesh.textures.get(t))
+                .map(isard_core::draw::gpu::Image::object),
+            _ => None,
+        };
+
+        Some(Bindings::Tiles3d {
+            layer: self.layer_group(k)?,
+            tile: self.tile_group(k, tile),
+            image: Group::tables(&[image]),
+        })
+    }
+
+    /// The draw list of the frame
+    #[must_use]
+    pub const fn list(&self) -> &DrawList {
+        &self.list
+    }
+
+    /// The layer's group of the tile drawn `k`-th (`drawn`): its slot of uniforms, the layer's, the drape's pool (what
+    /// the splats bind too)
+    #[must_use]
+    pub fn layer_group(&self, k: usize) -> Option<Group<'_>> {
+        let (uniforms, _) = self.uniforms.as_ref()?;
+        let layer = self.layer.as_ref()?;
+
+        Some(Group::new(uniforms, &[Some(layer.object()), self.pool]).at((k * SLOT) as u32))
+    }
+
+    /// Writes the tiles' uniforms (their buffer grown as needed) and the layer's
+    fn write_uniforms(&mut self, frame: &Frame, look: &Look) {
+        let gpu = frame.gpu;
+        let slots = self.drawn.len().max(1);
+
+        if self.uniforms.as_ref().is_none_or(|(_, held)| *held < slots) {
+            let held = slots.next_power_of_two();
+
+            self.uniforms = Some((gpu.uniforms((held * SLOT) as u64), held));
+        }
+        if let Some((buffer, _)) = &self.uniforms
+            && !self.bytes.is_empty()
+        {
+            gpu.write(buffer, 0, &self.bytes);
+        }
+
+        let layer = self
+            .layer
+            .get_or_insert_with(|| gpu.uniforms(size_of::<LayerUniforms>() as u64));
+        let drape = frame.drape.zip(look.drape);
+        let [r, g, b] = look.color.unwrap_or([1.0; 3]);
+        let [drape_opacity, saturation] =
+            drape.map_or([0.0, 1.0], |(source, style)| style.strength(source, look.opacity));
+        let ratio = frame.pixel_ratio;
+
+        gpu.write(
+            layer,
+            0,
+            bytemuck::bytes_of(&LayerUniforms {
+                color: [r, g, b, if look.color.is_some() { 1.0 } else { 0.0 }],
+                style: [
+                    look.opacity,
+                    if look.facades { 1.0 } else { 0.0 },
+                    if drape.is_some_and(|(_, style)| style.all_faces) {
+                        1.0
+                    } else {
+                        0.0
+                    },
+                    (look.point_size * ratio) as f32,
+                ],
+                drape: [
+                    drape_opacity,
+                    saturation,
+                    (frame.camera.width * ratio / 2.0) as f32,
+                    (frame.camera.height * ratio / 2.0) as f32,
+                ],
+                night: [frame.night, 0.0, 0.0, 0.0],
+            }),
+        );
+        self.pool = drape.map(|(source, _)| source.pool().object());
+    }
+
+    /// The frame's draws: each tile's primitives (each with its stencil reference, in the frame, the picking pass, a
+    /// scene's depth, and its lit windows with facades), the tiles in order; then their points
+    fn list_draws(&mut self, contents: &[(&Tile, u8)], facades: bool) {
+        let mut passes = Passes::NONE.with(Pass::Color).with(Pass::Pick).with(Pass::Depth);
+
+        if facades {
+            passes = passes.with(Pass::Lights);
+        }
+        self.list.clear(passes);
+        for (k, &(tile, reference)) in contents.iter().enumerate() {
+            self.list.set_reference(reference);
+            for (p, primitive) in tile.mesh.primitives.iter().enumerate() {
+                // An empty primitive (a buffer of no bytes cannot be bound) is left out
+                if primitive.count == 0 {
+                    continue;
+                }
+
+                let handles = (Handle(k as u32), Handle(p as u32));
+                let featured = primitive.features.is_some();
+                let textured = primitive.texture.is_some_and(|t| t < tile.mesh.textures.len());
+                let material = |part, textured| Material::Tiles3d {
+                    featured,
+                    textured,
+                    part,
+                };
+                let range = [(0, primitive.count)];
+
+                self.list.push(material(ModelPart::Seen, textured), handles, &range);
+                self.list.push(material(ModelPart::All, false), handles, &range);
+                self.list.push(material(ModelPart::Shadow, false), handles, &range);
+                // A textured mesh has its lights in its photos
+                if facades && !textured {
+                    self.list.push(material(ModelPart::Lit, false), handles, &range);
+                }
+            }
+        }
+        for (k, &(tile, reference)) in contents.iter().enumerate() {
+            self.list.set_reference(reference);
+            for (p, points) in tile.mesh.points.iter().enumerate() {
+                self.list.push_spans(
+                    Material::TilePoints,
+                    (Handle(k as u32), Handle(p as u32)),
+                    [isard_core::draw::Span::instances((0, points.count), (0, 4))],
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::city::meshes::PrimitiveBytes;
+    use isard_core::draw::Pass;
+    use isard_core::draw::gpu::{ArrayFormat, BufferUse, Image, Released, TargetFormat};
+    use std::cell::Cell;
+
+    /// A memory without a GPU: each object a new number
+    #[derive(Default)]
+    struct Numbers {
+        next: Cell<u32>,
+        released: Released,
+    }
+
+    impl Numbers {
+        fn next(&self) -> u32 {
+            self.next.set(self.next.get() + 1);
+            self.next.get()
+        }
+    }
+
+    impl Gpu for Numbers {
+        fn buffer(&self, _usage: BufferUse, bytes: &[u8]) -> Buffer {
+            Buffer::new(self.next(), bytes.len() as u64, self.released.clone())
+        }
+
+        fn uniforms(&self, size: u64) -> Buffer {
+            Buffer::new(self.next(), size, self.released.clone())
+        }
+
+        fn write(&self, _buffer: &Buffer, _offset: u64, _bytes: &[u8]) {}
+
+        fn table(&self, format: TableFormat, entries: usize) -> Result<Table, String> {
+            let size = isard_core::draw::gpu::table_size(entries);
+
+            Ok(Table::new(self.next(), format, size, self.released.clone()))
+        }
+
+        fn grid(&self, format: TableFormat, size: (u32, u32)) -> Result<Table, String> {
+            Ok(Table::new(self.next(), format, size, self.released.clone()))
+        }
+
+        fn write_rows(&self, _table: &Table, _row: u32, _bytes: &[u8]) {}
+
+        fn atlas(&self, _format: ArrayFormat, _size: (u32, u32), _layers: Option<u32>) -> Result<Image, String> {
+            Ok(Image::new(self.next(), self.released.clone()))
+        }
+
+        fn write_region(&self, _atlas: &Image, _layer: u32, _origin: (u32, u32), _size: (u32, u32), _bytes: &[u8]) {}
+
+        fn image(&self, _rgba: &[u8], _size: (u32, u32), _mipmapped: bool) -> Result<Image, String> {
+            Ok(Image::new(self.next(), self.released.clone()))
+        }
+
+        fn write_array(&self, _array: &Image, _layer: u32, _bytes: &[u8]) {}
+
+        fn target(&self, _format: TargetFormat, _size: (u32, u32)) -> Result<Image, String> {
+            Ok(Image::new(self.next(), self.released.clone()))
+        }
+
+        fn release(&self) {}
+    }
+
+    /// A tile of `counts` primitives (indices each, none: an empty one), with features or not, and `points`
+    fn tile(gpu: &Numbers, counts: &[u32], featured: bool, points: usize) -> Tile {
+        let mut mesh = Mesh::new(glam::DVec3::ZERO);
+
+        for &count in counts {
+            let indices = vec![0u8; count as usize * 2];
+            let feature = [0u8; 4];
+
+            mesh.add(
+                gpu,
+                PrimitiveBytes {
+                    vertices: &[0; tiles3d::vertices::QUANTIZED_STRIDE],
+                    indices: &indices,
+                    short: true,
+                    features: featured.then_some(feature.as_slice()),
+                    skin: None,
+                    texture: None,
+                    color: [1.0; 4],
+                    morph: None,
+                },
+            );
+        }
+        mesh.add_points(gpu, &vec![0; points * lidar::points::STRIDE]);
+
+        Tile::new(mesh)
+    }
+
+    #[test]
+    fn the_materials_read_the_tiles_vertices_as_written() {
+        let tile = Material::Tiles3d {
+            featured: true,
+            textured: false,
+            part: ModelPart::Seen,
+        };
+
+        assert_eq!(
+            tile.vertices().buffers[0].stride as usize,
+            tiles3d::vertices::QUANTIZED_STRIDE
+        );
+        assert_eq!(
+            Material::TilePoints.vertices().buffers[0].stride as usize,
+            lidar::points::STRIDE
+        );
+    }
+
+    #[test]
+    fn the_tiles_are_listed_in_order_each_draw_with_its_level() {
+        let gpu = Numbers::default();
+        let (finest, stand_in) = (tile(&gpu, &[6, 0], false, 5), tile(&gpu, &[3], true, 0));
+        let mut draws = TileDraws::default();
+
+        draws.list_draws(&[(&finest, FINEST), (&stand_in, 3)], true);
+
+        let listed: Vec<(Material, u32, u32, u8)> = draws
+            .list
+            .runs()
+            .flat_map(|(material, draws)| {
+                draws
+                    .iter()
+                    .map(move |d| (material, d.mesh.0, d.bindings.0, d.reference))
+            })
+            .collect();
+        let part = |featured, part| Material::Tiles3d {
+            featured,
+            textured: false,
+            part,
+        };
+        let parts = [ModelPart::Seen, ModelPart::All, ModelPart::Shadow, ModelPart::Lit];
+        let expected: Vec<(Material, u32, u32, u8)> = parts
+            .iter()
+            .map(|&p| (part(false, p), 0, 0, FINEST))
+            .chain(parts.iter().map(|&p| (part(true, p), 1, 0, 3)))
+            .chain([(Material::TilePoints, 0, 0, FINEST)])
+            .collect();
+
+        // The empty primitive left out, the points after every tile's primitives
+        assert_eq!(listed, expected);
+        assert!(draws.list.draws_in(Pass::Lights));
+    }
+
+    #[test]
+    fn without_facades_no_lights() {
+        let gpu = Numbers::default();
+        let finest = tile(&gpu, &[6], false, 0);
+        let mut draws = TileDraws::default();
+
+        draws.list_draws(&[(&finest, FINEST)], false);
+
+        assert!(!draws.list.draws_in(Pass::Lights));
+        assert_eq!(draws.list.runs().map(|(_, d)| d.len()).sum::<usize>(), 3);
+    }
+
+    #[test]
+    fn a_tiles_group_reads_its_slot() {
+        let gpu = Numbers::default();
+        let mut draws = TileDraws {
+            uniforms: Some((gpu.uniforms(4 * SLOT as u64), 4)),
+            layer: Some(gpu.uniforms(64)),
+            ..TileDraws::default()
+        };
+
+        assert_eq!(draws.layer_group(2).and_then(|g| g.offset), Some(2 * SLOT as u32));
+
+        draws.layer = None;
+
+        assert!(draws.layer_group(0).is_none());
+    }
+}

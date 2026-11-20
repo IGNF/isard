@@ -54,9 +54,10 @@ flowchart TB
       network's values when linked: the scene's layer, `isard_scene::city::extrusions`), `vectors` (vector tiles drawn as
       geometry: the scene's layer, `isard_scene::cartography::vectors`, wrapped with wgpu's own passes: the pixels' colors over
       the relief, the lines sorted by their parts, the features' ids), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`),
-      `flow`, `tiles3d` (3D Tiles: `load`, `gpu` the uploads, `draw` the pipelines and the frame's draws, a slot of
-      uniforms a tile; the stand-in parents sorted by the stencil, `FramePass::own_stencil`), `models` (glTF models
-      instanced, their meshes uploaded by `tiles3d::gpu`), `points` (point clouds: quads, the Eye-Dome Lighting
+      `flow`, `tiles3d` (3D Tiles: `load`, `gpu` the uploads into the scene's meshes, `materials` the meshes' and
+      points' pipelines, `draw` the frame's draws, listed by the scene's layer `isard_scene::city::tiles3d` and the
+      splats' own; the stand-in parents sorted by the stencil, `Stencil::Level`, `FramePass::own_stencil`), `models`
+      (glTF models instanced, their textures uploaded by `tiles3d::gpu`), `points` (point clouds: quads, the Eye-Dome Lighting
       drawn off the frame then laid over it; `points/copc` the COPC layer), `shader` (the page's geometry and WGSL
       through the engine's pipelines: both renderers, solid, picked), `custom` (the page's own drawing).
     - `passes/`, what is drawn once a frame around the layers: `backdrop` (the scene's, `isard_scene::backdrop`:
@@ -107,7 +108,7 @@ flowchart TB
   fallback reads no depth texture back) before the frame's pass (`Layer::encode_depth`, `render::depth_pipeline`; the
   3D Tiles' sun matrix in their uniforms); the darkening multiplied into the frame, then the lights
   (`Layer::encode_lights`: the buildings' and 3D Tiles' lit windows, the landmarks floodlit, the lit streets' glow, the
-  models' glow; added on the very faces drawn, `@invariant` positions, `render::lights_depth`), then the labels
+  models' glow; added on the very faces drawn, `@invariant` positions, their materials' `Lights` steps), then the labels
   (`Layer::above_shadows`, in their night colors).
 - Picking (`engine/picking/pick.rs`): `requestPick` draws the picking pass at once (`Layer::encode_pick`, the layer's ordinal
   in the view's group, `pick_color`; a batch's or tile's first handle in its anchor, `pick_base`) and copies its

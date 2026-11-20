@@ -1175,7 +1175,6 @@ impl<'a> FramePass<'a> {
 
     /// A clear stencil for a layer leaving its own values in it (the finest level of 3D Tiles drawn at each pixel): the
     /// next layer asking for the stencil gets it cleared
-    #[cfg(target_arch = "wasm32")]
     pub fn own_stencil(&mut self) {
         self.clear_stencil();
         self.dirty = true;

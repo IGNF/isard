@@ -40,14 +40,8 @@ pub fn texture(
     }))
 }
 
-/// Writes the first entries of a table (`bytes`, whole entries of `format`; no more than it holds): its whole rows,
-/// then what starts the next (`isard_core::draw::gpu::rows_of`): the 3D Tiles' page tables
-#[cfg(target_arch = "wasm32")]
-pub fn write(queue: &wgpu::Queue, texture: &wgpu::Texture, bytes: &[u8]) {
-    write_from(queue, texture, 0, bytes);
-}
-
-/// The same from the start of row `row` on
+/// Writes a table's entries from the start of row `row` on (`bytes`, whole entries of its format; no more than the
+/// rows after it hold): their whole rows, then what starts the next (`isard_core::draw::gpu::rows_of`)
 #[inline(never)]
 pub fn write_from(queue: &wgpu::Queue, texture: &wgpu::Texture, row: u32, bytes: &[u8]) {
     let Some(texel) = texture.format().block_copy_size(None) else {

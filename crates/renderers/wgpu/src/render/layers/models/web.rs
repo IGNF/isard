@@ -120,10 +120,10 @@ fn with_upload<T>(frame: &Frame, fill: impl FnOnce(&mut Upload) -> T) -> T {
         .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("models") });
     let (mut scratch, mut copied) = (Vec::new(), Vec::new());
     let made = fill(&mut Upload {
+        memory: &frame.shared.memory,
         device: frame.device,
         queue: frame.queue,
         mips: &tiles3d.mips,
-        image_layout: &tiles3d.image_layout,
         splat_layout: &tiles3d.splat_layout,
         encoder: &mut encoder,
         scratch: &mut scratch,

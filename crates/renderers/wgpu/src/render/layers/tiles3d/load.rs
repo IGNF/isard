@@ -127,10 +127,10 @@ impl Tiles3dLayer {
         let mut bytes = std::mem::take(&mut self.bytes);
         let mut copied = std::mem::take(&mut self.copied);
         let mut up = Upload {
+            memory: &frame.shared.memory,
             device: frame.device,
             queue: frame.queue,
             mips: &pipelines.mips,
-            image_layout: &pipelines.image_layout,
             splat_layout: &pipelines.splat_layout,
             encoder: &mut encoder,
             scratch: &mut bytes,
@@ -149,7 +149,7 @@ impl Tiles3dLayer {
             }
 
             let mesh = match arrival {
-                Arrival::Mesh(mesh, images) => Ok(upload(&mut up, &mesh, images, frame.number, true)),
+                Arrival::Mesh(mesh, images) => Ok(upload(&mut up, &mesh, images, frame.number)),
                 Arrival::Decoded(decoded) => match upload_decoded(&mut up, &decoded, frame.number) {
                     Ok(mesh) => {
                         if frame.tiles_cache > 0 {
@@ -192,10 +192,10 @@ impl Tiles3dLayer {
             Ok(mut gpu) => {
                 if self.geoid {
                     // Altitudes, not heights above the ellipsoid: the tile raised by the geoid under its anchor
-                    let geodetic = isard_geodesy::body::from_ecef(gpu.anchor);
+                    let geodetic = isard_geodesy::body::from_ecef(gpu.tile.mesh.anchor);
                     let (lon, lat) = (geodetic.x, geodetic.y);
 
-                    gpu.anchor =
+                    gpu.tile.mesh.anchor =
                         isard_geodesy::body::to_ecef(lon, lat, geodetic.z + isard_geodesy::geoid::height(lon, lat));
                 }
                 self.states.replace(tile, State::Ready(gpu));

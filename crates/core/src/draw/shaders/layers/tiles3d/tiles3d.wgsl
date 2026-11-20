@@ -56,11 +56,12 @@ struct Layer {
 // The draped raster's pool, and the sampler of the textures and the drape (linear, mipmapped)
 @group(1) @binding(2) var drape_pool: texture_2d_array<f32>;
 @group(1) @binding(3) var linear: sampler;
-// The tile's features' colors (RGBA8 by feature, alpha 0: the layer's color) and its drape's page table
-@group(2) @binding(0) var feature_colors: texture_2d<f32>;
-@group(2) @binding(1) var drape_page: texture_2d<u32>;
-// The primitive's texture (white for an untextured one)
-@group(3) @binding(0) var image: texture_2d<f32>;
+// The tile's features' colors (RGBA8 by feature, alpha 0: the layer's color) and its drape's page table (a group of
+// tables, binding 0 unused: `Group::tables`)
+@group(2) @binding(1) var feature_colors: texture_2d<f32>;
+@group(2) @binding(2) var drape_page: texture_2d<u32>;
+// The primitive's texture (white for an untextured one; binding 0 unused, the splats' data there)
+@group(3) @binding(1) var image: texture_2d<f32>;
 
 // Quantized in the tile's box and range: x and the low 11 bits of y, the high 10 bits of y and z (21 bits an axis);
 // u and v in unorm16

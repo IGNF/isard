@@ -9,7 +9,6 @@
 
 pub mod copc;
 
-use crate::render::layers::tiles3d::gpu::GpuPoints;
 use crate::render::shaders::{self, Shader};
 use crate::render::{Shared, layers::features};
 use glam::{DMat4, DVec3};
@@ -17,6 +16,12 @@ use isard_core::style::RAMP_TEXELS;
 use lidar::points::{COLOR, INTENSITY, STRIDE};
 pub use lidar::stream::ColorBy;
 use std::rc::Rc;
+
+/// A node's points on the GPU: their vertices (`STRIDE` bytes each), a quad each
+pub struct GpuPoints {
+    pub buffer: wgpu::Buffer,
+    pub count: u32,
+}
 
 /// Bytes between the slots of the nodes' uniforms (WebGPU's offset alignment)
 const SLOT: usize = 256;

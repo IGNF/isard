@@ -475,3 +475,84 @@ impl Described for Features {
         features(shared, &self.bindings())
     }
 }
+
+/// A 3D tile's layer group (1): its slot of the tiles' uniforms (a dynamic offset), the layer's uniforms, the draped
+/// raster's pool (the empty one without), the sampler; None before the first 3D Tiles layer made the materials'
+/// pipelines (and their layouts)
+pub fn tiles3d_layer(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let pipelines = shared.materials.tiles3d.get()?;
+
+    Some(shared.memory.group(key("3d tiles", group), |objects| {
+        let layer = group.objects[0]
+            .and_then(|object| objects.buffer_of(object))
+            .unwrap_or_else(|| unreachable!("a 3D Tiles layer's uniforms are alive"));
+        let entries = [
+            uniforms(objects, group, isard_scene::city::tiles3d::TILE_UNIFORMS),
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: layer.as_entire_binding(),
+            },
+            texture(2, view(objects, group, 1, &shared.empty_pool)),
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::Sampler(&pipelines.sampler),
+            },
+        ];
+
+        create(shared, "3d tiles", &pipelines.layer_layout, &entries)
+    }))
+}
+
+/// A 3D tile's group (2): its features' colors (a transparent texel without) and its drape's page table (the empty
+/// one without); the pipelines' own of a tile with neither
+pub fn tiles3d_tile(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let pipelines = shared.materials.tiles3d.get()?;
+    // Kept by what it binds: its colors, else its page table
+    let Some(owner) = group.objects.iter().copied().flatten().next() else {
+        return Some(pipelines.no_tile.clone());
+    };
+    let key = GroupKey {
+        owner,
+        ..key_tables("3d tiles tile", group)
+    };
+
+    Some(shared.memory.group(key, |objects| {
+        create(
+            shared,
+            "3d tiles tile",
+            &pipelines.tile_layout,
+            &[
+                texture(1, view(objects, group, 0, &pipelines.no_colors)),
+                texture(2, view(objects, group, 1, &shared.empty_page)),
+            ],
+        )
+    }))
+}
+
+/// A 3D tile's primitive's image (group 3, binding 1): its texture, else the pipelines' white texel
+pub fn tiles3d_image(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let pipelines = shared.materials.tiles3d.get()?;
+
+    if group.objects[0].is_none() {
+        return Some(pipelines.white.clone());
+    }
+
+    Some(shared.memory.group(key("3d tiles image", group), |objects| {
+        create(
+            shared,
+            "3d tiles image",
+            &pipelines.image_layout,
+            &[texture(1, view(objects, group, 0, &shared.empty_icons))],
+        )
+    }))
+}
+
+/// The key of a group of tables alone, its owner given by the caller (its first table may be empty)
+fn key_tables(kind: &'static str, group: &Group) -> GroupKey {
+    GroupKey {
+        kind,
+        own: u32::MAX,
+        owner: isard_core::draw::gpu::Object::Table(u32::MAX),
+        binds: group.objects,
+    }
+}

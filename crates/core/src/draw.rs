@@ -20,6 +20,9 @@ pub use slots::Slots;
 
 use std::ops::Range;
 
+/// Handles of the picking pass (24 bits): a layer's features numbered under it
+pub const PICK_ID_MAX: u32 = 1 << 24;
+
 /// The passes a layer's draws take part in (`graph`: the nodes of the frame each is drawn in)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pass {
@@ -119,6 +122,20 @@ pub enum Material {
         /// In space
         lifted: bool,
     },
+    /// A 3D tile's mesh (quantized vertices about the tile's anchor, `tiles3d::vertices::Quantization`; indexed),
+    /// over the finest level drawn at each pixel (`Stencil::Level`, the draw's reference): with its features or
+    /// not, textured or not (`TEXTURED`), and the part of its draws (the frame, its windows lit at night, the picking
+    /// pass, a scene's depth)
+    Tiles3d {
+        /// Its vertices' features
+        featured: bool,
+        /// Textured
+        textured: bool,
+        /// Its draws' part
+        part: material::ModelPart,
+    },
+    /// A 3D tile's points (`lidar::points` instances), facing the screen, over the finest level
+    TilePoints,
     /// A model's primitive (`Mesh`: its vertices, the instances, its features or skin; indexed), at every instance:
     /// textured or not (`TEXTURED`), glass (its color's alpha under 1) or not, and the part of its draws: those the
     /// camera can show in the frame, the same lit at night, all in the picking pass (their index the instance's), those
@@ -197,6 +214,11 @@ impl Material {
                 part: material::ModelPart::Seen,
                 ..
             }
+            | Self::Tiles3d {
+                part: material::ModelPart::Seen,
+                ..
+            }
+            | Self::TilePoints
             | Self::Ground { lifted: false }
             | Self::Space
             | Self::Atmosphere
@@ -213,12 +235,24 @@ impl Material {
             | Self::Models {
                 part: material::ModelPart::Lit,
                 ..
+            }
+            | Self::Tiles3d {
+                part: material::ModelPart::Lit,
+                ..
             } => Passes::NONE.with(Pass::Lights),
             Self::Models {
                 part: material::ModelPart::All,
                 ..
+            }
+            | Self::Tiles3d {
+                part: material::ModelPart::All,
+                ..
             } => Passes::NONE.with(Pass::Pick),
             Self::Models {
+                part: material::ModelPart::Shadow,
+                ..
+            }
+            | Self::Tiles3d {
                 part: material::ModelPart::Shadow,
                 ..
             } => Passes::NONE.with(Pass::Depth),
@@ -230,8 +264,10 @@ impl Material {
     #[must_use]
     pub const fn constants(self) -> &'static [(&'static str, f64)] {
         match self {
-            Self::Models { textured: true, .. } => &[("TEXTURED", 1.0)],
-            Self::Models { textured: false, .. } => &[("TEXTURED", 0.0)],
+            Self::Models { textured: true, .. } | Self::Tiles3d { textured: true, .. } => &[("TEXTURED", 1.0)],
+            Self::Models { textured: false, .. } | Self::Tiles3d { textured: false, .. } | Self::TilePoints => {
+                &[("TEXTURED", 0.0)]
+            }
             _ => &[],
         }
     }
@@ -295,7 +331,8 @@ pub struct Mesh<'a> {
     /// the draw's first (`Draw::instances`: the WebGL2 fallback has no first instance); of a material of instances alone
     /// (a line's pieces in space, their heights), bound from each span's first as the first buffer
     pub instances: Option<&'a gpu::Buffer>,
-    /// Its material's third buffer, of vertices, bound whole: a model's features or skin
+    /// Its material's last buffer, of vertices, bound whole: a model's features or skin (its third), a 3D tile's
+    /// features (its second)
     pub more: Option<&'a gpu::Buffer>,
     /// Its indices are 16 bits (u16), else 32
     pub short: bool,
@@ -318,6 +355,8 @@ pub struct Draw {
     spans: (u32, u32),
     /// Its instances (first, end), an indexed material's
     pub instances: (u32, u32),
+    /// Its stencil reference, for a material's `Stencil::Level` steps (a 3D tile's level)
+    pub reference: u8,
 }
 
 /// A layer's draws for a frame, and the passes it takes part in. Cleared and filled again each frame, its memory kept
@@ -326,6 +365,8 @@ pub struct DrawList {
     /// The passes it takes part in this frame (`Passes::NONE`: not drawn)
     pub passes: Passes,
     draws: Vec<Draw>,
+    /// The stencil reference of the draws pushed from now on (`set_reference`)
+    reference: u8,
     /// The draws' spans, one after the other
     spans: Vec<Span>,
 }
@@ -336,6 +377,12 @@ impl DrawList {
         self.passes = passes;
         self.draws.clear();
         self.spans.clear();
+        self.reference = 0;
+    }
+
+    /// The stencil reference of the draws pushed from now on (`Stencil::Level`: a 3D tile's level)
+    pub fn set_reference(&mut self, reference: u8) {
+        self.reference = reference;
     }
 
     /// Adds a draw of `material`: the ranges of `mesh`'s indices given (first, end), with `bindings`, one instance
@@ -366,6 +413,7 @@ impl DrawList {
             bindings: handles.1,
             spans: (first, first + 1),
             instances,
+            reference: self.reference,
         });
     }
 
@@ -389,6 +437,7 @@ impl DrawList {
             bindings,
             spans: (first, self.spans.len() as u32),
             instances: (0, 1),
+            reference: self.reference,
         });
     }
 
@@ -532,6 +581,17 @@ pub enum Bindings<'a> {
         /// backend's), the palette of the model's joints (binding 2, a buffer; the backend's still one without)
         primitive: Group<'a>,
         /// Its image (binding 1, no uniforms: `Group::tables`; the backend's white texel without)
+        image: Group<'a>,
+    },
+    /// A 3D tile's draw (`Material::Tiles3d`, `Material::TilePoints`): its own groups from 1
+    Tiles3d {
+        /// Its slot of the tiles' uniforms (`.at`), the layer's uniforms (binding 1, a buffer), the draped raster's
+        /// pool (2; the backend's empty one without), the sampler (3, the backend's)
+        layer: Group<'a>,
+        /// Its features' colors and its drape's page table (bindings 1 and 2, no uniforms: `Group::tables`; the
+        /// backend's transparent texel and empty table without)
+        tile: Group<'a>,
+        /// Its primitive's image (binding 1, `Group::tables`; the backend's white texel without)
         image: Group<'a>,
     },
     /// A symbol layer's draw (`Material::Symbols`): no features' group, its own at 2, the scene's depth at 3

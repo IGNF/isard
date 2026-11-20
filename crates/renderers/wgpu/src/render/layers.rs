@@ -15,6 +15,5 @@ pub mod points;
 pub mod raster;
 pub mod shader;
 pub mod symbols;
-#[cfg(target_arch = "wasm32")]
 pub mod tiles3d;
 pub mod vectors;

@@ -26,6 +26,14 @@ pub enum Format {
     Uint16x4,
     /// Four u16 read as 0 to 1
     Unorm16x4,
+    /// Two u32 (a 3D tile's quantized position)
+    Uint32x2,
+    /// Two u16 read as 0 to 1 (its quantized texture coordinates)
+    Unorm16x2,
+    /// Four u8 read as 0 to 1 (a point's color)
+    Unorm8x4,
+    /// Two u16 (a point's intensity and returns, a 3D tile's point's normal)
+    Uint16x2,
 }
 
 impl Format {
@@ -33,8 +41,8 @@ impl Format {
     #[must_use]
     pub const fn bytes(self) -> u32 {
         match self {
-            Self::Float32 | Self::Uint32 => 4,
-            Self::Float32x2 | Self::Uint16x4 | Self::Unorm16x4 => 8,
+            Self::Float32 | Self::Uint32 | Self::Unorm16x2 | Self::Unorm8x4 | Self::Uint16x2 => 4,
+            Self::Float32x2 | Self::Uint16x4 | Self::Unorm16x4 | Self::Uint32x2 => 8,
             Self::Float32x3 => 12,
             Self::Float32x4 => 16,
         }
@@ -171,6 +179,12 @@ pub enum Stencil {
     /// Drawn where the count is not zero, the count cleared on the way: each pixel colored once, the stencil left
     /// clear
     Counted,
+    /// The finest level of a layer of tiles drawn at each pixel (the 3D Tiles): drawn where the draw's reference
+    /// (`Draw::reference`: 255 for the selected tiles, a stand-in parent's depth + 1) is at least what the stencil
+    /// holds, which it then holds; the stencil cleared before the layer, its values left after it
+    Level,
+    /// Over the finest level drawn (`Level`'s test), leaving the stencil as it is: a 3D tile's points
+    Leveled,
     /// Each pixel drawn once in the run: drawn where the stencil is not the run's reference, which it then holds (the
     /// backend gives each run of such a step a reference of its own): a translucent line's joins and pieces blended
     /// once
@@ -662,6 +676,115 @@ const PLAIN_MODEL: ModelSteps = ModelSteps::of("vertex_plain");
 const FEATURED_MODEL: ModelSteps = ModelSteps::of("vertex");
 const SKINNED_MODEL: ModelSteps = ModelSteps::of("vertex_skinned");
 
+/// A 3D tile's quantized vertex (`tiles3d::vertices::QUANTIZED_STRIDE`): its position in the tile's box, its texture
+/// coordinates in their range
+const TILE_VERTEX: [Attribute; 2] = [
+    Attribute {
+        location: 0,
+        format: Format::Uint32x2,
+        offset: 0,
+    },
+    Attribute {
+        location: 1,
+        format: Format::Unorm16x2,
+        offset: 8,
+    },
+];
+
+/// A 3D tile's vertices, and their features
+const TILE_PLAIN: [VertexBuffer; 1] = [VertexBuffer {
+    stride: 12,
+    attributes: &TILE_VERTEX,
+    rate: Rate::Vertex,
+}];
+const TILE_FEATURED: [VertexBuffer; 2] = [
+    TILE_PLAIN[0],
+    VertexBuffer {
+        stride: 4,
+        attributes: &[Attribute {
+            location: 2,
+            format: Format::Float32,
+            offset: 0,
+        }],
+        rate: Rate::Vertex,
+    },
+];
+
+/// A 3D tile's point (`lidar::points::STRIDE`): its position, its color, its normal (and whether it has one), an instance
+/// each
+const TILE_POINTS: [VertexBuffer; 1] = [VertexBuffer {
+    stride: 20,
+    attributes: &[
+        Attribute {
+            location: 0,
+            format: Format::Float32x3,
+            offset: 0,
+        },
+        Attribute {
+            location: 1,
+            format: Format::Unorm8x4,
+            offset: 12,
+        },
+        Attribute {
+            location: 2,
+            format: Format::Uint16x2,
+            offset: 16,
+        },
+    ],
+    rate: Rate::Instance,
+}];
+
+/// A 3D tile's steps from its vertex entry point: in the frame, the picking pass and a scene's depth over the finest
+/// level drawn at each pixel (`Stencil::Level`); its lit windows at night, added on the faces drawn
+struct TileSteps {
+    color: [Step; 1],
+    pick: [Step; 1],
+    depth: [Step; 1],
+    lights: [Step; 1],
+}
+
+impl TileSteps {
+    const fn of(vertex: &'static str) -> Self {
+        Self {
+            color: [level_step((vertex, "fragment"), Blend::Alpha)],
+            pick: [level_step((vertex, "fragment_pick"), Blend::Replace)],
+            depth: [level_step((vertex, "fragment_clip_depth"), Blend::Replace)],
+            lights: [model_step(
+                (vertex, "fragment_lights"),
+                false,
+                Compare::Equal,
+                Blend::Add,
+            )],
+        }
+    }
+}
+
+/// A 3D tile's step over the finest level drawn at each pixel: `vertex` then `fragment`, its depth tested and written
+const fn level_step((vertex, fragment): (&'static str, &'static str), blend: Blend) -> Step {
+    Step {
+        vertex,
+        fragment,
+        depth_write: true,
+        compare: Compare::LessEqual,
+        stencil: Stencil::Level,
+        colors: true,
+        blend,
+    }
+}
+
+const PLAIN_TILE: TileSteps = TileSteps::of("vertex_plain");
+const FEATURED_TILE: TileSteps = TileSteps::of("vertex");
+/// A 3D tile's points, facing the screen, over the finest level: their depth tested, not written, nor the stencil
+const TILE_POINT_STEPS: [Step; 1] = [Step {
+    vertex: "vertex_point",
+    fragment: "fragment_point",
+    depth_write: false,
+    compare: Compare::LessEqual,
+    stencil: Stencil::Leveled,
+    colors: true,
+    blend: Blend::Alpha,
+}];
+
 /// A flow's trails, hidden by the relief and by the buildings in front of them
 const FLOW: [Step; 1] = [over(
     ("vertex", "fragment"),
@@ -824,6 +947,19 @@ const fn model_steps((vertices, glass, part): (ModelVertices, bool, ModelPart), 
     }
 }
 
+/// A 3D tile's steps in `pass`, by whether its vertices have features and the part of its draws it is
+const fn tile_steps((featured, part): (bool, ModelPart), pass: Pass) -> &'static [Step] {
+    let steps = if featured { &FEATURED_TILE } else { &PLAIN_TILE };
+
+    match (part, pass) {
+        (ModelPart::Seen, Pass::Color) => &steps.color,
+        (ModelPart::Lit, Pass::Lights) => &steps.lights,
+        (ModelPart::All, Pass::Pick) => &steps.pick,
+        (ModelPart::Shadow, Pass::Depth) => &steps.depth,
+        _ => &[],
+    }
+}
+
 /// A line layer's steps in `pass`: on the ground or in space (`lifted`), translucent ones each pixel blended once
 const fn line_steps((translucent, lifted): (bool, bool), pass: Pass) -> &'static [Step] {
     match (pass, lifted, translucent) {
@@ -977,6 +1113,10 @@ impl Material {
             Self::Flow => Shader::Flow,
             Self::Symbols { .. } => Shader::Symbols,
             Self::Models { .. } => Shader::Models,
+            Self::Tiles3d { .. } | Self::TilePoints => Shader::Tiles3d {
+                // Its meshes and points: the splats, projected by compute, are the backend's own pass
+                projected: false,
+            },
         }
     }
 
@@ -997,6 +1137,13 @@ impl Material {
             Self::TileLines { .. } | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
             Self::TileCircles | Self::Circles => one(&POINT_BUFFER, Topology::Strip),
             Self::Symbols { .. } => one(&QUAD_BUFFER, Topology::Strip),
+            Self::Tiles3d { featured, .. } => Vertices {
+                buffers: if featured { &TILE_FEATURED } else { &TILE_PLAIN },
+                topology: Topology::Triangles,
+                front: Winding::Counterclockwise,
+                cull: false,
+            },
+            Self::TilePoints => one(&TILE_POINTS, Topology::Strip),
             Self::Models { vertices, .. } => Vertices {
                 buffers: match vertices {
                     ModelVertices::Plain => &MODEL_PLAIN,
@@ -1101,6 +1248,8 @@ impl Material {
                 },
                 _,
             ) => model_steps((vertices, glass, part), pass),
+            (Self::Tiles3d { featured, part, .. }, _) => tile_steps((featured, part), pass),
+            (Self::TilePoints, Pass::Color) => &TILE_POINT_STEPS,
             (Self::Volumes, Pass::Pick) => &PICK_VOLUMES,
             (
                 Self::Fills {
@@ -1133,7 +1282,8 @@ impl Material {
                 | Self::Volumes
                 | Self::Network { .. }
                 | Self::Flow
-                | Self::Symbols { .. },
+                | Self::Symbols { .. }
+                | Self::TilePoints,
                 _,
             ) => &[],
         }
@@ -1172,6 +1322,12 @@ mod tests {
                 glass: false,
                 part: ModelPart::Seen,
             },
+            Material::Tiles3d {
+                featured: true,
+                textured: false,
+                part: ModelPart::Seen,
+            },
+            Material::TilePoints,
         ];
 
         for material in materials {
@@ -1241,6 +1397,27 @@ mod tests {
             Material::Network { halo: true },
             Material::Flow,
             Material::Symbols { tested: true },
+            Material::TilePoints,
+            Material::Tiles3d {
+                featured: true,
+                textured: true,
+                part: ModelPart::Seen,
+            },
+            Material::Tiles3d {
+                featured: false,
+                textured: false,
+                part: ModelPart::Lit,
+            },
+            Material::Tiles3d {
+                featured: true,
+                textured: false,
+                part: ModelPart::All,
+            },
+            Material::Tiles3d {
+                featured: false,
+                textured: false,
+                part: ModelPart::Shadow,
+            },
             Material::Models {
                 vertices: ModelVertices::Skinned,
                 textured: true,

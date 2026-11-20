@@ -185,12 +185,15 @@ impl Engine {
         };
         let found = layer
             .draws
+            .scene
             .picked
             .iter()
             .rev()
             .find(|(base, _)| *base <= index)
             .and_then(|&(base, tile)| match layer.states.get(tile) {
-                Some(State::Ready(mesh)) if index - base < mesh.feature_count.max(1) => Some((mesh, index - base)),
+                Some(State::Ready(mesh)) if index - base < mesh.tile.mesh.feature_count.max(1) => {
+                    Some((mesh, index - base))
+                }
                 _ => None,
             });
         let Some((mesh, feature)) = found else {
