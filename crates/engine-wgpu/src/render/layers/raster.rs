@@ -34,7 +34,7 @@ use crate::layer::Loading;
 use crate::render::draw::memory::Memory;
 use fetch::Pixels;
 use glam::DVec2;
-use isard_core::draw::gpu::Pool;
+use isard_core::draw::gpu::Image;
 use isard_core::draw::overlay::TilePool;
 use isard_core::raster::cache::{Cache, Install, Motion, Plan, Sample};
 use isard_core::raster::mask::{Cover, Mask};
@@ -217,7 +217,7 @@ pub struct RasterSource {
     /// The pool as the pass binds it
     view: wgpu::TextureView,
     /// The pool as the layers over the ground bind it (`TilePool`)
-    handle: Pool,
+    handle: Image,
     cache: Cache,
     /// Requests in flight: their abort handle, start time (ms) and whether their server answered
     in_flight: HashMap<TileId, (Abort, f64, Rc<Cell<bool>>)>,
@@ -321,7 +321,7 @@ impl RasterSource {
             ..Default::default()
         });
         let generation = next_generation();
-        let handle = memory.pool(view.clone());
+        let handle = memory.image(view.clone());
 
         Self {
             clip: UNCLIPPED,
@@ -1008,7 +1008,7 @@ impl TilePool for RasterSource {
         [self.options.opacity, self.options.saturation]
     }
 
-    fn pool(&self) -> &Pool {
+    fn pool(&self) -> &Image {
         &self.handle
     }
 }

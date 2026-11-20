@@ -61,7 +61,7 @@ flowchart TB
       every pipeline), `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the
       depth bias, the relief through a page table; its uniforms and page tables on the memory port, the tables
       `Gpu::grid`s sized by the extent; a raster source read through the core's `TilePool`, its pool bound by handle,
-      `draw::gpu::Pool`, kept by `render::draw::memory`, still made and filled by the engine until #529's step 4), `draped`, `table` (the tables read with `textureLoad`), `grid`,
+      `draw::gpu::Image`, kept by `render::draw::memory`, still made and filled by the engine until #529's step 4), `draped`, `table` (the tables read with `textureLoad`), `grid`,
       `mips` (mipmaps drawn on the GPU), `inputs` (the uniforms and textures of the page's WGSL: ground and shader
       layers).
   - `render::Shared` (`engine.shared`): the groups' layouts, the empty textures, the pipelines of each kind of layer,

@@ -82,8 +82,8 @@ pub enum Object {
     Buffer(u32),
     /// A table, by its number
     Table(u32),
-    /// A pool of tiles, by its number
-    Pool(u32),
+    /// A texture the backend made itself (`Image`), by its number
+    Image(u32),
 }
 
 /// The objects given back since the backend last freed them, shared by its handles (one thread: see the module)
@@ -130,17 +130,17 @@ impl Drop for Buffer {
     }
 }
 
-/// A pool of tiles of the backend's (the slots of a raster source's tiles, as layers a texture array), by its number;
-/// given back when dropped. The backend makes and fills it (the tiles' images are its uploads until #529's step 4):
-/// the scene names it, to bind it under a layer (its relief, a raster draped on it)
+/// A texture the backend made and fills itself, by its number; given back when dropped. The scene names it to bind it:
+/// a raster source's pool of tiles (its slots as layers of an array, filled by the backend until #529's step 4) under
+/// a layer, the icon atlas, the relief's ground depth, a vector layer's pixels' colors over the relief
 #[derive(Debug)]
-pub struct Pool {
+pub struct Image {
     id: u32,
     released: Released,
 }
 
-impl Pool {
-    /// The backend's handle (`id`) of a pool, given back into `released` when dropped. For a backend only: `id` names a
+impl Image {
+    /// The backend's handle (`id`) of an image, given back into `released` when dropped. For a backend only: `id` names a
     /// live object of its own, no other handle naming it
     #[must_use]
     pub fn new(id: u32, released: Released) -> Self {
@@ -156,13 +156,13 @@ impl Pool {
     /// The object it names
     #[must_use]
     pub fn object(&self) -> Object {
-        Object::Pool(self.id)
+        Object::Image(self.id)
     }
 }
 
-impl Drop for Pool {
+impl Drop for Image {
     fn drop(&mut self) {
-        self.released.borrow_mut().push(Object::Pool(self.id));
+        self.released.borrow_mut().push(Object::Image(self.id));
     }
 }
 

@@ -35,8 +35,8 @@ const MAX_SIDE: u32 = 16_384;
 pub struct Objects {
     buffers: Slots<MetalBuffer>,
     tables: Slots<MetalTexture>,
-    /// The raster sources' pools (none made on Metal before #529's step 4)
-    pools: Slots<MetalTexture>,
+    /// The textures the backend made itself, kept by handle (`gpu::Image`: none made on Metal before #529's step 4)
+    images: Slots<MetalTexture>,
 }
 
 impl Objects {
@@ -48,12 +48,12 @@ impl Objects {
             .unwrap_or_else(|| unreachable!("a live handle's buffer is kept"))
     }
 
-    /// The texture of a table or a pool by its number, none once freed
+    /// The texture of a table or an image by its number, none once freed
     #[must_use]
     pub fn texture(&self, object: Object) -> Option<&ProtocolObject<dyn MTLTexture>> {
         match object {
             Object::Table(id) => self.tables.get(Handle(id)).map(|t| &**t),
-            Object::Pool(id) => self.pools.get(Handle(id)).map(|t| &**t),
+            Object::Image(id) => self.images.get(Handle(id)).map(|t| &**t),
             Object::Buffer(_) => None,
         }
     }
@@ -284,12 +284,12 @@ impl Gpu for Memory {
             match object {
                 Object::Buffer(id) => drop(objects.buffers.remove(Handle(id))),
                 Object::Table(id) => drop(objects.tables.remove(Handle(id))),
-                Object::Pool(id) => drop(objects.pools.remove(Handle(id))),
+                Object::Image(id) => drop(objects.images.remove(Handle(id))),
             }
         }
         objects.buffers.release();
         objects.tables.release();
-        objects.pools.release();
+        objects.images.release();
     }
 }
 
