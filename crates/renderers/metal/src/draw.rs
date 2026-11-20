@@ -338,6 +338,13 @@ struct FrameTextures {
     effects: [Image; 2],
 }
 
+/// A frame encoded, not committed: its command buffer, its resolved colors, the last effect's image (none without one)
+type Encoded = (
+    Retained<ProtocolObject<dyn MTLCommandBuffer>>,
+    MetalTexture,
+    Option<Object>,
+);
+
 /// What a frame drew, and its time (`Renderer::time_nodes`)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FrameTime {
@@ -585,14 +592,7 @@ impl Renderer {
         effects: &[EffectDraw<'_>],
         clear: [f64; 4],
         (width, height): (u32, u32),
-    ) -> Result<
-        (
-            Retained<ProtocolObject<dyn MTLCommandBuffer>>,
-            MetalTexture,
-            Option<Object>,
-        ),
-        String,
-    > {
+    ) -> Result<Encoded, String> {
         self.frame_textures((width, height))?;
         self.counts.set((0, 0));
 
