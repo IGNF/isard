@@ -364,6 +364,8 @@ impl Resources for NetworkLayer {
             vertices: Some(&self.levels.get(draw.mesh.0 as usize)?.pieces),
             indices: None,
             instances: None,
+            more: None,
+            short: false,
         })
     }
 

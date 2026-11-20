@@ -66,6 +66,15 @@ impl Objects {
             .and_then(|(texture, _)| texture.as_ref())
     }
 
+    /// The buffer behind `object`, when it is a live buffer's
+    #[must_use]
+    pub fn buffer_of(&self, object: Object) -> Option<&wgpu::Buffer> {
+        match object {
+            Object::Buffer(id) => self.buffers.get(Handle(id)),
+            Object::Table(_) | Object::Image(_) => None,
+        }
+    }
+
     fn texture(&self, table: &Table) -> &(wgpu::Texture, wgpu::TextureView) {
         self.tables
             .get(Handle(table.id()))
@@ -107,6 +116,8 @@ pub struct Memory {
     released: Released,
     /// By the number of what they are kept by, a buffer's then a table's
     groups: RefCell<[Kept; 3]>,
+    /// The mipmaps' pipeline (`Gpu::image`), made with the first image mipmapped
+    mips: std::cell::OnceCell<crate::render::shared::mips::Mips>,
 }
 
 impl Memory {
@@ -125,6 +136,7 @@ impl Memory {
             objects: RefCell::default(),
             released: Released::default(),
             groups: RefCell::default(),
+            mips: std::cell::OnceCell::new(),
         }
     }
 
@@ -141,7 +153,7 @@ impl Memory {
     }
 
     /// A texture the engine made, kept by handle (its view, as the groups bind it)
-    pub fn image(&self, view: wgpu::TextureView) -> Image {
+    pub fn keep_view(&self, view: wgpu::TextureView) -> Image {
         let Handle(id) = self.objects.borrow_mut().images.insert((None, view));
 
         Image::new(id, self.released.clone())
@@ -391,6 +403,67 @@ impl Gpu for Memory {
                 depth_or_array_layers: 1,
             },
         );
+    }
+
+    fn image(&self, rgba: &[u8], (width, height): (u32, u32), mipmapped: bool) -> Result<Image, String> {
+        let most = self.device.limits().max_texture_dimension_2d;
+
+        if width.max(height) > most || width == 0 || height == 0 {
+            return Err(format!("an image of {width} × {height}, past the GPU's"));
+        }
+        if rgba.len() < (width * height) as usize * 4 {
+            return Err(format!("an image of {width} × {height}: {} bytes", rgba.len()));
+        }
+
+        let size = wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("image"),
+            size,
+            mip_level_count: if mipmapped {
+                size.max_mips(wgpu::TextureDimension::D2)
+            } else {
+                1
+            },
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: crate::render::shared::mips::Mips::FORMAT,
+            // Drawn into: its mipmaps, each level from the one above it
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+
+        self.queue.write_texture(
+            texture.as_image_copy(),
+            &rgba[..(width * height) as usize * 4],
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 4),
+                rows_per_image: None,
+            },
+            size,
+        );
+        if mipmapped {
+            let mips = self
+                .mips
+                .get_or_init(|| crate::render::shared::mips::Mips::new(&self.device));
+            let mut encoder = self
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("mips") });
+
+            mips.generate(&self.device, &mut encoder, &texture);
+            self.queue.submit([encoder.finish()]);
+        }
+
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
+
+        Ok(Image::new(id, self.released.clone()))
     }
 
     fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]) {

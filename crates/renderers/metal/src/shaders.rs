@@ -76,13 +76,13 @@ pub const fn vertex_buffer(index: u8) -> u8 {
     BUFFERS - 1 - index
 }
 
-/// `shader` in MSL: parsed, validated, its overrides given their defaults (a pipeline's own values come with step 2's
-/// pipelines), each resource given its slot
+/// `shader` in MSL: parsed, validated, its overrides given `constants` (a material's: a model's `TEXTURED`) and
+/// their defaults past them, each resource given its slot
 ///
 /// # Errors
 ///
 /// What naga says of a module it cannot parse, validate or translate, or one binding more buffers than Metal has
-pub fn translate(shader: &Shader) -> Result<Translated, String> {
+pub fn translate(shader: &Shader, constants: &[(&str, f64)]) -> Result<Translated, String> {
     let wgsl = shader.source();
     let module = naga::front::wgsl::parse_str(&wgsl).map_err(|e| e.emit_to_string(&wgsl))?;
     let info = Validator::new(ValidationFlags::all(), CAPABILITIES)
@@ -92,7 +92,10 @@ pub fn translate(shader: &Shader) -> Result<Translated, String> {
         &module,
         &info,
         None,
-        &naga::back::PipelineConstants::default(),
+        &constants
+            .iter()
+            .map(|&(name, value)| (name.to_owned(), value))
+            .collect(),
     )
     .map_err(|e| e.to_string())?;
     let slots = slots(&module)?;
@@ -401,7 +404,7 @@ fn fragment() -> @location(0) vec4f {
     fn every_module_translates() {
         let failures: Vec<String> = every()
             .iter()
-            .filter_map(|shader| translate(shader).err().map(|e| format!("{}: {e}", shader.label())))
+            .filter_map(|shader| translate(shader, &[]).err().map(|e| format!("{}: {e}", shader.label())))
             .collect();
 
         assert!(failures.is_empty(), "{}", failures.join("\n\n"));
@@ -409,7 +412,7 @@ fn fragment() -> @location(0) vec4f {
 
     #[test]
     fn the_extrusions_resources_are_numbered_by_kind() {
-        let extrusions = translate(&Shader::Extrusions).expect("translated");
+        let extrusions = translate(&Shader::Extrusions, &[]).expect("translated");
 
         // The view's uniforms first
         assert_eq!(extrusions.slots.get(&(0, 0)), Some(&Slot::Buffer(0)));
@@ -433,7 +436,7 @@ fn fragment() -> @location(0) vec4f {
         let failures: Vec<String> = every()
             .iter()
             .filter_map(|shader| {
-                translate(shader)
+                translate(shader, &[])
                     .and_then(|translated| device.library(&translated.source).map(drop))
                     .err()
                     .map(|e| format!("{}: {e}", shader.label()))

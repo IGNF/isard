@@ -417,9 +417,6 @@ impl DrawPipelines {
     }
 }
 
-/// A model's mesh's attributes (position, uv, in f32), a 3D Tiles mesh's quantized (`tiles3d::vertices::Quantization`:
-/// its position in two words, its uv in unorm16), the feature of their vertices
-pub(crate) const MESH: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2];
 const QUANTIZED: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Uint32x2, 1 => Unorm16x2];
 pub(crate) const FEATURE: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float32];
 

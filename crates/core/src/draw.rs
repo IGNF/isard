@@ -119,6 +119,20 @@ pub enum Material {
         /// In space
         lifted: bool,
     },
+    /// A model's primitive (`Mesh`: its vertices, the instances, its features or skin; indexed), at every instance:
+    /// textured or not (`TEXTURED`), glass (its color's alpha under 1) or not, and the part of its draws: those the
+    /// camera can show in the frame, the same lit at night, all in the picking pass (their index the instance's), those
+    /// the camera or the sun can show in a scene's depth
+    Models {
+        /// Its vertices' buffers
+        vertices: material::ModelVertices,
+        /// Textured
+        textured: bool,
+        /// Translucent
+        glass: bool,
+        /// Its draws' part
+        part: material::ModelPart,
+    },
     /// A symbol layer's glyphs and icons (`cartography::symbols::Quad` instances), facing the screen; `tested`, against
     /// the depth (in relief, or hidden by the buildings without the scene's depth)
     Symbols {
@@ -179,6 +193,10 @@ impl Material {
             | Self::Network { halo: true }
             | Self::Flow
             | Self::Symbols { .. }
+            | Self::Models {
+                part: material::ModelPart::Seen,
+                ..
+            }
             | Self::Ground { lifted: false }
             | Self::Space
             | Self::Atmosphere
@@ -191,8 +209,30 @@ impl Material {
             | Self::Fills { .. }
             | Self::Volumes
             | Self::Network { halo: false } => Passes::NONE.with(Pass::Color).with(Pass::Pick),
-            Self::TileGlow => Passes::NONE.with(Pass::Lights),
+            Self::TileGlow
+            | Self::Models {
+                part: material::ModelPart::Lit,
+                ..
+            } => Passes::NONE.with(Pass::Lights),
+            Self::Models {
+                part: material::ModelPart::All,
+                ..
+            } => Passes::NONE.with(Pass::Pick),
+            Self::Models {
+                part: material::ModelPart::Shadow,
+                ..
+            } => Passes::NONE.with(Pass::Depth),
             Self::Ground { lifted: true } => Passes::NONE.with(Pass::Color).with(Pass::Depth).with(Pass::Pick),
+        }
+    }
+
+    /// The overrides its module takes for it (`override` in its WGSL): a model's `TEXTURED`
+    #[must_use]
+    pub const fn constants(self) -> &'static [(&'static str, f64)] {
+        match self {
+            Self::Models { textured: true, .. } => &[("TEXTURED", 1.0)],
+            Self::Models { textured: false, .. } => &[("TEXTURED", 0.0)],
+            _ => &[],
         }
     }
 
@@ -255,6 +295,10 @@ pub struct Mesh<'a> {
     /// the draw's first (`Draw::instances`: the WebGL2 fallback has no first instance); of a material of instances alone
     /// (a line's pieces in space, their heights), bound from each span's first as the first buffer
     pub instances: Option<&'a gpu::Buffer>,
+    /// Its material's third buffer, of vertices, bound whole: a model's features or skin
+    pub more: Option<&'a gpu::Buffer>,
+    /// Its indices are 16 bits (u16), else 32
+    pub short: bool,
 }
 
 /// What a layer holds on the GPU for a draw (a mesh's buffers, a draw's bindings), by a number the layer gives
@@ -479,6 +523,16 @@ pub enum Bindings<'a> {
         features: Group<'a>,
         /// The layer's uniforms
         circles: Group<'a>,
+    },
+    /// A model's primitive's draw (`Material::Models`): its anchor and drape, its own group at 2, its image at 3
+    Models {
+        /// Its anchor over the ground and the raster draped on it (`draw::overlay`)
+        overlay: Group<'a>,
+        /// Its slot of the primitives' uniforms (its color, the feature highlighted, its glow), the sampler (the
+        /// backend's), the palette of the model's joints (binding 2, a buffer; the backend's still one without)
+        primitive: Group<'a>,
+        /// Its image (binding 1, no uniforms: `Group::tables`; the backend's white texel without)
+        image: Group<'a>,
     },
     /// A symbol layer's draw (`Material::Symbols`): no features' group, its own at 2, the scene's depth at 3
     Symbols {

@@ -122,6 +122,8 @@ impl Resources for VolumeLayer {
             vertices: Some(&self.vertices),
             indices: Some(&self.indices),
             instances: None,
+            more: None,
+            short: false,
         })
     }
 

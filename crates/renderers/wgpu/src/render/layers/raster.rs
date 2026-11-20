@@ -870,4 +870,8 @@ impl TilePool for RasterSource {
     fn height_range(&self, min: glam::DVec2, max: glam::DVec2) -> (f32, f32) {
         self.tiles.height_range(min, max)
     }
+
+    fn altitude(&self, m: glam::DVec2) -> Option<f64> {
+        Self::altitude(self, m)
+    }
 }

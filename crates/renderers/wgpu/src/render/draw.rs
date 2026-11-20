@@ -57,6 +57,15 @@ impl<T: draw::Resources> Resources for T {
                 Some((groups::tile_features(shared, &features), features.offset)),
                 Some((groups::vector_sublayers(shared, &sublayer)?, sublayer.offset)),
             ]),
+            draw::Bindings::Models {
+                overlay,
+                primitive,
+                image,
+            } => Some([
+                Some((groups::overlay(shared, &overlay), overlay.offset)),
+                Some((groups::models(shared, &primitive)?, primitive.offset)),
+                Some((groups::model_image(shared, &image)?, None)),
+            ]),
             draw::Bindings::Symbols {
                 overlay,
                 symbols,
@@ -125,6 +134,8 @@ pub struct Materials {
     pub tiles: OnceCell<steps::Steps>,
     /// A circle layer's (`Material::Circles`)
     pub circles: OnceCell<Rc<crate::render::layers::features::circles::Pipelines>>,
+    /// A model layer's (`Material::Models`)
+    pub models: OnceCell<Rc<crate::render::layers::models::Pipelines>>,
     /// A symbol layer's (`Material::Symbols`)
     pub symbols: OnceCell<Rc<crate::render::layers::symbols::Pipelines>>,
     /// A flow's (`Material::Flow`)
@@ -156,6 +167,7 @@ impl Materials {
             Material::Network { .. } => self.network.get().map(|network| &network.steps),
             Material::Flow => self.flow.get().map(|flow| &flow.steps),
             Material::Symbols { .. } => self.symbols.get().map(|symbols| &symbols.steps),
+            Material::Models { .. } => self.models.get().map(|models| &models.steps),
             _ => self.tiles.get(),
         };
 
@@ -229,7 +241,18 @@ pub fn encode_part(
                     if let Some(vertices) = vertices {
                         pass.set_vertex_buffer(0, vertices.slice(..));
                     }
-                    pass.set_index_buffer(objects.buffer(indices).slice(..), wgpu::IndexFormat::Uint32);
+                    // A third buffer whole (a model's features or skin)
+                    if let Some(more) = mesh.more {
+                        pass.set_vertex_buffer(2, objects.buffer(more).slice(..));
+                    }
+
+                    let format = if mesh.short {
+                        wgpu::IndexFormat::Uint16
+                    } else {
+                        wgpu::IndexFormat::Uint32
+                    };
+
+                    pass.set_index_buffer(objects.buffer(indices).slice(..), format);
                     for span in list.spans(draw) {
                         pass.draw_indexed(span.first..span.end, 0, instances.clone());
                     }

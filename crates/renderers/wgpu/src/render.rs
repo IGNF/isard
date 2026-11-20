@@ -41,7 +41,6 @@ pub struct Shared {
     #[cfg(target_arch = "wasm32")]
     pub tiles3d: OnceCell<Rc<layers::tiles3d::draw::Pipelines>>,
     #[cfg(target_arch = "wasm32")]
-    pub models: OnceCell<Rc<layers::models::Pipelines>>,
     #[cfg(target_arch = "wasm32")]
     pub points: OnceCell<Rc<layers::points::Pipelines>>,
     /// The mipmaps of the still images thrown or laid in the scene (`engine::images::copy_image`), and the sampler
@@ -84,7 +83,6 @@ impl Shared {
             #[cfg(target_arch = "wasm32")]
             tiles3d: OnceCell::new(),
             #[cfg(target_arch = "wasm32")]
-            models: OnceCell::new(),
             #[cfg(target_arch = "wasm32")]
             points: OnceCell::new(),
             #[cfg(target_arch = "wasm32")]

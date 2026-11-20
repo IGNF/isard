@@ -278,7 +278,7 @@ impl Effects {
                 (
                     color.clone(),
                     view("effect ids depth", crate::gpu::DEPTH),
-                    memory.image(color),
+                    memory.keep_view(color),
                 )
             }),
         });

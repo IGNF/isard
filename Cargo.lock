@@ -885,6 +885,7 @@ dependencies = [
  "glam",
  "isard-core",
  "isard-scene",
+ "isard-tiles3d",
  "isard-weather",
  "naga",
  "objc2 0.6.5",
@@ -915,6 +916,7 @@ dependencies = [
  "bytemuck",
  "glam",
  "isard-core",
+ "isard-tiles3d",
  "isard-weather",
 ]
 

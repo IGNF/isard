@@ -277,6 +277,8 @@ impl Resources for LineLayer {
             vertices: Some(&self.pieces),
             indices: None,
             instances: self.heights.as_ref(),
+            more: None,
+            short: false,
         })
     }
 

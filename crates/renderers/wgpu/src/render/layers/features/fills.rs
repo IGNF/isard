@@ -195,7 +195,7 @@ impl PixelFeatures {
 
         Self {
             size: frame.canvas,
-            image: frame.shared.memory.image(view.clone()),
+            image: frame.shared.memory.keep_view(view.clone()),
             view,
         }
     }

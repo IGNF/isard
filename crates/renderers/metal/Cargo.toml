@@ -29,3 +29,5 @@ glam = { workspace = true }
 isard-scene = { path = "../../scene" }
 isard-weather = { path = "../../weather" }
 png = "0.18"
+# The models' files decoded (`tests/pictures.rs`'s `models`)
+tiles3d = { package = "isard-tiles3d", path = "../../tiles3d", default-features = false }

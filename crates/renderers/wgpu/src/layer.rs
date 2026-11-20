@@ -135,6 +135,7 @@ impl Frame<'_> {
             gpu: &self.shared.memory,
             camera: self.camera,
             view: self.view,
+            sun: self.sun,
             pixel_ratio: self.pixel_ratio,
             relief: self
                 .relief

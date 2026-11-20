@@ -87,7 +87,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   layer over Web Mercator's plane, its pool a texture array of the port, `Gpu::array`), both 0 pixels apart from
   wgpu's pictures; the vector tiles' and the ground's materials (`Tile…`, `Ground`) described in the core. Then the
   circle, line and fill layers (`feature_lines`, `circles`, `feature_fills`, `fills_over_relief`: a shadow volume over
-  the relief, `feature_volumes`, `network`, `network_over_relief`, `flow`, `symbols`), 0 pixels apart. The picking on Metal too (`Renderer::pick`:
+  the relief, `feature_volumes`, `network`, `network_over_relief`, `flow`, `symbols`, `models`), 0 pixels apart. The models load natively too
+  (a glTF / GLB fetched through the application's network, decoded in the thread, its images by the application's
+  decoder; no Draco nor KTX2 natively yet): `addModels` in the native app. The picking on Metal too (`Renderer::pick`:
   the same answers as wgpu's at a grid of points, flat and over the relief), and the features' ids the effects read (the
   frame's graph's `ids` node, `effect_ids`).
 

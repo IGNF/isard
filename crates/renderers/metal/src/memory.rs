@@ -406,6 +406,66 @@ impl Gpu for Memory {
         });
     }
 
+    fn image(&self, rgba: &[u8], (width, height): (u32, u32), mipmapped: bool) -> Result<Image, String> {
+        if width.max(height) > MAX_SIDE || width == 0 || height == 0 {
+            return Err(format!("an image of {width} × {height}, past {MAX_SIDE}"));
+        }
+
+        let bytes = (width * height) as usize * 4;
+
+        if rgba.len() < bytes {
+            return Err(format!("an image of {width} × {height}: {} bytes", rgba.len()));
+        }
+
+        let levels = if mipmapped { width.max(height).bit_width() } else { 1 };
+        let descriptor = MTLTextureDescriptor::new();
+
+        descriptor.setTextureType(MTLTextureType::Type2D);
+        descriptor.setPixelFormat(MTLPixelFormat::RGBA8Unorm);
+        // SAFETY: a size within the largest 2D texture of the GPUs Metal runs on, its levels down to 1 × 1
+        unsafe {
+            descriptor.setWidth(width as usize);
+            descriptor.setHeight(height as usize);
+            descriptor.setMipmapLevelCount(levels as usize);
+        }
+        descriptor.setStorageMode(MTLStorageMode::Private);
+        descriptor.setUsage(MTLTextureUsage::ShaderRead);
+
+        let texture = self
+            .device
+            .newTextureWithDescriptor(&descriptor)
+            .ok_or_else(|| format!("an image of {width} × {height}"))?;
+
+        self.copy(&rgba[..bytes], |encoder, staging| {
+            // SAFETY: the staging buffer holds the image's `height` rows of `width` texels, its level 0 as large;
+            // Metal's command buffer keeps both alive
+            unsafe {
+                encoder.copyFromBuffer_sourceOffset_sourceBytesPerRow_sourceBytesPerImage_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
+                    staging,
+                    0,
+                    width as usize * 4,
+                    bytes,
+                    MTLSize {
+                        width: width as usize,
+                        height: height as usize,
+                        depth: 1,
+                    },
+                    &texture,
+                    0,
+                    0,
+                    MTLOrigin { x: 0, y: 0, z: 0 },
+                );
+            }
+            if mipmapped {
+                encoder.generateMipmapsForTexture(&texture);
+            }
+        });
+
+        let Handle(id) = self.objects.borrow_mut().images.insert(texture);
+
+        Ok(Image::new(id, self.released.clone()))
+    }
+
     fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]) {
         let objects = self.objects();
         let Some(texture) = objects.texture(array.object()) else {

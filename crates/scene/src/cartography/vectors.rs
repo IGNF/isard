@@ -856,21 +856,29 @@ impl Resources for VectorLayer {
                 vertices: Some(&tile.blocks),
                 indices: Some(&tile.block_indices),
                 instances: None,
+                more: None,
+                short: false,
             }),
             Material::TileFills { .. } => Some(Mesh {
                 vertices: Some(&tile.fill_vertices),
                 indices: Some(&tile.fill_indices),
                 instances: None,
+                more: None,
+                short: false,
             }),
             Material::TileLines { .. } | Material::TileGlow => Some(Mesh {
                 vertices: Some(&tile.pieces),
                 indices: None,
                 instances: None,
+                more: None,
+                short: false,
             }),
             Material::TileCircles => Some(Mesh {
                 vertices: Some(&tile.points),
                 indices: None,
                 instances: None,
+                more: None,
+                short: false,
             }),
             // Not a vector tile's: the ground's, the backdrop's, another layer's
             Material::Ground { .. }
@@ -884,7 +892,8 @@ impl Resources for VectorLayer {
             | Material::Volumes
             | Material::Network { .. }
             | Material::Flow
-            | Material::Symbols { .. } => None,
+            | Material::Symbols { .. }
+            | Material::Models { .. } => None,
         }
     }
 

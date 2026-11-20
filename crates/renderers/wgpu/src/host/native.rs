@@ -44,6 +44,12 @@ impl Image {
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
     }
+
+    /// Its width and height
+    #[must_use]
+    pub const fn dimensions(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
 }
 
 impl DecodedImage for Image {
@@ -155,8 +161,9 @@ pub trait Network {
 
 /// The image decoder: an image's bytes (PNG, JPEG, WebP…) decoded, off the frame's thread where the application can
 pub trait Decoder {
-    /// The image of `bytes` at `size` × `size` (another size resized), straight alpha; None if it cannot be read
-    fn decode(&self, bytes: Vec<u8>, size: u32) -> LocalFuture<Option<Image>>;
+    /// The image of `bytes` at `size` × `size` (another size resized), or at its own size without (a model's
+    /// texture), straight alpha; None if it cannot be read
+    fn decode(&self, bytes: Vec<u8>, size: Option<u32>) -> LocalFuture<Option<Image>>;
 }
 
 thread_local! {
@@ -192,6 +199,33 @@ pub fn run_tasks() -> usize {
 
         started.len()
     })
+}
+
+/// A file fetched by URL through the application's network (a model's glTF or GLB), its body
+///
+/// # Errors
+///
+/// Without a network, on a network error or an error status
+pub async fn fetch_file(url: &str) -> Result<Vec<u8>, String> {
+    let network = NETWORK
+        .with(|n| n.borrow().clone())
+        .ok_or_else(|| format!("{url}: no network"))?;
+    let (status, body) = network
+        .get(url, false, &Abort::default())
+        .await
+        .ok_or_else(|| format!("{url}: not answered"))?;
+
+    super::status(status).map_err(|_| format!("{url}: status {status}"))?;
+
+    Ok(body)
+}
+
+/// An image of a file (a model's texture: PNG, JPEG…) decoded at its own size, straight alpha; None without a decoder
+/// or if it cannot be read
+pub async fn decode_file_image(bytes: Vec<u8>) -> Option<Image> {
+    let decoder = DECODER.with(|d| d.borrow().clone())?;
+
+    decoder.decode(bytes, None).await
 }
 
 /// The answer to a GET of a tile's URL through the application's network, its status sorted
@@ -257,7 +291,7 @@ impl Host for Native {
 
         let decoder = DECODER.with(|d| d.borrow().clone()).ok_or(Fetch::Missing)?;
 
-        sized(decoder.decode(body, size).await.ok_or(Fetch::Transient)?, size)
+        sized(decoder.decode(body, Some(size)).await.ok_or(Fetch::Transient)?, size)
     }
 
     async fn fetch_heights(request: &TileRequest<'_>) -> Result<(Vec<f32>, Option<Vec<u8>>), Fetch> {

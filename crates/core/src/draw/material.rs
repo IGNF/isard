@@ -22,6 +22,10 @@ pub enum Format {
     Float32x4,
     /// One u32
     Uint32,
+    /// Four u16
+    Uint16x4,
+    /// Four u16 read as 0 to 1
+    Unorm16x4,
 }
 
 impl Format {
@@ -30,7 +34,7 @@ impl Format {
     pub const fn bytes(self) -> u32 {
         match self {
             Self::Float32 | Self::Uint32 => 4,
-            Self::Float32x2 => 8,
+            Self::Float32x2 | Self::Uint16x4 | Self::Unorm16x4 => 8,
             Self::Float32x3 => 12,
             Self::Float32x4 => 16,
         }
@@ -111,6 +115,31 @@ pub enum Compare {
     LessEqual,
     /// Exactly where the depth was drawn: a translucent material's colors after its depth, the lights on the faces
     Equal,
+}
+
+/// A model's vertex buffers (`Material::Models`): its vertices and instances, and its vertices' features, or their skin
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ModelVertices {
+    /// Neither
+    Plain,
+    /// Their features
+    Featured,
+    /// Their skin, which holds their feature (a model with animations)
+    Skinned,
+}
+
+/// The part of a model's draws a draw is (`Material::Models`): what the camera can show in the frame, the same lit at
+/// night, all of them in the picking pass, what the camera or the sun can show in a scene's depth
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ModelPart {
+    /// In the frame
+    Seen,
+    /// Their glow at night
+    Lit,
+    /// Picked: every instance, its index the instance's
+    All,
+    /// In a scene's depth
+    Shadow,
 }
 
 /// How a step's colors meet what is drawn
@@ -461,6 +490,178 @@ const TESTED_SYMBOLS: [Step; 1] = [over(
     Stencil::None,
     Blend::Alpha,
 )];
+/// A model's vertex (`tiles3d::vertices`: x, y, z, u, v)
+const MODEL_VERTEX: [Attribute; 2] = [
+    Attribute {
+        location: 0,
+        format: Format::Float32x3,
+        offset: 0,
+    },
+    Attribute {
+        location: 1,
+        format: Format::Float32x2,
+        offset: 12,
+    },
+];
+
+/// A model's instance (`isard_core::city::models::INSTANCE_FLOATS`): its offset and altitude, the columns of its model
+/// matrix, its offset's low part, its latitude's and longitude's cosine and sine
+const MODEL_INSTANCE: [Attribute; 7] = [
+    Attribute {
+        location: 3,
+        format: Format::Float32x3,
+        offset: 0,
+    },
+    Attribute {
+        location: 4,
+        format: Format::Float32x3,
+        offset: 12,
+    },
+    Attribute {
+        location: 5,
+        format: Format::Float32x3,
+        offset: 24,
+    },
+    Attribute {
+        location: 6,
+        format: Format::Float32x3,
+        offset: 36,
+    },
+    Attribute {
+        location: 7,
+        format: Format::Float32x3,
+        offset: 48,
+    },
+    Attribute {
+        location: 8,
+        format: Format::Float32x2,
+        offset: 60,
+    },
+    Attribute {
+        location: 9,
+        format: Format::Float32x4,
+        offset: 68,
+    },
+];
+
+/// A model's vertices, then its instances; and its vertices' features, or their skin (`tiles3d::vertices::skin`: their
+/// palette entries, weights, feature)
+const MODEL_PLAIN: [VertexBuffer; 2] = [
+    VertexBuffer {
+        stride: 20,
+        attributes: &MODEL_VERTEX,
+        rate: Rate::Vertex,
+    },
+    VertexBuffer {
+        stride: 84,
+        attributes: &MODEL_INSTANCE,
+        rate: Rate::Instance,
+    },
+];
+const MODEL_FEATURED: [VertexBuffer; 3] = [
+    MODEL_PLAIN[0],
+    MODEL_PLAIN[1],
+    VertexBuffer {
+        stride: 4,
+        attributes: &[Attribute {
+            location: 2,
+            format: Format::Float32,
+            offset: 0,
+        }],
+        rate: Rate::Vertex,
+    },
+];
+const MODEL_SKINNED: [VertexBuffer; 3] = [
+    MODEL_PLAIN[0],
+    MODEL_PLAIN[1],
+    VertexBuffer {
+        stride: 20,
+        attributes: &[
+            Attribute {
+                location: 10,
+                format: Format::Uint16x4,
+                offset: 0,
+            },
+            Attribute {
+                location: 11,
+                format: Format::Unorm16x4,
+                offset: 8,
+            },
+            Attribute {
+                location: 2,
+                format: Format::Float32,
+                offset: 16,
+            },
+        ],
+        rate: Rate::Vertex,
+    },
+];
+
+/// A model's steps from its vertex entry point: opaque (its depth written), glass (tested only: it hides nothing
+/// behind it nor fights between its two faces), its glow at night (added on the faces drawn), the picking pass's, its
+/// depth in a scene's depth
+struct ModelSteps {
+    opaque: [Step; 1],
+    glass: [Step; 1],
+    lights: [Step; 1],
+    pick: [Step; 1],
+    depth: [Step; 1],
+}
+
+impl ModelSteps {
+    const fn of(vertex: &'static str) -> Self {
+        Self {
+            opaque: [model_step((vertex, "fragment"), true, Compare::LessEqual, Blend::Alpha)],
+            glass: [model_step(
+                (vertex, "fragment"),
+                false,
+                Compare::LessEqual,
+                Blend::Alpha,
+            )],
+            lights: [model_step(
+                (vertex, "fragment_lights"),
+                false,
+                Compare::Equal,
+                Blend::Add,
+            )],
+            pick: [model_step(
+                (vertex, "fragment_pick"),
+                true,
+                Compare::LessEqual,
+                Blend::Replace,
+            )],
+            depth: [model_step(
+                (vertex, "fragment_clip_depth"),
+                true,
+                Compare::LessEqual,
+                Blend::Replace,
+            )],
+        }
+    }
+}
+
+/// A model's step: `vertex` then `fragment`, its depth written or not, tested by `compare`, its colors blended so
+const fn model_step(
+    (vertex, fragment): (&'static str, &'static str),
+    depth_write: bool,
+    compare: Compare,
+    blend: Blend,
+) -> Step {
+    Step {
+        vertex,
+        fragment,
+        depth_write,
+        compare,
+        stencil: Stencil::None,
+        colors: true,
+        blend,
+    }
+}
+
+const PLAIN_MODEL: ModelSteps = ModelSteps::of("vertex_plain");
+const FEATURED_MODEL: ModelSteps = ModelSteps::of("vertex");
+const SKINNED_MODEL: ModelSteps = ModelSteps::of("vertex_skinned");
+
 /// A flow's trails, hidden by the relief and by the buildings in front of them
 const FLOW: [Step; 1] = [over(
     ("vertex", "fragment"),
@@ -603,6 +804,25 @@ const LIFTED_LINES: [Step; 1] = [line(true, "fragment", Stencil::None, Blend::Al
 const LIFTED_LINES_ONCE: [Step; 1] = [line(true, "fragment", Stencil::Once, Blend::Alpha)];
 const PICK_FEATURE_LINES: [Step; 1] = [line(false, "fragment_pick", Stencil::None, Blend::Replace)];
 const PICK_LIFTED_LINES: [Step; 1] = [line(true, "fragment_pick", Stencil::None, Blend::Replace)];
+
+/// A model's steps in `pass`, by its vertices, whether it is glass and the part of its draws it is
+const fn model_steps((vertices, glass, part): (ModelVertices, bool, ModelPart), pass: Pass) -> &'static [Step] {
+    let steps = match vertices {
+        ModelVertices::Plain => &PLAIN_MODEL,
+        ModelVertices::Featured => &FEATURED_MODEL,
+        ModelVertices::Skinned => &SKINNED_MODEL,
+    };
+
+    match (part, pass, glass) {
+        (ModelPart::Seen, Pass::Color, false) => &steps.opaque,
+        (ModelPart::Seen, Pass::Color, true) => &steps.glass,
+        (ModelPart::Lit, Pass::Lights, _) => &steps.lights,
+        (ModelPart::All, Pass::Pick, _) => &steps.pick,
+        // The glass casts no shadow
+        (ModelPart::Shadow, Pass::Depth, false) => &steps.depth,
+        _ => &[],
+    }
+}
 
 /// A line layer's steps in `pass`: on the ground or in space (`lifted`), translucent ones each pixel blended once
 const fn line_steps((translucent, lifted): (bool, bool), pass: Pass) -> &'static [Step] {
@@ -756,6 +976,7 @@ impl Material {
             Self::Network { .. } => Shader::Network,
             Self::Flow => Shader::Flow,
             Self::Symbols { .. } => Shader::Symbols,
+            Self::Models { .. } => Shader::Models,
         }
     }
 
@@ -776,6 +997,16 @@ impl Material {
             Self::TileLines { .. } | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
             Self::TileCircles | Self::Circles => one(&POINT_BUFFER, Topology::Strip),
             Self::Symbols { .. } => one(&QUAD_BUFFER, Topology::Strip),
+            Self::Models { vertices, .. } => Vertices {
+                buffers: match vertices {
+                    ModelVertices::Plain => &MODEL_PLAIN,
+                    ModelVertices::Featured => &MODEL_FEATURED,
+                    ModelVertices::Skinned => &MODEL_SKINNED,
+                },
+                topology: Topology::Triangles,
+                front: Winding::Counterclockwise,
+                cull: false,
+            },
             // Each segment of a trail a strip, its ends read from the ring of trails by its instance
             Self::Flow => Vertices {
                 buffers: &[],
@@ -864,6 +1095,12 @@ impl Material {
             (Self::Flow, Pass::Color) => &FLOW,
             (Self::Symbols { tested: false }, Pass::Color) => &SYMBOLS,
             (Self::Symbols { tested: true }, Pass::Color) => &TESTED_SYMBOLS,
+            (
+                Self::Models {
+                    vertices, glass, part, ..
+                },
+                _,
+            ) => model_steps((vertices, glass, part), pass),
             (Self::Volumes, Pass::Pick) => &PICK_VOLUMES,
             (
                 Self::Fills {
@@ -922,6 +1159,18 @@ mod tests {
             Material::Lines {
                 translucent: false,
                 lifted: true,
+            },
+            Material::Models {
+                vertices: ModelVertices::Skinned,
+                textured: false,
+                glass: false,
+                part: ModelPart::Seen,
+            },
+            Material::Models {
+                vertices: ModelVertices::Featured,
+                textured: false,
+                glass: false,
+                part: ModelPart::Seen,
             },
         ];
 
@@ -992,6 +1241,36 @@ mod tests {
             Material::Network { halo: true },
             Material::Flow,
             Material::Symbols { tested: true },
+            Material::Models {
+                vertices: ModelVertices::Skinned,
+                textured: true,
+                glass: false,
+                part: ModelPart::Seen,
+            },
+            Material::Models {
+                vertices: ModelVertices::Featured,
+                textured: false,
+                glass: true,
+                part: ModelPart::Seen,
+            },
+            Material::Models {
+                vertices: ModelVertices::Plain,
+                textured: false,
+                glass: false,
+                part: ModelPart::Lit,
+            },
+            Material::Models {
+                vertices: ModelVertices::Plain,
+                textured: false,
+                glass: false,
+                part: ModelPart::All,
+            },
+            Material::Models {
+                vertices: ModelVertices::Plain,
+                textured: false,
+                glass: false,
+                part: ModelPart::Shadow,
+            },
         ];
 
         for material in materials {

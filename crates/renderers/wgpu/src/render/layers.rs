@@ -8,7 +8,6 @@ pub mod extrusions;
 pub mod features;
 pub mod flow;
 pub mod ground;
-#[cfg(target_arch = "wasm32")]
 pub mod models;
 pub mod network;
 #[cfg(target_arch = "wasm32")]

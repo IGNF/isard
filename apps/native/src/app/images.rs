@@ -15,7 +15,7 @@ type Pixels = Option<(u32, u32, Vec<u8>)>;
 /// An image to decode, and where its pixels go
 struct Job {
     bytes: Vec<u8>,
-    size: u32,
+    size: Option<u32>,
     slot: Arc<Mutex<Option<Pixels>>>,
 }
 
@@ -62,19 +62,23 @@ fn decode_loop(wake: &Wake, queue: &Mutex<Receiver<Job>>) {
     }
 }
 
-/// An image's bytes as `size` × `size` RGBA8 pixels, straight alpha
-fn decode(bytes: &[u8], size: u32) -> Pixels {
+/// An image's bytes as RGBA8 pixels, straight alpha: `size` × `size` (resized), or at its own size without
+fn decode(bytes: &[u8], size: Option<u32>) -> Pixels {
     let mut rgba = image::load_from_memory(bytes).ok()?.into_rgba8();
 
-    if rgba.dimensions() != (size, size) {
+    if let Some(size) = size
+        && rgba.dimensions() != (size, size)
+    {
         rgba = image::imageops::resize(&rgba, size, size, FilterType::Triangle);
     }
 
-    Some((size, size, rgba.into_raw()))
+    let (width, height) = rgba.dimensions();
+
+    Some((width, height, rgba.into_raw()))
 }
 
 impl Decoder for Images {
-    fn decode(&self, bytes: Vec<u8>, size: u32) -> LocalFuture<Option<Image>> {
+    fn decode(&self, bytes: Vec<u8>, size: Option<u32>) -> LocalFuture<Option<Image>> {
         let slot = Arc::new(Mutex::new(None));
 
         if self

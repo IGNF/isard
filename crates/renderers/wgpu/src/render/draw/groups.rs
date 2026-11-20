@@ -311,6 +311,54 @@ pub fn network(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
     }))
 }
 
+/// A model's primitive's group (2): its slot of the primitives' uniforms (a dynamic offset), the images' sampler, the
+/// palette of its joints (a buffer); None before the first model layer made the material's pipelines (and its layout)
+pub fn models(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let pipelines = shared.materials.models.get()?;
+
+    Some(shared.memory.group(key("models", group), |objects| {
+        let palette = group.objects[1]
+            .and_then(|object| objects.buffer_of(object))
+            .unwrap_or_else(|| unreachable!("a model's palette is alive"));
+        let entries = [
+            uniforms(
+                objects,
+                group,
+                size_of::<isard_scene::city::models::PrimitiveUniforms>() as u64,
+            ),
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(&pipelines.sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: palette.as_entire_binding(),
+            },
+        ];
+
+        create(shared, "models", &pipelines.layout, &entries)
+    }))
+}
+
+/// A model's primitive's image (group 3, binding 1): its texture, else the pipelines' white texel. None before the
+/// first model layer made the material's pipelines (and its layout)
+pub fn model_image(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let pipelines = shared.materials.models.get()?;
+
+    if group.objects[0].is_none() {
+        return Some(pipelines.white.clone());
+    }
+
+    Some(shared.memory.group(key("models image", group), |objects| {
+        create(
+            shared,
+            "models image",
+            &pipelines.image_layout,
+            &[texture(1, view(objects, group, 0, &shared.empty_icons))],
+        )
+    }))
+}
+
 /// A symbol layer's group (2): its uniforms, its tables, the glyphs' atlas and the icons' (the empty ones without), their
 /// sampler; None before the first symbol layer made the material's pipelines (and its layout)
 pub fn symbols(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {

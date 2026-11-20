@@ -262,11 +262,15 @@ impl Resources for Backdrop {
                 vertices: Some(&self.grid.vertices),
                 indices: Some(&self.grid.indices),
                 instances: Some(&self.patches),
+                more: None,
+                short: false,
             },
             _ => Mesh {
                 vertices: None,
                 indices: None,
                 instances: None,
+                more: None,
+                short: false,
             },
         })
     }

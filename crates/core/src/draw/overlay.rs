@@ -35,6 +35,10 @@ pub trait TilePool {
     /// The lowest and highest values (a relief's altitudes, metres) its loaded tiles give over a Mercator extent
     /// `min`..`max`
     fn height_range(&self, min: DVec2, max: DVec2) -> (f32, f32);
+
+    /// The value at a Mercator point (a relief's altitude, metres, before exaggeration), from its finest tile loaded
+    /// there; None without one
+    fn altitude(&self, m: DVec2) -> Option<f64>;
 }
 
 /// A layer's anchor, past what the view says

@@ -45,6 +45,7 @@ impl Network for Server {
             });
         let answer = match tile.as_deref() {
             Some(&[z, x, y]) => (200, encode_png(&tile_pixels(z, x, y), (256, 256))),
+            _ if url == MODEL_URL => (200, model_glb()),
             _ => (404, Vec::new()),
         };
 
@@ -56,9 +57,9 @@ impl Network for Server {
 struct Png;
 
 impl Decoder for Png {
-    fn decode(&self, bytes: Vec<u8>, size: u32) -> LocalFuture<Option<Image>> {
+    fn decode(&self, bytes: Vec<u8>, size: Option<u32>) -> LocalFuture<Option<Image>> {
         let image = decode(&bytes)
-            .filter(|&(width, height, _)| width == size && height == size)
+            .filter(|&(width, height, _)| size.is_none_or(|size| width == size && height == size))
             .and_then(|(width, height, pixels)| Image::new(width, height, pixels));
 
         Box::pin(std::future::ready(image))
@@ -1012,6 +1013,152 @@ fn add_picked_layers(engine: &mut Engine) -> Vec<u32> {
     ids.push(circles);
 
     ids
+}
+
+/// `models`' file: a GLB of two primitives, a box 40 metres wide and 30 high textured with a checker of colors, and a
+/// pyramid of glass over it (its color's alpha under 1), glTF's Y up; written to `data/native/model.glb` for
+/// `isard-metal` (its test `models` decodes the same file)
+fn model_glb() -> Vec<u8> {
+    let (w, h) = (20.0f32, 30.0f32);
+    // The box: a face of four corners each, its texture's corners on it
+    let faces: [[[f32; 3]; 4]; 6] = [
+        [[-w, 0.0, w], [w, 0.0, w], [w, h, w], [-w, h, w]],
+        [[w, 0.0, -w], [-w, 0.0, -w], [-w, h, -w], [w, h, -w]],
+        [[w, 0.0, w], [w, 0.0, -w], [w, h, -w], [w, h, w]],
+        [[-w, 0.0, -w], [-w, 0.0, w], [-w, h, w], [-w, h, -w]],
+        [[-w, h, w], [w, h, w], [w, h, -w], [-w, h, -w]],
+        [[-w, 0.0, -w], [w, 0.0, -w], [w, 0.0, w], [-w, 0.0, w]],
+    ];
+    let box_positions: Vec<f32> = faces.iter().flatten().flatten().copied().collect();
+    let box_uvs: Vec<f32> = (0..6).flat_map(|_| [0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0]).collect();
+    let box_indices: Vec<u16> = (0..6u16).flat_map(|f| [0, 1, 2, 0, 2, 3].map(|k| f * 4 + k)).collect();
+    let pyramid_positions: Vec<f32> = [[-w, h, w], [w, h, w], [w, h, -w], [-w, h, -w], [0.0, h + 25.0, 0.0]]
+        .iter()
+        .flatten()
+        .copied()
+        .collect();
+    let pyramid_indices: Vec<u16> = vec![0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4];
+    let checker: Vec<u8> = (0..64 * 64)
+        .flat_map(|i| {
+            let (x, y) = (i % 64, i / 64);
+
+            if (x / 8 + y / 8) % 2 == 0 {
+                [220, 80, 40, 255]
+            } else {
+                [40, 90 + (x * 2) as u8, 200, 255]
+            }
+        })
+        .collect();
+    let image = encode_png(&checker, (64, 64));
+    // The binary chunk: each part 4-byte aligned, its view's offset and length
+    let mut bin: Vec<u8> = Vec::new();
+    let mut views = Vec::new();
+    let mut part = |bytes: &[u8]| {
+        let offset = bin.len();
+
+        bin.extend_from_slice(bytes);
+        while !bin.len().is_multiple_of(4) {
+            bin.push(0);
+        }
+        views.push((offset, bytes.len()));
+    };
+
+    part(bytemuck::cast_slice(&box_positions));
+    part(bytemuck::cast_slice(&box_uvs));
+    part(bytemuck::cast_slice(&box_indices));
+    part(bytemuck::cast_slice(&pyramid_positions));
+    part(bytemuck::cast_slice(&pyramid_indices));
+    part(&image);
+
+    let view =
+        |(offset, length): (usize, usize)| format!(r#"{{"buffer":0,"byteOffset":{offset},"byteLength":{length}}}"#);
+    let json = format!(
+        r#"{{"asset":{{"version":"2.0"}},"scene":0,"scenes":[{{"nodes":[0]}}],"nodes":[{{"mesh":0}}],
+"meshes":[{{"primitives":[{{"attributes":{{"POSITION":0,"TEXCOORD_0":1}},"indices":2,"material":0}},
+{{"attributes":{{"POSITION":3}},"indices":4,"material":1}}]}}],
+"materials":[{{"pbrMetallicRoughness":{{"baseColorTexture":{{"index":0}}}}}},
+{{"pbrMetallicRoughness":{{"baseColorFactor":[0.3,0.6,0.9,0.5]}},"alphaMode":"BLEND"}}],
+"textures":[{{"source":0}}],"images":[{{"bufferView":5,"mimeType":"image/png"}}],
+"accessors":[{{"bufferView":0,"componentType":5126,"count":24,"type":"VEC3","min":[-{w},0,-{w}],"max":[{w},{h},{w}]}},
+{{"bufferView":1,"componentType":5126,"count":24,"type":"VEC2"}},
+{{"bufferView":2,"componentType":5123,"count":36,"type":"SCALAR"}},
+{{"bufferView":3,"componentType":5126,"count":5,"type":"VEC3","min":[-{w},{h},-{w}],"max":[{w},{top},{w}]}},
+{{"bufferView":4,"componentType":5123,"count":12,"type":"SCALAR"}}],
+"bufferViews":[{},{},{},{},{},{}],"buffers":[{{"byteLength":{length}}}]}}"#,
+        view(views[0]),
+        view(views[1]),
+        view(views[2]),
+        view(views[3]),
+        view(views[4]),
+        view(views[5]),
+        top = h + 25.0,
+        length = bin.len(),
+    );
+    let mut json = json.replace('\n', "").into_bytes();
+
+    while !json.len().is_multiple_of(4) {
+        json.push(b' ');
+    }
+
+    let mut glb = Vec::new();
+
+    glb.extend_from_slice(b"glTF");
+    glb.extend_from_slice(&2u32.to_le_bytes());
+    glb.extend_from_slice(&((12 + 8 + json.len() + 8 + bin.len()) as u32).to_le_bytes());
+    glb.extend_from_slice(&(json.len() as u32).to_le_bytes());
+    glb.extend_from_slice(b"JSON");
+    glb.extend_from_slice(&json);
+    glb.extend_from_slice(&(bin.len() as u32).to_le_bytes());
+    glb.extend_from_slice(b"BIN\0");
+    glb.extend_from_slice(&bin);
+
+    glb
+}
+
+/// `models`' instances (`Instance::parse`'s numbers each: longitude, latitude, altitude, heading, pitch, roll, scale):
+/// three round the center, turned and of different sizes
+fn model_instances() -> Vec<f64> {
+    [
+        (-0.0012, 0.0006, 0.0, 3.0),
+        (0.0013, 0.0004, 35.0, 3.5),
+        (0.0, -0.0010, 70.0, 2.5),
+    ]
+    .iter()
+    .flat_map(|&(dlon, dlat, heading, scale)| [CENTER.0 + dlon, CENTER.1 + dlat, 0.0, heading, 0.0, 0.0, scale])
+    .collect()
+}
+
+/// `models`' file's URL, served by `Server`
+const MODEL_URL: &str = "https://models.test/model.glb";
+
+/// A model layer (a glTF / GLB file: `Material::Models`), fetched through the application's network and decoded here,
+/// its image by the application's decoder: a textured box and a pyramid of glass at three instances, tilted: the picture
+/// `isard-metal` draws the same model to (its test `models`, from `data/native/model.glb`)
+#[test]
+fn models() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    set_network(Some(Rc::new(Server)));
+    set_decoder(Some(Rc::new(Png)));
+    if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/native/model.glb");
+
+        std::fs::write(path, model_glb()).expect("the model written");
+    }
+    engine.add_models(MODEL_URL.to_owned(), &model_instances(), false);
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("models", &frame);
 }
 
 /// Line layers (a GeoJSON's lines: `Material::Lines`): on the ground a road and a translucent line crossing itself

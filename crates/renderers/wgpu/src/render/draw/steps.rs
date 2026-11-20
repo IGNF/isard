@@ -79,7 +79,7 @@ impl Steps {
 
 /// Whether `material`'s module reads the clipping volume (its pipelines then made in two variants): the blocks'
 const fn clipping(material: Material) -> bool {
-    matches!(material, Material::Blocks { .. })
+    matches!(material, Material::Blocks { .. } | Material::Models { .. })
 }
 
 /// What a material's pipelines are made with
@@ -107,7 +107,13 @@ impl Made<'_> {
             .map(|(b, a)| Some(buffer(b, a)))
             .collect();
         let primitive = primitive(&vertices);
-        let clip = clipping(material).then(|| crate::render::clip_constant(self.clipped));
+        // Its own overrides (a model's `TEXTURED`), and the clipping volume's where its module reads it
+        let constants: Vec<(&'static str, f64)> = material
+            .constants()
+            .iter()
+            .copied()
+            .chain(clipping(material).then(|| crate::render::clip_constant(self.clipped)))
+            .collect();
 
         material
             .steps(pass)
@@ -122,7 +128,7 @@ impl Made<'_> {
                     primitive,
                     wgpu::StencilState::default(),
                 ),
-                Pass::Pick => self.pipeline(step, (&buffers, primitive), &self.targets[1], clip),
+                Pass::Pick => self.pipeline(step, (&buffers, primitive), &self.targets[1], &constants),
                 Pass::Color | Pass::Lights => {
                     let frame = (
                         wgpu::ColorTargetState {
@@ -132,7 +138,7 @@ impl Made<'_> {
                         self.targets[0].1,
                     );
 
-                    self.pipeline(step, (&buffers, primitive), &frame, clip)
+                    self.pipeline(step, (&buffers, primitive), &frame, &constants)
                 }
             })
             .collect()
@@ -144,10 +150,8 @@ impl Made<'_> {
         step: &Step,
         (buffers, primitive): (&[Option<wgpu::VertexBufferLayout>], wgpu::PrimitiveState),
         (target, multisample): &(wgpu::ColorTargetState, wgpu::MultisampleState),
-        clip: Option<(&'static str, f64)>,
+        constants: &[(&'static str, f64)],
     ) -> wgpu::RenderPipeline {
-        let constants: Vec<(&str, f64)> = clip.into_iter().collect();
-
         self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some(self.label),
             layout: Some(self.layout),
@@ -161,7 +165,7 @@ impl Made<'_> {
                 module: self.module,
                 entry_point: Some(step.fragment),
                 compilation_options: wgpu::PipelineCompilationOptions {
-                    constants: &constants,
+                    constants,
                     ..Default::default()
                 },
                 targets: &[Some(wgpu::ColorTargetState {
@@ -229,6 +233,8 @@ pub fn attributes(vertices: &VertexBuffer) -> Vec<wgpu::VertexAttribute> {
                 material::Format::Float32x3 => wgpu::VertexFormat::Float32x3,
                 material::Format::Float32x4 => wgpu::VertexFormat::Float32x4,
                 material::Format::Uint32 => wgpu::VertexFormat::Uint32,
+                material::Format::Uint16x4 => wgpu::VertexFormat::Uint16x4,
+                material::Format::Unorm16x4 => wgpu::VertexFormat::Unorm16x4,
             },
             offset: u64::from(a.offset),
             shader_location: a.location,

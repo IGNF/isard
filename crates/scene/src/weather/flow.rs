@@ -127,6 +127,8 @@ impl Resources for FlowLayer {
             vertices: None,
             indices: None,
             instances: None,
+            more: None,
+            short: false,
         })
     }
 

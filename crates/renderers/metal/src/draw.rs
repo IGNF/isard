@@ -26,9 +26,10 @@ use objc2_metal::{
     MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCompareFunction, MTLCullMode, MTLDepthStencilDescriptor,
     MTLDepthStencilState, MTLDevice, MTLIndexType, MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat,
     MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLRenderPipelineDescriptor,
-    MTLRenderPipelineState, MTLResourceOptions, MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerState, MTLSize,
-    MTLStencilDescriptor, MTLStencilOperation, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
-    MTLTextureType, MTLTextureUsage, MTLVertexDescriptor, MTLVertexFormat, MTLVertexStepFunction, MTLWinding,
+    MTLRenderPipelineState, MTLResourceOptions, MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter,
+    MTLSamplerState, MTLSize, MTLStencilDescriptor, MTLStencilOperation, MTLStorageMode, MTLStoreAction, MTLTexture,
+    MTLTextureDescriptor, MTLTextureType, MTLTextureUsage, MTLVertexDescriptor, MTLVertexFormat, MTLVertexStepFunction,
+    MTLWinding,
 };
 use std::cell::RefCell;
 
@@ -118,6 +119,95 @@ impl Frame {
 fn draws_colors(list: &DrawList, pass: Pass) -> bool {
     list.runs()
         .any(|(material, _)| material.steps(pass).iter().any(|step| step.colors))
+}
+
+/// A material's vertices as Metal reads them: each buffer at its slot (`vertex_buffer`), its stride and step, its
+/// attributes at their locations
+fn vertex_descriptor(vertices: material::Vertices) -> Retained<MTLVertexDescriptor> {
+    let layout = MTLVertexDescriptor::new();
+
+    for (k, vertex_layout) in (0u8..).zip(vertices.buffers) {
+        let buffer = vertex_buffer(k) as usize;
+
+        for attribute in vertex_layout.attributes {
+            // SAFETY: an attribute's location under Metal's 31, a buffer index under its 31
+            unsafe {
+                let at = layout
+                    .attributes()
+                    .objectAtIndexedSubscript(attribute.location as usize);
+
+                at.setFormat(match attribute.format {
+                    material::Format::Float32 => MTLVertexFormat::Float,
+                    material::Format::Float32x2 => MTLVertexFormat::Float2,
+                    material::Format::Float32x3 => MTLVertexFormat::Float3,
+                    material::Format::Float32x4 => MTLVertexFormat::Float4,
+                    material::Format::Uint32 => MTLVertexFormat::UInt,
+                    material::Format::Uint16x4 => MTLVertexFormat::UShort4,
+                    material::Format::Unorm16x4 => MTLVertexFormat::UShort4Normalized,
+                });
+                at.setOffset(attribute.offset as usize);
+                at.setBufferIndex(buffer);
+            }
+        }
+        // SAFETY: a buffer index under Metal's 31, the vertex's stride
+        unsafe {
+            let at = layout.layouts().objectAtIndexedSubscript(buffer);
+
+            at.setStride(vertex_layout.stride as usize);
+            at.setStepFunction(match vertex_layout.rate {
+                material::Rate::Instance => MTLVertexStepFunction::PerInstance,
+                material::Rate::Vertex => MTLVertexStepFunction::PerVertex,
+            });
+        }
+    }
+
+    layout
+}
+
+/// The groups a draw's bindings bind after the view's, in turn
+fn groups_of(bindings: Bindings<'_>) -> Vec<Group<'_>> {
+    match bindings {
+        Bindings::Blocks {
+            overlay,
+            features,
+            batch,
+        } => vec![overlay, features, batch],
+        Bindings::Tiles {
+            overlay,
+            features,
+            sublayer,
+        } => vec![overlay, features, sublayer],
+        Bindings::Fills { fills, features } => vec![fills, features],
+        Bindings::Network { overlay, network } => vec![overlay, network],
+        Bindings::Flow { overlay, flow } => vec![overlay, flow],
+        Bindings::Symbols {
+            overlay,
+            symbols,
+            scene,
+        } => vec![overlay, symbols, scene],
+        Bindings::Models {
+            overlay,
+            primitive,
+            image,
+        } => vec![overlay, primitive, image],
+        Bindings::Volumes {
+            overlay,
+            features,
+            heights,
+        } => vec![overlay, features, heights],
+        Bindings::Lines {
+            overlay,
+            features,
+            lines,
+        } => vec![overlay, features, lines],
+        Bindings::Circles {
+            overlay,
+            features,
+            circles,
+        } => vec![overlay, features, circles],
+        Bindings::Ground { ground } => vec![ground],
+        Bindings::Own { group } => vec![group],
+    }
 }
 
 /// A list and what its handles name, as a pass draws them
@@ -226,6 +316,13 @@ fn bind_span(
         // spans are the mesh's own)
         unsafe {
             encoder.setVertexBuffer_offset_atIndex(Some(objects.buffer(vertices)), offset, vertex_buffer(0) as usize);
+        }
+    }
+    // A third buffer whole (a model's features or skin)
+    if let Some(more) = mesh.more {
+        // SAFETY: the third buffer at its slot, whole
+        unsafe {
+            encoder.setVertexBuffer_offset_atIndex(Some(objects.buffer(more)), 0, vertex_buffer(2) as usize);
         }
     }
     if let (None, Some(second)) = (mesh.indices, mesh.instances) {
@@ -479,8 +576,13 @@ impl Renderer {
 
         sampler.setMinFilter(MTLSamplerMinMagFilter::Linear);
         sampler.setMagFilter(MTLSamplerMinMagFilter::Linear);
+        // Between the mipmaps of an image that has some (a model's), as wgpu's models' sampler; one of a single level
+        // read as before
+        sampler.setMipFilter(MTLSamplerMipFilter::Linear);
 
         let linear = metal.newSamplerStateWithDescriptor(&sampler)?;
+
+        sampler.setMipFilter(MTLSamplerMipFilter::NotMipmapped);
 
         // The sun's map read as wgpu's backend compares it: linear, nearer or as near
         sampler.setCompareFunction(MTLCompareFunction::LessEqual);
@@ -861,7 +963,7 @@ impl Renderer {
             return Ok(());
         }
 
-        let translated = translate(&Shader::Effect(source))?;
+        let translated = translate(&Shader::Effect(source), &[])?;
         let library = self.device.library(&translated.source)?;
         let screen = material::Vertices {
             buffers: &[],
@@ -948,7 +1050,7 @@ impl Renderer {
             return Ok(());
         }
 
-        let translated = translate(&material.shader())?;
+        let translated = translate(&material.shader(), material.constants())?;
         let library = self.device.library(&translated.source)?;
         let pipelines = material
             .steps(pass)
@@ -983,44 +1085,12 @@ impl Renderer {
                 .ok_or_else(|| format!("no entry point {name}"))
         };
         let descriptor = MTLRenderPipelineDescriptor::new();
-        let layout = MTLVertexDescriptor::new();
+        let layout = vertex_descriptor(vertices);
 
         let (vertex, fragment) = (function(step.vertex)?, function(step.fragment)?);
 
         descriptor.setVertexFunction(Some(&*vertex));
         descriptor.setFragmentFunction(Some(&*fragment));
-        for (k, vertex_layout) in (0u8..).zip(vertices.buffers) {
-            let buffer = vertex_buffer(k) as usize;
-
-            for attribute in vertex_layout.attributes {
-                // SAFETY: an attribute's location under Metal's 31, a buffer index under its 31
-                unsafe {
-                    let at = layout
-                        .attributes()
-                        .objectAtIndexedSubscript(attribute.location as usize);
-
-                    at.setFormat(match attribute.format {
-                        material::Format::Float32 => MTLVertexFormat::Float,
-                        material::Format::Float32x2 => MTLVertexFormat::Float2,
-                        material::Format::Float32x3 => MTLVertexFormat::Float3,
-                        material::Format::Float32x4 => MTLVertexFormat::Float4,
-                        material::Format::Uint32 => MTLVertexFormat::UInt,
-                    });
-                    at.setOffset(attribute.offset as usize);
-                    at.setBufferIndex(buffer);
-                }
-            }
-            // SAFETY: a buffer index under Metal's 31, the vertex's stride
-            unsafe {
-                let at = layout.layouts().objectAtIndexedSubscript(buffer);
-
-                at.setStride(vertex_layout.stride as usize);
-                at.setStepFunction(match vertex_layout.rate {
-                    material::Rate::Instance => MTLVertexStepFunction::PerInstance,
-                    material::Rate::Vertex => MTLVertexStepFunction::PerVertex,
-                });
-            }
-        }
         descriptor.setVertexDescriptor(Some(&layout));
 
         // SAFETY: attachment 0, which every pipeline has
@@ -1133,43 +1203,7 @@ impl Renderer {
                     let (Some(mesh), Some(bindings)) = (resources.mesh(draw), resources.bindings(draw)) else {
                         continue;
                     };
-                    let groups = match bindings {
-                        Bindings::Blocks {
-                            overlay,
-                            features,
-                            batch,
-                        } => vec![overlay, features, batch],
-                        Bindings::Tiles {
-                            overlay,
-                            features,
-                            sublayer,
-                        } => vec![overlay, features, sublayer],
-                        Bindings::Fills { fills, features } => vec![fills, features],
-                        Bindings::Network { overlay, network } => vec![overlay, network],
-                        Bindings::Flow { overlay, flow } => vec![overlay, flow],
-                        Bindings::Symbols {
-                            overlay,
-                            symbols,
-                            scene,
-                        } => vec![overlay, symbols, scene],
-                        Bindings::Volumes {
-                            overlay,
-                            features,
-                            heights,
-                        } => vec![overlay, features, heights],
-                        Bindings::Lines {
-                            overlay,
-                            features,
-                            lines,
-                        } => vec![overlay, features, lines],
-                        Bindings::Circles {
-                            overlay,
-                            features,
-                            circles,
-                        } => vec![overlay, features, circles],
-                        Bindings::Ground { ground } => vec![ground],
-                        Bindings::Own { group } => vec![group],
-                    };
+                    let groups = groups_of(bindings);
                     // The view at group 0, the bindings after it; else the bindings from 0 (`Material::view`)
                     let first = u32::from(material.view());
 
@@ -1191,9 +1225,13 @@ impl Renderer {
                                 encoder.drawIndexedPrimitives_indexCount_indexType_indexBuffer_indexBufferOffset_instanceCount_baseVertex_baseInstance(
                                     pipeline.primitive,
                                     (span.end - span.first) as usize,
-                                    MTLIndexType::UInt32,
+                                    if mesh.short {
+                                        MTLIndexType::UInt16
+                                    } else {
+                                        MTLIndexType::UInt32
+                                    },
                                     objects.buffer(indices),
-                                    span.first as usize * 4,
+                                    span.first as usize * if mesh.short { 2 } else { 4 },
                                     count as usize,
                                     0,
                                     base as usize,

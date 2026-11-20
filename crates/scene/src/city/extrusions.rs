@@ -339,6 +339,8 @@ impl Resources for ExtrusionLayer {
             vertices: Some(&b.vertices),
             indices: Some(&b.indices),
             instances: None,
+            more: None,
+            short: false,
         })
     }
 

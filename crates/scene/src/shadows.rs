@@ -188,6 +188,8 @@ impl Resources for Shadows {
             vertices: None,
             indices: None,
             instances: None,
+            more: None,
+            short: false,
         })
     }
 

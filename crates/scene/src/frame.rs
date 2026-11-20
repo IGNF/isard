@@ -15,6 +15,8 @@ pub struct Frame<'a> {
     pub camera: &'a Camera,
     /// The frame's view
     pub view: &'a View,
+    /// The sun's view over the ground (its shadows), when the sun shines
+    pub sun: Option<&'a View>,
     /// Device pixels per CSS pixel
     pub pixel_ratio: f64,
     /// The relief: its tiles and its vertical exaggeration; None on flat ground

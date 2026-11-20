@@ -13,6 +13,7 @@ use isard_core::cartography::symbols::{self as symbols_core, collision};
 use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays};
 use isard_core::cartography::vector_tiles::{self, TileFills, TileLines};
 use isard_core::city::extrusion::Roofs;
+use isard_core::city::models::Instance;
 use isard_core::draw::effect::EffectDraw;
 use isard_core::draw::gpu::ArrayFormat;
 use isard_core::draw::gpu::Gpu;
@@ -34,6 +35,8 @@ use isard_scene::backdrop::{Backdrop, depth};
 use isard_scene::cartography::symbols::SymbolLayer;
 use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
 use isard_scene::city::extrusions::ExtrusionLayer;
+use isard_scene::city::meshes::Mesh as SceneMesh;
+use isard_scene::city::models::ModelLayer;
 use isard_scene::data::circles::CircleLayer;
 use isard_scene::data::fills::FillLayer;
 use isard_scene::data::lines::LineLayer;
@@ -172,6 +175,19 @@ fn color_delta(a: [u8; 4], b: [u8; 4]) -> f64 {
     0.5053 * (ya - yb).powi(2) + 0.299 * (ia - ib).powi(2) + 0.1957 * (qa - qb).powi(2)
 }
 
+/// A PNG's size and pixels, RGBA (a model's image)
+fn decode_png(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes.to_vec()))
+        .read_info()
+        .expect("a PNG");
+    let mut pixels = vec![0; reader.output_buffer_size().expect("its size")];
+    let info = reader.next_frame(&mut pixels).expect("its pixels");
+
+    pixels.truncate(info.buffer_size());
+
+    (info.width, info.height, pixels)
+}
+
 /// wgpu's picture `name`, RGBA
 fn baseline(name: &str) -> Vec<u8> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../wgpu/data/native/{name}.png"));
@@ -217,6 +233,7 @@ fn frame<'a>(gpu: &'a dyn Gpu, (camera, view): (&'a Camera, &'a isard_core::view
         gpu,
         camera,
         view,
+        sun: None,
         pixel_ratio: 1.0,
         relief: None,
         drape: None,
@@ -1546,6 +1563,61 @@ fn effect_ids() {
     };
 
     compare_with_effects(&renderer, (&walk(&scene, &targets), &effects.draws(read)), "effect-ids");
+}
+
+/// `isard-wgpu`'s `models`' instances (`Instance::parse`'s numbers each)
+fn model_instances() -> Vec<f64> {
+    [
+        (-0.0012, 0.0006, 0.0, 3.0),
+        (0.0013, 0.0004, 35.0, 3.5),
+        (0.0, -0.0010, 70.0, 2.5),
+    ]
+    .iter()
+    .flat_map(|&(dlon, dlat, heading, scale)| [CENTER.0 + dlon, CENTER.1 + dlat, 0.0, heading, 0.0, 0.0, scale])
+    .collect()
+}
+
+/// `isard-wgpu`'s `models`: its file (`data/native/model.glb`) decoded here, its image made a mipmapped image of the
+/// GPU's memory, drawn from the scene's model layer (`isard_scene::city::models`) at the same instances
+#[test]
+fn models() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../wgpu/data/native/model.glb");
+    let bytes = std::fs::read(path).expect("wgpu's model");
+    let mut mesh = tiles3d::decode::decode(&bytes, &glam::DMat4::IDENTITY, true, &[], &[]).expect("a model");
+    let images = mesh
+        .images
+        .iter()
+        .map(|(bytes, _)| {
+            let (width, height, rgba) = decode_png(bytes);
+            let image = gpu.image(&rgba, (width, height), true).expect("an image");
+
+            Some((image, rgba.len()))
+        })
+        .collect();
+    let reach = SceneMesh::reach(
+        mesh.anchor,
+        mesh.primitives
+            .iter()
+            .flat_map(|p| p.positions.as_chunks::<3>().0.iter().copied()),
+    );
+    let rig = mesh.rig.take();
+    let scene_mesh = SceneMesh::of_decoded(gpu, &mesh, images);
+    let mut models = ModelLayer::new(gpu, (Instance::parse(&model_instances()), false));
+
+    models.set_mesh(scene_mesh, rig, reach);
+
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    models.prepare(&frame);
+    compare(&renderer, &view, &[(models.list(), &models)], "models");
 }
 
 /// `isard-wgpu`'s `feature_lines`: line layers on the ground (a road, a translucent line crossing itself) and in space

@@ -31,6 +31,8 @@ isard-weather = { path = "../../weather" }
 glam = { workspace = true, features = ["bytemuck"] }
 wasm-bindgen.workspace = true
 wgpu = { version = "=30.0.2", default-features = false, features = ["wgsl"] }
+# The models' files, decoded here natively (`render::layers::models`); in a browser with the page's properties too
+tiles3d = { package = "isard-tiles3d", path = "../../tiles3d", default-features = false }
 
 # The browser: its host (`host::web`), and the layers whose tiles the page's decoding workers load (3D Tiles, models,
 # point clouds)
@@ -73,6 +75,8 @@ naga = { version = "=30.0.2", features = ["glsl-out", "wgsl-in"] }
 wgpu-naga-bridge = "=30.0.2"
 # The native test's pictures, read and written as the visual tests' (`tests/native.rs`)
 png = "0.18"
+# The model's file the native test builds
+bytemuck = "1"
 
 [lints]
 workspace = true

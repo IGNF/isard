@@ -409,6 +409,8 @@ impl Resources for FillLayer {
             vertices: Some(&self.vertices),
             indices: Some(&self.indices),
             instances: None,
+            more: None,
+            short: false,
         })
     }
 

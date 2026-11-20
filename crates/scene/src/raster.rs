@@ -309,4 +309,8 @@ impl TilePool for RasterTiles {
     fn height_range(&self, min: DVec2, max: DVec2) -> (f32, f32) {
         self.cache.height_range(min, max)
     }
+
+    fn altitude(&self, m: DVec2) -> Option<f64> {
+        Self::altitude(self, m)
+    }
 }

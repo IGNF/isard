@@ -160,6 +160,8 @@ impl Resources for CircleLayer {
             vertices: Some(self.points.as_ref()?),
             indices: None,
             instances: None,
+            more: None,
+            short: false,
         })
     }
 

@@ -597,8 +597,8 @@ impl VectorLayer {
         {
             let mut pixels = PixelColors::new(frame.device, frame.canvas, self.scene.varied.len() as u32);
 
-            pixels.image = Some(frame.shared.memory.image(pixels.array.clone()));
-            pixels.points_image = Some(frame.shared.memory.image(pixels.points.clone()));
+            pixels.image = Some(frame.shared.memory.keep_view(pixels.array.clone()));
+            pixels.points_image = Some(frame.shared.memory.keep_view(pixels.points.clone()));
             self.pixel_colors = Some(pixels);
         }
 

@@ -225,6 +225,8 @@ impl Resources for SymbolLayer {
             vertices: Some(&self.quads),
             indices: None,
             instances: None,
+            more: None,
+            short: false,
         })
     }
 

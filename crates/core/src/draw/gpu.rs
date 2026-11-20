@@ -382,6 +382,14 @@ pub trait Gpu {
     /// the north
     fn write_region(&self, atlas: &Image, layer: u32, origin: (u32, u32), size: (u32, u32), bytes: &[u8]);
 
+    /// An image of `size` texels from `rgba` (RGBA8, its rows from the north), read filtered, its mipmaps made by the
+    /// backend when `mipmapped` (a model's texture, seen from afar without shimmering)
+    ///
+    /// # Errors
+    ///
+    /// When it passes the device's largest texture, or `rgba` holds fewer texels
+    fn image(&self, rgba: &[u8], size: (u32, u32), mipmapped: bool) -> Result<Image, String>;
+
     /// Writes layer `layer` of an array (`array`) whole: its rows from the north, `side` texels each
     fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]);
 

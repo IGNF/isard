@@ -21,41 +21,10 @@ pub struct GpuPrimitive {
     /// 16 bits where its vertices fit (`tiles3d::vertices::short_indices`), else 32
     pub index_format: wgpu::IndexFormat,
     pub features: Option<wgpu::Buffer>,
-    /// The skin of its vertices (`tiles3d::vertices::skin`: their palette entries and weights, their feature), in a
-    /// model with animations
-    pub skin: Option<wgpu::Buffer>,
     /// Index count
     pub count: u32,
     /// One of the mesh's `textures`
     pub texture: Option<usize>,
-    /// Base color factor of its material (the models multiply their color by it; the 3D Tiles leave it)
-    pub color: [f32; 4],
-    /// Its morph targets, in a model whose clips move their weights: its vertices written again as they change
-    pub morph: Option<GpuMorph>,
-}
-
-/// The morph targets of a primitive on the GPU: its vertices at rest (x, y, z, u, v, as `vertices` holds them), its
-/// targets' offsets (x, y, z a vertex), its set of weights in the rig, and the weights its vertices were blended at
-pub struct GpuMorph {
-    pub rest: Vec<f32>,
-    pub offsets: Vec<Vec<f32>>,
-    pub set: usize,
-    pub blended: Vec<f32>,
-}
-
-impl GpuMorph {
-    /// From the offsets of all the targets, one after the other (`tiles3d::vertices::morph_offsets`), of a primitive of
-    /// vertices `rest`; None when they are not whole targets
-    fn new(rest: Vec<f32>, offsets: &[f32], set: usize) -> Option<Self> {
-        let target = rest.len() / 5 * 3;
-
-        (target > 0 && offsets.len().is_multiple_of(target)).then(|| Self {
-            offsets: offsets.chunks(target).map(<[f32]>::to_vec).collect(),
-            rest,
-            set,
-            blended: Vec::new(),
-        })
-    }
 }
 
 /// Texels a row of a splats' texture (two a splat), at least: wider for a tile of more splats than this many rows
@@ -228,8 +197,8 @@ fn feature_bound(features: impl IntoIterator<Item = f32>) -> u32 {
 }
 
 /// Uploads a mesh decoded on this thread, with its images decoded (one per `Mesh::images`, a texture each, shared by
-/// the primitives using it); `quantized`: its vertices in 12 bytes each (`Quantization`, a 3D Tiles layer's tile: its
-/// morph targets, which only a model plays, left out), else in f32
+/// the primitives using it); `quantized`: its vertices in 12 bytes each (`Quantization`, a 3D Tiles layer's tile),
+/// else in f32; drawn at rest (its skin and morph targets are a model's: `isard_scene::city::meshes`)
 pub fn upload(
     up: &mut Upload,
     mesh: &Mesh,
@@ -261,22 +230,15 @@ pub fn upload(
             gpu.bytes += features.len() * 4;
         }
 
-        let skin = tiles3d::vertices::skin(primitive);
-        let morph = primitive.morph.as_ref().filter(|_| !quantized).and_then(|m| {
-            let offsets = tiles3d::vertices::morph_offsets(primitive.positions.len(), m);
-
-            GpuMorph::new(tiles3d::vertices::interleaved(primitive), &offsets, m.set as usize)
-        });
-
         let short = tiles3d::vertices::short_indices(&primitive.indices, primitive.positions.len() / 3);
         let (indices, index_format): (&[u8], _) = match &short {
             Some(short) => (bytemuck::cast_slice(short), wgpu::IndexFormat::Uint16),
             None => (bytemuck::cast_slice(&primitive.indices), wgpu::IndexFormat::Uint32),
         };
 
-        gpu.bytes += vertices.len() + indices.len() + skin.as_ref().map_or(0, Vec::len);
+        gpu.bytes += vertices.len() + indices.len();
         gpu.primitives.push(GpuPrimitive {
-            vertices: buffer(up.device, "3d tiles", vertex_usage(morph.is_some()), &vertices),
+            vertices: buffer(up.device, "3d tiles", wgpu::BufferUsages::VERTEX, &vertices),
             indices: buffer(up.device, "3d tiles", wgpu::BufferUsages::INDEX, indices),
             index_format,
             features: features.map(|f| {
@@ -287,11 +249,8 @@ pub fn upload(
                     bytemuck::cast_slice(f),
                 )
             }),
-            skin: skin.map(|skin| buffer(up.device, "3d tiles", wgpu::BufferUsages::VERTEX, &skin)),
             count: primitive.indices.len() as u32,
             texture: primitive.image.and_then(|i| textures.get(i).copied().flatten()),
-            color: primitive.color,
-            morph,
         });
     }
     if let Some(properties) = &mesh.properties {
@@ -387,13 +346,13 @@ fn for_each_array(
 }
 
 /// Copies a typed array's bytes into `scratch`
-fn copy_into(scratch: &mut Vec<u8>, array: &js_sys::Uint8Array) {
+pub fn copy_into(scratch: &mut Vec<u8>, array: &js_sys::Uint8Array) {
     scratch.resize(array.length() as usize, 0);
     array.copy_to(scratch);
 }
 
 /// The bytes of a typed array (its buffer, offset and length) as a byte view
-fn bytes_of((buffer, offset, length): (js_sys::ArrayBuffer, u32, u32)) -> js_sys::Uint8Array {
+pub fn bytes_of((buffer, offset, length): (js_sys::ArrayBuffer, u32, u32)) -> js_sys::Uint8Array {
     js_sys::Uint8Array::new_with_byte_offset_and_length(&buffer, offset, length)
 }
 
@@ -562,26 +521,7 @@ impl GpuMesh {
 
             buffer(up.device, "3d tiles", usage, up.scratch)
         };
-        // Morph targets: the vertices at rest kept to blend them again as the weights change (a model's: a quantized
-        // tile's are drawn at rest)
-        let morph = match (
-            js_get(p, "morph").dyn_into::<js_sys::Float32Array>(),
-            js_get(p, "morphSet").as_f64(),
-        ) {
-            (Ok(offsets), Some(set)) if self.quantization.is_none() => {
-                let rest = js_sys::Float32Array::new_with_byte_offset_and_length(
-                    &vertices.buffer(),
-                    vertices.byte_offset(),
-                    vertices.byte_length() / 4,
-                )
-                .to_vec();
-
-                self.bytes += offsets.byte_length() as usize + rest.len() * 4;
-                GpuMorph::new(rest, &offsets.to_vec(), set as usize)
-            }
-            _ => None,
-        };
-        let vertex_buffer = made(vertex_usage(morph.is_some()), &vertices);
+        let vertex_buffer = made(wgpu::BufferUsages::VERTEX, &vertices);
         let index_buffer = made(wgpu::BufferUsages::INDEX, &indices);
         let feature_buffer = match &features {
             Some(features) => {
@@ -592,12 +532,6 @@ impl GpuMesh {
             }
             None => None,
         };
-        let skin = js_get(p, "skin").dyn_into::<js_sys::Uint8Array>().ok().map(|skin| {
-            self.bytes += skin.byte_length() as usize;
-
-            made(wgpu::BufferUsages::VERTEX, &skin)
-        });
-
         self.bytes += (vertices.byte_length() + indices.byte_length()) as usize;
 
         Ok(GpuPrimitive {
@@ -605,40 +539,15 @@ impl GpuMesh {
             indices: index_buffer,
             index_format,
             features: feature_buffer,
-            skin,
             count: indices.byte_length() / index_size,
             texture: None,
-            color: color_of(p),
-            morph,
         })
     }
 }
 
-/// The usage of a primitive's vertex buffer: written again as its morph targets' weights change, when it has some
-fn vertex_usage(morphed: bool) -> wgpu::BufferUsages {
-    if morphed {
-        wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST
-    } else {
-        wgpu::BufferUsages::VERTEX
-    }
-}
-
-/// The base color of a primitive a worker decoded: white when it has none
-fn color_of(p: &JsValue) -> [f32; 4] {
-    let mut color = [1.0; 4];
-
-    if let Ok(given) = js_get(p, "color").dyn_into::<js_sys::Float32Array>()
-        && given.length() == 4
-    {
-        given.copy_to(&mut color);
-    }
-
-    color
-}
-
 /// A mipmapped texture of a decoded image (no shimmering when the mesh is seen from afar), and its GPU size; the
 /// bitmap closed after the submission
-fn bitmap_texture(up: &mut Upload, bitmap: web_sys::ImageBitmap) -> (wgpu::Texture, usize) {
+pub fn bitmap_texture(up: &mut Upload, bitmap: web_sys::ImageBitmap) -> (wgpu::Texture, usize) {
     let size = wgpu::Extent3d {
         width: bitmap.width().max(1),
         height: bitmap.height().max(1),
@@ -730,7 +639,7 @@ fn levels_fit(format: wgpu::TextureFormat, levels: &[(u32, u32, usize)]) -> bool
 
 /// A texture a worker transcoded (KTX2): its mip levels uploaded as they are, compressed or RGBA8, and its size; None
 /// (drawn untextured) if the GPU does not take its format or they do not make a texture (`levels_fit`)
-fn compressed_texture(up: &Upload, texture: &JsValue) -> Result<Option<(wgpu::Texture, usize)>, JsValue> {
+pub fn compressed_texture(up: &Upload, texture: &JsValue) -> Result<Option<(wgpu::Texture, usize)>, JsValue> {
     let gl = js_get(texture, "format")
         .as_f64()
         .ok_or("compressed texture without format")? as u32;
