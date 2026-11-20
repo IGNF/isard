@@ -62,6 +62,8 @@ const LOAD_MS = 8000;
 const DRAG_MS = 6000;
 /** Left alone after the drag, its frames drawn counted */
 const IDLE_MS = 3000;
+/** Waited before: the drag's inertia ends (`ui/interaction.ts`: about 1.5 s), its frames not idle */
+const SETTLE_MS = 2000;
 /** The width of the label column */
 const LABEL = 20;
 
@@ -184,8 +186,9 @@ const isFeaturesResult = (
 ): value is { addMs: number; firstFrameMs: number; dataMb: number; layerMb: number } =>
   typeof value === 'object' && value !== null && 'addMs' in value && 'layerMb' in value;
 
-/** The frames the map drew while left alone for `IDLE_MS` */
+/** The frames the map drew while left alone for `IDLE_MS`, once what moved it settled (`SETTLE_MS`) */
 const idleFrames = async (page: Page): Promise<number> => {
+  await sleep(SETTLE_MS);
   await page.evaluate('window.__perf.drawn = 0; window.__perf.start = performance.now()');
   await sleep(IDLE_MS);
 
@@ -275,8 +278,6 @@ const idleLine = async (page: Page, label: string) => {
       await page.mouse.wheel({ deltaY: 400 });
       await sleep(50);
     }
-    await sleep(2000);
-
     return `, zoomed out ${await idleFrames(page)}`;
   };
   const below = label.endsWith('wind-streets') ? await zoomedOut() : '';

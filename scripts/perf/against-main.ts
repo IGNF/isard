@@ -68,9 +68,9 @@ export interface Metric {
 /**
  * The floors: what repeated runs of one build differ by on a quiet Mac, a frame's worth for the worst frame (16.7 ms
  * at 60 Hz), a tile arriving late for the frames drawn left alone. Set from main against itself (2026-11-20, four runs
- * a side, WebGPU, Apple M5): p95 within 0.1 ms, draws within 6 a frame, frames left alone within 6, the main
- * thread within 0.4 ms, the heap alive after a collection within 26 MB (vector-night; vector-3d's the same). Raise
- * one when the same build's runs keep differing more.
+ * a side, WebGPU, Apple M5): p95 within 0.1 ms, draws within 6 a frame, frames left alone 0 (180 a playing flow),
+ * the main thread within 0.4 ms, the heap alive after a collection within 26 MB (vector-night; vector-3d's the
+ * same). Raise one when the same build's runs keep differing more.
  */
 export const METRICS: Metric[] = [
   { name: 'fps', unit: '', better: 'higher', floor: 3, digits: 0 },
@@ -81,7 +81,7 @@ export const METRICS: Metric[] = [
   { name: 'heap', unit: 'MB', better: 'lower', floor: 30, digits: 0 },
   { name: 'draws/frame', unit: '', better: 'lower', floor: 10, digits: 0 },
   { name: 'main thread', unit: 'ms/frame', better: 'lower', floor: 0.5, digits: 1 },
-  { name: 'frames left alone', unit: '', better: 'lower', floor: 8, digits: 0 },
+  { name: 'frames left alone', unit: '', better: 'lower', floor: 5, digits: 0 },
   { name: 'frames zoomed out', unit: '', better: 'lower', floor: 5, digits: 0 },
 ];
 
