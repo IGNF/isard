@@ -94,6 +94,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   frame's graph's `ids` node, `effect_ids`). The 3D Tiles' meshes and points drawn from the scene
   (`isard_scene::city::tiles3d`: the finest tiles, then their stand-ins by level, `Stencil::Level` with a reference a
   draw; their materials `Material::Tiles3d` and `Material::TilePoints`), their splats still the layer's own pass. The
+  3D Tiles natively too: a tileset fetched through the application's network, its tiles decoded here and their images
+  by the application's decoder (no Draco, KTX2 nor feature colors natively yet), `addTiles3d` in the native app; a
+  tileset drawn by Metal from the same scene's draws (`tiles3d`), 0 pixels apart from wgpu's. The
   scenes both renderers' tests draw written once, in
   `isard-test-scenes` (`crates/renderers/scenes`): their data and how two pictures are compared.
 

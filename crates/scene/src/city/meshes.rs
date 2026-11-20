@@ -222,6 +222,51 @@ impl Mesh {
         made
     }
 
+    /// A 3D tile decoded on this thread in `gpu`'s memory: its vertices quantized in 12 bytes each in the tile's box
+    /// (`Quantization`), its points, with its images made (one per `tiles3d::decode::Mesh::images`, none where it could
+    /// not be read, and their bytes in the GPU's memory); drawn at rest
+    #[must_use]
+    pub fn of_tile(gpu: &dyn Gpu, mesh: &tiles3d::decode::Mesh, images: Vec<Option<(Image, usize)>>) -> Self {
+        let mut made = Self::new(mesh.anchor);
+        let quantization = Quantization::of(&mesh.primitives);
+        let textures: Vec<Option<usize>> = images
+            .into_iter()
+            .map(|image| image.map(|(image, bytes)| made.add_texture(image, bytes)))
+            .collect();
+
+        for primitive in &mesh.primitives {
+            let vertices = quantization.quantized(primitive);
+            let short = tiles3d::vertices::short_indices(&primitive.indices, primitive.positions.len() / 3);
+            let indices: &[u8] = match &short {
+                Some(short) => bytemuck::cast_slice(short),
+                None => bytemuck::cast_slice(&primitive.indices),
+            };
+
+            made.add(
+                gpu,
+                PrimitiveBytes {
+                    vertices: bytemuck::cast_slice(&vertices),
+                    indices,
+                    short: short.is_some(),
+                    features: primitive.features.as_deref().map(bytemuck::cast_slice),
+                    skin: None,
+                    texture: primitive.image.and_then(|i| textures.get(i).copied().flatten()),
+                    color: [1.0; 4],
+                    morph: None,
+                },
+            );
+        }
+        if let Some(properties) = &mesh.properties {
+            made.feature_count = made.feature_count.max(properties.features.len() as u32);
+        }
+        for points in &mesh.points {
+            made.add_points(gpu, &tiles3d::vertices::points(points));
+        }
+        made.quantization = Some(quantization);
+
+        made
+    }
+
     /// The farthest its vertices reach from its foot, metres at scale 1 (positions about `anchor`)
     #[must_use]
     pub fn reach(anchor: DVec3, positions: impl Iterator<Item = [f32; 3]>) -> f64 {

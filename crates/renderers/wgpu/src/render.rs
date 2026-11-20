@@ -38,7 +38,6 @@ pub struct Shared {
     /// The pipelines of the draw lists' materials (`draw`)
     pub materials: draw::Materials,
     pub vectors: OnceCell<Rc<layers::vectors::Pipelines>>,
-    #[cfg(target_arch = "wasm32")]
     pub tiles3d: OnceCell<Rc<layers::tiles3d::draw::Pipelines>>,
     #[cfg(target_arch = "wasm32")]
     #[cfg(target_arch = "wasm32")]
@@ -80,7 +79,6 @@ impl Shared {
             empty_icons: empty_texel(device, "empty icons", wgpu::TextureFormat::Rgba8Unorm),
             materials: draw::Materials::default(),
             vectors: OnceCell::new(),
-            #[cfg(target_arch = "wasm32")]
             tiles3d: OnceCell::new(),
             #[cfg(target_arch = "wasm32")]
             #[cfg(target_arch = "wasm32")]

@@ -3,14 +3,6 @@
 //! white texel, transparent colors). The scene lists the draws (`isard_scene::city::tiles3d`), `render::draw` encodes
 //! them; the splats are the layer's own pass (`splats`), on the same layer's group.
 
-#![cfg_attr(
-    not(target_arch = "wasm32"),
-    expect(
-        dead_code,
-        reason = "made by the 3D Tiles layer, in WebAssembly only until it loads natively"
-    )
-)]
-
 use crate::render::Shared;
 use crate::render::draw::steps::Steps;
 use isard_core::draw::Material;

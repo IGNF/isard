@@ -1,11 +1,15 @@
 //! The JavaScript API of the 3D Tiles layers: the pool of decoding workers, the GPU's texture formats, the layer
-//! added and styled, a picked feature and the layer's counters.
+//! added and styled, a picked feature and the layer's counters. Natively, the layer added and styled (the workers,
+//! the features' properties and colors are the page's).
 
 use super::Tiles3dLayer;
 use crate::engine::Engine;
+#[cfg(target_arch = "wasm32")]
 use crate::js;
+#[cfg(target_arch = "wasm32")]
 use crate::render::shared::loading::State;
 use tiles3d::tileset;
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
@@ -14,6 +18,7 @@ impl Engine {
     /// Pool of workers that fetch and decode 3D Tiles content off the main thread: an object with
     /// `load(id, url, transform, yUp, reload, priority) → Promise<{ anchor, primitives }>` and `abort(id)`. Without
     /// it, tiles are decoded on the main thread. Set it before adding 3D Tiles layers.
+    #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setTileLoader)]
     pub fn set_tile_loader(
         &mut self,
@@ -23,6 +28,7 @@ impl Engine {
     }
 
     /// Compressed texture formats of the GPU, for the KTX2 transcoding
+    #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = textureFormats, unchecked_return_type = "import('./isard_tiles3d.js').TextureFormats")]
     #[must_use]
     pub fn texture_formats(&self) -> JsValue {
@@ -45,7 +51,14 @@ impl Engine {
     #[wasm_bindgen(js_name = addTiles3d)]
     pub fn add_tiles3d(&mut self, url: String, max_error: f64, geoid: Option<bool>) -> u32 {
         let gpu = (&self.gpu.device, &self.gpu.queue, self.shared.as_ref());
-        let mut layer = Tiles3dLayer::new(gpu, url, max_error, self.loader.clone(), &self.redraw);
+        let mut layer = Tiles3dLayer::new(
+            gpu,
+            url,
+            max_error,
+            #[cfg(target_arch = "wasm32")]
+            self.loader.clone(),
+            &self.redraw,
+        );
 
         layer.geoid = geoid.unwrap_or(false);
 
@@ -75,6 +88,7 @@ impl Engine {
     // undefined without) and its count of features, answering RGBA bytes for each (alpha 0: the layer's color, 1:
     // hidden); called again for every tile when set again. (A `//` comment: the `///` ones are copied into the
     // JavaScript bindings)
+    #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setTiles3dFeatureColors)]
     pub fn set_tiles3d_feature_colors(
         &mut self,
@@ -177,6 +191,7 @@ impl Engine {
     /// The feature of a picked handle (`pick`'s index on a 3D Tiles layer): `[properties, feature]`, its properties
     /// (undefined when its tile has none) and its index in its tile; undefined if the handle is not of the last picking
     /// pass
+    #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = tiles3dFeature, unchecked_return_type = "[properties: Record<string, unknown> | undefined, feature: number] | undefined")]
     #[must_use]
     pub fn tiles3d_feature(&self, id: u32, index: u32) -> JsValue {
@@ -208,6 +223,7 @@ impl Engine {
 
     /// The first feature of a 3D Tiles layer's tiles drawn whose properties `matches` takes, the finest tiles first:
     /// `[properties, feature]`, its properties and its index in its tile; undefined if none
+    #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = tiles3dFind, unchecked_return_type = "[properties: Record<string, unknown>, feature: number] | undefined")]
     #[must_use]
     pub fn tiles3d_find(
@@ -224,6 +240,7 @@ impl Engine {
     }
 
     /// Counters of a 3D Tiles layer, undefined if there is none with this id
+    #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = tiles3dStats, unchecked_return_type = "Tiles3dStats | undefined")]
     #[must_use]
     pub fn tiles3d_stats(&self, id: u32) -> JsValue {

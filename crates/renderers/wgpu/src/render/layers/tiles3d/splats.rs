@@ -10,14 +10,21 @@
 //! (`splats.wgsl`), in the order drawn, into a buffer its quad's corners read as an instance; the WebGL2 fallback,
 //! without compute, projects it at each corner.
 
+#[cfg(target_arch = "wasm32")]
 use super::fetch::js_get;
 use super::gpu::GpuSplats;
 use crate::render::shaders::{self, Shader};
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
+#[cfg(target_arch = "wasm32")]
+use std::cell::RefCell;
+#[cfg(target_arch = "wasm32")]
 use std::collections::HashMap;
+#[cfg(target_arch = "wasm32")]
 use std::rc::Rc;
 use tiles3d::vertices::{SplatSorting, sort_splats};
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen::{JsCast, JsValue};
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen_futures::JsFuture;
 
 /// The splats are projected by a compute pass (WebGPU), else at each corner of their quads (the WebGL2 fallback)
@@ -60,6 +67,7 @@ const KEEP: f32 = 0.999_85;
 /// Splats sorted a frame at most (a tile at least), on this thread
 pub const BUDGET: usize = 500_000;
 
+#[cfg(target_arch = "wasm32")]
 thread_local! {
     /// The next key of a tile's splats in the workers
     static NEXT_KEY: Cell<u32> = const { Cell::new(1) };
@@ -67,10 +75,12 @@ thread_local! {
 
 /// The orders the workers sent back, by the key of their splats: the order (None: the worker had not their centers, or
 /// failed) and the direction it was sorted for
+#[cfg(target_arch = "wasm32")]
 pub type SortInbox = Rc<RefCell<HashMap<u32, (Option<Vec<u32>>, [f32; 3])>>>;
 
 /// A tile's splats sorted in a decoding worker: the pool, their key there, whether the worker holds their centers and
 /// whether an order is on its way. Dropped with them: the worker forgets their centers, an order on its way is left
+#[cfg(target_arch = "wasm32")]
 pub struct WorkerSort {
     loader: JsValue,
     key: u32,
@@ -79,6 +89,7 @@ pub struct WorkerSort {
     inbox: SortInbox,
 }
 
+#[cfg(target_arch = "wasm32")]
 impl WorkerSort {
     /// Sorted in the workers of `loader` when it sorts (`sortSplats`); None otherwise
     pub fn new(loader: &JsValue, inbox: &SortInbox) -> Option<Self> {
@@ -92,6 +103,7 @@ impl WorkerSort {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
 impl Drop for WorkerSort {
     fn drop(&mut self) {
         self.inbox.borrow_mut().remove(&self.key);
@@ -105,6 +117,7 @@ impl Drop for WorkerSort {
 
 /// Asks the workers for a tile's order for `direction`, unless one is on its way: its centers sent the first time
 /// (and again after the worker lost them); `redraw` once it is back
+#[cfg(target_arch = "wasm32")]
 pub fn sort_in_worker(splats: &mut GpuSplats, direction: [f32; 3], redraw: &Rc<dyn Fn()>) {
     let Some(worker) = &mut splats.worker else {
         return;
@@ -150,6 +163,7 @@ pub fn sort_in_worker(splats: &mut GpuSplats, direction: [f32; 3], redraw: &Rc<d
 
 /// Writes the order the workers sent back for a tile's splats, if one came; one that did not (the worker without
 /// their centers) asked for again with them
+#[cfg(target_arch = "wasm32")]
 pub fn receive(splats: &mut GpuSplats, queue: &wgpu::Queue) {
     let Some(worker) = &mut splats.worker else {
         return;

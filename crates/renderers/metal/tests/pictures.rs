@@ -37,6 +37,7 @@ use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
 use isard_scene::city::extrusions::ExtrusionLayer;
 use isard_scene::city::meshes::Mesh as SceneMesh;
 use isard_scene::city::models::ModelLayer;
+use isard_scene::city::tiles3d::{FINEST, Look as TileLook, Ordered, Tile, TileDraws};
 use isard_scene::city::volumes::VolumeLayer;
 use isard_scene::data::circles::CircleLayer;
 use isard_scene::data::fills::FillLayer;
@@ -1217,6 +1218,86 @@ fn models() {
 
     models.prepare(&frame);
     compare(&renderer, &view, &[(models.list(), &models)], "models");
+}
+
+/// `isard-wgpu`'s `tiles3d`: a tileset of one tile (the models' file, decoded with its tile's transform), drawn from
+/// the scene's 3D Tiles draws (`isard_scene::city::tiles3d`), its mesh made as `isard-wgpu`'s layer makes it
+#[test]
+fn tiles3d() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut tree = tiles3d::tileset::Tree::default();
+    let root = tree
+        .add(tileset_json().as_bytes(), TILESET_URL, None)
+        .expect("the tileset");
+    let node = &tree.nodes[root];
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../wgpu/data/native/model.glb");
+    let bytes = std::fs::read(path).expect("wgpu's model");
+    let mesh = tiles3d::decode::decode(&bytes, &node.transform, node.y_up, &[], &[]).expect("a tile");
+    let images = mesh
+        .images
+        .iter()
+        .map(|(bytes, _)| {
+            let (width, height, rgba) = decode_png(bytes);
+            let image = gpu.image(&rgba, (width, height), true).expect("an image");
+
+            Some((image, (width * height) as usize * 4 * 4 / 3))
+        })
+        .collect();
+    let tile = Tile::new(SceneMesh::of_tile(gpu, &mesh, images));
+    let mut camera = Camera::new(TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM);
+
+    camera.set_view(TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+    let mut draws = TileDraws::default();
+    let ordered = Ordered {
+        tile: root,
+        reference: FINEST,
+        content: &tile,
+        fade: 1.0,
+        table: None,
+    };
+    let look = TileLook {
+        color: None,
+        opacity: 1.0,
+        facades: false,
+        point_size: 2.0,
+        colored: false,
+        drape: None,
+    };
+
+    draws.prepare(&frame, std::iter::once(ordered), &look);
+
+    let one = OneTile {
+        draws: &draws,
+        tile: &tile,
+    };
+
+    compare(&renderer, &view, &[(draws.list(), &one)], "tiles3d");
+}
+
+/// A frame's 3D Tiles draws and the one tile they draw, as the renderer reads them
+struct OneTile<'a> {
+    draws: &'a TileDraws,
+    tile: &'a Tile,
+}
+
+impl Resources for OneTile<'_> {
+    fn mesh(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Mesh<'_>> {
+        self.draws.mesh_of(draw, self.tile)
+    }
+
+    fn bindings(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Bindings<'_>> {
+        self.draws.bindings_of(draw, self.tile)
+    }
 }
 
 /// `isard-wgpu`'s `feature_lines`: line layers on the ground (a road, a translucent line crossing itself) and in space

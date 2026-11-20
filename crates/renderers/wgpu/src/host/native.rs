@@ -207,11 +207,20 @@ pub fn run_tasks() -> usize {
 ///
 /// Without a network, on a network error or an error status
 pub async fn fetch_file(url: &str) -> Result<Vec<u8>, String> {
+    fetch_bytes(url, false, &Abort::default()).await
+}
+
+/// The same, `reload`: past the HTTP cache (a file that failed before), `abort` stopping it (a 3D tile out of view)
+///
+/// # Errors
+///
+/// Without a network, on a network error or an error status, once aborted
+pub async fn fetch_bytes(url: &str, reload: bool, abort: &Abort) -> Result<Vec<u8>, String> {
     let network = NETWORK
         .with(|n| n.borrow().clone())
         .ok_or_else(|| format!("{url}: no network"))?;
     let (status, body) = network
-        .get(url, false, &Abort::default())
+        .get(url, reload, abort)
         .await
         .ok_or_else(|| format!("{url}: not answered"))?;
 

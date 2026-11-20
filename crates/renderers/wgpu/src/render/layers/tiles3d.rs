@@ -17,77 +17,64 @@
 //! A root tileset that cannot be loaded is retried a few times, with a growing pause; meanwhile the layer does not
 //! count as loading (the map can go idle), and an error goes to the console.
 
-#[cfg(target_arch = "wasm32")]
 mod bindings;
 #[cfg(target_arch = "wasm32")]
 mod cache;
-#[cfg(target_arch = "wasm32")]
 pub mod draw;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod fetch;
-#[cfg(target_arch = "wasm32")]
 pub(crate) mod gpu;
-#[cfg(target_arch = "wasm32")]
 mod load;
 pub mod materials;
-#[cfg(target_arch = "wasm32")]
 mod splats;
 
-#[cfg(target_arch = "wasm32")]
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
-#[cfg(target_arch = "wasm32")]
 use crate::render::layers::raster::RasterSource;
-#[cfg(target_arch = "wasm32")]
 use crate::render::shared::draped::DrapeStyle;
 #[cfg(target_arch = "wasm32")]
-use crate::render::shared::loading::{Loading, Memory, Resident as _, State, States, Unloadable};
-#[cfg(target_arch = "wasm32")]
+use crate::render::shared::loading::Resident as _;
+use crate::render::shared::loading::{Loading, Memory, State, States, Unloadable};
 use crate::render::shared::overlay::DRAPE_MARGIN;
-#[cfg(target_arch = "wasm32")]
 use draw::{Draws, Pipelines};
 #[cfg(target_arch = "wasm32")]
 use fetch::{close, close_decoded};
-#[cfg(target_arch = "wasm32")]
 use gpu::GpuMesh;
-#[cfg(target_arch = "wasm32")]
 use isard_core::loading::Readiness;
-#[cfg(target_arch = "wasm32")]
 use isard_core::view::camera;
-#[cfg(target_arch = "wasm32")]
 use isard_geodesy::body as geodesy;
-#[cfg(target_arch = "wasm32")]
 use isard_scene::overlay::Drape;
-#[cfg(target_arch = "wasm32")]
 use std::cell::RefCell;
-#[cfg(target_arch = "wasm32")]
 use std::collections::{HashSet, VecDeque};
-#[cfg(target_arch = "wasm32")]
 use std::rc::Rc;
-#[cfg(target_arch = "wasm32")]
 use tiles3d::decode::Mesh;
-#[cfg(target_arch = "wasm32")]
 use tiles3d::tileset::{self, Tree};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
-#[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
-#[cfg(target_arch = "wasm32")]
+/// A tile's images decoded by the host (one per `Mesh::images`, none where one could not be read)
+pub(crate) type Images = Vec<Option<crate::host::Image>>;
+
 enum Arrival {
     /// Decoded on this thread (no loader)
-    Mesh(Mesh, Vec<Option<web_sys::ImageBitmap>>),
+    Mesh(Box<Mesh>, Images),
     /// Decoded by a worker: `{ anchor, primitives: [{ vertices, indices, bitmap }] }`
+    #[cfg(target_arch = "wasm32")]
     Decoded(JsValue),
     Tileset(Vec<u8>, String),
     /// A worker found a JSON document rather than a mesh (an external tileset behind an extension-less URI): asked
     /// again as a tileset
+    #[cfg_attr(not(target_arch = "wasm32"), expect(dead_code, reason = "a worker's answer"))]
     NotMesh,
     Failed,
     /// Outside the allowed origins (`setAllowedOrigins`): never asked again
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        expect(dead_code, reason = "the page's allowed origins")
+    )]
     Refused,
 }
 
-#[cfg(target_arch = "wasm32")]
 /// What the download of a tile needs, worked out by `Tiles3dLayer::request`
 struct TileRequest {
     tile: usize,
@@ -102,32 +89,30 @@ struct TileRequest {
     /// Past the HTTP cache: the tile failed before (the cache may hold the error)
     reload: bool,
     /// The Fetch Priority, `"high"` or `"low"`
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        expect(dead_code, reason = "the browser's Fetch Priority")
+    )]
     priority: &'static str,
 }
 
-#[cfg(target_arch = "wasm32")]
 /// The virtual tile of the root tileset's arrival
 const ROOT: usize = usize::MAX;
-#[cfg(target_arch = "wasm32")]
 /// Tiles at the head of the wants of the view fetched with a high priority (the largest errors in view)
 const URGENT_REQUESTS: usize = 4;
-#[cfg(target_arch = "wasm32")]
 /// Tiles whose features' colors are asked for again and uploaded in a frame (`color_features`): a city's colors changed
 /// at once spread over a few frames. A tile never colored is colored in the frame it is drawn in, whatever their count:
 /// never drawn a frame in the layer's color (a flicker as the tiles refine)
-const COLORS_PER_FRAME: usize = 24;
 #[cfg(target_arch = "wasm32")]
+const COLORS_PER_FRAME: usize = 24;
 /// While the camera moves, a layer of Gaussian splats is refined to this many times its error: about half as many
 /// splats to sort and blend, the detail back once it stops
 const MOVING_SPLATS_ERROR: f64 = 2.0;
-#[cfg(target_arch = "wasm32")]
 /// Gaussian splats a layer draws a frame at most: past them its error grows a little each frame (up to
 /// `MAX_SPLATS_ERROR` times), coarser tiles drawn, and shrinks back once well under them, the frames kept smooth
 const SPLAT_BUDGET: usize = 3_000_000;
-#[cfg(target_arch = "wasm32")]
 const MAX_SPLATS_ERROR: f64 = 16.0;
 
-#[cfg(target_arch = "wasm32")]
 /// (tile, request number, arrival)
 type Inbox = Rc<RefCell<Vec<(usize, u32, Arrival)>>>;
 
@@ -136,7 +121,6 @@ thread_local! {
     static NEXT_REQUEST: std::cell::Cell<u32> = const { std::cell::Cell::new(1) };
 }
 
-#[cfg(target_arch = "wasm32")]
 /// The next request number, never 0 (wrapping): shared by the layers sharing the worker pool
 pub(crate) fn next_request() -> u32 {
     NEXT_REQUEST.with(|n| {
@@ -148,7 +132,6 @@ pub(crate) fn next_request() -> u32 {
     })
 }
 
-#[cfg(target_arch = "wasm32")]
 /// Where the root tileset is
 enum Root {
     /// Loading: the attempt number (0: the first)
@@ -158,8 +141,11 @@ enum Root {
     Failed,
 }
 
-#[cfg(target_arch = "wasm32")]
 /// Counters of a 3D Tiles layer's last frame (the page's `Tiles3dStats`)
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(dead_code, reason = "read by the page (`tiles3dStats`)")
+)]
 #[derive(Default, Clone, Copy)]
 pub struct Tiles3dStats {
     /// Tiles drawn
@@ -186,7 +172,6 @@ pub struct Tiles3dStats {
     clippy::struct_excessive_bools,
     reason = "independent settings of the layer (facades, textures compressed, geoid, focus), not a state machine"
 )]
-#[cfg(target_arch = "wasm32")]
 pub struct Tiles3dLayer {
     url: String,
     tree: Tree,
@@ -198,8 +183,10 @@ pub struct Tiles3dLayer {
     /// Tiles whose content turned out to be a tileset (by its first bytes, the URI not telling)
     json: HashSet<usize>,
     /// Pool of decoding workers (`load(id, url, transform, yUp) → Promise`, `abort(id)`); None: decoding here
+    #[cfg(target_arch = "wasm32")]
     loader: Option<JsValue>,
     /// The orders of its splats the workers sent back (`splats::sort_in_worker`)
+    #[cfg(target_arch = "wasm32")]
     splat_inbox: splats::SortInbox,
     pipelines: Rc<Pipelines>,
     /// The frame's draws, their uniforms and groups
@@ -229,8 +216,10 @@ pub struct Tiles3dLayer {
     pub color: Option<[f32; 3]>,
     /// The page's colors of a tile's features (`setTiles3dFeatureColors`): `(properties, count) → Uint8Array`, RGBA
     /// for each feature (alpha 0: the layer's color, 1: hidden); none: the layer's color for all
+    #[cfg(target_arch = "wasm32")]
     pub feature_colors: Option<js_sys::Function>,
     /// Raised with each new `feature_colors`: the tiles holding an older version ask for theirs again
+    #[cfg(target_arch = "wasm32")]
     pub colors_version: u32,
     /// Its heights are altitudes (NGF-IGN69): each tile raised by the French geoid onto the relief
     pub geoid: bool,
@@ -239,12 +228,15 @@ pub struct Tiles3dLayer {
     /// Counters of the last frame
     pub stats: Tiles3dStats,
     /// Its tiles kept on the CPU as decoded, uploaded again from there (`cache`)
+    #[cfg(target_arch = "wasm32")]
     cache: cache::Cache,
     /// Buffers of `prepare`, kept from frame to frame
     stale: Vec<Loading>,
     requests: Vec<usize>,
     /// The typed arrays of the tiles copied through it, the bitmaps copied this frame (closed once submitted)
+    #[cfg(target_arch = "wasm32")]
     bytes: Vec<u8>,
+    #[cfg(target_arch = "wasm32")]
     copied: Vec<web_sys::ImageBitmap>,
     /// The selection of the last frame and the traversal's buffers, reused (`tileset::select_into`)
     selection: tileset::Selection,
@@ -254,10 +246,10 @@ pub struct Tiles3dLayer {
     redraw: Rc<dyn Fn()>,
 }
 
-#[cfg(target_arch = "wasm32")]
 impl Tiles3dLayer {
     /// The first feature of the tiles drawn in the last frame whose properties `matches` takes (`(properties) =>
     /// boolean`), the finest tiles first: its properties and its index in its tile
+    #[cfg(target_arch = "wasm32")]
     pub fn find(&self, matches: &js_sys::Function) -> Option<(JsValue, u32)> {
         self.selection
             .draw
@@ -291,7 +283,7 @@ impl Tiles3dLayer {
         (device, queue, shared): (&wgpu::Device, &wgpu::Queue, &crate::render::Shared),
         url: String,
         max_error: f64,
-        loader: Option<JsValue>,
+        #[cfg(target_arch = "wasm32")] loader: Option<JsValue>,
         redraw: &Rc<dyn Fn()>,
     ) -> Self {
         let layer = Self {
@@ -302,7 +294,9 @@ impl Tiles3dLayer {
             inbox: Rc::default(),
             queue: VecDeque::new(),
             json: HashSet::new(),
+            #[cfg(target_arch = "wasm32")]
             loader,
+            #[cfg(target_arch = "wasm32")]
             splat_inbox: Rc::default(),
             pipelines: Pipelines::of(device, queue, shared),
             draws: Draws::default(),
@@ -317,15 +311,20 @@ impl Tiles3dLayer {
             focus_selected: false,
             opacity: 1.0,
             color: None,
+            #[cfg(target_arch = "wasm32")]
             feature_colors: None,
+            #[cfg(target_arch = "wasm32")]
             colors_version: 0,
             geoid: false,
             point_size: 2.0,
             stats: Tiles3dStats::default(),
+            #[cfg(target_arch = "wasm32")]
             cache: cache::Cache::default(),
             stale: Vec::new(),
             requests: Vec::new(),
+            #[cfg(target_arch = "wasm32")]
             bytes: Vec::new(),
+            #[cfg(target_arch = "wasm32")]
             copied: Vec::new(),
             selection: tileset::Selection::default(),
             scratch: tileset::Scratch::default(),
@@ -388,6 +387,7 @@ impl Tiles3dLayer {
     /// page's function with the tile's properties (one call a tile), uploaded as the tile's table. The tiles never
     /// colored all; the others at most `recolored` (`COLORS_PER_FRAME` a frame, counted down: a city's colors changed
     /// at once, the old ones kept meanwhile): whether some are left for the next frames
+    #[cfg(target_arch = "wasm32")]
     fn color_features(&mut self, frame: &Frame, tiles: &[usize], recolored: &mut usize) -> bool {
         let Some(colors) = &self.feature_colors else {
             return false;
@@ -435,7 +435,7 @@ impl Tiles3dLayer {
     /// camera flight (`flight`: its destination), the view's tiles only where nothing covers them, then the
     /// destination's: the levels flown through skipped, the destination there on arrival
     fn select_tiles(&mut self, view: &camera::View, root: usize, coarse: bool, flight: Option<&camera::View>) {
-        let now = js_sys::Date::now();
+        let now = crate::host::now();
         let states = &self.states;
         let ready = |i| Readiness::of(states.get(i), now);
         let refinement = tileset::Refinement {
@@ -522,7 +522,7 @@ impl Tiles3dLayer {
             in_flight: in_flight.saturating_sub(prefetching),
             prefetching,
             gpu_bytes,
-            cached_bytes: self.cache.bytes(),
+            cached_bytes: self.cached(),
             tiles: self.tree.nodes.len(),
             splats: self.draws.splats_drawn(&self.states),
         };
@@ -546,7 +546,6 @@ impl Tiles3dLayer {
     }
 }
 
-#[cfg(target_arch = "wasm32")]
 impl Layer for Tiles3dLayer {
     /// Receives and uploads, selects, loads, prepares the draws; true while tiles are loading
     fn prepare(&mut self, frame: &Frame) -> bool {
@@ -580,7 +579,7 @@ impl Layer for Tiles3dLayer {
         let fading = self.fades.update(
             selection.draw.iter().chain(&selection.backfill).copied(),
             can_leave,
-            js_sys::Date::now(),
+            crate::host::now(),
             frame.loading.fade_ms,
         );
         let leaving: Vec<usize> = self.fades.leaving().collect();
@@ -588,9 +587,16 @@ impl Layer for Tiles3dLayer {
         self.states.touch(&leaving, frame.number);
 
         // The tiles drawn and those drawn under them while their children load, each colored before it is drawn
-        let mut recolored = COLORS_PER_FRAME;
-        let drawn_left = self.color_features(frame, &selection.draw, &mut recolored);
-        let colors_left = self.color_features(frame, &selection.backfill, &mut recolored) || drawn_left;
+        #[cfg(target_arch = "wasm32")]
+        let colors_left = {
+            let mut recolored = COLORS_PER_FRAME;
+            let drawn_left = self.color_features(frame, &selection.draw, &mut recolored);
+
+            self.color_features(frame, &selection.backfill, &mut recolored) || drawn_left
+        };
+        // Natively, no page gives the features' colors
+        #[cfg(not(target_arch = "wasm32"))]
+        let colors_left = false;
 
         self.selection = selection;
 
@@ -639,16 +645,19 @@ impl Layer for Tiles3dLayer {
     }
 
     fn unload(&mut self, tile: usize) {
+        #[cfg(target_arch = "wasm32")]
         if let Some(State::Ready(mesh)) = self.states.get(tile) {
             self.cache.touch(tile, mesh.used());
         }
         self.states.replace(tile, State::Unloaded);
     }
 
+    #[cfg(target_arch = "wasm32")]
     fn cached(&self) -> usize {
         self.cache.bytes()
     }
 
+    #[cfg(target_arch = "wasm32")]
     fn cache_candidates(&self, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
         let drawn = |tile| match self.states.get(tile) {
             Some(State::Ready(mesh)) => Some(mesh.used()),
@@ -658,6 +667,7 @@ impl Layer for Tiles3dLayer {
         self.cache.candidates(layer, drawn, out);
     }
 
+    #[cfg(target_arch = "wasm32")]
     fn uncache(&mut self, tile: usize) {
         self.cache.remove(tile);
     }
@@ -675,8 +685,8 @@ impl Layer for Tiles3dLayer {
     }
 }
 
-#[cfg(target_arch = "wasm32")]
 /// Frees what an arrival holds outside the wasm heap (decoded images)
+#[cfg(target_arch = "wasm32")]
 fn discard(arrival: Arrival) {
     match arrival {
         Arrival::Mesh(_, images) => close(images),
@@ -685,7 +695,10 @@ fn discard(arrival: Arrival) {
     }
 }
 
-#[cfg(target_arch = "wasm32")]
+/// Frees what an arrival holds: natively, all of it dropped with it
+#[cfg(not(target_arch = "wasm32"))]
+fn discard(_arrival: Arrival) {}
+
 impl Drop for Tiles3dLayer {
     /// Stops the downloads and frees the decoded images still waiting
     fn drop(&mut self) {
@@ -703,7 +716,6 @@ impl Drop for Tiles3dLayer {
     }
 }
 
-#[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r"
 /** Counters of a 3D Tiles layer */

@@ -503,3 +503,34 @@ pub fn mercator_center() -> DVec2 {
         (1.0 - CENTER.1.to_radians().tan().asinh() / std::f64::consts::PI) / 2.0,
     )
 }
+
+/// `tiles3d`'s zoom: its tile across a third of the frame
+pub const TILESET_ZOOM: f64 = 16.8;
+/// Where `tiles3d`'s camera looks: 90 metres south of its tile, on the bare ground (a camera over the tile rests on its
+/// top, measured by the engine's probe: the scene's frame has none)
+pub const TILESET_VIEW: (f64, f64) = (CENTER.0, CENTER.1 - 0.000_81);
+
+/// Where `tiles3d`'s tileset is served (its tile beside it: `TILESET_MODEL`)
+pub const TILESET_URL: &str = "https://tiles3d.test/tileset.json";
+/// Where its tile is served: the models' file (`data/native/model.glb`)
+pub const TILESET_MODEL: &str = "https://tiles3d.test/model.glb";
+
+/// `tiles3d`'s tileset: a tile of the models' file (a textured box and a glass pyramid, `y` up as glTF), its frame the
+/// ground's at `CENTER` (east, north, up; column-major), refined no further
+#[must_use]
+pub fn tileset_json() -> String {
+    let (lon, lat) = CENTER;
+    let [east, north, up] = isard_geodesy::body::enu(lon, lat);
+    let origin = isard_geodesy::body::to_ecef(lon, lat, 0.0);
+    let transform: Vec<String> = [east, north, up]
+        .iter()
+        .flat_map(|axis| [axis.x, axis.y, axis.z, 0.0])
+        .chain([origin.x, origin.y, origin.z, 1.0])
+        .map(|v| format!("{v}"))
+        .collect();
+
+    format!(
+        r#"{{"asset":{{"version":"1.1"}},"geometricError":100,"root":{{"transform":[{}],"boundingVolume":{{"sphere":[0,0,0,200]}},"geometricError":0,"refine":"REPLACE","content":{{"uri":"model.glb"}}}}}}"#,
+        transform.join(",")
+    )
+}

@@ -39,7 +39,8 @@ impl Network for Server {
             });
         let answer = match tile.as_deref() {
             Some(&[z, x, y]) => (200, encode_png(&tile_pixels(z, x, y), (256, 256))),
-            _ if url == MODEL_URL => (200, model_glb()),
+            _ if url == MODEL_URL || url == TILESET_MODEL => (200, model_glb()),
+            _ if url == TILESET_URL => (200, tileset_json().into_bytes()),
             _ => (404, Vec::new()),
         };
 
@@ -814,6 +815,38 @@ fn models() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("models", &frame);
+}
+
+/// A 3D Tiles layer natively (`Material::Tiles3d`): a tileset of one tile, the models' file (a textured box and a glass
+/// pyramid) at the center, fetched through the application's network, decoded here, its image by the application's
+/// decoder: the picture `isard-metal` draws the same tile to (its test `tiles3d`, from the scene's 3D Tiles draws)
+#[test]
+fn tiles3d() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    set_network(Some(Rc::new(Server)));
+    set_decoder(Some(Rc::new(Png)));
+    engine.add_tiles3d(TILESET_URL.to_owned(), 16.0, None);
+    engine.set_camera(TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    // Its fade in, on the clock: drawn until it is over
+    let start = std::time::Instant::now();
+
+    while start.elapsed() < std::time::Duration::from_millis(800) {
+        engine.render();
+    }
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("tiles3d", &frame);
 }
 
 /// Line layers (a GeoJSON's lines: `Material::Lines`): on the ground a road and a translucent line crossing itself
