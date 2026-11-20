@@ -91,7 +91,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (a glTF / GLB fetched through the application's network, decoded in the thread, its images by the application's
   decoder; no Draco nor KTX2 natively yet): `addModels` in the native app. The picking on Metal too (`Renderer::pick`:
   the same answers as wgpu's at a grid of points, flat and over the relief), and the features' ids the effects read (the
-  frame's graph's `ids` node, `effect_ids`).
+  frame's graph's `ids` node, `effect_ids`). The scenes both renderers' tests draw written once, in
+  `isard-test-scenes` (`crates/renderers/scenes`): their data and how two pictures are compared.
 
 ### Changed
 
