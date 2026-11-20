@@ -1,20 +1,24 @@
-//! The second renderer's proof (#529): the blocks of `isard-wgpu`'s native test `blocks_alone` (a grid of blocks and a
-//! translucent tower, no ground, no sun), made by the scene's extrusion layer (`isard-scene`) into Metal's memory,
-//! prepared from the same camera, drawn by `isard-metal` from its draw list, and compared with the picture wgpu drew
-//! of them (`crates/engine-wgpu/data/native/blocks-alone.png`) as the visual tests compare theirs. Without Metal (not
-//! an Apple system, no device), the test says so and passes.
+//! The second renderer's proof (#529): the scenes of `isard-wgpu`'s native tests `blocks_alone` (a grid of blocks and
+//! a translucent tower) and `vector_blocks_alone` (a vector style's tiles: a fill, solid blocks with their windows, a
+//! translucent tower), no ground, no sun, made by the scene's layers (`isard-scene`) into Metal's memory, prepared from
+//! the same camera, drawn by `isard-metal` from their draw lists, and compared with the pictures wgpu drew of them
+//! (`crates/engine-wgpu/data/native/`) as the visual tests compare theirs. Without Metal (not an Apple system, no
+//! device), a test says so and passes.
 
 #![cfg(target_vendor = "apple")]
 
 use glam::DVec2;
+use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays};
+use isard_core::cartography::vector_tiles::{self, Polylines, TileFills, TileLines};
 use isard_core::city::extrusion::Roofs;
-use isard_core::draw::Resources;
 use isard_core::draw::gpu::Gpu;
+use isard_core::draw::{DrawList, Resources};
 use isard_core::mesh::shapes::Polygons;
 use isard_core::view::camera::Camera;
 use isard_metal::draw::Renderer;
 use isard_scene::Frame;
 use isard_scene::extrusions::ExtrusionLayer;
+use isard_scene::vectors::{ReadyTile, VectorLayer};
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -140,9 +144,9 @@ fn color_delta(a: [u8; 4], b: [u8; 4]) -> f64 {
     0.5053 * (ya - yb).powi(2) + 0.299 * (ia - ib).powi(2) + 0.1957 * (qa - qb).powi(2)
 }
 
-/// The wgpu picture, RGBA
-fn baseline() -> Vec<u8> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../engine-wgpu/data/native/blocks-alone.png");
+/// wgpu's picture `name`, RGBA
+fn baseline(name: &str) -> Vec<u8> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../engine-wgpu/data/native/{name}.png"));
     let mut reader = png::Decoder::new(std::io::Cursor::new(std::fs::read(&path).expect("wgpu's picture")))
         .read_info()
         .expect("a PNG");
@@ -168,50 +172,48 @@ fn write_png(path: &PathBuf, pixels: &[u8]) {
         .expect("the picture written");
 }
 
-#[test]
-fn blocks() {
-    let Some(renderer) = Renderer::new() else {
-        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
-
-        return;
-    };
-    let gpu = renderer.memory();
-    let center = mercator_center();
-    let mut layers = [layer(gpu, center, &grid(), 30.0), layer(gpu, center, &TOWER, 40.0)];
+/// The native tests' camera: `blocks_alone`'s, at their size
+fn camera() -> Camera {
     let mut camera = Camera::new(CENTER.0, CENTER.1, 15.6);
 
     camera.set_view(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     camera.width = f64::from(WIDTH);
     camera.height = f64::from(HEIGHT);
 
-    let view = camera.view();
-    let frame = Frame {
+    camera
+}
+
+/// A frame of `camera` on flat ground, by day, with no image of the backend's
+fn frame<'a>(gpu: &'a dyn Gpu, (camera, view): (&'a Camera, &'a isard_core::view::camera::View)) -> Frame<'a> {
+    Frame {
         gpu,
-        camera: &camera,
-        view: &view,
+        camera,
+        view,
         pixel_ratio: 1.0,
         relief: None,
         drape: None,
         night: 0.0,
         images: isard_scene::Images::default(),
-    };
-
-    gpu.release();
-    for layer in &mut layers {
-        layer.prepare(&frame);
     }
+}
 
-    let lists: Vec<(&isard_core::draw::DrawList, &dyn Resources)> =
-        layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
+/// `lists` drawn by `renderer` from `view`, written to the test's folder as `metal-<name>.png`, compared with wgpu's
+/// picture `name`
+fn compare(
+    renderer: &Renderer,
+    view: &isard_core::view::camera::View,
+    lists: &[(&DrawList, &dyn Resources)],
+    name: &str,
+) {
     let drawn = renderer
-        .draw(&view, &lists, CLEAR, (WIDTH, HEIGHT))
+        .draw(view, lists, CLEAR, (WIDTH, HEIGHT))
         .unwrap_or_else(|e| panic!("drawn on {}: {e}", renderer.name()));
-    let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("metal-blocks.png");
+    let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("metal-{name}.png"));
 
     write_png(&out, &drawn);
 
     let max = 35_215.0 * THRESHOLD * THRESHOLD;
-    let expected = baseline();
+    let expected = baseline(name);
     let apart = drawn
         .as_chunks::<4>()
         .0
@@ -223,9 +225,189 @@ fn blocks() {
 
     assert!(
         apart <= MAX_DIFF,
-        "{:.3} % of the pixels apart from wgpu's, drawn on {}: {}",
+        "{name}: {:.3} % of the pixels apart from wgpu's, drawn on {}: {}",
         apart * 100.0,
         renderer.name(),
         out.display()
     );
+}
+
+#[test]
+fn blocks() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let mut layers = [layer(gpu, center, &grid(), 30.0), layer(gpu, center, &TOWER, 40.0)];
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    for layer in &mut layers {
+        layer.prepare(&frame);
+    }
+
+    let lists: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
+
+    compare(&renderer, &view, &lists, "blocks-alone");
+}
+
+/// A square of `vector_blocks_alone`'s tiles: its place east and north of the center, its side (metres), its height
+/// (metres) and color; and its sublayer (0 the fill, 1 the solid blocks, 2 the translucent ones)
+type Square = (u16, ((f64, f64), f64, f64, [f32; 4]));
+
+/// Tile `key` of `vector_blocks_alone` (`isard-wgpu`'s `vector_tile`): a ground under it, blocks rising east, a
+/// translucent tower in the east tile
+fn vector_tile(key: u32) -> Vec<Square> {
+    let west = if key == 0 { -120.0 } else { 60.0 };
+    let ground = (0, ((west + 60.0, 0.0), 200.0, 0.0, [0.35, 0.5, 0.3, 1.0]));
+    let blocks = (0..9).map(move |i| {
+        let (column, row) = (f64::from(i % 3), f64::from(i / 3) - 1.0);
+        let shade = 0.4 + 0.15 * column;
+
+        (
+            1,
+            (
+                (west + column * 60.0, row * 60.0),
+                30.0,
+                15.0 + 5.0 * f64::from(i) + 40.0 * f64::from(key),
+                [shade as f32, 0.5, 0.85 - shade as f32 / 2.0, 1.0],
+            ),
+        )
+    });
+    let tower = (2, ((190.0, 90.0), 40.0, 160.0, [0.9, 0.3, 0.2, 0.5]));
+
+    std::iter::once(ground)
+        .chain(blocks)
+        .chain((key == 1).then_some(tower))
+        .collect()
+}
+
+/// Tile `key` installed in `layer` as the page API does it (`setVectorTile`, then `setFeatureStyle` with the key):
+/// its squares round `center`, tessellated flat, each its feature, styled
+fn add_vector_tile(layer: &mut VectorLayer, gpu: &dyn Gpu, (key, center): (u32, DVec2), squares: &[Square]) {
+    let lat = (std::f64::consts::PI * (1.0 - 2.0 * center.y)).sinh().atan();
+    let unit = 1.0 / (WORLD_METRES * lat.cos());
+    let points: Vec<DVec2> = squares
+        .iter()
+        .flat_map(|&(_, ((east, north), side, _, _))| {
+            let at = DVec2::new(center.x + east * unit, center.y - north * unit);
+            let half = side / 2.0 * unit;
+
+            [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0)]
+                .map(|(x, y)| at + DVec2::new(x, y) * half)
+        })
+        .collect();
+    let count = squares.len() as u32;
+    let ring_start: Vec<u32> = (0..=count).map(|i| i * 5).collect();
+    let polygon_start: Vec<u32> = (0..=count).collect();
+    let feature: Vec<u32> = (0..count).collect();
+    let sublayer: Vec<u16> = squares.iter().map(|&(s, _)| s).collect();
+    // The first polygon of each sublayer, and the end
+    let fill_start: Vec<u32> = (0..=3u16)
+        .map(|s| sublayer.iter().filter(|&&of| of < s).count() as u32)
+        .collect();
+    let raised = layer.raised();
+    let fills = TileFills {
+        polygons: Polygons {
+            points: &points,
+            ring_start: &ring_start,
+            polygon_start: &polygon_start,
+        },
+        feature: &feature,
+        start: &fill_start,
+        raised: &raised,
+        tile: None,
+        roofs: Roofs {
+            metres: 1.0 / unit,
+            ..Roofs::default()
+        },
+    };
+    let lines = TileLines {
+        lines: Polylines {
+            points: &[],
+            start: &[0],
+            feature: &[],
+        },
+        start: &[0; 4],
+    };
+    let mesh = vector_tiles::tessellate(&fills, &lines, false);
+    let ready = ReadyTile {
+        vertices: bytemuck::cast_slice(&mesh.vertices),
+        indices: &mesh.indices,
+        fill_ranges: mesh.fill_ranges,
+        prism: mesh.prism,
+        pieces: bytemuck::cast_slice(&mesh.pieces),
+        line_table: &mesh.line_table,
+        line_ranges: mesh.line_ranges,
+        blocks: bytemuck::cast_slice(&mesh.blocks),
+        block_indices: &mesh.block_indices,
+        block_ranges: mesh.block_ranges,
+        min: mesh.min,
+        max: mesh.max,
+    };
+    let style: Vec<f32> = squares
+        .iter()
+        .flat_map(|&(_, (_, _, height, color))| {
+            let mut floats = [0.0; STYLE_FLOATS];
+
+            // The same color at either end of a vector tile's zooms
+            floats[..4].copy_from_slice(&color);
+            floats[4..8].copy_from_slice(&color);
+            floats[12..16].fill(height as f32);
+
+            floats
+        })
+        .collect();
+
+    layer
+        .install(gpu, key, &ready, (&fills, &sublayer))
+        .expect("a vector tile");
+    for features in layer.features(Some(key)) {
+        features.set_style(gpu, &style);
+    }
+}
+
+#[test]
+fn vector_blocks() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer = VectorLayer::new(gpu);
+
+    // A fill, solid blocks, translucent blocks (`isard-wgpu`'s `VECTOR_SUBLAYERS`), as `setVectorSublayers` parses them
+    layer.sublayers = Sublayer::parse(&SublayerArrays {
+        kinds: &[0, 2, 2],
+        zooms: &[],
+        visible: &[],
+        dashes: &[],
+        opacities: &[],
+        caps: &[],
+        lit: &[],
+        joins: &[],
+        translates: &[],
+        patterned: &[],
+    });
+    for key in 0..2 {
+        add_vector_tile(&mut layer, gpu, (key, mercator_center()), &vector_tile(key));
+    }
+    layer.facades = true;
+
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    if layer.prepare(&frame) {
+        layer.finish(&frame, None);
+    }
+
+    compare(&renderer, &view, &[(&layer.list, &layer)], "vector-blocks-alone");
 }

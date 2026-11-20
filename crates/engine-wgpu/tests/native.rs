@@ -496,6 +496,68 @@ fn blocks_in_the_sun() {
     assert_ne!(answer.hit.map(|(layer, _)| layer), Some(solid));
 }
 
+/// Tile `key` of `vector_blocks`'s style: a ground under it, blocks rising east, the middle one of the west tile under
+/// the screen's center; a translucent tower in the east tile
+fn vector_tile(key: u32) -> Vec<(u16, Square)> {
+    let west = if key == 0 { -120.0 } else { 60.0 };
+    let ground = (0, ((west + 60.0, 0.0), 200.0, 0.0, [0.35, 0.5, 0.3, 1.0]));
+    let blocks = (0..9).map(move |i| {
+        let (column, row) = (f64::from(i % 3), f64::from(i / 3) - 1.0);
+        let shade = 0.4 + 0.15 * column;
+
+        (
+            1,
+            (
+                (west + column * 60.0, row * 60.0),
+                30.0,
+                15.0 + 5.0 * f64::from(i) + 40.0 * f64::from(key),
+                [shade as f32, 0.5, 0.85 - shade as f32 / 2.0, 1.0],
+            ),
+        )
+    });
+    let tower = (2, ((190.0, 90.0), 40.0, 160.0, [0.9, 0.3, 0.2, 0.5]));
+
+    std::iter::once(ground)
+        .chain(blocks)
+        .chain((key == 1).then_some(tower))
+        .collect()
+}
+
+/// A layer of `vector_blocks`'s style, its two tiles, their walls' windows shown; its id
+fn add_vector_blocks(engine: &mut Engine) -> u32 {
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+
+    engine.set_vector_sublayers(id, &VECTOR_SUBLAYERS, &[], &[], &[], &[], &[], &[], &[], &[], &[]);
+    for key in 0..2 {
+        add_vector_tile(engine, (id, key), mercator_center(), &vector_tile(key));
+    }
+    engine.set_facades(id, true);
+
+    id
+}
+
+/// The vector style's blocks and fills of `vector_blocks` alone: no ground, no sun. The picture `isard-metal` draws the
+/// same layer to (its test `vector_blocks`, from the scene's vector layer), compared with this one
+#[test]
+fn vector_blocks_alone() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    add_vector_blocks(&mut engine);
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("vector-blocks-alone", &frame);
+}
+
 #[test]
 fn vector_blocks() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -506,45 +568,12 @@ fn vector_blocks() {
             return;
         }
     };
-    let center = mercator_center();
-    // Per tile: a ground under it, blocks rising east, the middle one of the west tile under the screen's center; a
-    // translucent tower in the east tile
-    let tile = |key: u32| {
-        let west = if key == 0 { -120.0 } else { 60.0 };
-        let ground = (0, ((west + 60.0, 0.0), 200.0, 0.0, [0.35, 0.5, 0.3, 1.0]));
-        let blocks = (0..9).map(move |i| {
-            let (column, row) = (f64::from(i % 3), f64::from(i / 3) - 1.0);
-            let shade = 0.4 + 0.15 * column;
-
-            (
-                1,
-                (
-                    (west + column * 60.0, row * 60.0),
-                    30.0,
-                    15.0 + 5.0 * f64::from(i) + 40.0 * f64::from(key),
-                    [shade as f32, 0.5, 0.85 - shade as f32 / 2.0, 1.0],
-                ),
-            )
-        });
-        let tower = (2, ((190.0, 90.0), 40.0, 160.0, [0.9, 0.3, 0.2, 0.5]));
-
-        std::iter::once(ground)
-            .chain(blocks)
-            .chain((key == 1).then_some(tower))
-            .collect::<Vec<_>>()
-    };
 
     set_network(Some(Rc::new(Server)));
     set_decoder(Some(Rc::new(Png)));
     engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
 
-    let id = engine.add_vector_tiles().expect("a vector tile layer");
-
-    engine.set_vector_sublayers(id, &VECTOR_SUBLAYERS, &[], &[], &[], &[], &[], &[], &[], &[], &[]);
-    for key in 0..2 {
-        add_vector_tile(&mut engine, (id, key), center, &tile(key));
-    }
-    engine.set_facades(id, true);
+    let id = add_vector_blocks(&mut engine);
 
     // In the sun: the sun's depth, the frame, the translucent sublayer's two steps
     engine.set_sun(220.0, 35.0, 0.6, 0.0);
