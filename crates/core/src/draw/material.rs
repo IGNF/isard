@@ -411,6 +411,56 @@ const NETWORK_HALO: [Step; 1] = [over(
     Stencil::None,
     Blend::Alpha,
 )];
+/// A symbol layer's quad (`cartography::symbols::Quad`): its label, its rect, its atlas rect, its scale, its angle
+const QUAD_ATTRIBUTES: [Attribute; 5] = [
+    Attribute {
+        location: 0,
+        format: Format::Uint32,
+        offset: 0,
+    },
+    Attribute {
+        location: 1,
+        format: Format::Float32x4,
+        offset: 4,
+    },
+    Attribute {
+        location: 2,
+        format: Format::Float32x4,
+        offset: 20,
+    },
+    Attribute {
+        location: 3,
+        format: Format::Float32,
+        offset: 36,
+    },
+    Attribute {
+        location: 4,
+        format: Format::Float32,
+        offset: 40,
+    },
+];
+
+/// A symbol layer's quads, an instance each
+const QUAD_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
+    stride: 44,
+    attributes: &QUAD_ATTRIBUTES,
+    rate: Rate::Instance,
+}];
+
+/// A symbol layer's glyphs and icons, facing the screen: over everything, or tested against the depth (the hills,
+/// the buildings in front)
+const SYMBOLS: [Step; 1] = [over(
+    ("vertex", "fragment"),
+    Compare::Always,
+    Stencil::None,
+    Blend::Alpha,
+)];
+const TESTED_SYMBOLS: [Step; 1] = [over(
+    ("vertex", "fragment"),
+    Compare::LessEqual,
+    Stencil::None,
+    Blend::Alpha,
+)];
 /// A flow's trails, hidden by the relief and by the buildings in front of them
 const FLOW: [Step; 1] = [over(
     ("vertex", "fragment"),
@@ -554,6 +604,19 @@ const LIFTED_LINES_ONCE: [Step; 1] = [line(true, "fragment", Stencil::Once, Blen
 const PICK_FEATURE_LINES: [Step; 1] = [line(false, "fragment_pick", Stencil::None, Blend::Replace)];
 const PICK_LIFTED_LINES: [Step; 1] = [line(true, "fragment_pick", Stencil::None, Blend::Replace)];
 
+/// A line layer's steps in `pass`: on the ground or in space (`lifted`), translucent ones each pixel blended once
+const fn line_steps((translucent, lifted): (bool, bool), pass: Pass) -> &'static [Step] {
+    match (pass, lifted, translucent) {
+        (Pass::Color, false, false) => &FEATURE_LINES,
+        (Pass::Color, false, true) => &FEATURE_LINES_ONCE,
+        (Pass::Color, true, false) => &LIFTED_LINES,
+        (Pass::Color, true, true) => &LIFTED_LINES_ONCE,
+        (Pass::Pick, false, _) => &PICK_FEATURE_LINES,
+        (Pass::Pick, true, _) => &PICK_LIFTED_LINES,
+        (Pass::Depth | Pass::Lights, ..) => &[],
+    }
+}
+
 /// The ground's buffers: its grid a vertex, its tiles an instance
 const GROUND_BUFFERS: [VertexBuffer; 2] = [
     VertexBuffer {
@@ -692,6 +755,7 @@ impl Material {
             Self::Volumes => Shader::Volumes,
             Self::Network { .. } => Shader::Network,
             Self::Flow => Shader::Flow,
+            Self::Symbols { .. } => Shader::Symbols,
         }
     }
 
@@ -711,6 +775,7 @@ impl Material {
             Self::TileFills { .. } | Self::Fills { .. } | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
             Self::TileLines { .. } | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
             Self::TileCircles | Self::Circles => one(&POINT_BUFFER, Topology::Strip),
+            Self::Symbols { .. } => one(&QUAD_BUFFER, Topology::Strip),
             // Each segment of a trail a strip, its ends read from the ring of trails by its instance
             Self::Flow => Vertices {
                 buffers: &[],
@@ -783,36 +848,7 @@ impl Material {
             (Self::TileLines { .. }, Pass::Pick) => &PICK_LINES,
             (Self::TileGlow, Pass::Lights) => &GLOW,
             (Self::TileCircles | Self::Circles, Pass::Color) => &CIRCLES,
-            (
-                Self::Lines {
-                    translucent: false,
-                    lifted: false,
-                },
-                Pass::Color,
-            ) => &FEATURE_LINES,
-            (
-                Self::Lines {
-                    translucent: true,
-                    lifted: false,
-                },
-                Pass::Color,
-            ) => &FEATURE_LINES_ONCE,
-            (
-                Self::Lines {
-                    translucent: false,
-                    lifted: true,
-                },
-                Pass::Color,
-            ) => &LIFTED_LINES,
-            (
-                Self::Lines {
-                    translucent: true,
-                    lifted: true,
-                },
-                Pass::Color,
-            ) => &LIFTED_LINES_ONCE,
-            (Self::Lines { lifted: false, .. }, Pass::Pick) => &PICK_FEATURE_LINES,
-            (Self::Lines { lifted: true, .. }, Pass::Pick) => &PICK_LIFTED_LINES,
+            (Self::Lines { translucent, lifted }, _) => line_steps((translucent, lifted), pass),
             (
                 Self::Fills {
                     volume: true,
@@ -826,6 +862,8 @@ impl Material {
             (Self::Network { halo: false }, Pass::Pick) => &PICK_NETWORK,
             (Self::Network { halo: true }, Pass::Color) => &NETWORK_HALO,
             (Self::Flow, Pass::Color) => &FLOW,
+            (Self::Symbols { tested: false }, Pass::Color) => &SYMBOLS,
+            (Self::Symbols { tested: true }, Pass::Color) => &TESTED_SYMBOLS,
             (Self::Volumes, Pass::Pick) => &PICK_VOLUMES,
             (
                 Self::Fills {
@@ -854,11 +892,11 @@ impl Material {
                 | Self::Globe
                 | Self::Shade
                 | Self::Circles
-                | Self::Lines { .. }
                 | Self::Fills { .. }
                 | Self::Volumes
                 | Self::Network { .. }
-                | Self::Flow,
+                | Self::Flow
+                | Self::Symbols { .. },
                 _,
             ) => &[],
         }
@@ -953,6 +991,7 @@ mod tests {
             Material::Network { halo: false },
             Material::Network { halo: true },
             Material::Flow,
+            Material::Symbols { tested: true },
         ];
 
         for material in materials {

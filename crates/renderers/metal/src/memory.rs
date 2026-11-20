@@ -299,25 +299,37 @@ impl Gpu for Memory {
         }
     }
 
-    fn array(&self, array_format: ArrayFormat, side: u32, layers: u32) -> Result<Image, String> {
-        if side > MAX_SIDE || layers > MAX_LAYERS {
+    fn atlas(
+        &self,
+        array_format: ArrayFormat,
+        (width, height): (u32, u32),
+        layers: Option<u32>,
+    ) -> Result<Image, String> {
+        let count = layers.unwrap_or(1);
+
+        if width.max(height) > MAX_SIDE || count > MAX_LAYERS {
             return Err(format!(
-                "an array of {layers} images of {side} × {side}, past {MAX_SIDE} or {MAX_LAYERS}"
+                "{count} images of {width} × {height}, past {MAX_SIDE} or {MAX_LAYERS}"
             ));
         }
 
         let descriptor = MTLTextureDescriptor::new();
 
-        descriptor.setTextureType(MTLTextureType::Type2DArray);
+        descriptor.setTextureType(if layers.is_some() {
+            MTLTextureType::Type2DArray
+        } else {
+            MTLTextureType::Type2D
+        });
         descriptor.setPixelFormat(match array_format {
             ArrayFormat::Rgba8 => MTLPixelFormat::RGBA8Unorm,
             ArrayFormat::R32Float => MTLPixelFormat::R32Float,
+            ArrayFormat::R8 => MTLPixelFormat::R8Unorm,
         });
-        // SAFETY: a side within the largest 2D texture, layers within the largest array, of the GPUs Metal runs on
+        // SAFETY: a size within the largest 2D texture, layers within the largest array, of the GPUs Metal runs on
         unsafe {
-            descriptor.setWidth(side as usize);
-            descriptor.setHeight(side as usize);
-            descriptor.setArrayLength(layers.max(1) as usize);
+            descriptor.setWidth(width as usize);
+            descriptor.setHeight(height as usize);
+            descriptor.setArrayLength(count.max(1) as usize);
         }
         descriptor.setStorageMode(MTLStorageMode::Private);
         descriptor.setUsage(MTLTextureUsage::ShaderRead);
@@ -325,7 +337,7 @@ impl Gpu for Memory {
         let texture = self
             .device
             .newTextureWithDescriptor(&descriptor)
-            .ok_or_else(|| format!("an array of {layers} images of {side} × {side}"))?;
+            .ok_or_else(|| format!("{count} images of {width} × {height}"))?;
         let Handle(id) = self.objects.borrow_mut().images.insert(texture);
 
         Ok(Image::new(id, self.released.clone()))
@@ -358,6 +370,40 @@ impl Gpu for Memory {
         let Handle(id) = self.objects.borrow_mut().images.insert(texture);
 
         Ok(Image::new(id, self.released.clone()))
+    }
+
+    fn write_region(&self, atlas: &Image, layer: u32, (x, y): (u32, u32), (width, height): (u32, u32), bytes: &[u8]) {
+        let objects = self.objects();
+        let Some(texture) = objects.texture(atlas.object()) else {
+            return;
+        };
+        let row = bytes.len() / (height as usize).max(1);
+
+        self.copy(bytes, |encoder, staging| {
+            // SAFETY: the staging buffer holds the region's `height` rows of `row` bytes, the region within the layer
+            // (the page checks it against the atlas's size); Metal's command buffer keeps both alive
+            unsafe {
+                encoder.copyFromBuffer_sourceOffset_sourceBytesPerRow_sourceBytesPerImage_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
+                    staging,
+                    0,
+                    row,
+                    bytes.len(),
+                    MTLSize {
+                        width: width as usize,
+                        height: height as usize,
+                        depth: 1,
+                    },
+                    texture,
+                    layer as usize,
+                    0,
+                    MTLOrigin {
+                        x: x as usize,
+                        y: y as usize,
+                        z: 0,
+                    },
+                );
+            }
+        });
     }
 
     fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]) {

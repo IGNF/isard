@@ -36,6 +36,11 @@ pub struct Frame<'a> {
 pub struct Images {
     /// The icon atlas the patterns and symbols read, and its size (pixels)
     pub icons: Option<(Object, (u32, u32))>,
+    /// The glyph atlas the symbols read (an array of pages), and the size of a page (pixels)
+    pub glyphs: Option<(Object, (u32, u32))>,
+    /// The solid scene's depth from the camera in a color (a layer asking for it: the labels hidden behind the
+    /// buildings)
+    pub scene_depth: Option<Object>,
     /// The relief's ground alone from the camera, its depth in a color (a layer asking for it, in relief)
     pub ground_depth: Option<Object>,
 }

@@ -28,7 +28,7 @@ struct Symbols {
 @group(2) @binding(6) var icon_atlas: texture_2d<f32>;
 @group(2) @binding(7) var atlas_sampler: sampler;
 // The solid scene's depth from the camera in a color (24 bits, alpha 0 where nothing was drawn: `fragment_depth`)
-@group(3) @binding(0) var scene_depth: texture_2d<f32>;
+@group(3) @binding(1) var scene_depth: texture_2d<f32>;
 
 struct Quad {
   @builtin(vertex_index) index: u32,

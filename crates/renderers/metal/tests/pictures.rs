@@ -9,10 +9,12 @@
 #![cfg(target_vendor = "apple")]
 
 use glam::DVec2;
+use isard_core::cartography::symbols::{self as symbols_core, collision};
 use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays};
 use isard_core::cartography::vector_tiles::{self, TileFills, TileLines};
 use isard_core::city::extrusion::Roofs;
 use isard_core::draw::effect::EffectDraw;
+use isard_core::draw::gpu::ArrayFormat;
 use isard_core::draw::gpu::Gpu;
 use isard_core::draw::graph::Drawn;
 use isard_core::draw::{DrawList, Resources};
@@ -21,12 +23,14 @@ use isard_core::mesh::shapes::Polygons;
 use isard_core::networks::NetworkStyle;
 use isard_core::raster::cache::Motion;
 use isard_core::relief::terrain_levels;
+use isard_core::style::stops_of;
 use isard_core::view::camera::Camera;
 use isard_core::view::camera::ReliefTops;
 use isard_core::view::tiles::TileId;
 use isard_metal::draw::Renderer;
 use isard_scene::Frame;
 use isard_scene::backdrop::{Backdrop, depth};
+use isard_scene::cartography::symbols::SymbolLayer;
 use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
 use isard_scene::city::extrusions::ExtrusionLayer;
 use isard_scene::data::circles::CircleLayer;
@@ -1152,6 +1156,130 @@ fn flow() {
     gpu.release();
     flow.prepare(&frame);
     compare(&renderer, &view, &[(flow.list(), &flow)], "flow");
+}
+
+/// `symbols`' glyph atlas: a page of 64 × 64 texels holding 16 glyphs of 16 × 16, each a disc of signed distances
+/// (its edge at 0.75, 192 of 255, as the glyph ranges have it), a little smaller from one glyph to the next
+fn glyph_page() -> Vec<u8> {
+    (0..64 * 64)
+        .map(|i| {
+            let (x, y) = (i % 64, i / 64);
+            let glyph = (y / 16) * 4 + x / 16;
+            let (dx, dy) = (f64::from(x % 16) - 7.5, f64::from(y % 16) - 7.5);
+            let radius = 6.0 - f64::from(glyph) * 0.2;
+            let distance = (dx * dx + dy * dy).sqrt() - radius;
+
+            ((0.75 - distance / 16.0).clamp(0.0, 1.0) * 255.0) as u8
+        })
+        .collect()
+}
+
+/// `symbols`' labels (metres east and north round the center): four words of four glyphs, the glyph atlas's in turn;
+/// their anchors (Mercator, interleaved), boxes, styles and quads as `setSymbols` takes them
+fn symbol_labels(center: DVec2, unit: f64) -> (Vec<f64>, Vec<f32>, Vec<f32>, Vec<f32>) {
+    const PLACES: [(f64, f64); 4] = [(-150.0, 100.0), (120.0, 80.0), (-60.0, -90.0), (160.0, -120.0)];
+    const FILLS: [[f32; 4]; 4] = [
+        [0.1, 0.1, 0.15, 1.0],
+        [0.6, 0.1, 0.1, 1.0],
+        [0.1, 0.3, 0.6, 1.0],
+        [0.1, 0.45, 0.2, 1.0],
+    ];
+    let anchors = PLACES
+        .iter()
+        .flat_map(|&(east, north)| [center.x + east * unit, center.y - north * unit])
+        .collect();
+    let boxes = PLACES.iter().flat_map(|_| [-24.0, -8.0, 24.0, 8.0]).collect();
+    let styles = FILLS
+        .iter()
+        .flat_map(|&fill| isard_core::cartography::symbols::text_style(fill, [1.0; 4], 2.0))
+        .collect();
+    let quads = (0..4u32)
+        .flat_map(|label| {
+            (0..4u32).flat_map(move |k| {
+                let glyph = (label * 4 + k) % 16;
+                let (u, v) = (f64::from(glyph % 4) * 16.0, f64::from(glyph / 4) * 16.0);
+
+                [
+                    label as f32,
+                    -24.0 + k as f32 * 12.0,
+                    -8.0,
+                    12.0,
+                    16.0,
+                    u as f32,
+                    v as f32,
+                    (u + 16.0) as f32,
+                    (v + 16.0) as f32,
+                    1.0,
+                    0.0,
+                ]
+            })
+        })
+        .collect();
+
+    (anchors, boxes, styles, quads)
+}
+
+/// `symbols`' layer style: its shaped size at every zoom, opaque, shown at every zoom, not hidden by buildings
+const SYMBOL_STOPS: [f32; 8] = [0.0, 10.0, 15.0, 22.0, 1.0, 1.0, 1.0, 1.0];
+
+/// `isard-wgpu`'s `symbols`: four words of distance field glyphs placed and faded in, drawn from the scene's symbol
+/// layer (`isard_scene::cartography::symbols`) over a glyph atlas of the GPU's memory
+#[test]
+fn symbols() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let (anchors, boxes, styles, quads) = symbol_labels(center, unit_at(center));
+    let atlas = gpu.atlas(ArrayFormat::R8, (64, 64), Some(1)).expect("a glyph atlas");
+
+    gpu.write_region(&atlas, 0, (0, 0), (64, 64), &glyph_page());
+
+    let mut symbols = SymbolLayer::new(gpu).expect("a symbol layer");
+
+    symbols
+        .set_labels(gpu, (&anchors, &boxes, &styles), &quads, &[])
+        .expect("labels");
+
+    let style = &mut symbols.labels.style;
+
+    style.size = stops_of(&SYMBOL_STOPS).expect("stops");
+    style.opacity = style.size;
+    (style.min_zoom, style.max_zoom, style.visible, style.occluded) = (0.0, 24.0, true, false);
+
+    let camera = camera();
+    let view = camera.view();
+    let copies = view.copies();
+    let mut grid = collision::Grid::new(camera.width, camera.height);
+
+    symbols.labels.place(
+        &symbols_core::Scene {
+            camera: &camera,
+            view: &view,
+            copies: &copies,
+            relief: None,
+        },
+        &mut grid,
+        true,
+    );
+    symbols.labels.commit();
+
+    let frame = Frame {
+        images: isard_scene::Images {
+            glyphs: Some((atlas.object(), (64, 64))),
+            ..isard_scene::Images::default()
+        },
+        ..frame(gpu, (&camera, &view))
+    };
+
+    gpu.release();
+    // Faded in: from nothing, then a fade's length on
+    symbols.prepare(&frame, 0.0);
+    symbols.prepare(&frame, 1000.0);
+    compare(&renderer, &view, &[(symbols.list(), &symbols)], "symbols");
 }
 
 /// `isard-wgpu`'s `feature_lines`: line layers on the ground (a road, a translucent line crossing itself) and in space

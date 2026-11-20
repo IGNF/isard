@@ -119,6 +119,12 @@ pub enum Material {
         /// In space
         lifted: bool,
     },
+    /// A symbol layer's glyphs and icons (`cartography::symbols::Quad` instances), facing the screen; `tested`, against
+    /// the depth (in relief, or hidden by the buildings without the scene's depth)
+    Symbols {
+        /// Tested against the depth
+        tested: bool,
+    },
     /// A flow's trails (`isard_weather::flow`): a segment an instance, its ends read from the ring of trails, no vertex
     /// buffer
     Flow,
@@ -172,6 +178,7 @@ impl Material {
             }
             | Self::Network { halo: true }
             | Self::Flow
+            | Self::Symbols { .. }
             | Self::Ground { lifted: false }
             | Self::Space
             | Self::Atmosphere
@@ -472,6 +479,17 @@ pub enum Bindings<'a> {
         features: Group<'a>,
         /// The layer's uniforms
         circles: Group<'a>,
+    },
+    /// A symbol layer's draw (`Material::Symbols`): no features' group, its own at 2, the scene's depth at 3
+    Symbols {
+        /// Its anchor over the ground (`draw::overlay`)
+        overlay: Group<'a>,
+        /// Its uniforms, its tables (labels, their states, the curved glyphs, the fades), the glyphs' atlas (an array
+        /// of pages), the icons' (the backend's empty ones without), their sampler the backend's
+        symbols: Group<'a>,
+        /// The solid scene's depth from the camera in a color (binding 1, no uniforms: `Group::tables`; the backend's
+        /// empty image without)
+        scene: Group<'a>,
     },
     /// A flow's draw (`Material::Flow`): no features' group, its own at 2
     Flow {

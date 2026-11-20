@@ -1,34 +1,26 @@
-//! Symbol layer: text labels at points, drawn from signed distance field glyphs (in the format of `MapLibre`'s glyph
-//! ranges), with a halo, and their icons (a style's sprite, the application's images). The page shapes the text
-//! (`glyphs.ts`), lays the icons out (`icons.ts`) and fills both atlases; the labels, their placement against the
-//! collision grid the symbol layers share (from the top layer down) and their fading are `isard_core::cartography::symbols`'s; this draws
-//! each glyph and icon as an instanced quad facing the screen (`symbols.wgsl`). In relief a label stands on the
-//! ground, and the hills hide it; on the globe, a label past its horizon is not placed.
-//!
-//! The glyph atlas has pages of one size (the layers of a texture array), so it never runs out: the atlas coordinates
-//! of a glyph count its page's rows first (`v + page × height`, as if the pages were stacked), and the shader takes the
-//! page back from them.
+//! The symbol layer on wgpu: its page API, the engine's glyph and icon atlases (images of the GPU's memory, written by
+//! regions), and the placement of its labels over the frame's relief. The layer itself, without a GPU, is the scene's
+//! (`isard_scene::cartography::symbols`), drawn from its list by `render::draw` (`Material::Symbols`, its pipelines
+//! made from its description: `Pipelines`).
 
 use crate::engine::Engine;
-use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::layer::{Frame, Layer};
 use crate::render::Shared;
-use crate::render::draw::groups::Described;
-use crate::render::shaders::{self, Shader};
-use crate::render::shared::overlay::{DRAPE_MARGIN, Overlay};
-use crate::render::shared::table::Table;
+use crate::render::draw::steps::Steps;
 use glam::DVec2;
-use isard_core::cartography::symbols::collision;
-use isard_core::cartography::symbols::{Built, Labels, Quad, Relief, Scene, TEXELS, build};
-use isard_core::style::{stops, stops_of};
+use isard_core::cartography::symbols::{Relief, Scene, collision};
+use isard_core::draw::gpu::{ArrayFormat, Gpu as _, Image, Object};
+use isard_core::draw::{DrawList, Material};
+use isard_core::style::stops_of;
+pub use isard_scene::cartography::symbols::SymbolLayer as SceneSymbols;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 /// Most pages of the glyph atlas (the least `MAX_ARRAY_TEXTURE_LAYERS` of WebGL2)
 const MAX_PAGES: u32 = 256;
-/// The attributes of a quad: label, rect, atlas rect, scale, angle
-const ATTRIBUTES: [wgpu::VertexAttribute; 5] =
-    wgpu::vertex_attr_array![0 => Uint32, 1 => Float32x4, 2 => Float32x4, 3 => Float32, 4 => Float32];
-const _: () = assert!(size_of::<Quad>() == 44);
+
+/// The symbols' materials: over everything, tested against the depth
+const MATERIALS: [Material; 2] = [Material::Symbols { tested: false }, Material::Symbols { tested: true }];
 
 /// Runs `place` on the scene of `camera` and `view` (the frame's, or those a placement over several frames started
 /// with), over the frame's relief
@@ -52,55 +44,46 @@ fn with_scene<T>(
     })
 }
 
-/// The glyph atlas of an engine: signed distances, one byte per texel, in pages of one size (a texture array)
+/// The glyph atlas of an engine: signed distances, one byte per texel, in pages of one size (an array of the GPU's
+/// memory)
 pub struct GlyphAtlas {
-    texture: wgpu::Texture,
-    view: wgpu::TextureView,
+    image: Image,
     /// Size of a page
     size: (u32, u32),
     /// Pages in use
     pages: u32,
 }
 
-/// The icon atlas of an engine: RGBA, premultiplied (distance field icons: the distance in alpha)
+impl GlyphAtlas {
+    /// What a described group binds, and the size of a page
+    pub fn bound(&self) -> (Object, (u32, u32)) {
+        (self.image.object(), self.size)
+    }
+}
+
+/// The icon atlas of an engine: RGBA, premultiplied (distance field icons: the distance in alpha), an image of the
+/// GPU's memory
 pub struct IconAtlas {
-    texture: wgpu::Texture,
-    view: wgpu::TextureView,
-    /// Its view kept by the GPU's memory, as a described group binds it
-    image: isard_core::draw::gpu::Image,
+    image: Image,
     /// Its size, pixels
     size: (u32, u32),
 }
 
 impl IconAtlas {
-    /// What a described group binds (`gpu::Image`)
-    pub fn object(&self) -> isard_core::draw::gpu::Object {
-        self.image.object()
+    /// What a described group binds, and its size (pixels)
+    pub fn bound(&self) -> (Object, (u32, u32)) {
+        (self.image.object(), self.size)
     }
-
-    /// Its size, pixels
-    pub fn size(&self) -> (u32, u32) {
-        self.size
-    }
-}
-
-/// The layer's uniforms, as `symbols.wgsl` reads them
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct SymbolUniforms {
-    sizes: [f32; 4],
-    misc: [f32; 4],
-    depths: [f32; 4],
 }
 
 /// The pipelines of the symbol layers, made with the first: over the ground, or tested against its depth (in relief)
 pub struct Pipelines {
     /// Group 2: the uniforms, the tables, the atlases
-    layout: wgpu::BindGroupLayout,
-    /// Group 3: the solid scene's depth from the camera (`Frame::scene_depth`)
-    scene_layout: wgpu::BindGroupLayout,
-    /// [over the ground, tested against the depth]
-    render: [wgpu::RenderPipeline; 2],
+    pub layout: wgpu::BindGroupLayout,
+    /// Group 3: the solid scene's depth from the camera (binding 1), and the group of an empty image without it
+    pub scene_layout: wgpu::BindGroupLayout,
+    pub no_scene: wgpu::BindGroup,
+    pub(crate) steps: Steps,
 }
 
 impl Pipelines {
@@ -143,234 +126,66 @@ impl Pipelines {
                 },
             ],
         });
-        let module = shaders::module(device, &Shader::Symbols);
-        let scene_layout = scene_depth_layout(device);
+        let scene_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("symbols scene depth"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: d2,
+                    multisampled: false,
+                },
+                count: None,
+            }],
+        });
         let pipeline_layout =
             shared.pipeline_layout(device, "symbols", &[&shared.overlay_layout, &layout, &scene_layout]);
-        let pipeline = |depth_stencil| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("symbols"),
-                layout: Some(&pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vertex"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: size_of::<Quad>() as u64,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &ATTRIBUTES,
-                    })],
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some("fragment"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: shared.format,
-                        blend: Some(crate::render::BLEND),
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    ..Default::default()
-                },
-                depth_stencil: Some(depth_stencil),
-                multisample: crate::render::multisample(shared.samples),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
+
+        let no_scene = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("symbols, no scene depth"),
+            layout: &scene_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(&shared.empty_icons),
+            }],
+        });
 
         Self {
-            render: [
-                pipeline(crate::render::no_depth()),
-                pipeline(crate::render::occluded(wgpu::StencilState::default())),
-            ],
+            steps: Steps::new(device, shared, pipeline_layout, ("symbols", &MATERIALS)),
             layout,
             scene_layout,
+            no_scene,
         }
     }
 
     /// The pipelines of the engine's symbol layers, made with the first
     fn of(device: &wgpu::Device, shared: &Shared) -> Rc<Self> {
         shared
+            .materials
             .symbols
             .get_or_init(|| Rc::new(Self::new(device, shared)))
             .clone()
     }
 }
 
-/// A symbol layer: its labels (`isard_core::cartography::symbols::Labels`), their quads and the tables the shader reads
+/// The scene's symbol layer (which it derefs to), its fading asking for frames
 pub struct SymbolLayer {
-    /// The labels, their placement and fading (`style` set by `setSymbolLayer`)
-    pub labels: Labels,
-    pipelines: Rc<Pipelines>,
-    overlay: Overlay,
-    uniforms: wgpu::Buffer,
-    quads: wgpu::Buffer,
-    quad_count: u32,
-    /// Per label: offset, fill, halo, halo width, icon color (`TEXELS` texels)
-    labels_table: Table,
-    /// Per label, this frame: its state (`Labels::visible`)
-    visible_table: Table,
-    /// Per glyph of the curved texts, this frame: its offset from its anchor and its angle
-    glyphs_table: Table,
-    /// Per label: its text's and its icon's opacity now
-    fade_table: Table,
-    /// Group 2, and the atlases it binds; made again when they or the tables change
-    group: Option<wgpu::BindGroup>,
-    bound: (Option<wgpu::TextureView>, Option<wgpu::TextureView>),
-    /// Group 3, and the scene's depth it binds (an empty texture without)
-    scene_group: Option<(Option<wgpu::TextureView>, wgpu::BindGroup)>,
+    scene: SceneSymbols,
     redraw: Rc<dyn Fn()>,
-    origin: DVec2,
-    min: DVec2,
-    max: DVec2,
-    /// This frame: drawn, tested against the depth
-    draw: bool,
-    tested: bool,
 }
 
-impl SymbolLayer {
-    /// An empty layer: no label until `set_labels`; `redraw` asks for the frames of its labels' fading
-    ///
-    /// # Errors
-    ///
-    /// Never in practice: its tables start empty
-    pub fn new(engine: &Engine) -> Result<Self, String> {
-        let (device, shared) = (&engine.gpu.device, &engine.shared);
-        let float4 = wgpu::TextureFormat::Rgba32Float;
+impl std::ops::Deref for SymbolLayer {
+    type Target = SceneSymbols;
 
-        Ok(Self {
-            labels: Labels::default(),
-            pipelines: Pipelines::of(device, shared),
-            overlay: Overlay::new(&shared.memory),
-            uniforms: device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("symbol layer"),
-                size: size_of::<SymbolUniforms>() as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }),
-            quads: crate::render::layers::features::lines::buffer(device, wgpu::BufferUsages::VERTEX, &[]),
-            quad_count: 0,
-            labels_table: Table::new(device, "labels", float4, 0)?,
-            visible_table: Table::new(device, "label states", float4, 0)?,
-            glyphs_table: Table::new(device, "curved glyphs", float4, 0)?,
-            fade_table: Table::new(device, "label fades", float4, 0)?,
-            group: None,
-            bound: (None, None),
-            scene_group: None,
-            redraw: engine.redraw.clone(),
-            origin: DVec2::ZERO,
-            min: DVec2::ZERO,
-            max: DVec2::ZERO,
-            draw: false,
-            tested: false,
-        })
+    fn deref(&self) -> &SceneSymbols {
+        &self.scene
     }
+}
 
-    /// Replaces the labels: anchors (Mercator, interleaved), their boxes (4 floats each), styles (`LABEL_FLOATS` each),
-    /// glyph quads (`QUAD_FLOATS` each) and the lines of their curved texts (`paths`, see `isard_core::cartography::symbols::build`)
-    ///
-    /// # Errors
-    ///
-    /// When the labels need a table past the GPU's largest texture: the layer then keeps its labels
-    pub fn set_labels(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        (anchors, boxes, styles): (&[f64], &[f32], &[f32]),
-        quads: &[f32],
-        paths: &[f64],
-    ) -> Result<(), String> {
-        let Built {
-            labels,
-            table,
-            quads: data,
-            min,
-            max,
-            origin,
-            curved,
-        } = build(anchors, boxes, styles, quads, paths);
-        let count = labels.len();
-        // Larger tables first if they do not fit: if one cannot be made, the layer keeps its labels
-        let grown = [
-            self.labels_table.grown(device, count * TEXELS)?,
-            self.visible_table.grown(device, count)?,
-            self.glyphs_table.grown(device, curved)?,
-            self.fade_table.grown(device, count)?,
-        ];
-
-        for (table, grown) in [
-            &mut self.labels_table,
-            &mut self.visible_table,
-            &mut self.glyphs_table,
-            &mut self.fade_table,
-        ]
-        .into_iter()
-        .zip(grown)
-        {
-            if let Some(grown) = grown {
-                *table = grown;
-                self.group = None;
-            }
-        }
-        self.labels_table.write(queue, bytemuck::cast_slice(&table));
-        self.quads = crate::render::layers::features::lines::buffer(
-            device,
-            wgpu::BufferUsages::VERTEX,
-            bytemuck::cast_slice(&data),
-        );
-        self.quad_count = data.len() as u32;
-        (self.min, self.max, self.origin) = (min, max, origin);
-        self.labels.set(labels, data.len(), curved);
-        // The extent changed: a new page table
-        self.overlay.invalidate();
-
-        Ok(())
-    }
-
-    /// Group 2: the uniforms, the tables, the atlases (the empty ones without)
-    fn make_group(&self, frame: &Frame) -> wgpu::BindGroup {
-        let shared = frame.shared;
-        let views = [
-            self.labels_table.view(),
-            self.visible_table.view(),
-            self.glyphs_table.view(),
-            self.fade_table.view(),
-        ];
-        let glyphs = frame.glyphs.map_or(&shared.empty_glyphs, |g| &g.view);
-        let icons = frame.icons.map_or(&shared.empty_icons, |i| &i.view);
-        let mut entries = vec![wgpu::BindGroupEntry {
-            binding: 0,
-            resource: self.uniforms.as_entire_binding(),
-        }];
-
-        entries.extend(views.iter().zip(1..).map(|(view, binding)| wgpu::BindGroupEntry {
-            binding,
-            resource: wgpu::BindingResource::TextureView(view),
-        }));
-        entries.extend([
-            wgpu::BindGroupEntry {
-                binding: 5,
-                resource: wgpu::BindingResource::TextureView(glyphs),
-            },
-            wgpu::BindGroupEntry {
-                binding: 6,
-                resource: wgpu::BindingResource::TextureView(icons),
-            },
-            wgpu::BindGroupEntry {
-                binding: 7,
-                resource: wgpu::BindingResource::Sampler(&shared.linear),
-            },
-        ]);
-
-        frame.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("symbols"),
-            layout: &self.pipelines.layout,
-            entries: &entries,
-        })
+impl std::ops::DerefMut for SymbolLayer {
+    fn deref_mut(&mut self) -> &mut SceneSymbols {
+        &mut self.scene
     }
 }
 
@@ -380,11 +195,11 @@ impl Layer for SymbolLayer {
     }
 
     fn wants_scene_depth(&self) -> bool {
-        self.labels.style.occluded
+        self.scene.labels.style.occluded
     }
 
     fn place(&mut self, frame: &Frame, grid: &mut collision::Grid, full: bool) -> bool {
-        let labels = &mut self.labels;
+        let labels = &mut self.scene.labels;
 
         with_scene(frame, (frame.camera, frame.view), |scene| {
             labels.place(scene, grid, full)
@@ -398,140 +213,30 @@ impl Layer for SymbolLayer {
         grid: &mut collision::Grid,
         stop: &mut dyn FnMut() -> bool,
     ) -> bool {
-        let labels = &mut self.labels;
+        let labels = &mut self.scene.labels;
 
         with_scene(frame, at, |scene| labels.place_step(scene, grid, stop))
     }
 
     fn commit_placement(&mut self) {
-        self.labels.commit();
+        self.scene.labels.commit();
     }
 
     fn forget_placement(&mut self) {
-        self.labels.forget_placement();
+        self.scene.labels.forget_placement();
     }
 
     fn prepare(&mut self, frame: &Frame) -> bool {
-        let (glyphs, icons) = (frame.glyphs, frame.icons);
-
-        self.draw = (glyphs.is_some() || icons.is_some()) && self.labels.shows(frame.camera.zoom);
-        if !self.draw {
-            return false;
-        }
-
-        let pad = DVec2::splat(DRAPE_MARGIN);
-
-        self.overlay
-            .prepare(&frame.scene(), self.origin, (self.min - pad, self.max + pad));
-
-        let labels = &mut self.labels;
-
-        if labels.step_fade(crate::host::now()) {
+        if self.scene.prepare(&frame.scene(), crate::host::now()) {
             (self.redraw)();
-        }
-        if labels.fade_changed {
-            self.fade_table.write(frame.queue, bytemuck::cast_slice(&labels.fade));
-            labels.fade_changed = false;
-        }
-        if labels.states_changed {
-            // The states changed: one write
-            self.visible_table
-                .write(frame.queue, bytemuck::cast_slice(&labels.visible));
-            self.glyphs_table
-                .write(frame.queue, bytemuck::cast_slice(&labels.glyph_state));
-            labels.states_changed = false;
-        }
-
-        let atlas = glyphs.map_or((1, 1), |g| g.size);
-        let icon = icons.map_or((1, 1), |i| i.size);
-
-        // Hidden whole behind the solid scene when its depth is there, else cut by the depth test
-        let behind = frame.scene_depth.filter(|_| labels.style.occluded);
-
-        frame.queue.write_buffer(
-            &self.uniforms,
-            0,
-            bytemuck::bytes_of(&SymbolUniforms {
-                sizes: [atlas.0 as f32, atlas.1 as f32, icon.0 as f32, icon.1 as f32],
-                misc: [
-                    frame.pixel_ratio as f32,
-                    stops(&labels.style.opacity, frame.camera.zoom) as f32,
-                    frame.night,
-                    if frame.view.orthographic { 1.0 } else { 0.0 },
-                ],
-                depths: [
-                    frame.view.near as f32,
-                    frame.view.far as f32,
-                    frame.view.vertical as f32,
-                    if behind.is_some() { 1.0 } else { 0.0 },
-                ],
-            }),
-        );
-
-        // Cut by the depth in relief (the hills), and by the buildings when the scene's depth is not there
-        self.tested = frame.relief.is_some() || (labels.style.occluded && behind.is_none());
-        if self
-            .scene_group
-            .as_ref()
-            .is_none_or(|(bound, _)| bound.as_ref() != behind)
-        {
-            let group = frame.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("symbols scene depth"),
-                layout: &self.pipelines.scene_layout,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(behind.unwrap_or(&frame.shared.empty_icons)),
-                }],
-            });
-
-            self.scene_group = Some((behind.cloned(), group));
-        }
-
-        let bound = (glyphs.map(|g| g.view.clone()), icons.map(|i| i.view.clone()));
-
-        if self.group.is_none() || bound != self.bound {
-            self.group = Some(self.make_group(frame));
-            self.bound = bound;
         }
 
         false
     }
 
-    fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
-        let pass = frame.render();
-
-        let Some(group) = self.group.as_ref().filter(|_| self.draw && self.quad_count > 0) else {
-            return;
-        };
-        let Some((_, scene_group)) = &self.scene_group else {
-            return;
-        };
-
-        pass.set_pipeline(&self.pipelines.render[usize::from(self.tested)]);
-        pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_bind_group(1, &self.overlay.group(encode.shared), &[]);
-        pass.set_bind_group(2, group, &[]);
-        pass.set_bind_group(3, scene_group, &[]);
-        pass.set_vertex_buffer(0, self.quads.slice(..));
-        pass.draw(0..4, 0..self.quad_count);
+    fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
+        Some((self.scene.list(), &self.scene))
     }
-}
-
-/// The layout of group 3: the solid scene's depth in a color, read by the vertices
-fn scene_depth_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("symbols scene depth"),
-        entries: &[wgpu::BindGroupLayoutEntry {
-            binding: 0,
-            visibility: wgpu::ShaderStages::VERTEX,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                view_dimension: wgpu::TextureViewDimension::D2,
-                multisampled: false,
-            },
-            count: None,
-        }],
-    })
 }
 
 /// The size of an atlas of `width` × `height`, if positive and within the GPU's largest texture (`most`)
@@ -561,65 +266,6 @@ fn region_bytes(width: i32, height: i32, texel: usize) -> Option<usize> {
         .checked_mul(texel)
 }
 
-/// Writes a region of an atlas (`texel` bytes a texel) at a layer: `data`, its texels row after row
-fn write_region(
-    queue: &wgpu::Queue,
-    texture: &wgpu::Texture,
-    layer: u32,
-    (x, y): (i32, i32),
-    (width, height): (i32, i32),
-    texel: usize,
-    data: &[u8],
-) {
-    queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d {
-                x: x as u32,
-                y: y as u32,
-                z: layer,
-            },
-            aspect: wgpu::TextureAspect::All,
-        },
-        data,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(width as u32 * texel as u32),
-            rows_per_image: None,
-        },
-        wgpu::Extent3d {
-            width: width as u32,
-            height: height as u32,
-            depth_or_array_layers: 1,
-        },
-    );
-}
-
-/// An atlas texture: `layers` of `width` × `height`
-fn atlas_texture(
-    device: &wgpu::Device,
-    label: &str,
-    format: wgpu::TextureFormat,
-    (width, height): (u32, u32),
-    layers: u32,
-) -> wgpu::Texture {
-    device.create_texture(&wgpu::TextureDescriptor {
-        label: Some(label),
-        size: wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: layers,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
-    })
-}
-
 #[wasm_bindgen]
 impl Engine {
     /// An empty symbol layer
@@ -629,7 +275,13 @@ impl Engine {
     /// Never in practice: its tables start empty
     #[wasm_bindgen(js_name = addSymbols)]
     pub fn add_symbols(&mut self) -> Result<u32, crate::host::Error> {
-        let layer = SymbolLayer::new(self)?;
+        // The symbols' pipelines made with the first layer drawing them
+        Pipelines::of(&self.gpu.device, &self.shared);
+
+        let layer = SymbolLayer {
+            scene: SceneSymbols::new(&self.shared.memory)?,
+            redraw: self.redraw.clone(),
+        };
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -653,10 +305,10 @@ impl Engine {
         quads: &[f32],
         paths: &[f64],
     ) -> Result<(), crate::host::Error> {
-        let (device, queue) = (self.gpu.device.clone(), self.gpu.queue.clone());
+        let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<SymbolLayer>(id) {
-            layer.set_labels(&device, &queue, (anchors, boxes, styles), quads, paths)?;
+            layer.set_labels(&shared.memory, (anchors, boxes, styles), quads, paths)?;
         }
 
         Ok(())
@@ -732,24 +384,9 @@ impl Engine {
             return Err("glyph atlas: a positive size and 1 to 256 pages expected".into());
         };
 
-        let texture = atlas_texture(
-            &self.gpu.device,
-            "glyph atlas",
-            wgpu::TextureFormat::R8Unorm,
-            size,
-            crate::render::array_layers(pages),
-        );
-        let view = texture.create_view(&wgpu::TextureViewDescriptor {
-            dimension: Some(wgpu::TextureViewDimension::D2Array),
-            ..Default::default()
-        });
+        let image = self.shared.memory.atlas(ArrayFormat::R8, size, Some(pages))?;
 
-        self.glyphs = Some(GlyphAtlas {
-            texture,
-            view,
-            size,
-            pages,
-        });
+        self.glyphs = Some(GlyphAtlas { image, size, pages });
 
         Ok(())
     }
@@ -767,17 +404,9 @@ impl Engine {
             return Err("icon atlas: a positive size expected".into());
         };
 
-        let texture = atlas_texture(&self.gpu.device, "icon atlas", wgpu::TextureFormat::Rgba8Unorm, size, 1);
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let image = self.shared.memory.atlas(ArrayFormat::Rgba8, size, None)?;
 
-        let image = self.shared.memory.image(view.clone());
-
-        self.icons = Some(IconAtlas {
-            texture,
-            view,
-            image,
-            size,
-        });
+        self.icons = Some(IconAtlas { image, size });
 
         Ok(())
     }
@@ -793,13 +422,11 @@ impl Engine {
         };
 
         if data.len() >= len && region_fits(x, y, width, height, atlas.size) {
-            write_region(
-                &self.gpu.queue,
-                &atlas.texture,
+            self.shared.memory.write_region(
+                &atlas.image,
                 0,
-                (x, y),
-                (width, height),
-                4,
+                (x as u32, y as u32),
+                (width as u32, height as u32),
                 &data[..len],
             );
         }
@@ -825,13 +452,11 @@ impl Engine {
         };
 
         if data.len() >= len && page < atlas.pages && region_fits(x, y, width, height, atlas.size) {
-            write_region(
-                &self.gpu.queue,
-                &atlas.texture,
+            self.shared.memory.write_region(
+                &atlas.image,
                 page,
-                (x, y),
-                (width, height),
-                1,
+                (x as u32, y as u32),
+                (width as u32, height as u32),
                 &data[..len],
             );
         }

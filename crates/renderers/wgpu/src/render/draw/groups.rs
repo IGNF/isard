@@ -311,6 +311,56 @@ pub fn network(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
     }))
 }
 
+/// A symbol layer's group (2): its uniforms, its tables, the glyphs' atlas and the icons' (the empty ones without), their
+/// sampler; None before the first symbol layer made the material's pipelines (and its layout)
+pub fn symbols(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let layout = &shared.materials.symbols.get()?.layout;
+
+    Some(shared.memory.group(key("symbols", group), |objects| {
+        let entries = [
+            uniforms(objects, group, 0),
+            texture(1, table(objects, group, 0)),
+            texture(2, table(objects, group, 1)),
+            texture(3, table(objects, group, 2)),
+            texture(4, table(objects, group, 3)),
+            texture(5, view(objects, group, 4, &shared.empty_glyphs)),
+            texture(6, view(objects, group, 5, &shared.empty_icons)),
+            wgpu::BindGroupEntry {
+                binding: 7,
+                resource: wgpu::BindingResource::Sampler(&shared.linear),
+            },
+        ];
+
+        create(shared, "symbols", layout, &entries)
+    }))
+}
+
+/// A symbol layer's group (3): the solid scene's depth from the camera (binding 1), its first object; without, the
+/// pipelines' group of an empty image. None before the first symbol layer made the material's pipelines (and its
+/// layout)
+pub fn symbols_scene(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let pipelines = shared.materials.symbols.get()?;
+
+    if group.objects[0].is_none() {
+        return Some(pipelines.no_scene.clone());
+    }
+
+    Some(shared.memory.group(
+        GroupKey {
+            owner: first_table(group),
+            ..key("symbols scene depth", group)
+        },
+        |objects| {
+            create(
+                shared,
+                "symbols scene depth",
+                &pipelines.scene_layout,
+                &[texture(1, view(objects, group, 0, &shared.empty_icons))],
+            )
+        },
+    ))
+}
+
 /// A flow's group (2): its uniforms and its ring of trails; None before the first flow made the material's pipeline
 /// (and its layout)
 pub fn flow(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {

@@ -47,20 +47,26 @@ pub enum TargetFormat {
     Depth,
 }
 
-/// The format of the texels of an array of images (a raster source's pool of tiles)
+/// The format of the texels of an array of images (a raster source's pool of tiles) or of an atlas (the glyphs', the
+/// icons')
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArrayFormat {
-    /// Four bytes, read as 0 to 1 and filtered (a tile's colors, straight alpha)
+    /// Four bytes, read as 0 to 1 and filtered (a tile's colors, straight alpha; an icon's, premultiplied)
     Rgba8,
     /// One float, read unfiltered (a tile's altitudes)
     R32Float,
+    /// One byte, read as 0 to 1 and filtered (a glyph's signed distances)
+    R8,
 }
 
 impl ArrayFormat {
     /// Bytes of a texel
     #[must_use]
     pub const fn bytes(self) -> usize {
-        4
+        match self {
+            Self::Rgba8 | Self::R32Float => 4,
+            Self::R8 => 1,
+        }
     }
 }
 
@@ -360,7 +366,21 @@ pub trait Gpu {
     /// # Errors
     ///
     /// When it passes the device's largest texture or array
-    fn array(&self, format: ArrayFormat, side: u32, layers: u32) -> Result<Image, String>;
+    fn array(&self, format: ArrayFormat, side: u32, layers: u32) -> Result<Image, String> {
+        self.atlas(format, (side, side), Some(layers))
+    }
+
+    /// An image of `size` texels (width, height) of `format`, or an array of `layers` such images, their content
+    /// undefined until written by regions (`write_region`): the glyphs' atlas (its pages an array), the icons'
+    ///
+    /// # Errors
+    ///
+    /// When it passes the device's largest texture or array
+    fn atlas(&self, format: ArrayFormat, size: (u32, u32), layers: Option<u32>) -> Result<Image, String>;
+
+    /// Writes a region of an atlas's layer `layer` (0 for an image alone): `size` texels at `origin`, its rows from
+    /// the north
+    fn write_region(&self, atlas: &Image, layer: u32, origin: (u32, u32), size: (u32, u32), bytes: &[u8]);
 
     /// Writes layer `layer` of an array (`array`) whole: its rows from the north, `side` texels each
     fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]);

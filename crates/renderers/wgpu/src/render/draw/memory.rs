@@ -85,7 +85,8 @@ pub struct GroupKey {
     pub kind: &'static str,
     /// The number of its uniforms buffer
     pub own: u32,
-    /// What it is kept by, an object no other group holds as its own: its uniforms, else its first table
+    /// What it is kept by, an object no other group holds as its own: its uniforms, else its first table or image (a
+    /// group without uniforms: the scene's depth the labels read)
     pub owner: Object,
     /// The other objects it binds (`isard_core::draw::Group`'s)
     pub binds: [Option<Object>; isard_core::draw::GROUP_OBJECTS],
@@ -105,7 +106,7 @@ pub struct Memory {
     objects: RefCell<Objects>,
     released: Released,
     /// By the number of what they are kept by, a buffer's then a table's
-    groups: RefCell<[Kept; 2]>,
+    groups: RefCell<[Kept; 3]>,
 }
 
 impl Memory {
@@ -160,7 +161,7 @@ impl Memory {
         let (kind, at) = match key.owner {
             Object::Buffer(id) => (0, id as usize),
             Object::Table(id) => (1, id as usize),
-            Object::Image(_) => unreachable!("a group is kept by its uniforms or a table"),
+            Object::Image(id) => (2, id as usize),
         };
 
         if let Some((_, group)) = self.groups.borrow()[kind]
@@ -270,28 +271,34 @@ impl Gpu for Memory {
         table::write_from(&self.queue, &self.objects().texture(table).0, row, bytes);
     }
 
-    fn array(&self, array_format: ArrayFormat, side: u32, layers: u32) -> Result<Image, String> {
+    fn atlas(
+        &self,
+        array_format: ArrayFormat,
+        (width, height): (u32, u32),
+        layers: Option<u32>,
+    ) -> Result<Image, String> {
         let limits = self.device.limits();
+        let count = layers.unwrap_or(1);
 
-        if side > limits.max_texture_dimension_2d || layers > limits.max_texture_array_layers {
-            return Err(format!(
-                "an array of {layers} images of {side} × {side}, past the GPU's"
-            ));
+        if width.max(height) > limits.max_texture_dimension_2d || count > limits.max_texture_array_layers {
+            return Err(format!("{count} images of {width} × {height}, past the GPU's"));
         }
 
         // Colors filtered, and drawn into by the mask (`raster::mask`) and the host's image copies (a render
         // attachment, as the browser's copies ask); altitudes read with `textureLoad` (R32Float cannot be filtered
-        // everywhere)
+        // everywhere); a glyph's distances filtered
         let (format, usage) = match array_format {
             ArrayFormat::Rgba8 => (wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::RENDER_ATTACHMENT),
             ArrayFormat::R32Float => (wgpu::TextureFormat::R32Float, wgpu::TextureUsages::empty()),
+            ArrayFormat::R8 => (wgpu::TextureFormat::R8Unorm, wgpu::TextureUsages::empty()),
         };
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("array"),
+            label: Some("atlas"),
             size: wgpu::Extent3d {
-                width: side,
-                height: side,
-                depth_or_array_layers: crate::render::array_layers(layers),
+                width,
+                height,
+                // An array as WebGL2 tells it from an image (`array_layers`)
+                depth_or_array_layers: layers.map_or(1, crate::render::array_layers),
             },
             mip_level_count: 1,
             sample_count: 1,
@@ -301,7 +308,11 @@ impl Gpu for Memory {
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor {
-            dimension: Some(wgpu::TextureViewDimension::D2Array),
+            dimension: Some(if layers.is_some() {
+                wgpu::TextureViewDimension::D2Array
+            } else {
+                wgpu::TextureViewDimension::D2
+            }),
             ..Default::default()
         });
         let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
@@ -352,6 +363,34 @@ impl Gpu for Memory {
         let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
 
         Ok(Image::new(id, self.released.clone()))
+    }
+
+    fn write_region(&self, atlas: &Image, layer: u32, (x, y): (u32, u32), (width, height): (u32, u32), bytes: &[u8]) {
+        let objects = self.objects();
+        let Some(texture) = objects.array(atlas) else {
+            return;
+        };
+        let texel = texture.format().block_copy_size(None).unwrap_or(4);
+
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d { x, y, z: layer },
+                aspect: wgpu::TextureAspect::All,
+            },
+            bytes,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * texel),
+                rows_per_image: None,
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
     }
 
     fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]) {

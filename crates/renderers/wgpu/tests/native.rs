@@ -692,6 +692,112 @@ fn flow() {
     compare("flow", &frame);
 }
 
+/// `symbols`' glyph atlas: a page of 64 × 64 texels holding 16 glyphs of 16 × 16, each a disc of signed distances
+/// (its edge at 0.75, 192 of 255, as the glyph ranges have it), a little smaller from one glyph to the next
+fn glyph_page() -> Vec<u8> {
+    (0..64 * 64)
+        .map(|i| {
+            let (x, y) = (i % 64, i / 64);
+            let glyph = (y / 16) * 4 + x / 16;
+            let (dx, dy) = (f64::from(x % 16) - 7.5, f64::from(y % 16) - 7.5);
+            let radius = 6.0 - f64::from(glyph) * 0.2;
+            let distance = (dx * dx + dy * dy).sqrt() - radius;
+
+            ((0.75 - distance / 16.0).clamp(0.0, 1.0) * 255.0) as u8
+        })
+        .collect()
+}
+
+/// `symbols`' labels (metres east and north round the center): four words of four glyphs, the glyph atlas's in turn;
+/// their anchors (Mercator, interleaved), boxes, styles and quads as `setSymbols` takes them
+fn symbol_labels(center: (f64, f64), unit: f64) -> (Vec<f64>, Vec<f32>, Vec<f32>, Vec<f32>) {
+    const PLACES: [(f64, f64); 4] = [(-150.0, 100.0), (120.0, 80.0), (-60.0, -90.0), (160.0, -120.0)];
+    const FILLS: [[f32; 4]; 4] = [
+        [0.1, 0.1, 0.15, 1.0],
+        [0.6, 0.1, 0.1, 1.0],
+        [0.1, 0.3, 0.6, 1.0],
+        [0.1, 0.45, 0.2, 1.0],
+    ];
+    let anchors = PLACES
+        .iter()
+        .flat_map(|&(east, north)| [center.0 + east * unit, center.1 - north * unit])
+        .collect();
+    let boxes = PLACES.iter().flat_map(|_| [-24.0, -8.0, 24.0, 8.0]).collect();
+    let styles = FILLS
+        .iter()
+        .flat_map(|&fill| isard_core::cartography::symbols::text_style(fill, [1.0; 4], 2.0))
+        .collect();
+    let quads = (0..4u32)
+        .flat_map(|label| {
+            (0..4u32).flat_map(move |k| {
+                let glyph = (label * 4 + k) % 16;
+                let (u, v) = (f64::from(glyph % 4) * 16.0, f64::from(glyph / 4) * 16.0);
+
+                [
+                    label as f32,
+                    -24.0 + k as f32 * 12.0,
+                    -8.0,
+                    12.0,
+                    16.0,
+                    u as f32,
+                    v as f32,
+                    (u + 16.0) as f32,
+                    (v + 16.0) as f32,
+                    1.0,
+                    0.0,
+                ]
+            })
+        })
+        .collect();
+
+    (anchors, boxes, styles, quads)
+}
+
+/// `symbols`' layer style: its shaped size at every zoom, opaque, shown at every zoom, not hidden by buildings
+const SYMBOL_STOPS: [f32; 8] = [0.0, 10.0, 15.0, 22.0, 1.0, 1.0, 1.0, 1.0];
+
+/// A symbol layer (labels: `Material::Symbols`) on flat ground: four words of distance field glyphs with their halos,
+/// placed against each other and faded in, tilted: the picture `isard-metal` draws the same layer to (its test
+/// `symbols`)
+#[test]
+fn symbols() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit;
+    let (anchors, boxes, styles, quads) = symbol_labels(center, unit);
+
+    engine
+        .set_glyph_atlas(64, 64, Some(glyph_page().into_boxed_slice()))
+        .expect("a glyph atlas");
+
+    let symbols = engine.add_symbols().expect("a symbol layer");
+
+    engine
+        .set_symbols(symbols, &anchors, &boxes, &styles, &quads, &[])
+        .expect("labels");
+    engine.set_symbol_layer(symbols, &SYMBOL_STOPS, &SYMBOL_STOPS, 0.0, 24.0, true, false);
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    // Their fade in, on the clock: drawn until it is over
+    let start = std::time::Instant::now();
+
+    while start.elapsed() < std::time::Duration::from_millis(500) {
+        engine.render();
+    }
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("symbols", &frame);
+}
+
 /// Line layers (a GeoJSON's lines: `Material::Lines`): on the ground a road and a translucent line crossing itself
 /// (each pixel blended once), in space a line rising over them, tilted: the picture `isard-metal` draws the same layers
 /// to (its test `feature_lines`, from the scene's line layers)

@@ -119,6 +119,8 @@ pub struct Frame<'a> {
     pub ground_depth: Option<&'a wgpu::TextureView>,
     /// The same, as a described group binds it (`gpu::Image`)
     pub ground_image: Option<isard_core::draw::gpu::Object>,
+    /// The solid scene's depth, as a described group binds it
+    pub scene_image: Option<isard_core::draw::gpu::Object>,
     /// The canvas (device pixels)
     pub canvas: (u32, u32),
     /// An effect reads the features' ids this frame (`Layer::encode_ids`)
@@ -144,8 +146,10 @@ impl Frame<'_> {
             canvas: self.canvas,
             effect_ids: self.effect_ids,
             images: isard_scene::Images {
-                icons: self.icons.map(|icons| (icons.object(), icons.size())),
+                icons: self.icons.map(IconAtlas::bound),
+                glyphs: self.glyphs.map(GlyphAtlas::bound),
                 ground_depth: self.ground_image,
+                scene_depth: self.scene_image,
             },
         }
     }

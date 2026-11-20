@@ -1,10 +1,7 @@
 //! The tables the shaders read with `textureLoad`, an entry per texel, row after row `TABLE_WIDTH` wide: the styles of
 //! the features, their values and visibility, the lines of a line layer. Textures rather than storage buffers: `wgpu`'s
-//! WebGL2 fallback has none in the vertex shader
-
-/// Width of the tables, their WGSL (`table_texel(i)`), their size and the cut of their writes: the core's
-/// (`isard_core::draw::gpu`), these tables being those not yet on its handles (until #529's steps 3, 4 and 8)
-pub use isard_core::draw::gpu::TABLE_WIDTH;
+//! WebGL2 fallback has none in the vertex shader. Their width, WGSL, size and the cut of their writes are the core's
+//! (`isard_core::draw::gpu`); these are the tables not yet on its handles (the layers still drawn by wgpu alone)
 
 /// A table texture of `format` for `entries`: as wide as they are up to `TABLE_WIDTH`, as many rows as they need
 ///
@@ -44,7 +41,8 @@ pub fn texture(
 }
 
 /// Writes the first entries of a table (`bytes`, whole entries of `format`; no more than it holds): its whole rows,
-/// then what starts the next (`isard_core::draw::gpu::rows_of`)
+/// then what starts the next (`isard_core::draw::gpu::rows_of`): the 3D Tiles' page tables
+#[cfg(target_arch = "wasm32")]
 pub fn write(queue: &wgpu::Queue, texture: &wgpu::Texture, bytes: &[u8]) {
     write_from(queue, texture, 0, bytes);
 }
@@ -102,74 +100,5 @@ pub const fn layout_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
             multisampled: false,
         },
         count: None,
-    }
-}
-
-/// A table kept from one content to the next: reused while what comes fits, replaced by a larger one (half as large
-/// again as needed, room for what follows) otherwise, or by a smaller one when it would stay four times too large.
-/// New labels come several times a second while the map moves
-pub struct Table {
-    pub texture: wgpu::Texture,
-    label: &'static str,
-    format: wgpu::TextureFormat,
-}
-
-impl Table {
-    /// A table of `format` with room for `entries`
-    ///
-    /// # Errors
-    ///
-    /// As `texture`
-    pub fn new(
-        device: &wgpu::Device,
-        label: &'static str,
-        format: wgpu::TextureFormat,
-        entries: usize,
-    ) -> Result<Self, String> {
-        Ok(Self {
-            texture: texture(device, label, format, entries)?,
-            label,
-            format,
-        })
-    }
-
-    /// Entries it holds
-    fn capacity(&self) -> usize {
-        (self.texture.width() * self.texture.height()) as usize
-    }
-
-    /// A table with room for `entries`, if this one has none or is far too large: half as large again as needed (or
-    /// just enough if the GPU takes no more). None: this one fits
-    ///
-    /// # Errors
-    ///
-    /// As `texture`
-    pub fn grown(&self, device: &wgpu::Device, entries: usize) -> Result<Option<Self>, String> {
-        let capacity = self.capacity();
-
-        // A row or less is kept while it fits
-        if entries <= capacity && (capacity <= TABLE_WIDTH as usize || entries.saturating_mul(4) >= capacity) {
-            return Ok(None);
-        }
-
-        let roomy = entries.saturating_add(entries / 2);
-        let texture = texture(device, self.label, self.format, roomy)
-            .or_else(|_| texture(device, self.label, self.format, entries))?;
-
-        Ok(Some(Self {
-            texture,
-            label: self.label,
-            format: self.format,
-        }))
-    }
-
-    /// Writes its first entries (`write`)
-    pub fn write(&self, queue: &wgpu::Queue, bytes: &[u8]) {
-        write(queue, &self.texture, bytes);
-    }
-
-    /// The view the groups bind
-    pub fn view(&self) -> wgpu::TextureView {
-        self.texture.create_view(&wgpu::TextureViewDescriptor::default())
     }
 }

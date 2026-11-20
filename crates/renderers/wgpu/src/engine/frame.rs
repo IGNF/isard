@@ -544,6 +544,7 @@ impl Engine {
             scene_depth: self.scene_depth.as_ref().map(|d| &d.color),
             ground_depth: self.ground_depth.as_ref().map(|d| &d.color),
             ground_image: self.ground_depth.as_ref().map(|d| d.image.object()),
+            scene_image: self.scene_depth.as_ref().map(|d| d.image.object()),
             canvas: self.gpu.size(),
             effect_ids: self.effects.wants_ids(),
         }

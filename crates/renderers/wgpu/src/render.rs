@@ -37,7 +37,6 @@ pub struct Shared {
     pub empty_icons: wgpu::TextureView,
     /// The pipelines of the draw lists' materials (`draw`)
     pub materials: draw::Materials,
-    pub symbols: OnceCell<Rc<layers::symbols::Pipelines>>,
     pub vectors: OnceCell<Rc<layers::vectors::Pipelines>>,
     #[cfg(target_arch = "wasm32")]
     pub tiles3d: OnceCell<Rc<layers::tiles3d::draw::Pipelines>>,
@@ -81,7 +80,6 @@ impl Shared {
             empty_glyphs: layers::raster::empty(device, wgpu::TextureFormat::R8Unorm),
             empty_icons: empty_texel(device, "empty icons", wgpu::TextureFormat::Rgba8Unorm),
             materials: draw::Materials::default(),
-            symbols: OnceCell::new(),
             vectors: OnceCell::new(),
             #[cfg(target_arch = "wasm32")]
             tiles3d: OnceCell::new(),

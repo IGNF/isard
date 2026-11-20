@@ -1025,6 +1025,11 @@ impl Renderer {
                         Bindings::Fills { fills, features } => vec![fills, features],
                         Bindings::Network { overlay, network } => vec![overlay, network],
                         Bindings::Flow { overlay, flow } => vec![overlay, flow],
+                        Bindings::Symbols {
+                            overlay,
+                            symbols,
+                            scene,
+                        } => vec![overlay, symbols, scene],
                         Bindings::Volumes {
                             overlay,
                             features,
