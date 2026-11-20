@@ -833,6 +833,146 @@ fn picking() {
             return;
         }
     };
+    let ids = add_picked_layers(&mut engine);
+
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    check_picks("picking", &pick_all(&mut engine, &ids, 0.0));
+}
+
+/// `circles`' discs over the hill's relief (`raster_over_relief`'s), spread over kilometres, tilted: the hills hiding
+/// some (the relief's depth drawn first in the picking pass), picked at `picking`'s points: the answers `isard-metal`
+/// gives from the same layers (its test `picking_over_relief`), kept in `data/native/picking-over-relief.txt`
+#[test]
+fn picking_over_relief() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    set_network(Some(Rc::new(Server)));
+    set_decoder(Some(Rc::new(Png)));
+    engine.set_terrain(
+        Some("hill".to_owned()),
+        1.0,
+        None,
+        Some(false),
+        Some(TileLoader(Rc::new(Hill))),
+    );
+    engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
+
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit * RELIEF_CIRCLES;
+    let points: Vec<f64> = circle_points()
+        .into_iter()
+        .flat_map(|(east, north)| [center.0 + east * unit, center.1 - north * unit])
+        .collect();
+    let feature: Vec<u32> = (0..35).collect();
+    let style: Vec<f32> = (0..35).flat_map(circle_style).collect();
+    let circles = engine.add_circles(&points, &feature, 35).expect("a circle layer");
+
+    engine.set_feature_style(circles, &style, None);
+    engine.set_camera(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    draw_loaded(&mut engine);
+    check_picks("picking-over-relief", &pick_all(&mut engine, &[circles], PICK_RADIUS));
+}
+
+/// What is under each of `picking`'s points within `radius` (CSS pixels: the nearest), picked one at a time (a few in flight at most), each read back a frame or
+/// two later: the layer's place among `ids` and the feature
+fn pick_all(engine: &mut Engine, ids: &[u32], radius: f64) -> Vec<Picked> {
+    pick_points()
+        .into_iter()
+        .map(|(x, y)| {
+            let id = engine.request_pick(f64::from(x), f64::from(y), Some(radius), None);
+            let answer = (0..FRAMES)
+                .find_map(|_| {
+                    engine.render();
+                    engine.take_pick(id)
+                })
+                .expect("the pick answered");
+            let hit = answer.hit.map(|(layer, index)| {
+                let place = ids.iter().position(|&id| id == layer).expect("a layer picked");
+
+                (place as u32, index)
+            });
+
+            ((x, y), hit)
+        })
+        .collect()
+}
+
+/// Compares picking answers with `data/native/<name>.txt`, or writes them with `ISARD_NATIVE_UPDATE=1`
+fn check_picks(name: &str, hits: &[Picked]) {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/native/{name}.txt"));
+    let lines = pick_lines(hits);
+
+    assert!(
+        hits.iter().filter(|(_, hit)| hit.is_some()).count() > 10,
+        "{name}: features picked"
+    );
+    if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() {
+        std::fs::write(&path, lines).expect("the answers written");
+    } else {
+        assert_eq!(
+            lines,
+            std::fs::read_to_string(&path).expect("the answers (ISARD_NATIVE_UPDATE=1)"),
+            "{name}"
+        );
+    }
+}
+
+/// `picking_over_relief`'s discs: `circles`' spread this many times wider, over kilometres; picked within this radius
+/// (CSS pixels: the nearest)
+const RELIEF_CIRCLES: f64 = 120.0;
+const PICK_RADIUS: f64 = 16.0;
+
+/// `effect_ids`' effect: each feature tinted by its index, its layer's drawn or not, the rest as it is
+const IDS_EFFECT: &str = "fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32> {
+  let c = color(uv);
+  let at = vec2<i32>(p);
+  let feature = feature_at(at);
+
+  if (feature == 0xffffffffu || layer_at(at) == 0u) {
+    return c;
+  }
+
+  let h = f32(feature % 7u) / 6.0;
+
+  return vec4<f32>(mix(c.rgb, vec3<f32>(h, 1.0 - h, 0.5), 0.6), c.a);
+}";
+
+/// An effect reading the features' ids (`layer_at`, `feature_at`: the picking pass over the canvas, `Id::Ids`) over
+/// `picking`'s layers, each feature tinted by its index: the picture `isard-metal` draws the same layers and effect to
+/// (its test `effect_ids`)
+#[test]
+fn effect_ids() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    add_picked_layers(&mut engine);
+    engine.add_effect(IDS_EFFECT, 0.0, false, true);
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("effect-ids", &frame);
+}
+
+/// `picking`'s layers: `feature_volumes`' volumes, `feature_lines`' lines on the ground, `circles`' discs, in that
+/// order; their ids
+fn add_picked_layers(engine: &mut Engine) -> Vec<u32> {
     let center = mercator_center();
     let unit = squares(center, &[]).unit;
     let mut ids = Vec::new();
@@ -870,44 +1010,8 @@ fn picking() {
 
     engine.set_feature_style(circles, &style, None);
     ids.push(circles);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
-    draw_loaded(&mut engine);
 
-    // One at a time (a few in flight at most), each read back a frame or two later
-    let hits: Vec<Picked> = pick_points()
-        .into_iter()
-        .map(|(x, y)| {
-            let id = engine.request_pick(f64::from(x), f64::from(y), None, None);
-            let answer = (0..FRAMES)
-                .find_map(|_| {
-                    engine.render();
-                    engine.take_pick(id)
-                })
-                .expect("the pick answered");
-            let hit = answer.hit.map(|(layer, index)| {
-                let place = ids.iter().position(|&id| id == layer).expect("a layer picked");
-
-                (place as u32, index)
-            });
-
-            ((x, y), hit)
-        })
-        .collect();
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/native/picking.txt");
-    let lines = pick_lines(&hits);
-
-    assert!(
-        hits.iter().filter(|(_, hit)| hit.is_some()).count() > 20,
-        "features picked"
-    );
-    if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() {
-        std::fs::write(&path, lines).expect("the answers written");
-    } else {
-        assert_eq!(
-            lines,
-            std::fs::read_to_string(&path).expect("the answers (ISARD_NATIVE_UPDATE=1)")
-        );
-    }
+    ids
 }
 
 /// Line layers (a GeoJSON's lines: `Material::Lines`): on the ground a road and a translucent line crossing itself

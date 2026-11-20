@@ -1,9 +1,9 @@
 //! The frame walked from its graph (`isard_core::draw::graph::FRAME`), without a GPU: each node the scene draws, in the
 //! graph's order, as a backend draws it (`Drawn`: its view, its target, its parts). The sun's map and the camera's
 //! depth are targets of the GPU's memory (`Targets`, `Gpu::target`); the frame's nodes (the frame, the shadows, the
-//! lights) one render pass, the backend's. What the scene has no part in yet is left to the backend: the relief's
-//! ground depth, what the layers draw off the frame, the viewsheds' and the projectors' depths, the depth copied, the
-//! labels above the shadows, the overlays, the features' ids.
+//! lights) one render pass, the backend's; the features' ids the effects read a target too, drawn in the picking pass.
+//! What the scene has no part in yet is left to the backend: the relief's ground depth, what the layers draw off the
+//! frame, the viewsheds' and the projectors' depths, the depth copied, the labels above the shadows, the overlays.
 
 use crate::backdrop::Backdrop;
 use crate::shadows::Shadows;
@@ -29,22 +29,29 @@ pub struct Scene<'a> {
     pub shadows: Option<(&'a Shadows, &'a View)>,
 }
 
-/// The frame's targets: the sun's map and the camera's depth (each a depth packed in a color and the depth), made
-/// while the frame needs them
+/// The frame's targets: the sun's map, the camera's depth (each a depth packed in a color and the depth) and the
+/// features' ids the effects read (in the picking pass's colors, and its depth), made while the frame needs them
 #[derive(Default)]
 pub struct Targets {
     sun: Option<(Image, Image)>,
     camera: Option<((Image, Image), (u32, u32))>,
+    ids: Option<((Image, Image), (u32, u32))>,
 }
 
 impl Targets {
     /// Made in `gpu`'s memory as the frame needs them: the sun's map with the `sun`, the camera's depth at the canvas's
-    /// `size` with the `camera`'s readers (the shadows, an effect); kept from frame to frame, let go when not needed
+    /// `size` with the `camera`'s readers (the shadows, an effect), the features' `ids` with an effect reading them;
+    /// kept from frame to frame, let go when not needed
     ///
     /// # Errors
     ///
     /// When `size` passes the device's largest texture
-    pub fn prepare(&mut self, gpu: &dyn Gpu, size: (u32, u32), (sun, camera): (bool, bool)) -> Result<(), String> {
+    pub fn prepare(
+        &mut self,
+        gpu: &dyn Gpu,
+        size: (u32, u32),
+        (sun, camera, ids): (bool, bool, bool),
+    ) -> Result<(), String> {
         let pair = |side: (u32, u32)| -> Result<(Image, Image), String> {
             Ok((
                 gpu.target(TargetFormat::Packed, side)?,
@@ -57,11 +64,14 @@ impl Targets {
             (true, Some(map)) => Some(map),
             (true, None) => Some(pair((SHADOW_MAP, SHADOW_MAP))?),
         };
-        self.camera = match (camera, self.camera.take()) {
-            (false, _) => None,
-            (true, Some(depth)) if depth.1 == size => Some(depth),
-            (true, _) => Some((pair(size)?, size)),
+        let sized = |wanted: bool, kept: Option<((Image, Image), (u32, u32))>| match (wanted, kept) {
+            (false, _) => Ok(None),
+            (true, Some(target)) if target.1 == size => Ok(Some(target)),
+            (true, _) => pair(size).map(|target| Some((target, size))),
         };
+
+        self.camera = sized(camera, self.camera.take())?;
+        self.ids = sized(ids, self.ids.take())?;
 
         Ok(())
     }
@@ -70,6 +80,12 @@ impl Targets {
     #[must_use]
     pub fn camera_depth(&self) -> Option<Object> {
         self.camera.as_ref().map(|((color, _), _)| color.object())
+    }
+
+    /// The features' ids in the picking pass's colors, as the effects read them
+    #[must_use]
+    pub fn ids(&self) -> Option<Object> {
+        self.ids.as_ref().map(|((color, _), _)| color.object())
     }
 
     /// The sun's map's depth, as the shadows read it
@@ -150,6 +166,18 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
                         .push(part(Pass::Color, vec![(shadows.list(), shadows as &dyn Resources)]));
                 } else if shadows.night() > 0.0 {
                     frame.parts.push(part(Pass::Lights, drawn_in(Pass::Lights)));
+                }
+            }
+            // The features' ids the effects read: the picking pass over the canvas, each layer's ordinal in turn (the
+            // backend's: the lists drawing colors in it), the relief's depth first
+            Id::Ids => {
+                if let Some((ids, _)) = &targets.ids {
+                    nodes.push(Drawn {
+                        view: scene.view,
+                        off_camera: false,
+                        target: pair(ids),
+                        parts: vec![part(Pass::Pick, drawn_in(Pass::Pick))],
+                    });
                 }
             }
             // The backend's, or the scene's once their layers join it

@@ -260,7 +260,7 @@ fn compare_sunlit(
     let mut targets = Targets::default();
 
     targets
-        .prepare(gpu, (WIDTH, HEIGHT), (true, true))
+        .prepare(gpu, (WIDTH, HEIGHT), (true, true, false))
         .expect("the frame's targets");
     shadows.prepare(
         gpu,
@@ -602,7 +602,7 @@ fn frame_time() {
     let mut targets = Targets::default();
 
     targets
-        .prepare(gpu, (WIDTH, HEIGHT), (true, true))
+        .prepare(gpu, (WIDTH, HEIGHT), (true, true, false))
         .expect("the frame's targets");
 
     // The last frame at the native tests' bearing: the picture compared below
@@ -1374,12 +1374,178 @@ fn picking() {
             ((x, y), block.hit(&pixels, &[0, 1, 2]))
         })
         .collect();
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../wgpu/data/native/picking.txt");
+
+    check_picks("picking", &hits);
+}
+
+/// `isard-wgpu`'s `picking_over_relief`: `circles`' discs spread over `raster_over_relief`'s hill, picked by Metal over
+/// the relief's depth (the ground's picking steps first), each answer as wgpu's
+#[test]
+fn picking_over_relief() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut camera = Camera::new(CENTER.0, CENTER.1, 10.0);
+
+    camera.set_view(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let mut relief = relief(gpu, &mut camera);
+    let view = camera.view();
+    let tops = ReliefTops::new(relief.tops(1.0));
+    let mut raster = raster(gpu, &view, &tops);
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: LOADING_FRAMES + 1,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let index = ground
+        .draw(&view, &mut [&mut raster], Some((&mut relief, 1.0)), clock, None)
+        .expect("tiles to draw");
+
+    ground.upload(gpu);
+
+    let list = ground.list(index, &view);
+    let center = mercator_center();
+    let mut circles = circle_layer(gpu, center, unit_at(center) * RELIEF_CIRCLES);
+    let frame = Frame {
+        relief: Some((&relief, 1.0)),
+        ..frame(gpu, (&camera, &view))
+    };
+
+    circles.prepare(&frame);
+
+    let layers: [(&DrawList, &dyn Resources); 1] = [(circles.list(), &circles)];
+    let hits: Vec<Picked> = pick_points()
+        .into_iter()
+        .map(|(x, y)| {
+            let block = pick::Block::around((x as i32, y as i32), PICK_RADIUS, (WIDTH as i32, HEIGHT as i32));
+            let pixels = renderer
+                .pick(&view, (Some((&list, &ground)), &layers), (WIDTH, HEIGHT), &block)
+                .expect("a picking pass");
+
+            ((x, y), block.hit(&pixels, &[0]))
+        })
+        .collect();
+
+    check_picks("picking-over-relief", &hits);
+}
+
+/// `picking_over_relief`'s discs: `circles`' spread this many times wider, over kilometres; picked within this radius
+/// (CSS pixels: the nearest)
+const RELIEF_CIRCLES: f64 = 120.0;
+const PICK_RADIUS: f64 = 16.0;
+
+/// Compares Metal's picking answers with wgpu's (`data/native/<name>.txt`)
+fn check_picks(name: &str, hits: &[Picked]) {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../wgpu/data/native/{name}.txt"));
 
     assert_eq!(
-        pick_lines(&hits),
-        std::fs::read_to_string(&path).expect("wgpu's answers")
+        pick_lines(hits),
+        std::fs::read_to_string(&path).expect("wgpu's answers"),
+        "{name}"
     );
+}
+
+/// `effect_ids`' effect: each feature tinted by its index, its layer's drawn or not, the rest as it is
+const IDS_EFFECT: &str = "fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32> {
+  let c = color(uv);
+  let at = vec2<i32>(p);
+  let feature = feature_at(at);
+
+  if (feature == 0xffffffffu || layer_at(at) == 0u) {
+    return c;
+  }
+
+  let h = f32(feature % 7u) / 6.0;
+
+  return vec4<f32>(mix(c.rgb, vec3<f32>(h, 1.0 - h, 0.5), 0.6), c.a);
+}";
+
+/// `isard-wgpu`'s `effect_ids`: `picking`'s layers and an effect reading the features' ids, drawn from the scene's
+/// graph (its `ids` node: the picking pass over the canvas into a target, each layer's ordinal in turn)
+#[test]
+fn effect_ids() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let unit = unit_at(center);
+    let (points, ring_start, polygon_start) = fill_geometry(center, unit, &FILL_POLYGONS);
+    let points = isard_core::view::anchor::points(&points);
+    let polygons = Polygons {
+        points: &points,
+        ring_start: &ring_start,
+        polygon_start: &polygon_start,
+    };
+    let mut volumes = VolumeLayer::new(gpu, &polygons, &[0, 1], 2).expect("a volume layer");
+    let style: Vec<f32> = FILL_COLORS.iter().flat_map(|&color| volume_style(color)).collect();
+
+    volumes.features.set_style(gpu, &style);
+    volumes.set_heights(gpu, &VOLUME_HEIGHTS);
+
+    let ground: Vec<&[(f64, f64)]> = LINES.iter().map(|&(_, points, ..)| points).collect();
+    let (points, start, feature) = line_geometry(center, unit, &ground);
+    let geometry = Polylines {
+        points: &points,
+        start: &start,
+        feature: &feature,
+    };
+    let mut lines = LineLayer::new(gpu, &geometry, (&[], false), LINES.len()).expect("a line layer");
+    let style: Vec<f32> = LINES
+        .iter()
+        .flat_map(|&(_, _, width, color)| line_style(color, width))
+        .collect();
+
+    lines.features.set_style(gpu, &style);
+
+    let mut circles = circle_layer(gpu, center, unit);
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    volumes.prepare(&frame);
+    lines.prepare(&frame);
+    circles.prepare(&frame);
+
+    let mut effects = Effects::new(gpu);
+    let id = effects.add(gpu, IDS_EFFECT, (0.0, false, true));
+
+    effects.set_compiled(id);
+    // The layers' ids by their ordinal: any, the effect telling only a layer from none
+    effects.set_layers(gpu, &[1, 2, 3]);
+
+    let mut targets = Targets::default();
+
+    targets
+        .prepare(gpu, (WIDTH, HEIGHT), (false, false, effects.wants_ids()))
+        .expect("the frame's targets");
+
+    let read = (None, targets.ids());
+
+    effects.prepare(gpu, &view, ((WIDTH, HEIGHT), 0.0, 1.0), read);
+
+    let scene = Scene {
+        view: &view,
+        backdrop: None,
+        layers: vec![
+            (volumes.list(), &volumes as &dyn Resources),
+            (lines.list(), &lines),
+            (circles.list(), &circles),
+        ],
+        shadows: None,
+    };
+
+    compare_with_effects(&renderer, (&walk(&scene, &targets), &effects.draws(read)), "effect-ids");
 }
 
 /// `isard-wgpu`'s `feature_lines`: line layers on the ground (a road, a translucent line crossing itself) and in space
@@ -1802,7 +1968,11 @@ fn blocks_with_effects() {
     let mut targets = Targets::default();
 
     targets
-        .prepare(gpu, (WIDTH, HEIGHT), (false, effects.wants_depth()))
+        .prepare(
+            gpu,
+            (WIDTH, HEIGHT),
+            (false, effects.wants_depth(), effects.wants_ids()),
+        )
         .expect("the frame's targets");
 
     let read = (targets.camera_depth(), None);

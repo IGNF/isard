@@ -114,6 +114,12 @@ impl Frame {
     }
 }
 
+/// Whether `list` draws colors in `pass` (in a picking pass: a layer's features, not the relief's depth alone)
+fn draws_colors(list: &DrawList, pass: Pass) -> bool {
+    list.runs()
+        .any(|(material, _)| material.steps(pass).iter().any(|step| step.colors))
+}
+
 /// A list and what its handles name, as a pass draws them
 type Listed<'a> = (&'a DrawList, &'a dyn Resources);
 
@@ -604,22 +610,7 @@ impl Renderer {
         block: &Block,
     ) -> Result<Vec<u8>, String> {
         // A view's uniforms a layer, its ordinal in them; the relief's depth drawn with the first's
-        {
-            let mut views = self.pick_views.borrow_mut();
-
-            while views.len() < layers.len().max(1) {
-                views.push(self.memory.uniforms(size_of::<ViewUniforms>() as u64));
-            }
-            for (k, buffer) in views.iter().enumerate() {
-                let ordinal = u8::try_from(k + 1).map_err(|_| "more than 255 layers picked")?;
-
-                self.memory.write(
-                    buffer,
-                    0,
-                    bytemuck::bytes_of(&ViewUniforms::new(view, (ordinal, false), &NO_CLIP)),
-                );
-            }
-        }
+        self.write_pick_views(view, layers.len())?;
         for (list, _) in ground.iter().chain(layers) {
             for (material, _) in list.runs() {
                 self.make(material, Pass::Pick, 1)?;
@@ -662,6 +653,27 @@ impl Renderer {
                 pixels[start..start + block.width as usize * 4].iter().copied()
             })
             .collect())
+    }
+
+    /// The views' uniforms of a picking pass from `view`: one for each of `layers` layers, its ordinal (from 1) in
+    /// them, as `isard-wgpu`'s picking pass writes them
+    fn write_pick_views(&self, view: &View, layers: usize) -> Result<(), String> {
+        let mut views = self.pick_views.borrow_mut();
+
+        while views.len() < layers.max(1) {
+            views.push(self.memory.uniforms(size_of::<ViewUniforms>() as u64));
+        }
+        for (k, buffer) in views.iter().enumerate().take(layers.max(1)) {
+            let ordinal = u8::try_from(k + 1).map_err(|_| "more than 255 layers picked")?;
+
+            self.memory.write(
+                buffer,
+                0,
+                bytemuck::bytes_of(&ViewUniforms::new(view, (ordinal, false), &NO_CLIP)),
+            );
+        }
+
+        Ok(())
     }
 
     /// The textures of a frame of `size`: the last frame's while of its size
@@ -747,6 +759,16 @@ impl Renderer {
                 0,
                 bytemuck::bytes_of(&ViewUniforms::new(node.view, (0, node.off_camera), &NO_CLIP)),
             );
+            // A picking pass's layers each with its ordinal (the features' ids the effects read)
+            for part in node.parts.iter().filter(|p| p.pass == Pass::Pick) {
+                let layers = part
+                    .lists
+                    .iter()
+                    .filter(|(list, _)| draws_colors(list, Pass::Pick))
+                    .count();
+
+                self.write_pick_views(node.view, layers)?;
+            }
             // The pipelines first: they write nothing, the frame's copies then go before its commands
             for part in &node.parts {
                 for (list, _) in &part.lists {
@@ -793,8 +815,24 @@ impl Renderer {
                 samples: samples(node),
             };
 
+            let pick_views = self.pick_views.borrow();
+
             for part in &node.parts {
+                // In a picking pass, each layer drawing colors its view of its ordinal, the relief's depth the first's
+                let mut ordinal = 0;
+
                 for (list, resources) in &part.lists {
+                    let view = if part.pass == Pass::Pick {
+                        let at = ordinal;
+
+                        if draws_colors(list, Pass::Pick) {
+                            ordinal += 1;
+                        }
+                        pick_views.get(at).ok_or("a picking pass's views")?
+                    } else {
+                        view
+                    };
+
                     self.encode(&mut frame, (list, *resources), (part.pass, view))?;
                 }
             }
