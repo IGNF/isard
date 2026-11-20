@@ -70,8 +70,8 @@ pub struct SplatPiece {
     pub sort: Option<(Buffer, Buffer)>,
     /// Their projection for the frame, made the first time they are drawn
     pub projected: Option<Buffer>,
-    /// To sort before they are projected this frame (the view turned)
-    pub due: bool,
+    /// To sort before they are projected (the view turned): cleared once listed (`TileDraws::list_splats`)
+    pub due: std::cell::Cell<bool>,
 }
 
 impl SplatPiece {
@@ -121,7 +121,7 @@ impl SplatPiece {
             sorted_for: None,
             sort: None,
             projected: None,
-            due: false,
+            due: std::cell::Cell::new(false),
         }))
     }
 
@@ -143,10 +143,9 @@ impl SplatPiece {
         self.sorted_for.is_none_or(|sorted| dot(sorted, direction) < KEEP)
     }
 
-    /// Sorted again on the GPU this frame when the view turned from its order (`due`), along `direction`; projected
-    /// this frame, its projection made the first time
+    /// Sorted again on the GPU when the view turned from its order (`due`), along `direction`; its projection made
+    /// the first time
     pub fn prepare(&mut self, gpu: &dyn Gpu, direction: [f32; 3]) {
-        self.due = false;
         if self.projected.is_none() {
             self.projected = Some(gpu.buffer(BufferUse::Storage, &vec![0; self.count as usize * PROJECTED_STRIDE]));
         }
@@ -181,7 +180,7 @@ impl SplatPiece {
             }),
         );
         self.sorted_for = Some(direction);
-        self.due = true;
+        self.due.set(true);
     }
 }
 

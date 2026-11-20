@@ -98,7 +98,8 @@ impl<'p, 'a> PassTimes<'p, 'a> {
         self.parts.as_mut()?.next(Part::Layer(layer))
     }
 
-    /// The timestamps of a compute pass
+    /// The timestamps of a compute pass (WebGPU's and native: the fallback has none)
+    #[cfg_attr(feature = "webgl", expect(dead_code, reason = "no compute on the WebGL2 fallback"))]
     pub fn compute(&mut self) -> Option<wgpu::ComputePassTimestampWrites<'a>> {
         let layer = self.layer;
         let parts = self.parts.as_mut()?;

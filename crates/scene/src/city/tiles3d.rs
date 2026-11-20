@@ -376,9 +376,15 @@ impl TileDraws {
 
     /// The splats of the tiles drawn `splatted` (their places in the frame's order, the farthest first; each tile's
     /// pieces in their order, `splats::order_pieces`): their sort where due and their projection dispatched, their
-    /// quads drawn after the meshes and points, each with its tile's level. Their pieces prepared before
-    /// (`SplatPiece::prepare`); `content`: a drawn tile's by its place
-    pub fn list_splats<'a>(&mut self, gpu: &dyn Gpu, splatted: &[usize], content: impl Fn(usize) -> Option<&'a Tile>) {
+    /// quads drawn after the meshes and points, each with its tile's level (`draw`: in the frame's list; else the
+    /// backend draws them its own way, off the frame). Their pieces prepared before (`SplatPiece::prepare`);
+    /// `content`: a drawn tile's by its place
+    pub fn list_splats<'a>(
+        &mut self,
+        gpu: &dyn Gpu,
+        (splatted, draw): (&[usize], bool),
+        content: impl Fn(usize) -> Option<&'a Tile>,
+    ) {
         self.dispatches.clear();
 
         if self.bins.is_none() {
@@ -395,7 +401,7 @@ impl TileDraws {
                 let handles = (Handle(k as u32), Handle(p as u32));
                 let grid = workgroups_of(piece.count);
 
-                if piece.due {
+                if piece.due.replace(false) {
                     self.dispatches
                         .push(Kernel::SplatsClear, piece_handle(k, p), [BINS / 256, 1, 1]);
                     self.dispatches.push(Kernel::SplatsCount, piece_handle(k, p), grid);
@@ -403,6 +409,9 @@ impl TileDraws {
                     self.dispatches.push(Kernel::SplatsPlace, piece_handle(k, p), grid);
                 }
                 self.dispatches.push(Kernel::SplatsProject, piece_handle(k, p), grid);
+                if !draw {
+                    continue;
+                }
                 self.list.push_spans(
                     Material::Splats,
                     handles,
@@ -418,8 +427,8 @@ impl TileDraws {
     pub fn dispatch_groups<'a>(&'a self, dispatch: &Dispatch, tile: &'a Tile) -> Option<Vec<Group<'a>>> {
         let (k, p) = piece_of(dispatch.bindings);
         let piece = tile.splats.get(p)?;
-        let group = match dispatch.kernel {
-            Kernel::SplatsProject => Group::tables(&[
+        let group = if dispatch.kernel == Kernel::SplatsProject {
+            Group::tables(&[
                 None,
                 None,
                 None,
@@ -428,19 +437,18 @@ impl TileDraws {
                 None,
                 Some(piece.order.object()),
                 Some(piece.projected.as_ref()?.object()),
-            ]),
-            _ => {
-                let (uniforms, keys) = piece.sort.as_ref()?;
+            ])
+        } else {
+            let (uniforms, keys) = piece.sort.as_ref()?;
 
-                Group::tables(&[
-                    None,
-                    None,
-                    Some(uniforms.object()),
-                    Some(self.bins.as_ref()?.object()),
-                    Some(keys.object()),
-                    Some(piece.order.object()),
-                ])
-            }
+            Group::tables(&[
+                None,
+                None,
+                Some(uniforms.object()),
+                Some(self.bins.as_ref()?.object()),
+                Some(keys.object()),
+                Some(piece.order.object()),
+            ])
         };
 
         Some(vec![

@@ -1467,7 +1467,7 @@ fn tiles3d_splats() {
     };
 
     draws.prepare(&frame, std::iter::once(ordered), &look);
-    draws.list_splats(gpu, &[0], |_| Some(&tile));
+    draws.list_splats(gpu, (&[0], true), |_| Some(&tile));
 
     let one = OneTile {
         draws: &draws,

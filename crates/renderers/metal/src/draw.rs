@@ -546,6 +546,11 @@ pub struct FrameTime {
     pub draws: u32,
 }
 
+/// A compiled module of Metal shaders
+type Library = Retained<ProtocolObject<dyn MTLLibrary>>;
+/// A compute kernel's pipeline
+type KernelPipeline = Retained<ProtocolObject<dyn MTLComputePipelineState>>;
+
 /// The renderer: a device, its queue and memory, the pipelines made so far
 pub struct Renderer {
     device: Device,
@@ -568,8 +573,8 @@ pub struct Renderer {
     steps: RefCell<Vec<Steps>>,
     /// The compute kernels' module (the 3D Tiles' splats': one for every kernel), made with the first, and the
     /// pipelines of the kernels dispatched so far
-    kernel_module: RefCell<Option<(Translated, Retained<ProtocolObject<dyn MTLLibrary>>)>>,
-    kernels: RefCell<Vec<(Kernel, Retained<ProtocolObject<dyn MTLComputePipelineState>>)>>,
+    kernel_module: RefCell<Option<(Translated, Library)>>,
+    kernels: RefCell<Vec<(Kernel, KernelPipeline)>>,
     /// The view's uniforms the kernels read (group 0)
     compute_view: RefCell<Option<Buffer>>,
 }
