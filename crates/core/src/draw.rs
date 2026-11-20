@@ -7,6 +7,7 @@
 //! shader: nothing is converted to a generic format on the way, so that a draw through the list costs what the layer's
 //! own encoding cost.
 
+pub mod compute;
 pub mod effect;
 pub mod gpu;
 pub mod graph;
@@ -499,9 +500,9 @@ pub struct Group<'a> {
     pub objects: [Option<gpu::Object>; GROUP_OBJECTS],
 }
 
-/// The bindings a group holds besides its uniforms, at most: a vector tile's features (four tables, the ramp's
-/// sampler, its line table)
-pub const GROUP_OBJECTS: usize = 6;
+/// The bindings a group holds besides its uniforms, at most: a 3D tile's splats' projection (its group 2, bindings 7
+/// and 8, past the tile's and the sort's)
+pub const GROUP_OBJECTS: usize = 8;
 
 impl<'a> Group<'a> {
     /// A group binding `uniforms` whole and `objects`, the slots past them empty

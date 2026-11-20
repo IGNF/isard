@@ -347,7 +347,7 @@ fn fragment_point(in: PointOut) -> @location(0) vec4<f32> {
 // Gaussian splats: their data two texels of four u32 a splat, as many a row as the texture is wide (`gpu.rs`'s
 // `splat_row`): the center (f32), the color and opacity (RGBA8), the 3D covariance in six half floats (xx, xy | xz,
 // yy | yz, zz)
-@group(3) @binding(0) var splat_data: texture_2d<u32>;
+@group(3) @binding(1) var splat_data: texture_2d<u32>;
 
 // The quad of a splat reaches this many standard deviations at most (√8, as the reference renderer); less for a
 // fainter one, where its Gaussian fades under 1/255 (fewer pixels blended)

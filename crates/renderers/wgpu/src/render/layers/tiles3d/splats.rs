@@ -225,10 +225,10 @@ impl GpuSort {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("3d tiles splats sort"),
             entries: &[
-                entry(4, wgpu::BufferBindingType::Uniform),
+                entry(3, wgpu::BufferBindingType::Uniform),
+                entry(4, storage),
                 entry(5, storage),
                 entry(6, storage),
-                entry(7, storage),
             ],
         });
         let pipeline_layout =
@@ -289,19 +289,19 @@ impl TileSort {
             layout: &sort.layout,
             entries: &[
                 wgpu::BindGroupEntry {
-                    binding: 4,
+                    binding: 3,
                     resource: uniforms.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
-                    binding: 5,
+                    binding: 4,
                     resource: sort.bins.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
-                    binding: 6,
+                    binding: 5,
                     resource: keys.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
-                    binding: 7,
+                    binding: 6,
                     resource: order.as_entire_binding(),
                 },
             ],
@@ -395,7 +395,7 @@ pub fn projection_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("3d tiles splats projection"),
-        entries: &[storage(9, true), storage(10, false)],
+        entries: &[storage(7, true), storage(8, false)],
     })
 }
 
@@ -417,11 +417,11 @@ pub fn project(splats: &mut GpuSplats, device: &wgpu::Device, layout: &wgpu::Bin
         layout,
         entries: &[
             wgpu::BindGroupEntry {
-                binding: 9,
+                binding: 7,
                 resource: splats.order.as_entire_binding(),
             },
             wgpu::BindGroupEntry {
-                binding: 10,
+                binding: 8,
                 resource: buffer.as_entire_binding(),
             },
         ],
@@ -499,7 +499,7 @@ impl AlonePipelines {
         };
         let depth_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("3d tiles splats scene depth"),
-            entries: &[texture(8)],
+            entries: &[texture(9)],
         });
         let compose_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("3d tiles splats laid over"),
@@ -628,7 +628,7 @@ impl Alone {
         };
 
         Self {
-            depth_group: group(&pipelines.depth_layout, 8, scene_depth),
+            depth_group: group(&pipelines.depth_layout, 9, scene_depth),
             compose_group: group(&pipelines.compose_layout, 0, &view),
             view,
             size,

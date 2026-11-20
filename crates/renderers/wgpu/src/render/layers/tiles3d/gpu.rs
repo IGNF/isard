@@ -302,7 +302,7 @@ impl GpuMesh {
             label: Some("3d tiles splats"),
             layout: up.splat_layout,
             entries: &[wgpu::BindGroupEntry {
-                binding: 0,
+                binding: 1,
                 resource: wgpu::BindingResource::TextureView(&view),
             }],
         });

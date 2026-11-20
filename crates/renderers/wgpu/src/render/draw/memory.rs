@@ -217,6 +217,9 @@ impl Gpu for Memory {
             BufferUse::Instances => {
                 wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST
             }
+            BufferUse::Storage => {
+                wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST
+            }
         };
         let buffer = buffer(&self.device, usage, bytes);
         let size = buffer.size();

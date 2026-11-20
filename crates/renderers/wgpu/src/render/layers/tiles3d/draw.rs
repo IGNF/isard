@@ -197,7 +197,7 @@ fn splat_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("3d tiles splats"),
         entries: &[wgpu::BindGroupLayoutEntry {
-            binding: 0,
+            binding: 1,
             visibility: if splats::PROJECTED {
                 wgpu::ShaderStages::COMPUTE
             } else {
