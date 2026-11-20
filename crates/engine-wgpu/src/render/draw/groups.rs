@@ -136,7 +136,7 @@ pub fn tile_features(shared: &Shared, group: &Group) -> wgpu::BindGroup {
                 binding: 5,
                 resource: wgpu::BindingResource::Sampler(&shared.linear),
             },
-            texture(6, table(objects, group, 4)),
+            texture(6, table(objects, group, 5)),
         ];
 
         create(shared, "tile features", &shared.tile_features_layout, &entries)
@@ -145,13 +145,11 @@ pub fn tile_features(shared: &Shared, group: &Group) -> wgpu::BindGroup {
 
 /// A vector tile layer's group (3) for a slot of its sublayers' (`SLOT` bytes, read at the group's offset): what the
 /// sublayer draws, the icon atlas, the relief's ground depth, the pixels' colors of its fill sublayers over the relief
-/// (`no_pixels` without); the layout its pipelines made
-pub fn vector_sublayers(
-    shared: &Shared,
-    (layout, no_pixels): (&wgpu::BindGroupLayout, &wgpu::TextureView),
-    group: &Group,
-) -> wgpu::BindGroup {
-    shared.memory.group(key("vector sublayers", group), |objects| {
+/// (an empty array without); None before the first vector layer made their pipelines (and its layout)
+pub fn vector_sublayers(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let (layout, no_pixels) = shared.vectors.get()?.sublayers();
+
+    Some(shared.memory.group(key("vector sublayers", group), |objects| {
         let entries = [
             uniforms(objects, group, SLOT),
             texture(1, view(objects, group, 0, &shared.empty_icons)),
@@ -160,7 +158,7 @@ pub fn vector_sublayers(
         ];
 
         create(shared, "vector sublayers", layout, &entries)
-    })
+    }))
 }
 
 /// An extrusion batch's group (3): its uniforms, the linked network's values, its anchors; None before the first

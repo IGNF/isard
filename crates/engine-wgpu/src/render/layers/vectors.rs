@@ -21,7 +21,7 @@ mod tile;
 
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::draw::groups::{self, Described};
-use crate::render::draw::{self, Groups, Resources, blocks};
+use crate::render::draw::{self, Resources, blocks};
 use crate::render::layers::extrusions::BlockUniforms;
 use crate::render::layers::features::lines::{self, RELIEF_SEGMENTS};
 use crate::render::layers::features::{self, FeatureUniforms, fills};
@@ -34,7 +34,7 @@ use glam::DVec2;
 use isard_core::cartography::vector_layer::{Kind, Sublayer, pattern_origin, prism_heights};
 use isard_core::cartography::vector_tiles::TilePiece;
 use isard_core::draw::gpu::Image;
-use isard_core::draw::{Blocks, Draw, DrawList, Group, Handle, Material, Pass, Passes};
+use isard_core::draw::{Bindings, Blocks, Draw, DrawList, Group, Handle, Material, Pass, Passes};
 use isard_core::mesh::pieces::{self, Grid};
 use isard_core::mesh::points::Point;
 use isard_core::mesh::shapes::Vertex;
@@ -593,6 +593,11 @@ impl Pipelines {
         }
     }
 
+    /// Its group (3)'s layout and the empty pixels' colors it binds without (`groups::vector_sublayers`)
+    pub fn sublayers(&self) -> (&wgpu::BindGroupLayout, &wgpu::TextureView) {
+        (&self.layout, &self.no_pixels)
+    }
+
     /// The pipelines of the engine's vector tile layers, made with the first
     fn of(device: &wgpu::Device, shared: &Shared) -> Rc<Self> {
         shared
@@ -831,9 +836,9 @@ impl VectorLayer {
         Group::new(&self.sublayer_slots, &self.bound).at((slot as u64 * SLOT) as u32)
     }
 
-    /// The wgpu group of `group` (`sublayer_bindings`), made by the memory
+    /// The wgpu group of `group` (`sublayer_bindings`), made by the memory (its pipelines made: the layer's)
     fn sublayer_group(&self, group: &Group) -> wgpu::BindGroup {
-        groups::vector_sublayers(&self.shared, (&self.pipelines.layout, &self.pipelines.no_pixels), group)
+        groups::vector_sublayers(&self.shared, group).unwrap_or_else(|| unreachable!("the layer made its pipelines"))
     }
 
     /// The fill sublayers of colors of their own (no pattern) shown over the relief: their pixels' colors drawn before
@@ -1372,24 +1377,21 @@ const TILE_BLOCKS: Material = Material::Blocks {
     source: Blocks::Tiles,
 };
 
-impl Resources for VectorLayer {
+impl isard_core::draw::Resources for VectorLayer {
     fn mesh(&self, mesh: Handle) -> Option<(&isard_core::draw::gpu::Buffer, &isard_core::draw::gpu::Buffer)> {
         self.tiles.get(mesh).map(|tile| (&tile.blocks, &tile.block_indices))
     }
 
     /// A draw's tile's anchor and features (`mesh`), at the slots of its sublayer (`bindings`), and the layer's group
-    fn groups(&self, draw: &Draw, _shared: &Shared) -> Option<Groups> {
+    fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
         let tile = self.tiles.get(draw.mesh)?;
-        let s = draw.bindings.0;
+        let s = draw.bindings.0 as usize;
 
-        let features = tile.features_group(&self.feature_slots, s as usize);
-        let own = self.sublayer_bindings(2 * s as usize);
-
-        Some([
-            (tile.overlay.group(&self.shared), None),
-            (groups::tile_features(&self.shared, &features), features.offset),
-            (self.sublayer_group(&own), own.offset),
-        ])
+        Some(Bindings::TileBlocks {
+            overlay: tile.overlay.bindings(),
+            features: tile.features_group(&self.feature_slots, s),
+            sublayer: self.sublayer_bindings(2 * s),
+        })
     }
 }
 

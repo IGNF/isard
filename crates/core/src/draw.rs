@@ -203,19 +203,21 @@ impl DrawList {
 /// binds lives
 #[derive(Clone, Copy, Debug)]
 pub struct Group<'a> {
-    /// Its own uniforms: no other group binds them as its own
+    /// Its uniforms (binding 0)
     pub uniforms: &'a gpu::Buffer,
     /// Where the draw reads its uniforms (bytes), when they hold a slot per part of the layer (a vector layer's
     /// sublayers) and the material's layout binds one slot: the same group for every part, the slot chosen per draw.
     /// None: the uniforms whole
     pub offset: Option<u32>,
-    /// Its textures and tables, in the order of their bindings (samplers are the backend's), as many as the largest
-    /// group binds: a vector tile's features, four tables and its line table
+    /// Its textures and tables by binding: the object of binding `i + 1` at `i`. A sampler's binding is left empty
+    /// (samplers are the backend's), and so is one the material does not bind: a module declaring some of the group's
+    /// bindings only reads the objects of those
     pub objects: [Option<gpu::Object>; GROUP_OBJECTS],
 }
 
-/// The objects a group binds besides its uniforms, at most
-pub const GROUP_OBJECTS: usize = 5;
+/// The bindings a group holds besides its uniforms, at most: a vector tile's features (four tables, the ramp's
+/// sampler, its line table)
+pub const GROUP_OBJECTS: usize = 6;
 
 impl<'a> Group<'a> {
     /// A group binding `uniforms` whole and `objects`, the slots past them empty
@@ -253,6 +255,16 @@ pub enum Bindings<'a> {
         features: Group<'a>,
         /// The batch's own: the linked network's values, the batch's anchors on it
         batch: Group<'a>,
+    },
+    /// A vector tile's blocks (`Material::Blocks` of `Blocks::Tiles`)
+    TileBlocks {
+        /// The tile's anchor over the ground, as an extrusion batch's
+        overlay: Group<'a>,
+        /// Its sublayer's slot of the layer's feature uniforms, the tile's styles, values, visibility, ramp and line
+        /// table
+        features: Group<'a>,
+        /// The layer's slot of what the sublayer draws, the icon atlas, the relief's ground depth, the pixels' colors
+        sublayer: Group<'a>,
     },
 }
 

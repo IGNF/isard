@@ -271,7 +271,7 @@ mod tests {
             kind: "features",
             own: 1,
             owner: Object::Buffer(1),
-            binds: [Some(Object::Table(1)), Some(Object::Table(2)), None, None, None],
+            binds: [Some(Object::Table(1)), Some(Object::Table(2)), None, None, None, None],
         };
 
         assert!(key.binds_any(&[Object::Table(2)]));

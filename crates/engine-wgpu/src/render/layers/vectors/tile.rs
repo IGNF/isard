@@ -216,7 +216,11 @@ impl Tile {
     pub(super) fn features_group<'a>(&'a self, slots: &'a Buffer, s: usize) -> Group<'a> {
         let [styles, values, mask, ramp] = self.features.tables().map(|t| Some(t.object()));
 
-        Group::new(slots, &[styles, values, mask, ramp, Some(self.line_table.object())]).at(s as u32 * SLOT as u32)
+        Group::new(
+            slots,
+            &[styles, values, mask, ramp, None, Some(self.line_table.object())],
+        )
+        .at(s as u32 * SLOT as u32)
     }
 }
 

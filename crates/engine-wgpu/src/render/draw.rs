@@ -47,6 +47,15 @@ impl<T: draw::Resources> Resources for T {
                 (groups::features(shared, &features), features.offset),
                 (groups::blocks(shared, &batch)?, batch.offset),
             ]),
+            draw::Bindings::TileBlocks {
+                overlay,
+                features,
+                sublayer,
+            } => Some([
+                (groups::overlay(shared, &overlay), overlay.offset),
+                (groups::tile_features(shared, &features), features.offset),
+                (groups::vector_sublayers(shared, &sublayer)?, sublayer.offset),
+            ]),
         }
     }
 }

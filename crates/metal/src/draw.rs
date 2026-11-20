@@ -429,6 +429,11 @@ impl Renderer {
                             features,
                             batch,
                         } => [overlay, features, batch],
+                        Bindings::TileBlocks {
+                            overlay,
+                            features,
+                            sublayer,
+                        } => [overlay, features, sublayer],
                     };
 
                     self.bind(encoder, &steps.translated, 0, &Group::new(&self.view, &[]));
@@ -476,8 +481,6 @@ impl Renderer {
         bound: &Group,
     ) {
         let objects = self.memory.objects();
-        // The group's objects are its textures', in the order of their bindings
-        let mut textures = bound.objects.iter().copied();
 
         for (&(_, binding), &slot) in translated.slots.range((group, 0)..(group + 1, 0)) {
             match slot {
@@ -493,7 +496,8 @@ impl Renderer {
                     }
                 }
                 Slot::Texture(at) => {
-                    let object: Option<Object> = textures.next().flatten();
+                    // The object of binding `i + 1` at `i` (`Group::objects`)
+                    let object: Option<Object> = bound.objects.get(binding as usize - 1).copied().flatten();
                     let texture = object.and_then(|o| objects.texture(o)).unwrap_or_else(|| {
                         match translated.textures.get(&(group, binding)) {
                             Some(TextureKind::Uint) => &self.empties.uint,
