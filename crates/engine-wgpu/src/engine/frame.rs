@@ -178,7 +178,7 @@ impl Engine {
         self.keep_to_budget();
         self.keep_cache_to_budget();
 
-        self.raster_pass.upload(&self.gpu.device, &self.gpu.queue);
+        self.raster_pass.upload(&self.shared);
         self.redraw_if_relief_arrived();
         if let (Some(scene), Some(sun), Some(depth)) = (&mut self.scene, &self.sun_view, &self.scene_depth) {
             let flat = self.terrain.is_none() && view.globe.factor <= 0.0;

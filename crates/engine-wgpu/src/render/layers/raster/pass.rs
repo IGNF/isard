@@ -4,9 +4,15 @@
 
 use super::{INSTANCE, RasterSource, STACK, TILE_PX};
 use crate::gpu::DEPTH;
+use crate::render::Shared;
+use crate::render::draw::groups;
+use crate::render::draw::memory::Memory;
 use crate::render::shaders::{self, Shader};
 use crate::render::shared::grid::Grid;
 use glam::DVec2;
+use isard_core::draw::Group;
+use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Object};
+use isard_core::draw::overlay::TilePool;
 use isard_core::raster::cache::Sample;
 use isard_core::view::camera::View;
 use isard_core::view::tiles::{self, TileId};
@@ -79,17 +85,21 @@ struct StackUniforms {
     range: [f32; 4],
 }
 
+/// The bytes of a draw's uniforms, as its group binds them (its slot's window)
+pub const GROUND_UNIFORMS: u64 = size_of::<StackUniforms>() as u64;
+
 /// The uniforms of each draw lie this far apart in their buffer (the offset alignment of uniform bindings)
 const UNIFORM_STRIDE: u64 = 256;
 
-/// A draw recorded this frame: its instances in the frame's, its uniforms, its pools, in relief or flat
+/// A draw recorded this frame: its instances in the frame's, its uniforms, its pools (none: the engine's empty one), in
+/// relief or flat
 struct Draw {
     first: u32,
     count: u32,
     lifted: bool,
     uniforms: StackUniforms,
-    pools: [wgpu::TextureView; STACK],
-    heights: wgpu::TextureView,
+    pools: [Option<Object>; STACK],
+    heights: Option<Object>,
     /// Mercator bounds of its tiles, in instance order: the ground layers draw again those in their bounds
     tiles: Vec<(DVec2, DVec2)>,
     /// Its tiles, in instance order
@@ -98,8 +108,8 @@ struct Draw {
     around: bool,
     /// In the observers' cubes, the runs of its tiles drawn: those the relief round them refines left out (None: all)
     kept: Option<Vec<Range<u32>>>,
-    /// Made by `upload`
-    group: Option<wgpu::BindGroup>,
+    /// Made by `upload` (`groups::ground`), and the offset of its uniforms' slot
+    group: Option<(wgpu::BindGroup, u32)>,
 }
 
 /// Draws stacks of raster sources: the tiles of the finest one, each composited with what the others have on its area
@@ -111,12 +121,11 @@ pub struct RasterPass {
     depth: wgpu::RenderPipeline,
     pick_depth: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
-    sampler: wgpu::Sampler,
-    /// Bound without relief, and for the ground drawn alone
-    empty_heights: wgpu::TextureView,
-    empty_tiles: wgpu::TextureView,
-    instances: wgpu::Buffer,
-    uniforms: wgpu::Buffer,
+    /// The frame's instances and the draws' uniforms (a slot of `UNIFORM_STRIDE` each), in the GPU's memory, and the
+    /// instances' buffer as the passes bind it
+    instances: Buffer,
+    instance_buffer: wgpu::Buffer,
+    uniforms: Buffer,
     /// The instances of the frame's draws
     data: Vec<f32>,
     draws: Vec<Draw>,
@@ -138,7 +147,8 @@ pub struct Clock {
 
 impl RasterPass {
     /// Both pipelines, drawing into the frame (its format and samples a pixel), the view read from `view_layout`
-    pub fn new(device: &wgpu::Device, target: (wgpu::TextureFormat, u32), view_layout: &wgpu::BindGroupLayout) -> Self {
+    pub fn new(memory: &Memory, target: (wgpu::TextureFormat, u32), view_layout: &wgpu::BindGroupLayout) -> Self {
+        let device = memory.device();
         let layout = bind_group_layout(device);
         let module = shaders::module(device, &Shader::RasterCompose);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -146,6 +156,9 @@ impl RasterPass {
             bind_group_layouts: &[Some(view_layout), Some(&layout)],
             immediate_size: 0,
         });
+
+        let instances = memory.buffer(BufferUse::Instances, &vec![0; 1 << 16]);
+        let instance_buffer = memory.objects().buffer(&instances).clone();
 
         Self {
             flat: pipeline(device, &pipeline_layout, &module, target, false),
@@ -172,21 +185,9 @@ impl RasterPass {
                 },
             ),
             layout,
-            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("tiles"),
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                ..Default::default()
-            }),
-            empty_heights: empty(device, wgpu::TextureFormat::R32Float),
-            empty_tiles: empty(device, wgpu::TextureFormat::Rgba8Unorm),
-            instances: buffer(device, "raster instances", wgpu::BufferUsages::VERTEX, 1 << 16),
-            uniforms: buffer(
-                device,
-                "raster uniforms",
-                wgpu::BufferUsages::UNIFORM,
-                UNIFORM_STRIDE * 4,
-            ),
+            instance_buffer,
+            instances,
+            uniforms: memory.uniforms(UNIFORM_STRIDE * 4),
             data: Vec::new(),
             draws: Vec::new(),
             drawn: HashSet::new(),
@@ -274,8 +275,8 @@ impl RasterPass {
                 fog: [0.0, 0.0, 0.0, relief],
                 range: [0.0; 4],
             },
-            pools: std::array::from_fn(|_| self.empty_tiles.clone()),
-            heights: terrain.map_or_else(|| self.empty_heights.clone(), |(source, _)| source.pool().clone()),
+            pools: [None; STACK],
+            heights: terrain.map(|(source, _)| TilePool::pool(source).object()),
             tiles: tiles.iter().map(|t| t.bounds()).collect(),
             ids: tiles.to_vec(),
             around,
@@ -300,13 +301,13 @@ impl RasterPass {
         let Some(ground) = self.draws.first() else {
             return;
         };
-        let Some(group) = &ground.group else {
+        let Some((group, offset)) = &ground.group else {
             return;
         };
 
-        pass.set_bind_group(1, group, &[]);
-        pass.set_vertex_buffer(0, grid.vertices.slice(..));
-        pass.set_index_buffer(grid.indices.slice(..), wgpu::IndexFormat::Uint16);
+        pass.set_bind_group(1, group, &[*offset]);
+        grid.bind(pass);
+
         for run in runs {
             pass.set_vertex_buffer(1, self.instances_of(ground.first + run.start, ground.first + run.end));
             pass.draw_indexed(indices(ground.lifted, view), 0, 0..run.end - run.start);
@@ -372,7 +373,9 @@ impl RasterPass {
         }
 
         // Unused bindings get the base pool, so that every texture bound is one of the right kind
-        let pools = std::array::from_fn(|layer| sources[if layer < layers { layer } else { base }].pool().clone());
+        let pools = std::array::from_fn(|layer| {
+            Some(TilePool::pool(&*sources[if layer < layers { layer } else { base }]).object())
+        });
 
         self.draws.push(Draw {
             first,
@@ -383,7 +386,7 @@ impl RasterPass {
             ids: sources[base].plan.tiles.clone(),
             kept: None,
             pools,
-            heights: terrain.map_or_else(|| self.empty_heights.clone(), |(source, _)| source.pool().clone()),
+            heights: terrain.map(|(source, _)| TilePool::pool(source).object()),
             around: false,
             group: None,
         });
@@ -391,12 +394,14 @@ impl RasterPass {
         Some(self.draws.len() - 1)
     }
 
-    /// Uploads the instances and the uniforms of the frame's draws, and makes their bind groups
-    pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+    /// Uploads the instances and the uniforms of the frame's draws into the GPU's memory, and makes their groups from
+    /// their description (`groups::ground`: kept by the memory while what they bind lives)
+    pub fn upload(&mut self, shared: &Shared) {
         if self.draws.is_empty() {
             return;
         }
 
+        let memory = &shared.memory;
         let instances: &[u8] = bytemuck::cast_slice(&self.data);
         let mut uniforms = vec![0u8; self.draws.len() * UNIFORM_STRIDE as usize];
 
@@ -405,37 +410,26 @@ impl RasterPass {
 
             uniforms[at..at + size_of::<StackUniforms>()].copy_from_slice(bytemuck::bytes_of(&draw.uniforms));
         }
-        grow(device, &mut self.instances, instances.len() as u64);
-        grow(device, &mut self.uniforms, uniforms.len() as u64);
-        queue.write_buffer(&self.instances, 0, instances);
-        queue.write_buffer(&self.uniforms, 0, &uniforms);
+        // Twice as large as the frame asks when it outgrows them: a frame of more tiles makes them again, seldom
+        if self.instances.size() < instances.len() as u64 {
+            self.instances = memory.buffer(BufferUse::Instances, &vec![0; 2 * instances.len()]);
+            self.instance_buffer = memory.objects().buffer(&self.instances).clone();
+        }
+        if self.uniforms.size() < uniforms.len() as u64 {
+            self.uniforms = memory.uniforms(2 * uniforms.len() as u64);
+        }
+        memory.write(&self.instances, 0, instances);
+        memory.write(&self.uniforms, 0, &uniforms);
 
         for (k, draw) in self.draws.iter_mut().enumerate() {
-            let [p0, p1, p2, p3] = &draw.pools;
+            let [p0, p1, p2, p3] = draw.pools;
+            let group =
+                Group::new(&self.uniforms, &[None, p0, p1, p2, p3, draw.heights]).at(k as u32 * UNIFORM_STRIDE as u32);
 
-            draw.group = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("raster"),
-                layout: &self.layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                            buffer: &self.uniforms,
-                            offset: k as u64 * UNIFORM_STRIDE,
-                            size: wgpu::BufferSize::new(size_of::<StackUniforms>() as u64),
-                        }),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::Sampler(&self.sampler),
-                    },
-                    texture(2, p0),
-                    texture(3, p1),
-                    texture(4, p2),
-                    texture(5, p3),
-                    texture(6, &draw.heights),
-                ],
-            }));
+            draw.group = Some((
+                groups::ground(shared, &self.layout, &group),
+                k as u32 * UNIFORM_STRIDE as u32,
+            ));
         }
     }
 
@@ -452,16 +446,15 @@ impl RasterPass {
         let Some(draw) = self.draws.get(index) else {
             return;
         };
-        let Some(group) = &draw.group else {
+        let Some((group, offset)) = &draw.group else {
             return;
         };
 
         pass.set_pipeline(if draw.lifted { &self.lifted } else { &self.flat });
         pass.set_bind_group(0, view_group, &[]);
-        pass.set_bind_group(1, group, &[]);
-        pass.set_vertex_buffer(0, grid.vertices.slice(..));
+        pass.set_bind_group(1, group, &[*offset]);
+        grid.bind(pass);
         pass.set_vertex_buffer(1, self.instances_of(draw.first, draw.first + draw.count));
-        pass.set_index_buffer(grid.indices.slice(..), wgpu::IndexFormat::Uint16);
         pass.draw_indexed(indices(draw.lifted, view), 0, 0..draw.count);
     }
 
@@ -501,10 +494,10 @@ impl RasterPass {
         around: bool,
     ) {
         pass.set_bind_group(0, view_group, &[]);
-        pass.set_vertex_buffer(0, grid.vertices.slice(..));
-        pass.set_index_buffer(grid.indices.slice(..), wgpu::IndexFormat::Uint16);
+        grid.bind(pass);
+
         for draw in self.draws.iter().filter(|d| d.lifted && (around || !d.around)) {
-            let Some(group) = &draw.group else {
+            let Some((group, offset)) = &draw.group else {
                 continue;
             };
             let all = 0..draw.count;
@@ -513,7 +506,7 @@ impl RasterPass {
                 _ => std::slice::from_ref(&all),
             };
 
-            pass.set_bind_group(1, group, &[]);
+            pass.set_bind_group(1, group, &[*offset]);
             for run in drawn {
                 pass.set_vertex_buffer(1, self.instances_of(draw.first + run.start, draw.first + run.end));
                 pass.draw_indexed(indices(true, view), 0, 0..run.end - run.start);
@@ -523,7 +516,7 @@ impl RasterPass {
 
     /// The frame's instances from `first` to `end` (excluded)
     fn instances_of(&self, first: u32, end: u32) -> wgpu::BufferSlice<'_> {
-        self.instances
+        self.instance_buffer
             .slice(u64::from(first) * INSTANCE_STRIDE..u64::from(end) * INSTANCE_STRIDE)
     }
 
@@ -602,7 +595,7 @@ fn bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 wgpu::ShaderStages::VERTEX_FRAGMENT,
                 wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
+                    has_dynamic_offset: true,
                     min_binding_size: None,
                 },
             ),
@@ -727,36 +720,6 @@ pub(crate) fn empty(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu:
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         })
-}
-
-/// A texture of a bind group
-fn texture(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
-    wgpu::BindGroupEntry {
-        binding,
-        resource: wgpu::BindingResource::TextureView(view),
-    }
-}
-
-/// A buffer of `size` bytes, written by the queue
-fn buffer(device: &wgpu::Device, label: &str, usage: wgpu::BufferUsages, size: u64) -> wgpu::Buffer {
-    device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some(label),
-        size,
-        usage: usage | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    })
-}
-
-/// Makes `buffer` hold `size` bytes at least: a new one, twice as large, when it is too small
-fn grow(device: &wgpu::Device, buffer: &mut wgpu::Buffer, size: u64) {
-    if buffer.size() < size {
-        *buffer = self::buffer(
-            device,
-            "raster",
-            buffer.usage() - wgpu::BufferUsages::COPY_DST,
-            size.next_power_of_two(),
-        );
-    }
 }
 
 /// Of a stack's sources (the deepest level of each with tiles to draw, None without), the one with the deepest, the

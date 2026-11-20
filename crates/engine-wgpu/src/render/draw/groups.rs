@@ -5,6 +5,7 @@
 use crate::render::Shared;
 use crate::render::draw::memory::{GroupKey, Objects};
 use crate::render::layers::features::Features;
+use crate::render::layers::raster::GROUND_UNIFORMS;
 use crate::render::layers::vectors::SLOT;
 use crate::render::shared::overlay::Overlay;
 use isard_core::draw::Group;
@@ -177,6 +178,28 @@ pub fn vector_pixels(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> 
 
         create(shared, "vector pixels", layout, &entries)
     }))
+}
+
+/// The ground's group (1) of a draw of the raster pass: its slot of the pass's uniforms (`SLOT` bytes, read at the
+/// group's offset), the sampler, the pools of its stack's sources (the engine's empty one where it has none), the
+/// relief's pool of altitudes (the empty one on flat ground); `layout` the pass's
+pub fn ground(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) -> wgpu::BindGroup {
+    shared.memory.group(key("ground", group), |objects| {
+        let entries = [
+            uniforms(objects, group, GROUND_UNIFORMS),
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(&shared.linear),
+            },
+            texture(2, view(objects, group, 1, &shared.empty_pool)),
+            texture(3, view(objects, group, 2, &shared.empty_pool)),
+            texture(4, view(objects, group, 3, &shared.empty_pool)),
+            texture(5, view(objects, group, 4, &shared.empty_pool)),
+            texture(6, view(objects, group, 5, &shared.empty_heights)),
+        ];
+
+        create(shared, "ground", layout, &entries)
+    })
 }
 
 /// An extrusion batch's group (3): its uniforms, the linked network's values, its anchors; None before the first

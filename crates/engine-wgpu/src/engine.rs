@@ -273,21 +273,22 @@ impl Engine {
     pub(crate) fn with_gpu(gpu: Gpu, redraw: Rc<dyn Fn()>) -> Self {
         let target = (gpu.config.format, gpu.samples);
         let view_binding = ViewBinding::new(&gpu.device);
+        let shared = Rc::new(Shared::new(
+            (&gpu.device, &gpu.queue),
+            (target, gpu.float_targets),
+            &view_binding.layout,
+        ));
 
         Self {
-            grid: Grid::new(&gpu.device),
+            grid: Grid::new(&shared.memory),
             stencil_clear: crate::render::stencil_clear(&gpu.device, target),
             effects: crate::render::passes::effects::Effects::new(&gpu.device),
             effect_slots: Vec::new(),
             globe: GlobeBase::new(&gpu.device, target),
             sky: Sky::new(&gpu.device, target),
-            raster_pass: RasterPass::new(&gpu.device, target, &view_binding.layout),
+            raster_pass: RasterPass::new(&shared.memory, target, &view_binding.layout),
             raster_masks: None,
-            shared: Rc::new(Shared::new(
-                (&gpu.device, &gpu.queue),
-                (target, gpu.float_targets),
-                &view_binding.layout,
-            )),
+            shared,
             glyphs: None,
             icons: None,
             label_grid: None,

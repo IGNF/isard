@@ -64,9 +64,10 @@ impl Objects {
 
 /// What a group binds: its layout's name, its uniforms and the other objects it binds, by number, and what it is kept
 /// by: its own uniforms, or its first table when its uniforms are shared, a slot read per draw (a vector layer's
-/// sublayers, bound by each of its tiles' groups). It is dropped with the first of them freed, and made again on
-/// its next use; one binding other objects than it was made with is made again. What else it binds (its layout, a
-/// sampler, an empty table of the engine's) lives as long as the engine's `Shared`: never in the key
+/// sublayers, bound by each of its tiles' groups). An owner keeps a few (`KEPT`: the ground's draws, a slot each of
+/// one buffer, bind other pools). It is dropped with the first of its objects freed, and made again on its next use;
+/// one binding other objects than those kept is made beside them, the oldest let go past `KEPT`. What else it binds
+/// (its layout, a sampler, an empty table of the engine's) lives as long as the engine's `Shared`: never in the key
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupKey {
     /// Whose group it is (its layout's)
@@ -79,8 +80,12 @@ pub struct GroupKey {
     pub binds: [Option<Object>; isard_core::draw::GROUP_OBJECTS],
 }
 
-/// Groups by the number of what they are kept by
-type Kept = Vec<Option<(GroupKey, wgpu::BindGroup)>>;
+/// Groups by the number of what they are kept by, a few each
+type Kept = Vec<Vec<(GroupKey, wgpu::BindGroup)>>;
+
+/// The groups an owner keeps at most: the ground's draws of a frame (the ground alone, a stack of raster layers or
+/// two, the relief round a viewshed's observers)
+const KEPT: usize = 4;
 
 /// The memory of a device
 pub struct Memory {
@@ -141,8 +146,9 @@ impl Memory {
             Object::Image(_) => unreachable!("a group is kept by its uniforms or a table"),
         };
 
-        if let Some(Some((kept, group))) = self.groups.borrow()[kind].get(at)
-            && *kept == key
+        if let Some((_, group)) = self.groups.borrow()[kind]
+            .get(at)
+            .and_then(|kept| kept.iter().find(|(kept, _)| *kept == key))
         {
             return group.clone();
         }
@@ -151,9 +157,15 @@ impl Memory {
         let groups = &mut self.groups.borrow_mut()[kind];
 
         if groups.len() <= at {
-            groups.resize_with(at + 1, || None);
+            groups.resize_with(at + 1, Vec::new);
         }
-        groups[at] = Some((key, group.clone()));
+
+        let kept = &mut groups[at];
+
+        if kept.len() == KEPT {
+            kept.remove(0);
+        }
+        kept.push((key, group.clone()));
 
         group
     }
@@ -322,9 +334,7 @@ impl Gpu for Memory {
         // Their numbers given again from now on: the groups binding them dropped first
         if !freed.is_empty() {
             for kept in self.groups.borrow_mut().iter_mut().flatten() {
-                if kept.as_ref().is_some_and(|(key, _)| key.binds_any(&freed)) {
-                    *kept = None;
-                }
+                kept.retain(|(key, _)| !key.binds_any(&freed));
             }
         }
         objects.buffers.release();

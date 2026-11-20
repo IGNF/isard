@@ -27,7 +27,7 @@ pub use mask::MaskPass;
 
 pub use isard_core::relief::{terrain_geoid, terrain_levels};
 pub(crate) use pass::empty;
-pub use pass::{Clock, RasterPass, VERTEX_BUFFERS};
+pub use pass::{Clock, GROUND_UNIFORMS, RasterPass, VERTEX_BUFFERS};
 
 use crate::host::{Abort, Aborts, CapLoader, DecodedImage, Fetch, TileLoader};
 use crate::layer::Loading;
@@ -215,9 +215,8 @@ pub struct RasterSource {
     pub clip: [f32; 2],
     /// The pool in the GPU's memory (`Gpu::array`, a layer a slot), as the layers over the ground bind it (`TilePool`)
     handle: Image,
-    /// Its texture, which the host's images are copied into and the mask cuts, and its view as the pass binds it
+    /// Its texture, which the host's images are copied into and the mask cuts
     pool: wgpu::Texture,
-    view: wgpu::TextureView,
     cache: Cache,
     /// Requests in flight: their abort handle, start time (ms) and whether their server answered
     in_flight: HashMap<TileId, (Abort, f64, Rc<Cell<bool>>)>,
@@ -299,20 +298,11 @@ impl RasterSource {
         let handle = memory
             .array(format, size as u32, slots as u32)
             .unwrap_or_else(|e| unreachable!("a pool within the GPU's arrays: {e}"));
-        let (pool, view) = {
-            let objects = memory.objects();
-
-            (
-                objects
-                    .array(&handle)
-                    .cloned()
-                    .unwrap_or_else(|| unreachable!("an array made")),
-                objects
-                    .view(handle.object())
-                    .cloned()
-                    .unwrap_or_else(|| unreachable!("an array made")),
-            )
-        };
+        let pool = memory
+            .objects()
+            .array(&handle)
+            .cloned()
+            .unwrap_or_else(|| unreachable!("an array made"));
         let generation = next_generation();
 
         Self {
@@ -320,7 +310,6 @@ impl RasterSource {
             cache: Cache::new(options.min_z, options.max_z, slots),
             options,
             pool,
-            view,
             handle,
             in_flight: HashMap::new(),
             inbox: Rc::default(),
@@ -527,11 +516,6 @@ impl RasterSource {
                 },
             ),
         }
-    }
-
-    /// The texture array of the pool, as the pass binds it
-    pub fn pool(&self) -> &wgpu::TextureView {
-        &self.view
     }
 
     /// Changes whenever the pool content changes (a tile entered it, maybe in the slot of an evicted one)

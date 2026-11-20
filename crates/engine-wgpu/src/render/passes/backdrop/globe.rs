@@ -142,9 +142,8 @@ impl GlobeBase {
         }
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.group, &[]);
-        pass.set_vertex_buffer(0, grid.vertices.slice(..));
+        grid.bind(pass);
         pass.set_vertex_buffer(1, self.patches.slice(..));
-        pass.set_index_buffer(grid.indices.slice(..), wgpu::IndexFormat::Uint16);
         pass.draw_indexed(0..Grid::FULL, 0, 0..(LON * LAT) as u32);
     }
 
@@ -160,9 +159,8 @@ impl GlobeBase {
             if !set {
                 pass.set_pipeline(&self.caps);
                 pass.set_bind_group(0, &self.group, &[]);
-                pass.set_vertex_buffer(0, grid.vertices.slice(..));
+                grid.bind(pass);
                 pass.set_vertex_buffer(1, self.cap_patches.slice(..));
-                pass.set_index_buffer(grid.indices.slice(..), wgpu::IndexFormat::Uint16);
                 set = true;
             }
             pass.set_bind_group(1, &caps.group, &[]);
