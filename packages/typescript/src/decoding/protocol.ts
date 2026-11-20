@@ -2,7 +2,7 @@
 
 import type { RequestRules } from '../util/requests.ts';
 import type { DecodedTile, TextureFormats } from '../wasm/isard_tiles3d.js';
-import type { DecoderUrls } from './decoders.ts';
+import type { DecoderModules } from './decoders.ts';
 
 export type WorkerRequest =
   /** The page's request rules (`setRequestHeaders`, `setAllowedOrigins`) */
@@ -11,7 +11,8 @@ export type WorkerRequest =
       type: 'init';
       /** URL of the 3D Tiles module (`isard_tiles3d_bg.wasm`), loaded with the first tile */
       tiles3d: string;
-      decoders: DecoderUrls;
+      /** URLs of the Draco and KTX2 modules, loaded on first use */
+      decoders: DecoderModules;
       formats: TextureFormats;
       /** URL of the point cloud module (`isard_points_bg.wasm`), loaded with the first COPC chunk */
       points: string;

@@ -4,7 +4,6 @@ import type { TileGrid } from './cartography/grid.ts';
 import type { RasterLayer } from './cartography/raster.ts';
 import type { VectorTiles } from './cartography/vectortiles.ts';
 import type { Feature, FeatureData, Geometry, Ramp, Size } from './data/features.ts';
-import type { DecoderUrls } from './decoding/decoders.ts';
 import type { CrsLike } from './geodesy/crs.ts';
 import type { Layer } from './layers/layers.ts';
 import type { Clock } from './map/clock.ts';
@@ -265,7 +264,7 @@ export interface GeoMapOptions extends Partial<Camera> {
   /** A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over it */
   preset?: 'ign' | 'ign-3d' | 'ign-ortho-3d';
   /** The folder isard's files are served from (its engines, `isard_webgpu_bg.wasm`, `isard_webgl2_bg.wasm`, its
-   * modules, `isard_points_bg.wasm`, `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_tess_bg.wasm`,
+   * modules, `isard_points_bg.wasm`, `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_basis_bg.wasm`, `isard_tess_bg.wasm`,
    * `isard_grid_bg.wasm`, and its
    * workers, `decoder.worker.js`, `basemap.worker.js`): one option for a bundler that moves them, the `…Url` options
    * below for each one. `isard/vite` sets it for the whole page; default next to the module */
@@ -303,10 +302,6 @@ export interface GeoMapOptions extends Partial<Camera> {
   workers?: number | false;
   /** Where to load the decoding worker from, when a bundler does not resolve the default URL */
   workerUrl?: string | URL;
-  /** Folders of the Draco and Basis Universal decoders, loaded by the workers on first use (default: the official
-   * builds on gstatic.com and jsDelivr; self-host them for offline or locked-down networks). They run through
-   * `new Function`: a Content Security Policy needs `'unsafe-eval'` (see `DecoderUrls`) */
-  decoders?: Partial<DecoderUrls>;
   /** Credits at the bottom right: false for none, or its options (default true: the credits of the basemap,
    * hillshade and relief in use, compact on maps narrower than 640 px) */
   attributionControl?: boolean | AttributionOptions;

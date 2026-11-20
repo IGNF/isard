@@ -3,7 +3,6 @@
  * decoding workers of 3D Tiles; the engine of a destroyed map.
  */
 
-import { DEFAULT_DECODERS } from './decoding/decoders.ts';
 import { TileLoader } from './decoding/loader.ts';
 import { qualitySettings, startLevel } from './map/quality.ts';
 import { defaultWorkerCount } from './map/workerpool.ts';
@@ -63,6 +62,8 @@ export type AssetFile =
   | 'isard_potree_bg.wasm'
   | 'isard_tiles3d_bg.wasm'
   | 'isard_sog_bg.wasm'
+  | 'isard_draco_bg.wasm'
+  | 'isard_basis_bg.wasm'
   | 'isard_tess_bg.wasm'
   | 'isard_grid_bg.wasm'
   | 'decoder.worker.js'
@@ -107,6 +108,10 @@ export const assetUrl = (
       return new URL('./isard_tiles3d_bg.wasm', import.meta.url);
     case 'isard_sog_bg.wasm':
       return new URL('./isard_sog_bg.wasm', import.meta.url);
+    case 'isard_draco_bg.wasm':
+      return new URL('./isard_draco_bg.wasm', import.meta.url);
+    case 'isard_basis_bg.wasm':
+      return new URL('./isard_basis_bg.wasm', import.meta.url);
     case 'isard_tess_bg.wasm':
       return new URL('./isard_tess_bg.wasm', import.meta.url);
     case 'isard_grid_bg.wasm':
@@ -215,15 +220,17 @@ export const tiles3dUrl = (options: Pick<GeoMapOptions, 'tiles3dWasmUrl' | 'asse
   return base ? new URL(url, base).href : String(url);
 };
 
-/** Where the decoding workers load the SOG module from (`isard_sog_bg.wasm`: the 3D Tiles module with SOG splats'
- * WebP images decoded, for `addSplats`): beside the 3D Tiles module's, or in `assetsUrl` (absolute, the workers being
- * elsewhere) */
-export const sogUrl = (options: Pick<GeoMapOptions, 'tiles3dWasmUrl' | 'assetsUrl'>): string => {
+/** Where the decoding workers load a variant of the 3D Tiles module from: the SOG module (`isard_sog_bg.wasm`: SOG
+ * splats' WebP images decoded, for `addSplats`), the Draco module (`isard_draco_bg.wasm`: Draco geometry decoded), the
+ * KTX2 module (`isard_basis_bg.wasm`: KTX2 images transcoded); beside the 3D Tiles module's, or in `assetsUrl`
+ * (absolute, the workers being elsewhere) */
+export const tiles3dModuleUrl = (
+  file: 'isard_sog_bg.wasm' | 'isard_draco_bg.wasm' | 'isard_basis_bg.wasm',
+  options: Pick<GeoMapOptions, 'tiles3dWasmUrl' | 'assetsUrl'>,
+): string => {
   const beside = options.tiles3dWasmUrl ? tiles3dUrl(options) : undefined;
   const url =
-    beside && URL.canParse('isard_sog_bg.wasm', beside)
-      ? new URL('isard_sog_bg.wasm', beside)
-      : assetUrl('isard_sog_bg.wasm', undefined, options.assetsUrl);
+    beside && URL.canParse(file, beside) ? new URL(file, beside) : assetUrl(file, undefined, options.assetsUrl);
   const base = typeof document === 'undefined' ? undefined : document.baseURI;
 
   return base ? new URL(url, base).href : String(url);
@@ -251,13 +258,10 @@ export const gridUrl = (options: Pick<GeoMapOptions, 'gridWasmUrl' | 'assetsUrl'
 /** The decoding workers of 3D Tiles and point clouds, unless turned off (`workers: false` or 0, or no workers in this
  * environment); without a count, as many as the map's starting quality allows */
 export const startTileLoader = (
-  options: Pick<
-    GeoMapOptions,
-    'workers' | 'workerUrl' | 'decoders' | 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'assetsUrl' | 'quality'
-  >,
+  options: Pick<GeoMapOptions, 'workers' | 'workerUrl' | 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'assetsUrl' | 'quality'>,
   engine: Engine,
 ): TileLoader | undefined => {
-  const { workers: count, workerUrl, decoders } = options;
+  const { workers: count, workerUrl } = options;
   const workers = count ?? defaultWorkerCount(qualitySettings(startLevel(options.quality)).workers);
 
   if (workers === false || workers <= 0 || typeof Worker === 'undefined') return undefined;
@@ -266,10 +270,13 @@ export const startTileLoader = (
     tiles3dUrl(options),
     assetUrl('decoder.worker.js', workerUrl, options.assetsUrl),
     workers,
-    { ...DEFAULT_DECODERS, ...decoders },
+    {
+      draco: tiles3dModuleUrl('isard_draco_bg.wasm', options),
+      basis: tiles3dModuleUrl('isard_basis_bg.wasm', options),
+    },
     engine.textureFormats(),
     pointsUrl(options),
-    sogUrl(options),
+    tiles3dModuleUrl('isard_sog_bg.wasm', options),
     potreeUrl(options),
   );
 };

@@ -171,7 +171,6 @@ export { loadShapefile, parseShapefile, type ShapefileOptions, type ShapefilePar
 export { type ReadBytes, type SchemaEntry, SqliteFile, type SqlRow, type SqlValue } from './data/sqlite.ts';
 export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';
 export { parseGeoPackageGeometry, parseWkb } from './data/wkb.ts';
-export type { DecoderUrls } from './decoding/decoders.ts';
 export {
   type Crs,
   type CrsLike,

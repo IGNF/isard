@@ -71,6 +71,20 @@ const MODULES: { name: string; crate: string; cargo: string[]; why: string }[] =
     why: "the 3D Tiles module with SOG splats' WebP images decoded (`addSplats`), loaded with the first SOG file",
   },
   {
+    name: 'isard_draco',
+    crate: 'isard_tiles3d',
+    cargo: ['-p', 'isard-tiles3d', '--features', 'module,draco'],
+    // Draco's decoder (draco-core, the native engine's too) left out of the 3D Tiles module
+    why: 'the 3D Tiles module with Draco geometry decoded, loaded with the first tile of Draco geometry',
+  },
+  {
+    name: 'isard_basis',
+    crate: 'isard_tiles3d',
+    cargo: ['-p', 'isard-tiles3d', '--features', 'module,basis'],
+    // Basis Universal's transcoder (basisu, the native engine's too) left out of the 3D Tiles module
+    why: 'the 3D Tiles module with KTX2 images transcoded for the GPU, loaded with the first KTX2 image',
+  },
+  {
     name: 'isard_tess',
     crate: 'isard_core',
     cargo: ['-p', 'isard-core', '--features', 'module'],

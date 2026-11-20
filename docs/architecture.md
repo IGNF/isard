@@ -116,6 +116,8 @@ It ships as nine WebAssembly modules, eight loaded only when needed:
 | `isard_potree_bg.wasm`  | ~140 KB     | in the decoding workers, with the first BROTLI Potree node: the same with Brotli and its dictionary                                                                                                                                                                               |
 | `isard_tiles3d_bg.wasm` | ~66 KB      | in the decoding workers, with the first tile of a 3D Tiles layer or a model: its content decoded for the GPU (b3dm, glb, pnts, meshopt), the engine then only uploading it                                                                                                        |
 | `isard_sog_bg.wasm`     | ~136 KB     | in the decoding workers, with the first SOG file of splats (`addSplats`): the 3D Tiles module with a lossless WebP decoder                                                                                                                                                        |
+| `isard_draco_bg.wasm`   | ~190 KB     | in the decoding workers, with the first tile of Draco geometry: the 3D Tiles module with `draco-core`, the native engine's decoder too                                                                                                                                            |
+| `isard_basis_bg.wasm`   | ~604 KB     | in the decoding workers, with the first KTX2 image: the 3D Tiles module with `basisu` (Basis Universal's transcoder ported), the native engine's too                                                                                                                              |
 | `isard_grid_bg.wasm`    | ~68 KB      | in the basemap workers, with the first GRIB2 or NetCDF file `map.readGrids` reads (its grids to the page) or the first `vectorTiles().streetWind` (the potential flow round the buildings)                                                                                        |
 | `isard_geodesy_bg.wasm` | ~20 KB      | with the package itself, embedded in it (base64) and compiled the first time a CRS needs it (a map without one never pays for it): the projections of the built-in CRSs (`crates/geodesy`, `geodesy/crs.ts` a facade over it); the basemap workers get the page's compiled module |
 | `isard_tess_bg.wasm`    | ~37 KB      | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`isard_core::cartography::vector_tiles`), which then only uploads them                      |
@@ -234,7 +236,7 @@ Two workers keep the heavy work off the main thread:
   lines). On the page, `src/map/workerpool.ts` shares the workers
   among the vector tiles: a vector tile always goes to the same worker, which keeps it decoded.
 - **`decoder.worker.js`** decodes 3D Tiles content with the 3D Tiles module (loaded by each worker with its first
-  tile), Draco geometry and KTX2 textures with their decoders (loaded on first use), its opaque JPEG and PNG
+  tile), Draco geometry and KTX2 textures with isard's Draco and KTX2 modules (loaded on first use), its opaque JPEG and PNG
   textures compressed for the GPU (BC1 or ETC1, `crates/tiles3d/src/texture.rs`), and the COPC chunks of point
   clouds with the point cloud module. It transfers GPU-ready arrays back: the main thread only uploads them.
 

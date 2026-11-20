@@ -29,7 +29,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `map.geoidHeight` lifted onto the ellipsoid there too (-40 m in the Antilles, +3 to +7 m in Réunion), within 0.1 m
   of the full grids. Their coverage and accuracy in the guide's
   [French geoid](https://ideal-adventure-zqn6y6p.pages.github.io/guide/basemaps#the-french-geoid); `bun
-  scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as its difference from its neighbours
+scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as its difference from its neighbours
   (all the grids in 11 KB gzipped, RAF20's alone took 14 KB: the engine no bigger). A relief tile out of reach of
   every grid skips the geoid.
 - GeoArrow tables in the feature layers (#502): `addFills`, `addLines` and `addCircles` (and their `setData`) take an
@@ -102,13 +102,23 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Draco geometry and KTX2 (Basis Universal) images decoded by isard's own modules, a single decoder in the browser and
+  natively: `isard_draco_bg.wasm` (`draco-core`) and `isard_basis_bg.wasm` (`basisu`, the reference transcoder
+  ported), served with the package and loaded by the decoding workers with the first tile that needs one, in place of
+  Google's Draco decoder (gstatic.com) and three.js's Basis transcoder (jsDelivr). No third-party request nor
+  `'unsafe-eval'` any more for them; the `decoders` option (`DecoderUrls`) and `isard-assets`' `decoders` part are
+  gone. The same tiles drawn as before (a Draco tile and a KTX2 tile 0 pixels apart on WebGPU and WebGL2). The KTX2
+  module is larger than three.js's transcoder (604 KB gzipped against about 220): trimmed next to glTF's sources.
+- Natively, the 3D Tiles and models decoded as in the browser's workers: Draco geometry, the splats' SPZ streams, the
+  instanced, composite and SOG tiles (`isard_tiles3d::decode::decode_here`).
+
 - The renderers side by side in `crates/renderers/` (#529): `crates/engine-wgpu` is now `crates/renderers/wgpu`,
   `crates/metal` `crates/renderers/metal` (their crates' names kept: `isard-wgpu`, `isard-metal`); an open branch
   touching them rebases onto the new paths. `isard-scene` also depends on `isard-weather` (the flows) and
   `isard-tiles3d` (the models' meshes), which `isard-wgpu` already held: the engine's modules carry no new code.
 
 - A branch measured against main in one command (`bun run perf:main [examples] [--runs=2] [--profile]
-  [--renderer=webgl2]`, `scripts/perf/against-main.ts`): main built apart in a cached worktree (`$TMPDIR/isard-perf`,
+[--renderer=webgl2]`, `scripts/perf/against-main.ts`): main built apart in a cached worktree (`$TMPDIR/isard-perf`,
   built again only when main moved), `bun run perf` (and `profile --parts`) run on both sides alternately, under the
   machine's measuring lock, refused while a build or another measure runs and, unless `--force`, while a game runs or
   the load is high. A before/after table of the medians with a verdict per number (within noise, better, WORSE), a
@@ -196,7 +206,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `react`, `ui`…), not the top level's alone (#510): 184 modules, 403.3 KB gzipped where 14 made 50.9 KB, the budget
   set again at 423.5 KB; the build prints their size folder by folder. The six bindings in `dist/wasm` no budget
   counted (the WebGL2 fallback's, the grid, 3D Tiles, SOG, Potree and tessellation modules') have theirs, `other
-  bindings`: 53.3 KB gzipped, 35.9 of it the fallback's, the budget 56 KB.
+bindings`: 53.3 KB gzipped, 35.9 of it the fallback's, the budget 56 KB.
 - The crates' unit tests inline again, as Rust has them: at the end of the module they test, in
   `#[cfg(test)] mod tests { … }`, no longer in `<module>/tests.rs` (78 folders held nothing else). `bun run lint` fails on a test module in a
   file of its own under `src/`, which `bun scripts/inline-tests.ts` moves back; the integration and acceptance tests
@@ -262,8 +272,8 @@ With `isard-react-native` and `isard-map` (Python) 2.37.0.
 - The Sandbox's bricks: what isard does (basemaps, relief, layers, analyses, controls, camera), dragged into the code
   where it is dropped or added with a click, the map run again, its imports added; into a description shown in JSON,
   its place in it. Most are read from the examples' code (`// #region brick: …`), so they follow the examples. The
-  examples' JSON files are edited and run in the Sandbox too (*A map in JSON* there failed to load its description).
-- The example *A map in JSON* (`map-description`), in its five versions: the whole map in one JSON file, made by
+  examples' JSON files are edited and run in the Sandbox too (_A map in JSON_ there failed to load its description).
+- The example _A map in JSON_ (`map-description`), in its five versions: the whole map in one JSON file, made by
   `GeoMap.create`, brought to another description by `setSpec`, given back by `toSpec`. The docs' rasters and lines
   pages show each layer as a description too. `MapDescription` takes `$schema` (the schema an editor checks it with);
   `toSpec` gives the camera to the centimetre.
@@ -294,7 +304,7 @@ With `isard-react-native` and `isard-map` (Python) 2.37.0.
 ### Fixed
 
 - A map's description downloads a GeoJSON file read by several of its layers once (`GeoMap.create`'s `layers`,
-  `setSpec`): the example *A map in JSON* downloaded its 2 MB of communes twice, for the fills and the outlines.
+  `setSpec`): the example _A map in JSON_ downloaded its 2 MB of communes twice, for the fills and the outlines.
 - `map.setViewshed` given an observer without a `position` as `[longitude, latitude]` (a bare position, `{ lng, lat }`,
   a misnamed option, a click's `lonLat` off the Earth) throws a message saying what it expects, the viewshed left as it
   was, in place of a `TypeError` from inside the map (`observers is not iterable`, `reading '0'`) or an observer put at
@@ -339,7 +349,7 @@ With `isard-react-native` and `isard-map` (Python) 2.36.0.
 
 - The WebGL2 fallback's module 63 KB lighter (gzipped, 1725 → 1661 KB): built without wgpu's WebGPU backend, which it
   never uses (the engine's `webgpu` feature, on by default; the fallback built `--no-default-features --features
-  webgl`).
+webgl`).
 
 ### Fixed
 
@@ -609,13 +619,13 @@ With `isard-react-native` and `isard-map` (Python) 2.33.0.
   drawn as a haze up to the scene, what they see of it in the visible color, what the relief, the buildings or the 3D
   Tiles hide in the hidden one, fainter, the sphere's shell lit where the camera's ray enters it; within the cone's
   angles when it looks one way. On WebGPU and the WebGL2 fallback, a march of 40 steps a pixel in the viewshed's pass.
-  The example A radar's coverage shows it (*In space*).
+  The example A radar's coverage shows it (_In space_).
 - Immersive views (WebXR, #185): `map.enterXR('immersive-vr' | 'immersive-ar', { center, altitude, scale, heading,
-  lift })` and `GeoMap.xrSupported(mode)`, the map in a headset (the city round you at 1:1) or laid in the room (a
+lift })` and `GeoMap.xrSupported(mode)`, the map in a headset (the city round you at 1:1) or laid in the room (a
   table at 1:2000). Through the WebGL2 fallback (`renderer: 'webgl2'`): the session's `XRWebGLLayer` on the map's own
   context, each eye drawn as the map's frame is (`Engine.renderXr`, `render_view`) into a texture of its own, then
   laid into the layer's framebuffer (wgpu-hal's external framebuffer, isard's fork: `texture_from_external_framebuffer`)
-  or the canvas. The example *Immersive views*; tried in Meta's Immersive Web Emulator. Not yet: the labels,
+  or the canvas. The example _Immersive views_; tried in Meta's Immersive Web Emulator. Not yet: the labels,
   controllers, AR's hit-tests, WebGPU's binding.
 - Positions in MGRS and UTM (#263): `toMgrs`, `fromMgrs` (the middle of the square the text names), `toUtm`, `fromUtm`,
   `utmZone`; `map.addMgrsGrid()`, the zones and bands far out, the 100 km squares named, then 10 km and 1 km lines
@@ -637,29 +647,28 @@ With `isard-react-native` and `isard-map` (Python) 2.32.0.
   `vertex` and `fragment`, `isard_clip` placing a point in metres around an anchor, exact at any zoom, and
   `isard_color` its feature in the picking. Solid (by default an opaque one): it casts the sun's shadows, hides the
   labels behind it, stands under the pointer and in the viewshed. Pickable as the map's features (`index`: the
-  feature the shader gives). The example *A shader layer*.
+  feature the shader gives). The example _A shader layer_.
 
 - The camera's gestures configurable, as iTowns' and MapLibre's controls (`gestures` among the map's options,
   `map.setGestures`, `map.getGestures`): each one on or off (`dragPan`, `dragRotate`, `rotateAroundPointer`,
   `scrollZoom`, off letting the page scroll, `doubleClickZoom`, `touch`, `keyboard`, `inertia`) and their speeds
   (`zoomSpeed`, `rotateSpeed`, `flySpeed`). At street level (`setFirstPerson`), a free flight on the keyboard: W, A, S,
   D (Z, Q, S, D on AZERTY: the keys told by their place), E and Q up and down, Shift four times as fast, 10 m/s at 10 m
-  above the ground. The example *Camera controls*.
+  above the ground. The example _Camera controls_.
 
 - A flat view in a UTM zone (#252), as iTowns' `PlanarView`: `projection: 'EPSG:5490'` (the Antilles' RGAF09 UTM 20 N),
   French Guiana's (2972), Réunion's (2975), Mayotte's (4471), Saint Pierre and Miquelon's (4467), any UTM zone of
   WGS 84 or ETRS89. The transverse Mercator is conformal: the GPU sums its power series in a point's isometric offset
   to the view's center (five terms, worked out in f64 as the view moves, within a tenth of a pixel over a territory),
   the projection itself (Krüger's series, exact to the millimetre) placing the camera and the picking. The overseas
-  grids are built in CRSs too (`getCrs('EPSG:5490')`, `addCrsGrid`, `CoordinatesControl`). The example *Overseas in
-  UTM*.
+  grids are built in CRSs too (`getCrs('EPSG:5490')`, `addCrsGrid`, `CoordinatesControl`). The example _Overseas in
+  UTM_.
 
 - Models (#277): their morph targets' weights played with their clips (glTF `weights` channels), the vertices of the
   primitives with targets blended again as the weights change (a face's expressions, a shape that swells); a model
   without animations drawn at its targets' weights at rest. `map.follow(layer, index, { zoom, pitch, turn })`: the
-  camera following an instance along its path, turned with it from behind, `map.follow()` stops (the *Models along
-  paths* example follows the van picked with it). The *glTF models* example has Khronos' morphing cube.
-
+  camera following an instance along its path, turned with it from behind, `map.follow()` stops (the _Models along
+  paths_ example follows the van picked with it). The _glTF models_ example has Khronos' morphing cube.
 
 ### Changed
 
@@ -678,8 +687,8 @@ With `isard-react-native` and `isard-map` (Python) 2.32.0.
 
 - On the WebGL2 fallback, the Gaussian splats are sorted in the decoding workers (the 3D Tiles module's
   `SplatCenters`: each tile's centers sent once and kept there), their order written as it comes back a frame or two
-  later: no longer on the main thread, nor half a million splats a frame at most (a turn of *A square of Paris in
-  splats*: 0.5 ms of CPU a frame, 2.5 ms before). Without a worker pool, on the main thread as before.
+  later: no longer on the main thread, nor half a million splats a frame at most (a turn of _A square of Paris in
+  splats_: 0.5 ms of CPU a frame, 2.5 ms before). Without a worker pool, on the main thread as before.
 
 - `map.setDoubleClickZoom(enabled)` and `map.setRotateAroundPointer(enabled)` are `map.setGestures({ doubleClickZoom })`
   and `map.setGestures({ rotateAroundPointer })`, the `keyboard` option `gestures: { keyboard }`.
@@ -696,16 +705,16 @@ With `isard-react-native` and `isard-map` (Python) 2.32.0.
   close to the camera (a van followed at street level) was as thin as one at the horizon, under the models on it.
 - Lines of sight from a sharp summit measured: an end whose relief drawn stands far under the relief's copy (a coarse
   tile under the Aiguille du Midi, 90 m) was taken for the plane drawn before the relief arrived, and never measured;
-  the example *Lines of sight* waited in vain (its measures timed out, no line drawn). Only what stands near 0 is that
+  the example _Lines of sight_ waited in vain (its measures timed out, no line drawn). Only what stands near 0 is that
   plane now.
 - Over relief, the tiles whose summits rise into view from under the screen's edge are drawn: the selection lifts
   each tile to the highest ground loaded under it (or under its nearest ancestor), no longer to twice the altitude of
   the screen's center alone (a valley at the center, summits round it).
-- The example *Lines of sight*: each point named, the relief under the line picked drawn as a profile, the IGN relief
+- The example _Lines of sight_: each point named, the relief under the line picked drawn as a profile, the IGN relief
   composed over the worldwide Terrain Tiles and its orthophotos over Sentinel-2 (Italy beyond the massif neither
   flat, streaked, nor blank).
 
-- On the WebGL2 fallback, a ground shader whose uniforms do not fill a multiple of 16 bytes (the *Relief* example's: a
+- On the WebGL2 fallback, a ground shader whose uniforms do not fill a multiple of 16 bytes (the _Relief_ example's: a
   `vec2f` and an `f32`) compiles: its struct padded to its buffer's size.
 
 - On a closed network (#262), after a review of 2.31.0:
@@ -740,19 +749,19 @@ With `isard-react-native` and `isard-map` (Python) 2.31.0.
 - `npx isard-assets <folder> --base <url>` (#262): the files isard takes from third-party hosts by default gathered
   into a folder for a closed network, where the internet is reachable: the Draco and Basis decoders, web-ifc, the
   labels' fonts, OpenFreeMap's and PLAN IGN's styles with their sprites and fonts, the styles rewritten to take them
-  from the folder (their sources left for the network's tile server); what to give the map printed. The guide *On a
-  closed network*: the allowed origins, what is fetched from where by default and the option that moves it, the files,
+  from the folder (their sources left for the network's tile server); what to give the map printed. The guide _On a
+  closed network_: the allowed origins, what is fetched from where by default and the option that moves it, the files,
   a Content Security Policy.
-- The example *A closed network* (#262): the map's requests kept on the network's servers (`setAllowedOrigins`),
+- The example _A closed network_ (#262): the map's requests kept on the network's servers (`setAllowedOrigins`),
   PLAN IGN's style, sprite and fonts from a folder gathered by `isard-assets`, OpenStreetMap's tiles refused and
   counted. In the visual tests, a request of an example on a closed network to an origin it does not allow fails it.
 - The audit on a closed network (#262): a bill of materials with each release (`isard-<version>.cdx.json` on its
   GitHub release, CycloneDX 1.5, `scripts/sbom.ts`): the crates of isard's WebAssembly modules, each with the modules
-  it is in and its licence, and the Python package's dependencies; made on every pull request too. The example *A
-  closed network* under a strict Content Security Policy (no `'unsafe-eval'` nor `'unsafe-inline'`), the visual tests
+  it is in and its licence, and the Python package's dependencies; made on every pull request too. The example _A
+  closed network_ under a strict Content Security Policy (no `'unsafe-eval'` nor `'unsafe-inline'`), the visual tests
   failing it on anything the policy refuses (its overlays' styles are constructable style sheets now, in a cascade
   layer of isard's, `@layer isard`, the application's rules winning whatever their order: no `<style>` element). The
-  guide's *The browser's own lock* and *The audit*.
+  guide's _The browser's own lock_ and _The audit_.
 
 ## [2.30.0] - 2026-11-10
 
@@ -761,18 +770,18 @@ With `isard-react-native` and `isard-map` (Python) 2.30.0.
 ### Added
 
 - A raster's mask from data on the map (#250): the polygons of a vector tiles' source layer (`mask: { vectorTiles,
-  layer, filter }`), another raster's alpha (`mask: { raster }`) or its altitudes within a range (`mask: { raster,
-  range, encoding }`: land and sea from a relief's PNG tiles). Each tile's mask is an image of the tile (drawn by the
+layer, filter }`), another raster's alpha (`mask: { raster }`) or its altitudes within a range (`mask: { raster,
+range, encoding }`: land and sea from a relief's PNG tiles). Each tile's mask is an image of the tile (drawn by the
   vector tiles' workers, or the other raster's), read first: a tile wholly out of it not fetched, one wholly in it drawn
-  as it is, the others cut in the page. The *Raster within an area* example takes its mask from the vector tiles' water
+  as it is, the others cut in the page. The _Raster within an area_ example takes its mask from the vector tiles' water
   too.
-- The example *A Shapefile*: the communes around Lyon from a zipped Shapefile of the IGN in Lambert-93, reprojected,
+- The example _A Shapefile_: the communes around Lyon from a zipped Shapefile of the IGN in Lambert-93, reprojected,
   colored by their population; a Shapefile of the user's dropped on the map or opened (its zip, or its `.shp` with its
   parts), added the same way. `shapefile(url)`, a source of `isard/react` (`useSource`).
 
 ### Changed
 
-- The examples' vehicles (*glTF models*, *Models along paths*): Kenney's van (the Car Kit, CC0) in place of Cesium's
+- The examples' vehicles (_glTF models_, _Models along paths_): Kenney's van (the Car Kit, CC0) in place of Cesium's
   milk truck, at its real size, its wheels turning in a clip added to it, served from isard-data.
 
 ### Fixed
@@ -794,12 +803,12 @@ With `isard-react-native` and `isard-map` (Python) 2.29.0.
   over the whole frame once it is drawn, one after the other in their order, each reading the image of the one before
   and, with `depth`, the scene's depth (`color_at`, `depth_at`, `position_at`, `distance_at`, `fx.values`); through
   WebGPU and the WebGL2 fallback. One that does not compile is reported and left out. `setValues`, `setEnabled`,
-  `remove`; `<Effect>` in React. The frame is drawn into their textures only while one draws. The example *Effects over
-  the frame*.
+  `remove`; `<Effect>` in React. The frame is drawn into their textures only while one draws. The example _Effects over
+  the frame_.
 - Effects over the frame read the features' ids (#182): `ids: true`, the layers drawn once more each frame as the
   picking draws them, `layer_at(p)` and `feature_at(p)` in the WGSL (a layer's `id`, a hit's `index`): the selection
   outlined or tinted. The pickable layers, and the fills on flat ground (GeoJSON and vector tiles, picked on the CPU).
-  The *Effects over the frame* example outlines the feature under the pointer.
+  The _Effects over the frame_ example outlines the feature under the pointer.
 
 ### Fixed
 
@@ -1585,7 +1594,7 @@ With `isard-react-native` and `isard-map` (Python) 2.4.1.
 
 ### Fixed
 
-- The documentation site built again: the React page *Loading data* had double braces in its text, read by VitePress
+- The documentation site built again: the React page _Loading data_ had double braces in its text, read by VitePress
   as an expression
 
 ## [2.4.0] - 2026-11-01
@@ -2340,7 +2349,7 @@ The API made one way of doing each thing (no aliases kept: each old call → its
 ### Added
 
 - Flows: `map.addFlow({ field, colors, width, speed, density, particles, trail, playing })` (and `<Layer
-  type="flow">`), particles carried by a field of velocities (a wind, a current: its east and north components on a
+type="flow">`), particles carried by a field of velocities (a wind, a current: its east and north components on a
   grid of longitudes and latitudes, m/s), their trails animated on the globe and the relief and colored by speed;
   born in the view and as dense on screen at any zoom, moved by the engine in steps of a 60th of a second, their last
   positions kept on the GPU and drawn in 3D; `play`, `pause`, `step`, `setField`; `flowFieldFromImage` reads a field
@@ -2630,8 +2639,7 @@ The forms deprecated since 0.4 to 0.6, for an API to keep from 1.0 on:
   only as many tiles are asked for as there is room left (the farthest wait, drawn with their stand-ins).
 - Fewer tiles toward the horizon of a tilted view: past the screen center's distance, a tile may stay larger on
   screen the farther it is (up to 4 times), seen at a grazing angle and in the fog: about half as many tiles at
-  70° (106 for the vector basemap over Montmartre, 193 before), 13 of them drawn with stand-ins instead of about
-  100. The views from above do not change.
+  70° (106 for the vector basemap over Montmartre, 193 before), 13 of them drawn with stand-ins instead of about 100. The views from above do not change.
 - The labels of a tilted vector basemap follow the levels of its ground tiles: far away, those of lower zooms
   (fewer, bigger names) instead of the near ones piled up at the horizon; label tiles that failed are asked again
   after 3 s.
@@ -2756,12 +2764,12 @@ The forms deprecated since 0.4 to 0.6, for an API to keep from 1.0 on:
   takes `'allow'` and `'ignore'`; `placement` may be a function of the feature.
 - Custom layers: `map.addCustomLayer({ renderingMode, onAdd, render, onRemove })`, the page's own WebGL drawing (raw,
   or a three.js scene) called at its place among the layers in every frame, as MapLibre's; `frame.matrixAt(lonLat,
-  altitude)` gives the model-view-projection of a local east-north-up frame in metres there, made in f64 relative to
+altitude)` gives the model-view-projection of a local east-north-up frame in metres there, made in f64 relative to
   the camera (exact at any zoom, on the plane and the globe); `'3d'` shares the depth buffer of the relief, the
   buildings and the 3D Tiles; the WebGL state the page changes is set back after it; `onAdd` again after a context
   loss. The `threejs` example.
 - glTF models: `map.addModels({ url | data, instances: [{ lonLat, altitude, heading, pitch, roll, scale }],
-  altitudeReference })`, a glTF binary drawn at positions in one instanced draw per primitive, decoded as 3D Tiles
+altitudeReference })`, a glTF binary drawn at positions in one instanced draw per primitive, decoded as 3D Tiles
   content is (meshopt, quantization, Draco and KTX2 in the workers), standing on the relief by default, with depth;
   `setInstances`; `pickFeature` gives the instance's index. Textured surfaces unlit as the 3D Tiles, the others in
   their material's base color, lit from above. The first model loads the engine with 3D Tiles, as a 3D Tiles layer

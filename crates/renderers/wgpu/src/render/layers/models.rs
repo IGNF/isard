@@ -253,7 +253,7 @@ impl ModelLayer {
 
         crate::host::spawn(async move {
             let arrival = match crate::host::native::fetch_file(&url).await {
-                Ok(bytes) => match decode::decode(&bytes, &glam::DMat4::IDENTITY, true, &[], &[]) {
+                Ok(bytes) => match decode::decode_here(&bytes, &glam::DMat4::IDENTITY, true) {
                     Ok(mesh) => {
                         let mut images = Vec::with_capacity(mesh.images.len());
 

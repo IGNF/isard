@@ -36,3 +36,20 @@ link is logged (`log::error!`) and draws nothing, as wgpu-hal cannot fail a pipe
 
 **Until.** To propose upstream (gfx-rs/wgpu); once a release has it, this folder and the `[patch]` go. A new wgpu
 release: apply `wgpu-hal.patch` to its `wgpu-hal` again, or drop it if upstream took it.
+
+## basisu 0.1.0
+
+`basisu` from crates.io (Apache-2.0, its license beside it), Basis Universal's reference transcoder ported to Rust:
+the KTX2 images of 3D Tiles and glTF models transcoded for the GPU, in the browser's KTX2 module and natively alike
+(`isard_tiles3d::texture::ktx2`). The whole change is `basisu.patch`; `Cargo.toml` takes the crate from here through
+`[patch.crates-io]`.
+
+**Why.** It decodes the Zstandard supercompression of UASTC images with `ruzstd` 0.7, which a crafted stream of a few
+kilobytes can make allocate gigabytes (RUSTSEC-2026-0344, a decompression bomb: a 3D tileset is untrusted input).
+The fix is in `ruzstd` 0.9.1, which `basisu` 0.1 cannot take.
+
+**What.** `ruzstd` 0.9.1, its decoder at its new path (`ruzstd::decoding::StreamingDecoder`). Next here: its sources
+and targets outside glTF's left out (`KHR_texture_basisu` holds ETC1S and UASTC LDR only), the KTX2 module made
+smaller.
+
+**Until.** To propose upstream; once a release takes `ruzstd` ≥ 0.9.1, this folder and its `[patch]` go.

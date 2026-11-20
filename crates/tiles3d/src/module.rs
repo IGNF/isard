@@ -359,6 +359,39 @@ fn draco_geometries(value: &JsValue) -> Result<Vec<decode::DracoGeometry>, JsVal
 /// `draco`: the decoded geometries of its Draco primitives (`dracoRequests`), if any; `spz`: its SPZ streams
 /// inflated (`spzRequests`), if any. `quantized`: its primitives' vertices in three words each, within the box and
 /// range of `quantization` (a 3D Tiles layer's; a model keeps f32: its skin and morph targets move them).
+/// A KTX2 image (Basis Universal) transcoded for the GPU (the KTX2 module, feature `basis`): `{ format, levels: [{
+/// width, height, data }] }`, `format` a WebGL constant, the best `formats` holds
+#[cfg(feature = "basis")]
+#[wasm_bindgen(js_name = transcodeKtx2, unchecked_return_type = "CompressedTexture")]
+pub fn transcode_ktx2(
+    bytes: &[u8],
+    #[wasm_bindgen(unchecked_param_type = "TextureFormats")] formats: &JsValue,
+) -> Result<Object, JsValue> {
+    let has = |name: &str| js_sys::Reflect::get(formats, &name.into()).is_ok_and(|v| v.is_truthy());
+    let formats = crate::texture::ktx2::Formats {
+        astc: has("astc"),
+        bptc: has("bptc"),
+        etc: has("etc"),
+        s3tc: has("s3tc"),
+    };
+    let transcoded = crate::texture::ktx2::transcode(bytes, formats)?;
+    let out = Object::new();
+    let levels = Array::new();
+
+    for level in &transcoded.levels {
+        let object = Object::new();
+
+        set(&object, "width", &level.width.into())?;
+        set(&object, "height", &level.height.into())?;
+        set(&object, "data", &Uint8Array::from(&level.data[..]))?;
+        levels.push(&object);
+    }
+    set(&out, "format", &transcoded.format.into())?;
+    set(&out, "levels", &levels)?;
+
+    Ok(out)
+}
+
 #[wasm_bindgen(js_name = decodeTile, unchecked_return_type = "EncodedTile")]
 pub fn decode_tile(
     bytes: &[u8],
@@ -369,7 +402,18 @@ pub fn decode_tile(
     quantized: bool,
 ) -> Result<Object, JsValue> {
     let transform = DMat4::from_cols_slice(transform.get(..16).ok_or("transform: 16 numbers expected")?);
-    let mesh = decode::decode(bytes, &transform, y_up, &draco_geometries(draco)?, &inflated(spz)?)?;
+    let geometry = draco_geometries(draco)?;
+    // The Draco module (feature `draco`): the tile's Draco geometry decoded here when not given
+    #[cfg(feature = "draco")]
+    let geometry = if geometry.is_empty() {
+        decode::draco_requests(bytes)?
+            .iter()
+            .map(decode::decode_draco)
+            .collect::<Result<Vec<_>, _>>()?
+    } else {
+        geometry
+    };
+    let mesh = decode::decode(bytes, &transform, y_up, &geometry, &inflated(spz)?)?;
     let out = Object::new();
 
     set(&out, "anchor", &Float64Array::from(&mesh.anchor.to_array()[..]))?;
