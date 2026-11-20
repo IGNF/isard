@@ -81,26 +81,6 @@ pub fn write(queue: &wgpu::Queue, texture: &wgpu::Texture, bytes: &[u8]) {
     }
 }
 
-/// A table texture made with `texture` and written with `write`
-///
-/// # Errors
-///
-/// As `texture`
-pub fn filled(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    label: &str,
-    format: wgpu::TextureFormat,
-    bytes: &[u8],
-) -> Result<wgpu::Texture, String> {
-    let size = format.block_copy_size(None).unwrap_or(4) as usize;
-    let texture = texture(device, label, format, bytes.len() / size)?;
-
-    write(queue, &texture, bytes);
-
-    Ok(texture)
-}
-
 /// The layout entry of a table at `binding`, read by the vertex shader (and the fragment's)
 pub const fn layout_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {

@@ -4,6 +4,7 @@
 
 pub mod pieces;
 pub mod points;
+pub mod polylines;
 pub mod shapes;
 pub mod tile_grid;
 pub mod volumes;

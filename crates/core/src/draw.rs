@@ -110,6 +110,15 @@ pub enum Material {
     /// A circle layer's points (`mesh::points::Point` instances), as discs with a stroke facing the screen or lying on
     /// the ground
     Circles,
+    /// A line layer's pieces (`mesh::pieces::Piece` instances), a strip each built on screen with its round caps and
+    /// joins, its dashes; `lifted`, in space (the heights of their ends a second buffer of instances); `translucent`,
+    /// each pixel blended once
+    Lines {
+        /// Blended once a pixel
+        translucent: bool,
+        /// In space
+        lifted: bool,
+    },
 }
 
 /// Whose blocks a `Material::Blocks` draws: each its own shader and groups, so its own pipelines
@@ -139,7 +148,7 @@ impl Material {
             | Self::Atmosphere
             | Self::Globe
             | Self::Shade => Passes::NONE.with(Pass::Color),
-            Self::TileLines { .. } | Self::TileCircles | Self::Circles => {
+            Self::TileLines { .. } | Self::TileCircles | Self::Circles | Self::Lines { .. } => {
                 Passes::NONE.with(Pass::Color).with(Pass::Pick)
             }
             Self::TileGlow => Passes::NONE.with(Pass::Lights),
@@ -147,17 +156,21 @@ impl Material {
         }
     }
 
-    /// Whether its vertices are instances alone (one buffer, `material::Rate::Instance`), or none (a triangle over the
+    /// Whether its vertices are instances alone (its buffers' every step an instance), or none (a triangle over the
     /// screen): its draws' spans are of instances, no indices
     #[must_use]
     pub const fn instanced(self) -> bool {
-        matches!(
-            self.vertices().buffers,
-            [] | [material::VertexBuffer {
-                rate: material::Rate::Instance,
-                ..
-            }]
-        )
+        let buffers = self.vertices().buffers;
+        let mut k = 0;
+
+        while k < buffers.len() {
+            if !matches!(buffers[k].rate, material::Rate::Instance) {
+                return false;
+            }
+            k += 1;
+        }
+
+        true
     }
 }
 
@@ -198,8 +211,9 @@ pub struct Mesh<'a> {
     pub vertices: Option<&'a gpu::Buffer>,
     /// Its indices
     pub indices: Option<&'a gpu::Buffer>,
-    /// The instances of its material's second buffer (the ground's tiles over its grid), bound from the draw's first
-    /// (`Draw::instances`: the WebGL2 fallback has no first instance)
+    /// Its material's second buffer: over a mesh of indices, its instances (the ground's tiles over its grid) bound from
+    /// the draw's first (`Draw::instances`: the WebGL2 fallback has no first instance); of a material of instances alone
+    /// (a line's pieces in space, their heights), bound from each span's first as the first buffer
     pub instances: Option<&'a gpu::Buffer>,
 }
 
@@ -416,6 +430,16 @@ pub enum Bindings<'a> {
         features: Group<'a>,
         /// The layer's uniforms
         circles: Group<'a>,
+    },
+    /// A line layer's draw (`Material::Lines`)
+    Lines {
+        /// Its anchor over the ground (`draw::overlay`)
+        overlay: Group<'a>,
+        /// Its features' tables
+        features: Group<'a>,
+        /// The layer's uniforms (its dashes, its relief's segments, its caps) and its line table (feature and length
+        /// of each line)
+        lines: Group<'a>,
     },
     /// A draw of a material reading no view, its one group at 0 (`Material::view`): the backdrop's (`Space`,
     /// `Atmosphere`, `Globe`), the shadows' (`Shade`)

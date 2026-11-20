@@ -319,9 +319,4 @@ mod tests {
         assert_eq!(stencil(Stencil::Count), count.stencil);
         assert_eq!(stencil(Stencil::Counted), color.stencil);
     }
-
-    #[test]
-    fn a_translucent_lines_stencil_is_the_lines_once() {
-        assert_eq!(stencil(Stencil::Once), crate::render::layers::features::lines::once());
-    }
 }

@@ -212,11 +212,35 @@ pub trait Layer: Any {
         None
     }
 
-    /// Records its draws into the frame's pass
+    /// Records its draws into the frame's pass, the stencil prepared for its materials' steps: a reference of its own
+    /// for each pixel drawn once (`Stencil::Once`: a translucent line's joins), a clear one to count in
+    /// (`Stencil::Count`)
     fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {
-        if let Some(draws) = self.draws() {
-            draw::encode(pass.render(), draws, Pass::Color, encode);
+        use isard_core::draw::material::Stencil;
+
+        let Some(draws) = self.draws() else {
+            return;
+        };
+        let stencils = || {
+            draws
+                .0
+                .runs()
+                .flat_map(|(material, _)| material.steps(Pass::Color).iter().map(|step| step.stencil))
+        };
+
+        if stencils().any(|s| s == Stencil::Count) {
+            pass.clear_stencil();
         }
+
+        let reference = if stencils().any(|s| s == Stencil::Once) {
+            pass.stencil_reference()
+        } else {
+            0
+        };
+        let render = pass.render();
+
+        render.set_stencil_reference(reference);
+        draw::encode(render, draws, Pass::Color, encode);
     }
 
     /// The layer `id` was removed: what it held of it let go (a link to it)

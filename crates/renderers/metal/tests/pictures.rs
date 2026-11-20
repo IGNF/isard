@@ -10,12 +10,13 @@
 
 use glam::DVec2;
 use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays};
-use isard_core::cartography::vector_tiles::{self, Polylines, TileFills, TileLines};
+use isard_core::cartography::vector_tiles::{self, TileFills, TileLines};
 use isard_core::city::extrusion::Roofs;
 use isard_core::draw::effect::EffectDraw;
 use isard_core::draw::gpu::Gpu;
 use isard_core::draw::graph::Drawn;
 use isard_core::draw::{DrawList, Resources};
+use isard_core::mesh::polylines::Polylines;
 use isard_core::mesh::shapes::Polygons;
 use isard_core::raster::cache::Motion;
 use isard_core::relief::terrain_levels;
@@ -28,6 +29,7 @@ use isard_scene::backdrop::{Backdrop, depth};
 use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
 use isard_scene::city::extrusions::ExtrusionLayer;
 use isard_scene::data::circles::CircleLayer;
+use isard_scene::data::lines::LineLayer;
 use isard_scene::effects::Effects;
 use isard_scene::graph::{Scene, Targets, walk};
 use isard_scene::ground::{Clock, Grid, Ground, Look};
@@ -723,6 +725,99 @@ fn circles() {
     gpu.release();
     layer.prepare(&frame);
     compare(&renderer, &view, &[(layer.list(), &layer)], "circles");
+}
+
+/// `feature_lines`' lines: on the ground a road and a translucent line crossing itself (`LINES`' points), in space a line
+/// rising from the ground to 300 metres over them (metres east and north, then its heights)
+const SPACE_LINE: [(f64, f64, f64); 4] = [
+    (-200.0, 120.0, 0.0),
+    (-60.0, 120.0, 150.0),
+    (60.0, 120.0, 300.0),
+    (200.0, 120.0, 300.0),
+];
+
+/// A line layer's points (Mercator, interleaved), its lines' first points and their features, from `lines` (metres round
+/// `center`, `unit` Mercator units a metre)
+fn line_geometry(center: DVec2, unit: f64, lines: &[&[(f64, f64)]]) -> (Vec<f64>, Vec<u32>, Vec<u32>) {
+    let points = lines
+        .iter()
+        .flat_map(|points| points.iter())
+        .flat_map(|&(east, north)| [center.x + east * unit, center.y - north * unit])
+        .collect();
+    let start = std::iter::once(0)
+        .chain(lines.iter().scan(0, |end, points| {
+            *end += points.len() as u32;
+            Some(*end)
+        }))
+        .collect();
+
+    (points, start, (0..lines.len() as u32).collect())
+}
+
+/// A line's style: its color, its width (CSS pixels)
+fn line_style(color: [f32; 4], width: f32) -> [f32; STYLE_FLOATS] {
+    let mut floats = [0.0; STYLE_FLOATS];
+
+    floats[..4].copy_from_slice(&color);
+    floats[4..8].copy_from_slice(&color);
+    floats[12..16].fill(width);
+
+    floats
+}
+
+/// `isard-wgpu`'s `feature_lines`: line layers on the ground (a road, a translucent line crossing itself) and in space
+/// (a line rising over them), drawn from the scene's line layers (`isard_scene::data::lines`)
+#[test]
+fn feature_lines() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let lat = (std::f64::consts::PI * (1.0 - 2.0 * center.y)).sinh().atan();
+    let unit = 1.0 / (WORLD_METRES * lat.cos());
+    let ground: Vec<&[(f64, f64)]> = LINES.iter().map(|&(_, points, ..)| points).collect();
+    let (points, start, feature) = line_geometry(center, unit, &ground);
+    let geometry = Polylines {
+        points: &points,
+        start: &start,
+        feature: &feature,
+    };
+    let mut on_ground = LineLayer::new(gpu, &geometry, (&[], false), LINES.len()).expect("a line layer");
+    let style: Vec<f32> = LINES
+        .iter()
+        .flat_map(|&(_, _, width, color)| line_style(color, width))
+        .collect();
+
+    on_ground.features.set_style(gpu, &style);
+
+    let rising: Vec<(f64, f64)> = SPACE_LINE.iter().map(|&(e, n, _)| (e, n)).collect();
+    let (points, start, feature) = line_geometry(center, unit, &[&rising]);
+    let heights: Vec<f64> = SPACE_LINE.iter().map(|&(.., h)| h).collect();
+    let geometry = Polylines {
+        points: &points,
+        start: &start,
+        feature: &feature,
+    };
+    let mut in_space = LineLayer::new(gpu, &geometry, (&heights, false), 1).expect("a line layer");
+
+    in_space.features.set_style(gpu, &line_style([0.2, 0.4, 0.9, 1.0], 6.0));
+
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    on_ground.prepare(&frame);
+    in_space.prepare(&frame);
+    compare(
+        &renderer,
+        &view,
+        &[(on_ground.list(), &on_ground), (in_space.list(), &in_space)],
+        "feature-lines",
+    );
 }
 
 #[test]

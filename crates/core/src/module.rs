@@ -3,8 +3,9 @@
 //! main thread only uploads the result. Its arrays go to JavaScript as typed arrays copied once out of the module's
 //! memory. Loaded by the workers with the first tile of geometry; without it, the engine makes the tiles ready itself.
 
-use crate::cartography::vector_tiles::{self, Polylines, TileFills, TileLines};
+use crate::cartography::vector_tiles::{self, TileFills, TileLines};
 use crate::city::extrusion::Roofs;
+use crate::mesh::polylines::Polylines;
 use crate::mesh::shapes::Polygons;
 use wasm_bindgen::prelude::*;
 

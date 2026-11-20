@@ -196,6 +196,42 @@ fn read_back(
     Ok(unsafe { std::slice::from_raw_parts(read.contents().cast::<u8>().as_ptr(), bytes) }.to_vec())
 }
 
+/// Binds a span's vertex buffers: its mesh's vertices whole over indices, else its instances from the span's `first`
+/// (`stride` a step of the first buffer; none for a triangle over the screen), and of instances alone a second
+/// buffer's from it too (a line's pieces in space, their heights)
+fn bind_span(
+    encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+    objects: &Objects,
+    (material, mesh): (Material, &Mesh<'_>),
+    (first, stride): (u32, usize),
+) {
+    let offset = if mesh.indices.is_some() {
+        0
+    } else {
+        first as usize * stride
+    };
+
+    if let Some(vertices) = mesh.vertices {
+        // SAFETY: the mesh's vertices at the slot the pipeline reads them from, the offset within them (the list's
+        // spans are the mesh's own)
+        unsafe {
+            encoder.setVertexBuffer_offset_atIndex(Some(objects.buffer(vertices)), offset, vertex_buffer(0) as usize);
+        }
+    }
+    if let (None, Some(second)) = (mesh.indices, mesh.instances) {
+        let second_stride = material.vertices().buffers.get(1).map_or(0, |b| b.stride as usize);
+
+        // SAFETY: the second buffer at its slot, the span's offset within it (as many as the first's)
+        unsafe {
+            encoder.setVertexBuffer_offset_atIndex(
+                Some(objects.buffer(second)),
+                first as usize * second_stride,
+                vertex_buffer(1) as usize,
+            );
+        }
+    }
+}
+
 /// The instances of `draw`: a second buffer's bound from the draw's first at its slot (as wgpu's backend: the WebGL2
 /// fallback has no first instance), drawn from 0; else the draw's own (first, count)
 fn instances(
@@ -203,7 +239,8 @@ fn instances(
     objects: &Objects,
     (material, draw, mesh): (Material, &Draw, &Mesh<'_>),
 ) -> (u32, u32) {
-    match mesh.instances {
+    // Over indices only: of instances alone, the second buffer is bound per span (`encode`)
+    match mesh.instances.filter(|_| mesh.indices.is_some()) {
         Some(instances) => {
             let stride = material.vertices().buffers[1].stride as usize;
 
@@ -985,6 +1022,11 @@ impl Renderer {
                             features,
                             sublayer,
                         } => vec![overlay, features, sublayer],
+                        Bindings::Lines {
+                            overlay,
+                            features,
+                            lines,
+                        } => vec![overlay, features, lines],
                         Bindings::Circles {
                             overlay,
                             features,
@@ -1003,29 +1045,10 @@ impl Renderer {
                         self.bind(encoder, &steps.translated, group, bound);
                     }
 
-                    let vertices = mesh.vertices.map(|v| objects.buffer(v));
                     let (base, count) = instances(encoder, &objects, (material, draw, &mesh));
 
                     for span in list.spans(draw) {
-                        // The vertices whole, or the instances from the span's first
-                        let offset = if mesh.indices.is_some() {
-                            0
-                        } else {
-                            span.first as usize * stride
-                        };
-
-                        // None for a triangle over the screen
-                        if let Some(vertices) = vertices {
-                            // SAFETY: the mesh's vertices at the slot the pipeline reads them from, the offset within
-                            // them (the list's spans are the mesh's own)
-                            unsafe {
-                                encoder.setVertexBuffer_offset_atIndex(
-                                    Some(vertices),
-                                    offset,
-                                    vertex_buffer(0) as usize,
-                                );
-                            }
-                        }
+                        bind_span(encoder, &objects, (material, &mesh), (span.first, stride));
                         self.count(0, 1);
                         match mesh.indices {
                             // SAFETY: indices within the mesh's, instances as given

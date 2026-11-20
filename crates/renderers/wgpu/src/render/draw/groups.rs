@@ -236,6 +236,18 @@ pub fn shade(
     })
 }
 
+/// A line layer's group (3): its uniforms and its line table; None before the first line layer made the material's
+/// pipelines (and its layout)
+pub fn lines(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let layout = &shared.materials.lines.get()?.layout;
+
+    Some(shared.memory.group(key("lines", group), |objects| {
+        let entries = [uniforms(objects, group, 0), texture(1, table(objects, group, 0))];
+
+        create(shared, "lines", layout, &entries)
+    }))
+}
+
 /// A circle layer's group (3): its uniforms; None before the first circle layer made the material's pipelines (and its
 /// layout)
 pub fn circles(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {

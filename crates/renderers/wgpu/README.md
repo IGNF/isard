@@ -26,11 +26,11 @@ flowchart TB
   pick["requestPick"] -.-> pickpass["picking pass → buffer → pollPick"]
 ```
 
-| Built twice from one crate | Module | Where |
-|---|---|---|
-| `isard_webgpu` | `isard_webgpu_bg.wasm` | browsers with WebGPU: the renderer that counts |
-| `isard_webgl2` (feature `webgl`) | `isard_webgl2_bg.wasm` | the others: much larger, without compute or custom layers |
-| natively | `libisard_wgpu` | Vulkan, Metal, DirectX 12; without the layers the page's workers load (3D Tiles, models, point clouds), the custom layers and the immersive sessions yet |
+| Built twice from one crate       | Module                 | Where                                                                                                                                                    |
+| -------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `isard_webgpu`                   | `isard_webgpu_bg.wasm` | browsers with WebGPU: the renderer that counts                                                                                                           |
+| `isard_webgl2` (feature `webgl`) | `isard_webgl2_bg.wasm` | the others: much larger, without compute or custom layers                                                                                                |
+| natively                         | `libisard_wgpu`        | Vulkan, Metal, DirectX 12; without the layers the page's workers load (3D Tiles, models, point clouds), the custom layers and the immersive sessions yet |
 
 ## Where things are
 
@@ -117,10 +117,10 @@ flowchart TB
   engine: the engine takes what they decode. The tiles' loading state (`isard_core::loading`) and vertices
   (`tiles3d::vertices`) are shared there too.
 - In `crates/core`, shared with the workers' modules and tested natively, the base: the feature styles (`style`), the
-  layers' anchor (`view::anchor`), the points of the circles (`mesh::points`), the fills' picking and prisms
+  layers' anchor (`view::anchor`), the points of the circles (`mesh::points`), the line layers' pieces
+  (`mesh::polylines`), the fills' picking and prisms
   (`mesh::shapes::pick`), the raster tiles' pool (`raster::cache`, `raster::data`), a 3D tile's drape rows
-  (`raster::page::drape_rows`); and each trade's folder: the relief's altitudes (`relief`), the line layers' pieces
-  (`cartography::vector_tiles::line_layer`), the labels, their placement and fading (`cartography::symbols::Labels`:
+  (`raster::page::drape_rows`); and each trade's folder: the relief's altitudes (`relief`), the labels, their placement and fading (`cartography::symbols::Labels`:
   the engine uploads what it holds), the vector tiles' sublayers, prisms and patterns' origin
   (`cartography::vector_layer`), the extruded blocks (`city::extrusion`), the models' instances (`city::models`), the
   network's style, costs, default ramp and levels of detail (`networks`). The flows' field and particles are

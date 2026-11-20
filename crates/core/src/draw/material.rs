@@ -424,6 +424,61 @@ const fn tile_attributes() -> [Attribute; 3 + 3 * STACK] {
     out
 }
 
+/// A line layer's piece (`mesh::pieces::Piece`): its ends, their fractions, its line
+const LINE_PIECE_ATTRIBUTES: [Attribute; 3] = [
+    Attribute {
+        location: 0,
+        format: Format::Float32x4,
+        offset: 0,
+    },
+    Attribute {
+        location: 1,
+        format: Format::Float32x2,
+        offset: 16,
+    },
+    Attribute {
+        location: 2,
+        format: Format::Uint32,
+        offset: 24,
+    },
+];
+
+/// A line layer's pieces, on the ground; in space, the heights of their ends after them (an instance each too)
+const LINE_BUFFERS: [VertexBuffer; 2] = [
+    VertexBuffer {
+        stride: 28,
+        attributes: &LINE_PIECE_ATTRIBUTES,
+        rate: Rate::Instance,
+    },
+    VertexBuffer {
+        stride: 8,
+        attributes: &[Attribute {
+            location: 3,
+            format: Format::Float32x2,
+            offset: 0,
+        }],
+        rate: Rate::Instance,
+    },
+];
+
+/// A line layer's step: `vertex` (`vertex_lifted` in space), then `fragment`, over the frame, hidden by the hills
+const fn line(lifted: bool, fragment: &'static str, stencil: Stencil, blend: Blend) -> Step {
+    over(
+        (if lifted { "vertex_lifted" } else { "vertex" }, fragment),
+        Compare::LessEqual,
+        stencil,
+        blend,
+    )
+}
+
+/// On the ground and in space; translucent, each pixel blended once (its joins overlap)
+const FEATURE_LINES: [Step; 1] = [line(false, "fragment", Stencil::None, Blend::Alpha)];
+const FEATURE_LINES_ONCE: [Step; 1] = [line(false, "fragment", Stencil::Once, Blend::Alpha)];
+const LIFTED_LINES: [Step; 1] = [line(true, "fragment", Stencil::None, Blend::Alpha)];
+const LIFTED_LINES_ONCE: [Step; 1] = [line(true, "fragment", Stencil::Once, Blend::Alpha)];
+const PICK_FEATURE_LINES: [Step; 1] = [line(false, "fragment_pick", Stencil::None, Blend::Replace)];
+const PICK_LIFTED_LINES: [Step; 1] = [line(true, "fragment_pick", Stencil::None, Blend::Replace)];
+
 /// The ground's buffers: its grid a vertex, its tiles an instance
 const GROUND_BUFFERS: [VertexBuffer; 2] = [
     VertexBuffer {
@@ -557,6 +612,7 @@ impl Material {
             Self::Globe => Shader::Globe,
             Self::Shade => Shader::Scene,
             Self::Circles => Shader::Circles,
+            Self::Lines { .. } => Shader::Lines,
         }
     }
 
@@ -575,6 +631,17 @@ impl Material {
             Self::TileFills { .. } => one(&FILL_BUFFER, Topology::Triangles),
             Self::TileLines { .. } | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
             Self::TileCircles | Self::Circles => one(&POINT_BUFFER, Topology::Strip),
+            // Each piece a strip built on screen
+            Self::Lines { lifted, .. } => Vertices {
+                buffers: if lifted {
+                    &LINE_BUFFERS
+                } else {
+                    LINE_BUFFERS.split_at(1).0
+                },
+                topology: Topology::Strip,
+                front: Winding::Counterclockwise,
+                cull: false,
+            },
             // Flat, the far side of the globe culled; in relief both faces (the skirts hang under the edges)
             Self::Ground { lifted } => Vertices {
                 buffers: &GROUND_BUFFERS,
@@ -615,6 +682,36 @@ impl Material {
             (Self::TileLines { .. }, Pass::Pick) => &PICK_LINES,
             (Self::TileGlow, Pass::Lights) => &GLOW,
             (Self::TileCircles | Self::Circles, Pass::Color) => &CIRCLES,
+            (
+                Self::Lines {
+                    translucent: false,
+                    lifted: false,
+                },
+                Pass::Color,
+            ) => &FEATURE_LINES,
+            (
+                Self::Lines {
+                    translucent: true,
+                    lifted: false,
+                },
+                Pass::Color,
+            ) => &FEATURE_LINES_ONCE,
+            (
+                Self::Lines {
+                    translucent: false,
+                    lifted: true,
+                },
+                Pass::Color,
+            ) => &LIFTED_LINES,
+            (
+                Self::Lines {
+                    translucent: true,
+                    lifted: true,
+                },
+                Pass::Color,
+            ) => &LIFTED_LINES_ONCE,
+            (Self::Lines { lifted: false, .. }, Pass::Pick) => &PICK_FEATURE_LINES,
+            (Self::Lines { lifted: true, .. }, Pass::Pick) => &PICK_LIFTED_LINES,
             (Self::TileCircles | Self::Circles, Pass::Pick) => &PICK_CIRCLES,
             (Self::Ground { lifted: false }, Pass::Color) => &FLAT_GROUND,
             (Self::Ground { lifted: true }, Pass::Color) => &LIFTED_GROUND,
@@ -634,7 +731,8 @@ impl Material {
                 | Self::Atmosphere
                 | Self::Globe
                 | Self::Shade
-                | Self::Circles,
+                | Self::Circles
+                | Self::Lines { .. },
                 _,
             ) => &[],
         }
@@ -657,6 +755,10 @@ mod tests {
             Material::TileCircles,
             Material::Ground { lifted: true },
             Material::Globe,
+            Material::Lines {
+                translucent: false,
+                lifted: true,
+            },
         ];
 
         for material in materials {
@@ -705,6 +807,10 @@ mod tests {
             Material::Globe,
             Material::Shade,
             Material::Circles,
+            Material::Lines {
+                translucent: true,
+                lifted: true,
+            },
         ];
 
         for material in materials {

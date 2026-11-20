@@ -9,9 +9,10 @@
 
 use super::network::{Shared, Wake};
 use glam::DVec2;
-use isard_core::cartography::vector_tiles::{self, Polylines, TileFills, TileLines, TileMesh, cut};
+use isard_core::cartography::vector_tiles::{self, TileFills, TileLines, TileMesh, cut};
 use isard_core::city::extrusion::Roofs;
 use isard_core::data::mvt::{self, Kind};
+use isard_core::mesh::polylines::Polylines;
 use isard_core::mesh::shapes::Polygons;
 use isard_core::style::{COLOR as COLOR_AT, FLOATS, SECOND_COLOR, SIZE, SIZE2};
 use isard_wgpu::Engine;

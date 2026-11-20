@@ -300,6 +300,87 @@ fn globe_alone() {
 /// `globe_alone`'s zoom: the whole globe in the frame
 const GLOBE_ALONE_ZOOM: f64 = 1.2;
 
+/// `feature_lines`' lines: on the ground a road and a translucent line crossing itself (`LINES`' points), in space a line
+/// rising from the ground to 300 metres over them (metres east and north, then its heights)
+const SPACE_LINE: [(f64, f64, f64); 4] = [
+    (-200.0, 120.0, 0.0),
+    (-60.0, 120.0, 150.0),
+    (60.0, 120.0, 300.0),
+    (200.0, 120.0, 300.0),
+];
+
+/// A line layer's points (Mercator, interleaved), its lines' first points and their features, from `lines` (metres round
+/// `center`, `unit` Mercator units a metre)
+fn line_geometry(center: (f64, f64), unit: f64, lines: &[&[(f64, f64)]]) -> (Vec<f64>, Vec<u32>, Vec<u32>) {
+    let points = lines
+        .iter()
+        .flat_map(|points| points.iter())
+        .flat_map(|&(east, north)| [center.0 + east * unit, center.1 - north * unit])
+        .collect();
+    let start = std::iter::once(0)
+        .chain(lines.iter().scan(0, |end, points| {
+            *end += points.len() as u32;
+            Some(*end)
+        }))
+        .collect();
+
+    (points, start, (0..lines.len() as u32).collect())
+}
+
+/// A line's style: its color, its width (CSS pixels)
+fn line_style(color: [f32; 4], width: f32) -> [f32; STYLE_FLOATS] {
+    let mut floats = [0.0; STYLE_FLOATS];
+
+    floats[..4].copy_from_slice(&color);
+    floats[4..8].copy_from_slice(&color);
+    floats[12..16].fill(width);
+
+    floats
+}
+
+/// Line layers (a GeoJSON's lines: `Material::Lines`): on the ground a road and a translucent line crossing itself
+/// (each pixel blended once), in space a line rising over them, tilted: the picture `isard-metal` draws the same layers
+/// to (its test `feature_lines`, from the scene's line layers)
+#[test]
+fn feature_lines() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit;
+    let ground: Vec<&[(f64, f64)]> = LINES.iter().map(|&(_, points, ..)| points).collect();
+    let (points, start, feature) = line_geometry(center, unit, &ground);
+    let style: Vec<f32> = LINES
+        .iter()
+        .flat_map(|&(_, _, width, color)| line_style(color, width))
+        .collect();
+    let on_ground = engine
+        .add_lines(&points, &start, &feature, LINES.len(), None, None)
+        .expect("a line layer");
+
+    engine.set_feature_style(on_ground, &style, None);
+
+    let rising: Vec<(f64, f64)> = SPACE_LINE.iter().map(|&(e, n, _)| (e, n)).collect();
+    let (points, start, feature) = line_geometry(center, unit, &[&rising]);
+    let heights: Vec<f64> = SPACE_LINE.iter().map(|&(.., h)| h).collect();
+    let in_space = engine
+        .add_lines(&points, &start, &feature, 1, Some(heights), None)
+        .expect("a line layer");
+
+    engine.set_feature_style(in_space, &line_style([0.2, 0.4, 0.9, 1.0], 6.0), None);
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("feature-lines", &frame);
+}
+
 /// `circles`' points: a grid of 7 × 5, 40 metres apart round the center (metres east and north)
 fn circle_points() -> Vec<(f64, f64)> {
     (0..35)

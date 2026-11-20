@@ -57,6 +57,15 @@ impl<T: draw::Resources> Resources for T {
                 (groups::tile_features(shared, &features), features.offset),
                 (groups::vector_sublayers(shared, &sublayer)?, sublayer.offset),
             ]),
+            draw::Bindings::Lines {
+                overlay,
+                features,
+                lines,
+            } => Some([
+                (groups::overlay(shared, &overlay), overlay.offset),
+                (groups::features(shared, &features), features.offset),
+                (groups::lines(shared, &lines)?, lines.offset),
+            ]),
             draw::Bindings::Circles {
                 overlay,
                 features,
@@ -83,6 +92,8 @@ pub struct Materials {
     pub tiles: OnceCell<steps::Steps>,
     /// A circle layer's (`Material::Circles`)
     pub circles: OnceCell<Rc<crate::render::layers::features::circles::Pipelines>>,
+    /// A line layer's (`Material::Lines`)
+    pub lines: OnceCell<Rc<crate::render::layers::features::lines::Pipelines>>,
 }
 
 impl Materials {
@@ -96,6 +107,7 @@ impl Materials {
                 ..
             } => self.blocks.get().map(|blocks| &blocks.steps),
             Material::Circles => self.circles.get().map(|circles| &circles.steps),
+            Material::Lines { .. } => self.lines.get().map(|lines| &lines.steps),
             _ => self.tiles.get(),
         };
 
@@ -170,15 +182,20 @@ pub fn encode_part(
                         pass.draw_indexed(span.first..span.end, 0, instances.clone());
                     }
                 } else {
-                    // The instances from the span's first; none for a triangle over the screen
-                    let stride = material.vertices().buffers.first().map_or(0, |b| u64::from(b.stride));
+                    // The instances from the span's first, a second buffer's too (a line's pieces in space, their
+                    // heights); none for a triangle over the screen
+                    let buffers = material.vertices().buffers;
+                    let stride = |k: usize| buffers.get(k).map_or(0, |b| u64::from(b.stride));
+                    let second = mesh.instances.map(|b| objects.buffer(b));
 
                     for span in list.spans(draw) {
+                        let (first, end) = (u64::from(span.first), u64::from(span.end));
+
                         if let Some(vertices) = vertices {
-                            pass.set_vertex_buffer(
-                                0,
-                                vertices.slice(u64::from(span.first) * stride..u64::from(span.end) * stride),
-                            );
+                            pass.set_vertex_buffer(0, vertices.slice(first * stride(0)..end * stride(0)));
+                        }
+                        if let Some(second) = second {
+                            pass.set_vertex_buffer(1, second.slice(first * stride(1)..end * stride(1)));
                         }
                         pass.draw(span.vertices.0..span.vertices.1, 0..span.end - span.first);
                     }
