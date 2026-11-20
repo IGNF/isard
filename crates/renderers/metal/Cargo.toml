@@ -14,7 +14,7 @@ workspace = true
 
 [dependencies]
 bytemuck = "1"
-isard-core = { path = "../core" }
+isard-core = { path = "../../core" }
 # The version wgpu uses: the same parsing and validation of the WGSL as isard-wgpu's
 naga = { version = "=30.0.2", features = ["wgsl-in", "msl-out"] }
 
@@ -26,5 +26,5 @@ objc2-metal = { version = "0.3.2", default-features = false, features = ["std", 
 
 [dev-dependencies]
 glam = { workspace = true }
-isard-scene = { path = "../scene" }
+isard-scene = { path = "../../scene" }
 png = "0.18"

@@ -23,11 +23,11 @@ webgl = ["wgpu/webgl"]
 # On every target. The exports' `#[wasm_bindgen]` annotations are inert off wasm32: the methods are plain Rust there
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
-isard-core = { path = "../core" }
-isard-scene = { path = "../scene" }
-isard-geodesy = { path = "../geodesy" }
+isard-core = { path = "../../core" }
+isard-scene = { path = "../../scene" }
+isard-geodesy = { path = "../../geodesy" }
 # The flow layers' particles (`isard_weather::flow`)
-isard-weather = { path = "../weather" }
+isard-weather = { path = "../../weather" }
 glam = { workspace = true, features = ["bytemuck"] }
 wasm-bindgen.workspace = true
 wgpu = { version = "=30.0.2", default-features = false, features = ["wgsl"] }
@@ -36,8 +36,8 @@ wgpu = { version = "=30.0.2", default-features = false, features = ["wgsl"] }
 # point clouds)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys.workspace = true
-lidar = { package = "isard-lidar", path = "../lidar" }
-tiles3d = { package = "isard-tiles3d", path = "../tiles3d", default-features = false, features = ["js"] }
+lidar = { package = "isard-lidar", path = "../../lidar" }
+tiles3d = { package = "isard-tiles3d", path = "../../tiles3d", default-features = false, features = ["js"] }
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3.106", features = [
   "AbortController",

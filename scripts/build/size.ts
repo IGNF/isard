@@ -104,7 +104,8 @@ const BUDGETS = {
   // 781.8 the projections of crates/geodesy, the SDK's too (#499): any ellipsoid, Krüger to the sixth order summed
   //       by Clenshaw's recurrence, the latitude back by Newton's steps                                          +1.0
   // 782.2 the page's effects listed by the scene and described in the core (#529, step 5: Metal draws them too)    +0.4
-  'isard_webgpu_bg.wasm': 782.2,
+  // 782.3 the renderers in crates/renderers/ (#529): the panics' source paths a few bytes longer                  +0.1
+  'isard_webgpu_bg.wasm': 782.3,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured

@@ -12,7 +12,7 @@ flowchart LR
   subgraph worker["decoding worker: isard_points_bg.wasm"]
     laz["laz<br/>decompression"] --> frame["frame<br/>file CRS → ECEF"] --> points["points<br/>GPU vertices"]
   end
-  points --> upload["engine-wgpu uploads"]
+  points --> upload["renderers/wgpu uploads"]
 ```
 
 ```sh

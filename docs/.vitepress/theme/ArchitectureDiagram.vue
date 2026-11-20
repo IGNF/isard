@@ -160,7 +160,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 150,
     info: 'The engine exported to JavaScript, on wgpu: it owns the GPU, the camera and every layer’s state. Two builds: through WebGPU, and through its WebGL2 fallback where a browser has no WebGPU.',
-    files: ['crates/engine-wgpu/src/engine.rs', 'crates/engine-wgpu/src/lib.rs'],
+    files: ['crates/renderers/wgpu/src/engine.rs', 'crates/renderers/wgpu/src/lib.rs'],
   },
   {
     id: 'camera',
@@ -182,7 +182,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'The raster layers composited in one pass over the relief, the globe, the sky; the raster cache and its downloads.',
-    files: ['crates/engine-wgpu/src/render/layers/raster.rs', 'crates/engine-wgpu/src/render/passes/backdrop.rs'],
+    files: ['crates/renderers/wgpu/src/render/layers/raster.rs', 'crates/renderers/wgpu/src/render/passes/backdrop.rs'],
   },
   {
     id: 'layers',
@@ -194,9 +194,9 @@ const PARTS: Part[] = [
     h: 64,
     info: 'Everything drawn over the ground, in its order: lines, circles, fills, extrusions, networks, vector tiles drawn as geometry, models, custom layers; then the viewsheds and the swipe.',
     files: [
-      'crates/engine-wgpu/src/render/',
-      'crates/engine-wgpu/src/render/layers/vectors.rs',
-      'crates/engine-wgpu/src/layer.rs',
+      'crates/renderers/wgpu/src/render/',
+      'crates/renderers/wgpu/src/render/layers/vectors.rs',
+      'crates/renderers/wgpu/src/layer.rs',
     ],
   },
   {
@@ -208,7 +208,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'The 3D Tiles tree and the COPC octree traversed each frame: what is drawn, what is wanted by priority, what is dropped over the budgets.',
-    files: ['crates/tiles3d/src/', 'crates/lidar/src/', 'crates/engine-wgpu/src/render/layers/tiles3d.rs'],
+    files: ['crates/tiles3d/src/', 'crates/lidar/src/', 'crates/renderers/wgpu/src/render/layers/tiles3d.rs'],
   },
   {
     id: 'labels',
@@ -219,7 +219,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'Text and icons at points and along lines, placed without overlap (greedy, by priority), drawn from signed distance field glyphs.',
-    files: ['crates/engine-wgpu/src/render/layers/symbols.rs', 'crates/core/src/cartography/symbols/collision.rs'],
+    files: ['crates/renderers/wgpu/src/render/layers/symbols.rs', 'crates/core/src/cartography/symbols/collision.rs'],
   },
   {
     id: 'gpu',
@@ -230,7 +230,7 @@ const PARTS: Part[] = [
     w: 740,
     h: 50,
     info: 'The canvas the engine draws into, through WebGPU (or WebGL2 where a browser has no WebGPU); nothing is drawn while nothing changes.',
-    files: ['crates/engine-wgpu/src/gpu.rs'],
+    files: ['crates/renderers/wgpu/src/gpu.rs'],
   },
   {
     id: 'net',

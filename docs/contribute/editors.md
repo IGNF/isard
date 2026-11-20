@@ -1,15 +1,15 @@
 # Editors
 
-Open the repository's root folder (`isard/`) in the editor, not one of its subfolders such as `crates/engine-wgpu` or
+Open the repository's root folder (`isard/`) in the editor, not one of its subfolders such as `crates/renderers/wgpu` or
 `packages/typescript`. The Rust and the TypeScript are each one workspace declared at the root (`Cargo.toml`,
 `package.json`), with their settings beside them (`rust-toolchain.toml`, `biome.json`, `tsconfig.base.json`,
 `.vscode/`, `.idea/`): opened from a subfolder, the editor finds none of them and reports errors that are not there.
 
 ## The engine is WebAssembly only
 
-`crates/engine-wgpu` compiles for `wasm32` only: for any other target it is an empty crate (`#![cfg(target_arch =
+`crates/renderers/wgpu` compiles for `wasm32` only: for any other target it is an empty crate (`#![cfg(target_arch =
 "wasm32")]`), so that the native checks do not build wgpu. An editor that analyses the code for your machine sees no
-engine: no completion, no go-to-definition in `crates/engine-wgpu`. Point its Rust analysis at
+engine: no completion, no go-to-definition in `crates/renderers/wgpu`. Point its Rust analysis at
 `wasm32-unknown-unknown`. The other crates read the same either way.
 
 The repository holds two Cargo workspaces: the root `Cargo.toml` (the crates) and `fuzz/Cargo.toml` (the fuzz targets,

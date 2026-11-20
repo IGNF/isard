@@ -24,7 +24,7 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
   what to load, where the labels go and the geometry the GPU gets; `crates/geodesy` holds the domain computations
   they place things by (the bodies' ellipsoids, the geoid, the projections, the meridians' convergence). Tested
   natively (`cargo test`).
-- **The GPU's adapter**: `crates/engine-wgpu`. It turns what the core computes into wgpu's buffers, textures, pipelines
+- **The GPU's adapter**: `crates/renderers/wgpu`. It turns what the core computes into wgpu's buffers, textures, pipelines
   and passes, and is the only crate that holds GPU objects.
 - **The browser's and the developer's side**: `packages/typescript`. The API an application calls, the canvas and its
   events, the network, the workers, the formats read.
@@ -37,20 +37,20 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
   `cartography::vector_tiles`), as the page's workers do theirs ([its README](https://github.com/IGNF/isard/tree/main/apps/native)).
 
 **The dependency rule**: dependencies point inwards. `crates/geodesy` depends on none of the others, and the others
-on it for the domain (`core`, `tiles3d`, `lidar`, `engine-wgpu`, `tools`); `engine-wgpu` depends on the pure
+on it for the domain (`core`, `tiles3d`, `lidar`, `renderers/wgpu`, `tools`); `renderers/wgpu` depends on the pure
 crates, `tiles3d`, `lidar` and `weather` on `core`; only the native application (`apps/native`) depends on
-`engine-wgpu`, nothing on `tools` or the application, and no
+`renderers/wgpu`, nothing on `tools` or the application, and no
 pure crate on wgpu or the browser: neither wgpu, naga, web-sys, js-sys nor wasm-bindgen but behind the features that
 build their WebAssembly module (`module`, `js`), which `bun run lint` checks (`scripts/lint/dependency-rule.ts`). The TypeScript reaches the Rust only through the modules' generated bindings
 (`src/wasm/`). What can be computed without a GPU belongs in a pure crate, where it is tested without a browser; a
 domain computation the map and the data prepared for it share, in `crates/geodesy`.
 
 **The ports.** Explicit where the halves meet: the wasm-bindgen API, the `#[wasm_bindgen] impl Engine` blocks of
-`crates/engine-wgpu/src` and each format module's `module.rs` (`crates/tiles3d`, `crates/lidar`, `crates/weather`,
+`crates/renderers/wgpu/src` and each format module's `module.rs` (`crates/tiles3d`, `crates/lidar`, `crates/weather`,
 and `crates/core` for the tessellation module), typed in the generated declarations. Not explicit inside the engine,
 today:
 
-- the `Layer` trait (`crates/engine-wgpu/src/layer.rs`) carries wgpu's types (`wgpu::CommandEncoder`,
+- the `Layer` trait (`crates/renderers/wgpu/src/layer.rs`) carries wgpu's types (`wgpu::CommandEncoder`,
   `wgpu::RenderPass`, `wgpu::BindGroup`): each layer decides both what it draws and how, but the extrusions and the
   vector tiles' blocks, which make a draw list the backend encodes ([#501](https://github.com/IGNF/isard/issues/501));
 - the engine calls the browser itself: `fetch` and `createImageBitmap` for the rasters
@@ -75,7 +75,7 @@ every layer, so that a geodesist, a cartographer or someone who knows lidar find
                     geodesy  data  networks  relief  weather  lidar  city  cartography  imagery  defense  analysis
 the SDK             packages/typescript/src/<trade>/ and test/<trade>/       + its base: map/, layers/, ui/, react/,
                                                                                bind/, workers/, style/, util/…
-the renderer        crates/engine-wgpu/src/render/<trade>/ (after #501)      + the passes, picking, the host's ports
+the renderer        crates/renderers/wgpu/src/render/<trade>/ (after #501)      + the passes, picking, the host's ports
 the core (pure)     crates/core/src/<trade>/                                 + the view, the draw list
 crates of a trade   geodesy (owned apart), lidar, weather, tiles3d (loaded apart: their own WebAssembly modules)
 the tools           the command line isard
@@ -100,9 +100,9 @@ the base every trade uses. A trade has a crate of its own only when its WebAssem
 | `crates/core` | the base: the camera and its views (globe, Mercator, the flat views of a projected CRS, first person), the selection of tiles in view and their loading state, the raster tiles' pool the ground's imagery, the relief and the draped layers share (`raster`), a frame's draw list and its passes (`draw`), polygons, lines and points made ready for the GPU (`mesh`), the styles; the trades, a folder each: `cartography` (the vector tiles made ready for the GPU, exported to the basemap workers as the tessellation module, feature `module`; label placement; a raster in a projected CRS's own grid), `relief` (the altitudes cleaned and raised to the ellipsoid), `city` (extruded buildings and their roofs, models), `networks`, `analysis` (viewsheds, lines of sight), `imagery` (panoramas, projectors) |
 | `crates/tiles3d` | the 3D Tiles tree and its traversal (refinement, implicit tiling), the decoding of b3dm, pnts and glb (meshopt, quantization, metadata) |
 | `crates/lidar` | point clouds (COPC, EPT, Potree): the LAS header, the octree hierarchy, its traversal; the LAZ decoder built apart |
-| `crates/engine-wgpu` | the engine on wgpu, exported to JavaScript and built natively too (its host behind ports, below): the ground (rasters over the relief), the layers (`render/`, their shaders in WGSL), the passes (shadows and night, viewsheds, panoramas, custom layers), picking |
+| `crates/renderers/wgpu` | the engine on wgpu, exported to JavaScript and built natively too (its host behind ports, below): the ground (rasters over the relief), the layers (`render/`, their shaders in WGSL), the passes (shadows and night, viewsheds, panoramas, custom layers), picking |
 | `crates/scene` | the scene without a GPU (#529), being filled: the layers' state and what they prepare each frame, drawn by any backend from the core's draw lists: cut by trade as the core: the extrusions (`city::extrusions`), the vector tiles (`cartography::vectors`, their fills over the relief `fills`) and, at the base, the ground's draws (`ground`), with their overlay and feature tables |
-| `crates/metal` | the second renderer (#529), Metal without wgpu, being built: the WGSL modules translated to MSL by naga, each material's pipelines made from its description; the blocks, a vector style's tiles and the ground drawn from the scene's lists and compared with wgpu's pictures of the same scenes |
+| `crates/renderers/metal` | the second renderer (#529), Metal without wgpu, being built: the WGSL modules translated to MSL by naga, each material's pipelines made from its description; the blocks, a vector style's tiles and the ground drawn from the scene's lists and compared with wgpu's pictures of the same scenes |
 | `crates/weather` | GRIB2 and classic NetCDF files read into grids of longitudes and latitudes (a model's wind), the wind through a city's streets, the flow layers' particles |
 | `crates/tools` | the command line `isard`, native: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ; built and run in the checks (`bun run test:tools`) |
 
@@ -127,7 +127,7 @@ back at once: picking, what is under a point and the GPU timings come a frame or
 
 ### The engine's host
 
-What the engine asks of its host goes through ports (`crates/engine-wgpu/src/host.rs`), one trait each, implemented
+What the engine asks of its host goes through ports (`crates/renderers/wgpu/src/host.rs`), one trait each, implemented
 by each host and chosen when the crate is built, so that calls go straight to it (nothing dynamic on a frame's paths
 nor in the WebAssembly module):
 
@@ -147,7 +147,7 @@ where they are plain Rust; those taking or returning JavaScript values (objects,
 immersive sessions) are the web adapter's, built in WebAssembly only, over the engine's own (`take_pick` under
 `pollPick`, `screen_point` under `project`). Natively the engine is built for Vulkan, Metal or DirectX 12; the layers
 loaded by the page's workers (3D Tiles, models, point clouds), the custom layers and the immersive sessions are not
-built there yet. `crates/engine-wgpu/tests/native.rs` draws a frame headless and compares it as the visual tests
+built there yet. `crates/renderers/wgpu/tests/native.rs` draws a frame headless and compares it as the visual tests
 compare theirs (lavapipe's software Vulkan in the checks; skipped without an adapter). `apps/native` opens a map in a
 window (`Engine::windowed`): its `Network` a pool of threads making HTTPS requests with a cache on disk, its
 `Decoder` another decoding JPEG and PNG, each answer waking the event loop, which runs the engine's tasks and asks
@@ -354,7 +354,7 @@ page describes the code as it is today; each direction below says what it is tod
 - **The engine's I/O behind ports** ([#500](https://github.com/IGNF/isard/issues/500)). *Today*: the browser called
   from inside the engine, a web build only; `setTileLoader` the one port. *Target*: traits for what the engine asks of
   its host (a tile source and its abort, an image decoder, the surface, the clock) on `setTileLoader`'s model, the
-  browser's implementations behind them, the wasm-bindgen exports an adapter over the engine; `engine-wgpu` built
+  browser's implementations behind them, the wasm-bindgen exports an adapter over the engine; `renderers/wgpu` built
   natively (wgpu's Vulkan, Metal, DirectX 12), one frame drawn headless in a test. *Why*: the engine tested without a
   browser and usable from a native host, the web modules within their size budgets and their pictures unchanged.
 - **A frame's draw list from the pure core** ([#501](https://github.com/IGNF/isard/issues/501)). *Today*: each layer of

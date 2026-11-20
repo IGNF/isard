@@ -3,7 +3,7 @@
 //! translucent tower), no ground, no sun, and `raster_alone` (the ground: a raster layer over Web Mercator's plane, its
 //! tiles in a pool written as the host's images are copied in), made by the scene (`isard-scene`) into Metal's memory,
 //! prepared from the same camera, drawn by `isard-metal` from their draw lists, and compared with the pictures wgpu drew
-//! of them (`crates/engine-wgpu/data/native/`) as the visual tests compare theirs. Without Metal (not an Apple system,
+//! of them (`crates/renderers/wgpu/data/native/`) as the visual tests compare theirs. Without Metal (not an Apple system,
 //! no device), a test says so and passes.
 
 #![cfg(target_vendor = "apple")]
@@ -160,7 +160,7 @@ fn color_delta(a: [u8; 4], b: [u8; 4]) -> f64 {
 
 /// wgpu's picture `name`, RGBA
 fn baseline(name: &str) -> Vec<u8> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../engine-wgpu/data/native/{name}.png"));
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../wgpu/data/native/{name}.png"));
     let mut reader = png::Decoder::new(std::io::Cursor::new(std::fs::read(&path).expect("wgpu's picture")))
         .read_info()
         .expect("a PNG");

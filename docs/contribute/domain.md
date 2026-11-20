@@ -29,9 +29,10 @@ when a WebAssembly module, the package's modules or a worker grows past its budg
 
 Rust's crates are cut by layer, not by trade: **`isard-core`**, the computations, pure (no GPU, no browser, no I/O);
 **`isard-scene`**, the layers' state and what they prepare each frame, without a GPU (their draws in the core's lists,
-their GPU memory by handle); **the renderers**, the only crates that know the GPU: `isard-wgpu`, and `isard-metal`
-beside it, the same draw lists and WGSL on Metal without wgpu, never depending on wgpu
-([#529](https://github.com/IGNF/isard/issues/529)); **`isard-tools`**, the command line `isard`. A trade
+their GPU memory by handle); **the renderers**, the only crates that know the GPU, side by side in `crates/renderers/`:
+`isard-wgpu` (`renderers/wgpu`), and `isard-metal` (`renderers/metal`) beside it, the same draw lists and WGSL on
+Metal without wgpu, never depending on wgpu ([#529](https://github.com/IGNF/isard/issues/529)); the next backends
+(Linux, Windows) join them there; **`isard-tools`**, the command line `isard`. A trade
 gets a crate of its own only when it is **loaded separately**, for performance (its WebAssembly module fetched only by
 the maps that use it: `lidar`, `weather`, `tiles3d`), or **owned separately** and kept pure and self-contained
 (`geodesy`). Otherwise it is a folder of its layer's crate: there are no small crates such as an `isard-networks`.
@@ -185,7 +186,7 @@ need goes to the lower trade, or to the base when every trade uses it).
 ## By subject
 
 A question of geodesy, projections or labels usually has three answers: the computation, in a pure crate; the drawing, in
-the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, in the trade's folder of the package
+the engine (`crates/renderers/wgpu/src`, mostly `render/`); the API and the data, in the trade's folder of the package
 (`packages/typescript/src/<trade>/`). The domain's computations also run before the map, in the command line
 (`crates/tools`).
 
@@ -194,7 +195,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 | | Files |
 |---|---|
 | Computation | `crates/geodesy/src/body.rs` (the bodies' ellipsoids: WGS 84, the Moon, Mars; ECEF to longitude, latitude and height, the east-north-up axes), `crates/geodesy/src/geoid.rs` (the IGN's grids, mainland and overseas, `geoid::height`; the grids described in `data/geoid/grids.json`, read by `build.rs`), `crates/core/src/relief.rs` (the relief's altitudes raised to the ellipsoid) |
-| Drawing | `crates/engine-wgpu/src/render/layers/raster/fetch.rs` (the relief's tiles), `render/layers/tiles3d/load.rs` (a 3D Tiles tile in altitudes raised under its anchor), `render/layers/points/copc.rs` |
+| Drawing | `crates/renderers/wgpu/src/render/layers/raster/fetch.rs` (the relief's tiles), `render/layers/tiles3d/load.rs` (a 3D Tiles tile in altitudes raised under its anchor), `render/layers/points/copc.rs` |
 | API and data | `map.ts` (`geoidHeight`), `city/tiles3d.ts` and `lidar/pointclouds.ts` (their `geoid` option), `cartography/geoplateforme.ts`; the guide: [the relief and the geoid](../guide/basemaps) |
 | Before the map | `crates/tools/src/geojson.rs` and `warp.rs` (`isard heights`: a GeoJSON's or a GeoTIFF's heights) |
 
@@ -221,7 +222,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 | | Files |
 |---|---|
 | Computation | `crates/core/src/view/camera.rs` and `view/camera/` (the globe, the plane, the first person, the interactions, `fit`, the clearance over the relief), `crates/core/src/view/tiles.rs` (the tiles in view), `crates/core/src/view/anchor.rs` (positions relative to an origin, for the GPU's 32-bit floats) |
-| Drawing | `crates/engine-wgpu/src/engine/camera.rs` (set, moved, following the relief), `render/shared/view.rs` (the frame's view, written once a frame) |
+| Drawing | `crates/renderers/wgpu/src/engine/camera.rs` (set, moved, following the relief), `render/shared/view.rs` (the frame's view, written once a frame) |
 | API and data | `map.ts` (`getCamera`, `setCamera`, `easeTo`, `flyTo`, `fitBounds`), `ui/interaction.ts` (mouse, touch, keyboard), `util/animation.ts`, `util/geo.ts` (Web Mercator on the page and in the workers) |
 
 ### Styles and labels
@@ -229,7 +230,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 | | Files |
 |---|---|
 | Computation | `crates/core/src/style.rs` (the floats per feature, the texels each layer keeps, the zoom stops), `crates/core/src/cartography/symbols.rs` and `symbols/` (`build.rs`, `placement.rs`, `collision.rs`: the labels laid out, placed, tested in one grid), `crates/core/src/cartography/glyphs.rs` (the glyph ranges read and a text shaped, for a native host) |
-| Drawing | `crates/engine-wgpu/src/render/layers/symbols.rs` and `crates/core/src/draw/shaders/layers/symbols.wgsl` (glyphs from signed distance fields, icons, the fades), the shaders of each feature layer reading the style texels |
+| Drawing | `crates/renderers/wgpu/src/render/layers/symbols.rs` and `crates/core/src/draw/shaders/layers/symbols.wgsl` (glyphs from signed distance fields, icons, the fades), the shaders of each feature layer reading the style texels |
 | API and data | `cartography/symbols.ts`, `cartography/glyphs.ts` (the text shaped), `cartography/icons.ts`, `style/floats.ts` (what each float holds), `style/vectorstyle.ts` (MapLibre's style evaluated), `cartography/vectortiles/labels.ts`, `cartography/worker/labels.ts`; the pages: [styling](../layers/styling), [labels](../layers/labels) |
 
 ### Geometry
@@ -237,7 +238,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 | | Files |
 |---|---|
 | Computation | `crates/core/src/mesh.rs` and `mesh/` (`shapes/`: polygons triangulated and cut along a grid; `pieces.rs`: lines; `points.rs`; `volumes.rs`), `crates/core/src/city/extrusion.rs` (extruded, their roofs), `crates/core/src/networks.rs`, `crates/core/src/cartography/vector_tiles.rs` (a vector tile's fills and lines, also run in the basemap workers as the tessellation module; the tiles in view; `vector_tiles/cut.rs`, a source tile's polygons cut to the tile drawn), `crates/core/src/data/mvt.rs` (the vector tiles read, for a native host) |
-| Drawing | `crates/scene/src/city/extrusions.rs`, `cartography/vectors.rs` and `cartography/vectors/` (the extruded blocks and the vector tiles without a GPU: their state, draw lists and resources), `fills.rs` (a fill's triangles over the relief); `crates/engine-wgpu/src/render/layers/features/` (fills, lines, circles, volumes), `render/layers/extrusions.rs`, `render/layers/network.rs`, `render/layers/vectors.rs` and `vectors/` (the page API and wgpu's own passes over the scene's layers) |
+| Drawing | `crates/scene/src/city/extrusions.rs`, `cartography/vectors.rs` and `cartography/vectors/` (the extruded blocks and the vector tiles without a GPU: their state, draw lists and resources), `fills.rs` (a fill's triangles over the relief); `crates/renderers/wgpu/src/render/layers/features/` (fills, lines, circles, volumes), `render/layers/extrusions.rs`, `render/layers/network.rs`, `render/layers/vectors.rs` and `vectors/` (the page API and wgpu's own passes over the scene's layers) |
 | API and data | `data/features.ts`, `city/extrusions.ts`, `networks/network.ts`, `city/volumes.ts`, `cartography/vectors.ts`, `decoding/basemap/geometry.ts` (vector tiles cut into geometry), the formats of `data/` (`columns.ts`, `geoarrow.ts`, `shapefile.ts`, `kml.ts`, `gpx.ts`, `mvt.ts`…) |
 
 ### 3D Tiles and point clouds
@@ -245,7 +246,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 | | Files |
 |---|---|
 | Computation | `crates/tiles3d/src/tileset.rs` and `tileset/` (the tree, its traversal, implicit tiling, bounding volumes), `crates/tiles3d/src/decode.rs` and `decode/` (b3dm, i3dm, pnts, glb, meshopt, splats, SOG), `crates/tiles3d/src/texture.rs` (images compressed for the GPU); `crates/lidar/src` (`copc.rs`, `ept.rs`, `potree.rs`, `las.rs`, `laz.rs`, `traversal.rs`) |
-| Drawing | `crates/engine-wgpu/src/render/layers/tiles3d.rs` and `tiles3d/` (`load.rs`: requests and uploads; `draw.rs`; `splats.rs`), `render/layers/points.rs` and `points/copc/`, `crates/core/src/draw/shaders/layers/points/edl.wgsl` |
+| Drawing | `crates/renderers/wgpu/src/render/layers/tiles3d.rs` and `tiles3d/` (`load.rs`: requests and uploads; `draw.rs`; `splats.rs`), `render/layers/points.rs` and `points/copc/`, `crates/core/src/draw/shaders/layers/points/edl.wgsl` |
 | API and data | `city/tiles3d.ts`, `lidar/pointclouds.ts`, `lidar/splats.ts`, `city/models.ts`, `decoding/loader.ts` (the tile loader), `decoding/protocol.ts`, `workers/decoder.worker.ts`; the pages: [3D Tiles](../layers/tiles3d), [point clouds](../layers/pointclouds) |
 
 ### Analyses
@@ -253,7 +254,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 | | Files |
 |---|---|
 | Computation | `crates/core/src/analysis/viewshed.rs` (the observers, their views), `crates/core/src/analysis/sight.rs` (lines of sight) |
-| Drawing | `crates/engine-wgpu/src/engine/analysis/viewshed.rs` and `crates/core/src/draw/shaders/analysis/viewshed/*.wgsl` (a depth cube per observer, the tint), `engine/analysis/sights.rs`, `engine/analysis/clip.rs` (the clipping volume) |
+| Drawing | `crates/renderers/wgpu/src/engine/analysis/viewshed.rs` and `crates/core/src/draw/shaders/analysis/viewshed/*.wgsl` (a depth cube per observer, the tint), `engine/analysis/sights.rs`, `engine/analysis/clip.rs` (the clipping volume) |
 | API and data | `analysis/viewshed.ts`, `analysis/sight.ts`, `analysis/clip-volume.ts` |
 
 ### Panoramas
@@ -261,7 +262,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 | | Files |
 |---|---|
 | Computation | `crates/core/src/imagery/panorama.rs` (the cameras, their intrinsics and distortion, their matrices), `crates/core/src/imagery/projector.rs` (an image thrown from where it was taken) |
-| Drawing | `crates/engine-wgpu/src/engine/media/panorama.rs` and `crates/core/src/draw/shaders/media/panorama.wgsl`, `engine/media/projectors.rs`, `engine/media/images.rs` |
+| Drawing | `crates/renderers/wgpu/src/engine/media/panorama.rs` and `crates/core/src/draw/shaders/media/panorama.wgsl`, `engine/media/projectors.rs`, `engine/media/images.rs` |
 | API and data | `imagery/panoramas.ts`, `imagery/photos.ts`, `imagery/panorama-host.ts`, `imagery/projected-image.ts`, `imagery/video.ts`, `imagery/panoramax.ts`; the guide: [street view](../guide/streetview) |
 
 ### Weather
@@ -269,7 +270,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 | | Files |
 |---|---|
 | Computation | `crates/weather/src` (`grib.rs`, `netcdf.rs`, `ccsds.rs`, `time.rs`: a model's files read into grids; `street.rs`: the wind round a city's buildings), `crates/weather/src/flow.rs` (the particles carried by the field) |
-| Drawing | `crates/engine-wgpu/src/render/layers/flow.rs` and `crates/core/src/draw/shaders/layers/flow.wgsl` (the trails) |
+| Drawing | `crates/renderers/wgpu/src/render/layers/flow.rs` and `crates/core/src/draw/shaders/layers/flow.wgsl` (the trails) |
 | API and data | `weather/grids.ts` (`map.readGrids`), `weather/grid-module.ts`, `weather/flow.ts`, `weather/worker/street.ts`, `cartography/vectortiles/street-wind.ts`; the page: [flows](../layers/flows) |
 
 ## Choices, and why

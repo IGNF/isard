@@ -27,7 +27,7 @@ The proof stands for the blocks, a vector style's tiles and the ground: `tests/p
 native scenes `blocks_alone` (a grid of blocks and a translucent tower), `vector_blocks_alone` and `raster_alone` (a
 raster layer over Web Mercator's plane) with the scene's layers and ground (`isard-scene`) in Metal's memory, draws
 them from the same draw lists, the same WGSL and the same material descriptions, and compares them with wgpu's
-pictures (`crates/engine-wgpu/data/native/`): `blocks_alone` 255 999 of its 256 000 pixels alike (the last an
+pictures (`crates/renderers/wgpu/data/native/`): `blocks_alone` 255 999 of its 256 000 pixels alike (the last an
 antialiased edge), the other two alike. Next (#529): the other passes (the sun's depth, the lights, picking), the
 relief, the engine's own passes, then the whole native scenes.
 

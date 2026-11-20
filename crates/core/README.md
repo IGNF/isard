@@ -14,7 +14,7 @@ flowchart LR
     trades --> base
   end
   geodesy["isard-geodesy<br/>ellipsoids · geoid · projections"] --> core
-  core --> gpu["engine-wgpu<br/>f32 relative to the camera"]
+  core --> gpu["renderers/wgpu<br/>f32 relative to the camera"]
   core --> workers["its tessellation module (feature module),<br/>in the basemap workers"]
 ```
 

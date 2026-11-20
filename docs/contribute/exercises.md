@@ -102,7 +102,7 @@ A feature from end to end, as any feature of isard: circles faded at their edge 
 
 1. The issue: the option, its unit, its default, how it meets the stroke.
 2. The API: `CircleStyle` in `packages/typescript/src/data/features.ts`, turned into the engine's numbers.
-3. The engine: `crates/engine-wgpu/src/render/layers/features/circles.rs` and its shader
+3. The engine: `crates/renderers/wgpu/src/render/layers/features/circles.rs` and its shader
    (`crates/core/src/draw/shaders/layers/features/circles.wgsl`), checked with `bun run port`.
 4. The vector basemaps: `circle-blur` read by the basemap worker (`packages/typescript/src/decoding/basemap/geometry.ts`,
    `src/cartography/worker/raster.ts`), beside `circle-radius`.

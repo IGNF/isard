@@ -21,7 +21,7 @@ bytemuck = "1"
 cpu-time = "1"
 glam.workspace = true
 isard-core = { path = "../../crates/core" }
-isard-wgpu = { path = "../../crates/engine-wgpu" }
+isard-wgpu = { path = "../../crates/renderers/wgpu" }
 # The raster tiles decoded: the Géoplateforme's JPEG and PNG
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 # OpenFreeMap's TileJSON, which names its tiles' current version
