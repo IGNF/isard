@@ -1,7 +1,6 @@
 //! The tile mesh shared by the ground and the globe base (`isard_scene::ground::Grid`), as the engine's passes bind it
 
 use crate::render::draw::memory::Memory;
-use isard_core::mesh::tile_grid;
 use isard_scene::ground;
 use std::rc::Rc;
 
@@ -14,9 +13,6 @@ pub struct Grid {
 }
 
 impl Grid {
-    /// Index count of the full grid
-    pub const FULL: u32 = tile_grid::FULL;
-
     /// Its vertex buffer's layout: a vec2 at location 0
     pub const LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {
         array_stride: 8,

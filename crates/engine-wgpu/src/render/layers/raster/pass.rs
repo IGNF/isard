@@ -3,12 +3,12 @@
 //! order with the pipelines of `Material::Ground` (`encode`, `encode_depth`, `encode_pick_depth`) and drawn again under
 //! the ground layers (`encode_ground`)
 
-use super::INSTANCE;
 use crate::render::Shared;
 use crate::render::draw::groups;
 use crate::render::draw::steps::Steps;
 use crate::render::shared::grid::Grid;
 use isard_core::draw::{Material, Pass};
+use isard_core::raster::INSTANCE;
 use isard_core::view::camera::View;
 use isard_scene::ground::{self, Ground, indices};
 use std::ops::Range;

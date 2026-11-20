@@ -101,8 +101,8 @@ the base every trade uses. A trade has a crate of its own only when its WebAssem
 | `crates/tiles3d` | the 3D Tiles tree and its traversal (refinement, implicit tiling), the decoding of b3dm, pnts and glb (meshopt, quantization, metadata) |
 | `crates/lidar` | point clouds (COPC, EPT, Potree): the LAS header, the octree hierarchy, its traversal; the LAZ decoder built apart |
 | `crates/engine-wgpu` | the engine on wgpu, exported to JavaScript and built natively too (its host behind ports, below): the ground (rasters over the relief), the layers (`render/`, their shaders in WGSL), the passes (shadows and night, viewsheds, panoramas, custom layers), picking |
-| `crates/scene` | the scene without a GPU (#529), being filled: the layers' state and what they prepare each frame, drawn by any backend from the core's draw lists; the extrusions so far, with their overlay and feature tables |
-| `crates/metal` | the second renderer (#529), Metal without wgpu, being built: the WGSL modules translated to MSL by naga and compiled on the system's device so far |
+| `crates/scene` | the scene without a GPU (#529), being filled: the layers' state and what they prepare each frame, drawn by any backend from the core's draw lists: the extrusions, the vector tiles (`vectors`, `vectors/tile`, their fills over the relief `fills`) and the ground's draws (`ground`), with their overlay and feature tables |
+| `crates/metal` | the second renderer (#529), Metal without wgpu, being built: the WGSL modules translated to MSL by naga, each material's pipelines made from its description; the blocks, a vector style's tiles and the ground drawn from the scene's lists and compared with wgpu's pictures of the same scenes |
 | `crates/weather` | GRIB2 and classic NetCDF files read into grids of longitudes and latitudes (a model's wind), the wind through a city's streets, the flow layers' particles |
 | `crates/tools` | the command line `isard`, native: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ; built and run in the checks (`bun run test:tools`) |
 
@@ -390,7 +390,8 @@ page describes the code as it is today; each direction below says what it is tod
   representation of the data for drawing it, exporting it and analysing it.
 - **Virtual texturing** ([#503](https://github.com/IGNF/isard/issues/503)). *Today*: a texture array per raster source,
   least recently used first (`render/layers/raster.rs`), page tables (`crates/core/src/raster/page.rs`,
-  `render/shared/overlay.rs`), a stack of up to four sources in one instanced call (`render/layers/raster/pass.rs`); the
+  `render/shared/overlay.rs`), a stack of up to four sources (`raster::STACK`) in one instanced call (`crates/scene/src/ground.rs`, drawn by
+  `render/layers/raster/pass.rs`); the
   3D Tiles drawn with their own textures, a draw per tile. *Target*: one cache of pages shared by the rasters and the
   3D Tiles' textures, its loads driven by a low-resolution feedback pass read back as picking is, the 3D Tiles sharing
   a pipeline drawn together. *Why*: fewer draws, and loads that follow what the screen samples, within WebGL2's limits

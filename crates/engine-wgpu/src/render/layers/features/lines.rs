@@ -22,7 +22,6 @@ use isard_core::style::Layout;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
-pub use isard_core::mesh::pieces::{PARTS_STRIDE, RELIEF_SEGMENTS};
 /// Caps of a line's ends (`lines.wgsl`): round
 const CAP_ROUND: f32 = 1.0;
 
@@ -46,6 +45,7 @@ const _: () = assert!(STRIDE == 28);
 
 /// Geometry of a line layer: polylines in Mercator, each with its feature
 pub use isard_core::cartography::vector_tiles::Polylines;
+use isard_core::mesh::pieces::{PARTS_STRIDE, RELIEF_SEGMENTS};
 
 /// The layer's own uniforms, as `lines.wgsl` reads them
 #[repr(C)]

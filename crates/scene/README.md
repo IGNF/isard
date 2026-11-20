@@ -5,7 +5,8 @@
 > handle through its memory port (`draw::gpu`), their groups described (`draw::Bindings`). A backend draws them:
 > `isard-wgpu` on WebGPU and its WebGL2 fallback, `isard-metal` on Metal, another one (Vulkan, DirectX 12, a host's
 > engine, #538) from the same lists. Nothing here names a graphics API, and the lint keeps it so
-> (`scripts/dependency-rule.ts`).
+> (`scripts/lint/dependency-rule.ts`): it imports the core alone, never wgpu, the browser or a renderer. Its tests are
+> in its modules (no `tests/` nor `data/` yet).
 
 ```sh
 cargo test -p isard-scene

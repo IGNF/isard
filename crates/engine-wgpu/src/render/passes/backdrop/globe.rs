@@ -10,6 +10,7 @@ use crate::render::layers::raster::caps::{self, Caps};
 use crate::render::shaders::{self, Shader};
 use crate::render::shared::grid::Grid;
 use crate::render::{self, BLEND, axis, clip_matrix};
+use isard_core::mesh::tile_grid;
 use isard_core::view::camera::View;
 use wgpu::util::DeviceExt;
 
@@ -144,7 +145,7 @@ impl GlobeBase {
         pass.set_bind_group(0, &self.group, &[]);
         grid.bind(pass);
         pass.set_vertex_buffer(1, self.patches.slice(..));
-        pass.draw_indexed(0..Grid::FULL, 0, 0..(LON * LAT) as u32);
+        pass.draw_indexed(0..tile_grid::FULL, 0, 0..(LON * LAT) as u32);
     }
 
     /// Draws the raster layers' polar caps over it, in the layers' order, those of their poles that arrived
@@ -168,7 +169,7 @@ impl GlobeBase {
                 if *ready {
                     let first = pole as u32 * CAP_PATCHES;
 
-                    pass.draw_indexed(0..Grid::FULL, 0, first..first + CAP_PATCHES);
+                    pass.draw_indexed(0..tile_grid::FULL, 0, first..first + CAP_PATCHES);
                 }
             }
         }

@@ -21,8 +21,7 @@ use glam::DVec2;
 use isard_core::cartography::vector_layer::Kind;
 use isard_core::draw::gpu::Image;
 use isard_core::draw::{Blocks, DrawList, Group, Material, Pass};
-pub use isard_scene::vectors::SLOT;
-use isard_scene::vectors::{TILE_BLOCKS, tile::Tile};
+use isard_scene::vectors::{SLOT, TILE_BLOCKS, tile::Tile};
 use std::rc::Rc;
 
 /// The pixels' colors over the relief of fill sublayers of colors of their own: a layer of the array per sublayer

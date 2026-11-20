@@ -440,7 +440,7 @@ impl Engine {
         let mut tiles = isard_core::view::tiles::select_lifted(
             &view,
             (min_z, max_z),
-            2.0 * crate::render::layers::raster::TILE_PX,
+            2.0 * isard_scene::ground::TILE_PX,
             reach,
             (&self.relief_tops, &held),
         );

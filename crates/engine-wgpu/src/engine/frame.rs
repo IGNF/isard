@@ -8,11 +8,13 @@ use super::timing::{self, Part};
 use super::{Engine, Slot, scene};
 use crate::host::DecodedImage;
 use crate::layer::{Encode, Frame, Layer};
-use crate::render::layers::raster::{Clock, DrawContext, RasterSource, STACK, UNCLIPPED};
+use crate::render::layers::raster::{DrawContext, RasterSource, UNCLIPPED};
 use crate::render::passes::backdrop::globe;
 use crate::render::shared::loading::{Memory, over_budget};
 use isard_core::cartography::symbols::FADE_MS;
+use isard_core::raster::STACK;
 use isard_core::view::camera::View;
+use isard_scene::ground::Clock;
 use wasm_bindgen::prelude::*;
 
 /// What the layers' tiles may hold at least, the rasters' pools taking the map's budget (bytes): a 3D Tiles layer

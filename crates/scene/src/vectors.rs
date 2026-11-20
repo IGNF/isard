@@ -47,7 +47,7 @@ const MAX_HEIGHT: f64 = 1000.0;
 /// How far the light of a lit street spreads past its width at night (CSS pixels)
 const STREET_GLOW_PX: f64 = 10.0;
 /// The side of the grid of a tile with no extent yet (no fill nor line: its points come after it)
-pub const EMPTY_SIZE: f64 = 1e-9;
+pub(crate) const EMPTY_SIZE: f64 = 1e-9;
 
 /// The features' styles of every tile: a color, a line's width and offset or a block's height and base height, the
 /// zoom range it shows over, then the color at the last zoom of the tile's range
@@ -66,7 +66,7 @@ struct LineSlot {
 /// The uniforms of a tile's pass of its pixels' colors (`vectors/pixels.wgsl`)
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct PixelUniforms {
+pub(crate) struct PixelUniforms {
     /// The camera's center (Mercator), in two parts
     pub center_hi: [f32; 2],
     /// What the first part leaves
@@ -229,7 +229,7 @@ impl VectorLayer {
 
     /// Room for the sublayers' slots: larger buffers (twice as large as needed) when they have none (the groups
     /// binding them made again by the backend: they bind the buffers')
-    pub fn reserve(&mut self, gpu: &dyn Gpu) {
+    pub(crate) fn reserve(&mut self, gpu: &dyn Gpu) {
         let n = self.sublayers.len();
 
         if n <= self.capacity {
@@ -393,7 +393,7 @@ impl VectorLayer {
     }
 
     /// Writes the sublayers' slots for this frame
-    pub fn write_slots(&self, frame: &Frame, pixels: bool) {
+    pub(crate) fn write_slots(&self, frame: &Frame, pixels: bool) {
         let camera = frame.camera;
         let (width, height) = (camera.width, camera.height);
         let atlas = frame.images.icons.map_or((0, 0), |(_, size)| size);
@@ -483,7 +483,7 @@ impl VectorLayer {
 
     /// Works out which tiles are in view (their fills, their lines, their blocks), builds the prisms on the first frame
     /// in relief, writes the tiles' anchors
-    pub fn prepare_tiles(&mut self, frame: &Frame) {
+    pub(crate) fn prepare_tiles(&mut self, frame: &Frame) {
         let view = frame.view;
         // On the tiles whose buildings show
         let drape = frame.drape.zip(self.drape);
@@ -636,7 +636,7 @@ impl VectorLayer {
     /// The spans of `tile`'s pieces of sublayer `s` in view: over the relief, sorted by their parts, each bucket with
     /// the vertices of its parts, told by the first vertex (`lines.wgsl`'s `PARTS_STRIDE`); else all with the vertices
     /// of the most parts
-    pub fn line_spans(&self, tile: &Tile, s: usize) -> impl Iterator<Item = Span> + use<> {
+    pub(crate) fn line_spans(&self, tile: &Tile, s: usize) -> impl Iterator<Item = Span> + use<> {
         let segments = if self.relief { RELIEF_SEGMENTS } else { 1 };
         let shown = tile.lines_shown(s);
         let buckets = tile

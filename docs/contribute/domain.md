@@ -236,7 +236,7 @@ the engine (`crates/engine-wgpu/src`, mostly `render/`); the API and the data, i
 | | Files |
 |---|---|
 | Computation | `crates/core/src/mesh.rs` and `mesh/` (`shapes/`: polygons triangulated and cut along a grid; `pieces.rs`: lines; `points.rs`; `volumes.rs`), `crates/core/src/city/extrusion.rs` (extruded, their roofs), `crates/core/src/networks.rs`, `crates/core/src/cartography/vector_tiles.rs` (a vector tile's fills and lines, also run in the basemap workers as the tessellation module; the tiles in view; `vector_tiles/cut.rs`, a source tile's polygons cut to the tile drawn), `crates/core/src/data/mvt.rs` (the vector tiles read, for a native host) |
-| Drawing | `crates/engine-wgpu/src/render/layers/features/` (fills, lines, circles, volumes), `render/layers/extrusions.rs`, `render/layers/network.rs`, `render/layers/vectors.rs` and `vectors/` |
+| Drawing | `crates/scene/src/extrusions.rs`, `vectors.rs` and `vectors/` (the extruded blocks and the vector tiles without a GPU: their state, draw lists and resources), `fills.rs` (a fill's triangles over the relief); `crates/engine-wgpu/src/render/layers/features/` (fills, lines, circles, volumes), `render/layers/extrusions.rs`, `render/layers/network.rs`, `render/layers/vectors.rs` and `vectors/` (the page API and wgpu's own passes over the scene's layers) |
 | API and data | `data/features.ts`, `city/extrusions.ts`, `networks/network.ts`, `city/volumes.ts`, `cartography/vectors.ts`, `decoding/basemap/geometry.ts` (vector tiles cut into geometry), the formats of `data/` (`columns.ts`, `geoarrow.ts`, `shapefile.ts`, `kml.ts`, `gpx.ts`, `mvt.ts`…) |
 
 ### 3D Tiles and point clouds

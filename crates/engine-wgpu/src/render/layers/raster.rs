@@ -25,10 +25,7 @@ mod pass;
 
 pub use mask::MaskPass;
 
-pub use isard_core::raster::{INSTANCE, STACK};
 pub use isard_core::relief::{terrain_geoid, terrain_levels};
-pub(crate) use isard_scene::ground::TILE_PX;
-pub use isard_scene::ground::{Clock, GROUND_UNIFORMS};
 pub use pass::RasterPass;
 pub(crate) use pass::empty;
 
@@ -45,7 +42,7 @@ use isard_core::raster::{DESCENDANT_LEVELS, TILE, data};
 use isard_core::relief;
 use isard_core::view::camera::View;
 use isard_core::view::tiles::{self, Selected, TileId};
-use isard_scene::ground::{GroundSource, Look};
+use isard_scene::ground::{Clock, GroundSource, Look, TILE_PX};
 use mask::Job;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};

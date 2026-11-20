@@ -5,10 +5,10 @@
 use crate::render::Shared;
 use crate::render::draw::memory::{GroupKey, Objects};
 use crate::render::layers::features::Features;
-use crate::render::layers::raster::GROUND_UNIFORMS;
-use crate::render::layers::vectors::SLOT;
 use crate::render::shared::overlay::Overlay;
 use isard_core::draw::Group;
+use isard_scene::ground::GROUND_UNIFORMS;
+use isard_scene::vectors::SLOT;
 
 /// A slot's texture view, or `empty` when the slot is empty or its object freed
 fn view<'a>(objects: &'a Objects, group: &Group, slot: usize, empty: &'a wgpu::TextureView) -> &'a wgpu::TextureView {

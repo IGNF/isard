@@ -19,7 +19,7 @@ pub struct Tile {
     /// Its features' tables (styles, values, visibility, ramp)
     pub features: Features,
     /// Per sublayer: its features (first, end)
-    pub feature_ranges: Vec<(u32, u32)>,
+    pub(crate) feature_ranges: Vec<(u32, u32)>,
     /// Its anchor's point (Mercator): the middle of its extent
     pub origin: DVec2,
     /// One square over the tile's extent: whether it is in view
@@ -37,7 +37,7 @@ pub struct Tile {
     /// Each polygon's bounds and rings, for the picking on the CPU (`VectorLayer::pick_ground`)
     pub picks: Vec<isard_core::mesh::shapes::Pick>,
     /// Per sublayer: its polygons
-    pub fill_parts: Vec<Range<usize>>,
+    pub(crate) fill_parts: Vec<Range<usize>>,
     /// Per sublayer: its top cap, then the rest of its prism (indices)
     pub fill_ranges: Vec<[(u32, u32); 2]>,
     /// Whether its fills' prisms are built (drawn in relief)
@@ -57,7 +57,7 @@ pub struct Tile {
     /// Its points (`isard_core::mesh::points::Point`), drawn as the circle sublayers' circles
     pub points: Buffer,
     /// Per sublayer, its points
-    pub circle_ranges: Vec<(u32, u32)>,
+    pub(crate) circle_ranges: Vec<(u32, u32)>,
     /// Per sublayer: whether it is raised (its polygons are blocks, not fills)
     pub raised: Vec<u8>,
     /// The ground's lowest and highest altitudes over the tile, and the relief's generation they were read at
@@ -107,13 +107,13 @@ impl ReliefFill {
 
 impl Tile {
     /// Its fills' vertices (as bytes) and triangles, uploaded again
-    pub fn upload_fills(&mut self, gpu: &dyn Gpu, vertices: &[u8], indices: &[u32]) {
+    pub(crate) fn upload_fills(&mut self, gpu: &dyn Gpu, vertices: &[u8], indices: &[u32]) {
         self.fill_vertices = gpu.buffer(BufferUse::Vertices, vertices);
         self.fill_indices = gpu.buffer(BufferUse::Indices, bytemuck::cast_slice(indices));
     }
 
     /// Triangulates the polygons again with their prisms (a tile made flat, drawn in relief) and uploads them
-    pub fn build_prisms(&mut self, gpu: &dyn Gpu) {
+    pub(crate) fn build_prisms(&mut self, gpu: &dyn Gpu) {
         let polygons = self.polygons.as_polygons();
         let (vertices, indices, ranges) =
             vector_tiles::fill_mesh(&polygons, &self.polygon_feature, &self.fill_parts, &self.raised, true);
@@ -125,7 +125,7 @@ impl Tile {
 
     /// The triangles of fill sublayer `s` for the pixels' colors over the relief, built on their first frame there;
     /// None for a sublayer with no fill in the tile (or tables past the GPU's largest texture)
-    pub fn relief_fill(&mut self, gpu: &dyn Gpu, s: usize, uniforms: u64) -> Option<&mut ReliefFill> {
+    pub(crate) fn relief_fill(&mut self, gpu: &dyn Gpu, s: usize, uniforms: u64) -> Option<&mut ReliefFill> {
         if self.relief_fills.len() <= s {
             self.relief_fills.resize_with(s + 1, || None);
         }
@@ -220,19 +220,19 @@ impl Tile {
 
     /// The pieces of sublayer `s` (first, end) if it has some and the tile's lines are in view
     #[must_use]
-    pub fn lines_shown(&self, s: usize) -> Option<(u32, u32)> {
+    pub(crate) fn lines_shown(&self, s: usize) -> Option<(u32, u32)> {
         shown_range(&self.line_ranges, s, self.shown.1)
     }
 
     /// The points of sublayer `s` (first, end) if it has some and the tile's lines are in view
     #[must_use]
-    pub fn circles_shown(&self, s: usize) -> Option<(u32, u32)> {
+    pub(crate) fn circles_shown(&self, s: usize) -> Option<(u32, u32)> {
         shown_range(&self.circle_ranges, s, self.shown.1)
     }
 
     /// The blocks' triangles of sublayer `s` (first, end) if it has some and the tile's blocks are in view
     #[must_use]
-    pub fn blocks_shown(&self, s: usize) -> Option<(u32, u32)> {
+    pub(crate) fn blocks_shown(&self, s: usize) -> Option<(u32, u32)> {
         shown_range(&self.block_ranges, s, self.shown.2)
     }
 
@@ -313,7 +313,7 @@ impl Tiles {
     }
 
     /// Changes each tile, in the order of their keys
-    pub fn for_each_mut(&mut self, mut change: impl FnMut(&mut Tile)) {
+    pub(crate) fn for_each_mut(&mut self, mut change: impl FnMut(&mut Tile)) {
         for &(_, handle) in &self.keys {
             if let Some(tile) = self.store.get_mut(handle) {
                 change(tile);
@@ -322,7 +322,7 @@ impl Tiles {
     }
 
     /// The tiles to change, in no order
-    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut Tile> {
+    pub(crate) fn values_mut(&mut self) -> impl Iterator<Item = &mut Tile> {
         self.store.values_mut()
     }
 
@@ -338,7 +338,7 @@ fn shown_range(ranges: &[(u32, u32)], s: usize, shown: bool) -> Option<(u32, u32
 }
 
 /// A serial for a new tile (`Tile::serial`)
-pub fn next_serial() -> u64 {
+pub(crate) fn next_serial() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
