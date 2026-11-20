@@ -1,8 +1,9 @@
-//! Effects over the frame (`GeoMap.addEffect`): an application's passes in WGSL, each over the whole frame once it is
-//! drawn, composed in their order. With one at least, the frame is drawn (or resolved) into a texture of its own; each
-//! effect reads the last one's image (the frame's, for the first) and, if it asks, the scene's depth (the relief and
-//! the solid layers, as the shadows and the labels read it), and draws the next, the last into the canvas. Their WGSL
-//! goes through wgpu: the WebGL2 fallback runs them too.
+//! Effects over the frame (`GeoMap.addEffect`) on wgpu: the scene's (`isard_scene::effects`: the page's WGSL, their
+//! order, their numbers, their uniforms), each a pipeline of its module (`Shader::Effect`, its step
+//! `isard_core::draw::effect::STEP`), compiled before it is drawn. With one at least, the frame is drawn (or resolved)
+//! into a texture of its own; each effect reads the last one's image (the frame's, for the first) and, if it asks, the
+//! scene's depth (the relief and the solid layers, as the shadows and the labels read it), and draws the next, the last
+//! into the canvas. Their WGSL goes through wgpu: the WebGL2 fallback runs them too.
 //!
 //! An effect defines `fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32>`, the color of the device pixel `p`
 //! (`uv` from 0 to 1 over the canvas), with `effects.wgsl`'s helpers before it (`isard_core::draw::shaders`) (`color_at`, `color`, `depth_at`,
@@ -10,67 +11,46 @@
 //! drawn over the whole canvas each frame (`engine::pick`), each pixel's layer and feature read from it. One is drawn once its WGSL compiled; one that does not is reported in the console and
 //! left out.
 
+use crate::render::draw::memory::Memory;
 use crate::render::shaders::{self, Shader};
+use isard_core::draw::effect::{EffectDraw, LAYERS, STEP};
+use isard_core::draw::gpu::Image;
+use isard_scene::effects;
 use std::cell::Cell;
 use std::rc::Rc;
 
-/// Numbers an effect gives its WGSL (`fx.values`), four a vec4
-pub const VALUES: usize = 4 * 12;
-
-/// An effect's uniforms, as `effects.wgsl` reads them
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct EffectUniforms {
-    /// Clip space (WebGL's) to the local frame: a pixel's place from its depth
-    inverse: [f32; 16],
-    /// The canvas (device pixels), the time (s), the device pixel ratio
-    size: [f32; 4],
-    /// Metres per unit of the local frame (its vertical scale at the center), whether the depth is bound
-    frame: [f32; 4],
-    values: [f32; VALUES],
-}
-
-/// One effect: its pipeline, its uniforms, its place in the order
-struct Effect {
+/// An effect's pipeline, by its id, and whether its WGSL compiled (`push_error_scope`): drawn from then on
+struct EffectPipeline {
     id: u32,
     pipeline: wgpu::RenderPipeline,
-    uniforms: wgpu::Buffer,
-    values: [f32; VALUES],
-    order: f64,
-    depth: bool,
-    ids: bool,
-    enabled: bool,
-    /// Its WGSL compiled (`push_error_scope`): drawn from then on; one that did not never is
     compiled: Rc<Cell<bool>>,
 }
 
 /// The frame's images the effects pass between them, and the features' ids when one reads them: the picking pass's
-/// colors and depth
+/// colors (kept by the memory, as the effects' description names it) and depth
 struct Targets {
     size: (u32, u32),
     views: [wgpu::TextureView; 2],
-    ids: Option<(wgpu::TextureView, wgpu::TextureView)>,
+    ids: Option<(wgpu::TextureView, wgpu::TextureView, Image)>,
 }
 
-/// Layers whose ids a pixel can tell (their ordinal in the picking pass's alpha)
-const LAYERS: usize = 256;
-
-/// The effects of a map, in their order
+/// The effects of a map: the scene's, their pipelines, the images they pass between them
 pub struct Effects {
-    list: Vec<Effect>,
-    next: u32,
+    scene: effects::Effects,
+    pipelines: Vec<EffectPipeline>,
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     /// The depth's and the ids' stand-in while none is drawn (a pixel, nothing there)
     no_depth: wgpu::TextureView,
     targets: Option<Targets>,
-    /// The layers' ids by their ordinal in the picking pass (`layer_at`)
-    layers: wgpu::Buffer,
 }
+
+const _: () = assert!(LAYERS == 256, "effects.wgsl's layers' table: 64 vec4<u32>");
 
 impl Effects {
     #[must_use]
-    pub fn new(device: &wgpu::Device) -> Self {
+    pub fn new(memory: &Memory) -> Self {
+        let device = memory.device();
         let texture = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -139,18 +119,12 @@ impl Effects {
             .create_view(&wgpu::TextureViewDescriptor::default());
 
         Self {
-            list: Vec::new(),
-            next: 1,
+            scene: effects::Effects::new(memory),
+            pipelines: Vec::new(),
             layout,
             sampler,
             no_depth,
             targets: None,
-            layers: device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("effect layers"),
-                size: (LAYERS * 4) as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }),
         }
     }
 
@@ -158,12 +132,13 @@ impl Effects {
     /// in the order added), reading the scene's depth if `depth`, the features' ids if `ids`; its id
     pub fn add(
         &mut self,
-        device: &wgpu::Device,
+        memory: &Memory,
         (view_layout, format): (&wgpu::BindGroupLayout, wgpu::TextureFormat),
         source: &str,
         (order, depth, ids): (f64, bool, bool),
         redraw: &Rc<dyn Fn()>,
     ) -> u32 {
+        let device = memory.device();
         let errors = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = shaders::module(device, &Shader::Effect(source));
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -176,13 +151,13 @@ impl Effects {
             layout: Some(&layout),
             vertex: wgpu::VertexState {
                 module: &module,
-                entry_point: Some("effect_vertex"),
+                entry_point: Some(STEP.vertex),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 buffers: &[],
             },
             fragment: Some(wgpu::FragmentState {
                 module: &module,
-                entry_point: Some("effect_fragment"),
+                entry_point: Some(STEP.fragment),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
@@ -210,84 +185,56 @@ impl Effects {
             }
         });
 
-        let id = self.next;
+        let id = self.scene.add(memory, source, (order, depth, ids));
 
-        self.next += 1;
-        self.list.push(Effect {
-            id,
-            pipeline,
-            uniforms: device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("effect"),
-                size: size_of::<EffectUniforms>() as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }),
-            values: [0.0; VALUES],
-            order,
-            depth,
-            ids,
-            enabled: true,
-            compiled,
-        });
-        // Stable: the same order in the order added
-        self.list.sort_by(|a, b| a.order.total_cmp(&b.order));
+        self.pipelines.push(EffectPipeline { id, pipeline, compiled });
 
         id
     }
 
     /// The numbers an effect's WGSL reads (`fx.values`), as many as given up to `VALUES`
     pub fn set_values(&mut self, id: u32, values: &[f32]) {
-        if let Some(effect) = self.list.iter_mut().find(|e| e.id == id) {
-            let n = values.len().min(VALUES);
-
-            effect.values = [0.0; VALUES];
-            effect.values[..n].copy_from_slice(&values[..n]);
-        }
+        self.scene.set_values(id, values);
     }
 
     pub fn set_enabled(&mut self, id: u32, enabled: bool) {
-        if let Some(effect) = self.list.iter_mut().find(|e| e.id == id) {
-            effect.enabled = enabled;
-        }
+        self.scene.set_enabled(id, enabled);
     }
 
     pub fn remove(&mut self, id: u32) {
-        self.list.retain(|e| e.id != id);
+        self.scene.remove(id);
+        self.pipelines.retain(|p| p.id != id);
     }
 
     /// Whether an effect draws this frame
     #[must_use]
     pub fn active(&self) -> bool {
-        self.drawn().next().is_some()
+        self.scene.active()
     }
 
     /// Whether one of those drawn reads the scene's depth
     #[must_use]
     pub fn wants_depth(&self) -> bool {
-        self.drawn().any(|e| e.depth)
+        self.scene.wants_depth()
     }
 
     /// Whether one of those drawn reads the features' ids
     #[must_use]
     pub fn wants_ids(&self) -> bool {
-        self.drawn().any(|e| e.ids)
+        self.scene.wants_ids()
     }
 
     /// The layers' ids by their ordinal in the picking pass this frame (`layer_at`)
-    pub fn set_layers(&self, queue: &wgpu::Queue, ids: &[u32]) {
-        let mut table = [0u32; LAYERS];
-
-        table[..ids.len().min(LAYERS)].copy_from_slice(&ids[..ids.len().min(LAYERS)]);
-        queue.write_buffer(&self.layers, 0, bytemuck::cast_slice(&table));
+    pub fn set_layers(&self, memory: &Memory, ids: &[u32]) {
+        self.scene.set_layers(memory, ids);
     }
 
-    fn drawn(&self) -> impl Iterator<Item = &Effect> {
-        self.list.iter().filter(|e| e.enabled && e.compiled.get())
-    }
-
-    /// Makes the textures the frame is drawn (or resolved) into for the effects, of the canvas's `size` and `format`,
-    /// while one draws; frees them otherwise
-    pub fn prepare(&mut self, device: &wgpu::Device, size: (u32, u32), format: wgpu::TextureFormat) {
+    /// The effects compiled since the last frame drawn from now on; makes the textures the frame is drawn (or
+    /// resolved) into for the effects, of the canvas's `size` and `format`, while one draws; frees them otherwise
+    pub fn prepare(&mut self, memory: &Memory, size: (u32, u32), format: wgpu::TextureFormat) {
+        for pipeline in self.pipelines.iter().filter(|p| p.compiled.get()) {
+            self.scene.set_compiled(pipeline.id);
+        }
         if !self.active() {
             self.targets = None;
             return;
@@ -302,6 +249,7 @@ impl Effects {
             return;
         }
 
+        let device = memory.device();
         let view = |label, format| {
             device
                 .create_texture(&wgpu::TextureDescriptor {
@@ -325,9 +273,12 @@ impl Effects {
             size,
             views: [view("effect frame", format), view("effect frame", format)],
             ids: ids.then(|| {
+                let color = view("effect ids", crate::render::PICK_FORMAT);
+
                 (
-                    view("effect ids", crate::render::PICK_FORMAT),
+                    color.clone(),
                     view("effect ids depth", crate::gpu::DEPTH),
+                    memory.image(color),
                 )
             }),
         });
@@ -342,19 +293,21 @@ impl Effects {
     /// The group of an effect drawn from `input`: its uniforms, the scene's depth, the features' ids
     fn group(
         &self,
-        device: &wgpu::Device,
-        effect: &Effect,
+        memory: &Memory,
+        effect: &EffectDraw<'_>,
         input: &wgpu::TextureView,
         depth: Option<&wgpu::TextureView>,
         targets: &Targets,
     ) -> wgpu::BindGroup {
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let objects = memory.objects();
+
+        memory.device().create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("effect"),
             layout: &self.layout,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: effect.uniforms.as_entire_binding(),
+                    resource: objects.buffer(effect.uniforms).as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
@@ -370,12 +323,12 @@ impl Effects {
                 },
                 wgpu::BindGroupEntry {
                     binding: 4,
-                    resource: self.layers.as_entire_binding(),
+                    resource: objects.buffer(effect.layers).as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 5,
                     resource: wgpu::BindingResource::TextureView(
-                        targets.ids.as_ref().map_or(&self.no_depth, |(color, _)| color),
+                        targets.ids.as_ref().map_or(&self.no_depth, |(color, ..)| color),
                     ),
                 },
             ],
@@ -383,64 +336,59 @@ impl Effects {
     }
 
     /// Draws the effects one after the other, from the frame's image (`frame_view`) to `canvas`; `depth`: the scene's
-    /// depth in a color (`engine::scene`), `view` the frame's (group 0), `timestamps` the beginning of the first pass
-    /// and the end of the last; `ids` draws the pickable layers into a picking pass first, while an effect reads them
+    /// depth in a color (`engine::scene`, kept by the memory as `image`), `view` the frame's (group 0), `timestamps`
+    /// the beginning of the first pass and the end of the last; `ids` draws the pickable layers into a picking pass
+    /// first, while an effect reads them
     #[expect(
         clippy::too_many_arguments,
         reason = "a frame's passes: their inputs, target and timing"
     )]
     pub fn encode(
         &self,
-        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        memory: &Memory,
         encoder: &mut wgpu::CommandEncoder,
         canvas: &wgpu::TextureView,
         (view, view_group): (&isard_core::view::camera::View, &wgpu::BindGroup),
-        depth: Option<&wgpu::TextureView>,
+        depth: Option<(&wgpu::TextureView, &Image)>,
         (time, pixel_ratio): (f64, f64),
         timestamps: Option<&wgpu::RenderPassTimestampWrites<'_>>,
         ids: impl FnOnce(&mut wgpu::RenderPass<'_>),
     ) {
+        let Some(size) = self.targets.as_ref().map(|t| t.size) else {
+            return;
+        };
+        let read = (
+            depth.map(|(_, image)| image.object()),
+            self.targets
+                .as_ref()
+                .and_then(|t| t.ids.as_ref())
+                .map(|(.., image)| image.object()),
+        );
+
+        self.scene.prepare(memory, view, (size, time, pixel_ratio), read);
+
         let Some(targets) = &self.targets else {
             return;
         };
-        let effects: Vec<&Effect> = self.drawn().collect();
+        let effects = self.scene.draws(read);
         let last = effects.len().saturating_sub(1);
         // The features' ids first, in the part's time
-        let first = if let Some(target) = &targets.ids {
-            encode_ids(encoder, target, timestamps, ids);
+        let first = if let Some((color, depth, _)) = &targets.ids {
+            encode_ids(encoder, (color, depth), timestamps, ids);
             None
         } else {
             Some(0)
         };
 
         for (k, effect) in effects.iter().enumerate() {
+            let Some(pipeline) = self.pipelines.iter().find(|p| p.id == effect.id) else {
+                continue;
+            };
             let (input, output) = (
                 &targets.views[k % 2],
                 if k == last { canvas } else { &targets.views[(k + 1) % 2] },
             );
-
-            queue.write_buffer(
-                &effect.uniforms,
-                0,
-                bytemuck::bytes_of(&EffectUniforms {
-                    inverse: crate::render::matrix(&view.inverse),
-                    size: [
-                        targets.size.0 as f32,
-                        targets.size.1 as f32,
-                        time as f32,
-                        pixel_ratio as f32,
-                    ],
-                    frame: [
-                        (1.0 / view.vertical) as f32,
-                        if depth.is_some() && effect.depth { 1.0 } else { 0.0 },
-                        if targets.ids.is_some() && effect.ids { 1.0 } else { 0.0 },
-                        0.0,
-                    ],
-                    values: effect.values,
-                }),
-            );
-
-            let group = self.group(device, effect, input, depth, targets);
+            let group = self.group(memory, effect, input, depth.map(|(view, _)| view), targets);
             // The frame's timestamps: its first pass begins the part, its last ends it
             // (none for the passes between: WebGPU takes no timestamps without one of the two)
             let timestamp_writes = timestamps
@@ -469,7 +417,7 @@ impl Effects {
                 ..Default::default()
             });
 
-            pass.set_pipeline(&effect.pipeline);
+            pass.set_pipeline(&pipeline.pipeline);
             pass.set_bind_group(0, view_group, &[]);
             pass.set_bind_group(1, &group, &[]);
             pass.draw(0..3, 0..1);
@@ -481,7 +429,7 @@ impl Effects {
 /// part's beginning timestamp
 fn encode_ids(
     encoder: &mut wgpu::CommandEncoder,
-    (color, depth): &(wgpu::TextureView, wgpu::TextureView),
+    (color, depth): (&wgpu::TextureView, &wgpu::TextureView),
     timestamps: Option<&wgpu::RenderPassTimestampWrites<'_>>,
     ids: impl FnOnce(&mut wgpu::RenderPass<'_>),
 ) {

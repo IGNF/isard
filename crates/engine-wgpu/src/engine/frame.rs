@@ -891,11 +891,13 @@ impl Engine {
             let ids_views: Vec<View> = std::iter::once(view.clone()).chain(worlds.iter().cloned()).collect();
 
             self.effects.encode(
-                (&self.gpu.device, &self.gpu.queue),
+                &self.shared.memory,
                 encoder,
                 canvas,
                 (view, &self.view_binding.group),
-                self.scene_depth.as_ref().map(|d| &d.color),
+                self.scene_depth
+                    .as_ref()
+                    .and_then(|d| Some((&d.color, d.image.as_ref()?))),
                 (now / 1000.0, self.pixel_ratio),
                 timestamps.as_ref(),
                 |pass| self.encode_pick_layers(pass, &ids_views, (&self.effect_slots, true)),
@@ -928,7 +930,7 @@ impl Engine {
     fn prepare_effects(&mut self, view: &View) {
         let size = self.gpu.size();
 
-        self.effects.prepare(&self.gpu.device, size, self.gpu.config.format);
+        self.effects.prepare(&self.shared.memory, size, self.gpu.config.format);
         self.effect_slots = if self.effects.wants_ids() {
             self.pick_slots(None, true).unwrap_or_default()
         } else {
@@ -944,7 +946,7 @@ impl Engine {
         let ids: Vec<u32> = self.effect_slots.iter().map(|&(id, _)| id).collect();
 
         self.write_pick_views(&views, ids.len(), size);
-        self.effects.set_layers(&self.gpu.queue, &ids);
+        self.effects.set_layers(&self.shared.memory, &ids);
     }
 
     /// Runs `encode` in the columns of the canvas of layer `id` if it is a layer of the swipe (a scissor), else over

@@ -51,6 +51,15 @@ impl Objects {
             .unwrap_or_else(|| unreachable!("a live handle's buffer is kept"))
     }
 
+    /// The buffer of a buffer's number, none once freed or for another object
+    #[must_use]
+    pub fn buffer_of(&self, object: Object) -> Option<&ProtocolObject<dyn MTLBuffer>> {
+        match object {
+            Object::Buffer(id) => self.buffers.get(Handle(id)).map(|b| &**b),
+            Object::Table(_) | Object::Image(_) => None,
+        }
+    }
+
     /// The texture of a table or an image by its number, none once freed
     #[must_use]
     pub fn texture(&self, object: Object) -> Option<&ProtocolObject<dyn MTLTexture>> {
@@ -135,6 +144,14 @@ impl Memory {
             .device
             .newTextureWithDescriptor(&descriptor)
             .unwrap_or_else(|| panic!("a target of {width} × {height}"));
+        let Handle(id) = self.objects.borrow_mut().images.insert(texture);
+
+        Image::new(id, self.released.clone())
+    }
+
+    /// A texture of the renderer's kept by handle, as a group binds it (the frame's resolved colors an effect reads)
+    #[must_use]
+    pub fn keep(&self, texture: MetalTexture) -> Image {
         let Handle(id) = self.objects.borrow_mut().images.insert(texture);
 
         Image::new(id, self.released.clone())

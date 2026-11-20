@@ -300,6 +300,62 @@ fn globe_alone() {
 /// `globe_alone`'s zoom: the whole globe in the frame
 const GLOBE_ALONE_ZOOM: f64 = 1.2;
 
+/// `blocks_with_effects`' effects: the frame greyed (its colors, filtered), then what stands solid warmed (where the
+/// scene's depth, read pixel by pixel, has something), the rest left as it is
+const EFFECTS: [(&str, bool); 2] = [
+    (
+        "fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32> {
+  let c = color(uv);
+  let grey = dot(c.rgb, vec3<f32>(0.3, 0.59, 0.11));
+
+  return vec4<f32>(mix(c.rgb, vec3<f32>(grey), fx.values[0].x), c.a);
+}",
+        false,
+    ),
+    (
+        "fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32> {
+  let c = color_at(vec2<i32>(p));
+  let d = depth_at(vec2<i32>(p));
+
+  if (d >= 1.0) {
+    return c;
+  }
+
+  return vec4<f32>(mix(c.rgb, vec3<f32>(1.0, 0.55, 0.2), 0.35), c.a);
+}",
+        true,
+    ),
+];
+
+/// The page's effects over the frame: `blocks_alone`'s blocks, greyed, then warmed by the scene's depth (`EFFECTS`):
+/// the picture `isard-metal` draws from the scene's effects too
+#[test]
+fn blocks_with_effects() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let center = mercator_center();
+
+    add_blocks(&mut engine, center, &blocks_grid(), 30.0);
+    add_blocks(&mut engine, center, &TOWER, 40.0);
+    for (order, (source, depth)) in (0..).zip(EFFECTS) {
+        let id = engine.add_effect(source, f64::from(order), depth, false);
+
+        engine.set_effect_values(id, &[0.7]);
+    }
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("blocks-with-effects", &frame);
+}
+
 /// Floats of a feature's style (`setFeatureStyle`): its color, its second color, its two sizes as zoom stops
 const STYLE_FLOATS: usize = 32;
 /// Metres per Mercator unit at the equator (the world's width)

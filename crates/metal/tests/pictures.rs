@@ -12,6 +12,7 @@ use glam::DVec2;
 use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays};
 use isard_core::cartography::vector_tiles::{self, Polylines, TileFills, TileLines};
 use isard_core::city::extrusion::Roofs;
+use isard_core::draw::effect::EffectDraw;
 use isard_core::draw::gpu::Gpu;
 use isard_core::draw::gpu::{ArrayFormat, Image};
 use isard_core::draw::overlay::TilePool;
@@ -28,6 +29,7 @@ use isard_scene::Frame;
 use isard_scene::backdrop::{Backdrop, depth};
 use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
 use isard_scene::city::extrusions::ExtrusionLayer;
+use isard_scene::effects::Effects;
 use isard_scene::ground::{Clock, Grid, Ground, GroundSource, Look, TILE_PX};
 use isard_scene::shadows::{MAP, Shadows, Sun};
 use std::io::Write;
@@ -305,8 +307,13 @@ fn compare_sunlit(
 /// The frame's `nodes` drawn by `renderer` in turn, written to the test's folder as `metal-<name>.png`, compared with
 /// wgpu's picture `name`
 fn compare_nodes(renderer: &Renderer, nodes: &[Node<'_>], name: &str) {
+    compare_with_effects(renderer, (nodes, &[]), name);
+}
+
+/// The same, the page's `effects` drawn over the frame
+fn compare_with_effects(renderer: &Renderer, (nodes, effects): (&[Node<'_>], &[EffectDraw<'_>]), name: &str) {
     let drawn = renderer
-        .draw_nodes(nodes, CLEAR, (WIDTH, HEIGHT))
+        .draw_nodes(nodes, effects, CLEAR, (WIDTH, HEIGHT))
         .unwrap_or_else(|e| panic!("drawn on {}: {e}", renderer.name()));
     let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("metal-{name}.png"));
 
@@ -748,6 +755,98 @@ fn blocks_in_the_sun() {
 
 /// `globe_alone`'s zoom: the whole globe in the frame
 const GLOBE_ALONE_ZOOM: f64 = 1.2;
+
+/// `isard-wgpu`'s `EFFECTS`: the frame greyed (its colors, filtered), then what stands solid warmed (where the scene's
+/// depth has something)
+const EFFECTS: [(&str, bool); 2] = [
+    (
+        "fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32> {
+  let c = color(uv);
+  let grey = dot(c.rgb, vec3<f32>(0.3, 0.59, 0.11));
+
+  return vec4<f32>(mix(c.rgb, vec3<f32>(grey), fx.values[0].x), c.a);
+}",
+        false,
+    ),
+    (
+        "fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32> {
+  let c = color_at(vec2<i32>(p));
+  let d = depth_at(vec2<i32>(p));
+
+  if (d >= 1.0) {
+    return c;
+  }
+
+  return vec4<f32>(mix(c.rgb, vec3<f32>(1.0, 0.55, 0.2), 0.35), c.a);
+}",
+        true,
+    ),
+];
+
+/// `isard-wgpu`'s `blocks_with_effects`: `blocks_alone`'s blocks, the camera's depth drawn, then the page's effects over
+/// the frame from the scene's (`isard_scene::effects`), each from the last one's image into the next
+#[test]
+fn blocks_with_effects() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let mut layers = [layer(gpu, center, &grid(), 30.0), layer(gpu, center, &TOWER, 40.0)];
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    for layer in &mut layers {
+        layer.prepare(&frame);
+    }
+
+    let mut effects = Effects::new(gpu);
+
+    for (order, (source, depth)) in (0..).zip(EFFECTS) {
+        let id = effects.add(gpu, source, (f64::from(order), depth, false));
+
+        effects.set_values(id, &[0.7]);
+        effects.set_compiled(id);
+    }
+
+    let camera_depth = (
+        gpu.target(Target::Packed, (WIDTH, HEIGHT)),
+        gpu.target(Target::Depth, (WIDTH, HEIGHT)),
+    );
+    let read = (Some(camera_depth.0.object()), None);
+
+    effects.prepare(gpu, &view, ((WIDTH, HEIGHT), 0.0, 1.0), read);
+
+    let blocks: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
+    let depth = [Part {
+        pass: Pass::Depth,
+        lists: &blocks,
+    }];
+    let colors = [Part {
+        pass: Pass::Color,
+        lists: &blocks,
+    }];
+    let nodes = [
+        Node {
+            view: &view,
+            off_camera: false,
+            parts: &depth,
+            target: Some((&camera_depth.0, &camera_depth.1)),
+        },
+        Node {
+            view: &view,
+            off_camera: false,
+            parts: &colors,
+            target: None,
+        },
+    ];
+
+    compare_with_effects(&renderer, (&nodes, &effects.draws(read)), "blocks-with-effects");
+}
 
 /// `isard-wgpu`'s `globe_alone`: the globe seen from afar, no layer, drawn by the scene's backdrop
 /// (`isard_scene::backdrop`: space, its stars and halo, the globe's sphere) from its draw list

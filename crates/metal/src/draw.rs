@@ -7,10 +7,12 @@
 //! compared by.
 
 use crate::device::Device;
-use crate::memory::{Memory, MetalTexture, Objects};
+use crate::memory::{Memory, MetalTexture, Objects, Target};
 use crate::shaders::{Slot, TextureKind, Translated, translate, vertex_buffer};
+use isard_core::draw::effect::{self, EffectDraw};
 use isard_core::draw::gpu::{Buffer, Gpu, Image, Object};
 use isard_core::draw::material::{self, Blend, Compare, Stencil, Step};
+use isard_core::draw::shaders::Shader;
 use isard_core::draw::view::{NO_CLIP, ViewUniforms};
 use isard_core::draw::{Bindings, Draw, DrawList, Group, Material, Mesh, Pass, Resources};
 use isard_core::view::camera::View;
@@ -183,7 +185,7 @@ fn frame_pass(
 fn read_back(
     metal: &ProtocolObject<dyn MTLDevice>,
     commands: &ProtocolObject<dyn MTLCommandBuffer>,
-    (resolved, (width, height)): (&MetalTexture, (u32, u32)),
+    (resolved, (width, height)): (&ProtocolObject<dyn MTLTexture>, (u32, u32)),
 ) -> Result<Vec<u8>, String> {
     let row = width as usize * 4;
     let bytes = row * height as usize;
@@ -356,6 +358,8 @@ pub struct Renderer {
     memory: Memory,
     /// The views' uniforms (group 0 of the modules reading it), one a node of a frame
     views: RefCell<Vec<Buffer>>,
+    /// The page's effects' modules and pipelines, by their WGSL
+    effects: RefCell<Vec<(String, Translated, Pipeline)>>,
     empties: Empties,
     /// The samplers: linear, and compared (a depth map's, `Slot::Comparison`)
     linear: Retained<ProtocolObject<dyn MTLSamplerState>>,
@@ -428,6 +432,7 @@ impl Renderer {
             queue,
             memory,
             views: RefCell::default(),
+            effects: RefCell::default(),
             empties,
             linear,
             compare,
@@ -470,7 +475,7 @@ impl Renderer {
             target: None,
         };
 
-        self.draw_nodes(&[frame], clear, size)
+        self.draw_nodes(&[frame], &[], clear, size)
     }
 
     /// `nodes` drawn in turn (the frame's graph's order, `isard_core::draw::graph`): each its lists from its view in its
@@ -483,6 +488,7 @@ impl Renderer {
     pub fn draw_nodes(
         &self,
         nodes: &[Node<'_>],
+        effects: &[EffectDraw<'_>],
         clear: [f64; 4],
         (width, height): (u32, u32),
     ) -> Result<Vec<u8>, String> {
@@ -533,6 +539,9 @@ impl Renderer {
                 }
             }
         }
+        for effect in effects {
+            self.effect(effect.source)?;
+        }
         self.memory.flush();
 
         let commands = self.queue.commandBuffer().ok_or("a command buffer")?;
@@ -573,7 +582,102 @@ impl Renderer {
         }
         drop(objects);
 
-        read_back(metal, &commands, (&resolved, (width, height)))
+        // The page's effects over the frame, from its colors, the view the frame's
+        let frame_view = nodes.iter().position(|n| n.target.is_none()).unwrap_or(0);
+        let output = self.encode_effects(&commands, effects, &views[frame_view], (&resolved, (width, height)))?;
+        let objects = self.memory.objects();
+        let last = output
+            .as_ref()
+            .and_then(|image| objects.texture(image.object()))
+            .unwrap_or(&resolved);
+
+        read_back(metal, &commands, (last, (width, height)))
+    }
+
+    /// An effect's module (`Shader::Effect`, the page's WGSL after the prelude) and its pipeline (`effect::STEP`: over
+    /// the screen, single sampled, no depth), made the first time
+    fn effect(&self, source: &str) -> Result<(), String> {
+        if self.effects.borrow().iter().any(|(s, ..)| s == source) {
+            return Ok(());
+        }
+
+        let translated = translate(&Shader::Effect(source))?;
+        let library = self.device.library(&translated.source)?;
+        let screen = material::Vertices {
+            buffers: &[],
+            topology: material::Topology::Triangles,
+            front: material::Winding::Counterclockwise,
+            cull: false,
+        };
+        let pipeline = self.pipeline(&library, &translated, (screen, 1, false), &effect::STEP)?;
+
+        self.effects
+            .borrow_mut()
+            .push((source.to_owned(), translated, pipeline));
+
+        Ok(())
+    }
+
+    /// The `effects` encoded in turn after the frame (its colors `resolved`, of `size`): each from the last one's image
+    /// (the frame's for the first) into the next, its view `view`; the last's image, none without an effect
+    fn encode_effects(
+        &self,
+        commands: &ProtocolObject<dyn MTLCommandBuffer>,
+        effects: &[EffectDraw<'_>],
+        view: &Buffer,
+        (resolved, size): (&MetalTexture, (u32, u32)),
+    ) -> Result<Option<Image>, String> {
+        if effects.is_empty() {
+            return Ok(None);
+        }
+
+        let frame = self.memory.keep(resolved.clone());
+        let mut images = [
+            Some(self.memory.target(Target::Packed, size)),
+            Some(self.memory.target(Target::Packed, size)),
+        ];
+        let built = self.effects.borrow();
+        let objects = self.memory.objects();
+        let mut input = frame.object();
+        let mut last = 0;
+
+        for (k, effect) in effects.iter().enumerate() {
+            let Some((_, translated, pipeline)) = built.iter().find(|(s, ..)| s == effect.source) else {
+                continue;
+            };
+            let output = images[k % 2].as_ref().map(Image::object).ok_or("an effect's image")?;
+            let target = objects.texture(output).ok_or("an effect's image gone")?;
+            let pass = MTLRenderPassDescriptor::new();
+            // SAFETY: attachment 0, which every render pass has
+            let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
+
+            attachment.setTexture(Some(target));
+            attachment.setLoadAction(MTLLoadAction::Clear);
+            attachment.setStoreAction(MTLStoreAction::Store);
+            attachment.setClearColor(MTLClearColor {
+                red: 0.0,
+                green: 0.0,
+                blue: 0.0,
+                alpha: 1.0,
+            });
+
+            let encoder = commands
+                .renderCommandEncoderWithDescriptor(&pass)
+                .ok_or("an effect's encoder")?;
+
+            encoder.setRenderPipelineState(&pipeline.state);
+            self.bind(&encoder, translated, 0, &Group::new(view, &[]));
+            self.bind(&encoder, translated, 1, &effect.group(input));
+            // SAFETY: a triangle over the screen, its corners from their number
+            unsafe {
+                encoder.drawPrimitives_vertexStart_vertexCount(pipeline.primitive, 0, 3);
+            }
+            encoder.endEncoding();
+            input = output;
+            last = k % 2;
+        }
+
+        Ok(images[last].take())
     }
 
     /// The pipelines of `material`'s steps in `pass` into attachments of `samples` a pixel, made the first time
@@ -592,7 +696,7 @@ impl Renderer {
         let pipelines = material
             .steps(pass)
             .iter()
-            .map(|step| self.pipeline(&library, &translated, (material.vertices(), samples), step))
+            .map(|step| self.pipeline(&library, &translated, (material.vertices(), samples, true), step))
             .collect::<Result<_, _>>()?;
 
         self.steps.borrow_mut().push(Steps {
@@ -612,7 +716,7 @@ impl Renderer {
         &self,
         library: &ProtocolObject<dyn MTLLibrary>,
         translated: &Translated,
-        (vertices, samples): (material::Vertices, usize),
+        (vertices, samples, depth_attachment): (material::Vertices, usize, bool),
         step: &Step,
     ) -> Result<Pipeline, String> {
         let function = |name: &str| {
@@ -683,8 +787,11 @@ impl Renderer {
                 color.setDestinationAlphaBlendFactor(destination_alpha);
             }
         }
-        descriptor.setDepthAttachmentPixelFormat(DEPTH);
-        descriptor.setStencilAttachmentPixelFormat(DEPTH);
+        // An effect's passes have no depth
+        if depth_attachment {
+            descriptor.setDepthAttachmentPixelFormat(DEPTH);
+            descriptor.setStencilAttachmentPixelFormat(DEPTH);
+        }
         descriptor.setRasterSampleCount(samples);
 
         let metal = self.device.metal();
@@ -862,8 +969,22 @@ impl Renderer {
         for (&(_, binding), &slot) in translated.slots.range((group, 0)..(group + 1, 0)) {
             match slot {
                 Slot::Buffer(at) => {
-                    let buffer: &ProtocolObject<dyn MTLBuffer> = objects.buffer(bound.uniforms);
-                    let offset = bound.offset.unwrap_or(0) as usize;
+                    // Its uniforms at binding 0, another buffer of the group by its number after (an effect's layers)
+                    let (buffer, offset): (&ProtocolObject<dyn MTLBuffer>, usize) = if binding == 0 {
+                        (objects.buffer(bound.uniforms), bound.offset.unwrap_or(0) as usize)
+                    } else {
+                        let Some(buffer) = bound
+                            .objects
+                            .get(binding as usize - 1)
+                            .copied()
+                            .flatten()
+                            .and_then(|o| objects.buffer_of(o))
+                        else {
+                            continue;
+                        };
+
+                        (buffer, 0)
+                    };
 
                     // SAFETY: the group's uniforms (its slot at `offset`), as large as the module reads them (the
                     // scene made them so)

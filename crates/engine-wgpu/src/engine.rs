@@ -285,7 +285,7 @@ impl Engine {
             backdrop: Backdrop::new(&shared, grid.scene()),
             grid,
             stencil_clear: crate::render::stencil_clear(&gpu.device, target),
-            effects: crate::render::passes::effects::Effects::new(&gpu.device),
+            effects: crate::render::passes::effects::Effects::new(&shared.memory),
             effect_slots: Vec::new(),
             raster_masks: None,
             shared,
@@ -493,7 +493,7 @@ impl Engine {
         let target = (&self.view_binding.layout, self.gpu.config.format);
 
         self.effects
-            .add(&self.gpu.device, target, wgsl, (order, depth, ids), &self.redraw)
+            .add(&self.shared.memory, target, wgsl, (order, depth, ids), &self.redraw)
     }
 
     /// The numbers an effect's WGSL reads (`fx.values`: 48 at most, 12 vec4)
