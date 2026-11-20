@@ -48,23 +48,14 @@ use isard_scene::networks::network::NetworkLayer;
 use isard_scene::raster::{Kind, RasterTiles};
 use isard_scene::shadows::{Shadows, Sun};
 use isard_scene::weather::flow::FlowLayer;
+use isard_test_scenes::*;
 use isard_weather::flow::Spawn;
 use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-/// The native tests' size, color threshold and share of differing pixels that fails
-const WIDTH: u32 = 640;
-const HEIGHT: u32 = 400;
-const THRESHOLD: f64 = 0.1;
-const MAX_DIFF: f64 = 0.005;
-/// Where the camera looks (`blocks_alone`'s)
-const CENTER: (f64, f64) = (6.865, 45.832);
 /// The frame's background where nothing is drawn (wgpu's, no ground)
 const CLEAR: [f64; 4] = [242.0 / 255.0, 242.0 / 255.0, 240.0 / 255.0, 1.0];
-/// Floats of a feature's style, and metres per Mercator unit at the equator
-const STYLE_FLOATS: usize = 32;
-const WORLD_METRES: f64 = 40_075_016.686;
 
 /// A block: its place east and north of the center (metres), its height (metres) and color
 type Block = ((f64, f64), f64, [f32; 4]);
@@ -83,17 +74,6 @@ fn grid() -> Vec<Block> {
             )
         })
         .collect()
-}
-
-/// `blocks_alone`'s translucent tower
-const TOWER: [Block; 1] = [((190.0, 0.0), 150.0, [0.9, 0.3, 0.2, 0.5])];
-
-/// The screen's center in Mercator
-fn mercator_center() -> DVec2 {
-    DVec2::new(
-        (CENTER.0 + 180.0) / 360.0,
-        (1.0 - CENTER.1.to_radians().tan().asinh() / std::f64::consts::PI) / 2.0,
-    )
 }
 
 /// An extrusion layer of square blocks `side` metres each round `center`, as `blocks_alone` adds them through the page
@@ -157,22 +137,6 @@ fn layer(gpu: &dyn Gpu, center: DVec2, blocks: &[Block], side: f64) -> Extrusion
     }
 
     layer
-}
-
-/// pixelmatch's color distance between two opaque pixels (YIQ, squared, weighted)
-fn color_delta(a: [u8; 4], b: [u8; 4]) -> f64 {
-    let yiq = |p: [u8; 4]| {
-        let [r, g, b] = [p[0], p[1], p[2]].map(f64::from);
-
-        [
-            r * 0.298_895_31 + g * 0.586_622_47 + b * 0.114_482_23,
-            r * 0.595_977_99 - g * 0.274_176_10 - b * 0.321_801_89,
-            r * 0.211_470_17 - g * 0.522_617_11 + b * 0.311_146_94,
-        ]
-    };
-    let ([ya, ia, qa], [yb, ib, qb]) = (yiq(a), yiq(b));
-
-    0.5053 * (ya - yb).powi(2) + 0.299 * (ia - ib).powi(2) + 0.1957 * (qa - qb).powi(2)
 }
 
 /// A PNG's size and pixels, RGBA (a model's image)
@@ -362,33 +326,6 @@ fn blocks() {
 /// (metres) and color; and its sublayer (0 the fill, 1 the solid blocks, 2 the translucent ones)
 type Square = (u16, ((f64, f64), f64, f64, [f32; 4]));
 
-/// Tile `key` of `vector_blocks_alone` (`isard-wgpu`'s `vector_tile`): a ground under it, blocks rising east, a
-/// translucent tower in the east tile
-fn vector_tile(key: u32) -> Vec<Square> {
-    let west = if key == 0 { -120.0 } else { 60.0 };
-    let ground = (0, ((west + 60.0, 0.0), 200.0, 0.0, [0.35, 0.5, 0.3, 1.0]));
-    let blocks = (0..9).map(move |i| {
-        let (column, row) = (f64::from(i % 3), f64::from(i / 3) - 1.0);
-        let shade = 0.4 + 0.15 * column;
-
-        (
-            1,
-            (
-                (west + column * 60.0, row * 60.0),
-                30.0,
-                15.0 + 5.0 * f64::from(i) + 40.0 * f64::from(key),
-                [shade as f32, 0.5, 0.85 - shade as f32 / 2.0, 1.0],
-            ),
-        )
-    });
-    let tower = (2, ((190.0, 90.0), 40.0, 160.0, [0.9, 0.3, 0.2, 0.5]));
-
-    std::iter::once(ground)
-        .chain(blocks)
-        .chain((key == 1).then_some(tower))
-        .collect()
-}
-
 /// Tile `key` installed in `layer` as the page API does it (`setVectorTile`, then `setFeatureStyle` with the key):
 /// its squares round `center`, tessellated flat, each its feature, styled
 fn add_vector_tile(
@@ -507,26 +444,6 @@ fn add_vector_tile(
     }
 }
 
-/// A line of `isard-wgpu`'s `vector_lines`: its sublayer, its points (metres east and north of the center), its width
-/// (CSS pixels) and color
-type Line = (u16, &'static [(f64, f64)], f32, [f32; 4]);
-
-/// `vector_lines`' lines: a road zigzagging across the fill, then a translucent line crossing itself over it
-const LINES: [Line; 2] = [
-    (
-        1,
-        &[(-180.0, -60.0), (-60.0, 40.0), (60.0, -40.0), (180.0, 60.0)],
-        8.0,
-        [0.25, 0.25, 0.3, 1.0],
-    ),
-    (
-        2,
-        &[(-120.0, -100.0), (120.0, 100.0), (120.0, -100.0), (-120.0, 100.0)],
-        14.0,
-        [0.9, 0.3, 0.2, 0.5],
-    ),
-];
-
 /// `isard-wgpu`'s `vector_lines` (`basic`'s basemap without its labels): a vector style's fill, an opaque road and a
 /// translucent line crossing itself, each pixel of it blended once (`Stencil::Once`), drawn from the scene's vector
 /// layer
@@ -594,9 +511,6 @@ fn vector_blocks_layer(gpu: &dyn Gpu) -> VectorLayer {
 
     layer
 }
-
-/// Frames a timing draws, after as many to warm up
-const TIMED_FRAMES: usize = 200;
 
 /// `isard-wgpu`'s `frame_time` on Metal: the frame of `vector_blocks` at night (the raster, the vector style's fills
 /// and blocks, the sun's map, the camera's depth, the night and the lights), each prepared by the scene, walked from
@@ -705,26 +619,6 @@ fn frame_time() {
     );
 }
 
-/// `isard-wgpu`'s `circles`' points: a grid of 7 × 5, 40 metres apart round the center (metres east and north)
-fn circle_points() -> Vec<(f64, f64)> {
-    (0..35)
-        .map(|i| (f64::from(i % 7 - 3) * 40.0, f64::from(i / 7 - 2) * 40.0))
-        .collect()
-}
-
-/// `isard-wgpu`'s `circles`' style of point `i`: its color across the grid, a dark stroke, its radius growing (CSS pixels)
-fn circle_style(i: usize) -> [f32; STYLE_FLOATS] {
-    let mut floats = [0.0; STYLE_FLOATS];
-    let shade = i as f32 / 35.0;
-
-    floats[..4].copy_from_slice(&[0.9 - 0.6 * shade, 0.4, 0.2 + 0.7 * shade, 1.0]);
-    floats[4..8].copy_from_slice(&[0.1, 0.1, 0.15, 1.0]);
-    floats[12..16].fill(4.0 + (i % 7) as f32 * 1.5);
-    floats[20..24].fill(1.5);
-
-    floats
-}
-
 /// `isard-wgpu`'s `circles`: a circle layer facing the screen, tilted, drawn from the scene's circle layer
 /// (`isard_scene::data::circles`)
 /// `circles`' layer: its discs round `center` (`unit` Mercator units a metre), styled
@@ -759,98 +653,6 @@ fn circles() {
     gpu.release();
     layer.prepare(&frame);
     compare(&renderer, &view, &[(layer.list(), &layer)], "circles");
-}
-
-/// `feature_lines`' lines: on the ground a road and a translucent line crossing itself (`LINES`' points), in space a line
-/// rising from the ground to 300 metres over them (metres east and north, then its heights)
-const SPACE_LINE: [(f64, f64, f64); 4] = [
-    (-200.0, 120.0, 0.0),
-    (-60.0, 120.0, 150.0),
-    (60.0, 120.0, 300.0),
-    (200.0, 120.0, 300.0),
-];
-
-/// A line layer's points (Mercator, interleaved), its lines' first points and their features, from `lines` (metres round
-/// `center`, `unit` Mercator units a metre)
-fn line_geometry(center: DVec2, unit: f64, lines: &[&[(f64, f64)]]) -> (Vec<f64>, Vec<u32>, Vec<u32>) {
-    let points = lines
-        .iter()
-        .flat_map(|points| points.iter())
-        .flat_map(|&(east, north)| [center.x + east * unit, center.y - north * unit])
-        .collect();
-    let start = std::iter::once(0)
-        .chain(lines.iter().scan(0, |end, points| {
-            *end += points.len() as u32;
-            Some(*end)
-        }))
-        .collect();
-
-    (points, start, (0..lines.len() as u32).collect())
-}
-
-/// A line's style: its color, its width (CSS pixels)
-fn line_style(color: [f32; 4], width: f32) -> [f32; STYLE_FLOATS] {
-    let mut floats = [0.0; STYLE_FLOATS];
-
-    floats[..4].copy_from_slice(&color);
-    floats[4..8].copy_from_slice(&color);
-    floats[12..16].fill(width);
-
-    floats
-}
-
-/// `feature_fills`' polygons (metres east and north round the center, outer ring first): a square with a hole, a
-/// triangle over it
-const FILL_POLYGONS: [&[&[(f64, f64)]]; 2] = [
-    &[
-        &[(-250.0, -150.0), (150.0, -150.0), (150.0, 200.0), (-250.0, 200.0)],
-        &[(-120.0, -40.0), (20.0, -40.0), (20.0, 80.0), (-120.0, 80.0)],
-    ],
-    &[&[(-50.0, -250.0), (250.0, -50.0), (-50.0, 250.0)]],
-];
-
-/// Their colors: translucent, the triangle's over the square's
-const FILL_COLORS: [[f32; 4]; 2] = [[0.9, 0.3, 0.2, 0.7], [0.2, 0.4, 0.9, 0.8]];
-
-/// `fills_over_relief`'s polygon over the hill (kilometres, outer ring first): a square with a hole, of one color
-const RELIEF_POLYGON: [&[(f64, f64)]; 2] = [
-    &[(-14.0, -10.0), (12.0, -10.0), (12.0, 14.0), (-14.0, 14.0)],
-    &[(-5.0, -2.0), (3.0, -2.0), (3.0, 5.0), (-5.0, 5.0)],
-];
-
-/// A fill layer's points (Mercator, interleaved), its rings' first points and its polygons' first rings, from
-/// `polygons` (each its rings, the outer first; metres round `center`, `unit` Mercator units a metre)
-fn fill_geometry(center: DVec2, unit: f64, polygons: &[&[&[(f64, f64)]]]) -> (Vec<f64>, Vec<u32>, Vec<u32>) {
-    let rings: Vec<&[(f64, f64)]> = polygons.iter().flat_map(|rings| rings.iter().copied()).collect();
-    let points = rings
-        .iter()
-        .flat_map(|ring| ring.iter())
-        .flat_map(|&(east, north)| [center.x + east * unit, center.y - north * unit])
-        .collect();
-    let ring_start = std::iter::once(0)
-        .chain(rings.iter().scan(0, |end, ring| {
-            *end += ring.len() as u32;
-            Some(*end)
-        }))
-        .collect();
-    let polygon_start = std::iter::once(0)
-        .chain(polygons.iter().scan(0, |end, rings| {
-            *end += rings.len() as u32;
-            Some(*end)
-        }))
-        .collect();
-
-    (points, ring_start, polygon_start)
-}
-
-/// A fill's style: its color
-fn fill_style(color: [f32; 4]) -> [f32; STYLE_FLOATS] {
-    let mut floats = [0.0; STYLE_FLOATS];
-
-    floats[..4].copy_from_slice(&color);
-    floats[4..8].copy_from_slice(&color);
-
-    floats
 }
 
 /// Mercator units a metre at `center`
@@ -951,21 +753,6 @@ fn fills_over_relief() {
     );
 }
 
-/// `feature_volumes`' heights: per feature its floor and ceiling (metres), above the ground; `FILL_POLYGONS` their
-/// polygons
-const VOLUME_HEIGHTS: [f32; 8] = [0.0, 60.0, 0.0, 0.0, 40.0, 120.0, 0.0, 0.0];
-
-/// A volume's style: its color, its outline's color and width (CSS pixels)
-fn volume_style(color: [f32; 4]) -> [f32; STYLE_FLOATS] {
-    let mut floats = [0.0; STYLE_FLOATS];
-
-    floats[..4].copy_from_slice(&color);
-    floats[4..8].copy_from_slice(&[0.1, 0.1, 0.15, 1.0]);
-    floats[12..16].fill(2.0);
-
-    floats
-}
-
 /// `isard-wgpu`'s `feature_volumes`: a volume layer (a square with a hole from the ground, a triangle in the air over
 /// it), drawn from the scene's volume layer (`isard_scene::data::volumes`)
 #[test]
@@ -997,59 +784,6 @@ fn feature_volumes() {
     gpu.release();
     volumes.prepare(&frame);
     compare(&renderer, &view, &[(volumes.list(), &volumes)], "feature-volumes");
-}
-
-/// A network's grid: `side` × `side` nodes `spacing` metres apart round `center` (`unit` Mercator units a metre), each
-/// joined to its east and south neighbours; its nodes (Mercator, interleaved), its edges, and the values of a front
-/// from the north-west corner (one node unreached)
-fn network_grid(center: DVec2, unit: f64, (side, spacing): (u32, f64)) -> (Vec<f64>, Vec<u32>, Vec<f32>) {
-    let half = f64::from(side - 1) / 2.0;
-    let nodes: Vec<(u32, u32)> = (0..side).flat_map(|j| (0..side).map(move |i| (i, j))).collect();
-    let mercator = nodes
-        .iter()
-        .flat_map(|&(i, j)| {
-            let (east, north) = ((f64::from(i) - half) * spacing, (half - f64::from(j)) * spacing);
-
-            [center.x + east * unit, center.y - north * unit]
-        })
-        .collect();
-    let edges = nodes
-        .iter()
-        .flat_map(|&(i, j)| {
-            let n = j * side + i;
-            let east = (i + 1 < side).then_some([n, n + 1]);
-            let south = (j + 1 < side).then_some([n, n + side]);
-
-            east.into_iter().chain(south).flatten()
-        })
-        .collect();
-    let values = nodes
-        .iter()
-        .map(|&(i, j)| {
-            if (i, j) == (side - 1, 0) {
-                -1.0
-            } else {
-                (i + j) as f32 * 60.0
-            }
-        })
-        .collect();
-
-    (mercator, edges, values)
-}
-
-/// A network's style (`NetworkStyle::from_floats`): its width and halo's (CSS pixels, at every zoom), its maximum,
-/// contours every 120, opaque, its halo's opacity, grey where unreached, no fade
-fn network_style(width: f32, halo: (f32, f32), max: f32) -> [f32; 25] {
-    let mut floats = [0.0; 25];
-
-    floats[..4].copy_from_slice(&[0.0, 10.0, 15.0, 22.0]);
-    floats[4..8].fill(width);
-    floats[8..12].copy_from_slice(&[0.0, 10.0, 15.0, 22.0]);
-    floats[12..16].fill(halo.0);
-    floats[16..20].copy_from_slice(&[max, 120.0, 1.0, halo.1]);
-    floats[20..24].copy_from_slice(&[0.5, 0.5, 0.5, 1.0]);
-
-    floats
 }
 
 /// `isard-wgpu`'s `network`: a grid of streets on flat ground colored by a front from a corner, drawn from the scene's
@@ -1132,24 +866,6 @@ fn network_over_relief() {
     );
 }
 
-/// `flow`'s field: 4 × 4 points over a tenth of a degree round the center, a wind of 5 m/s towards the east and 2
-/// towards the north; its bounds (west, south, east, north)
-fn flow_field() -> (Vec<f32>, Vec<f32>, [f64; 4]) {
-    (
-        vec![5.0; 16],
-        vec![2.0; 16],
-        [CENTER.0 - 0.05, CENTER.1 - 0.05, CENTER.0 + 0.05, CENTER.1 + 0.05],
-    )
-}
-
-/// `flow`'s look: blue to red from 0 to 10 m/s, 2 CSS pixels wide, opaque, on the ground, 80 pixels a second for 10
-/// m/s, 40 particles each 100 × 100 CSS pixels
-const FLOW_SPEEDS: [f32; 2] = [0.0, 10.0];
-const FLOW_COLORS: [f32; 8] = [0.2, 0.4, 0.9, 1.0, 0.9, 0.2, 0.2, 1.0];
-
-/// `flow`'s steps: a second at 30 frames a second
-const FLOW_STEPS: usize = 30;
-
 /// `isard-wgpu`'s `flow`: wind particles moved for a second on flat ground, their trails drawn from the scene's flow
 /// (`isard_scene::weather::flow`)
 #[test]
@@ -1179,70 +895,6 @@ fn flow() {
     flow.prepare(&frame);
     compare(&renderer, &view, &[(flow.list(), &flow)], "flow");
 }
-
-/// `symbols`' glyph atlas: a page of 64 × 64 texels holding 16 glyphs of 16 × 16, each a disc of signed distances
-/// (its edge at 0.75, 192 of 255, as the glyph ranges have it), a little smaller from one glyph to the next
-fn glyph_page() -> Vec<u8> {
-    (0..64 * 64)
-        .map(|i| {
-            let (x, y) = (i % 64, i / 64);
-            let glyph = (y / 16) * 4 + x / 16;
-            let (dx, dy) = (f64::from(x % 16) - 7.5, f64::from(y % 16) - 7.5);
-            let radius = 6.0 - f64::from(glyph) * 0.2;
-            let distance = (dx * dx + dy * dy).sqrt() - radius;
-
-            ((0.75 - distance / 16.0).clamp(0.0, 1.0) * 255.0) as u8
-        })
-        .collect()
-}
-
-/// `symbols`' labels (metres east and north round the center): four words of four glyphs, the glyph atlas's in turn;
-/// their anchors (Mercator, interleaved), boxes, styles and quads as `setSymbols` takes them
-fn symbol_labels(center: DVec2, unit: f64) -> (Vec<f64>, Vec<f32>, Vec<f32>, Vec<f32>) {
-    const PLACES: [(f64, f64); 4] = [(-150.0, 100.0), (120.0, 80.0), (-60.0, -90.0), (160.0, -120.0)];
-    const FILLS: [[f32; 4]; 4] = [
-        [0.1, 0.1, 0.15, 1.0],
-        [0.6, 0.1, 0.1, 1.0],
-        [0.1, 0.3, 0.6, 1.0],
-        [0.1, 0.45, 0.2, 1.0],
-    ];
-    let anchors = PLACES
-        .iter()
-        .flat_map(|&(east, north)| [center.x + east * unit, center.y - north * unit])
-        .collect();
-    let boxes = PLACES.iter().flat_map(|_| [-24.0, -8.0, 24.0, 8.0]).collect();
-    let styles = FILLS
-        .iter()
-        .flat_map(|&fill| isard_core::cartography::symbols::text_style(fill, [1.0; 4], 2.0))
-        .collect();
-    let quads = (0..4u32)
-        .flat_map(|label| {
-            (0..4u32).flat_map(move |k| {
-                let glyph = (label * 4 + k) % 16;
-                let (u, v) = (f64::from(glyph % 4) * 16.0, f64::from(glyph / 4) * 16.0);
-
-                [
-                    label as f32,
-                    -24.0 + k as f32 * 12.0,
-                    -8.0,
-                    12.0,
-                    16.0,
-                    u as f32,
-                    v as f32,
-                    (u + 16.0) as f32,
-                    (v + 16.0) as f32,
-                    1.0,
-                    0.0,
-                ]
-            })
-        })
-        .collect();
-
-    (anchors, boxes, styles, quads)
-}
-
-/// `symbols`' layer style: its shaped size at every zoom, opaque, shown at every zoom, not hidden by buildings
-const SYMBOL_STOPS: [f32; 8] = [0.0, 10.0, 15.0, 22.0, 1.0, 1.0, 1.0, 1.0];
 
 /// `isard-wgpu`'s `symbols`: four words of distance field glyphs placed and faded in, drawn from the scene's symbol
 /// layer (`isard_scene::cartography::symbols`) over a glyph atlas of the GPU's memory
@@ -1302,27 +954,6 @@ fn symbols() {
     symbols.prepare(&frame, 0.0);
     symbols.prepare(&frame, 1000.0);
     compare(&renderer, &view, &[(symbols.list(), &symbols)], "symbols");
-}
-
-/// `picking`'s points (CSS pixels): a grid of 16 × 10 over the frame
-fn pick_points() -> Vec<(u32, u32)> {
-    (0..10)
-        .flat_map(|j| (0..16).map(move |i| (20 + 40 * i, 20 + 40 * j)))
-        .collect()
-}
-
-/// A point picked (CSS pixels) and what is under it: the layer's place among those picked and the feature
-type Picked = ((u32, u32), Option<(u32, u32)>);
-
-/// `picking`'s answers as written: a line a point, `x y` then the layer's place among those picked and the feature, or
-/// `-` for none
-fn pick_lines(hits: &[Picked]) -> String {
-    hits.iter()
-        .map(|&((x, y), hit)| match hit {
-            Some((layer, index)) => format!("{x} {y} {layer} {index}\n"),
-            None => format!("{x} {y} -\n"),
-        })
-        .collect()
 }
 
 /// `isard-wgpu`'s `picking`: the same layers (volumes, lines on the ground, discs) picked by Metal's picking pass
@@ -1453,11 +1084,6 @@ fn picking_over_relief() {
     check_picks("picking-over-relief", &hits);
 }
 
-/// `picking_over_relief`'s discs: `circles`' spread this many times wider, over kilometres; picked within this radius
-/// (CSS pixels: the nearest)
-const RELIEF_CIRCLES: f64 = 120.0;
-const PICK_RADIUS: f64 = 16.0;
-
 /// Compares Metal's picking answers with wgpu's (`data/native/<name>.txt`)
 fn check_picks(name: &str, hits: &[Picked]) {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../wgpu/data/native/{name}.txt"));
@@ -1468,21 +1094,6 @@ fn check_picks(name: &str, hits: &[Picked]) {
         "{name}"
     );
 }
-
-/// `effect_ids`' effect: each feature tinted by its index, its layer's drawn or not, the rest as it is
-const IDS_EFFECT: &str = "fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32> {
-  let c = color(uv);
-  let at = vec2<i32>(p);
-  let feature = feature_at(at);
-
-  if (feature == 0xffffffffu || layer_at(at) == 0u) {
-    return c;
-  }
-
-  let h = f32(feature % 7u) / 6.0;
-
-  return vec4<f32>(mix(c.rgb, vec3<f32>(h, 1.0 - h, 0.5), 0.6), c.a);
-}";
 
 /// `isard-wgpu`'s `effect_ids`: `picking`'s layers and an effect reading the features' ids, drawn from the scene's
 /// graph (its `ids` node: the picking pass over the canvas into a target, each layer's ordinal in turn)
@@ -1563,18 +1174,6 @@ fn effect_ids() {
     };
 
     compare_with_effects(&renderer, (&walk(&scene, &targets), &effects.draws(read)), "effect-ids");
-}
-
-/// `isard-wgpu`'s `models`' instances (`Instance::parse`'s numbers each)
-fn model_instances() -> Vec<f64> {
-    [
-        (-0.0012, 0.0006, 0.0, 3.0),
-        (0.0013, 0.0004, 35.0, 3.5),
-        (0.0, -0.0010, 70.0, 2.5),
-    ]
-    .iter()
-    .flat_map(|&(dlon, dlat, heading, scale)| [CENTER.0 + dlon, CENTER.1 + dlat, 0.0, heading, 0.0, 0.0, scale])
-    .collect()
 }
 
 /// `isard-wgpu`'s `models`: its file (`data/native/model.glb`) decoded here, its image made a mipmapped image of the
@@ -1730,32 +1329,8 @@ fn vector_blocks() {
     }
 }
 
-/// `raster_alone`'s zoom: between two levels, its tiles enlarged
-const RASTER_ALONE_ZOOM: f64 = 10.6;
 /// The slots of `raster_alone`'s pool
 const SLOTS: usize = 256;
-
-/// A tile's pixels as `isard-wgpu`'s native tests serve them: its color, darker squares of 32 pixels, a border of 2
-fn tile_pixels(tile: TileId) -> Vec<u8> {
-    let (z, x, y) = (u32::from(tile.z), tile.x, tile.y);
-    let hash = (z.wrapping_mul(73_856_093) ^ x.wrapping_mul(19_349_663) ^ y.wrapping_mul(83_492_791)).to_le_bytes();
-    let base = [96 + hash[0] / 2, 96 + hash[1] / 2, 96 + hash[2] / 2];
-
-    (0..256u32 * 256)
-        .flat_map(|i| {
-            let (px, py) = (i % 256, i / 256);
-            let border = px < 2 || py < 2 || px > 253 || py > 253;
-            let dark = (px / 32 + py / 32) % 2 == 1;
-            let shade = |c: u8| match (border, dark) {
-                (true, _) => c / 3,
-                (false, true) => c - c / 5,
-                (false, false) => c,
-            };
-
-            [shade(base[0]), shade(base[1]), shade(base[2]), 255]
-        })
-        .collect()
-}
 
 /// Frames a source is given at most to load what its view wants (each loads what the last one's plan misses)
 const LOADING_FRAMES: u64 = 32;
@@ -1789,16 +1364,17 @@ fn raster(gpu: &dyn Gpu, view: &isard_core::view::camera::View, tops: &ReliefTop
         }
         for tile in missing {
             if let Some(slot) = raster.install(tile, None, frame, 0.0) {
-                gpu.write_array(raster.pool(), u32::from(slot), &tile_pixels(tile));
+                gpu.write_array(
+                    raster.pool(),
+                    u32::from(slot),
+                    &tile_pixels(u32::from(tile.z), tile.x, tile.y),
+                );
             }
         }
     }
 
     raster
 }
-
-/// `isard-wgpu`'s native tests' hill (metres, its radius in degrees) round `CENTER`
-const HILL: (f64, f64) = (1500.0, 0.05);
 
 /// The hill's altitudes over `tile` (256², rows from the north), as the native tests' application draws them
 fn hill(tile: TileId) -> Vec<f32> {
@@ -1976,36 +1552,6 @@ fn blocks_in_the_sun() {
         ),
     );
 }
-
-/// `globe_alone`'s zoom: the whole globe in the frame
-const GLOBE_ALONE_ZOOM: f64 = 1.2;
-
-/// `isard-wgpu`'s `EFFECTS`: the frame greyed (its colors, filtered), then what stands solid warmed (where the scene's
-/// depth has something)
-const EFFECTS: [(&str, bool); 2] = [
-    (
-        "fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32> {
-  let c = color(uv);
-  let grey = dot(c.rgb, vec3<f32>(0.3, 0.59, 0.11));
-
-  return vec4<f32>(mix(c.rgb, vec3<f32>(grey), fx.values[0].x), c.a);
-}",
-        false,
-    ),
-    (
-        "fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32> {
-  let c = color_at(vec2<i32>(p));
-  let d = depth_at(vec2<i32>(p));
-
-  if (d >= 1.0) {
-    return c;
-  }
-
-  return vec4<f32>(mix(c.rgb, vec3<f32>(1.0, 0.55, 0.2), 0.35), c.a);
-}",
-        true,
-    ),
-];
 
 /// `isard-wgpu`'s `blocks_with_effects`: `blocks_alone`'s blocks, the camera's depth drawn, then the page's effects over
 /// the frame from the scene's (`isard_scene::effects`), each from the last one's image into the next

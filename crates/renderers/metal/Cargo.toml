@@ -25,6 +25,8 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLAllocation", "MTLBlitCommandEncoder", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLDepthStencil", "MTLDevice", "MTLLibrary", "MTLPixelFormat", "MTLRenderCommandEncoder", "MTLRenderPass", "MTLRenderPipeline", "MTLResource", "MTLSampler", "MTLStageInputOutputDescriptor", "MTLTexture", "MTLTypes", "MTLVertexDescriptor"] }
 
 [dev-dependencies]
+# The scenes both renderers' tests draw (`crates/renderers/scenes`)
+isard-test-scenes = { path = "../scenes" }
 glam = { workspace = true }
 isard-scene = { path = "../../scene" }
 isard-weather = { path = "../../weather" }
