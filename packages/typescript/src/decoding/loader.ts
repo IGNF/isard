@@ -7,7 +7,7 @@
 
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
 import type { DecodedTile, TextureFormats, TileLoaderLike } from '../wasm/isard_tiles3d.js';
-import type { DecoderUrls } from './decoders.ts';
+import type { DecoderModules } from './decoders.ts';
 import type { WorkerReply, WorkerRequest } from './protocol.ts';
 
 interface Pending {
@@ -37,7 +37,8 @@ export class TileLoader implements TileLoaderLike {
     private readonly tiles3d: string,
     private readonly workerUrl: string | URL,
     private readonly size: number,
-    private readonly decoders: DecoderUrls,
+    /** URLs of the Draco and KTX2 modules, for the workers */
+    private readonly decoders: DecoderModules,
     private readonly formats: TextureFormats,
     /** URL of the point cloud module, for the workers */
     private readonly points: string = '',

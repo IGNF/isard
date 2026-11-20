@@ -6,6 +6,9 @@
 //! An opaque image only (a photomesh's): one with transparent pixels keeps RGBA8 (BC1's punch-through alpha would cut
 //! its edges, ETC1 has none), as one whose sides are not multiples of 4 (the GPU's blocks).
 
+#[cfg(feature = "basis")]
+pub mod ktx2;
+
 /// A compressed format of 4 × 4 blocks of 8 bytes
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Block {

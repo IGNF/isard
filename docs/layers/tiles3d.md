@@ -3,7 +3,10 @@
 ::: code-group
 
 ```ts [TypeScript]
-const mesh = map.addTiles3d({ url: 'https://…/tileset.json', maxScreenSpaceError: 8 });
+const mesh = map.addTiles3d({
+  url: "https://…/tileset.json",
+  maxScreenSpaceError: 8,
+});
 mesh.stats(); // { drawn, loaded, inFlight, prefetching, gpuMb, tiles, splats }
 map.fitBounds(await mesh.bounds(), { pitch: 55 }); // framed, once its tileset is read
 ```
@@ -18,7 +21,8 @@ mesh.stats(then=print)  # { drawn, loaded, inFlight, prefetching, gpuMb, tiles, 
 3D Tiles 1.0 (b3dm; i3dm, a model repeated at its instances, east-north-up or by their normals, scaled, each picked
 as its feature; cmpt, its tiles drawn together; and pnts point clouds) and 1.1 (glb, triangles, points and [Gaussian splats](#gaussian-splats)), external tilesets, implicit tiling (quadtree and octree, binary or JSON subtrees,
 box or region volumes), several contents per tile, compressed or not: meshopt and mesh quantization decoded in Rust,
-Draco geometry and KTX2 (Basis Universal) textures decoded in workers by the official modules, loaded on first use;
+Draco geometry and KTX2 (Basis Universal) textures decoded in workers by isard's own modules (the same Rust decoders
+natively: `draco-core`, `basisu`), loaded on first use;
 KTX2 textures stay compressed on the GPU (ASTC, BC7, ETC2 or S3TC). An opaque JPEG or PNG texture (a photomesh's)
 whose sides are multiples of 4 is compressed in the workers too, with its mipmaps, in BC1 or else ETC1 (as ETC2 RGB),
 where the GPU has one of them: an eighth of its memory in RGBA8 (Strasbourg's photomesh in 151 MB of GPU memory in
@@ -37,8 +41,11 @@ JSON arrays). The IGN's Bâtiments 3D answer with their BD TOPO attributes:
 ::: code-group
 
 ```ts [TypeScript]
-const buildings = map.addTiles3d({ url: 'https://…/tileset.json', geoid: true });
-map.on('click', ({ point }) => {
+const buildings = map.addTiles3d({
+  url: "https://…/tileset.json",
+  geoid: true,
+});
+map.on("click", ({ point }) => {
   const hit = map.pickFeature(point, { layers: [buildings] });
   console.log(hit?.feature?.properties); // { cleabs, hauteur, nature, usage_1, nombre_d_etages, … }
 });
@@ -94,7 +101,13 @@ the buildings by their height, their use, their age. It answers a CSS color, or 
 const byHeight = (p: Record<string, unknown>) => {
   const h = Number(p.hauteur);
 
-  return h > 30 ? '#3b528b' : h > 15 ? '#21918c' : h > 0 ? '#5ec962' : undefined;
+  return h > 30
+    ? "#3b528b"
+    : h > 15
+      ? "#21918c"
+      : h > 0
+        ? "#5ec962"
+        : undefined;
 };
 
 const buildings = map.addTiles3d(batiments3d({ featureColor: byHeight }));
@@ -150,12 +163,16 @@ An application listing objects (a simulation's buildings, a table of pipes) brin
 ```ts [TypeScript]
 // The BD TOPO's altitudes (NGF-IGN69) raised by the geoid: heights above the ellipsoid
 const lift = map.geoidHeight([lon, lat]);
-const box = { bounds: [west, south, east, north], bottom: ground + lift, top: roof + lift };
+const box = {
+  bounds: [west, south, east, north],
+  bottom: ground + lift,
+  top: roof + lift,
+};
 const isIt = (p: Record<string, unknown>) => p.cleabs === cleabs;
 
 map.fitBounds(box, { pitch: 55, padding: 80, fly: true });
 await buildings.refine(box);
-buildings.setStyle({ featureColor: (p) => (isIt(p) ? '#ff5a1f' : undefined) });
+buildings.setStyle({ featureColor: (p) => (isIt(p) ? "#ff5a1f" : undefined) });
 buildings.find(isIt); // its properties and its index in its tile, or undefined
 ```
 
@@ -183,7 +200,9 @@ raster layer's. An ortho on the untextured buildings, a solar potential or a hea
 ::: code-group
 
 ```ts [TypeScript]
-const ortho = map.addRaster(geoplateformeWmts('ORTHOIMAGERY.ORTHOPHOTOS', { format: 'image/jpeg' }));
+const ortho = map.addRaster(
+  geoplateformeWmts("ORTHOIMAGERY.ORTHOPHOTOS", { format: "image/jpeg" }),
+);
 const buildings = map.addTiles3d(batiments3d({ drape: { raster: ortho } }));
 buildings.setDrape(undefined); // none again
 ```
@@ -213,7 +232,7 @@ A tileset of Gaussian splats (glTF `KHR_gaussian_splatting`, its splats in acces
 `KHR_gaussian_splatting_compression_spz_2`) is read as any other: `addTiles3d({ url })`.
 
 ```ts
-const scene = map.addTiles3d({ url: 'https://…/splats/tileset.json' });
+const scene = map.addTiles3d({ url: "https://…/splats/tileset.json" });
 scene.stats().splats; // splats drawn in the last frame
 ```
 
@@ -244,11 +263,11 @@ of its spherical harmonics are left out.
 
 ```ts
 const scene = map.addSplats({
-  url: 'https://…/scene.sog',
+  url: "https://…/scene.sog",
   position: [2.3424, 48.8865, 130], // longitude, latitude, height over the ellipsoid (metres)
   heading: 20, // its x axis turned clockwise from the east
   scale: 20, // metres a unit of the scene
-  up: '-y', // its up axis: 'y' (PlayCanvas's), '-y' (the 3DGS trainers', COLMAP's), 'z'
+  up: "-y", // its up axis: 'y' (PlayCanvas's), '-y' (the 3DGS trainers', COLMAP's), 'z'
 });
 ```
 
@@ -282,23 +301,9 @@ the workers (`workers: false` decodes no SPZ).
 Meshes have ellipsoidal heights: over France, the IGN's relief (`terrain: 'ign'`) gets the French geoid height so
 that they sit on the ground (`geoid: true` does it for another model). Without relief, the camera settles on the mesh
 under its center (its lowest surface around it, the street rather than a roof): a mesh can be shown alone (`basemap: 'none'`), with no relief nor imagery to load under it.
-The decoders come from gstatic.com and jsDelivr by default: `decoders` to self-host them.
-
-::: warning Content Security Policy
-The Draco and Basis modules are Emscripten scripts that the decoding worker fetches and imports as modules from
-`blob:` URLs (module workers have no `importScripts`): with a CSP, Draco needs `blob:` in the worker's `script-src` and
-`connect-src` to its folder (`'unsafe-eval'` only where `blob:` is refused). The Basis transcoder (KTX2 textures) needs
-`'unsafe-eval'` as well: its own bindings build functions from strings.
-Self-hosting them is the way to depend on no third party at run time:
-
-```ts
-await GeoMap.create(container, { decoders: { draco: '/decoders/draco/', basis: '/decoders/basis/' } });
-```
-
-Copy `draco_wasm_wrapper_gltf.js` and `draco_decoder_gltf.wasm` (from the `draco3d` package or gstatic; for Draco
-point clouds, the full decoder `draco_wasm_wrapper.js` and `draco_decoder.wasm` too), and
-`basis_transcoder.js` and `basis_transcoder.wasm` (from `three/examples/jsm/libs/basis/`), into those folders. A
-tileset without Draco nor KTX2 loads neither.
-:::
+The Draco and KTX2 decoders are isard's own WebAssembly modules (`isard_draco_bg.wasm`, `isard_basis_bg.wasm`), served
+with the package beside the 3D Tiles module and loaded by the workers with the first tile that needs one: no
+third-party request, nothing more in a Content Security Policy than `'wasm-unsafe-eval'`. A tileset without Draco nor
+KTX2 loads neither. They are the decoders of the native engine too: a tile shows the same in both.
 
 <LiveExample slug="tiles3d" height="440px" />

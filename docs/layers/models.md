@@ -4,7 +4,7 @@
 
 ```ts [TypeScript]
 const turbines = map.addModels({
-  url: 'wind-turbine.glb', // or data: an ArrayBuffer of the file
+  url: "wind-turbine.glb", // or data: an ArrayBuffer of the file
   instances: [
     { lonLat: [2.7955, 44.183], heading: 225 },
     { lonLat: [2.798, 44.1843], heading: 225, scale: 1.1 },
@@ -30,19 +30,19 @@ m.pick_feature(point, {"layers": [turbines]}, then=print)  # { layer, index, fea
 
 A glTF binary (`.glb`) drawn at positions: its meshes uploaded once, every instance drawn in one instanced draw per
 primitive, with depth (the relief and the buildings hide them, they hide what is behind them). The file is decoded as
-3D Tiles content is, by the same decoders: meshopt and mesh quantization in Rust, Draco geometry and KTX2 textures in
-the decoding workers (see [3D Tiles](./tiles3d#decoding-and-heights) for the decoders and the Content Security
+3D Tiles content is, by the same decoders: meshopt and mesh quantization in Rust, Draco geometry and KTX2 textures by
+isard's own modules in the decoding workers (see [3D Tiles](./tiles3d#decoding-and-heights) for the decoders and the Content Security
 Policy). Its scene's node transforms apply; skins, morph targets and animations do not.
 
 Each instance:
 
-| | |
-|---|---|
-| `lonLat` | where its origin stands |
-| `altitude` | metres above the ground (the relief under it, as drawn), 0 by default; above the ellipsoid with `altitudeReference: 'sea'` |
-| `heading` | degrees clockwise from the north of the model's front (glTF's +Z; its up is +Y) |
-| `pitch`, `roll` | degrees, nose up, right side down |
-| `scale` | 1 by default: the file's metres |
+|                 |                                                                                                                            |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `lonLat`        | where its origin stands                                                                                                    |
+| `altitude`      | metres above the ground (the relief under it, as drawn), 0 by default; above the ellipsoid with `altitudeReference: 'sea'` |
+| `heading`       | degrees clockwise from the north of the model's front (glTF's +Z; its up is +Y)                                            |
+| `pitch`, `roll` | degrees, nose up, right side down                                                                                          |
+| `scale`         | 1 by default: the file's metres                                                                                            |
 
 The instances are uploaded once (until they or the relief under them change), and the vertex shader puts each one in
 its east-north-up frame relative to the camera: exact at street level, on the plane and the globe (where instances past
@@ -70,8 +70,18 @@ time: one call a frame while the clock runs, whatever their number.
 
 ```ts [TypeScript]
 const trucks = map.addModels({
-  url: 'truck.glb',
-  instances: [{ path: { points: [[2.295, 48.873], [2.296, 48.874]], times: [0, 60_000] } }],
+  url: "truck.glb",
+  instances: [
+    {
+      path: {
+        points: [
+          [2.295, 48.873],
+          [2.296, 48.874],
+        ],
+        times: [0, 60_000],
+      },
+    },
+  ],
 });
 
 map.play({ range: [0, 60_000] });
@@ -97,16 +107,20 @@ skins bending its meshes (a walker's steps) and its morph targets' weights (a fa
 swells: the vertices blended again as the weights change), every instance at the same point of the clip. A model
 without animations is drawn at its targets' weights at rest (the mesh's `weights`).
 
-| | |
-|---|---|
-| `clip` | the clip, by its name in the file (default its first) |
-| `speed` | seconds of the clip a second (default 1; 0 holds it) |
+|         |                                                                                                                                                                                             |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `clip`  | the clip, by its name in the file (default its first)                                                                                                                                       |
+| `speed` | seconds of the clip a second (default 1; 0 holds it)                                                                                                                                        |
 | `clock` | at the map's time rather than the page's: played and stopped with its clock, `speed` seconds of the clip a second of the map (wheels turning as fast as the instances go along their paths) |
 
 ::: code-group
 
 ```ts [TypeScript]
-const walkers = map.addModels({ url: 'walker.glb', instances, animation: { clip: 'Walk', clock: true } });
+const walkers = map.addModels({
+  url: "walker.glb",
+  instances,
+  animation: { clip: "Walk", clock: true },
+});
 
 walkers.setAnimation(undefined); // at rest
 ```
@@ -135,9 +149,18 @@ raster layer's. With `ground: false` on the raster, its tiles load as the ground
 ::: code-group
 
 ```ts [TypeScript]
-const ortho = map.addRaster(geoplateformeWmts('ORTHOIMAGERY.ORTHOPHOTOS', { format: 'image/jpeg', ground: false }));
-const city = map.addModels({ url: 'city.glb', instances: [{ lonLat: [2.3376, 48.8606] }], drape: { raster: ortho } });
-city.setDrape({ raster: ortho, faces: 'all' }); // the walls too
+const ortho = map.addRaster(
+  geoplateformeWmts("ORTHOIMAGERY.ORTHOPHOTOS", {
+    format: "image/jpeg",
+    ground: false,
+  }),
+);
+const city = map.addModels({
+  url: "city.glb",
+  instances: [{ lonLat: [2.3376, 48.8606] }],
+  drape: { raster: ortho },
+});
+city.setDrape({ raster: ortho, faces: "all" }); // the walls too
 ```
 
 ```python [Python]
@@ -164,9 +187,9 @@ Blender), is read into a glTF binary in the page by `isard/formats`, then drawn 
 ::: code-group
 
 ```ts [TypeScript]
-import { loadCollada } from 'isard/formats';
+import { loadCollada } from "isard/formats";
 
-const data = await loadCollada('building.dae'); // the file and its textures next to it
+const data = await loadCollada("building.dae"); // the file and its textures next to it
 map.addModels({ data, instances: [{ lonLat: [4.2165, 44.844], heading: 36 }] });
 ```
 
@@ -194,19 +217,29 @@ and elements at once, each storey meshed when asked into a glTF binary for `addM
 picked and highlighted as such.
 
 ```ts
-import { loadIfc } from 'isard/formats';
+import { loadIfc } from "isard/formats";
 
-const model = await loadIfc('house.ifc'); // a URL or the file's bytes
-const { lonLat, heading, elevation } = model.place ?? { lonLat: [2.35, 48.85], heading: 0, elevation: 0 };
+const model = await loadIfc("house.ifc"); // a URL or the file's bytes
+const { lonLat, heading, elevation } = model.place ?? {
+  lonLat: [2.35, 48.85],
+  heading: 0,
+  elevation: 0,
+};
 const instance = { lonLat, heading, altitude: elevation };
 const storeys = [];
 
 for (const storey of model.storeys) {
   // Meshed in the worker one at a time, from the lowest: a large model shows as it comes
-  storeys.push(map.addModels({ data: await storey.load(), instances: [instance], altitudeReference: 'sea' }));
+  storeys.push(
+    map.addModels({
+      data: await storey.load(),
+      instances: [instance],
+      altitudeReference: "sea",
+    }),
+  );
 }
 
-map.on('click', async ({ point }) => {
+map.on("click", async ({ point }) => {
   const hit = map.pickFeature(point, { layers: storeys }); // hit.index: the element under the point
   if (!hit) return;
   hit.layer.setHighlight(hit.index); // tinted amber, `setHighlight()` clears it
@@ -253,12 +286,34 @@ the picking are cut alike: what is cut casts no shadow and cannot be clicked.
 
 ```ts
 // Every volume: its foot's altitude, metres above the ground or the ellipsoid (`altitudeReference: 'sea'`), its height
-const common = { altitude: place.elevation - 2.05, altitudeReference: 'sea', height: 6, handles: true } as const;
+const common = {
+  altitude: place.elevation - 2.05,
+  altitudeReference: "sea",
+  height: 6,
+  handles: true,
+} as const;
 
-map.setClipVolume({ shape: 'box', position: place.lonLat, width: 16, length: 20, heading: place.heading, ...common });
-map.setClipVolume({ shape: 'cylinder', position: place.lonLat, radius: 9, ...common });
-map.setClipVolume({ shape: 'polygon', polygon: outline, cut: 'outside', ...common }); // 3 to 16 [lon, lat]
-map.on('clipvolume', (volume) => save(volume)); // each change of its handles
+map.setClipVolume({
+  shape: "box",
+  position: place.lonLat,
+  width: 16,
+  length: 20,
+  heading: place.heading,
+  ...common,
+});
+map.setClipVolume({
+  shape: "cylinder",
+  position: place.lonLat,
+  radius: 9,
+  ...common,
+});
+map.setClipVolume({
+  shape: "polygon",
+  polygon: outline,
+  cut: "outside",
+  ...common,
+}); // 3 to 16 [lon, lat]
+map.on("clipvolume", (volume) => save(volume)); // each change of its handles
 map.setClipVolume(undefined); // the layers whole again
 ```
 

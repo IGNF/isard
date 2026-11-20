@@ -14,15 +14,7 @@ import { withXrAdapters } from './xr.ts';
 /** What making the engine and its workers needs */
 export type Tiles3dEngineOptions = Pick<
   GeoMapOptions,
-  | 'workers'
-  | 'workerUrl'
-  | 'decoders'
-  | 'pointsWasmUrl'
-  | 'tiles3dWasmUrl'
-  | 'webgl2WasmUrl'
-  | 'assetsUrl'
-  | 'quality'
-  | 'antialias'
+  'workers' | 'workerUrl' | 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'webgl2WasmUrl' | 'assetsUrl' | 'quality' | 'antialias'
 >;
 
 /** The engine class of a map (the engine on wgpu, through WebGPU or its WebGL2 fallback: one module, 3D Tiles

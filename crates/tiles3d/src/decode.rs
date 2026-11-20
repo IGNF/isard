@@ -17,11 +17,18 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "draco")]
+pub use draco::decode_draco;
+#[cfg(feature = "native")]
+pub use draco::decode_here;
+
 mod accessor;
 mod animation;
 mod container;
+#[cfg(feature = "draco")]
+mod draco;
 mod gltf;
-#[cfg(any(feature = "module", test))]
+#[cfg(any(feature = "instanced", test))]
 mod i3dm;
 pub mod meshopt;
 mod metadata;
@@ -212,9 +219,9 @@ pub fn decode(
 
     // Instanced and composite tiles: decoded in the workers only (the engines without workers leave them out)
     if matches!(bytes.get(..4), Some(b"i3dm" | b"cmpt")) {
-        #[cfg(any(feature = "module", test))]
+        #[cfg(any(feature = "instanced", test))]
         return decode_instanced(bytes, transform, y_up, (draco, spz));
-        #[cfg(not(any(feature = "module", test)))]
+        #[cfg(not(any(feature = "instanced", test)))]
         return Err("i3dm and cmpt tiles need the decoding workers".to_owned());
     }
 
@@ -232,7 +239,7 @@ pub fn decode(
 }
 
 /// An `.i3dm` or a `.cmpt` (its tiles decoded in turn and merged)
-#[cfg(any(feature = "module", test))]
+#[cfg(any(feature = "instanced", test))]
 fn decode_instanced(
     bytes: &[u8],
     transform: &DMat4,
@@ -263,7 +270,7 @@ fn decode_instanced(
 }
 
 /// The tiles of a Composite (`.cmpt`): after its 16-byte header, each tile whole (its own header's length)
-#[cfg(any(feature = "module", test))]
+#[cfg(any(feature = "instanced", test))]
 fn cmpt_tiles(bytes: &[u8]) -> Result<Vec<&[u8]>, String> {
     let count = crate::bytes::u32_at(bytes, 12)?;
     let end = crate::bytes::u32_at(bytes, 8)?.min(bytes.len());
@@ -285,7 +292,7 @@ fn cmpt_tiles(bytes: &[u8]) -> Result<Vec<&[u8]>, String> {
 
 /// The meshes of a Composite's tiles as one, around the first's anchor: their primitives, images and points; the
 /// features' properties kept when a single tile has some (they index each tile's own features)
-#[cfg(any(feature = "module", test))]
+#[cfg(any(feature = "instanced", test))]
 fn merge(meshes: Vec<Mesh>) -> Result<Mesh, String> {
     let mut meshes = meshes.into_iter();
     let mut out = meshes.next().ok_or("an empty cmpt")?;
@@ -328,7 +335,7 @@ fn merge(meshes: Vec<Mesh>) -> Result<Mesh, String> {
 
 /// An `.i3dm`: its model decoded once, then its triangles repeated at each instance (`tile transform × instance ×
 /// model`), each instance's vertices its feature
-#[cfg(any(feature = "module", test))]
+#[cfg(any(feature = "instanced", test))]
 fn decode_i3dm(
     bytes: &[u8],
     transform: &DMat4,
@@ -407,7 +414,7 @@ fn decode_i3dm(
 
 /// The glTF binary of a b3dm, an i3dm or a glb
 fn glb_of(bytes: &[u8]) -> Result<&[u8], String> {
-    #[cfg(any(feature = "module", test))]
+    #[cfg(any(feature = "instanced", test))]
     if bytes.get(..4) == Some(b"i3dm") {
         return Ok(i3dm::parse(bytes)?.glb);
     }
@@ -511,7 +518,7 @@ pub fn draco_requests(bytes: &[u8]) -> Result<Vec<DracoRequest>, String> {
         return Ok(pnts::draco_request(bytes)?.into_iter().collect());
     }
 
-    #[cfg(any(feature = "module", test))]
+    #[cfg(any(feature = "instanced", test))]
     if bytes.get(..4) == Some(b"cmpt") {
         return Ok(cmpt_tiles(bytes)?
             .into_iter()
@@ -570,7 +577,7 @@ pub fn spz_requests(bytes: &[u8]) -> Result<Vec<Inflated>, String> {
         return Ok(Vec::new());
     }
 
-    #[cfg(any(feature = "module", test))]
+    #[cfg(any(feature = "instanced", test))]
     if bytes.get(..4) == Some(b"cmpt") {
         return Ok(cmpt_tiles(bytes)?
             .into_iter()

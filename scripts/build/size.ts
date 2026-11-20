@@ -228,6 +228,16 @@ const BUDGETS = {
   // 159.2 the 3D Tiles module's vertices quantized (`Quantization`, #426)                                              +0.8
   // 163.8 the 3D Tiles module's opaque images compressed (`texture`, #427)                                            +4.6
   'isard_sog_bg.wasm': 163.8,
+  /** The Draco module (the 3D Tiles module with Draco geometry decoded: draco-core), loaded by the decoding workers with
+   * the first tile of Draco geometry, in place of Google's decoder (gstatic.com) */
+  // 199.1 set with the module: 189.6 KB measured, the 3D Tiles module's 99.4 and draco-core's
+  'isard_draco_bg.wasm': 199.1,
+  /** The KTX2 module (the 3D Tiles module with KTX2 images transcoded: basisu), loaded by the decoding workers with the
+   * first KTX2 image, in place of three.js's Basis transcoder (jsDelivr) */
+  // 633.9 set with the module: 603.7 KB measured, the 3D Tiles module's 99.4 and basisu's, all its sources and targets
+  //       (three.js's C++ transcoder was about 220 KB, but its embind needed `'unsafe-eval'` and a CDN): to trim to
+  //       glTF's sources (ETC1S, UASTC LDR: `KHR_texture_basisu`) and the six targets read
+  'isard_basis_bg.wasm': 633.9,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
    * the main thread), loaded by the basemap workers with the first tile of geometry */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5
@@ -291,7 +301,8 @@ const BUDGETS = {
    * browser has no WebGPU, the grid module's, and those the workers bundle a copy of (3D Tiles, SOG, Potree,
    * tessellation) */
   // 56   set when the package's modules were all counted (#510): 53.3 KB measured, 35.9 of it the fallback's
-  'other bindings': 56,
+  // 64   the Draco and KTX2 modules' bindings (isard's own decoders in place of Google's and three.js's)    +8.0
+  'other bindings': 64,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
@@ -304,7 +315,8 @@ const BUDGETS = {
   // 7.9 the WebGL2 fallback's splats sorted in the decoding workers (`sortSplats`, `forgetSplats`)                       +0.4
   // 8   a 3D Tiles layer's tiles decoded quantized (`quantized`, #426)                                    +0.1
   // 8.2 a tile's opaque images compressed for the GPU (`compressImage`, #427)                           +0.2
-  'decoder.worker.js': 8.2,
+  // 8.7 the Draco and KTX2 modules loaded (their bindings), Emscripten's loaders gone                     +0.5
+  'decoder.worker.js': 8.7,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3
@@ -386,6 +398,8 @@ export const checkSizes = (): boolean => {
     'isard_potree_bg.wasm': ['isard_potree_bg.wasm'],
     'isard_tiles3d_bg.wasm': ['isard_tiles3d_bg.wasm'],
     'isard_sog_bg.wasm': ['isard_sog_bg.wasm'],
+    'isard_draco_bg.wasm': ['isard_draco_bg.wasm'],
+    'isard_basis_bg.wasm': ['isard_basis_bg.wasm'],
     'isard_tess_bg.wasm': ['isard_tess_bg.wasm'],
     'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
     isard_geodesy: ['wasm/isard_geodesy_wasm.js', 'wasm/isard_geodesy.js'],
@@ -396,6 +410,8 @@ export const checkSizes = (): boolean => {
       'wasm/isard_grid.js',
       'wasm/isard_tiles3d.js',
       'wasm/isard_sog.js',
+      'wasm/isard_draco.js',
+      'wasm/isard_basis.js',
       'wasm/isard_potree.js',
       'wasm/isard_tess.js',
     ],

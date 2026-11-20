@@ -480,7 +480,7 @@ impl Tiles3dLayer {
                 Ok(bytes) if is_tileset || tileset::sniff(&bytes) == tileset::Kind::Json => {
                     Arrival::Tileset(bytes, url)
                 }
-                Ok(bytes) => match decode::decode(&bytes, &transform, y_up, &[], &[]) {
+                Ok(bytes) => match decode::decode_here(&bytes, &transform, y_up) {
                     Ok(mesh) => {
                         let mut images = Vec::with_capacity(mesh.images.len());
 

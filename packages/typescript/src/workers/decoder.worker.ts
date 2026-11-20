@@ -1,11 +1,11 @@
 /**
  * Decoding worker: fetches 3D Tiles content, decodes it with the 3D Tiles module (loaded with the first tile), its
- * Draco geometry and KTX2 textures with the optional decoders (loaded on first use), its
+ * Draco geometry and KTX2 textures with isard's Draco and KTX2 modules (loaded on first use), its
  * other images with createImageBitmap (an opaque one then compressed for the GPU, BC1 or ETC1, where it has the
  * format), then transfers GPU-ready arrays back. The chunks of COPC point clouds are
  * fetched by range requests and decoded by the point cloud module (the LAZ decoder), loaded with the first one.
  */
-import { DEFAULT_DECODERS, type DecoderUrls, decodeDraco, transcodeKtx2 } from '../decoding/decoders.ts';
+import { type DecoderModules, decodeWithDraco, transcodeKtx2 } from '../decoding/decoders.ts';
 import type { WorkerReply, WorkerRequest } from '../decoding/protocol.ts';
 import { fetchOk, httpError, request } from '../util/fetch.ts';
 import { readAtMost } from '../util/read.ts';
@@ -26,7 +26,7 @@ import initTiles3d, {
 /** The 3D Tiles module: its URL, and its instance once loaded */
 let tiles3dUrl = '';
 let ready: Promise<unknown> | undefined;
-let decoders: DecoderUrls = DEFAULT_DECODERS;
+let decoders: DecoderModules = { draco: '', basis: '' };
 let formats: TextureFormats = { astc: false, bptc: false, etc: false, s3tc: false };
 /** The SOG module (the 3D Tiles module with SOG's WebP images decoded): its URL, and its instance once loaded */
 let sogUrl = '';
@@ -180,16 +180,18 @@ const load = async (
     const zip = bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4;
 
     sog ??= zip ? initSog({ module_or_path: request(sogUrl) }) : undefined;
-    // Draco geometry first (its module loads on first use), the SPZ streams of splats inflated, then the tile itself
-    const requests = zip ? [] : dracoRequests(bytes);
-    const draco = requests.length > 0 ? await decodeDraco(decoders, requests) : undefined;
+    // The SPZ streams of splats inflated, then the tile itself: by the Draco module with Draco geometry (it loads on
+    // first use), else by the 3D Tiles module
+    const draco = !zip && dracoRequests(bytes).length > 0;
     const streams = zip ? [] : spzRequests(bytes);
     const spz = streams.length > 0 ? await Promise.all(streams.map(gunzip)) : undefined;
     if (zip) await sog;
 
-    const tile = zip
-      ? decodeSog(bytes, transform, yUp, undefined, undefined, false)
-      : decodeTile(bytes, transform, yUp, draco, spz, quantized);
+    const decodeHere = () =>
+      draco
+        ? decodeWithDraco(decoders, bytes, transform, yUp, spz, quantized)
+        : decodeTile(bytes, transform, yUp, undefined, spz, quantized);
+    const tile = zip ? decodeSog(bytes, transform, yUp, undefined, undefined, false) : await decodeHere();
 
     // An image shared by primitives (instanced meshes) is decoded once: the engine then shares its texture
     type Image = NonNullable<(typeof tile.primitives)[number]['image']>;

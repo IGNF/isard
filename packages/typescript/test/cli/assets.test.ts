@@ -37,35 +37,17 @@ const run = async (files: Record<string, unknown>, options: Partial<Parameters<t
 };
 
 describe('isard-assets', () => {
-  test('the decoders and web-ifc copied, what to give the map returned', async () => {
+  test('web-ifc copied, what to give the map returned', async () => {
     const files = Object.fromEntries(
       [
-        'https://www.gstatic.com/draco/versioned/decoders/1.5.7/draco_wasm_wrapper_gltf.js',
-        'https://www.gstatic.com/draco/versioned/decoders/1.5.7/draco_decoder_gltf.wasm',
-        'https://www.gstatic.com/draco/versioned/decoders/1.5.7/draco_wasm_wrapper.js',
-        'https://www.gstatic.com/draco/versioned/decoders/1.5.7/draco_decoder.wasm',
-        'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/basis/basis_transcoder.js',
-        'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/basis/basis_transcoder.wasm',
         'https://cdn.jsdelivr.net/npm/web-ifc@0.0.78/web-ifc-api.js',
         'https://cdn.jsdelivr.net/npm/web-ifc@0.0.78/web-ifc.wasm',
       ].map((url) => [url, url]),
     );
-    const { hosted, written } = await run(files, { parts: ['decoders', 'ifc'] });
+    const { hosted, written } = await run(files, { parts: ['ifc'] });
 
-    expect(hosted).toEqual({
-      decoders: { draco: `${BASE}draco/`, basis: `${BASE}basis/` },
-      webIfc: `${BASE}web-ifc/`,
-    });
-    expect([...written.keys()].sort()).toEqual([
-      'basis/basis_transcoder.js',
-      'basis/basis_transcoder.wasm',
-      'draco/draco_decoder.wasm',
-      'draco/draco_decoder_gltf.wasm',
-      'draco/draco_wasm_wrapper.js',
-      'draco/draco_wasm_wrapper_gltf.js',
-      'web-ifc/web-ifc-api.js',
-      'web-ifc/web-ifc.wasm',
-    ]);
+    expect(hosted).toEqual({ webIfc: `${BASE}web-ifc/` });
+    expect([...written.keys()].sort()).toEqual(['web-ifc/web-ifc-api.js', 'web-ifc/web-ifc.wasm']);
   });
 
   test('a file the folder needs missing fails', async () => {

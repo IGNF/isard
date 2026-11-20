@@ -1,7 +1,8 @@
 /**
  * The files isard loads from third-party hosts by default, gathered into one folder for a closed network
- * (`npx isard-assets <folder> --base <url>`): the Draco and Basis decoders, web-ifc, the labels' fonts, the vector
- * styles with their sprites and fonts, the styles rewritten to take them from the folder. Its sources (the vector
+ * (`npx isard-assets <folder> --base <url>`): web-ifc, the labels' fonts, the vector styles with their sprites and
+ * fonts, the styles rewritten to take them from the folder (the Draco and KTX2 decoders are isard's own modules, served
+ * with the package). Its sources (the vector
  * tiles themselves) are left as they are: a closed network serves its own. What to give the map is returned.
  */
 
@@ -9,13 +10,12 @@ import { DEFAULT_FONT, GLYPHS_URL } from '../cartography/glyphs.ts';
 import { spriteFile } from '../cartography/icons.ts';
 import { OPENFREEMAP_STYLES, PLAN_STYLES, styleFonts } from '../cartography/vectortiles/style.ts';
 import { WEB_IFC } from '../city/ifc.ts';
-import { DEFAULT_DECODERS } from '../decoding/decoders.ts';
 import { isStyle, type Style } from '../style/vectorstyle.ts';
 
 /** What can be gathered */
-export type AssetPart = 'decoders' | 'ifc' | 'fonts' | 'styles';
+export type AssetPart = 'ifc' | 'fonts' | 'styles';
 
-export const ASSET_PARTS: readonly AssetPart[] = ['decoders', 'ifc', 'fonts', 'styles'];
+export const ASSET_PARTS: readonly AssetPart[] = ['ifc', 'fonts', 'styles'];
 
 export interface SelfHostOptions {
   /** The URL the folder will be served at (ending with `/`): written into the styles, given in the options */
@@ -32,22 +32,12 @@ export interface SelfHostOptions {
   log?: (line: string) => void;
 }
 
-/** What to give the map for the folder: the decoders' folders, the fonts, web-ifc's folder, the styles' URLs */
+/** What to give the map for the folder: the fonts, web-ifc's folder, the styles' URLs */
 export interface SelfHosted {
-  decoders?: { draco: string; basis: string };
   glyphs?: string;
   webIfc?: string;
   styles?: Record<string, string>;
 }
-
-/** The decoders' files, by folder */
-const DECODER_FILES = {
-  draco: ['draco_wasm_wrapper_gltf.js', 'draco_decoder_gltf.wasm', 'draco_wasm_wrapper.js', 'draco_decoder.wasm'],
-  basis: ['basis_transcoder.js', 'basis_transcoder.wasm'],
-} as const;
-
-/** The decoders, by their folder */
-const DECODER_KINDS: (keyof typeof DECODER_FILES)[] = ['draco', 'basis'];
 
 /** web-ifc's files, as its worker loads them */
 const IFC_FILES = ['web-ifc-api.js', 'web-ifc.wasm'];
@@ -105,15 +95,6 @@ export const selfHost = async (options: SelfHostOptions): Promise<SelfHosted> =>
   };
   const copy = async (url: string, path: string): Promise<void> => write(path, await required(url));
 
-  if (parts.includes('decoders')) {
-    await Promise.all(
-      DECODER_KINDS.flatMap((kind) =>
-        DECODER_FILES[kind].map((file) => copy(`${DEFAULT_DECODERS[kind]}${file}`, `${kind}/${file}`)),
-      ),
-    );
-    out.decoders = { draco: `${base}draco/`, basis: `${base}basis/` };
-    log('decoders: Draco, Basis');
-  }
   if (parts.includes('ifc')) {
     await Promise.all(IFC_FILES.map((file) => copy(`${WEB_IFC}${file}`, `web-ifc/${file}`)));
     out.webIfc = `${base}web-ifc/`;
@@ -202,7 +183,7 @@ export const selfHost = async (options: SelfHostOptions): Promise<SelfHosted> =>
 
 /** The usage of the command */
 const USAGE =
-  'usage: isard-assets <folder> --base <the URL it is served at> [--only decoders,ifc,fonts,styles] [--last-code 0x24f]';
+  'usage: isard-assets <folder> --base <the URL it is served at> [--only ifc,fonts,styles] [--last-code 0x24f]';
 
 /** The command's arguments: the folder, `--base <url>`, `--only <parts>`, `--last-code <n>` (each also `--flag=value`);
  * the usage thrown for anything else */

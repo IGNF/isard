@@ -69,7 +69,7 @@ packages/typescript/src/
                 the basemap workers' pool, the canvas, credits, the description of a map, effects, immersive sessions
   layers/       the layers' base (layers.ts), custom and shader layers
   style/        MapLibre's style expressions every layer evaluates (vectorstyle.ts), the style's floats
-  decoding/     the 3D Tiles decoding workers: their pool (the tile loader), their protocol, the decoders; basemap/:
+  decoding/     the 3D Tiles decoding workers: their pool (the tile loader), their protocol, the Draco and KTX2 modules' loading; basemap/:
                 what the basemap workers' jobs share (their messages, protocol.ts; their state, the geometry)
   ui/           markers, popups, panels, controls, their CSS, the mouse, touch and keys
   util/         geodesy on the page (geo.ts), colors, math, requests (the page's headers: requests.ts; those that
