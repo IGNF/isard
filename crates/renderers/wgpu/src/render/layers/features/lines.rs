@@ -7,9 +7,7 @@ use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use crate::render::Shared;
 use crate::render::draw::steps::Steps;
-use glam::DVec2;
 use isard_core::draw::{DrawList, Material, Pass};
-use isard_core::mesh::pieces::Grid;
 pub use isard_scene::data::lines::LineLayer as SceneLines;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -135,13 +133,6 @@ impl std::ops::DerefMut for LineLayer {
     fn deref_mut(&mut self) -> &mut SceneLines {
         &mut self.scene
     }
-}
-
-/// Mercator bounds of the grid pieces are sorted by: the extent the relief is read over
-pub(crate) fn grid_extent(grid: &Grid) -> (DVec2, DVec2) {
-    let size = DVec2::new(f64::from(grid.cols), f64::from(grid.rows)) * grid.size;
-
-    (grid.min, grid.min + size)
 }
 
 /// A buffer of `usage` holding `bytes` (at least 4: a buffer is never empty). One usage each: WebGL2 binds a buffer

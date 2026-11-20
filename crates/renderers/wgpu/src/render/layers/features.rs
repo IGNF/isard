@@ -27,10 +27,12 @@ use crate::render::layers::extrusions::ExtrusionLayer;
 use crate::render::layers::vectors::VectorLayer;
 use crate::render::shared::table;
 use isard_core::draw::gpu::Gpu;
+#[cfg(target_arch = "wasm32")]
 use isard_core::style::RAMP_TEXELS as RAMP;
 pub use isard_scene::features::Features;
 
-/// A ramp: `RAMP_TEXELS` RGBA8 texels, read linearly
+/// A ramp: `RAMP_TEXELS` RGBA8 texels, read linearly (the point clouds')
+#[cfg(target_arch = "wasm32")]
 pub fn ramp_texture(device: &wgpu::Device, label: &str) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),

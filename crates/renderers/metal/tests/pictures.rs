@@ -18,6 +18,7 @@ use isard_core::draw::graph::Drawn;
 use isard_core::draw::{DrawList, Resources};
 use isard_core::mesh::polylines::Polylines;
 use isard_core::mesh::shapes::Polygons;
+use isard_core::networks::NetworkStyle;
 use isard_core::raster::cache::Motion;
 use isard_core::relief::terrain_levels;
 use isard_core::view::camera::Camera;
@@ -35,6 +36,7 @@ use isard_scene::data::volumes::VolumeLayer;
 use isard_scene::effects::Effects;
 use isard_scene::graph::{Scene, Targets, walk};
 use isard_scene::ground::{Clock, Grid, Ground, Look};
+use isard_scene::networks::network::NetworkLayer;
 use isard_scene::raster::{Kind, RasterTiles};
 use isard_scene::shadows::{Shadows, Sun};
 use std::io::Write;
@@ -967,6 +969,139 @@ fn feature_volumes() {
     gpu.release();
     volumes.prepare(&frame);
     compare(&renderer, &view, &[(volumes.list(), &volumes)], "feature-volumes");
+}
+
+/// A network's grid: `side` × `side` nodes `spacing` metres apart round `center` (`unit` Mercator units a metre), each
+/// joined to its east and south neighbours; its nodes (Mercator, interleaved), its edges, and the values of a front
+/// from the north-west corner (one node unreached)
+fn network_grid(center: DVec2, unit: f64, (side, spacing): (u32, f64)) -> (Vec<f64>, Vec<u32>, Vec<f32>) {
+    let half = f64::from(side - 1) / 2.0;
+    let nodes: Vec<(u32, u32)> = (0..side).flat_map(|j| (0..side).map(move |i| (i, j))).collect();
+    let mercator = nodes
+        .iter()
+        .flat_map(|&(i, j)| {
+            let (east, north) = ((f64::from(i) - half) * spacing, (half - f64::from(j)) * spacing);
+
+            [center.x + east * unit, center.y - north * unit]
+        })
+        .collect();
+    let edges = nodes
+        .iter()
+        .flat_map(|&(i, j)| {
+            let n = j * side + i;
+            let east = (i + 1 < side).then_some([n, n + 1]);
+            let south = (j + 1 < side).then_some([n, n + side]);
+
+            east.into_iter().chain(south).flatten()
+        })
+        .collect();
+    let values = nodes
+        .iter()
+        .map(|&(i, j)| {
+            if (i, j) == (side - 1, 0) {
+                -1.0
+            } else {
+                (i + j) as f32 * 60.0
+            }
+        })
+        .collect();
+
+    (mercator, edges, values)
+}
+
+/// A network's style (`NetworkStyle::from_floats`): its width and halo's (CSS pixels, at every zoom), its maximum,
+/// contours every 120, opaque, its halo's opacity, grey where unreached, no fade
+fn network_style(width: f32, halo: (f32, f32), max: f32) -> [f32; 25] {
+    let mut floats = [0.0; 25];
+
+    floats[..4].copy_from_slice(&[0.0, 10.0, 15.0, 22.0]);
+    floats[4..8].fill(width);
+    floats[8..12].copy_from_slice(&[0.0, 10.0, 15.0, 22.0]);
+    floats[12..16].fill(halo.0);
+    floats[16..20].copy_from_slice(&[max, 120.0, 1.0, halo.1]);
+    floats[20..24].copy_from_slice(&[0.5, 0.5, 0.5, 1.0]);
+
+    floats
+}
+
+/// `isard-wgpu`'s `network`: a grid of streets on flat ground colored by a front from a corner, drawn from the scene's
+/// network (`isard_scene::networks::network`)
+#[test]
+fn network() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let (mercator, edges, values) = network_grid(center, unit_at(center), (6, 80.0));
+    let style = NetworkStyle::from_floats(&network_style(6.0, (0.0, 0.0), 600.0)).expect("a style");
+    let mut network = NetworkLayer::new(gpu, &mercator, &edges, None, None, style).expect("a network");
+
+    network.set_values(gpu, &values);
+
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    network.prepare(&frame, None);
+    compare(&renderer, &view, &[(network.list(), &network)], "network");
+}
+
+/// `isard-wgpu`'s `network_over_relief`: a network over `raster_over_relief`'s ground, its halo drawn directly
+/// before its lines, drawn from the scene's network
+#[test]
+fn network_over_relief() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut camera = Camera::new(CENTER.0, CENTER.1, 10.0);
+
+    camera.set_view(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let mut relief = relief(gpu, &mut camera);
+    let view = camera.view();
+    let tops = ReliefTops::new(relief.tops(1.0));
+    let mut raster = raster(gpu, &view, &tops);
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: LOADING_FRAMES + 1,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let index = ground
+        .draw(&view, &mut [&mut raster], Some((&mut relief, 1.0)), clock, None)
+        .expect("tiles to draw");
+
+    ground.upload(gpu);
+
+    let list = ground.list(index, &view);
+    let center = mercator_center();
+    let (mercator, edges, values) = network_grid(center, unit_at(center), (7, 3000.0));
+    let style = NetworkStyle::from_floats(&network_style(4.0, (18.0, 0.4), 720.0)).expect("a style");
+    let mut network = NetworkLayer::new(gpu, &mercator, &edges, None, None, style).expect("a network");
+
+    network.set_values(gpu, &values);
+
+    let frame = Frame {
+        relief: Some((&relief, 1.0)),
+        ..frame(gpu, (&camera, &view))
+    };
+
+    network.prepare(&frame, None);
+    compare(
+        &renderer,
+        &view,
+        &[(&list, &ground), (network.list(), &network)],
+        "network-over-relief",
+    );
 }
 
 /// `isard-wgpu`'s `feature_lines`: line layers on the ground (a road, a translucent line crossing itself) and in space

@@ -1,7 +1,8 @@
 //! The JavaScript API of the network layers: the network added, its values, costs, scales, ramp and style, its counts
 
-use super::{NetworkLayer, NetworkStyle};
+use super::NetworkLayer;
 use crate::engine::Engine;
+use isard_core::networks::NetworkStyle;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -43,7 +44,7 @@ impl Engine {
     ) -> Result<u32, crate::host::Error> {
         let style = NetworkStyle::from_floats(style).ok_or("a network style is 25 numbers")?;
         let lines = line_start.as_deref().zip(line_points.as_deref());
-        let layer = NetworkLayer::new(self, mercator, edges, lines, costs.as_deref(), style)?;
+        let layer = NetworkLayer::new(self, (mercator, edges), lines, costs.as_deref(), style)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -65,10 +66,10 @@ impl Engine {
         reason = "a wasm-bindgen export: JavaScript hands its values over"
     )]
     pub fn set_network_costs(&mut self, id: u32, costs: Option<Box<[f32]>>) {
-        let queue = self.gpu.queue.clone();
+        let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<NetworkLayer>(id) {
-            layer.set_costs(&queue, costs.as_deref());
+            layer.set_costs(&shared.memory, costs.as_deref());
         }
     }
 
@@ -89,10 +90,10 @@ impl Engine {
         reason = "a wasm-bindgen export: JavaScript hands its values over"
     )]
     pub fn set_network_scales(&mut self, id: u32, scales: Option<Box<[f32]>>) {
-        let queue = self.gpu.queue.clone();
+        let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<NetworkLayer>(id) {
-            layer.set_scales(&queue, scales.as_deref());
+            layer.set_scales(&shared.memory, scales.as_deref());
         }
     }
 
@@ -103,10 +104,10 @@ impl Engine {
         reason = "a wasm-bindgen export: JavaScript hands its values over"
     )]
     pub fn set_network_ramp(&mut self, id: u32, rgba: Option<Box<[u8]>>) {
-        let queue = self.gpu.queue.clone();
+        let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<NetworkLayer>(id) {
-            layer.set_ramp(&queue, rgba.as_deref());
+            layer.set_ramp(&shared.memory, rgba.as_deref());
         }
     }
 }

@@ -286,6 +286,31 @@ pub fn fills(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
     }))
 }
 
+/// A network's group (2): a pass's slot of its uniforms (its offset given per draw), the nodes' values, the edges'
+/// nodes, costs and scales, the ramp and its sampler; None before the first network made the material's pipelines (and
+/// its layout)
+pub fn network(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let layout = &shared.materials.network.get()?.layout;
+
+    Some(shared.memory.group(key("network", group), |objects| {
+        let slot = size_of::<isard_scene::networks::network::NetworkUniforms>() as u64;
+        let entries = [
+            uniforms(objects, group, slot),
+            texture(1, table(objects, group, 0)),
+            texture(2, table(objects, group, 1)),
+            texture(3, table(objects, group, 2)),
+            texture(4, table(objects, group, 3)),
+            texture(5, table(objects, group, 4)),
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: wgpu::BindingResource::Sampler(&shared.linear),
+            },
+        ];
+
+        create(shared, "network", layout, &entries)
+    }))
+}
+
 /// A volume layer's group (3): its features' floors and ceilings (binding 1, no uniforms); None before the first
 /// volume layer made the material's pipelines (and its layout)
 pub fn volumes(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {

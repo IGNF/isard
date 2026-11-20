@@ -119,6 +119,13 @@ pub enum Material {
         /// In space
         lifted: bool,
     },
+    /// A network's pieces (`mesh::pieces::Piece` instances, as a line layer's), colored by the values of their edges'
+    /// nodes; `halo`, its halo drawn directly, wide and faint, before its lines (in relief, or where the backend draws
+    /// no heat map)
+    Network {
+        /// Its halo
+        halo: bool,
+    },
     /// A volume layer's prisms (`mesh::volumes::VolumeVertex`, indexed): stood between their features' floors and
     /// ceilings, translucent, hidden by what stands before them
     Volumes,
@@ -160,6 +167,7 @@ impl Material {
                 volume: true,
                 varied: false,
             }
+            | Self::Network { halo: true }
             | Self::Ground { lifted: false }
             | Self::Space
             | Self::Atmosphere
@@ -170,7 +178,8 @@ impl Material {
             | Self::Circles
             | Self::Lines { .. }
             | Self::Fills { .. }
-            | Self::Volumes => Passes::NONE.with(Pass::Color).with(Pass::Pick),
+            | Self::Volumes
+            | Self::Network { halo: false } => Passes::NONE.with(Pass::Color).with(Pass::Pick),
             Self::TileGlow => Passes::NONE.with(Pass::Lights),
             Self::Ground { lifted: true } => Passes::NONE.with(Pass::Color).with(Pass::Depth).with(Pass::Pick),
         }
@@ -459,6 +468,14 @@ pub enum Bindings<'a> {
         features: Group<'a>,
         /// The layer's uniforms
         circles: Group<'a>,
+    },
+    /// A network's draw (`Material::Network`): no features' group, its own at 2
+    Network {
+        /// Its anchor over the ground (`draw::overlay`)
+        overlay: Group<'a>,
+        /// A pass's uniforms (its slot: the lines' or the halo's), the nodes' values, the edges' nodes, costs and
+        /// scales, the ramp (its sampler the backend's)
+        network: Group<'a>,
     },
     /// A volume layer's draw (`Material::Volumes`)
     Volumes {

@@ -392,6 +392,25 @@ const PICK_VOLUMES: [Step; 1] = [over(
     Stencil::None,
     Blend::Replace,
 )];
+/// A network's pieces: its lines, hidden by the hills, picked the same; its halo drawn directly, wide, before them
+const NETWORK: [Step; 1] = [over(
+    ("vertex", "fragment"),
+    Compare::LessEqual,
+    Stencil::None,
+    Blend::Alpha,
+)];
+const PICK_NETWORK: [Step; 1] = [over(
+    ("vertex", "fragment_pick"),
+    Compare::LessEqual,
+    Stencil::None,
+    Blend::Replace,
+)];
+const NETWORK_HALO: [Step; 1] = [over(
+    ("vertex", "fragment_halo"),
+    Compare::LessEqual,
+    Stencil::None,
+    Blend::Alpha,
+)];
 /// Bent along the relief, hidden by what is nearer
 const LINES: [Step; 1] = [over(
     ("vertex_bent", "fragment_bent"),
@@ -664,6 +683,7 @@ impl Material {
             Self::Lines { .. } => Shader::Lines,
             Self::Fills { .. } => Shader::Fills,
             Self::Volumes => Shader::Volumes,
+            Self::Network { .. } => Shader::Network,
         }
     }
 
@@ -683,6 +703,13 @@ impl Material {
             Self::TileFills { .. } | Self::Fills { .. } | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
             Self::TileLines { .. } | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
             Self::TileCircles | Self::Circles => one(&POINT_BUFFER, Topology::Strip),
+            // Each piece a strip built on screen, as a line layer's
+            Self::Network { .. } => Vertices {
+                buffers: LINE_BUFFERS.split_at(1).0,
+                topology: Topology::Strip,
+                front: Winding::Counterclockwise,
+                cull: false,
+            },
             // Each piece a strip built on screen
             Self::Lines { lifted, .. } => Vertices {
                 buffers: if lifted {
@@ -780,6 +807,9 @@ impl Material {
             ) => &VOLUME_FILLS_VARIED,
             (Self::Fills { volume: false, .. }, Pass::Pick) => &FILL_IDS,
             (Self::Volumes, Pass::Color) => &VOLUMES,
+            (Self::Network { halo: false }, Pass::Color) => &NETWORK,
+            (Self::Network { halo: false }, Pass::Pick) => &PICK_NETWORK,
+            (Self::Network { halo: true }, Pass::Color) => &NETWORK_HALO,
             (Self::Volumes, Pass::Pick) => &PICK_VOLUMES,
             (
                 Self::Fills {
@@ -810,7 +840,8 @@ impl Material {
                 | Self::Circles
                 | Self::Lines { .. }
                 | Self::Fills { .. }
-                | Self::Volumes,
+                | Self::Volumes
+                | Self::Network { .. },
                 _,
             ) => &[],
         }
@@ -902,6 +933,8 @@ mod tests {
                 varied: true,
             },
             Material::Volumes,
+            Material::Network { halo: false },
+            Material::Network { halo: true },
         ];
 
         for material in materials {

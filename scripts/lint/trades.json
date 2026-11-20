@@ -23,7 +23,7 @@
     "networks": {
       "about": "Networks and their flows of traffic",
       "ts": "networks",
-      "rust": ["crates/core/src/networks.rs"],
+      "rust": ["crates/core/src/networks.rs", "crates/scene/src/networks"],
       "uses": ["data"]
     },
     "relief": {

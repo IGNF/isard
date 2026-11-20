@@ -507,6 +507,142 @@ fn feature_volumes() {
     compare("feature-volumes", &frame);
 }
 
+/// A network's grid: `side` × `side` nodes `spacing` metres apart round `center` (`unit` Mercator units a metre), each
+/// joined to its east and south neighbours; its nodes (Mercator, interleaved), its edges, and the values of a front
+/// from the north-west corner (one node unreached)
+fn network_grid(center: (f64, f64), unit: f64, (side, spacing): (u32, f64)) -> (Vec<f64>, Vec<u32>, Vec<f32>) {
+    let half = f64::from(side - 1) / 2.0;
+    let nodes: Vec<(u32, u32)> = (0..side).flat_map(|j| (0..side).map(move |i| (i, j))).collect();
+    let mercator = nodes
+        .iter()
+        .flat_map(|&(i, j)| {
+            let (east, north) = ((f64::from(i) - half) * spacing, (half - f64::from(j)) * spacing);
+
+            [center.0 + east * unit, center.1 - north * unit]
+        })
+        .collect();
+    let edges = nodes
+        .iter()
+        .flat_map(|&(i, j)| {
+            let n = j * side + i;
+            let east = (i + 1 < side).then_some([n, n + 1]);
+            let south = (j + 1 < side).then_some([n, n + side]);
+
+            east.into_iter().chain(south).flatten()
+        })
+        .collect();
+    let values = nodes
+        .iter()
+        .map(|&(i, j)| {
+            if (i, j) == (side - 1, 0) {
+                -1.0
+            } else {
+                (i + j) as f32 * 60.0
+            }
+        })
+        .collect();
+
+    (mercator, edges, values)
+}
+
+/// A network's style (`NetworkStyle::from_floats`): its width and halo's (CSS pixels, at every zoom), its maximum,
+/// contours every 120, opaque, its halo's opacity, grey where unreached, no fade
+fn network_style(width: f32, halo: (f32, f32), max: f32) -> [f32; 25] {
+    let mut floats = [0.0; 25];
+
+    floats[..4].copy_from_slice(&[0.0, 10.0, 15.0, 22.0]);
+    floats[4..8].fill(width);
+    floats[8..12].copy_from_slice(&[0.0, 10.0, 15.0, 22.0]);
+    floats[12..16].fill(halo.0);
+    floats[16..20].copy_from_slice(&[max, 120.0, 1.0, halo.1]);
+    floats[20..24].copy_from_slice(&[0.5, 0.5, 0.5, 1.0]);
+
+    floats
+}
+
+/// A network (`Material::Network`) on flat ground: a grid of streets colored by a front from a corner, one node
+/// unreached, no halo, tilted: the picture `isard-metal` draws the same layer to (its test `network`)
+#[test]
+fn network() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit;
+    let (mercator, edges, values) = network_grid(center, unit, (6, 80.0));
+    let network = engine
+        .add_network(
+            &mercator,
+            &edges,
+            None,
+            None,
+            None,
+            &network_style(6.0, (0.0, 0.0), 600.0),
+        )
+        .expect("a network");
+
+    engine.set_network_values(network, &values);
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("network", &frame);
+}
+
+/// A network over the hill's relief (`raster_over_relief`'s), with its halo drawn directly before its lines (no heat
+/// map in relief), its pieces bent along the ground: the picture `isard-metal` draws the same layer to (its test
+/// `network_over_relief`)
+#[test]
+fn network_over_relief() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    set_network(Some(Rc::new(Server)));
+    set_decoder(Some(Rc::new(Png)));
+    engine.set_terrain(
+        Some("hill".to_owned()),
+        1.0,
+        None,
+        Some(false),
+        Some(TileLoader(Rc::new(Hill))),
+    );
+    engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
+
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit;
+    let (mercator, edges, values) = network_grid(center, unit, (7, 3000.0));
+    let network = engine
+        .add_network(
+            &mercator,
+            &edges,
+            None,
+            None,
+            None,
+            &network_style(4.0, (18.0, 0.4), 720.0),
+        )
+        .expect("a network");
+
+    engine.set_network_values(network, &values);
+    engine.set_camera(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("network-over-relief", &frame);
+}
+
 /// Line layers (a GeoJSON's lines: `Material::Lines`): on the ground a road and a translucent line crossing itself
 /// (each pixel blended once), in space a line rising over them, tilted: the picture `isard-metal` draws the same layers
 /// to (its test `feature_lines`, from the scene's line layers)
