@@ -27,8 +27,10 @@ pub use mask::MaskPass;
 
 pub use isard_core::raster::{INSTANCE, STACK};
 pub use isard_core::relief::{terrain_geoid, terrain_levels};
+pub(crate) use isard_scene::ground::TILE_PX;
+pub use isard_scene::ground::{Clock, GROUND_UNIFORMS};
+pub use pass::RasterPass;
 pub(crate) use pass::empty;
-pub use pass::{Clock, GROUND_UNIFORMS, RasterPass};
 
 use crate::host::{Abort, Aborts, CapLoader, DecodedImage, Fetch, TileLoader};
 use crate::layer::Loading;
@@ -43,6 +45,7 @@ use isard_core::raster::{DESCENDANT_LEVELS, TILE, data};
 use isard_core::relief;
 use isard_core::view::camera::View;
 use isard_core::view::tiles::{self, Selected, TileId};
+use isard_scene::ground::{GroundSource, Look};
 use mask::Job;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -54,8 +57,6 @@ pub const MAX_Z: u8 = 30;
 const SLOTS: usize = 256;
 /// GPU memory of the pool of a layer with larger tiles (bytes): its slot count follows, from 96 to `SLOTS`
 const POOL_BYTES: usize = 96 << 20;
-/// Target size of a tile on screen, CSS pixels: tiles are shown between 181 and 362 px
-pub(crate) const TILE_PX: f64 = 362.0;
 /// Pauses before the retries of a tile after a transient error (milliseconds; the last attempt has none)
 const RETRY_PAUSES_MS: [f64; 3] = [400.0, 800.0, 0.0];
 /// Pause of a source's new requests after its server asked for fewer (429, 503; ms)
@@ -875,15 +876,6 @@ impl RasterSource {
         }
     }
 
-    /// What this source draws on the area of `tile` (see `Cache::sample`)
-    fn sample(&mut self, tile: TileId, frame: u64, now: f64, fade_ms: f64) -> Sample {
-        let (sample, fading) = self.cache.sample(tile, frame, now, fade_ms);
-
-        self.fading |= fading;
-
-        sample
-    }
-
     /// Where the altitudes of `tile` are in the pool (see `Cache::heights`)
     pub fn heights(&mut self, tile: TileId, frame: u64) -> [f32; 4] {
         self.cache.heights(tile, frame)
@@ -951,6 +943,33 @@ fn redraw_in(ms: f64, redraw: &Rc<dyn Fn()>, done: Option<Rc<Cell<bool>>>) {
             redraw();
         }
     });
+}
+
+impl GroundSource for RasterSource {
+    fn tiles(&self) -> &[TileId] {
+        &self.plan.tiles
+    }
+
+    fn look(&self) -> Look {
+        Look {
+            opacity: self.options.opacity,
+            saturation: self.options.saturation,
+            clip: self.clip,
+        }
+    }
+
+    /// What it draws on the area of `tile` (see `Cache::sample`), a frame asked for while it fades in
+    fn sample(&mut self, tile: TileId, clock: Clock) -> Sample {
+        let (sample, fading) = self.cache.sample(tile, clock.frame, clock.now, clock.fade_ms);
+
+        self.fading |= fading;
+
+        sample
+    }
+
+    fn heights(&mut self, tile: TileId, frame: u64) -> [f32; 4] {
+        RasterSource::heights(self, tile, frame)
+    }
 }
 
 impl TilePool for RasterSource {

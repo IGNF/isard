@@ -15,10 +15,6 @@ pub struct Grid {
 impl Grid {
     /// Index count of the full grid
     pub const FULL: u32 = tile_grid::FULL;
-    /// The skirt's
-    pub const SKIRT: u32 = tile_grid::SKIRT;
-    /// The corner-only quad's indices
-    pub const CORNERS: std::ops::Range<u32> = tile_grid::CORNERS;
 
     /// Its vertex buffer's layout: a vec2 at location 0
     pub const LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {
