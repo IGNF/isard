@@ -1023,6 +1023,11 @@ impl Renderer {
                             sublayer,
                         } => vec![overlay, features, sublayer],
                         Bindings::Fills { fills, features } => vec![fills, features],
+                        Bindings::Volumes {
+                            overlay,
+                            features,
+                            heights,
+                        } => vec![overlay, features, heights],
                         Bindings::Lines {
                             overlay,
                             features,
@@ -1099,7 +1104,11 @@ impl Renderer {
                 Slot::Buffer(at) => {
                     // Its uniforms at binding 0, another buffer of the group by its number after (an effect's layers)
                     let (buffer, offset): (&ProtocolObject<dyn MTLBuffer>, usize) = if binding == 0 {
-                        (objects.buffer(bound.uniforms), bound.offset.unwrap_or(0) as usize)
+                        let Some(uniforms) = bound.uniforms else {
+                            continue;
+                        };
+
+                        (objects.buffer(uniforms), bound.offset.unwrap_or(0) as usize)
                     } else {
                         let Some(buffer) = bound
                             .objects

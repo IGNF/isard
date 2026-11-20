@@ -57,6 +57,15 @@ impl<T: draw::Resources> Resources for T {
                 Some((groups::tile_features(shared, &features), features.offset)),
                 Some((groups::vector_sublayers(shared, &sublayer)?, sublayer.offset)),
             ]),
+            draw::Bindings::Volumes {
+                overlay,
+                features,
+                heights,
+            } => Some([
+                Some((groups::overlay(shared, &overlay), overlay.offset)),
+                Some((groups::features(shared, &features), features.offset)),
+                Some((groups::volumes(shared, &heights)?, None)),
+            ]),
             draw::Bindings::Fills { fills, features } => Some([
                 Some((groups::fills(shared, &fills)?, fills.offset)),
                 Some((groups::features(shared, &features), features.offset)),
@@ -97,6 +106,8 @@ pub struct Materials {
     pub tiles: OnceCell<steps::Steps>,
     /// A circle layer's (`Material::Circles`)
     pub circles: OnceCell<Rc<crate::render::layers::features::circles::Pipelines>>,
+    /// A volume layer's (`Material::Volumes`)
+    pub volumes: OnceCell<Rc<crate::render::layers::features::volumes::Pipelines>>,
     /// A fill layer's (`Material::Fills`)
     pub fills: OnceCell<Rc<crate::render::layers::features::fills::Pipelines>>,
     /// A line layer's (`Material::Lines`)
@@ -116,6 +127,7 @@ impl Materials {
             Material::Circles => self.circles.get().map(|circles| &circles.steps),
             Material::Lines { .. } => self.lines.get().map(|lines| &lines.steps),
             Material::Fills { .. } => self.fills.get().map(|fills| &fills.steps),
+            Material::Volumes => self.volumes.get().map(|volumes| &volumes.steps),
             _ => self.tiles.get(),
         };
 

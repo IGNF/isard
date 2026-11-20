@@ -119,6 +119,9 @@ pub enum Material {
         /// In space
         lifted: bool,
     },
+    /// A volume layer's prisms (`mesh::volumes::VolumeVertex`, indexed): stood between their features' floors and
+    /// ceilings, translucent, hidden by what stands before them
+    Volumes,
     /// A fill layer's triangles (`mesh::shapes::Vertex`, indexed): on flat ground as they are; over the relief
     /// (`volume`) a shadow volume, its prisms' faces counted behind the ground then the ground colored where they
     /// count; `varied`, each pixel's color from its feature read where it lies (a backend's pass before the frame's)
@@ -162,9 +165,12 @@ impl Material {
             | Self::Atmosphere
             | Self::Globe
             | Self::Shade => Passes::NONE.with(Pass::Color),
-            Self::TileLines { .. } | Self::TileCircles | Self::Circles | Self::Lines { .. } | Self::Fills { .. } => {
-                Passes::NONE.with(Pass::Color).with(Pass::Pick)
-            }
+            Self::TileLines { .. }
+            | Self::TileCircles
+            | Self::Circles
+            | Self::Lines { .. }
+            | Self::Fills { .. }
+            | Self::Volumes => Passes::NONE.with(Pass::Color).with(Pass::Pick),
             Self::TileGlow => Passes::NONE.with(Pass::Lights),
             Self::Ground { lifted: true } => Passes::NONE.with(Pass::Color).with(Pass::Depth).with(Pass::Pick),
         }
@@ -368,8 +374,8 @@ impl DrawList {
 /// binds lives
 #[derive(Clone, Copy, Debug)]
 pub struct Group<'a> {
-    /// Its uniforms (binding 0)
-    pub uniforms: &'a gpu::Buffer,
+    /// Its uniforms (binding 0); none for a group of tables alone, binding 0 unused (a volume layer's heights)
+    pub uniforms: Option<&'a gpu::Buffer>,
     /// Where the draw reads its uniforms (bytes), when they hold a slot per part of the layer (a vector layer's
     /// sublayers) and the material's layout binds one slot: the same group for every part, the slot chosen per draw.
     /// None: the uniforms whole
@@ -388,12 +394,21 @@ impl<'a> Group<'a> {
     /// A group binding `uniforms` whole and `objects`, the slots past them empty
     #[must_use]
     pub fn new(uniforms: &'a gpu::Buffer, objects: &[Option<gpu::Object>]) -> Self {
+        Self {
+            uniforms: Some(uniforms),
+            ..Self::tables(objects)
+        }
+    }
+
+    /// A group of `objects` alone, no uniforms at binding 0
+    #[must_use]
+    pub fn tables(objects: &[Option<gpu::Object>]) -> Self {
         let mut all = [None; GROUP_OBJECTS];
 
         all[..objects.len()].copy_from_slice(objects);
 
         Self {
-            uniforms,
+            uniforms: None,
             offset: None,
             objects: all,
         }
@@ -444,6 +459,15 @@ pub enum Bindings<'a> {
         features: Group<'a>,
         /// The layer's uniforms
         circles: Group<'a>,
+    },
+    /// A volume layer's draw (`Material::Volumes`)
+    Volumes {
+        /// Its anchor over the ground (`draw::overlay`)
+        overlay: Group<'a>,
+        /// Its features' tables
+        features: Group<'a>,
+        /// Its features' floors and ceilings (a table at binding 1, no uniforms: `Group::tables`)
+        heights: Group<'a>,
     },
     /// A fill layer's draw (`Material::Fills`)
     Fills {

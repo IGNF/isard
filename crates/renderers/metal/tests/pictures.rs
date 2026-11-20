@@ -31,6 +31,7 @@ use isard_scene::city::extrusions::ExtrusionLayer;
 use isard_scene::data::circles::CircleLayer;
 use isard_scene::data::fills::FillLayer;
 use isard_scene::data::lines::LineLayer;
+use isard_scene::data::volumes::VolumeLayer;
 use isard_scene::effects::Effects;
 use isard_scene::graph::{Scene, Targets, walk};
 use isard_scene::ground::{Clock, Grid, Ground, Look};
@@ -918,6 +919,54 @@ fn fills_over_relief() {
         &[(&list, &ground), (fills.list(), &fills)],
         "fills-over-relief",
     );
+}
+
+/// `feature_volumes`' heights: per feature its floor and ceiling (metres), above the ground; `FILL_POLYGONS` their
+/// polygons
+const VOLUME_HEIGHTS: [f32; 8] = [0.0, 60.0, 0.0, 0.0, 40.0, 120.0, 0.0, 0.0];
+
+/// A volume's style: its color, its outline's color and width (CSS pixels)
+fn volume_style(color: [f32; 4]) -> [f32; STYLE_FLOATS] {
+    let mut floats = [0.0; STYLE_FLOATS];
+
+    floats[..4].copy_from_slice(&color);
+    floats[4..8].copy_from_slice(&[0.1, 0.1, 0.15, 1.0]);
+    floats[12..16].fill(2.0);
+
+    floats
+}
+
+/// `isard-wgpu`'s `feature_volumes`: a volume layer (a square with a hole from the ground, a triangle in the air over
+/// it), drawn from the scene's volume layer (`isard_scene::data::volumes`)
+#[test]
+fn feature_volumes() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let (points, ring_start, polygon_start) = fill_geometry(center, unit_at(center), &FILL_POLYGONS);
+    let points = isard_core::view::anchor::points(&points);
+    let polygons = Polygons {
+        points: &points,
+        ring_start: &ring_start,
+        polygon_start: &polygon_start,
+    };
+    let mut volumes = VolumeLayer::new(gpu, &polygons, &[0, 1], 2).expect("a volume layer");
+    let style: Vec<f32> = FILL_COLORS.iter().flat_map(|&color| volume_style(color)).collect();
+
+    volumes.features.set_style(gpu, &style);
+    volumes.set_heights(gpu, &VOLUME_HEIGHTS);
+
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    volumes.prepare(&frame);
+    compare(&renderer, &view, &[(volumes.list(), &volumes)], "feature-volumes");
 }
 
 /// `isard-wgpu`'s `feature_lines`: line layers on the ground (a road, a translucent line crossing itself) and in space

@@ -36,18 +36,32 @@ fn texture(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
 /// The key a group is kept by: its kind, its uniforms, its other objects; kept by its uniforms (no other group binds
 /// them)
 fn key(kind: &'static str, group: &Group) -> GroupKey {
-    GroupKey {
-        kind,
-        own: group.uniforms.id(),
-        owner: group.uniforms.object(),
-        binds: group.objects,
+    match group.uniforms {
+        Some(uniforms) => GroupKey {
+            kind,
+            own: uniforms.id(),
+            owner: uniforms.object(),
+            binds: group.objects,
+        },
+        // Tables alone: kept by its first
+        None => GroupKey {
+            kind,
+            own: u32::MAX,
+            owner: first_table(group),
+            binds: group.objects,
+        },
     }
+}
+
+/// A group's first table, which the material never leaves empty
+fn first_table(group: &Group) -> isard_core::draw::gpu::Object {
+    group.objects[0].unwrap_or_else(|| unreachable!("a described group's tables are alive"))
 }
 
 /// The same for a group whose uniforms others bind too (a slot of them read each): kept by its first table, its own
 fn key_by_table(kind: &'static str, group: &Group) -> GroupKey {
     GroupKey {
-        owner: group.objects[0].unwrap_or_else(|| unreachable!("a described group's tables are alive")),
+        owner: first_table(group),
         ..key(kind, group)
     }
 }
@@ -55,7 +69,11 @@ fn key_by_table(kind: &'static str, group: &Group) -> GroupKey {
 /// A group's uniforms (its binding 0): whole, or a window of `slot` bytes when it reads a slot of them (its offset
 /// given per draw)
 fn uniforms<'a>(objects: &'a Objects, group: &Group, slot: u64) -> wgpu::BindGroupEntry<'a> {
-    let buffer = objects.buffer(group.uniforms);
+    let buffer = objects.buffer(
+        group
+            .uniforms
+            .unwrap_or_else(|| unreachable!("a group binding uniforms is described with them")),
+    );
 
     wgpu::BindGroupEntry {
         binding: 0,
@@ -265,6 +283,16 @@ pub fn fills(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
         ];
 
         create(shared, "fills", layout, &entries)
+    }))
+}
+
+/// A volume layer's group (3): its features' floors and ceilings (binding 1, no uniforms); None before the first
+/// volume layer made the material's pipelines (and its layout)
+pub fn volumes(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let layout = &shared.materials.volumes.get()?.layout;
+
+    Some(shared.memory.group(key("volumes", group), |objects| {
+        create(shared, "volumes", layout, &[texture(1, table(objects, group, 0))])
     }))
 }
 

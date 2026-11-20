@@ -183,7 +183,8 @@ const BUDGETS = {
   // 1667.3 the frame walked from its graph's order (`graph::ORDER`, #529, step 6)                          +0.4
   // 1667.6 a raster source's tiles in the scene (`isard_scene::raster::RasterTiles`, #529, step 7)         +0.3
   // 1668.7 the line layers in the scene (`isard_scene::data::lines`, `Material::Lines`, #529, step 8)          +1.1
-  'isard_webgl2_bg.wasm': 1668.7,
+  // 1669.3 the fill and volume layers in the scene (`isard_scene::data::{fills, volumes}`, #529, step 8)      +0.6
+  'isard_webgl2_bg.wasm': 1669.3,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

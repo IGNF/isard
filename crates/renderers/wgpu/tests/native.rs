@@ -461,6 +461,52 @@ fn fills_over_relief() {
     compare("fills-over-relief", &frame);
 }
 
+/// `feature_volumes`' heights: per feature its floor and ceiling (metres), above the ground; `FILL_POLYGONS` their
+/// polygons
+const VOLUME_HEIGHTS: [f32; 8] = [0.0, 60.0, 0.0, 0.0, 40.0, 120.0, 0.0, 0.0];
+
+/// A volume's style: its color, its outline's color and width (CSS pixels)
+fn volume_style(color: [f32; 4]) -> [f32; STYLE_FLOATS] {
+    let mut floats = [0.0; STYLE_FLOATS];
+
+    floats[..4].copy_from_slice(&color);
+    floats[4..8].copy_from_slice(&[0.1, 0.1, 0.15, 1.0]);
+    floats[12..16].fill(2.0);
+
+    floats
+}
+
+/// A volume layer (airspace: `Material::Volumes`): a square with a hole from the ground to 60 metres and a triangle
+/// from 40 to 120 metres over it, translucent, outlined, tilted: the picture `isard-metal` draws the same layer to (its
+/// test `feature_volumes`)
+#[test]
+fn feature_volumes() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit;
+    let (points, ring_start, polygon_start) = fill_geometry(center, unit, &FILL_POLYGONS);
+    let volumes = engine
+        .add_volumes(&points, &ring_start, &polygon_start, &[0, 1], 2)
+        .expect("a volume layer");
+    let style: Vec<f32> = FILL_COLORS.iter().flat_map(|&color| volume_style(color)).collect();
+
+    engine.set_feature_style(volumes, &style, None);
+    engine.set_volume_heights(volumes, &VOLUME_HEIGHTS);
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("feature-volumes", &frame);
+}
+
 /// Line layers (a GeoJSON's lines: `Material::Lines`): on the ground a road and a translucent line crossing itself
 /// (each pixel blended once), in space a line rising over them, tilted: the picture `isard-metal` draws the same layers
 /// to (its test `feature_lines`, from the scene's line layers)

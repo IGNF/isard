@@ -35,7 +35,6 @@ pub struct Shared {
     /// Empty glyph and icon atlases: bound before the page gives its own
     pub empty_glyphs: wgpu::TextureView,
     pub empty_icons: wgpu::TextureView,
-    pub volumes: OnceCell<Rc<layers::features::volumes::Pipelines>>,
     /// The pipelines of the draw lists' materials (`draw`)
     pub materials: draw::Materials,
     pub symbols: OnceCell<Rc<layers::symbols::Pipelines>>,
@@ -83,7 +82,6 @@ impl Shared {
             empty_pool: layers::raster::empty(device, wgpu::TextureFormat::Rgba8Unorm),
             empty_glyphs: layers::raster::empty(device, wgpu::TextureFormat::R8Unorm),
             empty_icons: empty_texel(device, "empty icons", wgpu::TextureFormat::Rgba8Unorm),
-            volumes: OnceCell::new(),
             materials: draw::Materials::default(),
             symbols: OnceCell::new(),
             vectors: OnceCell::new(),

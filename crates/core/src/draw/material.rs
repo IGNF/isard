@@ -379,6 +379,19 @@ const VOLUME_FILL_IDS: [Step; 2] = [
         Blend::Replace,
     ),
 ];
+/// A volume layer's prisms, translucent, hidden by what stands before them and hiding nothing; picked the same
+const VOLUMES: [Step; 1] = [over(
+    ("vertex", "fragment"),
+    Compare::LessEqual,
+    Stencil::None,
+    Blend::Alpha,
+)];
+const PICK_VOLUMES: [Step; 1] = [over(
+    ("vertex", "fragment_pick"),
+    Compare::LessEqual,
+    Stencil::None,
+    Blend::Replace,
+)];
 /// Bent along the relief, hidden by what is nearer
 const LINES: [Step; 1] = [over(
     ("vertex_bent", "fragment_bent"),
@@ -650,6 +663,7 @@ impl Material {
             Self::Circles => Shader::Circles,
             Self::Lines { .. } => Shader::Lines,
             Self::Fills { .. } => Shader::Fills,
+            Self::Volumes => Shader::Volumes,
         }
     }
 
@@ -665,7 +679,8 @@ impl Material {
     pub const fn vertices(self) -> Vertices {
         match self {
             Self::Blocks { .. } => one(&BLOCK_BUFFER, Topology::Triangles),
-            Self::TileFills { .. } | Self::Fills { .. } => one(&FILL_BUFFER, Topology::Triangles),
+            // A volume's vertex as a fill's (`mesh::volumes::VolumeVertex`): seen from inside as from outside
+            Self::TileFills { .. } | Self::Fills { .. } | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
             Self::TileLines { .. } | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
             Self::TileCircles | Self::Circles => one(&POINT_BUFFER, Topology::Strip),
             // Each piece a strip built on screen
@@ -764,6 +779,8 @@ impl Material {
                 Pass::Color,
             ) => &VOLUME_FILLS_VARIED,
             (Self::Fills { volume: false, .. }, Pass::Pick) => &FILL_IDS,
+            (Self::Volumes, Pass::Color) => &VOLUMES,
+            (Self::Volumes, Pass::Pick) => &PICK_VOLUMES,
             (
                 Self::Fills {
                     volume: true,
@@ -792,7 +809,8 @@ impl Material {
                 | Self::Shade
                 | Self::Circles
                 | Self::Lines { .. }
-                | Self::Fills { .. },
+                | Self::Fills { .. }
+                | Self::Volumes,
                 _,
             ) => &[],
         }
@@ -883,6 +901,7 @@ mod tests {
                 volume: true,
                 varied: true,
             },
+            Material::Volumes,
         ];
 
         for material in materials {

@@ -880,7 +880,8 @@ impl Resources for VectorLayer {
             | Material::Shade
             | Material::Circles
             | Material::Lines { .. }
-            | Material::Fills { .. } => None,
+            | Material::Fills { .. }
+            | Material::Volumes => None,
         }
     }
 
