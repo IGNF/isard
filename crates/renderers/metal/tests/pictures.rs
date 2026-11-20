@@ -14,15 +14,14 @@ use isard_core::cartography::vector_tiles::{self, Polylines, TileFills, TileLine
 use isard_core::city::extrusion::Roofs;
 use isard_core::draw::effect::EffectDraw;
 use isard_core::draw::gpu::Gpu;
-use isard_core::draw::gpu::{ArrayFormat, Image};
 use isard_core::draw::graph::Drawn;
-use isard_core::draw::overlay::TilePool;
 use isard_core::draw::{DrawList, Resources};
 use isard_core::mesh::shapes::Polygons;
-use isard_core::raster::cache::{Cache, Install, Motion, Plan, Sample};
+use isard_core::raster::cache::Motion;
+use isard_core::relief::terrain_levels;
 use isard_core::view::camera::Camera;
 use isard_core::view::camera::ReliefTops;
-use isard_core::view::tiles::{self, TileId};
+use isard_core::view::tiles::TileId;
 use isard_metal::draw::Renderer;
 use isard_scene::Frame;
 use isard_scene::backdrop::{Backdrop, depth};
@@ -30,7 +29,8 @@ use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
 use isard_scene::city::extrusions::ExtrusionLayer;
 use isard_scene::effects::Effects;
 use isard_scene::graph::{Scene, Targets, walk};
-use isard_scene::ground::{Clock, Grid, Ground, GroundSource, Look, TILE_PX};
+use isard_scene::ground::{Clock, Grid, Ground, Look};
+use isard_scene::raster::{Kind, RasterTiles};
 use isard_scene::shadows::{Shadows, Sun};
 use std::io::Write;
 use std::path::PathBuf;
@@ -481,7 +481,7 @@ fn vector_blocks() {
     compare(&renderer, &view, &[(&layer.list, &layer)], "vector-blocks-alone");
 
     // Over `raster_alone`'s raster, in the sun, then at night: their windows lit
-    let mut raster = Raster::loaded(gpu, &view);
+    let mut raster = raster(gpu, &view, &ReliefTops::default());
     let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
     let clock = Clock {
         frame: 3,
@@ -542,90 +542,137 @@ fn tile_pixels(tile: TileId) -> Vec<u8> {
         .collect()
 }
 
-/// A raster source as `isard-wgpu`'s, its tiles all loaded: the core's cache over a pool in Metal's memory
-struct Raster {
-    cache: Cache,
-    plan: Plan,
-    pool: Image,
-}
+/// Frames a source is given at most to load what its view wants (each loads what the last one's plan misses)
+const LOADING_FRAMES: u64 = 32;
 
-impl Raster {
-    /// Every tile `view` wants loaded into the pool (as the host's images are copied in), then the frame's plan
-    fn loaded(gpu: &dyn Gpu, view: &isard_core::view::camera::View) -> Self {
-        let pool = gpu.array(ArrayFormat::Rgba8, 256, SLOTS as u32).expect("a pool");
-        let mut cache = Cache::new(0, 19, SLOTS);
-        let wanted = tiles::select_lifted(
-            view,
-            (0, 19),
-            TILE_PX,
-            f64::INFINITY,
-            (&ReliefTops::default(), &tiles::Previous::default()),
-        );
+/// How `isard-wgpu` shows a layer added as the native tests add theirs: whole, its colors, unclipped
+const SHOWN: Look = Look {
+    opacity: 1.0,
+    saturation: 1.0,
+    clip: [-1e9, 1e9],
+};
 
-        for selected in &wanted {
-            if let Install::Slot(slot, _) = cache.install(selected.tile, None, 1, 0.0) {
-                gpu.write_array(&pool, u32::from(slot), &tile_pixels(selected.tile));
+/// A raster source as `isard-wgpu`'s (the scene's tiles, `RasterTiles`), its tiles of `view` lifted by the relief's
+/// `tops` loaded as the host's images are copied in: frame after frame, each the tiles its plan misses
+fn raster(gpu: &dyn Gpu, view: &isard_core::view::camera::View, tops: &ReliefTops) -> RasterTiles {
+    let kind = Kind {
+        zooms: (0, 19),
+        slots: SLOTS,
+        side: 256,
+        elevation: false,
+    };
+    let mut raster = RasterTiles::new(gpu, kind, SHOWN).expect("a pool");
+
+    for frame in 1..=LOADING_FRAMES {
+        raster.want(view, tops, &[]);
+        raster.plan_frame(&[], (frame, 0.0), Motion::default());
+
+        let missing = raster.plan().missing.clone();
+
+        if missing.is_empty() {
+            break;
+        }
+        for tile in missing {
+            if let Some(slot) = raster.install(tile, None, frame, 0.0) {
+                gpu.write_array(raster.pool(), u32::from(slot), &tile_pixels(tile));
             }
         }
-
-        let mut plan = Plan::default();
-
-        cache.plan(&mut plan, &wanted, &[], 2, 0.0, Motion::default());
-
-        Self { cache, plan, pool }
     }
+
+    raster
 }
 
-impl TilePool for Raster {
-    fn generation(&self) -> u64 {
-        0
-    }
+/// `isard-wgpu`'s native tests' hill (metres, its radius in degrees) round `CENTER`
+const HILL: (f64, f64) = (1500.0, 0.05);
 
-    fn changed_outside(&self, _: u64, _: (DVec2, DVec2)) -> Option<bool> {
-        None
-    }
+/// The hill's altitudes over `tile` (256², rows from the north), as the native tests' application draws them
+fn hill(tile: TileId) -> Vec<f32> {
+    let n = f64::from(1u32 << tile.z);
 
-    fn loaded(&self) -> Box<dyn Iterator<Item = (TileId, u16)> + '_> {
-        Box::new(self.cache.loaded())
-    }
+    (0..256 * 256)
+        .map(|i| {
+            let (u, v) = (
+                (f64::from(tile.x) + (f64::from(i % 256) + 0.5) / 256.0) / n,
+                (f64::from(tile.y) + (f64::from(i / 256) + 0.5) / 256.0) / n,
+            );
+            let lon = u * 360.0 - 180.0;
+            let lat = (std::f64::consts::PI * (1.0 - 2.0 * v)).sinh().atan().to_degrees();
+            let d2 = ((lon - CENTER.0).powi(2) + (lat - CENTER.1).powi(2)) / HILL.1.powi(2);
 
-    fn max_z(&self) -> u8 {
-        19
-    }
-
-    fn strength(&self) -> [f32; 2] {
-        [1.0, 1.0]
-    }
-
-    fn pool(&self) -> &Image {
-        &self.pool
-    }
-
-    fn height_range(&self, min: DVec2, max: DVec2) -> (f32, f32) {
-        self.cache.height_range(min, max)
-    }
+            (HILL.0 * (-d2).exp()) as f32
+        })
+        .collect()
 }
 
-impl GroundSource for Raster {
-    fn tiles(&self) -> &[TileId] {
-        &self.plan.tiles
-    }
+/// The relief of the hill under `camera` (exaggerated 1), loaded as `isard-wgpu`'s engine loads it: frame after frame
+/// its tiles the view lifted by the tops so far wants, the camera set at the ground under its center (the application's
+/// camera rises and sinks with it)
+fn relief(gpu: &dyn Gpu, camera: &mut Camera) -> RasterTiles {
+    let kind = Kind {
+        zooms: terrain_levels(&camera.body, None),
+        slots: SLOTS,
+        side: 256,
+        elevation: true,
+    };
+    let mut relief = RasterTiles::new(gpu, kind, SHOWN).expect("a pool");
 
-    fn look(&self) -> Look {
-        Look {
-            opacity: 1.0,
-            saturation: 1.0,
-            clip: [-1e9, 1e9],
+    for frame in 1..=LOADING_FRAMES {
+        let tops = ReliefTops::new(relief.tops(1.0));
+
+        relief.want(&camera.view(), &tops, &[]);
+        relief.plan_frame(&[], (frame, 0.0), Motion::default());
+
+        let missing = relief.plan().missing.clone();
+
+        for &tile in &missing {
+            relief.install_heights(gpu, tile, &hill(tile), (frame, 0.0));
+        }
+        if let Some(h) = relief.altitude(mercator_center()) {
+            camera.elevation = h;
+        }
+        if missing.is_empty() {
+            break;
         }
     }
 
-    fn sample(&mut self, tile: TileId, clock: Clock) -> Sample {
-        self.cache.sample(tile, clock.frame, clock.now, clock.fade_ms).0
-    }
+    relief
+}
 
-    fn heights(&mut self, tile: TileId, frame: u64) -> [f32; 4] {
-        self.cache.heights(tile, frame)
-    }
+/// `isard-wgpu`'s `raster_over_relief`: a raster layer over the hill's relief, the camera tilted (zoom 10, pitch 70°,
+/// bearing 30°), the ground lifted and drawn with its depth by the scene's ground from its relief and raster
+#[test]
+fn raster_over_relief() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut camera = Camera::new(CENTER.0, CENTER.1, 10.0);
+
+    camera.set_view(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let mut relief = relief(gpu, &mut camera);
+    let view = camera.view();
+    let tops = ReliefTops::new(relief.tops(1.0));
+    let mut raster = raster(gpu, &view, &tops);
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: LOADING_FRAMES + 1,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let index = ground
+        .draw(&view, &mut [&mut raster], Some((&mut relief, 1.0)), clock, None)
+        .expect("tiles to draw");
+
+    ground.upload(gpu);
+
+    let list = ground.list(index, &view);
+
+    compare(&renderer, &view, &[(&list, &ground)], "raster-over-relief");
 }
 
 /// `isard-wgpu`'s `raster_alone`: a raster layer over Web Mercator's plane from above, turned, its tiles covering the
@@ -645,7 +692,7 @@ fn raster_alone() {
     camera.height = f64::from(HEIGHT);
 
     let view = camera.view();
-    let mut raster = Raster::loaded(gpu, &view);
+    let mut raster = raster(gpu, &view, &ReliefTops::default());
     let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
     let clock = Clock {
         frame: 3,
@@ -687,7 +734,7 @@ fn blocks_in_the_sun() {
     }
 
     // The ground: `raster_alone`'s raster under the camera
-    let mut raster = Raster::loaded(gpu, &view);
+    let mut raster = raster(gpu, &view, &ReliefTops::default());
     let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
     let clock = Clock {
         frame: 3,

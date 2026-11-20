@@ -200,8 +200,6 @@ impl Engine {
                         url,
                         min_z,
                         max_z,
-                        opacity: 1.0,
-                        saturation: 1.0,
                         ground: true,
                         elevation: true,
                         body,
@@ -209,6 +207,11 @@ impl Engine {
                         size: 256,
                         loader,
                         blank: std::rc::Rc::from([]),
+                    },
+                    isard_scene::ground::Look {
+                        opacity: 1.0,
+                        saturation: 1.0,
+                        clip: crate::render::layers::raster::UNCLIPPED,
                     },
                 );
 

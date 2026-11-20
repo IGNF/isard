@@ -108,6 +108,12 @@ pub struct Memory {
 }
 
 impl Memory {
+    /// The queue it writes through, and the frames are sent on: what the engine copies the host's images with
+    #[must_use]
+    pub fn queue(&self) -> &wgpu::Queue {
+        &self.queue
+    }
+
     /// The memory of `device`, written through `queue`
     #[must_use]
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {

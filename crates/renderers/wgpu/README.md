@@ -47,7 +47,8 @@ flowchart TB
     GPU timings; grouped by role: `picking` (`pick`, `surface`), `analysis` (`viewshed`, `sights`, `clip`), `media`
     (`images`, `projectors`, `quads`, `panorama`).
   - `render/`, three groups:
-    - `layers/`, one module a kind of layer: `raster` (the sources' loading and pools; the stack's pass wrapping the
+    - `layers/`, one module a kind of layer: `raster` (the sources' loading: requests, arrivals, the host's images copied, masks and caps, over the scene's
+      tiles, `isard_scene::raster`; the stack's pass wrapping the
       scene's ground, `isard_scene::ground`, with its uploads, groups and passes), `ground` (ground layers), `features` (group 2: the per-feature tables; `lines`, `circles`,
       `fills`), `symbols` (the labels and the glyph and icon atlases), `extrusions` (buildings, colored by a
       network's values when linked: the scene's layer, `isard_scene::city::extrusions`), `vectors` (vector tiles drawn as

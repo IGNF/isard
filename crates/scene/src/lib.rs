@@ -5,7 +5,7 @@
 //!
 //! Cut as the core is, by trade (`scripts/lint/trades.json`): its layers in their trade's folder, the extrusions
 //! (`city::extrusions`) and the vector tiles (`cartography::vectors`); at the root the base, which no trade's layer is
-//! without: the backdrop (`backdrop`: space, the plane's sky, the globe's sphere), the sun's shadows and the night (`shadows`), the page's effects over the frame (`effects`), the ground's draws of raster stacks and relief (`ground`), what the layers over the ground share (their
+//! without: the backdrop (`backdrop`: space, the plane's sky, the globe's sphere), the sun's shadows and the night (`shadows`), the page's effects over the frame (`effects`), a raster source's tiles (`raster`), the ground's draws of raster stacks and relief (`ground`), what the layers over the ground share (their
 //! anchor and page tables, `overlay`; their feature tables, `features`; the tables of their fills over the relief,
 //! `fills`), a frame's state (`frame`), the frame walked from its graph into its targets (`graph`). The other layers join it as their steps of #529 move them out of `isard-wgpu`.
 
@@ -19,6 +19,7 @@ pub mod frame;
 pub mod graph;
 pub mod ground;
 pub mod overlay;
+pub mod raster;
 pub mod shadows;
 
 pub use frame::{Frame, Images};

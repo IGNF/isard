@@ -34,15 +34,16 @@ use crate::layer::Loading;
 use crate::render::draw::memory::Memory;
 use fetch::Pixels;
 use glam::DVec2;
-use isard_core::draw::gpu::{ArrayFormat, Gpu, Image};
+use isard_core::draw::gpu::Image;
 use isard_core::draw::overlay::TilePool;
-use isard_core::raster::cache::{Cache, Install, Motion, Plan, Sample};
+use isard_core::raster::cache::{Motion, Sample};
 use isard_core::raster::mask::{Cover, Mask};
 use isard_core::raster::{DESCENDANT_LEVELS, TILE, data};
 use isard_core::relief;
 use isard_core::view::camera::View;
-use isard_core::view::tiles::{self, Selected, TileId};
-use isard_scene::ground::{Clock, GroundSource, Look, TILE_PX};
+use isard_core::view::tiles::{self, TileId};
+use isard_scene::ground::{Clock, GroundSource, Look};
+use isard_scene::raster::{Kind, RasterTiles};
 use mask::Job;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -86,10 +87,6 @@ const BODY_TIMEOUT_MS: f64 = 120_000.0;
 const WAKE_MARGIN_MS: f64 = 500.0;
 /// Tiles of a flight destination loaded in advance, per layer
 const PRELOAD_TILES: usize = 48;
-/// The pool's last changes kept (`RasterSource::changed_since`): past them, a reader looks at the whole pool again
-const CHANGES: usize = 256;
-/// Elevation tiles are chosen this many times larger on screen than imagery tiles: three levels coarser
-const ELEVATION_SCALE: f64 = 8.0;
 
 /// Whether a tile is a descendant of a wanted tile close enough to stand in for it (`DESCENDANT_LEVELS`)
 fn stands_in_for(tile: TileId, wanted: &HashSet<TileId>) -> bool {
@@ -118,10 +115,6 @@ pub struct RasterOptions {
     pub min_z: u8,
     /// Deepest zoom of its tiles (at most `MAX_Z`): a deeper view shows these stretched
     pub max_z: u8,
-    /// 0 to 1
-    pub opacity: f32,
-    /// 0 (grey) to 1 (as served)
-    pub saturation: f32,
     /// Composited on the ground; false: its tiles load as the ground's would, for the 3D layers it is draped on only
     pub ground: bool,
     /// Raw altitudes (`image/x-bil;bits=32`) rather than images: the relief
@@ -203,15 +196,12 @@ pub const UNCLIPPED: [f32; 2] = [-1e9, 1e9];
 /// A raster source: its tiles in a texture-array pool (`Cache`), their requests and uploads; drawn by the raster
 /// pass, or read as the relief
 pub struct RasterSource {
-    /// What it loads and how it shows (zoom range clamped by `new`)
+    /// What it loads (zoom range clamped by `new`)
     pub options: RasterOptions,
-    /// The columns of the canvas it shows in (device pixels, from the left): `UNCLIPPED`, or one side of a swipe
-    pub clip: [f32; 2],
-    /// The pool in the GPU's memory (`Gpu::array`, a layer a slot), as the layers over the ground bind it (`TilePool`)
-    handle: Image,
-    /// Its texture, which the host's images are copied into and the mask cuts
+    /// Its tiles: its pool in the GPU's memory, its cache and plan, the tiles wanted, its look (`isard_scene::raster`)
+    tiles: RasterTiles,
+    /// Its pool's texture, which the host's images are copied into and the mask cuts
     pool: wgpu::Texture,
-    cache: Cache,
     /// Requests in flight: their abort handle, start time (ms) and whether their server answered
     in_flight: HashMap<TileId, (Abort, f64, Rc<Cell<bool>>)>,
     inbox: Inbox,
@@ -220,15 +210,8 @@ pub struct RasterSource {
     queued: HashSet<TileId>,
     /// Copied into the pool this frame: their images are closed once the frame is submitted (`release`)
     uploaded: Vec<Pixels>,
-    /// This frame's plan: tiles to draw when this source is the base of a pass (stand-ins included), tiles to load
-    plan: Plan,
-    /// Buffers of `prepare`, kept from frame to frame: the tiles wanted (and as the next selection holds to them),
-    /// those kept loading (and their ancestors)
-    wanted: Vec<Selected>,
-    previous: tiles::Previous,
-    wanted_set: HashSet<TileId>,
+    /// The tiles kept loading (the wanted ones and their ancestors), a buffer of `prepare`
     keep: HashSet<TileId>,
-    fading: bool,
     /// A redraw is scheduled for the deferred tiles
     wake: Rc<Cell<bool>>,
     /// Cooldowns begun since the last frame (ms): a frame is asked for at their end, a still map drawing none
@@ -243,13 +226,6 @@ pub struct RasterSource {
     /// Tiles loaded and kept off the view too, as the preload's: the relief round a viewshed's observers
     /// (`set_around`)
     around: Vec<TileId>,
-    /// Changes whenever a tile enters the pool (unique across sources): what reads the pool knows when to look again
-    generation: u64,
-    /// The tiles that entered the pool or left it, with the generation each change made, the latest last
-    changes: VecDeque<(u64, TileId)>,
-    /// The latest generation of the changes let go from `changes`, at first the source's own: a generation before is
-    /// another source's (a relief replaced), whose changes are not known
-    forgotten: u64,
     /// Counters of the last frame
     pub stats: RasterStats,
     /// Where it shows (`set_mask`): within polygons, or outside them
@@ -258,13 +234,6 @@ pub struct RasterSource {
     masking: Vec<Job>,
     /// Its polar caps, where its grid reaches past Web Mercator's tiles (`set_caps`)
     caps: Option<caps::Caps>,
-}
-
-/// Source of `RasterSource::generation`
-static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-fn next_generation() -> u64 {
-    GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
 }
 
 impl RasterSource {
@@ -277,58 +246,52 @@ impl RasterSource {
         size.width as usize * size.height as usize * size.depth_or_array_layers as usize * 4
     }
 
-    /// Makes the pool (an empty texture array of `slots` tiles) and the cache; nothing is requested before the first frame
-    pub fn new(memory: &Memory, mut options: RasterOptions) -> Self {
+    /// Makes the pool (an empty texture array of `slots` tiles) and the cache, shown as `look` says; nothing is
+    /// requested before the first frame
+    pub fn new(memory: &Memory, mut options: RasterOptions, look: Look) -> Self {
         options.max_z = options.max_z.min(MAX_Z);
         options.min_z = options.min_z.min(options.max_z);
 
-        let slots = options.slots();
-        let (format, size) = if options.elevation {
-            (ArrayFormat::R32Float, TILE)
-        } else {
-            (ArrayFormat::Rgba8, options.size.max(1))
+        // The slots' number within the GPU's arrays (`RasterOptions::slots`)
+        let kind = Kind {
+            zooms: (options.min_z, options.max_z),
+            slots: options.slots(),
+            side: options.size.max(1) as u32,
+            elevation: options.elevation,
         };
-        // The slots' number the cache was made for (`RasterOptions::slots`: within the GPU's arrays)
-        let handle = memory
-            .array(format, size as u32, slots as u32)
+        let tiles = RasterTiles::new(memory, kind, look)
             .unwrap_or_else(|e| unreachable!("a pool within the GPU's arrays: {e}"));
         let pool = memory
             .objects()
-            .array(&handle)
+            .array(tiles.pool())
             .cloned()
             .unwrap_or_else(|| unreachable!("an array made"));
-        let generation = next_generation();
 
         Self {
-            clip: UNCLIPPED,
-            cache: Cache::new(options.min_z, options.max_z, slots),
             options,
+            tiles,
             pool,
-            handle,
             in_flight: HashMap::new(),
             inbox: Rc::default(),
             queue: VecDeque::new(),
             queued: HashSet::new(),
             uploaded: Vec::new(),
-            plan: Plan::default(),
-            wanted: Vec::new(),
-            previous: tiles::Previous::default(),
-            wanted_set: HashSet::new(),
             keep: HashSet::new(),
-            fading: false,
             wake: Rc::default(),
             cooldowns: Vec::new(),
             throttle: (usize::MAX, 0.0),
             preload: (0, Vec::new()),
             around: Vec::new(),
-            generation,
-            changes: VecDeque::new(),
-            forgotten: generation,
             stats: RasterStats::default(),
             mask: None,
             masking: Vec::new(),
             caps: None,
         }
+    }
+
+    /// How it shows: its opacity, saturation, the canvas's columns it shows in (`UNCLIPPED`, or one side of a swipe)
+    pub fn look_mut(&mut self) -> &mut Look {
+        &mut self.tiles.look
     }
 
     /// The loader of its polar caps (`caps::Caps`), none: the globe's color past Web Mercator's tiles
@@ -341,16 +304,16 @@ impl RasterSource {
 
     /// Its polar caps to draw: on the ground, shown
     pub fn caps(&self) -> Option<&caps::Caps> {
-        let shows = self.options.ground && self.options.opacity > 0.0;
+        let shows = self.options.ground && self.tiles.look.opacity > 0.0;
 
         self.caps.as_ref().filter(|caps| shows && caps.ready.contains(&true))
     }
 
     /// Takes the tiles that arrived, uploads a few of them (those of `wanted_set` first)
-    fn receive(&mut self, queue: &wgpu::Queue, frame: u64, now: f64, budget_ms: f64) {
+    fn receive(&mut self, memory: &Memory, frame: u64, now: f64, budget_ms: f64) {
         self.take_arrivals(now);
         self.drop_unneeded();
-        self.upload_queued(queue, frame, now, budget_ms);
+        self.upload_queued(memory, frame, now, budget_ms);
     }
 
     /// Queues the tiles that arrived; failures go to the cache (missing for good, or cooling down from `now`, ms)
@@ -360,7 +323,7 @@ impl RasterSource {
 
             match pixels {
                 Ok(pixels) => {
-                    self.cache.succeeded(tile);
+                    self.tiles.cache_mut().succeeded(tile);
                     self.throttle.0 = self.throttle.0.saturating_add(1);
 
                     if self.queued.insert(tile) {
@@ -371,15 +334,12 @@ impl RasterSource {
                 }
                 Err(Fetch::Missing) => {
                     // A stale tile not served any more: gone from the pool, what reads it told
-                    if self.cache.missing(tile) {
-                        self.generation = next_generation();
-                        self.changes.push_back((self.generation, tile));
-                    }
+                    self.tiles.missing(tile);
                 }
-                Err(Fetch::Transient) => self.cooldowns.push(self.cache.failed(tile, now)),
+                Err(Fetch::Transient) => self.cooldowns.push(self.tiles.cache_mut().failed(tile, now)),
                 Err(Fetch::Throttled) => {
                     slow_down((&mut self.throttle, &mut self.cooldowns), self.in_flight.len() + 1, now);
-                    self.cooldowns.push(self.cache.failed(tile, now));
+                    self.cooldowns.push(self.tiles.cache_mut().failed(tile, now));
                 }
             }
         }
@@ -389,7 +349,7 @@ impl RasterSource {
     /// for a wanted tile while zooming out): a decoded image may hold 4 MB outside the heap. The tiles of the current
     /// view go first, the others (stand-ins, tiles that left the view) after
     fn drop_unneeded(&mut self) {
-        let (wanted, keep, queued) = (&self.wanted_set, &self.keep, &mut self.queued);
+        let (wanted, keep, queued) = (self.tiles.wanted_set(), &self.keep, &mut self.queued);
 
         self.queue.retain(|(tile, pixels)| {
             let needed = keep.contains(tile) || stands_in_for(*tile, wanted);
@@ -407,7 +367,7 @@ impl RasterSource {
     }
 
     /// Uploads queued tiles within the frame's time budget (at least one), the rest waits for the next frames
-    fn upload_queued(&mut self, queue: &wgpu::Queue, frame: u64, now: f64, budget_ms: f64) {
+    fn upload_queued(&mut self, memory: &Memory, frame: u64, now: f64, budget_ms: f64) {
         let start = crate::host::now();
         let mut uploaded = 0;
 
@@ -416,43 +376,33 @@ impl RasterSource {
                 break;
             };
 
-            // Where the relief's coverage stops, its coarser tile goes on
-            if let Pixels::Heights(heights) = &mut pixels {
-                relief::fill_no_data(heights, tile, self.cache.ancestor_heights(tile));
-            }
-
             uploaded += 1;
-            self.upload(queue, tile, &pixels, frame, now);
+            self.upload(memory, tile, &mut pixels, frame, now);
             // Read when the queue submits the frame: closed after (`release`)
             self.uploaded.push(pixels);
         }
     }
 
-    /// Puts a tile into a slot of the pool (its altitudes subsampled for the CPU too); a duplicate, or a pool whose
-    /// every slot this frame holds, lets it go
-    fn upload(&mut self, queue: &wgpu::Queue, tile: TileId, pixels: &Pixels, frame: u64, now: f64) {
-        let heights = match pixels {
-            Pixels::Heights(heights) => Some(data::coarse(heights)),
-            Pixels::Image(_) | Pixels::Empty => None,
-        };
-
+    /// Puts a tile into a slot of the pool (its altitudes, through the scene's tiles: written by the GPU's memory, their
+    /// coarse copy kept for the CPU); a duplicate, or a pool whose every slot this frame holds, lets it go
+    fn upload(&mut self, memory: &Memory, tile: TileId, pixels: &mut Pixels, frame: u64, now: f64) {
         self.queued.remove(&tile);
 
-        let slot = match self.cache.install(tile, heights, frame, now) {
-            Install::Slot(slot, evicted) => {
-                self.generation = next_generation();
-                while self.changes.len() + 2 > CHANGES {
-                    self.forgotten = self.changes.pop_front().map_or(self.forgotten, |(g, _)| g);
-                }
-                self.changes
-                    .extend(evicted.into_iter().chain([tile]).map(|t| (self.generation, t)));
-
-                slot
+        let slot = match pixels {
+            // Where the relief's coverage stops, its coarser tile goes on
+            Pixels::Heights(heights) => {
+                relief::fill_no_data(heights, tile, self.tiles.cache().ancestor_heights(tile));
+                self.tiles.install_heights(memory, tile, heights, (frame, now));
+                return;
             }
             // Already there, or every slot held by this frame: the tile is let go (the plan asks for it again once
             // the pool has room; kept waiting, it would ask for a frame after another)
-            Install::Duplicate | Install::Full => return,
+            Pixels::Image(_) | Pixels::Empty => match self.tiles.install(tile, None, frame, now) {
+                Some(slot) => slot,
+                None => return,
+            },
         };
+        let queue = memory.queue();
         let origin = wgpu::Origin3d {
             x: 0,
             y: 0,
@@ -490,63 +440,25 @@ impl RasterSource {
                 }
             }
             Pixels::Empty => self.masking.push(Job::Clear(slot)),
-            Pixels::Heights(heights) => queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &self.pool,
-                    mip_level: 0,
-                    origin,
-                    aspect: wgpu::TextureAspect::All,
-                },
-                bytemuck::cast_slice(heights),
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(TILE as u32 * 4),
-                    rows_per_image: None,
-                },
-                wgpu::Extent3d {
-                    width: TILE as u32,
-                    height: TILE as u32,
-                    depth_or_array_layers: 1,
-                },
-            ),
+            Pixels::Heights(_) => unreachable!("an elevation tile installed above"),
         }
     }
 
     /// Changes whenever the pool content changes (a tile entered it, maybe in the slot of an evicted one)
     pub fn generation(&self) -> u64 {
-        self.generation
-    }
-
-    /// The tiles that entered the pool or left it since `generation`; None when not all are known any more (a reader
-    /// then looks at the whole pool again)
-    pub fn changed_since(&self, generation: u64) -> Option<impl Iterator<Item = TileId> + '_> {
-        let first = self.changes.partition_point(|&(g, _)| g <= generation);
-
-        (self.forgotten <= generation).then(|| self.changes.range(first..).map(|&(_, tile)| tile))
+        self.tiles.generation()
     }
 
     /// Tiles the last frame's view wanted, by priority (the nearest to the eye first)
     pub fn wanted(&self) -> impl Iterator<Item = TileId> + '_ {
-        self.wanted.iter().map(|s| s.tile)
-    }
-
-    /// Its tiles in `view`, lifted to the relief under them, held to `previous`
-    fn select(
-        &self,
-        view: &View,
-        tops: &isard_core::view::camera::ReliefTops,
-        previous: &tiles::Previous,
-    ) -> Vec<Selected> {
-        let zooms = (self.options.min_z, self.options.max_z);
-
-        tiles::select_lifted(view, zooms, self.tile_px(), f64::INFINITY, (tops, previous))
+        self.tiles.wanted()
     }
 
     /// Tiles of the flight destination, computed once per destination
     fn update_preload(&mut self, ctx: &DrawContext) {
         match ctx.preload {
             Some((generation, view)) if generation != self.preload.0 => {
-                let tiles = self.select(view, &ctx.relief_tops, &tiles::Previous::default());
+                let tiles = self.tiles.select(view, &ctx.relief_tops, &tiles::Previous::default());
 
                 self.preload = (
                     generation,
@@ -566,15 +478,6 @@ impl RasterSource {
         self.around = tiles;
     }
 
-    /// Target size of a tile on screen: elevation tiles larger (coarser levels)
-    fn tile_px(&self) -> f64 {
-        if self.options.elevation {
-            TILE_PX * ELEVATION_SCALE
-        } else {
-            TILE_PX
-        }
-    }
-
     /// Starts the download of a tile; `urgent`: with a high fetch priority (else low)
     fn request(&mut self, tile: TileId, urgent: bool, redraw: &Rc<dyn Fn()>, now: f64) {
         let Some(abort) = Abort::start() else {
@@ -589,7 +492,7 @@ impl RasterSource {
         let loader = self.options.loader.clone();
         let blank = Rc::clone(&self.options.blank);
         // A tile that failed before is fetched past the HTTP cache (it may hold the error)
-        let retried = self.cache.failed_before(tile);
+        let retried = self.tiles.cache().failed_before(tile);
 
         // A page's loader answers at once: only its whole time counts
         let responded = Rc::new(Cell::new(loader.is_some()));
@@ -665,7 +568,7 @@ impl RasterSource {
     /// tile counted a failure
     fn abort_stale(&mut self, now: f64) {
         self.keep.clear();
-        for &tile in &self.wanted_set {
+        for &tile in self.tiles.wanted_set() {
             let mut ancestor = Some(tile);
 
             while let Some(tile) = ancestor {
@@ -705,34 +608,32 @@ impl RasterSource {
         }
         // Cooling down, then asked again past the HTTP cache
         for tile in hung {
-            self.cooldowns.push(self.cache.failed(tile, now));
+            self.cooldowns.push(self.tiles.cache_mut().failed(tile, now));
         }
     }
 
     /// Loads what the view needs and lists the tiles to draw (`plan.tiles`); returns true while tiles are loading
     /// or waiting for their upload
-    pub fn prepare(&mut self, queue: &wgpu::Queue, ctx: &DrawContext) -> bool {
+    pub fn prepare(&mut self, memory: &Memory, ctx: &DrawContext) -> bool {
+        let queue = memory.queue();
         let (view, frame, redraw, now) = (ctx.view, ctx.frame, ctx.redraw, ctx.now);
 
         if let Some(caps) = &mut self.caps {
             caps.prepare(
                 queue,
                 view.globe.factor,
-                [self.options.opacity, self.options.saturation],
+                [self.tiles.look.opacity, self.tiles.look.saturation],
                 redraw,
             );
         }
 
-        self.wanted = self.select(view, &ctx.relief_tops, &self.previous);
-        self.previous.hold(self.wanted.iter().map(|s| s.tile));
         self.update_preload(ctx);
-        self.wanted_set.clear();
-        self.wanted_set.extend(self.wanted.iter().map(|s| s.tile));
-        self.wanted_set.extend(self.preload.1.iter().copied());
-        self.wanted_set.extend(self.around.iter().copied());
+
+        let kept = [&self.preload.1[..], &self.around].concat();
+
+        self.tiles.want(view, &ctx.relief_tops, &kept);
         // The tiles kept first (`keep`), which the arrivals not needed any more are checked against
         self.abort_stale(now);
-        self.fading = false;
 
         let motion = Motion {
             flying: ctx.loading.skip_levels_in_flight && ctx.moving && ctx.preload.is_some(),
@@ -740,17 +641,10 @@ impl RasterSource {
         };
 
         // The plan before the uploads: the tiles it relies on are held, the uploads take the other slots
-        self.cache.plan(
-            &mut self.plan,
-            &self.wanted,
-            &[&self.preload.1[..], &self.around].concat(),
-            frame,
-            now,
-            motion,
-        );
-        self.receive(queue, frame, now, ctx.loading.upload_budget_ms);
+        self.tiles.plan_frame(&kept, (frame, now), motion);
+        self.receive(memory, frame, now, ctx.loading.upload_budget_ms);
         // The deferred tiles load once the camera rests
-        if self.plan.deferred && !self.wake.get() {
+        if self.tiles.plan().deferred && !self.wake.get() {
             self.wake.set(true);
 
             let (wake, redraw) = (self.wake.clone(), redraw.clone());
@@ -764,8 +658,8 @@ impl RasterSource {
 
         // Coverage first, then the tiles by priority, then the flight destination
         let (missing, urgent) = (
-            std::mem::take(&mut self.plan.missing),
-            std::mem::take(&mut self.plan.urgent),
+            std::mem::take(&mut self.tiles.plan_mut().missing),
+            std::mem::take(&mut self.tiles.plan_mut().urgent),
         );
 
         // Within what the server takes (`throttle`), none while it is paused
@@ -774,20 +668,21 @@ impl RasterSource {
 
             self.request_all(&missing, &urgent, redraw, limit, now);
         }
-        (self.plan.missing, self.plan.urgent) = (missing, urgent);
+        (self.tiles.plan_mut().missing, self.tiles.plan_mut().urgent) = (missing, urgent);
         // The tiles that failed asked again once cooled down, the camera still or not
         for ms in self.cooldowns.drain(..) {
             redraw_in(ms, redraw, None);
         }
 
-        let (cooling, missing) = self.cache.failure_counts(now);
+        let (cooling, missing) = self.tiles.cache().failure_counts(now);
+        let (plan, cache) = (self.tiles.plan(), self.tiles.cache());
 
         self.stats = RasterStats {
-            drawn: self.plan.tiles.len(),
-            loaded: self.cache.len(),
+            drawn: plan.tiles.len(),
+            loaded: cache.len(),
             in_flight: self.in_flight.len(),
             queued: self.queue.len(),
-            stand_ins: self.plan.tiles.iter().filter(|&&t| !self.cache.contains(t)).count(),
+            stand_ins: plan.tiles.iter().filter(|&&t| !cache.contains(t)).count(),
             cooling,
             missing,
         };
@@ -809,7 +704,7 @@ impl RasterSource {
         self.abort_requests();
         // The images that arrived from the old source, not uploaded
         self.close_inbox();
-        self.cache.make_stale();
+        self.tiles.cache_mut().make_stale();
     }
 
     /// Clears or cuts the slots the mask changed since the last frame, after their copies (`pass` made with the
@@ -829,11 +724,8 @@ impl RasterSource {
     fn forget_tiles(&mut self) {
         self.abort_requests();
         self.masking.clear();
-        self.cache = Cache::new(self.options.min_z, self.options.max_z, self.options.slots());
         // What reads the pool looks at it again whole
-        self.generation = next_generation();
-        self.forgotten = self.generation;
-        self.changes.clear();
+        self.tiles.forget();
     }
 
     /// Aborts the requests in flight and drops the tiles waiting for their upload, their images freed
@@ -868,29 +760,24 @@ impl RasterSource {
 
     /// After the pass: asks for the next frame while uploads wait or tiles fade in
     pub fn finish(&self, redraw: &Rc<dyn Fn()>) {
-        if !self.queue.is_empty() || self.fading {
+        if !self.queue.is_empty() || self.tiles.fading() {
             redraw();
         }
     }
 
-    /// Where the altitudes of `tile` are in the pool (see `Cache::heights`)
-    pub fn heights(&mut self, tile: TileId, frame: u64) -> [f32; 4] {
-        self.cache.heights(tile, frame)
-    }
-
     /// The lowest and highest altitudes (metres) the loaded elevation tiles give over a Mercator extent
     pub fn height_range(&self, min: glam::DVec2, max: glam::DVec2) -> (f32, f32) {
-        self.cache.height_range(min, max)
+        self.tiles.height_range(min, max)
     }
 
     /// The highest altitude of each elevation tile loaded and of their ancestors, times `scale` (`Cache::tops`)
     pub fn tops(&self, scale: f32) -> std::collections::HashMap<isard_core::view::tiles::TileId, f32> {
-        self.cache.tops(scale)
+        self.tiles.tops(scale)
     }
 
     /// Altitude (metres) at a Mercator point, from the finest elevation tile loaded there; None if none is
     pub fn altitude(&self, m: glam::DVec2) -> Option<f64> {
-        self.cache.altitude(m)
+        self.tiles.altitude(m)
     }
 
     /// Starts the requests, in order, within the in-flight limit; `urgent`: which ones get a high fetch priority
@@ -901,7 +788,7 @@ impl RasterSource {
             }
 
             // Neither loading, nor arrived and waiting for its upload, nor uploaded since the plan
-            if self.in_flight.contains_key(&tile) || self.queued.contains(&tile) || self.cache.is_fresh(tile) {
+            if self.in_flight.contains_key(&tile) || self.queued.contains(&tile) || self.tiles.cache().is_fresh(tile) {
                 continue;
             }
             // Left out by the mask: cleared in its slot by the next frame, never fetched
@@ -944,63 +831,48 @@ fn redraw_in(ms: f64, redraw: &Rc<dyn Fn()>, done: Option<Rc<Cell<bool>>>) {
 
 impl GroundSource for RasterSource {
     fn tiles(&self) -> &[TileId] {
-        &self.plan.tiles
+        self.tiles.tiles()
     }
 
     fn look(&self) -> Look {
-        Look {
-            opacity: self.options.opacity,
-            saturation: self.options.saturation,
-            clip: self.clip,
-        }
+        self.tiles.look
     }
 
-    /// What it draws on the area of `tile` (see `Cache::sample`), a frame asked for while it fades in
     fn sample(&mut self, tile: TileId, clock: Clock) -> Sample {
-        let (sample, fading) = self.cache.sample(tile, clock.frame, clock.now, clock.fade_ms);
-
-        self.fading |= fading;
-
-        sample
+        self.tiles.sample(tile, clock)
     }
 
     fn heights(&mut self, tile: TileId, frame: u64) -> [f32; 4] {
-        RasterSource::heights(self, tile, frame)
+        self.tiles.heights(tile, frame)
     }
 }
 
 impl TilePool for RasterSource {
     fn generation(&self) -> u64 {
-        self.generation
+        TilePool::generation(&self.tiles)
     }
 
-    fn changed_outside(&self, generation: u64, (min, max): (DVec2, DVec2)) -> Option<bool> {
-        self.changed_since(generation).map(|mut tiles| {
-            tiles.all(|tile| {
-                let (tile_min, tile_max) = tile.bounds();
-
-                tile_min.x > max.x || tile_min.y > max.y || tile_max.x < min.x || tile_max.y < min.y
-            })
-        })
+    fn changed_outside(&self, generation: u64, extent: (DVec2, DVec2)) -> Option<bool> {
+        self.tiles.changed_outside(generation, extent)
     }
 
     fn loaded(&self) -> Box<dyn Iterator<Item = (TileId, u16)> + '_> {
-        Box::new(self.cache.loaded())
+        self.tiles.loaded()
     }
 
     fn max_z(&self) -> u8 {
-        self.options.max_z
+        self.tiles.max_z()
     }
 
     fn strength(&self) -> [f32; 2] {
-        [self.options.opacity, self.options.saturation]
+        self.tiles.strength()
     }
 
     fn pool(&self) -> &Image {
-        &self.handle
+        TilePool::pool(&self.tiles)
     }
 
     fn height_range(&self, min: glam::DVec2, max: glam::DVec2) -> (f32, f32) {
-        RasterSource::height_range(self, min, max)
+        self.tiles.height_range(min, max)
     }
 }

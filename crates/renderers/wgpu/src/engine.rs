@@ -518,8 +518,8 @@ impl Engine {
     #[wasm_bindgen(js_name = setRasterStyle)]
     pub fn set_raster_style(&mut self, id: u32, opacity: f32, saturation: f32) {
         if let Some(layer) = self.raster_mut(id) {
-            layer.options.opacity = opacity;
-            layer.options.saturation = saturation;
+            layer.look_mut().opacity = opacity;
+            layer.look_mut().saturation = saturation;
         }
     }
 
@@ -723,8 +723,6 @@ impl Engine {
                 url,
                 min_z,
                 max_z,
-                opacity,
-                saturation,
                 ground: ground.unwrap_or(true),
                 elevation: false,
                 body: self.camera.body,
@@ -739,6 +737,11 @@ impl Engine {
                     .iter()
                     .map(|&[bytes, high, low]| (bytes, u64::from(high) << 32 | u64::from(low)))
                     .collect(),
+            },
+            isard_scene::ground::Look {
+                opacity,
+                saturation,
+                clip: crate::render::layers::raster::UNCLIPPED,
             },
         );
 

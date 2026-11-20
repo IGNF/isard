@@ -246,7 +246,7 @@ impl Engine {
 
         if let Some((terrain, _)) = &mut self.terrain {
             terrain.set_around(heights);
-            loading |= terrain.prepare(&self.gpu.queue, ctx);
+            loading |= terrain.prepare(&self.shared.memory, ctx);
         }
 
         // Taken out while they draw: the rasters get the relief to drape on
@@ -577,7 +577,8 @@ impl Engine {
             .iter_mut()
             .filter_map(|(id, slot)| match slot {
                 Slot::Raster(source) => {
-                    source.clip = swipe_columns(self.swipe.as_ref(), *id, self.pixel_ratio).unwrap_or(UNCLIPPED);
+                    source.look_mut().clip =
+                        swipe_columns(self.swipe.as_ref(), *id, self.pixel_ratio).unwrap_or(UNCLIPPED);
 
                     Some(source.as_mut())
                 }
@@ -586,7 +587,7 @@ impl Engine {
             .collect();
 
         for source in &mut stack {
-            loading |= source.prepare(&self.gpu.queue, ctx);
+            loading |= source.prepare(&self.shared.memory, ctx);
         }
         // The rasters off the ground load their tiles as the ground's (for the 3D layers they are draped on), drawn
         // by no pass
