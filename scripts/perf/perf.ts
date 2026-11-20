@@ -27,8 +27,8 @@
  *                left alone 3 s: frames drawn 0
  *
  * - During the drag: the frames a second, the 95th percentile and the longest interval between frames, the main
- *   thread's tasks over 50 ms (their count and total), the JS heap after, the draw calls a frame (WebGL2's, or a WebGPU
- *   render pass's) and the main thread's busy time a frame (Chrome's own counter).
+ *   thread's tasks over 50 ms (their count and total), the JS heap alive after (collected first), the draw calls a
+ *   frame (WebGL2's, or a WebGPU render pass's) and the main thread's busy time a frame (Chrome's own counter).
  * - Left alone: the frames the map drew while nothing moved. A still map draws 0; a playing flow draws each frame
  *   (the streets' wind is also zoomed out below street level, where its particles stop and the map should idle).
  * - Features' pages first print their layer's creation time, its first frame and its memory.
@@ -152,14 +152,13 @@ interface Measure {
   long: number[];
   draws: number;
   drawn: number;
-  heap: number;
 }
 
 const isMeasure = (value: unknown): value is Measure =>
-  typeof value === 'object' && value !== null && 'frames' in value && 'long' in value && 'heap' in value;
+  typeof value === 'object' && value !== null && 'frames' in value && 'long' in value && 'drawn' in value;
 
 const MEASURE =
-  '({ frames: window.__perf.frames, long: window.__perf.long, draws: window.__perf.draws, drawn: window.__perf.drawn, heap: performance.memory?.usedJSHeapSize ?? 0 })';
+  '({ frames: window.__perf.frames, long: window.__perf.long, draws: window.__perf.draws, drawn: window.__perf.drawn })';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -193,6 +192,21 @@ const idleFrames = async (page: Page): Promise<number> => {
   const measure: unknown = await page.evaluate(MEASURE);
 
   return isMeasure(measure) ? measure.drawn : -1;
+};
+
+/**
+ * The JS heap still alive (bytes): read after a collection, once the drag's frames are read (its pause not among
+ * them). Without it, the heap is wherever the collector last ran: the same build's runs differed by 80 MB
+ */
+const liveHeap = async (page: Page): Promise<number> => {
+  const cdp = await page.createCDPSession();
+
+  await cdp.send('HeapProfiler.collectGarbage');
+  await cdp.detach();
+
+  const heap: unknown = await page.evaluate('performance.memory?.usedJSHeapSize ?? 0');
+
+  return typeof heap === 'number' ? heap : 0;
 };
 
 /** The main thread's busy time so far (ms), from Chrome's own counters */
@@ -296,7 +310,8 @@ const measureTarget = async (browser: Browser, origin: string, { label, path, fe
 
   const busyMs = (await busy()) - busyBefore;
   const measure: unknown = await page.evaluate(MEASURE);
-  const { frames, long, draws, heap } = isMeasure(measure) ? measure : { frames: [], long: [], draws: 0, heap: 0 };
+  const { frames, long, draws } = isMeasure(measure) ? measure : { frames: [], long: [], draws: 0 };
+  const heap = await liveHeap(page);
   const intervals = gaps(frames);
   const seconds = ((frames.at(-1) ?? 0) - (frames[0] ?? 0)) / 1000;
   const perFrame = Math.max(frames.length, 1);
