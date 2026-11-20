@@ -1,4 +1,4 @@
-//! Vector tiles drawn as geometry on wgpu: the scene's layer (`isard_scene::vectors`: its tiles, its sublayers, its
+//! Vector tiles drawn as geometry on wgpu: the scene's layer (`isard_scene::cartography::vectors`: its tiles, its sublayers, its
 //! draw list) with the passes of its own the backend adds: the pixels' colors of its fills over the relief (each
 //! pixel's ground point, then each tile's triangles of the varied sublayers, `offscreen`), the sorting of its lines by
 //! their parts over the relief (`sort`, through WebGPU only), its fills into the features' ids the effects read.
@@ -21,7 +21,7 @@ use glam::DVec2;
 use isard_core::cartography::vector_layer::Kind;
 use isard_core::draw::gpu::Image;
 use isard_core::draw::{Blocks, DrawList, Group, Material, Pass};
-use isard_scene::vectors::{SLOT, TILE_BLOCKS, tile::Tile};
+use isard_scene::cartography::vectors::{SLOT, TILE_BLOCKS, tile::Tile};
 use std::rc::Rc;
 
 /// The pixels' colors over the relief of fill sublayers of colors of their own: a layer of the array per sublayer
@@ -538,7 +538,7 @@ fn pixel_states() -> [wgpu::DepthStencilState; 4] {
 /// `Deref`), and the passes of its own on wgpu
 pub struct VectorLayer {
     /// The scene's layer
-    scene: isard_scene::vectors::VectorLayer,
+    scene: isard_scene::cartography::vectors::VectorLayer,
     /// The engine's shared state: the GPU's memory its tiles are in, the groups made from their description
     shared: Rc<Shared>,
     pipelines: Rc<Pipelines>,
@@ -550,7 +550,7 @@ pub struct VectorLayer {
 }
 
 impl std::ops::Deref for VectorLayer {
-    type Target = isard_scene::vectors::VectorLayer;
+    type Target = isard_scene::cartography::vectors::VectorLayer;
 
     fn deref(&self) -> &Self::Target {
         &self.scene
@@ -567,7 +567,7 @@ impl VectorLayer {
     /// An empty layer: no sublayer until `set_sublayers`, no tile until a tile comes
     pub fn new(device: &wgpu::Device, shared: &Rc<Shared>) -> Self {
         Self {
-            scene: isard_scene::vectors::VectorLayer::new(&shared.memory),
+            scene: isard_scene::cartography::vectors::VectorLayer::new(&shared.memory),
             shared: shared.clone(),
             pipelines: Pipelines::of(device, shared),
             #[cfg(not(feature = "webgl"))]

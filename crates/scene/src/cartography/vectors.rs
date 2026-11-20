@@ -17,7 +17,7 @@
 pub mod tile;
 
 use crate::Frame;
-use crate::extrusions::BlockUniforms;
+use crate::city::extrusions::BlockUniforms;
 use crate::features::{FeatureUniforms, Features};
 use crate::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use glam::DVec2;

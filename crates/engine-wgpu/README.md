@@ -50,8 +50,8 @@ flowchart TB
     - `layers/`, one module a kind of layer: `raster` (the sources' loading and pools; the stack's pass wrapping the
       scene's ground, `isard_scene::ground`, with its uploads, groups and passes), `ground` (ground layers), `features` (group 2: the per-feature tables; `lines`, `circles`,
       `fills`), `symbols` (the labels and the glyph and icon atlases), `extrusions` (buildings, colored by a
-      network's values when linked: the scene's layer, `isard_scene::extrusions`), `vectors` (vector tiles drawn as
-      geometry: the scene's layer, `isard_scene::vectors`, wrapped with wgpu's own passes: the pixels' colors over
+      network's values when linked: the scene's layer, `isard_scene::city::extrusions`), `vectors` (vector tiles drawn as
+      geometry: the scene's layer, `isard_scene::cartography::vectors`, wrapped with wgpu's own passes: the pixels' colors over
       the relief, the lines sorted by their parts, the features' ids), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`),
       `flow`, `tiles3d` (3D Tiles: `load`, `gpu` the uploads, `draw` the pipelines and the frame's draws, a slot of
       uniforms a tile; the stand-in parents sorted by the stencil, `FramePass::own_stencil`), `models` (glTF models

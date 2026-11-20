@@ -33,8 +33,8 @@ export interface Trade {
 }
 
 export interface Table {
-  /** The base's folders: the SDK's sources and tests', the core's (`rust`) */
-  base: { about: string; src: string[]; test: string[]; rust?: string[] };
+  /** The base's folders: the SDK's sources and tests', the core's (`rust`), the scene's (`scene`) */
+  base: { about: string; src: string[]; test: string[]; rust?: string[]; scene?: string[] };
   trades: Record<string, Trade>;
 }
 
@@ -225,23 +225,22 @@ const sharedTestProblems = (): string[] => {
 };
 
 const CORE = 'crates/core/src';
+const SCENE = 'crates/scene/src';
 
-/** The `crate::<module>` paths of a Rust source's code (its comments left out) */
-export const cratePaths = (source: string): string[] =>
+/** The `<prefix>::<module>` paths of a Rust source's code (its comments left out): `crate::` its own crate's */
+export const cratePaths = (source: string, prefix = 'crate'): string[] =>
   source
     .split('\n')
     .map((line) => line.replace(/\/\/.*$/, ''))
-    .flatMap((line) => [...line.matchAll(/\bcrate::(\w+)/g)].flatMap((match) => match[1] ?? []));
+    .flatMap((line) => [...line.matchAll(new RegExp(`\\b${prefix}::(\\w+)`, 'g'))].flatMap((match) => match[1] ?? []));
 
-/** The core's sources: its trades' folders (a trade's folder is named after it, `crates/core/src/<trade>`, or its file
- * when the trade is one module, `<trade>.rs`), the base's, the imports between them. The crate's root (`lib.rs`, the
- * module of the workers, `module.rs`) gathers them. */
-const rustCore = (table: Table): Tree => {
-  const src = join(root, CORE);
+/** The trades' folders of a crate's sources `dir`: a trade's folder named after it, `<dir>/<trade>`, or its file when
+ * it is one module, `<trade>.rs` */
+const tradeFolders = (table: Table, dir: string) => {
   const folderOf = (trade: Trade) =>
     trade.rust
-      .filter((path) => path.startsWith(`${CORE}/`) && !path.slice(CORE.length + 1).includes('/'))
-      .map((path) => path.slice(CORE.length + 1).replace(/\.rs$/, ''))[0];
+      .filter((path) => path.startsWith(`${dir}/`) && !path.slice(dir.length + 1).includes('/'))
+      .map((path) => path.slice(dir.length + 1).replace(/\.rs$/, ''))[0];
   const tradeOfFolder = new Map(
     Object.entries(table.trades).flatMap(([name, trade]) => {
       const folder = folderOf(trade);
@@ -249,7 +248,17 @@ const rustCore = (table: Table): Tree => {
       return folder === undefined ? [] : [[folder, name] as const];
     }),
   );
-  const base = table.base.rust ?? [];
+
+  return { folderOf, tradeOfFolder };
+};
+
+/** A crate's sources cut by trade (`dir`): its trades' folders, the base's (`base`), the imports between them, its
+ * own (`crate::`) and, for a crate over the core, the core's trades it imports (`isard_core::`): the base never uses a
+ * trade. The crate's root (`lib.rs`, the core's module of the workers, `module.rs`) gathers them. */
+const rustSources = (table: Table, dir: string, base: string[], core = false): Tree => {
+  const src = join(root, dir);
+  const { folderOf, tradeOfFolder } = tradeFolders(table, dir);
+  const coreTrades = tradeFolders(table, CORE).tradeOfFolder;
   // A source's part: the trade or the base its first folder (or its file, `<trade>.rs`) belongs to
   const partOf = (module: string) => tradeOfFolder.get(module) ?? (base.includes(module) ? 'the base' : undefined);
   const edges = readdirSync(src, { recursive: true, encoding: 'utf8' })
@@ -259,13 +268,17 @@ const rustCore = (table: Table): Tree => {
 
       if (from === undefined) return [];
 
-      return [...new Set(cratePaths(readFileSync(join(src, file), 'utf8')))].flatMap((module) => {
-        const to = tradeOfFolder.get(module);
+      const source = readFileSync(join(src, file), 'utf8');
+      const imports = [
+        ...[...new Set(cratePaths(source))].map((module) => [tradeOfFolder.get(module), `crate::${module}`] as const),
+        ...(core ? [...new Set(cratePaths(source, 'isard_core'))] : []).map(
+          (module) => [coreTrades.get(module), `isard_core::${module}`] as const,
+        ),
+      ];
 
-        return to === undefined || to === from
-          ? []
-          : [{ from, to, file: `${CORE}/${file}`, imported: `crate::${module}` }];
-      });
+      return imports.flatMap(([to, imported]) =>
+        to === undefined || to === from ? [] : [{ from, to, file: `${dir}/${file}`, imported }],
+      );
     });
 
   // A trade or a part of the base that is one module is a file, `<name>.rs`, without a folder
@@ -274,8 +287,14 @@ const rustCore = (table: Table): Tree => {
     .map((file) => file.replace(/\.rs$/, ''))
     .filter((name) => tradeOfFolder.has(name) || base.includes(name));
 
-  return { name: CORE, folders: [...new Set([...foldersOf(src), ...modules])].sort(), base, folderOf, edges };
+  return { name: dir, folders: [...new Set([...foldersOf(src), ...modules])].sort(), base, folderOf, edges };
 };
+
+/** The core's sources: the computations, cut by trade */
+const rustCore = (table: Table): Tree => rustSources(table, CORE, table.base.rust ?? []);
+
+/** The scene's sources (`isard-scene`): the layers without a GPU, cut by trade as the core is, over its trades */
+const rustScene = (table: Table): Tree => rustSources(table, SCENE, table.base.scene ?? [], true);
 
 /** The crates a `Cargo.toml` depends on by path (`[dependencies]` and a target's, not the tests' and benchmarks'): the
  * folders under `crates/` */
@@ -331,6 +350,7 @@ const trees = (table: Table): Tree[] => [
   typescriptSources(table),
   typescriptTests(table),
   rustCore(table),
+  rustScene(table),
   rustCrates(table),
 ];
 
@@ -352,7 +372,12 @@ export const markdownTable = (table: Table): string => {
     '| Trade | What it holds | TypeScript | Rust | Uses |',
     '|---|---|---|---|---|',
     ...rows,
-    `| *base* | ${table.base.about} | ${code(table.base.src.map((folder) => `src/${folder}/`))}, the files at the root of \`src/\` | ${code((table.base.rust ?? []).map((folder) => (existsSync(join(root, CORE, folder)) ? `${CORE}/${folder}` : `${CORE}/${folder}.rs`)))} | |`,
+    `| *base* | ${table.base.about} | ${code(table.base.src.map((folder) => `src/${folder}/`))}, the files at the root of \`src/\` | ${code(
+      [
+        ...(table.base.rust ?? []).map((folder) => [CORE, folder] as const),
+        ...(table.base.scene ?? []).map((folder) => [SCENE, folder] as const),
+      ].map(([dir, folder]) => (existsSync(join(root, dir, folder)) ? `${dir}/${folder}` : `${dir}/${folder}.rs`)),
+    )} | |`,
     '',
     END,
   ].join('\n');
@@ -384,7 +409,9 @@ export const tableErrors = (value: unknown): string[] => {
         ...(['src', 'test'] as const).flatMap((key) =>
           isStrings(base[key]) ? [] : [`base.${key}: not a list of names`],
         ),
-        ...(base.rust === undefined || isStrings(base.rust) ? [] : ['base.rust: not a list of names']),
+        ...(['rust', 'scene'] as const).flatMap((key) =>
+          base[key] === undefined || isStrings(base[key]) ? [] : [`base.${key}: not a list of names`],
+        ),
       ];
   const tradeErrors = !isRecord(trades)
     ? ['trades: not an object']

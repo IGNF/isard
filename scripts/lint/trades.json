@@ -4,7 +4,8 @@
     "about": "What every trade uses: the map's shell, the layers' base, the overlays and controls, the bindings, the workers, the style expressions, the decoding plumbing, the helpers",
     "src": ["bind", "cli", "decoding", "layers", "map", "react", "style", "ui", "util", "wasm", "workers"],
     "test": ["bind", "cli", "decoding", "layers", "map", "react", "shared", "style", "ui", "util", "workers"],
-    "rust": ["draw", "loading", "mesh", "pick", "raster", "style", "view"]
+    "rust": ["draw", "loading", "mesh", "pick", "raster", "style", "view"],
+    "scene": ["features", "fills", "frame", "ground", "overlay"]
   },
   "trades": {
     "geodesy": {
@@ -46,13 +47,13 @@
     "city": {
       "about": "Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes",
       "ts": "city",
-      "rust": ["crates/core/src/city", "crates/tiles3d"],
+      "rust": ["crates/core/src/city", "crates/scene/src/city", "crates/tiles3d"],
       "uses": ["data", "geodesy", "lidar", "networks"]
     },
     "cartography": {
       "about": "Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map",
       "ts": "cartography",
-      "rust": ["crates/core/src/cartography"],
+      "rust": ["crates/core/src/cartography", "crates/scene/src/cartography"],
       "uses": ["city", "data", "geodesy", "lidar", "relief", "weather"]
     },
     "imagery": {

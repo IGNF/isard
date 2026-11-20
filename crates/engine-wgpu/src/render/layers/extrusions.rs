@@ -1,5 +1,5 @@
 //! The extrusion layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the scene's
-//! (`isard_scene::extrusions`), drawn from its list by `render::draw` (its blocks' pipelines, `draw::blocks`).
+//! (`isard_scene::city::extrusions`), drawn from its list by `render::draw` (its blocks' pipelines, `draw::blocks`).
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
@@ -9,7 +9,7 @@ use isard_core::city::extrusion;
 use isard_core::draw::{DrawList, Pass};
 use isard_core::mesh::shapes::Polygons;
 use isard_core::view::anchor;
-pub use isard_scene::extrusions::ExtrusionLayer;
+pub use isard_scene::city::extrusions::ExtrusionLayer;
 use wasm_bindgen::prelude::*;
 
 impl Layer for ExtrusionLayer {

@@ -125,6 +125,12 @@ test("a Rust source's crate paths, its comments left out", () => {
   expect(cratePaths(source)).toEqual(['view', 'city', 'raster']);
 });
 
+test("a crate over the core: the core's modules it imports, its comments left out", () => {
+  const source = ['use isard_core::cartography::vector_tiles;', '// isard_core::city', 'use crate::ground;'].join('\n');
+
+  expect(cratePaths(source, 'isard_core')).toEqual(['cartography']);
+});
+
 test("a crate's dependencies on the others, its tests' and benchmarks' left out", () => {
   const manifest = [
     '[dependencies]',

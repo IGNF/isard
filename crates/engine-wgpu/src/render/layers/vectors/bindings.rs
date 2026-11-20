@@ -8,7 +8,7 @@ use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays, ranges};
 use isard_core::cartography::vector_tiles::{self, Polylines, TileFills, TileLines};
 use isard_core::city::extrusion::Roofs;
 use isard_core::mesh::shapes::Polygons;
-use isard_scene::vectors::ReadyTile;
+use isard_scene::cartography::vectors::ReadyTile;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
