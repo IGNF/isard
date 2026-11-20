@@ -110,7 +110,8 @@ const BUDGETS = {
   // 783.5 the circle layers in the scene (`isard_scene::data::circles`, `Material::Circles`, #529, step 8)        +0.3
   // 785.4 the line layers in the scene (`isard_scene::data::lines`, `Material::Lines`, #529, step 8)            +1.9
   // 785.7 the network and the flows in the scene (`isard_scene::networks`, `isard_scene::weather`, #529, step 8)  +0.3
-  'isard_webgpu_bg.wasm': 785.7,
+  // 782.1 lowered: a draw's groups made by one function, not a copy per layer type (`render::draw::groups_of`)  -3.7
+  'isard_webgpu_bg.wasm': 782.1,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -188,7 +189,8 @@ const BUDGETS = {
   // 1670.0 the network in the scene (`isard_scene::networks::network`, `Material::Network`, #529, step 8)          +0.7
   // 1670.2 the flows and the symbols in the scene (`isard_scene::weather`, `cartography::symbols`, #529, step 8)    +0.2
   // 1670.7 the models in the scene (`isard_scene::city::models`, `Material::Models`, #529, step 8)               +0.5
-  'isard_webgl2_bg.wasm': 1670.7,
+  // 1667.6 lowered: a draw's groups made by one function, not a copy per layer type (`render::draw::groups_of`) -3.2
+  'isard_webgl2_bg.wasm': 1667.6,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

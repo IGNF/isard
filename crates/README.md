@@ -39,17 +39,18 @@ flowchart TB
   tools --> geodesy
 ```
 
-| Crate | Package | In one line | Browser |
-|---|---|---|---|
-| [`geodesy`](geodesy/) | `isard-geodesy` | the domain computations: the bodies' ellipsoids, ECEF and east-north-up frames, the French geoid, the built-in projections forward and inverse with their convergence and scale factor, attitudes turned to true north; the SDK's built-in CRSs through its module (feature `module`) | no |
-| [`core`](core/) | `isard-core` | where things are, and what the GPU gets from them: the base (camera and its flat views, tiles in view, draw list, geometry, styles) and the trades' computations, a folder each | no |
-| [`tiles3d`](tiles3d/) | `isard-tiles3d` | the 3D Tiles tree, its traversal, the decoding of b3dm, pnts, glb (meshopt, Gaussian splats) | no |
-| [`lidar`](lidar/) | `isard-lidar` | point clouds (COPC, EPT, Potree): header, octree hierarchy, traversal, LAZ chunks | no |
-| [`weather`](weather/) | `isard-weather` | GRIB2 and NetCDF files read into grids (a model's wind), the wind through a city's streets, the flow layers' particles | no |
-| [`renderers/wgpu`](renderers/wgpu/) | `isard-wgpu` | the engine exported to JavaScript, on wgpu (WebGPU, or its WebGL2 fallback): the ground, the layers, the passes, picking | yes |
-| [`scene`](scene/) | `isard-scene` | the scene without a GPU (#529): the layers' state and what they prepare each frame, their draw lists, the frame walked from its graph | no |
-| [`renderers/metal`](renderers/metal/) | `isard-metal` | the second renderer, Metal without wgpu (#529): the scene's lists drawn from the same WGSL and material descriptions, compared with wgpu's pictures | no (native, Apple) |
-| [`tools`](tools/) | `isard-tools` | the command line `isard`: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ | no (native) |
+| Crate                                   | Package             | In one line                                                                                                                                                                                                                                                                           | Browser            |
+| --------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| [`geodesy`](geodesy/)                   | `isard-geodesy`     | the domain computations: the bodies' ellipsoids, ECEF and east-north-up frames, the French geoid, the built-in projections forward and inverse with their convergence and scale factor, attitudes turned to true north; the SDK's built-in CRSs through its module (feature `module`) | no                 |
+| [`core`](core/)                         | `isard-core`        | where things are, and what the GPU gets from them: the base (camera and its flat views, tiles in view, draw list, geometry, styles) and the trades' computations, a folder each                                                                                                       | no                 |
+| [`tiles3d`](tiles3d/)                   | `isard-tiles3d`     | the 3D Tiles tree, its traversal, the decoding of b3dm, pnts, glb (meshopt, Gaussian splats)                                                                                                                                                                                          | no                 |
+| [`lidar`](lidar/)                       | `isard-lidar`       | point clouds (COPC, EPT, Potree): header, octree hierarchy, traversal, LAZ chunks                                                                                                                                                                                                     | no                 |
+| [`weather`](weather/)                   | `isard-weather`     | GRIB2 and NetCDF files read into grids (a model's wind), the wind through a city's streets, the flow layers' particles                                                                                                                                                                | no                 |
+| [`renderers/wgpu`](renderers/wgpu/)     | `isard-wgpu`        | the engine exported to JavaScript, on wgpu (WebGPU, or its WebGL2 fallback): the ground, the layers, the passes, picking                                                                                                                                                              | yes                |
+| [`scene`](scene/)                       | `isard-scene`       | the scene without a GPU (#529): the layers' state and what they prepare each frame, their draw lists, the frame walked from its graph                                                                                                                                                 | no                 |
+| [`renderers/metal`](renderers/metal/)   | `isard-metal`       | the second renderer, Metal without wgpu (#529): the scene's lists drawn from the same WGSL and material descriptions, compared with wgpu's pictures                                                                                                                                   | no (native, Apple) |
+| [`renderers/scenes`](renderers/scenes/) | `isard-test-scenes` | the scenes the renderers' tests draw alike (their data, how two pictures are compared): a dev-dependency of the renderers                                                                                                                                                             | no (tests)         |
+| [`tools`](tools/)                       | `isard-tools`       | the command line `isard`: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ                                                                                                          | no (native)        |
 
 `geodesy` depends on nothing of the others; `core`, `tiles3d`, `lidar`, `renderers/wgpu` and `tools` on `geodesy`;
 `weather`, `tiles3d` and `lidar` on `core`. Nothing depends on `renderers/wgpu` or `tools` but the native application
@@ -68,11 +69,11 @@ clouds or grids never downloads them.
 
 What the engine keeps of them, and what they would need to stand on their own:
 
-| Crate | In the engine | On its own |
-|---|---|---|
-| `weather` | the flow layers' particles (`flow`); the workers read the grids, and the page hands them to the engine as any field | its readers depend on no other crate; a pure Rust GRIB2 (CCSDS packing included) and classic NetCDF reader, but for `street` (the wind through a city's streets, isard's own); `flow` on `core` (the camera) |
-| `tiles3d` | the tree and its traversal (on the main thread), the glTF decoder of the models layer (`addModel`) and of the tiles decoded without workers; the engine meets 3D Tiles in its 3D Tiles layer, the models layer and the draping over 3D tiles | depends on `core` (the camera, the tiles' loading state) and `lidar` (pnts) |
-| `lidar` | the octree traversal (on the main thread) | depends on `core` (the camera, the tiles' loading state) |
+| Crate     | In the engine                                                                                                                                                                                                                                | On its own                                                                                                                                                                                                   |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `weather` | the flow layers' particles (`flow`); the workers read the grids, and the page hands them to the engine as any field                                                                                                                          | its readers depend on no other crate; a pure Rust GRIB2 (CCSDS packing included) and classic NetCDF reader, but for `street` (the wind through a city's streets, isard's own); `flow` on `core` (the camera) |
+| `tiles3d` | the tree and its traversal (on the main thread), the glTF decoder of the models layer (`addModel`) and of the tiles decoded without workers; the engine meets 3D Tiles in its 3D Tiles layer, the models layer and the draping over 3D tiles | depends on `core` (the camera, the tiles' loading state) and `lidar` (pnts)                                                                                                                                  |
+| `lidar`   | the octree traversal (on the main thread)                                                                                                                                                                                                    | depends on `core` (the camera, the tiles' loading state)                                                                                                                                                     |
 
 The loading state of the tiles of a tree and the GPU memory budget the layers share are in `core`'s base (`loading`),
 not in a crate loaded apart: the engine's frame and its vector layers use them too. `tiles3d` and `lidar` linked
@@ -105,16 +106,16 @@ flowchart LR
   webgpu -. "no WebGPU in the browser" .-> webgl2
 ```
 
-| Module | Built from | Loaded |
-|---|---|---|
-| `isard_webgpu_bg.wasm` | `renderers/wgpu` | by every map where the browser has WebGPU |
-| `isard_webgl2_bg.wasm` | `renderers/wgpu` with `webgl` | instead, where the browser has no WebGPU |
-| `isard_points_bg.wasm` | `lidar` with `module` | by the decoding workers, with the first point cloud |
-| `isard_potree_bg.wasm` | `lidar` with `module` and `brotli` | by the decoding workers, with the first BROTLI Potree node |
-| `isard_tiles3d_bg.wasm` | `tiles3d` with `module` | by the decoding workers, with the first tile of a 3D Tiles layer or a model |
-| `isard_sog_bg.wasm` | `tiles3d` with `module` and `sog` | by the decoding workers, with the first SOG file of splats (`addSplats`): the 3D Tiles module and a WebP decoder |
-| `isard_tess_bg.wasm` | `core` + `module` | by the basemap workers, with the first vector tile drawn as geometry |
-| `isard_grid_bg.wasm` | `weather` with `module` | by the basemap workers, with the first file `map.readGrids` reads or the first `streetWind` |
+| Module                  | Built from                         | Loaded                                                                                                           |
+| ----------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `isard_webgpu_bg.wasm`  | `renderers/wgpu`                   | by every map where the browser has WebGPU                                                                        |
+| `isard_webgl2_bg.wasm`  | `renderers/wgpu` with `webgl`      | instead, where the browser has no WebGPU                                                                         |
+| `isard_points_bg.wasm`  | `lidar` with `module`              | by the decoding workers, with the first point cloud                                                              |
+| `isard_potree_bg.wasm`  | `lidar` with `module` and `brotli` | by the decoding workers, with the first BROTLI Potree node                                                       |
+| `isard_tiles3d_bg.wasm` | `tiles3d` with `module`            | by the decoding workers, with the first tile of a 3D Tiles layer or a model                                      |
+| `isard_sog_bg.wasm`     | `tiles3d` with `module` and `sog`  | by the decoding workers, with the first SOG file of splats (`addSplats`): the 3D Tiles module and a WebP decoder |
+| `isard_tess_bg.wasm`    | `core` + `module`                  | by the basemap workers, with the first vector tile drawn as geometry                                             |
+| `isard_grid_bg.wasm`    | `weather` with `module`            | by the basemap workers, with the first file `map.readGrids` reads or the first `streetWind`                      |
 
 Each module's gzipped size has a budget in `scripts/build/size.ts`, and the build fails when a module goes over its budget.
 The modules keep their names when their crate is renamed (`isard_points`, `isard_grid`): they name what the page
@@ -122,15 +123,15 @@ loads, not where it is built from.
 
 ## Where to start
 
-| I want to… | Look in |
-|---|---|
-| draw a new layer over the ground | `renderers/wgpu/src/render/`: one module per layer, implementing `layer::Layer`, its shaders in `.wgsl` files next to it (see [its README](renderers/wgpu/README.md)); its pure geometry in `core` (as `isard_core::mesh::shapes` for fills, `isard_core::mesh::pieces` for lines) |
-| change a projection, the geoid, the convergence | `geodesy/src/projection/`, `geodesy/src/geoid.rs`; checked against PROJ by `tests/fixtures/crs.json` (`cargo run -p isard-tools -- proj-check`) |
-| change the camera, a flat view, the tiles in view | `core/src/view/camera.rs`, `core/src/view/camera/plane.rs`, `core/src/view/tiles.rs` |
-| work on one trade | its folder in `core/src/<trade>/`, its layer in `renderers/wgpu/src/render/layers/`, its folder in the SDK: [the trades](../docs/contribute/domain.md) |
-| read a new 3D Tiles format or extension | `tiles3d/src/decode/` (the content), `tiles3d/src/tileset/` (the tree) |
-| move work off the main thread | write it in `core` (or `lidar`), call it from the engine and from a module behind a `module` feature, as `core` does for the vector tiles |
-| read a new file format from the network | its crate, bounds-checked, and a [fuzz target](../fuzz/README.md) |
+| I want to…                                        | Look in                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| draw a new layer over the ground                  | `renderers/wgpu/src/render/`: one module per layer, implementing `layer::Layer`, its shaders in `.wgsl` files next to it (see [its README](renderers/wgpu/README.md)); its pure geometry in `core` (as `isard_core::mesh::shapes` for fills, `isard_core::mesh::pieces` for lines) |
+| change a projection, the geoid, the convergence   | `geodesy/src/projection/`, `geodesy/src/geoid.rs`; checked against PROJ by `tests/fixtures/crs.json` (`cargo run -p isard-tools -- proj-check`)                                                                                                                                    |
+| change the camera, a flat view, the tiles in view | `core/src/view/camera.rs`, `core/src/view/camera/plane.rs`, `core/src/view/tiles.rs`                                                                                                                                                                                               |
+| work on one trade                                 | its folder in `core/src/<trade>/`, its layer in `renderers/wgpu/src/render/layers/`, its folder in the SDK: [the trades](../docs/contribute/domain.md)                                                                                                                             |
+| read a new 3D Tiles format or extension           | `tiles3d/src/decode/` (the content), `tiles3d/src/tileset/` (the tree)                                                                                                                                                                                                             |
+| move work off the main thread                     | write it in `core` (or `lidar`), call it from the engine and from a module behind a `module` feature, as `core` does for the vector tiles                                                                                                                                          |
+| read a new file format from the network           | its crate, bounds-checked, and a [fuzz target](../fuzz/README.md)                                                                                                                                                                                                                  |
 
 ## Rules the crates follow
 

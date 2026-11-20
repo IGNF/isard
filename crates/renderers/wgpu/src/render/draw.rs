@@ -38,89 +38,96 @@ impl<T: draw::Resources> Resources for T {
     }
 
     fn groups(&self, draw: &Draw, shared: &Shared) -> Option<Groups> {
-        match self.bindings(draw)? {
-            draw::Bindings::Blocks {
-                overlay,
-                features,
-                batch,
-            } => Some([
-                Some((groups::overlay(shared, &overlay), overlay.offset)),
-                Some((groups::features(shared, &features), features.offset)),
-                Some((groups::blocks(shared, &batch)?, batch.offset)),
-            ]),
-            draw::Bindings::Tiles {
-                overlay,
-                features,
-                sublayer,
-            } => Some([
-                Some((groups::overlay(shared, &overlay), overlay.offset)),
-                Some((groups::tile_features(shared, &features), features.offset)),
-                Some((groups::vector_sublayers(shared, &sublayer)?, sublayer.offset)),
-            ]),
-            draw::Bindings::Models {
-                overlay,
-                primitive,
-                image,
-            } => Some([
-                Some((groups::overlay(shared, &overlay), overlay.offset)),
-                Some((groups::models(shared, &primitive)?, primitive.offset)),
-                Some((groups::model_image(shared, &image)?, None)),
-            ]),
-            draw::Bindings::Symbols {
-                overlay,
-                symbols,
-                scene,
-            } => Some([
-                Some((groups::overlay(shared, &overlay), overlay.offset)),
-                Some((groups::symbols(shared, &symbols)?, symbols.offset)),
-                Some((groups::symbols_scene(shared, &scene)?, None)),
-            ]),
-            draw::Bindings::Flow { overlay, flow } => Some([
-                Some((groups::overlay(shared, &overlay), overlay.offset)),
-                Some((groups::flow(shared, &flow)?, flow.offset)),
-                None,
-            ]),
-            draw::Bindings::Network { overlay, network } => Some([
-                Some((groups::overlay(shared, &overlay), overlay.offset)),
-                Some((groups::network(shared, &network)?, network.offset)),
-                None,
-            ]),
-            draw::Bindings::Volumes {
-                overlay,
-                features,
-                heights,
-            } => Some([
-                Some((groups::overlay(shared, &overlay), overlay.offset)),
-                Some((groups::features(shared, &features), features.offset)),
-                Some((groups::volumes(shared, &heights)?, None)),
-            ]),
-            draw::Bindings::Fills { fills, features } => Some([
-                Some((groups::fills(shared, &fills)?, fills.offset)),
-                Some((groups::features(shared, &features), features.offset)),
-                None,
-            ]),
-            draw::Bindings::Lines {
-                overlay,
-                features,
-                lines,
-            } => Some([
-                Some((groups::overlay(shared, &overlay), overlay.offset)),
-                Some((groups::features(shared, &features), features.offset)),
-                Some((groups::lines(shared, &lines)?, lines.offset)),
-            ]),
-            draw::Bindings::Circles {
-                overlay,
-                features,
-                circles,
-            } => Some([
-                Some((groups::overlay(shared, &overlay), overlay.offset)),
-                Some((groups::features(shared, &features), features.offset)),
-                Some((groups::circles(shared, &circles)?, circles.offset)),
-            ]),
-            // Drawn by their own passes (`RasterPass`, `Backdrop`), in the frame's order, their one group of their
-            // layout
-            draw::Bindings::Ground { .. } | draw::Bindings::Own { .. } => None,
-        }
+        groups_of(self.bindings(draw)?, shared)
+    }
+}
+
+/// The groups of a draw's bindings, made by the backend from what they bind: one function for every layer's (not a copy
+/// per layer type, as the generic `Resources` above would make of it)
+#[inline(never)]
+fn groups_of(bindings: draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
+    match bindings {
+        draw::Bindings::Blocks {
+            overlay,
+            features,
+            batch,
+        } => Some([
+            Some((groups::overlay(shared, &overlay), overlay.offset)),
+            Some((groups::features(shared, &features), features.offset)),
+            Some((groups::blocks(shared, &batch)?, batch.offset)),
+        ]),
+        draw::Bindings::Tiles {
+            overlay,
+            features,
+            sublayer,
+        } => Some([
+            Some((groups::overlay(shared, &overlay), overlay.offset)),
+            Some((groups::tile_features(shared, &features), features.offset)),
+            Some((groups::vector_sublayers(shared, &sublayer)?, sublayer.offset)),
+        ]),
+        draw::Bindings::Models {
+            overlay,
+            primitive,
+            image,
+        } => Some([
+            Some((groups::overlay(shared, &overlay), overlay.offset)),
+            Some((groups::models(shared, &primitive)?, primitive.offset)),
+            Some((groups::model_image(shared, &image)?, None)),
+        ]),
+        draw::Bindings::Symbols {
+            overlay,
+            symbols,
+            scene,
+        } => Some([
+            Some((groups::overlay(shared, &overlay), overlay.offset)),
+            Some((groups::symbols(shared, &symbols)?, symbols.offset)),
+            Some((groups::symbols_scene(shared, &scene)?, None)),
+        ]),
+        draw::Bindings::Flow { overlay, flow } => Some([
+            Some((groups::overlay(shared, &overlay), overlay.offset)),
+            Some((groups::flow(shared, &flow)?, flow.offset)),
+            None,
+        ]),
+        draw::Bindings::Network { overlay, network } => Some([
+            Some((groups::overlay(shared, &overlay), overlay.offset)),
+            Some((groups::network(shared, &network)?, network.offset)),
+            None,
+        ]),
+        draw::Bindings::Volumes {
+            overlay,
+            features,
+            heights,
+        } => Some([
+            Some((groups::overlay(shared, &overlay), overlay.offset)),
+            Some((groups::features(shared, &features), features.offset)),
+            Some((groups::volumes(shared, &heights)?, None)),
+        ]),
+        draw::Bindings::Fills { fills, features } => Some([
+            Some((groups::fills(shared, &fills)?, fills.offset)),
+            Some((groups::features(shared, &features), features.offset)),
+            None,
+        ]),
+        draw::Bindings::Lines {
+            overlay,
+            features,
+            lines,
+        } => Some([
+            Some((groups::overlay(shared, &overlay), overlay.offset)),
+            Some((groups::features(shared, &features), features.offset)),
+            Some((groups::lines(shared, &lines)?, lines.offset)),
+        ]),
+        draw::Bindings::Circles {
+            overlay,
+            features,
+            circles,
+        } => Some([
+            Some((groups::overlay(shared, &overlay), overlay.offset)),
+            Some((groups::features(shared, &features), features.offset)),
+            Some((groups::circles(shared, &circles)?, circles.offset)),
+        ]),
+        // Drawn by their own passes (`RasterPass`, `Backdrop`), in the frame's order, their one group of their
+        // layout
+        draw::Bindings::Ground { .. } | draw::Bindings::Own { .. } => None,
     }
 }
 

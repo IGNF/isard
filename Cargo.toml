@@ -1,5 +1,5 @@
 [workspace]
-members = ["apps/native", "crates/core", "crates/geodesy", "crates/lidar", "crates/renderers/metal", "crates/renderers/wgpu", "crates/scene", "crates/tiles3d", "crates/tools", "crates/weather"]
+members = ["apps/native", "crates/core", "crates/geodesy", "crates/lidar", "crates/renderers/metal", "crates/renderers/scenes", "crates/renderers/wgpu", "crates/scene", "crates/tiles3d", "crates/tools", "crates/weather"]
 # The fuzz targets (cargo-fuzz, nightly) are a workspace of their own
 exclude = ["fuzz", "vendor/wgpu-hal"]
 resolver = "2"

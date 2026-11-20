@@ -68,6 +68,8 @@ web-sys = { version = "0.3.106", features = [
 wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
 
 [dev-dependencies]
+# The scenes both renderers' tests draw (`crates/renderers/scenes`)
+isard-test-scenes = { path = "../scenes" }
 # Every WGSL module validated, and translated to GLSL ES as the WebGL2 fallback takes it (`render/shaders.rs`'s tests):
 # the version wgpu uses
 naga = { version = "=30.0.2", features = ["glsl-out", "wgsl-in"] }

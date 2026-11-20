@@ -885,6 +885,7 @@ dependencies = [
  "glam",
  "isard-core",
  "isard-scene",
+ "isard-test-scenes",
  "isard-tiles3d",
  "isard-weather",
  "naga",
@@ -918,6 +919,14 @@ dependencies = [
  "isard-core",
  "isard-tiles3d",
  "isard-weather",
+]
+
+[[package]]
+name = "isard-test-scenes"
+version = "2.37.0"
+dependencies = [
+ "glam",
+ "isard-core",
 ]
 
 [[package]]
@@ -968,6 +977,7 @@ dependencies = [
  "isard-geodesy",
  "isard-lidar",
  "isard-scene",
+ "isard-test-scenes",
  "isard-tiles3d",
  "isard-weather",
  "js-sys",
