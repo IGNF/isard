@@ -28,8 +28,8 @@ objc2-metal = { version = "0.3.2", default-features = false, features = ["std", 
 # The scenes both renderers' tests draw (`crates/renderers/scenes`)
 isard-test-scenes = { path = "../scenes" }
 glam = { workspace = true }
-isard-scene = { path = "../../scene" }
+isard-scene = { path = "../../scene", features = ["basis"] }
 isard-weather = { path = "../../weather" }
 png = "0.18"
 # The models' files decoded (`tests/pictures.rs`'s `models`)
-tiles3d = { package = "isard-tiles3d", path = "../../tiles3d", default-features = false }
+tiles3d = { package = "isard-tiles3d", path = "../../tiles3d", default-features = false, features = ["native"] }

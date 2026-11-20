@@ -18,7 +18,6 @@
 //! count as loading (the map can go idle), and an error goes to the console.
 
 mod bindings;
-#[cfg(target_arch = "wasm32")]
 mod cache;
 pub mod draw;
 #[cfg(target_arch = "wasm32")]
@@ -31,7 +30,6 @@ mod splats;
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::layers::raster::RasterSource;
 use crate::render::shared::draped::DrapeStyle;
-#[cfg(target_arch = "wasm32")]
 use crate::render::shared::loading::Resident as _;
 use crate::render::shared::loading::{Loading, Memory, State, States, Unloadable};
 use crate::render::shared::overlay::DRAPE_MARGIN;
@@ -53,11 +51,16 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
 /// A tile's images decoded by the host (one per `Mesh::images`, none where one could not be read)
+#[cfg(target_arch = "wasm32")]
 pub(crate) type Images = Vec<Option<crate::host::Image>>;
+/// A tile's images natively (one per `Mesh::images`, none where one could not be read): decoded by the application's
+/// decoder, or a KTX2 image's bytes, transcoded for the GPU as they are uploaded
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) type Images = Vec<Option<Rc<gpu::TileImage>>>;
 
 enum Arrival {
     /// Decoded on this thread (no loader)
-    Mesh(Box<Mesh>, Images),
+    Mesh(Rc<Mesh>, Images),
     /// Decoded by a worker: `{ anchor, primitives: [{ vertices, indices, bitmap }] }`
     #[cfg(target_arch = "wasm32")]
     Decoded(JsValue),
@@ -103,7 +106,6 @@ const URGENT_REQUESTS: usize = 4;
 /// Tiles whose features' colors are asked for again and uploaded in a frame (`color_features`): a city's colors changed
 /// at once spread over a few frames. A tile never colored is colored in the frame it is drawn in, whatever their count:
 /// never drawn a frame in the layer's color (a flicker as the tiles refine)
-#[cfg(target_arch = "wasm32")]
 const COLORS_PER_FRAME: usize = 24;
 /// While the camera moves, a layer of Gaussian splats is refined to this many times its error: about half as many
 /// splats to sort and blend, the detail back once it stops
@@ -142,11 +144,7 @@ enum Root {
 }
 
 /// Counters of a 3D Tiles layer's last frame (the page's `Tiles3dStats`)
-#[cfg_attr(
-    not(target_arch = "wasm32"),
-    expect(dead_code, reason = "read by the page (`tiles3dStats`)")
-)]
-#[derive(Default, Clone, Copy)]
+#[derive(Default, Clone, Copy, Debug)]
 pub struct Tiles3dStats {
     /// Tiles drawn
     pub drawn: usize,
@@ -216,10 +214,8 @@ pub struct Tiles3dLayer {
     pub color: Option<[f32; 3]>,
     /// The page's colors of a tile's features (`setTiles3dFeatureColors`): `(properties, count) → Uint8Array`, RGBA
     /// for each feature (alpha 0: the layer's color, 1: hidden); none: the layer's color for all
-    #[cfg(target_arch = "wasm32")]
-    pub feature_colors: Option<js_sys::Function>,
+    pub feature_colors: Option<FeatureColors>,
     /// Raised with each new `feature_colors`: the tiles holding an older version ask for theirs again
-    #[cfg(target_arch = "wasm32")]
     pub colors_version: u32,
     /// Its heights are altitudes (NGF-IGN69): each tile raised by the French geoid onto the relief
     pub geoid: bool,
@@ -228,7 +224,6 @@ pub struct Tiles3dLayer {
     /// Counters of the last frame
     pub stats: Tiles3dStats,
     /// Its tiles kept on the CPU as decoded, uploaded again from there (`cache`)
-    #[cfg(target_arch = "wasm32")]
     cache: cache::Cache,
     /// Buffers of `prepare`, kept from frame to frame
     stale: Vec<Loading>,
@@ -268,6 +263,44 @@ impl Tiles3dLayer {
                 });
 
                 u32::try_from(index).ok().map(|i| (list.get(i), i))
+            })
+    }
+
+    /// The first feature of the tiles drawn in the last frame that `matches` takes (its tile's properties, its row),
+    /// the finest tiles first: its tile's properties and its index in its tile
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn find(
+        &self,
+        matches: &dyn Fn(&tiles3d::decode::Properties, usize) -> bool,
+    ) -> Option<(Rc<tiles3d::decode::Properties>, u32)> {
+        self.selection
+            .draw
+            .iter()
+            .chain(&self.selection.backfill)
+            .find_map(|&tile| {
+                let Some(State::Ready(mesh)) = self.states.get(tile) else {
+                    return None;
+                };
+                let properties = mesh.properties.as_ref()?;
+                let row = (0..properties.features.len()).find(|&row| matches(properties, row))?;
+
+                Some((properties.clone(), u32::try_from(row).ok()?))
+            })
+    }
+
+    /// The tile and the index in it of a handle of the last picking pass (a feature, or the tile as a whole)
+    pub fn picked_feature(&self, index: u32) -> Option<(&GpuMesh, u32)> {
+        self.draws
+            .scene
+            .picked
+            .iter()
+            .rev()
+            .find(|(base, _)| *base <= index)
+            .and_then(|&(base, tile)| match self.states.get(tile) {
+                Some(State::Ready(mesh)) if index - base < mesh.tile.mesh.feature_count.max(1) => {
+                    Some((mesh, index - base))
+                }
+                _ => None,
             })
     }
 
@@ -311,14 +344,11 @@ impl Tiles3dLayer {
             focus_selected: false,
             opacity: 1.0,
             color: None,
-            #[cfg(target_arch = "wasm32")]
             feature_colors: None,
-            #[cfg(target_arch = "wasm32")]
             colors_version: 0,
             geoid: false,
             point_size: 2.0,
             stats: Tiles3dStats::default(),
-            #[cfg(target_arch = "wasm32")]
             cache: cache::Cache::default(),
             stale: Vec::new(),
             requests: Vec::new(),
@@ -387,7 +417,6 @@ impl Tiles3dLayer {
     /// page's function with the tile's properties (one call a tile), uploaded as the tile's table. The tiles never
     /// colored all; the others at most `recolored` (`COLORS_PER_FRAME` a frame, counted down: a city's colors changed
     /// at once, the old ones kept meanwhile): whether some are left for the next frames
-    #[cfg(target_arch = "wasm32")]
     fn color_features(&mut self, frame: &Frame, tiles: &[usize], recolored: &mut usize) -> bool {
         let Some(colors) = &self.feature_colors else {
             return false;
@@ -411,15 +440,8 @@ impl Tiles3dLayer {
             }
             mesh.colors_asked = self.colors_version;
 
-            let count = mesh.tile.mesh.feature_count;
-            let properties = mesh.properties.clone().unwrap_or(JsValue::UNDEFINED);
-            // A function that throws or answers something else leaves the tile in the layer's color
-            let Some(rgba) = colors
-                .call2(&JsValue::NULL, &properties, &JsValue::from(count))
-                .ok()
-                .and_then(|answer| answer.dyn_into::<js_sys::Uint8Array>().ok())
-                .map(|bytes| bytes.to_vec())
-            else {
+            // A function that fails or answers something else leaves the tile in the layer's color
+            let Some(rgba) = ask_colors(colors, mesh) else {
                 continue;
             };
 
@@ -587,16 +609,9 @@ impl Layer for Tiles3dLayer {
         self.states.touch(&leaving, frame.number);
 
         // The tiles drawn and those drawn under them while their children load, each colored before it is drawn
-        #[cfg(target_arch = "wasm32")]
-        let colors_left = {
-            let mut recolored = COLORS_PER_FRAME;
-            let drawn_left = self.color_features(frame, &selection.draw, &mut recolored);
-
-            self.color_features(frame, &selection.backfill, &mut recolored) || drawn_left
-        };
-        // Natively, no page gives the features' colors
-        #[cfg(not(target_arch = "wasm32"))]
-        let colors_left = false;
+        let mut recolored = COLORS_PER_FRAME;
+        let drawn_left = self.color_features(frame, &selection.draw, &mut recolored);
+        let colors_left = self.color_features(frame, &selection.backfill, &mut recolored) || drawn_left;
 
         self.selection = selection;
 
@@ -645,19 +660,16 @@ impl Layer for Tiles3dLayer {
     }
 
     fn unload(&mut self, tile: usize) {
-        #[cfg(target_arch = "wasm32")]
         if let Some(State::Ready(mesh)) = self.states.get(tile) {
             self.cache.touch(tile, mesh.used());
         }
         self.states.replace(tile, State::Unloaded);
     }
 
-    #[cfg(target_arch = "wasm32")]
     fn cached(&self) -> usize {
         self.cache.bytes()
     }
 
-    #[cfg(target_arch = "wasm32")]
     fn cache_candidates(&self, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
         let drawn = |tile| match self.states.get(tile) {
             Some(State::Ready(mesh)) => Some(mesh.used()),
@@ -667,7 +679,6 @@ impl Layer for Tiles3dLayer {
         self.cache.candidates(layer, drawn, out);
     }
 
-    #[cfg(target_arch = "wasm32")]
     fn uncache(&mut self, tile: usize) {
         self.cache.remove(tile);
     }
@@ -683,6 +694,37 @@ impl Layer for Tiles3dLayer {
     fn carries_ground(&self) -> bool {
         true
     }
+}
+
+/// The page's colors of a tile's features: `(properties, count) → Uint8Array`, RGBA for each feature (alpha 0: the
+/// layer's color, 1: hidden)
+#[cfg(target_arch = "wasm32")]
+pub type FeatureColors = js_sys::Function;
+/// The application's colors of a tile's features natively: from its features' properties (none without) and their
+/// count, RGBA for each feature (alpha 0: the layer's color, 1: hidden); None: the layer's color for all
+#[cfg(not(target_arch = "wasm32"))]
+pub type FeatureColors = Rc<dyn Fn(Option<&tiles3d::decode::Properties>, u32) -> Option<Vec<u8>>>;
+
+/// The colors of a tile's features, asked of the page's function
+#[cfg(target_arch = "wasm32")]
+fn ask_colors(colors: &FeatureColors, mesh: &GpuMesh) -> Option<Vec<u8>> {
+    let properties = mesh.properties.clone().unwrap_or(JsValue::UNDEFINED);
+
+    colors
+        .call2(
+            &JsValue::NULL,
+            &properties,
+            &JsValue::from(mesh.tile.mesh.feature_count),
+        )
+        .ok()
+        .and_then(|answer| answer.dyn_into::<js_sys::Uint8Array>().ok())
+        .map(|bytes| bytes.to_vec())
+}
+
+/// The colors of a tile's features, asked of the application's function
+#[cfg(not(target_arch = "wasm32"))]
+fn ask_colors(colors: &FeatureColors, mesh: &GpuMesh) -> Option<Vec<u8>> {
+    colors(mesh.properties.as_deref(), mesh.tile.mesh.feature_count)
 }
 
 /// Frees what an arrival holds outside the wasm heap (decoded images)

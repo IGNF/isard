@@ -491,6 +491,18 @@ mod tests {
             Ok(Image::new(self.next(), self.released.clone()))
         }
 
+        fn compressed(
+            &self,
+            _format: isard_core::draw::gpu::BlockFormat,
+            _levels: &[isard_core::draw::gpu::ImageLevel<'_>],
+        ) -> Result<Image, String> {
+            Ok(Image::new(self.next(), self.released.clone()))
+        }
+
+        fn block_formats(&self) -> isard_core::draw::gpu::BlockFormats {
+            isard_core::draw::gpu::BlockFormats::default()
+        }
+
         fn write_array(&self, _array: &Image, _layer: u32, _bytes: &[u8]) {}
 
         fn target(&self, _format: TargetFormat, _size: (u32, u32)) -> Result<Image, String> {

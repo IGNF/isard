@@ -211,6 +211,7 @@ impl Tiles3dLayer {
             device: frame.device,
             queue: frame.queue,
             splat_layout: &pipelines.splat_layout,
+            compress: self.compress_textures,
         };
 
         while uploaded == 0 || crate::host::now() - start < frame.loading.upload_budget_ms {
@@ -223,6 +224,10 @@ impl Tiles3dLayer {
                 continue;
             }
             if let Arrival::Mesh(mesh, images) = arrival {
+                // Kept on the CPU as decoded, within the map's budget for them (`tilesCache`)
+                if frame.tiles_cache > 0 {
+                    self.cache.keep(tile, &(mesh.clone(), images.clone()), frame.number);
+                }
                 self.install(tile, Ok(upload(&mut up, &mesh, images, frame.number)));
             }
         }
@@ -346,6 +351,25 @@ impl Tiles3dLayer {
             return;
         }
 
+        // Natively, a tile kept on the CPU as decoded: uploaded again from there (after a failure, asked again)
+        #[cfg(not(target_arch = "wasm32"))]
+        if !request.is_tileset
+            && !request.reload
+            && let Some((mesh, images)) = self.cache.get(tile)
+        {
+            self.states.replace(
+                tile,
+                State::Loading(Loading {
+                    id: request.id,
+                    controller: None,
+                }),
+            );
+            self.queue.push_back((tile, Arrival::Mesh(mesh, images)));
+            (self.redraw)();
+
+            return;
+        }
+
         // Meshes go to the worker pool when there is one: fetched and decoded off the main thread
         #[cfg(target_arch = "wasm32")]
         if !request.is_tileset
@@ -425,7 +449,7 @@ impl Tiles3dLayer {
                     Ok(mesh) => {
                         let images = decode_images(&mesh).await;
 
-                        Arrival::Mesh(Box::new(mesh), images)
+                        Arrival::Mesh(std::rc::Rc::new(mesh), images)
                     }
                     Err(e) => {
                         crate::host::warn(&format!("{url}: {e}"));
@@ -484,11 +508,11 @@ impl Tiles3dLayer {
                     Ok(mesh) => {
                         let mut images = Vec::with_capacity(mesh.images.len());
 
-                        for (bytes, _) in &mesh.images {
-                            images.push(crate::host::native::decode_file_image(bytes.to_vec()).await);
+                        for (bytes, mime) in &mesh.images {
+                            images.push(super::gpu::TileImage::of(bytes, mime).await.map(std::rc::Rc::new));
                         }
 
-                        Arrival::Mesh(Box::new(mesh), images)
+                        Arrival::Mesh(std::rc::Rc::new(mesh), images)
                     }
                     Err(e) => {
                         crate::host::warn(&format!("{url}: {e}"));

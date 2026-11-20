@@ -26,11 +26,11 @@ flowchart TB
   pick["requestPick"] -.-> pickpass["picking pass → buffer → pollPick"]
 ```
 
-| Built twice from one crate       | Module                 | Where                                                                                                                                                                                                                             |
-| -------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `isard_webgpu`                   | `isard_webgpu_bg.wasm` | browsers with WebGPU: the renderer that counts                                                                                                                                                                                    |
-| `isard_webgl2` (feature `webgl`) | `isard_webgl2_bg.wasm` | the others: much larger, without compute or custom layers                                                                                                                                                                         |
-| natively                         | `libisard_wgpu`        | Vulkan, Metal, DirectX 12; the 3D Tiles and the models loaded through the application's network and image decoder (no Draco, KTX2 nor feature colors); without the point clouds, the custom layers and the immersive sessions yet |
+| Built twice from one crate       | Module                 | Where                                                                                                                                                                                                                                                                                                 |
+| -------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `isard_webgpu`                   | `isard_webgpu_bg.wasm` | browsers with WebGPU: the renderer that counts                                                                                                                                                                                                                                                        |
+| `isard_webgl2` (feature `webgl`) | `isard_webgl2_bg.wasm` | the others: much larger, without compute or custom layers                                                                                                                                                                                                                                             |
+| natively                         | `libisard_wgpu`        | Vulkan, Metal, DirectX 12; the 3D Tiles and the models loaded through the application's network and image decoder, decoded as in the browser (Draco, KTX2, the features' colors and properties, the decoded tiles' cache); without the point clouds, the custom layers and the immersive sessions yet |
 
 ## Where things are
 

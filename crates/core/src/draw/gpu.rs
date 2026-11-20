@@ -47,6 +47,107 @@ pub enum TargetFormat {
     Depth,
 }
 
+/// The format of an image given whole, its mip levels with it (`Gpu::compressed`): a 3D tile's KTX2 image transcoded for
+/// the GPU (`isard_tiles3d::texture::ktx2`), an opaque image compressed (`isard_tiles3d::texture`), as the page's
+/// decoding workers make them
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlockFormat {
+    /// RGBA8, uncompressed (a GPU of none of the others)
+    Rgba8,
+    /// BC1 (S3TC DXT1)
+    Bc1,
+    /// BC3 (S3TC DXT5)
+    Bc3,
+    /// BC7 (BPTC)
+    Bc7,
+    /// ETC2 RGB (ETC1 read as ETC2)
+    Etc2Rgb,
+    /// ETC2 RGBA (with EAC alpha)
+    Etc2Rgba,
+    /// ASTC of 4 × 4 blocks, LDR
+    Astc4x4,
+}
+
+impl BlockFormat {
+    /// The format of a WebGL constant (`CompressedTexture::format`), None for another
+    #[must_use]
+    pub const fn of_gl(gl: u32) -> Option<Self> {
+        Some(match gl {
+            0x8058 => Self::Rgba8,
+            0x83f0 | 0x83f1 => Self::Bc1,
+            0x83f3 => Self::Bc3,
+            0x8e8c => Self::Bc7,
+            0x9274 | 0x8d64 => Self::Etc2Rgb,
+            0x9278 => Self::Etc2Rgba,
+            0x93b0 => Self::Astc4x4,
+            _ => return None,
+        })
+    }
+
+    /// The side of its blocks (texels) and their bytes
+    #[must_use]
+    pub const fn block(self) -> (u32, usize) {
+        match self {
+            Self::Rgba8 => (1, 4),
+            Self::Bc1 | Self::Etc2Rgb => (4, 8),
+            Self::Bc3 | Self::Bc7 | Self::Etc2Rgba | Self::Astc4x4 => (4, 16),
+        }
+    }
+
+    /// The bytes of a level of `width` × `height` texels; None for a side that is not positive
+    #[must_use]
+    pub const fn level_bytes(self, (width, height): (u32, u32)) -> Option<usize> {
+        if width == 0 || height == 0 {
+            return None;
+        }
+
+        let (side, bytes) = self.block();
+
+        Some(width.div_ceil(side) as usize * height.div_ceil(side) as usize * bytes)
+    }
+
+    /// Whether `levels` make an image's mip chain: each the bytes of its size, its size halved from the one before (as
+    /// the GPU takes them), at least one
+    #[must_use]
+    pub fn fit(self, levels: &[ImageLevel<'_>]) -> bool {
+        let Some(first) = levels.first() else {
+            return false;
+        };
+
+        levels.iter().enumerate().all(|(k, level)| {
+            let expected = ((first.size.0 >> k).max(1), (first.size.1 >> k).max(1));
+
+            level.size == expected && self.level_bytes(level.size) == Some(level.data.len())
+        })
+    }
+}
+
+/// A mip level of an image given whole (`Gpu::compressed`): its size (texels) and its blocks, row after row
+#[derive(Clone, Copy, Debug)]
+pub struct ImageLevel<'a> {
+    /// Width and height in texels
+    pub size: (u32, u32),
+    /// Its blocks
+    pub data: &'a [u8],
+}
+
+/// The compressed formats a GPU reads (the page's `TextureFormats`): what a 3D tile's images are made in
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the page's `TextureFormats`, a flag per family the GPU reads"
+)]
+pub struct BlockFormats {
+    /// ASTC
+    pub astc: bool,
+    /// BC7 (BPTC)
+    pub bptc: bool,
+    /// ETC2
+    pub etc: bool,
+    /// BC1 to BC3 (S3TC)
+    pub s3tc: bool,
+}
+
 /// The format of the texels of an array of images (a raster source's pool of tiles) or of an atlas (the glyphs', the
 /// icons')
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -389,6 +490,17 @@ pub trait Gpu {
     ///
     /// When it passes the device's largest texture, or `rgba` holds fewer texels
     fn image(&self, rgba: &[u8], size: (u32, u32), mipmapped: bool) -> Result<Image, String>;
+
+    /// An image of `format` given whole, its mip levels with it (`levels`: from the largest, `BlockFormat::fit`), read
+    /// filtered
+    ///
+    /// # Errors
+    ///
+    /// When the GPU does not read `format`, the levels do not fit it, or the image passes the device's largest texture
+    fn compressed(&self, format: BlockFormat, levels: &[ImageLevel<'_>]) -> Result<Image, String>;
+
+    /// The compressed formats the GPU reads
+    fn block_formats(&self) -> BlockFormats;
 
     /// Writes layer `layer` of an array (`array`) whole: its rows from the north, `side` texels each
     fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]);

@@ -58,13 +58,6 @@ impl Loading {
 }
 
 /// What a layer gets to prepare a frame
-#[cfg_attr(
-    not(target_arch = "wasm32"),
-    expect(
-        dead_code,
-        reason = "read by the layers loaded by the page's workers, in WebAssembly only"
-    )
-)]
 pub struct Frame<'a> {
     pub device: &'a wgpu::Device,
     pub queue: &'a wgpu::Queue,
