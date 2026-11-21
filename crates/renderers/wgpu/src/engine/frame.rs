@@ -17,6 +17,13 @@ use isard_engine::loading::{Memory, over_budget};
 const GROUND: u32 = u32::MAX;
 /// A stack of rasters among them, by its draw in the raster pass (the bits under it): past every layer's index too
 const RASTERS: u32 = 1 << 30;
+
+/// An entry of the frame's scene (`Engine::placeholders`): the backend's part in its place, or a layer drawing from
+/// its own list (`Layer::scene_draws`), by its index
+enum Walked {
+    Part(isard_core::draw::Placeholder),
+    Layer(usize),
+}
 use isard_core::raster::STACK;
 use isard_core::view::camera::View;
 use isard_scene::ground::Clock;
@@ -742,10 +749,7 @@ impl Engine {
             &isard_scene::graph::Scene {
                 view,
                 backdrop: None,
-                layers: placeholders
-                    .iter()
-                    .map(|p| (&p.list, p as &dyn isard_core::draw::Resources))
-                    .collect(),
+                layers: self.scene_lists(&placeholders),
                 shadows: self
                     .scene
                     .as_ref()
@@ -776,6 +780,19 @@ impl Engine {
                 }
                 // What the layers draw off the frame, before its pass (the splats hidden by the scene's depth)
                 Id::Offscreen => {
+                    // The layers drawing from their own lists off the frame, into their targets (the walk's nodes);
+                    // then the others, by their hooks
+                    let off_frame = walked.iter().filter(|drawn| {
+                        drawn.target.is_some()
+                            && drawn
+                                .parts
+                                .iter()
+                                .any(|part| part.pass == isard_core::draw::Pass::Offscreen)
+                    });
+
+                    for drawn in off_frame {
+                        self.encode_off_frame_node(&mut encoder, &encode, parts.as_mut(), drawn);
+                    }
                     for step in steps {
                         if let Step::Layer(i) = step
                             && let Some((id, Slot::Layer(layer))) = self.layers.get(*i)
@@ -878,10 +895,12 @@ impl Engine {
                         .filter(|part| part.pass == isard_core::draw::Pass::Color)
                         .take(1)
                         .flat_map(|part| &part.lists)
-                        .filter_map(|(_, resources)| match resources.backend()? {
-                            GROUND => None,
-                            n if n & RASTERS != 0 => Some(Step::Rasters((n & !RASTERS) as usize)),
-                            n => Some(Step::Layer(n as usize)),
+                        .filter_map(|(list, resources)| match resources.backend() {
+                            Some(GROUND) => None,
+                            Some(n) if n & RASTERS != 0 => Some(Step::Rasters((n & !RASTERS) as usize)),
+                            Some(n) => Some(Step::Layer(n as usize)),
+                            // A layer's own list: drawn by its hooks too (its copies, its columns, its timing)
+                            None => self.layer_of_list(list).map(Step::Layer),
                         })
                         .collect();
 
@@ -935,10 +954,13 @@ impl Engine {
                         .flat_map(|part| &part.lists);
 
                     if let Some(scene) = self.scene.as_ref().filter(|scene| scene.night() > 0.0) {
-                        for (_, resources) in lights {
-                            if let Some((id, Slot::Layer(layer))) =
-                                resources.backend().and_then(|i| self.layers.get(i as usize))
-                            {
+                        for (list, resources) in lights {
+                            let index = resources
+                                .backend()
+                                .map(|i| i as usize)
+                                .or_else(|| self.layer_of_list(list));
+
+                            if let Some((id, Slot::Layer(layer))) = index.and_then(|i| self.layers.get(i)) {
                                 self.in_columns(&mut pass, *id, |pass| {
                                     layer.encode_lights(pass.render(), &encode, scene.night());
                                 });
@@ -1100,8 +1122,9 @@ impl Engine {
     /// The backend's parts of the frame in the scene's place (`Placeholder`), as the frame graph walks them: the
     /// relief's ground (`GROUND`, in the depth's passes), then the frame's `steps` in their order, each its hooks
     /// drawing it: a stack of rasters (`RASTERS` and its draw, in the frame), a layer by its index (its solid surfaces'
-    /// depth, the frame, its lights at night)
-    fn placeholders(&self, steps: &[Step]) -> Vec<isard_core::draw::Placeholder> {
+    /// depth, the frame, its lights at night); a layer drawing from its scene list alone (`Layer::scene_draws`) has
+    /// its list there instead (`Walked::Layer`)
+    fn placeholders(&self, steps: &[Step]) -> Vec<Walked> {
         use isard_core::draw::{Pass, Passes, Placeholder};
 
         let depth = Passes::NONE.with(Pass::Depth);
@@ -1109,15 +1132,113 @@ impl Engine {
 
         self.terrain
             .is_some()
-            .then(|| Placeholder::new(GROUND, depth))
+            .then(|| Walked::Part(Placeholder::new(GROUND, depth)))
             .into_iter()
             .chain(steps.iter().filter_map(|step| match *step {
-                Step::Rasters(draw) => Some(Placeholder::new(RASTERS | draw as u32, Passes::NONE.with(Pass::Color))),
-                Step::Layer(i) => {
-                    matches!(self.layers.get(i), Some((_, Slot::Layer(_)))).then(|| Placeholder::new(i as u32, layer))
-                }
+                Step::Rasters(draw) => Some(Walked::Part(Placeholder::new(
+                    RASTERS | draw as u32,
+                    Passes::NONE.with(Pass::Color),
+                ))),
+                Step::Layer(i) => match self.layers.get(i) {
+                    Some((_, Slot::Layer(l))) if l.scene_draws().is_some() => Some(Walked::Layer(i)),
+                    Some((_, Slot::Layer(_))) => Some(Walked::Part(Placeholder::new(i as u32, layer))),
+                    _ => None,
+                },
             }))
             .collect()
+    }
+
+    /// The scene's lists of `walked` (`placeholders`): a placeholder's, or a layer's own (`Layer::scene_draws`)
+    fn scene_lists<'a>(
+        &'a self,
+        walked: &'a [Walked],
+    ) -> Vec<(&'a isard_core::draw::DrawList, &'a dyn isard_core::draw::Resources)> {
+        walked
+            .iter()
+            .filter_map(|w| match w {
+                Walked::Part(p) => Some((&p.list, p as &dyn isard_core::draw::Resources)),
+                Walked::Layer(i) => match self.layers.get(*i) {
+                    Some((_, Slot::Layer(layer))) => layer.scene_draws(),
+                    _ => None,
+                },
+            })
+            .collect()
+    }
+
+    /// The layer whose own list `list` is (`Layer::scene_draws`), by its index
+    fn layer_of_list(&self, list: &isard_core::draw::DrawList) -> Option<usize> {
+        self.layers.iter().position(|(_, slot)| match slot {
+            Slot::Layer(layer) => layer.scene_draws().is_some_and(|(own, _)| std::ptr::eq(own, list)),
+            Slot::Raster(_) => false,
+        })
+    }
+
+    /// An off-frame node of the frame graph (`isard_scene::graph::walk`): a layer's own list drawn into its targets
+    /// (`Resources::offscreen`: a point cloud's lit points), cleared, kept for the frame's pass to lay over
+    fn encode_off_frame_node(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        encode: &Encode,
+        parts: Option<&mut timing::FrameParts>,
+        drawn: &isard_core::draw::graph::Drawn<'_>,
+    ) {
+        let Some(target) = &drawn.target else {
+            return;
+        };
+        let objects = self.shared.memory.objects();
+        let views: Option<Vec<wgpu::TextureView>> =
+            target.colors.iter().map(|&image| objects.attachment(image)).collect();
+        let (Some(colors), Some(depth)) = (views, objects.attachment(target.depth)) else {
+            return;
+        };
+
+        drop(objects);
+
+        let attachments: Vec<Option<wgpu::RenderPassColorAttachment>> = colors
+            .iter()
+            .map(|view| {
+                Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })
+            })
+            .collect();
+        // Timed as its layer's part
+        let id = drawn
+            .parts
+            .iter()
+            .flat_map(|part| &part.lists)
+            .find_map(|(list, _)| self.layer_of_list(list))
+            .and_then(|i| self.layers.get(i))
+            .map(|(id, _)| *id);
+        let mut times = timing::PassTimes::new(parts, id.unwrap_or(u32::MAX));
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("offscreen"),
+            color_attachments: &attachments,
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: times.render(),
+            ..Default::default()
+        });
+
+        for part in &drawn.parts {
+            for &(list, resources) in &part.lists {
+                let walked = crate::render::draw::Walked(resources);
+
+                crate::render::draw::encode(&mut pass, (list, &walked), part.pass, encode);
+            }
+        }
     }
 
     /// A depth node of the frame graph (`isard_scene::graph::walk`: the sun's map when `from_sun`, the camera's

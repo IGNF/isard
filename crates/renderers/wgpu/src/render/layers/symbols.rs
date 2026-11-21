@@ -239,6 +239,10 @@ impl Layer for SymbolLayer {
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
         Some((self.scene.list(), &self.scene))
     }
+
+    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
+        Some((self.scene.list(), &self.scene))
+    }
 }
 
 /// The size of an atlas of `width` × `height`, if positive and within the GPU's largest texture (`most`)

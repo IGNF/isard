@@ -84,6 +84,10 @@ impl Layer for FlowLayer {
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
         Some((self.0.list(), &self.0))
     }
+
+    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
+        Some((self.0.list(), &self.0))
+    }
 }
 
 #[wasm_bindgen]
