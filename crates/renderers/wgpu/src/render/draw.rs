@@ -181,13 +181,23 @@ fn groups_of(bindings: draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
             Some([Some((groups::points(shared, &points)?, points.offset)), None, None])
         }
         draw::Bindings::Edl { edl } => Some([Some((groups::edl(shared, &edl)?, None)), None, None]),
-        draw::Bindings::Ground { .. } | draw::Bindings::Own { .. } => None,
+        draw::Bindings::Ground { ground } => Some([
+            Some((
+                groups::ground(shared, &shared.materials.ground.get()?.layout, &ground),
+                ground.offset,
+            )),
+            None,
+            None,
+        ]),
+        draw::Bindings::Own { .. } => None,
     }
 }
 
 /// The pipelines of each material, made with the first layer drawing it
 #[derive(Default)]
 pub struct Materials {
+    /// The ground's (`Material::Ground`), made with the raster pass
+    pub ground: OnceCell<Rc<crate::render::layers::raster::pass::Pipelines>>,
     /// An extrusion layer's blocks (`draw::Blocks::Batches`)
     pub blocks: OnceCell<Rc<blocks::Pipelines>>,
     /// A vector style's (its blocks, fills, lines, glow, circles), made with the vector tiles' pipelines, whose
@@ -247,6 +257,7 @@ impl Materials {
             Material::Points { .. } => self.points.get().map(|points| &points.steps),
             Material::Edl => self.points.get().map(|points| &points.edl),
             Material::Models { .. } => self.models.get().map(|models| &models.steps),
+            Material::Ground { .. } => self.ground.get().map(|ground| &ground.steps),
             _ => self.tiles.get(),
         };
 
