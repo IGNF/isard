@@ -64,7 +64,7 @@ impl Engine {
 impl Engine {
     /// A cloud cut in files following the camera: its files over the view asked each time the camera stops, from the
     /// VPC at `vpc` (a `data:` URL holds one), the page's `files` (`(bbox, { center, signal }) => Promise<{ url, bbox
-    /// }[]>`), else the IGN's LiDAR HD; none open under `min_zoom`, the `max_files` nearest the center
+    /// }[]>`), else the IGN's `LiDAR HD`; none open under `min_zoom`, the `max_files` nearest the center
     #[wasm_bindgen(js_name = followPointCloudFiles)]
     pub fn follow_point_cloud_files(
         &mut self,

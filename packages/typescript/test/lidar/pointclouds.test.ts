@@ -1,6 +1,6 @@
 /** Point clouds: the page's own CRS for a file (the engine reads its WKT), the palette of its classes, the handle's style and format, the
  * files of a cloud cut in tiles (their sources: the engine reads them) */
-import { afterEach, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { LIDAR_HD_FOOTPRINTS, lidarHd, lidarHdFiles } from '../../src/cartography/geoplateforme.ts';
 import { lambertConformalConic, registerCrs } from '../../src/geodesy/crs.ts';
 import { CLASSIFICATIONS, classPalette, ownCrs, vpcFiles } from '../../src/lidar/pointclouds.ts';

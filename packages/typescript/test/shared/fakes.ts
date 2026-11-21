@@ -237,6 +237,7 @@ export const pointsWasm = {
   decodePotree: mock(
     (_bytes: Uint8Array, _layout: Float64Array, _grid: Float64Array, count: number) => new Uint8Array(count * 20),
   ),
+  readLidarHdTile: mock((_bytes: Uint8Array, _tile: Uint32Array) => new Uint8Array(44)),
 };
 /** The Potree module of the workers (BROTLI nodes) */
 export const potreeWasm = {
@@ -254,6 +255,7 @@ mock.module('../../src/wasm/isard_points.js', () => ({
   decodeCopc: (...args: Parameters<typeof pointsWasm.decodeCopc>) => pointsWasm.decodeCopc(...args),
   decodeLazFile: (...args: Parameters<typeof pointsWasm.decodeLazFile>) => pointsWasm.decodeLazFile(...args),
   decodePotree: (...args: Parameters<typeof pointsWasm.decodePotree>) => pointsWasm.decodePotree(...args),
+  readLidarHdTile: (...args: Parameters<typeof pointsWasm.readLidarHdTile>) => pointsWasm.readLidarHdTile(...args),
 }));
 
 // ── DOM ──

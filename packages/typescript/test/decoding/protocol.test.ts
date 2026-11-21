@@ -323,6 +323,27 @@ describe('EPT nodes', () => {
   });
 });
 
+describe("LiDAR HD's tiles", () => {
+  test('a vector tile of their footprints read by the point cloud module; none where there is no tile', async () => {
+    respond = async () => new Response(new Uint8Array(30), { status: 200 });
+    send({ type: 'lidarHdTile', id: 60, url: 'lidar/12/2074/1409.pbf', tile: [12, 2074, 1409] });
+
+    const [answer] = await answered(1);
+
+    expect(pointsWasm.readLidarHdTile.mock.calls.at(-1)?.[0]?.length).toBe(30);
+    expect([...(pointsWasm.readLidarHdTile.mock.calls.at(-1)?.[1] ?? [])]).toEqual([12, 2074, 1409]);
+    expect((answer?.message as { vertices: Uint8Array } | undefined)?.vertices.length).toBe(44);
+
+    // No tile here (404): no file, not an error
+    respond = async () => new Response('', { status: 404 });
+    send({ type: 'lidarHdTile', id: 61, url: 'lidar/12/0/0.pbf', tile: [12, 0, 0] });
+
+    const none = (await answered(2))[1];
+
+    expect((none?.message as { vertices: Uint8Array } | undefined)?.vertices.length).toBe(0);
+  });
+});
+
 describe('Potree nodes', () => {
   test('a node fetched by its range of octree.bin, decoded by the point cloud module as its layout says', async () => {
     const [layout, grid] = [Float64Array.of(0, 0.01, 0.01, 0.01, 0, 0, 0, 0, 12), new Float64Array(30)];

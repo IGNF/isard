@@ -1,5 +1,5 @@
 //! A cloud cut in files following the camera: the files over the view asked each time the camera stops (a VPC's,
-//! LiDAR HD's tiles', or the page's or the application's own), the nearest its center kept (`isard_lidar::files`),
+//! `LiDAR HD`'s tiles', or the page's or the application's own), the nearest its center kept (`isard_lidar::files`),
 //! none under its zoom. The browser's engine and the native one alike
 
 use lidar::files::{self, PointCloudFile, Tile};
@@ -22,11 +22,20 @@ pub type OwnFiles =
 pub enum FilesSource {
     /// A Virtual Point Cloud at a URL (a `data:` URL holds it), read once
     Vpc(String),
-    /// The IGN's LiDAR HD over France, its tiles' vector tiles
+    /// The IGN's `LiDAR HD` over France, its tiles' vector tiles
     LidarHd,
     /// The page's or the application's own
     Own(OwnFiles),
 }
+
+/// Files found over a view (as they come)
+type Found = std::pin::Pin<Box<dyn Future<Output = Result<Vec<PointCloudFile>, String>>>>;
+
+/// The files found over the view of the last request, and its center
+type Arrived = Rc<RefCell<Option<(Vec<PointCloudFile>, [f64; 2])>>>;
+
+/// Vector tiles read and their files, the most recent last
+type KeptTiles = Rc<RefCell<VecDeque<(Tile, Vec<PointCloudFile>)>>>;
 
 /// What a cloud following the camera keeps
 pub struct Follow {
@@ -40,11 +49,11 @@ pub struct Follow {
     /// The number of the last request: an answer to an older one is dropped
     generation: Rc<std::cell::Cell<u64>>,
     /// The files found over the view of the last request, and its center
-    arrived: Rc<RefCell<Option<(Vec<PointCloudFile>, [f64; 2])>>>,
+    arrived: Arrived,
     /// The VPC's files, once read
     vpc: Rc<RefCell<Option<Vec<PointCloudFile>>>>,
-    /// LiDAR HD's vector tiles read, the most recent last (`LIDAR_HD_TILES_KEPT`)
-    tiles: Rc<RefCell<VecDeque<(Tile, Vec<PointCloudFile>)>>>,
+    /// `LiDAR HD`'s vector tiles read, the most recent last (`LIDAR_HD_TILES_KEPT`)
+    tiles: KeptTiles,
     /// The files open, the first opened first
     open: Vec<String>,
     /// The page's request in flight, aborted by the next
@@ -53,7 +62,7 @@ pub struct Follow {
     reader: Reader,
 }
 
-/// Reads a cloud's files: a VPC by the engine (JSON, `isard_lidar::files::vpc`); a vector tile of LiDAR HD's tiles in
+/// Reads a cloud's files: a VPC by the engine (JSON, `isard_lidar::files::vpc`); a vector tile of `LiDAR HD`'s tiles in
 /// a browser by the decoding workers (`loadLidarHdTile`, the point cloud module's `isard_lidar::files`: the engine
 /// carries no vector tile decoder), natively by the same code
 #[derive(Clone)]
@@ -64,7 +73,6 @@ struct Reader {
 
 impl Reader {
     /// The files of the VPC at `url` (a `data:` URL holds one; the others' files against it)
-    #[allow(clippy::unused_self, reason = "a reader's, as `lidar_hd_tile`")]
     async fn vpc(&self, url: &str) -> Result<Vec<PointCloudFile>, String> {
         #[cfg(target_arch = "wasm32")]
         let bytes = crate::render::layers::tiles3d::fetch::fetch_bytes(url, None, false, "low")
@@ -76,7 +84,7 @@ impl Reader {
         files::vpc(&bytes, (!url.starts_with("data:")).then_some(url))
     }
 
-    /// The files of LiDAR HD's vector tile `tile` (none where there is none: a 404)
+    /// The files of `LiDAR HD`'s vector tile `tile` (none where there is none: a 404)
     #[cfg(target_arch = "wasm32")]
     async fn lidar_hd_tile(&self, tile: Tile) -> Result<Vec<PointCloudFile>, String> {
         use crate::render::layers::tiles3d::{fetch::js_get, next_request};
@@ -108,9 +116,8 @@ impl Reader {
         Ok(files::from_bytes(&js_sys::Uint8Array::new(&bytes).to_vec()))
     }
 
-    /// The files of LiDAR HD's vector tile `tile` (none where there is none: a 404)
+    /// The files of `LiDAR HD`'s vector tile `tile` (none where there is none: a 404)
     #[cfg(not(target_arch = "wasm32"))]
-    #[allow(clippy::unused_self, reason = "the browser's asks the decoding workers it keeps")]
     async fn lidar_hd_tile(&self, tile: Tile) -> Result<Vec<PointCloudFile>, String> {
         let url = files::lidar_hd_tile_url(tile);
 
@@ -195,11 +202,7 @@ impl Follow {
     }
 
     /// The files over `view` near `center`, from the source
-    fn found(
-        &mut self,
-        view: [f64; 4],
-        center: [f64; 2],
-    ) -> std::pin::Pin<Box<dyn Future<Output = Result<Vec<PointCloudFile>, String>>>> {
+    fn found(&mut self, view: [f64; 4], center: [f64; 2]) -> Found {
         match &self.source {
             FilesSource::Vpc(url) => {
                 let (url, kept, reader) = (url.clone(), self.vpc.clone(), self.reader.clone());
@@ -207,14 +210,13 @@ impl Follow {
                 Box::pin(async move {
                     // Its borrow ended before the files read are kept
                     let cached = kept.borrow().clone();
-                    let all = match cached {
-                        Some(all) => all,
-                        None => {
-                            let all = reader.vpc(&url).await?;
+                    let all = if let Some(all) = cached {
+                        all
+                    } else {
+                        let all = reader.vpc(&url).await?;
 
-                            kept.borrow_mut().replace(all.clone());
-                            all
-                        }
+                        kept.borrow_mut().replace(all.clone());
+                        all
                     };
 
                     Ok(all
@@ -239,18 +241,17 @@ impl Follow {
                     Ok(files::lidar_hd_files(parts, near))
                 })
             }
-            FilesSource::Own(own) => self.own(own.clone(), view, center),
+            FilesSource::Own(own) => {
+                let own = own.clone();
+
+                self.own(&own, view, center)
+            }
         }
     }
 
     /// The page's files over the view: its function called with a signal the next request aborts
     #[cfg(target_arch = "wasm32")]
-    fn own(
-        &mut self,
-        own: OwnFiles,
-        view: [f64; 4],
-        center: [f64; 2],
-    ) -> std::pin::Pin<Box<dyn Future<Output = Result<Vec<PointCloudFile>, String>>>> {
+    fn own(&mut self, own: &OwnFiles, view: [f64; 4], center: [f64; 2]) -> Found {
         use wasm_bindgen::JsCast;
 
         if let Some(controller) = self.controller.take() {
@@ -302,23 +303,14 @@ impl Follow {
 
     /// The application's files over the view
     #[cfg(not(target_arch = "wasm32"))]
-    #[allow(clippy::unused_self, reason = "the page's keeps its request to abort it")]
-    fn own(
-        &mut self,
-        own: OwnFiles,
-        view: [f64; 4],
-        center: [f64; 2],
-    ) -> std::pin::Pin<Box<dyn Future<Output = Result<Vec<PointCloudFile>, String>>>> {
+    #[expect(clippy::unused_self, reason = "the page's keeps its request to abort it")]
+    fn own(&mut self, own: &OwnFiles, view: [f64; 4], center: [f64; 2]) -> Found {
         own(view, center)
     }
 }
 
-/// A vector tile of LiDAR HD's tiles: from those kept (the most recent last) or read
-async fn lidar_hd_tile(
-    kept: &Rc<RefCell<VecDeque<(Tile, Vec<PointCloudFile>)>>>,
-    reader: &Reader,
-    tile: Tile,
-) -> Result<Vec<PointCloudFile>, String> {
+/// A vector tile of `LiDAR HD`'s tiles: from those kept (the most recent last) or read
+async fn lidar_hd_tile(kept: &KeptTiles, reader: &Reader, tile: Tile) -> Result<Vec<PointCloudFile>, String> {
     let found = {
         let mut kept = kept.borrow_mut();
         let at = kept.iter().position(|(t, _)| *t == tile);

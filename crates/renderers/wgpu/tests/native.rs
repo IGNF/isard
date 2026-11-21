@@ -1928,7 +1928,7 @@ fn files_vpc() -> String {
     )
 }
 
-/// The vector tile of LiDAR HD's tiles over Paris (`crates/lidar/data/lidar_hd_12_2074_1409.pbf`), where it is served
+/// The vector tile of `LiDAR HD`'s tiles over Paris (`crates/lidar/data/lidar_hd_12_2074_1409.pbf`), where it is served
 const LIDAR_HD_PARIS: &str = "https://data.geopf.fr/tms/1.0.0/IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit/12/2074/1409.pbf";
 
 /// A headless engine on `Server`, a point cloud of no file in it following the camera's files from `source` (none
@@ -1975,7 +1975,7 @@ fn vpc_files_over_the_view() {
     );
 }
 
-/// The IGN's LiDAR HD following the camera (`lidarHd()`): its tiles' vector tile over Paris read, the files near
+/// The IGN's `LiDAR HD` following the camera (`lidarHd()`): its tiles' vector tile over Paris read, the files near
 /// Notre-Dame opened, the nearest the center first, `max_files` at most; none under `min_zoom`
 #[test]
 fn lidar_hd_files_near_the_center() {
@@ -1999,7 +1999,7 @@ fn lidar_hd_files_near_the_center() {
             let d = |f: &&lidar::files::PointCloudFile| {
                 let [w, s, e, n] = f.bbox;
 
-                ((w + e) / 2.0 - notre_dame.0).hypot((s + n) / 2.0 - notre_dame.1)
+                (f64::midpoint(w, e) - notre_dame.0).hypot(f64::midpoint(s, n) - notre_dame.1)
             };
 
             d(a).total_cmp(&d(b))
@@ -2020,5 +2020,5 @@ fn lidar_hd_files_near_the_center() {
         return;
     };
 
-    assert!(engine.point_cloud_files(id).is_empty());
+    assert_eq!(engine.point_cloud_files(id), Vec::<String>::new());
 }

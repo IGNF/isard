@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { decode, decodedBytes } from '../../src/data/mvt.ts';
-import { bytes, command, double, string, tag, tile, uint, varint, zigzag } from '../shared/mvt-writer.ts';
+import { bytes, command, double, string, tag, tile, uint, varint, zigzag } from './mvt-writer.ts';
 
 describe('mvt', () => {
   test('values: strings, doubles, negative int64, sint64, uint64, booleans', () => {
