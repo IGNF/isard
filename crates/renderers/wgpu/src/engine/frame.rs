@@ -162,18 +162,7 @@ impl Engine {
             copy.forget();
         }
 
-        // The frame graph's targets: the sun's map with a sun, the camera's depth for its readers
-        self.targets
-            .prepare(
-                &self.shared.memory,
-                (w, h),
-                (self.sun_view.is_some(), wants_depth, false),
-            )
-            .unwrap_or_else(|e| unreachable!("the frame's targets within the device's textures: {e}"));
-        self.scene_depth = self
-            .targets
-            .camera()
-            .map(|images| scene::SceneDepth::of(&self.shared.memory, images, (w, h)));
+        self.prepare_targets((w, h), wants_depth);
 
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
         // at the horizon shows the halo beyond, not the base)
@@ -1094,6 +1083,18 @@ impl Engine {
             self.raster_pass
                 .encode_depth(&mut pass, encode.view, encode.view_group, &self.grid, false);
         }
+    }
+
+    /// The frame graph's targets at the canvas's `size` (`isard_scene::graph::Targets`): the sun's map with a sun, the
+    /// camera's depth when `camera` (its readers: the shadows, the layers hidden behind the buildings, the analyses)
+    fn prepare_targets(&mut self, size: (u32, u32), camera: bool) {
+        self.targets
+            .prepare(&self.shared.memory, size, (self.sun_view.is_some(), camera, false))
+            .unwrap_or_else(|e| unreachable!("the frame's targets within the device's textures: {e}"));
+        self.scene_depth = self
+            .targets
+            .camera()
+            .map(|images| scene::SceneDepth::of(&self.shared.memory, images, size));
     }
 
     /// The backend's parts of the frame in the scene's place (`Placeholder`), as the frame graph walks them: the

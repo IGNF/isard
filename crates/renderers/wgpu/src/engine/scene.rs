@@ -27,7 +27,7 @@ pub(super) struct SceneDepth {
     pub(super) image: Object,
     /// Its images when its own (a probe's, the relief's ground); none when the frame graph's targets
     /// (`isard_scene::graph::Targets`: the camera's depth, the sun's map)
-    _own: Option<(Image, Image)>,
+    own: Option<(Image, Image)>,
     size: (u32, u32),
 }
 
@@ -88,7 +88,7 @@ impl SceneDepth {
         let (image, depth_image) = (target(TargetFormat::Packed), target(TargetFormat::Depth));
         let mut made = Self::of(memory, (&image, &depth_image), size);
 
-        made._own = Some((image, depth_image));
+        made.own = Some((image, depth_image));
 
         made
     }
@@ -104,7 +104,7 @@ impl SceneDepth {
             depth,
             color,
             image: image.object(),
-            _own: None,
+            own: None,
             size,
         }
     }
