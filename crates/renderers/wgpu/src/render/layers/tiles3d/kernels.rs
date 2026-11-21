@@ -31,7 +31,7 @@ pub struct Kernels {
     pipelines: crate::render::Clippable<Vec<(Kernel, wgpu::ComputePipeline)>>,
     /// The splats' material, drawn from the scene's list
     pub(crate) steps: Steps,
-    /// Group 2 of the splats drawn off the frame: the scene's depth (binding 9, `Bindings::SplatsAlone`)
+    /// Group 3 of the splats drawn off the frame: the scene's depth (binding 2, `Bindings::SplatsAlone`)
     pub depth_layout: wgpu::BindGroupLayout,
     /// Group 0 of their target laid over the frame (binding 1, `Bindings::SplatsCompose`)
     pub laid_layout: wgpu::BindGroupLayout,
@@ -125,7 +125,7 @@ impl Kernels {
             "3d tiles splats",
             &[&materials.layer_layout, &materials.tile_layout, &data_layout],
         );
-        let (alone, laid, (depth_layout, laid_layout)) = drawn_alone(device, shared, (&materials, &data_layout));
+        let (alone, laid, (depth_layout, laid_layout)) = drawn_alone(device, shared, &materials);
 
         Self {
             steps: Steps::new(device, shared, draw_layout, ("3d tiles splats", &MATERIALS)),
@@ -188,13 +188,13 @@ pub fn encode(pass: &mut wgpu::ComputePass<'_>, (list, dispatched): (&DispatchLi
     }
 }
 
-/// The splats drawn off the frame (`Material::SplatsAlone`: the layer's group, the scene's depth, their data) and their
+/// The splats drawn off the frame (`Material::SplatsAlone`: the layer's group, the scene's depth) and their
 /// target laid over it (`Material::SplatsCompose`: its own group at 0); and the layouts of the depth's and the target's
 /// groups
 fn drawn_alone(
     device: &wgpu::Device,
     shared: &Shared,
-    (materials, data_layout): (&materials::Pipelines, &wgpu::BindGroupLayout),
+    materials: &materials::Pipelines,
 ) -> (Steps, Steps, (wgpu::BindGroupLayout, wgpu::BindGroupLayout)) {
     let texture = |binding, label| {
         device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -211,13 +211,19 @@ fn drawn_alone(
             }],
         })
     };
-    let depth_layout = texture(9, "3d tiles splats scene depth");
+    let depth_layout = texture(2, "3d tiles splats scene depth");
     let laid_layout = texture(1, "3d tiles splats laid over");
-    let alone_layout = shared.pipeline_layout(
-        device,
-        "3d tiles splats alone",
-        &[&materials.layer_layout, &depth_layout, data_layout],
-    );
+    // The view, the layer, none at 2, the scene's depth
+    let alone_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("3d tiles splats alone"),
+        bind_group_layouts: &[
+            Some(&shared.view_layout),
+            Some(&materials.layer_layout),
+            None,
+            Some(&depth_layout),
+        ],
+        immediate_size: 0,
+    });
     // Over the screen, no view: its group at 0
     let laid_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("3d tiles splats laid over"),

@@ -454,23 +454,11 @@ impl isard_core::draw::compute::Dispatched for Tiles3dLayer {
 
 impl Resources for Tiles3dLayer {
     fn mesh(&self, draw: &Draw) -> Option<isard_core::draw::Mesh<'_>> {
-        let scene = &self.draws.scene;
-
-        if let Some((mesh, _)) = scene.laid(draw) {
-            return Some(mesh);
-        }
-
-        scene.mesh_of(draw, self.content(scene.tile_of(draw)?)?)
+        self.draws.scene.mesh(draw, |tile| self.content(tile))
     }
 
     fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
-        let scene = &self.draws.scene;
-
-        if let Some((_, bindings)) = scene.laid(draw) {
-            return bindings;
-        }
-
-        scene.bindings_of(draw, self.content(scene.tile_of(draw)?)?)
+        self.draws.scene.bindings(draw, |tile| self.content(tile))
     }
 
     fn offscreen(&self) -> Option<isard_core::draw::graph::Target<'_>> {

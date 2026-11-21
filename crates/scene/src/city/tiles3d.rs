@@ -224,7 +224,7 @@ pub struct TileDraws {
 }
 
 /// The handle of the splats' target laid over the frame (`Material::SplatsCompose`): no tile's
-pub const LAID: Handle = Handle(u32::MAX);
+const LAID: Handle = Handle(u32::MAX);
 
 /// Where a frame's splats are drawn (`TileDraws::list_splats`)
 #[derive(Clone, Copy, Debug)]
@@ -380,14 +380,10 @@ impl TileDraws {
             });
         }
         if draw.material == Material::SplatsAlone {
-            let piece = tile.splats.get(draw.bindings.0 as usize)?;
-            let depth = self.scene_depth?;
-
             return Some(Bindings::SplatsAlone {
                 layer: self.layer_group(k)?,
-                // Binding 9: the eighth table after the uniforms' place
-                depth: Group::tables(&[None, None, None, None, None, None, None, None, Some(depth)]),
-                data: Group::tables(&[Some(piece.data.object())]),
+                // Binding 2: its second table
+                depth: Group::tables(&[None, Some(self.scene_depth?)]),
             });
         }
 
@@ -410,26 +406,38 @@ impl TileDraws {
             })
     }
 
-    /// The draw laying the splats' target over the frame (`LAID`): no tile's, its mesh none (a triangle over the
-    /// screen) and its group the target; None for another draw
+    /// The mesh of a draw of the list, `content` giving the tiles by their index in the tree: of its tile's content
+    /// (`mesh_of`), none for the splats' target laid over the frame (a triangle over the screen, no tile's)
     #[must_use]
-    pub fn laid(&self, draw: &Draw) -> Option<(isard_core::draw::Mesh<'static>, Option<Bindings<'_>>)> {
-        (draw.material == Material::SplatsCompose).then(|| {
-            let laid = self.alone.as_ref().map(|(color, _, _)| Bindings::SplatsCompose {
+    pub fn mesh<'a>(
+        &self,
+        draw: &Draw,
+        content: impl Fn(usize) -> Option<&'a Tile>,
+    ) -> Option<isard_core::draw::Mesh<'a>> {
+        if draw.material == Material::SplatsCompose {
+            return Some(isard_core::draw::Mesh {
+                vertices: None,
+                indices: None,
+                instances: None,
+                more: None,
+                short: false,
+            });
+        }
+
+        self.mesh_of(draw, content(self.tile_of(draw)?)?)
+    }
+
+    /// The bindings of a draw of the list, as `mesh`: its tile's (`bindings_of`), the splats' target for the draw
+    /// laying it over the frame
+    #[must_use]
+    pub fn bindings<'a>(&'a self, draw: &Draw, content: impl Fn(usize) -> Option<&'a Tile>) -> Option<Bindings<'a>> {
+        if draw.material == Material::SplatsCompose {
+            return self.alone.as_ref().map(|(color, _, _)| Bindings::SplatsCompose {
                 laid: Group::tables(&[Some(color.object())]),
             });
+        }
 
-            (
-                isard_core::draw::Mesh {
-                    vertices: None,
-                    indices: None,
-                    instances: None,
-                    more: None,
-                    short: false,
-                },
-                laid,
-            )
-        })
+        self.bindings_of(draw, content(self.tile_of(draw)?)?)
     }
 
     /// The draw list of the frame
@@ -460,6 +468,8 @@ impl TileDraws {
             self.bins = Some(gpu.buffer(BufferUse::Storage, &vec![0; BINS as usize * 4]));
         }
 
+        // Their target kept while they are drawn alone at the same size, let go without them; without it (not
+        // made), in the frame's pass
         let material = match into {
             SplatsInto::Alone { size, depth } if !splatted.is_empty() => {
                 if self.alone.as_ref().is_none_or(|(_, _, at)| *at != size) {
@@ -470,10 +480,16 @@ impl TileDraws {
                     self.alone = made.ok();
                 }
                 self.scene_depth = Some(depth);
-                self.alone.as_ref().map(|_| Material::SplatsAlone)
+                if self.alone.is_some() {
+                    Material::SplatsAlone
+                } else {
+                    Material::Splats
+                }
             }
-            SplatsInto::Alone { .. } => None,
-            SplatsInto::Frame => Some(Material::Splats),
+            SplatsInto::Alone { .. } | SplatsInto::Frame => {
+                self.alone = None;
+                Material::Splats
+            }
         };
 
         for &k in splatted {
@@ -494,17 +510,15 @@ impl TileDraws {
                     self.dispatches.push(Kernel::SplatsPlace, piece_handle(k, p), grid);
                 }
                 self.dispatches.push(Kernel::SplatsProject, piece_handle(k, p), grid);
-                if let Some(material) = material {
-                    self.list.push_spans(
-                        material,
-                        handles,
-                        [isard_core::draw::Span::instances((0, piece.count), (0, 4))],
-                    );
-                }
+                self.list.push_spans(
+                    material,
+                    handles,
+                    [isard_core::draw::Span::instances((0, piece.count), (0, 4))],
+                );
             }
         }
         // Their target laid over the frame, once; drawn off it too
-        if material == Some(Material::SplatsAlone) {
+        if material == Material::SplatsAlone {
             self.list.passes = self.list.passes.with(Pass::Offscreen);
             self.list.push_spans(
                 Material::SplatsCompose,

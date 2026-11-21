@@ -535,9 +535,9 @@ pub struct Group<'a> {
     pub objects: [Option<gpu::Object>; GROUP_OBJECTS],
 }
 
-/// The bindings a group holds besides its uniforms, at most: the scene's depth of a 3D tile's splats drawn off the frame
-/// (its group 2, binding 9, past the tile's, the sort's and the projection's in the same module)
-pub const GROUP_OBJECTS: usize = 9;
+/// The bindings a group holds besides its uniforms, at most: a 3D tile's splats' projection (its group 2, bindings 7
+/// and 8, past the tile's and the sort's)
+pub const GROUP_OBJECTS: usize = 8;
 
 impl<'a> Group<'a> {
     /// A group binding `uniforms` whole and `objects`, the slots past them empty
@@ -651,15 +651,14 @@ pub enum Bindings<'a> {
         /// Their data (binding 1, `Group::tables`: a table of `Rgba32Uint` texels, two a splat)
         data: Group<'a>,
     },
-    /// A 3D tile's splats drawn off the frame (`Material::SplatsAlone`): the tile's layer group, the scene's depth at 2,
-    /// their data at 3
+    /// A 3D tile's splats drawn off the frame (`Material::SplatsAlone`): the tile's layer group, none at 2 (the module's
+    /// group 2 is the tile's, the sort's and the projection's, all taken), the scene's depth at 3
     SplatsAlone {
         /// Its slot of the tiles' uniforms, the layer's (as `Tiles3d::layer`)
         layer: Group<'a>,
-        /// The solid scene's depth from the camera in a color (binding 9, no uniforms: `Group::tables`), what hides them
+        /// The solid scene's depth from the camera in a color, what hides them (binding 2, no uniforms:
+        /// `Group::tables`, its second table)
         depth: Group<'a>,
-        /// Their data (binding 1, as `Splats::data`)
-        data: Group<'a>,
     },
     /// The splats drawn off the frame laid over it (`Material::SplatsCompose`): their target (binding 1, no uniforms:
     /// `Group::tables`), at 0

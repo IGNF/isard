@@ -99,9 +99,10 @@ scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as it
   tileset drawn by Metal from the same scene's draws (`tiles3d`), 0 pixels apart from wgpu's. The splats too: their
   sort on the GPU and their projection described in the core (`draw::compute`: the kernels and their dispatches), the
   scene's (`isard_scene::city::splats`: a tile's splats, sorted again when the view turns, projected each frame, their
-  quads in the frame's draw list, `Material::Splats`), run by Metal's compute and by wgpu's (WebGPU and natively: wgpu's
-  own sort retired; the WebGL2 fallback keeps its sort on the CPU); `tiles3d_splats` 0 pixels apart, the splats
-  examples as before. The
+  quads in the frame's draw list, `Material::Splats`, or, hidden by the scene's depth, drawn off the frame then laid
+  over it, `Material::SplatsAlone` and `Material::SplatsCompose`, the scene keeping their target), run by Metal's
+  compute and by wgpu's (WebGPU and natively: wgpu's own sort and its own pass off the frame retired; the WebGL2
+  fallback keeps its sort on the CPU); `tiles3d_splats` 0 pixels apart, the splats examples as before. The
   scenes both renderers' tests draw written once, in
   `isard-test-scenes` (`crates/renderers/scenes`): their data and how two pictures are compared.
 - The point clouds natively and on Metal (#529). Natively as in the browser: a COPC, EPT or Potree cloud read through the
@@ -116,6 +117,8 @@ scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as it
 
 ### Changed
 
+- The layers' depth off the frame (a point cloud's lit points, the splats hidden by the scene's depth) no longer kept
+  after their pass, by wgpu and Metal: tested in the pass alone, what a later pass reads packed in their colors.
 - A point cloud cut in files (`files`: LiDAR HD's, a VPC's, the page's own) followed by the engine, in the browser and
   natively alike (`isard_lidar::files`: the files over the view asked each time the camera stops, the nearest the
   center kept, those open first; a VPC read once; LiDAR HD's tiles read from their vector tiles by the decoding
