@@ -1,93 +1,62 @@
-/** Point clouds: the CRS of a COPC file from its WKT, the palette of its classes, the handle's style and format, the
+/** Point clouds: the page's own CRS for a file (the engine reads its WKT), the palette of its classes, the handle's style and format, the
  * files of a cloud cut in tiles following the camera */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { LIDAR_HD_FOOTPRINTS, lidarHdFiles } from '../../src/cartography/geoplateforme.ts';
-import { lambertConformalConic } from '../../src/geodesy/crs.ts';
+import { lambertConformalConic, registerCrs } from '../../src/geodesy/crs.ts';
 import {
   CLASSIFICATIONS,
   classPalette,
   followFiles,
+  ownCrs,
   type PointCloudFile,
-  pointCloudCrs,
   vpcFiles,
-  wktCrs,
 } from '../../src/lidar/pointclouds.ts';
 import { isStyle } from '../../src/style/vectorstyle.ts';
 import type { LonLat } from '../../src/types.ts';
 import type { Camera } from '../../src/wasm/isard_webgpu.js';
 import { boxesTile } from '../shared/mvt-writer.ts';
 
-/** The WKT of a fixture of the point cloud crate (its LAS header and VLRs) */
-const wkt = (file: string, start: string): string => {
-  const bytes = readFileSync(join(import.meta.dir, '../../../../crates/lidar/data', file));
-  const text = new TextDecoder('latin1').decode(bytes);
-  const from = text.indexOf(start);
-  const end = text.indexOf('\0', from);
+describe("the page's own CRS", () => {
+  // The engine reads each file's WKT (`isard_lidar::crs`) and takes the CRS built in; the page gives its own only
 
-  return text.slice(from, end < 0 ? undefined : end);
-};
+  test('none for a CRS built in: the engine takes it', () => {
+    expect(ownCrs({})(undefined, 2154)).toBeUndefined();
+    expect(ownCrs({})(undefined, undefined)).toBeUndefined();
+    // Neither built in nor registered: the engine says so (`give it as crs`)
+    expect(ownCrs({})(undefined, 2992)).toBeUndefined();
+  });
 
-const PARIS = wkt('paris_header.bin', 'PROJCS');
-const AUTZEN = wkt('autzen_header.bin', 'COMPD_CS');
+  test('the `crs` option, its code when it names one', () => {
+    const named = ownCrs({ crs: 'EPSG:2154' })(undefined, undefined);
 
-describe('the CRS of a WKT', () => {
-  test('LiDAR HD: Lambert-93 in metres, its altitudes on the geoid', () => {
-    expect(wktCrs(PARIS)).toEqual({ code: 2154, verticalScale: 1 });
-
-    const crs = pointCloudCrs(PARIS, {});
-
-    expect(crs.geoid).toBe(true);
-    expect(crs.verticalScale).toBe(1);
+    expect(named?.code).toBe(2154);
 
     // Notre-Dame de Paris
-    const [lon = 0, lat = 0] = crs.inverse(Float64Array.of(652_299, 6_861_633));
+    const [lon = 0, lat = 0] = named?.inverse(Float64Array.of(652_299, 6_861_633)) ?? [];
 
     expect(lon).toBeCloseTo(2.3499, 3);
     expect(lat).toBeCloseTo(48.853, 3);
-    expect(pointCloudCrs(PARIS, { geoid: false, verticalScale: 2 })).toMatchObject({ geoid: false, verticalScale: 2 });
-  });
-
-  test('a compound CRS in feet: its code projected, its heights in US survey feet', () => {
-    expect(wktCrs(AUTZEN)).toEqual({ code: 2992, verticalScale: 0.304800609601219 });
-    // A Potree's projection in proj4, or an EPT's EPSG code alone
-    expect(wktCrs('+proj=utm +zone=31 +datum=WGS84 +units=m +no_defs').code).toBe(32631);
-    expect(wktCrs('+proj=utm +zone=21 +south +ellps=WGS84').code).toBe(32721);
-    expect(
-      wktCrs('+proj=lcc +lat_1=49 +lat_2=44 +lat_0=46.5 +lon_0=3 +x_0=700000 +y_0=6600000 +ellps=GRS80 +units=m').code,
-    ).toBe(2154);
-    expect(wktCrs('+init=epsg:3857').code).toBe(3857);
-    expect(wktCrs('EPSG:3857').code).toBe(3857);
-    expect(wktCrs('+proj=tmerc +lat_0=0').code).toBeUndefined();
-    // Not built in: the page gives it
-    expect(() => pointCloudCrs(AUTZEN, {})).toThrow("crs` (proj4('EPSG:2992'))");
 
     const metres = lambertConformalConic({ lat0: 41.75, lon0: -120.5, lat1: 43, lat2: 45.5, x0: 400000, y0: 0 });
     const feet = {
       forward: ([lon, lat]: [number, number]) => metres.forward([lon, lat]).map((v) => v / 0.3048),
       inverse: ([x, y]: [number, number]) => metres.inverse([x * 0.3048, y * 0.3048]),
     };
-    const crs = pointCloudCrs(AUTZEN, { crs: feet });
+    const own = ownCrs({ crs: feet })(undefined, 2992);
 
-    expect(crs.geoid).toBe(false);
+    expect(own?.code).toBeUndefined();
 
-    const [lon = 0, lat = 0] = crs.inverse(Float64Array.of(637_905, 851_210));
+    const [x = 0, y = 0] = own?.inverse(Float64Array.of(637_905, 851_210)) ?? [];
 
     // Autzen Stadium, Eugene (Oregon)
-    expect(lon).toBeCloseTo(-123.07, 1);
-    expect(lat).toBeCloseTo(44.06, 1);
+    expect(x).toBeCloseTo(-123.07, 1);
+    expect(y).toBeCloseTo(44.06, 1);
   });
 
-  test('no WKT: the crs option, else an error', () => {
-    expect(() => pointCloudCrs(undefined, {})).toThrow('names no CRS');
-    expect(pointCloudCrs(undefined, { crs: 'EPSG:3946' }).geoid).toBe(true);
-    expect(pointCloudCrs(undefined, { crs: 'EPSG:32631' }).geoid).toBe(false);
-    // A WKT naming Lambert-93 without its code; WKT2 ids
-    expect(wktCrs('PROJCS["RGF93 / Lambert-93",GEOGCS["RGF93"]]').code).toBe(2154);
-    expect(wktCrs('PROJCRS["WGS 84 / UTM 31N",BASEGEOGCRS["WGS 84",ID["EPSG",4326]],ID["EPSG",32631]]').code).toBe(
-      32631,
-    );
+  test('a CRS registered for the file's code: the page's', () => {
+    registerCrs('EPSG:2992', lambertConformalConic({ lat0: 41.75, lon0: -120.5, lat1: 43, lat2: 45.5, x0: 400000, y0: 0 }));
+
+    expect(ownCrs({})(undefined, 2992)?.code).toBe(2992);
   });
 });
 

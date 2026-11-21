@@ -233,6 +233,13 @@ export const isGeographic = (name: string): boolean => {
   return !registered.has(normalize(name)) && code !== undefined && builtin(code) === GEOGRAPHIC;
 };
 
+/** Whether a CRS name is known: registered, or built in */
+export const isKnownCrs = (name: string): boolean => {
+  const code = epsgCode(name);
+
+  return registered.has(normalize(name)) || (code !== undefined && builtin(code) !== undefined);
+};
+
 /** Whether a CRS name is built in and not registered: the workers know it (they do not see those registered) */
 export const isBuiltInCrs = (name: string): boolean => {
   const code = epsgCode(name);

@@ -1078,20 +1078,15 @@ fn copc_engine_on(network: Rc<dyn Network>, (style, clip): (Option<&[f64]>, Opti
             return None;
         }
     };
-    let resolve: isard_wgpu::Resolve = Rc::new(|wkt| {
-        assert_eq!(wkt, None, "the file has no WKT");
-
-        Ok(isard_wgpu::PointCloudCrs {
-            inverse: Rc::new(copc_inverse),
-            geoid: false,
-            vertical_scale: 1.0,
-            vertical_offset: 0.0,
-        })
-    });
+    // The file names no CRS: the application's own, as the page's `crs`
+    let resolve: isard_wgpu::Resolve = Some((Rc::new(copc_inverse), None));
 
     set_network(Some(network));
 
-    let id = engine.add_point_cloud(vec![COPC_URL.to_owned()], resolve);
+    let id = engine.add_point_cloud(
+        vec![COPC_URL.to_owned()],
+        (resolve, isard_wgpu::PointCloudCrs::default()),
+    );
     let (lon, lat, zoom, pitch, bearing) = COPC_VIEW;
 
     if let Some(style) = style {

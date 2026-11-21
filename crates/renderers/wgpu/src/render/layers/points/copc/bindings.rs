@@ -74,18 +74,25 @@ impl Engine {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Engine {
-    /// A COPC point cloud from the URLs of its files (HTTP range requests), the first opened first. `resolve(wkt)`
-    /// gives the CRS of a file from its WKT (undefined if it has none): its inverse projection, whether its altitudes
-    /// are above the geoid, the metres of a unit of z; it may throw (an unknown CRS), the file then stays out.
-    /// The files are read later: a bad file, or a `resolve` that throws, leaves it out
+    /// A COPC point cloud from the URLs of its files (HTTP range requests), the first opened first. A file's CRS is the
+    /// one its WKT names, built in, unless `resolve(wkt, code)` gives the page's own (its `crs`, or one registered for
+    /// that EPSG code: `{ inverse, code? }`, undefined to take the one built in); it may throw, the file then stays out.
+    /// `crs`: the geoid (1 yes, 0 no, else as the file's CRS says), the metres of a unit of z and the metres added to
+    /// the altitudes (not a number: as the file says, else 1 and 0). The files are read later: a bad file, or a CRS
+    /// neither built in nor the page's, leaves it out
     #[wasm_bindgen(js_name = addPointCloud)]
     pub fn add_point_cloud(
         &mut self,
         urls: Vec<String>,
-        #[wasm_bindgen(unchecked_param_type = "(wkt: string | undefined) => PointCloudCrs")] resolve: js_sys::Function,
+        #[wasm_bindgen(
+            unchecked_param_type = "(wkt: string | undefined, code: number | undefined) => PointCloudOwnCrs | undefined"
+        )]
+        resolve: js_sys::Function,
+        crs: &[f64],
     ) -> u32 {
         let gpu = (&self.gpu.device, &self.gpu.queue, self.shared.as_ref());
-        let layer = PointCloudLayer::new(gpu, urls, resolve, self.loader.clone(), &self.redraw);
+        let crs = (resolve, super::PointCloudCrs::from_page(crs));
+        let layer = PointCloudLayer::new(gpu, urls, crs, self.loader.clone(), &self.redraw);
 
         self.add_layer(Box::new(layer))
     }
@@ -139,11 +146,17 @@ impl Engine {
 #[cfg(not(target_arch = "wasm32"))]
 impl Engine {
     /// A COPC point cloud from the URLs of its files (HTTP range requests through the application's network), the
-    /// first opened first. `resolve` gives the CRS of a file from its WKT (None if it has none), as the page's
-    /// `resolve`; an error leaves the file out. The files are read later: a bad file leaves it out
-    pub fn add_point_cloud(&mut self, urls: Vec<String>, resolve: super::Resolve) -> u32 {
+    /// first opened first. A file's CRS is the one its WKT names, built in, unless the application gives its own
+    /// (`resolve`: its inverse and the EPSG code it is, if one), as the page's `crs`; `crs` what it says of the
+    /// altitudes over what the files say (the geoid, the vertical scale and offset). The files are read later: a bad
+    /// file, or a CRS neither built in nor the application's, leaves it out
+    pub fn add_point_cloud(
+        &mut self,
+        urls: Vec<String>,
+        (resolve, crs): (super::Resolve, super::PointCloudCrs),
+    ) -> u32 {
         let gpu = (&self.gpu.device, &self.gpu.queue, self.shared.as_ref());
-        let layer = PointCloudLayer::new(gpu, urls, resolve, &self.redraw);
+        let layer = PointCloudLayer::new(gpu, urls, (resolve, crs), &self.redraw);
 
         self.add_layer(Box::new(layer))
     }

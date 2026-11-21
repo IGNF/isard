@@ -17,30 +17,45 @@ use wasm_bindgen::JsCast;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
-/// The page's CRS for a file's WKT: `(wkt: string | undefined) => PointCloudCrs` (it may throw: the file stays out)
+/// The page's own CRS for a file (its `crs` option, or one it registered for the file's EPSG code): `(wkt: string |
+/// undefined, code: number | undefined) => { inverse, code? } | undefined`, undefined to take the CRS built in
 #[cfg(target_arch = "wasm32")]
 pub type Resolve = js_sys::Function;
-/// The application's CRS for a file's WKT (None: the file has none), as the page's `resolve`; an error leaves the file
-/// out
+/// The application's own CRS for a cloud whose files name no CRS built in: its inverse, and the EPSG code it is when it
+/// is one (the geoid's default); none to take the CRS each file names, built in
 #[cfg(not(target_arch = "wasm32"))]
-pub type Resolve = Rc<dyn Fn(Option<&str>) -> Result<PointCloudCrs, String>>;
+pub type Resolve = Option<(Inverse, Option<u32>)>;
 
-/// x, y pairs of a CRS to longitudes, latitudes (degrees), as many: the application's (`PointCloudCrs::inverse`)
+/// x, y pairs of a CRS to longitudes, latitudes (degrees), as many: the application's own
 #[cfg(not(target_arch = "wasm32"))]
 pub type Inverse = Rc<dyn Fn(&[f64]) -> Vec<f64>>;
 
-/// The CRS of a point cloud as the application resolves it from the file's WKT (the page's `PointCloudCrs`)
-#[cfg(not(target_arch = "wasm32"))]
-#[derive(Clone)]
+/// What the page or the application says of a cloud's CRS beyond its files (`addPointCloud`'s `geoid`,
+/// `verticalScale`, `verticalOffset`): each, when said, over what a file says
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PointCloudCrs {
-    /// x, y pairs of the CRS to longitudes, latitudes (degrees), as many
-    pub inverse: Inverse,
-    /// The altitudes are above the geoid (IGN69): raised by the RAF20 geoid height
-    pub geoid: bool,
-    /// Metres of a unit of z
-    pub vertical_scale: f64,
-    /// Metres added to every altitude once in metres, the geoid's height too
-    pub vertical_offset: f64,
+    /// Its altitudes are above the geoid (NGF-IGN69), raised by the RAF20 geoid height; else as the file's CRS says
+    /// (Lambert 93 and the CC zones, a WKT naming IGN69 or NGF: `lidar::crs::geoid_by_default`)
+    pub geoid: Option<bool>,
+    /// Metres of a unit of z; else the WKT's vertical unit, else 1
+    pub vertical_scale: Option<f64>,
+    /// Metres added to its altitudes where it stands (after the scale and the geoid); else 0
+    pub vertical_offset: Option<f64>,
+}
+
+impl PointCloudCrs {
+    /// From the page's three numbers: the geoid (1 yes, 0 no, else unsaid), the vertical scale and offset (not a
+    /// number: unsaid)
+    #[must_use]
+    pub fn from_page(numbers: &[f64]) -> Self {
+        let at = |i: usize| numbers.get(i).copied().filter(|v| v.is_finite());
+
+        Self {
+            geoid: at(0).filter(|v| *v == 0.0 || *v == 1.0).map(|v| v == 1.0),
+            vertical_scale: at(1).filter(|v| *v > 0.0),
+            vertical_offset: at(2),
+        }
+    }
 }
 
 /// A file whole: a Potree's or an EPT's metadata, a node's own file
@@ -68,14 +83,21 @@ const MAX_HEAD: usize = 16 << 20;
 /// Heads asked for at once: the files nearest first open one after the other, their pages and nodes between them
 const HEADS_AT_ONCE: usize = 2;
 
-/// What the page says of the CRS of a file
-pub(super) struct Crs {
-    /// x, y pairs of the CRS to longitudes, latitudes (degrees): `(xy: Float64Array) => Float64Array`
+/// How x, y pairs of a file's CRS go to longitudes and latitudes
+enum Inversion {
+    /// A CRS built in (`isard_geodesy::crs`), the browser's and the native engine's alike
+    BuiltIn(isard_geodesy::crs::Crs),
+    /// The page's own: `(xy: Float64Array) => Float64Array`
     #[cfg(target_arch = "wasm32")]
-    inverse: js_sys::Function,
-    /// The application's, natively
+    Page(js_sys::Function),
+    /// The application's own
     #[cfg(not(target_arch = "wasm32"))]
-    inverse: Inverse,
+    Own(Inverse),
+}
+
+/// The CRS of a file
+pub(super) struct Crs {
+    inverse: Inversion,
     /// Its ground, the metres of its units
     pub(super) units: Units,
 }
@@ -83,18 +105,25 @@ pub(super) struct Crs {
 impl Crs {
     /// Longitudes and latitudes of x, y pairs
     pub(super) fn inverse(&self, xy: &[f64]) -> Result<Vec<f64>, String> {
-        #[cfg(target_arch = "wasm32")]
-        let out = {
-            let out = self
-                .inverse
-                .call1(&JsValue::NULL, &js_sys::Float64Array::from(xy))
-                .map_err(|e| format!("{e:?}"))?;
-            let out: js_sys::Float64Array = out.dyn_into().map_err(|_| "the CRS's inverse gave no Float64Array")?;
+        let out = match &self.inverse {
+            Inversion::BuiltIn(crs) => xy
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .flat_map(|&[x, y]| crs.inverse(glam::DVec2::new(x, y)).to_array())
+                .collect(),
+            #[cfg(target_arch = "wasm32")]
+            Inversion::Page(inverse) => {
+                let out = inverse
+                    .call1(&JsValue::NULL, &js_sys::Float64Array::from(xy))
+                    .map_err(|e| format!("{e:?}"))?;
+                let out: js_sys::Float64Array = out.dyn_into().map_err(|_| "the CRS's inverse gave no Float64Array")?;
 
-            out.to_vec()
+                out.to_vec()
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Inversion::Own(inverse) => inverse(xy),
         };
-        #[cfg(not(target_arch = "wasm32"))]
-        let out = (self.inverse)(xy);
 
         if out.len() != xy.len() || !out.iter().all(|v| v.is_finite()) {
             return Err("the CRS's inverse gave positions that are not numbers".into());
@@ -110,53 +139,67 @@ enum Read {
     More(u64),
 }
 
-/// The page's CRS for a WKT (`resolve`): its inverse, whether above the geoid, its vertical scale and offset
+/// The page's own CRS for a file (`resolve`, of its WKT and the EPSG code it names): its inverse and the code it is,
+/// none to take the CRS built in
 #[cfg(target_arch = "wasm32")]
-fn resolved(wkt: Option<&str>, resolve: &Resolve) -> Result<Crs, String> {
+fn own(wkt: Option<&str>, code: Option<u32>, resolve: &Resolve) -> Result<Option<(Inversion, Option<u32>)>, String> {
     let wkt = wkt.map_or(JsValue::UNDEFINED, JsValue::from_str);
-    let resolved = resolve.call1(&JsValue::NULL, &wkt).map_err(|e| {
+    let code = code.map_or(JsValue::UNDEFINED, JsValue::from);
+    let resolved = resolve.call2(&JsValue::NULL, &wkt, &code).map_err(|e| {
         e.dyn_ref::<js_sys::Error>()
             .map_or_else(|| format!("{e:?}"), |e| String::from(e.message()))
     })?;
+
+    if resolved.is_undefined() || resolved.is_null() {
+        return Ok(None);
+    }
+
     let inverse: js_sys::Function = js_get(&resolved, "inverse")
         .dyn_into()
         .map_err(|_| "the CRS has no inverse")?;
 
-    Ok(Crs {
-        inverse,
-        units: units(
-            js_get(&resolved, "geoid").is_truthy(),
-            js_get(&resolved, "verticalScale").as_f64(),
-            js_get(&resolved, "verticalOffset").as_f64(),
-        ),
-    })
+    Ok(Some((
+        Inversion::Page(inverse),
+        js_get(&resolved, "code").as_f64().map(|c| c as u32),
+    )))
 }
 
-/// The application's CRS for a WKT (`resolve`), as the page's
+/// The application's own CRS (`resolve`), for every file
 #[cfg(not(target_arch = "wasm32"))]
-fn resolved(wkt: Option<&str>, resolve: &Resolve) -> Result<Crs, String> {
-    let crs = resolve(wkt)?;
-
-    Ok(Crs {
-        inverse: crs.inverse,
-        units: units(crs.geoid, Some(crs.vertical_scale), Some(crs.vertical_offset)),
-    })
+#[expect(clippy::unnecessary_wraps, reason = "the same call as the page's, which may throw")]
+fn own(_wkt: Option<&str>, _code: Option<u32>, resolve: &Resolve) -> Result<Option<(Inversion, Option<u32>)>, String> {
+    Ok(resolve
+        .as_ref()
+        .map(|(inverse, code)| (Inversion::Own(inverse.clone()), *code)))
 }
 
-/// The units of a CRS resolved: a vertical scale that is not a positive number is 1, an offset that is not a number 0;
-/// its metres measured after (`resolve_crs`)
-fn units(geoid: bool, vertical: Option<f64>, offset: Option<f64>) -> Units {
-    Units {
-        geoid,
-        vertical: vertical.filter(|v| v.is_finite() && *v > 0.0).unwrap_or(1.0),
-        metres: 1.0,
-        offset: offset.filter(|v| v.is_finite()).unwrap_or(0.0),
-    }
-}
+/// The CRS of a file from its WKT (`lidar::crs`: its EPSG code, its vertical unit): the page's or the application's own
+/// when it has one (`own`), else the one built in that the code names; its ground from the options (`options`) over
+/// what the file says (the geoid by default for Lambert 93, the CC zones, a WKT naming IGN69 or NGF); the metres of its
+/// units measured at the octree's center. Every platform's
+fn resolve_crs(wkt: Option<&str>, info: &Info, (resolve, options): (&Resolve, &PointCloudCrs)) -> Result<Crs, String> {
+    let file = lidar::crs::wkt_crs(wkt.unwrap_or_default());
+    let (inverse, code) = match own(wkt, file.code, resolve)? {
+        Some((inverse, code)) => (inverse, code.or(file.code)),
+        None => {
+            let code = file.code.ok_or("the file names no CRS: give it as `crs`")?;
+            let crs = isard_geodesy::crs::Crs::from_epsg(code).ok_or_else(|| {
+                format!("the CRS of the file, EPSG:{code}, is not built in: give it as `crs` (proj4('EPSG:{code}'))")
+            })?;
 
-/// The CRS of a cloud from the page (`resolve` of its WKT), the metres of its units measured at the octree's center
-fn resolve_crs(wkt: Option<&str>, info: &Info, resolve: &Resolve) -> Result<Crs, String> {
-    let mut crs = resolved(wkt, resolve)?;
+            (Inversion::BuiltIn(crs), Some(code))
+        }
+    };
+    let mut crs = Crs {
+        inverse,
+        units: Units {
+            geoid: options.geoid.unwrap_or_else(|| lidar::crs::geoid_by_default(code, wkt)),
+            vertical: options.vertical_scale.or(file.vertical_scale).unwrap_or(1.0),
+            metres: 1.0,
+            offset: options.vertical_offset.unwrap_or(0.0),
+        },
+    };
+
     // Metres of a unit of the CRS, as every platform measures it
     crs.units.metres = lidar::stream::unit_metres(info, |xy| crs.inverse(xy))?;
 
@@ -173,13 +216,13 @@ fn open(mut cloud: Cloud) -> Result<Read, String> {
 /// A file's head read: a Potree's `metadata.json` or `cloud.js`, an EPT's `ept.json` (`url` its address), else a COPC
 /// file's header and VLRs; the CRS from the
 /// page (`resolve`), the root placed
-fn read_head(bytes: &[u8], url: &str, resolve: &Resolve) -> Result<Read, String> {
+fn read_head(bytes: &[u8], url: &str, crs: (&Resolve, &PointCloudCrs)) -> Result<Read, String> {
     // A cloud of files beside its metadata: its layout each node's own, this one a placeholder, its colors those of
     // the metadata
-    let files = |format: Format, info: Info, crs: Option<String>, points: u64, altitudes: [f64; 2], colors: bool| {
+    let files = |format: Format, info: Info, wkt: Option<String>, points: u64, altitudes: [f64; 2], colors: bool| {
         open(Cloud {
             format,
-            crs: resolve_crs(crs.as_deref(), &info, resolve)?,
+            crs: resolve_crs(wkt.as_deref(), &info, crs)?,
             hierarchy: Hierarchy::new(info),
             layout: Layout {
                 format: if colors { 3 } else { 1 },
@@ -190,7 +233,7 @@ fn read_head(bytes: &[u8], url: &str, resolve: &Resolve) -> Result<Read, String>
             points,
             point_format: None,
             altitudes,
-            wkt: crs,
+            wkt,
             colors,
         })
     };
@@ -232,7 +275,7 @@ fn read_head(bytes: &[u8], url: &str, resolve: &Resolve) -> Result<Read, String>
         Head::More(n) if n <= MAX_HEAD && bytes.len() < n => return Ok(Read::More(n as u64)),
         Head::More(_) => return Err("VLRs too large".into()),
     };
-    let crs = resolve_crs(copc.wkt.as_deref(), &copc.info, resolve)?;
+    let crs = resolve_crs(copc.wkt.as_deref(), &copc.info, crs)?;
     let header = &copc.header;
     let layout = Layout {
         format: header.point_format,
@@ -384,7 +427,7 @@ impl PointCloudLayer {
     /// A head arrived: read (the file open, or its VLRs asked whole), or given up (not COPC, a CRS the page does not
     /// know), or asked again after a network error while attempts remain
     pub(super) fn receive_head(&mut self, slot: usize, bytes: Result<Vec<u8>, String>, now: f64) {
-        let resolve = self.resolve.clone();
+        let (resolve, options) = (self.resolve.clone(), self.crs_options);
         let Some(source) = self.source_mut(slot) else {
             return;
         };
@@ -402,7 +445,7 @@ impl PointCloudLayer {
 
                 (e, network)
             })
-            .and_then(|b| read_head(&b, &source.url, &resolve).map_err(|e| (e, false)));
+            .and_then(|b| read_head(&b, &source.url, (&resolve, &options)).map_err(|e| (e, false)));
 
         match read {
             Ok(Read::Open(cloud)) => {
