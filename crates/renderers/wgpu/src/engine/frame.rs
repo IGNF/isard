@@ -15,6 +15,8 @@ use isard_core::draw::graph::{Id, ORDER};
 
 /// The relief's ground among the backend's parts of the frame (`Engine::placeholders`): past every layer's index
 const GROUND: u32 = u32::MAX;
+/// A stack of rasters among them, by its draw in the raster pass (the bits under it): past every layer's index too
+const RASTERS: u32 = 1 << 30;
 use isard_core::raster::STACK;
 use isard_core::view::camera::View;
 use isard_scene::ground::Clock;
@@ -746,7 +748,7 @@ impl Engine {
         let mut copied = None;
         // The frame walked by the scene (`isard_scene::graph::walk`) for the nodes it describes: each of its lists the
         // backend's part in its place for now (`Placeholder`: the relief, then each layer, its hooks drawing it)
-        let placeholders = self.placeholders();
+        let placeholders = self.placeholders(steps);
         let walked = isard_scene::graph::walk(
             &isard_scene::graph::Scene {
                 view,
@@ -879,8 +881,22 @@ impl Engine {
                             Slot::Layer(_) => None,
                         }),
                     );
-                    // Each step on every copy before the next: the ground of a copy under the layers of the others
-                    for step in steps {
+                    // The frame's lists in the walk's order (the steps': `placeholders`), each on every copy before the
+                    // next: the ground of a copy under the layers of the others
+                    let frame_steps: Vec<Step> = node(Id::Frame)
+                        .into_iter()
+                        .flat_map(|drawn| &drawn.parts)
+                        .filter(|part| part.pass == isard_core::draw::Pass::Color)
+                        .take(1)
+                        .flat_map(|part| &part.lists)
+                        .filter_map(|(_, resources)| match resources.backend()? {
+                            GROUND => None,
+                            n if n & RASTERS != 0 => Some(Step::Rasters((n & !RASTERS) as usize)),
+                            n => Some(Step::Layer(n as usize)),
+                        })
+                        .collect();
+
+                    for step in &frame_steps {
                         for (copy, encode) in per_world.iter().enumerate() {
                             match step {
                                 Step::Rasters(draw) => {
@@ -922,9 +938,18 @@ impl Engine {
                 }
                 // Each in its columns of the swipe, as the layer itself
                 Id::Lights => {
+                    // The walk's part of the lights (the layers' placeholders in their order), at night
+                    let lights = node(Id::Lights)
+                        .into_iter()
+                        .flat_map(|drawn| &drawn.parts)
+                        .filter(|part| part.pass == isard_core::draw::Pass::Lights)
+                        .flat_map(|part| &part.lists);
+
                     if let Some(scene) = self.scene.as_ref().filter(|scene| scene.night() > 0.0) {
-                        for (id, slot) in &self.layers {
-                            if let Slot::Layer(layer) = slot {
+                        for (_, resources) in lights {
+                            if let Some((id, Slot::Layer(layer))) =
+                                resources.backend().and_then(|i| self.layers.get(i as usize))
+                            {
                                 self.in_columns(&mut pass, *id, |pass| {
                                     layer.encode_lights(pass.render(), &encode, scene.night());
                                 });
@@ -1072,21 +1097,25 @@ impl Engine {
     }
 
     /// The backend's parts of the frame in the scene's place (`Placeholder`), as the frame graph walks them: the
-    /// relief's ground (`GROUND`), then each layer by its index, all in the depth's passes (their hooks drawing them)
-    fn placeholders(&self) -> Vec<isard_core::draw::Placeholder> {
+    /// relief's ground (`GROUND`, in the depth's passes), then the frame's `steps` in their order, each its hooks
+    /// drawing it: a stack of rasters (`RASTERS` and its draw, in the frame), a layer by its index (its solid surfaces'
+    /// depth, the frame, its lights at night)
+    fn placeholders(&self, steps: &[Step]) -> Vec<isard_core::draw::Placeholder> {
         use isard_core::draw::{Pass, Passes, Placeholder};
 
         let depth = Passes::NONE.with(Pass::Depth);
+        let layer = depth.with(Pass::Color).with(Pass::Lights);
 
         self.terrain
             .is_some()
             .then(|| Placeholder::new(GROUND, depth))
             .into_iter()
-            .chain(
-                self.layers.iter().enumerate().filter_map(|(i, (_, slot))| {
-                    matches!(slot, Slot::Layer(_)).then(|| Placeholder::new(i as u32, depth))
-                }),
-            )
+            .chain(steps.iter().filter_map(|step| match *step {
+                Step::Rasters(draw) => Some(Placeholder::new(RASTERS | draw as u32, Passes::NONE.with(Pass::Color))),
+                Step::Layer(i) => {
+                    matches!(self.layers.get(i), Some((_, Slot::Layer(_)))).then(|| Placeholder::new(i as u32, layer))
+                }
+            }))
             .collect()
     }
 
