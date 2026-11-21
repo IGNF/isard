@@ -1140,7 +1140,7 @@ fn copc() {
 /// `copc` from a server busy at first (`Busy`): its node asked again after the server's `Retry-After`, as the decoding
 /// workers do, the cloud drawn as `copc`
 /// The same points in Lambert-93, the file's WKT saying so: the engine reads EPSG:2154 from it and takes the CRS built
-/// in (`crates/geodesy`), the application giving none, as an IGN LiDAR HD file; its heights left as they are (the geoid,
+/// in (`crates/geodesy`), the application giving none, as an IGN `LiDAR HD` file; its heights left as they are (the geoid,
 /// Lambert-93's default, turned off) the frame is `copc`'s
 #[test]
 fn copc_lambert93() {

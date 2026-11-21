@@ -51,7 +51,12 @@ impl PointCloudCrs {
         let at = |i: usize| numbers.get(i).copied().filter(|v| v.is_finite());
 
         Self {
-            geoid: at(0).filter(|v| *v == 0.0 || *v == 1.0).map(|v| v == 1.0),
+            // 1 or 0 exactly, the page's flag: anything else unsaid
+            geoid: at(0).and_then(|v| match v.to_bits() {
+                b if b == 1f64.to_bits() => Some(true),
+                b if b == 0f64.to_bits() => Some(false),
+                _ => None,
+            }),
             vertical_scale: at(1).filter(|v| *v > 0.0),
             vertical_offset: at(2),
         }
@@ -202,13 +207,12 @@ fn not_built_in(code: u32) -> String {
 /// units measured at the octree's center. Every platform's
 fn resolve_crs(wkt: Option<&str>, info: &Info, (resolve, options): (&Resolve, &PointCloudCrs)) -> Result<Crs, String> {
     let file = lidar::crs::wkt_crs(wkt.unwrap_or_default());
-    let (inverse, code) = match own(wkt, file.code, resolve)? {
-        Some((inverse, code)) => (inverse, code.or(file.code)),
-        None => {
-            let code = file.code.ok_or("the file names no CRS: give it as `crs`")?;
+    let (inverse, code) = if let Some((inverse, code)) = own(wkt, file.code, resolve)? {
+        (inverse, code.or(file.code))
+    } else {
+        let code = file.code.ok_or("the file names no CRS: give it as `crs`")?;
 
-            (built_in(code)?, Some(code))
-        }
+        (built_in(code)?, Some(code))
     };
     let mut crs = Crs {
         inverse,

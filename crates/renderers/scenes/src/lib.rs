@@ -840,7 +840,7 @@ pub fn copc_file() -> Vec<u8> {
 }
 
 /// The same points in Lambert-93, the file's WKT saying so (`LASF_Projection`): what the engine reads its CRS from,
-/// as an IGN LiDAR HD file
+/// as an IGN `LiDAR HD` file
 #[must_use]
 pub fn copc_lambert93_file() -> Vec<u8> {
     copc_file_in(CopcCrs::Lambert93)
