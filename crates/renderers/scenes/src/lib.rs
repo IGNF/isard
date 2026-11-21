@@ -693,6 +693,8 @@ pub fn splats_glb() -> Vec<u8> {
 
 /// Where `copc`'s point cloud is served, a range at a time (`copc_file`)
 pub const COPC_URL: &str = "https://points.test/cloud.copc.laz";
+/// Where its points in Lambert-93 are served (`copc_lambert93_file`)
+pub const COPC_LAMBERT93_URL: &str = "https://points.test/lambert93.copc.laz";
 /// Where `copc`'s camera looks (longitude, latitude, zoom, pitch, bearing): 45 metres south of the cloud, on the bare
 /// ground, the cloud filling the middle of the picture
 pub const COPC_VIEW: (f64, f64, f64, f64, f64) = (CENTER.0, CENTER.1 - 0.000_4, 18.2, 55.0, 20.0);
@@ -718,9 +720,39 @@ pub fn copc_inverse(xy: &[f64]) -> Vec<f64> {
         .collect()
 }
 
+/// Where `copc_file`'s points are in a CRS: their metres east and north of `CENTER` as they are (`copc_inverse`'s
+/// plane), or in Lambert-93 (EPSG:2154) about `CENTER`'s, the file's offset
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CopcCrs {
+    Plane,
+    Lambert93,
+}
+
+impl CopcCrs {
+    /// The file's coordinates of a point `x`, `y` metres east and north of `CENTER`, and of `CENTER` itself (the
+    /// header's offset, the octree's center)
+    fn place(self, x: f64, y: f64) -> ([f64; 2], [f64; 2]) {
+        match self {
+            Self::Plane => ([x, y], [0.0, 0.0]),
+            Self::Lambert93 => {
+                let lambert = isard_geodesy::crs::Crs::from_epsg(2154).expect("Lambert-93");
+                let lonlat = copc_inverse(&[x, y]);
+                let at = lambert.forward(lonlat[0], lonlat[1]);
+                let center = lambert.forward(CENTER.0, CENTER.1);
+
+                ([at.x, at.y], [center.x, center.y])
+            }
+        }
+    }
+}
+
+/// Lambert-93's WKT as a LAS file holds it, NGF-IGN69 its heights: the engine reads EPSG:2154 from it, and the geoid
+const LAMBERT_93_WKT: &str = r#"COMPD_CS["RGF93 v1 / Lambert-93 + NGF-IGN69 height",PROJCS["RGF93 v1 / Lambert-93",GEOGCS["RGF93 v1",DATUM["Reseau_Geodesique_Francais_1993_v1",SPHEROID["GRS 1980",6378137,298.257222101]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Lambert_Conformal_Conic_2SP"],PARAMETER["latitude_of_origin",46.5],PARAMETER["central_meridian",3],PARAMETER["standard_parallel_1",49],PARAMETER["standard_parallel_2",44],PARAMETER["false_easting",700000],PARAMETER["false_northing",6600000],UNIT["metre",1],AUTHORITY["EPSG","2154"]],VERT_CS["NGF-IGN69 height",VERT_DATUM["Nivellement General de la France - IGN69",2005],UNIT["metre",1],AUTHORITY["EPSG","5720"]]]"#;
+
 /// The records of `copc_file`'s points (LAS point format 7: x, y, z, intensity, returns, class, RGB of 16 bits): a
-/// square of 40 × 40 points 1.5 metres apart on the ground, a dome of 600 over it, colored by height and by class
-fn copc_records() -> Vec<[u8; 36]> {
+/// square of 40 × 40 points 1.5 metres apart on the ground, a dome of 600 over it, colored by height and by class; in
+/// `crs` (millimetres from its offset)
+fn copc_records(crs: CopcCrs) -> Vec<[u8; 36]> {
     let mut points: Vec<([f64; 3], u8)> = Vec::new();
 
     for i in 0..40 {
@@ -762,8 +794,10 @@ fn copc_records() -> Vec<[u8; 36]> {
                 [0.45, 0.55, 0.3]
             };
 
-            // Millimetres (the header's scale), the CRS's metres
-            [x, y, z].iter().enumerate().for_each(|(i, v)| {
+            // Millimetres (the header's scale) from the offset, the CRS's metres
+            let ([cx, cy], [ox, oy]) = crs.place(x, y);
+
+            [cx - ox, cy - oy, z].iter().enumerate().for_each(|(i, v)| {
                 r[i * 4..i * 4 + 4].copy_from_slice(&((v * 1000.0).round() as i32).to_le_bytes());
             });
             r[12..14].copy_from_slice(&((n * 37 % 4000) as u16).to_le_bytes());
@@ -800,16 +834,29 @@ fn las_record(user: &str, record: u16, data: &[u8], long: bool) -> Vec<u8> {
 /// A COPC file of one node (its root) of 2,200 points (`copc_records`) about `CENTER`, its CRS `copc_inverse`'s
 /// (no WKT): a LAS 1.4 header, the COPC info and LAZ VLRs, the root's chunk compressed by `laz`, the hierarchy's
 /// page in an EVLR
+#[must_use]
+pub fn copc_file() -> Vec<u8> {
+    copc_file_in(CopcCrs::Plane)
+}
+
+/// The same points in Lambert-93, the file's WKT saying so (`LASF_Projection`): what the engine reads its CRS from,
+/// as an IGN LiDAR HD file
+#[must_use]
+pub fn copc_lambert93_file() -> Vec<u8> {
+    copc_file_in(CopcCrs::Lambert93)
+}
+
+/// `copc_file`'s points in `crs`, its WKT with them when it has one
 ///
 /// # Panics
 ///
 /// If `laz` cannot compress point format 7
-#[must_use]
-pub fn copc_file() -> Vec<u8> {
+fn copc_file_in(crs: CopcCrs) -> Vec<u8> {
     use laz::las::laszip::LazVlr;
     use laz::record::{LayeredPointRecordCompressor, RecordCompressor};
 
-    let records = copc_records();
+    let records = copc_records(crs);
+    let (_, [ox, oy]) = crs.place(0.0, 0.0);
     let items = laz::LazItemRecordBuilder::default_for_point_format_id(7, 0).expect("format 7");
     let vlr = LazVlr::from_laz_items(items);
     let mut laz_data = Vec::new();
@@ -829,7 +876,7 @@ pub fn copc_file() -> Vec<u8> {
     let info = |page: (u64, u64)| -> Vec<u8> {
         let mut data = Vec::new();
 
-        for v in [0.0, 0.0, 0.0, half, spacing] {
+        for v in [ox, oy, 0.0, half, spacing] {
             data.extend_from_slice(&f64::to_le_bytes(v));
         }
         data.extend_from_slice(&page.0.to_le_bytes());
@@ -839,7 +886,13 @@ pub fn copc_file() -> Vec<u8> {
         data
     };
     let laz_vlr = las_record("laszip encoded", 22_204, &laz_data, false);
-    let point_data = 375 + (54 + 160) + laz_vlr.len();
+    let wkt_vlr = (crs == CopcCrs::Lambert93).then(|| {
+        let mut wkt = LAMBERT_93_WKT.as_bytes().to_vec();
+
+        wkt.push(0);
+        las_record("LASF_Projection", 2112, &wkt, false)
+    });
+    let point_data = 375 + (54 + 160) + laz_vlr.len() + wkt_vlr.as_ref().map_or(0, Vec::len);
     // The point data: the chunk table's offset (8 bytes, unread), then the root's chunk; the hierarchy after
     let chunk_at = point_data + 8;
     let evlr_at = chunk_at + chunk.len();
@@ -860,13 +913,19 @@ pub fn copc_file() -> Vec<u8> {
     put(&mut header, 24, &[1, 4]);
     put(&mut header, 94, &375u16.to_le_bytes());
     put(&mut header, 96, &(point_data as u32).to_le_bytes());
-    put(&mut header, 100, &2u32.to_le_bytes());
+    put(&mut header, 100, &(2 + u32::from(wkt_vlr.is_some())).to_le_bytes());
     put(&mut header, 104, &[0x80 | 7]);
     put(&mut header, 105, &36u16.to_le_bytes());
     for i in 0..3 {
         put(&mut header, 131 + i * 8, &0.001f64.to_le_bytes());
     }
-    for (k, v) in [30.0, -30.0, 30.0, -30.0, 18.0, 0.0].iter().enumerate() {
+    for (i, v) in [ox, oy, 0.0].iter().enumerate() {
+        put(&mut header, 155 + i * 8, &f64::to_le_bytes(*v));
+    }
+    for (k, v) in [ox + 30.0, ox - 30.0, oy + 30.0, oy - 30.0, 18.0, 0.0]
+        .iter()
+        .enumerate()
+    {
         put(&mut header, 179 + k * 8, &f64::to_le_bytes(*v));
     }
     put(&mut header, 235, &(evlr_at as u64).to_le_bytes());
@@ -877,6 +936,9 @@ pub fn copc_file() -> Vec<u8> {
 
     file.extend(las_record("copc", 1, &info((page_at as u64, page.len() as u64)), false));
     file.extend(laz_vlr);
+    if let Some(wkt) = wkt_vlr {
+        file.extend(wkt);
+    }
     file.extend_from_slice(&[0u8; 8]);
     file.extend(chunk);
     file.extend(las_record("copc", 1000, &page, true));
