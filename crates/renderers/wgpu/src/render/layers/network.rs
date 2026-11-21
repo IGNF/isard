@@ -171,6 +171,16 @@ impl NetworkLayer {
     }
 }
 
+impl isard_engine::layer::LayerState for NetworkLayer {
+    fn repeats(&self) -> bool {
+        false
+    }
+
+    fn pickable(&self) -> bool {
+        self.scene.list().passes.has(Pass::Pick)
+    }
+}
+
 impl Layer for NetworkLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         // The halo as a heat map where half floats can be drawn into
@@ -201,10 +211,6 @@ impl Layer for NetworkLayer {
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
         Some((self.scene.list(), &self.scene))
-    }
-
-    fn repeats(&self) -> bool {
-        false
     }
 
     fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode, times: &mut PassTimes<'_, '_>) {
@@ -249,9 +255,5 @@ impl Layer for NetworkLayer {
             self.heat.lay(pass, &self.pipelines.heat);
         }
         crate::render::draw::encode(pass, (self.scene.list(), &self.scene), Pass::Color, encode);
-    }
-
-    fn pickable(&self) -> bool {
-        self.scene.list().passes.has(Pass::Pick)
     }
 }

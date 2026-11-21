@@ -11,7 +11,7 @@ use super::{Arrival, ROOT, Root, TileRequest, Tiles3dLayer, discard, next_reques
 #[cfg(not(target_arch = "wasm32"))]
 use crate::host::Aborts as _;
 use crate::layer::Frame;
-use crate::render::shared::loading::{COOLDOWN_MS, Loading, State, root_retry_delay};
+use isard_engine::loading::{COOLDOWN_MS, Loading, State, root_retry_delay};
 use tiles3d::decode;
 use tiles3d::tileset::{self, Content};
 #[cfg(target_arch = "wasm32")]

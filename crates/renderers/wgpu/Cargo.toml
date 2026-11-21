@@ -24,6 +24,8 @@ webgl = ["wgpu/webgl"]
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
 isard-core = { path = "../../core" }
+# Its host: the clock, the tasks, the network, the decoded images
+isard-engine = { path = "../../engine" }
 isard-scene = { path = "../../scene" }
 isard-geodesy = { path = "../../geodesy" }
 # The flow layers' particles (`isard_weather::flow`)

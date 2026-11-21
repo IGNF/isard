@@ -148,6 +148,12 @@ pub(crate) fn buffer(device: &wgpu::Device, usage: wgpu::BufferUsages, bytes: &[
     })
 }
 
+impl isard_engine::layer::LayerState for LineLayer {
+    fn pickable(&self) -> bool {
+        self.scene.list().passes.has(Pass::Pick)
+    }
+}
+
 impl Layer for LineLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.scene.prepare(&frame.scene());
@@ -163,10 +169,6 @@ impl Layer for LineLayer {
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
         Some((self.scene.list(), &self.scene))
-    }
-
-    fn pickable(&self) -> bool {
-        self.scene.list().passes.has(Pass::Pick)
     }
 }
 

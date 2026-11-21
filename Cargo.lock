@@ -872,6 +872,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-engine"
+version = "2.37.0"
+dependencies = [
+ "glam",
+ "isard-core",
+ "isard-scene",
+ "js-sys",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "isard-geodesy"
 version = "2.37.0"
 dependencies = [
@@ -1000,6 +1013,7 @@ dependencies = [
  "bytemuck",
  "glam",
  "isard-core",
+ "isard-engine",
  "isard-geodesy",
  "isard-lidar",
  "isard-scene",

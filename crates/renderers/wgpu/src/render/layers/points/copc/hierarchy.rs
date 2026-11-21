@@ -6,7 +6,7 @@ use super::source::{Cloud, Format, HeadState, Source, fail};
 use super::{Arrival, PointCloudLayer};
 #[cfg(target_arch = "wasm32")]
 use crate::render::layers::tiles3d::fetch::js_get;
-use crate::render::shared::loading::{COOLDOWN_MS, State, root_retry_delay};
+use isard_engine::loading::{COOLDOWN_MS, State, root_retry_delay};
 use lidar::copc::{Content, Copc, Head, Hierarchy, Info, MAX_PAGE, parse_page};
 use lidar::points::Layout;
 use lidar::stream::{Units, place};

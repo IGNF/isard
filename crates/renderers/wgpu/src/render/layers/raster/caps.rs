@@ -4,6 +4,7 @@
 //! texture of two layers (the north, the south).
 
 use crate::host::{Abort, Aborts, CapLoader, DecodedImage, DrawsCaps, Image};
+use crate::render::copy::CopyImage;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -144,7 +145,10 @@ impl Caps {
         if let Some(abort) = self.abort.take() {
             abort.abort();
         }
-        self.inbox.borrow_mut().drain(..).for_each(|(_, image)| image.close());
+        self.inbox
+            .borrow_mut()
+            .drain(..)
+            .for_each(|(_, image)| DecodedImage::close(&image));
         self.loader = loader;
         self.asked = false;
     }
@@ -188,7 +192,7 @@ impl Caps {
 
     /// Closes the images copied this frame, once it is submitted
     pub fn release(&mut self) {
-        self.uploaded.drain(..).for_each(|image| image.close());
+        self.uploaded.drain(..).for_each(|image| DecodedImage::close(&image));
     }
 
     /// Asks the loader for both caps; one it has nothing for, or fails, stays the globe's color
@@ -205,7 +209,7 @@ impl Caps {
             crate::host::spawn(async move {
                 if let Ok(image) = loader.cap(pole, CAP_PX, &abort).await {
                     if abort.aborted() {
-                        image.close();
+                        DecodedImage::close(&image);
                     } else {
                         inbox.borrow_mut().push((pole, image));
                         redraw();
@@ -222,7 +226,10 @@ impl Drop for Caps {
         if let Some(abort) = self.abort.take() {
             abort.abort();
         }
-        self.inbox.borrow_mut().drain(..).for_each(|(_, image)| image.close());
+        self.inbox
+            .borrow_mut()
+            .drain(..)
+            .for_each(|(_, image)| DecodedImage::close(&image));
         self.release();
         self.texture.destroy();
     }

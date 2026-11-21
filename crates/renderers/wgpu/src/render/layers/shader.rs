@@ -482,6 +482,21 @@ fn render_pipeline(
     })
 }
 
+impl isard_engine::layer::LayerState for ShaderLayer {
+    fn solid(&self) -> bool {
+        self.look.solid && self.visible
+    }
+
+    fn pickable(&self) -> bool {
+        self.pickable && self.visible
+    }
+
+    // Its frame is at the anchor's copy of the world nearest the view's center
+    fn repeats(&self) -> bool {
+        false
+    }
+}
+
 impl Layer for ShaderLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         if !self.visible {
@@ -519,10 +534,6 @@ impl Layer for ShaderLayer {
         }
     }
 
-    fn solid(&self) -> bool {
-        self.look.solid && self.visible
-    }
-
     fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         if let Some(depth) = self
             .pipelines
@@ -534,19 +545,10 @@ impl Layer for ShaderLayer {
         }
     }
 
-    fn pickable(&self) -> bool {
-        self.pickable && self.visible
-    }
-
     fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         if let Some(pick) = self.pipelines.as_ref().and_then(|p| p.pick.as_ref()) {
             self.draw(pass, encode, pick);
         }
-    }
-
-    // Its frame is at the anchor's copy of the world nearest the view's center
-    fn repeats(&self) -> bool {
-        false
     }
 }
 

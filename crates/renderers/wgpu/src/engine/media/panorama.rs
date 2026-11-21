@@ -8,6 +8,7 @@
 use crate::engine::Engine;
 use crate::engine::analysis::viewshed::{texture_entry, uniform_entry};
 use crate::host::DecodedImage;
+use crate::render::copy::CopyImage;
 use crate::render::shaders::{self, Shader};
 use glam::DVec3;
 use isard_core::imagery::panorama::{CAMERAS, REACH_FROM_ABOVE, Settings};

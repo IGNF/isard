@@ -209,11 +209,13 @@ fn pipeline(
     })
 }
 
-impl Layer for GroundLayer {
+impl isard_engine::layer::LayerState for GroundLayer {
     fn draws_on_ground(&self) -> bool {
         true
     }
+}
 
+impl Layer for GroundLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.runs.clear();
         if !self.visible {

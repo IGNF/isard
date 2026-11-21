@@ -4,9 +4,9 @@
 
 use super::{PointCloudLayer, PointCloudStats};
 use crate::layer::Frame;
-use crate::render::shared::loading::State;
 use isard_core::loading::Readiness;
 use isard_core::view::camera::View;
+use isard_engine::loading::State;
 use lidar::copc::Hierarchy;
 use lidar::traversal::{NodeId, select};
 

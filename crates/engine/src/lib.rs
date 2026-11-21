@@ -1,0 +1,9 @@
+//! isard's engine without a GPU: what both renderers drive (`isard-wgpu`, `isard-metal`), being filled step by step
+//! (#538). For now its host: the clock, the tasks, the warnings, the network and the decoded images, in a browser
+//! (`host::web`) and natively (`host::native`), a renderer copying an image into its textures its own way; a layer's
+//! state without a GPU (`layer::LayerState`), the renderer's hooks over it; the loading state of the tiles of the
+//! layers loaded by tree (`loading`).
+
+pub mod host;
+pub mod layer;
+pub mod loading;

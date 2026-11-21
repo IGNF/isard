@@ -9,9 +9,9 @@ use super::{Engine, Slot, scene};
 use crate::host::DecodedImage;
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::layers::raster::{DrawContext, RasterSource, UNCLIPPED};
-use crate::render::shared::loading::{Memory, over_budget};
 use isard_core::cartography::symbols::FADE_MS;
 use isard_core::draw::graph::{Id, ORDER};
+use isard_engine::loading::{Memory, over_budget};
 
 /// The relief's ground among the backend's parts of the frame (`Engine::placeholders`): past every layer's index
 const GROUND: u32 = u32::MAX;

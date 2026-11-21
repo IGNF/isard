@@ -1,0 +1,41 @@
+[package]
+name = "isard-engine"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "isard's engine without a GPU: its host (clock, tasks, network, images), what both renderers drive"
+
+[dependencies]
+isard-core = { path = "../core" }
+# The scene's layers, their state without a GPU
+isard-scene = { path = "../scene" }
+glam.workspace = true
+wasm-bindgen.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys.workspace = true
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3.106", features = [
+  "AbortController",
+  "AbortSignal",
+  "Blob",
+  "BlobPropertyBag",
+  "ColorSpaceConversion",
+  "Headers",
+  "ImageBitmap",
+  "ImageBitmapOptions",
+  "Performance",
+  "PremultiplyAlpha",
+  "RequestCache",
+  "RequestInit",
+  "Response",
+  "Window",
+  "console",
+] }
+
+[lints]
+workspace = true

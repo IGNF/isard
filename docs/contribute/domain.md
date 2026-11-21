@@ -29,7 +29,9 @@ when a WebAssembly module, the package's modules or a worker grows past its budg
 
 Rust's crates are cut by layer, not by trade: **`isard-core`**, the computations, pure (no GPU, no browser, no I/O);
 **`isard-scene`**, the layers' state and what they prepare each frame, without a GPU (their draws in the core's lists,
-their GPU memory by handle); **the renderers**, the only crates that know the GPU, side by side in `crates/renderers/`:
+their GPU memory by handle); **`isard-engine`**, the engine both renderers drive, without a GPU but with its host (a
+browser's or the application's: the clock, the tasks, the network, the images), filled step by step
+([#538](https://github.com/IGNF/isard/issues/538)); **the renderers**, the only crates that know the GPU, side by side in `crates/renderers/`:
 `isard-wgpu` (`renderers/wgpu`), and `isard-metal` (`renderers/metal`) beside it, the same draw lists and WGSL on
 Metal without wgpu, never depending on wgpu ([#529](https://github.com/IGNF/isard/issues/529)); the next backends
 (Linux, Windows) join them there; **`isard-tools`**, the command line `isard`. A trade

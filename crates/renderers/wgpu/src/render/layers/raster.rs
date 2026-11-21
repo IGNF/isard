@@ -29,8 +29,9 @@ pub use isard_core::relief::{terrain_geoid, terrain_levels};
 pub use pass::RasterPass;
 pub(crate) use pass::empty;
 
-use crate::host::{Abort, Aborts, CapLoader, DecodedImage, Fetch, TileLoader};
+use crate::host::{Abort, Aborts, CapLoader, Fetch, TileLoader};
 use crate::layer::Loading;
+use crate::render::copy::CopyImage;
 use crate::render::draw::memory::Memory;
 use fetch::Pixels;
 use glam::DVec2;

@@ -72,6 +72,8 @@ impl std::ops::DerefMut for FlowLayer {
     }
 }
 
+impl isard_engine::layer::LayerState for FlowLayer {}
+
 impl Layer for FlowLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.0.prepare(&frame.scene());

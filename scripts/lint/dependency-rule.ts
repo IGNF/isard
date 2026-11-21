@@ -25,6 +25,9 @@ const FORBIDDEN =
  */
 const BACKENDS = ['isard-metal'];
 const OTHER_BACKENDS = /^(wgpu(-.*)?|isard-wgpu)$/;
+/** The engine both renderers drive: no GPU (its host may be a browser's: `host::web`) */
+const GPU_FREE = ['isard-engine'];
+const GPU = /^(wgpu(-.*)?|naga|isard-wgpu|isard-metal)$/;
 /** The features that build a crate's module for the browser: they may bring wasm-bindgen and js-sys */
 const MODULE_FEATURES = new Set(['module', 'js']);
 
@@ -95,9 +98,21 @@ const backendProblemsOf = async (name: string): Promise<string[]> => {
     .map((dep) => `${name} reaches ${dep}: a backend stands on its own API (\`cargo tree -p ${name} -i ${dep}\`)`);
 };
 
+/** What is wrong with a crate without GPU: a GPU or a renderer in its tree */
+const gpuProblemsOf = async (name: string): Promise<string[]> => {
+  const tree = await $`cargo tree -q -p ${name} -e normal,build --target all --prefix none`.cwd(root).quiet().text();
+
+  return [...new Set(tree.split('\n').map((line) => line.split(' ')[0] ?? ''))]
+    .filter((dep) => GPU.test(dep))
+    .map(
+      (dep) => `${name} reaches ${dep}: the engine drives the renderers, not one (\`cargo tree -p ${name} -i ${dep}\`)`,
+    );
+};
+
 const found = [
   ...(await Promise.all(PURE.map(problemsOf))).flat(),
   ...(await Promise.all(BACKENDS.map(backendProblemsOf))).flat(),
+  ...(await Promise.all(GPU_FREE.map(gpuProblemsOf))).flat(),
 ];
 
 if (found.length > 0) {
@@ -107,5 +122,5 @@ if (found.length > 0) {
   process.exit(1);
 }
 console.log(
-  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${BACKENDS.join(', ')} free of wgpu`,
+  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${GPU_FREE.join(', ')} free of the GPU; ${BACKENDS.join(', ')} free of wgpu`,
 );

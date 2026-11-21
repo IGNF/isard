@@ -4,8 +4,8 @@
 use super::{Arrival, NodePoints, PointCloudLayer};
 use crate::layer::Frame;
 use crate::render::layers::points::GpuPoints;
-use crate::render::shared::loading::{COOLDOWN_MS, State};
 use isard_core::draw::gpu::{BufferUse, Gpu as _};
+use isard_engine::loading::{COOLDOWN_MS, State};
 use lidar::stream::intensity_range;
 use lidar::traversal::NodeId;
 #[cfg(target_arch = "wasm32")]

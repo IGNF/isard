@@ -108,9 +108,6 @@ pub trait DecodedImage {
     /// Its width and height (pixels)
     fn size(&self) -> (u32, u32);
 
-    /// Copies it into a texture at `destination`, straight alpha, `size` of it
-    fn copy_into(&self, queue: &wgpu::Queue, destination: wgpu::TexelCopyTextureInfo, size: wgpu::Extent3d);
-
     /// Frees it once its copies are submitted: the browser's images live outside the wasm heap
     fn close(&self);
 }

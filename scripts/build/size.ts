@@ -128,7 +128,8 @@ const BUDGETS = {
   // 803.7 the blocks' triangles turned out by their faces' normals (`city::extrusion::outward`)         +0.5
   // 808.7 the frame drawn from the scene's graph (`isard_scene::graph::walk`, its targets), the backend's parts in
   //       the scene's place: the graph's code in the engine, where wgpu walked the nodes by hand            +5.0
-  'isard_webgpu_bg.wasm': 808.7,
+  // 809.1 the engine's crate (isard-engine: its host, a layer's state without a GPU), the trait cut in two      +0.4
+  'isard_webgpu_bg.wasm': 809.1,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -223,7 +224,8 @@ const BUDGETS = {
   // 1681.8 a cloud cut in files following the camera in the engine (`isard_lidar::files`)                      +11.4
   // 1682.3 the blocks' triangles turned out by their faces' normals                                     +0.5
   // 1687.7 the frame drawn from the scene's graph (`isard_scene::graph::walk`)                                 +5.4
-  'isard_webgl2_bg.wasm': 1687.7,
+  // 1687.9 the engine's crate (isard-engine), the trait cut in two                                           +0.2
+  'isard_webgl2_bg.wasm': 1687.9,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

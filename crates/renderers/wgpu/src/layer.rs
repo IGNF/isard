@@ -6,9 +6,10 @@ use crate::render::draw::{self, Resources};
 use crate::render::layers::raster::{RasterPass, RasterSource};
 use crate::render::layers::symbols::{GlyphAtlas, IconAtlas};
 use crate::render::shared::grid::Grid;
-use crate::render::shared::loading::{Memory, Unloadable};
 use isard_core::draw::{DrawList, Pass};
 use isard_core::view::camera::{Camera, View};
+pub use isard_engine::layer::LayerState;
+use isard_engine::loading::Memory;
 use std::any::Any;
 
 /// What a layer says of a feature picked (`Layer::describe_pick`): a JavaScript value for the page
@@ -167,7 +168,7 @@ pub struct Encode<'a> {
 /// buffers (every layer's before the pass), `encode` records its draws into the frame's pass, in the layers' order. A
 /// layer whose `prepare` makes a draw list (`draws`) encodes nothing itself: the backend encodes its list in each pass
 /// it takes part in (`render::draw::encode`, the defaults of `encode`, `encode_depth`, `encode_lights`, `encode_pick`)
-pub trait Layer: Any {
+pub trait Layer: Any + LayerState {
     /// Places its labels before the frame is prepared, from the top layer down, against the `grid` the layers above
     /// left (`full`: worked out anew, else the labels shown following the camera); whether it waits for a frame
     fn place(
@@ -192,12 +193,6 @@ pub trait Layer: Any {
         true
     }
 
-    /// Shows the placement `place_step` worked out, once every layer's is whole
-    fn commit_placement(&mut self) {}
-
-    /// Forgets a placement `place_step` left under way (another one starts)
-    fn forget_placement(&mut self) {}
-
     /// Loads what the view needs and writes its buffers; true while content is still loading (a new frame will be
     /// asked through `redraw`)
     fn prepare(&mut self, frame: &Frame) -> bool;
@@ -220,9 +215,6 @@ pub trait Layer: Any {
         }
     }
 
-    /// The layer `id` was removed: what it held of it let go (a link to it)
-    fn forget(&mut self, _id: u32) {}
-
     /// Records its solid surfaces' depth (blocks, meshes, models) into a scene's depth (`engine::scene`: the sun's map,
     /// the camera's, a probe's, a viewshed's cube): the view's group of `encode` is the camera's or another sharing its
     /// local frame (`off_camera()` in WGSL), what is drawn is what the frame selected. The pass has no color, its depth
@@ -233,44 +225,9 @@ pub trait Layer: Any {
         }
     }
 
-    /// Whether it is drawn over the sun's shadows and the night, untouched by them (the labels): with a sun, such
-    /// layers are drawn last, in their order, over everything else darkened and lit
-    fn above_shadows(&self) -> bool {
-        false
-    }
-
-    /// Whether it draws a solid surface into the scene's depth (`encode_depth`): what is under a screen point
-    /// (`Engine::surface`) is read from that depth
-    fn solid(&self) -> bool {
-        false
-    }
-
-    /// Whether the page draws it (a custom layer: `draw_page` before the frame's pass)
-    fn draws_page(&self) -> bool {
-        false
-    }
-
     /// The page draws it, into targets of its own, with the frame's `view` (the engine's work so far submitted, the
     /// page submitting its own)
     fn draw_page(&self, _gpu: (&wgpu::Device, &wgpu::Queue), _view: &View) {}
-
-    /// Whether it carries its own ground (a textured mesh of a city: its streets as its roofs), which a camera
-    /// without relief settles on; the layers standing on the map's ground (blocks, models) do not
-    fn carries_ground(&self) -> bool {
-        false
-    }
-
-    /// Whether it needs the depth of the relief's ground to draw at this zoom (`Frame::ground_depth`: the patterns of
-    /// fills over the relief, the ground under each pixel)
-    fn wants_ground_depth(&self, _zoom: f64) -> bool {
-        false
-    }
-
-    /// Whether it needs the solid scene's depth (`Frame::scene_depth`, drawn by `encode_depth`): the labels hidden
-    /// behind the buildings
-    fn wants_scene_depth(&self) -> bool {
-        false
-    }
 
     /// Its lights at night (`night`: how dark, 0 to 1), added to the frame once the night has darkened it, before the
     /// labels: lit windows, glowing streets; depth tested against the frame, blended additively
@@ -280,35 +237,6 @@ pub trait Layer: Any {
         }
     }
 
-    /// GPU memory of its tiles (bytes): what the map's budget counts (`Engine::keep_to_budget`)
-    fn held(&self) -> usize {
-        0
-    }
-
-    /// Its tiles not drawn in `frame`, into `out` with its index among the layers (`layer`): what the map may unload
-    /// past its budget
-    fn unloadable(&self, _frame: u64, _layer: usize, _out: &mut Vec<Unloadable<(usize, usize)>>) {}
-
-    /// Unloads one of its tiles (`unloadable`'s)
-    fn unload(&mut self, _tile: usize) {}
-
-    /// Memory of its tiles kept on the CPU (bytes): what the map's cache budget counts (`Engine::keep_cache_to_budget`)
-    fn cached(&self) -> usize {
-        0
-    }
-
-    /// Its tiles kept on the CPU, into `out` with its index among the layers (`layer`) and the last frame each was
-    /// drawn: what the map gives back past its cache budget
-    fn cache_candidates(&self, _layer: usize, _out: &mut Vec<Unloadable<(usize, usize)>>) {}
-
-    /// Gives back one of its tiles kept on the CPU (`cache_candidates`')
-    fn uncache(&mut self, _tile: usize) {}
-
-    /// Whether it draws into the picking pass (`encode_pick`)
-    fn pickable(&self) -> bool {
-        false
-    }
-
     /// Records its draws into a picking pass: each feature in `pick_color` of its number (`view.wgsl`; the view's
     /// group of `encode` carries the layer's ordinal). The pass's target is `render::PICK_FORMAT`, single sampled, its
     /// depth the frame's format
@@ -316,11 +244,6 @@ pub trait Layer: Any {
         if let Some(draws) = self.draws() {
             draw::encode(pass, draws, Pass::Pick, encode);
         }
-    }
-
-    /// Whether it draws into the features' ids the effects read (`render::effects`, `encode_ids`)
-    fn has_ids(&self) -> bool {
-        self.pickable()
     }
 
     /// Records its draws into the features' ids the effects read: a picking pass over the whole canvas. Its picking
@@ -338,29 +261,6 @@ pub trait Layer: Any {
     /// What those bytes say of its feature `index` (a point cloud's point: `pointCloudPoint`)
     fn describe_pick(&self, _index: u32, _bytes: &[u8]) -> Option<PickDetail> {
         None
-    }
-
-    /// Its feature at a Mercator position on the ground, for those picked on the CPU (fills), at `zoom`
-    fn pick_ground(&self, _m: glam::DVec2, _zoom: f64) -> Option<u32> {
-        None
-    }
-
-    /// The raster layer draped on its faces (its id), given to its `prepare` as `Frame::drape`
-    fn drape(&self) -> Option<u32> {
-        None
-    }
-
-    /// Whether it is drawn again on the copies of the world the view reaches (`View::copies`): not a layer laying over
-    /// the frame what it drew off it (a point cloud's lit points, splats, a heat map, the page's own drawing), which
-    /// would cover the frame twice
-    fn repeats(&self) -> bool {
-        true
-    }
-
-    /// Whether it draws on the ground's tiles of the frame (`RasterPass::encode_ground`), which are then drawn even
-    /// with no raster layer nor relief under it
-    fn draws_on_ground(&self) -> bool {
-        false
     }
 }
 

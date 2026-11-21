@@ -6,9 +6,9 @@
 
 use super::Images;
 use crate::render::draw::memory::Memory;
-use crate::render::shared::loading::Resident;
 #[cfg(target_arch = "wasm32")]
 use crate::render::shared::mips::Mips;
+use isard_engine::loading::Resident;
 use isard_scene::city::meshes::Mesh as SceneMesh;
 use isard_scene::city::splats::SplatPiece;
 use isard_scene::city::tiles3d::Tile;

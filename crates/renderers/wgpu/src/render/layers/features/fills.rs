@@ -222,6 +222,20 @@ impl std::ops::DerefMut for FillLayer {
     }
 }
 
+impl isard_engine::layer::LayerState for FillLayer {
+    fn wants_ground_depth(&self, zoom: f64) -> bool {
+        self.scene.wants_ground_depth(zoom)
+    }
+
+    fn pick_ground(&self, m: DVec2, zoom: f64) -> Option<u32> {
+        self.scene.pick(m, zoom)
+    }
+
+    fn has_ids(&self) -> bool {
+        true
+    }
+}
+
 impl Layer for FillLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         let scene_frame = frame.scene();
@@ -242,10 +256,6 @@ impl Layer for FillLayer {
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
         Some((self.scene.list(), &self.scene))
-    }
-
-    fn wants_ground_depth(&self, zoom: f64) -> bool {
-        self.scene.wants_ground_depth(zoom)
     }
 
     fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode, times: &mut PassTimes<'_, '_>) {
@@ -284,14 +294,6 @@ impl Layer for FillLayer {
         );
         pass.set_pipeline(&self.pipelines.feature);
         pass.draw(0..3, 0..1);
-    }
-
-    fn pick_ground(&self, m: DVec2, zoom: f64) -> Option<u32> {
-        self.scene.pick(m, zoom)
-    }
-
-    fn has_ids(&self) -> bool {
-        true
     }
 
     /// Flat, or over the relief each pixel's feature: a shadow volume from the clear stencil the picking pass starts
