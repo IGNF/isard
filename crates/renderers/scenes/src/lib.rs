@@ -515,6 +515,9 @@ pub const TILESET_VIEW: (f64, f64) = (CENTER.0, CENTER.1 - 0.000_81);
 pub const TILESET_CLIP: [f64; 10] = [CENTER.0, CENTER.1, 6.0, 16.0, 16.0, 60.0, 30.0, 1.0, 0.0, 0.0];
 /// The color of the faces `TILESET_CLIP` opens (RGB 0-1)
 pub const TILESET_SECTION: [f32; 3] = [0.85, 0.8, 0.75];
+/// A clipping volume cutting the city's blocks and models (`blocks-alone`, `models`): a box of 110 × 110 metres at the
+/// center from 12 metres up, turned by 30°, what is inside cut away, the faces it opens filled (`TILESET_SECTION`)
+pub const CITY_CLIP: [f64; 10] = [CENTER.0, CENTER.1, 12.0, 110.0, 110.0, 200.0, 30.0, 1.0, 0.0, 0.0];
 
 /// Where `tiles3d`'s tileset is served (its tile beside it: `TILESET_MODEL`)
 pub const TILESET_URL: &str = "https://tiles3d.test/tileset.json";

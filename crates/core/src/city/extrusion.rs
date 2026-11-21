@@ -7,7 +7,7 @@ pub use roofs::RoofShape;
 
 use crate::mesh::pieces::{Grid, sort_by_square};
 use crate::mesh::shapes::{Polygons, area, polygon_rings};
-use glam::DVec2;
+use glam::{DVec2, DVec3};
 use roofs::{Roof, RoofFace};
 
 /// A vertex of an extruded polygon (40 bytes): its position and its polygon's centroid relative to the layer origin,
@@ -197,9 +197,17 @@ pub fn extrude_into(out: &mut Blocks, polygons: &Polygons, origin: DVec2, tile: 
             earcut.earcut(flat.iter().copied(), &holes, &mut triangles);
 
             let start = out.vertices.len() as u32;
+            let at = |i: u32| all[i as usize].extend(0.0);
 
             out.vertices.extend(all.iter().map(|&m| vertex(m, 2.0, 1.0, 0.0)));
-            out.indices.extend(triangles.iter().map(|&i| start + i));
+            // Earcut's triangles turned to look up, whichever way its rings turn
+            out.indices.extend(triangles.as_chunks::<3>().0.iter().flat_map(|t| {
+                outward(
+                    [start + t[0], start + t[1], start + t[2]],
+                    [at(t[0]), at(t[1]), at(t[2])],
+                    DVec3::Z,
+                )
+            }));
         }
 
         push_walls(out, &rings, tile, vertex);
@@ -227,12 +235,14 @@ fn push_sloped_roof(
     };
 
     for face in &roof.faces {
-        push_face(out, &cut_to(face), |q| face_vertex(q, 2.0, roof_shade(face)));
+        push_face(out, (&cut_to(face), face.normal), |q| {
+            face_vertex(q, 2.0, roof_shade(face))
+        });
     }
     for gable in &roof.gables {
         let light = wall_shade(DVec2::new(gable.normal.x, gable.normal.y));
 
-        push_face(out, &cut_to(gable), |q| face_vertex(q, 3.0, light));
+        push_face(out, (&cut_to(gable), gable.normal), |q| face_vertex(q, 3.0, light));
     }
 }
 
@@ -287,15 +297,37 @@ fn roof_shade(face: &RoofFace) -> f32 {
     (0.8 + 0.2 * n.z + 0.15 * DVec2::new(n.x, n.y).dot(LIGHT)).clamp(0.6, 1.0) as f32
 }
 
+/// Triangle `[a, b, c]` turned out the way its face looks (`normal`), as the engines take a face's front (`Winding` of
+/// the blocks: counterclockwise on screen). Its points: Mercator x and y (y south), and any measure up (a height, a
+/// wall's level): a positive scale of the axes keeps which way round a flat face's triangle turns against its normal
+fn outward([a, b, c]: [u32; 3], points: [DVec3; 3], normal: DVec3) -> [u32; 3] {
+    let [p, q, r] = points;
+
+    if (q - p).cross(r - p).dot(normal) > 0.0 {
+        [a, c, b]
+    } else {
+        [a, b, c]
+    }
+}
+
 /// A convex face (its points with their depth under the roof's top) as a fan of triangles, `vertex` making each of
 /// its points' vertices
-fn push_face(out: &mut Blocks, points: &[(DVec2, f64)], vertex: impl Fn((DVec2, f64)) -> Block) {
+fn push_face(out: &mut Blocks, (points, normal): (&[(DVec2, f64)], DVec3), vertex: impl Fn((DVec2, f64)) -> Block) {
     let first = out.vertices.len() as u32;
     let last = points.len().saturating_sub(1) as u32;
+    // Up: the height under the roof's top taken away
+    let at = |k: usize| points.get(k).map_or(DVec3::ZERO, |&(m, down)| m.extend(-down));
 
     out.vertices.extend(points.iter().map(|&q| vertex(q)));
-    out.indices
-        .extend((1..last).flat_map(|k| [first, first + k, first + k + 1]));
+    out.indices.extend((1..last).flat_map(|k| {
+        let k = k as usize;
+
+        outward(
+            [first, first + k as u32, first + k as u32 + 1],
+            [at(0), at(k), at(k + 1)],
+            normal,
+        )
+    }));
 }
 
 /// A convex face cut to a tile (`[min, max]`, Mercator): its points inside kept, those where its edges cross the
@@ -376,7 +408,15 @@ fn push_walls(
                 vertex(b, 1.0, shade, to),
                 vertex(a, 1.0, shade, from),
             ]);
-            out.indices.extend([s, s + 1, s + 2, s, s + 2, s + 3]);
+            // Turned to look out, whichever way the ring turns: a clipping volume's cut shows the insides from behind
+            // (`section` in `view.wgsl`)
+            let (low, high) = (|m: DVec2| m.extend(0.0), |m: DVec2| m.extend(1.0));
+            let out_of = normal.extend(0.0);
+
+            out.indices
+                .extend(outward([s, s + 1, s + 2], [low(a), low(b), high(b)], out_of));
+            out.indices
+                .extend(outward([s, s + 2, s + 3], [low(a), high(b), high(a)], out_of));
         }
     }
 }
@@ -481,6 +521,58 @@ mod tests {
         let lit = b.vertices.iter().filter(|v| v.level == 0.0 && v.shade > 0.75).count();
 
         assert_eq!(lit, 8);
+    }
+
+    /// Each triangle of `b` turned out as the engines take a face's front: its corners' turn against its face's way out
+    /// (up for a roof, away from the block's centroid for a wall), `level` as the measure up
+    fn turned_out(b: &Blocks) -> bool {
+        b.indices.as_chunks::<3>().0.iter().all(|t| {
+            let [p, q, r] = [0, 1, 2].map(|k| {
+                let v = &b.vertices[t[k] as usize];
+
+                DVec3::new(
+                    f64::from(v.offset[0]),
+                    f64::from(v.offset[1]),
+                    f64::from(v.level.min(1.0)),
+                )
+            });
+            let roof = [p, q, r].iter().all(|v| v.z > 0.99);
+            let centroid = b.vertices[t[0] as usize].centroid;
+            let middle = (p + q + r) / 3.0;
+            let out = if roof {
+                DVec3::Z
+            } else {
+                DVec3::new(
+                    middle.x - f64::from(centroid[0]),
+                    middle.y - f64::from(centroid[1]),
+                    0.0,
+                )
+            };
+
+            (q - p).cross(r - p).dot(out) < 0.0
+        })
+    }
+
+    #[test]
+    fn a_block_turns_out_whichever_way_its_ring_turns() {
+        let s = 1e-4;
+        let o = DVec2::new(0.5, 0.33);
+        let square = [o, o + DVec2::new(s, 0.0), o + DVec2::new(s, s), o + DVec2::new(0.0, s)];
+        let mut reversed = square;
+
+        reversed.reverse();
+
+        for ring in [square, reversed] {
+            let polygons = Polygons {
+                points: &ring,
+                ring_start: &[0, 4],
+                polygon_start: &[0, 1],
+            };
+            let b = extrude(&polygons, o);
+
+            assert_eq!(b.indices.len(), 2 * 3 + 4 * 6);
+            assert!(turned_out(&b), "a ring turned {:?}", area(&ring).signum());
+        }
     }
 
     #[test]

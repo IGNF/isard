@@ -887,6 +887,14 @@ fn models() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("models", &frame);
+
+    // Cut by `CITY_CLIP`: the models within it cut, the faces it opens filled (`Material::clipped`)
+    engine.set_clip_volume(&CITY_CLIP, &[], &TILESET_SECTION);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("models_clipped", &frame);
 }
 
 /// A 3D Tiles layer natively (`Material::Tiles3d`): a tileset of one tile, the models' file (a textured box and a glass
@@ -1769,6 +1777,14 @@ fn blocks_alone() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("blocks-alone", &frame);
+
+    // Cut by `CITY_CLIP`: the blocks within it cut above 12 metres, the faces it opens filled (`Material::clipped`)
+    engine.set_clip_volume(&CITY_CLIP, &[], &TILESET_SECTION);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("blocks_clipped", &frame);
 }
 
 /// A grid of blocks rising towards its far corner, the middle one under the screen's center

@@ -333,6 +333,14 @@ fn blocks() {
     let lists: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
 
     compare(&renderer, &view, &lists, "blocks-alone");
+    // `isard-wgpu`'s `blocks_clipped`: cut by `CITY_CLIP`, the blocks' pipelines the cut variant
+    compare_cut(&renderer, (&view, &city_clip(&view)), &lists, "blocks_clipped");
+}
+
+/// `CITY_CLIP` in `view`'s local frame
+fn city_clip(view: &isard_core::view::camera::View) -> isard_core::draw::view::Clip {
+    isard_core::analysis::clip::ClipVolume::from_page(&CITY_CLIP, &[], &TILESET_SECTION)
+        .map_or(isard_core::draw::view::NO_CLIP, |volume| volume.in_view(view, 0.0))
 }
 
 /// A square of `vector_blocks_alone`'s tiles: its place east and north of the center, its side (metres), its height
@@ -1232,6 +1240,13 @@ fn models() {
 
     models.prepare(&frame);
     compare(&renderer, &view, &[(models.list(), &models)], "models");
+    // `isard-wgpu`'s `models_clipped`: cut by `CITY_CLIP`, the models' pipelines the cut variant
+    compare_cut(
+        &renderer,
+        (&view, &city_clip(&view)),
+        &[(models.list(), &models)],
+        "models_clipped",
+    );
 }
 
 /// `isard-wgpu`'s `tiles3d`: a tileset of one tile (the models' file, decoded with its tile's transform), drawn from

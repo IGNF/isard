@@ -291,6 +291,10 @@ bindings`: 53.3 KB gzipped, 35.9 of it the fallback's, the budget 56 KB.
 
 ### Fixed
 
+- Buildings cut by the clipping volume with a section color, in the browser and natively: their walls and roofs no
+  longer turn the section's color where the cut does not reach them, and the faces the cut opens are filled. Each
+  block's triangles are now turned out by its face's normal (`city::extrusion`), whichever way its polygon's rings
+  turn and however earcut or a sloped roof orders them: the section shows the insides alone.
 - The clipping volume cuts the 3D Tiles again (`setClipVolume`, as the docs say): since their meshes and points were
   drawn from the scene (#554, on main after 2.37.0, in no version), their pipelines no longer read it. A native test
   cuts a tile (`tiles3d_clipped`).

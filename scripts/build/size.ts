@@ -125,7 +125,8 @@ const BUDGETS = {
   //       style and natively                                                                                +0.6
   // 803.2 a cloud cut in files following the camera in the engine (`isard_lidar::files`, `copc/follow.rs`: the files
   //       over the view asked as it stops, the nearest kept, a VPC read; the browser's and the native engine's) +13.3
-  'isard_webgpu_bg.wasm': 803.2,
+  // 803.7 the blocks' triangles turned out by their faces' normals (`city::extrusion::outward`)         +0.5
+  'isard_webgpu_bg.wasm': 803.7,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -218,7 +219,8 @@ const BUDGETS = {
   //        engine's                                                                                           +4.8
   // 1670.4 a point cloud's default classes and ramp in the engine (`isard_lidar::style`)                       +0.6
   // 1681.8 a cloud cut in files following the camera in the engine (`isard_lidar::files`)                      +11.4
-  'isard_webgl2_bg.wasm': 1681.8,
+  // 1682.3 the blocks' triangles turned out by their faces' normals                                     +0.5
+  'isard_webgl2_bg.wasm': 1682.3,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
