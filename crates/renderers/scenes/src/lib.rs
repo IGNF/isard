@@ -693,6 +693,13 @@ pub fn splats_glb() -> Vec<u8> {
 
 /// Where `copc`'s point cloud is served, a range at a time (`copc_file`)
 pub const COPC_URL: &str = "https://points.test/cloud.copc.laz";
+/// Where `copc_file`'s points are served as an EPT (`ept_files`): its `ept.json`, its hierarchy and its node beside
+pub const EPT_URL: &str = "https://points.test/ept/ept.json";
+/// Where `copc_file`'s points are served as a Potree 2.0 (`potree_files`): its `metadata.json`, `hierarchy.bin` and
+/// `octree.bin` beside
+pub const POTREE_URL: &str = "https://points.test/potree/metadata.json";
+/// Where `copc_file`'s points are served as a Potree 1.x (`potree1_files`): its `cloud.js`, its octree in `data/`
+pub const POTREE1_URL: &str = "https://points.test/potree1/cloud.js";
 /// Where its points in Lambert-93 are served (`copc_lambert93_file`)
 pub const COPC_LAMBERT93_URL: &str = "https://points.test/lambert93.copc.laz";
 /// Where `copc`'s camera looks (longitude, latitude, zoom, pitch, bearing): 45 metres south of the cloud, on the bare
@@ -953,4 +960,150 @@ pub fn copc_range(file: &[u8], range: std::ops::Range<u64>) -> Vec<u8> {
     let end = (range.end as usize).min(file.len());
 
     file[(range.start as usize).min(end)..end].to_vec()
+}
+
+/// A LAS 1.4 file of `copc_file`'s points (point format 7, its records as they are: millimetres in its plane), not
+/// compressed: an EPT's node, which the decoder reads whole (`laz::decompress_file`, its points LAZ or not)
+#[must_use]
+pub fn las_file() -> Vec<u8> {
+    let records = copc_records(CopcCrs::Plane);
+    let mut header = vec![0u8; 375];
+    let put = |header: &mut Vec<u8>, at: usize, bytes: &[u8]| header[at..at + bytes.len()].copy_from_slice(bytes);
+
+    put(&mut header, 0, b"LASF");
+    put(&mut header, 24, &[1, 4]);
+    put(&mut header, 94, &375u16.to_le_bytes());
+    put(&mut header, 96, &375u32.to_le_bytes());
+    put(&mut header, 104, &[7]);
+    put(&mut header, 105, &36u16.to_le_bytes());
+    for i in 0..3 {
+        put(&mut header, 131 + i * 8, &0.001f64.to_le_bytes());
+    }
+    for (k, v) in [30.0, -30.0, 30.0, -30.0, 18.0, 0.0].iter().enumerate() {
+        put(&mut header, 179 + k * 8, &f64::to_le_bytes(*v));
+    }
+    put(&mut header, 247, &(records.len() as u64).to_le_bytes());
+    header.extend(records.concat());
+
+    header
+}
+
+/// `copc_file`'s points as an EPT beside `EPT_URL`: its `ept.json` (the same cube as the COPC file's, 128 metres a
+/// side, a spacing of 2), its hierarchy (the root alone) and its root's node (`las_file`); by path, from the folder
+#[must_use]
+pub fn ept_files() -> Vec<(&'static str, Vec<u8>)> {
+    let count = copc_records(CopcCrs::Plane).len();
+    let dimension = |name: &str, size: u32, extra: &str| {
+        format!(
+            r#"{{"name":"{name}","size":{size},"type":"{}"{extra}}}"#,
+            if extra.is_empty() { "unsigned" } else { "signed" }
+        )
+    };
+    let schema = [
+        dimension("X", 4, r#","scale":0.001,"offset":0"#),
+        dimension("Y", 4, r#","scale":0.001,"offset":0"#),
+        dimension("Z", 4, r#","scale":0.001,"offset":0"#),
+        dimension("Intensity", 2, ""),
+        dimension("Classification", 1, ""),
+        dimension("Red", 2, ""),
+        dimension("Green", 2, ""),
+        dimension("Blue", 2, ""),
+    ]
+    .join(",");
+    let ept = format!(
+        r#"{{"bounds":[-64,-64,-64,64,64,64],"boundsConforming":[-30,-30,0,30,30,18],"dataType":"laszip","hierarchyType":"json","points":{count},"schema":[{schema}],"span":64,"srs":{{}},"version":"1.1.0"}}"#
+    );
+
+    vec![
+        ("ept.json", ept.into_bytes()),
+        (
+            "ept-hierarchy/0-0-0-0.json",
+            format!(r#"{{"0-0-0-0":{count}}}"#).into_bytes(),
+        ),
+        ("ept-data/0-0-0-0.laz", las_file()),
+    ]
+}
+
+/// `copc_file`'s points as a Potree 2.0 beside `POTREE_URL` (`DEFAULT` encoding): its `metadata.json` (the same cube,
+/// a spacing of 2), its `hierarchy.bin` (the root alone, a leaf) and its `octree.bin` (each point's position, intensity,
+/// returns, class and color in turn, as the COPC records hold them); by path, from the folder
+#[must_use]
+pub fn potree_files() -> Vec<(&'static str, Vec<u8>)> {
+    let records = copc_records(CopcCrs::Plane);
+    // Position (3 × i32, millimetres), intensity (u16), return number, number of returns, class (u8), RGB (3 × u16)
+    let octree: Vec<u8> = records
+        .iter()
+        .flat_map(|r| {
+            let mut point = r[0..12].to_vec();
+
+            point.extend_from_slice(&r[12..14]);
+            point.extend_from_slice(&[r[14] & 0x0f, r[14] >> 4, r[16]]);
+            point.extend_from_slice(&r[30..36]);
+            point
+        })
+        .collect();
+    let mut hierarchy = vec![1u8, 0];
+
+    hierarchy.extend_from_slice(&(records.len() as u32).to_le_bytes());
+    hierarchy.extend_from_slice(&0u64.to_le_bytes());
+    hierarchy.extend_from_slice(&(octree.len() as u64).to_le_bytes());
+
+    let attribute = |name: &str, size: u32| format!(r#"{{"name":"{name}","size":{size}}}"#);
+    let attributes = [
+        attribute("position", 12),
+        attribute("intensity", 2),
+        attribute("return number", 1),
+        attribute("number of returns", 1),
+        attribute("classification", 1),
+        attribute("rgb", 6),
+    ]
+    .join(",");
+    let metadata = format!(
+        r#"{{"version":"2.0","name":"copc","points":{},"projection":"","hierarchy":{{"firstChunkSize":{},"stepSize":4,"depth":0}},"offset":[0,0,0],"scale":[0.001,0.001,0.001],"spacing":2,"boundingBox":{{"min":[-64,-64,-64],"max":[64,64,64]}},"encoding":"DEFAULT","attributes":[{attributes}]}}"#,
+        records.len(),
+        hierarchy.len()
+    );
+
+    vec![
+        ("metadata.json", metadata.into_bytes()),
+        ("hierarchy.bin", hierarchy),
+        ("octree.bin", octree),
+    ]
+}
+
+/// `copc_file`'s points as a Potree 1.8 beside `POTREE1_URL`: its `cloud.js` (the same cube, a spacing of 2), its
+/// root's hierarchy (`data/r/r.hrc`: the root alone) and its root's file (`data/r/r.bin`: each point's position from
+/// the cube's corner, color as 8-bit RGBA, intensity and class); by path, from the folder
+#[must_use]
+pub fn potree1_files() -> Vec<(&'static str, Vec<u8>)> {
+    let records = copc_records(CopcCrs::Plane);
+    let node: Vec<u8> = records
+        .iter()
+        .flat_map(|r| {
+            // Millimetres from the cube's corner (-64 m on each axis)
+            let mut point: Vec<u8> = [0, 4, 8]
+                .iter()
+                .flat_map(|&o| (i32::from_le_bytes([r[o], r[o + 1], r[o + 2], r[o + 3]]) + 64_000).to_le_bytes())
+                .collect();
+
+            point.extend_from_slice(&[r[31], r[33], r[35], 255]);
+            point.extend_from_slice(&r[12..14]);
+            point.push(r[16]);
+            point
+        })
+        .collect();
+    let mut hrc = vec![0u8];
+
+    hrc.extend_from_slice(&(records.len() as u32).to_le_bytes());
+
+    let cloud = format!(
+        r#"{{"version":"1.8","octreeDir":"data","projection":"","points":{},"boundingBox":{{"lx":-64,"ly":-64,"lz":-64,"ux":64,"uy":64,"uz":64}},"tightBoundingBox":{{"lx":-30,"ly":-30,"lz":0,"ux":30,"uy":30,"uz":18}},"pointAttributes":["POSITION_CARTESIAN","COLOR_PACKED","INTENSITY","CLASSIFICATION"],"spacing":2,"scale":0.001,"hierarchyStepSize":5}}"#,
+        records.len()
+    );
+
+    vec![
+        ("cloud.js", cloud.into_bytes()),
+        ("data/r/r.hrc", hrc),
+        ("data/r/r.bin", node),
+    ]
 }

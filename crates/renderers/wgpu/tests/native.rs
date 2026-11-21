@@ -72,6 +72,15 @@ impl Network for Server {
             ),
             _ if url == KTX2_TILE => (200, include_bytes!("../../../tiles3d/data/lille_ktx2.glb").to_vec()),
             _ if url == FILES_VPC => (200, files_vpc().into_bytes()),
+            _ if let Some(path) = url.strip_prefix(EPT_URL.trim_end_matches("ept.json")) => {
+                served(ept_files(), path, range)
+            }
+            _ if let Some(path) = url.strip_prefix(POTREE_URL.trim_end_matches("metadata.json")) => {
+                served(potree_files(), path, range)
+            }
+            _ if let Some(path) = url.strip_prefix(POTREE1_URL.trim_end_matches("cloud.js")) => {
+                served(potree1_files(), path, range)
+            }
             _ if url == LIDAR_HD_PARIS => (
                 200,
                 include_bytes!("../../../lidar/data/lidar_hd_12_2074_1409.pbf").to_vec(),
@@ -81,6 +90,17 @@ impl Network for Server {
 
         Box::pin(std::future::ready(Some(Answer::new(answer.0, answer.1))))
     }
+}
+
+/// The answer for `path` among a cloud's `files`, a range of it when asked (206): 404 for another
+fn served(files: Vec<(&str, Vec<u8>)>, path: &str, range: Option<std::ops::Range<u64>>) -> (u16, Vec<u8>) {
+    files
+        .into_iter()
+        .find(|(name, _)| *name == path)
+        .map_or((404, Vec::new()), |(_, bytes)| match range {
+            Some(range) => (206, copc_range(&bytes, range)),
+            None => (200, bytes),
+        })
 }
 
 /// PNGs decoded by the `png` crate
@@ -2021,4 +2041,89 @@ fn lidar_hd_files_near_the_center() {
     };
 
     assert_eq!(engine.point_cloud_files(id), Vec::<String>::new());
+}
+
+/// `copc_file`'s points as an EPT, natively as in a browser: its `ept.json` read, its hierarchy file then its node's
+/// whole file fetched (`isard_lidar::decode::laz_file`, the decoding threads), the CRS the application's
+/// (`copc_inverse`, the EPT naming none): the cloud as the COPC file's, its frame `copc`'s
+#[test]
+fn ept() {
+    let resolve: isard_wgpu::Resolve = Some((Rc::new(copc_inverse), None));
+    let Some((engine, id)) = copc_engine_of(
+        Rc::new(Server),
+        (EPT_URL, resolve, isard_wgpu::PointCloudCrs::default()),
+        (None, None),
+    ) else {
+        return;
+    };
+    let info = engine.point_cloud_info(id).expect("its ept.json read");
+
+    assert_eq!(info.format, None, "an EPT: its nodes say their format");
+    assert_eq!(info.points, 2200);
+    assert!(
+        engine.point_cloud_stats(id).is_some_and(|s| s.points == 2200),
+        "its points drawn"
+    );
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("copc", &frame);
+}
+
+/// `copc_file`'s points as a Potree 2.0, natively as in a browser: its `metadata.json` read, its hierarchy's chunk and
+/// its node by ranges of `hierarchy.bin` and `octree.bin` (`isard_lidar::decode::potree`, the decoding threads), the
+/// CRS the application's (`copc_inverse`): the cloud as the COPC file's, its frame `copc`'s
+#[test]
+fn potree() {
+    let resolve: isard_wgpu::Resolve = Some((Rc::new(copc_inverse), None));
+    let Some((engine, id)) = copc_engine_of(
+        Rc::new(Server),
+        (POTREE_URL, resolve, isard_wgpu::PointCloudCrs::default()),
+        (None, None),
+    ) else {
+        return;
+    };
+
+    assert_eq!(
+        engine.point_cloud_info(id).map(|info| info.points),
+        Some(2200),
+        "its metadata.json read"
+    );
+    assert!(
+        engine.point_cloud_stats(id).is_some_and(|s| s.points == 2200),
+        "its points drawn"
+    );
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("copc", &frame);
+}
+
+/// `copc_file`'s points as a Potree 1.8, natively as in a browser: its `cloud.js` read, its root's `.hrc` then its
+/// `.bin` fetched whole (`isard_lidar::decode::potree`, positions from the node's corner), the CRS the application's
+/// (`copc_inverse`): the cloud as the COPC file's, its frame `copc`'s
+#[test]
+fn potree1() {
+    let resolve: isard_wgpu::Resolve = Some((Rc::new(copc_inverse), None));
+    let Some((engine, id)) = copc_engine_of(
+        Rc::new(Server),
+        (POTREE1_URL, resolve, isard_wgpu::PointCloudCrs::default()),
+        (None, None),
+    ) else {
+        return;
+    };
+
+    assert_eq!(
+        engine.point_cloud_info(id).map(|info| info.points),
+        Some(2200),
+        "its cloud.js read"
+    );
+    assert!(
+        engine.point_cloud_stats(id).is_some_and(|s| s.points == 2200),
+        "its points drawn"
+    );
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("copc", &frame);
 }
