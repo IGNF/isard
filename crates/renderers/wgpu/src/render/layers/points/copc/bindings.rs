@@ -62,6 +62,37 @@ impl Engine {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Engine {
+    /// A cloud cut in files following the camera: its files over the view asked each time the camera stops, from the
+    /// VPC at `vpc` (a `data:` URL holds one), the page's `files` (`(bbox, { center, signal }) => Promise<{ url, bbox
+    /// }[]>`), else the IGN's LiDAR HD; none open under `min_zoom`, the `max_files` nearest the center
+    #[wasm_bindgen(js_name = followPointCloudFiles)]
+    pub fn follow_point_cloud_files(
+        &mut self,
+        id: u32,
+        vpc: Option<String>,
+        files: Option<js_sys::Function>,
+        min_zoom: f64,
+        max_files: u32,
+    ) {
+        let source = match (vpc, files) {
+            (Some(url), _) => super::FilesSource::Vpc(url),
+            (None, Some(files)) => super::FilesSource::Own(files),
+            (None, None) => super::FilesSource::LidarHd,
+        };
+
+        if let Some(layer) = self.layer_mut::<PointCloudLayer>(id) {
+            layer.follow_files(source, (min_zoom, max_files as usize));
+        }
+    }
+
+    /// The URLs of a point cloud's files open, the first opened first
+    #[wasm_bindgen(js_name = pointCloudFiles)]
+    pub fn point_cloud_files(&self, id: u32) -> Vec<String> {
+        self.layer::<PointCloudLayer>(id)
+            .map(PointCloudLayer::files)
+            .unwrap_or_default()
+    }
+
     /// The style of a point cloud: 14 numbers (see `Style::parse`), the colors of the 256 classes (RGBA,
     /// alpha 0 hides a class) and the ramp of the altitudes (256 RGBA texels)
     #[wasm_bindgen(js_name = setPointCloudStyle)]
@@ -168,6 +199,27 @@ impl Engine {
     #[must_use]
     pub fn point_cloud_info(&self, id: u32) -> Option<PointCloudInfo> {
         self.layer::<PointCloudLayer>(id).and_then(PointCloudLayer::info)
+    }
+
+    /// A cloud cut in files following the camera (`followPointCloudFiles`): its files from `source` over the view,
+    /// asked each time the camera stops; none open under `min_zoom`, the `max_files` nearest the center
+    pub fn follow_point_cloud_files(
+        &mut self,
+        id: u32,
+        source: super::FilesSource,
+        (min_zoom, max_files): (f64, usize),
+    ) {
+        if let Some(layer) = self.layer_mut::<PointCloudLayer>(id) {
+            layer.follow_files(source, (min_zoom, max_files));
+        }
+    }
+
+    /// The URLs of a point cloud's files open, the first opened first (`pointCloudFiles`)
+    #[must_use]
+    pub fn point_cloud_files(&self, id: u32) -> Vec<String> {
+        self.layer::<PointCloudLayer>(id)
+            .map(PointCloudLayer::files)
+            .unwrap_or_default()
     }
 
     /// The style of a point cloud (`setPointCloudStyle`, typed): its classes over the defaults

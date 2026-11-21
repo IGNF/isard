@@ -23,6 +23,7 @@
 
 mod bindings;
 mod draw;
+mod follow;
 mod hierarchy;
 mod nodes;
 mod selection;
@@ -49,6 +50,9 @@ use wasm_bindgen::prelude::*;
 pub use bindings::{PointCloudInfo, PointCloudStyle};
 #[cfg(not(target_arch = "wasm32"))]
 pub use draw::PointCloudPoint;
+pub use follow::FilesSource;
+#[cfg(not(target_arch = "wasm32"))]
+pub use follow::OwnFiles;
 pub use hierarchy::PointCloudCrs;
 #[cfg(target_arch = "wasm32")]
 pub use hierarchy::Resolve;
@@ -160,6 +164,8 @@ pub struct PointCloudLayer {
     redraw: Rc<dyn Fn()>,
     /// The nodes of the last frame, in the order drawn, and the handle of their first point in the picking pass
     picked: Vec<(NodeId, u32)>,
+    /// Its files following the camera, a cloud cut in files (`follow_files`)
+    follow: Option<follow::Follow>,
 }
 
 impl PointCloudLayer {
@@ -195,6 +201,7 @@ impl PointCloudLayer {
             stats: PointCloudStats::default(),
             redraw: redraw.clone(),
             picked: Vec::new(),
+            follow: None,
         };
 
         #[cfg(target_arch = "wasm32")]
@@ -248,6 +255,42 @@ impl PointCloudLayer {
         (self.redraw)();
     }
 
+    /// Its files from `source` following the camera (asked each time it stops), none open under `min_zoom`,
+    /// `max_files` at most, the nearest its center: those it has now kept until the next answer
+    pub fn follow_files(&mut self, source: follow::FilesSource, (min_zoom, max_files): (f64, usize)) {
+        self.follow = Some(follow::Follow::new(source, min_zoom, max_files.min(MAX_FILES)));
+        (self.redraw)();
+    }
+
+    /// The URLs of its files open, the first opened first
+    pub fn files(&self) -> Vec<String> {
+        self.order
+            .iter()
+            .filter_map(|&slot| self.source(slot).map(|source| source.url.clone()))
+            .collect()
+    }
+
+    /// Its files following the camera: those that arrived opened; the files over the view asked once the camera
+    /// stopped on another view. Whether frames are needed until then (the camera still moving)
+    fn follow_camera(&mut self, frame: &Frame) -> bool {
+        let Some(follow) = &mut self.follow else {
+            return false;
+        };
+        let arrived = follow.take();
+
+        if !frame.moving {
+            let camera = frame.camera;
+            let center = isard_core::view::camera::lon_lat(camera.center);
+
+            follow.ask((camera.view_bounds(), [center.x, center.y], camera.zoom), &self.redraw);
+        }
+        if let Some(urls) = arrived {
+            self.set_files(urls);
+        }
+
+        frame.moving
+    }
+
     /// A file in a free slot (or a new one); its slot
     fn open(&mut self, url: String) -> usize {
         let source = Source::new(url, self.next_number);
@@ -299,6 +342,8 @@ impl PointCloudLayer {
     /// rate), the nodes drawn marked (the map keeps its GPU memory within its budget). Whether more frames are needed
     /// (loading, held back)
     fn prepare_cloud(&mut self, frame: &Frame) -> bool {
+        let following = self.follow_camera(frame);
+
         self.receive(frame);
 
         let now = crate::host::now();
@@ -324,7 +369,12 @@ impl PointCloudLayer {
             self.wake(rate);
         }
 
-        holding || held || in_flight > 0 || !self.queue.is_empty() || self.open_sources().any(|(_, s)| s.reading())
+        following
+            || holding
+            || held
+            || in_flight > 0
+            || !self.queue.is_empty()
+            || self.open_sources().any(|(_, s)| s.reading())
     }
 }
 
