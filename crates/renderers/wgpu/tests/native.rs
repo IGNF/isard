@@ -71,6 +71,11 @@ impl Network for Server {
                 include_bytes!("../../../tiles3d/data/instancedWithBatchTable.i3dm").to_vec(),
             ),
             _ if url == KTX2_TILE => (200, include_bytes!("../../../tiles3d/data/lille_ktx2.glb").to_vec()),
+            _ if url == FILES_VPC => (200, files_vpc().into_bytes()),
+            _ if url == LIDAR_HD_PARIS => (
+                200,
+                include_bytes!("../../../lidar/data/lidar_hd_12_2074_1409.pbf").to_vec(),
+            ),
             _ => (404, Vec::new()),
         };
 
@@ -1899,4 +1904,121 @@ fn vector_blocks() {
         .expect("the pick answered");
 
     assert_eq!(answer.hit.map(|(layer, _)| layer), Some(id));
+}
+
+/// A Virtual Point Cloud of two files: the Lambert-93 cloud (`copc_lambert93_file`) over `CENTER`, its URL relative to
+/// the VPC's, and a file a degree away (not served)
+const FILES_VPC: &str = "https://points.test/survey.vpc";
+
+/// `FILES_VPC`'s JSON (STAC: each item's box of six numbers, its asset `data`)
+fn files_vpc() -> String {
+    let (lon, lat) = CENTER;
+    let item = |west: f64, south: f64, href: &str| {
+        format!(
+            r#"{{"type":"Feature","bbox":[{west},{south},0,{},{},40],"assets":{{"data":{{"href":"{href}"}}}}}}"#,
+            west + 0.001,
+            south + 0.001
+        )
+    };
+
+    format!(
+        r#"{{"type":"FeatureCollection","features":[{},{}]}}"#,
+        item(lon - 0.0005, lat - 0.0005, "lambert93.copc.laz"),
+        item(lon + 1.0, lat, "far.copc.laz")
+    )
+}
+
+/// The vector tile of LiDAR HD's tiles over Paris (`crates/lidar/data/lidar_hd_12_2074_1409.pbf`), where it is served
+const LIDAR_HD_PARIS: &str = "https://data.geopf.fr/tms/1.0.0/IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit/12/2074/1409.pbf";
+
+/// A headless engine on `Server`, a point cloud of no file in it following the camera's files from `source` (none
+/// under `min_zoom`, `max_files` at most), the camera at `view`, drawn until loaded; None without an adapter
+fn following(
+    source: isard_wgpu::FilesSource,
+    (min_zoom, max_files): (f64, usize),
+    (lon, lat, zoom, pitch, bearing): (f64, f64, f64, f64, f64),
+) -> Option<(Engine, u32)> {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return None;
+        }
+    };
+
+    set_network(Some(Rc::new(Server)));
+
+    let id = engine.add_point_cloud(Vec::new(), (None, isard_wgpu::PointCloudCrs::default()));
+
+    engine.follow_point_cloud_files(id, source, (min_zoom, max_files));
+    engine.set_camera(lon, lat, zoom, pitch, bearing);
+    draw_loaded_within(&mut engine, 10.0);
+
+    Some((engine, id))
+}
+
+/// A Virtual Point Cloud following the camera, as the page's `url: '….vpc'`: read once, its files over the view
+/// opened (the one there, not the one a degree away), its URL against the VPC's, the cloud drawn
+#[test]
+fn vpc_files_over_the_view() {
+    let source = isard_wgpu::FilesSource::Vpc(FILES_VPC.to_owned());
+    let Some((engine, id)) = following(source, (0.0, 36), (CENTER.0, CENTER.1, 17.0, 40.0, 20.0)) else {
+        return;
+    };
+
+    assert_eq!(engine.point_cloud_files(id), [COPC_LAMBERT93_URL]);
+    assert!(engine.point_cloud_info(id).is_some(), "its head read");
+    assert!(
+        engine.point_cloud_stats(id).is_some_and(|s| s.points > 0),
+        "its points drawn"
+    );
+}
+
+/// The IGN's LiDAR HD following the camera (`lidarHd()`): its tiles' vector tile over Paris read, the files near
+/// Notre-Dame opened, the nearest the center first, `max_files` at most; none under `min_zoom`
+#[test]
+fn lidar_hd_files_near_the_center() {
+    let notre_dame = (2.3497, 48.8531);
+    let Some((engine, id)) = following(
+        isard_wgpu::FilesSource::LidarHd,
+        (14.0, 4),
+        (notre_dame.0, notre_dame.1, 14.5, 0.0, 0.0),
+    ) else {
+        return;
+    };
+    let files = engine.point_cloud_files(id);
+    let parts = lidar::files::lidar_hd_tile(
+        include_bytes!("../../../lidar/data/lidar_hd_12_2074_1409.pbf"),
+        (12, 2074, 1409),
+    )
+    .expect("the tile");
+    let nearest = parts
+        .iter()
+        .min_by(|a, b| {
+            let d = |f: &&lidar::files::PointCloudFile| {
+                let [w, s, e, n] = f.bbox;
+
+                ((w + e) / 2.0 - notre_dame.0).hypot((s + n) / 2.0 - notre_dame.1)
+            };
+
+            d(a).total_cmp(&d(b))
+        })
+        .expect("a file");
+
+    // A view of some 6 km across: more files over it than `max_files`
+    assert_eq!(files.len(), 4, "{files:?}");
+    assert!(files.iter().all(|url| parts.iter().any(|f| &f.url == url)));
+    assert_eq!(files[0], nearest.url, "the nearest first");
+
+    // Zoomed out under its zoom: no file
+    let Some((engine, id)) = following(
+        isard_wgpu::FilesSource::LidarHd,
+        (14.0, 4),
+        (notre_dame.0, notre_dame.1, 12.0, 0.0, 0.0),
+    ) else {
+        return;
+    };
+
+    assert!(engine.point_cloud_files(id).is_empty());
 }

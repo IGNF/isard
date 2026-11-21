@@ -50,23 +50,86 @@ pub struct Follow {
     /// The page's request in flight, aborted by the next
     #[cfg(target_arch = "wasm32")]
     controller: Option<web_sys::AbortController>,
+    reader: Reader,
 }
 
-/// A whole file (a VPC, a vector tile)
-async fn fetch(url: &str) -> Result<Vec<u8>, String> {
+/// Reads a cloud's files: a VPC by the engine (JSON, `isard_lidar::files::vpc`); a vector tile of LiDAR HD's tiles in
+/// a browser by the decoding workers (`loadLidarHdTile`, the point cloud module's `isard_lidar::files`: the engine
+/// carries no vector tile decoder), natively by the same code
+#[derive(Clone)]
+struct Reader {
     #[cfg(target_arch = "wasm32")]
-    return crate::render::layers::tiles3d::fetch::fetch_bytes(url, None, false, "low")
-        .await
-        .map_err(|e| format!("{url}: {e:?}"));
+    loader: Option<wasm_bindgen::JsValue>,
+}
+
+impl Reader {
+    /// The files of the VPC at `url` (a `data:` URL holds one; the others' files against it)
+    #[allow(clippy::unused_self, reason = "a reader's, as `lidar_hd_tile`")]
+    async fn vpc(&self, url: &str) -> Result<Vec<PointCloudFile>, String> {
+        #[cfg(target_arch = "wasm32")]
+        let bytes = crate::render::layers::tiles3d::fetch::fetch_bytes(url, None, false, "low")
+            .await
+            .map_err(|e| format!("{url}: {e:?}"))?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let bytes = crate::host::native::fetch_bytes(url, false, &crate::host::Abort::default()).await?;
+
+        files::vpc(&bytes, (!url.starts_with("data:")).then_some(url))
+    }
+
+    /// The files of LiDAR HD's vector tile `tile` (none where there is none: a 404)
+    #[cfg(target_arch = "wasm32")]
+    async fn lidar_hd_tile(&self, tile: Tile) -> Result<Vec<PointCloudFile>, String> {
+        use crate::render::layers::tiles3d::{fetch::js_get, next_request};
+        use wasm_bindgen::JsCast;
+
+        let url = files::lidar_hd_tile_url(tile);
+        let loader = self
+            .loader
+            .as_ref()
+            .ok_or("LiDAR HD's tiles are read by the decoding workers")?;
+        let load: js_sys::Function = js_get(loader, "loadLidarHdTile")
+            .dyn_into()
+            .map_err(|_| "the decoding workers do not read LiDAR HD's tiles")?;
+        let (z, x, y) = tile;
+        let promise: js_sys::Promise = load
+            .call3(
+                loader,
+                &next_request().into(),
+                &url.as_str().into(),
+                &js_sys::Uint32Array::from(&[z, x, y][..]).into(),
+            )
+            .map_err(|e| format!("{e:?}"))?
+            .dyn_into()
+            .map_err(|_| "loadLidarHdTile gave no promise")?;
+        let bytes = wasm_bindgen_futures::JsFuture::from(promise)
+            .await
+            .map_err(|e| format!("{url}: {e:?}"))?;
+
+        Ok(files::from_bytes(&js_sys::Uint8Array::new(&bytes).to_vec()))
+    }
+
+    /// The files of LiDAR HD's vector tile `tile` (none where there is none: a 404)
     #[cfg(not(target_arch = "wasm32"))]
-    return crate::host::native::fetch_bytes(url, false, &crate::host::Abort::default())
-        .await
-        .map_err(|e| format!("{url}: {e}"));
+    #[allow(clippy::unused_self, reason = "the browser's asks the decoding workers it keeps")]
+    async fn lidar_hd_tile(&self, tile: Tile) -> Result<Vec<PointCloudFile>, String> {
+        let url = files::lidar_hd_tile_url(tile);
+
+        match crate::host::native::fetch_bytes(&url, false, &crate::host::Abort::default()).await {
+            Ok(bytes) => files::lidar_hd_tile(&bytes, tile),
+            Err(e) if e.ends_with("status 404") => Ok(Vec::new()),
+            Err(e) => Err(e),
+        }
+    }
 }
 
 impl Follow {
-    /// Files from `source`, none open under `min_zoom`, `max_files` at most
-    pub fn new(source: FilesSource, min_zoom: f64, max_files: usize) -> Self {
+    /// Files from `source`, none open under `min_zoom`, `max_files` at most; `loader` the decoding workers, which read
+    /// them in a browser
+    pub fn new(
+        source: FilesSource,
+        (min_zoom, max_files): (f64, usize),
+        #[cfg(target_arch = "wasm32")] loader: Option<wasm_bindgen::JsValue>,
+    ) -> Self {
         Self {
             source,
             min_zoom,
@@ -79,6 +142,10 @@ impl Follow {
             open: Vec::new(),
             #[cfg(target_arch = "wasm32")]
             controller: None,
+            reader: Reader {
+                #[cfg(target_arch = "wasm32")]
+                loader,
+            },
         }
     }
 
@@ -135,14 +202,15 @@ impl Follow {
     ) -> std::pin::Pin<Box<dyn Future<Output = Result<Vec<PointCloudFile>, String>>>> {
         match &self.source {
             FilesSource::Vpc(url) => {
-                let (url, kept) = (url.clone(), self.vpc.clone());
+                let (url, kept, reader) = (url.clone(), self.vpc.clone(), self.reader.clone());
 
                 Box::pin(async move {
-                    let all = match kept.borrow().clone() {
+                    // Its borrow ended before the files read are kept
+                    let cached = kept.borrow().clone();
+                    let all = match cached {
                         Some(all) => all,
                         None => {
-                            let base = (!url.starts_with("data:")).then_some(url.as_str());
-                            let all = files::vpc(&fetch(&url).await?, base)?;
+                            let all = reader.vpc(&url).await?;
 
                             kept.borrow_mut().replace(all.clone());
                             all
@@ -156,7 +224,7 @@ impl Follow {
                 })
             }
             FilesSource::LidarHd => {
-                let tiles = self.tiles.clone();
+                let (tiles, reader) = (self.tiles.clone(), self.reader.clone());
 
                 Box::pin(async move {
                     let Some((near, wanted)) = files::lidar_hd_near(view, center) else {
@@ -165,7 +233,7 @@ impl Follow {
                     let mut parts = Vec::new();
 
                     for tile in wanted {
-                        parts.extend(lidar_hd_tile(&tiles, tile).await?);
+                        parts.extend(lidar_hd_tile(&tiles, &reader, tile).await?);
                     }
 
                     Ok(files::lidar_hd_files(parts, near))
@@ -245,10 +313,10 @@ impl Follow {
     }
 }
 
-/// A vector tile of LiDAR HD's tiles: from those kept (the most recent last) or fetched (none where there is none: a
-/// 404)
+/// A vector tile of LiDAR HD's tiles: from those kept (the most recent last) or read
 async fn lidar_hd_tile(
     kept: &Rc<RefCell<VecDeque<(Tile, Vec<PointCloudFile>)>>>,
+    reader: &Reader,
     tile: Tile,
 ) -> Result<Vec<PointCloudFile>, String> {
     let found = {
@@ -260,11 +328,7 @@ async fn lidar_hd_tile(
 
     let files = match found {
         Some((_, files)) => files,
-        None => match fetch(&files::lidar_hd_tile_url(tile)).await {
-            Ok(bytes) => files::lidar_hd_tile(&bytes, tile)?,
-            Err(e) if e.contains("404") => Vec::new(),
-            Err(e) => return Err(e),
-        },
+        None => reader.lidar_hd_tile(tile).await?,
     };
     let mut kept = kept.borrow_mut();
 

@@ -258,7 +258,12 @@ impl PointCloudLayer {
     /// Its files from `source` following the camera (asked each time it stops), none open under `min_zoom`,
     /// `max_files` at most, the nearest its center: those it has now kept until the next answer
     pub fn follow_files(&mut self, source: follow::FilesSource, (min_zoom, max_files): (f64, usize)) {
-        self.follow = Some(follow::Follow::new(source, min_zoom, max_files.min(MAX_FILES)));
+        self.follow = Some(follow::Follow::new(
+            source,
+            (min_zoom, max_files.min(MAX_FILES)),
+            #[cfg(target_arch = "wasm32")]
+            self.loader.clone(),
+        ));
         (self.redraw)();
     }
 

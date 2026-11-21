@@ -123,7 +123,9 @@ const BUDGETS = {
   //       EPSG name), the browser's and the native engine's; read on bytes, no float parser nor string searcher +3.2
   // 789.9 a point cloud's default classes and ramp in the engine (`isard_lidar::style`), drawn before the page's
   //       style and natively                                                                                +0.6
-  'isard_webgpu_bg.wasm': 789.9,
+  // 803.1 a cloud cut in files following the camera in the engine (`isard_lidar::files`, `copc/follow.rs`: the files
+  //       over the view asked as it stops, the nearest kept, a VPC read; the browser's and the native engine's) +13.2
+  'isard_webgpu_bg.wasm': 803.1,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -215,12 +217,15 @@ const BUDGETS = {
   // 1669.8 a point cloud's CRS read by the engine from its file (`isard_geodesy::wkt`), the browser's and the native
   //        engine's                                                                                           +4.8
   // 1670.4 a point cloud's default classes and ramp in the engine (`isard_lidar::style`)                       +0.6
-  'isard_webgl2_bg.wasm': 1670.4,
+  // 1681.8 a cloud cut in files following the camera in the engine (`isard_lidar::files`)                      +11.4
+  'isard_webgl2_bg.wasm': 1681.8,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
   // 64.6  laz 0.14: a COPC chunk decoded 1.4 to 3 times as fast (native, 61.5 KB measured)               +4.6
-  'isard_points_bg.wasm': 64.6,
+  // 68.3 the files of LiDAR HD's tiles read from their vector tiles (`readLidarHdTile`): the engine carries no vector
+  //      tile decoder                                                                                         +3.7
+  'isard_points_bg.wasm': 68.3,
   /** The Potree module (the point cloud module with Brotli and its dictionary: Potree 2.0's BROTLI nodes), loaded by the
    * decoding workers with the first BROTLI node only */
   // 141  set with Potree 2.0's BROTLI nodes: the point cloud module and Brotli (its dictionary 120 KB raw)
@@ -320,7 +325,8 @@ const BUDGETS = {
   // 40.6 `setTilesCacheBudget`                                                                         +0.1
   // 41.3 `renderXrTexture`, `requestPickXr` (#185)                                                     +0.7
   // 41.4 `addRaster`'s blank tiles                                                                    +0.1
-  bindings: 41.4,
+  // 42.0 a cloud cut in files: followPointCloudFiles, pointCloudFiles, the workers' loadLidarHdTile        +0.6
+  bindings: 42.0,
   /** The other modules' bindings in dist/wasm (wasm-bindgen): the WebGL2 fallback's, imported on the main thread where a
    * browser has no WebGPU, the grid module's, and those the workers bundle a copy of (3D Tiles, SOG, Potree,
    * tessellation) */

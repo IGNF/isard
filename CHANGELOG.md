@@ -116,6 +116,12 @@ scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as it
 
 ### Changed
 
+- A point cloud cut in files (`files`: LiDAR HD's, a VPC's, the page's own) followed by the engine, in the browser and
+  natively alike (`isard_lidar::files`: the files over the view asked each time the camera stops, the nearest the
+  center kept, those open first; a VPC read once; LiDAR HD's tiles read from their vector tiles by the decoding
+  workers). Natively `follow_point_cloud_files(id, FilesSource, (min_zoom, max_files))` and `point_cloud_files`.
+  `vpcFiles` and `lidarHdFiles` are now sources the engine reads (`{ vpc }`, `{ lidarHd: true }`), the page's
+  `followFiles` gone. URLs against their document's in `isard_core::data::url`, the 3D Tiles' and the VPCs'.
 - A point cloud's style natively typed (`PointCloudStyle`: `isard_lidar::stream::Style`, its classes over the defaults,
   its ramp), as the page's; the default classes and ramp in the engine (`isard_lidar::style::CLASSIFICATIONS`,
   `ELEVATION_RAMP`, the page's tables checked against them), drawn before a style is set, in place of grey.

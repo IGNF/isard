@@ -6,11 +6,10 @@
 
 import type { ExtrusionOptions } from '../city/extrusions.ts';
 import type { FeatureCollection, Properties } from '../data/features.ts';
-import { decode } from '../data/mvt.ts';
-import type { PointCloudFile, PointCloudFiles, PointCloudOptions } from '../lidar/pointclouds.ts';
+import type { PointCloudFilesSource, PointCloudOptions } from '../lidar/pointclouds.ts';
 import type { Style } from '../style/vectorstyle.ts';
 import type { GeoMapOptions, RasterOptions, Tiles3dOptions } from '../types.ts';
-import { fetchOk, httpError, request } from '../util/fetch.ts';
+import { fetchOk } from '../util/fetch.ts';
 import { isRecord } from '../util/guards.ts';
 import type { TileGrid, TileMatrix } from './grid.ts';
 
@@ -178,76 +177,9 @@ export const geoplateformeWfs = async <P = Properties>(
   return { ...first, features };
 };
 
-/** Kilometres from the camera's center the LiDAR HD tiles are asked within: beyond, the view's horizon */
-const LIDAR_HD_REACH_KM = 4;
-
-/**
- * The tiles of LiDAR HD as vector tiles, those cartes.gouv.fr shows (from zoom 10): a polygon each, its COPC file's
- * URL (`url`). Read at `LIDAR_HD_TILES_ZOOM` (tiles of 4 to 5 km over France, some 50 KB: nine at most
- * over the reach), the last `LIDAR_HD_TILES_KEPT` kept decoded
- */
+/** The vector tiles of LiDAR HD's tiles, those cartes.gouv.fr shows (from zoom 10): a polygon each, its COPC file's URL */
 const LIDAR_HD_TILES = 'https://data.geopf.fr/tms/1.0.0/IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit';
 const LIDAR_HD_TILES_LAYER = 'nuage_dalle';
-const LIDAR_HD_TILES_ZOOM = 12;
-const LIDAR_HD_TILES_KEPT = 32;
-const lidarHdTiles = new Map<string, Promise<PointCloudFile[]>>();
-
-/** The files of a vector tile of LiDAR HD (`LIDAR_HD_TILES`): their URL and their polygon's box (degrees); none
- * where there is no tile (404) */
-const lidarHdTile = async (z: number, x: number, y: number): Promise<PointCloudFile[]> => {
-  const url = `${LIDAR_HD_TILES}/${z}/${x}/${y}.pbf`;
-  const response = await request(url);
-
-  if (response.status === 404) return [];
-  if (!response.ok) throw httpError(url, response.status);
-
-  const layer = decode(new Uint8Array(await response.arrayBuffer()), new Set([LIDAR_HD_TILES_LAYER])).get(
-    LIDAR_HD_TILES_LAYER,
-  );
-  const n = 2 ** z;
-  const lon = (u: number) => ((x + u / (layer?.extent ?? 4096)) / n) * 360 - 180;
-  const lat = (v: number) =>
-    (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + v / (layer?.extent ?? 4096))) / n))) * 180) / Math.PI;
-
-  return (layer?.features ?? []).flatMap((feature): PointCloudFile[] => {
-    const file = feature.properties.url;
-    const points = feature.geometry.flatMap((ring) => Array.from(ring));
-    const us = points.filter((_, i) => i % 2 === 0);
-    const vs = points.filter((_, i) => i % 2 === 1);
-
-    if (typeof file !== 'string' || us.length === 0) return [];
-
-    return [
-      { url: file, bbox: [lon(Math.min(...us)), lat(Math.max(...vs)), lon(Math.max(...us)), lat(Math.min(...vs))] },
-    ];
-  });
-};
-
-/** A tile's files, from the tiles kept decoded or asked for (a failed one forgotten, to be asked again). Shared by the
- * lookups that need it, a tile is not aborted with the one that asked for it first: the next lookup, which aborted
- * that one, may want it too */
-const keptLidarHdTile = (z: number, x: number, y: number): Promise<PointCloudFile[]> => {
-  const key = `${z}/${x}/${y}`;
-  const kept = lidarHdTiles.get(key);
-
-  if (kept) {
-    // The most recent last
-    lidarHdTiles.delete(key);
-    lidarHdTiles.set(key, kept);
-
-    return kept;
-  }
-
-  const asked = lidarHdTile(z, x, y);
-
-  lidarHdTiles.set(key, asked);
-  asked.catch(() => lidarHdTiles.delete(key));
-  [...lidarHdTiles.keys()].slice(0, Math.max(0, lidarHdTiles.size - LIDAR_HD_TILES_KEPT)).forEach((old) => {
-    lidarHdTiles.delete(old);
-  });
-
-  return asked;
-};
 
 /** The survey blocks of LiDAR HD as vector tiles (`nuage_bloc`, zoom 1 to 10), cartes.gouv.fr's at a smaller scale */
 const LIDAR_HD_BLOCKS = 'https://data.geopf.fr/tms/1.0.0/IGNF_NUAGES-DE-POINTS-LIDAR-HD-chantier';
@@ -297,61 +229,12 @@ export const LIDAR_HD_FOOTPRINTS: { blocks: Style; tiles: Style } = {
   },
 };
 
-/** The Web Mercator tile at a zoom over a longitude and latitude */
-const tileAt = (z: number, lon: number, lat: number): [number, number] => {
-  const n = 2 ** z;
-  const sin = Math.sin((Math.max(-85.05, Math.min(85.05, lat)) * Math.PI) / 180);
-
-  return [
-    Math.min(n - 1, Math.max(0, Math.floor(((lon + 180) / 360) * n))),
-    Math.min(n - 1, Math.max(0, Math.floor((0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * n))),
-  ];
-};
-
 /**
- * The tiles of the IGN's LiDAR HD over a box, near a center (`LIDAR_HD_REACH_KM`): their COPC files and boxes, from
- * the vector tiles of the tiles' polygons cartes.gouv.fr shows (`IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit`), each file
- * once. The `files` of `lidarHd()`
+ * The IGN's LiDAR HD over France, its files those near the view's center: read by the engine (`isard_lidar::files`,
+ * the browser's and the native engine's) from the vector tiles of its tiles' polygons cartes.gouv.fr shows, each time
+ * the camera stops. The `files` of `lidarHd()`
  */
-export const lidarHdFiles: PointCloudFiles = async ([west, south, east, north], { center: [lon, lat], signal }) => {
-  const dLat = LIDAR_HD_REACH_KM / 111.32;
-  const dLon = dLat / Math.max(0.1, Math.cos((lat * Math.PI) / 180));
-  const near: [number, number, number, number] = [
-    Math.max(west, lon - dLon),
-    Math.max(south, lat - dLat),
-    Math.min(east, lon + dLon),
-    Math.min(north, lat + dLat),
-  ];
-
-  if (near[0] >= near[2] || near[1] >= near[3]) return [];
-
-  const z = LIDAR_HD_TILES_ZOOM;
-  const [x0, y0] = tileAt(z, near[0], near[3]);
-  const [x1, y1] = tileAt(z, near[2], near[1]);
-  const tiles = await Promise.all(
-    Array.from({ length: (x1 - x0 + 1) * (y1 - y0 + 1) }, (_, i) =>
-      keptLidarHdTile(z, x0 + (i % (x1 - x0 + 1)), y0 + Math.floor(i / (x1 - x0 + 1))),
-    ),
-  );
-  // A lookup aborted meanwhile (the camera moved again) gives nothing
-  signal.throwIfAborted();
-
-  // A tile's polygon cut by the vector tiles' edges: its parts' boxes put together
-  const files = new Map<string, PointCloudFile['bbox']>();
-
-  tiles.flat().forEach(({ url, bbox: [w, s, e, n] }) => {
-    const seen = files.get(url);
-
-    files.set(
-      url,
-      seen ? [Math.min(seen[0], w), Math.min(seen[1], s), Math.max(seen[2], e), Math.max(seen[3], n)] : [w, s, e, n],
-    );
-  });
-
-  return [...files]
-    .filter(([, [w, s, e, n]]) => w < near[2] && e > near[0] && s < near[3] && n > near[1])
-    .map(([url, bbox]) => ({ url, bbox }));
-};
+export const lidarHdFiles: PointCloudFilesSource = { lidarHd: true };
 
 /**
  * The IGN's LiDAR HD over France as one point cloud (`addPointCloud(lidarHd())`): its COPC tiles of a square

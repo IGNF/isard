@@ -108,6 +108,21 @@ export class TileLoader implements TileLoaderLike {
     });
   }
 
+  /** Called by the engine: the files of a vector tile of LiDAR HD's tiles (`tile`: zoom, column, row) at `url`, fetched
+   * and read off the main thread, as bytes (`isard_lidar::files::to_bytes`) */
+  loadLidarHdTile(id: number, url: string, tile: Uint32Array): Promise<Uint8Array<ArrayBuffer>> {
+    if (this.failed) return Promise.reject(this.failed);
+
+    const worker = this.leastBusy();
+
+    this.busy.set(worker, (this.busy.get(worker) ?? 0) + 1);
+
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, worker });
+      this.send(worker, { type: 'lidarHdTile', id, url, tile: [...tile] });
+    });
+  }
+
   /** Called by the engine: the points of an EPT node, its whole LAZ file fetched and decoded off the main thread */
   loadPointsFile(
     id: number,
