@@ -1900,4 +1900,3 @@ fn vector_blocks() {
 
     assert_eq!(answer.hit.map(|(layer, _)| layer), Some(id));
 }
-
