@@ -172,6 +172,23 @@ fn draw_loaded(engine: &mut Engine) {
     panic!("still loading after {FRAMES} frames");
 }
 
+/// `draw_loaded`, bounded by the clock rather than the frames (`seconds` at most): a layer waiting on a server's time
+/// (a `Retry-After`) draws hundreds of frames a second meanwhile
+fn draw_loaded_within(engine: &mut Engine, seconds: f64) {
+    let start = std::time::Instant::now();
+    let mut quiet = 0;
+
+    while start.elapsed().as_secs_f64() < seconds {
+        run_tasks();
+        quiet = if engine.render() { 0 } else { quiet + 1 };
+        if quiet == QUIET {
+            return;
+        }
+    }
+
+    panic!("still loading after {seconds} s");
+}
+
 /// Compares a frame with its baseline (`data/native/<name>.png`), or writes it with `ISARD_NATIVE_UPDATE=1`
 fn compare(name: &str, frame: &Image) {
     let baseline = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/native/{name}.png"));
@@ -1006,9 +1023,14 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
     compare(name, &frame);
 }
 
-/// `Server`, but the point cloud's node is answered 429 the first time it is asked, the server asking to wait a
-/// twentieth of a second (`Retry-After`), as the Géoplateforme answers past its rate
-struct Busy(std::cell::Cell<bool>);
+/// The seconds `Busy` asks to wait before asking again (`Retry-After`): apart from the workers' own pause (a second)
+/// and from a node's cooldown after a failure, so that a request after it is told from them
+const BUSY_WAIT: f64 = 0.3;
+
+/// `Server`, but the point cloud's node is answered 429 the first time it is asked, the server asking to wait
+/// `BUSY_WAIT` (`Retry-After`), as the Géoplateforme answers past its rate; when the node was asked, each time
+#[derive(Default)]
+struct Busy(std::cell::RefCell<Vec<std::time::Instant>>);
 
 impl Network for Busy {
     fn get(
@@ -1022,12 +1044,17 @@ impl Network for Busy {
         // The root's chunk: past the point data's start and the chunk table's offset (8 bytes)
         let chunk = u64::from(u32::from_le_bytes([file[96], file[97], file[98], file[99]])) + 8;
 
-        if url == COPC_URL && range.as_ref().is_some_and(|r| r.start == chunk) && !self.0.replace(true) {
-            return Box::pin(std::future::ready(Some(Answer {
-                status: 429,
-                body: Vec::new(),
-                retry_after: Some(0.05),
-            })));
+        if url == COPC_URL && range.as_ref().is_some_and(|r| r.start == chunk) {
+            let mut asked = self.0.borrow_mut();
+
+            asked.push(std::time::Instant::now());
+            if asked.len() == 1 {
+                return Box::pin(std::future::ready(Some(Answer {
+                    status: 429,
+                    body: Vec::new(),
+                    retry_after: Some(BUSY_WAIT),
+                })));
+            }
         }
 
         Server.get(url, range, reload, abort)
@@ -1076,7 +1103,7 @@ fn copc_engine_on(network: Rc<dyn Network>, (style, clip): (Option<&[f64]>, Opti
         engine.set_clip_volume(clip, &[], &[]);
     }
     engine.set_camera(lon, lat, zoom, pitch, bearing);
-    draw_loaded(&mut engine);
+    draw_loaded_within(&mut engine, 10.0);
 
     Some((engine, id))
 }
@@ -1105,9 +1132,23 @@ fn copc() {
 /// workers do, the cloud drawn as `copc`
 #[test]
 fn copc_busy() {
-    let Some((engine, _)) = copc_engine_on(Rc::new(Busy(std::cell::Cell::new(false))), (None, None)) else {
+    let busy = Rc::new(Busy::default());
+    let Some((engine, _)) = copc_engine_on(busy.clone(), (None, None)) else {
         return;
     };
+    let asked = busy.0.borrow();
+
+    // Asked twice: the second after the wait the server asked for, not after the workers' own pause (a second) nor
+    // at the node's next attempt after a failure (its cooldown)
+    assert_eq!(asked.len(), 2, "the node asked again once");
+
+    let waited = asked[1].duration_since(asked[0]).as_secs_f64();
+
+    assert!(
+        (BUSY_WAIT..1.0).contains(&waited),
+        "asked again after {waited:.2} s: the server's {BUSY_WAIT} s"
+    );
+
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("copc", &frame);
