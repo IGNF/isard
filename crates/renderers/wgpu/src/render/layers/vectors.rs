@@ -753,7 +753,7 @@ const TILE_MATERIALS: [Material; 8] = [
     Material::TileCircles,
 ];
 
-impl Layer for VectorLayer {
+impl isard_engine::layer::LayerState for VectorLayer {
     fn drape(&self) -> Option<u32> {
         self.scene.drape.map(|d| d.raster)
     }
@@ -775,6 +775,24 @@ impl Layer for VectorLayer {
         self.scene.parked.remove(&(tile as u32));
     }
 
+    fn pickable(&self) -> bool {
+        self.scene.draw
+    }
+
+    fn solid(&self) -> bool {
+        self.scene.solid()
+    }
+
+    fn wants_ground_depth(&self, zoom: f64) -> bool {
+        self.scene.wants_ground_depth(zoom)
+    }
+
+    fn pick_ground(&self, m: DVec2, zoom: f64) -> Option<u32> {
+        self.scene.pick_ground(m, zoom)
+    }
+}
+
+impl Layer for VectorLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         let scene = frame.scene();
 
@@ -906,10 +924,6 @@ impl Layer for VectorLayer {
         }
     }
 
-    fn pickable(&self) -> bool {
-        self.scene.draw
-    }
-
     fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
         if !self.scene.draw {
             return;
@@ -919,14 +933,6 @@ impl Layer for VectorLayer {
         for s in 0..self.scene.parts.len() {
             self.encode_in(pass, s, Pass::Lights, encode);
         }
-    }
-
-    fn solid(&self) -> bool {
-        self.scene.solid()
-    }
-
-    fn wants_ground_depth(&self, zoom: f64) -> bool {
-        self.scene.wants_ground_depth(zoom)
     }
 
     /// Its blocks: their depth drawn from the list as is (`Layer::encode_depth`), their colors, lights and ids between
@@ -961,9 +967,5 @@ impl Layer for VectorLayer {
         for s in 0..self.scene.parts.len() {
             self.encode_in(pass, s, Pass::Pick, encode);
         }
-    }
-
-    fn pick_ground(&self, m: DVec2, zoom: f64) -> Option<u32> {
-        self.scene.pick_ground(m, zoom)
     }
 }

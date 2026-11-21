@@ -379,6 +379,24 @@ fn frame_size(frame: &Frame) -> (u32, u32) {
     )
 }
 
+impl isard_engine::layer::LayerState for CustomLayer {
+    fn wants_scene_depth(&self) -> bool {
+        self.depth
+    }
+
+    fn repeats(&self) -> bool {
+        false
+    }
+
+    fn draws_page(&self) -> bool {
+        true
+    }
+
+    fn pickable(&self) -> bool {
+        self.pick.is_some()
+    }
+}
+
 impl Layer for CustomLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.targets(frame.device, frame_size(frame));
@@ -401,18 +419,6 @@ impl Layer for CustomLayer {
         }
 
         false
-    }
-
-    fn wants_scene_depth(&self) -> bool {
-        self.depth
-    }
-
-    fn repeats(&self) -> bool {
-        false
-    }
-
-    fn draws_page(&self) -> bool {
-        true
     }
 
     fn draw_page(&self, (device, queue): (&wgpu::Device, &wgpu::Queue), view: &View) {
@@ -452,10 +458,6 @@ impl Layer for CustomLayer {
         pass.set_pipeline(&self.pipelines.1);
         pass.set_bind_group(0, &targets.over, &[]);
         pass.draw(0..3, 0..1);
-    }
-
-    fn pickable(&self) -> bool {
-        self.pick.is_some()
     }
 
     fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
@@ -630,14 +632,7 @@ impl CanvasLayer {
     }
 }
 
-impl Layer for CanvasLayer {
-    fn prepare(&mut self, frame: &Frame) -> bool {
-        self.size = frame_size(frame);
-        self.scene = if self.depth { frame.scene_depth.cloned() } else { None };
-
-        false
-    }
-
+impl isard_engine::layer::LayerState for CanvasLayer {
     fn wants_scene_depth(&self) -> bool {
         self.depth
     }
@@ -648,6 +643,19 @@ impl Layer for CanvasLayer {
 
     fn draws_page(&self) -> bool {
         true
+    }
+
+    fn pickable(&self) -> bool {
+        self.pick.is_some()
+    }
+}
+
+impl Layer for CanvasLayer {
+    fn prepare(&mut self, frame: &Frame) -> bool {
+        self.size = frame_size(frame);
+        self.scene = if self.depth { frame.scene_depth.cloned() } else { None };
+
+        false
     }
 
     fn draw_page(&self, (device, queue): (&wgpu::Device, &wgpu::Queue), view: &View) {
@@ -677,10 +685,6 @@ impl Layer for CanvasLayer {
         pass.draw(0..3, 0..1);
     }
 
-    fn pickable(&self) -> bool {
-        self.pick.is_some()
-    }
-
     fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         let (Some(pipeline), Some(drawn)) = (&self.pick, self.drawn.borrow().as_ref().map(|d| d.group.clone())) else {
             return;
@@ -695,6 +699,8 @@ impl Layer for CanvasLayer {
 
 /// A custom layer on the WebGL2 fallback: in its place among the layers, drawing nothing
 struct Absent;
+
+impl isard_engine::layer::LayerState for Absent {}
 
 impl Layer for Absent {
     fn prepare(&mut self, _frame: &Frame) -> bool {

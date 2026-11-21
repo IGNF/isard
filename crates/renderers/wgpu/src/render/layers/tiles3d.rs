@@ -29,6 +29,7 @@ mod load;
 pub mod materials;
 mod splats;
 
+use crate::layer::LayerState;
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::layers::raster::RasterSource;
 use crate::render::shared::draped::DrapeStyle;
@@ -570,6 +571,60 @@ impl Tiles3dLayer {
     }
 }
 
+impl isard_engine::layer::LayerState for Tiles3dLayer {
+    fn repeats(&self) -> bool {
+        false
+    }
+
+    fn drape(&self) -> Option<u32> {
+        self.drape.map(|d| d.raster)
+    }
+
+    fn held(&self) -> usize {
+        self.states.counts().2
+    }
+
+    fn unloadable(&self, frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
+        self.states.unloadable(frame, |i| (layer, i), out);
+    }
+
+    fn unload(&mut self, tile: usize) {
+        if let Some(State::Ready(mesh)) = self.states.get(tile) {
+            self.cache.touch(tile, mesh.used());
+        }
+        self.states.replace(tile, State::Unloaded);
+    }
+
+    fn cached(&self) -> usize {
+        self.cache.bytes()
+    }
+
+    fn cache_candidates(&self, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
+        let drawn = |tile| match self.states.get(tile) {
+            Some(State::Ready(mesh)) => Some(mesh.used()),
+            _ => None,
+        };
+
+        self.cache.candidates(layer, drawn, out);
+    }
+
+    fn uncache(&mut self, tile: usize) {
+        self.cache.remove(tile);
+    }
+
+    fn pickable(&self) -> bool {
+        !self.draws.scene.picked.is_empty()
+    }
+
+    fn solid(&self) -> bool {
+        true
+    }
+
+    fn carries_ground(&self) -> bool {
+        true
+    }
+}
+
 impl Layer for Tiles3dLayer {
     /// Receives and uploads, selects, loads, prepares the draws; true while tiles are loading
     fn prepare(&mut self, frame: &Frame) -> bool {
@@ -633,10 +688,6 @@ impl Layer for Tiles3dLayer {
         in_flight > prefetching || !self.queue.is_empty()
     }
 
-    fn repeats(&self) -> bool {
-        false
-    }
-
     fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode, times: &mut PassTimes<'_, '_>) {
         self.encode_projection(encoder, encode, times);
     }
@@ -647,54 +698,6 @@ impl Layer for Tiles3dLayer {
 
     fn draws(&self) -> Option<(&isard_core::draw::DrawList, &dyn crate::render::draw::Resources)> {
         Some(self.listed())
-    }
-
-    fn drape(&self) -> Option<u32> {
-        self.drape.map(|d| d.raster)
-    }
-
-    fn held(&self) -> usize {
-        self.states.counts().2
-    }
-
-    fn unloadable(&self, frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
-        self.states.unloadable(frame, |i| (layer, i), out);
-    }
-
-    fn unload(&mut self, tile: usize) {
-        if let Some(State::Ready(mesh)) = self.states.get(tile) {
-            self.cache.touch(tile, mesh.used());
-        }
-        self.states.replace(tile, State::Unloaded);
-    }
-
-    fn cached(&self) -> usize {
-        self.cache.bytes()
-    }
-
-    fn cache_candidates(&self, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
-        let drawn = |tile| match self.states.get(tile) {
-            Some(State::Ready(mesh)) => Some(mesh.used()),
-            _ => None,
-        };
-
-        self.cache.candidates(layer, drawn, out);
-    }
-
-    fn uncache(&mut self, tile: usize) {
-        self.cache.remove(tile);
-    }
-
-    fn pickable(&self) -> bool {
-        !self.draws.scene.picked.is_empty()
-    }
-
-    fn solid(&self) -> bool {
-        true
-    }
-
-    fn carries_ground(&self) -> bool {
-        true
     }
 }
 

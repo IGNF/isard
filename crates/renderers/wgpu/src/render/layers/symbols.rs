@@ -189,7 +189,7 @@ impl std::ops::DerefMut for SymbolLayer {
     }
 }
 
-impl Layer for SymbolLayer {
+impl isard_engine::layer::LayerState for SymbolLayer {
     fn above_shadows(&self) -> bool {
         true
     }
@@ -198,6 +198,16 @@ impl Layer for SymbolLayer {
         self.scene.labels.style.occluded
     }
 
+    fn commit_placement(&mut self) {
+        self.scene.labels.commit();
+    }
+
+    fn forget_placement(&mut self) {
+        self.scene.labels.forget_placement();
+    }
+}
+
+impl Layer for SymbolLayer {
     fn place(&mut self, frame: &Frame, grid: &mut collision::Grid, full: bool) -> bool {
         let labels = &mut self.scene.labels;
 
@@ -216,14 +226,6 @@ impl Layer for SymbolLayer {
         let labels = &mut self.scene.labels;
 
         with_scene(frame, at, |scene| labels.place_step(scene, grid, stop))
-    }
-
-    fn commit_placement(&mut self) {
-        self.scene.labels.commit();
-    }
-
-    fn forget_placement(&mut self) {
-        self.scene.labels.forget_placement();
     }
 
     fn prepare(&mut self, frame: &Frame) -> bool {

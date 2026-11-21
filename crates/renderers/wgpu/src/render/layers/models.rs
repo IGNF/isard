@@ -314,6 +314,20 @@ fn textures(_url: &str, frame: &Frame, images: Images) -> Vec<Option<(isard_core
         .collect()
 }
 
+impl isard_engine::layer::LayerState for ModelLayer {
+    fn drape(&self) -> Option<u32> {
+        self.scene.drape.map(|d| d.raster)
+    }
+
+    fn pickable(&self) -> bool {
+        self.scene.list().passes.has(Pass::Pick)
+    }
+
+    fn solid(&self) -> bool {
+        true
+    }
+}
+
 impl Layer for ModelLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.receive(frame);
@@ -327,18 +341,6 @@ impl Layer for ModelLayer {
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
         Some((self.scene.list(), &self.scene))
-    }
-
-    fn drape(&self) -> Option<u32> {
-        self.scene.drape.map(|d| d.raster)
-    }
-
-    fn pickable(&self) -> bool {
-        self.scene.list().passes.has(Pass::Pick)
-    }
-
-    fn solid(&self) -> bool {
-        true
     }
 }
 

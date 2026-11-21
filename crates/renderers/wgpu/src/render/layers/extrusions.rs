@@ -6,7 +6,7 @@ use crate::layer::{Frame, Layer};
 use crate::render::draw::blocks;
 use crate::render::layers::network::NetworkLayer;
 use isard_core::city::extrusion;
-use isard_core::draw::{DrawList, Pass};
+use isard_core::draw::DrawList;
 use isard_core::mesh::shapes::Polygons;
 use isard_core::view::anchor;
 pub use isard_scene::city::extrusions::ExtrusionLayer;
@@ -19,22 +19,6 @@ impl Layer for ExtrusionLayer {
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
         Some((self.list(), self))
-    }
-
-    fn forget(&mut self, id: u32) {
-        self.forget_network(id);
-    }
-
-    fn drape(&self) -> Option<u32> {
-        self.drape.map(|d| d.raster)
-    }
-
-    fn pickable(&self) -> bool {
-        self.list().passes.has(Pass::Pick)
-    }
-
-    fn solid(&self) -> bool {
-        true
     }
 }
 

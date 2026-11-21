@@ -65,6 +65,12 @@ impl std::ops::DerefMut for VolumeLayer {
     }
 }
 
+impl isard_engine::layer::LayerState for VolumeLayer {
+    fn pickable(&self) -> bool {
+        self.0.list().passes.has(Pass::Pick)
+    }
+}
+
 impl Layer for VolumeLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.0.prepare(&frame.scene());
@@ -74,10 +80,6 @@ impl Layer for VolumeLayer {
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
         Some((self.0.list(), &self.0))
-    }
-
-    fn pickable(&self) -> bool {
-        self.0.list().passes.has(Pass::Pick)
     }
 }
 

@@ -6,7 +6,7 @@ use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use crate::render::Shared;
 use crate::render::draw::steps::Steps;
-use isard_core::draw::{DrawList, Material, Pass};
+use isard_core::draw::{DrawList, Material};
 pub use isard_scene::data::circles::CircleLayer;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -53,10 +53,6 @@ impl Layer for CircleLayer {
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
         Some((self.list(), self))
-    }
-
-    fn pickable(&self) -> bool {
-        self.list().passes.has(Pass::Pick)
     }
 }
 

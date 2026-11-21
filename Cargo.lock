@@ -875,7 +875,9 @@ dependencies = [
 name = "isard-engine"
 version = "2.37.0"
 dependencies = [
+ "glam",
  "isard-core",
+ "isard-scene",
  "js-sys",
  "wasm-bindgen",
  "wasm-bindgen-futures",

@@ -383,13 +383,37 @@ impl PointCloudLayer {
     }
 }
 
+impl isard_engine::layer::LayerState for PointCloudLayer {
+    fn repeats(&self) -> bool {
+        false
+    }
+
+    fn held(&self) -> usize {
+        self.open_sources().map(|(_, s)| s.states.counts().2).sum()
+    }
+
+    fn unloadable(&self, frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
+        for (slot, source) in self.open_sources() {
+            source.states.unloadable(frame, |i| (layer, unload_key((slot, i))), out);
+        }
+    }
+
+    fn unload(&mut self, key: usize) {
+        let node = key & ((1 << NODE_BITS) - 1);
+
+        if let Some(source) = self.source_mut(key >> NODE_BITS) {
+            source.states.replace(node, State::Unloaded);
+        }
+    }
+
+    fn pickable(&self) -> bool {
+        true
+    }
+}
+
 impl Layer for PointCloudLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.prepare_cloud(frame)
-    }
-
-    fn repeats(&self) -> bool {
-        false
     }
 
     /// With EDL, its points lit into its targets (`Pass::Offscreen`), before the frame's pass, cleared
@@ -441,28 +465,6 @@ impl Layer for PointCloudLayer {
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
         Some((self.draws.list(), self))
-    }
-
-    fn held(&self) -> usize {
-        self.open_sources().map(|(_, s)| s.states.counts().2).sum()
-    }
-
-    fn unloadable(&self, frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
-        for (slot, source) in self.open_sources() {
-            source.states.unloadable(frame, |i| (layer, unload_key((slot, i))), out);
-        }
-    }
-
-    fn unload(&mut self, key: usize) {
-        let node = key & ((1 << NODE_BITS) - 1);
-
-        if let Some(source) = self.source_mut(key >> NODE_BITS) {
-            source.states.replace(node, State::Unloaded);
-        }
-    }
-
-    fn pickable(&self) -> bool {
-        true
     }
 
     fn pick_bytes(&self, index: u32, shared: &crate::render::Shared) -> Option<(wgpu::Buffer, u64, u64)> {
