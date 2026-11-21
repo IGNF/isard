@@ -695,6 +695,9 @@ pub fn splats_glb() -> Vec<u8> {
 pub const COPC_URL: &str = "https://points.test/cloud.copc.laz";
 /// Where `copc_file`'s points are served as an EPT (`ept_files`): its `ept.json`, its hierarchy and its node beside
 pub const EPT_URL: &str = "https://points.test/ept/ept.json";
+/// Where `copc_file`'s points are served as a Potree 2.0 (`potree_files`): its `metadata.json`, `hierarchy.bin` and
+/// `octree.bin` beside
+pub const POTREE_URL: &str = "https://points.test/potree/metadata.json";
 /// Where its points in Lambert-93 are served (`copc_lambert93_file`)
 pub const COPC_LAMBERT93_URL: &str = "https://points.test/lambert93.copc.laz";
 /// Where `copc`'s camera looks (longitude, latitude, zoom, pitch, bearing): 45 metres south of the cloud, on the bare
@@ -1016,5 +1019,52 @@ pub fn ept_files() -> Vec<(&'static str, Vec<u8>)> {
             format!(r#"{{"0-0-0-0":{count}}}"#).into_bytes(),
         ),
         ("ept-data/0-0-0-0.laz", las_file()),
+    ]
+}
+
+/// `copc_file`'s points as a Potree 2.0 beside `POTREE_URL` (`DEFAULT` encoding): its `metadata.json` (the same cube,
+/// a spacing of 2), its `hierarchy.bin` (the root alone, a leaf) and its `octree.bin` (each point's position, intensity,
+/// returns, class and color in turn, as the COPC records hold them); by path, from the folder
+#[must_use]
+pub fn potree_files() -> Vec<(&'static str, Vec<u8>)> {
+    let records = copc_records(CopcCrs::Plane);
+    // Position (3 × i32, millimetres), intensity (u16), return number, number of returns, class (u8), RGB (3 × u16)
+    let octree: Vec<u8> = records
+        .iter()
+        .flat_map(|r| {
+            let mut point = r[0..12].to_vec();
+
+            point.extend_from_slice(&r[12..14]);
+            point.extend_from_slice(&[r[14] & 0x0f, r[14] >> 4, r[16]]);
+            point.extend_from_slice(&r[30..36]);
+            point
+        })
+        .collect();
+    let mut hierarchy = vec![1u8, 0];
+
+    hierarchy.extend_from_slice(&(records.len() as u32).to_le_bytes());
+    hierarchy.extend_from_slice(&0u64.to_le_bytes());
+    hierarchy.extend_from_slice(&(octree.len() as u64).to_le_bytes());
+
+    let attribute = |name: &str, size: u32| format!(r#"{{"name":"{name}","size":{size}}}"#);
+    let attributes = [
+        attribute("position", 12),
+        attribute("intensity", 2),
+        attribute("return number", 1),
+        attribute("number of returns", 1),
+        attribute("classification", 1),
+        attribute("rgb", 6),
+    ]
+    .join(",");
+    let metadata = format!(
+        r#"{{"version":"2.0","name":"copc","points":{},"projection":"","hierarchy":{{"firstChunkSize":{},"stepSize":4,"depth":0}},"offset":[0,0,0],"scale":[0.001,0.001,0.001],"spacing":2,"boundingBox":{{"min":[-64,-64,-64],"max":[64,64,64]}},"encoding":"DEFAULT","attributes":[{attributes}]}}"#,
+        records.len(),
+        hierarchy.len()
+    );
+
+    vec![
+        ("metadata.json", metadata.into_bytes()),
+        ("hierarchy.bin", hierarchy),
+        ("octree.bin", octree),
     ]
 }
