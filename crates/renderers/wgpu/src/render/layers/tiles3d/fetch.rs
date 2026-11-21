@@ -174,13 +174,13 @@ pub async fn fetch_range(url: &str, start: u64, length: u64, priority: &str) -> 
         .await
         .map_err(error)?;
     let bytes = js_sys::Uint8Array::new(&buffer);
-    // A whole small file (200) or the range: its part from `start`
-    let offset = if response.status() == 206 {
-        0
-    } else {
-        start.min(u64::from(bytes.length())) as u32
-    };
-    let end = (u64::from(offset) + length).min(u64::from(bytes.length())) as u32;
 
-    Ok(bytes.subarray(offset, end).to_vec())
+    // The range, or a whole small file's part (`whole_file_part`, as natively)
+    if response.status() == 206 {
+        return Ok(bytes.to_vec());
+    }
+
+    let part = crate::host::whole_file_part(start, length, bytes.length() as usize);
+
+    Ok(bytes.subarray(part.start as u32, part.end as u32).to_vec())
 }

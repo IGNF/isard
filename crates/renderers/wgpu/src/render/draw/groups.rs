@@ -635,3 +635,46 @@ pub fn splats_data(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Grou
         )
     })
 }
+
+/// A point cloud's node's group (1): its slot of the nodes' uniforms, the look's, the classes' palette, the ramp and
+/// its sampler (`isard_scene::lidar::points::PointDraws::group`)
+pub fn points(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let pipelines = shared.materials.points.get()?;
+
+    Some(shared.memory.group(key("points", group), |objects| {
+        let look = group.objects[0]
+            .and_then(|object| objects.buffer_of(object))
+            .unwrap_or_else(|| unreachable!("a point cloud's look is alive"));
+        let entries = [
+            uniforms(objects, group, isard_scene::lidar::points::NODE_UNIFORMS),
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: look.as_entire_binding(),
+            },
+            texture(2, table(objects, group, 1)),
+            texture(3, table(objects, group, 2)),
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::Sampler(&pipelines.sampler),
+            },
+        ];
+
+        create(shared, "points", &pipelines.layout, &entries)
+    }))
+}
+
+/// A point cloud's EDL's group (0, `Material::Edl`): its uniforms, its lit points' colors and depth packed (the layer's
+/// targets, `isard_scene::lidar::points::PointDraws::edl_group`)
+pub fn edl(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let pipelines = shared.materials.points.get()?;
+
+    Some(shared.memory.group(key("edl", group), |objects| {
+        let entries = [
+            uniforms(objects, group, 0),
+            texture(1, table(objects, group, 0)),
+            texture(2, table(objects, group, 1)),
+        ];
+
+        create(shared, "edl", &pipelines.edl_layout, &entries)
+    }))
+}

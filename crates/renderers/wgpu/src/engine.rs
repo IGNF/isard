@@ -131,7 +131,7 @@ pub struct Engine {
     /// What can be seen from points (`setViewshed`)
     viewshed: Option<analysis::viewshed::Viewshed>,
     /// The volume cutting the 3D layers (`setClipVolume`)
-    clip_volume: Option<analysis::clip::ClipVolume>,
+    clip_volume: Option<isard_core::analysis::clip::ClipVolume>,
     /// A panorama's images projected onto the scene (`setPanorama`)
     panorama: Option<media::panorama::Panorama>,
     /// Cameras' images thrown onto the scene (`addProjector`)

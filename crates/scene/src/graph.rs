@@ -2,14 +2,16 @@
 //! graph's order, as a backend draws it (`Drawn`: its view, its target, its parts). The sun's map and the camera's
 //! depth are targets of the GPU's memory (`Targets`, `Gpu::target`); the frame's nodes (the frame, the shadows, the
 //! lights) one render pass, the backend's; the features' ids the effects read a target too, drawn in the picking pass.
-//! What the scene has no part in yet is left to the backend: the relief's ground depth, what the layers draw off the
-//! frame, the viewsheds' and the projectors' depths, the depth copied, the labels above the shadows, the overlays.
+//! A layer drawing off the frame (`Pass::Offscreen`: a point cloud's lit points) draws into its own targets
+//! (`Resources::offscreen`), from the camera, before the frame. What the scene has no part in yet is left to the
+//! backend: the relief's ground depth, the page's layers, the viewsheds' and the projectors' depths, the depth copied, the labels above the shadows, the overlays.
 
 use crate::backdrop::Backdrop;
 use crate::shadows::Shadows;
 use isard_core::draw::gpu::{Gpu, Image, Object, TargetFormat};
-use isard_core::draw::graph::{Drawn, FRAME, Id, Part};
+use isard_core::draw::graph::{Drawn, FRAME, Id, Part, Target};
 use isard_core::draw::shaders::SHADOW_MAP;
+use isard_core::draw::view::Clip;
 use isard_core::draw::{DrawList, Pass, Resources};
 use isard_core::view::camera::View;
 
@@ -27,6 +29,9 @@ pub struct Scene<'a> {
     pub layers: Lists<'a>,
     /// The sun's shadows and the night, and the sun's view
     pub shadows: Option<(&'a Shadows, &'a View)>,
+    /// The clipping volume in the camera's local frame (`ClipVolume::in_view`; the sun's view shares it), `NO_CLIP`
+    /// without one: every node's
+    pub clip: Clip,
 }
 
 /// The frame's targets: the sun's map, the camera's depth (each a depth packed in a color and the depth) and the
@@ -107,7 +112,12 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
             .collect()
     };
     let solid = drawn_in(Pass::Depth);
-    let pair = |(color, depth): &'a (Image, Image)| Some((color, depth));
+    let pair = |(color, depth): &'a (Image, Image)| {
+        Some(Target {
+            colors: vec![color],
+            depth,
+        })
+    };
     let mut nodes: Vec<Drawn<'a>> = Vec::new();
 
     for node in FRAME {
@@ -123,6 +133,7 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
                     nodes.push(Drawn {
                         view: sun,
                         off_camera: true,
+                        clip: scene.clip,
                         target: pair(map),
                         parts: vec![part(Pass::Depth, solid.clone())],
                     });
@@ -133,17 +144,21 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
                     nodes.push(Drawn {
                         view: scene.view,
                         off_camera: false,
+                        clip: scene.clip,
                         target: pair(depth),
                         parts: vec![part(Pass::Depth, solid.clone())],
                     });
                 }
             }
+            // Each layer drawing off the frame, into its own targets (a point cloud's lit points), from the camera
+            Id::Offscreen => nodes.extend(off_frame(scene, node.name)),
             Id::Frame => {
                 let backdrop = scene.backdrop.map(|b| (b.list(), b as &dyn Resources)).into_iter();
 
                 nodes.push(Drawn {
                     view: scene.view,
                     off_camera: false,
+                    clip: scene.clip,
                     target: None,
                     parts: vec![part(
                         Pass::Color,
@@ -175,6 +190,7 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
                     nodes.push(Drawn {
                         view: scene.view,
                         off_camera: false,
+                        clip: scene.clip,
                         target: pair(ids),
                         parts: vec![part(Pass::Pick, drawn_in(Pass::Pick))],
                     });
@@ -186,4 +202,113 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
     }
 
     nodes
+}
+
+/// The nodes of the layers drawing off the frame (`Pass::Offscreen`), each into its own targets (`Resources::offscreen`:
+/// a point cloud's lit points), from the camera; `name` the graph's node's
+fn off_frame<'a>(scene: &Scene<'a>, name: &'static str) -> Vec<Drawn<'a>> {
+    scene
+        .layers
+        .iter()
+        .filter_map(|&(list, resources)| {
+            let target = resources.offscreen().filter(|_| list.draws_in(Pass::Offscreen))?;
+
+            Some(Drawn {
+                view: scene.view,
+                off_camera: false,
+                clip: scene.clip,
+                target: Some(target),
+                parts: vec![Part {
+                    node: name,
+                    pass: Pass::Offscreen,
+                    lists: vec![(list, resources)],
+                }],
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::Numbers;
+    use isard_core::draw::{Bindings, Draw, Handle, Material, Mesh, Span};
+    use isard_core::view::camera::Camera;
+
+    /// A layer of one draw of `material`, in `passes`, its targets off the frame `target` if any
+    struct Layer<'a> {
+        list: DrawList,
+        target: Option<&'a (Image, Image, Image)>,
+    }
+
+    impl<'a> Layer<'a> {
+        fn new(material: Material, target: Option<&'a (Image, Image, Image)>) -> Self {
+            let mut list = DrawList::default();
+
+            list.clear(material.passes());
+            list.push_spans(material, (Handle(0), Handle(0)), [Span::instances((0, 1), (0, 4))]);
+
+            Self { list, target }
+        }
+    }
+
+    impl Resources for Layer<'_> {
+        fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
+            None
+        }
+
+        fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {
+            None
+        }
+
+        fn offscreen(&self) -> Option<Target<'_>> {
+            self.target.map(|(color, depth_packed, depth)| Target {
+                colors: vec![color, depth_packed],
+                depth,
+            })
+        }
+    }
+
+    #[test]
+    fn a_layer_drawing_off_the_frame_its_own_node_before_it() {
+        let gpu = Numbers::default();
+        let made = |format| gpu.target(format, (8, 8)).expect("a target");
+        let targets = (
+            made(TargetFormat::Packed),
+            made(TargetFormat::Packed),
+            made(TargetFormat::DepthAlone),
+        );
+        let lit = Layer::new(Material::Points { lit: true }, Some(&targets));
+        // Lit points without targets (a canvas past the GPU's largest texture): no node of theirs
+        let without = Layer::new(Material::Points { lit: true }, None);
+        let plain = Layer::new(Material::Points { lit: false }, None);
+        let camera = Camera::new(0.0, 0.0, 10.0);
+        let view = camera.view();
+        let scene = Scene {
+            view: &view,
+            backdrop: None,
+            layers: vec![
+                (&lit.list, &lit as &dyn Resources),
+                (&without.list, &without as &dyn Resources),
+                (&plain.list, &plain as &dyn Resources),
+            ],
+            shadows: None,
+            clip: isard_core::draw::view::NO_CLIP,
+        };
+        let targets_of_frame = Targets::default();
+        let nodes = walk(&scene, &targets_of_frame);
+        let off: Vec<&Drawn> = nodes
+            .iter()
+            .filter(|n| n.parts.iter().any(|p| p.pass == Pass::Offscreen))
+            .collect();
+        let frame = nodes.iter().position(|n| n.target.is_none()).expect("the frame");
+        let first_off = nodes
+            .iter()
+            .position(|n| n.parts.iter().any(|p| p.pass == Pass::Offscreen))
+            .expect("an offscreen node");
+
+        assert_eq!(off.len(), 1);
+        assert_eq!(off[0].target.as_ref().map(|t| t.colors.len()), Some(2));
+        assert!(first_off < frame, "drawn off the frame before it");
+    }
 }

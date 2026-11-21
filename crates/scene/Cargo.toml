@@ -20,6 +20,8 @@ isard-core = { path = "../core" }
 isard-geodesy = { path = "../geodesy" }
 # The flow layers' particles (`isard_weather::flow`)
 isard-weather = { path = "../weather" }
+# The point clouds' style (`lidar::stream::ColorBy`), drawn by `isard_scene::lidar::points`
+isard-lidar = { path = "../lidar" }
 # The models' meshes, decoded (`isard_scene::city::meshes`): their rig posed, their vertices interleaved
 tiles3d = { package = "isard-tiles3d", path = "../tiles3d", default-features = false }
 
@@ -28,5 +30,3 @@ tiles3d = { package = "isard-tiles3d", path = "../tiles3d", default-features = f
 basis = ["tiles3d/basis"]
 
 [dev-dependencies]
-# The points' format the 3D tiles' material reads (`lidar::points::STRIDE`), tested against it
-lidar = { package = "isard-lidar", path = "../lidar" }

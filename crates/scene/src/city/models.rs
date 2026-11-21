@@ -23,7 +23,7 @@ use std::collections::{HashMap, HashSet};
 use tiles3d::decode::{MAX_JOINTS, Rig};
 
 /// Bytes between the slots of the primitives' uniforms (WebGPU's offset alignment)
-pub const SLOT: u32 = 256;
+pub const SLOT: u32 = isard_core::draw::gpu::UNIFORM_SLOT;
 /// Bytes of an instance in the buffer
 const INSTANCE_BYTES: u64 = (INSTANCE_FLOATS * 4) as u64;
 /// Bytes of the palette (`models.wgsl`'s `palette`: three rows of four floats an entry)

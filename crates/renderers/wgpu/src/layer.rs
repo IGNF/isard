@@ -14,10 +14,13 @@ use std::any::Any;
 /// What a layer says of a feature picked (`Layer::describe_pick`): a JavaScript value for the page
 #[cfg(target_arch = "wasm32")]
 pub type PickDetail = wasm_bindgen::JsValue;
-/// What a layer says of a feature picked (`Layer::describe_pick`): none natively, where the layers describing theirs
-/// (the point clouds) are not built
+/// What a layer says of a feature picked (`Layer::describe_pick`), natively: a point cloud's point
 #[cfg(not(target_arch = "wasm32"))]
-pub type PickDetail = std::convert::Infallible;
+#[derive(Clone, Debug)]
+pub enum PickDetail {
+    /// A point of a point cloud (`pointCloudPoint`)
+    Point(crate::render::layers::points::copc::PointCloudPoint),
+}
 
 /// How tiles load and show: the engine's two profiles
 #[derive(Clone, Copy, Debug)]
@@ -328,7 +331,7 @@ pub trait Layer: Any {
 
     /// Where the data of its feature `index` picked lies on the GPU, to read back once picked (a point cloud's point:
     /// its vertex in its node's buffer): the buffer, the offset and the size (bytes, multiples of 4)
-    fn pick_bytes(&self, _index: u32) -> Option<(wgpu::Buffer, u64, u64)> {
+    fn pick_bytes(&self, _index: u32, _shared: &crate::render::Shared) -> Option<(wgpu::Buffer, u64, u64)> {
         None
     }
 

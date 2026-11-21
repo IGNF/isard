@@ -12,7 +12,7 @@ use isard_test_scenes::*;
 use isard_wgpu::Engine;
 use isard_wgpu::host::Fetch;
 use isard_wgpu::host::native::{
-    Abort, Decoder, Image, LocalFuture, Network, TileId, TileLoader, Tiles, run_tasks, set_decoder, set_network,
+    Abort, Answer, Decoder, Image, LocalFuture, Network, TileId, TileLoader, Tiles, run_tasks, set_decoder, set_network,
 };
 use std::io::Write;
 use std::path::PathBuf;
@@ -28,7 +28,24 @@ const TILES: &str = "https://tiles.test/{z}/{x}/{y}.png";
 struct Server;
 
 impl Network for Server {
-    fn get(&self, url: &str, _reload: bool, _abort: &Abort) -> LocalFuture<Option<(u16, Vec<u8>)>> {
+    fn get(
+        &self,
+        url: &str,
+        range: Option<std::ops::Range<u64>>,
+        _reload: bool,
+        _abort: &Abort,
+    ) -> LocalFuture<Option<Answer>> {
+        // The point cloud, a range at a time as a server answers range requests
+        if url == COPC_URL {
+            let file = copc_file();
+            let answer = match range {
+                Some(range) => Answer::new(206, copc_range(&file, range)),
+                None => Answer::new(200, file),
+            };
+
+            return Box::pin(std::future::ready(Some(answer)));
+        }
+
         let tile = url
             .strip_prefix("https://tiles.test/")
             .and_then(|path| path.strip_suffix(".png"))
@@ -53,7 +70,7 @@ impl Network for Server {
             _ => (404, Vec::new()),
         };
 
-        Box::pin(std::future::ready(Some(answer)))
+        Box::pin(std::future::ready(Some(Answer::new(answer.0, answer.1))))
     }
 }
 
@@ -153,6 +170,23 @@ fn draw_loaded(engine: &mut Engine) {
     }
 
     panic!("still loading after {FRAMES} frames");
+}
+
+/// `draw_loaded`, bounded by the clock rather than the frames (`seconds` at most): a layer waiting on a server's time
+/// (a `Retry-After`) draws hundreds of frames a second meanwhile
+fn draw_loaded_within(engine: &mut Engine, seconds: f64) {
+    let start = std::time::Instant::now();
+    let mut quiet = 0;
+
+    while start.elapsed().as_secs_f64() < seconds {
+        run_tasks();
+        quiet = if engine.render() { 0 } else { quiet + 1 };
+        if quiet == QUIET {
+            return;
+        }
+    }
+
+    panic!("still loading after {seconds} s");
 }
 
 /// Compares a frame with its baseline (`data/native/<name>.png`), or writes it with `ISARD_NATIVE_UPDATE=1`
@@ -835,7 +869,7 @@ fn tiles3d() {
 }
 
 /// `tiles3d` cut by `TILESET_CLIP` (`setClipVolume`): the top of its box and its pyramid gone, the faces the cut opens
-/// filled with `TILESET_SECTION`, as the docs say of the 3D Tiles
+/// filled with `TILESET_SECTION`, as the docs say of the 3D Tiles (`Material::clipped`)
 #[test]
 fn tiles3d_clipped() {
     tileset_picture("tiles3d_clipped", true);
@@ -949,6 +983,17 @@ fn tiles3d_features() {
 /// back to front: the picture `isard-metal` draws the same splats to (its test `tiles3d_splats`)
 #[test]
 fn tiles3d_splats() {
+    splats_picture("tiles3d_splats", None);
+}
+
+/// `tiles3d_splats` cut by `SPLATS_CLIP`: the splats at the middle gone, each tested by the projection's kernel
+#[test]
+fn tiles3d_splats_clipped() {
+    splats_picture("tiles3d_splats_clipped", Some(&SPLATS_CLIP));
+}
+
+/// The splats' tileset drawn natively, cut by `clip` (`setClipVolume`'s numbers) if any, compared with picture `name`
+fn splats_picture(name: &str, clip: Option<&[f64]>) {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
@@ -961,6 +1006,9 @@ fn tiles3d_splats() {
     set_network(Some(Rc::new(Server)));
     set_decoder(Some(Rc::new(Png)));
     engine.add_tiles3d(SPLATS_TILESET_URL.to_owned(), 16.0, None);
+    if let Some(clip) = clip {
+        engine.set_clip_volume(clip, &[], &[]);
+    }
     engine.set_camera(TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
     draw_loaded(&mut engine);
 
@@ -972,7 +1020,176 @@ fn tiles3d_splats() {
 
     let frame = engine.read_frame().expect("a headless frame read back");
 
-    compare("tiles3d_splats", &frame);
+    compare(name, &frame);
+}
+
+/// The seconds `Busy` asks to wait before asking again (`Retry-After`): apart from the workers' own pause (a second)
+/// and from a node's cooldown after a failure, so that a request after it is told from them
+const BUSY_WAIT: f64 = 0.3;
+
+/// `Server`, but the point cloud's node is answered 429 the first time it is asked, the server asking to wait
+/// `BUSY_WAIT` (`Retry-After`), as the Géoplateforme answers past its rate; when the node was asked, each time
+#[derive(Default)]
+struct Busy(std::cell::RefCell<Vec<std::time::Instant>>);
+
+impl Network for Busy {
+    fn get(
+        &self,
+        url: &str,
+        range: Option<std::ops::Range<u64>>,
+        reload: bool,
+        abort: &Abort,
+    ) -> LocalFuture<Option<Answer>> {
+        let file = copc_file();
+        // The root's chunk: past the point data's start and the chunk table's offset (8 bytes)
+        let chunk = u64::from(u32::from_le_bytes([file[96], file[97], file[98], file[99]])) + 8;
+
+        if url == COPC_URL && range.as_ref().is_some_and(|r| r.start == chunk) {
+            let mut asked = self.0.borrow_mut();
+
+            asked.push(std::time::Instant::now());
+            if asked.len() == 1 {
+                return Box::pin(std::future::ready(Some(Answer {
+                    status: 429,
+                    body: Vec::new(),
+                    retry_after: Some(BUSY_WAIT),
+                })));
+            }
+        }
+
+        Server.get(url, range, reload, abort)
+    }
+}
+
+/// `copc_file`'s point cloud in a headless engine, as `copc`'s camera sees it once loaded, its style `style` (the
+/// page's 14 numbers, its classes and ramp grey) if any, cut by `clip` (`setClipVolume`'s numbers) if any; None
+/// without an adapter
+fn copc_engine(style: Option<&[f64]>, clip: Option<&[f64]>) -> Option<(Engine, u32)> {
+    copc_engine_on(Rc::new(Server), (style, clip))
+}
+
+/// The same through `network`
+fn copc_engine_on(network: Rc<dyn Network>, (style, clip): (Option<&[f64]>, Option<&[f64]>)) -> Option<(Engine, u32)> {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return None;
+        }
+    };
+    let resolve: isard_wgpu::Resolve = Rc::new(|wkt| {
+        assert_eq!(wkt, None, "the file has no WKT");
+
+        Ok(isard_wgpu::PointCloudCrs {
+            inverse: Rc::new(copc_inverse),
+            geoid: false,
+            vertical_scale: 1.0,
+            vertical_offset: 0.0,
+        })
+    });
+
+    set_network(Some(network));
+
+    let id = engine.add_point_cloud(vec![COPC_URL.to_owned()], resolve);
+    let (lon, lat, zoom, pitch, bearing) = COPC_VIEW;
+
+    if let Some(style) = style {
+        let grey: Vec<u8> = (0..=255u8).flat_map(|v| [v, v, v, 255]).collect();
+
+        engine.set_point_cloud_style(id, style, &grey, &grey);
+    }
+    if let Some(clip) = clip {
+        engine.set_clip_volume(clip, &[], &[]);
+    }
+    engine.set_camera(lon, lat, zoom, pitch, bearing);
+    draw_loaded_within(&mut engine, 10.0);
+
+    Some((engine, id))
+}
+
+/// A COPC point cloud natively, as in a browser: its head, its hierarchy's page and its root's chunk asked by range
+/// requests through the application's network, the chunk decompressed and positioned by a decoding thread (the
+/// workers' `lidar::decode`), the CRS the application's (`copc_inverse`); a square of ground points and a dome, by their
+/// colors
+#[test]
+fn copc() {
+    let Some((engine, id)) = copc_engine(None, None) else {
+        return;
+    };
+    let stats = engine.point_cloud_stats(id).expect("the point cloud's counters");
+    let info = engine.point_cloud_info(id).expect("its head read");
+
+    assert_eq!((stats.files, stats.loaded, stats.points), (1, 1, 2200), "{stats:?}");
+    assert_eq!((info.points, info.format, info.wkt), (2200, Some(7), None));
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("copc", &frame);
+}
+
+/// `copc` from a server busy at first (`Busy`): its node asked again after the server's `Retry-After`, as the decoding
+/// workers do, the cloud drawn as `copc`
+#[test]
+fn copc_busy() {
+    let busy = Rc::new(Busy::default());
+    let Some((engine, _)) = copc_engine_on(busy.clone(), (None, None)) else {
+        return;
+    };
+    let asked = busy.0.borrow();
+
+    // Asked twice: the second after the wait the server asked for, not after the workers' own pause (a second) nor
+    // at the node's next attempt after a failure (its cooldown)
+    assert_eq!(asked.len(), 2, "the node asked again once");
+
+    let waited = asked[1].duration_since(asked[0]).as_secs_f64();
+
+    assert!(
+        (BUSY_WAIT..1.0).contains(&waited),
+        "asked again after {waited:.2} s: the server's {BUSY_WAIT} s"
+    );
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("copc", &frame);
+}
+
+/// The same cloud styled: round points of 4 pixels, colored by their altitude through a grey ramp, shaded by Eye-Dome
+/// Lighting (drawn into targets of their own, then laid over the frame)
+#[test]
+fn copc_edl() {
+    let nan = f64::NAN;
+    let style = [2.0, 4.0, 4.0, 0.0, 1.0, 1.0, 1.4, 0.0, 18.0, nan, nan, nan, nan, nan];
+    let Some((engine, _)) = copc_engine(Some(&style), None) else {
+        return;
+    };
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("copc_edl", &frame);
+}
+
+/// `copc` cut by `COPC_CLIP`: the dome and the middle of the square gone, the rest as `copc`'s
+#[test]
+fn copc_clipped() {
+    let Some((engine, _)) = copc_engine(None, Some(&COPC_CLIP)) else {
+        return;
+    };
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("copc_clipped", &frame);
+}
+
+/// `copc_edl` cut by `COPC_CLIP`: the points lit into the layer's targets are cut as the frame's are
+#[test]
+fn copc_edl_clipped() {
+    let nan = f64::NAN;
+    let style = [2.0, 4.0, 4.0, 0.0, 1.0, 1.0, 1.4, 0.0, 18.0, nan, nan, nan, nan, nan];
+    let Some((engine, _)) = copc_engine(Some(&style), Some(&COPC_CLIP)) else {
+        return;
+    };
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("copc_edl_clipped", &frame);
 }
 
 /// Line layers (a GeoJSON's lines: `Material::Lines`): on the ground a road and a translucent line crossing itself

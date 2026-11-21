@@ -40,7 +40,7 @@ use std::ops::Range;
 use tile::{Tile, Tiles};
 
 /// Bytes of a sublayer's slot in the layer's uniform buffers (the offset alignment of uniform bindings)
-pub const SLOT: u64 = 256;
+pub const SLOT: u64 = isard_core::draw::gpu::UNIFORM_SLOT as u64;
 /// Highest block above its ground, metres, to bound the tiles in view (the tallest towers are lower)
 const MAX_HEIGHT: f64 = 1000.0;
 /// How far the light of a lit street spreads past its width at night (CSS pixels)
@@ -896,6 +896,8 @@ impl Resources for VectorLayer {
             | Material::Models { .. }
             | Material::Tiles3d { .. }
             | Material::TilePoints
+            | Material::Points { .. }
+            | Material::Edl
             | Material::Splats => None,
         }
     }

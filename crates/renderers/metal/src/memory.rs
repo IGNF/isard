@@ -377,7 +377,8 @@ impl Gpu for Memory {
         descriptor.setTextureType(MTLTextureType::Type2D);
         descriptor.setPixelFormat(match format {
             TargetFormat::Packed => MTLPixelFormat::RGBA8Unorm,
-            TargetFormat::Depth => MTLPixelFormat::Depth32Float_Stencil8,
+            // A layer's own depth off the frame: the pipelines' one depth format (its stencil unused)
+            TargetFormat::Depth | TargetFormat::DepthAlone => MTLPixelFormat::Depth32Float_Stencil8,
         });
         // SAFETY: a size within the largest 2D texture of the GPUs Metal runs on (checked above)
         unsafe {

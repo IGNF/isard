@@ -39,9 +39,6 @@ pub struct Shared {
     pub materials: draw::Materials,
     pub vectors: OnceCell<Rc<layers::vectors::Pipelines>>,
     pub tiles3d: OnceCell<Rc<layers::tiles3d::draw::Pipelines>>,
-    #[cfg(target_arch = "wasm32")]
-    #[cfg(target_arch = "wasm32")]
-    pub points: OnceCell<Rc<layers::points::Pipelines>>,
     /// The mipmaps of the still images thrown or laid in the scene (`engine::images::copy_image`), and the sampler
     /// reading them (trilinear: a video's single level as well)
     #[cfg(target_arch = "wasm32")]
@@ -80,9 +77,6 @@ impl Shared {
             materials: draw::Materials::default(),
             vectors: OnceCell::new(),
             tiles3d: OnceCell::new(),
-            #[cfg(target_arch = "wasm32")]
-            #[cfg(target_arch = "wasm32")]
-            points: OnceCell::new(),
             #[cfg(target_arch = "wasm32")]
             mips: OnceCell::new(),
             images: device.create_sampler(&wgpu::SamplerDescriptor {
@@ -417,7 +411,6 @@ pub const MULTIPLY: wgpu::BlendState = wgpu::BlendState {
     },
 };
 
-#[cfg(target_arch = "wasm32")]
 pub use isard_core::draw::PICK_ID_MAX;
 
 /// The format of the picking pass's target (`engine::pick`): a feature's number and the layer's ordinal

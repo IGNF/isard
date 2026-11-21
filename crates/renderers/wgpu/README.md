@@ -30,7 +30,7 @@ flowchart TB
 | -------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `isard_webgpu`                   | `isard_webgpu_bg.wasm` | browsers with WebGPU: the renderer that counts                                                                                                                                                                                                                                                        |
 | `isard_webgl2` (feature `webgl`) | `isard_webgl2_bg.wasm` | the others: much larger, without compute or custom layers                                                                                                                                                                                                                                             |
-| natively                         | `libisard_wgpu`        | Vulkan, Metal, DirectX 12; the 3D Tiles and the models loaded through the application's network and image decoder, decoded as in the browser (Draco, KTX2, the features' colors and properties, the decoded tiles' cache); without the point clouds, the custom layers and the immersive sessions yet |
+| natively                         | `libisard_wgpu`        | Vulkan, Metal, DirectX 12; the 3D Tiles and the models loaded through the application's network and image decoder, decoded as in the browser (Draco, KTX2, the features' colors and properties, the decoded tiles' cache); the point clouds (COPC, EPT, Potree) read by range requests through the application's network, their nodes decoded by decoding threads as the workers decode them; without the custom layers and the immersive sessions yet |
 
 ## Where things are
 
@@ -176,7 +176,7 @@ flowchart TB
   order of the passes), so it is not cut into crates by trade; its `render/layers/*` already follow the trades, and
   will be grouped under their names once the draw lists cover them (#501).
 - **What it uses.** Every pure crate: `isard-core`, `isard-geodesy`, `isard-weather` (the flow layers' particles), and
-  on wasm32 `isard-tiles3d` and `isard-lidar`. No pure crate depends on it (`scripts/lint/dependency-rule.ts`).
+  `isard-tiles3d` and `isard-lidar` (natively with their decoders: Draco, KTX2, LAZ, Brotli). No pure crate depends on it (`scripts/lint/dependency-rule.ts`).
 - **Cargo's layout.** `src/`: the code, its WGSL beside it, each module's unit tests inline at its end;
   `tests/native.rs`: a frame drawn natively, headless, compared with its pictures in `data/native/`.
 

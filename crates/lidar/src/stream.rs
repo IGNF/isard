@@ -270,6 +270,31 @@ pub fn intensity_range(vertices: &[u8]) -> Option<[f64; 2]> {
     Some([lo, if hi > lo { hi } else { lo + 16.0 }])
 }
 
+/// The metres of a unit of a cloud's CRS: the distance between the octree's center and a point a half side east of it
+/// (`inverse`: x, y pairs of the CRS to longitudes and latitudes), divided by the half side
+///
+/// # Errors
+///
+/// The inverse's, or a CRS that does not place the points (a distance that is not a positive number)
+pub fn unit_metres(
+    info: &crate::copc::Info,
+    inverse: impl Fn(&[f64]) -> Result<Vec<f64>, String>,
+) -> Result<f64, String> {
+    let [cx, cy, _] = info.center;
+    let lonlat = inverse(&[cx, cy, cx + info.halfsize, cy])?;
+    let [lon0, lat0, lon1, lat1] = lonlat[..] else {
+        return Err("the CRS's inverse gave no positions".into());
+    };
+    let metres = isard_geodesy::body::to_ecef(lon0, lat0, 0.0).distance(isard_geodesy::body::to_ecef(lon1, lat1, 0.0))
+        / info.halfsize;
+
+    if metres.is_finite() && metres > 0.0 {
+        Ok(metres)
+    } else {
+        Err("the CRS does not place the points".into())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

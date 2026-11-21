@@ -45,6 +45,7 @@ impl<T: draw::Resources> Resources for T {
 /// The groups of a draw's bindings, made by the backend from what they bind: one function for every layer's (not a copy
 /// per layer type, as the generic `Resources` above would make of it)
 #[inline(never)]
+#[expect(clippy::too_many_lines, reason = "an arm a kind of bindings, each a line or a few")]
 fn groups_of(bindings: draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
     match bindings {
         draw::Bindings::Blocks {
@@ -143,6 +144,10 @@ fn groups_of(bindings: draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
         ]),
         #[cfg(feature = "webgl")]
         draw::Bindings::Splats { .. } => None,
+        draw::Bindings::Points { points } => {
+            Some([Some((groups::points(shared, &points)?, points.offset)), None, None])
+        }
+        draw::Bindings::Edl { edl } => Some([Some((groups::edl(shared, &edl)?, None)), None, None]),
         draw::Bindings::Ground { .. } | draw::Bindings::Own { .. } => None,
     }
 }
@@ -173,6 +178,8 @@ pub struct Materials {
     pub lines: OnceCell<Rc<crate::render::layers::features::lines::Pipelines>>,
     /// A 3D Tiles layer's meshes and points (`Material::Tiles3d`, `Material::TilePoints`)
     pub tiles3d: OnceCell<Rc<crate::render::layers::tiles3d::materials::Pipelines>>,
+    /// A point cloud's (`Material::Points`)
+    pub points: OnceCell<Rc<crate::render::layers::points::Pipelines>>,
     /// Its splats' kernels and material (`compute::Kernel::Splats*`, `Material::Splats`; WebGPU and native)
     #[cfg(not(feature = "webgl"))]
     pub kernels: OnceCell<Rc<crate::render::layers::tiles3d::kernels::Kernels>>,
@@ -200,6 +207,8 @@ impl Materials {
             #[cfg(feature = "webgl")]
             Material::Splats => None,
             Material::Symbols { .. } => self.symbols.get().map(|symbols| &symbols.steps),
+            Material::Points { .. } => self.points.get().map(|points| &points.steps),
+            Material::Edl => self.points.get().map(|points| &points.edl),
             Material::Models { .. } => self.models.get().map(|models| &models.steps),
             _ => self.tiles.get(),
         };
@@ -232,8 +241,13 @@ pub fn encode_part(
     }
     let objects = encode.shared.memory.objects();
 
-    pass.set_bind_group(0, encode.view_group, &[]);
     for (material, draws) in list.runs_in(part) {
+        // The view at 0 and the draw's groups after it; a material reading none, its groups from 0 (`Material::view`)
+        let first = u32::from(material.view());
+
+        if material.view() {
+            pass.set_bind_group(0, encode.view_group, &[]);
+        }
         // A 3D tile's level: each draw's reference
         let leveled = material.steps(at).iter().any(|step| {
             matches!(
@@ -256,7 +270,7 @@ pub fn encode_part(
                     pass.set_stencil_reference(u32::from(draw.reference));
                 }
 
-                for ((index, group), last) in (1..).zip(groups).zip(&mut bound) {
+                for ((index, group), last) in (first..).zip(groups).zip(&mut bound) {
                     let Some((group, offset)) = group else {
                         continue;
                     };

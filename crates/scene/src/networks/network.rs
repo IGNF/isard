@@ -27,7 +27,7 @@ use std::rc::Rc;
 const _: () = assert!(size_of::<Piece>() == 28);
 
 /// Bytes between the uniforms of the lines and the halo's (WebGPU's offset alignment)
-pub const SLOT: u32 = 256;
+pub const SLOT: u32 = isard_core::draw::gpu::UNIFORM_SLOT;
 
 /// The uniforms of a pass, as `network.wgsl` reads them
 #[repr(C)]

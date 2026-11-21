@@ -5,17 +5,17 @@ use super::{Arrival, NodePoints, PointCloudLayer};
 use crate::layer::Frame;
 use crate::render::layers::points::GpuPoints;
 use crate::render::shared::loading::{COOLDOWN_MS, State};
+use isard_core::draw::gpu::{BufferUse, Gpu as _};
 use lidar::stream::intensity_range;
 use lidar::traversal::NodeId;
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
-use wasm_bindgen::prelude::*;
-use wgpu::util::DeviceExt;
 
 impl PointCloudLayer {
     /// Takes in what arrived (heads, hierarchy pages, nodes' points) for the files still open, then uploads the nodes
     /// queued within the frame's budget (at least one)
     pub(super) fn receive(&mut self, frame: &Frame) {
-        let now = js_sys::Date::now();
+        let now = crate::host::now();
         let arrivals: Vec<_> = self.inbox.borrow_mut().drain(..).collect();
         let current = |layer: &Self, slot: usize, number: u32| layer.source(slot).is_some_and(|s| s.number == number);
 
@@ -35,6 +35,7 @@ impl PointCloudLayer {
                     match result {
                         Ok(vertices) => self.queue.push_back(((slot, node), vertices)),
                         // Refused (`setAllowedOrigins`): never asked again
+                        #[cfg(target_arch = "wasm32")]
                         Err(e) if crate::host::web::is_refused(&e) => {
                             source.states.replace(node, State::Empty);
                         }
@@ -70,10 +71,13 @@ impl PointCloudLayer {
         }
     }
 
-    /// Puts a node's vertices (a `Uint8Array` from the workers) on the GPU, where `request` anchored it; a failure
-    /// waits for the cooldown (`now`, ms)
-    fn upload_node(&mut self, frame: &Frame, (slot, node): NodeId, vertices: JsValue, now: f64) {
+    /// Puts a node's vertices (a `Uint8Array` from the workers; natively, the decoding threads') on the GPU, where
+    /// `request` anchored it; a failure waits for the cooldown (`now`, ms)
+    fn upload_node(&mut self, frame: &Frame, (slot, node): NodeId, vertices: super::Vertices, now: f64) {
+        #[cfg(target_arch = "wasm32")]
         let vertices = vertices.dyn_into::<js_sys::Uint8Array>().ok().map(|a| a.to_vec());
+        #[cfg(not(target_arch = "wasm32"))]
+        let vertices = Some(vertices);
 
         if self.auto_intensity.is_none()
             && let Some(vertices) = &vertices
@@ -101,12 +105,8 @@ impl PointCloudLayer {
             return;
         }
 
-        let buffer = frame.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("point cloud"),
-            contents: &vertices,
-            // A point picked is copied out (`pointCloudPoint`)
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC,
-        });
+        // Instances, which a point picked is copied out of (`pointCloudPoint`)
+        let buffer = frame.shared.memory.buffer(BufferUse::Instances, &vertices);
 
         source.states.replace(
             node,

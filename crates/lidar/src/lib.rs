@@ -12,6 +12,7 @@
 //! - `points`: the records of a chunk to the vertices of the GPU (`STRIDE` bytes each)
 //! - `stream`: what the engines' layers share apart from the GPU: the style, the requests' rate, the nodes' grids
 //! - `laz` (feature `laz`): the LAZ decompression of a chunk, by the `laz` crate
+//! - `decode` (feature `laz`): a node's points to vertices, as the decoding workers and the native engine decode them
 //! - `module` (feature `module`): the entry point of the point cloud module, run by the decoding workers
 //!
 //! The engine holds all of it but the LAZ decoder, which is the point cloud module of its own (`isard_points_bg.wasm`),
@@ -23,6 +24,8 @@
 #![forbid(unsafe_code)]
 
 pub mod copc;
+#[cfg(feature = "laz")]
+pub mod decode;
 pub mod ept;
 pub mod frame;
 pub mod las;

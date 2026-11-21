@@ -17,7 +17,7 @@ use isard_core::draw::material::ModelPart;
 use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Pass, Passes};
 
 /// Bytes between the slots of the tiles' uniforms (WebGPU's offset alignment)
-pub const SLOT: usize = 256;
+pub const SLOT: usize = isard_core::draw::gpu::UNIFORM_SLOT as usize;
 /// The stencil reference of the finest tiles drawn; a stand-in parent's is its depth + 1, at most `BACKFILL_MAX`
 pub const FINEST: u8 = 255;
 /// The highest level of a stand-in
@@ -578,77 +578,8 @@ impl TileDraws {
 mod tests {
     use super::*;
     use crate::city::meshes::PrimitiveBytes;
+    use crate::testing::Numbers;
     use isard_core::draw::Pass;
-    use isard_core::draw::gpu::{ArrayFormat, BufferUse, Image, Released, TargetFormat};
-    use std::cell::Cell;
-
-    /// A memory without a GPU: each object a new number
-    #[derive(Default)]
-    struct Numbers {
-        next: Cell<u32>,
-        released: Released,
-    }
-
-    impl Numbers {
-        fn next(&self) -> u32 {
-            self.next.set(self.next.get() + 1);
-            self.next.get()
-        }
-    }
-
-    impl Gpu for Numbers {
-        fn buffer(&self, _usage: BufferUse, bytes: &[u8]) -> Buffer {
-            Buffer::new(self.next(), bytes.len() as u64, self.released.clone())
-        }
-
-        fn uniforms(&self, size: u64) -> Buffer {
-            Buffer::new(self.next(), size, self.released.clone())
-        }
-
-        fn write(&self, _buffer: &Buffer, _offset: u64, _bytes: &[u8]) {}
-
-        fn table(&self, format: TableFormat, entries: usize) -> Result<Table, String> {
-            let size = isard_core::draw::gpu::table_size(entries);
-
-            Ok(Table::new(self.next(), format, size, self.released.clone()))
-        }
-
-        fn grid(&self, format: TableFormat, size: (u32, u32)) -> Result<Table, String> {
-            Ok(Table::new(self.next(), format, size, self.released.clone()))
-        }
-
-        fn write_rows(&self, _table: &Table, _row: u32, _bytes: &[u8]) {}
-
-        fn atlas(&self, _format: ArrayFormat, _size: (u32, u32), _layers: Option<u32>) -> Result<Image, String> {
-            Ok(Image::new(self.next(), self.released.clone()))
-        }
-
-        fn write_region(&self, _atlas: &Image, _layer: u32, _origin: (u32, u32), _size: (u32, u32), _bytes: &[u8]) {}
-
-        fn image(&self, _rgba: &[u8], _size: (u32, u32), _mipmapped: bool) -> Result<Image, String> {
-            Ok(Image::new(self.next(), self.released.clone()))
-        }
-
-        fn compressed(
-            &self,
-            _format: isard_core::draw::gpu::BlockFormat,
-            _levels: &[isard_core::draw::gpu::ImageLevel<'_>],
-        ) -> Result<Image, String> {
-            Ok(Image::new(self.next(), self.released.clone()))
-        }
-
-        fn block_formats(&self) -> isard_core::draw::gpu::BlockFormats {
-            isard_core::draw::gpu::BlockFormats::default()
-        }
-
-        fn write_array(&self, _array: &Image, _layer: u32, _bytes: &[u8]) {}
-
-        fn target(&self, _format: TargetFormat, _size: (u32, u32)) -> Result<Image, String> {
-            Ok(Image::new(self.next(), self.released.clone()))
-        }
-
-        fn release(&self) {}
-    }
 
     /// A tile of `counts` primitives (indices each, none: an empty one), with features or not, and `points`
     fn tile(gpu: &Numbers, counts: &[u32], featured: bool, points: usize) -> Tile {
@@ -672,7 +603,7 @@ mod tests {
                 },
             );
         }
-        mesh.add_points(gpu, &vec![0; points * lidar::points::STRIDE]);
+        mesh.add_points(gpu, &vec![0; points * isard_lidar::points::STRIDE]);
 
         Tile::new(mesh)
     }
@@ -691,7 +622,7 @@ mod tests {
         );
         assert_eq!(
             Material::TilePoints.vertices().buffers[0].stride as usize,
-            lidar::points::STRIDE
+            isard_lidar::points::STRIDE
         );
     }
 

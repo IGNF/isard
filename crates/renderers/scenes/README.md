@@ -3,8 +3,11 @@
 The scenes the renderers' tests draw alike: `isard-wgpu`'s native tests (`renderers/wgpu/tests/native.rs`, through
 the page's API) and `isard-metal`'s (`renderers/metal/tests/pictures.rs`, from the scene's layers), and the next
 renderer's (Vulkan, #529). Only their data: a scene's center and size, its layers' points, polygons, lines, styles,
-the flow's field, the labels and their glyphs, the models' instances, the points picked, and how two pictures are
-compared (`color_delta`, `THRESHOLD`, `MAX_DIFF`).
+the flow's field, the labels and their glyphs, the models' instances, the points picked, the splats' GLB, a point
+cloud's COPC file (`copc_file`, served a range at a time: `copc_range`), the clipping volumes cutting them
+(`TILESET_CLIP`, `SPLATS_CLIP`, `COPC_CLIP`), and how two pictures are compared (`color_delta`, `THRESHOLD`,
+`MAX_DIFF`). The COPC file is written here with `laz` (its root compressed as a COPC file holds it), so that both
+renderers read a real file the native layer fetches by range requests, without a fixture of megabytes.
 
 Why a crate: each renderer makes its layers from the same data its own way (wgpu through the page's API, Metal from
 `isard-scene`'s layers), so that a scene written once is the same scene in every renderer's test, and a renderer's

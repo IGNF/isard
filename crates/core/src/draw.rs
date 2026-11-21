@@ -36,7 +36,16 @@ pub enum Pass {
     Lights,
     /// Picking: each feature in the color of its number; the features' ids the effects read
     Pick,
+    /// A layer's draws into targets of its own before the frame (`Resources::offscreen`: two colors and a depth,
+    /// `OFFSCREEN`), which its draws in the frame then read: a point cloud's points lit by Eye-Dome Lighting
+    Offscreen,
 }
+
+/// The targets a layer draws into off the frame (`Pass::Offscreen`), every such layer's: two colors (RGBA8: its colors,
+/// its depth packed), `TargetFormat::Packed` both, and a depth, `TargetFormat::DepthAlone`; single sampled, cleared. The
+/// backends make the pass's pipelines for these alone (Eye-Dome Lighting's, the one layer drawing off the frame): a
+/// layer wanting other targets is another kind of pass, described here
+pub const OFFSCREEN: (usize, gpu::TargetFormat) = (2, gpu::TargetFormat::DepthAlone);
 
 impl Pass {
     /// Its bit in `Passes`
@@ -137,6 +146,17 @@ pub enum Material {
     },
     /// A 3D tile's points (`lidar::points` instances), facing the screen, over the finest level
     TilePoints,
+    /// A point cloud's node's points (`lidar::points` instances), facing the screen, opaque: sized in pixels or by
+    /// their level's spacing, square or round, colored by their RGB, class, altitude or intensity; drawn in the frame,
+    /// or `lit` into the layer's targets (`Pass::Offscreen`: their colors and depth, which `Edl` lays over the frame),
+    /// and the picking pass (each point its handle)
+    Points {
+        /// Lit by Eye-Dome Lighting: drawn off the frame
+        lit: bool,
+    },
+    /// A point cloud's points laid over the frame from its targets (`Pass::Offscreen`'s), shaded by Eye-Dome Lighting
+    /// (each pixel by the depths of its neighbours), their depth written: over the screen, its group from 0
+    Edl,
     /// A 3D tile's Gaussian splats, projected by compute (`compute::Kernel::SplatsProject`) back to front: a quad an
     /// instance, blended over the finest level
     Splats,
@@ -228,14 +248,17 @@ impl Material {
             | Self::Space
             | Self::Atmosphere
             | Self::Globe
-            | Self::Shade => Passes::NONE.with(Pass::Color),
+            | Self::Shade
+            | Self::Edl => Passes::NONE.with(Pass::Color),
             Self::TileLines { .. }
             | Self::TileCircles
             | Self::Circles
             | Self::Lines { .. }
             | Self::Fills { .. }
             | Self::Volumes
-            | Self::Network { halo: false } => Passes::NONE.with(Pass::Color).with(Pass::Pick),
+            | Self::Network { halo: false }
+            | Self::Points { lit: false } => Passes::NONE.with(Pass::Color).with(Pass::Pick),
+            Self::Points { lit: true } => Passes::NONE.with(Pass::Offscreen).with(Pass::Pick),
             Self::TileGlow
             | Self::Models {
                 part: material::ModelPart::Lit,
@@ -600,6 +623,18 @@ pub enum Bindings<'a> {
         /// Its primitive's image (binding 1, `Group::tables`; the backend's white texel without)
         image: Group<'a>,
     },
+    /// A point cloud's points laid over the frame (`Material::Edl`, its group 0): its uniforms (the view's near and far,
+    /// the strength and radius), the points' colors at 1, their depth packed at 2
+    Edl {
+        /// Its uniforms and the layer's targets
+        edl: Group<'a>,
+    },
+    /// A point cloud's node's draw (`Material::Points`): its slot of the nodes' uniforms (an offset), the look's, its
+    /// classes' palette and its ramp (group 1)
+    Points {
+        /// The nodes' uniforms (its slot the offset), the look's at 1, the palette at 2, the ramp at 3
+        points: Group<'a>,
+    },
     /// A 3D tile's splats' draw (`Material::Splats`): the tile's groups (as `Tiles3d`'s), their data at 3
     Splats {
         /// Its slot of the tiles' uniforms, the layer's (as `Tiles3d::layer`)
@@ -679,6 +714,11 @@ pub trait Resources {
 
     /// The bindings of `draw`; None when they are gone (the draw left out)
     fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>>;
+
+    /// The targets its `Pass::Offscreen` draws go into (`OFFSCREEN`); None: it draws none
+    fn offscreen(&self) -> Option<graph::Target<'_>> {
+        None
+    }
 }
 
 #[cfg(test)]

@@ -712,9 +712,9 @@ const TILE_FEATURED: [VertexBuffer; 2] = [
     },
 ];
 
-/// A 3D tile's point (`lidar::points::STRIDE`): its position, its color, its normal (and whether it has one), an instance
-/// each
-const TILE_POINTS: [VertexBuffer; 1] = [VertexBuffer {
+/// A point of a point cloud or of a 3D tile (`lidar::points::STRIDE`): its position, its color and class, its intensity
+/// and returns (a 3D tile's: its normal, and whether it has one), an instance each
+const POINTS: [VertexBuffer; 1] = [VertexBuffer {
     stride: 20,
     attributes: &[
         Attribute {
@@ -831,6 +831,37 @@ const TILE_POINT_STEPS: [Step; 1] = [Step {
     stencil: Stencil::Leveled,
     colors: true,
     blend: Blend::Alpha,
+}];
+
+/// A point cloud's points: opaque, their depth written (the clipping volume tested by each point moves out those it
+/// cuts); each its handle in the picking pass
+const POINT_CLOUD: [Step; 1] = [Step {
+    vertex: "vertex",
+    fragment: "fragment",
+    depth_write: true,
+    compare: Compare::LessEqual,
+    stencil: Stencil::None,
+    colors: true,
+    blend: Blend::Replace,
+}];
+const PICK_POINT_CLOUD: [Step; 1] = [Step {
+    fragment: "fragment_pick",
+    ..POINT_CLOUD[0]
+}];
+/// Lit: their colors and depth packed into the layer's targets (`draw::OFFSCREEN`)
+const POINTS_INTO_EDL: [Step; 1] = [Step {
+    fragment: "fragment_into_edl",
+    ..POINT_CLOUD[0]
+}];
+/// Laid over the frame, opaque where a point is, its depth tested and written
+const EDL: [Step; 1] = [Step {
+    vertex: "vertex_screen",
+    fragment: "fragment_edl",
+    depth_write: true,
+    compare: Compare::LessEqual,
+    stencil: Stencil::None,
+    colors: true,
+    blend: Blend::Replace,
 }];
 
 /// A flow's trails, hidden by the relief and by the buildings in front of them
@@ -1017,7 +1048,7 @@ const fn line_steps((translucent, lifted): (bool, bool), pass: Pass) -> &'static
         (Pass::Color, true, true) => &LIFTED_LINES_ONCE,
         (Pass::Pick, false, _) => &PICK_FEATURE_LINES,
         (Pass::Pick, true, _) => &PICK_LIFTED_LINES,
-        (Pass::Depth | Pass::Lights, ..) => &[],
+        (Pass::Depth | Pass::Lights | Pass::Offscreen, ..) => &[],
     }
 }
 
@@ -1161,6 +1192,8 @@ impl Material {
             Self::Flow => Shader::Flow,
             Self::Symbols { .. } => Shader::Symbols,
             Self::Models { .. } => Shader::Models,
+            Self::Points { .. } => Shader::Points,
+            Self::Edl => Shader::Edl,
             // The splats' material in the module of their compute too
             Self::Splats => Shader::Tiles3d { projected: true },
             Self::Tiles3d { .. } | Self::TilePoints => Shader::Tiles3d {
@@ -1170,11 +1203,25 @@ impl Material {
         }
     }
 
+    /// Whether its module reads the clipping volume (`analysis::clip`, its `CLIPPED` override): the 3D layers' (the
+    /// blocks, the models, the 3D Tiles' meshes and points, the point clouds' points; the splats' by their projection's
+    /// kernel, `compute::Kernel::clipped`); its pipelines then made plain and cut
+    #[must_use]
+    pub const fn clipped(self) -> bool {
+        matches!(
+            self,
+            Self::Blocks { .. } | Self::Models { .. } | Self::Tiles3d { .. } | Self::TilePoints | Self::Points { .. }
+        )
+    }
+
     /// Whether its module reads the view at group 0 (`draw::view`), its bindings' groups after it; else its bindings
     /// are its groups from 0 (the backdrop's own uniforms, the view's inverse among them)
     #[must_use]
     pub const fn view(self) -> bool {
-        !matches!(self, Self::Space | Self::Atmosphere | Self::Globe | Self::Shade)
+        !matches!(
+            self,
+            Self::Space | Self::Atmosphere | Self::Globe | Self::Shade | Self::Edl
+        )
     }
 
     /// Its vertices
@@ -1193,7 +1240,7 @@ impl Material {
                 front: Winding::Counterclockwise,
                 cull: false,
             },
-            Self::TilePoints => one(&TILE_POINTS, Topology::Strip),
+            Self::TilePoints | Self::Points { .. } => one(&POINTS, Topology::Strip),
             Self::Splats => one(&SPLATS, Topology::Strip),
             Self::Models { vertices, .. } => Vertices {
                 buffers: match vertices {
@@ -1238,7 +1285,7 @@ impl Material {
                 cull: !lifted,
             },
             // A triangle over the screen, its corners from their number alone
-            Self::Space | Self::Atmosphere | Self::Shade => Vertices {
+            Self::Space | Self::Atmosphere | Self::Shade | Self::Edl => Vertices {
                 buffers: &[],
                 topology: Topology::Triangles,
                 front: Winding::Counterclockwise,
@@ -1301,6 +1348,10 @@ impl Material {
             ) => model_steps((vertices, glass, part), pass),
             (Self::Tiles3d { featured, part, .. }, _) => tile_steps((featured, part), pass),
             (Self::TilePoints, Pass::Color) => &TILE_POINT_STEPS,
+            (Self::Points { lit: false }, Pass::Color) => &POINT_CLOUD,
+            (Self::Points { lit: true }, Pass::Offscreen) => &POINTS_INTO_EDL,
+            (Self::Points { .. }, Pass::Pick) => &PICK_POINT_CLOUD,
+            (Self::Edl, Pass::Color) => &EDL,
             (Self::Splats, Pass::Color) => &SPLAT_STEPS,
             (Self::Volumes, Pass::Pick) => &PICK_VOLUMES,
             (
@@ -1336,9 +1387,13 @@ impl Material {
                 | Self::Flow
                 | Self::Symbols { .. }
                 | Self::TilePoints
+                | Self::Points { .. }
+                | Self::Edl
                 | Self::Splats,
                 _,
-            ) => &[],
+            )
+            // Only lit points are drawn off the frame
+            | (_, Pass::Offscreen) => &[],
         }
     }
 }
@@ -1381,6 +1436,7 @@ mod tests {
                 part: ModelPart::Seen,
             },
             Material::TilePoints,
+            Material::Points { lit: false },
         ];
 
         for material in materials {
@@ -1412,6 +1468,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::too_many_lines, reason = "every material listed, a line or a few each")]
     fn a_material_has_steps_in_the_passes_it_takes_part_in_only() {
         let materials = [
             Material::Blocks {
@@ -1501,10 +1558,13 @@ mod tests {
                 glass: false,
                 part: ModelPart::Shadow,
             },
+            Material::Points { lit: false },
+            Material::Points { lit: true },
+            Material::Edl,
         ];
 
         for material in materials {
-            for pass in [Pass::Color, Pass::Depth, Pass::Lights, Pass::Pick] {
+            for pass in [Pass::Color, Pass::Depth, Pass::Lights, Pass::Pick, Pass::Offscreen] {
                 assert_eq!(
                     material.passes().has(pass),
                     !material.steps(pass).is_empty(),

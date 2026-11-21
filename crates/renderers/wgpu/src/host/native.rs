@@ -153,10 +153,41 @@ fn sized(image: Image, size: u32) -> Result<Image, Fetch> {
     }
 }
 
+/// The application network's answer to a request: its status, its body, and the seconds the server asks to wait
+/// before asking again (a 429's `Retry-After`), when it says
+pub struct Answer {
+    /// Its HTTP status
+    pub status: u16,
+    /// Its body
+    pub body: Vec<u8>,
+    /// Seconds to wait before asking again (`Retry-After`), when the server says
+    pub retry_after: Option<f64>,
+}
+
+impl Answer {
+    /// An answer of `status` and `body`, no `Retry-After`
+    #[must_use]
+    pub const fn new(status: u16, body: Vec<u8>) -> Self {
+        Self {
+            status,
+            body,
+            retry_after: None,
+        }
+    }
+}
+
 /// The network: what a request by URL gets
 pub trait Network {
-    /// The answer to a GET of `url`, its status and body; None for a network error. `reload`: past any cache
-    fn get(&self, url: &str, reload: bool, abort: &Abort) -> LocalFuture<Option<(u16, Vec<u8>)>>;
+    /// The answer to a GET of `url`, its status and body; None for a network error. `range`: its bytes from the
+    /// start to the end of the range only (an HTTP range request, 206 when the server takes it: a point cloud's head,
+    /// pages and nodes); `reload`: past any cache
+    fn get(
+        &self,
+        url: &str,
+        range: Option<std::ops::Range<u64>>,
+        reload: bool,
+        abort: &Abort,
+    ) -> LocalFuture<Option<Answer>>;
 }
 
 /// The image decoder: an image's bytes (PNG, JPEG, WebP…) decoded, off the frame's thread where the application can
@@ -219,14 +250,128 @@ pub async fn fetch_bytes(url: &str, reload: bool, abort: &Abort) -> Result<Vec<u
     let network = NETWORK
         .with(|n| n.borrow().clone())
         .ok_or_else(|| format!("{url}: no network"))?;
-    let (status, body) = network
-        .get(url, reload, abort)
+    let Answer { status, body, .. } = network
+        .get(url, None, reload, abort)
         .await
         .ok_or_else(|| format!("{url}: not answered"))?;
 
     super::status(status).map_err(|_| format!("{url}: status {status}"))?;
 
     Ok(body)
+}
+
+/// Answers of 429 (too many requests) a range is asked for again after, as the decoding workers do (`BUSY_ATTEMPTS`
+/// and `BUSY_PAUSE_MS` in `packages/typescript/src/workers/decoder.worker.ts`): `BUSY_ATTEMPTS` attempts in all, after
+/// the server's `Retry-After`, else `BUSY_PAUSE_MS` then twice as long each time
+pub(crate) const BUSY_ATTEMPTS: u32 = 4;
+const BUSY_PAUSE_MS: f64 = 1000.0;
+
+/// `length` bytes of a file from `start` (an HTTP range request, as point clouds are read, as in a browser): a server
+/// that ignores the range is an error unless the whole file is no longer than asked (a small file). `attempts`: asked
+/// again after a 429 until then (1: once, as the page's own range requests; `BUSY_ATTEMPTS`: a node's, as the workers')
+///
+/// # Errors
+///
+/// Without a network, on a network error or an error status, once aborted, when the server ignores the range
+pub(crate) async fn fetch_range(
+    url: &str,
+    start: u64,
+    length: u64,
+    (abort, attempts): (&Abort, u32),
+) -> Result<Vec<u8>, String> {
+    let network = NETWORK
+        .with(|n| n.borrow().clone())
+        .ok_or_else(|| format!("{url}: no network"))?;
+    let end = start.saturating_add(length.max(1));
+    let mut attempt = 1;
+    let Answer { status, body, .. } = loop {
+        let answer = network
+            .get(url, Some(start..end), false, abort)
+            .await
+            .ok_or_else(|| format!("{url}: not answered"))?;
+
+        if answer.status != 429 || attempt >= attempts || abort.aborted() {
+            break answer;
+        }
+
+        let pause = answer
+            .retry_after
+            .filter(|seconds| *seconds > 0.0)
+            .map_or(BUSY_PAUSE_MS * f64::from(1u32 << (attempt - 1)), |seconds| {
+                seconds * 1000.0
+            });
+
+        <Native as Host>::sleep(pause).await;
+        attempt += 1;
+    };
+
+    super::status(status).map_err(|_| format!("{url}: status {status}"))?;
+    if status == 206 {
+        return Ok(body);
+    }
+    if body.len() as u64 > length {
+        return Err("the server ignores range requests (HTTP 206 expected)".into());
+    }
+
+    Ok(body[super::whole_file_part(start, length, body.len())].to_vec())
+}
+
+/// A job of the decoding threads
+type Job = Box<dyn FnOnce() + Send>;
+
+/// The decoding threads: what the page's decoding workers do in a browser (a point cloud's nodes decompressed and
+/// positioned), off the thread drawing the frames; as many as the machine has cores but one, two at least
+fn decoding_threads() -> &'static std::sync::Mutex<std::sync::mpsc::Sender<Job>> {
+    static THREADS: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<Job>>> = std::sync::OnceLock::new();
+
+    THREADS.get_or_init(|| {
+        let (jobs, queue) = std::sync::mpsc::channel::<Job>();
+        let queue = std::sync::Arc::new(std::sync::Mutex::new(queue));
+        let count = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(1).max(2));
+
+        for n in 0..count {
+            let queue = queue.clone();
+
+            // A thread that cannot start leaves its jobs to the others
+            let _ = std::thread::Builder::new()
+                .name(format!("isard decoding {n}"))
+                .spawn(move || {
+                    while let Ok(job) = queue.lock().map_err(|_| ()).and_then(|q| q.recv().map_err(|_| ())) {
+                        job();
+                    }
+                });
+        }
+
+        std::sync::Mutex::new(jobs)
+    })
+}
+
+/// `job`'s answer, worked out by a decoding thread (`decoding_threads`), as a browser's decoding workers do; None if
+/// it could not be handed over
+pub(crate) fn off_thread<T: Send + 'static>(job: impl FnOnce() -> T + Send + 'static) -> LocalFuture<Option<T>> {
+    let answer = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let slot = answer.clone();
+    let sent = decoding_threads().lock().is_ok_and(|jobs| {
+        jobs.send(Box::new(move || {
+            let out = job();
+
+            if let Ok(mut slot) = slot.lock() {
+                *slot = Some(out);
+            }
+        }))
+        .is_ok()
+    });
+
+    if !sent {
+        return Box::pin(std::future::ready(None));
+    }
+
+    Box::pin(std::future::poll_fn(move |_| {
+        match answer.lock().ok().and_then(|mut a| a.take()) {
+            Some(out) => Poll::Ready(Some(out)),
+            None => Poll::Pending,
+        }
+    }))
 }
 
 /// An image of a file (a model's texture: PNG, JPEG…) decoded at its own size, straight alpha; None without a decoder
@@ -242,8 +387,8 @@ async fn get(request: &TileRequest<'_>) -> Result<Vec<u8>, Fetch> {
     let Some(network) = NETWORK.with(|n| n.borrow().clone()) else {
         return Err(Fetch::Missing);
     };
-    let (status, body) = network
-        .get(request.url, request.reload, request.abort)
+    let Answer { status, body, .. } = network
+        .get(request.url, None, request.reload, request.abort)
         .await
         .ok_or(Fetch::Transient)?;
 

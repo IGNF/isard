@@ -41,7 +41,7 @@
     "lidar": {
       "about": "Point clouds (COPC, LAZ, EPT, Potree) and Gaussian splats",
       "ts": "lidar",
-      "rust": ["crates/lidar"],
+      "rust": ["crates/lidar", "crates/scene/src/lidar"],
       "uses": ["data", "geodesy"]
     },
     "city": {
