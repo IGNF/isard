@@ -197,7 +197,8 @@ const BUDGETS = {
   //        cache shared with the native build                                                                  +0.8
   // 1661.6 lowered: WebGPU's sort and projection of the splats out of the fallback, which never ran them; its sort
   //        on the CPU keeps the scene's rules (`isard_scene::city::splats`)                                     -7.0
-  'isard_webgl2_bg.wasm': 1661.6,
+  // 1661.7 the 3D Tiles cut by the clipping volume again: their pipelines' cut variants and the vertices' constant  +0.1
+  'isard_webgl2_bg.wasm': 1661.7,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

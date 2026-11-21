@@ -77,9 +77,13 @@ impl Steps {
     }
 }
 
-/// Whether `material`'s module reads the clipping volume (its pipelines then made in two variants): the blocks'
+/// Whether `material`'s module reads the clipping volume (its pipelines then made in two variants): the blocks', the
+/// models', the 3D Tiles' meshes and points
 const fn clipping(material: Material) -> bool {
-    matches!(material, Material::Blocks { .. } | Material::Models { .. })
+    matches!(
+        material,
+        Material::Blocks { .. } | Material::Models { .. } | Material::Tiles3d { .. } | Material::TilePoints
+    )
 }
 
 /// What a material's pipelines are made with
@@ -159,7 +163,11 @@ impl Made<'_> {
             vertex: wgpu::VertexState {
                 module: self.module,
                 entry_point: Some(step.vertex),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                // The clipping volume tested by a vertex too (a 3D tile's points: moved out, no `discard`)
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants,
+                    ..Default::default()
+                },
                 buffers,
             },
             fragment: Some(wgpu::FragmentState {

@@ -265,6 +265,9 @@ bindings`: 53.3 KB gzipped, 35.9 of it the fallback's, the budget 56 KB.
 
 ### Fixed
 
+- The clipping volume cuts the 3D Tiles again (`setClipVolume`, as the docs say): since their meshes and points were
+  drawn from the scene (#554, on main after 2.37.0, in no version), their pipelines no longer read it. A native test
+  cuts a tile (`tiles3d_clipped`).
 - The development tools past their open advisories: ajv at 8.18.0 (ReDoS with `$data`), and in `isard-map`'s lock
   Tornado at 6.6.1 (open redirect) and Soup Sieve at 4.1 (three denials of service); the lock resolves for Python
   3.11.5 or later, which Soup Sieve 4 needs, the package itself still installing on any 3.11.
