@@ -13,7 +13,7 @@ use crate::render::shared::view;
 use isard_core::draw::gpu::{Gpu, Image, Object, TargetFormat};
 use isard_core::draw::{Bindings, Material, Pass, Resources};
 use isard_core::view::camera::View;
-use isard_scene::shadows::{MAP, Shadows, Sun};
+use isard_scene::shadows::{Shadows, Sun};
 use wasm_bindgen::prelude::*;
 
 /// A scene's depth: its depth buffer, and its depth in a color (`render::SCENE_DEPTH_FORMAT`), which the camera's is
@@ -23,9 +23,11 @@ pub(super) struct SceneDepth {
     /// Its depth buffer and its color, as a pass draws into them
     depth: wgpu::TextureView,
     pub(super) color: wgpu::TextureView,
-    /// Its color and its depth kept by the memory
-    pub(super) image: Image,
-    pub(super) depth_image: Image,
+    /// Its color in the memory, as the groups bind it
+    pub(super) image: Object,
+    /// Its images when its own (a probe's, the relief's ground); none when the frame graph's targets
+    /// (`isard_scene::graph::Targets`: the camera's depth, the sun's map)
+    _own: Option<(Image, Image)>,
     size: (u32, u32),
 }
 
@@ -84,19 +86,25 @@ impl SceneDepth {
                 .unwrap_or_else(|e| unreachable!("a scene's depth within the device's textures: {e}"))
         };
         let (image, depth_image) = (target(TargetFormat::Packed), target(TargetFormat::Depth));
-        let objects = memory.objects();
-        let (color, depth) = (objects.attachment(&image), objects.attachment(&depth_image));
-        let (Some(color), Some(depth)) = (color, depth) else {
-            unreachable!("targets just made")
-        };
+        let mut made = Self::of(memory, (&image, &depth_image), size);
 
-        drop(objects);
+        made._own = Some((image, depth_image));
+
+        made
+    }
+
+    /// The views on targets the frame graph keeps (`isard_scene::graph::Targets`), `size` large
+    pub(super) fn of(memory: &Memory, (image, depth_image): (&Image, &Image), size: (u32, u32)) -> Self {
+        let objects = memory.objects();
+        let (Some(color), Some(depth)) = (objects.attachment(image), objects.attachment(depth_image)) else {
+            unreachable!("targets alive")
+        };
 
         Self {
             depth,
             color,
-            image,
-            depth_image,
+            image: image.object(),
+            _own: None,
             size,
         }
     }
@@ -105,8 +113,6 @@ impl SceneDepth {
 /// The scene's shadows, the sun's map, the darkening pass (reading the camera's depth: the engine's `scene_depth`)
 pub(super) struct Scene {
     shadows: Shadows,
-    /// The sun's map, its depth read compared by the pass
-    map: SceneDepth,
     /// The view of the sun, as the layers read it (group 0)
     sun_view: (wgpu::Buffer, wgpu::BindGroup),
     /// The pass's pipeline (`Material::Shade`), its group's layout and samplers (the nearest texel, compared)
@@ -151,7 +157,6 @@ impl Scene {
 
         Self {
             shadows: Shadows::new(&shared.memory, sun),
-            map: SceneDepth::new(&shared.memory, (MAP, MAP)),
             sun_view: engine.view_binding.separate_group(device),
             steps: Steps::new(device, shared, pipeline_layout, ("shade", &[Material::Shade])),
             layout,
@@ -181,23 +186,19 @@ impl Scene {
         self.shadows.sun_view(view)
     }
 
-    /// Writes the frame's uniforms (the sun's view into its group too), reading the camera's depth (`camera`, kept by
-    /// the memory) over the canvas's `size`; `flat`: the ground the plane z = 0 where nothing was drawn
+    /// Writes the frame's uniforms (the sun's view into its group too), reading the camera's depth (`camera`) and the
+    /// sun's map's (`map`), kept by the memory, over the canvas's `size`; `flat`: the ground the plane z = 0 where
+    /// nothing was drawn
     pub(super) fn prepare(
         &mut self,
         (memory, queue): (&Memory, &wgpu::Queue),
         (view, sun, clip): (&View, &View, &view::Clip),
-        (camera, size): (Object, (u32, u32)),
+        (camera, map, size): (Object, Object, (u32, u32)),
         flat: bool,
     ) {
         // The sun's view shares the camera's local frame: the box in it cuts the shadows as the layers
         view::write_as(queue, &self.sun_view.0, sun, (0, true), clip);
-        self.shadows.prepare(
-            memory,
-            (view, sun),
-            (size, flat),
-            (camera, self.map.depth_image.object()),
-        );
+        self.shadows.prepare(memory, (view, sun), (size, flat), (camera, map));
     }
 
     /// The group of the sun's view, as the layers read it (group 0) in the sun's map
@@ -205,13 +206,9 @@ impl Scene {
         &self.sun_view.1
     }
 
-    /// A pass drawing the solid scene's depth into the sun's map
-    pub(super) fn sun_pass<'a>(
-        &self,
-        encoder: &'a mut wgpu::CommandEncoder,
-        timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
-    ) -> wgpu::RenderPass<'a> {
-        self.map.pass(encoder, false, timestamp_writes)
+    /// Its shadows, as the frame graph walks them (`isard_scene::graph::Scene::shadows`)
+    pub(super) fn shadows(&self) -> &Shadows {
+        &self.shadows
     }
 
     /// Darkens the frame drawn so far where the sun does not reach, tints it at night (the scene's pass, `prepare`)
