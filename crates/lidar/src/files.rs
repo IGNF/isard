@@ -1,6 +1,6 @@
 //! A point cloud cut in files (a survey's tiles): which files to open over a view, the nearest its center first, those
 //! open kept rather than given up for others hardly nearer; the files of a Virtual Point Cloud (VPC, as PDAL wrench and
-//! QGIS write it); those of the IGN's LiDAR HD, from the vector tiles of its tiles' polygons that cartes.gouv.fr shows.
+//! QGIS write it); those of the IGN's `LiDAR HD`, from the vector tiles of its tiles' polygons that cartes.gouv.fr shows.
 //! The browser's engine and the native one choose them alike, as the camera stops
 
 use isard_core::data::{mvt, url};
@@ -26,8 +26,8 @@ pub const OPEN_BOOST: f64 = 4.0;
 
 /// The squared distance from `center` (longitude, latitude) to the middle of a box, in degrees of latitude
 fn distance2([lon, lat]: [f64; 2], [west, south, east, north]: [f64; 4]) -> f64 {
-    let dx = ((west + east) / 2.0 - lon) * lat.to_radians().cos();
-    let dy = (south + north) / 2.0 - lat;
+    let dx = (f64::midpoint(west, east) - lon) * lat.to_radians().cos();
+    let dy = f64::midpoint(south, north) - lat;
 
     dx * dx + dy * dy
 }
@@ -87,7 +87,7 @@ pub fn vpc(json: &[u8], base: Option<&str>) -> Result<Vec<PointCloudFile>, Strin
         .collect())
 }
 
-/// The vector tiles of LiDAR HD's tiles, those cartes.gouv.fr shows: a polygon each, its COPC file's URL (`url`)
+/// The vector tiles of `LiDAR HD`'s tiles, those cartes.gouv.fr shows: a polygon each, its COPC file's URL (`url`)
 pub const LIDAR_HD_TILES: &str = "https://data.geopf.fr/tms/1.0.0/IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit";
 /// Their layer
 pub const LIDAR_HD_TILES_LAYER: &str = "nuage_dalle";
@@ -95,12 +95,15 @@ pub const LIDAR_HD_TILES_LAYER: &str = "nuage_dalle";
 pub const LIDAR_HD_TILES_ZOOM: u32 = 12;
 /// Vector tiles kept decoded, the most recent
 pub const LIDAR_HD_TILES_KEPT: usize = 32;
-/// Kilometres about the center within which LiDAR HD's files are opened
+/// Kilometres about the center within which `LiDAR HD`'s files are opened
 pub const LIDAR_HD_REACH_KM: f64 = 4.0;
 
-/// The URL of a vector tile of LiDAR HD's tiles
+/// A vector tile: its zoom, column and row
+pub type Tile = (u32, u32, u32);
+
+/// The URL of a vector tile of `LiDAR HD`'s tiles
 #[must_use]
-pub fn lidar_hd_tile_url((z, x, y): (u32, u32, u32)) -> String {
+pub fn lidar_hd_tile_url((z, x, y): Tile) -> String {
     format!("{LIDAR_HD_TILES}/{z}/{x}/{y}.pbf")
 }
 
@@ -119,7 +122,7 @@ pub fn tile_at(z: u32, lon: f64, lat: f64) -> (u32, u32) {
 /// The box of the view (`view`: west, south, east, north) within `LIDAR_HD_REACH_KM` of its center, none when they do
 /// not meet; and the vector tiles over it
 #[must_use]
-pub fn lidar_hd_near(view: [f64; 4], [lon, lat]: [f64; 2]) -> Option<([f64; 4], Vec<(u32, u32, u32)>)> {
+pub fn lidar_hd_near(view: [f64; 4], [lon, lat]: [f64; 2]) -> Option<([f64; 4], Vec<Tile>)> {
     let d_lat = LIDAR_HD_REACH_KM / 111.32;
     let d_lon = d_lat / lat.to_radians().cos().max(0.1);
     let near = [
@@ -141,12 +144,12 @@ pub fn lidar_hd_near(view: [f64; 4], [lon, lat]: [f64; 2]) -> Option<([f64; 4], 
     Some((near, tiles))
 }
 
-/// The files of a vector tile of LiDAR HD's tiles (`LIDAR_HD_TILES`): their URL and their polygon's box (degrees)
+/// The files of a vector tile of `LiDAR HD`'s tiles (`LIDAR_HD_TILES`): their URL and their polygon's box (degrees)
 ///
 /// # Errors
 ///
 /// When the tile is malformed
-pub fn lidar_hd_tile(bytes: &[u8], (z, x, y): (u32, u32, u32)) -> Result<Vec<PointCloudFile>, String> {
+pub fn lidar_hd_tile(bytes: &[u8], (z, x, y): Tile) -> Result<Vec<PointCloudFile>, String> {
     let layers = mvt::decode(bytes, |name| name == LIDAR_HD_TILES_LAYER)?;
     let Some(layer) = layers.into_iter().next() else {
         return Ok(Vec::new());
@@ -180,7 +183,7 @@ pub fn lidar_hd_tile(bytes: &[u8], (z, x, y): (u32, u32, u32)) -> Result<Vec<Poi
         .collect())
 }
 
-/// LiDAR HD's files of its vector tiles near the center (`lidar_hd_near`): a tile's polygon cut by the vector tiles'
+/// `LiDAR HD`'s files of its vector tiles near the center (`lidar_hd_near`): a tile's polygon cut by the vector tiles'
 /// edges, its parts' boxes put together, each file once; those over `near`
 #[must_use]
 pub fn lidar_hd_files(tiles: impl IntoIterator<Item = PointCloudFile>, near: [f64; 4]) -> Vec<PointCloudFile> {
@@ -270,7 +273,7 @@ mod tests {
 
         let files = lidar_hd_files(parts, near);
 
-        assert!(!files.is_empty());
+        assert_ne!(files.len(), 0, "files near Notre-Dame");
         assert!(files.iter().all(|f| overlaps(f.bbox, near)));
         // Each file once
         assert!(
