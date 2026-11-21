@@ -362,7 +362,7 @@ describe('models', () => {
 });
 
 describe('point clouds', () => {
-  test('a point cloud is created at once with its style; the engine asks the page for its CRS', async () => {
+  test("a point cloud is created at once with its style; the engine asks the page for its code's CRS", async () => {
     const map = await create();
     const below = map.addLines({ data: point });
     const cloud = map.addPointCloud({ url: 'https://example.org/lidar.copc.laz', pointSize: 3 });
@@ -376,18 +376,19 @@ describe('point clouds', () => {
     expect(cloud.id).toBeGreaterThanOrEqual(0);
     expect(below.id).toBeGreaterThanOrEqual(0);
 
-    const [urls, resolve] = full.last('addPointCloud') ?? [];
+    const [urls, resolve, crs] = full.last('addPointCloud') ?? [];
 
     // Its file, the one of a cloud of many
     expect(urls).toEqual(['https://example.org/lidar.copc.laz']);
 
-    // The engine asks the page for the CRS of the file's WKT
-    const crs = (resolve as (wkt?: string) => { geoid: boolean; verticalScale: number })(
-      'PROJCS["RGF93 v1 / Lambert-93",GEOGCS["RGF93 v1"],UNIT["metre",1],AUTHORITY["EPSG","2154"]]',
-    );
+    // The engine reads the WKT itself and asks the page for the CRS its code names: Lambert-93, built in
+    const lambert = (resolve as (wkt?: string, code?: number) => { code?: number } | undefined)(undefined, 2154);
 
-    expect(crs).toMatchObject({ geoid: true, verticalScale: 1 });
-    expect(() => (resolve as (wkt?: string) => unknown)(undefined)).toThrow('names no CRS');
+    expect(lambert?.code).toBe(2154);
+    expect((resolve as (wkt?: string, code?: number) => unknown)(undefined, undefined)).toBeUndefined();
+
+    // Nothing said of its altitudes: the file's
+    expect([...(crs as Float64Array)].every(Number.isNaN)).toBe(true);
 
     const [id, numbers, palette, ramp] = full.last('setPointCloudStyle') ?? [];
 

@@ -16,8 +16,8 @@ import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
 import { fetchOk } from '../util/fetch.ts';
 import type {
   Engine,
-  PointCloudOwnCrs,
   PointCloudInfo,
+  PointCloudOwnCrs,
   PointCloudPoint,
   PointCloudStats,
   Tiles3dStats,
@@ -203,11 +203,18 @@ export const ownCrs =
       : { inverse: inverseOf(getCrs(name)), code };
   };
 
+/** The geoid as the engine takes it: 1 yes, 0 no, not a number unsaid */
+const geoidNumber = (geoid: boolean | undefined): number => {
+  if (geoid === undefined) return Number.NaN;
+
+  return geoid ? 1 : 0;
+};
+
 /** What the page says of a cloud's altitudes, as the engine takes it (`addPointCloud`'s `crs`): the geoid (1, 0, else
  * unsaid), the vertical scale and offset (not a number: unsaid) */
 const crsNumbers = (options: Pick<PointCloudOptions, 'geoid' | 'verticalScale' | 'verticalOffset'>): Float64Array =>
   Float64Array.of(
-    options.geoid === undefined ? Number.NaN : options.geoid ? 1 : 0,
+    geoidNumber(options.geoid),
     options.verticalScale ?? Number.NaN,
     options.verticalOffset ?? Number.NaN,
   );
