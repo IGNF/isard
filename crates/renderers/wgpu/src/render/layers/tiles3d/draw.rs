@@ -396,7 +396,7 @@ impl Tiles3dLayer {
     /// at each corner of their quads, in the frame's pass
     #[cfg_attr(
         feature = "webgl",
-        expect(unused_variables, reason = "the fallback has no compute pass")
+        expect(unused_variables, clippy::unused_self, reason = "the fallback has no compute pass")
     )]
     pub(super) fn encode_projection(
         &self,
@@ -404,20 +404,14 @@ impl Tiles3dLayer {
         encode: &Encode,
         times: &mut PassTimes<'_, '_>,
     ) {
-        let draws = &self.draws;
-
-        if draws.splatted.is_empty() {
-            return;
-        }
-
         #[cfg(not(feature = "webgl"))]
-        {
+        if !self.draws.splatted.is_empty() {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("3d tiles splats sort and projection"),
                 timestamp_writes: times.compute(),
             });
 
-            super::kernels::encode(&mut pass, (draws.scene.dispatches(), self), encode);
+            super::kernels::encode(&mut pass, (self.draws.scene.dispatches(), self), encode);
         }
     }
 
