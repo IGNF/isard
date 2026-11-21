@@ -394,6 +394,48 @@ fn fills_over_relief() {
     compare("fills-over-relief", &frame);
 }
 
+/// `fills_over_relief`'s layer of two features of their own colors, the second over the first: each pixel's feature over
+/// the relief drawn off the frame first (`Material::FillFeatures`), the last polygon on top whatever the relief's height
+#[test]
+fn fills_varied_over_relief() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    set_network(Some(Rc::new(Server)));
+    set_decoder(Some(Rc::new(Png)));
+    engine.set_terrain(
+        Some("hill".to_owned()),
+        1.0,
+        None,
+        Some(false),
+        Some(TileLoader(Rc::new(Hill))),
+    );
+    engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
+
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit * 1000.0;
+    let over: [&[(f64, f64)]; 1] = [&[(-2.0, -16.0), (18.0, -16.0), (18.0, 4.0), (-2.0, 4.0)]];
+    let (points, ring_start, polygon_start) = fill_geometry(center, unit, &[&RELIEF_POLYGON, &over]);
+    let fills = engine
+        .add_fills(&points, &ring_start, &polygon_start, &[0, 1], 2)
+        .expect("a fill layer");
+    let style: Vec<f32> = [fill_style([0.95, 0.6, 0.1, 0.8]), fill_style([0.1, 0.4, 0.9, 0.8])].concat();
+
+    engine.set_feature_style(fills, &style, None);
+    engine.set_camera(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("fills-varied-over-relief", &frame);
+}
+
 /// A volume layer (airspace: `Material::Volumes`): a square with a hole from the ground to 60 metres and a triangle
 /// from 40 to 120 metres over it, translucent, outlined, tilted: the picture `isard-metal` draws the same layer to (its
 /// test `feature_volumes`)

@@ -1187,8 +1187,15 @@ impl Engine {
         let objects = self.shared.memory.objects();
         let views: Option<Vec<wgpu::TextureView>> =
             target.colors.iter().map(|&image| objects.attachment(image)).collect();
-        let (Some(colors), Some(depth)) = (views, objects.attachment(target.depth)) else {
+        let Some(colors) = views else {
             return;
+        };
+        let depth = match target.depth {
+            Some(image) => match objects.attachment(image) {
+                Some(view) => Some(view),
+                None => return,
+            },
+            None => None,
         };
 
         drop(objects);
@@ -1219,8 +1226,8 @@ impl Engine {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("offscreen"),
             color_attachments: &attachments,
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &depth,
+            depth_stencil_attachment: depth.as_ref().map(|view| wgpu::RenderPassDepthStencilAttachment {
+                view,
                 // Tested in the pass alone: what a later pass reads is in the colors (a depth packed)
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(1.0),
@@ -1251,10 +1258,14 @@ impl Engine {
         mut parts: Option<&mut timing::FrameParts>,
         (drawn, from_sun): (&isard_core::draw::graph::Drawn<'_>, bool),
     ) {
-        let (Some(target), Some(colour)) = (&drawn.target, drawn.target.as_ref().and_then(|t| t.colors.first())) else {
+        let Some((colour, depth)) = drawn
+            .target
+            .as_ref()
+            .and_then(|target| Some((*target.colors.first()?, target.depth?)))
+        else {
             return;
         };
-        let into = scene::SceneDepth::of(&self.shared.memory, (colour, target.depth), (0, 0));
+        let into = scene::SceneDepth::of(&self.shared.memory, (colour, depth), (0, 0));
         let writes = parts.as_mut().and_then(|p| p.next(Part::Shadows));
         // The sun's map read compared by its depth, its color not kept; the camera's color read by the frame
         let mut pass = into.pass(encoder, !from_sun, writes);

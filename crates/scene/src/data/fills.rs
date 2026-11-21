@@ -10,8 +10,8 @@
 //!
 //! The count says that a pixel's ground lies in a prism, not in which: the first face drawn over it would color it, a
 //! neighbour's wall at times in a tilted view. Features of colors of their own (`Features::varied_colors`), or their
-//! ids read by an effect, take their pixel's feature from a backend's pass over the screen before the frame's
-//! (`varied`: its image given by `set_pixel_features`, drawn with `pixel_group`): the ground point under each pixel
+//! ids read by an effect, take their pixel's feature from a pass over the screen before the frame's
+//! (`Material::FillFeatures` off the frame, into the layer's image of the canvas's size): the ground point under each pixel
 //! (the relief's ground from the camera, `Images::ground_depth`) is found in its square of the grid, then tested
 //! against that square's triangles from the last drawn back (`fills.wgsl`'s `fragment_pixel_feature`): as on flat
 //! ground, the last polygon drawn on top, the polygons disjoint or overlapping, whatever the relief's height.
@@ -25,8 +25,8 @@ use crate::features::Features;
 use crate::fills::triangle_tables;
 use crate::frame::Frame;
 use glam::DVec2;
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Object, Table, TableFormat};
-use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Passes, Resources};
+use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Image, Object, Table, TableFormat, TargetFormat};
+use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_core::mesh::pieces::{self, Grid, Visible};
 use isard_core::mesh::shapes::prisms::prism_heights;
 use isard_core::mesh::shapes::{self, OwnedPolygons, Pick, Polygons, Vertex, picks_of, prism_range};
@@ -113,10 +113,11 @@ pub struct FillLayer {
     /// What this frame draws: the ranges of the top cap and of the rest
     ranges: Vec<(u32, u32)>,
     /// Whether this frame wants each pixel's feature over the relief, and the images it reads it with: the relief's
-    /// ground from the camera (the frame's), each pixel's feature (the backend's, `set_pixel_features`)
+    /// ground from the camera (the frame's), each pixel's feature (its own, `TargetFormat::Ids` at the canvas's size,
+    /// kept while the canvas keeps its size)
     wants_varied: bool,
     ground_depth: Option<Object>,
-    pixel_features: Option<Object>,
+    pixel_features: Option<(Image, (u32, u32))>,
     list: DrawList,
 }
 
@@ -249,23 +250,9 @@ impl FillLayer {
         true
     }
 
-    /// Whether `frame` wants each pixel's feature over the relief (its features in colors of their own, or their ids
-    /// read by an effect) and has the relief's ground for it: the backend then draws them (`pixel_group`) into an
-    /// image of the canvas's size it gives (`set_pixel_features`) before the frame's pass
-    #[must_use]
-    pub fn wants_pixel_features(&self, frame: &Frame) -> bool {
-        self.wants_varied(frame) && frame.images.ground_depth.is_some()
-    }
-
     /// Whether `frame` wants each pixel's feature over the relief
     fn wants_varied(&self, frame: &Frame) -> bool {
         frame.relief.is_some() && (self.features.varied_colors() || frame.effect_ids)
-    }
-
-    /// The image each pixel's feature is drawn into (`R32Uint`: its number + 1, 0 for none; the canvas's size), none
-    /// while the layer wants none (`wants_pixel_features`)
-    pub fn set_pixel_features(&mut self, image: Option<Object>) {
-        self.pixel_features = image;
     }
 
     /// Whether it needs the relief's ground from the camera to draw at `zoom` (`Images::ground_depth`)
@@ -324,12 +311,33 @@ impl FillLayer {
 
         self.wants_varied = self.wants_varied(frame);
         self.ground_depth = frame.images.ground_depth.filter(|_| self.wants_varied);
+        // Each pixel's feature, at the canvas's size, while the layer wants it and has the relief's ground for it
+        if volume && self.ground_depth.is_some() {
+            if self.pixel_features.as_ref().is_none_or(|(_, at)| *at != frame.canvas) {
+                self.pixel_features = frame
+                    .gpu
+                    .target(TargetFormat::Ids, frame.canvas)
+                    .ok()
+                    .map(|image| (image, frame.canvas));
+            }
+        } else {
+            self.pixel_features = None;
+        }
 
-        let varied = volume && self.ground_depth.is_some() && self.pixel_features.is_some();
+        let varied = self.pixel_features.is_some();
         let material = Material::Fills { volume, varied };
 
         self.list.clear(material.passes());
         self.list.push(material, (Handle(0), Handle(0)), &self.ranges);
+        // Drawn first, off the frame: each pixel's feature over the screen
+        if varied {
+            self.list.passes = self.list.passes.with(Pass::Offscreen);
+            self.list.push_spans(
+                Material::FillFeatures,
+                (Handle(0), Handle(0)),
+                [Span::instances((0, 1), (0, 3))],
+            );
+        }
 
         let camera = frame.camera;
         let ((xh, xl), (yh, yl)) = (split(camera.center.x), split(camera.center.y));
@@ -362,13 +370,6 @@ impl FillLayer {
     #[must_use]
     pub fn list(&self) -> &DrawList {
         &self.list
-    }
-
-    /// The group of the backend's pass of each pixel's feature (`fills.wgsl`'s `fragment_pixel_feature`): the relief's
-    /// ground, not the pixels' features it writes
-    #[must_use]
-    pub fn pixel_group(&self) -> Group<'_> {
-        self.group(None)
     }
 
     /// Its group (1): its uniforms, the relief's ground and `pixel_features`, its tables
@@ -404,10 +405,13 @@ impl FillLayer {
 
 /// Its one draw: its triangles, its group and its features
 impl Resources for FillLayer {
-    fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
+    fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
+        // Each pixel's feature: over the screen, no buffers
+        let screen = draw.material == Material::FillFeatures;
+
         Some(Mesh {
-            vertices: Some(&self.vertices),
-            indices: Some(&self.indices),
+            vertices: (!screen).then_some(&self.vertices),
+            indices: (!screen).then_some(&self.indices),
             instances: None,
             more: None,
             short: false,
@@ -415,11 +419,26 @@ impl Resources for FillLayer {
     }
 
     fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
+        // Each pixel's feature read by the draws over it, not by the pass writing it
         let varied = matches!(draw.material, Material::Fills { varied: true, .. });
 
         Some(Bindings::Fills {
-            fills: self.group(self.pixel_features.filter(|_| varied)),
+            fills: self.group(
+                self.pixel_features
+                    .as_ref()
+                    .filter(|_| varied)
+                    .map(|(image, _)| image.object()),
+            ),
             features: self.features.bindings(),
         })
+    }
+
+    fn offscreen(&self) -> Option<isard_core::draw::graph::Target<'_>> {
+        self.pixel_features
+            .as_ref()
+            .map(|(image, _)| isard_core::draw::graph::Target {
+                colors: vec![image],
+                depth: None,
+            })
     }
 }

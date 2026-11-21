@@ -54,6 +54,8 @@ pub enum TargetFormat {
     Depth,
     /// A depth alone, 32 bits, not read (a layer's own depth off the frame: `draw::OFFSCREEN`)
     DepthAlone,
+    /// A number a pixel, 32 bits unsigned (a fill layer's feature under each pixel over the relief)
+    Ids,
 }
 
 /// The format of an image given whole, its mip levels with it (`Gpu::compressed`): a 3D tile's KTX2 image transcoded for

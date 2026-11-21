@@ -129,7 +129,7 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
     let pair = |(color, depth): &'a (Image, Image)| {
         Some(Target {
             colors: vec![color],
-            depth,
+            depth: Some(depth),
         })
     };
     let mut nodes: Vec<Drawn<'a>> = Vec::new();
@@ -278,7 +278,7 @@ mod tests {
         fn offscreen(&self) -> Option<Target<'_>> {
             self.target.map(|(color, depth_packed, depth)| Target {
                 colors: vec![color, depth_packed],
-                depth,
+                depth: Some(depth),
             })
         }
     }

@@ -326,7 +326,7 @@ impl PointDraws {
     pub fn target(&self) -> Option<Target<'_>> {
         self.lit.as_ref().map(|lit| Target {
             colors: lit.colors.iter().collect(),
-            depth: &lit.depth,
+            depth: Some(&lit.depth),
         })
     }
 

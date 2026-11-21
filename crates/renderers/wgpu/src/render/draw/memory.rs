@@ -15,6 +15,16 @@ use std::cell::{Ref, RefCell};
 /// The depth of a layer's targets off the frame (`TargetFormat::DepthAlone`, `isard_core::draw::OFFSCREEN`)
 pub const OFFSCREEN_DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
+/// The texture format of a target of `format` drawn into off the frame (`Material::offscreen`)
+pub const fn target_format(format: TargetFormat) -> wgpu::TextureFormat {
+    match format {
+        TargetFormat::Packed => crate::render::SCENE_DEPTH_FORMAT,
+        TargetFormat::Depth => crate::gpu::DEPTH,
+        TargetFormat::DepthAlone => OFFSCREEN_DEPTH,
+        TargetFormat::Ids => wgpu::TextureFormat::R32Uint,
+    }
+}
+
 /// The objects behind the handles, by number (the core's slots: a number given back is not given again before
 /// `release`)
 #[derive(Default)]
@@ -357,6 +367,12 @@ impl Gpu for Memory {
                 OFFSCREEN_DEPTH,
                 wgpu::TextureUsages::empty(),
                 wgpu::TextureAspect::DepthOnly,
+            ),
+            // A fill layer's feature under each pixel
+            TargetFormat::Ids => (
+                crate::render::draw::memory::target_format(TargetFormat::Ids),
+                wgpu::TextureUsages::empty(),
+                wgpu::TextureAspect::All,
             ),
         };
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {

@@ -420,16 +420,17 @@ fn node_pass(
         .map(|&image| texture(image))
         .collect::<Result<Vec<_>, _>>()?;
     let off_frame = node.parts.iter().any(|part| part.pass == Pass::Offscreen);
+    let depth = target.depth.map(texture).transpose()?;
 
-    Ok(offscreen(&colors, (texture(target.depth)?, !off_frame)))
+    Ok(offscreen(&colors, depth.map(|depth| (depth, !off_frame))))
 }
 
-/// A pass into a target (`Node::target`): its colors cleared transparent and its depth to 1, kept for a later pass to
-/// read (its depth not when `depth_kept` is false: a layer's off the frame, tested in the pass alone, what is read after
-/// packed in its colors), its stencil cleared
+/// A pass into a target (`Node::target`): its colors cleared transparent and its depth (if any) to 1, kept for a later
+/// pass to read (its depth not when `depth_kept` is false: a layer's off the frame, tested in the pass alone, what is
+/// read after packed in its colors), its stencil cleared
 fn offscreen(
     colors: &[&ProtocolObject<dyn MTLTexture>],
-    (depth, depth_kept): (&ProtocolObject<dyn MTLTexture>, bool),
+    depth: Option<(&ProtocolObject<dyn MTLTexture>, bool)>,
 ) -> Retained<MTLRenderPassDescriptor> {
     let pass = MTLRenderPassDescriptor::new();
 
@@ -448,23 +449,25 @@ fn offscreen(
         });
     }
 
-    let depth_attachment = pass.depthAttachment();
+    if let Some((depth, depth_kept)) = depth {
+        let depth_attachment = pass.depthAttachment();
 
-    depth_attachment.setTexture(Some(depth));
-    depth_attachment.setLoadAction(MTLLoadAction::Clear);
-    depth_attachment.setClearDepth(1.0);
-    depth_attachment.setStoreAction(if depth_kept {
-        MTLStoreAction::Store
-    } else {
-        MTLStoreAction::DontCare
-    });
+        depth_attachment.setTexture(Some(depth));
+        depth_attachment.setLoadAction(MTLLoadAction::Clear);
+        depth_attachment.setClearDepth(1.0);
+        depth_attachment.setStoreAction(if depth_kept {
+            MTLStoreAction::Store
+        } else {
+            MTLStoreAction::DontCare
+        });
 
-    let stencil_attachment = pass.stencilAttachment();
+        let stencil_attachment = pass.stencilAttachment();
 
-    stencil_attachment.setTexture(Some(depth));
-    stencil_attachment.setLoadAction(MTLLoadAction::Clear);
-    stencil_attachment.setClearStencil(0);
-    stencil_attachment.setStoreAction(MTLStoreAction::DontCare);
+        stencil_attachment.setTexture(Some(depth));
+        stencil_attachment.setLoadAction(MTLLoadAction::Clear);
+        stencil_attachment.setClearStencil(0);
+        stencil_attachment.setStoreAction(MTLStoreAction::DontCare);
+    }
 
     pass
 }
@@ -823,7 +826,7 @@ impl Renderer {
         let color = texture(metal, (COLOR, MTLTextureType::Type2D, usage), size, 1);
         let depth = texture(metal, (DEPTH, MTLTextureType::Type2D, usage), size, 1);
         let commands = self.queue.commandBuffer().ok_or("a command buffer")?;
-        let pass = offscreen(&[&color], (&depth, true));
+        let pass = offscreen(&[&color], Some((&depth, true)));
         let encoder = Frame::begin(&commands, &pass)?;
         let mut frame = Frame {
             commands: commands.clone(),
@@ -1063,7 +1066,7 @@ impl Renderer {
             front: material::Winding::Counterclockwise,
             cull: false,
         };
-        let pipeline = self.pipeline(&library, &translated, (screen, (1, 1), false), &effect::STEP)?;
+        let pipeline = self.pipeline(&library, &translated, (screen, (1, &[COLOR]), false), &effect::STEP)?;
 
         self.effects
             .borrow_mut()
@@ -1272,11 +1275,21 @@ impl Renderer {
             .collect();
         let translated = translate(&material.shader(), &constants)?;
         let library = self.device.library(&translated.source)?;
-        // A layer's targets off the frame: its colors (`draw::OFFSCREEN`), the frame's and the others' one
-        let colors = if pass == Pass::Offscreen {
-            material.offscreen_colors()
+        // A layer's targets off the frame: its colors and its depth or none (`Material::offscreen`), the frame's and the
+        // others' one color and a depth
+        let (colors, depth): (Vec<MTLPixelFormat>, bool) = if pass == Pass::Offscreen {
+            let offscreen = material.offscreen();
+
+            (
+                offscreen
+                    .colors
+                    .iter()
+                    .map(|&format| crate::memory::pixel_format(format))
+                    .collect(),
+                offscreen.depth,
+            )
         } else {
-            1
+            (vec![COLOR], true)
         };
         let pipelines = material
             .steps(pass)
@@ -1285,7 +1298,7 @@ impl Renderer {
                 self.pipeline(
                     &library,
                     &translated,
-                    (material.vertices(), (samples, colors), true),
+                    (material.vertices(), (samples, &colors), depth),
                     step,
                 )
             })
@@ -1309,7 +1322,7 @@ impl Renderer {
         &self,
         library: &ProtocolObject<dyn MTLLibrary>,
         translated: &Translated,
-        (vertices, (samples, colors), depth_attachment): (material::Vertices, (usize, usize), bool),
+        (vertices, (samples, colors), depth_attachment): (material::Vertices, (usize, &[MTLPixelFormat]), bool),
         step: &Step,
     ) -> Result<Pipeline, String> {
         let function = |name: &str| {
@@ -1327,11 +1340,11 @@ impl Renderer {
         descriptor.setFragmentFunction(Some(&*fragment));
         descriptor.setVertexDescriptor(Some(&layout));
 
-        for index in 0..colors {
-            // SAFETY: an attachment within the eight every pipeline has (`draw::OFFSCREEN`: two at most)
+        for (index, &format) in colors.iter().enumerate() {
+            // SAFETY: an attachment within the eight every pipeline has (`Material::offscreen`: two at most)
             let color = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(index) };
 
-            color.setPixelFormat(COLOR);
+            color.setPixelFormat(format);
             color.setWriteMask(if step.colors {
                 MTLColorWriteMask::All
             } else {

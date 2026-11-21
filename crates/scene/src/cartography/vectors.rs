@@ -900,7 +900,8 @@ impl Resources for VectorLayer {
             | Material::Edl
             | Material::Splats
             | Material::SplatsAlone
-            | Material::SplatsCompose => None,
+            | Material::SplatsCompose
+            | Material::FillFeatures => None,
         }
     }
 

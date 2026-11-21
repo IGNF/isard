@@ -3,6 +3,7 @@
 //! blend). Its groups are `draw::Bindings`, its WGSL `draw::shaders`. A backend makes its pipelines from this alone;
 //! one bringing its own shaders keeps the same interface.
 
+use crate::draw::gpu::TargetFormat;
 use crate::draw::shaders::Shader;
 use crate::draw::{Blocks, Material, Pass};
 use crate::mesh::points::Point;
@@ -782,6 +783,26 @@ const SPLAT_STEPS: [Step; 1] = [Step {
     blend: Blend::Premultiplied,
 }];
 
+/// A fill layer's feature under each pixel (`Material::FillFeatures`): over the screen, each pixel's number written
+const FILL_FEATURES: [Step; 1] = [Step {
+    vertex: "vertex_screen",
+    fragment: "fragment_pixel_feature",
+    depth_write: false,
+    compare: Compare::Always,
+    stencil: Stencil::None,
+    colors: true,
+    blend: Blend::Replace,
+}];
+
+/// A layer's own targets off the frame (`Material::offscreen`): its colors' formats, and whether it has a depth
+#[derive(Clone, Copy, Debug)]
+pub struct Offscreen {
+    /// The formats of its colors, in order
+    pub colors: &'static [TargetFormat],
+    /// A depth tested there (`TargetFormat::DepthAlone`)
+    pub depth: bool,
+}
+
 /// Off the frame into the layer's target (`Material::SplatsAlone`): blended back to front (premultiplied), no depth
 /// (the scene's read and tested in the fragment)
 const SPLATS_ALONE: [Step; 1] = [Step {
@@ -1208,7 +1229,7 @@ impl Material {
             Self::Shade => Shader::Scene,
             Self::Circles => Shader::Circles,
             Self::Lines { .. } => Shader::Lines,
-            Self::Fills { .. } => Shader::Fills,
+            Self::Fills { .. } | Self::FillFeatures => Shader::Fills,
             Self::Volumes => Shader::Volumes,
             Self::Network { .. } => Shader::Network,
             Self::Flow => Shader::Flow,
@@ -1237,13 +1258,25 @@ impl Material {
         )
     }
 
-    /// The color targets of its layer's own targets off the frame (`Pass::Offscreen`), `TargetFormat::Packed` each: a
-    /// point cloud's lit points' colors and depth packed (`draw::OFFSCREEN`), the splats' premultiplied colors alone
+    /// Its layer's own targets off the frame (`Pass::Offscreen`): their colors' formats in order, and whether a depth
+    /// (`TargetFormat::DepthAlone`) is tested there. A point cloud's lit points: their colors and their depth packed,
+    /// a depth (`draw::OFFSCREEN`); the splats: their premultiplied colors alone; a fill layer's features: a number a
+    /// pixel
     #[must_use]
-    pub const fn offscreen_colors(self) -> usize {
+    pub const fn offscreen(self) -> Offscreen {
         match self {
-            Self::SplatsAlone => 1,
-            _ => crate::draw::OFFSCREEN.0,
+            Self::SplatsAlone => Offscreen {
+                colors: &[TargetFormat::Packed],
+                depth: false,
+            },
+            Self::FillFeatures => Offscreen {
+                colors: &[TargetFormat::Ids],
+                depth: false,
+            },
+            _ => Offscreen {
+                colors: &[TargetFormat::Packed, TargetFormat::Packed],
+                depth: true,
+            },
         }
     }
 
@@ -1318,12 +1351,14 @@ impl Material {
                 cull: !lifted,
             },
             // A triangle over the screen, its corners from their number alone
-            Self::Space | Self::Atmosphere | Self::Shade | Self::Edl | Self::SplatsCompose => Vertices {
-                buffers: &[],
-                topology: Topology::Triangles,
-                front: Winding::Counterclockwise,
-                cull: false,
-            },
+            Self::Space | Self::Atmosphere | Self::Shade | Self::Edl | Self::SplatsCompose | Self::FillFeatures => {
+                Vertices {
+                    buffers: &[],
+                    topology: Topology::Triangles,
+                    front: Winding::Counterclockwise,
+                    cull: false,
+                }
+            }
             // Its far side culled
             Self::Globe => Vertices {
                 buffers: &GLOBE_BUFFERS,
@@ -1385,6 +1420,7 @@ impl Material {
             (Self::Points { lit: true }, Pass::Offscreen) => &POINTS_INTO_EDL,
             (Self::Points { .. }, Pass::Pick) => &PICK_POINT_CLOUD,
             (Self::Edl, Pass::Color) => &EDL,
+            (Self::FillFeatures, Pass::Offscreen) => &FILL_FEATURES,
             (Self::Splats, Pass::Color) => &SPLAT_STEPS,
             (Self::SplatsAlone, Pass::Offscreen) => &SPLATS_ALONE,
             (Self::SplatsCompose, Pass::Color) => &SPLATS_LAID,
@@ -1426,7 +1462,8 @@ impl Material {
                 | Self::Edl
                 | Self::Splats
                 | Self::SplatsAlone
-                | Self::SplatsCompose,
+                | Self::SplatsCompose
+                | Self::FillFeatures,
                 _,
             )
             // Only lit points are drawn off the frame
@@ -1601,6 +1638,7 @@ mod tests {
             Material::Splats,
             Material::SplatsAlone,
             Material::SplatsCompose,
+            Material::FillFeatures,
         ];
 
         for material in materials {

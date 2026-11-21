@@ -43,7 +43,7 @@ pub enum Pass {
 
 /// The targets a layer draws into off the frame (`Pass::Offscreen`), every such layer's: two colors (RGBA8: its colors,
 /// its depth packed), `TargetFormat::Packed` both, and a depth, `TargetFormat::DepthAlone`; single sampled, cleared. A
-/// material may draw into fewer colors (`Material::offscreen_colors`: the splats' one)
+/// material may draw into others (`Material::offscreen`: the splats' one color, a fill layer's numbers, no depth)
 pub const OFFSCREEN: (usize, gpu::TargetFormat) = (2, gpu::TargetFormat::DepthAlone);
 
 impl Pass {
@@ -159,6 +159,9 @@ pub enum Material {
     /// A 3D tile's Gaussian splats, projected by compute (`compute::Kernel::SplatsProject`) back to front: a quad an
     /// instance, blended over the finest level
     Splats,
+    /// A fill layer's feature under each pixel over the relief, off the frame (`Pass::Offscreen`) into the layer's image
+    /// at the canvas's size (`TargetFormat::Ids`) its draws over the relief then read: over the screen
+    FillFeatures,
     /// The same off the frame (`Pass::Offscreen`), into the layer's own target at the frame's size, single-sampled (in
     /// the frame's pass, its samples blended each of their pixels again), hidden where the scene's depth is nearer
     SplatsAlone,
@@ -255,7 +258,7 @@ impl Material {
             | Self::Shade
             | Self::Edl
             | Self::SplatsCompose => Passes::NONE.with(Pass::Color),
-            Self::SplatsAlone => Passes::NONE.with(Pass::Offscreen),
+            Self::SplatsAlone | Self::FillFeatures => Passes::NONE.with(Pass::Offscreen),
             Self::TileLines { .. }
             | Self::TileCircles
             | Self::Circles
