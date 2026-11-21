@@ -1164,7 +1164,7 @@ impl Material {
             // The splats' material in the module of their compute too
             Self::Splats => Shader::Tiles3d { projected: true },
             Self::Tiles3d { .. } | Self::TilePoints => Shader::Tiles3d {
-                // Its meshes and points: the splats, projected by compute, are the backend's own pass
+                // Its meshes and points: the module without the splats' projection (`Splats`' above)
                 projected: false,
             },
         }

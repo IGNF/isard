@@ -93,7 +93,7 @@ scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as it
   the same answers as wgpu's at a grid of points, flat and over the relief), and the features' ids the effects read (the
   frame's graph's `ids` node, `effect_ids`). The 3D Tiles' meshes and points drawn from the scene
   (`isard_scene::city::tiles3d`: the finest tiles, then their stand-ins by level, `Stencil::Level` with a reference a
-  draw; their materials `Material::Tiles3d` and `Material::TilePoints`), their splats still the layer's own pass. The
+  draw; their materials `Material::Tiles3d` and `Material::TilePoints`). The
   3D Tiles natively too: a tileset fetched through the application's network, its tiles decoded here and their images
   by the application's decoder, `addTiles3d` in the native app; a
   tileset drawn by Metal from the same scene's draws (`tiles3d`), 0 pixels apart from wgpu's. The splats too: their

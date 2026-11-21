@@ -1442,11 +1442,9 @@ fn tiles3d_splats() {
 
     let view = camera.view();
     let frame = frame(gpu, (&camera, &view));
-    let (_, direction) = isard_scene::city::splats::view_of(&view, tile.mesh.anchor);
-
-    isard_scene::city::splats::order_pieces(&mut tile.splats, direction);
-    for piece in &mut tile.splats {
-        piece.prepare(gpu, direction);
+    // The scene's preparation, as the layer's: the tile's direction, its pieces ordered, sorted and projected
+    for (_, direction) in isard_scene::city::splats::splat_order(&view, [(0, tile.mesh.anchor)]) {
+        isard_scene::city::splats::prepare_pieces(&mut tile.splats, gpu, direction);
     }
 
     let mut draws = TileDraws::default();
@@ -1487,7 +1485,10 @@ struct OneTile<'a> {
 }
 
 impl isard_core::draw::compute::Dispatched for OneTile<'_> {
-    fn groups(&self, dispatch: &isard_core::draw::compute::Dispatch) -> Option<Vec<isard_core::draw::Group<'_>>> {
+    fn groups(
+        &self,
+        dispatch: &isard_core::draw::compute::Dispatch,
+    ) -> Option<[isard_core::draw::Group<'_>; isard_core::draw::compute::KERNEL_GROUPS]> {
         self.draws.dispatch_groups(dispatch, self.tile)
     }
 }

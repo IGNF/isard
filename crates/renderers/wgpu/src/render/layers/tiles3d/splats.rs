@@ -39,9 +39,6 @@ pub const PROJECTED_VERTICES: wgpu::VertexBufferLayout<'static> = wgpu::VertexBu
     attributes: &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float16x2, 2 => Float16x2, 3 => Unorm8x4, 4 => Float32],
 };
 
-/// The view's turn (the cosine between the directions) under which a tile's order is kept: about a degree
-const KEEP: f32 = 0.999_85;
-
 /// Splats sorted a frame at most (a tile at least), on this thread
 pub const BUDGET: usize = 500_000;
 
@@ -160,14 +157,9 @@ pub fn receive(splats: &mut GpuSplats, queue: &wgpu::Queue) {
     }
 }
 
-/// Whether a tile's splats were sorted for a view turned from `direction` (the view's in the tile's frame, unit)
+/// Whether a tile's splats were sorted for a view turned from `direction` (the scene's rule: `splats::turned`)
 pub fn turned(splats: &GpuSplats, direction: [f32; 3]) -> bool {
-    splats.sorted_for.is_none_or(|sorted| dot(sorted, direction) < KEEP)
-}
-
-/// The dot product of two vectors
-fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    isard_scene::city::splats::turned(splats.sorted_for, direction)
 }
 
 /// Sorts a tile's splats for `direction`, writing their order to its buffer

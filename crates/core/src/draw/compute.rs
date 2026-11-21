@@ -109,9 +109,12 @@ impl DispatchList {
 /// What a layer's dispatches bind: the groups of each, from group 1 (the view's at 0); None when they are gone (the
 /// dispatch left out)
 pub trait Dispatched {
-    /// The groups of `dispatch`, from group 1
-    fn groups(&self, dispatch: &Dispatch) -> Option<Vec<Group<'_>>>;
+    /// The groups of `dispatch`, from group 1 (no allocation a dispatch)
+    fn groups(&self, dispatch: &Dispatch) -> Option<[Group<'_>; KERNEL_GROUPS]>;
 }
+
+/// The groups a kernel binds past the view's: the layer's at 1, the kernel's own at 2, its data at 3
+pub const KERNEL_GROUPS: usize = 3;
 
 /// The workgroups of `count` invocations, one each: as many along x as a dispatch takes (65,535), the rest along y
 #[must_use]

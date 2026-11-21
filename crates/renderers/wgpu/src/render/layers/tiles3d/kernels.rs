@@ -151,9 +151,7 @@ pub fn encode(pass: &mut wgpu::ComputePass<'_>, (list, dispatched): (&DispatchLi
         ) else {
             continue;
         };
-        let [layer, second, data] = &groups[..] else {
-            continue;
-        };
+        let [layer, second, data] = &groups;
         let second = if dispatch.kernel == Kernel::SplatsProject {
             crate::render::draw::groups::splats_projection(encode.shared, second)
         } else {

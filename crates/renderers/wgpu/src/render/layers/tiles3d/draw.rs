@@ -4,7 +4,7 @@
 //! splats, the layer's own (blended back to front, over the depth of the rest), on the same groups.
 
 use super::Tiles3dLayer;
-use super::gpu::{GpuMesh, GpuSplats};
+use super::gpu::GpuMesh;
 use super::materials;
 use super::splats;
 use crate::layer::{Encode, Frame, FramePass, PassTimes};
@@ -165,27 +165,6 @@ fn splat_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     })
 }
 
-/// A tile's splats, a piece a file (`addSplats`): each by the depth of its box's farthest corner along `direction` (a
-/// capture's background, kilometres across, before the scene in front of it), then in the order they draw, the
-/// farthest first (a few, by insertion)
-fn order_pieces(pieces: &mut [GpuSplats], direction: [f32; 3]) {
-    for piece in pieces.iter_mut() {
-        let [lo, hi] = piece.bounds;
-
-        piece.depth = (0..3)
-            .map(|i| lo[i].mul_add(direction[i], 0.0).max(hi[i] * direction[i]))
-            .sum();
-    }
-    for i in 1..pieces.len() {
-        let mut j = i;
-
-        while j > 0 && pieces[j - 1].depth < pieces[j].depth {
-            pieces.swap(j - 1, j);
-            j -= 1;
-        }
-    }
-}
-
 /// The layer's draws: the scene's list of its meshes and points, its splats
 #[derive(Default)]
 pub struct Draws {
@@ -319,30 +298,25 @@ impl Tiles3dLayer {
     /// The tiles with splats, the farthest first; those the view turned from sorted again: on the GPU, in a worker, or
     /// here the nearest first, up to `splats::BUDGET` splats a frame (the others wait for the next)
     fn sort_splats(&mut self, frame: &Frame, draws: &mut Draws) {
-        let view = frame.view;
-        // Each tile's draw, depth (the clip w of its anchor) and view direction in its frame
-        let mut by_depth: Vec<(usize, f64, [f32; 3])> = Vec::new();
         let tiles: Vec<usize> = draws.scene.drawn().map(|(tile, _)| tile).collect();
-
-        for (k, &tile) in tiles.iter().enumerate() {
-            let Some(State::Ready(mesh)) = self.states.get(tile) else {
-                continue;
-            };
-
-            if mesh.splats.is_empty() && mesh.tile.splats.is_empty() {
-                continue;
-            }
-
-            let row = (view.view_proj * view.ecef_matrix(mesh.tile.mesh.anchor)).row(3);
-
-            by_depth.push((k, row.w, row.truncate().normalize_or_zero().as_vec3().to_array()));
-        }
-        by_depth.sort_by(|a, b| b.1.total_cmp(&a.1));
-
+        // The tiles with splats, the farthest first, each with the view's direction in its frame (the scene's order)
+        let by_depth = isard_scene::city::splats::splat_order(
+            frame.view,
+            tiles
+                .iter()
+                .enumerate()
+                .filter_map(|(k, &tile)| match self.states.get(tile) {
+                    Some(State::Ready(mesh)) if !(mesh.splats.is_empty() && mesh.tile.splats.is_empty()) => {
+                        Some((k, mesh.tile.mesh.anchor))
+                    }
+                    _ => None,
+                }),
+        );
         let mut budget = splats::BUDGET;
 
         draws.unsorted = false;
-        for &(k, _, direction) in by_depth.iter().rev() {
+        // Prepared the nearest first: the budget of the sort on this thread spent on them
+        for &(k, direction) in by_depth.iter().rev() {
             let Some(State::Ready(mesh)) = tiles.get(k).and_then(|&tile| self.states.get_mut(tile)) else {
                 continue;
             };
@@ -352,7 +326,7 @@ impl Tiles3dLayer {
                 mesh.prepare_splats(&frame.shared.memory, direction);
                 continue;
             }
-            order_pieces(&mut mesh.splats, direction);
+            isard_scene::city::splats::order_pieces(&mut mesh.splats, direction, |piece| piece.bounds);
             for piece in &mut mesh.splats {
                 // The WebGL2 fallback's (WebGPU sorts on the GPU above: none of this in its module)
                 #[cfg(target_arch = "wasm32")]
@@ -385,7 +359,7 @@ impl Tiles3dLayer {
         }
 
         draws.splatted.clear();
-        draws.splatted.extend(by_depth.into_iter().map(|(k, ..)| k));
+        draws.splatted.extend(by_depth.into_iter().map(|(k, _)| k));
     }
 
     /// What the splats of the tile drawn `k`-th bind; None while one of them is not there
@@ -490,13 +464,13 @@ impl Tiles3dLayer {
 
             pass.set_bind_group(1, &bound.layer, &[bound.offset]);
             for piece in &bound.mesh.tile.splats {
-                let Some(projected) = &piece.projected else {
+                let Some(projected) = piece.projected() else {
                     continue;
                 };
                 let data = groups::splats_data(
                     encode.shared,
                     &self.pipelines.splat_layout,
-                    &Group::tables(&[Some(piece.data.object())]),
+                    &Group::tables(&[Some(piece.data().object())]),
                 );
 
                 pass.set_bind_group(3, &data, &[]);
@@ -527,7 +501,10 @@ impl Tiles3dLayer {
 
 /// The groups of the scene's dispatches: its splats' sort and projection (`kernels::encode`)
 impl isard_core::draw::compute::Dispatched for Tiles3dLayer {
-    fn groups(&self, dispatch: &isard_core::draw::compute::Dispatch) -> Option<Vec<Group<'_>>> {
+    fn groups(
+        &self,
+        dispatch: &isard_core::draw::compute::Dispatch,
+    ) -> Option<[Group<'_>; isard_core::draw::compute::KERNEL_GROUPS]> {
         let scene = &self.draws.scene;
 
         scene.dispatch_groups(dispatch, self.content(scene.dispatch_tile(dispatch)?)?)

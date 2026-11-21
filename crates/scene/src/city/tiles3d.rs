@@ -1,16 +1,17 @@
 //! The drawing half of a 3D Tiles layer, without a GPU: the tiles of the frame in the order they are drawn (the finest
 //! ones selected, then the stand-ins of those still loading, each by its level: `Stencil::Level`), a slot of uniforms
 //! a tile (its matrix worked out in f64 about its anchor, its drape, its handles in the picking pass), the layer's
-//! uniforms, and the draw list of their meshes then their points. What a tile holds once loaded is a `meshes::Mesh` (its
-//! vertices quantized in the tile's box) and its features' colors (`Tile`). The tree, the selection and the loading are
-//! the layer's (`isard-wgpu`'s `tiles3d`), its Gaussian splats too (a pass of their own).
+//! uniforms, and the draw list of their meshes, their points, then their Gaussian splats (`list_splats`: their sort and
+//! projection dispatched, `splats`). What a tile holds once loaded is a `meshes::Mesh` (its vertices quantized in the
+//! tile's box), its features' colors and its splats (`Tile`). The tree, the selection and the loading are the layer's
+//! (`isard-wgpu`'s `tiles3d`).
 
 use super::meshes::Mesh;
 use super::splats::{BINS, SplatPiece};
 use crate::frame::Frame;
 use crate::overlay::{Drape, DrapeStyle};
 use glam::DVec3;
-use isard_core::draw::compute::{Dispatch, DispatchList, Kernel, workgroups_of};
+use isard_core::draw::compute::{Dispatch, DispatchList, KERNEL_GROUPS, Kernel, workgroups_of};
 use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Object, Table, TableFormat};
 use isard_core::draw::material::ModelPart;
 use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Pass, Passes};
@@ -88,6 +89,8 @@ fn tile_frame(anchor: DVec3, tile: usize, table: Option<&Drape>) -> [[f32; 4]; 4
 
 /// A dispatch's bindings: a piece of splats (`p`) of the tile drawn `k`-th
 const fn piece_handle(k: usize, p: usize) -> Handle {
+    debug_assert!(p < 1 << 12, "4,096 pieces of splats a tile at most");
+
     Handle(((k as u32) << 12) | p as u32)
 }
 
@@ -424,7 +427,7 @@ impl TileDraws {
     /// The groups of a dispatch of `tile`'s splats (`list_splats`), from group 1: the tile's slot of uniforms and the
     /// layer's (1), the sort's or the projection's (2), the piece's data (3)
     #[must_use]
-    pub fn dispatch_groups<'a>(&'a self, dispatch: &Dispatch, tile: &'a Tile) -> Option<Vec<Group<'a>>> {
+    pub fn dispatch_groups<'a>(&'a self, dispatch: &Dispatch, tile: &'a Tile) -> Option<[Group<'a>; KERNEL_GROUPS]> {
         let (k, p) = piece_of(dispatch.bindings);
         let piece = tile.splats.get(p)?;
         let group = if dispatch.kernel == Kernel::SplatsProject {
@@ -451,11 +454,7 @@ impl TileDraws {
             ])
         };
 
-        Some(vec![
-            self.layer_group(k)?,
-            group,
-            Group::tables(&[Some(piece.data.object())]),
-        ])
+        Some([self.layer_group(k)?, group, Group::tables(&[Some(piece.data.object())])])
     }
 
     /// The tile a dispatch works on (its index in the tree)

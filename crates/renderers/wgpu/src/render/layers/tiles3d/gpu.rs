@@ -23,25 +23,8 @@ mod web;
 #[cfg(target_arch = "wasm32")]
 pub use web::{bitmap_texture, bytes_of, compressed_texture, copy_into, upload_decoded};
 
-/// Texels a row of a splats' texture (two a splat), at least: wider for a tile of more splats than this many rows
-/// hold (a single file's millions), the rows kept within the `MAX_SIDE` every WebGPU device has (`splat_row`)
-const SPLAT_ROW: u32 = 2048;
-/// The side of a texture every device has: its rows, its width
-const MAX_SIDE: u32 = 8192;
 /// Bytes of a texel of a splats' texture (`Rgba32Uint`)
 const SPLAT_TEXEL: u32 = 16;
-
-/// The texels a row of the texture of `count` splats: `SPLAT_ROW`, doubled until its rows fit (`MAX_SIDE` wide at
-/// most, 32 million splats)
-fn splat_row(count: usize) -> u32 {
-    let mut row = SPLAT_ROW;
-
-    while (count * 2).div_ceil(row as usize) > MAX_SIDE as usize && row < MAX_SIDE {
-        row *= 2;
-    }
-
-    row
-}
 
 /// A tile's Gaussian splats on the WebGL2 fallback (WebGPU and natively, the scene's `SplatPiece`): their data in a
 /// texture (`SPLAT_STRIDE` bytes a splat, two texels of four u32), the order they are drawn in (back to front, sorted
@@ -55,8 +38,6 @@ pub struct GpuSplats {
     pub centers: Vec<[f32; 3]>,
     /// The box of their centers (tile frame): a tile's pieces ordered by it
     pub bounds: [[f32; 3]; 2],
-    /// The depth of the box's farthest corner along the last frame's view: a tile's pieces drawn the farthest first
-    pub depth: f32,
     /// The view direction (in the tile's frame) the order was sorted for, none yet
     pub sorted_for: Option<[f32; 3]>,
     /// Sorted in a decoding worker (the WebGL2 fallback with a worker pool), once first sorted
@@ -90,14 +71,7 @@ impl GpuMesh {
     /// where the view turned from theirs (`SplatPiece::prepare`), what their sorts and projections hold counted in its
     /// memory
     pub fn prepare_splats(&mut self, gpu: &dyn isard_core::draw::gpu::Gpu, direction: [f32; 3]) {
-        let pieces = &mut self.tile.splats;
-        let before: usize = pieces.iter().map(SplatPiece::bytes).sum();
-
-        isard_scene::city::splats::order_pieces(pieces, direction);
-        for piece in pieces.iter_mut() {
-            piece.prepare(gpu, direction);
-        }
-        self.bytes += pieces.iter().map(SplatPiece::bytes).sum::<usize>() - before;
+        self.bytes += isard_scene::city::splats::prepare_pieces(&mut self.tile.splats, gpu, direction);
     }
 }
 
@@ -259,7 +233,7 @@ impl GpuMesh {
             return;
         }
 
-        let row = splat_row(count);
+        let row = isard_scene::city::splats::splat_row(count);
         let rows = (count * 2).div_ceil(row as usize) as u32;
         let size = wgpu::Extent3d {
             width: row,
@@ -335,7 +309,6 @@ impl GpuMesh {
             worker: None,
             sorted_for: None,
             bounds,
-            depth: 0.0,
             _texture: texture,
         });
     }
