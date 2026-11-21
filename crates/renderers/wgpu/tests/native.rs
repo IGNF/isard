@@ -1180,6 +1180,73 @@ fn copc_lambert93() {
     compare("copc", &frame);
 }
 
+/// The first point of `engine`'s point cloud `id` picked on a grid over the screen (every 40 × 20 CSS pixels, within
+/// 3 of them), from its top: none if there is none
+fn cloud_point(engine: &mut Engine, id: u32) -> Option<isard_wgpu::PointCloudPoint> {
+    (0..HEIGHT)
+        .step_by(20)
+        .flat_map(|y| (0..WIDTH).step_by(40).map(move |x| (x, y)))
+        .find_map(|(x, y)| {
+            let pick = engine.request_pick(f64::from(x), f64::from(y), Some(3.0), None);
+            let answer = (0..FRAMES)
+                .find_map(|_| {
+                    engine.render();
+                    engine.take_pick(pick)
+                })
+                .expect("the pick answered");
+            let (layer, index) = answer.hit?;
+
+            (layer == id).then(|| engine.point_cloud_point(id, index)).flatten()
+        })
+}
+
+/// The camera over `copc_file`'s cloud from farther and higher than `COPC_VIEW`: the cloud seen whole, at its file's
+/// altitudes or raised by the geoid (some 50 m in the Alps)
+const COPC_GEOID_VIEW: (f64, f64, f64, f64, f64) = (CENTER.0, CENTER.1, 17.0, 40.0, 20.0);
+
+/// The Lambert-93 file, its geoid left as the file says (NGF-IGN69, Lambert-93's default): each point raised by the
+/// RAF20 geoid height where it stands, as the browser's engine raises it (the same `isard_geodesy::geoid`); with the
+/// geoid turned off, by nothing. Its file's altitude kept either way
+#[test]
+fn copc_lambert93_geoid() {
+    let raised = |crs: isard_wgpu::PointCloudCrs| {
+        let (mut engine, id) = copc_engine_of(Rc::new(Server), (COPC_LAMBERT93_URL, None, crs), (None, None))?;
+        let (lon, lat, zoom, pitch, bearing) = COPC_GEOID_VIEW;
+
+        engine.set_camera(lon, lat, zoom, pitch, bearing);
+        draw_loaded_within(&mut engine, 10.0);
+
+        let point = cloud_point(&mut engine, id).expect("a point of the cloud picked");
+        let [lon, lat] = point.lon_lat;
+
+        Some((
+            engine,
+            point.height - point.altitude,
+            isard_geodesy::geoid::height(lon, lat),
+        ))
+    };
+    let flat = isard_wgpu::PointCloudCrs {
+        geoid: Some(false),
+        ..isard_wgpu::PointCloudCrs::default()
+    };
+    let Some((_, by, _)) = raised(flat) else {
+        return;
+    };
+
+    assert!(by.abs() < 0.01, "the geoid off: raised by {by} m");
+
+    let Some((engine, by, geoid)) = raised(isard_wgpu::PointCloudCrs::default()) else {
+        return;
+    };
+
+    assert!(geoid > 40.0, "RAF20 over the Alps: {geoid} m");
+    assert!((by - geoid).abs() < 0.01, "raised by {by} m, the geoid {geoid} m");
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("copc_lambert93_geoid", &frame);
+}
+
 #[test]
 fn copc_busy() {
     let busy = Rc::new(Busy::default());
@@ -1814,3 +1881,4 @@ fn vector_blocks() {
 
     assert_eq!(answer.hit.map(|(layer, _)| layer), Some(id));
 }
+
