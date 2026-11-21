@@ -4,34 +4,34 @@
 //! splats, the layer's own (blended back to front, over the depth of the rest), on the same groups.
 
 use super::Tiles3dLayer;
-use super::gpu::{GpuMesh, GpuSplats};
+use super::gpu::GpuMesh;
 use super::materials;
 use super::splats;
 use crate::layer::{Encode, Frame, FramePass, PassTimes};
+#[cfg(feature = "webgl")]
+use crate::render::Clippable;
+use crate::render::Shared;
 use crate::render::draw::groups;
 use crate::render::shaders::{self, Shader};
 use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::loading::State;
 #[cfg(target_arch = "wasm32")]
 use crate::render::shared::mips::Mips;
-use crate::render::{Clippable, Shared};
-use isard_core::draw::{Bindings, Draw, DrawList, Resources};
+use isard_core::draw::{Bindings, Draw, DrawList, Group, Resources};
 use isard_scene::city::tiles3d::{BACKFILL_MAX, FINEST, Look, Ordered, Tile, TileDraws};
 use std::rc::Rc;
 
 /// The pipelines of the engine's 3D Tiles layers past their meshes' materials: their splats', made with the first
 pub struct Pipelines {
-    /// Group 3 of the splats: their data
+    /// Group 3 of the splats: their data (WebGPU and natively, the kernels')
     pub splat_layout: wgpu::BindGroupLayout,
-    /// Group 2 of the splats' projection (WebGPU): a tile's order, its splats projected
-    pub projection_layout: Option<wgpu::BindGroupLayout>,
-    /// The splats' sort on the GPU (WebGPU)
-    pub sort: Option<splats::GpuSort>,
     /// The splats drawn off the frame's pass, then laid over it (WebGPU)
     alone: Option<splats::AlonePipelines>,
     /// The frame's format, the splats' own target's
     format: wgpu::TextureFormat,
-    splats: Clippable<SplatPipelines>,
+    /// The fallback's splats, sorted on the CPU and projected at each corner of their quads
+    #[cfg(feature = "webgl")]
+    splats: Clippable<wgpu::RenderPipeline>,
     /// The mipmaps of the bitmaps the browser decodes
     #[cfg(target_arch = "wasm32")]
     pub mips: Mips,
@@ -40,6 +40,10 @@ pub struct Pipelines {
 impl Pipelines {
     fn new(device: &wgpu::Device, queue: &wgpu::Queue, shared: &Shared) -> Self {
         let materials = materials::Pipelines::of(device, queue, shared);
+        // Sorted and projected by the kernels (WebGPU, natively), their layout shared
+        #[cfg(not(feature = "webgl"))]
+        let splat_layout = super::kernels::Kernels::of(device, queue, shared).data_layout.clone();
+        #[cfg(feature = "webgl")]
         let splat_layout = splat_layout(device);
         let module = shaders::module(
             device,
@@ -48,21 +52,6 @@ impl Pipelines {
             },
         );
         let layer_layout = &materials.layer_layout;
-        let splat_pipeline_layout = shared.pipeline_layout(
-            device,
-            "3d tiles splats",
-            &[layer_layout, &materials.tile_layout, &splat_layout],
-        );
-        let projection_layout = splats::PROJECTED.then(|| splats::projection_layout(device));
-        let projection_pipeline_layout = projection_layout.as_ref().map(|projection| {
-            shared.pipeline_layout(
-                device,
-                "3d tiles splats projection",
-                &[layer_layout, projection, &splat_layout],
-            )
-        });
-        let sort =
-            splats::PROJECTED.then(|| splats::GpuSort::new(device, &module, shared, (layer_layout, &splat_layout)));
         let frame_target = shared.color_target(false);
         let alone = splats::PROJECTED.then(|| {
             splats::AlonePipelines::new(
@@ -73,23 +62,24 @@ impl Pipelines {
                 (&frame_target, shared.multisample(false)),
             )
         });
-        let for_splats = device.clone();
-        let (format, multisample) = (shared.format, shared.multisample(false));
-        let splats = Clippable::new(move |clipped| {
-            SplatPipelines::new(
-                &for_splats,
-                (&module, &splat_pipeline_layout, projection_pipeline_layout.as_ref()),
-                (format, multisample),
-                clipped,
-            )
-        });
+        #[cfg(feature = "webgl")]
+        let splats = {
+            let layout = shared.pipeline_layout(
+                device,
+                "3d tiles splats",
+                &[layer_layout, &materials.tile_layout, &splat_layout],
+            );
+            let device = device.clone();
+            let (format, multisample) = (shared.format, shared.multisample(false));
+
+            Clippable::new(move |clipped| splat_pipeline(&device, (&module, &layout), (format, multisample), clipped))
+        };
 
         Self {
             splat_layout,
-            projection_layout,
-            sort,
             alone,
             format: shared.format,
+            #[cfg(feature = "webgl")]
             splats,
             #[cfg(target_arch = "wasm32")]
             mips: Mips::new(device),
@@ -105,104 +95,66 @@ impl Pipelines {
     }
 }
 
-/// The pipelines of the splats
-struct SplatPipelines {
-    /// Blended (premultiplied), tested against the depth and the tiles' levels without writing them
-    splats: wgpu::RenderPipeline,
-    /// Their projection, a compute pass before the frame's (WebGPU)
-    project: Option<wgpu::ComputePipeline>,
-}
-
-impl SplatPipelines {
-    /// The splats' pipelines, `clipped` cut by the clipping volume, into the frame (`format`, `multisample`)
-    fn new(
-        device: &wgpu::Device,
-        (module, layout, projection_layout): (
-            &wgpu::ShaderModule,
-            &wgpu::PipelineLayout,
-            Option<&wgpu::PipelineLayout>,
-        ),
-        (format, multisample): (wgpu::TextureFormat, wgpu::MultisampleState),
-        clipped: bool,
-    ) -> Self {
-        let splats = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("3d tiles splats"),
-            layout: Some(layout),
-            vertex: wgpu::VertexState {
-                module,
-                entry_point: Some(if splats::PROJECTED {
-                    "vertex_projected"
-                } else {
-                    "vertex_splat"
-                }),
-                compilation_options: wgpu::PipelineCompilationOptions {
-                    constants: &[crate::render::clip_constant(clipped)],
-                    ..Default::default()
-                },
-                buffers: &[Some(if splats::PROJECTED {
-                    splats::PROJECTED_VERTICES
-                } else {
-                    wgpu::VertexBufferLayout {
-                        array_stride: 4,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &wgpu::vertex_attr_array![0 => Uint32],
-                    }
-                })],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module,
-                entry_point: Some("fragment_splat"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
+/// The fallback's splats' pipeline, `clipped` cut by the clipping volume, into the frame (`format`, `multisample`):
+/// blended (premultiplied), tested against the depth and the tiles' levels without writing them
+#[cfg(feature = "webgl")]
+fn splat_pipeline(
+    device: &wgpu::Device,
+    (module, layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout),
+    (format, multisample): (wgpu::TextureFormat, wgpu::MultisampleState),
+    clipped: bool,
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("3d tiles splats"),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module,
+            entry_point: Some("vertex_splat"),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &[crate::render::clip_constant(clipped)],
                 ..Default::default()
             },
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: crate::gpu::DEPTH,
-                depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::LessEqual),
-                stencil: crate::render::draw::steps::stencil(isard_core::draw::material::Stencil::Leveled),
-                bias: wgpu::DepthBiasState::default(),
-            }),
-            multisample,
-            multiview_mask: None,
-            cache: None,
-        });
-        let project = projection_layout.map(|layout| {
-            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some("3d tiles splats projection"),
-                layout: Some(layout),
-                module,
-                entry_point: Some("project"),
-                compilation_options: wgpu::PipelineCompilationOptions {
-                    constants: &[crate::render::clip_constant(clipped)],
-                    ..Default::default()
-                },
-                cache: None,
-            })
-        });
-
-        Self { splats, project }
-    }
+            buffers: &[Some(wgpu::VertexBufferLayout {
+                array_stride: 4,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &wgpu::vertex_attr_array![0 => Uint32],
+            })],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some("fragment_splat"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleStrip,
+            ..Default::default()
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: crate::gpu::DEPTH,
+            depth_write_enabled: Some(false),
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            stencil: crate::render::draw::steps::stencil(isard_core::draw::material::Stencil::Leveled),
+            bias: wgpu::DepthBiasState::default(),
+        }),
+        multisample,
+        multiview_mask: None,
+        cache: None,
+    })
 }
 
-/// The layout of the splats' group (3: their data, read by the vertex shader, or the projection's compute)
+/// The layout of the fallback's splats' group (3: their data, read by the vertex shader)
+#[cfg(feature = "webgl")]
 fn splat_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("3d tiles splats"),
         entries: &[wgpu::BindGroupLayoutEntry {
-            binding: 0,
-            visibility: if splats::PROJECTED {
-                wgpu::ShaderStages::COMPUTE
-            } else {
-                wgpu::ShaderStages::VERTEX
-            },
+            binding: 1,
+            visibility: wgpu::ShaderStages::VERTEX,
             ty: wgpu::BindingType::Texture {
                 sample_type: wgpu::TextureSampleType::Uint,
                 view_dimension: wgpu::TextureViewDimension::D2,
@@ -211,27 +163,6 @@ fn splat_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             count: None,
         }],
     })
-}
-
-/// A tile's splats, a piece a file (`addSplats`): each by the depth of its box's farthest corner along `direction` (a
-/// capture's background, kilometres across, before the scene in front of it), then in the order they draw, the
-/// farthest first (a few, by insertion)
-fn order_pieces(pieces: &mut [GpuSplats], direction: [f32; 3]) {
-    for piece in pieces.iter_mut() {
-        let [lo, hi] = piece.bounds;
-
-        piece.depth = (0..3)
-            .map(|i| lo[i].mul_add(direction[i], 0.0).max(hi[i] * direction[i]))
-            .sum();
-    }
-    for i in 1..pieces.len() {
-        let mut j = i;
-
-        while j > 0 && pieces[j - 1].depth < pieces[j].depth {
-            pieces.swap(j - 1, j);
-            j -= 1;
-        }
-    }
 }
 
 /// The layer's draws: the scene's list of its meshes and points, its splats
@@ -257,7 +188,10 @@ impl Draws {
         self.splatted
             .iter()
             .filter_map(|&k| match states.get(*tiles.get(k)?) {
-                Some(State::Ready(mesh)) => Some(mesh.splats.iter().map(|s| s.count as usize).sum::<usize>()),
+                Some(State::Ready(mesh)) => Some(
+                    mesh.splats.iter().map(|s| s.count as usize).sum::<usize>()
+                        + mesh.tile.splats.iter().map(|s| s.count as usize).sum::<usize>(),
+                ),
                 _ => None,
             })
             .sum()
@@ -270,7 +204,10 @@ struct SplatGroups<'a> {
     mesh: &'a GpuMesh,
     layer: wgpu::BindGroup,
     offset: u32,
+    /// The fallback's, which draws them in the frame's pass (the scene's list draws the others)
+    #[cfg_attr(not(feature = "webgl"), expect(dead_code, reason = "the WebGL2 fallback's"))]
     tile: wgpu::BindGroup,
+    #[cfg_attr(not(feature = "webgl"), expect(dead_code, reason = "the WebGL2 fallback's"))]
     reference: u8,
 }
 
@@ -340,49 +277,56 @@ impl Tiles3dLayer {
             }
             _ => None,
         };
+        // Sorted and projected by the kernels (WebGPU, natively): drawn in the frame's list, unless off it
+        if splats::PROJECTED {
+            let tiles: Vec<usize> = draws.scene.drawn().map(|(tile, _)| tile).collect();
+            let states = &self.states;
+            let in_frame = draws.alone.is_none();
+
+            draws
+                .scene
+                .list_splats(&frame.shared.memory, (&draws.splatted, in_frame), |k| {
+                    match states.get(*tiles.get(k)?) {
+                        Some(State::Ready(mesh)) => Some(&mesh.tile),
+                        _ => None,
+                    }
+                });
+        }
         self.draws = draws;
     }
 
     /// The tiles with splats, the farthest first; those the view turned from sorted again: on the GPU, in a worker, or
     /// here the nearest first, up to `splats::BUDGET` splats a frame (the others wait for the next)
     fn sort_splats(&mut self, frame: &Frame, draws: &mut Draws) {
-        let view = frame.view;
-        // Each tile's draw, depth (the clip w of its anchor) and view direction in its frame
-        let mut by_depth: Vec<(usize, f64, [f32; 3])> = Vec::new();
         let tiles: Vec<usize> = draws.scene.drawn().map(|(tile, _)| tile).collect();
-
-        for (k, &tile) in tiles.iter().enumerate() {
-            let Some(State::Ready(mesh)) = self.states.get(tile) else {
-                continue;
-            };
-
-            if mesh.splats.is_empty() {
-                continue;
-            }
-
-            let row = (view.view_proj * view.ecef_matrix(mesh.tile.mesh.anchor)).row(3);
-
-            by_depth.push((k, row.w, row.truncate().normalize_or_zero().as_vec3().to_array()));
-        }
-        by_depth.sort_by(|a, b| b.1.total_cmp(&a.1));
-
+        // The tiles with splats, the farthest first, each with the view's direction in its frame (the scene's order)
+        let by_depth = isard_scene::city::splats::splat_order(
+            frame.view,
+            tiles
+                .iter()
+                .enumerate()
+                .filter_map(|(k, &tile)| match self.states.get(tile) {
+                    Some(State::Ready(mesh)) if !(mesh.splats.is_empty() && mesh.tile.splats.is_empty()) => {
+                        Some((k, mesh.tile.mesh.anchor))
+                    }
+                    _ => None,
+                }),
+        );
         let mut budget = splats::BUDGET;
 
         draws.unsorted = false;
-        for &(k, _, direction) in by_depth.iter().rev() {
+        // Prepared the nearest first: the budget of the sort on this thread spent on them
+        for &(k, direction) in by_depth.iter().rev() {
             let Some(State::Ready(mesh)) = tiles.get(k).and_then(|&tile| self.states.get_mut(tile)) else {
                 continue;
             };
 
-            if let Some(layout) = &self.pipelines.projection_layout {
-                mesh.project_splats(frame.device, layout);
-            }
-            order_pieces(&mut mesh.splats, direction);
-            // On WebGPU, sorted on the GPU, as many as there are
-            if let Some(sort) = &self.pipelines.sort {
-                mesh.sort_splats_on_gpu(direction, (frame.device, frame.queue), sort);
+            // On WebGPU and natively, sorted on the GPU, as many as there are
+            if splats::PROJECTED {
+                mesh.prepare_splats(&frame.shared.memory, direction);
                 continue;
             }
+            isard_scene::city::splats::order_pieces(&mut mesh.splats, direction, |piece| piece.bounds);
             for piece in &mut mesh.splats {
                 // The WebGL2 fallback's (WebGPU sorts on the GPU above: none of this in its module)
                 #[cfg(target_arch = "wasm32")]
@@ -415,7 +359,7 @@ impl Tiles3dLayer {
         }
 
         draws.splatted.clear();
-        draws.splatted.extend(by_depth.into_iter().map(|(k, ..)| k));
+        draws.splatted.extend(by_depth.into_iter().map(|(k, _)| k));
     }
 
     /// What the splats of the tile drawn `k`-th bind; None while one of them is not there
@@ -436,8 +380,8 @@ impl Tiles3dLayer {
         })
     }
 
-    /// Records the frame's meshes then their points (`render::draw`, the stencil the layer's own: each tile with its
-    /// level), then their splats
+    /// Records the frame's meshes, points and splats (`render::draw`, the stencil the layer's own: each tile with its
+    /// level); the splats drawn off the frame laid over it, the fallback's drawn here
     pub(super) fn encode_draws(&self, frame: &mut FramePass<'_>, encode: &Encode) {
         crate::layer::encode_list(frame, self.listed(), encode);
 
@@ -449,15 +393,21 @@ impl Tiles3dLayer {
 
         let pass = frame.render();
 
-        // Drawn off the frame already: laid over it
+        // Drawn off the frame already: laid over it; the fallback's drawn here
         if let (Some(alone), Some(laid)) = (&draws.alone, &self.pipelines.alone) {
             alone.compose(pass, laid);
-
-            return;
+        } else {
+            #[cfg(feature = "webgl")]
+            self.encode_fallback_splats(pass, encode);
         }
+    }
+
+    /// Records the fallback's splats in the frame's pass, the farthest tiles first, each with its level
+    #[cfg(feature = "webgl")]
+    fn encode_fallback_splats(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_pipeline(&self.pipelines.splats.get(encode.clipped).splats);
-        for &k in &draws.splatted {
+        pass.set_pipeline(self.pipelines.splats.get(encode.clipped));
+        for &k in &self.draws.splatted {
             let Some(bound) = self.splat_groups(encode.shared, k) else {
                 continue;
             };
@@ -468,17 +418,15 @@ impl Tiles3dLayer {
             // A file's pieces in their order, the farthest first (`sort_splats`)
             for piece in &bound.mesh.splats {
                 pass.set_bind_group(3, &piece.group, &[]);
-                match &piece.projection {
-                    Some(projection) => pass.set_vertex_buffer(0, projection.buffer.slice(..)),
-                    None if splats::PROJECTED => continue,
-                    None => pass.set_vertex_buffer(0, piece.order.slice(..)),
-                }
+                pass.set_vertex_buffer(0, piece.order.slice(..));
                 pass.draw(0..4, 0..piece.count);
             }
         }
     }
 
-    /// Records the projection of the frame's splats (WebGPU), a compute pass before the frame's
+    /// Records the sort and projection of the frame's splats (WebGPU, natively: the scene's dispatches), a compute
+    /// pass before the frame's; then, hidden by the scene's depth, their drawing into their own target (the fallback
+    /// projects them at each corner of their quads, in the frame's pass)
     pub(super) fn encode_projection(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -486,38 +434,27 @@ impl Tiles3dLayer {
         times: &mut PassTimes<'_, '_>,
     ) {
         let draws = &self.draws;
-        let Some(project) = &self.pipelines.splats.get(encode.clipped).project else {
-            return;
-        };
 
         if draws.splatted.is_empty() {
             return;
         }
 
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-            label: Some("3d tiles splats projection"),
-            timestamp_writes: times.compute(),
-        });
+        #[cfg(not(feature = "webgl"))]
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("3d tiles splats sort and projection"),
+                timestamp_writes: times.compute(),
+            });
 
-        pass.set_pipeline(project);
-        pass.set_bind_group(0, encode.view_group, &[]);
-        for &k in &draws.splatted {
-            let Some(bound) = self.splat_groups(encode.shared, k) else {
-                continue;
-            };
-
-            pass.set_bind_group(1, &bound.layer, &[bound.offset]);
-            for piece in &bound.mesh.splats {
-                splats::dispatch(&mut pass, piece, (project, self.pipelines.sort.as_ref()));
-            }
+            super::kernels::encode(&mut pass, (draws.scene.dispatches(), self), encode);
         }
-        drop(pass);
 
         // Then drawn into their own target, back to front, the farthest tiles first
         let (Some(alone), Some(pipelines)) = (&draws.alone, &self.pipelines.alone) else {
             return;
         };
         let mut pass = alone.begin(encoder, pipelines, times.render());
+        let objects = encode.shared.memory.objects();
 
         pass.set_bind_group(0, encode.view_group, &[]);
         for &k in &draws.splatted {
@@ -526,13 +463,18 @@ impl Tiles3dLayer {
             };
 
             pass.set_bind_group(1, &bound.layer, &[bound.offset]);
-            for piece in &bound.mesh.splats {
-                let Some(projection) = &piece.projection else {
+            for piece in &bound.mesh.tile.splats {
+                let Some(projected) = piece.projected() else {
                     continue;
                 };
+                let data = groups::splats_data(
+                    encode.shared,
+                    &self.pipelines.splat_layout,
+                    &Group::tables(&[Some(piece.data().object())]),
+                );
 
-                pass.set_bind_group(3, &piece.group, &[]);
-                pass.set_vertex_buffer(0, projection.buffer.slice(..));
+                pass.set_bind_group(3, &data, &[]);
+                pass.set_vertex_buffer(0, objects.buffer(projected).slice(..));
                 pass.draw(0..4, 0..piece.count);
             }
         }
@@ -554,6 +496,18 @@ impl Tiles3dLayer {
     /// The scene's list of the frame and what its handles name: the tiles' meshes and points
     pub(super) fn listed(&self) -> (&DrawList, &dyn crate::render::draw::Resources) {
         (self.draws.scene.list(), self)
+    }
+}
+
+/// The groups of the scene's dispatches: its splats' sort and projection (`kernels::encode`)
+impl isard_core::draw::compute::Dispatched for Tiles3dLayer {
+    fn groups(
+        &self,
+        dispatch: &isard_core::draw::compute::Dispatch,
+    ) -> Option<[Group<'_>; isard_core::draw::compute::KERNEL_GROUPS]> {
+        let scene = &self.draws.scene;
+
+        scene.dispatch_groups(dispatch, self.content(scene.dispatch_tile(dispatch)?)?)
     }
 }
 

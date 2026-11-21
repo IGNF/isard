@@ -217,6 +217,9 @@ impl Gpu for Memory {
             BufferUse::Instances => {
                 wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST
             }
+            BufferUse::Storage => {
+                wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST
+            }
         };
         let buffer = buffer(&self.device, usage, bytes);
         let size = buffer.size();
@@ -619,7 +622,16 @@ mod tests {
             kind: "features",
             own: 1,
             owner: Object::Buffer(1),
-            binds: [Some(Object::Table(1)), Some(Object::Table(2)), None, None, None, None],
+            binds: [
+                Some(Object::Table(1)),
+                Some(Object::Table(2)),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            ],
         };
 
         assert!(key.binds_any(&[Object::Table(2)]));

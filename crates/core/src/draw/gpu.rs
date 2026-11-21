@@ -34,6 +34,9 @@ pub enum BufferUse {
     /// A draw's instances (a vector tile's line pieces), written again by the layer (`Gpu::write`) and read back by
     /// the backend's own passes (the pieces sorted by their parts over the relief)
     Instances,
+    /// Read and written by compute kernels (`compute`), read as vertices or instances too (a tile's splats' order,
+    /// projected), written by the layer (`Gpu::write`)
+    Storage,
 }
 
 /// What a target holds (`Gpu::target`): what a pass of the frame draws into and a later one reads (`draw::graph`'s

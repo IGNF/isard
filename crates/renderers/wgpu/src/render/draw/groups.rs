@@ -556,3 +556,82 @@ fn key_tables(kind: &'static str, group: &Group) -> GroupKey {
         binds: group.objects,
     }
 }
+
+/// A 3D tile's splats' sort (group 2: its uniforms, the bins, each splat's bin, their order: bindings 3 to 6), kept by
+/// its uniforms' buffer
+#[cfg(not(feature = "webgl"))]
+pub fn splats_sort(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let kernels = shared.materials.kernels.get()?;
+    let owner = group.objects[2]?;
+
+    Some(shared.memory.group(
+        GroupKey {
+            owner,
+            ..key_tables("3d tiles splats sort", group)
+        },
+        |objects| {
+            let buffer = |slot: usize, binding| {
+                let buffer = group.objects[slot]
+                    .and_then(|object| objects.buffer_of(object))
+                    .unwrap_or_else(|| unreachable!("a splats' sort's buffers are alive"));
+
+                wgpu::BindGroupEntry {
+                    binding,
+                    resource: buffer.as_entire_binding(),
+                }
+            };
+
+            create(
+                shared,
+                "3d tiles splats sort",
+                &kernels.sort_layout,
+                &[buffer(2, 3), buffer(3, 4), buffer(4, 5), buffer(5, 6)],
+            )
+        },
+    ))
+}
+
+/// A 3D tile's splats' projection (group 2: their order, those projected: bindings 7, 8), kept by their projection
+#[cfg(not(feature = "webgl"))]
+pub fn splats_projection(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let kernels = shared.materials.kernels.get()?;
+    let owner = group.objects[7]?;
+
+    Some(shared.memory.group(
+        GroupKey {
+            owner,
+            ..key_tables("3d tiles splats projection", group)
+        },
+        |objects| {
+            let buffer = |slot: usize, binding| {
+                let buffer = group.objects[slot]
+                    .and_then(|object| objects.buffer_of(object))
+                    .unwrap_or_else(|| unreachable!("a splats' projection's buffers are alive"));
+
+                wgpu::BindGroupEntry {
+                    binding,
+                    resource: buffer.as_entire_binding(),
+                }
+            };
+
+            create(
+                shared,
+                "3d tiles splats projection",
+                &kernels.projection_layout,
+                &[buffer(6, 7), buffer(7, 8)],
+            )
+        },
+    ))
+}
+
+/// A 3D tile's splats' data (group 3, binding 1: a table of `Rgba32Uint` texels, `layout`), kept by it
+pub fn splats_data(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) -> wgpu::BindGroup {
+    shared.memory.group(key("3d tiles splats data", group), |objects| {
+        create(
+            shared,
+            "3d tiles splats data",
+            layout,
+            &[texture(1, table(objects, group, 0))],
+        )
+    })
+}

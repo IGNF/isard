@@ -55,8 +55,9 @@ flowchart TB
       geometry: the scene's layer, `isard_scene::cartography::vectors`, wrapped with wgpu's own passes: the pixels' colors over
       the relief, the lines sorted by their parts, the features' ids), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`),
       `flow`, `tiles3d` (3D Tiles: `load`, `gpu` the uploads into the scene's meshes, `materials` the meshes' and
-      points' pipelines, `draw` the frame's draws, listed by the scene's layer `isard_scene::city::tiles3d` and the
-      splats' own; the stand-in parents sorted by the stencil, `Stencil::Level`, `FramePass::own_stencil`), `models`
+      points' pipelines, `draw` the frame's draws, listed by the scene's layer `isard_scene::city::tiles3d`, `kernels`
+      the splats' sort and projection from the scene's dispatches (WebGPU and natively; the WebGL2 fallback's sort on
+      the CPU in `splats`); the stand-in parents sorted by the stencil, `Stencil::Level`, `FramePass::own_stencil`), `models`
       (glTF models instanced, their textures uploaded by `tiles3d::gpu`), `points` (point clouds: quads, the Eye-Dome Lighting
       drawn off the frame then laid over it; `points/copc` the COPC layer), `shader` (the page's geometry and WGSL
       through the engine's pipelines: both renderers, solid, picked), `custom` (the page's own drawing).

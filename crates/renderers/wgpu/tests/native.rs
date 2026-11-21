@@ -43,6 +43,8 @@ impl Network for Server {
             _ if url == TILESET_URL => (200, tileset_json().into_bytes()),
             _ if url == KTX2_TILESET_URL => (200, ktx2_tileset_json().into_bytes()),
             _ if url == FEATURES_TILESET_URL => (200, features_tileset_json().into_bytes()),
+            _ if url == SPLATS_TILESET_URL => (200, splats_tileset_json().into_bytes()),
+            _ if url == SPLATS_TILE => (200, splats_glb()),
             _ if url == FEATURES_TILE => (
                 200,
                 include_bytes!("../../../tiles3d/data/instancedWithBatchTable.i3dm").to_vec(),
@@ -941,6 +943,36 @@ fn tiles3d_features() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("tiles3d_features", &frame);
+}
+
+/// A 3D Tiles layer of Gaussian splats natively: 36 splats at their own depths, sorted and projected by compute, drawn
+/// back to front: the picture `isard-metal` draws the same splats to (its test `tiles3d_splats`)
+#[test]
+fn tiles3d_splats() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    set_network(Some(Rc::new(Server)));
+    set_decoder(Some(Rc::new(Png)));
+    engine.add_tiles3d(SPLATS_TILESET_URL.to_owned(), 16.0, None);
+    engine.set_camera(TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let start = std::time::Instant::now();
+
+    while start.elapsed() < std::time::Duration::from_millis(800) {
+        engine.render();
+    }
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("tiles3d_splats", &frame);
 }
 
 /// Line layers (a GeoJSON's lines: `Material::Lines`): on the ground a road and a translucent line crossing itself

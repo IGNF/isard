@@ -132,6 +132,17 @@ fn groups_of(bindings: draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
             Some((groups::tiles3d_tile(shared, &tile)?, None)),
             Some((groups::tiles3d_image(shared, &image)?, None)),
         ]),
+        #[cfg(not(feature = "webgl"))]
+        draw::Bindings::Splats { layer, tile, data } => Some([
+            Some((groups::tiles3d_layer(shared, &layer)?, layer.offset)),
+            Some((groups::tiles3d_tile(shared, &tile)?, None)),
+            Some((
+                groups::splats_data(shared, &shared.materials.kernels.get()?.data_layout, &data),
+                None,
+            )),
+        ]),
+        #[cfg(feature = "webgl")]
+        draw::Bindings::Splats { .. } => None,
         draw::Bindings::Ground { .. } | draw::Bindings::Own { .. } => None,
     }
 }
@@ -162,6 +173,9 @@ pub struct Materials {
     pub lines: OnceCell<Rc<crate::render::layers::features::lines::Pipelines>>,
     /// A 3D Tiles layer's meshes and points (`Material::Tiles3d`, `Material::TilePoints`)
     pub tiles3d: OnceCell<Rc<crate::render::layers::tiles3d::materials::Pipelines>>,
+    /// Its splats' kernels and material (`compute::Kernel::Splats*`, `Material::Splats`; WebGPU and native)
+    #[cfg(not(feature = "webgl"))]
+    pub kernels: OnceCell<Rc<crate::render::layers::tiles3d::kernels::Kernels>>,
 }
 
 impl Materials {
@@ -181,6 +195,10 @@ impl Materials {
             Material::Network { .. } => self.network.get().map(|network| &network.steps),
             Material::Flow => self.flow.get().map(|flow| &flow.steps),
             Material::Tiles3d { .. } | Material::TilePoints => self.tiles3d.get().map(|tiles| &tiles.steps),
+            #[cfg(not(feature = "webgl"))]
+            Material::Splats => self.kernels.get().map(|kernels| &kernels.steps),
+            #[cfg(feature = "webgl")]
+            Material::Splats => None,
             Material::Symbols { .. } => self.symbols.get().map(|symbols| &symbols.steps),
             Material::Models { .. } => self.models.get().map(|models| &models.steps),
             _ => self.tiles.get(),

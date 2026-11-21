@@ -23,6 +23,8 @@ pub mod draw;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod fetch;
 pub(crate) mod gpu;
+#[cfg(not(feature = "webgl"))]
+pub mod kernels;
 mod load;
 pub mod materials;
 mod splats;

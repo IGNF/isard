@@ -248,6 +248,7 @@ pub fn attributes(vertices: &VertexBuffer) -> Vec<wgpu::VertexAttribute> {
                 material::Format::Unorm16x2 => wgpu::VertexFormat::Unorm16x2,
                 material::Format::Unorm8x4 => wgpu::VertexFormat::Unorm8x4,
                 material::Format::Uint16x2 => wgpu::VertexFormat::Uint16x2,
+                material::Format::Float16x2 => wgpu::VertexFormat::Float16x2,
             },
             offset: u64::from(a.offset),
             shader_location: a.location,

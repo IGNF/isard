@@ -6,14 +6,16 @@
 //! later, the order before it drawn meanwhile; without a worker pool, on this thread, `BUDGET` splats a frame at most,
 //! the nearest tiles first, the others the frames after.
 //!
-//! On WebGPU, a compute pass before the frame's sorts the tiles the view turned from, then projects each splat once
-//! (`splats.wgsl`), in the order drawn, into a buffer its quad's corners read as an instance; the WebGL2 fallback,
-//! without compute, projects it at each corner.
+//! On WebGPU and natively, the scene's (`isard_scene::city::splats`): a compute pass before the frame's sorts the tiles
+//! the view turned from, then projects each splat once in the order drawn (`kernels`), into a buffer its quad's corners
+//! read as an instance; the WebGL2 fallback, without compute, projects it at each corner. Here the fallback's sort, and
+//! the target WebGPU draws them into when they are hidden by the scene's depth (`Alone`).
 
 #[cfg(target_arch = "wasm32")]
 use super::fetch::js_get;
 use super::gpu::GpuSplats;
 use crate::render::shaders::{self, Shader};
+#[cfg(target_arch = "wasm32")]
 use std::cell::Cell;
 #[cfg(target_arch = "wasm32")]
 use std::cell::RefCell;
@@ -30,39 +32,12 @@ use wasm_bindgen_futures::JsFuture;
 /// The splats are projected by a compute pass (WebGPU), else at each corner of their quads (the WebGL2 fallback)
 pub const PROJECTED: bool = !cfg!(feature = "webgl");
 
-/// Bytes of a projected splat (`splats.wgsl`): its center (clip), its axes (two half floats each), its color and
-/// opacity (RGBA8), its extent
-const PROJECTED_STRIDE: u64 = 32;
-
-/// Splats a workgroup of the projection and of the sort handles (`splats.wgsl`, `sort.wgsl`)
-const WORKGROUP: u32 = 256;
-/// Workgroups a row of a dispatch, the most a dimension takes
-const ROW: u32 = 65_535;
-/// The sort's bins (`sort.wgsl`)
-const BINS: u64 = 65_536;
-
-/// The workgroups for `count` splats: in rows of `ROW` past that many (the shaders' index `x + y × ROW × WORKGROUP`)
-fn grid(count: u32) -> (u32, u32) {
-    let groups = count.div_ceil(WORKGROUP);
-
-    (groups.min(ROW), groups.div_ceil(ROW))
-}
-
 /// A projected splat, an instance of the quad drawn (`tiles3d.wgsl`'s `vertex_projected`)
 pub const PROJECTED_VERTICES: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {
-    array_stride: PROJECTED_STRIDE,
+    array_stride: isard_scene::city::splats::PROJECTED_STRIDE as u64,
     step_mode: wgpu::VertexStepMode::Instance,
     attributes: &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float16x2, 2 => Float16x2, 3 => Unorm8x4, 4 => Float32],
 };
-
-/// A tile's splats projected for the frame: their buffer, and the projection's group (2) binding it with their order
-pub struct Projection {
-    pub buffer: wgpu::Buffer,
-    group: wgpu::BindGroup,
-}
-
-/// The view's turn (the cosine between the directions) under which a tile's order is kept: about a degree
-const KEEP: f32 = 0.999_85;
 
 /// Splats sorted a frame at most (a tile at least), on this thread
 pub const BUDGET: usize = 500_000;
@@ -182,188 +157,9 @@ pub fn receive(splats: &mut GpuSplats, queue: &wgpu::Queue) {
     }
 }
 
-/// The sort's uniforms (`sort.wgsl`'s `Sort`)
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct SortUniforms {
-    direction: [f32; 4],
-    span: f32,
-    count: u32,
-    pad: [u32; 2],
-}
-
-/// The sort on the GPU (WebGPU): its four dispatches' pipelines, its group's layout, and the bins every tile's sort
-/// counts in, one tile after the other
-pub struct GpuSort {
-    clear: wgpu::ComputePipeline,
-    count: wgpu::ComputePipeline,
-    scan: wgpu::ComputePipeline,
-    place: wgpu::ComputePipeline,
-    layout: wgpu::BindGroupLayout,
-    bins: wgpu::Buffer,
-}
-
-impl GpuSort {
-    /// The pipelines of `module` (`sort.wgsl` in it), groups 0 and 1 the projection's (`layouts`), 3 the splats' data
-    pub fn new(
-        device: &wgpu::Device,
-        module: &wgpu::ShaderModule,
-        shared: &crate::render::Shared,
-        (layer_layout, splat_layout): (&wgpu::BindGroupLayout, &wgpu::BindGroupLayout),
-    ) -> Self {
-        let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::COMPUTE,
-            ty: wgpu::BindingType::Buffer {
-                ty,
-                has_dynamic_offset: false,
-                min_binding_size: None,
-            },
-            count: None,
-        };
-        let storage = wgpu::BufferBindingType::Storage { read_only: false };
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("3d tiles splats sort"),
-            entries: &[
-                entry(4, wgpu::BufferBindingType::Uniform),
-                entry(5, storage),
-                entry(6, storage),
-                entry(7, storage),
-            ],
-        });
-        let pipeline_layout =
-            shared.pipeline_layout(device, "3d tiles splats sort", &[layer_layout, &layout, splat_layout]);
-        let pipeline = |entry_point| {
-            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some("3d tiles splats sort"),
-                layout: Some(&pipeline_layout),
-                module,
-                entry_point: Some(entry_point),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                cache: None,
-            })
-        };
-
-        Self {
-            clear: pipeline("clear"),
-            count: pipeline("count"),
-            scan: pipeline("scan"),
-            place: pipeline("place"),
-            bins: device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("3d tiles splats bins"),
-                size: BINS * 4,
-                usage: wgpu::BufferUsages::STORAGE,
-                mapped_at_creation: false,
-            }),
-            layout,
-        }
-    }
-}
-
-/// A tile's sort on the GPU: its uniforms, its splats' bins, its group; `due` once the view turned, until the next
-/// projection sorts them
-pub struct TileSort {
-    uniforms: wgpu::Buffer,
-    _keys: wgpu::Buffer,
-    group: wgpu::BindGroup,
-    due: Cell<bool>,
-}
-
-impl TileSort {
-    /// The sort of `count` splats drawn in `order`, its group bound to the bins of `sort`
-    fn new(device: &wgpu::Device, sort: &GpuSort, order: &wgpu::Buffer, count: u32) -> Self {
-        let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("3d tiles splats sort"),
-            size: size_of::<SortUniforms>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let keys = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("3d tiles splats bins of each"),
-            size: u64::from(count.max(1)) * 4,
-            usage: wgpu::BufferUsages::STORAGE,
-            mapped_at_creation: false,
-        });
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("3d tiles splats sort"),
-            layout: &sort.layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: uniforms.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: sort.bins.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 6,
-                    resource: keys.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 7,
-                    resource: order.as_entire_binding(),
-                },
-            ],
-        });
-
-        Self {
-            uniforms,
-            _keys: keys,
-            group,
-            due: Cell::new(false),
-        }
-    }
-}
-
-/// Sorts a tile's splats on the GPU for `direction` (WebGPU): its uniforms written, the sort due in the next projection;
-/// the bytes its first sort held
-pub fn resort_on_gpu(
-    splats: &mut GpuSplats,
-    direction: [f32; 3],
-    (device, queue): (&wgpu::Device, &wgpu::Queue),
-    sort: &GpuSort,
-) -> usize {
-    let mut held = 0;
-
-    if splats.sort.is_none() {
-        held = splats.count as usize * 4;
-        splats.sort = Some(TileSort::new(device, sort, &splats.order, splats.count));
-    }
-
-    let Some(made) = &splats.sort else {
-        return held;
-    };
-    // The depths of the box's corners along the view: the farthest and the nearest
-    let [lo, hi] = splats.bounds;
-    let depths = (0..8).map(|k| {
-        let corner = [0, 1, 2].map(|axis| if k >> axis & 1 == 0 { lo[axis] } else { hi[axis] });
-
-        dot(corner, direction)
-    });
-    let (near, far) = depths.fold((f32::INFINITY, f32::NEG_INFINITY), |(n, f), d| (n.min(d), f.max(d)));
-    let uniforms = SortUniforms {
-        direction: [direction[0], direction[1], direction[2], far],
-        span: (near - far).min(-1e-6),
-        count: splats.count,
-        pad: [0; 2],
-    };
-
-    queue.write_buffer(&made.uniforms, 0, bytemuck::bytes_of(&uniforms));
-    made.due.set(true);
-    splats.sorted_for = Some(direction);
-
-    held
-}
-
-/// Whether a tile's splats were sorted for a view turned from `direction` (the view's in the tile's frame, unit)
+/// Whether a tile's splats were sorted for a view turned from `direction` (the scene's rule: `splats::turned`)
 pub fn turned(splats: &GpuSplats, direction: [f32; 3]) -> bool {
-    splats.sorted_for.is_none_or(|sorted| dot(sorted, direction) < KEEP)
-}
-
-/// The dot product of two vectors
-fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    isard_scene::city::splats::turned(splats.sorted_for, direction)
 }
 
 /// Sorts a tile's splats for `direction`, writing their order to its buffer
@@ -378,88 +174,6 @@ pub fn resort(
     sort_splats(&splats.centers, direction, order, sorting);
     queue.write_buffer(&splats.order, 0, bytemuck::cast_slice(order));
     splats.sorted_for = Some(direction);
-}
-
-/// The layout of the projection's group (2): a tile's order of its splats, and those projected
-pub fn projection_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    let storage = |binding, read_only| wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::COMPUTE,
-        ty: wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Storage { read_only },
-            has_dynamic_offset: false,
-            min_binding_size: None,
-        },
-        count: None,
-    };
-
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("3d tiles splats projection"),
-        entries: &[storage(9, true), storage(10, false)],
-    })
-}
-
-/// A tile's splats' projection, made the first time they are drawn: the bytes it holds
-pub fn project(splats: &mut GpuSplats, device: &wgpu::Device, layout: &wgpu::BindGroupLayout) -> usize {
-    if splats.projection.is_some() {
-        return 0;
-    }
-
-    let bytes = u64::from(splats.count) * PROJECTED_STRIDE;
-    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("3d tiles splats projected"),
-        size: bytes,
-        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::VERTEX,
-        mapped_at_creation: false,
-    });
-    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("3d tiles splats projection"),
-        layout,
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 9,
-                resource: splats.order.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 10,
-                resource: buffer.as_entire_binding(),
-            },
-        ],
-    });
-
-    splats.projection = Some(Projection { buffer, group });
-
-    bytes as usize
-}
-
-/// Records the sort of a tile's splats if due, then their projection by `project` (groups 0 and 1 set)
-pub fn dispatch(
-    pass: &mut wgpu::ComputePass<'_>,
-    splats: &GpuSplats,
-    (project, sort): (&wgpu::ComputePipeline, Option<&GpuSort>),
-) {
-    let Some(projection) = &splats.projection else {
-        return;
-    };
-    let (x, y) = grid(splats.count);
-
-    pass.set_bind_group(3, &splats.group, &[]);
-    if let (Some(sort), Some(tile)) = (sort, &splats.sort)
-        && tile.due.replace(false)
-    {
-        pass.set_bind_group(2, &tile.group, &[]);
-        pass.set_pipeline(&sort.clear);
-        pass.dispatch_workgroups((BINS / u64::from(WORKGROUP)) as u32, 1, 1);
-        pass.set_pipeline(&sort.count);
-        pass.dispatch_workgroups(x, y, 1);
-        pass.set_pipeline(&sort.scan);
-        pass.dispatch_workgroups(1, 1, 1);
-        pass.set_pipeline(&sort.place);
-        pass.dispatch_workgroups(x, y, 1);
-        pass.set_pipeline(project);
-    }
-    pass.set_bind_group(2, &projection.group, &[]);
-    pass.dispatch_workgroups(x, y, 1);
 }
 
 /// The format of the splats' own target: the frame's (premultiplied, blended the same way)
@@ -499,7 +213,7 @@ impl AlonePipelines {
         };
         let depth_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("3d tiles splats scene depth"),
-            entries: &[texture(8)],
+            entries: &[texture(9)],
         });
         let compose_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("3d tiles splats laid over"),
@@ -628,7 +342,7 @@ impl Alone {
         };
 
         Self {
-            depth_group: group(&pipelines.depth_layout, 8, scene_depth),
+            depth_group: group(&pipelines.depth_layout, 9, scene_depth),
             compose_group: group(&pipelines.compose_layout, 0, &view),
             view,
             size,

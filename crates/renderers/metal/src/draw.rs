@@ -9,6 +9,7 @@
 use crate::device::Device;
 use crate::memory::{Memory, MetalTexture, Objects};
 use crate::shaders::{Slot, TextureKind, Translated, translate, vertex_buffer};
+use isard_core::draw::compute::{DispatchList, Dispatched, Kernel, WORKGROUP};
 use isard_core::draw::effect::{self, EffectDraw};
 use isard_core::draw::gpu::{Buffer, Gpu, Image, Object, TargetFormat};
 use isard_core::draw::graph::{Drawn, Part};
@@ -23,13 +24,13 @@ use objc2::runtime::ProtocolObject;
 use objc2_foundation::NSString;
 use objc2_metal::{
     MTLBlendFactor, MTLBlendOperation, MTLBlitCommandEncoder, MTLBuffer, MTLClearColor, MTLColorWriteMask,
-    MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCompareFunction, MTLCullMode, MTLDepthStencilDescriptor,
-    MTLDepthStencilState, MTLDevice, MTLIndexType, MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat,
-    MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLRenderPipelineDescriptor,
-    MTLRenderPipelineState, MTLResourceOptions, MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter,
-    MTLSamplerState, MTLSize, MTLStencilDescriptor, MTLStencilOperation, MTLStorageMode, MTLStoreAction, MTLTexture,
-    MTLTextureDescriptor, MTLTextureType, MTLTextureUsage, MTLVertexDescriptor, MTLVertexFormat, MTLVertexStepFunction,
-    MTLWinding,
+    MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCompareFunction, MTLComputeCommandEncoder,
+    MTLComputePipelineState, MTLCullMode, MTLDepthStencilDescriptor, MTLDepthStencilState, MTLDevice, MTLIndexType,
+    MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder,
+    MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLResourceOptions,
+    MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerState, MTLSize, MTLStencilDescriptor,
+    MTLStencilOperation, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureType,
+    MTLTextureUsage, MTLVertexDescriptor, MTLVertexFormat, MTLVertexStepFunction, MTLWinding,
 };
 use std::cell::RefCell;
 
@@ -168,6 +169,7 @@ fn vertex_descriptor(vertices: material::Vertices) -> Retained<MTLVertexDescript
                     material::Format::Unorm16x2 => MTLVertexFormat::UShort2Normalized,
                     material::Format::Unorm8x4 => MTLVertexFormat::UChar4Normalized,
                     material::Format::Uint16x2 => MTLVertexFormat::UShort2,
+                    material::Format::Float16x2 => MTLVertexFormat::Half2,
                 });
                 at.setOffset(attribute.offset as usize);
                 at.setBufferIndex(buffer);
@@ -215,6 +217,7 @@ fn groups_of(bindings: Bindings<'_>) -> Vec<Group<'_>> {
             image,
         } => vec![overlay, primitive, image],
         Bindings::Tiles3d { layer, tile, image } => vec![layer, tile, image],
+        Bindings::Splats { layer, tile, data } => vec![layer, tile, data],
         Bindings::Volumes {
             overlay,
             features,
@@ -543,6 +546,11 @@ pub struct FrameTime {
     pub draws: u32,
 }
 
+/// A compiled module of Metal shaders
+type Library = Retained<ProtocolObject<dyn MTLLibrary>>;
+/// A compute kernel's pipeline
+type KernelPipeline = Retained<ProtocolObject<dyn MTLComputePipelineState>>;
+
 /// The renderer: a device, its queue and memory, the pipelines made so far
 pub struct Renderer {
     device: Device,
@@ -563,6 +571,12 @@ pub struct Renderer {
     linear: Retained<ProtocolObject<dyn MTLSamplerState>>,
     compare: Retained<ProtocolObject<dyn MTLSamplerState>>,
     steps: RefCell<Vec<Steps>>,
+    /// The compute kernels' module (the 3D Tiles' splats': one for every kernel), made with the first, and the
+    /// pipelines of the kernels dispatched so far
+    kernel_module: RefCell<Option<(Translated, Library)>>,
+    kernels: RefCell<Vec<(Kernel, KernelPipeline)>>,
+    /// The view's uniforms the kernels read (group 0)
+    compute_view: RefCell<Option<Buffer>>,
 }
 
 /// A texture of `size` (one of an array's layers), `samples` a pixel
@@ -643,6 +657,9 @@ impl Renderer {
             linear,
             compare,
             steps: RefCell::default(),
+            kernel_module: RefCell::default(),
+            kernels: RefCell::default(),
+            compute_view: RefCell::default(),
         })
     }
 
@@ -1080,6 +1097,108 @@ impl Renderer {
         Ok(last)
     }
 
+    /// `lists`' dispatches encoded in turn and committed, before the frames drawn after them: each kernel with the view
+    /// (group 0, `view`), its groups from 1 and the sizes of the arrays it reads the length of
+    ///
+    /// # Errors
+    ///
+    /// A module Metal does not take, or a kernel it does not make
+    pub fn dispatch(&self, view: &View, lists: &[(&DispatchList, &dyn Dispatched)]) -> Result<(), String> {
+        if lists.iter().all(|(list, _)| list.is_empty()) {
+            return Ok(());
+        }
+        for (list, _) in lists {
+            for dispatch in list.iter() {
+                self.make_kernel(dispatch.kernel)?;
+            }
+        }
+
+        let mut compute_view = self.compute_view.borrow_mut();
+        let view_buffer = compute_view.get_or_insert_with(|| self.memory.uniforms(size_of::<ViewUniforms>() as u64));
+
+        self.memory.write(
+            view_buffer,
+            0,
+            bytemuck::bytes_of(&ViewUniforms::new(view, (0, false), &NO_CLIP)),
+        );
+        self.memory.flush();
+
+        let module = self.kernel_module.borrow();
+        let (translated, _) = module.as_ref().ok_or("the kernels' module")?;
+        let kernels = self.kernels.borrow();
+        let commands = self.queue.commandBuffer().ok_or("a command buffer")?;
+        let encoder = commands.computeCommandEncoder().ok_or("a compute encoder")?;
+
+        for (list, resources) in lists {
+            for dispatch in list.iter() {
+                let (Some(groups), Some((_, state))) = (
+                    resources.groups(dispatch),
+                    kernels.iter().find(|(kernel, _)| *kernel == dispatch.kernel),
+                ) else {
+                    continue;
+                };
+
+                encoder.setComputePipelineState(state);
+                self.bind_compute(&encoder, translated, 0, &Group::new(view_buffer, &[]));
+                for (group, bound) in (1..).zip(&groups) {
+                    self.bind_compute(&encoder, translated, group, bound);
+                }
+                self.bind_sizes(&encoder, translated, &groups);
+
+                let [x, y, z] = dispatch.workgroups;
+
+                // Serial dispatches: each sees the writes of the one before (a sort's clear, count, scan, place)
+                encoder.dispatchThreadgroups_threadsPerThreadgroup(
+                    MTLSize {
+                        width: x as usize,
+                        height: y as usize,
+                        depth: z as usize,
+                    },
+                    MTLSize {
+                        width: WORKGROUP as usize,
+                        height: 1,
+                        depth: 1,
+                    },
+                );
+            }
+        }
+        encoder.endEncoding();
+        commands.commit();
+
+        Ok(())
+    }
+
+    /// The pipeline of `kernel`, made the first time (its module translated and compiled with the first kernel)
+    fn make_kernel(&self, kernel: Kernel) -> Result<(), String> {
+        if self.kernels.borrow().iter().any(|(made, _)| *made == kernel) {
+            return Ok(());
+        }
+
+        let mut module = self.kernel_module.borrow_mut();
+
+        if module.is_none() {
+            let translated = translate(&kernel.shader(), &[])?;
+            let library = self.device.library(&translated.source)?;
+
+            *module = Some((translated, library));
+        }
+
+        let (translated, library) = module.as_ref().ok_or("the kernels' module")?;
+        let function = translated
+            .entry_point(kernel.entry())
+            .and_then(|msl| library.newFunctionWithName(&NSString::from_str(msl)))
+            .ok_or_else(|| format!("no entry point {}", kernel.entry()))?;
+        let state = self
+            .device
+            .metal()
+            .newComputePipelineStateWithFunction_error(&function)
+            .map_err(|e| format!("{}: {e}", kernel.entry()))?;
+
+        self.kernels.borrow_mut().push((kernel, state));
+
+        Ok(())
+    }
+
     /// The pipelines of `material`'s steps in `pass` into attachments of `samples` a pixel, made the first time
     fn make(&self, material: Material, pass: Pass, samples: usize) -> Result<(), String> {
         if self
@@ -1305,6 +1424,114 @@ impl Renderer {
         }
 
         Ok(())
+    }
+
+    /// A group of the module bound at its slots for a kernel, as `bind` binds it for a draw
+    fn bind_compute(
+        &self,
+        encoder: &ProtocolObject<dyn MTLComputeCommandEncoder>,
+        translated: &Translated,
+        group: u32,
+        bound: &Group,
+    ) {
+        let objects = self.memory.objects();
+
+        for (&(_, binding), &slot) in translated.slots.range((group, 0)..(group + 1, 0)) {
+            match slot {
+                Slot::Buffer(at) => {
+                    let (buffer, offset): (&ProtocolObject<dyn MTLBuffer>, usize) = if binding == 0 {
+                        let Some(uniforms) = bound.uniforms else {
+                            continue;
+                        };
+
+                        (objects.buffer(uniforms), bound.offset.unwrap_or(0) as usize)
+                    } else {
+                        let Some(buffer) = bound
+                            .objects
+                            .get(binding as usize - 1)
+                            .copied()
+                            .flatten()
+                            .and_then(|o| objects.buffer_of(o))
+                        else {
+                            continue;
+                        };
+
+                        (buffer, 0)
+                    };
+
+                    // SAFETY: the group's buffer at its slot, as large as the kernel reads it (the scene made it so)
+                    unsafe {
+                        encoder.setBuffer_offset_atIndex(Some(buffer), offset, usize::from(at));
+                    }
+                }
+                Slot::Texture(at) => {
+                    let object: Option<Object> = (binding as usize)
+                        .checked_sub(1)
+                        .and_then(|i| bound.objects.get(i).copied().flatten());
+                    let texture = object.and_then(|o| objects.texture(o)).unwrap_or_else(|| {
+                        match translated.textures.get(&(group, binding)) {
+                            Some(TextureKind::Uint) => &self.empties.uint,
+                            Some(TextureKind::FloatArray) => &self.empties.float_array,
+                            _ => &self.empties.float,
+                        }
+                    });
+
+                    // SAFETY: a texture of the kind the binding reads
+                    unsafe {
+                        encoder.setTexture_atIndex(Some(texture), usize::from(at));
+                    }
+                }
+                Slot::Sampler(at) | Slot::Comparison(at) => {
+                    let sampler = if matches!(slot, Slot::Comparison(_)) {
+                        &self.compare
+                    } else {
+                        &self.linear
+                    };
+
+                    // SAFETY: a sampler at a sampler slot
+                    unsafe {
+                        encoder.setSamplerState_atIndex(Some(sampler), usize::from(at));
+                    }
+                }
+            }
+        }
+    }
+
+    /// The sizes of the runtime-sized arrays a kernel reads the length of, at the module's sizes' slot: each its bound
+    /// buffer's bytes (0 where none is bound)
+    fn bind_sizes(
+        &self,
+        encoder: &ProtocolObject<dyn MTLComputeCommandEncoder>,
+        translated: &Translated,
+        groups: &[Group],
+    ) {
+        if translated.runtime_arrays.is_empty() {
+            return;
+        }
+
+        let objects = self.memory.objects();
+        let sizes: Vec<u32> = translated
+            .runtime_arrays
+            .iter()
+            .map(|&(group, binding)| {
+                (group as usize)
+                    .checked_sub(1)
+                    .and_then(|g| groups.get(g))
+                    .and_then(|bound| bound.objects.get((binding as usize).checked_sub(1)?).copied().flatten())
+                    .and_then(|o| objects.buffer_of(o))
+                    .map_or(0, |buffer| u32::try_from(buffer.length()).unwrap_or(u32::MAX))
+            })
+            .collect();
+        let bytes: &[u8] = bytemuck::cast_slice(&sizes);
+
+        // SAFETY: the sizes' bytes, copied by Metal as the dispatch is encoded
+        unsafe {
+            encoder.setBytes_length_atIndex(
+                std::ptr::NonNull::new(bytes.as_ptr().cast_mut().cast()).expect("a slice's pointer"),
+                bytes.len(),
+                usize::from(translated.sizes),
+            );
+        }
     }
 
     /// A group of the module bound at its slots, for both stages: its uniforms (binding 0), its objects (bindings 1

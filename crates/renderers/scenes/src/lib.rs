@@ -611,3 +611,77 @@ pub fn feature_rgba(count: u32) -> Vec<u8> {
         })
         .collect()
 }
+
+/// Where `tiles3d_splats`' tileset is served (its tile beside it: `SPLATS_TILE`)
+pub const SPLATS_TILESET_URL: &str = "https://tiles3d.test/splats/tileset.json";
+/// Where its tile is served: `splats_glb`
+pub const SPLATS_TILE: &str = "https://tiles3d.test/splats/splats.glb";
+
+/// `tiles3d_splats`' tileset: `splats_glb` at the center, in the ground's frame (as `tileset_json`), refined no further
+#[must_use]
+pub fn splats_tileset_json() -> String {
+    tileset_json().replace("model.glb", "splats.glb")
+}
+
+/// A GLB of 36 Gaussian splats (`KHR_gaussian_splatting`, its accessors): a grid of 6 × 6 rising in steps, each at
+/// its own depth along any view (the sort's places within one of its 65,536 bins are not stable), its own color,
+/// round, 3 metres across, a little translucent
+#[must_use]
+pub fn splats_glb() -> Vec<u8> {
+    let count = 36usize;
+    let positions: Vec<f32> = (0..count)
+        .flat_map(|i| {
+            let (column, row) = ((i % 6) as f32 - 2.5, (i / 6) as f32 - 2.5);
+
+            // glTF's y up: east, up, south
+            [column * 12.0, 10.0 + i as f32 * 1.7, row * 12.0 + i as f32 * 0.37]
+        })
+        .collect();
+    let rotations: Vec<f32> = (0..count).flat_map(|_| [0.0, 0.0, 0.0, 1.0]).collect();
+    let scales: Vec<f32> = (0..count).flat_map(|_| [3.0, 3.0, 3.0]).collect();
+    let colors: Vec<f32> = (0..count)
+        .flat_map(|i| {
+            let t = i as f32 / 35.0;
+
+            [0.9 - 0.7 * t, 0.3 + 0.4 * t, 0.2 + 0.7 * t, 0.85]
+        })
+        .collect();
+    let mut bin = Vec::new();
+    let mut views = Vec::new();
+
+    for part in [&positions, &rotations, &scales, &colors] {
+        let bytes: &[u8] = bytemuck::cast_slice(part);
+
+        views.push(format!(
+            r#"{{"buffer":0,"byteOffset":{},"byteLength":{}}}"#,
+            bin.len(),
+            bytes.len()
+        ));
+        bin.extend_from_slice(bytes);
+    }
+
+    let json = format!(
+        r#"{{"asset":{{"version":"2.0"}},"extensionsUsed":["KHR_gaussian_splatting"],"scene":0,"scenes":[{{"nodes":[0]}}],"nodes":[{{"mesh":0}}],"meshes":[{{"primitives":[{{"mode":0,"attributes":{{"POSITION":0,"KHR_gaussian_splatting:ROTATION":1,"KHR_gaussian_splatting:SCALE":2,"COLOR_0":3}},"extensions":{{"KHR_gaussian_splatting":{{}}}}}}]}}],"accessors":[{{"bufferView":0,"componentType":5126,"count":{count},"type":"VEC3","min":[-30,10,-30],"max":[30,80,40]}},{{"bufferView":1,"componentType":5126,"count":{count},"type":"VEC4"}},{{"bufferView":2,"componentType":5126,"count":{count},"type":"VEC3"}},{{"bufferView":3,"componentType":5126,"count":{count},"type":"VEC4"}}],"bufferViews":[{}],"buffers":[{{"byteLength":{}}}]}}"#,
+        views.join(","),
+        bin.len()
+    );
+    let mut json = json.into_bytes();
+
+    while !json.len().is_multiple_of(4) {
+        json.push(b' ');
+    }
+
+    let mut glb = Vec::new();
+
+    glb.extend_from_slice(b"glTF");
+    glb.extend_from_slice(&2u32.to_le_bytes());
+    glb.extend_from_slice(&((12 + 8 + json.len() + 8 + bin.len()) as u32).to_le_bytes());
+    glb.extend_from_slice(&(json.len() as u32).to_le_bytes());
+    glb.extend_from_slice(b"JSON");
+    glb.extend_from_slice(&json);
+    glb.extend_from_slice(&(bin.len() as u32).to_le_bytes());
+    glb.extend_from_slice(b"BIN\0");
+    glb.extend_from_slice(&bin);
+
+    glb
+}
