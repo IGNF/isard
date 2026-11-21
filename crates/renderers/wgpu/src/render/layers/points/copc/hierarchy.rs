@@ -35,7 +35,7 @@ pub type Inverse = Rc<dyn Fn(&[f64]) -> Vec<f64>>;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PointCloudCrs {
     /// Its altitudes are above the geoid (NGF-IGN69), raised by the RAF20 geoid height; else as the file's CRS says
-    /// (Lambert 93 and the CC zones, a WKT naming IGN69 or NGF: `lidar::crs::geoid_by_default`)
+    /// (Lambert 93 and the CC zones, a WKT naming IGN69 or NGF: `isard_geodesy::wkt::geoid_by_default`)
     pub geoid: Option<bool>,
     /// Metres of a unit of z; else the WKT's vertical unit, else 1
     pub vertical_scale: Option<f64>,
@@ -201,12 +201,12 @@ fn not_built_in(code: u32) -> String {
     format!("the CRS of the file, EPSG:{code}, is not built in: give it as `crs` (proj4('EPSG:{code}'))")
 }
 
-/// The CRS of a file from its WKT (`lidar::crs`: its EPSG code, its vertical unit): the page's or the application's own
+/// The CRS of a file from its WKT (`isard_geodesy::wkt`: its EPSG code, its vertical unit): the page's or the application's own
 /// when it has one (`own`), else the one built in that the code names; its ground from the options (`options`) over
 /// what the file says (the geoid by default for Lambert 93, the CC zones, a WKT naming IGN69 or NGF); the metres of its
 /// units measured at the octree's center. Every platform's
 fn resolve_crs(wkt: Option<&str>, info: &Info, (resolve, options): (&Resolve, &PointCloudCrs)) -> Result<Crs, String> {
-    let file = lidar::crs::wkt_crs(wkt.unwrap_or_default());
+    let file = isard_geodesy::wkt::read(wkt.unwrap_or_default());
     let (inverse, code) = if let Some((inverse, code)) = own(wkt, file.code, resolve)? {
         (inverse, code.or(file.code))
     } else {
@@ -217,7 +217,9 @@ fn resolve_crs(wkt: Option<&str>, info: &Info, (resolve, options): (&Resolve, &P
     let mut crs = Crs {
         inverse,
         units: Units {
-            geoid: options.geoid.unwrap_or_else(|| lidar::crs::geoid_by_default(code, wkt)),
+            geoid: options
+                .geoid
+                .unwrap_or_else(|| isard_geodesy::wkt::geoid_by_default(code, wkt)),
             vertical: options.vertical_scale.or(file.vertical_scale).unwrap_or(1.0),
             metres: 1.0,
             offset: options.vertical_offset.unwrap_or(0.0),

@@ -119,7 +119,7 @@ const BUDGETS = {
   // 785.6 the clipping volume in the core (`isard_core::analysis::clip`), every backend's; `Material::clipped`     +0.6
   // 786.1 the point clouds' review: their look, node and loading one implementation each (`Look::of`, `Draw::of`,
   //       `NodeLoad`), a whole small file's part shared; the 3D Tiles cut by the clipping volume again        +0.5
-  // 789.3 a point cloud's CRS read by the engine from its file (`isard_lidar::crs`: the WKT, a proj4 definition, an
+  // 789.3 a point cloud's CRS read by the engine from its file (`isard_geodesy::wkt`: the WKT, a proj4 definition, an
   //       EPSG name), the browser's and the native engine's; read on bytes, no float parser nor string searcher +3.2
   // 789.9 a point cloud's default classes and ramp in the engine (`isard_lidar::style`), drawn before the page's
   //       style and natively                                                                                +0.6
@@ -212,7 +212,7 @@ const BUDGETS = {
   //        `Material::Edl`, `Pass::Offscreen`, #529, step 8)                                                    +2.3
   // 1665.0 the point clouds' review: their look, node and loading one implementation each (`Look::of`, `Draw::of`,
   //        `NodeLoad`), a whole small file's part shared; the 3D Tiles cut by the clipping volume again       +0.6
-  // 1669.8 a point cloud's CRS read by the engine from its file (`isard_lidar::crs`), the browser's and the native
+  // 1669.8 a point cloud's CRS read by the engine from its file (`isard_geodesy::wkt`), the browser's and the native
   //        engine's                                                                                           +4.8
   // 1670.4 a point cloud's default classes and ramp in the engine (`isard_lidar::style`)                       +0.6
   'isard_webgl2_bg.wasm': 1670.4,

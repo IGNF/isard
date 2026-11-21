@@ -176,7 +176,7 @@ export const classPalette = (overrides: Record<number, ClassStyle> = {}): Uint8A
 
 /**
  * The page's CRS for a point cloud's file, asked by the engine for each file (it reads the file's WKT itself:
- * `isard_lidar::crs`): the `crs` option, else the CRS registered (`registerCrs`) or built in (the geodesy module, the
+ * `isard_geodesy::wkt`): the `crs` option, else the CRS registered (`registerCrs`) or built in (the geodesy module, the
  * native engine's `crates/geodesy`) that the file's EPSG code names; undefined for an unknown one
  */
 export const ownCrs =
@@ -196,11 +196,11 @@ export const ownCrs =
       return { inverse: inverseOf(getCrs(options.crs)), ...(named === undefined ? {} : { code: named }) };
     }
 
-    const name = code === undefined ? undefined : `EPSG:${code}`;
+    if (code === undefined) return undefined;
 
-    return code === undefined || name === undefined || !isKnownCrs(name)
-      ? undefined
-      : { inverse: inverseOf(getCrs(name)), code };
+    const name = `EPSG:${code}`;
+
+    return isKnownCrs(name) ? { inverse: inverseOf(getCrs(name)), code } : undefined;
   };
 
 /** The geoid as the engine takes it: 1 yes, 0 no, not a number unsaid */
@@ -210,8 +210,10 @@ const geoidNumber = (geoid: boolean | undefined): number => {
   return geoid ? 1 : 0;
 };
 
-/** What the page says of a cloud's altitudes, as the engine takes it (`addPointCloud`'s `crs`): the geoid (1, 0, else
- * unsaid), the vertical scale and offset (not a number: unsaid) */
+/**
+ * What the page says of a cloud's altitudes, as the engine takes it (`addPointCloud`'s `crs`): the geoid (1, 0, else
+ * unsaid), the vertical scale and offset (not a number: unsaid)
+ */
 const crsNumbers = (options: Pick<PointCloudOptions, 'geoid' | 'verticalScale' | 'verticalOffset'>): Float64Array =>
   Float64Array.of(
     geoidNumber(options.geoid),

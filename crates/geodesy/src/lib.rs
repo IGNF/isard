@@ -8,6 +8,8 @@
 //! - `projection`: the projections built in (Lambert-93, the CC zones, the polar stereographic grids, the UTM zones and
 //!   the overseas territories' grids), forward and inverse, the meridians' convergence and the scale factor
 //! - `crs`: the CRSs built in by EPSG code or name, the projections with longitudes and latitudes and Web Mercator
+//! - `wkt`: the CRS a file says it is in (its WKT, a proj4 definition, an EPSG name), and whether its altitudes are
+//!   above the geoid by default
 //! - `orientation`: a vehicle's attitude, turned from a grid's north to the true north
 //! - `module` (feature `module`): the geodesy module, the SDK's CRSs on the crate (`data/crs.ts`)
 
@@ -20,3 +22,4 @@ pub mod geoid;
 mod module;
 pub mod orientation;
 pub mod projection;
+pub mod wkt;

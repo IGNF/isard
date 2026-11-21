@@ -29,6 +29,7 @@ cargo test -p isard-lidar     # the unit tests, on the files of data/
 | `frame` | the file's coordinates (its CRS) to ECEF offsets, through a grid of positions computed exactly |
 | `points` | the records of a chunk to the GPU's vertices |
 | `stream` | what the engines' point cloud layers share apart from the GPU: the style, the rate of the requests, the nodes' grids |
+| `style` | the default classes (ASPRS, LiDAR HD) and ramp of the altitudes, the textures drawn from them; the browser's and the native engine's, the page's tables checked against them (`tests/style.rs`) |
 | `laz` (feature `laz`) | the LAZ decompression of a chunk, by the `laz` crate |
 | `decode` (feature `laz`) | a node's points decoded to vertices: a COPC chunk, a LAS or LAZ file, a Potree node; the browser's workers' (through `module`) and the native engine's decoding threads', one implementation |
 | `module` (feature `module`) | the entry point of the point cloud module (`isard_points_bg.wasm`), run by the decoding workers |

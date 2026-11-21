@@ -17,7 +17,7 @@ import type { Camera } from '../../src/wasm/isard_webgpu.js';
 import { boxesTile } from '../shared/mvt-writer.ts';
 
 describe("the page's CRS for a file", () => {
-  // The engine reads each file's WKT (`isard_lidar::crs`); the page gives the CRS its EPSG code names
+  // The engine reads each file's WKT (`isard_geodesy::wkt`); the page gives the CRS its EPSG code names
 
   test('a CRS built in by its code (the geodesy module); none for an unknown one', () => {
     expect(ownCrs({})(undefined, 2154)?.code).toBe(2154);

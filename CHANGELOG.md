@@ -119,7 +119,7 @@ scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as it
 - A point cloud's style natively typed (`PointCloudStyle`: `isard_lidar::stream::Style`, its classes over the defaults,
   its ramp), as the page's; the default classes and ramp in the engine (`isard_lidar::style::CLASSIFICATIONS`,
   `ELEVATION_RAMP`, the page's tables checked against them), drawn before a style is set, in place of grey.
-- A point cloud's CRS read by the engine from its file, in the browser and natively alike (`isard_lidar::crs`: its WKT,
+- A point cloud's CRS read by the engine from its file, in the browser and natively alike (`isard_geodesy::wkt`: its WKT,
   a Potree's proj4 definition, an EPT's EPSG name; the geoid by default for Lambert-93, the CC zones and a WKT naming
   IGN69 or NGF), in place of the page's TypeScript (`wktCrs`, `pointCloudCrs`, gone). The page gives the CRS a file's
   code names (`crs`, registered or built in by its geodesy module); natively the CRS built in is the engine's

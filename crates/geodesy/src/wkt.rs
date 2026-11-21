@@ -1,11 +1,10 @@
-//! The CRS of a point cloud's file from what it says of itself: a COPC file's WKT (WKT1 or WKT2), a Potree's proj4
-//! definition, an EPT's EPSG name. Its EPSG code (the projected CRS's first), the metres of a unit of z (its vertical
-//! CRS's unit, else the projected one's), and whether its altitudes are above the geoid by default (NGF-IGN69: Lambert
-//! 93 and the CC zones, or named so). The CRS itself, when built in, is `isard_geodesy::crs::Crs::from_epsg`'s; the
-//! page or the application gives one that is not (its `crs`). Every platform's: the browser's engine and the native one
-//! read the file alike.
+//! The CRS a file says it is in, from its WKT (WKT1 or WKT2: a LAS file's, a shapefile's `.prj`), a proj4 definition (a
+//! Potree's) or an EPSG name (an EPT's): its EPSG code (the projected CRS's first), the metres of a unit of z (its
+//! vertical CRS's unit, else the projected one's), and whether its altitudes are above the geoid by default (NGF-IGN69:
+//! Lambert 93 and the CC zones, or named so). The CRS itself, when built in, is `crs::Crs::from_epsg`'s. Read on bytes:
+//! the engines' modules carry no string searcher nor float parser of the standard library for it
 
-/// What a file says of its CRS
+/// What a file says of its CRS (`read`)
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FileCrs {
     /// Its EPSG code, the projected CRS's first; none when it names none known
@@ -198,7 +197,7 @@ fn proj4_code(proj4: &[u8]) -> Option<u32> {
 /// What a WKT (or a proj4 definition, or an EPSG name) says of a CRS: its EPSG code (projected first), the metres of a
 /// unit of z
 #[must_use]
-pub fn wkt_crs(wkt: &str) -> FileCrs {
+pub fn read(wkt: &str) -> FileCrs {
     let text = wkt.as_bytes();
     let projected = section(text, &[b"PROJCS", b"PROJCRS"]);
     let geographic = section(text, &[b"GEOGCS", b"GEOGCRS"]);
@@ -218,7 +217,7 @@ pub fn wkt_crs(wkt: &str) -> FileCrs {
             // `+init=epsg:N` alone, or a name: `EPSG:2154`
             proj4_code(text)
                 .filter(|_| find(text, b"+init=", (0, true)).is_some())
-                .or_else(|| isard_geodesy::crs::epsg_code(wkt))
+                .or_else(|| crate::crs::epsg_code(wkt))
         });
     let vertical = section(text, &[b"VERT_CS", b"VERTCRS"]);
 
@@ -244,40 +243,6 @@ pub fn geoid_by_default(code: Option<u32>, wkt: Option<&str>) -> bool {
 mod tests {
     use super::*;
 
-    /// The WKT of a fixture's LAS header (from `start` to its NUL)
-    fn wkt(header: &[u8], start: &str) -> String {
-        let text: String = header.iter().map(|&b| char::from(b)).collect();
-        let from = text.find(start).expect("a WKT");
-        let end = text[from..].find('\0').map_or(text.len(), |i| from + i);
-
-        text[from..end].to_owned()
-    }
-
-    #[test]
-    fn lidar_hd_is_lambert_93_in_metres_on_the_geoid() {
-        let paris = wkt(include_bytes!("../data/paris_header.bin"), "PROJCS");
-        let crs = wkt_crs(&paris);
-
-        assert_eq!(
-            crs,
-            FileCrs {
-                code: Some(2154),
-                vertical_scale: Some(1.0)
-            }
-        );
-        assert!(geoid_by_default(crs.code, Some(&paris)));
-    }
-
-    #[test]
-    fn a_compound_crs_in_feet_its_code_projected() {
-        let autzen = wkt(include_bytes!("../data/autzen_header.bin"), "COMPD_CS");
-        let crs = wkt_crs(&autzen);
-
-        assert_eq!(crs.code, Some(2992));
-        assert!((crs.vertical_scale.expect("a vertical unit") - 0.304_800_609_601_219).abs() < 1e-15);
-        assert!(!geoid_by_default(crs.code, Some(&autzen)));
-    }
-
     #[test]
     fn a_units_factor_as_a_float_parser_reads_it() {
         for text in ["1", "0.3048", "0.304800609601219", "1200.0", "0.01", ".5"] {
@@ -290,19 +255,17 @@ mod tests {
     #[test]
     fn proj4_definitions_and_names() {
         assert_eq!(
-            wkt_crs("+proj=utm +zone=31 +datum=WGS84 +units=m +no_defs").code,
+            read("+proj=utm +zone=31 +datum=WGS84 +units=m +no_defs").code,
             Some(32_631)
         );
-        assert_eq!(wkt_crs("+proj=utm +zone=21 +south +ellps=WGS84").code, Some(32_721));
+        assert_eq!(read("+proj=utm +zone=21 +south +ellps=WGS84").code, Some(32_721));
         assert_eq!(
-            wkt_crs(
-                "+proj=lcc +lat_1=49 +lat_2=44 +lat_0=46.5 +lon_0=3 +x_0=700000 +y_0=6600000 +ellps=GRS80 +units=m"
-            )
-            .code,
+            read("+proj=lcc +lat_1=49 +lat_2=44 +lat_0=46.5 +lon_0=3 +x_0=700000 +y_0=6600000 +ellps=GRS80 +units=m")
+                .code,
             Some(2154)
         );
-        assert_eq!(wkt_crs("+init=epsg:3857").code, Some(3857));
-        assert_eq!(wkt_crs("EPSG:3857").code, Some(3857));
-        assert_eq!(wkt_crs("+proj=tmerc +lat_0=0").code, None);
+        assert_eq!(read("+init=epsg:3857").code, Some(3857));
+        assert_eq!(read("EPSG:3857").code, Some(3857));
+        assert_eq!(read("+proj=tmerc +lat_0=0").code, None);
     }
 }

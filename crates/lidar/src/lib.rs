@@ -3,7 +3,6 @@
 //! ready for the GPU. No WebGL, no I/O: tested natively.
 //!
 //! - `las`: the LAS 1.4 header and its variable length records (the COPC info, the LAZ items, the WKT of the CRS)
-//! - `crs`: the CRS a file says it is in (its WKT, a proj4 definition, an EPSG name), whether its altitudes are above the geoid
 //! - `copc`: the COPC info, the hierarchy pages and the octree they describe (`Hierarchy`), loaded page by page
 //! - `ept`: an EPT's metadata and hierarchy files, as COPC's info and pages (the same octree)
 //! - `potree`: a Potree 2.0's metadata and hierarchy chunks, as COPC's, and its nodes' points (DEFAULT, BROTLI)
@@ -12,6 +11,7 @@
 //! - `frame`: the coordinates of the file (its CRS) to ECEF offsets, through a grid of positions computed exactly
 //! - `points`: the records of a chunk to the vertices of the GPU (`STRIDE` bytes each)
 //! - `stream`: what the engines' layers share apart from the GPU: the style, the requests' rate, the nodes' grids
+//! - `style`: the default classes and ramp of the altitudes, the textures drawn from them
 //! - `laz` (feature `laz`): the LAZ decompression of a chunk, by the `laz` crate
 //! - `decode` (feature `laz`): a node's points to vertices, as the decoding workers and the native engine decode them
 //! - `module` (feature `module`): the entry point of the point cloud module, run by the decoding workers
@@ -25,7 +25,6 @@
 #![forbid(unsafe_code)]
 
 pub mod copc;
-pub mod crs;
 #[cfg(feature = "laz")]
 pub mod decode;
 pub mod ept;
