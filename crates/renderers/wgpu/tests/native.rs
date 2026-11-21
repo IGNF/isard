@@ -35,9 +35,13 @@ impl Network for Server {
         _reload: bool,
         _abort: &Abort,
     ) -> LocalFuture<Option<Answer>> {
-        // The point cloud, a range at a time as a server answers range requests
-        if url == COPC_URL {
-            let file = copc_file();
+        // The point clouds, a range at a time as a server answers range requests
+        if url == COPC_URL || url == COPC_LAMBERT93_URL {
+            let file = if url == COPC_URL {
+                copc_file()
+            } else {
+                copc_lambert93_file()
+            };
             let answer = match range {
                 Some(range) => Answer::new(206, copc_range(&file, range)),
                 None => Answer::new(200, file),
@@ -1070,6 +1074,22 @@ fn copc_engine(style: Option<&[f64]>, clip: Option<&[f64]>) -> Option<(Engine, u
 
 /// The same through `network`
 fn copc_engine_on(network: Rc<dyn Network>, (style, clip): (Option<&[f64]>, Option<&[f64]>)) -> Option<(Engine, u32)> {
+    // The file names no CRS: the application's own, as the page's `crs`
+    let resolve: isard_wgpu::Resolve = Some((Rc::new(copc_inverse), None));
+
+    copc_engine_of(
+        network,
+        (COPC_URL, resolve, isard_wgpu::PointCloudCrs::default()),
+        (style, clip),
+    )
+}
+
+/// `copc_engine_on` for the cloud at `url`, its CRS as `resolve` and `crs` say
+fn copc_engine_of(
+    network: Rc<dyn Network>,
+    (url, resolve, crs): (&str, isard_wgpu::Resolve, isard_wgpu::PointCloudCrs),
+    (style, clip): (Option<&[f64]>, Option<&[f64]>),
+) -> Option<(Engine, u32)> {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
@@ -1078,26 +1098,29 @@ fn copc_engine_on(network: Rc<dyn Network>, (style, clip): (Option<&[f64]>, Opti
             return None;
         }
     };
-    let resolve: isard_wgpu::Resolve = Rc::new(|wkt| {
-        assert_eq!(wkt, None, "the file has no WKT");
-
-        Ok(isard_wgpu::PointCloudCrs {
-            inverse: Rc::new(copc_inverse),
-            geoid: false,
-            vertical_scale: 1.0,
-            vertical_offset: 0.0,
-        })
-    });
-
     set_network(Some(network));
 
-    let id = engine.add_point_cloud(vec![COPC_URL.to_owned()], resolve);
+    let id = engine.add_point_cloud(vec![url.to_owned()], (resolve, crs));
     let (lon, lat, zoom, pitch, bearing) = COPC_VIEW;
 
     if let Some(style) = style {
-        let grey: Vec<u8> = (0..=255u8).flat_map(|v| [v, v, v, 255]).collect();
+        // Its classes and ramp grey, as the page's test sets them
+        let grey = (0..=255u8).map(|v| {
+            (
+                v,
+                isard_wgpu::ClassStyle {
+                    color: Some([v; 3]),
+                    visible: Some(true),
+                },
+            )
+        });
+        let style = isard_wgpu::PointCloudStyle {
+            style: isard_wgpu::PointStyle::parse(style),
+            classes: grey.collect(),
+            elevation_ramp: vec![(0.0, [0, 0, 0, 255]), (1.0, [255, 255, 255, 255])],
+        };
 
-        engine.set_point_cloud_style(id, style, &grey, &grey);
+        engine.set_point_cloud_style(id, &style);
     }
     if let Some(clip) = clip {
         engine.set_clip_volume(clip, &[], &[]);
@@ -1130,6 +1153,33 @@ fn copc() {
 
 /// `copc` from a server busy at first (`Busy`): its node asked again after the server's `Retry-After`, as the decoding
 /// workers do, the cloud drawn as `copc`
+/// The same points in Lambert-93, the file's WKT saying so: the engine reads EPSG:2154 from it and takes the CRS built
+/// in (`crates/geodesy`), the application giving none, as an IGN `LiDAR HD` file; its heights left as they are (the geoid,
+/// Lambert-93's default, turned off) the frame is `copc`'s
+#[test]
+fn copc_lambert93() {
+    let crs = isard_wgpu::PointCloudCrs {
+        geoid: Some(false),
+        ..isard_wgpu::PointCloudCrs::default()
+    };
+    let Some((engine, id)) = copc_engine_of(Rc::new(Server), (COPC_LAMBERT93_URL, None, crs), (None, None)) else {
+        return;
+    };
+    let info = engine.point_cloud_info(id).expect("its head read");
+
+    assert!(info.wkt.is_some_and(|wkt| wkt.contains("Lambert-93")), "the file's WKT");
+    // Its center where `copc_file`'s is: the CRS built in inverts Lambert-93 to the same place
+    assert!(
+        (info.center[0] - CENTER.0).abs() < 1e-7 && (info.center[1] - CENTER.1).abs() < 1e-7,
+        "{:?}",
+        info.center
+    );
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("copc", &frame);
+}
+
 #[test]
 fn copc_busy() {
     let busy = Rc::new(Busy::default());

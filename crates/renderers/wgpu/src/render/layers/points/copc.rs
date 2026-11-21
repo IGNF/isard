@@ -46,12 +46,14 @@ use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use bindings::PointCloudInfo;
+pub use bindings::{PointCloudInfo, PointCloudStyle};
 #[cfg(not(target_arch = "wasm32"))]
 pub use draw::PointCloudPoint;
-#[cfg(not(target_arch = "wasm32"))]
 pub use hierarchy::PointCloudCrs;
+#[cfg(target_arch = "wasm32")]
 pub use hierarchy::Resolve;
+#[cfg(not(target_arch = "wasm32"))]
+pub use hierarchy::{Inverse, Resolve};
 
 /// A node's vertices as they arrive: from the decoding workers (a `Uint8Array`), or the decoding threads natively
 #[cfg(target_arch = "wasm32")]
@@ -125,8 +127,10 @@ pub struct PointCloudStats {
 /// A COPC point cloud of one file or many, streamed by node: the files' heads and hierarchy pages, their nodes'
 /// states, the requests throttled by a token bucket, and the program that draws them
 pub struct PointCloudLayer {
-    /// The page's (the application's) CRS for a WKT
+    /// The page's (the application's) own CRS, when a file's is not built in
     resolve: Resolve,
+    /// What the page (the application) says of the clouds' altitudes over what the files say
+    crs_options: PointCloudCrs,
     /// The files by slot (None: a slot free)
     sources: Vec<Option<Source>>,
     /// The slots of the files, the first opened first
@@ -164,7 +168,7 @@ impl PointCloudLayer {
     pub fn new(
         (device, _, shared): (&wgpu::Device, &wgpu::Queue, &crate::render::Shared),
         urls: Vec<String>,
-        resolve: Resolve,
+        (resolve, crs_options): (Resolve, PointCloudCrs),
         #[cfg(target_arch = "wasm32")] loader: Option<JsValue>,
         redraw: &Rc<dyn Fn()>,
     ) -> Self {
@@ -173,6 +177,7 @@ impl PointCloudLayer {
 
         let mut layer = Self {
             resolve,
+            crs_options,
             sources: Vec::new(),
             order: Vec::new(),
             next_number: 0,
@@ -532,15 +537,11 @@ export interface PointCloudPoint {
   rgb?: [r: number, g: number, b: number];
 }
 
-/** The CRS of a point cloud, as the page resolves it from the file's WKT (`addPointCloud`) */
-export interface PointCloudCrs {
+/** The page's own CRS for a point cloud's file (`addPointCloud`'s `resolve`): its `crs`, or one registered */
+export interface PointCloudOwnCrs {
   /** x, y pairs of the CRS to longitudes, latitudes (degrees) */
   inverse(xy: Float64Array): Float64Array;
-  /** The altitudes are above the geoid (IGN69): raised by the RAF20 geoid height */
-  geoid: boolean;
-  /** Metres of a unit of z */
-  verticalScale: number;
-  /** Metres added to every altitude once in metres, the geoid's height too (`verticalOffset`) */
-  verticalOffset?: number;
+  /** The EPSG code it is, if one (the geoid's default: Lambert-93, the CC zones) */
+  code?: number;
 }
 ";

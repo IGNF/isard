@@ -63,8 +63,10 @@ Natively (the Rust engine, `isard-wgpu` without a browser: the [native applicati
 a cloud is read the same way: its head, its hierarchy pages and its nodes by range requests through the application's
 network (`host::native::Network`, which answers a range with `206` and gives a `429`'s `Retry-After`), its nodes
 decoded off the frame's thread by decoding threads standing for the workers, with the workers' code
-(`isard_lidar::decode`). Its CRS is the application's (`add_point_cloud(urls, resolve)`, `PointCloudCrs`: the inverse
-projection, the geoid, the vertical scale and offset), its counters, description and points picked as the page's
+(`isard_lidar::decode`). Its CRS is read from the file as in a browser, the one built in
+(`add_point_cloud(urls, (resolve, crs))`: `resolve` the application's own when it is not built in, its inverse and
+code; `crs`, a `PointCloudCrs`, the geoid, the vertical scale and offset over the file's); its style typed
+(`set_point_cloud_style`, a `PointCloudStyle`: the classes over `CLASSIFICATIONS`, the ramp); its counters, description and points picked as the page's
 (`point_cloud_stats`, `point_cloud_info`, `point_cloud_point`). Its points and their Eye-Dome Lighting are drawn from the
 scene (`isard_scene::lidar::points`), by wgpu and Metal alike.
 
@@ -119,15 +121,18 @@ decoder (`isard_points_bg.wasm`) loaded with the first chunk.
 
 ## CRS and heights
 
-The positions are reprojected as they are decoded: the CRS of the file comes from its WKT, its EPSG code taken from it
-for the built-in CRSs (Lambert-93, the CC zones, UTM: see [projections](../guide/projections)) or those registered
-with `registerCrs`; `crs` gives another (`proj4('EPSG:2992')`, or any object with `forward` and `inverse`). The page's
-CRS is called on a grid of each node (9 × 9 positions at most, one every 125 m), every point interpolated in it: exact
+The positions are reprojected as they are decoded: the CRS of the file comes from its WKT (or a Potree's proj4
+definition, an EPT's EPSG name), read by the engine (`isard_geodesy::wkt`, the browser's and the native engine's), its
+EPSG code naming a built-in CRS (Lambert-93, the CC zones, UTM: see [projections](../guide/projections)) or one
+registered with `registerCrs`; `crs` gives another (`proj4('EPSG:2992')`, or any object with `forward` and `inverse`).
+Natively the same: the CRS built in, the application's own only when it is not (`add_point_cloud`'s `resolve`). The
+page's CRS is called on a grid of each node (9 × 9 positions at most, one every 125 m), every point interpolated in it: exact
 to well under a millimetre, any projection, in the workers.
 
-Heights: the engine's are ellipsoidal (those of 3D Tiles, and of the IGN's relief raised by the geoid). Altitudes in
-NGF-IGN69, the default for Lambert-93 and the CC zones (`geoid`), are raised by the RAF20 geoid height; `verticalScale`
-gives the metres of a unit of z when the WKT does not (its vertical unit, a US survey foot…). `verticalOffset` adds
+Heights: the engine's are ellipsoidal (those of 3D Tiles, and of the IGN's relief raised by the geoid). The engine
+reads from the file whether its altitudes are in NGF-IGN69 (Lambert-93, the CC zones, a WKT naming IGN69 or NGF) and the
+metres of a unit of z (its vertical unit, a US survey foot…); `geoid` and `verticalScale` say otherwise. Altitudes in
+NGF-IGN69 are raised by the RAF20 geoid height. `verticalOffset` adds
 metres to the altitudes where the cloud stands: a scan not georeferenced, its floor above zero, set on the ground
 (`verticalOffset: -2.55` for a floor at 2.55 m); the camera then turns about it, not about the ground under it. Its
 colors by altitude (`elevationRange`) and `pointCloudInfo`'s altitudes stay the file's.

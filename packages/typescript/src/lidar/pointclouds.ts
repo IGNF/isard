@@ -8,7 +8,7 @@
  */
 
 import type { Feature } from '../data/features.ts';
-import { type Crs, type CrsLike, epsgCode, getCrs, inverseMany } from '../geodesy/crs.ts';
+import { type Crs, type CrsLike, epsgCode, getCrs, inverseMany, isKnownCrs } from '../geodesy/crs.ts';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { LayerHost, LonLat, Placement } from '../types.ts';
@@ -16,8 +16,8 @@ import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
 import { fetchOk } from '../util/fetch.ts';
 import type {
   Engine,
-  PointCloudCrs,
   PointCloudInfo,
+  PointCloudOwnCrs,
   PointCloudPoint,
   PointCloudStats,
   Tiles3dStats,
@@ -174,110 +174,52 @@ export const classPalette = (overrides: Record<number, ClassStyle> = {}): Uint8A
   return out;
 };
 
-/** The section of a WKT opening with one of `keywords` (`PROJCS[…]`), from its keyword to its closing bracket */
-const section = (wkt: string, keywords: string[]): string | undefined => {
-  for (const keyword of keywords) {
-    const start = wkt.indexOf(`${keyword}[`);
+/**
+ * The page's CRS for a point cloud's file, asked by the engine for each file (it reads the file's WKT itself:
+ * `isard_geodesy::wkt`): the `crs` option, else the CRS registered (`registerCrs`) or built in (the geodesy module, the
+ * native engine's `crates/geodesy`) that the file's EPSG code names; undefined for an unknown one
+ */
+export const ownCrs =
+  (options: Pick<PointCloudOptions, 'crs'>) =>
+  (_wkt: string | undefined, code: number | undefined): PointCloudOwnCrs | undefined => {
+    const inverseOf = (crs: Crs) => (xy: Float64Array) => {
+      const out = xy.slice();
 
-    if (start < 0) continue;
+      inverseMany(crs, out);
 
-    let depth = 0;
+      return out;
+    };
 
-    for (let i = start + keyword.length; i < wkt.length; i += 1) {
-      if (wkt[i] === '[') depth += 1;
-      else if (wkt[i] === ']' && --depth === 0) return wkt.slice(start, i + 1);
+    if (options.crs !== undefined) {
+      const named = typeof options.crs === 'string' ? epsgCode(options.crs) : undefined;
+
+      return { inverse: inverseOf(getCrs(options.crs)), ...(named === undefined ? {} : { code: named }) };
     }
-  }
 
-  return undefined;
-};
+    if (code === undefined) return undefined;
 
-/** The EPSG code a WKT section ends with (its own `AUTHORITY`, or `ID` in WKT2), the last of its nested ones */
-const lastCode = (part: string): number | undefined => {
-  const codes = [...part.matchAll(/(?:AUTHORITY|ID)\[\s*"EPSG"\s*,\s*"?(\d+)"?\s*\]/g)];
-  const last = codes.at(-1)?.[1];
+    const name = `EPSG:${code}`;
 
-  return last === undefined ? undefined : Number(last);
-};
-
-/** The factor of the last `UNIT` (`LENGTHUNIT` in WKT2) of a WKT section */
-const lastUnit = (part: string | undefined): number | undefined => {
-  const units = [...(part ?? '').matchAll(/(?:LENGTH)?UNIT\[\s*"[^"]*"\s*,\s*([\d.eE+-]+)/g)];
-  const factor = Number(units.at(-1)?.[1]);
-
-  return Number.isFinite(factor) && factor > 0 ? factor : undefined;
-};
-
-/** The EPSG code of a proj4 definition (a Potree's `projection`): `+init=epsg:N`, a UTM zone on WGS84, Lambert-93 */
-const proj4Code = (proj4: string): number | undefined => {
-  const init = /\+init=epsg:(\d+)/i.exec(proj4)?.[1];
-
-  if (init !== undefined) return Number(init);
-
-  const zone = /\+proj=utm\b.*?\+zone=(\d+)/.exec(proj4)?.[1];
-
-  if (zone !== undefined) return (/\+south\b/.test(proj4) ? 32700 : 32600) + Number(zone);
-
-  const lambert93 = ['+proj=lcc', '+lat_1=49', '+lat_2=44', '+lat_0=46.5', '+lon_0=3', '+x_0=700000', '+y_0=6600000'];
-
-  return lambert93.every((p) => proj4.includes(p)) ? 2154 : undefined;
-};
-
-/** What a WKT says of a CRS: its EPSG code (projected first), the metres of a unit of z */
-export const wktCrs = (wkt: string): { code: number | undefined; verticalScale: number | undefined } => {
-  const projected = section(wkt, ['PROJCS', 'PROJCRS']);
-  const geographic = section(wkt, ['GEOGCS', 'GEOGCRS']);
-  const code =
-    lastCode(projected ?? geographic ?? '') ??
-    (/Lambert[- ]93/i.test(wkt) ? 2154 : undefined) ??
-    (/^\s*\+proj=/.test(wkt) ? proj4Code(wkt) : undefined) ??
-    epsgCode(wkt.trim());
-  const vertical = section(wkt, ['VERT_CS', 'VERTCRS']);
-  const verticalScale = lastUnit(vertical ?? projected);
-
-  return { code, verticalScale };
-};
-
-/** Whether the altitudes of a CRS are NGF-IGN69 by default: Lambert-93 and the CC zones */
-const FRENCH = (code: number | undefined) => code === 2154 || (code !== undefined && code >= 3942 && code <= 3950);
-
-/** The CRS of a COPC file for the engine, from its WKT and the options */
-export const pointCloudCrs = (
-  wkt: string | undefined,
-  options: Pick<PointCloudOptions, 'crs' | 'geoid' | 'verticalScale' | 'verticalOffset'>,
-): PointCloudCrs => {
-  const parsed = wkt ? wktCrs(wkt) : { code: undefined, verticalScale: undefined };
-  const crs = ((): Crs => {
-    if (options.crs !== undefined) return getCrs(options.crs);
-
-    const code = parsed.code;
-
-    if (code === undefined) throw new Error('isard: the file names no CRS: give it as `crs`');
-    try {
-      return getCrs(`EPSG:${code}`);
-    } catch {
-      throw new Error(
-        `isard: the CRS of the file, EPSG:${code}, is not built in: give it as \`crs\` (proj4('EPSG:${code}'))`,
-      );
-    }
-  })();
-  const code = typeof options.crs === 'string' ? (epsgCode(options.crs) ?? parsed.code) : parsed.code;
-  // All the points in one call to the geodesy module for a built-in CRS
-  const inverse = (xy: Float64Array) => {
-    const out = xy.slice();
-
-    inverseMany(crs, out);
-
-    return out;
+    return isKnownCrs(name) ? { inverse: inverseOf(getCrs(name)), code } : undefined;
   };
 
-  return {
-    inverse,
-    geoid: options.geoid ?? (FRENCH(code) || /IGN69|NGF/.test(wkt ?? '')),
-    verticalScale: options.verticalScale ?? parsed.verticalScale ?? 1,
-    verticalOffset: options.verticalOffset ?? 0,
-  };
+/** The geoid as the engine takes it: 1 yes, 0 no, not a number unsaid */
+const geoidNumber = (geoid: boolean | undefined): number => {
+  if (geoid === undefined) return Number.NaN;
+
+  return geoid ? 1 : 0;
 };
+
+/**
+ * What the page says of a cloud's altitudes, as the engine takes it (`addPointCloud`'s `crs`): the geoid (1, 0, else
+ * unsaid), the vertical scale and offset (not a number: unsaid)
+ */
+const crsNumbers = (options: Pick<PointCloudOptions, 'geoid' | 'verticalScale' | 'verticalOffset'>): Float64Array =>
+  Float64Array.of(
+    geoidNumber(options.geoid),
+    options.verticalScale ?? Number.NaN,
+    options.verticalOffset ?? Number.NaN,
+  );
 
 /** The style numbers of the engine (`setPointCloudStyle`) */
 const styleNumbers = (s: PointCloudStyle, rate: number): Float64Array => {
@@ -438,7 +380,7 @@ export class PointCloudLayer extends Layer {
     const id =
       this.format === '3dtiles'
         ? engine.addTiles3d(this.url ?? '', this.style.maxScreenSpaceError)
-        : engine.addPointCloud(this.files, (wkt) => pointCloudCrs(wkt, this.options));
+        : engine.addPointCloud(this.files, ownCrs(this.options), crsNumbers(this.options));
 
     this.apply(engine, id);
 

@@ -11,6 +11,7 @@
 //! - `frame`: the coordinates of the file (its CRS) to ECEF offsets, through a grid of positions computed exactly
 //! - `points`: the records of a chunk to the vertices of the GPU (`STRIDE` bytes each)
 //! - `stream`: what the engines' layers share apart from the GPU: the style, the requests' rate, the nodes' grids
+//! - `style`: the default classes and ramp of the altitudes, the textures drawn from them
 //! - `laz` (feature `laz`): the LAZ decompression of a chunk, by the `laz` crate
 //! - `decode` (feature `laz`): a node's points to vertices, as the decoding workers and the native engine decode them
 //! - `module` (feature `module`): the entry point of the point cloud module, run by the decoding workers
@@ -37,4 +38,5 @@ pub mod points;
 pub mod potree;
 pub mod potree1;
 pub mod stream;
+pub mod style;
 pub mod traversal;

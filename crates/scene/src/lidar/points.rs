@@ -184,12 +184,11 @@ impl PointDraws {
             list: DrawList::default(),
         };
 
-        made.set_palette(gpu, &[[200, 200, 200, 255]; CLASSES as usize].concat());
+        // The default classes and ramp, until the page or the application sets its style
+        made.set_palette(gpu, &isard_lidar::style::palette(&[]));
         made.set_ramp(
             gpu,
-            &(0..RAMP_TEXELS)
-                .flat_map(|i| [i as u8, i as u8, i as u8, 255])
-                .collect::<Vec<u8>>(),
+            &isard_lidar::style::ramp_texels(&isard_lidar::style::ELEVATION_RAMP),
         );
 
         Ok(made)
