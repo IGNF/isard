@@ -693,6 +693,8 @@ pub fn splats_glb() -> Vec<u8> {
 
 /// Where `copc`'s point cloud is served, a range at a time (`copc_file`)
 pub const COPC_URL: &str = "https://points.test/cloud.copc.laz";
+/// Where `copc_file`'s points are served as an EPT (`ept_files`): its `ept.json`, its hierarchy and its node beside
+pub const EPT_URL: &str = "https://points.test/ept/ept.json";
 /// Where its points in Lambert-93 are served (`copc_lambert93_file`)
 pub const COPC_LAMBERT93_URL: &str = "https://points.test/lambert93.copc.laz";
 /// Where `copc`'s camera looks (longitude, latitude, zoom, pitch, bearing): 45 metres south of the cloud, on the bare
@@ -953,4 +955,66 @@ pub fn copc_range(file: &[u8], range: std::ops::Range<u64>) -> Vec<u8> {
     let end = (range.end as usize).min(file.len());
 
     file[(range.start as usize).min(end)..end].to_vec()
+}
+
+/// A LAS 1.4 file of `copc_file`'s points (point format 7, its records as they are: millimetres in its plane), not
+/// compressed: an EPT's node, which the decoder reads whole (`laz::decompress_file`, its points LAZ or not)
+#[must_use]
+pub fn las_file() -> Vec<u8> {
+    let records = copc_records(CopcCrs::Plane);
+    let mut header = vec![0u8; 375];
+    let put = |header: &mut Vec<u8>, at: usize, bytes: &[u8]| header[at..at + bytes.len()].copy_from_slice(bytes);
+
+    put(&mut header, 0, b"LASF");
+    put(&mut header, 24, &[1, 4]);
+    put(&mut header, 94, &375u16.to_le_bytes());
+    put(&mut header, 96, &375u32.to_le_bytes());
+    put(&mut header, 104, &[7]);
+    put(&mut header, 105, &36u16.to_le_bytes());
+    for i in 0..3 {
+        put(&mut header, 131 + i * 8, &0.001f64.to_le_bytes());
+    }
+    for (k, v) in [30.0, -30.0, 30.0, -30.0, 18.0, 0.0].iter().enumerate() {
+        put(&mut header, 179 + k * 8, &f64::to_le_bytes(*v));
+    }
+    put(&mut header, 247, &(records.len() as u64).to_le_bytes());
+    header.extend(records.concat());
+
+    header
+}
+
+/// `copc_file`'s points as an EPT beside `EPT_URL`: its `ept.json` (the same cube as the COPC file's, 128 metres a
+/// side, a spacing of 2), its hierarchy (the root alone) and its root's node (`las_file`); by path, from the folder
+#[must_use]
+pub fn ept_files() -> Vec<(&'static str, Vec<u8>)> {
+    let count = copc_records(CopcCrs::Plane).len();
+    let dimension = |name: &str, size: u32, extra: &str| {
+        format!(
+            r#"{{"name":"{name}","size":{size},"type":"{}"{extra}}}"#,
+            if extra.is_empty() { "unsigned" } else { "signed" }
+        )
+    };
+    let schema = [
+        dimension("X", 4, r#","scale":0.001,"offset":0"#),
+        dimension("Y", 4, r#","scale":0.001,"offset":0"#),
+        dimension("Z", 4, r#","scale":0.001,"offset":0"#),
+        dimension("Intensity", 2, ""),
+        dimension("Classification", 1, ""),
+        dimension("Red", 2, ""),
+        dimension("Green", 2, ""),
+        dimension("Blue", 2, ""),
+    ]
+    .join(",");
+    let ept = format!(
+        r#"{{"bounds":[-64,-64,-64,64,64,64],"boundsConforming":[-30,-30,0,30,30,18],"dataType":"laszip","hierarchyType":"json","points":{count},"schema":[{schema}],"span":64,"srs":{{}},"version":"1.1.0"}}"#
+    );
+
+    vec![
+        ("ept.json", ept.into_bytes()),
+        (
+            "ept-hierarchy/0-0-0-0.json",
+            format!(r#"{{"0-0-0-0":{count}}}"#).into_bytes(),
+        ),
+        ("ept-data/0-0-0-0.laz", las_file()),
+    ]
 }

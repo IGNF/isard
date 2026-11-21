@@ -72,6 +72,10 @@ impl Network for Server {
             ),
             _ if url == KTX2_TILE => (200, include_bytes!("../../../tiles3d/data/lille_ktx2.glb").to_vec()),
             _ if url == FILES_VPC => (200, files_vpc().into_bytes()),
+            _ if let Some(path) = url.strip_prefix(EPT_URL.trim_end_matches("ept.json")) => ept_files()
+                .into_iter()
+                .find(|(name, _)| *name == path)
+                .map_or((404, Vec::new()), |(_, bytes)| (200, bytes)),
             _ if url == LIDAR_HD_PARIS => (
                 200,
                 include_bytes!("../../../lidar/data/lidar_hd_12_2074_1409.pbf").to_vec(),
@@ -2021,4 +2025,31 @@ fn lidar_hd_files_near_the_center() {
     };
 
     assert_eq!(engine.point_cloud_files(id), Vec::<String>::new());
+}
+
+/// `copc_file`'s points as an EPT, natively as in a browser: its `ept.json` read, its hierarchy file then its node's
+/// whole file fetched (`isard_lidar::decode::laz_file`, the decoding threads), the CRS the application's
+/// (`copc_inverse`, the EPT naming none): the cloud as the COPC file's, its frame `copc`'s
+#[test]
+fn ept() {
+    let resolve: isard_wgpu::Resolve = Some((Rc::new(copc_inverse), None));
+    let Some((engine, id)) = copc_engine_of(
+        Rc::new(Server),
+        (EPT_URL, resolve, isard_wgpu::PointCloudCrs::default()),
+        (None, None),
+    ) else {
+        return;
+    };
+    let info = engine.point_cloud_info(id).expect("its ept.json read");
+
+    assert_eq!(info.format, None, "an EPT: its nodes say their format");
+    assert_eq!(info.points, 2200);
+    assert!(
+        engine.point_cloud_stats(id).is_some_and(|s| s.points == 2200),
+        "its points drawn"
+    );
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("copc", &frame);
 }
