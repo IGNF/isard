@@ -782,6 +782,28 @@ const SPLAT_STEPS: [Step; 1] = [Step {
     blend: Blend::Premultiplied,
 }];
 
+/// Off the frame into the layer's target (`Material::SplatsAlone`): blended back to front (premultiplied), no depth
+/// (the scene's read and tested in the fragment)
+const SPLATS_ALONE: [Step; 1] = [Step {
+    vertex: "vertex_projected",
+    fragment: "fragment_splat_alone",
+    depth_write: false,
+    compare: Compare::Always,
+    stencil: Stencil::None,
+    colors: true,
+    blend: Blend::Premultiplied,
+}];
+/// Laid over the frame (`Material::SplatsCompose`): their premultiplied colors where they stand, over everything
+const SPLATS_LAID: [Step; 1] = [Step {
+    vertex: "vertex",
+    fragment: "fragment",
+    depth_write: false,
+    compare: Compare::Always,
+    stencil: Stencil::None,
+    colors: true,
+    blend: Blend::Premultiplied,
+}];
+
 /// A 3D tile's steps from its vertex entry point: in the frame, the picking pass and a scene's depth over the finest
 /// level drawn at each pixel (`Stencil::Level`); its lit windows at night, added on the faces drawn
 struct TileSteps {
@@ -1195,7 +1217,8 @@ impl Material {
             Self::Points { .. } => Shader::Points,
             Self::Edl => Shader::Edl,
             // The splats' material in the module of their compute too
-            Self::Splats => Shader::Tiles3d { projected: true },
+            Self::Splats | Self::SplatsAlone => Shader::Tiles3d { projected: true },
+            Self::SplatsCompose => Shader::SplatsCompose,
             Self::Tiles3d { .. } | Self::TilePoints => Shader::Tiles3d {
                 // Its meshes and points: the module without the splats' projection (`Splats`' above)
                 projected: false,
@@ -1214,13 +1237,23 @@ impl Material {
         )
     }
 
+    /// The color targets of its layer's own targets off the frame (`Pass::Offscreen`), `TargetFormat::Packed` each: a
+    /// point cloud's lit points' colors and depth packed (`draw::OFFSCREEN`), the splats' premultiplied colors alone
+    #[must_use]
+    pub const fn offscreen_colors(self) -> usize {
+        match self {
+            Self::SplatsAlone => 1,
+            _ => crate::draw::OFFSCREEN.0,
+        }
+    }
+
     /// Whether its module reads the view at group 0 (`draw::view`), its bindings' groups after it; else its bindings
     /// are its groups from 0 (the backdrop's own uniforms, the view's inverse among them)
     #[must_use]
     pub const fn view(self) -> bool {
         !matches!(
             self,
-            Self::Space | Self::Atmosphere | Self::Globe | Self::Shade | Self::Edl
+            Self::Space | Self::Atmosphere | Self::Globe | Self::Shade | Self::Edl | Self::SplatsCompose
         )
     }
 
@@ -1241,7 +1274,7 @@ impl Material {
                 cull: false,
             },
             Self::TilePoints | Self::Points { .. } => one(&POINTS, Topology::Strip),
-            Self::Splats => one(&SPLATS, Topology::Strip),
+            Self::Splats | Self::SplatsAlone => one(&SPLATS, Topology::Strip),
             Self::Models { vertices, .. } => Vertices {
                 buffers: match vertices {
                     ModelVertices::Plain => &MODEL_PLAIN,
@@ -1285,7 +1318,7 @@ impl Material {
                 cull: !lifted,
             },
             // A triangle over the screen, its corners from their number alone
-            Self::Space | Self::Atmosphere | Self::Shade | Self::Edl => Vertices {
+            Self::Space | Self::Atmosphere | Self::Shade | Self::Edl | Self::SplatsCompose => Vertices {
                 buffers: &[],
                 topology: Topology::Triangles,
                 front: Winding::Counterclockwise,
@@ -1353,6 +1386,8 @@ impl Material {
             (Self::Points { .. }, Pass::Pick) => &PICK_POINT_CLOUD,
             (Self::Edl, Pass::Color) => &EDL,
             (Self::Splats, Pass::Color) => &SPLAT_STEPS,
+            (Self::SplatsAlone, Pass::Offscreen) => &SPLATS_ALONE,
+            (Self::SplatsCompose, Pass::Color) => &SPLATS_LAID,
             (Self::Volumes, Pass::Pick) => &PICK_VOLUMES,
             (
                 Self::Fills {
@@ -1389,7 +1424,9 @@ impl Material {
                 | Self::TilePoints
                 | Self::Points { .. }
                 | Self::Edl
-                | Self::Splats,
+                | Self::Splats
+                | Self::SplatsAlone
+                | Self::SplatsCompose,
                 _,
             )
             // Only lit points are drawn off the frame
@@ -1561,6 +1598,9 @@ mod tests {
             Material::Points { lit: false },
             Material::Points { lit: true },
             Material::Edl,
+            Material::Splats,
+            Material::SplatsAlone,
+            Material::SplatsCompose,
         ];
 
         for material in materials {

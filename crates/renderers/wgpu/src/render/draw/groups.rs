@@ -636,6 +636,51 @@ pub fn splats_data(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Grou
     })
 }
 
+/// The scene's depth the splats drawn off the frame are hidden by (group 2, binding 9: `Bindings::SplatsAlone`, its
+/// table the ninth); none before the depth is there
+pub fn splats_depth(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) -> Option<wgpu::BindGroup> {
+    let depth = group.objects.get(8).copied().flatten()?;
+
+    Some(shared.memory.group(
+        GroupKey {
+            owner: depth,
+            ..key_of_tables("3d tiles splats scene depth", group, depth)
+        },
+        |objects| {
+            create(
+                shared,
+                "3d tiles splats scene depth",
+                layout,
+                &[texture(9, table(objects, group, 8))],
+            )
+        },
+    ))
+}
+
+/// Their target laid over the frame (group 0, binding 1: `Bindings::SplatsCompose`)
+pub fn splats_laid(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) -> Option<wgpu::BindGroup> {
+    group.objects.first().copied().flatten()?;
+
+    Some(shared.memory.group(key("3d tiles splats laid over", group), |objects| {
+        create(
+            shared,
+            "3d tiles splats laid over",
+            layout,
+            &[texture(1, table(objects, group, 0))],
+        )
+    }))
+}
+
+/// The key of a group of tables alone whose first is not its owner (`owner`)
+fn key_of_tables(kind: &'static str, group: &Group, owner: isard_core::draw::gpu::Object) -> GroupKey {
+    GroupKey {
+        kind,
+        own: u32::MAX,
+        owner,
+        binds: group.objects,
+    }
+}
+
 /// A point cloud's node's group (1): its slot of the nodes' uniforms, the look's, the classes' palette, the ramp and
 /// its sampler (`isard_scene::lidar::points::PointDraws::group`)
 pub fn points(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {

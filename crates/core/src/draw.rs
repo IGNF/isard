@@ -42,9 +42,8 @@ pub enum Pass {
 }
 
 /// The targets a layer draws into off the frame (`Pass::Offscreen`), every such layer's: two colors (RGBA8: its colors,
-/// its depth packed), `TargetFormat::Packed` both, and a depth, `TargetFormat::DepthAlone`; single sampled, cleared. The
-/// backends make the pass's pipelines for these alone (Eye-Dome Lighting's, the one layer drawing off the frame): a
-/// layer wanting other targets is another kind of pass, described here
+/// its depth packed), `TargetFormat::Packed` both, and a depth, `TargetFormat::DepthAlone`; single sampled, cleared. A
+/// material may draw into fewer colors (`Material::offscreen_colors`: the splats' one)
 pub const OFFSCREEN: (usize, gpu::TargetFormat) = (2, gpu::TargetFormat::DepthAlone);
 
 impl Pass {
@@ -160,6 +159,11 @@ pub enum Material {
     /// A 3D tile's Gaussian splats, projected by compute (`compute::Kernel::SplatsProject`) back to front: a quad an
     /// instance, blended over the finest level
     Splats,
+    /// The same off the frame (`Pass::Offscreen`), into the layer's own target at the frame's size, single-sampled (in
+    /// the frame's pass, its samples blended each of their pixels again), hidden where the scene's depth is nearer
+    SplatsAlone,
+    /// The splats drawn off the frame laid over it (`SplatsAlone`'s target): over the screen, its group from 0
+    SplatsCompose,
     /// A model's primitive (`Mesh`: its vertices, the instances, its features or skin; indexed), at every instance:
     /// textured or not (`TEXTURED`), glass (its color's alpha under 1) or not, and the part of its draws: those the
     /// camera can show in the frame, the same lit at night, all in the picking pass (their index the instance's), those
@@ -249,7 +253,9 @@ impl Material {
             | Self::Atmosphere
             | Self::Globe
             | Self::Shade
-            | Self::Edl => Passes::NONE.with(Pass::Color),
+            | Self::Edl
+            | Self::SplatsCompose => Passes::NONE.with(Pass::Color),
+            Self::SplatsAlone => Passes::NONE.with(Pass::Offscreen),
             Self::TileLines { .. }
             | Self::TileCircles
             | Self::Circles
@@ -296,7 +302,8 @@ impl Material {
             Self::Models { textured: false, .. }
             | Self::Tiles3d { textured: false, .. }
             | Self::TilePoints
-            | Self::Splats => &[("TEXTURED", 0.0)],
+            | Self::Splats
+            | Self::SplatsAlone => &[("TEXTURED", 0.0)],
             _ => &[],
         }
     }
@@ -528,9 +535,9 @@ pub struct Group<'a> {
     pub objects: [Option<gpu::Object>; GROUP_OBJECTS],
 }
 
-/// The bindings a group holds besides its uniforms, at most: a 3D tile's splats' projection (its group 2, bindings 7
-/// and 8, past the tile's and the sort's)
-pub const GROUP_OBJECTS: usize = 8;
+/// The bindings a group holds besides its uniforms, at most: the scene's depth of a 3D tile's splats drawn off the frame
+/// (its group 2, binding 9, past the tile's, the sort's and the projection's in the same module)
+pub const GROUP_OBJECTS: usize = 9;
 
 impl<'a> Group<'a> {
     /// A group binding `uniforms` whole and `objects`, the slots past them empty
@@ -643,6 +650,22 @@ pub enum Bindings<'a> {
         tile: Group<'a>,
         /// Their data (binding 1, `Group::tables`: a table of `Rgba32Uint` texels, two a splat)
         data: Group<'a>,
+    },
+    /// A 3D tile's splats drawn off the frame (`Material::SplatsAlone`): the tile's layer group, the scene's depth at 2,
+    /// their data at 3
+    SplatsAlone {
+        /// Its slot of the tiles' uniforms, the layer's (as `Tiles3d::layer`)
+        layer: Group<'a>,
+        /// The solid scene's depth from the camera in a color (binding 9, no uniforms: `Group::tables`), what hides them
+        depth: Group<'a>,
+        /// Their data (binding 1, as `Splats::data`)
+        data: Group<'a>,
+    },
+    /// The splats drawn off the frame laid over it (`Material::SplatsCompose`): their target (binding 1, no uniforms:
+    /// `Group::tables`), at 0
+    SplatsCompose {
+        /// The layer's splats' target
+        laid: Group<'a>,
     },
     /// A symbol layer's draw (`Material::Symbols`): no features' group, its own at 2, the scene's depth at 3
     Symbols {

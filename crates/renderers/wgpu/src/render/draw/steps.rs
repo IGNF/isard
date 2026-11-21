@@ -125,12 +125,14 @@ impl Made<'_> {
                     stencil(step.stencil),
                 ),
                 Pass::Pick => self.pipeline(step, (&buffers, primitive), &self.targets[1], &constants),
-                // Into the layer's own targets (`OFFSCREEN`): its colors and its depth packed, a depth alone
+                // Into the layer's own targets (`OFFSCREEN`, `Material::offscreen_colors`): its colors (and depth packed), a
+                // depth alone
                 Pass::Offscreen => self.pipeline_into(
                     step,
                     (&buffers, primitive),
                     (
-                        &[crate::render::SCENE_DEPTH_FORMAT; isard_core::draw::OFFSCREEN.0],
+                        &[crate::render::SCENE_DEPTH_FORMAT; isard_core::draw::OFFSCREEN.0]
+                            [..material.offscreen_colors()],
                         crate::render::draw::memory::OFFSCREEN_DEPTH,
                         wgpu::MultisampleState::default(),
                     ),

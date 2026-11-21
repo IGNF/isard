@@ -1527,7 +1527,7 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
     };
 
     draws.prepare(&frame, std::iter::once(ordered), &look);
-    draws.list_splats(gpu, (&[0], true), |_| Some(&tile));
+    draws.list_splats(gpu, (&[0], isard_scene::city::tiles3d::SplatsInto::Frame), |_| Some(&tile));
 
     let one = OneTile {
         draws: &draws,
@@ -1740,11 +1740,23 @@ impl isard_core::draw::compute::Dispatched for OneTile<'_> {
 
 impl Resources for OneTile<'_> {
     fn mesh(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Mesh<'_>> {
+        if let Some((mesh, _)) = self.draws.laid(draw) {
+            return Some(mesh);
+        }
+
         self.draws.mesh_of(draw, self.tile)
     }
 
     fn bindings(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Bindings<'_>> {
+        if let Some((_, bindings)) = self.draws.laid(draw) {
+            return bindings;
+        }
+
         self.draws.bindings_of(draw, self.tile)
+    }
+
+    fn offscreen(&self) -> Option<isard_core::draw::graph::Target<'_>> {
+        self.draws.target()
     }
 }
 

@@ -221,6 +221,8 @@ fn groups_of(bindings: Bindings<'_>) -> Vec<Group<'_>> {
         } => vec![overlay, primitive, image],
         Bindings::Tiles3d { layer, tile, image } => vec![layer, tile, image],
         Bindings::Splats { layer, tile, data } => vec![layer, tile, data],
+        Bindings::SplatsAlone { layer, depth, data } => vec![layer, depth, data],
+        Bindings::SplatsCompose { laid } => vec![laid],
         Bindings::Points { points } => vec![points],
         Bindings::Edl { edl } => vec![edl],
         Bindings::Volumes {
@@ -1259,7 +1261,7 @@ impl Renderer {
         let library = self.device.library(&translated.source)?;
         // A layer's targets off the frame: its colors (`draw::OFFSCREEN`), the frame's and the others' one
         let colors = if pass == Pass::Offscreen {
-            isard_core::draw::OFFSCREEN.0
+            material.offscreen_colors()
         } else {
             1
         };

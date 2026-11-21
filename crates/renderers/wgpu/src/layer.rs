@@ -105,7 +105,8 @@ pub struct Frame<'a> {
     /// How dark the night is (0 to 1: the layers' lights, `Layer::encode_lights`)
     pub night: f32,
     /// The solid scene's depth from the camera in a color (`engine::scene`), when a layer asks for it or the sun's
-    /// shadows draw it
+    /// shadows draw it: the page's custom layers' (the others bind the scene's `images.scene_depth`)
+    #[cfg(target_arch = "wasm32")]
     pub scene_depth: Option<&'a wgpu::TextureView>,
     /// The relief's ground alone from the camera in a color (`engine::scene`), in relief when a layer asks for it
     /// (`Layer::wants_ground_depth`)

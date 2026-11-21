@@ -12,7 +12,7 @@ use crate::frame::Frame;
 use crate::overlay::{Drape, DrapeStyle};
 use glam::DVec3;
 use isard_core::draw::compute::{Dispatch, DispatchList, KERNEL_GROUPS, Kernel, workgroups_of};
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Object, Table, TableFormat};
+use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Image, Object, Table, TableFormat, TargetFormat};
 use isard_core::draw::material::ModelPart;
 use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Pass, Passes};
 
@@ -217,6 +217,28 @@ pub struct TileDraws {
     /// after the other
     dispatches: DispatchList,
     bins: Option<Buffer>,
+    /// The splats' own target off the frame (`Material::SplatsAlone`): their colors at the canvas's size and the pass's
+    /// depth (unused), kept while the canvas keeps its size; and the scene's depth that hides them
+    alone: Option<(Image, Image, (u32, u32))>,
+    scene_depth: Option<Object>,
+}
+
+/// The handle of the splats' target laid over the frame (`Material::SplatsCompose`): no tile's
+pub const LAID: Handle = Handle(u32::MAX);
+
+/// Where a frame's splats are drawn (`TileDraws::list_splats`)
+#[derive(Clone, Copy, Debug)]
+pub enum SplatsInto {
+    /// In the frame's pass (`Material::Splats`)
+    Frame,
+    /// Off it into the layer's target at the canvas's size, hidden by the scene's depth, then laid over the frame
+    /// (`Material::SplatsAlone`, `Material::SplatsCompose`)
+    Alone {
+        /// The canvas (device pixels)
+        size: (u32, u32),
+        /// The solid scene's depth from the camera in a color
+        depth: Object,
+    },
 }
 
 impl TileDraws {
@@ -301,7 +323,7 @@ impl TileDraws {
     pub fn mesh_of<'a>(&self, draw: &Draw, tile: &'a Tile) -> Option<isard_core::draw::Mesh<'a>> {
         let part = draw.bindings.0 as usize;
 
-        if draw.material == Material::Splats {
+        if matches!(draw.material, Material::Splats | Material::SplatsAlone) {
             let piece = tile.splats.get(part)?;
 
             return Some(isard_core::draw::Mesh {
@@ -357,11 +379,56 @@ impl TileDraws {
                 data: Group::tables(&[Some(piece.data.object())]),
             });
         }
+        if draw.material == Material::SplatsAlone {
+            let piece = tile.splats.get(draw.bindings.0 as usize)?;
+            let depth = self.scene_depth?;
+
+            return Some(Bindings::SplatsAlone {
+                layer: self.layer_group(k)?,
+                // Binding 9: the eighth table after the uniforms' place
+                depth: Group::tables(&[None, None, None, None, None, None, None, None, Some(depth)]),
+                data: Group::tables(&[Some(piece.data.object())]),
+            });
+        }
 
         Some(Bindings::Tiles3d {
             layer: self.layer_group(k)?,
             tile: self.tile_group(k, tile),
             image: Group::tables(&[image]),
+        })
+    }
+
+    /// The splats' own target off the frame, while they are drawn alone (`SplatsInto::Alone`): what the frame graph's
+    /// off-frame node draws into (`Resources::offscreen`)
+    #[must_use]
+    pub fn target(&self) -> Option<isard_core::draw::graph::Target<'_>> {
+        self.alone
+            .as_ref()
+            .map(|(color, depth, _)| isard_core::draw::graph::Target {
+                colors: vec![color],
+                depth,
+            })
+    }
+
+    /// The draw laying the splats' target over the frame (`LAID`): no tile's, its mesh none (a triangle over the
+    /// screen) and its group the target; None for another draw
+    #[must_use]
+    pub fn laid(&self, draw: &Draw) -> Option<(isard_core::draw::Mesh<'static>, Option<Bindings<'_>>)> {
+        (draw.material == Material::SplatsCompose).then(|| {
+            let laid = self.alone.as_ref().map(|(color, _, _)| Bindings::SplatsCompose {
+                laid: Group::tables(&[Some(color.object())]),
+            });
+
+            (
+                isard_core::draw::Mesh {
+                    vertices: None,
+                    indices: None,
+                    instances: None,
+                    more: None,
+                    short: false,
+                },
+                laid,
+            )
         })
     }
 
@@ -377,15 +444,14 @@ impl TileDraws {
         &self.dispatches
     }
 
-    /// The splats of the tiles drawn `splatted` (their places in the frame's order, the farthest first; each tile's
-    /// pieces in their order, `splats::order_pieces`): their sort where due and their projection dispatched, their
-    /// quads drawn after the meshes and points, each with its tile's level (`draw`: in the frame's list; else the
-    /// backend draws them its own way, off the frame). Their pieces prepared before (`SplatPiece::prepare`);
-    /// `content`: a drawn tile's by its place
+    /// The splats of the tiles `splatted` (`content` each's tile) sorted and projected this frame (`dispatches`: the
+    /// tiles turned from cleared, counted, scanned and placed again; every one projected), and listed where `into`
+    /// says: in the frame (`Material::Splats`), or off it into the layer's target then laid over the frame
+    /// (`Material::SplatsAlone`, one `Material::SplatsCompose`)
     pub fn list_splats<'a>(
         &mut self,
         gpu: &dyn Gpu,
-        (splatted, draw): (&[usize], bool),
+        (splatted, into): (&[usize], SplatsInto),
         content: impl Fn(usize) -> Option<&'a Tile>,
     ) {
         self.dispatches.clear();
@@ -393,6 +459,22 @@ impl TileDraws {
         if self.bins.is_none() {
             self.bins = Some(gpu.buffer(BufferUse::Storage, &vec![0; BINS as usize * 4]));
         }
+
+        let material = match into {
+            SplatsInto::Alone { size, depth } if !splatted.is_empty() => {
+                if self.alone.as_ref().is_none_or(|(_, _, at)| *at != size) {
+                    let made = gpu
+                        .target(TargetFormat::Packed, size)
+                        .and_then(|color| Ok((color, gpu.target(TargetFormat::DepthAlone, size)?, size)));
+
+                    self.alone = made.ok();
+                }
+                self.scene_depth = Some(depth);
+                self.alone.as_ref().map(|_| Material::SplatsAlone)
+            }
+            SplatsInto::Alone { .. } => None,
+            SplatsInto::Frame => Some(Material::Splats),
+        };
 
         for &k in splatted {
             let (Some(tile), Some(drawn)) = (content(k), self.drawn.get(k)) else {
@@ -412,15 +494,23 @@ impl TileDraws {
                     self.dispatches.push(Kernel::SplatsPlace, piece_handle(k, p), grid);
                 }
                 self.dispatches.push(Kernel::SplatsProject, piece_handle(k, p), grid);
-                if !draw {
-                    continue;
+                if let Some(material) = material {
+                    self.list.push_spans(
+                        material,
+                        handles,
+                        [isard_core::draw::Span::instances((0, piece.count), (0, 4))],
+                    );
                 }
-                self.list.push_spans(
-                    Material::Splats,
-                    handles,
-                    [isard_core::draw::Span::instances((0, piece.count), (0, 4))],
-                );
             }
+        }
+        // Their target laid over the frame, once; drawn off it too
+        if material == Some(Material::SplatsAlone) {
+            self.list.passes = self.list.passes.with(Pass::Offscreen);
+            self.list.push_spans(
+                Material::SplatsCompose,
+                (LAID, LAID),
+                [isard_core::draw::Span::instances((0, 1), (0, 3))],
+            );
         }
     }
 

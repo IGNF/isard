@@ -5,30 +5,31 @@
 
 use super::Tiles3dLayer;
 use super::gpu::GpuMesh;
+#[cfg(feature = "webgl")]
 use super::materials;
 use super::splats;
-use crate::layer::{Encode, Frame, FramePass, PassTimes};
+#[cfg(feature = "webgl")]
+use crate::layer::FramePass;
+use crate::layer::{Encode, Frame, PassTimes};
 #[cfg(feature = "webgl")]
 use crate::render::Clippable;
 use crate::render::Shared;
+#[cfg(feature = "webgl")]
 use crate::render::draw::groups;
+#[cfg(feature = "webgl")]
 use crate::render::shaders::{self, Shader};
 use crate::render::shared::draped::DrapeStyle;
 #[cfg(target_arch = "wasm32")]
 use crate::render::shared::mips::Mips;
 use isard_core::draw::{Bindings, Draw, DrawList, Group, Resources};
 use isard_engine::loading::State;
-use isard_scene::city::tiles3d::{BACKFILL_MAX, FINEST, Look, Ordered, Tile, TileDraws};
+use isard_scene::city::tiles3d::{BACKFILL_MAX, FINEST, Look, Ordered, SplatsInto, Tile, TileDraws};
 use std::rc::Rc;
 
 /// The pipelines of the engine's 3D Tiles layers past their meshes' materials: their splats', made with the first
 pub struct Pipelines {
     /// Group 3 of the splats: their data (WebGPU and natively, the kernels')
     pub splat_layout: wgpu::BindGroupLayout,
-    /// The splats drawn off the frame's pass, then laid over it (WebGPU)
-    alone: Option<splats::AlonePipelines>,
-    /// The frame's format, the splats' own target's
-    format: wgpu::TextureFormat,
     /// The fallback's splats, sorted on the CPU and projected at each corner of their quads
     #[cfg(feature = "webgl")]
     splats: Clippable<wgpu::RenderPipeline>,
@@ -39,29 +40,22 @@ pub struct Pipelines {
 
 impl Pipelines {
     fn new(device: &wgpu::Device, queue: &wgpu::Queue, shared: &Shared) -> Self {
+        #[cfg(feature = "webgl")]
         let materials = materials::Pipelines::of(device, queue, shared);
         // Sorted and projected by the kernels (WebGPU, natively), their layout shared
         #[cfg(not(feature = "webgl"))]
         let splat_layout = super::kernels::Kernels::of(device, queue, shared).data_layout.clone();
         #[cfg(feature = "webgl")]
         let splat_layout = splat_layout(device);
+        #[cfg(feature = "webgl")]
         let module = shaders::module(
             device,
             &Shader::Tiles3d {
                 projected: splats::PROJECTED,
             },
         );
+        #[cfg(feature = "webgl")]
         let layer_layout = &materials.layer_layout;
-        let frame_target = shared.color_target(false);
-        let alone = splats::PROJECTED.then(|| {
-            splats::AlonePipelines::new(
-                device,
-                &module,
-                shared,
-                (layer_layout, &splat_layout),
-                (&frame_target, shared.multisample(false)),
-            )
-        });
         #[cfg(feature = "webgl")]
         let splats = {
             let layout = shared.pipeline_layout(
@@ -77,8 +71,6 @@ impl Pipelines {
 
         Self {
             splat_layout,
-            alone,
-            format: shared.format,
             #[cfg(feature = "webgl")]
             splats,
             #[cfg(target_arch = "wasm32")]
@@ -176,8 +168,6 @@ pub struct Draws {
     sorting: (Vec<u32>, tiles3d::vertices::SplatSorting),
     /// Tiles whose splats wait for a frame to be sorted (past `splats::BUDGET`)
     pub unsorted: bool,
-    /// The splats' own target (WebGPU), while the layer draws some
-    alone: Option<splats::Alone>,
 }
 
 impl Draws {
@@ -199,15 +189,13 @@ impl Draws {
 }
 
 /// What the splats of the tile drawn `k`-th bind: the tile's mesh, its layer's group (1) and the offset of its slot,
-/// its group (2), its stencil reference
+/// its group (2), its stencil reference (the WebGL2 fallback, which draws them in the frame's pass)
+#[cfg(feature = "webgl")]
 struct SplatGroups<'a> {
     mesh: &'a GpuMesh,
     layer: wgpu::BindGroup,
     offset: u32,
-    /// The fallback's, which draws them in the frame's pass (the scene's list draws the others)
-    #[cfg_attr(not(feature = "webgl"), expect(dead_code, reason = "the WebGL2 fallback's"))]
     tile: wgpu::BindGroup,
-    #[cfg_attr(not(feature = "webgl"), expect(dead_code, reason = "the WebGL2 fallback's"))]
     reference: u8,
 }
 
@@ -259,33 +247,23 @@ impl Tiles3dLayer {
 
         draws.scene.prepare(&frame.scene(), order, &look);
         self.sort_splats(frame, &mut draws);
-        // Splats drawn off the frame's pass, single-sampled, hidden by the scene's depth (WebGPU)
-        draws.alone = match (&self.pipelines.alone, frame.scene_depth) {
-            (Some(pipelines), Some(depth)) if !draws.splatted.is_empty() => {
-                let size = (
-                    (frame.camera.width * frame.pixel_ratio).round() as u32,
-                    (frame.camera.height * frame.pixel_ratio).round() as u32,
-                );
-
-                Some(splats::Alone::of(
-                    frame.device,
-                    pipelines,
-                    draws.alone.take(),
-                    (depth, size),
-                    self.pipelines.format,
-                ))
-            }
-            _ => None,
-        };
-        // Sorted and projected by the kernels (WebGPU, natively): drawn in the frame's list, unless off it
+        // Sorted and projected by the kernels (WebGPU, natively); drawn off the frame's pass, single-sampled, hidden by
+        // the scene's depth, then laid over the frame (the scene's `SplatsInto::Alone`); in the frame without the
+        // scene's depth; the fallback's sorted on the CPU and drawn by the layer
         if splats::PROJECTED {
             let tiles: Vec<usize> = draws.scene.drawn().map(|(tile, _)| tile).collect();
             let states = &self.states;
-            let in_frame = draws.alone.is_none();
+            let size = (
+                (frame.camera.width * frame.pixel_ratio).round() as u32,
+                (frame.camera.height * frame.pixel_ratio).round() as u32,
+            );
+            let into = frame
+                .scene_image
+                .map_or(SplatsInto::Frame, |depth| SplatsInto::Alone { size, depth });
 
             draws
                 .scene
-                .list_splats(&frame.shared.memory, (&draws.splatted, in_frame), |k| {
+                .list_splats(&frame.shared.memory, (&draws.splatted, into), |k| {
                     match states.get(*tiles.get(k)?) {
                         Some(State::Ready(mesh)) => Some(&mesh.tile),
                         _ => None,
@@ -362,6 +340,7 @@ impl Tiles3dLayer {
         draws.splatted.extend(by_depth.into_iter().map(|(k, _)| k));
     }
 
+    #[cfg(feature = "webgl")]
     /// What the splats of the tile drawn `k`-th bind; None while one of them is not there
     fn splat_groups(&self, shared: &Shared, k: usize) -> Option<SplatGroups<'_>> {
         let scene = &self.draws.scene;
@@ -382,23 +361,11 @@ impl Tiles3dLayer {
 
     /// Records the frame's meshes, points and splats (`render::draw`, the stencil the layer's own: each tile with its
     /// level); the splats drawn off the frame laid over it, the fallback's drawn here
+    #[cfg(feature = "webgl")]
     pub(super) fn encode_draws(&self, frame: &mut FramePass<'_>, encode: &Encode) {
         crate::layer::encode_list(frame, self.listed(), encode);
-
-        let draws = &self.draws;
-
-        if draws.splatted.is_empty() {
-            return;
-        }
-
-        let pass = frame.render();
-
-        // Drawn off the frame already: laid over it; the fallback's drawn here
-        if let (Some(alone), Some(laid)) = (&draws.alone, &self.pipelines.alone) {
-            alone.compose(pass, laid);
-        } else {
-            #[cfg(feature = "webgl")]
-            self.encode_fallback_splats(pass, encode);
+        if !self.draws.splatted.is_empty() {
+            self.encode_fallback_splats(frame.render(), encode);
         }
     }
 
@@ -425,8 +392,12 @@ impl Tiles3dLayer {
     }
 
     /// Records the sort and projection of the frame's splats (WebGPU, natively: the scene's dispatches), a compute
-    /// pass before the frame's; then, hidden by the scene's depth, their drawing into their own target (the fallback
-    /// projects them at each corner of their quads, in the frame's pass)
+    /// pass before the frame's, before their drawing off the frame (the frame graph's node); the fallback projects them
+    /// at each corner of their quads, in the frame's pass
+    #[cfg_attr(
+        feature = "webgl",
+        expect(unused_variables, reason = "the fallback has no compute pass")
+    )]
     pub(super) fn encode_projection(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -447,36 +418,6 @@ impl Tiles3dLayer {
             });
 
             super::kernels::encode(&mut pass, (draws.scene.dispatches(), self), encode);
-        }
-
-        // Then drawn into their own target, back to front, the farthest tiles first
-        let (Some(alone), Some(pipelines)) = (&draws.alone, &self.pipelines.alone) else {
-            return;
-        };
-        let mut pass = alone.begin(encoder, pipelines, times.render());
-        let objects = encode.shared.memory.objects();
-
-        pass.set_bind_group(0, encode.view_group, &[]);
-        for &k in &draws.splatted {
-            let Some(bound) = self.splat_groups(encode.shared, k) else {
-                continue;
-            };
-
-            pass.set_bind_group(1, &bound.layer, &[bound.offset]);
-            for piece in &bound.mesh.tile.splats {
-                let Some(projected) = piece.projected() else {
-                    continue;
-                };
-                let data = groups::splats_data(
-                    encode.shared,
-                    &self.pipelines.splat_layout,
-                    &Group::tables(&[Some(piece.data().object())]),
-                );
-
-                pass.set_bind_group(3, &data, &[]);
-                pass.set_vertex_buffer(0, objects.buffer(projected).slice(..));
-                pass.draw(0..4, 0..piece.count);
-            }
         }
     }
 
@@ -515,12 +456,24 @@ impl Resources for Tiles3dLayer {
     fn mesh(&self, draw: &Draw) -> Option<isard_core::draw::Mesh<'_>> {
         let scene = &self.draws.scene;
 
+        if let Some((mesh, _)) = scene.laid(draw) {
+            return Some(mesh);
+        }
+
         scene.mesh_of(draw, self.content(scene.tile_of(draw)?)?)
     }
 
     fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
         let scene = &self.draws.scene;
 
+        if let Some((_, bindings)) = scene.laid(draw) {
+            return bindings;
+        }
+
         scene.bindings_of(draw, self.content(scene.tile_of(draw)?)?)
+    }
+
+    fn offscreen(&self) -> Option<isard_core::draw::graph::Target<'_>> {
+        self.draws.scene.target()
     }
 }
