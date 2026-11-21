@@ -46,7 +46,7 @@ use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use bindings::PointCloudInfo;
+pub use bindings::{PointCloudInfo, PointCloudStyle};
 #[cfg(not(target_arch = "wasm32"))]
 pub use draw::PointCloudPoint;
 pub use hierarchy::PointCloudCrs;

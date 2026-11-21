@@ -38,10 +38,10 @@ impl PointCloudLayer {
         })
     }
 
-    /// Its style: 14 numbers (see `Style::parse`), the colors of the 256 classes (RGBA, alpha 0 hides a class) and the
-    /// ramp of the altitudes (256 RGBA texels)
-    fn set_style(&mut self, gpu: &dyn isard_core::draw::gpu::Gpu, (style, palette, ramp): (&[f64], &[u8], &[u8])) {
-        self.style = Style::parse(style);
+    /// Its style, the colors of the 256 classes (RGBA, alpha 0 hides a class) and the ramp of the altitudes (256 RGBA
+    /// texels)
+    fn set_style(&mut self, gpu: &dyn isard_core::draw::gpu::Gpu, (style, palette, ramp): (Style, &[u8], &[u8])) {
+        self.style = style;
         self.draws.set_palette(gpu, palette);
         self.draws.set_ramp(gpu, ramp);
     }
@@ -56,7 +56,12 @@ impl Engine {
             layer.set_files(urls);
         }
     }
+}
 
+/// The page's: the CRS a JavaScript function, the style its numbers, the counters and description JavaScript objects
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl Engine {
     /// The style of a point cloud: 14 numbers (see `Style::parse`), the colors of the 256 classes (RGBA,
     /// alpha 0 hides a class) and the ramp of the altitudes (256 RGBA texels)
     #[wasm_bindgen(js_name = setPointCloudStyle)]
@@ -64,16 +69,11 @@ impl Engine {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<PointCloudLayer>(id) {
-            layer.set_style(&shared.memory, (style, palette, ramp));
+            layer.set_style(&shared.memory, (Style::parse(style), palette, ramp));
             (self.redraw)();
         }
     }
-}
 
-/// The page's: the CRS a JavaScript function, the counters and description JavaScript objects
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen]
-impl Engine {
     /// A COPC point cloud from its files' URLs (range requests), the first opened first; `resolve(wkt, code)` gives the
     /// CRS of a file's EPSG code (`{ inverse, code? }`, undefined if unknown), `crs` the geoid (1, 0), the vertical
     /// scale and offset (NaN: as the file says). A bad file, or a CRS unknown, stays out
@@ -168,5 +168,43 @@ impl Engine {
     #[must_use]
     pub fn point_cloud_info(&self, id: u32) -> Option<PointCloudInfo> {
         self.layer::<PointCloudLayer>(id).and_then(PointCloudLayer::info)
+    }
+
+    /// The style of a point cloud (`setPointCloudStyle`, typed): its classes over the defaults
+    /// (`isard_lidar::style::CLASSIFICATIONS`), its ramp of the altitudes
+    pub fn set_point_cloud_style(&mut self, id: u32, style: &PointCloudStyle) {
+        let shared = self.shared.clone();
+
+        if let Some(layer) = self.layer_mut::<PointCloudLayer>(id) {
+            let palette = lidar::style::palette(&style.classes);
+            let ramp = lidar::style::ramp_texels(&style.elevation_ramp);
+
+            layer.set_style(&shared.memory, (style.style, &palette, &ramp));
+            (self.redraw)();
+        }
+    }
+}
+
+/// A point cloud's style, natively (the page's `PointCloudStyle`): how its points are drawn, its classes over the
+/// defaults, its ramp of the altitudes
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone, Debug, PartialEq)]
+pub struct PointCloudStyle {
+    /// Colors, sizes, EDL, ranges, budget, rate (`isard_lidar::stream::Style`)
+    pub style: Style,
+    /// The classes changed (code, color and visibility), over `CLASSIFICATIONS`
+    pub classes: Vec<(u8, lidar::style::ClassStyle)>,
+    /// The ramp of the altitudes, low to high (value, RGBA): `ELEVATION_RAMP` by default
+    pub elevation_ramp: Vec<(f64, [u8; 4])>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Default for PointCloudStyle {
+    fn default() -> Self {
+        Self {
+            style: Style::default(),
+            classes: Vec::new(),
+            elevation_ramp: lidar::style::ELEVATION_RAMP.to_vec(),
+        }
     }
 }

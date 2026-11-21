@@ -12,9 +12,15 @@ mod layer;
 mod render;
 
 pub use engine::{Engine, PickAnswer};
-/// The point clouds' natively: the CRS the application resolves, what a cloud says of itself, its counters, a point
-/// picked (the page's `PointCloudCrs`, `PointCloudInfo`, `PointCloudStats`, `PointCloudPoint`)
+#[cfg(not(target_arch = "wasm32"))]
+pub use lidar::{
+    stream::{ColorBy, Style as PointStyle},
+    style::{CLASSIFICATIONS, ClassStyle, ELEVATION_RAMP},
+};
+/// The point clouds' natively: the CRS the application resolves, its style, what a cloud says of itself, its
+/// counters, a point picked (the page's `PointCloudCrs`, `PointCloudStyle`, `PointCloudInfo`, `PointCloudStats`,
+/// `PointCloudPoint`); the default classes and ramp, and the style's parts (`isard_lidar::style`, `stream`)
 #[cfg(not(target_arch = "wasm32"))]
 pub use render::layers::points::copc::{
-    Inverse, PointCloudCrs, PointCloudInfo, PointCloudPoint, PointCloudStats, Resolve,
+    Inverse, PointCloudCrs, PointCloudInfo, PointCloudPoint, PointCloudStats, PointCloudStyle, Resolve,
 };

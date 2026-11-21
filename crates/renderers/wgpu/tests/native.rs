@@ -1104,9 +1104,23 @@ fn copc_engine_of(
     let (lon, lat, zoom, pitch, bearing) = COPC_VIEW;
 
     if let Some(style) = style {
-        let grey: Vec<u8> = (0..=255u8).flat_map(|v| [v, v, v, 255]).collect();
+        // Its classes and ramp grey, as the page's test sets them
+        let grey = (0..=255u8).map(|v| {
+            (
+                v,
+                isard_wgpu::ClassStyle {
+                    color: Some([v; 3]),
+                    visible: Some(true),
+                },
+            )
+        });
+        let style = isard_wgpu::PointCloudStyle {
+            style: isard_wgpu::PointStyle::parse(style),
+            classes: grey.collect(),
+            elevation_ramp: vec![(0.0, [0, 0, 0, 255]), (1.0, [255, 255, 255, 255])],
+        };
 
-        engine.set_point_cloud_style(id, style, &grey, &grey);
+        engine.set_point_cloud_style(id, &style);
     }
     if let Some(clip) = clip {
         engine.set_clip_volume(clip, &[], &[]);

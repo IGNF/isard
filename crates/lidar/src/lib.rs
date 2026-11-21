@@ -39,4 +39,5 @@ pub mod points;
 pub mod potree;
 pub mod potree1;
 pub mod stream;
+pub mod style;
 pub mod traversal;

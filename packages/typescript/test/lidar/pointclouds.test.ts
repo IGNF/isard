@@ -75,6 +75,16 @@ describe('classes', () => {
     expect([...p.subarray(200 * 4, 200 * 4 + 4)]).toEqual([200, 200, 200, 255]);
     expect(p.length).toBe(1024);
   });
+
+  test("each default class's bytes its color's, as the engine's (`isard_lidar::style::palette`)", () => {
+    const p = classPalette();
+
+    for (const [code, { color }] of Object.entries(CLASSIFICATIONS)) {
+      const hex = [1, 3, 5].map((i) => Number.parseInt(color.slice(i, i + 2), 16));
+
+      expect([...p.subarray(Number(code) * 4, Number(code) * 4 + 3)]).toEqual(hex);
+    }
+  });
 });
 
 describe('a cloud cut in tiles', () => {
