@@ -719,6 +719,50 @@ pub trait Resources {
     fn offscreen(&self) -> Option<graph::Target<'_>> {
         None
     }
+
+    /// The part of the frame the backend draws itself in its place, the scene not describing it yet (a layer drawing
+    /// with pipelines of its own, the relief's ground): its number in the backend's order (`Placeholder`); None for a
+    /// list drawn from its draws
+    fn backend(&self) -> Option<u32> {
+        None
+    }
+}
+
+/// A part of the frame the backend draws itself, in the scene at its place (`Resources::backend`): an empty list
+/// taking part in the passes the backend draws it in, and its number in the backend's order. A backend without such
+/// parts draws nothing for it (its list has no draws)
+#[derive(Default)]
+pub struct Placeholder {
+    /// Empty, its passes the part's
+    pub list: DrawList,
+    /// The part, as the backend numbers it
+    pub number: u32,
+}
+
+impl Placeholder {
+    /// Part `number`, taking part in `passes`
+    #[must_use]
+    pub fn new(number: u32, passes: Passes) -> Self {
+        let mut list = DrawList::default();
+
+        list.clear(passes);
+
+        Self { list, number }
+    }
+}
+
+impl Resources for Placeholder {
+    fn mesh(&self, _draw: &Draw) -> Option<Mesh<'_>> {
+        None
+    }
+
+    fn bindings(&self, _draw: &Draw) -> Option<Bindings<'_>> {
+        None
+    }
+
+    fn backend(&self) -> Option<u32> {
+        Some(self.number)
+    }
 }
 
 #[cfg(test)]

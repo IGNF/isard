@@ -12,6 +12,11 @@ use crate::render::layers::raster::{DrawContext, RasterSource, UNCLIPPED};
 use crate::render::shared::loading::{Memory, over_budget};
 use isard_core::cartography::symbols::FADE_MS;
 use isard_core::draw::graph::{Id, ORDER};
+
+/// The relief's ground among the backend's parts of the frame (`Engine::placeholders`): past every layer's index
+const GROUND: u32 = u32::MAX;
+/// A stack of rasters among them, by its draw in the raster pass (the bits under it): past every layer's index too
+const RASTERS: u32 = 1 << 30;
 use isard_core::raster::STACK;
 use isard_core::view::camera::View;
 use isard_scene::ground::Clock;
@@ -157,8 +162,7 @@ impl Engine {
             copy.forget();
         }
 
-        self.scene_depth =
-            wants_depth.then(|| scene::SceneDepth::camera(&self.shared.memory, self.scene_depth.take(), (w, h)));
+        self.prepare_targets((w, h), wants_depth);
 
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
         // at the horizon shows the halo beyond, not the base)
@@ -181,13 +185,18 @@ impl Engine {
 
         self.raster_pass.upload(&self.shared);
         self.redraw_if_relief_arrived();
-        if let (Some(scene), Some(sun), Some(depth)) = (&mut self.scene, &self.sun_view, &self.scene_depth) {
+        if let (Some(scene), Some(sun), Some(depth), Some(map)) = (
+            &mut self.scene,
+            &self.sun_view,
+            &self.scene_depth,
+            self.targets.sun_map(),
+        ) {
             let flat = self.terrain.is_none() && view.globe.factor <= 0.0;
 
             scene.prepare(
                 (&self.shared.memory, &self.gpu.queue),
                 (view, sun, &clip),
-                (depth.image.object(), (w, h)),
+                (depth.image, map, (w, h)),
                 flat,
             );
         }
@@ -543,8 +552,8 @@ impl Engine {
             night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
             scene_depth: self.scene_depth.as_ref().map(|d| &d.color),
             ground_depth: self.ground_depth.as_ref().map(|d| &d.color),
-            ground_image: self.ground_depth.as_ref().map(|d| d.image.object()),
-            scene_image: self.scene_depth.as_ref().map(|d| d.image.object()),
+            ground_image: self.ground_depth.as_ref().map(|d| d.image),
+            scene_image: self.scene_depth.as_ref().map(|d| d.image),
             canvas: self.gpu.size(),
             effect_ids: self.effects.wants_ids(),
         }
@@ -726,12 +735,45 @@ impl Engine {
             .position(|&id| id == Id::Frame)
             .unwrap_or_else(|| unreachable!("the frame is a node of its graph"));
         let mut copied = None;
+        // The frame walked by the scene (`isard_scene::graph::walk`) for the nodes it describes: each of its lists the
+        // backend's part in its place for now (`Placeholder`: the relief, then each layer, its hooks drawing it)
+        let placeholders = self.placeholders(steps);
+        let walked = isard_scene::graph::walk(
+            &isard_scene::graph::Scene {
+                view,
+                backdrop: None,
+                layers: placeholders
+                    .iter()
+                    .map(|p| (&p.list, p as &dyn isard_core::draw::Resources))
+                    .collect(),
+                shadows: self
+                    .scene
+                    .as_ref()
+                    .map(scene::Scene::shadows)
+                    .zip(self.sun_view.as_ref()),
+                clip: isard_core::draw::view::NO_CLIP,
+            },
+            &self.targets,
+        );
+        let node = |id: Id| {
+            let name = isard_core::draw::graph::FRAME
+                .iter()
+                .find(|node| node.id == id)
+                .map(|node| node.name);
+
+            walked
+                .iter()
+                .find(|drawn| drawn.parts.iter().any(|part| Some(part.node) == name))
+        };
 
         for &id in &ORDER[..at] {
             match id {
                 Id::GroundDepth => self.encode_ground_depth(&mut encoder, &encode, parts.as_mut()),
-                Id::SunDepth => self.encode_scene_depth(&mut encoder, &encode, parts.as_mut(), true),
-                Id::SceneDepth => self.encode_scene_depth(&mut encoder, &encode, parts.as_mut(), false),
+                Id::SunDepth | Id::SceneDepth => {
+                    if let Some(drawn) = node(id) {
+                        self.encode_depth_node(&mut encoder, &encode, parts.as_mut(), (drawn, id == Id::SunDepth));
+                    }
+                }
                 // What the layers draw off the frame, before its pass (the splats hidden by the scene's depth)
                 Id::Offscreen => {
                     for step in steps {
@@ -828,8 +870,22 @@ impl Engine {
                             Slot::Layer(_) => None,
                         }),
                     );
-                    // Each step on every copy before the next: the ground of a copy under the layers of the others
-                    for step in steps {
+                    // The frame's lists in the walk's order (the steps': `placeholders`), each on every copy before the
+                    // next: the ground of a copy under the layers of the others
+                    let frame_steps: Vec<Step> = node(Id::Frame)
+                        .into_iter()
+                        .flat_map(|drawn| &drawn.parts)
+                        .filter(|part| part.pass == isard_core::draw::Pass::Color)
+                        .take(1)
+                        .flat_map(|part| &part.lists)
+                        .filter_map(|(_, resources)| match resources.backend()? {
+                            GROUND => None,
+                            n if n & RASTERS != 0 => Some(Step::Rasters((n & !RASTERS) as usize)),
+                            n => Some(Step::Layer(n as usize)),
+                        })
+                        .collect();
+
+                    for step in &frame_steps {
                         for (copy, encode) in per_world.iter().enumerate() {
                             match step {
                                 Step::Rasters(draw) => {
@@ -871,9 +927,18 @@ impl Engine {
                 }
                 // Each in its columns of the swipe, as the layer itself
                 Id::Lights => {
+                    // The walk's part of the lights (the layers' placeholders in their order), at night
+                    let lights = node(Id::Lights)
+                        .into_iter()
+                        .flat_map(|drawn| &drawn.parts)
+                        .filter(|part| part.pass == isard_core::draw::Pass::Lights)
+                        .flat_map(|part| &part.lists);
+
                     if let Some(scene) = self.scene.as_ref().filter(|scene| scene.night() > 0.0) {
-                        for (id, slot) in &self.layers {
-                            if let Slot::Layer(layer) = slot {
+                        for (_, resources) in lights {
+                            if let Some((id, Slot::Layer(layer))) =
+                                resources.backend().and_then(|i| self.layers.get(i as usize))
+                            {
                                 self.in_columns(&mut pass, *id, |pass| {
                                     layer.encode_lights(pass.render(), &encode, scene.night());
                                 });
@@ -928,7 +993,10 @@ impl Engine {
                             encoder,
                             canvas,
                             (view, &self.view_binding.group),
-                            self.scene_depth.as_ref().map(|d| (&d.color, &d.image)),
+                            self.scene_depth
+                                .as_ref()
+                                .zip(self.targets.camera())
+                                .map(|(d, (image, _))| (&d.color, image)),
                             (now / 1000.0, self.pixel_ratio),
                             timestamps.as_ref(),
                             |pass| self.encode_pick_layers(pass, &ids_views, (&self.effect_slots, true)),
@@ -1017,27 +1085,61 @@ impl Engine {
         }
     }
 
-    /// The solid scene's depth from the sun into its map (`from_sun`), or from the camera into its depth, when wanted
-    fn encode_scene_depth(
+    /// The frame graph's targets at the canvas's `size` (`isard_scene::graph::Targets`): the sun's map with a sun, the
+    /// camera's depth when `camera` (its readers: the shadows, the layers hidden behind the buildings, the analyses)
+    fn prepare_targets(&mut self, size: (u32, u32), camera: bool) {
+        self.targets
+            .prepare(&self.shared.memory, size, (self.sun_view.is_some(), camera, false))
+            .unwrap_or_else(|e| unreachable!("the frame's targets within the device's textures: {e}"));
+        self.scene_depth = self
+            .targets
+            .camera()
+            .map(|images| scene::SceneDepth::of(&self.shared.memory, images, size));
+    }
+
+    /// The backend's parts of the frame in the scene's place (`Placeholder`), as the frame graph walks them: the
+    /// relief's ground (`GROUND`, in the depth's passes), then the frame's `steps` in their order, each its hooks
+    /// drawing it: a stack of rasters (`RASTERS` and its draw, in the frame), a layer by its index (its solid surfaces'
+    /// depth, the frame, its lights at night)
+    fn placeholders(&self, steps: &[Step]) -> Vec<isard_core::draw::Placeholder> {
+        use isard_core::draw::{Pass, Passes, Placeholder};
+
+        let depth = Passes::NONE.with(Pass::Depth);
+        let layer = depth.with(Pass::Color).with(Pass::Lights);
+
+        self.terrain
+            .is_some()
+            .then(|| Placeholder::new(GROUND, depth))
+            .into_iter()
+            .chain(steps.iter().filter_map(|step| match *step {
+                Step::Rasters(draw) => Some(Placeholder::new(RASTERS | draw as u32, Passes::NONE.with(Pass::Color))),
+                Step::Layer(i) => {
+                    matches!(self.layers.get(i), Some((_, Slot::Layer(_)))).then(|| Placeholder::new(i as u32, layer))
+                }
+            }))
+            .collect()
+    }
+
+    /// A depth node of the frame graph (`isard_scene::graph::walk`: the sun's map when `from_sun`, the camera's
+    /// depth) drawn into its targets: each of its lists a placeholder of the backend's (the relief's ground, a layer's
+    /// solid surfaces: `Layer::encode_depth`), or a list of the scene's drawn from its draws
+    fn encode_depth_node(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         encode: &Encode,
         mut parts: Option<&mut timing::FrameParts>,
-        from_sun: bool,
+        (drawn, from_sun): (&isard_core::draw::graph::Drawn<'_>, bool),
     ) {
-        let sun = self.scene.as_ref().zip(self.sun_view.as_ref());
-        let (mut pass, (view, view_group)) = match (from_sun, sun, &self.scene_depth) {
-            (true, Some((scene, sun)), _) => {
-                let writes = parts.as_mut().and_then(|p| p.next(Part::Shadows));
-
-                (scene.sun_pass(encoder, writes), (sun, scene.sun_group()))
-            }
-            (false, _, Some(depth)) => {
-                let writes = parts.as_mut().and_then(|p| p.next(Part::Shadows));
-
-                (depth.pass(encoder, true, writes), (encode.view, encode.view_group))
-            }
-            _ => return,
+        let (Some(target), Some(colour)) = (&drawn.target, drawn.target.as_ref().and_then(|t| t.colors.first())) else {
+            return;
+        };
+        let into = scene::SceneDepth::of(&self.shared.memory, (colour, target.depth), (0, 0));
+        let writes = parts.as_mut().and_then(|p| p.next(Part::Shadows));
+        // The sun's map read compared by its depth, its color not kept; the camera's color read by the frame
+        let mut pass = into.pass(encoder, !from_sun, writes);
+        let (view, view_group) = match (from_sun, &self.scene) {
+            (true, Some(scene)) => (drawn.view, scene.sun_group()),
+            _ => (encode.view, encode.view_group),
         };
         let encode = Encode {
             view,
@@ -1045,7 +1147,26 @@ impl Engine {
             ..*encode
         };
 
-        self.encode_solid_depth(&mut pass, &encode, Solid::All);
+        for part in &drawn.parts {
+            for &(list, resources) in &part.lists {
+                match resources.backend() {
+                    Some(GROUND) => {
+                        self.raster_pass
+                            .encode_depth(&mut pass, encode.view, encode.view_group, &self.grid, false);
+                    }
+                    Some(i) => {
+                        if let Some((_, Slot::Layer(layer))) = self.layers.get(i as usize) {
+                            layer.encode_depth(&mut pass, &encode);
+                        }
+                    }
+                    None => {
+                        let walked = crate::render::draw::Walked(resources);
+
+                        crate::render::draw::encode(&mut pass, (list, &walked), part.pass, &encode);
+                    }
+                }
+            }
+        }
     }
 
     /// Records the solid scene's depth seen with `encode`'s view into a scene's depth (the sun's map, the camera's, a

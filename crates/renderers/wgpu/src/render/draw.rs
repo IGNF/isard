@@ -42,6 +42,19 @@ impl<T: draw::Resources> Resources for T {
     }
 }
 
+/// A list's resources of the frame graph's (`isard_scene::graph::walk`), behind the core's trait
+pub struct Walked<'a>(pub &'a dyn draw::Resources);
+
+impl Resources for Walked<'_> {
+    fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
+        self.0.mesh(draw)
+    }
+
+    fn groups(&self, draw: &Draw, shared: &Shared) -> Option<Groups> {
+        groups_of(self.0.bindings(draw)?, shared)
+    }
+}
+
 /// The groups of a draw's bindings, made by the backend from what they bind: one function for every layer's (not a copy
 /// per layer type, as the generic `Resources` above would make of it)
 #[inline(never)]

@@ -98,6 +98,19 @@ impl Targets {
     pub fn sun_map(&self) -> Option<Object> {
         self.sun.as_ref().map(|(_, depth)| depth.object())
     }
+
+    /// The camera's depth: its color (the depth packed) and its depth, as a backend reads them (the labels hidden
+    /// behind the buildings, a point's depth read back)
+    #[must_use]
+    pub fn camera(&self) -> Option<(&Image, &Image)> {
+        self.camera.as_ref().map(|((color, depth), _)| (color, depth))
+    }
+
+    /// The sun's map: its color (the depth packed) and its depth
+    #[must_use]
+    pub fn sun(&self) -> Option<(&Image, &Image)> {
+        self.sun.as_ref().map(|(color, depth)| (color, depth))
+    }
 }
 
 /// The nodes of `scene`'s frame, in the graph's order, drawn into `targets` (`Targets::prepare`)
@@ -108,7 +121,8 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
             .layers
             .iter()
             .copied()
-            .filter(|(list, _)| list.draws_in(pass))
+            // A backend's part in its place (`Placeholder`) by the passes it declares, its list empty
+            .filter(|(list, resources)| list.draws_in(pass) || (list.passes.has(pass) && resources.backend().is_some()))
             .collect()
     };
     let solid = drawn_in(Pass::Depth);
@@ -310,5 +324,41 @@ mod tests {
         assert_eq!(off.len(), 1);
         assert_eq!(off[0].target.as_ref().map(|t| t.colors.len()), Some(2));
         assert!(first_off < frame, "drawn off the frame before it");
+    }
+
+    #[test]
+    fn a_backends_part_in_its_place_in_the_passes_it_declares() {
+        use isard_core::draw::{Passes, Placeholder};
+
+        let gpu = Numbers::default();
+        let mut targets = Targets::default();
+
+        targets
+            .prepare(&gpu, (8, 8), (false, true, false))
+            .expect("the camera's depth");
+
+        // The relief's ground in the depth's passes, a layer in none: only the first drawn into the camera's depth
+        let ground = Placeholder::new(7, Passes::NONE.with(Pass::Depth));
+        let idle = Placeholder::new(8, Passes::NONE);
+        let camera = Camera::new(0.0, 0.0, 10.0);
+        let view = camera.view();
+        let scene = Scene {
+            view: &view,
+            backdrop: None,
+            layers: vec![
+                (&ground.list, &ground as &dyn Resources),
+                (&idle.list, &idle as &dyn Resources),
+            ],
+            shadows: None,
+            clip: isard_core::draw::view::NO_CLIP,
+        };
+        let nodes = walk(&scene, &targets);
+        let depth = nodes
+            .iter()
+            .find(|n| n.parts.iter().any(|p| p.pass == Pass::Depth))
+            .expect("the camera's depth");
+        let parts: Vec<Option<u32>> = depth.parts[0].lists.iter().map(|(_, r)| r.backend()).collect();
+
+        assert_eq!(parts, [Some(7)]);
     }
 }

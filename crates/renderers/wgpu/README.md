@@ -88,7 +88,11 @@ flowchart TB
     extrusions and the vector tiles' blocks are drawn so (#501): a vector layer encodes the part of its list of one
     sublayer at a time (`render::draw::encode_part`), between its fills and lines, its tiles' groups bound at the
     sublayer's dynamic offsets; the frame's passes, what each reads and writes, in `isard_core::draw::graph`, the frame
-    walked from its order (`graph::ORDER`, `engine::frame::encode`: a node at a time).
+    walked from its order (`graph::ORDER`, `engine::frame::encode`: a node at a time). The nodes the scene describes
+    come from its walk (`isard_scene::graph::walk`, as `isard-metal` draws them): the sun's map and the camera's depth
+    into the graph's targets (`graph::Targets`), the frame's lists in their order, the night's lights. What the scene
+    does not describe yet stands in its place as the backend's part (`isard_core::draw::Placeholder`: the relief's
+    ground, a stack of rasters, a layer drawing through its hooks), the walk giving its place and its passes.
   - `render/draw/memory.rs`: the GPU's memory port (`isard_core::draw::gpu::Gpu`) on wgpu, in `Shared`: the buffers and
     tables the layers hold by handle (the feature tables, the extrusions' meshes, uniforms and anchors, a network's
     node values, the vector tiles' meshes, the ground's instances, a raster source's pool), looked
