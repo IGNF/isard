@@ -419,30 +419,6 @@ describe('point clouds', () => {
     expect(lidar.id).toBeGreaterThanOrEqual(0);
   });
 
-  test('a VPC: its files over the view opened, at any zoom', async () => {
-    const original = globalThis.fetch;
-
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
-      String(input).endsWith('.vpc')
-        ? Response.json({
-            type: 'FeatureCollection',
-            features: [{ bbox: [-180, -85, 0, 180, 85, 50], assets: { data: { href: 'a.copc.laz' } } }],
-          })
-        : original(input, init)) as unknown as typeof fetch;
-
-    try {
-      const map = await create();
-      const cloud = map.addPointCloud({ url: 'https://example.org/survey/all.vpc' });
-
-      expect(engineOf(map).last('addPointCloud')?.[0]).toEqual([]);
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(engineOf(map).last('setPointCloudFiles')).toEqual([cloud.id, ['https://example.org/survey/a.copc.laz']]);
-      expect(cloud.url).toBe('https://example.org/survey/all.vpc');
-    } finally {
-      globalThis.fetch = original;
-    }
-  });
-
   test('a picked point becomes a feature: its position and attributes; a context loss creates the layer again', async () => {
     const map = await create();
     const cloud = map.addPointCloud({ url: 'a.copc.laz' });
@@ -459,6 +435,31 @@ describe('point clouds', () => {
     await restoreContext(map);
     expect(created(engineOf(map))).toEqual(['addPointCloud']);
     expect(engineOf(map).last('setPointCloudStyle')?.[0]).toBe(cloud.id);
+  });
+
+  test('a cloud cut in tiles: the engine follows the camera with its files, from their source', async () => {
+    const map = await create();
+    const engine = engineOf(map);
+    const vpc = map.addPointCloud({ url: 'https://example.org/survey.vpc' });
+
+    // A VPC: read by the engine, from zoom 0
+    expect(engine.last('followPointCloudFiles')).toEqual([vpc.id, 'https://example.org/survey.vpc', undefined, 0, 36]);
+
+    const hd = map.addPointCloud({ files: { lidarHd: true }, maxFiles: 9 });
+
+    // LiDAR HD: neither a VPC nor the page's own, from zoom 14
+    expect(engine.last('followPointCloudFiles')).toEqual([hd.id, undefined, undefined, 14, 9]);
+
+    const own = async () => [];
+    const page = map.addPointCloud({ files: own, minZoom: 12 });
+
+    expect(engine.last('followPointCloudFiles')).toEqual([page.id, undefined, own, 12, 36]);
+
+    // A single file follows nothing
+    const calls = engine.calls.filter(([name]) => name === 'followPointCloudFiles').length;
+
+    map.addPointCloud({ url: 'https://example.org/lidar.copc.laz' });
+    expect(engine.calls.filter(([name]) => name === 'followPointCloudFiles')).toHaveLength(calls);
   });
 });
 

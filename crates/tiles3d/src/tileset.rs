@@ -23,6 +23,8 @@ mod volume;
 
 use glam::{DMat4, DVec3};
 use implicit::{Coord, Implicit, Placeholder};
+/// A content's URI against its tileset's URL, the tileset's query kept (signed URLs)
+use isard_core::data::url::resolve_signed as resolve;
 use isard_geodesy::body as geodesy;
 use json::{ContentJson, ImplicitJson, TileJson, TilesetJson};
 use std::collections::HashMap;
@@ -342,32 +344,6 @@ impl Tree {
     }
 }
 
-/// Resolves a relative URI against the URL of its tileset; query strings of the tileset are kept (signed URLs)
-fn resolve(base: &str, uri: &str) -> String {
-    if uri.contains("://") || uri.starts_with("data:") {
-        return uri.to_owned();
-    }
-
-    let (path, query) = base.split_once('?').map_or((base, ""), |(p, q)| (p, q));
-    let root = if let Some(rest) = uri.strip_prefix('/') {
-        let origin_end = path
-            .find("://")
-            .map_or(0, |i| path[i + 3..].find('/').map_or(path.len(), |j| i + 3 + j));
-
-        format!("{}/{rest}", &path[..origin_end])
-    } else {
-        let dir = &path[..path.rfind('/').map_or(0, |i| i + 1)];
-
-        format!("{dir}{}", uri.replace('\\', "/"))
-    };
-
-    if query.is_empty() || uri.contains('?') {
-        root
-    } else {
-        format!("{root}?{query}")
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -425,11 +401,6 @@ mod tests {
             Content::Tileset("https://example.org/mesh/sub/tileset.json?key=1".into())
         );
         assert!(tree.nodes[root].replace && tree.nodes[root].y_up);
-        assert_eq!(resolve("https://h.org/a/b/t.json", "/x.b3dm"), "https://h.org/x.b3dm");
-        assert_eq!(
-            resolve("https://h.org/a/t.json", "https://o.org/x.glb"),
-            "https://o.org/x.glb"
-        );
     }
 
     /// A sphere tile at a longitude and latitude, as JSON

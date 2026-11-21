@@ -14,6 +14,7 @@ mod render;
 pub use engine::{Engine, PickAnswer};
 #[cfg(not(target_arch = "wasm32"))]
 pub use lidar::{
+    files::PointCloudFile,
     stream::{ColorBy, Style as PointStyle},
     style::{CLASSIFICATIONS, ClassStyle, ELEVATION_RAMP},
 };
@@ -22,5 +23,6 @@ pub use lidar::{
 /// `PointCloudPoint`); the default classes and ramp, and the style's parts (`isard_lidar::style`, `stream`)
 #[cfg(not(target_arch = "wasm32"))]
 pub use render::layers::points::copc::{
-    Inverse, PointCloudCrs, PointCloudInfo, PointCloudPoint, PointCloudStats, PointCloudStyle, Resolve,
+    FilesSource, Inverse, OwnFiles, PointCloudCrs, PointCloudInfo, PointCloudPoint, PointCloudStats, PointCloudStyle,
+    Resolve,
 };

@@ -47,6 +47,14 @@ export type WorkerRequest =
       priority?: 'high' | 'low';
     }
   | {
+      /** The files of a vector tile of LiDAR HD's tiles (`tile`: zoom, column, row) at `url`, as bytes
+       * (`isard_lidar::files::to_bytes`) */
+      type: 'lidarHdTile';
+      id: number;
+      url: string;
+      tile: number[];
+    }
+  | {
       /** An EPT node: its whole LAS or LAZ file, positioned by `grid` */
       type: 'pointsFile';
       id: number;

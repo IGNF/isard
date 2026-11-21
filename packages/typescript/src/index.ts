@@ -231,6 +231,7 @@ export type {
   ClassStyle,
   PointCloudFile,
   PointCloudFiles,
+  PointCloudFilesSource,
   PointCloudOptions,
   PointCloudStyle,
   PointColor,

@@ -78,7 +78,7 @@ import { Video, type VideoOptions } from './imagery/video.ts';
 import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
 import { Layer } from './layers/layers.ts';
 import { ShaderLayer, type ShaderLayerOptions } from './layers/shader.ts';
-import { followFiles, PointCloudLayer, type PointCloudOptions } from './lidar/pointclouds.ts';
+import { PointCloudLayer, type PointCloudOptions } from './lidar/pointclouds.ts';
 import { type SplatsOptions, splatsTileset } from './lidar/splats.ts';
 import { createCanvas, labelCanvas, watchContext, watchPixelRatio } from './map/canvas.ts';
 import { checkBasemap, report, validateNetwork } from './map/checks.ts';
@@ -1829,11 +1829,7 @@ export class GeoMap {
    * points; with depth; under `before` if given
    */
   addPointCloud(options: PointCloudOptions): PointCloudLayer {
-    const layer = this.place(new PointCloudLayer(this, options), options.before);
-
-    followFiles(this, layer, layer.options);
-
-    return layer;
+    return this.place(new PointCloudLayer(this, options), options.before);
   }
 
   /**

@@ -1,20 +1,10 @@
 /** Point clouds: the page's own CRS for a file (the engine reads its WKT), the palette of its classes, the handle's style and format, the
- * files of a cloud cut in tiles following the camera */
-import { afterEach, describe, expect, test } from 'bun:test';
-import { LIDAR_HD_FOOTPRINTS, lidarHdFiles } from '../../src/cartography/geoplateforme.ts';
+ * files of a cloud cut in tiles (their sources: the engine reads them) */
+import { describe, expect, test } from 'bun:test';
+import { LIDAR_HD_FOOTPRINTS, lidarHd, lidarHdFiles } from '../../src/cartography/geoplateforme.ts';
 import { lambertConformalConic, registerCrs } from '../../src/geodesy/crs.ts';
-import {
-  CLASSIFICATIONS,
-  classPalette,
-  followFiles,
-  ownCrs,
-  type PointCloudFile,
-  vpcFiles,
-} from '../../src/lidar/pointclouds.ts';
+import { CLASSIFICATIONS, classPalette, ownCrs, vpcFiles } from '../../src/lidar/pointclouds.ts';
 import { isStyle } from '../../src/style/vectorstyle.ts';
-import type { LonLat } from '../../src/types.ts';
-import type { Camera } from '../../src/wasm/isard_webgpu.js';
-import { boxesTile } from '../shared/mvt-writer.ts';
 
 describe("the page's CRS for a file", () => {
   // The engine reads each file's WKT (`isard_geodesy::wkt`); the page gives the CRS its EPSG code names
@@ -87,240 +77,24 @@ describe('classes', () => {
   });
 });
 
-describe('a cloud cut in tiles', () => {
-  /** A camera the test moves, its 'moveend' listeners called by `stop` */
-  const fakeMap = (camera: Camera) => {
-    const listeners = new Set<() => void>();
-
-    return {
-      camera,
-      getCamera: () => camera,
-      getBounds: (): [number, number, number, number] => [
-        camera.center[0] - 0.1,
-        camera.center[1] - 0.1,
-        camera.center[0] + 0.1,
-        camera.center[1] + 0.1,
-      ],
-      on: (_type: string, listener: () => void) => {
-        listeners.add(listener);
-
-        return () => listeners.delete(listener);
-      },
-      stop: () => {
-        listeners.forEach((listener) => {
-          listener();
-        });
-      },
-      listening: () => listeners.size,
+describe('a cloud cut in tiles: files the engine reads (`isard_lidar::files`)', () => {
+  test("a VPC's URL against the page; a VPC itself in a data: URL, read as written", () => {
+    const vpc = {
+      type: 'FeatureCollection' as const,
+      features: [{ bbox: [2.3, 48.8, 2.31, 48.81], assets: { data: { href: 'https://h.org/a.copc.laz' } } }],
     };
-  };
+    const given = vpcFiles(vpc);
 
-  /** Tiles of 0.01° east of the center, the nearest last */
-  const tiles = (center: LonLat, n: number): PointCloudFile[] =>
-    Array.from({ length: n }, (_, i) => {
-      const west = center[0] + (n - 1 - i) * 0.01;
-
-      return {
-        url: `https://example.org/${n - 1 - i}.copc.laz`,
-        bbox: [west, center[1], west + 0.01, center[1] + 0.01],
-      };
-    });
-
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-  test('the files nearest the center opened, none under the zoom, none once removed', async () => {
-    const map = fakeMap({ center: [2.35, 48.85], zoom: 15, pitch: 0, bearing: 0 });
-    const opened: string[][] = [];
-    const layer = { setFiles: (urls: string[]) => opened.push(urls), whenRemoved: [] as (() => void)[] };
-
-    followFiles(map, layer, { files: async (_, { center }) => tiles(center, 5), maxFiles: 3 });
-    await settle();
-    expect(opened.at(-1)).toEqual(['0', '1', '2'].map((i) => `https://example.org/${i}.copc.laz`));
-
-    map.camera.zoom = 12;
-    map.stop();
-    await settle();
-    expect(opened.at(-1)).toEqual([]);
-
-    layer.whenRemoved.forEach((stop) => {
-      stop();
-    });
-    expect(map.listening()).toBe(0);
-  });
-
-  test('the files open stay rather than give their place to others hardly nearer', async () => {
-    const map = fakeMap({ center: [2.35, 48.85], zoom: 15, pitch: 0, bearing: 0 });
-    const opened: string[][] = [];
-    const layer = { setFiles: (urls: string[]) => opened.push(urls), whenRemoved: [] as (() => void)[] };
-    // Five tiles in a row east of 2.35
-    const row = tiles([2.35, 48.85], 5);
-
-    followFiles(map, layer, { files: async () => row, maxFiles: 2 });
-    await settle();
-    expect(opened.at(-1)).toEqual(['0', '1'].map((i) => `https://example.org/${i}.copc.laz`));
-    // A tile east: tile 2 as near as tile 0 now, 0 stays open
-    map.camera.center = [2.365, 48.85];
-    map.stop();
-    await settle();
-    expect(opened.at(-1)).toEqual(['1', '0'].map((i) => `https://example.org/${i}.copc.laz`));
-    // Far east: those behind closed
-    map.camera.center = [2.395, 48.85];
-    map.stop();
-    await settle();
-    expect(opened.at(-1)).toEqual(['4', '3'].map((i) => `https://example.org/${i}.copc.laz`));
-  });
-
-  test('a request overtaken by the next is dropped', async () => {
-    const map = fakeMap({ center: [2.35, 48.85], zoom: 15, pitch: 0, bearing: 0 });
-    const opened: string[][] = [];
-    const layer = { setFiles: (urls: string[]) => opened.push(urls), whenRemoved: [] as (() => void)[] };
-    const asked: AbortSignal[] = [];
-
-    followFiles(map, layer, {
-      files: (_, { center, signal }) => {
-        asked.push(signal);
-
-        return new Promise((resolve) => setTimeout(() => resolve(tiles(center, 1)), 5));
-      },
-    });
-    map.stop();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(asked[0]?.aborted).toBe(true);
-    expect(opened.length).toBe(1);
-  });
-});
-
-describe('lidarHdFiles', () => {
-  const original = globalThis.fetch;
-
-  afterEach(() => {
-    globalThis.fetch = original;
-  });
-
-  test('the vector tiles of the tiles near the center: their COPC files and boxes, each file once', async () => {
-    const asked: string[] = [];
-    // Tile 12/2074/1408 (Paris): a file in it, another cut by its right edge and found in the next tile too
-    const tiles: Record<string, Uint8Array> = {
-      '12/2074/1408': boxesTile('nuage_dalle', [
-        { properties: { url: 'https://data.geopf.fr/a.copc.laz' }, box: [1024, 1024, 2048, 2048] },
-        { properties: { url: 'https://data.geopf.fr/b.copc.laz' }, box: [3072, 0, 4096, 1024] },
-        // No file: left out
-        { properties: { name: 'none' }, box: [0, 0, 512, 512] },
-      ]),
-      '12/2075/1408': boxesTile('nuage_dalle', [
-        { properties: { url: 'https://data.geopf.fr/b.copc.laz' }, box: [0, 0, 1024, 1024] },
-      ]),
-    };
-
-    globalThis.fetch = (async (input: string) => {
-      asked.push(input);
-
-      const key = /produit\/(\d+\/\d+\/\d+)\.pbf$/.exec(input)?.[1] ?? '';
-      const body = tiles[key];
-
-      return body ? new Response(new Blob([new Uint8Array(body)])) : new Response('', { status: 404 });
-    }) as unknown as typeof fetch;
-
-    // The tiles' corners: x 2074/4096 of the world, y 1408/4096
-    const lon = (x: number) => (x / 4096) * 360 - 180;
-    const lat = (y: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 4096))) * 180) / Math.PI;
-    const files = await lidarHdFiles([0, 40, 10, 50], {
-      center: [lon(2075), lat(1408.5)],
-      signal: new AbortController().signal,
-    });
-    const byUrl = Object.fromEntries(files.map((f) => [f.url, f.bbox]));
-
-    expect(Object.keys(byUrl).sort()).toEqual(['https://data.geopf.fr/a.copc.laz', 'https://data.geopf.fr/b.copc.laz']);
-    expect(byUrl['https://data.geopf.fr/a.copc.laz']?.map((v) => Number(v.toFixed(6)))).toEqual(
-      [lon(2074.25), lat(2 * 704.25), lon(2074.5), lat(1408.25)].map((v) => Number(v.toFixed(6))),
+    expect(vpcFiles('https://h.org/survey/all.vpc')).toEqual({ vpc: 'https://h.org/survey/all.vpc' });
+    expect('vpc' in given && given.vpc.startsWith('data:application/json,')).toBe(true);
+    expect('vpc' in given && JSON.parse(decodeURIComponent(given.vpc.slice('data:application/json,'.length)))).toEqual(
+      vpc,
     );
-    // Its two parts put together
-    expect(byUrl['https://data.geopf.fr/b.copc.laz']?.map((v) => Number(v.toFixed(6)))).toEqual(
-      [lon(2074.75), lat(1408.25), lon(2075.25), lat(1408)].map((v) => Number(v.toFixed(6))),
-    );
-    // The layer cartes.gouv.fr shows, at zoom 12, within 4 km of the center (tiles of 4 to 5 km: nine at most)
-    expect(
-      asked.every((url) =>
-        url.startsWith('https://data.geopf.fr/tms/1.0.0/IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit/12/'),
-      ),
-    ).toBe(true);
-    expect(asked.length).toBeLessThanOrEqual(9);
-
-    // Kept decoded: the same view asks for nothing more
-    const before = asked.length;
-
-    await lidarHdFiles([0, 40, 10, 50], { center: [lon(2075), lat(1408.5)], signal: new AbortController().signal });
-    expect(asked.length).toBe(before);
-    // A view away from the center: nothing asked
-    expect(
-      await lidarHdFiles([10, 40, 11, 41], { center: [2.35, 48.86], signal: new AbortController().signal }),
-    ).toEqual([]);
   });
 
-  test('a lookup aborted meanwhile gives nothing', async () => {
-    globalThis.fetch = (async () => new Response('', { status: 404 })) as unknown as typeof fetch;
-
-    const controller = new AbortController();
-    const lookup = lidarHdFiles([0, 40, 10, 50], { center: [5, 45], signal: controller.signal });
-
-    controller.abort();
-    await expect(lookup).rejects.toThrow();
-  });
-});
-
-describe('vpcFiles', () => {
-  const original = globalThis.fetch;
-  const view = { center: [2.35, 48.85] as LonLat, signal: new AbortController().signal };
-  /** Two files side by side, as PDAL wrench writes them (boxes of six), and an item without a box */
-  const vpc = {
-    type: 'FeatureCollection' as const,
-    features: [
-      { bbox: [2.33, 48.85, 20, 2.34, 48.86, 90], assets: { data: { href: 'west.copc.laz' } } },
-      { bbox: [2.34, 48.85, 2.35, 48.86], assets: { points: { href: 'https://example.org/east.copc.laz' } } },
-      { assets: { data: { href: 'none.copc.laz' } } },
-    ],
-  };
-
-  afterEach(() => {
-    globalThis.fetch = original;
-  });
-
-  test('the files over the view, their URLs against the VPC, read once', async () => {
-    const asked: string[] = [];
-
-    globalThis.fetch = (async (input: string) => {
-      asked.push(input);
-
-      return Response.json(vpc);
-    }) as unknown as typeof fetch;
-
-    const files = vpcFiles('https://example.org/survey/all.vpc');
-
-    expect(await files([2.3, 48.8, 2.4, 48.9], view)).toEqual([
-      { url: 'https://example.org/survey/west.copc.laz', bbox: [2.33, 48.85, 2.34, 48.86] },
-      { url: 'https://example.org/east.copc.laz', bbox: [2.34, 48.85, 2.35, 48.86] },
-    ]);
-    expect((await files([2.345, 48.8, 2.4, 48.9], view)).map((file) => file.url)).toEqual([
-      'https://example.org/east.copc.laz',
-    ]);
-    expect(await files([3, 48.8, 4, 48.9], view)).toEqual([]);
-    expect(asked).toEqual(['https://example.org/survey/all.vpc']);
-  });
-
-  test('a VPC given itself; one whose reading failed asked again', async () => {
-    expect((await vpcFiles(vpc)([2.3, 48.8, 2.4, 48.9], view)).map((file) => file.url)).toEqual([
-      'west.copc.laz',
-      'https://example.org/east.copc.laz',
-    ]);
-
-    const answers = [new Response('', { status: 503 }), Response.json(vpc)];
-
-    globalThis.fetch = (async () => answers.shift()) as unknown as typeof fetch;
-
-    const files = vpcFiles('https://example.org/all.vpc');
-
-    await expect(files([2.3, 48.8, 2.4, 48.9], view)).rejects.toThrow('HTTP 503');
-    expect(await files([2.3, 48.8, 2.4, 48.9], view)).toHaveLength(2);
+  test("LiDAR HD's: the engine's own source, from zoom 14 by classes with EDL", () => {
+    expect(lidarHdFiles).toEqual({ lidarHd: true });
+    expect(lidarHd()).toMatchObject({ files: lidarHdFiles, minZoom: 14, colorBy: 'classification', edl: true });
   });
 });
 

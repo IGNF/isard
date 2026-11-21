@@ -11,7 +11,7 @@ import { fetchOk, httpError, request } from '../util/fetch.ts';
 import { readAtMost } from '../util/read.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
-import initPoints, { decodeCopc, decodeLazFile, decodePotree } from '../wasm/isard_points.js';
+import initPoints, { decodeCopc, decodeLazFile, decodePotree, readLidarHdTile } from '../wasm/isard_points.js';
 import initPotree, { decodePotree as decodeBrotliPotree } from '../wasm/isard_potree.js';
 import initSog, { decodeTile as decodeSog } from '../wasm/isard_sog.js';
 import type { DecodedPrimitive, TextureFormats } from '../wasm/isard_tiles3d.js';
@@ -89,6 +89,9 @@ addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
       break;
     case 'points':
       void loadPoints(message);
+      break;
+    case 'lidarHdTile':
+      void loadLidarHdTile(message);
       break;
     case 'pointsFile':
       void loadPointsFile(message);
@@ -344,17 +347,20 @@ const fetchRange = async (
   }
 };
 
+/** The bytes of a response, an error status thrown */
+const okBytes = async (response: Response, url: string): Promise<Uint8Array> => {
+  if (!response.ok) throw httpError(url, response.status);
+
+  return new Uint8Array(await response.arrayBuffer());
+};
+
 /** A whole file */
 const fetchFile = async (
   url: string,
   signal: AbortSignal,
   priority: 'high' | 'low' | undefined,
 ): Promise<Uint8Array> => {
-  const response = await request(url, { signal, ...(priority ? { priority } : {}) });
-
-  if (!response.ok) throw httpError(url, response.status);
-
-  return new Uint8Array(await response.arrayBuffer());
+  return okBytes(await request(url, { signal, ...(priority ? { priority } : {}) }), url);
 };
 
 /** The point cloud module, loaded once (a failure tried again by the next node) */
@@ -365,6 +371,24 @@ const pointsModule = (): Promise<unknown> => {
   });
 
   return points;
+};
+
+/** The files of a vector tile of LiDAR HD's tiles, fetched and read by the point cloud module; none where there is no
+ * tile (404) */
+const loadLidarHdTile = async (message: Extract<WorkerRequest, { type: 'lidarHdTile' }>): Promise<void> => {
+  const { id, url, tile } = message;
+
+  try {
+    const [response] = await Promise.all([request(url), pointsModule()]);
+    const files =
+      response.status === 404
+        ? new Uint8Array()
+        : (readLidarHdTile(await okBytes(response, url), Uint32Array.from(tile)) as Uint8Array<ArrayBuffer>);
+
+    reply({ type: 'points', id, vertices: files }, [files.buffer]);
+  } catch (error) {
+    reply({ type: 'error', id, error: String(error), aborted: false });
+  }
 };
 
 /** The points of an EPT or Potree 1.x node: its whole LAS or LAZ file fetched, decompressed and positioned by the point cloud

@@ -10,10 +10,8 @@
 import type { Feature } from '../data/features.ts';
 import { type Crs, type CrsLike, epsgCode, getCrs, inverseMany, isKnownCrs } from '../geodesy/crs.ts';
 import { Layer } from '../layers/layers.ts';
-import type { GeoMap } from '../map.ts';
 import type { LayerHost, LonLat, Placement } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
-import { fetchOk } from '../util/fetch.ts';
 import type {
   Engine,
   PointCloudInfo,
@@ -72,11 +70,16 @@ export interface PointCloudFile {
   bbox: [west: number, south: number, east: number, north: number];
 }
 
-/** The files of a point cloud cut in tiles over a box (the view's; `center` the camera's): `PointCloudOptions.files` */
+/** The page's own files of a point cloud cut in tiles over a box (the view's; `center` the camera's):
+ * `PointCloudOptions.files` */
 export type PointCloudFiles = (
   bbox: [west: number, south: number, east: number, north: number],
   options: { center: LonLat; signal: AbortSignal },
 ) => Promise<PointCloudFile[]>;
+
+/** Files the engine reads itself (`isard_lidar::files`): a Virtual Point Cloud's (`vpcFiles`), LiDAR HD's
+ * (`lidarHdFiles`) */
+export type PointCloudFilesSource = { vpc: string } | { lidarHd: true };
 
 /**
  * A Virtual Point Cloud (VPC, as PDAL wrench and QGIS write it): a STAC ItemCollection of COPC files, each with its box
@@ -94,9 +97,10 @@ export interface PointCloudOptions extends Partial<PointCloudStyle>, Placement {
    * COPC files (`.vpc`: its files over the view opened as with `files`, from zoom 0 unless `minZoom`) or a 3D Tiles
    * `tileset.json` of points; or `files` */
   url?: string;
-  /** A COPC point cloud cut in tiles (the IGN's LiDAR HD: `lidarHd()`): its files over the view, asked again each
+  /** A COPC point cloud cut in tiles (the IGN's LiDAR HD: `lidarHd()`, a VPC: `vpcFiles`, or the page's own): its files
+   * over the view, asked again each
    * time the camera stops; those nearest the center open (`maxFiles` at most), traversed as one, the others closed */
-  files?: PointCloudFiles;
+  files?: PointCloudFiles | PointCloudFilesSource;
   /** With `files`: no file open under this zoom (default 14; 0 for a VPC) */
   minZoom?: number;
   /** With `files`: files open at most, the nearest the center (default 36) */
@@ -271,8 +275,8 @@ export class PointCloudLayer extends Layer {
   private style: PointCloudStyle;
   /** @internal Its options, the `files` of a VPC read from its URL */
   readonly options: PointCloudOptions;
-  /** The files open, the first opened first */
-  private files: string[];
+  /** Its file, none for a cloud cut in tiles (the engine opens their files) */
+  private readonly files: string[];
 
   /** @internal */
   constructor(map: LayerHost, options: PointCloudOptions) {
@@ -315,14 +319,6 @@ export class PointCloudLayer extends Layer {
 
   getStyle(): Readonly<PointCloudStyle> {
     return this.style;
-  }
-
-  /** @internal The files of a cloud cut in tiles now, the first opened first: those kept stay loaded */
-  setFiles(urls: string[]): void {
-    this.files = urls.map(absolute);
-    if (this.id < 0) return;
-    this.map.engine.setPointCloudFiles(this.id, this.files);
-    this.map.requestRender();
   }
 
   /** Loading counters; undefined once removed, and while the map waits for a new engine (the GPU lost) */
@@ -381,127 +377,31 @@ export class PointCloudLayer extends Layer {
       this.format === '3dtiles'
         ? engine.addTiles3d(this.url ?? '', this.style.maxScreenSpaceError)
         : engine.addPointCloud(this.files, ownCrs(this.options), crsNumbers(this.options));
+    const { files, minZoom, maxFiles = 36 } = this.options;
 
+    // A cloud cut in tiles: its files over the view chosen by the engine each time the camera stops
+    if (files && this.format !== '3dtiles') {
+      const own = typeof files === 'function' ? files : undefined;
+      const source = typeof files === 'function' ? undefined : files;
+
+      engine.followPointCloudFiles(
+        id,
+        source && 'vpc' in source ? source.vpc : undefined,
+        own,
+        minZoom ?? (source && 'vpc' in source ? 0 : 14),
+        maxFiles,
+      );
+    }
     this.apply(engine, id);
 
     return id;
   }
 }
 
-/** The files of a VPC, their URLs against `base` (the VPC's) */
-const vpcItems = (vpc: VirtualPointCloud, base: string | undefined): PointCloudFile[] =>
-  vpc.features.flatMap((item): PointCloudFile[] => {
-    const asset = item.assets.data ?? Object.values(item.assets)[0];
-    // West, south, east, north: the bottom and the top of a box of six left out
-    const [west, south, east, north] = (item.bbox?.length === 6 ? [0, 1, 3, 4] : [0, 1, 2, 3]).map(
-      (i) => item.bbox?.[i],
-    );
-
-    if (!asset || west === undefined || south === undefined || east === undefined || north === undefined) return [];
-
-    return [
-      { url: base === undefined ? asset.href : new URL(asset.href, base).href, bbox: [west, south, east, north] },
-    ];
-  });
-
-/** The files of the VPC at a URL */
-const readVpc = async (url: string): Promise<PointCloudFile[]> => vpcItems(await (await fetchOk(url)).json(), url);
-
-/** Two boxes (west, south, east, north) overlap */
-const overlaps = (a: PointCloudFile['bbox'], b: PointCloudFile['bbox']): boolean =>
-  a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-
 /**
- * The files of a Virtual Point Cloud over the view: `PointCloudOptions.files` (`url: '….vpc'` reads it so). From its
- * URL, read once (asked again after a failure), or itself
+ * A Virtual Point Cloud's files over the view: `PointCloudOptions.files` (`url: '….vpc'` reads it so). From its URL,
+ * or itself; read once by the engine (`isard_lidar::files`), the browser's and the native engine's
  */
-export const vpcFiles = (vpc: string | VirtualPointCloud): PointCloudFiles => {
-  const read: { files?: Promise<PointCloudFile[]> } = {};
-  const all = (): Promise<PointCloudFile[]> => {
-    if (read.files) return read.files;
-
-    const files = typeof vpc === 'string' ? readVpc(absolute(vpc)) : Promise.resolve(vpcItems(vpc, undefined));
-
-    read.files = files;
-    files.catch(() => {
-      delete read.files;
-    });
-
-    return files;
-  };
-
-  return async (bbox) => (await all()).filter((file) => overlaps(file.bbox, bbox));
-};
-
-/** The square of the distance of a file open, divided by this: twice as far, it still goes before a file not open */
-const OPEN_BOOST = 4;
-
-/** The square of the distance from `center` to the middle of a box, in degrees of latitude */
-const distance2 = ([lon, lat]: LonLat, [west, south, east, north]: PointCloudFile['bbox']): number => {
-  const dx = ((west + east) / 2 - lon) * Math.cos((lat * Math.PI) / 180);
-  const dy = (south + north) / 2 - lat;
-
-  return dx * dx + dy * dy;
-};
-
-/**
- * @internal The files of a cloud cut in tiles following the camera: asked over the view each time it stops (the
- * request before aborted), those nearest its center kept (`maxFiles`), none under `minZoom`; until the layer is removed
- */
-export const followFiles = (
-  map: {
-    on(type: 'moveend', listener: () => void): () => void;
-    getBounds: GeoMap['getBounds'];
-    getCamera(): { center: LonLat; zoom: number };
-  },
-  layer: Pick<PointCloudLayer, 'setFiles' | 'whenRemoved'>,
-  { files, minZoom = 14, maxFiles = 36 }: PointCloudOptions,
-): void => {
-  if (!files) return;
-
-  const asking: { controller?: AbortController } = {};
-  // The files open: they stay rather than give their place to others hardly nearer (closed, then opened and their
-  // hierarchy fetched again, as the camera goes to and fro)
-  const open = new Set<string>();
-  const show = (urls: string[]) => {
-    open.clear();
-    urls.forEach((url) => {
-      open.add(url);
-    });
-    layer.setFiles(urls);
-  };
-  const refresh = () => {
-    asking.controller?.abort();
-
-    const { center, zoom } = map.getCamera();
-
-    if (zoom < minZoom) {
-      show([]);
-
-      return;
-    }
-
-    const controller = new AbortController();
-
-    asking.controller = controller;
-    files(map.getBounds(), { center, signal: controller.signal })
-      .then((found) => {
-        if (controller.signal.aborted) return;
-        show(
-          found
-            .map((file) => ({ url: file.url, d: distance2(center, file.bbox) / (open.has(file.url) ? OPEN_BOOST : 1) }))
-            .sort((a, b) => a.d - b.d)
-            .slice(0, maxFiles)
-            .map((file) => file.url),
-        );
-      })
-      .catch(() => undefined);
-  };
-  const off = map.on('moveend', refresh);
-
-  layer.whenRemoved.push(() => {
-    off();
-    asking.controller?.abort();
-  });
-  refresh();
-};
+export const vpcFiles = (vpc: string | VirtualPointCloud): PointCloudFilesSource => ({
+  vpc: typeof vpc === 'string' ? absolute(vpc) : `data:application/json,${encodeURIComponent(JSON.stringify(vpc))}`,
+});

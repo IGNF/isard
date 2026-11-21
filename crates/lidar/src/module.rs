@@ -1,6 +1,6 @@
 //! The point cloud module (`isard_points_bg.wasm`): what the decoding workers run on the chunks of a COPC file, loaded
 //! with the first point cloud. Nothing of the engine: the LAZ decoder, the records to vertices (`decode`: a COPC chunk,
-//! an EPT node's whole file, a Potree node).
+//! an EPT node's whole file, a Potree node); the files of a vector tile of `LiDAR HD`'s tiles (`files`).
 
 use crate::frame::Grid;
 use crate::points::Layout;
@@ -45,4 +45,17 @@ pub fn decode_potree(bytes: &[u8], layout: &[f64], grid: &[f64], count: u32) -> 
         count,
     )
     .map_err(error)
+}
+
+/// The files of a vector tile of `LiDAR HD`'s tiles (`tile`: its zoom, column and row), as bytes (`files::to_bytes`):
+/// read in the decoding workers, the engine carrying no vector tile decoder
+#[wasm_bindgen(js_name = readLidarHdTile)]
+pub fn read_lidar_hd_tile(bytes: &[u8], tile: &[u32]) -> Result<Vec<u8>, JsValue> {
+    let [z, x, y] = *tile else {
+        return Err(JsValue::from_str("a tile: zoom, column, row"));
+    };
+
+    crate::files::lidar_hd_tile(bytes, (z, x, y))
+        .map(|files| crate::files::to_bytes(&files))
+        .map_err(|e| JsValue::from_str(&e))
 }

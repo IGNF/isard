@@ -74,8 +74,9 @@ scene (`isard_scene::lidar::points`), by wgpu and Metal alike.
 
 A survey of a whole country comes in many COPC files, each a tile (the IGN's LiDAR HD: some 550 000 tiles of a
 square kilometre over France, with no file above them). One layer takes them all: `files` gives the files over a box,
-the layer asks it again each time the camera stops, and opens those nearest the center (`maxFiles`, 36), none under
-`minZoom` (14). The files open are traversed as one, by the same priorities: one `pointBudget`, one rate of requests;
+the engine asks it again each time the camera stops, and opens those nearest the center (`maxFiles`, 36; a file open
+kept rather than given up for another hardly nearer), none under `minZoom` (14). The engine chooses them
+(`isard_lidar::files`), the browser's and the native one alike (`follow_point_cloud_files`, its `FilesSource`). The files open are traversed as one, by the same priorities: one `pointBudget`, one rate of requests;
 their heads are asked a few at a time, the nearest first, then their pages and nodes. A file that leaves the view is
 closed, its downloads aborted and its nodes off the GPU.
 
@@ -89,7 +90,8 @@ map.addPointCloud({
 ```
 
 `lidarHd(options)` finds the tiles of LiDAR HD in the vector tiles of their footprints, those cartes.gouv.fr shows
-(`lidarHdFiles`: `IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit` at zoom 12, within 4 km of the center, kept decoded),
+(`lidarHdFiles`: `IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit` at zoom 12, within 4 km of the center, kept decoded; read
+by the decoding workers' point cloud module, natively by the same code),
 colored by class, Eye-Dome Lighting on; the options given win. Over the whole country from higher up, its
 surface model shaded (a WMTS of the Géoplateforme, made from the same survey) stands in for the points: see the
 example [LiDAR HD over France](../examples/lidar-hd).
@@ -106,8 +108,8 @@ map.vectorTiles({ style: LIDAR_HD_FOOTPRINTS.tiles, attribution: IGN_ATTRIBUTION
 
 A Virtual Point Cloud (`.vpc`, as PDAL wrench and QGIS write it) lists the COPC files of a survey: a STAC
 ItemCollection, a feature for each file with its box (degrees) and its file (the asset `data`, its URL relative to the
-VPC's). Its URL as the layer's reads it once and opens its files in view as `files` does, from zoom 0 unless `minZoom`;
-`vpcFiles` gives those `files` from its URL or from the VPC itself (read elsewhere, made in the page):
+VPC's). Its URL as the layer's: the engine reads it once and opens its files in view as `files` does, from zoom 0
+unless `minZoom`; `vpcFiles` gives those `files` from its URL or from the VPC itself (read elsewhere, made in the page):
 
 ```ts
 map.addPointCloud({ url: 'survey.vpc', colorBy: 'classification', edl: true });
