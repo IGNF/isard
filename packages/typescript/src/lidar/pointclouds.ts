@@ -8,7 +8,7 @@
  */
 
 import type { Feature } from '../data/features.ts';
-import { type Crs, type CrsLike, epsgCode, getCrs, inverseMany, isBuiltInCrs, isKnownCrs } from '../geodesy/crs.ts';
+import { type Crs, type CrsLike, epsgCode, getCrs, inverseMany, isKnownCrs } from '../geodesy/crs.ts';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { LayerHost, LonLat, Placement } from '../types.ts';
@@ -175,9 +175,9 @@ export const classPalette = (overrides: Record<number, ClassStyle> = {}): Uint8A
 };
 
 /**
- * The page's own CRS for a point cloud's file, given the engine for each file (which reads the WKT itself:
- * `isard_lidar::crs`, the CRSs built in being `crates/geodesy`'s): the `crs` option, or a CRS registered for the EPSG
- * code the file names (`registerCrs`); undefined to take the CRS built in
+ * The page's CRS for a point cloud's file, asked by the engine for each file (it reads the file's WKT itself:
+ * `isard_lidar::crs`): the `crs` option, else the CRS registered (`registerCrs`) or built in (the geodesy module, the
+ * native engine's `crates/geodesy`) that the file's EPSG code names; undefined for an unknown one
  */
 export const ownCrs =
   (options: Pick<PointCloudOptions, 'crs'>) =>
@@ -198,10 +198,9 @@ export const ownCrs =
 
     const name = code === undefined ? undefined : `EPSG:${code}`;
 
-    // A CRS registered for the file's code: the page's; one built in: the engine's own
-    if (name === undefined || isBuiltInCrs(name) || !isKnownCrs(name)) return undefined;
-
-    return code === undefined ? undefined : { inverse: inverseOf(getCrs(name)), code };
+    return code === undefined || name === undefined || !isKnownCrs(name)
+      ? undefined
+      : { inverse: inverseOf(getCrs(name)), code };
   };
 
 /** What the page says of a cloud's altitudes, as the engine takes it (`addPointCloud`'s `crs`): the geoid (1, 0, else

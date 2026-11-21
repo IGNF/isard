@@ -16,11 +16,11 @@ import type { LonLat } from '../../src/types.ts';
 import type { Camera } from '../../src/wasm/isard_webgpu.js';
 import { boxesTile } from '../shared/mvt-writer.ts';
 
-describe("the page's own CRS", () => {
-  // The engine reads each file's WKT (`isard_lidar::crs`) and takes the CRS built in; the page gives its own only
+describe("the page's CRS for a file", () => {
+  // The engine reads each file's WKT (`isard_lidar::crs`); the page gives the CRS its EPSG code names
 
-  test('none for a CRS built in: the engine takes it', () => {
-    expect(ownCrs({})(undefined, 2154)).toBeUndefined();
+  test("a CRS built in by its code (the geodesy module); none for an unknown one", () => {
+    expect(ownCrs({})(undefined, 2154)?.code).toBe(2154);
     expect(ownCrs({})(undefined, undefined)).toBeUndefined();
     // Neither built in nor registered: the engine says so (`give it as crs`)
     expect(ownCrs({})(undefined, 2992)).toBeUndefined();
@@ -53,7 +53,7 @@ describe("the page's own CRS", () => {
     expect(y).toBeCloseTo(44.06, 1);
   });
 
-  test('a CRS registered for the file's code: the page's', () => {
+  test("a CRS registered for the file's code: the page's", () => {
     registerCrs('EPSG:2992', lambertConformalConic({ lat0: 41.75, lon0: -120.5, lat1: 43, lat2: 45.5, x0: 400000, y0: 0 }));
 
     expect(ownCrs({})(undefined, 2992)?.code).toBe(2992);
