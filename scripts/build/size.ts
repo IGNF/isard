@@ -193,7 +193,8 @@ const BUDGETS = {
   // 1667.8 the 3D Tiles' loading shared with the native build (a tile's decoded mesh boxed in its arrival)       +0.2
   // 1668.6 images given whole through the GPU's port (`Gpu::compressed`), the features' colors and the decoded tiles'
   //        cache shared with the native build                                                                  +0.8
-  'isard_webgl2_bg.wasm': 1668.6,
+  // 1668.7 the 3D Tiles cut by the clipping volume again: their pipelines' cut variants and the vertices' constant  +0.1
+  'isard_webgl2_bg.wasm': 1668.7,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

@@ -510,6 +510,12 @@ pub const TILESET_ZOOM: f64 = 16.8;
 /// top, measured by the engine's probe: the scene's frame has none)
 pub const TILESET_VIEW: (f64, f64) = (CENTER.0, CENTER.1 - 0.000_81);
 
+/// A clipping volume cutting `tiles3d`'s tile (`setClipVolume`'s numbers): a box of 16 × 16 metres at its center from 6
+/// metres up, turned by 30°, what is inside cut away, the faces the cut opens filled (`TILESET_SECTION`)
+pub const TILESET_CLIP: [f64; 10] = [CENTER.0, CENTER.1, 6.0, 16.0, 16.0, 60.0, 30.0, 1.0, 0.0, 0.0];
+/// The color of the faces `TILESET_CLIP` opens (RGB 0-1)
+pub const TILESET_SECTION: [f32; 3] = [0.85, 0.8, 0.75];
+
 /// Where `tiles3d`'s tileset is served (its tile beside it: `TILESET_MODEL`)
 pub const TILESET_URL: &str = "https://tiles3d.test/tileset.json";
 /// Where its tile is served: the models' file (`data/native/model.glb`)

@@ -829,6 +829,18 @@ fn models() {
 /// decoder: the picture `isard-metal` draws the same tile to (its test `tiles3d`, from the scene's 3D Tiles draws)
 #[test]
 fn tiles3d() {
+    tileset_picture("tiles3d", false);
+}
+
+/// `tiles3d` cut by `TILESET_CLIP` (`setClipVolume`): the top of its box and its pyramid gone, the faces the cut opens
+/// filled with `TILESET_SECTION`, as the docs say of the 3D Tiles
+#[test]
+fn tiles3d_clipped() {
+    tileset_picture("tiles3d_clipped", true);
+}
+
+/// The model's tileset drawn natively, cut by `TILESET_CLIP` when `clip`, compared with picture `name`
+fn tileset_picture(name: &str, clip: bool) {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
@@ -841,6 +853,9 @@ fn tiles3d() {
     set_network(Some(Rc::new(Server)));
     set_decoder(Some(Rc::new(Png)));
     engine.add_tiles3d(TILESET_URL.to_owned(), 16.0, None);
+    if clip {
+        engine.set_clip_volume(&TILESET_CLIP, &[], &TILESET_SECTION);
+    }
     engine.set_camera(TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
     draw_loaded(&mut engine);
 
@@ -853,7 +868,7 @@ fn tiles3d() {
 
     let frame = engine.read_frame().expect("a headless frame read back");
 
-    compare("tiles3d", &frame);
+    compare(name, &frame);
 }
 
 /// A 3D Tiles layer of KTX2 images natively: the Lille photomesh tile, its images transcoded to the best format the
