@@ -54,6 +54,10 @@ impl Layer for CircleLayer {
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
         Some((self.list(), self))
     }
+
+    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
+        Some((self.list(), self))
+    }
 }
 
 #[wasm_bindgen]

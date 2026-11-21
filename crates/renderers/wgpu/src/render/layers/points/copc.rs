@@ -31,10 +31,10 @@ mod source;
 mod upload;
 
 use super::Pipelines;
-use crate::layer::{Encode, Frame, Layer, PassTimes};
+use crate::layer::{Frame, Layer};
 use crate::render::layers::points::GpuPoints;
 use glam::DVec3;
-use isard_core::draw::{Bindings, Draw, DrawList, Mesh, Pass, Resources};
+use isard_core::draw::{Bindings, Draw, DrawList, Mesh, Resources};
 use isard_engine::loading::{Resident, State, Unloadable};
 use isard_scene::lidar::points::{EDL, PointDraws};
 use lidar::stream::{Bucket, Style};
@@ -416,54 +416,11 @@ impl Layer for PointCloudLayer {
         self.prepare_cloud(frame)
     }
 
-    /// With EDL, its points lit into its targets (`Pass::Offscreen`), before the frame's pass, cleared
-    fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode, times: &mut PassTimes<'_, '_>) {
-        let list = self.draws.list();
-        let Some(target) = self.draws.target().filter(|_| list.draws_in(Pass::Offscreen)) else {
-            return;
-        };
-        let objects = encode.shared.memory.objects();
-        let views: Option<Vec<wgpu::TextureView>> =
-            target.colors.iter().map(|&image| objects.attachment(image)).collect();
-        let (Some(colors), Some(depth)) = (views, objects.attachment(target.depth)) else {
-            return;
-        };
-
-        drop(objects);
-
-        let attachments: Vec<Option<wgpu::RenderPassColorAttachment>> = colors
-            .iter()
-            .map(|view| {
-                Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })
-            })
-            .collect();
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("edl"),
-            color_attachments: &attachments,
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(1.0),
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: None,
-            }),
-            timestamp_writes: times.render(),
-            ..Default::default()
-        });
-
-        crate::render::draw::encode(&mut pass, (list, self), Pass::Offscreen, encode);
+    fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
+        Some((self.draws.list(), self))
     }
 
-    fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
+    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
         Some((self.draws.list(), self))
     }
 

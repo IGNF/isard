@@ -170,6 +170,10 @@ impl Layer for LineLayer {
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
         Some((self.scene.list(), &self.scene))
     }
+
+    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
+        Some((self.scene.list(), &self.scene))
+    }
 }
 
 impl LineLayer {
