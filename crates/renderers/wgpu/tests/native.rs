@@ -1204,13 +1204,18 @@ fn cloud_point(engine: &mut Engine, id: u32) -> Option<isard_wgpu::PointCloudPoi
 /// altitudes or raised by the geoid (some 50 m in the Alps)
 const COPC_GEOID_VIEW: (f64, f64, f64, f64, f64) = (CENTER.0, CENTER.1, 17.0, 40.0, 20.0);
 
-/// The Lambert-93 file, its geoid left as the file says (NGF-IGN69, Lambert-93's default): each point raised by the
-/// RAF20 geoid height where it stands, as the browser's engine raises it (the same `isard_geodesy::geoid`); with the
-/// geoid turned off, by nothing. Its file's altitude kept either way
+/// The heights of the clouds, ellipsoidal or above the geoid, as each file says or as the application says over it:
+/// the Lambert-93 file (its WKT naming NGF-IGN69) raised by the RAF20 geoid height where each point stands by
+/// default, and not with the geoid turned off; `copc_file` (no WKT: its altitudes ellipsoidal) left as they are by
+/// default, and raised with the geoid turned on. The browser's engine raises them alike (the same
+/// `isard_geodesy::geoid`); each point's file's altitude kept
 #[test]
-fn copc_lambert93_geoid() {
-    let raised = |crs: isard_wgpu::PointCloudCrs| {
-        let (mut engine, id) = copc_engine_of(Rc::new(Server), (COPC_LAMBERT93_URL, None, crs), (None, None))?;
+fn copc_ellipsoid_and_geoid() {
+    // What the cloud at `url` is raised by over its file's altitudes (a point of it picked), and the geoid there
+    let raised = |url: &str, crs: isard_wgpu::PointCloudCrs| {
+        let resolve: isard_wgpu::Resolve =
+            (url == COPC_URL).then(|| (Rc::new(copc_inverse) as isard_wgpu::Inverse, None));
+        let (mut engine, id) = copc_engine_of(Rc::new(Server), (url, resolve, crs), (None, None))?;
         let (lon, lat, zoom, pitch, bearing) = COPC_GEOID_VIEW;
 
         engine.set_camera(lon, lat, zoom, pitch, bearing);
@@ -1225,26 +1230,40 @@ fn copc_lambert93_geoid() {
             isard_geodesy::geoid::height(lon, lat),
         ))
     };
-    let flat = isard_wgpu::PointCloudCrs {
-        geoid: Some(false),
+    let geoid = |on: Option<bool>| isard_wgpu::PointCloudCrs {
+        geoid: on,
         ..isard_wgpu::PointCloudCrs::default()
     };
-    let Some((_, by, _)) = raised(flat) else {
-        return;
-    };
+    let cases = [
+        (COPC_LAMBERT93_URL, None, true, "Lambert-93 in NGF-IGN69, by default"),
+        (
+            COPC_LAMBERT93_URL,
+            Some(false),
+            false,
+            "Lambert-93, the geoid turned off",
+        ),
+        (COPC_URL, None, false, "ellipsoidal (no WKT), by default"),
+        (COPC_URL, Some(true), true, "ellipsoidal, the geoid turned on"),
+    ];
+    let mut frame = None;
 
-    assert!(by.abs() < 0.01, "the geoid off: raised by {by} m");
+    for (url, on, above_geoid, case) in cases {
+        let Some((engine, by, height)) = raised(url, geoid(on)) else {
+            return;
+        };
+        let expected = if above_geoid { height } else { 0.0 };
 
-    let Some((engine, by, geoid)) = raised(isard_wgpu::PointCloudCrs::default()) else {
-        return;
-    };
+        assert!(height > 40.0, "RAF20 over the Alps: {height} m");
+        assert!(
+            (by - expected).abs() < 0.01,
+            "{case}: raised by {by} m, not {expected} m"
+        );
+        if url == COPC_LAMBERT93_URL && on.is_none() {
+            frame = engine.read_frame();
+        }
+    }
 
-    assert!(geoid > 40.0, "RAF20 over the Alps: {geoid} m");
-    assert!((by - geoid).abs() < 0.01, "raised by {by} m, the geoid {geoid} m");
-
-    let frame = engine.read_frame().expect("a headless frame read back");
-
-    compare("copc_lambert93_geoid", &frame);
+    compare("copc_lambert93_geoid", &frame.expect("a headless frame read back"));
 }
 
 #[test]
