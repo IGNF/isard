@@ -698,6 +698,8 @@ pub const EPT_URL: &str = "https://points.test/ept/ept.json";
 /// Where `copc_file`'s points are served as a Potree 2.0 (`potree_files`): its `metadata.json`, `hierarchy.bin` and
 /// `octree.bin` beside
 pub const POTREE_URL: &str = "https://points.test/potree/metadata.json";
+/// Where `copc_file`'s points are served as a Potree 1.x (`potree1_files`): its `cloud.js`, its octree in `data/`
+pub const POTREE1_URL: &str = "https://points.test/potree1/cloud.js";
 /// Where its points in Lambert-93 are served (`copc_lambert93_file`)
 pub const COPC_LAMBERT93_URL: &str = "https://points.test/lambert93.copc.laz";
 /// Where `copc`'s camera looks (longitude, latitude, zoom, pitch, bearing): 45 metres south of the cloud, on the bare
@@ -1066,5 +1068,42 @@ pub fn potree_files() -> Vec<(&'static str, Vec<u8>)> {
         ("metadata.json", metadata.into_bytes()),
         ("hierarchy.bin", hierarchy),
         ("octree.bin", octree),
+    ]
+}
+
+/// `copc_file`'s points as a Potree 1.8 beside `POTREE1_URL`: its `cloud.js` (the same cube, a spacing of 2), its
+/// root's hierarchy (`data/r/r.hrc`: the root alone) and its root's file (`data/r/r.bin`: each point's position from
+/// the cube's corner, color as 8-bit RGBA, intensity and class); by path, from the folder
+#[must_use]
+pub fn potree1_files() -> Vec<(&'static str, Vec<u8>)> {
+    let records = copc_records(CopcCrs::Plane);
+    let node: Vec<u8> = records
+        .iter()
+        .flat_map(|r| {
+            // Millimetres from the cube's corner (-64 m on each axis)
+            let mut point: Vec<u8> = [0, 4, 8]
+                .iter()
+                .flat_map(|&o| (i32::from_le_bytes([r[o], r[o + 1], r[o + 2], r[o + 3]]) + 64_000).to_le_bytes())
+                .collect();
+
+            point.extend_from_slice(&[r[31], r[33], r[35], 255]);
+            point.extend_from_slice(&r[12..14]);
+            point.push(r[16]);
+            point
+        })
+        .collect();
+    let mut hrc = vec![0u8];
+
+    hrc.extend_from_slice(&(records.len() as u32).to_le_bytes());
+
+    let cloud = format!(
+        r#"{{"version":"1.8","octreeDir":"data","projection":"","points":{},"boundingBox":{{"lx":-64,"ly":-64,"lz":-64,"ux":64,"uy":64,"uz":64}},"tightBoundingBox":{{"lx":-30,"ly":-30,"lz":0,"ux":30,"uy":30,"uz":18}},"pointAttributes":["POSITION_CARTESIAN","COLOR_PACKED","INTENSITY","CLASSIFICATION"],"spacing":2,"scale":0.001,"hierarchyStepSize":5}}"#,
+        records.len()
+    );
+
+    vec![
+        ("cloud.js", cloud.into_bytes()),
+        ("data/r/r.hrc", hrc),
+        ("data/r/r.bin", node),
     ]
 }

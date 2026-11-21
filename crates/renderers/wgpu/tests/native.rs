@@ -78,6 +78,9 @@ impl Network for Server {
             _ if let Some(path) = url.strip_prefix(POTREE_URL.trim_end_matches("metadata.json")) => {
                 served(potree_files(), path, range)
             }
+            _ if let Some(path) = url.strip_prefix(POTREE1_URL.trim_end_matches("cloud.js")) => {
+                served(potree1_files(), path, range)
+            }
             _ if url == LIDAR_HD_PARIS => (
                 200,
                 include_bytes!("../../../lidar/data/lidar_hd_12_2074_1409.pbf").to_vec(),
@@ -2085,6 +2088,35 @@ fn potree() {
         engine.point_cloud_info(id).map(|info| info.points),
         Some(2200),
         "its metadata.json read"
+    );
+    assert!(
+        engine.point_cloud_stats(id).is_some_and(|s| s.points == 2200),
+        "its points drawn"
+    );
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("copc", &frame);
+}
+
+/// `copc_file`'s points as a Potree 1.8, natively as in a browser: its `cloud.js` read, its root's `.hrc` then its
+/// `.bin` fetched whole (`isard_lidar::decode::potree`, positions from the node's corner), the CRS the application's
+/// (`copc_inverse`): the cloud as the COPC file's, its frame `copc`'s
+#[test]
+fn potree1() {
+    let resolve: isard_wgpu::Resolve = Some((Rc::new(copc_inverse), None));
+    let Some((engine, id)) = copc_engine_of(
+        Rc::new(Server),
+        (POTREE1_URL, resolve, isard_wgpu::PointCloudCrs::default()),
+        (None, None),
+    ) else {
+        return;
+    };
+
+    assert_eq!(
+        engine.point_cloud_info(id).map(|info| info.points),
+        Some(2200),
+        "its cloud.js read"
     );
     assert!(
         engine.point_cloud_stats(id).is_some_and(|s| s.points == 2200),
