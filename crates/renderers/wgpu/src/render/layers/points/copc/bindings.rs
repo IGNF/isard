@@ -74,12 +74,9 @@ impl Engine {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Engine {
-    /// A COPC point cloud from the URLs of its files (HTTP range requests), the first opened first. A file's CRS is the
-    /// one its WKT names, built in, unless `resolve(wkt, code)` gives the page's own (its `crs`, or one registered for
-    /// that EPSG code: `{ inverse, code? }`, undefined to take the one built in); it may throw, the file then stays out.
-    /// `crs`: the geoid (1 yes, 0 no, else as the file's CRS says), the metres of a unit of z and the metres added to
-    /// the altitudes (not a number: as the file says, else 1 and 0). The files are read later: a bad file, or a CRS
-    /// neither built in nor the page's, leaves it out
+    /// A COPC point cloud from its files' URLs (range requests), the first opened first; `resolve(wkt, code)` gives the
+    /// CRS of a file's EPSG code (`{ inverse, code? }`, undefined if unknown), `crs` the geoid (1, 0), the vertical
+    /// scale and offset (NaN: as the file says). A bad file, or a CRS unknown, stays out
     #[wasm_bindgen(js_name = addPointCloud)]
     pub fn add_point_cloud(
         &mut self,

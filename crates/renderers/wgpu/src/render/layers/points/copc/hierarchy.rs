@@ -17,8 +17,8 @@ use wasm_bindgen::JsCast;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
-/// The page's own CRS for a file (its `crs` option, or one it registered for the file's EPSG code): `(wkt: string |
-/// undefined, code: number | undefined) => { inverse, code? } | undefined`, undefined to take the CRS built in
+/// The page's CRS for a file: `(wkt: string | undefined, code: number | undefined) => { inverse, code? } | undefined`,
+/// its `crs` option, else the one registered or built in (its geodesy module) that the file's EPSG code names
 #[cfg(target_arch = "wasm32")]
 pub type Resolve = js_sys::Function;
 /// The application's own CRS for a cloud whose files name no CRS built in: its inverse, and the EPSG code it is when it
@@ -85,7 +85,9 @@ const HEADS_AT_ONCE: usize = 2;
 
 /// How x, y pairs of a file's CRS go to longitudes and latitudes
 enum Inversion {
-    /// A CRS built in (`isard_geodesy::crs`), the browser's and the native engine's alike
+    /// A CRS built in (`isard_geodesy::crs`), natively; in a browser the page's geodesy module (the same crate) is
+    /// asked for it, the engine's module left without its tables
+    #[cfg(not(target_arch = "wasm32"))]
     BuiltIn(isard_geodesy::crs::Crs),
     /// The page's own: `(xy: Float64Array) => Float64Array`
     #[cfg(target_arch = "wasm32")]
@@ -106,6 +108,7 @@ impl Crs {
     /// Longitudes and latitudes of x, y pairs
     pub(super) fn inverse(&self, xy: &[f64]) -> Result<Vec<f64>, String> {
         let out = match &self.inverse {
+            #[cfg(not(target_arch = "wasm32"))]
             Inversion::BuiltIn(crs) => xy
                 .as_chunks::<2>()
                 .0
@@ -173,6 +176,26 @@ fn own(_wkt: Option<&str>, _code: Option<u32>, resolve: &Resolve) -> Result<Opti
         .map(|(inverse, code)| (Inversion::Own(inverse.clone()), *code)))
 }
 
+/// The CRS built in that `code` names, natively (`isard_geodesy::crs`)
+#[cfg(not(target_arch = "wasm32"))]
+fn built_in(code: u32) -> Result<Inversion, String> {
+    isard_geodesy::crs::Crs::from_epsg(code)
+        .map(Inversion::BuiltIn)
+        .ok_or_else(|| not_built_in(code))
+}
+
+/// In a browser, the page gives every CRS it knows (`resolve`: built in by its geodesy module, or registered): one it
+/// did not give is not built in
+#[cfg(target_arch = "wasm32")]
+fn built_in(code: u32) -> Result<Inversion, String> {
+    Err(not_built_in(code))
+}
+
+/// The message of a file whose CRS is neither built in nor given
+fn not_built_in(code: u32) -> String {
+    format!("the CRS of the file, EPSG:{code}, is not built in: give it as `crs` (proj4('EPSG:{code}'))")
+}
+
 /// The CRS of a file from its WKT (`lidar::crs`: its EPSG code, its vertical unit): the page's or the application's own
 /// when it has one (`own`), else the one built in that the code names; its ground from the options (`options`) over
 /// what the file says (the geoid by default for Lambert 93, the CC zones, a WKT naming IGN69 or NGF); the metres of its
@@ -183,11 +206,8 @@ fn resolve_crs(wkt: Option<&str>, info: &Info, (resolve, options): (&Resolve, &P
         Some((inverse, code)) => (inverse, code.or(file.code)),
         None => {
             let code = file.code.ok_or("the file names no CRS: give it as `crs`")?;
-            let crs = isard_geodesy::crs::Crs::from_epsg(code).ok_or_else(|| {
-                format!("the CRS of the file, EPSG:{code}, is not built in: give it as `crs` (proj4('EPSG:{code}'))")
-            })?;
 
-            (Inversion::BuiltIn(crs), Some(code))
+            (built_in(code)?, Some(code))
         }
     };
     let mut crs = Crs {
