@@ -111,9 +111,9 @@ const BUDGETS = {
   // 785.4 the line layers in the scene (`isard_scene::data::lines`, `Material::Lines`, #529, step 8)            +1.9
   // 785.7 the network and the flows in the scene (`isard_scene::networks`, `isard_scene::weather`, #529, step 8)  +0.3
   // 782.1 lowered: a draw's groups made by one function, not a copy per layer type (`render::draw::groups_of`)  -3.7
-  // 783.0 the splats sorted and projected from the scene's dispatches (`isard_core::draw::compute`,
-  //       `isard_scene::city::splats`, #529, step 8: Metal sorts them too)                                       +0.9
-  'isard_webgpu_bg.wasm': 783.0,
+  // 783.4 the splats sorted and projected from the scene's dispatches (`isard_core::draw::compute`,
+  //       `isard_scene::city::splats`: their order, their rules every backend's; #529, step 8: Metal sorts them too) +1.3
+  'isard_webgpu_bg.wasm': 783.4,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -195,8 +195,9 @@ const BUDGETS = {
   // 1667.8 the 3D Tiles' loading shared with the native build (a tile's decoded mesh boxed in its arrival)       +0.2
   // 1668.6 images given whole through the GPU's port (`Gpu::compressed`), the features' colors and the decoded tiles'
   //        cache shared with the native build                                                                  +0.8
-  // 1661.3 lowered: WebGPU's sort and projection of the splats out of the fallback, which never ran them       -7.3
-  'isard_webgl2_bg.wasm': 1661.3,
+  // 1661.6 lowered: WebGPU's sort and projection of the splats out of the fallback, which never ran them; its sort
+  //        on the CPU keeps the scene's rules (`isard_scene::city::splats`)                                     -7.0
+  'isard_webgl2_bg.wasm': 1661.6,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

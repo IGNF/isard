@@ -236,8 +236,15 @@ pub fn order_pieces<T>(pieces: &mut [T], direction: [f32; 3], bounds: impl Fn(&T
         (0..3).map(|i| (lo[i] * direction[i]).max(hi[i] * direction[i])).sum()
     };
 
-    // A stable sort (a few pieces): those as far keep their order
-    pieces.sort_by(|a, b| far(b).total_cmp(&far(a)));
+    // By insertion (a few pieces; no sort's code in the modules): those as far keep their order
+    for i in 1..pieces.len() {
+        let mut j = i;
+
+        while j > 0 && far(&pieces[j - 1]) < far(&pieces[j]) {
+            pieces.swap(j - 1, j);
+            j -= 1;
+        }
+    }
 }
 
 /// A tile's splats prepared for the frame along `direction` (the view's in its frame, `splat_order`): in their order
