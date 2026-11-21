@@ -29,8 +29,10 @@ mod load;
 pub mod materials;
 mod splats;
 
+#[cfg(feature = "webgl")]
+use crate::layer::FramePass;
 use crate::layer::LayerState;
-use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
+use crate::layer::{Encode, Frame, Layer, PassTimes};
 use crate::render::layers::raster::RasterSource;
 use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::overlay::DRAPE_MARGIN;
@@ -692,8 +694,16 @@ impl Layer for Tiles3dLayer {
         self.encode_projection(encoder, encode, times);
     }
 
+    /// The fallback's splats drawn by the layer after its list
+    #[cfg(feature = "webgl")]
     fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {
         self.encode_draws(pass, encode);
+    }
+
+    /// Its list in the frame graph, its splats' target off the frame and laid over it among its draws
+    #[cfg(not(feature = "webgl"))]
+    fn scene_draws(&self) -> Option<(&isard_core::draw::DrawList, &dyn isard_core::draw::Resources)> {
+        Some((self.draws.scene.list(), self))
     }
 
     fn draws(&self) -> Option<(&isard_core::draw::DrawList, &dyn crate::render::draw::Resources)> {

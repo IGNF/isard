@@ -221,6 +221,8 @@ fn groups_of(bindings: Bindings<'_>) -> Vec<Group<'_>> {
         } => vec![overlay, primitive, image],
         Bindings::Tiles3d { layer, tile, image } => vec![layer, tile, image],
         Bindings::Splats { layer, tile, data } => vec![layer, tile, data],
+        Bindings::SplatsAlone { layer, depth } => vec![layer, Group::tables(&[]), depth],
+        Bindings::SplatsCompose { laid } => vec![laid],
         Bindings::Points { points } => vec![points],
         Bindings::Edl { edl } => vec![edl],
         Bindings::Volumes {
@@ -401,11 +403,33 @@ fn instances(
     }
 }
 
-/// A pass into a target (`Node::target`): its colors cleared transparent and its depth to 1, all kept for a later pass
-/// to read, its stencil cleared
+/// The pass of a node drawing into `target`: a layer's off the frame does not keep its depth (`offscreen`)
+fn node_pass(
+    objects: &Objects,
+    node: &isard_core::draw::graph::Drawn,
+    target: &isard_core::draw::graph::Target,
+) -> Result<Retained<MTLRenderPassDescriptor>, String> {
+    let texture = |image: &Image| {
+        objects
+            .texture(image.object())
+            .ok_or_else(|| "a node's target gone".to_owned())
+    };
+    let colors = target
+        .colors
+        .iter()
+        .map(|&image| texture(image))
+        .collect::<Result<Vec<_>, _>>()?;
+    let off_frame = node.parts.iter().any(|part| part.pass == Pass::Offscreen);
+
+    Ok(offscreen(&colors, (texture(target.depth)?, !off_frame)))
+}
+
+/// A pass into a target (`Node::target`): its colors cleared transparent and its depth to 1, kept for a later pass to
+/// read (its depth not when `depth_kept` is false: a layer's off the frame, tested in the pass alone, what is read after
+/// packed in its colors), its stencil cleared
 fn offscreen(
     colors: &[&ProtocolObject<dyn MTLTexture>],
-    depth: &ProtocolObject<dyn MTLTexture>,
+    (depth, depth_kept): (&ProtocolObject<dyn MTLTexture>, bool),
 ) -> Retained<MTLRenderPassDescriptor> {
     let pass = MTLRenderPassDescriptor::new();
 
@@ -429,7 +453,11 @@ fn offscreen(
     depth_attachment.setTexture(Some(depth));
     depth_attachment.setLoadAction(MTLLoadAction::Clear);
     depth_attachment.setClearDepth(1.0);
-    depth_attachment.setStoreAction(MTLStoreAction::Store);
+    depth_attachment.setStoreAction(if depth_kept {
+        MTLStoreAction::Store
+    } else {
+        MTLStoreAction::DontCare
+    });
 
     let stencil_attachment = pass.stencilAttachment();
 
@@ -795,7 +823,7 @@ impl Renderer {
         let color = texture(metal, (COLOR, MTLTextureType::Type2D, usage), size, 1);
         let depth = texture(metal, (DEPTH, MTLTextureType::Type2D, usage), size, 1);
         let commands = self.queue.commandBuffer().ok_or("a command buffer")?;
-        let pass = offscreen(&[&color], &depth);
+        let pass = offscreen(&[&color], (&depth, true));
         let encoder = Frame::begin(&commands, &pass)?;
         let mut frame = Frame {
             commands: commands.clone(),
@@ -964,20 +992,7 @@ impl Renderer {
 
         for (node, view) in nodes.iter().zip(views.iter()) {
             let pass = match &node.target {
-                Some(target) => {
-                    let texture = |image: &Image| {
-                        objects
-                            .texture(image.object())
-                            .ok_or_else(|| "a node's target gone".to_owned())
-                    };
-                    let colors = target
-                        .colors
-                        .iter()
-                        .map(|&image| texture(image))
-                        .collect::<Result<Vec<_>, _>>()?;
-
-                    offscreen(&colors, texture(target.depth)?)
-                }
+                Some(target) => node_pass(&objects, node, target)?,
                 None => frame_pass.take().ok_or("the frame drawn by one node")?,
             };
             let encoder = Frame::begin(&commands, &pass)?;
@@ -1259,7 +1274,7 @@ impl Renderer {
         let library = self.device.library(&translated.source)?;
         // A layer's targets off the frame: its colors (`draw::OFFSCREEN`), the frame's and the others' one
         let colors = if pass == Pass::Offscreen {
-            isard_core::draw::OFFSCREEN.0
+            material.offscreen_colors()
         } else {
             1
         };

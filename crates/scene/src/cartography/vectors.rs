@@ -898,7 +898,9 @@ impl Resources for VectorLayer {
             | Material::TilePoints
             | Material::Points { .. }
             | Material::Edl
-            | Material::Splats => None,
+            | Material::Splats
+            | Material::SplatsAlone
+            | Material::SplatsCompose => None,
         }
     }
 

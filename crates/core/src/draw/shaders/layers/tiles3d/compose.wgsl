@@ -1,7 +1,8 @@
-// The splats drawn off the frame (`splats::Alone`) laid over it in the frame's pass: a triangle over the screen, each
+// The splats drawn off the frame (`Material::SplatsAlone`) laid over it (`Material::SplatsCompose`) in the frame's pass: a triangle over the screen, each
 // pixel's premultiplied color read where it stands (the same size)
 
-@group(0) @binding(0) var splats: texture_2d<f32>;
+// At binding 1, its group the layer's tables (`Bindings::SplatsCompose`, no uniforms)
+@group(0) @binding(1) var splats: texture_2d<f32>;
 
 @vertex
 fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {

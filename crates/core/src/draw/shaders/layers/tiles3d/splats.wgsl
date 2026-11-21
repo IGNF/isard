@@ -22,9 +22,9 @@ fn project(@builtin(global_invocation_id) id: vec3<u32>) {
   projected[i * 2u + 1u] = vec4<u32>(pack2x16float(p.u), pack2x16float(p.v), pack4x8unorm(p.color), bitcast<u32>(p.extent));
 }
 
-// The splats drawn off the frame's pass, single-sampled (`splats::Alone`): hidden where the scene's depth
-// (`engine::scene`, 24 bits in a color) is nearer than their center's
-@group(2) @binding(9) var splat_scene_depth: texture_2d<f32>;
+// The splats drawn off the frame's pass, single-sampled (`Material::SplatsAlone`): hidden where the scene's depth
+// (24 bits in a color) is nearer than their center's. At group 3 binding 2, the module's group 2 all taken
+@group(3) @binding(2) var splat_scene_depth: texture_2d<f32>;
 
 @fragment
 fn fragment_splat_alone(in: SplatOut) -> @location(0) vec4<f32> {

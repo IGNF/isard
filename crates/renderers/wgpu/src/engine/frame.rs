@@ -557,6 +557,7 @@ impl Engine {
             tiles_cache: self.cache_budget,
             drape: None,
             night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
+            #[cfg(target_arch = "wasm32")]
             scene_depth: self.scene_depth.as_ref().map(|d| &d.color),
             ground_depth: self.ground_depth.as_ref().map(|d| &d.color),
             ground_image: self.ground_depth.as_ref().map(|d| d.image),
@@ -780,8 +781,15 @@ impl Engine {
                 }
                 // What the layers draw off the frame, before its pass (the splats hidden by the scene's depth)
                 Id::Offscreen => {
-                    // The layers drawing from their own lists off the frame, into their targets (the walk's nodes);
-                    // then the others, by their hooks
+                    // The layers' hooks first (the splats' sort and projection, which their drawing off the frame
+                    // reads), then the layers drawing from their own lists off the frame (the walk's nodes)
+                    for step in steps {
+                        if let Step::Layer(i) = step
+                            && let Some((id, Slot::Layer(layer))) = self.layers.get(*i)
+                        {
+                            layer.offscreen(&mut encoder, &encode, &mut timing::PassTimes::new(parts.as_mut(), *id));
+                        }
+                    }
                     let off_frame = walked.iter().filter(|drawn| {
                         drawn.target.is_some()
                             && drawn
@@ -792,13 +800,6 @@ impl Engine {
 
                     for drawn in off_frame {
                         self.encode_off_frame_node(&mut encoder, &encode, parts.as_mut(), drawn);
-                    }
-                    for step in steps {
-                        if let Step::Layer(i) = step
-                            && let Some((id, Slot::Layer(layer))) = self.layers.get(*i)
-                        {
-                            layer.offscreen(&mut encoder, &encode, &mut timing::PassTimes::new(parts.as_mut(), *id));
-                        }
                     }
                 }
                 Id::ViewshedDepths => self.encode_viewshed(&mut encoder, &encode, parts.as_mut()),
@@ -1222,9 +1223,10 @@ impl Engine {
             color_attachments: &attachments,
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &depth,
+                // Tested in the pass alone: what a later pass reads is in the colors (a depth packed)
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(1.0),
-                    store: wgpu::StoreOp::Store,
+                    store: wgpu::StoreOp::Discard,
                 }),
                 stencil_ops: None,
             }),

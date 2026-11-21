@@ -155,8 +155,28 @@ fn groups_of(bindings: draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
                 None,
             )),
         ]),
+        #[cfg(not(feature = "webgl"))]
+        draw::Bindings::SplatsAlone { layer, depth } => Some([
+            Some((groups::tiles3d_layer(shared, &layer)?, layer.offset)),
+            None,
+            Some((
+                groups::splats_depth(shared, &shared.materials.kernels.get()?.depth_layout, &depth)?,
+                None,
+            )),
+        ]),
+        #[cfg(not(feature = "webgl"))]
+        draw::Bindings::SplatsCompose { laid } => Some([
+            Some((
+                groups::splats_laid(shared, &shared.materials.kernels.get()?.laid_layout, &laid)?,
+                None,
+            )),
+            None,
+            None,
+        ]),
         #[cfg(feature = "webgl")]
-        draw::Bindings::Splats { .. } => None,
+        draw::Bindings::Splats { .. } | draw::Bindings::SplatsAlone { .. } | draw::Bindings::SplatsCompose { .. } => {
+            None
+        }
         draw::Bindings::Points { points } => {
             Some([Some((groups::points(shared, &points)?, points.offset)), None, None])
         }
@@ -217,8 +237,12 @@ impl Materials {
             Material::Tiles3d { .. } | Material::TilePoints => self.tiles3d.get().map(|tiles| &tiles.steps),
             #[cfg(not(feature = "webgl"))]
             Material::Splats => self.kernels.get().map(|kernels| &kernels.steps),
+            #[cfg(not(feature = "webgl"))]
+            Material::SplatsAlone => self.kernels.get().map(|kernels| &kernels.alone),
+            #[cfg(not(feature = "webgl"))]
+            Material::SplatsCompose => self.kernels.get().map(|kernels| &kernels.laid),
             #[cfg(feature = "webgl")]
-            Material::Splats => None,
+            Material::Splats | Material::SplatsAlone | Material::SplatsCompose => None,
             Material::Symbols { .. } => self.symbols.get().map(|symbols| &symbols.steps),
             Material::Points { .. } => self.points.get().map(|points| &points.steps),
             Material::Edl => self.points.get().map(|points| &points.edl),

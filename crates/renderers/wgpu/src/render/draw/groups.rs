@@ -625,6 +625,7 @@ pub fn splats_projection(shared: &Shared, group: &Group) -> Option<wgpu::BindGro
 }
 
 /// A 3D tile's splats' data (group 3, binding 1: a table of `Rgba32Uint` texels, `layout`), kept by it
+#[cfg(not(feature = "webgl"))]
 pub fn splats_data(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) -> wgpu::BindGroup {
     shared.memory.group(key("3d tiles splats data", group), |objects| {
         create(
@@ -634,6 +635,52 @@ pub fn splats_data(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Grou
             &[texture(1, table(objects, group, 0))],
         )
     })
+}
+
+/// The scene's depth the splats drawn off the frame are hidden by (group 3, binding 2: `Bindings::SplatsAlone`, its
+/// second table); none before the depth is there
+#[cfg(not(feature = "webgl"))]
+pub fn splats_depth(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) -> Option<wgpu::BindGroup> {
+    let depth = group.objects[1]?;
+
+    Some(
+        shared
+            .memory
+            .group(key_of_tables("3d tiles splats scene depth", group, depth), |objects| {
+                create(
+                    shared,
+                    "3d tiles splats scene depth",
+                    layout,
+                    &[texture(2, table(objects, group, 1))],
+                )
+            }),
+    )
+}
+
+/// Their target laid over the frame (group 0, binding 1: `Bindings::SplatsCompose`)
+#[cfg(not(feature = "webgl"))]
+pub fn splats_laid(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) -> Option<wgpu::BindGroup> {
+    group.objects.first().copied().flatten()?;
+
+    Some(shared.memory.group(key("3d tiles splats laid over", group), |objects| {
+        create(
+            shared,
+            "3d tiles splats laid over",
+            layout,
+            &[texture(1, table(objects, group, 0))],
+        )
+    }))
+}
+
+/// The key of a group of tables alone whose first is not its owner (`owner`)
+#[cfg(not(feature = "webgl"))]
+fn key_of_tables(kind: &'static str, group: &Group, owner: isard_core::draw::gpu::Object) -> GroupKey {
+    GroupKey {
+        kind,
+        own: u32::MAX,
+        owner,
+        binds: group.objects,
+    }
 }
 
 /// A point cloud's node's group (1): its slot of the nodes' uniforms, the look's, the classes' palette, the ramp and
