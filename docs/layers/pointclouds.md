@@ -119,9 +119,11 @@ decoder (`isard_points_bg.wasm`) loaded with the first chunk.
 
 ## CRS and heights
 
-The positions are reprojected as they are decoded: the CRS of the file comes from its WKT, its EPSG code taken from it
-for the built-in CRSs (Lambert-93, the CC zones, UTM: see [projections](../guide/projections)) or those registered
-with `registerCrs`; `crs` gives another (`proj4('EPSG:2992')`, or any object with `forward` and `inverse`). The page's
+The positions are reprojected as they are decoded: the CRS of the file comes from its WKT (or a Potree's proj4
+definition, an EPT's EPSG name), read by the engine (`isard_lidar::crs`, the browser's and the native engine's), its
+EPSG code naming a built-in CRS (Lambert-93, the CC zones, UTM: see [projections](../guide/projections)) or one
+registered with `registerCrs`; `crs` gives another (`proj4('EPSG:2992')`, or any object with `forward` and `inverse`).
+Natively the same: the CRS built in, the application's own only when it is not (`add_point_cloud`'s `resolve`). The page's
 CRS is called on a grid of each node (9 × 9 positions at most, one every 125 m), every point interpolated in it: exact
 to well under a millimetre, any projection, in the workers.
 

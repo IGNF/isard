@@ -116,6 +116,12 @@ scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as it
 
 ### Changed
 
+- A point cloud's CRS read by the engine from its file, in the browser and natively alike (`isard_lidar::crs`: its WKT,
+  a Potree's proj4 definition, an EPT's EPSG name; the geoid by default for Lambert-93, the CC zones and a WKT naming
+  IGN69 or NGF), in place of the page's TypeScript (`wktCrs`, `pointCloudCrs`, gone). The page gives the CRS a file's
+  code names (`crs`, registered or built in by its geodesy module); natively the CRS built in is the engine's
+  (`crates/geodesy`), the application's own only when it is not (`add_point_cloud(urls, (resolve, crs))`: its inverse,
+  and `PointCloudCrs`, the geoid and the vertical scale and offset over what the file says).
 - Draco geometry and KTX2 (Basis Universal) images decoded by isard's own modules, a single decoder in the browser and
   natively: `isard_draco_bg.wasm` (`draco-core`) and `isard_basis_bg.wasm` (`basisu`, the reference transcoder
   ported), served with the package and loaded by the decoding workers with the first tile that needs one, in place of
