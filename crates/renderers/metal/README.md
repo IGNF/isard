@@ -25,10 +25,12 @@ cargo test -p isard-metal     # every module translated to MSL and compiled; the
 
 `tests/pictures.rs` makes each of `isard-wgpu`'s native scenes (`tests/native.rs`: the blocks, a vector style's
 tiles, the ground and the relief, the backdrop, the sun's shadows and the night, the effects, the circle, line, fill and
-volume layers, the network, the flows, the labels, the models, the 3D Tiles) with the scene's layers (`isard-scene`) in Metal's
-memory, draws them from the same draw lists, the same WGSL and the same material descriptions, and compares them with
-wgpu's pictures: every one 0 pixels apart; its picking answers as wgpu's at a grid of points. Next (#529): the
-splats, point clouds and custom layers, then the whole native app.
+volume layers, the network, the flows, the labels, the models, the 3D Tiles and their splats: `tiles3d_splats`) with the
+scene's layers (`isard-scene`) in Metal's memory, draws them from the same draw lists, the same WGSL and the same
+material descriptions, and compares them with wgpu's pictures: every one 0 pixels apart; its picking answers as wgpu's
+at a grid of points. The splats sorted and projected by Metal's compute (`Renderer::dispatch`: the scene's dispatches,
+`isard_core::draw::compute`, each kernel's pipeline translated from the same WGSL). Next (#529): the point clouds and
+custom layers, then the whole native app.
 
 What it compares with lives in `crates/renderers/wgpu/data/native/`, not here: wgpu's pictures (`<name>.png`), its
 picking's answers (`picking*.txt`) and the model both draw (`model.glb`, written by wgpu's test). They are wgpu's

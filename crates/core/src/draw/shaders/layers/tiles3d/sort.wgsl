@@ -13,10 +13,10 @@ struct Sort {
   count: u32,
 }
 
-@group(2) @binding(4) var<uniform> sort: Sort;
-@group(2) @binding(5) var<storage, read_write> bins: array<atomic<u32>, 65536>;
-@group(2) @binding(6) var<storage, read_write> keys: array<u32>;
-@group(2) @binding(7) var<storage, read_write> sorted: array<u32>;
+@group(2) @binding(3) var<uniform> sort: Sort;
+@group(2) @binding(4) var<storage, read_write> bins: array<atomic<u32>, 65536>;
+@group(2) @binding(5) var<storage, read_write> keys: array<u32>;
+@group(2) @binding(6) var<storage, read_write> sorted: array<u32>;
 
 const BINS: u32 = 65536u;
 

@@ -10,6 +10,7 @@ use crate::render::shared::loading::Resident;
 #[cfg(target_arch = "wasm32")]
 use crate::render::shared::mips::Mips;
 use isard_scene::city::meshes::Mesh as SceneMesh;
+use isard_scene::city::splats::SplatPiece;
 use isard_scene::city::tiles3d::Tile;
 use tiles3d::decode::Mesh;
 use tiles3d::vertices::SPLAT_STRIDE;
@@ -22,46 +23,23 @@ mod web;
 #[cfg(target_arch = "wasm32")]
 pub use web::{bitmap_texture, bytes_of, compressed_texture, copy_into, upload_decoded};
 
-/// Texels a row of a splats' texture (two a splat), at least: wider for a tile of more splats than this many rows
-/// hold (a single file's millions), the rows kept within the `MAX_SIDE` every WebGPU device has (`splat_row`)
-const SPLAT_ROW: u32 = 2048;
-/// The side of a texture every device has: its rows, its width
-const MAX_SIDE: u32 = 8192;
 /// Bytes of a texel of a splats' texture (`Rgba32Uint`)
 const SPLAT_TEXEL: u32 = 16;
 
-/// The texels a row of the texture of `count` splats: `SPLAT_ROW`, doubled until its rows fit (`MAX_SIDE` wide at
-/// most, 32 million splats)
-fn splat_row(count: usize) -> u32 {
-    let mut row = SPLAT_ROW;
-
-    while (count * 2).div_ceil(row as usize) > MAX_SIDE as usize && row < MAX_SIDE {
-        row *= 2;
-    }
-
-    row
-}
-
-/// A tile's Gaussian splats: their data in a texture (`SPLAT_STRIDE` bytes a splat, two texels of four u32), the order
-/// they are drawn in (back to front, sorted as the camera turns: an instance buffer of their indices), their centers
-/// kept for the sorting
+/// A tile's Gaussian splats on the WebGL2 fallback (WebGPU and natively, the scene's `SplatPiece`): their data in a
+/// texture (`SPLAT_STRIDE` bytes a splat, two texels of four u32), the order they are drawn in (back to front, sorted
+/// as the camera turns: an instance buffer of their indices), their centers kept for the sorting
 pub struct GpuSplats {
+    #[cfg_attr(not(feature = "webgl"), expect(dead_code, reason = "the WebGL2 fallback's"))]
     pub group: wgpu::BindGroup,
     pub order: wgpu::Buffer,
     pub count: u32,
-    /// Their centers, for the sort on the CPU (the WebGL2 fallback's, in a worker or here; empty on WebGPU, which
-    /// sorts on the GPU)
+    /// Their centers, for the sort on the CPU (in a worker or here)
     pub centers: Vec<[f32; 3]>,
-    /// The box of their centers (tile frame): the depths the sort on the GPU spreads its bins between
+    /// The box of their centers (tile frame): a tile's pieces ordered by it
     pub bounds: [[f32; 3]; 2],
-    /// The depth of the box's farthest corner along the last frame's view: a tile's pieces drawn the farthest first
-    pub depth: f32,
-    /// Their sort on the GPU (WebGPU), made the first time they are sorted
-    pub sort: Option<super::splats::TileSort>,
     /// The view direction (in the tile's frame) the order was sorted for, none yet
     pub sorted_for: Option<[f32; 3]>,
-    /// Projected for the frame by a compute pass (WebGPU), once they are drawn
-    pub projection: Option<super::splats::Projection>,
     /// Sorted in a decoding worker (the WebGL2 fallback with a worker pool), once first sorted
     #[cfg(target_arch = "wasm32")]
     pub worker: Option<super::splats::WorkerSort>,
@@ -89,26 +67,11 @@ pub struct GpuMesh {
 }
 
 impl GpuMesh {
-    /// Its splats' projections (`splats::project`), counted in its memory
-    pub fn project_splats(&mut self, device: &wgpu::Device, layout: &wgpu::BindGroupLayout) {
-        for s in &mut self.splats {
-            self.bytes += super::splats::project(s, device, layout);
-        }
-    }
-
-    /// Its splats sorted again on the GPU where the view turned from their order (`splats::resort_on_gpu`), what
-    /// their sorts hold counted in its memory
-    pub fn sort_splats_on_gpu(
-        &mut self,
-        direction: [f32; 3],
-        gpu: (&wgpu::Device, &wgpu::Queue),
-        sort: &super::splats::GpuSort,
-    ) {
-        for s in &mut self.splats {
-            if super::splats::turned(s, direction) {
-                self.bytes += super::splats::resort_on_gpu(s, direction, gpu, sort);
-            }
-        }
+    /// Its splats as the scene draws them (WebGPU, natively), in their order along `direction` and sorted again
+    /// where the view turned from theirs (`SplatPiece::prepare`), what their sorts and projections hold counted in its
+    /// memory
+    pub fn prepare_splats(&mut self, gpu: &dyn isard_core::draw::gpu::Gpu, direction: [f32; 3]) {
+        self.bytes += isard_scene::city::splats::prepare_pieces(&mut self.tile.splats, gpu, direction);
     }
 }
 
@@ -260,8 +223,17 @@ impl GpuMesh {
         if count == 0 {
             return;
         }
+        // WebGPU and natively, the scene's: sorted and projected by compute
+        if super::splats::PROJECTED {
+            if let Ok(Some(piece)) = SplatPiece::new(up.memory, vertices) {
+                self.bytes += piece.bytes();
+                self.tile.splats.push(piece);
+            }
 
-        let row = splat_row(count);
+            return;
+        }
+
+        let row = isard_scene::city::splats::splat_row(count);
         let rows = (count * 2).div_ceil(row as usize) as u32;
         let size = wgpu::Extent3d {
             width: row,
@@ -302,7 +274,7 @@ impl GpuMesh {
             label: Some("3d tiles splats"),
             layout: up.splat_layout,
             entries: &[wgpu::BindGroupEntry {
-                binding: 0,
+                binding: 1,
                 resource: wgpu::BindingResource::TextureView(&view),
             }],
         });
@@ -320,11 +292,7 @@ impl GpuMesh {
                     std::array::from_fn(|i| hi[i].max(c[i])),
                 ]
             });
-        let centers = if super::splats::PROJECTED {
-            Vec::new()
-        } else {
-            chunks.iter().map(center).collect()
-        };
+        let centers = chunks.iter().map(center).collect();
 
         self.bytes += texels.len() + count * 4;
         self.splats.push(GpuSplats {
@@ -332,12 +300,7 @@ impl GpuMesh {
             order: buffer(
                 up.device,
                 "3d tiles splats order",
-                wgpu::BufferUsages::COPY_DST
-                    | if super::splats::PROJECTED {
-                        wgpu::BufferUsages::STORAGE
-                    } else {
-                        wgpu::BufferUsages::VERTEX
-                    },
+                wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::VERTEX,
                 bytemuck::cast_slice(&order),
             ),
             count: count as u32,
@@ -346,9 +309,6 @@ impl GpuMesh {
             worker: None,
             sorted_for: None,
             bounds,
-            depth: 0.0,
-            sort: None,
-            projection: None,
             _texture: texture,
         });
     }

@@ -895,7 +895,8 @@ impl Resources for VectorLayer {
             | Material::Symbols { .. }
             | Material::Models { .. }
             | Material::Tiles3d { .. }
-            | Material::TilePoints => None,
+            | Material::TilePoints
+            | Material::Splats => None,
         }
     }
 

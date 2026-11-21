@@ -34,6 +34,8 @@ pub enum Format {
     Unorm8x4,
     /// Two u16 (a point's intensity and returns, a 3D tile's point's normal)
     Uint16x2,
+    /// Two half floats (a projected splat's axes)
+    Float16x2,
 }
 
 impl Format {
@@ -41,7 +43,7 @@ impl Format {
     #[must_use]
     pub const fn bytes(self) -> u32 {
         match self {
-            Self::Float32 | Self::Uint32 | Self::Unorm16x2 | Self::Unorm8x4 | Self::Uint16x2 => 4,
+            Self::Float32 | Self::Uint32 | Self::Unorm16x2 | Self::Unorm8x4 | Self::Uint16x2 | Self::Float16x2 => 4,
             Self::Float32x2 | Self::Uint16x4 | Self::Unorm16x4 | Self::Uint32x2 => 8,
             Self::Float32x3 => 12,
             Self::Float32x4 => 16,
@@ -734,6 +736,52 @@ const TILE_POINTS: [VertexBuffer; 1] = [VertexBuffer {
     rate: Rate::Instance,
 }];
 
+/// A 3D tile's splats projected for the frame (`splats.wgsl`'s `project`: 32 bytes a splat, back to front): its
+/// center (clip), its axes (device pixels, two half floats each), its color and opacity, its extent; an instance each
+const SPLATS: [VertexBuffer; 1] = [VertexBuffer {
+    stride: 32,
+    attributes: &[
+        Attribute {
+            location: 0,
+            format: Format::Float32x4,
+            offset: 0,
+        },
+        Attribute {
+            location: 1,
+            format: Format::Float16x2,
+            offset: 16,
+        },
+        Attribute {
+            location: 2,
+            format: Format::Float16x2,
+            offset: 20,
+        },
+        Attribute {
+            location: 3,
+            format: Format::Unorm8x4,
+            offset: 24,
+        },
+        Attribute {
+            location: 4,
+            format: Format::Float32,
+            offset: 28,
+        },
+    ],
+    rate: Rate::Instance,
+}];
+
+/// A 3D tile's splats over the finest level drawn (`Stencil::Leveled`): blended back to front (premultiplied), the
+/// depth tested, not written
+const SPLAT_STEPS: [Step; 1] = [Step {
+    vertex: "vertex_projected",
+    fragment: "fragment_splat",
+    depth_write: false,
+    compare: Compare::LessEqual,
+    stencil: Stencil::Leveled,
+    colors: true,
+    blend: Blend::Premultiplied,
+}];
+
 /// A 3D tile's steps from its vertex entry point: in the frame, the picking pass and a scene's depth over the finest
 /// level drawn at each pixel (`Stencil::Level`); its lit windows at night, added on the faces drawn
 struct TileSteps {
@@ -1113,8 +1161,10 @@ impl Material {
             Self::Flow => Shader::Flow,
             Self::Symbols { .. } => Shader::Symbols,
             Self::Models { .. } => Shader::Models,
+            // The splats' material in the module of their compute too
+            Self::Splats => Shader::Tiles3d { projected: true },
             Self::Tiles3d { .. } | Self::TilePoints => Shader::Tiles3d {
-                // Its meshes and points: the splats, projected by compute, are the backend's own pass
+                // Its meshes and points: the module without the splats' projection (`Splats`' above)
                 projected: false,
             },
         }
@@ -1144,6 +1194,7 @@ impl Material {
                 cull: false,
             },
             Self::TilePoints => one(&TILE_POINTS, Topology::Strip),
+            Self::Splats => one(&SPLATS, Topology::Strip),
             Self::Models { vertices, .. } => Vertices {
                 buffers: match vertices {
                     ModelVertices::Plain => &MODEL_PLAIN,
@@ -1250,6 +1301,7 @@ impl Material {
             ) => model_steps((vertices, glass, part), pass),
             (Self::Tiles3d { featured, part, .. }, _) => tile_steps((featured, part), pass),
             (Self::TilePoints, Pass::Color) => &TILE_POINT_STEPS,
+            (Self::Splats, Pass::Color) => &SPLAT_STEPS,
             (Self::Volumes, Pass::Pick) => &PICK_VOLUMES,
             (
                 Self::Fills {
@@ -1283,7 +1335,8 @@ impl Material {
                 | Self::Network { .. }
                 | Self::Flow
                 | Self::Symbols { .. }
-                | Self::TilePoints,
+                | Self::TilePoints
+                | Self::Splats,
                 _,
             ) => &[],
         }

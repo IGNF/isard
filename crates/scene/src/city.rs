@@ -6,5 +6,6 @@ pub mod extrusions;
 pub mod images;
 pub mod meshes;
 pub mod models;
+pub mod splats;
 pub mod tiles3d;
 pub mod volumes;

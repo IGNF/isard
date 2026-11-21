@@ -1410,10 +1410,87 @@ fn tiles3d_features() {
     compare(&renderer, &view, &[(draws.list(), &one)], "tiles3d_features");
 }
 
+/// `isard-wgpu`'s `tiles3d_splats`: 36 Gaussian splats at their own depths, sorted and projected by Metal's compute
+/// from the scene's dispatches (`isard_scene::city::splats`), drawn back to front
+#[test]
+fn tiles3d_splats() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut tree = tiles3d::tileset::Tree::default();
+    let root = tree
+        .add(splats_tileset_json().as_bytes(), SPLATS_TILESET_URL, None)
+        .expect("the tileset");
+    let node = &tree.nodes[root];
+    let mesh = tiles3d::decode::decode_here(&splats_glb(), &node.transform, node.y_up).expect("a tile");
+    let mut tile = Tile::new(SceneMesh::of_tile(gpu, &mesh, Vec::new()));
+
+    for splats in &mesh.splats {
+        if let Some(piece) =
+            isard_scene::city::splats::SplatPiece::new(gpu, &tiles3d::vertices::splats(splats)).expect("splats")
+        {
+            tile.splats.push(piece);
+        }
+    }
+
+    let mut camera = camera();
+
+    camera.set_view(TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
+
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+    // The scene's preparation, as the layer's: the tile's direction, its pieces ordered, sorted and projected
+    for (_, direction) in isard_scene::city::splats::splat_order(&view, [(0, tile.mesh.anchor)]) {
+        isard_scene::city::splats::prepare_pieces(&mut tile.splats, gpu, direction);
+    }
+
+    let mut draws = TileDraws::default();
+    let ordered = Ordered {
+        tile: root,
+        reference: FINEST,
+        content: &tile,
+        fade: 1.0,
+        table: None,
+    };
+    let look = TileLook {
+        color: None,
+        opacity: 1.0,
+        facades: false,
+        point_size: 2.0,
+        colored: false,
+        drape: None,
+    };
+
+    draws.prepare(&frame, std::iter::once(ordered), &look);
+    draws.list_splats(gpu, (&[0], true), |_| Some(&tile));
+
+    let one = OneTile {
+        draws: &draws,
+        tile: &tile,
+    };
+
+    renderer
+        .dispatch(&view, &[(draws.dispatches(), &one)])
+        .expect("the splats sorted and projected");
+    compare(&renderer, &view, &[(draws.list(), &one)], "tiles3d_splats");
+}
+
 /// A frame's 3D Tiles draws and the one tile they draw, as the renderer reads them
 struct OneTile<'a> {
     draws: &'a TileDraws,
     tile: &'a Tile,
+}
+
+impl isard_core::draw::compute::Dispatched for OneTile<'_> {
+    fn groups(
+        &self,
+        dispatch: &isard_core::draw::compute::Dispatch,
+    ) -> Option<[isard_core::draw::Group<'_>; isard_core::draw::compute::KERNEL_GROUPS]> {
+        self.draws.dispatch_groups(dispatch, self.tile)
+    }
 }
 
 impl Resources for OneTile<'_> {

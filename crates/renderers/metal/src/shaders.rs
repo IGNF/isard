@@ -59,6 +59,9 @@ pub struct Translated {
     pub sizes: u8,
     /// The kind of each texture binding, by its group and binding
     pub textures: BTreeMap<(u32, u32), TextureKind>,
+    /// The storage buffers whose runtime-sized arrays the module reads the length of (`arrayLength`), by group and
+    /// binding, in the order of the sizes' buffer (`sizes`: naga's, a `u32` each, in the order of their declarations)
+    pub runtime_arrays: Vec<(u32, u32)>,
 }
 
 impl Translated {
@@ -153,7 +156,35 @@ pub fn translate(shader: &Shader, constants: &[(&str, f64)]) -> Result<Translate
         slots,
         sizes,
         textures,
+        runtime_arrays: runtime_arrays(&module),
     })
+}
+
+/// The bound globals of `module` holding a runtime-sized array (naga's sizes' buffer: one each, in their order)
+fn runtime_arrays(module: &naga::Module) -> Vec<(u32, u32)> {
+    let runtime = |ty: naga::Handle<naga::Type>| match &module.types[ty].inner {
+        naga::TypeInner::Array {
+            size: naga::ArraySize::Dynamic,
+            ..
+        } => true,
+        naga::TypeInner::Struct { members, .. } => members.last().is_some_and(|last| {
+            matches!(
+                module.types[last.ty].inner,
+                naga::TypeInner::Array {
+                    size: naga::ArraySize::Dynamic,
+                    ..
+                }
+            )
+        }),
+        _ => false,
+    };
+
+    module
+        .global_variables
+        .iter()
+        .filter(|(_, global)| runtime(global.ty))
+        .filter_map(|(_, global)| global.binding.map(|b| (b.group, b.binding)))
+        .collect()
 }
 
 /// The kind of each texture binding of `module`

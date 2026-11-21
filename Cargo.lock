@@ -944,6 +944,7 @@ dependencies = [
 name = "isard-test-scenes"
 version = "2.37.0"
 dependencies = [
+ "bytemuck",
  "glam",
  "isard-core",
  "isard-geodesy",
