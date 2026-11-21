@@ -21,7 +21,7 @@
 pub mod caps;
 mod fetch;
 mod mask;
-mod pass;
+pub(crate) mod pass;
 
 pub use mask::MaskPass;
 

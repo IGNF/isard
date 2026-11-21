@@ -13,16 +13,14 @@ use isard_core::cartography::symbols::FADE_MS;
 use isard_core::draw::graph::{Id, ORDER};
 use isard_engine::loading::{Memory, over_budget};
 
-/// The relief's ground among the backend's parts of the frame (`Engine::placeholders`): past every layer's index
-const GROUND: u32 = u32::MAX;
-/// A stack of rasters among them, by its draw in the raster pass (the bits under it): past every layer's index too
-const RASTERS: u32 = 1 << 30;
-
-/// An entry of the frame's scene (`Engine::placeholders`): the backend's part in its place, or a layer drawing from
-/// its own list (`Layer::scene_draws`), by its index
+/// An entry of the frame's scene (`Engine::placeholders`): the backend's part in its place, a layer drawing from its
+/// own list (`Layer::scene_draws`) by its index, or the ground's list
 enum Walked {
     Part(isard_core::draw::Placeholder),
     Layer(usize),
+    /// A stack of rasters (or the relief's ground alone), its draw in the raster pass and its list (`Ground::list`):
+    /// in the frame, its relief in the depths
+    Ground(usize, isard_core::draw::DrawList),
 }
 use isard_core::raster::STACK;
 use isard_core::view::camera::View;
@@ -745,7 +743,7 @@ impl Engine {
         let mut copied = None;
         // The frame walked by the scene (`isard_scene::graph::walk`) for the nodes it describes: each of its lists the
         // backend's part in its place for now (`Placeholder`: the relief, then each layer, its hooks drawing it)
-        let placeholders = self.placeholders(steps);
+        let placeholders = self.placeholders(steps, view);
         let walked = isard_scene::graph::walk(
             &isard_scene::graph::Scene {
                 view,
@@ -897,11 +895,13 @@ impl Engine {
                         .take(1)
                         .flat_map(|part| &part.lists)
                         .filter_map(|(list, resources)| match resources.backend() {
-                            Some(GROUND) => None,
-                            Some(n) if n & RASTERS != 0 => Some(Step::Rasters((n & !RASTERS) as usize)),
                             Some(n) => Some(Step::Layer(n as usize)),
-                            // A layer's own list: drawn by its hooks too (its copies, its columns, its timing)
-                            None => self.layer_of_list(list).map(Step::Layer),
+                            // A layer's own list: drawn by its hooks too (its copies, its columns, its timing); the
+                            // ground's
+                            None => self
+                                .layer_of_list(list)
+                                .map(Step::Layer)
+                                .or_else(|| ground_of_list(&placeholders, list).map(Step::Rasters)),
                         })
                         .collect();
 
@@ -909,13 +909,17 @@ impl Engine {
                         for (copy, encode) in per_world.iter().enumerate() {
                             match step {
                                 Step::Rasters(draw) => {
+                                    let Some(list) = ground_list(&placeholders, *draw) else {
+                                        continue;
+                                    };
+                                    let ground = crate::render::draw::Walked(&*self.raster_pass);
+
                                     pass.part(Part::Ground);
-                                    self.raster_pass.encode(
+                                    crate::render::draw::encode(
                                         pass.render(),
-                                        *draw,
-                                        encode.view,
-                                        encode.view_group,
-                                        &self.grid,
+                                        (list, &ground),
+                                        isard_core::draw::Pass::Color,
+                                        encode,
                                     );
                                 }
                                 Step::Layer(i) => {
@@ -1120,32 +1124,25 @@ impl Engine {
             .map(|images| scene::SceneDepth::of(&self.shared.memory, images, size));
     }
 
-    /// The backend's parts of the frame in the scene's place (`Placeholder`), as the frame graph walks them: the
-    /// relief's ground (`GROUND`, in the depth's passes), then the frame's `steps` in their order, each its hooks
-    /// drawing it: a stack of rasters (`RASTERS` and its draw, in the frame), a layer by its index (its solid surfaces'
-    /// depth, the frame, its lights at night); a layer drawing from its scene list alone (`Layer::scene_draws`) has
-    /// its list there instead (`Walked::Layer`)
-    fn placeholders(&self, steps: &[Step]) -> Vec<Walked> {
+    /// The frame's `steps` as the frame graph walks them, in their order: a stack of rasters by its list (`Ground::list`,
+    /// `view` choosing its indices: in the frame, its relief in the depths), a layer by its index in the scene's place
+    /// (`Placeholder`), its hooks drawing it (its solid surfaces' depth, the frame, its lights at night); a layer
+    /// drawing from its scene list alone (`Layer::scene_draws`) has its list there instead (`Walked::Layer`)
+    fn placeholders(&self, steps: &[Step], view: &View) -> Vec<Walked> {
         use isard_core::draw::{Pass, Passes, Placeholder};
 
-        let depth = Passes::NONE.with(Pass::Depth);
-        let layer = depth.with(Pass::Color).with(Pass::Lights);
+        let layer = Passes::NONE.with(Pass::Depth).with(Pass::Color).with(Pass::Lights);
 
-        self.terrain
-            .is_some()
-            .then(|| Walked::Part(Placeholder::new(GROUND, depth)))
-            .into_iter()
-            .chain(steps.iter().filter_map(|step| match *step {
-                Step::Rasters(draw) => Some(Walked::Part(Placeholder::new(
-                    RASTERS | draw as u32,
-                    Passes::NONE.with(Pass::Color),
-                ))),
+        steps
+            .iter()
+            .filter_map(|step| match *step {
+                Step::Rasters(draw) => Some(Walked::Ground(draw, self.raster_pass.list(draw, view))),
                 Step::Layer(i) => match self.layers.get(i) {
                     Some((_, Slot::Layer(l))) if l.scene_draws().is_some() => Some(Walked::Layer(i)),
                     Some((_, Slot::Layer(_))) => Some(Walked::Part(Placeholder::new(i as u32, layer))),
                     _ => None,
                 },
-            }))
+            })
             .collect()
     }
 
@@ -1158,6 +1155,7 @@ impl Engine {
             .iter()
             .filter_map(|w| match w {
                 Walked::Part(p) => Some((&p.list, p as &dyn isard_core::draw::Resources)),
+                Walked::Ground(_, list) => Some((list, &*self.raster_pass as &dyn isard_core::draw::Resources)),
                 Walked::Layer(i) => match self.layers.get(*i) {
                     Some((_, Slot::Layer(layer))) => layer.scene_draws(),
                     _ => None,
@@ -1272,21 +1270,14 @@ impl Engine {
 
         for part in &drawn.parts {
             for &(list, resources) in &part.lists {
-                match resources.backend() {
-                    Some(GROUND) => {
-                        self.raster_pass
-                            .encode_depth(&mut pass, encode.view, encode.view_group, &self.grid, false);
+                if let Some(i) = resources.backend() {
+                    if let Some((_, Slot::Layer(layer))) = self.layers.get(i as usize) {
+                        layer.encode_depth(&mut pass, &encode);
                     }
-                    Some(i) => {
-                        if let Some((_, Slot::Layer(layer))) = self.layers.get(i as usize) {
-                            layer.encode_depth(&mut pass, &encode);
-                        }
-                    }
-                    None => {
-                        let walked = crate::render::draw::Walked(resources);
+                } else {
+                    let walked = crate::render::draw::Walked(resources);
 
-                        crate::render::draw::encode(&mut pass, (list, &walked), part.pass, &encode);
-                    }
+                    crate::render::draw::encode(&mut pass, (list, &walked), part.pass, &encode);
                 }
             }
         }
@@ -1482,4 +1473,20 @@ fn layer_and_drape(layers: &mut [(u32, Slot)], index: usize) -> Option<(&mut dyn
     });
 
     Some((layer.as_mut(), drape))
+}
+
+/// The draw in the raster pass whose list `list` is, among the walked (`Walked::Ground`)
+fn ground_of_list(walked: &[Walked], list: &isard_core::draw::DrawList) -> Option<usize> {
+    walked.iter().find_map(|w| match w {
+        Walked::Ground(draw, own) if std::ptr::eq(own, list) => Some(*draw),
+        _ => None,
+    })
+}
+
+/// The list of draw `draw` in the raster pass, among the walked
+fn ground_list(walked: &[Walked], draw: usize) -> Option<&isard_core::draw::DrawList> {
+    walked.iter().find_map(|w| match w {
+        Walked::Ground(k, list) if *k == draw => Some(list),
+        _ => None,
+    })
 }
