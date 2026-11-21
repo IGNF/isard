@@ -623,6 +623,11 @@ pub fn splats_tileset_json() -> String {
     tileset_json().replace("model.glb", "splats.glb")
 }
 
+/// A clipping volume cutting `splats_glb`'s splats (`setClipVolume`'s numbers): a box of 30 × 30 metres at the
+/// tileset's center, from 50 metres under the ground to 250 over it, what is inside cut away (the projection's kernel
+/// moves each cut splat out of the view)
+pub const SPLATS_CLIP: [f64; 10] = [CENTER.0, CENTER.1, -50.0, 30.0, 30.0, 300.0, 0.0, 1.0, 0.0, 0.0];
+
 /// A GLB of 36 Gaussian splats (`KHR_gaussian_splatting`, its accessors): a grid of 6 × 6 rising in steps, each at
 /// its own depth along any view (the sort's places within one of its 65,536 bins are not stable), its own color,
 /// round, 3 metres across, a little translucent
@@ -684,4 +689,206 @@ pub fn splats_glb() -> Vec<u8> {
     glb.extend_from_slice(&bin);
 
     glb
+}
+
+/// Where `copc`'s point cloud is served, a range at a time (`copc_file`)
+pub const COPC_URL: &str = "https://points.test/cloud.copc.laz";
+/// Where `copc`'s camera looks (longitude, latitude, zoom, pitch, bearing): 45 metres south of the cloud, on the bare
+/// ground, the cloud filling the middle of the picture
+pub const COPC_VIEW: (f64, f64, f64, f64, f64) = (CENTER.0, CENTER.1 - 0.000_4, 18.2, 55.0, 20.0);
+/// A clipping volume cutting `copc_file`'s cloud (`setClipVolume`'s numbers): a box of 24 × 24 × 40 metres at its
+/// center, turned by 30°, what is inside cut away; each point tested in its vertex shader and moved out of the view
+/// when cut
+pub const COPC_CLIP: [f64; 10] = [CENTER.0, CENTER.1, -5.0, 24.0, 24.0, 40.0, 30.0, 1.0, 0.0, 0.0];
+
+/// Metres of the earth's radius the cloud's CRS takes (`copc_inverse`)
+const COPC_RADIUS: f64 = 6_371_000.0;
+
+/// `copc_file`'s CRS: its x, y pairs (metres east and north of `CENTER`, an equirectangular plane) to longitudes,
+/// latitudes; its altitudes above the ellipsoid
+#[must_use]
+pub fn copc_inverse(xy: &[f64]) -> Vec<f64> {
+    let (lon, lat) = CENTER;
+    let degrees = 180.0 / std::f64::consts::PI / COPC_RADIUS;
+
+    xy.as_chunks::<2>()
+        .0
+        .iter()
+        .flat_map(|[x, y]| [lon + x * degrees / lat.to_radians().cos(), lat + y * degrees])
+        .collect()
+}
+
+/// The records of `copc_file`'s points (LAS point format 7: x, y, z, intensity, returns, class, RGB of 16 bits): a
+/// square of 40 × 40 points 1.5 metres apart on the ground, a dome of 600 over it, colored by height and by class
+fn copc_records() -> Vec<[u8; 36]> {
+    let mut points: Vec<([f64; 3], u8)> = Vec::new();
+
+    for i in 0..40 {
+        for j in 0..40 {
+            points.push((
+                [
+                    (f64::from(i) - 19.5) * 1.5,
+                    (f64::from(j) - 19.5) * 1.5,
+                    0.3 * f64::from((i + j) % 3),
+                ],
+                2,
+            ));
+        }
+    }
+    for k in 0..600 {
+        // A golden spiral over a hemisphere of 18 metres
+        let t = (f64::from(k) + 0.5) / 600.0;
+        let (polar, azimuth) = (t.acos(), f64::from(k) * 2.399_963);
+
+        points.push((
+            [
+                18.0 * polar.sin() * azimuth.cos(),
+                18.0 * polar.sin() * azimuth.sin(),
+                18.0 * polar.cos(),
+            ],
+            6,
+        ));
+    }
+
+    points
+        .iter()
+        .enumerate()
+        .map(|(n, &([x, y, z], class))| {
+            let mut r = [0u8; 36];
+            let height = (z / 18.0).clamp(0.0, 1.0);
+            let rgb = if class == 6 {
+                [0.95 - 0.5 * height, 0.35 + 0.4 * height, 0.2 + 0.7 * height]
+            } else {
+                [0.45, 0.55, 0.3]
+            };
+
+            // Millimetres (the header's scale), the CRS's metres
+            [x, y, z].iter().enumerate().for_each(|(i, v)| {
+                r[i * 4..i * 4 + 4].copy_from_slice(&((v * 1000.0).round() as i32).to_le_bytes());
+            });
+            r[12..14].copy_from_slice(&((n * 37 % 4000) as u16).to_le_bytes());
+            r[14] = 0x11;
+            r[16] = class;
+            rgb.iter().enumerate().for_each(|(i, c)| {
+                r[30 + i * 2..32 + i * 2].copy_from_slice(&((c * 65535.0) as u16).to_le_bytes());
+            });
+
+            r
+        })
+        .collect()
+}
+
+/// A VLR or an EVLR: its header (`long`: an EVLR's, its length in 64 bits) and its data
+fn las_record(user: &str, record: u16, data: &[u8], long: bool) -> Vec<u8> {
+    let mut out = vec![0u8; 2];
+    let mut id = [0u8; 16];
+
+    id[..user.len()].copy_from_slice(user.as_bytes());
+    out.extend_from_slice(&id);
+    out.extend_from_slice(&record.to_le_bytes());
+    if long {
+        out.extend_from_slice(&(data.len() as u64).to_le_bytes());
+    } else {
+        out.extend_from_slice(&(data.len() as u16).to_le_bytes());
+    }
+    out.extend_from_slice(&[0u8; 32]);
+    out.extend_from_slice(data);
+
+    out
+}
+
+/// A COPC file of one node (its root) of 2,200 points (`copc_records`) about `CENTER`, its CRS `copc_inverse`'s
+/// (no WKT): a LAS 1.4 header, the COPC info and LAZ VLRs, the root's chunk compressed by `laz`, the hierarchy's
+/// page in an EVLR
+///
+/// # Panics
+///
+/// If `laz` cannot compress point format 7
+#[must_use]
+pub fn copc_file() -> Vec<u8> {
+    use laz::las::laszip::LazVlr;
+    use laz::record::{LayeredPointRecordCompressor, RecordCompressor};
+
+    let records = copc_records();
+    let items = laz::LazItemRecordBuilder::default_for_point_format_id(7, 0).expect("format 7");
+    let vlr = LazVlr::from_laz_items(items);
+    let mut laz_data = Vec::new();
+
+    vlr.write_to(&mut laz_data).expect("the LAZ VLR");
+
+    let mut compressor = LayeredPointRecordCompressor::new(std::io::Cursor::new(Vec::new()));
+
+    compressor.set_fields_from(vlr.items()).expect("format 7's fields");
+    compressor
+        .compress_many(&records.concat())
+        .expect("the root compressed");
+    compressor.done().expect("the root compressed");
+
+    let chunk = compressor.into_inner().into_inner();
+    let (half, spacing) = (64.0, 2.0);
+    let info = |page: (u64, u64)| -> Vec<u8> {
+        let mut data = Vec::new();
+
+        for v in [0.0, 0.0, 0.0, half, spacing] {
+            data.extend_from_slice(&f64::to_le_bytes(v));
+        }
+        data.extend_from_slice(&page.0.to_le_bytes());
+        data.extend_from_slice(&page.1.to_le_bytes());
+        data.resize(160, 0);
+
+        data
+    };
+    let laz_vlr = las_record("laszip encoded", 22_204, &laz_data, false);
+    let point_data = 375 + (54 + 160) + laz_vlr.len();
+    // The point data: the chunk table's offset (8 bytes, unread), then the root's chunk; the hierarchy after
+    let chunk_at = point_data + 8;
+    let evlr_at = chunk_at + chunk.len();
+    let page_at = evlr_at + 60;
+    let mut page = Vec::new();
+
+    for v in [0i32, 0, 0, 0] {
+        page.extend_from_slice(&v.to_le_bytes());
+    }
+    page.extend_from_slice(&(chunk_at as u64).to_le_bytes());
+    page.extend_from_slice(&(chunk.len() as i32).to_le_bytes());
+    page.extend_from_slice(&(records.len() as i32).to_le_bytes());
+
+    let mut header = vec![0u8; 375];
+    let put = |header: &mut Vec<u8>, at: usize, bytes: &[u8]| header[at..at + bytes.len()].copy_from_slice(bytes);
+
+    put(&mut header, 0, b"LASF");
+    put(&mut header, 24, &[1, 4]);
+    put(&mut header, 94, &375u16.to_le_bytes());
+    put(&mut header, 96, &(point_data as u32).to_le_bytes());
+    put(&mut header, 100, &2u32.to_le_bytes());
+    put(&mut header, 104, &[0x80 | 7]);
+    put(&mut header, 105, &36u16.to_le_bytes());
+    for i in 0..3 {
+        put(&mut header, 131 + i * 8, &0.001f64.to_le_bytes());
+    }
+    for (k, v) in [30.0, -30.0, 30.0, -30.0, 18.0, 0.0].iter().enumerate() {
+        put(&mut header, 179 + k * 8, &f64::to_le_bytes(*v));
+    }
+    put(&mut header, 235, &(evlr_at as u64).to_le_bytes());
+    put(&mut header, 243, &1u32.to_le_bytes());
+    put(&mut header, 247, &(records.len() as u64).to_le_bytes());
+
+    let mut file = header;
+
+    file.extend(las_record("copc", 1, &info((page_at as u64, page.len() as u64)), false));
+    file.extend(laz_vlr);
+    file.extend_from_slice(&[0u8; 8]);
+    file.extend(chunk);
+    file.extend(las_record("copc", 1000, &page, true));
+
+    file
+}
+
+/// The bytes of `copc_file` a range request asks for (`start..end`, past its end cut short): the answer a server
+/// gives (206)
+#[must_use]
+pub fn copc_range(file: &[u8], range: std::ops::Range<u64>) -> Vec<u8> {
+    let end = (range.end as usize).min(file.len());
+
+    file[(range.start as usize).min(end)..end].to_vec()
 }

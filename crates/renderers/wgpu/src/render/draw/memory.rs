@@ -12,6 +12,9 @@ use isard_core::draw::gpu::{
 use isard_core::draw::{Handle, Slots};
 use std::cell::{Ref, RefCell};
 
+/// The depth of a layer's targets off the frame (`TargetFormat::DepthAlone`, `isard_core::draw::OFFSCREEN`)
+pub const OFFSCREEN_DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+
 /// The objects behind the handles, by number (the core's slots: a number given back is not given again before
 /// `release`)
 #[derive(Default)]
@@ -346,6 +349,12 @@ impl Gpu for Memory {
             // Its depth read (compared), its stencil the 3D Tiles' stand-ins'
             TargetFormat::Depth => (
                 crate::gpu::DEPTH,
+                wgpu::TextureUsages::empty(),
+                wgpu::TextureAspect::DepthOnly,
+            ),
+            // A layer's own depth off the frame, not read
+            TargetFormat::DepthAlone => (
+                OFFSCREEN_DEPTH,
                 wgpu::TextureUsages::empty(),
                 wgpu::TextureAspect::DepthOnly,
             ),

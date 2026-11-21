@@ -3,7 +3,7 @@
 //! its native host's `Network` port. A request the engine aborts before a thread takes it is never made; each answer
 //! wakes the event loop.
 
-use isard_wgpu::host::native::{Abort, LocalFuture, Network};
+use isard_wgpu::host::native::{Abort, Answer as NetworkAnswer, LocalFuture, Network};
 use isard_wgpu::host::{Aborts, fnv1a};
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -51,29 +51,59 @@ impl Http {
         Self { agent, cache }
     }
 
-    /// The answer to a GET of `url`, on this thread; `reload`: past the cache
-    pub fn get(&self, url: &str, reload: bool) -> Answer {
+    /// The answer to a GET of `url`, on this thread; `range`: those bytes only (a range request); `reload`: past the
+    /// cache
+    pub fn get(&self, url: &str, range: Option<&std::ops::Range<u64>>, reload: bool) -> Answer {
+        self.answer(url, range, reload).map(|a| (a.status, a.body))
+    }
+
+    /// The same, with the seconds a 429 asks to wait (`Retry-After`), as the engine's network gives it
+    pub fn answer(&self, url: &str, range: Option<&std::ops::Range<u64>>, reload: bool) -> Option<NetworkAnswer> {
+        // A range kept apart from the file and the file's other ranges
+        let key = match range {
+            Some(range) => format!("{url}#bytes={}-{}", range.start, range.end),
+            None => url.to_owned(),
+        };
         let cached = self
             .cache
             .as_ref()
-            .map(|dir| dir.join(format!("{:016x}", fnv1a(url.as_bytes()))));
+            .map(|dir| dir.join(format!("{:016x}", fnv1a(key.as_bytes()))));
+        // A range answered by the server (206) kept as it is, and given back as such
+        let kept = if range.is_some() { 206 } else { 200 };
 
         if !reload && let Some(bytes) = cached.as_ref().and_then(|path| std::fs::read(path).ok()) {
-            return Some((200, bytes));
+            return Some(NetworkAnswer::new(kept, bytes));
         }
 
-        let mut response = self.agent.get(url).call().ok()?;
+        let request = self.agent.get(url);
+        let request = match range {
+            Some(range) => request.header(
+                "Range",
+                format!("bytes={}-{}", range.start, range.end.saturating_sub(1)),
+            ),
+            None => request,
+        };
+        let mut response = request.call().ok()?;
         let status = response.status().as_u16();
+        let retry_after = response
+            .headers()
+            .get("retry-after")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.trim().parse::<f64>().ok());
         let body = response.body_mut().with_config().limit(BODY_LIMIT).read_to_vec().ok()?;
 
         // Only the tiles that are there: a missing one or an error asked again next time, as a browser's cache does
-        if status == 200
+        if status == kept
             && let Some(path) = &cached
         {
             let _ = std::fs::write(path, &body);
         }
 
-        Some((status, body))
+        Some(NetworkAnswer {
+            status,
+            body,
+            retry_after,
+        })
     }
 }
 
@@ -92,10 +122,14 @@ pub fn cache_folder() -> Option<PathBuf> {
     base.map(|dir| dir.join("isard-native"))
 }
 
+/// What a thread delivers: the answer, or none (a network error)
+type Delivered = Option<NetworkAnswer>;
+
 /// An answer on its way from a thread
 #[derive(Default)]
 struct Slot {
-    answer: Mutex<Option<Answer>>,
+    /// Delivered once the thread is done
+    answer: Mutex<Option<Delivered>>,
     /// The engine let it go: not asked for if not yet
     dropped: AtomicBool,
 }
@@ -103,6 +137,7 @@ struct Slot {
 /// A request waiting for a thread
 struct Job {
     url: String,
+    range: Option<std::ops::Range<u64>>,
     reload: bool,
     slot: Arc<Slot>,
 }
@@ -142,7 +177,7 @@ fn serve(http: &Http, wake: &Wake, queue: &Mutex<Receiver<Job>>) {
             continue;
         }
 
-        let answer = http.get(&job.url, job.reload);
+        let answer = http.answer(&job.url, job.range.as_ref(), job.reload);
 
         if let Ok(mut slot) = job.slot.answer.lock() {
             *slot = Some(answer);
@@ -161,10 +196,17 @@ impl Drop for Pending {
 }
 
 impl Network for Requests {
-    fn get(&self, url: &str, reload: bool, abort: &Abort) -> LocalFuture<Option<(u16, Vec<u8>)>> {
+    fn get(
+        &self,
+        url: &str,
+        range: Option<std::ops::Range<u64>>,
+        reload: bool,
+        abort: &Abort,
+    ) -> LocalFuture<Option<NetworkAnswer>> {
         let pending = Pending(Arc::default());
         let job = Job {
             url: url.to_owned(),
+            range,
             reload,
             slot: pending.0.clone(),
         };
@@ -210,7 +252,7 @@ impl Shared {
     pub fn get(&self, url: &str) -> Answer {
         let entry = {
             let Ok(mut entries) = self.entries.lock() else {
-                return self.http.get(url, false);
+                return self.http.get(url, None, false);
             };
 
             if let Some((_, entry)) = entries.iter().find(|(u, _)| u == url) {
@@ -227,7 +269,7 @@ impl Shared {
             }
         };
 
-        let answer = entry.get_or_init(|| self.http.get(url, false)).clone();
+        let answer = entry.get_or_init(|| self.http.get(url, None, false)).clone();
 
         // A failure asked again next time
         if !matches!(answer, Some((200, _)))

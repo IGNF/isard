@@ -30,6 +30,7 @@ cargo test -p isard-lidar     # the unit tests, on the files of data/
 | `points` | the records of a chunk to the GPU's vertices |
 | `stream` | what the engines' point cloud layers share apart from the GPU: the style, the rate of the requests, the nodes' grids |
 | `laz` (feature `laz`) | the LAZ decompression of a chunk, by the `laz` crate |
+| `decode` (feature `laz`) | a node's points decoded to vertices: a COPC chunk, a LAS or LAZ file, a Potree node; the browser's workers' (through `module`) and the native engine's decoding threads', one implementation |
 | `module` (feature `module`) | the entry point of the point cloud module (`isard_points_bg.wasm`), run by the decoding workers |
 
 ## Why the LAZ decoder is apart

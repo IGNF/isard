@@ -1,11 +1,77 @@
-//! The JavaScript API of the point clouds (COPC): the cloud added, styled and measured
+//! The API of the point clouds (COPC): the cloud added, styled and measured; to the page (JavaScript), and the same
+//! natively to the application (its CRS a Rust function, its counters and description Rust values)
 
 use super::PointCloudLayer;
 use crate::engine::Engine;
-use crate::js;
 use lidar::stream::Style;
 use wasm_bindgen::prelude::*;
 
+/// What a point cloud says of itself once its head is read (its first file's, for a cloud of many: `PointCloudInfo`)
+#[derive(Clone, Debug, PartialEq)]
+pub struct PointCloudInfo {
+    /// Points in the file (the whole EPT)
+    pub points: u64,
+    /// LAS point format of a COPC file (6 to 8); none for an EPT, its nodes saying theirs
+    pub format: Option<u8>,
+    /// The WKT of its CRS, if the file has one
+    pub wkt: Option<String>,
+    /// The center of its cube: longitude, latitude
+    pub center: [f64; 2],
+    /// Its altitudes, lowest and highest (metres)
+    pub altitudes: [f64; 2],
+}
+
+impl PointCloudLayer {
+    /// What its first file open says of itself, none before a head is read
+    fn info(&self) -> Option<PointCloudInfo> {
+        let cloud = self.first_cloud()?;
+        let vertical = cloud.crs.units.vertical;
+        let root = &cloud.hierarchy.nodes[0].geodetic;
+        let [low, high] = cloud.altitudes;
+
+        Some(PointCloudInfo {
+            points: cloud.points,
+            format: cloud.point_format,
+            wkt: cloud.wkt.clone(),
+            center: [root.x, root.y],
+            altitudes: [low * vertical, high * vertical],
+        })
+    }
+
+    /// Its style: 14 numbers (see `Style::parse`), the colors of the 256 classes (RGBA, alpha 0 hides a class) and the
+    /// ramp of the altitudes (256 RGBA texels)
+    fn set_style(&mut self, gpu: &dyn isard_core::draw::gpu::Gpu, (style, palette, ramp): (&[f64], &[u8], &[u8])) {
+        self.style = Style::parse(style);
+        self.draws.set_palette(gpu, palette);
+        self.draws.set_ramp(gpu, ramp);
+    }
+}
+
+#[wasm_bindgen]
+impl Engine {
+    /// The files of a point cloud now, the first opened first: those kept stay loaded, the others are closed
+    #[wasm_bindgen(js_name = setPointCloudFiles)]
+    pub fn set_point_cloud_files(&mut self, id: u32, urls: Vec<String>) {
+        if let Some(layer) = self.layer_mut::<PointCloudLayer>(id) {
+            layer.set_files(urls);
+        }
+    }
+
+    /// The style of a point cloud: 14 numbers (see `Style::parse`), the colors of the 256 classes (RGBA,
+    /// alpha 0 hides a class) and the ramp of the altitudes (256 RGBA texels)
+    #[wasm_bindgen(js_name = setPointCloudStyle)]
+    pub fn set_point_cloud_style(&mut self, id: u32, style: &[f64], palette: &[u8], ramp: &[u8]) {
+        let shared = self.shared.clone();
+
+        if let Some(layer) = self.layer_mut::<PointCloudLayer>(id) {
+            layer.set_style(&shared.memory, (style, palette, ramp));
+            (self.redraw)();
+        }
+    }
+}
+
+/// The page's: the CRS a JavaScript function, the counters and description JavaScript objects
+#[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Engine {
     /// A COPC point cloud from the URLs of its files (HTTP range requests), the first opened first. `resolve(wkt)`
@@ -24,28 +90,6 @@ impl Engine {
         self.add_layer(Box::new(layer))
     }
 
-    /// The files of a point cloud now, the first opened first: those kept stay loaded, the others are closed
-    #[wasm_bindgen(js_name = setPointCloudFiles)]
-    pub fn set_point_cloud_files(&mut self, id: u32, urls: Vec<String>) {
-        if let Some(layer) = self.layer_mut::<PointCloudLayer>(id) {
-            layer.set_files(urls);
-        }
-    }
-
-    /// The style of a point cloud: 14 numbers (see `Style::parse`), the colors of the 256 classes (RGBA,
-    /// alpha 0 hides a class) and the ramp of the altitudes (256 RGBA texels)
-    #[wasm_bindgen(js_name = setPointCloudStyle)]
-    pub fn set_point_cloud_style(&mut self, id: u32, style: &[f64], palette: &[u8], ramp: &[u8]) {
-        let queue = self.gpu.queue.clone();
-
-        if let Some(layer) = self.layer_mut::<PointCloudLayer>(id) {
-            layer.style = Style::parse(style);
-            layer.draws.set_palette(&queue, palette);
-            layer.draws.set_ramp(&queue, ramp);
-            (self.redraw)();
-        }
-    }
-
     /// Counters of a point cloud layer, undefined if there is none with this id
     #[wasm_bindgen(js_name = pointCloudStats, unchecked_return_type = "PointCloudStats | undefined")]
     #[must_use]
@@ -53,7 +97,7 @@ impl Engine {
         self.layer::<PointCloudLayer>(id).map_or(JsValue::UNDEFINED, |layer| {
             let stats = layer.stats;
 
-            js::object(&[
+            crate::js::object(&[
                 ("points", (stats.points as f64).into()),
                 ("nodes", stats.nodes.into()),
                 ("loaded", stats.loaded.into()),
@@ -69,25 +113,50 @@ impl Engine {
     #[wasm_bindgen(js_name = pointCloudInfo, unchecked_return_type = "PointCloudInfo | undefined")]
     #[must_use]
     pub fn point_cloud_info(&self, id: u32) -> JsValue {
-        let Some(cloud) = self.layer::<PointCloudLayer>(id).and_then(PointCloudLayer::first_cloud) else {
+        let Some(info) = self.layer::<PointCloudLayer>(id).and_then(PointCloudLayer::info) else {
             return JsValue::UNDEFINED;
         };
-        let vertical = cloud.crs.units.vertical;
-        let root = &cloud.hierarchy.nodes[0].geodetic;
-        let [low, high] = cloud.altitudes;
+        let [lon, lat] = info.center;
+        let [low, high] = info.altitudes;
         let mut entries = vec![
-            ("points", (cloud.points as f64).into()),
-            ("center", js::pair(root.x, root.y)),
-            ("altitudes", js::pair(low * vertical, high * vertical)),
+            ("points", (info.points as f64).into()),
+            ("center", crate::js::pair(lon, lat)),
+            ("altitudes", crate::js::pair(low, high)),
         ];
 
-        if let Some(format) = cloud.point_format {
+        if let Some(format) = info.format {
             entries.push(("format", format.into()));
         }
-        if let Some(wkt) = &cloud.wkt {
+        if let Some(wkt) = &info.wkt {
             entries.push(("wkt", JsValue::from_str(wkt)));
         }
 
-        js::object(&entries)
+        crate::js::object(&entries)
+    }
+}
+
+/// The application's, natively: as the page's
+#[cfg(not(target_arch = "wasm32"))]
+impl Engine {
+    /// A COPC point cloud from the URLs of its files (HTTP range requests through the application's network), the
+    /// first opened first. `resolve` gives the CRS of a file from its WKT (None if it has none), as the page's
+    /// `resolve`; an error leaves the file out. The files are read later: a bad file leaves it out
+    pub fn add_point_cloud(&mut self, urls: Vec<String>, resolve: super::Resolve) -> u32 {
+        let gpu = (&self.gpu.device, &self.gpu.queue, self.shared.as_ref());
+        let layer = PointCloudLayer::new(gpu, urls, resolve, &self.redraw);
+
+        self.add_layer(Box::new(layer))
+    }
+
+    /// Counters of a point cloud layer, none if there is none with this id (`pointCloudStats`)
+    #[must_use]
+    pub fn point_cloud_stats(&self, id: u32) -> Option<super::PointCloudStats> {
+        self.layer::<PointCloudLayer>(id).map(|layer| layer.stats)
+    }
+
+    /// What a point cloud says of itself (its first file open), none before a head is read (`pointCloudInfo`)
+    #[must_use]
+    pub fn point_cloud_info(&self, id: u32) -> Option<PointCloudInfo> {
+        self.layer::<PointCloudLayer>(id).and_then(PointCloudLayer::info)
     }
 }

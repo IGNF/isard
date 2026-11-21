@@ -2,7 +2,10 @@
 //! camera moves) by HTTP range requests. Each file's head (header, VLRs) first, then the pages of its hierarchy as the
 //! traversal reaches them, both fetched here and parsed by `lidar::copc`; the chunks of the nodes in view go to
 //! the decoding workers, which decompress them with the point cloud module and position their points through the grid
-//! made here (`lidar::frame`), and come back as vertices, uploaded a few per frame. The files are traversed as one
+//! made here (`lidar::frame`), and come back as vertices, uploaded a few per frame. Natively the same: the requests
+//! through the application's network (`host::native::Network`, its ranges), the nodes decoded by the decoding threads
+//! standing for the workers (`host::native::off_thread`, `lidar::decode`, the same code), the CRS the application's
+//! (`PointCloudCrs`). The files are traversed as one
 //! (`lidar::traversal`): one queue by priority, one point budget, one rate of requests. The CRS is the page's
 //! (`resolve`: the WKT of a file to the inverse projection, from proj4 or built in), the altitudes raised by the RAF20
 //! geoid where they are above it (IGN69). Nodes are kept within the map's GPU memory budget (least recently drawn
@@ -26,18 +29,35 @@ mod selection;
 mod source;
 mod upload;
 
-use super::PointDraws;
-use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
+use super::Pipelines;
+use crate::layer::{Encode, Frame, Layer, PassTimes};
 use crate::render::layers::points::GpuPoints;
 use crate::render::shared::loading::{Resident, State, Unloadable};
 use glam::DVec3;
+use isard_core::draw::{Bindings, Draw, DrawList, Mesh, Pass, Resources};
+use isard_scene::lidar::points::{EDL, PointDraws};
 use lidar::stream::{Bucket, Style};
 use lidar::traversal::{Held, NodeId, Selection};
 use source::Source;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub use bindings::PointCloudInfo;
+#[cfg(not(target_arch = "wasm32"))]
+pub use draw::PointCloudPoint;
+#[cfg(not(target_arch = "wasm32"))]
+pub use hierarchy::PointCloudCrs;
+pub use hierarchy::Resolve;
+
+/// A node's vertices as they arrive: from the decoding workers (a `Uint8Array`), or the decoding threads natively
+#[cfg(target_arch = "wasm32")]
+type Vertices = JsValue;
+#[cfg(not(target_arch = "wasm32"))]
+type Vertices = Vec<u8>;
 
 /// Bits of a node's index in the key the map unloads it by (`Layer::unload`), its file's slot above them
 const NODE_BITS: u32 = 20;
@@ -79,12 +99,12 @@ impl Resident for NodePoints {
 enum Arrival {
     Head(usize, u32, Result<Vec<u8>, String>),
     Page(usize, u32, usize, Result<Vec<u8>, String>),
-    /// A node's vertices (a `Uint8Array`) by its request number
-    Points(NodeId, u32, Result<JsValue, String>),
+    /// A node's vertices by its request number
+    Points(NodeId, u32, Result<Vertices, String>),
 }
 
-/// What the last frame of a point cloud did, for the page's statistics
-#[derive(Default, Clone, Copy)]
+/// What the last frame of a point cloud did, for the page's statistics (`gpu_bytes`: the page's `gpuMb` in bytes)
+#[derive(Default, Clone, Copy, Debug)]
 pub struct PointCloudStats {
     /// Points drawn
     pub points: u64,
@@ -105,8 +125,8 @@ pub struct PointCloudStats {
 /// A COPC point cloud of one file or many, streamed by node: the files' heads and hierarchy pages, their nodes'
 /// states, the requests throttled by a token bucket, and the program that draws them
 pub struct PointCloudLayer {
-    /// The page's CRS for a WKT: `(wkt: string | undefined) => { inverse, geoid, verticalScale, verticalOffset }`
-    resolve: js_sys::Function,
+    /// The page's (the application's) CRS for a WKT
+    resolve: Resolve,
     /// The files by slot (None: a slot free)
     sources: Vec<Option<Source>>,
     /// The slots of the files, the first opened first
@@ -115,9 +135,11 @@ pub struct PointCloudLayer {
     next_number: u32,
     inbox: Rc<RefCell<Vec<Arrival>>>,
     /// Arrived, waiting for their upload
-    queue: VecDeque<(NodeId, JsValue)>,
+    queue: VecDeque<(NodeId, Vertices)>,
+    /// The decoding workers (natively, the decoding threads)
+    #[cfg(target_arch = "wasm32")]
     loader: Option<JsValue>,
-    /// The points' look, uniforms and EDL
+    /// The points' look, uniforms and EDL: the scene's draws
     draws: PointDraws,
     /// Current style, set by `setPointCloudStyle`
     pub style: Style,
@@ -138,14 +160,17 @@ pub struct PointCloudLayer {
 
 impl PointCloudLayer {
     /// The files of `urls`, the first opened first; `resolve` gives the page's CRS for a file's WKT, `loader` the
-    /// decoding workers if any, `redraw` is called when something arrives
+    /// decoding workers if any (natively, the decoding threads), `redraw` is called when something arrives
     pub fn new(
-        (device, queue, shared): (&wgpu::Device, &wgpu::Queue, &crate::render::Shared),
+        (device, _, shared): (&wgpu::Device, &wgpu::Queue, &crate::render::Shared),
         urls: Vec<String>,
-        resolve: js_sys::Function,
-        loader: Option<JsValue>,
+        resolve: Resolve,
+        #[cfg(target_arch = "wasm32")] loader: Option<JsValue>,
         redraw: &Rc<dyn Fn()>,
     ) -> Self {
+        // The engine's pipelines of the point clouds, made with the first (kept by the materials)
+        Pipelines::of(device, shared);
+
         let mut layer = Self {
             resolve,
             sources: Vec::new(),
@@ -153,8 +178,9 @@ impl PointCloudLayer {
             next_number: 0,
             inbox: Rc::default(),
             queue: VecDeque::new(),
+            #[cfg(target_arch = "wasm32")]
             loader,
-            draws: PointDraws::new(device, queue, shared),
+            draws: PointDraws::new(&shared.memory).expect("a palette of 256 texels"),
             style: Style::default(),
             auto_intensity: None,
             bucket: Bucket::default(),
@@ -166,6 +192,7 @@ impl PointCloudLayer {
             picked: Vec::new(),
         };
 
+        #[cfg(target_arch = "wasm32")]
         if layer.loader.is_none() {
             source::fail(
                 &urls.join(", "),
@@ -182,6 +209,7 @@ impl PointCloudLayer {
     /// The files of the cloud now, the first opened first: those kept stay as they are, the others are closed (their
     /// downloads aborted, their nodes off the GPU), the new ones opened as the rate allows
     pub fn set_files(&mut self, urls: Vec<String>) {
+        #[cfg(target_arch = "wasm32")]
         if self.loader.is_none() {
             return;
         }
@@ -268,7 +296,7 @@ impl PointCloudLayer {
     fn prepare_cloud(&mut self, frame: &Frame) -> bool {
         self.receive(frame);
 
-        let now = js_sys::Date::now();
+        let now = crate::host::now();
         let holding = self.select_nodes(frame.view, now);
 
         // Heads first, a few at once: the files nearest first come one after the other; then the pages, which the
@@ -304,12 +332,55 @@ impl Layer for PointCloudLayer {
         false
     }
 
+    /// With EDL, its points lit into its targets (`Pass::Offscreen`), before the frame's pass, cleared
     fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode, times: &mut PassTimes<'_, '_>) {
-        self.draws.offscreen(encoder, encode, times, self.drawn());
+        let list = self.draws.list();
+        let Some(target) = self.draws.target().filter(|_| list.draws_in(Pass::Offscreen)) else {
+            return;
+        };
+        let objects = encode.shared.memory.objects();
+        let views: Option<Vec<wgpu::TextureView>> =
+            target.colors.iter().map(|&image| objects.attachment(image)).collect();
+        let (Some(colors), Some(depth)) = (views, objects.attachment(target.depth)) else {
+            return;
+        };
+
+        drop(objects);
+
+        let attachments: Vec<Option<wgpu::RenderPassColorAttachment>> = colors
+            .iter()
+            .map(|view| {
+                Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })
+            })
+            .collect();
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("edl"),
+            color_attachments: &attachments,
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: times.render(),
+            ..Default::default()
+        });
+
+        crate::render::draw::encode(&mut pass, (list, self), Pass::Offscreen, encode);
     }
 
-    fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {
-        self.draws.encode(pass.render(), encode, self.drawn());
+    fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
+        Some((self.draws.list(), self))
     }
 
     fn held(&self) -> usize {
@@ -334,22 +405,69 @@ impl Layer for PointCloudLayer {
         true
     }
 
-    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        self.draws.encode_pick(pass, encode, self.drawn());
-    }
-
-    fn pick_bytes(&self, index: u32) -> Option<(wgpu::Buffer, u64, u64)> {
+    fn pick_bytes(&self, index: u32, shared: &crate::render::Shared) -> Option<(wgpu::Buffer, u64, u64)> {
         let ((slot, node), rank) = self.picked_point(index)?;
         let Some(State::Ready(node_points)) = self.source(slot)?.states.get(node) else {
             return None;
         };
         let stride = lidar::points::STRIDE as u64;
+        let buffer = shared.memory.objects().buffer(&node_points.points.buffer).clone();
 
-        Some((node_points.points.buffer.clone(), u64::from(rank) * stride, stride))
+        Some((buffer, u64::from(rank) * stride, stride))
     }
 
-    fn describe_pick(&self, index: u32, bytes: &[u8]) -> Option<JsValue> {
-        self.point(index, bytes)
+    fn describe_pick(&self, index: u32, bytes: &[u8]) -> Option<crate::layer::PickDetail> {
+        let point = self.point(index, bytes)?;
+
+        #[cfg(target_arch = "wasm32")]
+        return Some(point.to_js());
+        #[cfg(not(target_arch = "wasm32"))]
+        return Some(crate::layer::PickDetail::Point(point));
+    }
+}
+
+/// Its draws: the `k`-th node drawn's points and group (`isard_scene::lidar::points`)
+impl Resources for PointCloudLayer {
+    fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
+        // The EDL over the screen: no vertices
+        if draw.bindings == EDL {
+            return Some(Mesh {
+                vertices: None,
+                indices: None,
+                instances: None,
+                more: None,
+                short: false,
+            });
+        }
+
+        let &((slot, node), _) = self.picked.get(draw.bindings.0 as usize)?;
+        let Some(State::Ready(node)) = self.source(slot)?.states.get(node) else {
+            return None;
+        };
+
+        Some(Mesh {
+            vertices: Some(&node.points.buffer),
+            indices: None,
+            instances: None,
+            more: None,
+            short: false,
+        })
+    }
+
+    fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
+        if draw.bindings == EDL {
+            return Some(Bindings::Edl {
+                edl: self.draws.edl_group()?,
+            });
+        }
+
+        Some(Bindings::Points {
+            points: self.draws.group(draw.bindings.0 as usize)?,
+        })
+    }
+
+    fn offscreen(&self) -> Option<isard_core::draw::graph::Target<'_>> {
+        self.draws.target()
     }
 }
 
@@ -364,6 +482,7 @@ impl Drop for PointCloudLayer {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r"
 /** Counters of a point cloud layer */

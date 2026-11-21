@@ -10,7 +10,6 @@ pub mod flow;
 pub mod ground;
 pub mod models;
 pub mod network;
-#[cfg(target_arch = "wasm32")]
 pub mod points;
 pub mod raster;
 pub mod shader;

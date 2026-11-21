@@ -59,6 +59,15 @@ leaves COPC point clouds out. A server that turns requests away for their number
 pause; the Géoplateforme, which allows 10 requests a second, is asked 8 times a second at most
 (`requestsPerSecond`).
 
+Natively (the Rust engine, `isard-wgpu` without a browser: the [native application](https://github.com/IGNF/isard/tree/main/apps/native)),
+a cloud is read the same way: its head, its hierarchy pages and its nodes by range requests through the application's
+network (`host::native::Network`, which answers a range with `206` and gives a `429`'s `Retry-After`), its nodes
+decoded off the frame's thread by decoding threads standing for the workers, with the workers' code
+(`isard_lidar::decode`). Its CRS is the application's (`add_point_cloud(urls, resolve)`, `PointCloudCrs`: the inverse
+projection, the geoid, the vertical scale and offset), its counters, description and points picked as the page's
+(`point_cloud_stats`, `point_cloud_info`, `point_cloud_point`). Its points and their Eye-Dome Lighting are drawn from the
+scene (`isard_scene::lidar::points`), by wgpu and Metal alike.
+
 ## A survey cut in tiles
 
 A survey of a whole country comes in many COPC files, each a tile (the IGN's LiDAR HD: some 550 000 tiles of a

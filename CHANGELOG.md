@@ -104,6 +104,15 @@ scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as it
   examples as before. The
   scenes both renderers' tests draw written once, in
   `isard-test-scenes` (`crates/renderers/scenes`): their data and how two pictures are compared.
+- The point clouds natively and on Metal (#529). Natively as in the browser: a COPC, EPT or Potree cloud read through the
+  application's network (its head, hierarchy pages and nodes by range requests; a node asked again after a 429 as the
+  workers do), its nodes decoded by decoding threads standing for the workers with their code (`lidar::decode`), its
+  CRS the application's (`PointCloudCrs`): `add_point_cloud`, `point_cloud_stats`, `point_cloud_info` and
+  `point_cloud_point` in the native API. Their points and their Eye-Dome Lighting drawn from the scene
+  (`isard_scene::lidar::points`: `Material::Points`, `Material::Edl`, the layer's targets off the frame,
+  `Pass::Offscreen`), by wgpu and Metal alike; the clipping volume described in the core (`isard_core::analysis::clip`)
+  and applied by Metal too. Metal draws a COPC cloud, with and without EDL, whole and cut by a box, 0 pixels apart from
+  wgpu (`copc`, `copc_edl`, `copc_clipped`, `copc_edl_clipped`); the point cloud examples as before, cut by a box too.
 
 ### Changed
 
@@ -262,6 +271,8 @@ bindings`: 53.3 KB gzipped, 35.9 of it the fallback's, the budget 56 KB.
   port buffer, their page tables port grids (`Gpu::grid`, `Rgba8Uint`), the relief and a draped raster read through
   the core's `draw::overlay::TilePool` and their pools bound by handle (`draw::gpu::Pool`). Pictures and frames as
   main's.
+- Natively, an application's network answers range requests (`host::native::Network::get` takes a byte range: 206 with
+  those bytes, or the whole file when it is no longer), as a point cloud's files are read.
 
 ### Fixed
 

@@ -4,14 +4,62 @@
 
 use super::source::{Cloud, Format, HeadState, Source, fail};
 use super::{Arrival, PointCloudLayer};
-use crate::render::layers::tiles3d::fetch::{fetch_bytes, fetch_range, js_get};
+#[cfg(target_arch = "wasm32")]
+use crate::render::layers::tiles3d::fetch::js_get;
 use crate::render::shared::loading::{COOLDOWN_MS, State, root_retry_delay};
-use isard_geodesy::body as geodesy;
 use lidar::copc::{Content, Copc, Head, Hierarchy, Info, MAX_PAGE, parse_page};
 use lidar::points::Layout;
 use lidar::stream::{Units, place};
+#[cfg(not(target_arch = "wasm32"))]
+use std::rc::Rc;
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
+
+/// The page's CRS for a file's WKT: `(wkt: string | undefined) => PointCloudCrs` (it may throw: the file stays out)
+#[cfg(target_arch = "wasm32")]
+pub type Resolve = js_sys::Function;
+/// The application's CRS for a file's WKT (None: the file has none), as the page's `resolve`; an error leaves the file
+/// out
+#[cfg(not(target_arch = "wasm32"))]
+pub type Resolve = Rc<dyn Fn(Option<&str>) -> Result<PointCloudCrs, String>>;
+
+/// x, y pairs of a CRS to longitudes, latitudes (degrees), as many: the application's (`PointCloudCrs::inverse`)
+#[cfg(not(target_arch = "wasm32"))]
+pub type Inverse = Rc<dyn Fn(&[f64]) -> Vec<f64>>;
+
+/// The CRS of a point cloud as the application resolves it from the file's WKT (the page's `PointCloudCrs`)
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone)]
+pub struct PointCloudCrs {
+    /// x, y pairs of the CRS to longitudes, latitudes (degrees), as many
+    pub inverse: Inverse,
+    /// The altitudes are above the geoid (IGN69): raised by the RAF20 geoid height
+    pub geoid: bool,
+    /// Metres of a unit of z
+    pub vertical_scale: f64,
+    /// Metres added to every altitude once in metres, the geoid's height too
+    pub vertical_offset: f64,
+}
+
+/// A file whole: a Potree's or an EPT's metadata, a node's own file
+async fn fetch_file(url: &str) -> Result<Vec<u8>, String> {
+    #[cfg(target_arch = "wasm32")]
+    return crate::render::layers::tiles3d::fetch::fetch_bytes(url, None, false, "high")
+        .await
+        .map_err(|e| format!("{e:?}"));
+    #[cfg(not(target_arch = "wasm32"))]
+    return crate::host::native::fetch_bytes(url, false, &crate::host::Abort::default()).await;
+}
+
+/// `length` bytes of a file from `start` (a range request): a COPC file's head, a hierarchy page
+async fn fetch_range(url: &str, start: u64, length: u64) -> Result<Vec<u8>, String> {
+    #[cfg(target_arch = "wasm32")]
+    return crate::render::layers::tiles3d::fetch::fetch_range(url, start, length, "high").await;
+    #[cfg(not(target_arch = "wasm32"))]
+    return crate::host::native::fetch_range(url, start, length, (&crate::host::Abort::default(), 1)).await;
+}
 
 /// Bytes asked for first: the header and the VLRs of a COPC file (1.5 KB with a WKT), its info VLR at 375
 const HEAD_BYTES: u64 = 65_536;
@@ -23,7 +71,11 @@ const HEADS_AT_ONCE: usize = 2;
 /// What the page says of the CRS of a file
 pub(super) struct Crs {
     /// x, y pairs of the CRS to longitudes, latitudes (degrees): `(xy: Float64Array) => Float64Array`
+    #[cfg(target_arch = "wasm32")]
     inverse: js_sys::Function,
+    /// The application's, natively
+    #[cfg(not(target_arch = "wasm32"))]
+    inverse: Inverse,
     /// Its ground, the metres of its units
     pub(super) units: Units,
 }
@@ -31,12 +83,18 @@ pub(super) struct Crs {
 impl Crs {
     /// Longitudes and latitudes of x, y pairs
     pub(super) fn inverse(&self, xy: &[f64]) -> Result<Vec<f64>, String> {
-        let out = self
-            .inverse
-            .call1(&JsValue::NULL, &js_sys::Float64Array::from(xy))
-            .map_err(|e| format!("{e:?}"))?;
-        let out: js_sys::Float64Array = out.dyn_into().map_err(|_| "the CRS's inverse gave no Float64Array")?;
-        let out = out.to_vec();
+        #[cfg(target_arch = "wasm32")]
+        let out = {
+            let out = self
+                .inverse
+                .call1(&JsValue::NULL, &js_sys::Float64Array::from(xy))
+                .map_err(|e| format!("{e:?}"))?;
+            let out: js_sys::Float64Array = out.dyn_into().map_err(|_| "the CRS's inverse gave no Float64Array")?;
+
+            out.to_vec()
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        let out = (self.inverse)(xy);
 
         if out.len() != xy.len() || !out.iter().all(|v| v.is_finite()) {
             return Err("the CRS's inverse gave positions that are not numbers".into());
@@ -52,8 +110,9 @@ enum Read {
     More(u64),
 }
 
-/// The CRS of a cloud from the page (`resolve` of its WKT), the metres of its units measured at the octree's center
-fn resolve_crs(wkt: Option<&str>, info: &Info, resolve: &js_sys::Function) -> Result<Crs, String> {
+/// The page's CRS for a WKT (`resolve`): its inverse, whether above the geoid, its vertical scale and offset
+#[cfg(target_arch = "wasm32")]
+fn resolved(wkt: Option<&str>, resolve: &Resolve) -> Result<Crs, String> {
     let wkt = wkt.map_or(JsValue::UNDEFINED, JsValue::from_str);
     let resolved = resolve.call1(&JsValue::NULL, &wkt).map_err(|e| {
         e.dyn_ref::<js_sys::Error>()
@@ -62,29 +121,44 @@ fn resolve_crs(wkt: Option<&str>, info: &Info, resolve: &js_sys::Function) -> Re
     let inverse: js_sys::Function = js_get(&resolved, "inverse")
         .dyn_into()
         .map_err(|_| "the CRS has no inverse")?;
-    let vertical = js_get(&resolved, "verticalScale")
-        .as_f64()
-        .filter(|v| v.is_finite() && *v > 0.0);
-    let offset = js_get(&resolved, "verticalOffset").as_f64().filter(|v| v.is_finite());
-    let mut crs = Crs {
-        inverse,
-        units: Units {
-            geoid: js_get(&resolved, "geoid").is_truthy(),
-            vertical: vertical.unwrap_or(1.0),
-            metres: 1.0,
-            offset: offset.unwrap_or(0.0),
-        },
-    };
-    // Metres of a unit of the CRS: the distance between the center and a point a half-side east of it
-    let [cx, cy, _] = info.center;
-    let lonlat = crs.inverse(&[cx, cy, cx + info.halfsize, cy])?;
-    let center = geodesy::to_ecef(lonlat[0], lonlat[1], 0.0);
-    let east = geodesy::to_ecef(lonlat[2], lonlat[3], 0.0);
 
-    crs.units.metres = center.distance(east) / info.halfsize;
-    if !(crs.units.metres.is_finite() && crs.units.metres > 0.0) {
-        return Err("the CRS does not place the points".into());
+    Ok(Crs {
+        inverse,
+        units: units(
+            js_get(&resolved, "geoid").is_truthy(),
+            js_get(&resolved, "verticalScale").as_f64(),
+            js_get(&resolved, "verticalOffset").as_f64(),
+        ),
+    })
+}
+
+/// The application's CRS for a WKT (`resolve`), as the page's
+#[cfg(not(target_arch = "wasm32"))]
+fn resolved(wkt: Option<&str>, resolve: &Resolve) -> Result<Crs, String> {
+    let crs = resolve(wkt)?;
+
+    Ok(Crs {
+        inverse: crs.inverse,
+        units: units(crs.geoid, Some(crs.vertical_scale), Some(crs.vertical_offset)),
+    })
+}
+
+/// The units of a CRS resolved: a vertical scale that is not a positive number is 1, an offset that is not a number 0;
+/// its metres measured after (`resolve_crs`)
+fn units(geoid: bool, vertical: Option<f64>, offset: Option<f64>) -> Units {
+    Units {
+        geoid,
+        vertical: vertical.filter(|v| v.is_finite() && *v > 0.0).unwrap_or(1.0),
+        metres: 1.0,
+        offset: offset.filter(|v| v.is_finite()).unwrap_or(0.0),
     }
+}
+
+/// The CRS of a cloud from the page (`resolve` of its WKT), the metres of its units measured at the octree's center
+fn resolve_crs(wkt: Option<&str>, info: &Info, resolve: &Resolve) -> Result<Crs, String> {
+    let mut crs = resolved(wkt, resolve)?;
+    // Metres of a unit of the CRS, as every platform measures it
+    crs.units.metres = lidar::stream::unit_metres(info, |xy| crs.inverse(xy))?;
 
     Ok(crs)
 }
@@ -99,7 +173,7 @@ fn open(mut cloud: Cloud) -> Result<Read, String> {
 /// A file's head read: a Potree's `metadata.json` or `cloud.js`, an EPT's `ept.json` (`url` its address), else a COPC
 /// file's header and VLRs; the CRS from the
 /// page (`resolve`), the root placed
-fn read_head(bytes: &[u8], url: &str, resolve: &js_sys::Function) -> Result<Read, String> {
+fn read_head(bytes: &[u8], url: &str, resolve: &Resolve) -> Result<Read, String> {
     // A cloud of files beside its metadata: its layout each node's own, this one a placeholder, its colors those of
     // the metadata
     let files = |format: Format, info: Info, crs: Option<String>, points: u64, altitudes: [f64; 2], colors: bool| {
@@ -258,14 +332,12 @@ impl PointCloudLayer {
         let (url, number) = (source.url.clone(), source.number);
         let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
 
-        wasm_bindgen_futures::spawn_local(async move {
+        crate::host::spawn(async move {
             // A Potree's or an EPT's metadata whole (a few kilobytes), a COPC file's head by a range
             let bytes = if is_ept(&url) || is_potree(&url) || is_potree1(&url) {
-                fetch_bytes(&url, None, false, "high")
-                    .await
-                    .map_err(|e| format!("{e:?}"))
+                fetch_file(&url).await
             } else {
-                fetch_range(&url, 0, length, "high").await
+                fetch_range(&url, 0, length).await
             };
 
             inbox.borrow_mut().push(Arrival::Head(slot, number, bytes));
@@ -297,13 +369,11 @@ impl PointCloudLayer {
         let number = source.number;
         let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
 
-        wasm_bindgen_futures::spawn_local(async move {
+        crate::host::spawn(async move {
             let url = ranged;
             let bytes = match file {
-                Some(file) => fetch_bytes(&file, None, false, "high")
-                    .await
-                    .map_err(|e| format!("{e:?}")),
-                None => fetch_range(&url, page.offset, page.size, "high").await,
+                Some(file) => fetch_file(&file).await,
+                None => fetch_range(&url, page.offset, page.size).await,
             };
 
             inbox.borrow_mut().push(Arrival::Page(slot, number, node, bytes));
@@ -325,7 +395,10 @@ impl PointCloudLayer {
         let read = bytes
             // A refusal (`setAllowedOrigins`) is final, not the network's
             .map_err(|e| {
+                #[cfg(target_arch = "wasm32")]
                 let network = !crate::host::web::is_refused(&e);
+                #[cfg(not(target_arch = "wasm32"))]
+                let network = true;
 
                 (e, network)
             })
@@ -346,7 +419,7 @@ impl PointCloudLayer {
 
                     let redraw = self.redraw.clone();
 
-                    wasm_bindgen_futures::spawn_local(async move {
+                    crate::host::spawn(async move {
                         crate::host::sleep(ms).await;
                         redraw();
                     });
@@ -378,7 +451,7 @@ impl PointCloudLayer {
     /// Fetches the heads of the files not open yet, the first files first, a few at once; whether some were held
     /// back by the rate (requests a second)
     pub(super) fn request_heads(&mut self, rate: f64) -> bool {
-        let now = js_sys::Date::now();
+        let now = crate::host::now();
         let mut asking = self
             .open_sources()
             .filter(|(_, s)| matches!(s.head, HeadState::Asking(_)))

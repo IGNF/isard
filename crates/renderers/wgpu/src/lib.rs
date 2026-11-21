@@ -12,3 +12,7 @@ mod layer;
 mod render;
 
 pub use engine::{Engine, PickAnswer};
+/// The point clouds' natively: the CRS the application resolves, what a cloud says of itself, its counters, a point
+/// picked (the page's `PointCloudCrs`, `PointCloudInfo`, `PointCloudStats`, `PointCloudPoint`)
+#[cfg(not(target_arch = "wasm32"))]
+pub use render::layers::points::copc::{PointCloudCrs, PointCloudInfo, PointCloudPoint, PointCloudStats, Resolve};

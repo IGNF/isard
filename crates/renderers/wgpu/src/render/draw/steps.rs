@@ -11,11 +11,11 @@ use isard_core::draw::material::{
 use isard_core::draw::{Material, Pass};
 
 /// The passes a material can take part in, in `Steps`' order
-const PASSES: [Pass; 4] = [Pass::Color, Pass::Depth, Pass::Lights, Pass::Pick];
+const PASSES: [Pass; 5] = [Pass::Color, Pass::Depth, Pass::Lights, Pass::Pick, Pass::Offscreen];
 
 /// The pipelines of some materials binding the same groups, in each pass, in turn; plain and cut by the clipping
 /// volume (those of a material whose module reads it: `clipped`)
-pub struct Steps(Clippable<Vec<(Material, [Vec<wgpu::RenderPipeline>; 4])>>);
+pub struct Steps(Clippable<Vec<(Material, [Vec<wgpu::RenderPipeline>; 5])>>);
 
 impl Steps {
     /// The steps of `materials`, their groups those of `pipeline_layout`; the clipped ones made when first drawn
@@ -70,20 +70,11 @@ impl Steps {
         let at = PASSES.iter().position(|&p| p == pass).unwrap_or_else(|| unreachable!());
 
         self.0
-            .get(clipped && clipping(material))
+            .get(clipped && material.clipped())
             .iter()
             .find(|(m, _)| *m == material)
             .map_or(&[], |(_, passes)| &passes[at])
     }
-}
-
-/// Whether `material`'s module reads the clipping volume (its pipelines then made in two variants): the blocks', the
-/// models', the 3D Tiles' meshes and points
-const fn clipping(material: Material) -> bool {
-    matches!(
-        material,
-        Material::Blocks { .. } | Material::Models { .. } | Material::Tiles3d { .. } | Material::TilePoints
-    )
 }
 
 /// What a material's pipelines are made with
@@ -116,7 +107,7 @@ impl Made<'_> {
             .constants()
             .iter()
             .copied()
-            .chain(clipping(material).then(|| crate::render::clip_constant(self.clipped)))
+            .chain(material.clipped().then(|| crate::render::clip_constant(self.clipped)))
             .collect();
 
         material
@@ -134,6 +125,17 @@ impl Made<'_> {
                     stencil(step.stencil),
                 ),
                 Pass::Pick => self.pipeline(step, (&buffers, primitive), &self.targets[1], &constants),
+                // Into the layer's own targets (`OFFSCREEN`): its colors and its depth packed, a depth alone
+                Pass::Offscreen => self.pipeline_into(
+                    step,
+                    (&buffers, primitive),
+                    (
+                        &[crate::render::SCENE_DEPTH_FORMAT; isard_core::draw::OFFSCREEN.0],
+                        crate::render::draw::memory::OFFSCREEN_DEPTH,
+                        wgpu::MultisampleState::default(),
+                    ),
+                    &constants,
+                ),
                 Pass::Color | Pass::Lights => {
                     let frame = (
                         wgpu::ColorTargetState {
@@ -153,17 +155,48 @@ impl Made<'_> {
     fn pipeline(
         &self,
         step: &Step,
-        (buffers, primitive): (&[Option<wgpu::VertexBufferLayout>], wgpu::PrimitiveState),
+        vertices: (&[Option<wgpu::VertexBufferLayout>], wgpu::PrimitiveState),
         (target, multisample): &(wgpu::ColorTargetState, wgpu::MultisampleState),
         constants: &[(&'static str, f64)],
     ) -> wgpu::RenderPipeline {
+        self.pipeline_into(
+            step,
+            vertices,
+            (&[target.format], crate::gpu::DEPTH, *multisample),
+            constants,
+        )
+    }
+
+    /// A step into color attachments of `formats` and a depth of `depth`
+    fn pipeline_into(
+        &self,
+        step: &Step,
+        (buffers, primitive): (&[Option<wgpu::VertexBufferLayout>], wgpu::PrimitiveState),
+        (formats, depth, multisample): (&[wgpu::TextureFormat], wgpu::TextureFormat, wgpu::MultisampleState),
+        constants: &[(&'static str, f64)],
+    ) -> wgpu::RenderPipeline {
+        let targets: Vec<Option<wgpu::ColorTargetState>> = formats
+            .iter()
+            .map(|&format| {
+                Some(wgpu::ColorTargetState {
+                    format,
+                    blend: blend(step.blend),
+                    write_mask: if step.colors {
+                        wgpu::ColorWrites::ALL
+                    } else {
+                        wgpu::ColorWrites::empty()
+                    },
+                })
+            })
+            .collect();
+
         self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some(self.label),
             layout: Some(self.layout),
             vertex: wgpu::VertexState {
                 module: self.module,
                 entry_point: Some(step.vertex),
-                // The clipping volume tested by a vertex too (a 3D tile's points: moved out, no `discard`)
+                // The clipping volume tested by a vertex too (a point cloud's points: moved out, no `discard`)
                 compilation_options: wgpu::PipelineCompilationOptions {
                     constants,
                     ..Default::default()
@@ -177,25 +210,17 @@ impl Made<'_> {
                     constants,
                     ..Default::default()
                 },
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: target.format,
-                    blend: blend(step.blend),
-                    write_mask: if step.colors {
-                        wgpu::ColorWrites::ALL
-                    } else {
-                        wgpu::ColorWrites::empty()
-                    },
-                })],
+                targets: &targets,
             }),
             primitive,
             depth_stencil: Some(wgpu::DepthStencilState {
-                format: crate::gpu::DEPTH,
+                format: depth,
                 depth_write_enabled: Some(step.depth_write),
                 depth_compare: Some(compare(step.compare)),
                 stencil: stencil(step.stencil),
                 bias: wgpu::DepthBiasState::default(),
             }),
-            multisample: *multisample,
+            multisample,
             multiview_mask: None,
             cache: None,
         })

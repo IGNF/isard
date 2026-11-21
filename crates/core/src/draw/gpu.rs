@@ -39,6 +39,10 @@ pub enum BufferUse {
     Storage,
 }
 
+/// Bytes between the slots of a buffer of uniforms read at an offset a draw (a tile's, a node's, a sublayer's):
+/// WebGPU's alignment of a uniform buffer's offset, every backend's
+pub const UNIFORM_SLOT: u32 = 256;
+
 /// What a target holds (`Gpu::target`): what a pass of the frame draws into and a later one reads (`draw::graph`'s
 /// resources: the sun's map, the scene's depth)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +52,8 @@ pub enum TargetFormat {
     Packed,
     /// A depth and its stencil, its depth read compared (the sun's map)
     Depth,
+    /// A depth alone, 32 bits, not read (a layer's own depth off the frame: `draw::OFFSCREEN`)
+    DepthAlone,
 }
 
 /// The format of an image given whole, its mip levels with it (`Gpu::compressed`): a 3D tile's KTX2 image transcoded for

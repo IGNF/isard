@@ -181,6 +181,23 @@ impl Engine {
 }
 
 impl Engine {
+    /// The point of a point cloud picked (its index there, `take_pick`'s answer): read back with the answer; none for
+    /// another (`pointCloudPoint`)
+    #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
+    pub fn point_cloud_point(
+        &self,
+        id: u32,
+        index: u32,
+    ) -> Option<crate::render::layers::points::copc::PointCloudPoint> {
+        self.picking
+            .details
+            .iter()
+            .rev()
+            .find(|(key, _)| *key == (id, index))
+            .map(|(_, crate::layer::PickDetail::Point(point))| point.clone())
+    }
+
     /// The answer to request `id` once the GPU has delivered it (then forgotten), None while it is not there yet (or
     /// for a request given up)
     pub fn take_pick(&mut self, id: u32) -> Option<PickAnswer> {
@@ -251,7 +268,7 @@ impl Engine {
 
         match &pending.detail {
             None => {
-                let Some((source, offset, size)) = layer.pick_bytes(index) else {
+                let Some((source, offset, size)) = layer.pick_bytes(index, &self.shared) else {
                     return true;
                 };
                 let device = &self.gpu.device;

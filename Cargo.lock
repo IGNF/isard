@@ -901,6 +901,7 @@ dependencies = [
  "bytemuck",
  "glam",
  "isard-core",
+ "isard-lidar",
  "isard-scene",
  "isard-test-scenes",
  "isard-tiles3d",
@@ -948,6 +949,7 @@ dependencies = [
  "glam",
  "isard-core",
  "isard-geodesy",
+ "laz",
 ]
 
 [[package]]

@@ -27,7 +27,7 @@ const GROUND_MAX_Z: u8 = 20;
 const AROUND_SPLITS: u8 = 3;
 
 /// The uniforms of each draw lie this far apart in their buffer (the offset alignment of uniform bindings)
-pub(crate) const UNIFORM_STRIDE: u64 = 256;
+pub(crate) const UNIFORM_STRIDE: u64 = isard_core::draw::gpu::UNIFORM_SLOT as u64;
 
 /// The uniforms of a draw, as `vertex.wgsl` and `compose.wgsl` read them
 #[repr(C)]

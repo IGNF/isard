@@ -144,6 +144,18 @@ pub trait DrawsCaps<I, A>: Clone + 'static {
     fn cap(&self, pole: u32, size: u32, abort: &A) -> impl Future<Output = Result<I, Fetch>>;
 }
 
+/// The part of a whole file a server gave for a range request it ignored (200, the file no longer than asked: a small
+/// file), as the range asked would have given it: `length` bytes from `start`, within the file's `len`. The browser's
+/// range requests and the native ones alike
+#[must_use]
+pub fn whole_file_part(start: u64, length: u64, len: usize) -> std::ops::Range<usize> {
+    let from = usize::try_from(start).unwrap_or(usize::MAX).min(len);
+
+    from..from
+        .saturating_add(usize::try_from(length).unwrap_or(usize::MAX))
+        .min(len)
+}
+
 /// Milliseconds on the host's monotonic clock (`Host::now`)
 #[must_use]
 pub fn now() -> f64 {

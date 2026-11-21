@@ -9,13 +9,14 @@
 use crate::device::Device;
 use crate::memory::{Memory, MetalTexture, Objects};
 use crate::shaders::{Slot, TextureKind, Translated, translate, vertex_buffer};
+use isard_core::analysis::clip::cuts;
 use isard_core::draw::compute::{DispatchList, Dispatched, Kernel, WORKGROUP};
 use isard_core::draw::effect::{self, EffectDraw};
 use isard_core::draw::gpu::{Buffer, Gpu, Image, Object, TargetFormat};
 use isard_core::draw::graph::{Drawn, Part};
 use isard_core::draw::material::{self, Blend, Compare, Stencil, Step};
 use isard_core::draw::shaders::Shader;
-use isard_core::draw::view::{NO_CLIP, ViewUniforms};
+use isard_core::draw::view::{Clip, NO_CLIP, ViewUniforms};
 use isard_core::draw::{Bindings, Draw, DrawList, Group, Material, Mesh, Pass, Resources};
 use isard_core::pick::Block;
 use isard_core::view::camera::View;
@@ -62,6 +63,8 @@ struct Frame {
     reference: u32,
     /// Samples a pixel of its attachments: the pipelines drawing into them are of as many
     samples: usize,
+    /// Its view's clipping volume cuts something: the pipelines of the materials reading it cut
+    clipped: bool,
 }
 
 impl Frame {
@@ -218,6 +221,8 @@ fn groups_of(bindings: Bindings<'_>) -> Vec<Group<'_>> {
         } => vec![overlay, primitive, image],
         Bindings::Tiles3d { layer, tile, image } => vec![layer, tile, image],
         Bindings::Splats { layer, tile, data } => vec![layer, tile, data],
+        Bindings::Points { points } => vec![points],
+        Bindings::Edl { edl } => vec![edl],
         Bindings::Volumes {
             overlay,
             features,
@@ -396,25 +401,28 @@ fn instances(
     }
 }
 
-/// A pass into a target (`Node::target`): its color cleared transparent and its depth to 1, both kept for a later pass
+/// A pass into a target (`Node::target`): its colors cleared transparent and its depth to 1, all kept for a later pass
 /// to read, its stencil cleared
 fn offscreen(
-    color: &ProtocolObject<dyn MTLTexture>,
+    colors: &[&ProtocolObject<dyn MTLTexture>],
     depth: &ProtocolObject<dyn MTLTexture>,
 ) -> Retained<MTLRenderPassDescriptor> {
     let pass = MTLRenderPassDescriptor::new();
-    // SAFETY: attachment 0, which every render pass has
-    let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
 
-    attachment.setTexture(Some(color));
-    attachment.setLoadAction(MTLLoadAction::Clear);
-    attachment.setStoreAction(MTLStoreAction::Store);
-    attachment.setClearColor(MTLClearColor {
-        red: 0.0,
-        green: 0.0,
-        blue: 0.0,
-        alpha: 0.0,
-    });
+    for (index, color) in colors.iter().enumerate() {
+        // SAFETY: an attachment within the eight every render pass has (`draw::OFFSCREEN`: two at most)
+        let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(index) };
+
+        attachment.setTexture(Some(color));
+        attachment.setLoadAction(MTLLoadAction::Clear);
+        attachment.setStoreAction(MTLStoreAction::Store);
+        attachment.setClearColor(MTLClearColor {
+            red: 0.0,
+            green: 0.0,
+            blue: 0.0,
+            alpha: 0.0,
+        });
+    }
 
     let depth_attachment = pass.depthAttachment();
 
@@ -504,6 +512,8 @@ struct Steps {
     material: Material,
     pass: Pass,
     samples: usize,
+    /// Cut by the clipping volume (`Material::clipped`, its `CLIPPED` override 1)
+    clipped: bool,
     translated: Translated,
     pipelines: Vec<Pipeline>,
 }
@@ -571,10 +581,11 @@ pub struct Renderer {
     linear: Retained<ProtocolObject<dyn MTLSamplerState>>,
     compare: Retained<ProtocolObject<dyn MTLSamplerState>>,
     steps: RefCell<Vec<Steps>>,
-    /// The compute kernels' module (the 3D Tiles' splats': one for every kernel), made with the first, and the
-    /// pipelines of the kernels dispatched so far
-    kernel_module: RefCell<Option<(Translated, Library)>>,
-    kernels: RefCell<Vec<(Kernel, KernelPipeline)>>,
+    /// The compute kernels' module (the 3D Tiles' splats': one for every kernel), plain and cut by the clipping volume
+    /// (`CLIPPED` 1: `Kernel::clipped`), each made with the first kernel of it, and the pipelines of the kernels
+    /// dispatched so far, plain or cut
+    kernel_modules: RefCell<[Option<(Translated, Library)>; 2]>,
+    kernels: RefCell<Vec<((Kernel, bool), KernelPipeline)>>,
     /// The view's uniforms the kernels read (group 0)
     compute_view: RefCell<Option<Buffer>>,
 }
@@ -657,7 +668,7 @@ impl Renderer {
             linear,
             compare,
             steps: RefCell::default(),
-            kernel_module: RefCell::default(),
+            kernel_modules: RefCell::default(),
             kernels: RefCell::default(),
             compute_view: RefCell::default(),
         })
@@ -691,6 +702,7 @@ impl Renderer {
         let frame = Drawn {
             view,
             off_camera: false,
+            clip: NO_CLIP,
             parts: vec![Part {
                 node: "frame",
                 pass: Pass::Color,
@@ -770,10 +782,10 @@ impl Renderer {
         block: &Block,
     ) -> Result<Vec<u8>, String> {
         // A view's uniforms a layer, its ordinal in them; the relief's depth drawn with the first's
-        self.write_pick_views(view, layers.len())?;
+        self.write_pick_views((view, &NO_CLIP), layers.len())?;
         for (list, _) in ground.iter().chain(layers) {
             for (material, _) in list.runs() {
-                self.make(material, Pass::Pick, 1)?;
+                self.make(material, Pass::Pick, (1, false))?;
             }
         }
         self.memory.flush();
@@ -783,7 +795,7 @@ impl Renderer {
         let color = texture(metal, (COLOR, MTLTextureType::Type2D, usage), size, 1);
         let depth = texture(metal, (DEPTH, MTLTextureType::Type2D, usage), size, 1);
         let commands = self.queue.commandBuffer().ok_or("a command buffer")?;
-        let pass = offscreen(&color, &depth);
+        let pass = offscreen(&[&color], &depth);
         let encoder = Frame::begin(&commands, &pass)?;
         let mut frame = Frame {
             commands: commands.clone(),
@@ -792,6 +804,7 @@ impl Renderer {
             marked: false,
             reference: 0,
             samples: 1,
+            clipped: false,
         };
         let views = self.pick_views.borrow();
 
@@ -817,7 +830,7 @@ impl Renderer {
 
     /// The views' uniforms of a picking pass from `view`: one for each of `layers` layers, its ordinal (from 1) in
     /// them, as `isard-wgpu`'s picking pass writes them
-    fn write_pick_views(&self, view: &View, layers: usize) -> Result<(), String> {
+    fn write_pick_views(&self, (view, clip): (&View, &Clip), layers: usize) -> Result<(), String> {
         let mut views = self.pick_views.borrow_mut();
 
         while views.len() < layers.max(1) {
@@ -829,7 +842,7 @@ impl Renderer {
             self.memory.write(
                 buffer,
                 0,
-                bytemuck::bytes_of(&ViewUniforms::new(view, (ordinal, false), &NO_CLIP)),
+                bytemuck::bytes_of(&ViewUniforms::new(view, (ordinal, false), clip)),
             );
         }
 
@@ -917,7 +930,7 @@ impl Renderer {
             self.memory.write(
                 view,
                 0,
-                bytemuck::bytes_of(&ViewUniforms::new(node.view, (0, node.off_camera), &NO_CLIP)),
+                bytemuck::bytes_of(&ViewUniforms::new(node.view, (0, node.off_camera), &node.clip)),
             );
             // A picking pass's layers each with its ordinal (the features' ids the effects read)
             for part in node.parts.iter().filter(|p| p.pass == Pass::Pick) {
@@ -927,13 +940,13 @@ impl Renderer {
                     .filter(|(list, _)| draws_colors(list, Pass::Pick))
                     .count();
 
-                self.write_pick_views(node.view, layers)?;
+                self.write_pick_views((node.view, &node.clip), layers)?;
             }
             // The pipelines first: they write nothing, the frame's copies then go before its commands
             for part in &node.parts {
                 for (list, _) in &part.lists {
                     for (material, _) in list.runs() {
-                        self.make(material, part.pass, samples(node))?;
+                        self.make(material, part.pass, (samples(node), cuts(&node.clip)))?;
                     }
                 }
             }
@@ -950,15 +963,20 @@ impl Renderer {
         let mut frame_pass = Some(pass);
 
         for (node, view) in nodes.iter().zip(views.iter()) {
-            let pass = match node.target {
-                Some((color, depth)) => {
+            let pass = match &node.target {
+                Some(target) => {
                     let texture = |image: &Image| {
                         objects
                             .texture(image.object())
                             .ok_or_else(|| "a node's target gone".to_owned())
                     };
+                    let colors = target
+                        .colors
+                        .iter()
+                        .map(|&image| texture(image))
+                        .collect::<Result<Vec<_>, _>>()?;
 
-                    offscreen(texture(color)?, texture(depth)?)
+                    offscreen(&colors, texture(target.depth)?)
                 }
                 None => frame_pass.take().ok_or("the frame drawn by one node")?,
             };
@@ -973,6 +991,7 @@ impl Renderer {
                 marked: false,
                 reference: 0,
                 samples: samples(node),
+                clipped: cuts(&node.clip),
             };
 
             let pick_views = self.pick_views.borrow();
@@ -1029,7 +1048,7 @@ impl Renderer {
             front: material::Winding::Counterclockwise,
             cull: false,
         };
-        let pipeline = self.pipeline(&library, &translated, (screen, 1, false), &effect::STEP)?;
+        let pipeline = self.pipeline(&library, &translated, (screen, (1, 1), false), &effect::STEP)?;
 
         self.effects
             .borrow_mut()
@@ -1098,18 +1117,26 @@ impl Renderer {
     }
 
     /// `lists`' dispatches encoded in turn and committed, before the frames drawn after them: each kernel with the view
-    /// (group 0, `view`), its groups from 1 and the sizes of the arrays it reads the length of
+    /// (group 0, `view` and its clipping volume `clip`, which the kernels reading it cut by), its groups from 1 and the
+    /// sizes of the arrays it reads the length of
     ///
     /// # Errors
     ///
     /// A module Metal does not take, or a kernel it does not make
-    pub fn dispatch(&self, view: &View, lists: &[(&DispatchList, &dyn Dispatched)]) -> Result<(), String> {
+    pub fn dispatch(
+        &self,
+        (view, clip): (&View, &Clip),
+        lists: &[(&DispatchList, &dyn Dispatched)],
+    ) -> Result<(), String> {
         if lists.iter().all(|(list, _)| list.is_empty()) {
             return Ok(());
         }
+
+        let cut = cuts(clip);
+
         for (list, _) in lists {
             for dispatch in list.iter() {
-                self.make_kernel(dispatch.kernel)?;
+                self.make_kernel(dispatch.kernel, cut && dispatch.kernel.clipped())?;
             }
         }
 
@@ -1119,21 +1146,24 @@ impl Renderer {
         self.memory.write(
             view_buffer,
             0,
-            bytemuck::bytes_of(&ViewUniforms::new(view, (0, false), &NO_CLIP)),
+            bytemuck::bytes_of(&ViewUniforms::new(view, (0, false), clip)),
         );
         self.memory.flush();
 
-        let module = self.kernel_module.borrow();
-        let (translated, _) = module.as_ref().ok_or("the kernels' module")?;
+        let modules = self.kernel_modules.borrow();
         let kernels = self.kernels.borrow();
         let commands = self.queue.commandBuffer().ok_or("a command buffer")?;
         let encoder = commands.computeCommandEncoder().ok_or("a compute encoder")?;
 
         for (list, resources) in lists {
             for dispatch in list.iter() {
+                let clipped = cut && dispatch.kernel.clipped();
+                let Some((translated, _)) = modules[usize::from(clipped)].as_ref() else {
+                    continue;
+                };
                 let (Some(groups), Some((_, state))) = (
                     resources.groups(dispatch),
-                    kernels.iter().find(|(kernel, _)| *kernel == dispatch.kernel),
+                    kernels.iter().find(|(made, _)| *made == (dispatch.kernel, clipped)),
                 ) else {
                     continue;
                 };
@@ -1168,16 +1198,18 @@ impl Renderer {
         Ok(())
     }
 
-    /// The pipeline of `kernel`, made the first time (its module translated and compiled with the first kernel)
-    fn make_kernel(&self, kernel: Kernel) -> Result<(), String> {
-        if self.kernels.borrow().iter().any(|(made, _)| *made == kernel) {
+    /// The pipeline of `kernel`, plain or cut by the clipping volume, made the first time (its module translated and
+    /// compiled with the first kernel of it)
+    fn make_kernel(&self, kernel: Kernel, clipped: bool) -> Result<(), String> {
+        if self.kernels.borrow().iter().any(|(made, _)| *made == (kernel, clipped)) {
             return Ok(());
         }
 
-        let mut module = self.kernel_module.borrow_mut();
+        let mut modules = self.kernel_modules.borrow_mut();
+        let module = &mut modules[usize::from(clipped)];
 
         if module.is_none() {
-            let translated = translate(&kernel.shader(), &[])?;
+            let translated = translate(&kernel.shader(), &[("CLIPPED", if clipped { 1.0 } else { 0.0 })])?;
             let library = self.device.library(&translated.source)?;
 
             *module = Some((translated, library));
@@ -1194,34 +1226,61 @@ impl Renderer {
             .newComputePipelineStateWithFunction_error(&function)
             .map_err(|e| format!("{}: {e}", kernel.entry()))?;
 
-        self.kernels.borrow_mut().push((kernel, state));
+        self.kernels.borrow_mut().push(((kernel, clipped), state));
 
         Ok(())
     }
 
-    /// The pipelines of `material`'s steps in `pass` into attachments of `samples` a pixel, made the first time
-    fn make(&self, material: Material, pass: Pass, samples: usize) -> Result<(), String> {
+    /// The pipelines of `material`'s steps in `pass` into attachments of `samples` a pixel, made the first time; `clip`,
+    /// cut by the clipping volume when it reads it (`Material::clipped`)
+    fn make(&self, material: Material, pass: Pass, (samples, clip): (usize, bool)) -> Result<(), String> {
+        let clipped = clip && material.clipped();
+
         if self
             .steps
             .borrow()
             .iter()
-            .any(|s| s.material == material && s.pass == pass && s.samples == samples)
+            .any(|s| s.material == material && s.pass == pass && s.samples == samples && s.clipped == clipped)
         {
             return Ok(());
         }
 
-        let translated = translate(&material.shader(), material.constants())?;
+        let constants: Vec<(&str, f64)> = material
+            .constants()
+            .iter()
+            .copied()
+            .chain(
+                material
+                    .clipped()
+                    .then_some(("CLIPPED", if clipped { 1.0 } else { 0.0 })),
+            )
+            .collect();
+        let translated = translate(&material.shader(), &constants)?;
         let library = self.device.library(&translated.source)?;
+        // A layer's targets off the frame: its colors (`draw::OFFSCREEN`), the frame's and the others' one
+        let colors = if pass == Pass::Offscreen {
+            isard_core::draw::OFFSCREEN.0
+        } else {
+            1
+        };
         let pipelines = material
             .steps(pass)
             .iter()
-            .map(|step| self.pipeline(&library, &translated, (material.vertices(), samples, true), step))
+            .map(|step| {
+                self.pipeline(
+                    &library,
+                    &translated,
+                    (material.vertices(), (samples, colors), true),
+                    step,
+                )
+            })
             .collect::<Result<_, _>>()?;
 
         self.steps.borrow_mut().push(Steps {
             material,
             pass,
             samples,
+            clipped,
             translated,
             pipelines,
         });
@@ -1235,7 +1294,7 @@ impl Renderer {
         &self,
         library: &ProtocolObject<dyn MTLLibrary>,
         translated: &Translated,
-        (vertices, samples, depth_attachment): (material::Vertices, usize, bool),
+        (vertices, (samples, colors), depth_attachment): (material::Vertices, (usize, usize), bool),
         step: &Step,
     ) -> Result<Pipeline, String> {
         let function = |name: &str| {
@@ -1253,25 +1312,27 @@ impl Renderer {
         descriptor.setFragmentFunction(Some(&*fragment));
         descriptor.setVertexDescriptor(Some(&layout));
 
-        // SAFETY: attachment 0, which every pipeline has
-        let color = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
+        for index in 0..colors {
+            // SAFETY: an attachment within the eight every pipeline has (`draw::OFFSCREEN`: two at most)
+            let color = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(index) };
 
-        color.setPixelFormat(COLOR);
-        color.setWriteMask(if step.colors {
-            MTLColorWriteMask::All
-        } else {
-            MTLColorWriteMask::None
-        });
-        match factors(step.blend) {
-            None => color.setBlendingEnabled(false),
-            Some([source, destination, source_alpha, destination_alpha]) => {
-                color.setBlendingEnabled(true);
-                color.setRgbBlendOperation(MTLBlendOperation::Add);
-                color.setAlphaBlendOperation(MTLBlendOperation::Add);
-                color.setSourceRGBBlendFactor(source);
-                color.setDestinationRGBBlendFactor(destination);
-                color.setSourceAlphaBlendFactor(source_alpha);
-                color.setDestinationAlphaBlendFactor(destination_alpha);
+            color.setPixelFormat(COLOR);
+            color.setWriteMask(if step.colors {
+                MTLColorWriteMask::All
+            } else {
+                MTLColorWriteMask::None
+            });
+            match factors(step.blend) {
+                None => color.setBlendingEnabled(false),
+                Some([source, destination, source_alpha, destination_alpha]) => {
+                    color.setBlendingEnabled(true);
+                    color.setRgbBlendOperation(MTLBlendOperation::Add);
+                    color.setAlphaBlendOperation(MTLBlendOperation::Add);
+                    color.setSourceRGBBlendFactor(source);
+                    color.setDestinationRGBBlendFactor(destination);
+                    color.setSourceAlphaBlendFactor(source_alpha);
+                    color.setDestinationAlphaBlendFactor(destination_alpha);
+                }
             }
         }
         // An effect's passes have no depth
@@ -1347,10 +1408,12 @@ impl Renderer {
             frame.own_stencil()?;
         }
         for (material, draws) in list.runs() {
-            let Some(steps) = steps
-                .iter()
-                .find(|s| s.material == material && s.pass == pass && s.samples == frame.samples)
-            else {
+            let Some(steps) = steps.iter().find(|s| {
+                s.material == material
+                    && s.pass == pass
+                    && s.samples == frame.samples
+                    && s.clipped == (frame.clipped && material.clipped())
+            }) else {
                 continue;
             };
 

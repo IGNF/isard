@@ -217,11 +217,22 @@ fn compare(
     lists: &[(&DrawList, &dyn Resources)],
     name: &str,
 ) {
+    compare_cut(renderer, (view, &isard_core::draw::view::NO_CLIP), lists, name);
+}
+
+/// The same, cut by `clip` (the clipping volume in the view's local frame)
+fn compare_cut(
+    renderer: &Renderer,
+    (view, clip): (&isard_core::view::camera::View, &isard_core::draw::view::Clip),
+    lists: &[(&DrawList, &dyn Resources)],
+    name: &str,
+) {
     let scene = Scene {
         view,
         backdrop: None,
         layers: lists.to_vec(),
         shadows: None,
+        clip: *clip,
     };
 
     compare_nodes(renderer, &walk(&scene, &Targets::default()), name);
@@ -259,6 +270,7 @@ fn compare_sunlit(
         backdrop: None,
         layers: std::iter::once(ground).chain(solid.iter().copied()).collect(),
         shadows: Some((&shadows, &sun_view)),
+        clip: isard_core::draw::view::NO_CLIP,
     };
 
     compare_nodes(renderer, &walk(&scene, &targets), name);
@@ -587,6 +599,7 @@ fn frame_time() {
                 backdrop: None,
                 layers: vec![(&ground_list, &ground as &dyn Resources), (&layer.list, &layer)],
                 shadows: Some((&shadows, &sun_view)),
+                clip: isard_core::draw::view::NO_CLIP,
             };
             let prepared = start.elapsed().as_secs_f64() * 1000.0;
             let nodes = walk(&scene, &targets);
@@ -1172,6 +1185,7 @@ fn effect_ids() {
             (circles.list(), &circles),
         ],
         shadows: None,
+        clip: isard_core::draw::view::NO_CLIP,
     };
 
     compare_with_effects(&renderer, (&walk(&scene, &targets), &effects.draws(read)), "effect-ids");
@@ -1224,6 +1238,19 @@ fn models() {
 /// the scene's 3D Tiles draws (`isard_scene::city::tiles3d`), its mesh made as `isard-wgpu`'s layer makes it
 #[test]
 fn tiles3d() {
+    tileset_picture("tiles3d", false);
+}
+
+/// `isard-wgpu`'s `tiles3d_clipped`: the tile cut by `TILESET_CLIP`, its sections filled, the meshes' pipelines the cut
+/// variant (`CLIPPED` 1)
+#[test]
+fn tiles3d_clipped() {
+    tileset_picture("tiles3d_clipped", true);
+}
+
+/// The model's tile drawn by Metal from the scene's list, cut by `TILESET_CLIP` when `clip`, compared with wgpu's
+/// picture `name`
+fn tileset_picture(name: &str, clip: bool) {
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
 
@@ -1281,7 +1308,14 @@ fn tiles3d() {
         tile: &tile,
     };
 
-    compare(&renderer, &view, &[(draws.list(), &one)], "tiles3d");
+    let cut = if clip {
+        isard_core::analysis::clip::ClipVolume::from_page(&TILESET_CLIP, &[], &TILESET_SECTION)
+            .map_or(isard_core::draw::view::NO_CLIP, |volume| volume.in_view(&view, 0.0))
+    } else {
+        isard_core::draw::view::NO_CLIP
+    };
+
+    compare_cut(&renderer, (&view, &cut), &[(draws.list(), &one)], name);
 }
 
 /// `isard-wgpu`'s `tiles3d_ktx2`: the Lille photomesh tile, its KTX2 images transcoded as the layer transcodes them
@@ -1414,6 +1448,19 @@ fn tiles3d_features() {
 /// from the scene's dispatches (`isard_scene::city::splats`), drawn back to front
 #[test]
 fn tiles3d_splats() {
+    splats_picture("tiles3d_splats", None);
+}
+
+/// `isard-wgpu`'s `tiles3d_splats_clipped`: the splats cut by `SPLATS_CLIP`, the projection's kernel the cut variant
+/// (`CLIPPED` 1) with the volume in the view's uniforms
+#[test]
+fn tiles3d_splats_clipped() {
+    splats_picture("tiles3d_splats_clipped", Some(&SPLATS_CLIP));
+}
+
+/// The splats' tile drawn by Metal from the scene's dispatches and list, cut by `clip` (`setClipVolume`'s numbers,
+/// above the ellipsoid) if any, compared with wgpu's picture `name`
+fn splats_picture(name: &str, clip: Option<&[f64]>) {
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
 
@@ -1472,10 +1519,193 @@ fn tiles3d_splats() {
         tile: &tile,
     };
 
+    let cut = clip
+        .and_then(|numbers| isard_core::analysis::clip::ClipVolume::from_page(numbers, &[], &[]))
+        .map_or(isard_core::draw::view::NO_CLIP, |volume| volume.in_view(&view, 0.0));
+
     renderer
-        .dispatch(&view, &[(draws.dispatches(), &one)])
+        .dispatch((&view, &cut), &[(draws.dispatches(), &one)])
         .expect("the splats sorted and projected");
-    compare(&renderer, &view, &[(draws.list(), &one)], "tiles3d_splats");
+    compare_cut(&renderer, (&view, &cut), &[(draws.list(), &one)], name);
+}
+
+/// A point cloud's draws (`isard_scene::lidar::points`) and its nodes' points, as the renderer reads them
+struct Cloud<'a> {
+    draws: &'a isard_scene::lidar::points::PointDraws,
+    nodes: &'a [(isard_core::draw::gpu::Buffer, u32)],
+}
+
+impl Resources for Cloud<'_> {
+    fn mesh(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Mesh<'_>> {
+        // The EDL over the screen: no vertices
+        let vertices = if draw.bindings == isard_scene::lidar::points::EDL {
+            None
+        } else {
+            Some(&self.nodes.get(draw.bindings.0 as usize)?.0)
+        };
+
+        Some(isard_core::draw::Mesh {
+            vertices,
+            indices: None,
+            instances: None,
+            more: None,
+            short: false,
+        })
+    }
+
+    fn bindings(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Bindings<'_>> {
+        if draw.bindings == isard_scene::lidar::points::EDL {
+            return Some(isard_core::draw::Bindings::Edl {
+                edl: self.draws.edl_group()?,
+            });
+        }
+
+        Some(isard_core::draw::Bindings::Points {
+            points: self.draws.group(draw.bindings.0 as usize)?,
+        })
+    }
+
+    fn offscreen(&self) -> Option<isard_core::draw::graph::Target<'_>> {
+        self.draws.target()
+    }
+}
+
+/// `isard-wgpu`'s `copc`: the COPC file of the shared scenes read as the native layer reads it (its head, its
+/// hierarchy's page, its root's chunk decoded by `lidar::decode`, placed by the same CRS), its root's points drawn by
+/// Metal from the scene's list (`Material::Points`), colored by their RGB
+#[test]
+fn copc() {
+    copc_picture("copc", None, None);
+}
+
+/// `isard-wgpu`'s `copc_clipped`: `copc` cut by `COPC_CLIP`, each point tested in its vertex shader (`CLIPPED`, the
+/// volume in the view's uniforms)
+#[test]
+fn copc_clipped() {
+    copc_picture("copc_clipped", None, Some(&COPC_CLIP));
+}
+
+/// `isard-wgpu`'s `copc_edl_clipped`: `copc_edl` cut by `COPC_CLIP`, the lit points cut as the frame's are
+#[test]
+fn copc_edl_clipped() {
+    let nan = f64::NAN;
+
+    copc_picture(
+        "copc_edl_clipped",
+        Some(&[2.0, 4.0, 4.0, 0.0, 1.0, 1.0, 1.4, 0.0, 18.0, nan, nan, nan, nan, nan]),
+        Some(&COPC_CLIP),
+    );
+}
+
+/// `isard-wgpu`'s `copc_edl`: the same cloud styled as its page's numbers say (round points of 4 pixels, colored by
+/// their altitude through a grey ramp), lit by Eye-Dome Lighting: drawn into the layer's targets (`Pass::Offscreen`,
+/// the scene's "offscreen" node), then laid over the frame (`Material::Edl`)
+#[test]
+fn copc_edl() {
+    let nan = f64::NAN;
+
+    copc_picture(
+        "copc_edl",
+        Some(&[2.0, 4.0, 4.0, 0.0, 1.0, 1.0, 1.4, 0.0, 18.0, nan, nan, nan, nan, nan]),
+        None,
+    );
+}
+
+/// `copc_file`'s root drawn by Metal from the scene's list, styled by the page's numbers (`style`, its classes and ramp
+/// grey) if any, as the layer looks it (`copc::draw`'s `look`), cut by `clip` (`setClipVolume`'s numbers, above the
+/// ellipsoid) if any, compared with wgpu's picture `name`
+fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
+    use lidar::copc::{Copc, Head, Hierarchy, parse_page};
+    use lidar::stream::{Style, Units, node_grid, place};
+
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let file = copc_file();
+    let Ok(Head::Ready(copc)) = Copc::parse(&file) else {
+        panic!("the COPC head");
+    };
+    let page = copc.info.root_page;
+    let mut hierarchy = Hierarchy::new(copc.info);
+    let inverse = |xy: &[f64]| Ok(copc_inverse(xy));
+    let units = Units {
+        geoid: false,
+        vertical: 1.0,
+        metres: lidar::stream::unit_metres(&copc.info, inverse).expect("the CRS places the points"),
+        offset: 0.0,
+    };
+
+    place(&mut hierarchy, &[0], &units, inverse).expect("the root placed");
+
+    let entries = parse_page(&copc_range(&file, page.offset..page.offset + page.size)).expect("the page");
+    let added = hierarchy.add_page(0, entries).expect("the page added");
+
+    place(&mut hierarchy, &added, &units, inverse).expect("the page placed");
+
+    let lidar::copc::Content::Points { offset, size, count } = hierarchy.nodes[0].content else {
+        panic!("the root holds points");
+    };
+    let (grid, anchor, up, base) = node_grid(&hierarchy, 0, &units, inverse).expect("the root's grid");
+    let header = &copc.header;
+    let layout = lidar::points::Layout {
+        format: header.point_format,
+        record_length: usize::from(header.record_length),
+        scale: header.scale,
+        offset: header.offset,
+    };
+    let chunk = copc_range(&file, offset..offset + u64::from(size));
+    let vertices = lidar::decode::copc(&chunk, &copc.laz, &layout, &grid, count).expect("the root decoded");
+    let nodes = [(
+        gpu.buffer(isard_core::draw::gpu::BufferUse::Instances, &vertices),
+        count,
+    )];
+    let (lon, lat, zoom, pitch, bearing) = COPC_VIEW;
+    let mut camera = camera();
+
+    camera.set_view(lon, lat, zoom, pitch, bearing);
+
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+    // As the layer looks and draws them (`Look::of`, `Draw::of`): the file has colors, its altitudes its header's
+    let parsed = style.map_or_else(Style::default, Style::parse);
+    let look = isard_scene::lidar::points::Look::of(&parsed, true, Some([header.min[2], header.max[2]]), None);
+    let (strength, radius) = parsed.edl;
+    let edl = (strength > 0.0).then_some((strength, radius));
+    let draw = isard_scene::lidar::points::Draw::of(
+        &view,
+        (anchor, up, base),
+        (hierarchy.info.spacing * units.metres, 0, hierarchy.nodes[0].geodetic.y),
+        (0, count),
+    );
+    let mut draws = isard_scene::lidar::points::PointDraws::new(gpu).expect("the points' tables");
+
+    if style.is_some() {
+        let grey: Vec<u8> = (0..=255u8).flat_map(|v| [v, v, v, 255]).collect();
+
+        draws.set_palette(gpu, &grey);
+        draws.set_ramp(gpu, &grey);
+    }
+    draws.prepare(&frame, &look, &[draw], edl);
+
+    let cut = clip
+        .and_then(|numbers| isard_core::analysis::clip::ClipVolume::from_page(numbers, &[], &[]))
+        .map_or(isard_core::draw::view::NO_CLIP, |volume| volume.in_view(&view, 0.0));
+
+    compare_cut(
+        &renderer,
+        (&view, &cut),
+        &[(
+            draws.list(),
+            &Cloud {
+                draws: &draws,
+                nodes: &nodes,
+            },
+        )],
+        name,
+    );
 }
 
 /// A frame's 3D Tiles draws and the one tile they draw, as the renderer reads them
@@ -1886,6 +2116,7 @@ fn blocks_with_effects() {
         backdrop: None,
         layers: layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect(),
         shadows: None,
+        clip: isard_core::draw::view::NO_CLIP,
     };
 
     compare_with_effects(

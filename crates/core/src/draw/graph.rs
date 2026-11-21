@@ -5,6 +5,7 @@
 //! reads can be left out.
 
 use super::gpu::Image;
+use super::view::Clip;
 use super::{DrawList, Pass, Resources};
 use crate::view::camera::View;
 
@@ -114,7 +115,7 @@ pub const FRAME: &[Node] = &[
     Node {
         id: Id::Offscreen,
         name: "offscreen",
-        layers: None,
+        layers: Some(Pass::Offscreen),
         reads: &[Resource::SceneDepth],
         writes: &[Resource::LayerTargets],
     },
@@ -241,10 +242,22 @@ pub struct Drawn<'a> {
     pub view: &'a View,
     /// The view is not the camera's (the sun's: `ViewUniforms`' flag)
     pub off_camera: bool,
-    /// Drawn into these, single sampled, cleared (a depth packed in a color, a depth: `Gpu::target`); None, the frame
-    pub target: Option<(&'a Image, &'a Image)>,
+    /// The clipping volume in its view's local frame (`analysis::clip`); `NO_CLIP`: nothing cut
+    pub clip: Clip,
+    /// Drawn into these, single sampled, cleared (`Gpu::target`); None, the frame
+    pub target: Option<Target<'a>>,
     /// What is drawn in it, in turn
     pub parts: Vec<Part<'a>>,
+}
+
+/// The targets of a pass off the frame: its colors (a depth packed in a color: the sun's map, the camera's depth; a
+/// layer's colors and depth packed, `draw::OFFSCREEN`) and its depth
+#[derive(Clone, Debug)]
+pub struct Target<'a> {
+    /// Its color attachments, in order
+    pub colors: Vec<&'a Image>,
+    /// Its depth attachment
+    pub depth: &'a Image,
 }
 
 /// The first pass reading what no pass before it wrote, and that resource: None when the order holds
