@@ -114,26 +114,6 @@ impl DecodedImage for web_sys::ImageBitmap {
         (self.width(), self.height())
     }
 
-    fn copy_into(&self, queue: &wgpu::Queue, destination: wgpu::TexelCopyTextureInfo, size: wgpu::Extent3d) {
-        queue.copy_external_image_to_texture(
-            &wgpu::CopyExternalImageSourceInfo {
-                source: wgpu::ExternalImageSource::ImageBitmap(self.clone()),
-                origin: wgpu::Origin2d::ZERO,
-                flip_y: false,
-            },
-            wgpu::CopyExternalImageDestInfo {
-                texture: destination.texture,
-                mip_level: destination.mip_level,
-                origin: destination.origin,
-                aspect: destination.aspect,
-                color_space: wgpu::PredefinedColorSpace::Srgb,
-                // Straight alpha, as decoded: the shaders blend it
-                premultiplied_alpha: false,
-            },
-            size,
-        );
-    }
-
     fn close(&self) {
         web_sys::ImageBitmap::close(self);
     }

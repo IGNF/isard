@@ -5,7 +5,8 @@
 
 pub(crate) mod engine;
 mod gpu;
-pub mod host;
+/// The engine's host (`isard_engine::host`): its clock, tasks, network and images
+pub use isard_engine::host;
 #[cfg(target_arch = "wasm32")]
 mod js;
 mod layer;
