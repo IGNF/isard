@@ -11,6 +11,7 @@
 //! - `frame`: the coordinates of the file (its CRS) to ECEF offsets, through a grid of positions computed exactly
 //! - `points`: the records of a chunk to the vertices of the GPU (`STRIDE` bytes each)
 //! - `stream`: what the engines' layers share apart from the GPU: the style, the requests' rate, the nodes' grids
+//! - `files`: a cloud cut in files: those over the view, the nearest first; a VPC's; LiDAR HD's tiles'
 //! - `style`: the default classes and ramp of the altitudes, the textures drawn from them
 //! - `laz` (feature `laz`): the LAZ decompression of a chunk, by the `laz` crate
 //! - `decode` (feature `laz`): a node's points to vertices, as the decoding workers and the native engine decode them
@@ -28,6 +29,7 @@ pub mod copc;
 #[cfg(feature = "laz")]
 pub mod decode;
 pub mod ept;
+pub mod files;
 pub mod frame;
 pub mod las;
 #[cfg(any(feature = "laz", test))]
