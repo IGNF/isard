@@ -123,9 +123,9 @@ const BUDGETS = {
   //       EPSG name), the browser's and the native engine's; read on bytes, no float parser nor string searcher +3.2
   // 789.9 a point cloud's default classes and ramp in the engine (`isard_lidar::style`), drawn before the page's
   //       style and natively                                                                                +0.6
-  // 803.1 a cloud cut in files following the camera in the engine (`isard_lidar::files`, `copc/follow.rs`: the files
-  //       over the view asked as it stops, the nearest kept, a VPC read; the browser's and the native engine's) +13.2
-  'isard_webgpu_bg.wasm': 803.1,
+  // 803.2 a cloud cut in files following the camera in the engine (`isard_lidar::files`, `copc/follow.rs`: the files
+  //       over the view asked as it stops, the nearest kept, a VPC read; the browser's and the native engine's) +13.3
+  'isard_webgpu_bg.wasm': 803.2,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
