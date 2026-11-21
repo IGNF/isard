@@ -33,8 +33,6 @@ use crate::layer::LayerState;
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::layers::raster::RasterSource;
 use crate::render::shared::draped::DrapeStyle;
-use crate::render::shared::loading::Resident as _;
-use crate::render::shared::loading::{Loading, Memory, State, States, Unloadable};
 use crate::render::shared::overlay::DRAPE_MARGIN;
 use draw::{Draws, Pipelines};
 #[cfg(target_arch = "wasm32")]
@@ -42,6 +40,8 @@ use fetch::{close, close_decoded};
 use gpu::GpuMesh;
 use isard_core::loading::Readiness;
 use isard_core::view::camera;
+use isard_engine::loading::Resident as _;
+use isard_engine::loading::{Loading, Memory, State, States, Unloadable};
 use isard_geodesy::body as geodesy;
 use isard_scene::overlay::Drape;
 use std::cell::RefCell;

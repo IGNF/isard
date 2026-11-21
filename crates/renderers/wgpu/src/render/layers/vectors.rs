@@ -15,12 +15,12 @@ use crate::render::draw::groups::{self, Described};
 use crate::render::draw::steps::{self, Steps};
 use crate::render::draw::{self, Resources};
 use crate::render::shaders::{self, Shader};
-use crate::render::shared::loading::Unloadable;
 use crate::render::{PipelineParts, Shared};
 use glam::DVec2;
 use isard_core::cartography::vector_layer::Kind;
 use isard_core::draw::gpu::Image;
 use isard_core::draw::{Blocks, DrawList, Group, Material, Pass};
+use isard_engine::loading::Unloadable;
 use isard_scene::cartography::vectors::{SLOT, TILE_BLOCKS, tile::Tile};
 use std::rc::Rc;
 

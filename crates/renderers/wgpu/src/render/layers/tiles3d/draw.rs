@@ -14,10 +14,10 @@ use crate::render::Shared;
 use crate::render::draw::groups;
 use crate::render::shaders::{self, Shader};
 use crate::render::shared::draped::DrapeStyle;
-use crate::render::shared::loading::State;
 #[cfg(target_arch = "wasm32")]
 use crate::render::shared::mips::Mips;
 use isard_core::draw::{Bindings, Draw, DrawList, Group, Resources};
+use isard_engine::loading::State;
 use isard_scene::city::tiles3d::{BACKFILL_MAX, FINEST, Look, Ordered, Tile, TileDraws};
 use std::rc::Rc;
 
@@ -182,7 +182,7 @@ pub struct Draws {
 
 impl Draws {
     /// The splats of the frame's tiles
-    pub fn splats_drawn(&self, states: &crate::render::shared::loading::States<GpuMesh>) -> usize {
+    pub fn splats_drawn(&self, states: &isard_engine::loading::States<GpuMesh>) -> usize {
         let tiles: Vec<usize> = self.scene.drawn().map(|(tile, _)| tile).collect();
 
         self.splatted

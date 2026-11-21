@@ -3,8 +3,8 @@
 
 use super::NodePoints;
 use super::hierarchy::Crs;
-use crate::render::shared::loading::States;
 use glam::DVec3;
+use isard_engine::loading::States;
 use lidar::copc::Hierarchy;
 use lidar::points::Layout;
 use std::collections::HashMap;

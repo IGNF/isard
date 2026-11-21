@@ -6,10 +6,10 @@ use crate::render::draw::{self, Resources};
 use crate::render::layers::raster::{RasterPass, RasterSource};
 use crate::render::layers::symbols::{GlyphAtlas, IconAtlas};
 use crate::render::shared::grid::Grid;
-use crate::render::shared::loading::Memory;
 use isard_core::draw::{DrawList, Pass};
 use isard_core::view::camera::{Camera, View};
 pub use isard_engine::layer::LayerState;
+use isard_engine::loading::Memory;
 use std::any::Any;
 
 /// What a layer says of a feature picked (`Layer::describe_pick`): a JavaScript value for the page
