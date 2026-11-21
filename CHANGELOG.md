@@ -96,7 +96,12 @@ scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as it
   draw; their materials `Material::Tiles3d` and `Material::TilePoints`), their splats still the layer's own pass. The
   3D Tiles natively too: a tileset fetched through the application's network, its tiles decoded here and their images
   by the application's decoder, `addTiles3d` in the native app; a
-  tileset drawn by Metal from the same scene's draws (`tiles3d`), 0 pixels apart from wgpu's. The
+  tileset drawn by Metal from the same scene's draws (`tiles3d`), 0 pixels apart from wgpu's. The splats too: their
+  sort on the GPU and their projection described in the core (`draw::compute`: the kernels and their dispatches), the
+  scene's (`isard_scene::city::splats`: a tile's splats, sorted again when the view turns, projected each frame, their
+  quads in the frame's draw list, `Material::Splats`), run by Metal's compute and by wgpu's (WebGPU and natively: wgpu's
+  own sort retired; the WebGL2 fallback keeps its sort on the CPU); `tiles3d_splats` 0 pixels apart, the splats
+  examples as before. The
   scenes both renderers' tests draw written once, in
   `isard-test-scenes` (`crates/renderers/scenes`): their data and how two pictures are compared.
 
