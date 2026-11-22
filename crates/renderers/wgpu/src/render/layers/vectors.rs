@@ -16,11 +16,9 @@ use crate::render::draw::steps::{self, Steps};
 use crate::render::draw::{self, Resources};
 use crate::render::shaders::{self, Shader};
 use crate::render::{PipelineParts, Shared};
-use glam::DVec2;
 use isard_core::cartography::vector_layer::Kind;
 use isard_core::draw::material::PixelPart;
 use isard_core::draw::{Blocks, DrawList, Group, Material, Pass};
-use isard_engine::loading::Unloadable;
 use isard_scene::cartography::vectors::{SLOT, TILE_BLOCKS, tile::Tile};
 use std::rc::Rc;
 
@@ -451,44 +449,7 @@ const TILE_MATERIALS: [Material; 8] = [
     Material::TileCircles,
 ];
 
-impl isard_engine::layer::LayerState for VectorLayer {
-    fn drape(&self) -> Option<u32> {
-        self.scene.drape.map(|d| d.raster)
-    }
-
-    fn held(&self) -> usize {
-        self.scene.bytes()
-    }
-
-    fn unloadable(&self, _frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
-        out.extend(
-            self.scene
-                .parked
-                .iter()
-                .map(|(&key, (tile, left))| (*left, tile.bytes(), (layer, key as usize))),
-        );
-    }
-
-    fn unload(&mut self, tile: usize) {
-        self.scene.parked.remove(&(tile as u32));
-    }
-
-    fn pickable(&self) -> bool {
-        self.scene.draw
-    }
-
-    fn solid(&self) -> bool {
-        self.scene.solid()
-    }
-
-    fn wants_ground_depth(&self, zoom: f64) -> bool {
-        self.scene.wants_ground_depth(zoom)
-    }
-
-    fn pick_ground(&self, m: DVec2, zoom: f64) -> Option<u32> {
-        self.scene.pick_ground(m, zoom)
-    }
-}
+isard_engine::delegate_state!(VectorLayer, scene);
 
 impl Layer for VectorLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {

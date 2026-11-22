@@ -409,3 +409,70 @@ impl SceneLayer for isard_scene::cartography::symbols::SymbolLayer {
         (isard_scene::cartography::symbols::SymbolLayer::list(self), self)
     }
 }
+
+/// A vector tile layer of the scene's: its tiles held and parked (what the map may unload past its budget), its drape,
+/// its blocks solid, its fills over the relief reading the relief's depth and picked on the CPU
+impl LayerState for isard_scene::cartography::vectors::VectorLayer {
+    fn drape(&self) -> Option<u32> {
+        self.drape.map(|d| d.raster)
+    }
+
+    fn held(&self) -> usize {
+        self.bytes()
+    }
+
+    fn unloadable(&self, _frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
+        out.extend(
+            self.parked
+                .iter()
+                .map(|(&key, (tile, left))| (*left, tile.bytes(), (layer, key as usize))),
+        );
+    }
+
+    fn unload(&mut self, tile: usize) {
+        self.parked.remove(&(tile as u32));
+    }
+
+    fn pickable(&self) -> bool {
+        self.draw
+    }
+
+    fn solid(&self) -> bool {
+        isard_scene::cartography::vectors::VectorLayer::solid(self)
+    }
+
+    fn wants_ground_depth(&self, zoom: f64) -> bool {
+        isard_scene::cartography::vectors::VectorLayer::wants_ground_depth(self, zoom)
+    }
+
+    fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<u32> {
+        isard_scene::cartography::vectors::VectorLayer::pick_ground(self, m, zoom)
+    }
+}
+
+/// Vector tiles: listed, then their pieces' buffers written (`finish`); another frame asked while their fills of colors
+/// of their own over the relief wait for the relief's ground. Their lines over the relief unsorted by their parts (a
+/// backend sorting them, as wgpu through WebGPU, prepares the layer itself between the two)
+impl SceneLayer for isard_scene::cartography::vectors::VectorLayer {
+    fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
+        if !isard_scene::cartography::vectors::VectorLayer::prepare(self, frame) {
+            return false;
+        }
+
+        let waits = !self.varied.is_empty() && frame.images.ground_depth.is_none();
+
+        self.finish(frame);
+        waits
+    }
+
+    fn list(&self) -> (&DrawList, &dyn Resources) {
+        (&self.list, self)
+    }
+
+    fn stages(&self) -> Vec<(&DrawList, &dyn Resources)> {
+        isard_scene::cartography::vectors::VectorLayer::stages(self)
+            .into_iter()
+            .map(|list| (list, self as &dyn Resources))
+            .collect()
+    }
+}
