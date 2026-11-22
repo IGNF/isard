@@ -465,6 +465,7 @@ pub fn main() {
             cache: options.cache,
             night: options.night,
             fly: options.fly,
+            profile: options.profile,
             size: options.size,
             screenshot: options
                 .screenshot

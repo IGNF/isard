@@ -69,6 +69,8 @@ pub struct Options {
     pub cache: bool,
     pub night: bool,
     pub fly: bool,
+    /// The scripted moves profiled once the map has loaded this long (ms, `--profile`), then the application quits
+    pub profile: Option<f64>,
     pub size: (f64, f64),
     /// No window: the map drawn once loaded, written to this path as a PNG (`--screenshot`), at this pixel ratio
     pub screenshot: Option<(String, f64)>,
@@ -114,6 +116,8 @@ struct Running {
     held: Option<(MouseButton, (f64, f64))>,
     /// The fingers on the screen (CSS pixels), by their id
     touches: Vec<(u64, glam::DVec2)>,
+    /// The scripted moves profiled (`--profile`), as on wgpu
+    profile: Option<super::profile::Profile>,
 }
 
 /// The map on Metal: the renderer, the engine's map, its sky and globe, the frame graph's targets
@@ -181,6 +185,7 @@ impl App {
             cursor: (0.0, 0.0),
             held: None,
             touches: Vec::new(),
+            profile: self.options.profile.map(|wait| super::profile::Profile::new(0.0, wait)),
         });
 
         Ok(())
@@ -220,12 +225,14 @@ impl ApplicationHandler<Arrived> for App {
 
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::RedrawRequested => {
-                if let Err(error) = running.frame() {
+            WindowEvent::RedrawRequested => match running.profiled_frame() {
+                Ok(true) => {}
+                Ok(false) => event_loop.exit(),
+                Err(error) => {
                     eprintln!("isard-native: {error}");
                     event_loop.exit();
                 }
-            }
+            },
             WindowEvent::Resized(_) => running.window.request_redraw(),
             WindowEvent::CursorMoved { position, .. } => running.cursor_moved(position),
             WindowEvent::KeyboardInput {
@@ -333,6 +340,39 @@ impl Running {
             _ => return,
         }
         self.window.request_redraw();
+    }
+
+    /// A frame, the scripted moves stepped before it and timed after it when profiled (`--profile`, the main thread's CPU
+    /// time: in the frame's own work, and in the whole of it); false once the profile is printed (the application quits)
+    fn profiled_frame(&mut self) -> Result<bool, String> {
+        let Some(mut profile) = self.profile.take() else {
+            return self.frame().map(|()| true);
+        };
+        let start = cpu_time::ThreadTime::now();
+        let now = self.drawing.started.elapsed().as_secs_f64() * 1000.0;
+        let camera = self.drawing.camera_as_moved();
+
+        run_tasks();
+        if !profile.step(&mut self.drawing, now, (camera.width, camera.height)) {
+            print!(
+                "{}",
+                profile.report(&format!("isard-native ({})", self.drawing.backend()))
+            );
+
+            return Ok(false);
+        }
+
+        let drawn = cpu_time::ThreadTime::now();
+
+        self.frame()?;
+
+        let render = drawn.elapsed().as_secs_f64() * 1000.0;
+
+        profile.frame(&self.drawing, now, render, start.elapsed().as_secs_f64() * 1000.0);
+        self.profile = Some(profile);
+        self.window.request_redraw();
+
+        Ok(true)
     }
 
     /// The map's frame drawn into the window's layer, another asked for while tiles load
@@ -1013,5 +1053,31 @@ impl MapTarget for Drawing {
 
     fn bounds(&self) -> Box<[f64]> {
         Box::new(self.map.bounds())
+    }
+
+    fn set_camera(&mut self, lon: f64, lat: f64, zoom: f64, pitch: f64, bearing: f64) {
+        let nav = &mut self.map.nav;
+
+        nav.held = None;
+        nav.camera.first_person = None;
+        nav.camera.set_view(lon, lat, zoom, pitch, bearing);
+        nav.control = isard_engine::navigation::Control::App;
+    }
+
+    fn ground_mercator(&self, x: f64, y: f64) -> Option<glam::DVec2> {
+        self.map.nav.ground_mercator(&Relief(&self.map.terrain), x, y)
+    }
+
+    // No timestamps on Metal yet: the profile's GPU column stays empty
+    fn set_gpu_timing(&mut self, _: bool) -> bool {
+        false
+    }
+
+    fn gpu_timings(&self) -> Vec<f64> {
+        Vec::new()
+    }
+
+    fn backend(&self) -> String {
+        "Metal (isard-metal)".to_owned()
     }
 }

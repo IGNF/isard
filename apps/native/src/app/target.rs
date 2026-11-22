@@ -106,6 +106,21 @@ pub trait MapTarget {
 
     /// Longitudes and latitudes the view covers, `[west, south, east, north]`
     fn bounds(&self) -> Box<[f64]>;
+
+    /// Places the camera, as the application sets it (`Engine::set_camera`)
+    fn set_camera(&mut self, lon: f64, lat: f64, zoom: f64, pitch: f64, bearing: f64);
+
+    /// The Mercator position on the ground under a screen point (CSS pixels)
+    fn ground_mercator(&self, x: f64, y: f64) -> Option<glam::DVec2>;
+
+    /// Times the frames' parts on the GPU; whether the GPU can
+    fn set_gpu_timing(&mut self, on: bool) -> bool;
+
+    /// The last frame's GPU times (`Engine::gpu_timings`: its number, then three numbers a part); empty untimed
+    fn gpu_timings(&self) -> Vec<f64>;
+
+    /// What draws it, as the profile labels it
+    fn backend(&self) -> String;
 }
 
 impl MapTarget for Engine {
@@ -237,5 +252,25 @@ impl MapTarget for Engine {
 
     fn bounds(&self) -> Box<[f64]> {
         Engine::bounds(self)
+    }
+
+    fn set_camera(&mut self, lon: f64, lat: f64, zoom: f64, pitch: f64, bearing: f64) {
+        Engine::set_camera(self, lon, lat, zoom, pitch, bearing);
+    }
+
+    fn ground_mercator(&self, x: f64, y: f64) -> Option<glam::DVec2> {
+        Engine::ground_mercator(self, x, y)
+    }
+
+    fn set_gpu_timing(&mut self, on: bool) -> bool {
+        Engine::set_gpu_timing(self, on)
+    }
+
+    fn gpu_timings(&self) -> Vec<f64> {
+        Engine::gpu_timings(self)
+    }
+
+    fn backend(&self) -> String {
+        Engine::backend(self)
     }
 }
