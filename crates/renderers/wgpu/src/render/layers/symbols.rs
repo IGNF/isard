@@ -12,6 +12,7 @@ use isard_core::cartography::symbols::{Relief, Scene, collision};
 use isard_core::draw::gpu::{ArrayFormat, Gpu as _, Image, Object};
 use isard_core::draw::{DrawList, Material};
 use isard_core::style::stops_of;
+use isard_engine::layer::SceneLayer;
 pub use isard_scene::cartography::symbols::SymbolLayer as SceneSymbols;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -189,25 +190,30 @@ impl std::ops::DerefMut for SymbolLayer {
     }
 }
 
-impl isard_engine::layer::LayerState for SymbolLayer {
-    fn above_shadows(&self) -> bool {
-        true
-    }
-
-    fn wants_scene_depth(&self) -> bool {
-        self.scene.labels.style.occluded
-    }
-
-    fn commit_placement(&mut self) {
-        self.scene.labels.commit();
-    }
-
-    fn forget_placement(&mut self) {
-        self.scene.labels.forget_placement();
-    }
-}
+isard_engine::delegate_state!(SymbolLayer, scene);
 
 impl Layer for SymbolLayer {
+    // Its labels fading: a frame asked for through the page
+    fn prepare(&mut self, frame: &Frame) -> bool {
+        if SceneLayer::prepare(&mut self.scene, &frame.scene()) {
+            (self.redraw)();
+        }
+
+        false
+    }
+
+    fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
+        Some((SceneLayer::list(&self.scene).0, &self.scene))
+    }
+
+    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
+        Some(SceneLayer::list(&self.scene))
+    }
+
+    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_core::draw::Resources)> {
+        SceneLayer::stages(&self.scene)
+    }
+
     fn place(&mut self, frame: &Frame, grid: &mut collision::Grid, full: bool) -> bool {
         let labels = &mut self.scene.labels;
 
@@ -226,22 +232,6 @@ impl Layer for SymbolLayer {
         let labels = &mut self.scene.labels;
 
         with_scene(frame, at, |scene| labels.place_step(scene, grid, stop))
-    }
-
-    fn prepare(&mut self, frame: &Frame) -> bool {
-        if self.scene.prepare(&frame.scene(), crate::host::now()) {
-            (self.redraw)();
-        }
-
-        false
-    }
-
-    fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
-        Some((self.scene.list(), &self.scene))
-    }
-
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
-        Some((self.scene.list(), &self.scene))
     }
 }
 

@@ -402,6 +402,8 @@ mod tests {
             night: 0.0,
             canvas: (64, 32),
             effect_ids: false,
+            now: 0.0,
+            float_targets: true,
             images: crate::Images::default(),
         };
         let look = Look::of(&Style::default(), true, None, None);

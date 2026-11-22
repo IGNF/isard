@@ -10,8 +10,9 @@ use crate::layer::{Frame, Layer};
 use crate::render::Shared;
 use crate::render::draw::steps::Steps;
 use crate::render::shared::table;
-use isard_core::draw::{DrawList, Material, Pass};
+use isard_core::draw::{DrawList, Material};
 use isard_core::networks::NetworkStyle;
+use isard_engine::layer::SceneLayer;
 pub use isard_scene::networks::network::NetworkLayer as SceneNetwork;
 use isard_scene::networks::network::NetworkUniforms;
 use std::rc::Rc;
@@ -184,44 +185,22 @@ impl NetworkLayer {
     }
 }
 
-impl isard_engine::layer::LayerState for NetworkLayer {
-    fn repeats(&self) -> bool {
-        false
-    }
-
-    fn pickable(&self) -> bool {
-        self.scene.list().passes.has(Pass::Pick)
-    }
-}
+isard_engine::delegate_state!(NetworkLayer, scene);
 
 impl Layer for NetworkLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        // The halo as a heat map where half floats can be drawn into
-        let heat = frame
-            .shared
-            .float_targets
-            .then(isard_scene::networks::network::heat_line_width);
-
-        self.scene.prepare(&frame.scene(), heat);
-
-        false
+        SceneLayer::prepare(&mut self.scene, &frame.scene())
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
-        Some((self.scene.list(), &self.scene))
+        Some((SceneLayer::list(&self.scene).0, &self.scene))
     }
 
-    /// Its list in the frame graph, the heat map laid among its draws
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
-        Some((self.scene.list(), &self.scene))
+        Some(SceneLayer::list(&self.scene))
     }
 
-    /// Its heat map's lines and blur, off the frame before
     fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_core::draw::Resources)> {
-        self.scene
-            .stages()
-            .into_iter()
-            .map(|list| (list, &self.scene as &dyn isard_core::draw::Resources))
-            .collect()
+        SceneLayer::stages(&self.scene)
     }
 }

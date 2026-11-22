@@ -140,6 +140,8 @@ impl Frame<'_> {
             night: self.night,
             canvas: self.canvas,
             effect_ids: self.effect_ids,
+            now: crate::host::now(),
+            float_targets: self.shared.float_targets,
             images: isard_scene::Images {
                 icons: self.icons.map(IconAtlas::bound),
                 glyphs: self.glyphs.map(GlyphAtlas::bound),

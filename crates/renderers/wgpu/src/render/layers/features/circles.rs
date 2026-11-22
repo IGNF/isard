@@ -7,6 +7,7 @@ use crate::layer::{Frame, Layer};
 use crate::render::Shared;
 use crate::render::draw::steps::Steps;
 use isard_core::draw::{DrawList, Material};
+use isard_engine::layer::SceneLayer;
 pub use isard_scene::data::circles::CircleLayer;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -46,17 +47,15 @@ impl Pipelines {
 
 impl Layer for CircleLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        CircleLayer::prepare(self, &frame.scene());
-
-        false
+        SceneLayer::prepare(self, &frame.scene())
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
-        Some((self.list(), self))
+        Some((SceneLayer::list(self).0, self))
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
-        Some((self.list(), self))
+        Some(SceneLayer::list(self))
     }
 }
 
