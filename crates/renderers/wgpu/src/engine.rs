@@ -390,30 +390,7 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(js_name = vectorTilesInView)]
     pub fn vector_tiles_in_view(&self, min_z: u8, max_z: u8, reach: f64, previous: &[u32]) -> Vec<u32> {
-        let view = self.map.nav.drawn.clone().unwrap_or_else(|| self.map.nav.camera.view());
-        let mut held = isard_core::view::tiles::Previous::default();
-
-        held.hold(
-            previous
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .map(|&[z, x, y]| isard_core::view::tiles::TileId::new(z as u8, x, y)),
-        );
-
-        let mut tiles = isard_core::view::tiles::select_lifted(
-            &view,
-            (min_z, max_z),
-            2.0 * isard_scene::ground::TILE_PX,
-            reach,
-            (&self.map.nav.relief_tops, &held),
-        );
-
-        tiles.sort_by(|a, b| a.priority.total_cmp(&b.priority));
-        tiles
-            .into_iter()
-            .flat_map(|t| [u32::from(t.tile.z), t.tile.x, t.tile.y])
-            .collect()
+        self.map.vector_tiles_in_view((min_z, max_z), reach, previous)
     }
 
     /// Model-view-projection matrix (16 numbers, column-major, WebGL's clip depth) of the local frame at a longitude,

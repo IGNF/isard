@@ -194,6 +194,15 @@ impl<L: ?Sized, C> Layers<L, C> {
 }
 
 impl<L: LayerState + ?Sized, C> Layers<L, C> {
+    /// The scene's layer of this id if it is a `T` (`LayerState::scene_mut`: the backend's layer being it or wrapping it)
+    pub fn scene_layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T> {
+        let Some((_, Slot::Layer(layer))) = self.slots.iter_mut().find(|(i, _)| *i == id) else {
+            return None;
+        };
+
+        layer.scene_mut()?.downcast_mut()
+    }
+
     /// Removes a layer; what the others held of it let go (`LayerState::forget`)
     pub fn remove(&mut self, id: u32) {
         self.slots.retain(|(i, _)| *i != id);
