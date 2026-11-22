@@ -13,18 +13,19 @@ use super::network::{self, Shared, Wake};
 use super::target::MapTarget;
 use super::{Arrived, images};
 use isard_core::draw::Resources;
-use isard_core::draw::gpu::Gpu;
+use isard_core::draw::gpu::{Gpu, Image, TargetFormat};
 use isard_core::draw::graph::{Layering, Listed};
 use isard_core::view::camera::{ReliefTops, View as CameraView};
 use isard_engine::host::native::{run_tasks, set_decoder, set_network};
 use isard_engine::layer::SceneLayer;
 use isard_engine::map::{FrameHooks, Layers, Map, Slot, Step};
-use isard_engine::navigation::{Arm, EyeTop, Ground, Probes};
+use isard_engine::navigation::Ground;
+use isard_engine::probe::{CameraProbes, Probe, SIDE, Solid};
 use isard_engine::raster::{DrawContext, RasterOptions, RasterSource, terrain_geoid, terrain_levels};
 use isard_metal::draw::Renderer;
 use isard_scene::backdrop::Backdrop;
 use isard_scene::depth_copy::{DepthCopy, Due};
-use isard_scene::graph::{Scene, Targets, walk};
+use isard_scene::graph::{Scene, Targets, depth_node, walk};
 use isard_scene::ground::{Grid, Look};
 use isard_scene::shadows::{Shadows, Sun};
 use objc2::rc::Retained;
@@ -157,6 +158,10 @@ pub struct Drawing {
     ratio: f64,
     /// A frame asked for at this time (the copy of the view the camera stops on, `Due::Later`)
     wake_at: Option<Instant>,
+    /// What the map measures by drawing (`isard_engine::probe`: the first surface on the camera's arm, the highest
+    /// round its eye), and the target the probes are drawn into (their depth packed, and their depth)
+    probe: Option<Probe>,
+    probe_target: Option<(Image, Image)>,
 }
 
 /// Where a frame goes: a window's drawable, presented; or read back (RGBA8, row after row)
@@ -473,6 +478,8 @@ impl Drawing {
             depth_copy: RefCell::default(),
             ratio: 1.0,
             wake_at: None,
+            probe: None,
+            probe_target: None,
         };
         let shared = Arc::new(Shared::new(http, SOURCE_TILES));
 
@@ -508,10 +515,11 @@ impl Drawing {
         }
         (self.buildings, self.labels) = (buildings, labels);
 
+        self.follow_camera(now);
+
         let map = &mut self.map;
 
         map.frame += 1;
-        follow_relief(map);
 
         let moving = map.nav.moving(now);
         let view = map.nav.camera.view();
@@ -587,7 +595,7 @@ impl Drawing {
         };
         let nodes = walk(&scene, &self.targets);
 
-        match output {
+        let drawn = match output {
             Output::Window(layer) => {
                 fit_layer(layer, size, ratio);
                 layer.setDrawableSize(objc2_core_foundation::CGSize::new(f64::from(size.0), f64::from(size.1)));
@@ -596,18 +604,22 @@ impl Drawing {
                 let texture = drawable.texture();
 
                 self.renderer
-                    .present(&nodes, (CLEAR, size), (&texture, ProtocolObject::from_ref(&*drawable)))?;
+                    .present(&nodes, (CLEAR, size), (&texture, ProtocolObject::from_ref(&*drawable)))
             }
-            Output::ReadBack(pixels) => *pixels = self.renderer.draw_nodes(&nodes, &[], CLEAR, size)?,
-        }
-        for (_, slot) in &mut map.layers {
-            if let Slot::Raster(source) = slot {
-                source.release();
-            }
-        }
-        if let Some((terrain, _)) = &mut map.terrain {
-            terrain.release();
-        }
+            Output::ReadBack(pixels) => self
+                .renderer
+                .draw_nodes(&nodes, &[], CLEAR, size)
+                .map(|drawn| *pixels = drawn),
+        };
+
+        drop(nodes);
+        drop(scene);
+        drop(depth_copy);
+        drawn?;
+        // The next probe the camera or the application asked for, drawn after the frame
+        self.run_probe((&steps, &view), now)?;
+
+        self.release_tiles(loading);
 
         Ok(loading)
     }
@@ -718,9 +730,123 @@ fn sun(night: bool) -> Sun {
     sun.unwrap_or_else(|| unreachable!("the application's sun and night"))
 }
 
+impl Drawing {
+    /// After the frame: the tiles the rasters and the relief no longer draw let go; whether tiles still load kept
+    /// (`loading`: what the probes read, a floor measured while tiles load measured again once all are there)
+    fn release_tiles(&mut self, loading: bool) {
+        let map = &mut self.map;
+
+        for (_, slot) in &mut map.layers {
+            if let Slot::Raster(source) = slot {
+                source.release();
+            }
+        }
+        if let Some((terrain, _)) = &mut map.terrain {
+            terrain.release();
+        }
+        map.tiles_loading = loading;
+    }
+
+    /// The camera before the frame: the probe drawn after the last frame read back (Metal's memory waits for it), a
+    /// frame asked for while it changes the camera's answers; its center down to the relief, its eye kept clear of the
+    /// relief and the buildings (`follow_relief`), the probes asked for what it measures
+    fn follow_camera(&mut self, now: f64) {
+        // The probe drawn after the last frame read back (Metal's memory waits for it), a frame asked for while it
+        // changes the camera's answers
+        if let Some(probe) = &mut self.probe
+            && probe.poll(self.renderer.memory(), now)
+        {
+            (self.redraw)();
+        }
+
+        let mut probes = CameraProbes {
+            probe: &mut self.probe,
+            now,
+            redraw: &*self.redraw,
+            carries_ground: self
+                .map
+                .layers
+                .iter()
+                .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.carries_ground())),
+            tiles_loading: self.map.tiles_loading,
+        };
+
+        follow_relief(&mut self.map, &mut probes);
+    }
+
+    /// The next probe asked for (`Probe::next`), drawn after the frame of `view` from its `steps`: what of the solid
+    /// scene it measures seen from it, into its target, a block round its middle read back (`Look::block`)
+    fn run_probe(&mut self, (steps, view): (&[Step], &CameraView), now: f64) -> Result<(), String> {
+        let relief = Relief {
+            terrain: &self.map.terrain,
+            copy: None,
+        };
+        let center = self.map.nav.camera.center;
+        let Some(look) = self
+            .probe
+            .as_mut()
+            .and_then(|probe| probe.next((view, center), &relief, now))
+        else {
+            return Ok(());
+        };
+        let gpu = self.renderer.memory();
+
+        if self.probe_target.is_none() {
+            self.probe_target = Some((
+                gpu.target(TargetFormat::Packed, (SIDE, SIDE))?,
+                gpu.target(TargetFormat::Depth, (SIDE, SIDE))?,
+            ));
+        }
+
+        let (relief_drawn, layers_drawn) = match look.solid {
+            Solid::All | Solid::Observed => (true, true),
+            Solid::Relief => (true, false),
+            Solid::Layers | Solid::Floor => (false, true),
+        };
+        let map = &self.map;
+        let ground: Vec<Option<isard_core::draw::DrawList>> = steps
+            .iter()
+            .map(|step| match step {
+                Step::Rasters(draw) if relief_drawn && map.terrain.is_some() => {
+                    Some(map.ground.list(*draw, &look.view))
+                }
+                _ => None,
+            })
+            .collect();
+        let layers: Vec<Listed<'_>> = scene_lists(map, steps, &ground)
+            .into_iter()
+            .filter(|listed| {
+                let of_ground = std::ptr::addr_eq(listed.resources, &map.ground as &dyn Resources);
+
+                if of_ground {
+                    relief_drawn
+                } else {
+                    // The floor: the layers carrying their own ground alone (none natively yet)
+                    layers_drawn && (look.solid != Solid::Floor)
+                }
+            })
+            .collect();
+        let (color, depth) = self
+            .probe_target
+            .as_ref()
+            .unwrap_or_else(|| unreachable!("the probe's target made above"));
+        // Asked before it is drawn: the commands drawing it copy it once done (`Memory::encode_reads`)
+        let read = gpu.read(color, isard_engine::probe::Look::block());
+
+        self.renderer
+            .draw_off_frame(&[depth_node(&look.view, (color, depth), layers, "probe")])?;
+
+        if let Some(probe) = &mut self.probe {
+            probe.sent(look, view.clone(), read);
+        }
+
+        Ok(())
+    }
+}
+
 /// The camera's center down to the relief under it, the relief's tops made again as finer relief comes in (what the
 /// tiles' selection lifts them to)
-fn follow_relief(map: &mut MetalMap) {
+fn follow_relief(map: &mut MetalMap, probes: &mut CameraProbes<'_>) {
     if let Some((terrain, exaggeration)) = &map.terrain
         && terrain.generation() != map.nav.relief_followed
     {
@@ -733,8 +859,8 @@ fn follow_relief(map: &mut MetalMap) {
         copy: None,
     };
 
-    map.nav.follow_relief(&relief, &mut NoProbes, map.terrain.is_some());
-    map.nav.keep_eye_clear(&relief, &mut NoProbes, map.terrain.is_some());
+    map.nav.follow_relief(&relief, probes, map.terrain.is_some());
+    map.nav.keep_eye_clear(&relief, probes, map.terrain.is_some());
 }
 
 /// What the camera asks of the map about what it drew (`navigation::Ground`): the relief's tiles kept on the CPU, the
@@ -762,23 +888,6 @@ impl Ground for Relief<'_> {
         let (depth, view) = copy.depth_at((x * ratio, y * ratio))?;
 
         Some((depth, view.clone()))
-    }
-}
-
-/// No probe drawn yet: the camera settles on the relief alone
-struct NoProbes;
-
-impl Probes for NoProbes {
-    fn under_center(&mut self, _: glam::DVec2) -> Option<f64> {
-        None
-    }
-
-    fn arm(&mut self, _: [f64; 6]) -> Option<Arm> {
-        None
-    }
-
-    fn top_round_eye(&mut self, _: glam::DVec2, _: f64) -> Option<EyeTop> {
-        None
     }
 }
 

@@ -2334,3 +2334,83 @@ fn depth_copy() {
     );
     assert!(copy.depth_at((2.0, 2.0)).is_none(), "nothing in the corner");
 }
+
+/// A probe drawn by Metal (`isard_engine::probe`): `surface_at` asks for it, `Probe::next` gives the view looking down
+/// at the point, Metal draws the solid triangle of `custom_layer` (10 m over the ground) into the probe's target off the
+/// frame (`graph::depth_node`, `Renderer::draw_off_frame`), its block read back answers: the triangle's top, 10 m
+#[test]
+fn probe_top() {
+    use isard_engine::probe::{Look, Probe, SIDE};
+
+    /// Flat ground at 0, no copy of the depth
+    struct Flat;
+
+    impl isard_engine::navigation::Ground for Flat {
+        fn relief_at(&self, _: glam::DVec2) -> Option<f64> {
+            Some(0.0)
+        }
+
+        fn depth_at(&self, _: f64, _: f64) -> Option<(f64, isard_core::view::camera::View)> {
+            None
+        }
+    }
+
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer =
+        isard_scene::custom::CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+            .expect("a material well described");
+    let camera = camera();
+    let view = camera.view();
+    let target = (
+        gpu.target(isard_core::draw::gpu::TargetFormat::Packed, (SIDE, SIDE))
+            .expect("the probe's color"),
+        gpu.target(isard_core::draw::gpu::TargetFormat::Depth, (SIDE, SIDE))
+            .expect("the probe's depth"),
+    );
+    let mut probe = Probe::default();
+
+    layer.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
+    gpu.release();
+    layer.prepare(&frame(gpu, (&camera, &view)));
+
+    // Asked: nothing known yet, a frame wanted
+    assert_eq!(probe.surface_at(CENTER, &Flat, 0.0), (None, true));
+
+    let look = probe
+        .next((&view, camera.center), &Flat, 0.0)
+        .expect("the probe asked for");
+    let node = isard_scene::graph::depth_node(
+        &look.view,
+        (&target.0, &target.1),
+        vec![(layer.list(), &layer as &dyn Resources).into()],
+        "probe",
+    );
+
+    // Asked before it is drawn: copied by the commands drawing it, taken once they are done
+    let read = gpu.read(&target.0, Look::block());
+
+    renderer
+        .draw_off_frame(&[node])
+        .unwrap_or_else(|e| panic!("drawn on {}: {e}", renderer.name()));
+    probe.sent(look, view.clone(), read);
+
+    // Without waiting: answered once the GPU is done, within a second here
+    let answered = (0..100).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        probe.poll(gpu, 10.0)
+    });
+
+    assert!(answered, "an answer, changed");
+
+    let (top, _) = probe.surface_at(CENTER, &Flat, 20.0);
+
+    assert!(
+        top.is_some_and(|t| (t - 10.0).abs() < 0.5),
+        "the triangle's top, 10 m: {top:?}"
+    );
+}

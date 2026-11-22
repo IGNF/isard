@@ -17,9 +17,9 @@ use isard_core::draw::{Handle, Slots};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{
-    MTLBlitCommandEncoder, MTLBuffer, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLDevice, MTLGPUFamily,
-    MTLOrigin, MTLPixelFormat, MTLResourceOptions, MTLSize, MTLStorageMode, MTLTexture, MTLTextureDescriptor,
-    MTLTextureType, MTLTextureUsage,
+    MTLBlitCommandEncoder, MTLBuffer, MTLCommandBuffer, MTLCommandBufferStatus, MTLCommandEncoder, MTLCommandQueue,
+    MTLDevice, MTLGPUFamily, MTLOrigin, MTLPixelFormat, MTLResourceOptions, MTLSize, MTLStorageMode, MTLTexture,
+    MTLTextureDescriptor, MTLTextureType, MTLTextureUsage,
 };
 use std::cell::{Ref, RefCell};
 use std::ptr::NonNull;
@@ -41,8 +41,19 @@ pub struct Objects {
     tables: Slots<MetalTexture>,
     /// The textures the backend made itself, kept by handle (`gpu::Image`): the arrays of the raster sources' tiles
     images: Slots<MetalTexture>,
-    /// The reads asked (`Gpu::read`): the image and its region
-    reads: Slots<(Object, (u32, u32, u32, u32))>,
+    /// The reads asked (`Gpu::read`): the image and its region, then the copy on its way back
+    reads: Slots<Reading>,
+}
+
+/// A read (`Gpu::read`): asked (the image and its region), copied by the next commands the renderer sends at their end
+/// (`Memory::encode_reads`), into a buffer shared with the CPU taken once they are done (`Gpu::take`, without waiting)
+enum Reading {
+    Asked(Object, (u32, u32, u32, u32)),
+    Copying {
+        buffer: MetalBuffer,
+        bytes: usize,
+        commands: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
+    },
 }
 
 impl Objects {
@@ -122,6 +133,75 @@ impl Memory {
     #[must_use]
     pub fn objects(&self) -> Ref<'_, Objects> {
         self.objects.borrow()
+    }
+
+    /// The reads asked so far (`Gpu::read`) copied at the end of `commands` (the frame's, after all it draws): taken
+    /// once they are done (`Gpu::take`)
+    pub fn encode_reads(&self, commands: &ProtocolObject<dyn MTLCommandBuffer>) {
+        let asked: Vec<Handle> = self
+            .objects
+            .borrow()
+            .reads
+            .iter()
+            .filter(|(_, reading)| matches!(reading, Reading::Asked(..)))
+            .map(|(handle, _)| handle)
+            .collect();
+
+        for id in asked {
+            self.copy_read(commands, id);
+        }
+    }
+
+    /// The read `id` copied by `commands` into a buffer shared with the CPU; left asked if it cannot be
+    fn copy_read(&self, commands: &ProtocolObject<dyn MTLCommandBuffer>, id: Handle) {
+        let objects = &mut *self.objects.borrow_mut();
+        let Some(&Reading::Asked(image, (x, y, width, height))) = objects.reads.get(id) else {
+            return;
+        };
+        let Some(texture) = objects.texture(image) else {
+            return;
+        };
+        let row = width as usize * 4;
+        let bytes = row * height as usize;
+        let (Some(buffer), Some(blit)) = (
+            self.device
+                .newBufferWithLength_options(bytes.max(1), MTLResourceOptions::StorageModeShared),
+            commands.blitCommandEncoder(),
+        ) else {
+            return;
+        };
+
+        // SAFETY: the region within the image (the backend's caller asked it of a target of its size), into a buffer
+        // as large
+        unsafe {
+            blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toBuffer_destinationOffset_destinationBytesPerRow_destinationBytesPerImage(
+                texture,
+                0,
+                0,
+                MTLOrigin {
+                    x: x as usize,
+                    y: y as usize,
+                    z: 0,
+                },
+                MTLSize {
+                    width: width as usize,
+                    height: height as usize,
+                    depth: 1,
+                },
+                &buffer,
+                0,
+                row,
+                bytes,
+            );
+        }
+        blit.endEncoding();
+        if let Some(reading) = objects.reads.get_mut(id) {
+            *reading = Reading::Copying {
+                buffer,
+                bytes,
+                commands: Retained::from(commands),
+            };
+        }
     }
 
     /// Sends the copies written since the last time: before a frame's commands are committed
@@ -634,63 +714,49 @@ impl Gpu for Memory {
     }
 
     fn read(&self, image: &Image, region: (u32, u32, u32, u32)) -> isard_core::draw::gpu::Read {
-        let Handle(id) = self.objects.borrow_mut().reads.insert((image.object(), region));
+        let Handle(id) = self
+            .objects
+            .borrow_mut()
+            .reads
+            .insert(Reading::Asked(image.object(), region));
 
         isard_core::draw::gpu::Read::new(id, self.released.clone())
     }
 
-    /// Copied out at once, the queue waited for: what was sent before it drawn (Metal's frames are sent whole)
+    /// Once the commands that copied it are done (`encode_reads`), its bytes; None before, without waiting. A read no
+    /// commands have copied yet is copied by commands of its own, sent now: taken once they are done
     fn take(&self, read: &isard_core::draw::gpu::Read) -> Option<Result<Vec<u8>, String>> {
+        let id = Handle(read.id());
+        let asked = matches!(self.objects.borrow().reads.get(id)?, Reading::Asked(..));
+
+        if asked {
+            let commands = self.queue.commandBuffer()?;
+
+            self.copy_read(&commands, id);
+            commands.commit();
+
+            return None;
+        }
+
         let objects = self.objects.borrow();
-        let &(image, (x, y, width, height)) = objects.reads.get(Handle(read.id()))?;
-        let Some(texture) = objects.texture(image) else {
-            return Some(Err("a read's image gone".to_owned()));
-        };
-        let row = width as usize * 4;
-        let bytes = row * height as usize;
-        let Some(target) = self
-            .device
-            .newBufferWithLength_options(bytes.max(1), MTLResourceOptions::StorageModeShared)
+        let Reading::Copying {
+            buffer,
+            bytes,
+            commands,
+        } = objects.reads.get(id)?
         else {
-            return Some(Err("a buffer to read into".to_owned()));
-        };
-        let Some(commands) = self.queue.commandBuffer() else {
-            return Some(Err("a command buffer".to_owned()));
-        };
-        let Some(blit) = commands.blitCommandEncoder() else {
-            return Some(Err("a blit encoder".to_owned()));
+            return None;
         };
 
-        // SAFETY: the region within the image (the backend's caller asked it of a target of its size), into a buffer
-        // as large
-        unsafe {
-            blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toBuffer_destinationOffset_destinationBytesPerRow_destinationBytesPerImage(
-                texture,
-                0,
-                0,
-                MTLOrigin {
-                    x: x as usize,
-                    y: y as usize,
-                    z: 0,
-                },
-                MTLSize {
-                    width: width as usize,
-                    height: height as usize,
-                    depth: 1,
-                },
-                &target,
-                0,
-                row,
-                bytes,
-            );
+        match commands.status() {
+            MTLCommandBufferStatus::Completed => {}
+            MTLCommandBufferStatus::Error => return Some(Err("a read's commands failed".to_owned())),
+            _ => return None,
         }
-        blit.endEncoding();
-        commands.commit();
-        commands.waitUntilCompleted();
 
         // SAFETY: the buffer holds `bytes` bytes, shared with the CPU, the GPU done with it
         Some(Ok(unsafe {
-            std::slice::from_raw_parts(target.contents().cast::<u8>().as_ptr(), bytes)
+            std::slice::from_raw_parts(buffer.contents().cast::<u8>().as_ptr(), *bytes)
         }
         .to_vec()))
     }

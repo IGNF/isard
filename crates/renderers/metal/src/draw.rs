@@ -860,6 +860,26 @@ impl Renderer {
         read_back(self.device.metal(), &commands, (last, size))
     }
 
+    /// `nodes` drawn off the frame, each into its target (a probe's depth: `isard_engine::probe`), sent without waiting:
+    /// read back after through the memory (`Gpu::take` waits for the queue). The frame's textures kept as they are
+    ///
+    /// # Errors
+    ///
+    /// A node without a target, a module Metal does not take, or a pipeline it does not make
+    pub fn draw_off_frame(&self, nodes: &[Drawn<'_>]) -> Result<(), String> {
+        if nodes.iter().any(|node| node.target.is_none()) {
+            return Err("a node off the frame without its target".to_owned());
+        }
+
+        // The frame's own textures left at their size (made at the smallest before any frame): none drawn into
+        let size = self.frame.borrow().as_ref().map_or((1, 1), |frame| frame.size);
+        let (commands, ..) = self.encode_nodes(nodes, &[], [0.0; 4], size)?;
+
+        commands.commit();
+
+        Ok(())
+    }
+
     /// The Metal device it draws with: a window's layer is made on it
     #[must_use]
     pub fn device(&self) -> &ProtocolObject<dyn MTLDevice> {
@@ -1104,8 +1124,36 @@ impl Renderer {
         Ok(())
     }
 
+    /// A node's view written into its uniforms (`view`), a picking pass's views of its layers' ordinals, the pipelines
+    /// of its lists made: before any command of the frame, which then read them
+    fn prepare_node(&self, node: &Drawn<'_>, view: &Buffer) -> Result<(), String> {
+        self.memory.write(
+            view,
+            0,
+            bytemuck::bytes_of(&ViewUniforms::new(node.view, (0, node.off_camera), &node.clip)),
+        );
+        self.write_copy_views(node);
+        // A picking pass's layers each with its ordinal (the features' ids the effects read)
+        for part in node.parts.iter().filter(|p| p.pass == Pass::Pick) {
+            let layers = part.lists.iter().filter(|l| draws_colors(l.list, Pass::Pick)).count();
+
+            self.write_pick_views((node.view, &node.clip), layers)?;
+        }
+        // The pipelines first: they write nothing, the frame's copies then go before its commands
+        for part in &node.parts {
+            for FrameList { list, .. } in &part.lists {
+                for (material, _) in list.runs() {
+                    self.make(material, part.pass, (samples(node), cuts(&node.clip)))?;
+                }
+            }
+        }
+
+        Ok(())
+    }
+
     /// `nodes` and the page's `effects` encoded into a command buffer, not committed: it, the frame's resolved colors
-    /// and the last effect's image (none without one)
+    /// and the last effect's image (none without one). The reads asked so far copied at its end, once all of it is
+    /// drawn (`Gpu::read`: a probe's block, the depth copied)
     fn encode_nodes(
         &self,
         nodes: &[Drawn<'_>],
@@ -1142,26 +1190,7 @@ impl Renderer {
         let views = self.views.borrow();
 
         for (node, view) in nodes.iter().zip(views.iter()) {
-            self.memory.write(
-                view,
-                0,
-                bytemuck::bytes_of(&ViewUniforms::new(node.view, (0, node.off_camera), &node.clip)),
-            );
-            self.write_copy_views(node);
-            // A picking pass's layers each with its ordinal (the features' ids the effects read)
-            for part in node.parts.iter().filter(|p| p.pass == Pass::Pick) {
-                let layers = part.lists.iter().filter(|l| draws_colors(l.list, Pass::Pick)).count();
-
-                self.write_pick_views((node.view, &node.clip), layers)?;
-            }
-            // The pipelines first: they write nothing, the frame's copies then go before its commands
-            for part in &node.parts {
-                for FrameList { list, .. } in &part.lists {
-                    for (material, _) in list.runs() {
-                        self.make(material, part.pass, (samples(node), cuts(&node.clip)))?;
-                    }
-                }
-            }
+            self.prepare_node(node, view)?;
         }
         for effect in effects {
             self.effect(effect.source)?;
@@ -1235,8 +1264,10 @@ impl Renderer {
         drop(objects);
 
         // The page's effects over the frame, from its colors, the view the frame's
-        let frame_view = nodes.iter().position(|n| n.target.is_none()).unwrap_or(0);
-        let output = self.encode_effects(&commands, effects, &views[frame_view], (frame_image, effect_images))?;
+        let frame_view = &views[nodes.iter().position(|n| n.target.is_none()).unwrap_or(0)];
+        let output = self.encode_effects(&commands, effects, frame_view, (frame_image, effect_images))?;
+
+        self.memory.encode_reads(&commands);
 
         Ok((commands, resolved, output))
     }
