@@ -93,7 +93,8 @@ The answers are compared together; they feed the page on this path.
 In `crates/core/src/draw/shaders/layers/features/circles.wgsl`, draw the circles as squares, or tint them by their
 position on the screen. Build, then `bun run port mgrs` (an example drawing circles): the change drawn through WebGPU,
 then through the WebGL2 fallback (`port-*.png` at the root). Find where the Rust side sets the shader's inputs
-(`circles.rs`). Thrown away at the end.
+(the scene's circle layer, `crates/scene/src/data/circles.rs`: its uniforms, drawn by wgpu and Metal alike). Thrown
+away at the end.
 
 ## 9. Blurred circles (`blur`)
 
@@ -102,10 +103,11 @@ A feature from end to end, as any feature of isard: circles faded at their edge 
 
 1. The issue: the option, its unit, its default, how it meets the stroke.
 2. The API: `CircleStyle` in `packages/typescript/src/data/features.ts`, turned into the engine's numbers.
-3. The engine: `crates/renderers/wgpu/src/render/layers/features/circles.rs` and its shader
-   (`crates/core/src/draw/shaders/layers/features/circles.wgsl`), checked with `bun run port`.
+3. The engine: the scene's circle layer (`crates/scene/src/data/circles.rs`, its uniforms), its shader
+   (`crates/core/src/draw/shaders/layers/features/circles.wgsl`) and the page API's side in wgpu
+   (`crates/renderers/wgpu/src/render/layers/features/circles.rs`), checked with `bun run port`.
 4. The vector basemaps: `circle-blur` read by the basemap worker (`packages/typescript/src/decoding/basemap/geometry.ts`,
-   `src/cartography/worker/raster.ts`), beside `circle-radius`.
+   `packages/typescript/src/cartography/worker/raster.ts`), beside `circle-radius`.
 5. The example in its five versions, its picture, the docs page (`docs/layers/features.md`), `docs/api.md`, the
    changelog.
 6. Its cost measured, the checks, the pull request, the review.
