@@ -11,16 +11,16 @@ use isard_wgpu::Engine;
 use std::sync::Arc;
 
 /// The Géoplateforme's WMTS: a layer's tiles in Web Mercator (`PM`)
-const WMTS: &str = "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=normal\
+pub(super) const WMTS: &str = "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=normal\
 &TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}";
 /// The IGN terrain model (RGE ALTI and its fill-ins), raw altitudes in metres from the Géoplateforme's WMS, finest at
 /// level 15 (the SDK's `TERRAIN_URL`)
-const TERRAIN: &str = "https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap\
+pub(super) const TERRAIN: &str = "https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap\
 &LAYERS=ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES&STYLES=&CRS=EPSG:3857&BBOX={bbox}&WIDTH=256&HEIGHT=256\
 &FORMAT=image/x-bil;bits=32";
-const TERRAIN_MAX_ZOOM: u8 = 15;
+pub(super) const TERRAIN_MAX_ZOOM: u8 = 15;
 /// The white images the WMTS answers where a layer has no data (byte length, FNV-1a 64 as two words): no tile
-const BLANK_TILES: [u32; 6] = [1651, 0x941c_1842, 0xdb20_164b, 755, 0x098b_3fa2, 0xebc9_f180];
+pub(super) const BLANK_TILES: [u32; 6] = [1651, 0x941c_1842, 0xdb20_164b, 755, 0x098b_3fa2, 0xebc9_f180];
 /// The source tiles kept in memory for the levels cut from them
 const SOURCE_TILES: usize = 64;
 /// The sun of a summer evening (azimuth, altitude, degrees) and the shadows' opacity (the SDK's default)
@@ -65,6 +65,17 @@ pub enum Basemap {
     Plan,
 }
 
+impl Basemap {
+    /// Its WMTS layer and its images' format
+    #[must_use]
+    pub fn layer(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Ortho => ("ORTHOIMAGERY.ORTHOPHOTOS", "image/jpeg"),
+            Self::Plan => ("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2", "image/png"),
+        }
+    }
+}
+
 /// The map: what it keeps of its layers
 pub struct Map {
     buildings: Buildings,
@@ -82,10 +93,7 @@ impl Map {
         http: Http,
         wake: &Wake,
     ) -> Result<Self, String> {
-        let (layer, format) = match basemap {
-            Basemap::Ortho => ("ORTHOIMAGERY.ORTHOPHOTOS", "image/jpeg"),
-            Basemap::Plan => ("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2", "image/png"),
-        };
+        let (layer, format) = basemap.layer();
 
         engine.set_body(EARTH.0, EARTH.1, Some(Box::new(HALO)), RELIEF.0, RELIEF.1);
         engine.set_zoom_range(0.0, 22.0);

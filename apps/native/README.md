@@ -42,6 +42,16 @@ frames a second and their intervals, the engine's CPU time a frame (`render`, as
 frame on the main thread, the GPU time from the frame's timestamps and by part. `--screenshot out.png` draws the map
 headless once loaded and writes it.
 
+On macOS, `--backend metal` draws the map on Metal without wgpu (#528): the engine without a GPU (`isard-engine`'s
+`Map`, its frame prepared there) drawn by `isard-metal` from the frame's graph into the window's `CAMetalLayer`. So far
+the basemap over the relief, the sky and the globe, moved with the mouse (a drag pans, the wheel zooms round the
+cursor, a right drag turns and tilts); `--screenshot` works there too. The buildings, the labels, the sun and the night
+stay the wgpu backend's until the engine's other parts move to `isard-engine`.
+
+```sh
+cargo run -p isard-native --release -- --backend metal --center 6.865,45.832 --zoom 12.5 --pitch 60 --bearing 30
+```
+
 ### As a Mac application
 
 ```sh

@@ -7,6 +7,8 @@ mod controls;
 mod images;
 mod labels;
 mod map;
+#[cfg(target_os = "macos")]
+mod metal;
 mod network;
 mod profile;
 
@@ -50,6 +52,8 @@ Usage: isard-native [options]
   --profile[=WAIT_S]       once loaded (15 s by default), the moves of `bun run profile`, their frame times
                            printed, then quits
   --screenshot PATH        no window: the map drawn headless once loaded, written to PATH as a PNG
+  --backend wgpu|metal     drawn through wgpu (default) or on Metal without it (macOS; the basemap over the relief
+                           so far)
 
 Drag to pan, right-drag (or Ctrl or Shift and drag) to turn and tilt, scroll or pinch to zoom, rotate two fingers to
 turn; the arrows pan, Shift and the arrows turn and tilt; Escape quits.";
@@ -64,6 +68,8 @@ struct Options {
     cache: bool,
     profile: Option<f64>,
     screenshot: Option<String>,
+    /// Drawn on Metal without wgpu (`--backend metal`, macOS: `metal`)
+    metal: bool,
 }
 
 impl Options {
@@ -77,6 +83,7 @@ impl Options {
             cache: true,
             profile: None,
             screenshot: None,
+            metal: false,
         };
         let number = |value: Option<String>, name: &str| {
             value
@@ -118,6 +125,11 @@ impl Options {
                 }
                 "--pixel-ratio" => options.pixel_ratio = Some(number(args.next(), "--pixel-ratio")?),
                 "--no-cache" => options.cache = false,
+                "--backend" => match args.next().as_deref() {
+                    Some("wgpu") => options.metal = false,
+                    Some("metal") if cfg!(target_os = "macos") => options.metal = true,
+                    _ => return Err("--backend: wgpu, or metal on macOS".into()),
+                },
                 "--screenshot" => options.screenshot = Some(args.next().ok_or("--screenshot: a path")?),
                 "--profile" => options.profile = Some(PROFILE_WAIT_MS),
                 "--help" | "-h" => return Err(HELP.into()),
@@ -429,6 +441,26 @@ pub fn main() {
             std::process::exit(2);
         }
     };
+    #[cfg(target_os = "macos")]
+    if options.metal {
+        let metal = metal::Options {
+            view: options.view,
+            basemap: options.basemap,
+            cache: options.cache,
+            size: options.size,
+            screenshot: options
+                .screenshot
+                .clone()
+                .map(|path| (path, options.pixel_ratio.unwrap_or(1.0))),
+        };
+
+        if let Err(error) = metal::run(metal) {
+            eprintln!("isard-native: {error}");
+            std::process::exit(1);
+        }
+
+        return;
+    }
     if let Some(path) = &options.screenshot {
         if let Err(error) = screenshot(&options, path) {
             eprintln!("isard-native: {error}");
