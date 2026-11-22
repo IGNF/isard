@@ -112,6 +112,47 @@ impl Shared {
     }
 
     /// A pipeline layout of these groups, after the view's
+    /// The pipelines of custom material `id` in `pass` (`clipped`: cut by the clipping volume), its module and steps made
+    /// when first asked; clones (a pipeline is a handle): the cache lets them go once no layer holds the material
+    pub fn custom_steps(
+        &self,
+        id: isard_core::draw::custom::CustomId,
+        pass: isard_core::draw::Pass,
+        clipped: bool,
+    ) -> Vec<wgpu::RenderPipeline> {
+        let steps = self.materials.custom.borrow().get(&id).cloned();
+        let steps = steps.unwrap_or_else(|| {
+            let device = self.memory.device();
+            let layout = self.materials.custom_layout.get_or_init(|| custom_layout(device));
+            let pipeline_layout = self.pipeline_layout(device, "custom", &[layout]);
+            // A family of one: its material named once, for as long as the program runs (an id is a few bytes)
+            let materials: &'static [isard_core::draw::Material] =
+                Box::leak(Box::new([isard_core::draw::Material::Custom(id)]));
+            let made = Rc::new(draw::steps::Steps::new(
+                device,
+                self,
+                pipeline_layout,
+                ("custom", materials),
+            ));
+
+            self.materials.custom.borrow_mut().insert(id, made.clone());
+            made
+        });
+
+        steps
+            .get(isard_core::draw::Material::Custom(id), pass, clipped)
+            .to_vec()
+    }
+
+    /// Lets go the pipelines of the custom materials no layer holds any more (`custom::in_use`): their modules and
+    /// pipelines freed, made again if one comes back
+    pub fn sweep_custom(&self) {
+        self.materials
+            .custom
+            .borrow_mut()
+            .retain(|&id, _| isard_core::draw::custom::in_use(id));
+    }
+
     pub fn pipeline_layout(
         &self,
         device: &wgpu::Device,
@@ -504,4 +545,23 @@ pub fn array_layers(n: u32) -> u32 {
     let n = n.max(2);
 
     if n.is_multiple_of(6) { n + 1 } else { n }
+}
+
+/// The layout of a custom material's group (1): the engine's uniforms (`isard`), the layer's own
+fn custom_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    let uniform = |binding| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Uniform,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        count: None,
+    };
+
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("custom"),
+        entries: &[uniform(0), uniform(1)],
+    })
 }

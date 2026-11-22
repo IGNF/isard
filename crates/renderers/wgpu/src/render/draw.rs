@@ -210,6 +210,14 @@ fn groups_of(bindings: draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
             Some((groups::vector_pixels(shared, &pixels)?, None)),
         ]),
         draw::Bindings::None => Some([None, None, None]),
+        draw::Bindings::Custom { group } => Some([
+            Some((
+                groups::custom(shared, shared.materials.custom_layout.get()?, &group),
+                None,
+            )),
+            None,
+            None,
+        ]),
         draw::Bindings::Shade { shade } => {
             let pipelines = shared.materials.shade.get()?;
 
@@ -279,6 +287,10 @@ pub struct Materials {
     pub tiles3d: OnceCell<Rc<crate::render::layers::tiles3d::materials::Pipelines>>,
     /// A point cloud's (`Material::Points`)
     pub points: OnceCell<Rc<crate::render::layers::points::Pipelines>>,
+    /// The custom materials' pipelines (`Material::Custom`), each made when first drawn, let go once no layer holds
+    /// its material (`custom::in_use`, `sweep_custom`); and the layout of their group (1)
+    pub custom: std::cell::RefCell<std::collections::HashMap<draw::custom::CustomId, Rc<steps::Steps>>>,
+    pub custom_layout: OnceCell<wgpu::BindGroupLayout>,
     /// Its splats' kernels and material (`compute::Kernel::Splats*`, `Material::Splats`; WebGPU and native)
     #[cfg(not(feature = "webgl"))]
     pub kernels: OnceCell<Rc<crate::render::layers::tiles3d::kernels::Kernels>>,
@@ -373,7 +385,16 @@ pub fn encode_part(
             )
         });
 
-        for pipeline in encode.shared.materials.steps(material, at, encode.clipped) {
+        let custom = match material {
+            Material::Custom(id) => encode.shared.custom_steps(id, at, encode.clipped),
+            _ => Vec::new(),
+        };
+        let pipelines = match material {
+            Material::Custom(_) => custom.as_slice(),
+            _ => encode.shared.materials.steps(material, at, encode.clipped),
+        };
+
+        for pipeline in pipelines {
             let mut bound: [Option<(wgpu::BindGroup, Option<u32>)>; 3] = [None, None, None];
 
             pass.set_pipeline(pipeline);

@@ -802,6 +802,12 @@ pub enum Bindings<'a> {
         /// sampler compared): the samplers the backend's
         shade: Group<'a>,
     },
+    /// A custom material's draw (`Material::Custom`), its group at 1: the engine's uniforms (`isard`, binding 0), the
+    /// layer's own uniforms (binding 1, the group's first object: a buffer) if its WGSL declares them
+    Custom {
+        /// Its group
+        group: Group<'a>,
+    },
     /// A draw of a material reading no view, its one group at 0 (`Material::view`): the backdrop's (`Space`,
     /// `Atmosphere`, `Globe`)
     Own {
