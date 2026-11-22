@@ -172,6 +172,9 @@ pub enum Blend {
     Premultiplied,
     /// Multiplied into what is drawn, its alpha kept (`src·dst`, alpha `dst`): the shadows and the night
     Multiply,
+    /// Its alpha written, the target's colors kept (color `dst`, alpha `src`): a raster mask clearing a tile's texels,
+    /// their colors left for the filtering at the cut
+    Transparent,
 }
 
 /// What a step does with the stencil
@@ -201,6 +204,14 @@ pub enum Stencil {
     Mark,
     /// Drawn where the stencil holds the draw's reference, left as it is: the pixels a tile's box marked
     Marked,
+    /// A raster mask's polygon's rings inverting the stencil's low bit (`MASK_COUNT`: even-odd, its holes)
+    MaskCount,
+    /// Its box marking the high bit (`MASK_KEPT`, the draw's reference) where the low one is set, clearing it: the
+    /// polygons joined in the high bit
+    MaskJoin,
+    /// Drawn where the high bit equals the draw's reference (`MASK_KEPT` outside the polygons, 0 inside), left as it
+    /// is: the texels the mask leaves out
+    MaskCleared,
 }
 
 /// A step a material is drawn in: its pipeline's interface
@@ -877,6 +888,57 @@ const PIXELS_INSIDE: [Step; 1] = [Step {
     blend: Blend::Replace,
 }];
 
+/// The stencil's bit a raster mask's polygon's rings count in (`Stencil::MaskCount`)
+pub const MASK_COUNT: u8 = 0x01;
+/// The stencil's bit of a raster mask's polygons joined (`Stencil::MaskJoin`)
+pub const MASK_KEPT: u8 = 0x80;
+
+/// The part of a raster mask cutting a tile of a pool (`Material::RasterMask`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MaskPart {
+    /// A polygon's rings (triangles of its points), counted in the stencil's low bit
+    Rings,
+    /// Its box, joining it into the high bit
+    Box,
+    /// A triangle over the slot, clearing the texels the mask leaves out
+    Cover,
+}
+
+/// A raster mask's polygon's points (`MaskPart::Rings`, `Box`): a vec2 each, clip space over the slot
+const MASK_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
+    stride: 8,
+    attributes: &[Attribute {
+        location: 0,
+        format: Format::Float32x2,
+        offset: 0,
+    }],
+    rate: Rate::Vertex,
+}];
+/// A polygon's rings counted, its box joining it, nothing written but the stencil
+const MASK_RINGS: [Step; 1] = [Step {
+    vertex: "ring",
+    fragment: "transparent",
+    depth_write: false,
+    compare: Compare::Always,
+    stencil: Stencil::MaskCount,
+    colors: false,
+    blend: Blend::Replace,
+}];
+const MASK_BOX: [Step; 1] = [Step {
+    stencil: Stencil::MaskJoin,
+    ..MASK_RINGS[0]
+}];
+/// The slot's texels the mask leaves out cleared: their alpha alone
+const MASK_COVER: [Step; 1] = [Step {
+    vertex: "cover",
+    fragment: "transparent",
+    depth_write: false,
+    compare: Compare::Always,
+    stencil: Stencil::MaskCleared,
+    colors: true,
+    blend: Blend::Transparent,
+}];
+
 /// The part of a vector tile's box drawing its pixels' colors over the relief (`Material::VectorPixels`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PixelPart {
@@ -1329,6 +1391,7 @@ impl Material {
             Self::Network { .. } | Self::NetworkHeat => Shader::Network,
             Self::HeatBlur | Self::HeatLay => Shader::Heat,
             Self::VectorGround => Shader::VectorGround,
+            Self::RasterMask { .. } => Shader::RasterMask,
             Self::VectorPixels { .. } => Shader::VectorPixels,
             Self::Flow => Shader::Flow,
             Self::Symbols { .. } => Shader::Symbols,
@@ -1380,7 +1443,8 @@ impl Material {
                 colors: &[TargetFormat::GroundPoints],
                 depth: Some(TargetFormat::Depth),
             },
-            Self::VectorPixels { .. } => Offscreen {
+            // A pool's slot, its stencil
+            Self::VectorPixels { .. } | Self::RasterMask { .. } => Offscreen {
                 colors: &[TargetFormat::Colors],
                 depth: Some(TargetFormat::Depth),
             },
@@ -1405,6 +1469,7 @@ impl Material {
                 | Self::SplatsCompose
                 | Self::HeatBlur
                 | Self::HeatLay
+                | Self::RasterMask { .. }
         )
     }
 
@@ -1443,6 +1508,10 @@ impl Material {
                 front: Winding::Counterclockwise,
                 cull: false,
             },
+            // A raster mask's rings and boxes: their points, indexed in order
+            Self::RasterMask {
+                part: MaskPart::Rings | MaskPart::Box,
+            } => one(&MASK_BUFFER, Topology::Triangles),
             // A tile's box (36 vertices, no buffers): its faces in front of the ground marking its pixels, culled behind;
             // its faces turned away (wound the other way: culled in front) coloring them
             Self::VectorPixels { part } => Vertices {
@@ -1489,7 +1558,8 @@ impl Material {
             | Self::FillFeatures
             | Self::HeatBlur
             | Self::HeatLay
-            | Self::VectorGround => Vertices {
+            | Self::VectorGround
+            | Self::RasterMask { part: MaskPart::Cover } => Vertices {
                 buffers: &[],
                 topology: Topology::Triangles,
                 front: Winding::Counterclockwise,
@@ -1582,7 +1652,8 @@ impl Material {
                 | Self::HeatBlur
                 | Self::HeatLay
                 | Self::VectorGround
-                | Self::VectorPixels { .. },
+                | Self::VectorPixels { .. }
+                | Self::RasterMask { .. },
                 _,
             ) => screen_steps(self, pass),
             (
@@ -1632,6 +1703,9 @@ const fn screen_steps(material: Material, pass: Pass) -> &'static [Step] {
             },
             Pass::Offscreen,
         ) => &PIXELS_INSIDE,
+        (Material::RasterMask { part: MaskPart::Rings }, Pass::Offscreen) => &MASK_RINGS,
+        (Material::RasterMask { part: MaskPart::Box }, Pass::Offscreen) => &MASK_BOX,
+        (Material::RasterMask { part: MaskPart::Cover }, Pass::Offscreen) => &MASK_COVER,
         _ => &[],
     }
 }
@@ -1812,6 +1886,9 @@ mod tests {
             Material::VectorPixels {
                 part: PixelPart::Inside,
             },
+            Material::RasterMask { part: MaskPart::Rings },
+            Material::RasterMask { part: MaskPart::Box },
+            Material::RasterMask { part: MaskPart::Cover },
         ];
 
         for material in materials {

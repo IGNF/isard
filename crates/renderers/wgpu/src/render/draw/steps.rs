@@ -6,7 +6,7 @@
 use crate::render::shaders;
 use crate::render::{Clippable, Shared};
 use isard_core::draw::material::{
-    self, Blend, Compare, Rate, Stencil, Step, Topology, VertexBuffer, Vertices, Winding,
+    self, Blend, Compare, MASK_COUNT, MASK_KEPT, Rate, Stencil, Step, Topology, VertexBuffer, Vertices, Winding,
 };
 use isard_core::draw::{Material, Pass};
 
@@ -303,6 +303,15 @@ const fn blend(blend: Blend) -> Option<wgpu::BlendState> {
         Blend::Sum => Some(wgpu::BlendState { color: SUM, alpha: SUM }),
         Blend::Premultiplied => Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
         Blend::Multiply => Some(crate::render::MULTIPLY),
+        // The alpha written, the colors kept
+        Blend::Transparent => Some(wgpu::BlendState {
+            color: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::Zero,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Add,
+            },
+            alpha: wgpu::BlendComponent::REPLACE,
+        }),
     }
 }
 
@@ -395,6 +404,41 @@ pub(crate) fn stencil(stencil: Stencil) -> wgpu::StencilState {
             wgpu::StencilState {
                 write_mask: 0,
                 ..both(marked, marked)
+            }
+        }
+        // A raster mask's bits: its rings inverting the low one, its box joining it into the high one, the cover
+        // where the high one equals the draw's reference
+        Stencil::MaskCount => {
+            let count = face(
+                wgpu::CompareFunction::Always,
+                (keep, keep, wgpu::StencilOperation::Invert),
+            );
+
+            wgpu::StencilState {
+                read_mask: u32::from(MASK_COUNT),
+                write_mask: u32::from(MASK_COUNT),
+                ..both(count, count)
+            }
+        }
+        Stencil::MaskJoin => {
+            let join = face(
+                wgpu::CompareFunction::NotEqual,
+                (keep, keep, wgpu::StencilOperation::Replace),
+            );
+
+            wgpu::StencilState {
+                read_mask: u32::from(MASK_COUNT),
+                write_mask: u32::from(MASK_COUNT | MASK_KEPT),
+                ..both(join, join)
+            }
+        }
+        Stencil::MaskCleared => {
+            let cleared = face(wgpu::CompareFunction::Equal, (keep, keep, keep));
+
+            wgpu::StencilState {
+                read_mask: u32::from(MASK_KEPT),
+                write_mask: 0,
+                ..both(cleared, cleared)
             }
         }
     }

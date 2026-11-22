@@ -14,7 +14,7 @@ use isard_core::draw::compute::{DispatchList, Dispatched, Kernel, WORKGROUP};
 use isard_core::draw::effect::{self, EffectDraw};
 use isard_core::draw::gpu::{Buffer, Gpu, Image, Object, TargetFormat};
 use isard_core::draw::graph::{Drawn, Part};
-use isard_core::draw::material::{self, Blend, Compare, Stencil, Step};
+use isard_core::draw::material::{self, Blend, Compare, MASK_COUNT, MASK_KEPT, Stencil, Step};
 use isard_core::draw::shaders::Shader;
 use isard_core::draw::view::{Clip, NO_CLIP, ViewUniforms};
 use isard_core::draw::{Bindings, Draw, DrawList, Group, Material, Mesh, Pass, Resources};
@@ -102,7 +102,13 @@ impl Frame {
             }
             Stencil::None | Stencil::Count | Stencil::Counted => self.encoder.setStencilReferenceValue(0),
             // Each draw's reference (`Draw::reference`), the stencil the layer's own (`own_stencil`) or its pass's
-            Stencil::Level | Stencil::Leveled | Stencil::Mark | Stencil::Marked => {}
+            Stencil::Level
+            | Stencil::Leveled
+            | Stencil::Mark
+            | Stencil::Marked
+            | Stencil::MaskCount
+            | Stencil::MaskJoin
+            | Stencil::MaskCleared => {}
         }
 
         Ok(())
@@ -248,6 +254,7 @@ fn groups_of(bindings: Bindings<'_>) -> Vec<Group<'_>> {
         } => vec![overlay, features, circles],
         Bindings::Ground { ground } => vec![ground],
         Bindings::Own { group } => vec![group],
+        Bindings::None => Vec::new(),
     }
 }
 
@@ -427,7 +434,7 @@ fn node_pass(
     let depth = target.depth.map(texture).transpose()?;
 
     Ok(offscreen(
-        (&colors, target.layer),
+        (&colors, target.layer, target.load_colors),
         depth.map(|depth| (depth, target.depth_ops)),
     ))
 }
@@ -436,7 +443,7 @@ fn node_pass(
 /// pass to read (its depth not when `depth_kept` is false: a layer's off the frame, tested in the pass alone, what is
 /// read after packed in its colors), its stencil cleared
 fn offscreen(
-    (colors, layer): (&[&ProtocolObject<dyn MTLTexture>], u32),
+    (colors, layer, load): (&[&ProtocolObject<dyn MTLTexture>], u32, bool),
     depth: Option<(&ProtocolObject<dyn MTLTexture>, isard_core::draw::graph::DepthOps)>,
 ) -> Retained<MTLRenderPassDescriptor> {
     let pass = MTLRenderPassDescriptor::new();
@@ -448,7 +455,12 @@ fn offscreen(
         attachment.setTexture(Some(color));
         // Its layer, an array's (`Gpu::target_layers`)
         attachment.setSlice(layer as usize);
-        attachment.setLoadAction(MTLLoadAction::Clear);
+        // Kept from before (a raster mask's pool), else cleared
+        attachment.setLoadAction(if load {
+            MTLLoadAction::Load
+        } else {
+            MTLLoadAction::Clear
+        });
         attachment.setStoreAction(MTLStoreAction::Store);
         attachment.setClearColor(MTLClearColor {
             red: 0.0,
@@ -501,6 +513,7 @@ const fn factors(blend: Blend) -> Option<[MTLBlendFactor; 4]> {
         Blend::Sum => Some([one, one, one, one]),
         Blend::Premultiplied => Some([one, over, one, over]),
         Blend::Multiply => Some([MTLBlendFactor::DestinationColor, zero, zero, one]),
+        Blend::Transparent => Some([zero, one, one, zero]),
     }
 }
 
@@ -554,6 +567,29 @@ fn stencil_state(stencil: Stencil) -> [Option<Retained<MTLStencilDescriptor>>; 2
         Stencil::Marked => [0, 1].map(|_| {
             let face = face(MTLCompareFunction::Equal, (keep, keep, keep))?;
 
+            face.setWriteMask(0);
+            Some(face)
+        }),
+        // A raster mask's bits: its rings inverting the low one, its box joining it into the high one, the cover
+        // where the high one equals the draw's reference
+        Stencil::MaskCount => [0, 1].map(|_| {
+            let face = face(MTLCompareFunction::Always, (keep, keep, MTLStencilOperation::Invert))?;
+
+            face.setReadMask(u32::from(MASK_COUNT));
+            face.setWriteMask(u32::from(MASK_COUNT));
+            Some(face)
+        }),
+        Stencil::MaskJoin => [0, 1].map(|_| {
+            let face = face(MTLCompareFunction::NotEqual, (keep, keep, MTLStencilOperation::Replace))?;
+
+            face.setReadMask(u32::from(MASK_COUNT));
+            face.setWriteMask(u32::from(MASK_COUNT | MASK_KEPT));
+            Some(face)
+        }),
+        Stencil::MaskCleared => [0, 1].map(|_| {
+            let face = face(MTLCompareFunction::Equal, (keep, keep, keep))?;
+
+            face.setReadMask(u32::from(MASK_KEPT));
             face.setWriteMask(0);
             Some(face)
         }),
@@ -849,7 +885,7 @@ impl Renderer {
         let depth = texture(metal, (DEPTH, MTLTextureType::Type2D, usage), size, 1);
         let commands = self.queue.commandBuffer().ok_or("a command buffer")?;
         let pass = offscreen(
-            (&[&color], 0),
+            (&[&color], 0, false),
             Some((
                 &depth,
                 isard_core::draw::graph::DepthOps {
@@ -1464,7 +1500,12 @@ impl Renderer {
         let referenced = |stencil| {
             matches!(
                 stencil,
-                Stencil::Level | Stencil::Leveled | Stencil::Mark | Stencil::Marked
+                Stencil::Level
+                    | Stencil::Leveled
+                    | Stencil::Mark
+                    | Stencil::Marked
+                    | Stencil::MaskJoin
+                    | Stencil::MaskCleared
             )
         };
 

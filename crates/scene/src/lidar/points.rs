@@ -328,6 +328,7 @@ impl PointDraws {
             colors: lit.colors.iter().collect(),
             depth: Some(&lit.depth),
             layer: 0,
+            load_colors: false,
             depth_ops: isard_core::draw::graph::DepthOps::default(),
         })
     }
