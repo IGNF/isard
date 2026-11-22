@@ -19,21 +19,21 @@ impl Engine {
     /// Globe (true) or Web Mercator (false)
     #[wasm_bindgen(js_name = setGlobe)]
     pub fn set_globe(&mut self, globe: bool) {
-        self.camera.globe = globe;
+        self.nav.camera.globe = globe;
     }
 
     /// A flat view in a projected CRS in place of Web Mercator's plane, by its EPSG code (`Projection::from_epsg`):
     /// Lambert-93, the CC zones, the UTM zones; none (or another code): Web Mercator's
     #[wasm_bindgen(js_name = setPlane)]
     pub fn set_plane(&mut self, code: Option<u32>) {
-        self.camera.plane = code.and_then(isard_geodesy::projection::Projection::from_epsg);
+        self.nav.camera.plane = code.and_then(isard_geodesy::projection::Projection::from_epsg);
     }
 
     /// Seen through parallel rays (an orthographic projection) on the plane, at the scale the perspective has at the
     /// center; the perspective on the globe
     #[wasm_bindgen(js_name = setOrthographic)]
     pub fn set_orthographic(&mut self, orthographic: bool) {
-        self.camera.orthographic = orthographic;
+        self.nav.camera.orthographic = orthographic;
     }
 
     /// How tiles load and show: `true`, immediately (everything visible loads, no fade, the default); `false`,
@@ -61,7 +61,7 @@ impl Engine {
                 (-0.01 * radius, 0.01 * radius)
             };
 
-            self.camera.body = isard_geodesy::body::Body {
+            self.nav.camera.body = isard_geodesy::body::Body {
                 radius,
                 flattening,
                 relief,
@@ -179,7 +179,7 @@ impl Engine {
         loader: Option<crate::host::TileLoader>,
     ) {
         let exaggeration = exaggeration.max(0.0) as f32;
-        let body = self.camera.body;
+        let body = self.nav.camera.body;
         let (min_z, max_z) = terrain_levels(&body, max_z);
         let geoid = terrain_geoid(geoid, &body);
 

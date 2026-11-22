@@ -184,7 +184,7 @@ impl Engine {
     /// whether they moved (none in view, or no field: the map need not be drawn again)
     #[wasm_bindgen(js_name = stepFlow)]
     pub fn step_flow(&mut self, id: u32, seconds: f64) -> bool {
-        let spawn = Spawn::new(&self.camera, self.view_bounds());
+        let spawn = Spawn::new(&self.nav.camera, self.view_bounds());
         let shared = self.shared.clone();
 
         self.layer_mut::<FlowLayer>(id)

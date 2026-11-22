@@ -30,7 +30,7 @@ use crate::render::shared::grid::Grid;
 use crate::render::shared::view::ViewBinding;
 use glam::DVec2;
 use isard_core::raster::mask::Mask;
-use isard_core::view::camera::{Camera, View};
+use isard_core::view::camera::View;
 use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -90,24 +90,56 @@ enum Slot {
     Layer(Box<dyn Layer>),
 }
 
-/// Who last placed the camera
-enum Control {
-    /// Set by the application (`setCamera`, `setFirstPerson`): it keeps its center as the relief comes in
-    App,
-    /// Moved by the user (drag, zoom, turn): finer relief keeps the eye in place (`Camera::settle_elevation`)
-    User {
-        /// The camera as the user's last move left it (center, zoom, elevation): each settle onto finer relief starts
-        /// from it, so that where the camera ends depends on the relief only, not on the order its tiles arrived in
-        base: Option<(DVec2, f64, f64)>,
-    },
+/// What the camera asks of the engine about what it drew (`isard_engine::navigation::Ground`): the relief kept on the
+/// CPU, the copy of the scene's depth
+struct EngineGround<'a> {
+    terrain: &'a Option<(RasterSource, f32)>,
+    depth_copy: &'a RefCell<Option<picking::surface::DepthCopy>>,
+    memory: &'a crate::render::draw::memory::Memory,
+    pixel_ratio: f64,
+}
+
+/// The engine's ground (`EngineGround`), borrowing only the fields it reads: the camera's state (`nav`) stays free to
+/// move by it
+macro_rules! ground {
+    ($engine:expr) => {
+        $crate::engine::EngineGround {
+            terrain: &$engine.terrain,
+            depth_copy: &$engine.depth_copy,
+            memory: &$engine.shared.memory,
+            pixel_ratio: $engine.pixel_ratio,
+        }
+    };
+}
+pub(in crate::engine) use ground;
+
+impl isard_engine::navigation::Ground for EngineGround<'_> {
+    fn relief_at(&self, m: DVec2) -> Option<f64> {
+        let (source, exaggeration) = self.terrain.as_ref()?;
+
+        source.altitude(m).map(|h| h * f64::from(*exaggeration))
+    }
+
+    fn depth_at(&self, x: f64, y: f64) -> Option<(f64, View)> {
+        // The copies mapped since the last frame read first (the frame that stopped the camera)
+        if let Some(copy) = self.depth_copy.borrow_mut().as_mut() {
+            copy.poll(self.memory);
+        }
+
+        let copy = self.depth_copy.borrow();
+        let (depth, view) = copy.as_ref()?.depth_at((x * self.pixel_ratio, y * self.pixel_ratio))?;
+
+        Some((depth, view.clone()))
+    }
 }
 
 /// A map on one canvas: its device, its camera, what it draws. Draws only when `render` is called (the JavaScript
 /// side calls it after `redraw` asks for a frame)
 #[wasm_bindgen]
 pub struct Engine {
+    /// The camera's state (`isard_engine::navigation`): where it stands, who placed it, what it remembers
+    pub(crate) nav: isard_engine::navigation::Navigation,
     pub(crate) gpu: Gpu,
-    pub(crate) camera: Camera,
     pixel_ratio: f64,
     /// Asks the page for a new frame (the `redraw` callback of `create`)
     pub(crate) redraw: Rc<dyn Fn()>,
@@ -187,40 +219,14 @@ pub struct Engine {
     next_id: u32,
     /// Relief under the raster layers: the elevation source and its vertical exaggeration
     terrain: Option<(RasterSource, f32)>,
-    /// The relief's generation the camera last followed (`follow_relief`): finer relief arrived since asks a frame
-    relief_followed: u64,
     /// Tiles were still loading in the last frame (`render`): the floor under the center measured again meanwhile
     /// (`surface_under_center`)
     tiles_loading: bool,
-    /// The highest ground of the relief loaded per tile, what the tiles' selection lifts them to (`select_lifted`)
-    relief_tops: isard_core::view::camera::ReliefTops,
     /// What an immersive session draws with, once one has drawn (`xr`)
     #[cfg(target_arch = "wasm32")]
     xr: Option<xr::Xr>,
     /// How tiles load and show
     loading: Loading,
-    /// View of the last frame: what is on screen
-    drawn: Option<View>,
-    /// Destination of a camera flight, with a generation number
-    preload: Option<(u64, Camera)>,
-    preload_generation: u64,
-    /// Last drag or zoom point (CSS pixels) and the altitude of the ground grabbed there (metres, exaggeration
-    /// included): the next move from that point keeps the same ground point under the cursor
-    grab: Option<(DVec2, f64)>,
-    /// The point a drag turns the camera around (`setPivot`): Mercator, and its altitude (metres, exaggeration
-    /// included); the center without one
-    pivot: Option<(DVec2, f64)>,
-    /// Who last placed the camera, which says how it follows finer relief (`follow_relief`)
-    control: Control,
-    /// What the camera's eye does not go through (`setCollisions`)
-    collisions: camera::Collisions,
-    /// The pitch and zoom the application set, where the collisions drew the frame with others (`keep_eye_clear`):
-    /// given back at the next frame and read by `camera`, so that a camera set at each frame (`follow`) is the same
-    /// again once nothing is in the way
-    held: Option<(f64, f64)>,
-    /// Camera of the last frame and when it last changed (ms)
-    last_camera: [u64; 5],
-    moved_at: f64,
 }
 
 /// The web adapter's constructor: the engine of a canvas
@@ -284,6 +290,7 @@ impl Engine {
         let grid = Grid::new(&shared.memory);
 
         Self {
+            nav: isard_engine::navigation::Navigation::default(),
             raster_pass: RasterPass::new(&shared, grid.scene()),
             backdrop: Backdrop::new(&shared, grid.scene()),
             grid,
@@ -301,15 +308,11 @@ impl Engine {
             layers: Vec::new(),
             next_id: 1,
             terrain: None,
-            relief_followed: 0,
             tiles_loading: false,
-            relief_tops: isard_core::view::camera::ReliefTops::default(),
             #[cfg(target_arch = "wasm32")]
             xr: None,
             loading: Loading::IMMEDIATE,
-            drawn: None,
             gpu,
-            camera: Camera::new(2.424_573, 48.845_726, 13.0),
             pixel_ratio: 1.0,
             redraw,
             #[cfg(target_arch = "wasm32")]
@@ -336,16 +339,6 @@ impl Engine {
             cache_budget: CACHE_BUDGET,
             tiles_held: 0,
             background: [0.95, 0.95, 0.94],
-            preload: None,
-            preload_generation: 0,
-            grab: None,
-            pivot: None,
-            control: Control::App,
-            collisions: camera::Collisions::default(),
-            held: None,
-            last_camera: [0; 5],
-            // Still until the camera first moves
-            moved_at: f64::NEG_INFINITY,
         }
     }
 }
@@ -362,8 +355,8 @@ impl Engine {
     pub fn resize(&mut self, width: f64, height: f64, pixel_ratio: f64) {
         // A size that is not a number keeps the last one
         if width.is_finite() && height.is_finite() {
-            self.camera.width = width.max(1.0);
-            self.camera.height = height.max(1.0);
+            self.nav.camera.width = width.max(1.0);
+            self.nav.camera.height = height.max(1.0);
         }
         if pixel_ratio.is_finite() && pixel_ratio > 0.0 {
             self.pixel_ratio = pixel_ratio;
@@ -427,7 +420,7 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(js_name = vectorTilesInView)]
     pub fn vector_tiles_in_view(&self, min_z: u8, max_z: u8, reach: f64, previous: &[u32]) -> Vec<u32> {
-        let view = self.drawn.clone().unwrap_or_else(|| self.camera.view());
+        let view = self.nav.drawn.clone().unwrap_or_else(|| self.nav.camera.view());
         let mut held = isard_core::view::tiles::Previous::default();
 
         held.hold(
@@ -443,7 +436,7 @@ impl Engine {
             (min_z, max_z),
             2.0 * isard_scene::ground::TILE_PX,
             reach,
-            (&self.relief_tops, &held),
+            (&self.nav.relief_tops, &held),
         );
 
         tiles.sort_by(|a, b| a.priority.total_cmp(&b.priority));
@@ -459,7 +452,7 @@ impl Engine {
     #[wasm_bindgen(js_name = localMatrix)]
     #[must_use]
     pub fn local_matrix(&self, lon: f64, lat: f64, altitude: f64) -> Vec<f32> {
-        let view = self.drawn.clone().unwrap_or_else(|| self.camera.view());
+        let view = self.nav.drawn.clone().unwrap_or_else(|| self.nav.camera.view());
 
         (view.view_proj * view.enu_matrix(glam::DVec3::new(lon, lat, altitude)))
             .to_cols_array()
@@ -612,9 +605,12 @@ impl Engine {
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
     /// the CPU: what the camera orbits; None without relief or before its tiles
     fn relief_at(&self, m: DVec2) -> Option<f64> {
-        let (source, exaggeration) = self.terrain.as_ref()?;
+        isard_engine::navigation::Ground::relief_at(&self.ground_view(), m)
+    }
 
-        source.altitude(m).map(|h| h * f64::from(*exaggeration))
+    /// What the camera asks about what was drawn (`isard_engine::navigation::Ground`)
+    fn ground_view(&self) -> EngineGround<'_> {
+        ground!(self)
     }
 }
 
@@ -735,7 +731,7 @@ impl Engine {
                 max_z,
                 ground: ground.unwrap_or(true),
                 elevation: false,
-                body: self.camera.body,
+                body: self.nav.camera.body,
                 geoid: false,
                 size: size.unwrap_or(256).clamp(16, 1024),
                 loader,

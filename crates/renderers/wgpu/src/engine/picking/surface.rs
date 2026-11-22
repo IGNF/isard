@@ -12,12 +12,13 @@
 //! another (`lineOfSight`) is measured so too, the probe looking from the one at the other (`isard_core::analysis::sight`)
 
 use crate::engine::analysis::viewshed::{texture_entry, uniform_entry};
-use crate::engine::{Engine, Slot, scene};
+use crate::engine::{Engine, scene};
 use crate::layer::Encode;
 use crate::render::shaders::{self, Shader};
 use glam::{DVec2, DVec3, DVec4};
 use isard_core::view::camera::{self, Camera, View};
 use isard_core::view::cube::{DOWN, face_view};
+use isard_engine::navigation::{Arm, EyeTop};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -282,7 +283,7 @@ impl DepthCopy {
 
     /// The last copy's depth (0 to 1) under a device pixel, and the view it was drawn with; None where nothing was
     /// drawn
-    fn depth_at(&self, (x, y): (f64, f64)) -> Option<(f64, &View)> {
+    pub(in crate::engine) fn depth_at(&self, (x, y): (f64, f64)) -> Option<(f64, &View)> {
         let copy = self.last.as_ref()?;
         let step = f64::from(copy.step);
         let (i, j) = ((x / step).floor(), (y / step).floor());
@@ -308,31 +309,6 @@ fn unpack_depth([r, g, b, a]: [u8; 4]) -> Option<f64> {
     (a > 127).then(|| f64::from(u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16)) / 16_777_215.0)
 }
 
-impl Engine {
-    /// What the last copy of the scene's depth holds under a screen point (CSS pixels): its Mercator position, its
-    /// altitude and the relief's there (metres, exaggeration included); None where nothing was drawn
-    pub(in crate::engine) fn surface_point(&self, x: f64, y: f64) -> Option<(DVec2, f64, f64)> {
-        // The copies mapped since the last frame read first (the frame that stopped the camera)
-        if let Some(copy) = self.depth_copy.borrow_mut().as_mut() {
-            copy.poll(&self.shared.memory);
-        }
-
-        let copy = self.depth_copy.borrow();
-        let (depth, view) = copy.as_ref()?.depth_at((x * self.pixel_ratio, y * self.pixel_ratio))?;
-        let ndc = DVec4::new(
-            2.0 * x / self.camera.width - 1.0,
-            1.0 - 2.0 * y / self.camera.height,
-            2.0 * depth - 1.0,
-            1.0,
-        );
-        let p = view.inverse * ndc;
-        let altitude = Camera::altitude_of(view, p.truncate() / p.w);
-        let m = self.camera.ground_at(view, x, y, altitude)?;
-
-        Some((m, altitude, self.relief_at(m).unwrap_or(0.0)))
-    }
-}
-
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Engine {
@@ -342,7 +318,7 @@ impl Engine {
     #[wasm_bindgen(unchecked_return_type = "[lon: number, lat: number, height: number] | undefined")]
     #[must_use]
     pub fn surface(&self, x: f64, y: f64) -> JsValue {
-        let Some((m, altitude, ground)) = self.surface_point(x, y) else {
+        let Some((m, altitude, ground)) = self.nav.surface_point(&self.ground_view(), x, y) else {
             return JsValue::UNDEFINED;
         };
         let at = camera::lon_lat(m);
@@ -439,22 +415,6 @@ pub(in crate::engine) struct Probe {
     /// The top round the eye last asked for, and when (ms); the last one measured
     eye_asked: Option<([u64; 3], f64)>,
     eye_top: Option<EyeTop>,
-}
-
-/// The top round the camera's eye measured (`Ask::Eye`): the altitude of the highest layer's surface within its reach
-/// (metres, exaggeration included; None: nothing stands there)
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::engine) struct EyeTop {
-    pub(in crate::engine) top: Option<f64>,
-}
-
-/// The camera's arm measured (`Ask::Arm`): its ends (longitudes, latitudes, altitudes in metres), its length (metres)
-/// and the fraction of it before the first layer's surface (None: none)
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::engine) struct Arm {
-    pub(in crate::engine) ends: [f64; 6],
-    pub(in crate::engine) metres: f64,
-    pub(in crate::engine) before: Option<f64>,
 }
 
 impl Probe {
@@ -658,11 +618,11 @@ impl Engine {
 
         if probe.pending.is_none()
             && !probe.asked.is_empty()
-            && let Some(view) = self.drawn.clone()
+            && let Some(view) = self.nav.drawn.clone()
         {
             let ask = probe.asked.remove(0);
             let looked = match ask {
-                Ask::Floor => Some((self.looking_down(camera::lon_lat(self.camera.center), &view), None)),
+                Ask::Floor => Some((self.looking_down(camera::lon_lat(self.nav.camera.center), &view), None)),
                 Ask::At([lon, lat]) | Ask::Relief([lon, lat]) => {
                     let at = DVec2::new(f64::from_bits(lon), f64::from_bits(lat));
 
@@ -826,96 +786,6 @@ impl Engine {
             read,
         }
     }
-
-    /// Without relief, the altitude of the meshes' floor under the camera's center (the street between their
-    /// roofs), the ground the camera settles on: asked again when the center moved, while none was found, and while
-    /// tiles load (once more after: the finest tiles under it, not whichever came first), every `PROBE_MS` at most
-    /// (the probe drawn after this frame), the last one kept over nothing; None without a layer carrying its own
-    /// ground (3D Tiles) or before a first answer
-    pub(in crate::engine) fn surface_under_center(&mut self) -> Option<f64> {
-        if !self
-            .layers
-            .iter()
-            .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.carries_ground()))
-        {
-            return None;
-        }
-
-        let now = crate::host::now();
-        let center = self.camera.center;
-        let probe = self
-            .probe
-            .get_or_insert_with(|| Probe::new(&self.shared.memory, &self.view_binding));
-
-        // Again once the center moved, while nothing was found, or after an answer measured while tiles loaded: at
-        // once when they are all there (the frame `render` asked for)
-        let loaded = !self.tiles_loading;
-        let due = probe.floor.is_none_or(|(at, when, loading)| {
-            (loading && loaded)
-                || now - when >= PROBE_MS
-                    && (probe.floor_altitude.is_none() || loading || (at - center).length() >= 1e-10)
-        });
-
-        if due {
-            probe.floor = Some((center, now, self.tiles_loading));
-            probe.ask(Ask::Floor);
-        }
-
-        probe.floor_altitude
-    }
-
-    /// The first layer's surface on the camera's arm from `ends` (longitudes, latitudes, altitudes in metres: the
-    /// point it orbits, its eye), as last measured, maybe for the arm of a frame or two before; None before a first
-    /// answer. A new arm is measured at once, a frame asked for; the same again after `ARM_MS` with the frames drawn
-    /// anyway (tiles arriving): a still map rests
-    pub(in crate::engine) fn arm_hit(&mut self, ends: [f64; 6]) -> Option<Arm> {
-        let key = ends.map(f64::to_bits);
-        let asked = self.probe_mut().arm_asked;
-
-        if self.measure(Ask::Arm(key), asked.map(|(was, when)| (was == key, when))) {
-            self.probe_mut().arm_asked = Some((key, crate::host::now()));
-        }
-
-        self.probe_mut().arm
-    }
-
-    /// The highest layer's surface within `reach` metres of the camera's eye at `at` (degrees), as last measured,
-    /// maybe a frame or two before, asked for as `arm_hit`; None before a first answer
-    pub(in crate::engine) fn top_round_eye(&mut self, at: DVec2, reach: f64) -> Option<EyeTop> {
-        let key = [at.x.to_bits(), at.y.to_bits(), reach.to_bits()];
-        let asked = self.probe_mut().eye_asked;
-
-        if self.measure(Ask::Eye(key), asked.map(|(was, when)| (was == key, when))) {
-            self.probe_mut().eye_asked = Some((key, crate::host::now()));
-        }
-
-        self.probe_mut().eye_top
-    }
-
-    /// Asks for the probe `ask` of the camera (its arm, its eye) given the last one asked: whether it was the same and
-    /// when. A new one at once, a frame asked for; the same after `ARM_MS`, once the last answer is back. Whether it
-    /// was asked for
-    fn measure(&mut self, ask: Ask, last: Option<(bool, f64)>) -> bool {
-        let now = crate::host::now();
-        let probe = self.probe_mut();
-        let new = last.is_none_or(|(same, _)| !same);
-        let again = last.is_some_and(|(_, when)| now - when >= ARM_MS) && probe.pending.is_none();
-
-        if !(new || again) || !probe.ask(ask) {
-            return false;
-        }
-        if new {
-            (self.redraw)();
-        }
-
-        true
-    }
-
-    /// The probes, made on first use
-    fn probe_mut(&mut self) -> &mut Probe {
-        self.probe
-            .get_or_insert_with(|| Probe::new(&self.shared.memory, &self.view_binding))
-    }
 }
 
 #[wasm_bindgen]
@@ -984,7 +854,7 @@ impl Engine {
 
         self.poll_probe();
 
-        let view = self.drawn.clone()?;
+        let view = self.nav.drawn.clone()?;
 
         if !self.sight_ends_measured(ends, now) {
             if wake {
@@ -1093,5 +963,126 @@ impl Engine {
         }
 
         drawn.filter(|d| above_relief(*d, relief)).or(relief).unwrap_or(0.0)
+    }
+}
+
+/// What the camera asks the engine to measure by drawing (`isard_engine::navigation::Probes`): its probes, and what
+/// they are made with
+pub(in crate::engine) struct EngineProbes<'a> {
+    pub(in crate::engine) probe: &'a mut Option<Probe>,
+    pub(in crate::engine) memory: &'a crate::render::draw::memory::Memory,
+    pub(in crate::engine) view_binding: &'a crate::render::shared::view::ViewBinding,
+    /// Asks the page for a frame (a new probe drawn after it)
+    pub(in crate::engine) redraw: &'a dyn Fn(),
+    /// A layer carries its own ground (3D Tiles): the floor under the center measured
+    pub(in crate::engine) carries_ground: bool,
+    /// Tiles still load: a floor measured meanwhile is measured again once they are all there
+    pub(in crate::engine) tiles_loading: bool,
+}
+
+/// The engine's probes (`EngineProbes`), borrowing only the fields they use: the camera's state (`nav`) stays free to
+/// move by them
+macro_rules! probes {
+    ($engine:expr) => {
+        $crate::engine::picking::surface::EngineProbes {
+            probe: &mut $engine.probe,
+            memory: &$engine.shared.memory,
+            view_binding: &$engine.view_binding,
+            redraw: &*$engine.redraw,
+            carries_ground: $engine.layers.iter().any(|(_, slot)| {
+                matches!(slot, $crate::engine::Slot::Layer(layer) if layer.carries_ground())
+            }),
+            tiles_loading: $engine.tiles_loading,
+        }
+    };
+}
+pub(in crate::engine) use probes;
+
+impl isard_engine::navigation::Probes for EngineProbes<'_> {
+    /// Without relief, the altitude of the meshes' floor under the camera's center (the street between their
+    /// roofs), the ground the camera settles on: asked again when the center moved, while none was found, and while
+    /// tiles load (once more after: the finest tiles under it, not whichever came first), every `PROBE_MS` at most
+    /// (the probe drawn after this frame), the last one kept over nothing; None without a layer carrying its own
+    /// ground (3D Tiles) or before a first answer
+    fn under_center(&mut self, center: DVec2) -> Option<f64> {
+        if !self.carries_ground {
+            return None;
+        }
+
+        let now = crate::host::now();
+        let probe = self
+            .probe
+            .get_or_insert_with(|| Probe::new(self.memory, self.view_binding));
+
+        // Again once the center moved, while nothing was found, or after an answer measured while tiles loaded: at
+        // once when they are all there (the frame `render` asked for)
+        let loaded = !self.tiles_loading;
+        let due = probe.floor.is_none_or(|(at, when, loading)| {
+            (loading && loaded)
+                || now - when >= PROBE_MS
+                    && (probe.floor_altitude.is_none() || loading || (at - center).length() >= 1e-10)
+        });
+
+        if due {
+            probe.floor = Some((center, now, self.tiles_loading));
+            probe.ask(Ask::Floor);
+        }
+
+        probe.floor_altitude
+    }
+
+    /// The first layer's surface on the camera's arm from `ends` (longitudes, latitudes, altitudes in metres: the
+    /// point it orbits, its eye), as last measured, maybe for the arm of a frame or two before; None before a first
+    /// answer. A new arm is measured at once, a frame asked for; the same again after `ARM_MS` with the frames drawn
+    /// anyway (tiles arriving): a still map rests
+    fn arm(&mut self, ends: [f64; 6]) -> Option<Arm> {
+        let key = ends.map(f64::to_bits);
+        let asked = self.probe_mut().arm_asked;
+
+        if self.measure(Ask::Arm(key), asked.map(|(was, when)| (was == key, when))) {
+            self.probe_mut().arm_asked = Some((key, crate::host::now()));
+        }
+
+        self.probe_mut().arm
+    }
+
+    /// The highest layer's surface within `reach` metres of the camera's eye at `at` (degrees), as last measured,
+    /// maybe a frame or two before, asked for as `arm_hit`; None before a first answer
+    fn top_round_eye(&mut self, at: DVec2, reach: f64) -> Option<EyeTop> {
+        let key = [at.x.to_bits(), at.y.to_bits(), reach.to_bits()];
+        let asked = self.probe_mut().eye_asked;
+
+        if self.measure(Ask::Eye(key), asked.map(|(was, when)| (was == key, when))) {
+            self.probe_mut().eye_asked = Some((key, crate::host::now()));
+        }
+
+        self.probe_mut().eye_top
+    }
+}
+
+impl EngineProbes<'_> {
+    /// Asks for the probe `ask` of the camera (its arm, its eye) given the last one asked: whether it was the same and
+    /// when. A new one at once, a frame asked for; the same after `ARM_MS`, once the last answer is back. Whether it
+    /// was asked for
+    fn measure(&mut self, ask: Ask, last: Option<(bool, f64)>) -> bool {
+        let now = crate::host::now();
+        let probe = self.probe_mut();
+        let new = last.is_none_or(|(same, _)| !same);
+        let again = last.is_some_and(|(_, when)| now - when >= ARM_MS) && probe.pending.is_none();
+
+        if !(new || again) || !probe.ask(ask) {
+            return false;
+        }
+        if new {
+            (self.redraw)();
+        }
+
+        true
+    }
+
+    /// The probes, made on first use
+    fn probe_mut(&mut self) -> &mut Probe {
+        self.probe
+            .get_or_insert_with(|| Probe::new(self.memory, self.view_binding))
     }
 }

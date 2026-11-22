@@ -219,7 +219,7 @@ impl Engine {
     /// The panorama's frame: its uniforms seen from `view` and its group (`depth`: the camera's depth of the solid
     /// scene)
     pub(in crate::engine) fn prepare_panorama(&mut self, view: &View, size: (u32, u32), depth: &wgpu::TextureView) {
-        let street = self.camera.first_person.is_some();
+        let street = self.nav.camera.first_person.is_some();
 
         if let Some(panorama) = &mut self.panorama {
             panorama.write(&self.gpu.queue, view, size, street);

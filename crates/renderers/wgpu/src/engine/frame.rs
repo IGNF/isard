@@ -89,10 +89,10 @@ impl Engine {
         // After the probes' answers: the top round the eye as fresh as it is
         self.keep_eye_clear();
 
-        let view = self.camera.view();
+        let view = self.nav.camera.view();
         let size = (
-            (self.camera.width * self.pixel_ratio).round() as u32,
-            (self.camera.height * self.pixel_ratio).round() as u32,
+            (self.nav.camera.width * self.pixel_ratio).round() as u32,
+            (self.nav.camera.height * self.pixel_ratio).round() as u32,
         );
 
         self.tiles_loading = self.render_view(&view, size, None, Placing::Camera);
@@ -135,11 +135,11 @@ impl Engine {
             moving,
             preload: preload.as_ref().map(|(generation, v)| (*generation, v)),
             loading: self.loading,
-            relief_tops: self.relief_tops.clone(),
+            relief_tops: self.nav.relief_tops.clone(),
             now,
         };
 
-        self.drawn = Some(view.clone());
+        self.nav.drawn = Some(view.clone());
         self.sun_view = self.scene.as_ref().map(|scene| scene.sun_view(view));
 
         // With the shadows, for the labels hidden behind the buildings, and for what is under a screen point
@@ -159,7 +159,7 @@ impl Engine {
             && self
                 .layers
                 .iter()
-                .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.wants_ground_depth(self.camera.zoom)));
+                .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.wants_ground_depth(self.nav.camera.zoom)));
 
         if !wants_depth && let Some(copy) = self.depth_copy.get_mut() {
             copy.forget();
@@ -346,7 +346,7 @@ impl Engine {
         }
 
         let full = full && !stepped;
-        let (width, height) = (self.camera.width, self.camera.height);
+        let (width, height) = (self.nav.camera.width, self.nav.camera.height);
         let mut grid = self
             .label_grid
             .take()
@@ -391,9 +391,12 @@ impl Engine {
                 self.placed_at = ctx.now;
 
                 Stepping {
-                    camera: self.camera.clone(),
+                    camera: self.nav.camera.clone(),
                     view: ctx.view.clone(),
-                    grid: isard_core::cartography::symbols::collision::Grid::new(self.camera.width, self.camera.height),
+                    grid: isard_core::cartography::symbols::collision::Grid::new(
+                        self.nav.camera.width,
+                        self.nav.camera.height,
+                    ),
                     layers: ids,
                     whole: 0,
                 }
@@ -532,7 +535,7 @@ impl Engine {
             device: &self.gpu.device,
             queue: &self.gpu.queue,
             view_layout: &self.view_binding.layout,
-            camera: &self.camera,
+            camera: &self.nav.camera,
             pixel_ratio: self.pixel_ratio,
             ground: &self.raster_pass,
             view,
@@ -689,7 +692,7 @@ impl Engine {
         if self
             .terrain
             .as_ref()
-            .is_some_and(|(source, _)| source.generation() != self.relief_followed)
+            .is_some_and(|(source, _)| source.generation() != self.nav.relief_followed)
         {
             (self.redraw)();
         }
