@@ -40,6 +40,9 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy}
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Window, WindowId};
 
+/// A flight's frames (`--fly`: three seconds at 60 frames a second) and how far east it goes (degrees of longitude)
+const FLIGHT_FRAMES: u32 = 180;
+const FLIGHT_DEGREES: f64 = 6.0;
 /// The largest texture of Apple's GPUs (pixels): the glyph atlas's limit
 const LARGEST_TEXTURE: u32 = 16_384;
 /// The frame's background where nothing is drawn: the application's (`map::BACKGROUND`)
@@ -65,6 +68,7 @@ pub struct Options {
     pub basemap: Basemap,
     pub cache: bool,
     pub night: bool,
+    pub fly: bool,
     pub size: (f64, f64),
     /// No window: the map drawn once loaded, written to this path as a PNG (`--screenshot`), at this pixel ratio
     pub screenshot: Option<(String, f64)>,
@@ -534,9 +538,31 @@ fn screenshot(options: &Options, path: &str, ratio: f64) -> Result<(), String> {
     );
     let renderer = Renderer::new().ok_or("no Metal device")?;
     let mut drawing = Drawing::open(renderer, options, (&(Arc::new(|| {}) as Wake), Rc::new(|| {})));
+    let mut pixels = Vec::new();
+
+    // A fast flight first (`--fly`): the camera east and back over the view's width at each frame, as a hand flinging
+    // the map; then the time until everything in view has loaded
+    if options.fly {
+        let camera = drawing.map.nav.camera.clone();
+
+        for k in 0..FLIGHT_FRAMES {
+            let lon = isard_core::view::camera::lon_lat(camera.center).x
+                + FLIGHT_DEGREES * (f64::from(k) / f64::from(FLIGHT_FRAMES)).sin();
+
+            drawing.map.nav.camera.set_view(
+                lon,
+                isard_core::view::camera::lon_lat(camera.center).y,
+                camera.zoom,
+                camera.pitch,
+                camera.bearing,
+            );
+            run_tasks();
+            drawing.frame((size, ratio), Output::ReadBack(&mut pixels))?;
+        }
+    }
+
     let started = Instant::now();
     let mut quiet = 0;
-    let mut pixels = Vec::new();
 
     while quiet < super::SCREENSHOT_QUIET {
         if started.elapsed() > super::SCREENSHOT_TIMEOUT {
@@ -548,6 +574,13 @@ fn screenshot(options: &Options, path: &str, ratio: f64) -> Result<(), String> {
 
         quiet = if loading { 0 } else { quiet + 1 };
         std::thread::sleep(std::time::Duration::from_millis(16));
+    }
+
+    if options.fly {
+        // The quiet frames counted out: when the last tile came in
+        let loaded = started.elapsed().as_secs_f64() - f64::from(super::SCREENSHOT_QUIET as u32) * 0.016;
+
+        println!("loaded {loaded:.2} s after the flight");
     }
 
     image::save_buffer(path, &pixels, size.0, size.1, image::ColorType::Rgba8).map_err(|e| e.to_string())

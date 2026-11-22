@@ -13,8 +13,10 @@ use std::sync::{Arc, Mutex};
 use std::task::Poll;
 use std::time::Duration;
 
-/// Threads making the engine's requests: about as many as a browser keeps open to a host
-const THREADS: usize = 8;
+/// Threads making the engine's requests, a blocking request each: the orthophotos, the relief and the labels share
+/// them (the buildings have their own). 24, as many as a raster layer asks at once (`LoadingProfile::raster_requests`):
+/// after a fast flight over the orthophotos on the globe, everything in view loads in 1.1 to 1.3 s, 1.3 to 2.0 s with 8
+const THREADS: usize = 24;
 /// The largest body read (a tile is some kilobytes, a style or a TileJSON less)
 const BODY_LIMIT: u64 = 32 << 20;
 /// A request with no answer by then is a network error

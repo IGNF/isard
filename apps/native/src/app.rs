@@ -53,6 +53,8 @@ Usage: isard-native [options]
   --profile[=WAIT_S]       once loaded (15 s by default), the moves of `bun run profile`, their frame times
                            printed, then quits
   --screenshot PATH        no window: the map drawn headless once loaded, written to PATH as a PNG
+  --fly                    with --screenshot on Metal: a fast flight across France first, then how long until it
+                           has all loaded (the network's and the uploads' pace)
   --backend wgpu|metal     drawn through wgpu (default) or on Metal without it (macOS; the basemap over the relief
                            so far)
 
@@ -71,6 +73,8 @@ struct Options {
     screenshot: Option<String>,
     /// Drawn on Metal without wgpu (`--backend metal`, macOS: `metal`)
     metal: bool,
+    /// With `--screenshot` on Metal: a fast flight first, then the time until it has loaded (`--fly`)
+    fly: bool,
 }
 
 impl Options {
@@ -85,6 +89,7 @@ impl Options {
             profile: None,
             screenshot: None,
             metal: false,
+            fly: false,
         };
         let number = |value: Option<String>, name: &str| {
             value
@@ -132,6 +137,7 @@ impl Options {
                     _ => return Err("--backend: wgpu, or metal on Apple's systems".into()),
                 },
                 "--screenshot" => options.screenshot = Some(args.next().ok_or("--screenshot: a path")?),
+                "--fly" => options.fly = true,
                 "--profile" => options.profile = Some(PROFILE_WAIT_MS),
                 "--help" | "-h" => return Err(HELP.into()),
                 other => match other.strip_prefix("--profile=") {
@@ -449,6 +455,7 @@ pub fn main() {
             basemap: options.basemap,
             cache: options.cache,
             night: options.night,
+            fly: options.fly,
             size: options.size,
             screenshot: options
                 .screenshot
