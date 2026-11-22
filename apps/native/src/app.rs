@@ -61,6 +61,15 @@ Usage: isard-native [options]
 Drag to pan, right-drag (or Ctrl or Shift and drag) to turn and tilt, scroll or pinch to zoom, rotate two fingers to
 turn; the arrows pan, Shift and the arrows turn and tilt; Escape quits.";
 
+/// What draws the map
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Backend {
+    /// The engine through wgpu (Metal, Vulkan or DirectX 12)
+    Wgpu,
+    /// Metal without wgpu (`app::metal`, Apple's systems; the only one on iOS)
+    Metal,
+}
+
 /// What the command line asks for
 struct Options {
     view: View,
@@ -71,8 +80,8 @@ struct Options {
     cache: bool,
     profile: Option<f64>,
     screenshot: Option<String>,
-    /// Drawn on Metal without wgpu (`--backend metal`, macOS: `metal`)
-    metal: bool,
+    /// What draws the map (`--backend`)
+    backend: Backend,
     /// With `--screenshot` on Metal: a fast flight first, then the time until it has loaded (`--fly`)
     fly: bool,
 }
@@ -88,7 +97,7 @@ impl Options {
             cache: true,
             profile: None,
             screenshot: None,
-            metal: false,
+            backend: Backend::Wgpu,
             fly: false,
         };
         let number = |value: Option<String>, name: &str| {
@@ -132,8 +141,8 @@ impl Options {
                 "--pixel-ratio" => options.pixel_ratio = Some(number(args.next(), "--pixel-ratio")?),
                 "--no-cache" => options.cache = false,
                 "--backend" => match args.next().as_deref() {
-                    Some("wgpu") => options.metal = false,
-                    Some("metal") if cfg!(target_vendor = "apple") => options.metal = true,
+                    Some("wgpu") => options.backend = Backend::Wgpu,
+                    Some("metal") if cfg!(target_vendor = "apple") => options.backend = Backend::Metal,
                     _ => return Err("--backend: wgpu, or metal on Apple's systems".into()),
                 },
                 "--screenshot" => options.screenshot = Some(args.next().ok_or("--screenshot: a path")?),
@@ -449,7 +458,7 @@ pub fn main() {
         }
     };
     #[cfg(target_vendor = "apple")]
-    if options.metal || cfg!(target_os = "ios") {
+    if options.backend == Backend::Metal || cfg!(target_os = "ios") {
         let metal = metal::Options {
             view: options.view,
             basemap: options.basemap,
