@@ -83,13 +83,8 @@ struct Swipe {
     others: Vec<u32>,
 }
 
-/// What the engine draws, bottom to top
-enum Slot {
-    /// The ground: consecutive raster layers are composited in one pass over the relief
-    Raster(Box<RasterSource>),
-    /// Drawn over the ground
-    Layer(Box<dyn Layer>),
-}
+/// A layer of the map: the ground's raster sources, the layers over it (`isard_engine::map::Slot`)
+type Slot = isard_engine::map::Slot<dyn Layer, crate::render::layers::raster::caps::Caps>;
 
 /// What the camera asks of the engine about what it drew (`isard_engine::navigation::Ground`): the relief kept on the
 /// CPU, the copy of the scene's depth
@@ -216,8 +211,7 @@ pub struct Engine {
     /// A placement of the labels worked out over several frames while the camera moves (`Engine::step_labels`)
     stepping: Option<frame::Stepping>,
     raster_pass: RasterPass,
-    layers: Vec<(u32, Slot)>,
-    next_id: u32,
+    layers: isard_engine::map::Layers<dyn Layer, crate::render::layers::raster::caps::Caps>,
     /// Relief under the raster layers: the elevation source and its vertical exaggeration
     terrain: Option<(RasterSource, f32)>,
     /// Tiles were still loading in the last frame (`render`): the floor under the center measured again meanwhile
@@ -306,8 +300,7 @@ impl Engine {
             stepping: None,
             copy_views: (0..4).map(|_| view_binding.separate_group(&gpu.device)).collect(),
             view_binding,
-            layers: Vec::new(),
-            next_id: 1,
+            layers: isard_engine::map::Layers::default(),
             terrain: None,
             tiles_loading: false,
             #[cfg(target_arch = "wasm32")]
@@ -532,22 +525,13 @@ impl Engine {
     /// Removes a layer and frees its GPU objects (as it drops)
     #[wasm_bindgen(js_name = removeLayer)]
     pub fn remove_layer(&mut self, id: u32) {
-        self.layers.retain(|(i, _)| *i != id);
-        for (_, slot) in &mut self.layers {
-            if let Slot::Layer(layer) = slot {
-                layer.forget(id);
-            }
-        }
+        self.layers.remove(id);
     }
 
     /// Moves a layer to a drawing position (0 = bottom)
     #[wasm_bindgen(js_name = moveLayer)]
     pub fn move_layer(&mut self, id: u32, index: usize) {
-        if let Some(from) = self.layers.iter().position(|(i, _)| *i == id) {
-            let layer = self.layers.remove(from);
-
-            self.layers.insert(index.min(self.layers.len()), layer);
-        }
+        self.layers.move_to(id, index);
     }
 }
 
@@ -579,28 +563,17 @@ impl Engine {
 
     /// The raster layer of this id
     fn raster(&self, id: u32) -> Option<&RasterSource> {
-        match self.layers.iter().find(|(i, _)| *i == id) {
-            Some((_, Slot::Raster(layer))) => Some(layer),
-            _ => None,
-        }
+        self.layers.raster(id)
     }
 
     /// The raster layer of this id
     fn raster_mut(&mut self, id: u32) -> Option<&mut RasterSource> {
-        match self.layers.iter_mut().find(|(i, _)| *i == id) {
-            Some((_, Slot::Raster(layer))) => Some(layer),
-            _ => None,
-        }
+        self.layers.raster_mut(id)
     }
 
     /// Adds a slot on top under a new id, returned
     fn push(&mut self, slot: Slot) -> u32 {
-        let id = self.next_id;
-
-        self.next_id += 1;
-        self.layers.push((id, slot));
-
-        id
+        self.layers.add(slot)
     }
 
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on

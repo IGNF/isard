@@ -12,7 +12,7 @@ use crate::render::layers::raster::SourceCaps;
 use crate::render::layers::raster::{DrawContext, RasterSource, UNCLIPPED};
 use isard_core::cartography::symbols::FADE_MS;
 use isard_core::draw::graph::{Id, ORDER};
-use isard_engine::loading::{Memory, over_budget};
+use isard_engine::loading::Memory;
 
 /// An entry of the frame's scene (`Engine::placeholders`): the backend's part in its place, a layer drawing from its
 /// own list (`Layer::scene_draws`) by its index, or the ground's list
@@ -27,10 +27,6 @@ use isard_core::raster::STACK;
 use isard_core::view::camera::View;
 use isard_scene::ground::Clock;
 use wasm_bindgen::prelude::*;
-
-/// What the layers' tiles may hold at least, the rasters' pools taking the map's budget (bytes): a 3D Tiles layer
-/// shows its coarsest levels
-const MIN_TILES_BUDGET: usize = 64 << 20;
 
 /// How a view's labels are placed before it is drawn
 #[cfg_attr(
@@ -449,83 +445,22 @@ impl Engine {
     /// What the layers' tiles may hold: the map's budget less the rasters' pools (held from their creation), never
     /// under `MIN_TILES_BUDGET`
     fn tiles_budget(&self) -> usize {
-        let pools: usize = self
-            .layers
-            .iter()
-            .filter_map(|(_, slot)| match slot {
-                Slot::Raster(source) => Some(source.pool_bytes()),
-                Slot::Layer(_) => None,
-            })
-            .chain(self.terrain.as_ref().map(|(source, _)| source.pool_bytes()))
-            .sum();
-
-        self.memory_budget.saturating_sub(pools).max(MIN_TILES_BUDGET)
+        self.layers
+            .tiles_budget(self.memory_budget, self.terrain.as_ref().map(|(source, _)| source))
     }
 
     /// Past their budget, unloads the tiles drawn least recently (never this frame's), whichever their layer: the
     /// 3D Tiles' meshes, the point clouds' nodes; the vector tiles, those of the view, counted and kept
     fn keep_to_budget(&mut self) {
-        let held = self
-            .layers
-            .iter()
-            .map(|(_, slot)| match slot {
-                Slot::Layer(layer) => layer.held(),
-                Slot::Raster(_) => 0,
-            })
-            .sum();
-        let memory = Memory {
-            held,
-            budget: self.tiles_budget(),
-        };
-        let mut candidates = Vec::new();
+        let budget = self.tiles_budget();
 
-        if held > memory.budget {
-            for (index, (_, slot)) in self.layers.iter().enumerate() {
-                if let Slot::Layer(layer) = slot {
-                    layer.unloadable(self.frame, index, &mut candidates);
-                }
-            }
-        }
-
-        let unload = over_budget(memory, candidates);
-
-        self.tiles_held = held - unload.iter().map(|(_, bytes, _)| bytes).sum::<usize>();
-        for (_, _, (index, tile)) in unload {
-            if let Slot::Layer(layer) = &mut self.layers[index].1 {
-                layer.unload(tile);
-            }
-        }
+        self.tiles_held = self.layers.keep_to_budget(self.frame, budget);
     }
 
     /// Past the cache budget, gives back the tiles kept on the CPU drawn least recently, whichever their layer (after
     /// `keep_to_budget`: a tile it unloaded counts its last frame on the GPU)
     fn keep_cache_to_budget(&mut self) {
-        let held = self
-            .layers
-            .iter()
-            .map(|(_, slot)| match slot {
-                Slot::Layer(layer) => layer.cached(),
-                Slot::Raster(_) => 0,
-            })
-            .sum();
-        let memory = Memory {
-            held,
-            budget: self.cache_budget,
-        };
-        let mut candidates = Vec::new();
-
-        if held > memory.budget {
-            for (index, (_, slot)) in self.layers.iter().enumerate() {
-                if let Slot::Layer(layer) = slot {
-                    layer.cache_candidates(index, &mut candidates);
-                }
-            }
-        }
-        for (_, _, (index, tile)) in over_budget(memory, candidates) {
-            if let Slot::Layer(layer) = &mut self.layers[index].1 {
-                layer.uncache(tile);
-            }
-        }
+        self.layers.keep_cache_to_budget(self.cache_budget);
     }
 
     /// What a layer gets to prepare this frame
