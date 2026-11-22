@@ -1138,7 +1138,10 @@ impl Engine {
             .zip(parts)
             .and_then(|(timing, parts)| timing.finish(&self.gpu.device, &mut encoder, (self.frame, parts)));
 
+        // The reads asked of the memory this frame, copied after what it draws, mapped once sent
+        self.shared.memory.encode_reads(&mut encoder);
         self.gpu.queue.submit([encoder.finish()]);
+        self.shared.memory.map_reads();
         if let (Some(timing), Some(buffer)) = (&self.timing, &read) {
             timing.map(buffer);
         }

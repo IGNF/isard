@@ -11,7 +11,7 @@
 
 use crate::engine::{Engine, Slot, map_to_read};
 use crate::layer::{Encode, PickDetail};
-use crate::render::{PICK_FORMAT, shared::view};
+use crate::render::shared::view;
 use isard_core::pick::Block;
 use isard_core::view::camera;
 use wasm_bindgen::prelude::*;
@@ -39,13 +39,12 @@ export interface PickResult {
 /// Requests in flight at most: an older one is given up past them
 const IN_FLIGHT: usize = 8;
 
-/// A picking pass drawn: the ids of the layers drawn, by ordinal - 1, and the block of pixels read back with its buffer
-/// and padded row (bytes)
+/// A picking pass drawn: the ids of the layers drawn, by ordinal - 1, and the block of pixels read back through the
+/// GPU's memory (`Gpu::read`)
 struct Drawn {
     layers: Vec<u32>,
     block: Block,
-    buffer: wgpu::Buffer,
-    row: u32,
+    read: isard_core::draw::gpu::Read,
 }
 
 /// A picking request: its pixels on the way back, what it needs to answer
@@ -57,8 +56,8 @@ struct Pending {
     only: Option<Vec<u32>>,
     /// The pass drawn; None without a layer to draw
     drawn: Option<Drawn>,
-    /// Set once the buffer is mapped (whether it could be)
-    mapped: crate::engine::Mapped,
+    /// Its pixels once read back (None: on their way; empty: none could be)
+    pixels: Option<Vec<u8>>,
     /// The ground position under the point when asked (Mercator)
     ground: Option<glam::DVec2>,
     /// Once its pixels are read (`read`): the feature hit, and the data of that feature on its way back
@@ -74,7 +73,7 @@ const DETAILS: usize = 64;
 /// The picking pass's target (color and depth, the canvas's size), the view's groups for the ordinals, the requests
 #[derive(Default)]
 pub(in crate::engine) struct Picking {
-    target: Option<(wgpu::TextureView, wgpu::TextureView, wgpu::Texture)>,
+    target: Option<(isard_core::draw::gpu::Image, isard_core::draw::gpu::Image, (u32, u32))>,
     views: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
     pending: Vec<Pending>,
     next: u32,
@@ -204,11 +203,19 @@ impl Engine {
         // The WebGL2 fallback maps its buffers when polled
         let _ = self.gpu.device.poll(wgpu::PollType::Poll);
 
-        let index = self
-            .picking
-            .pending
-            .iter()
-            .position(|p| p.id == id && p.mapped.get().is_some())?;
+        let index = self.picking.pending.iter().position(|p| p.id == id)?;
+        let pending = &mut self.picking.pending[index];
+
+        // Its pixels once the GPU's memory has them (none drawn: answered from the ground alone)
+        if pending.pixels.is_none() {
+            pending.pixels = match &pending.drawn {
+                Some(drawn) => {
+                    Some(isard_core::draw::gpu::Gpu::take(&self.shared.memory, &drawn.read)?.unwrap_or_default())
+                }
+                None => Some(Vec::new()),
+            };
+        }
+
         let mut pending = self.picking.pending.remove(index);
 
         if !pending.read {
@@ -236,18 +243,8 @@ impl Engine {
         pending
             .drawn
             .as_ref()
-            .filter(|_| pending.mapped.get() == Some(true))
-            .and_then(|drawn| {
-                let pixels = drawn
-                    .buffer
-                    .slice(..)
-                    .get_mapped_range()
-                    .ok()
-                    .map(|range| unpad(&range, drawn.row, &drawn.block));
-
-                drawn.buffer.unmap();
-                drawn.block.hit(&pixels?, &drawn.layers)
-            })
+            .zip(pending.pixels.as_deref().filter(|pixels| !pixels.is_empty()))
+            .and_then(|(drawn, pixels)| drawn.block.hit(pixels, &drawn.layers))
             // A layer removed meanwhile is no hit
             .filter(|(layer, _)| self.layers.iter().any(|(id, _)| id == layer))
             .or_else(|| self.fill_at(pending.ground?, pending.only.as_deref()))
@@ -328,7 +325,7 @@ impl Engine {
     pub(in crate::engine) fn write_pick_views(&mut self, views: &[camera::View], layers: usize, size: (u32, u32)) {
         let device = &self.gpu.device;
 
-        self.picking.target_of(device, size);
+        self.picking.target_of(&self.shared.memory, size);
         while self.picking.views.len() < layers * views.len() {
             self.picking.views.push(self.view_binding.separate_group(device));
         }
@@ -349,13 +346,6 @@ impl Engine {
         only: Option<Vec<u32>>,
         ground: Option<glam::DVec2>,
     ) -> u32 {
-        let mapped = crate::engine::Mapped::default();
-
-        match &drawn {
-            Some(drawn) => map_to_read(&drawn.buffer, &mapped),
-            None => mapped.set(Some(true)),
-        }
-
         self.picking.next = self.picking.next.wrapping_add(1).max(1);
 
         let id = self.picking.next;
@@ -368,7 +358,7 @@ impl Engine {
             at,
             only,
             drawn,
-            mapped,
+            pixels: None,
             ground,
             read: false,
             hit: None,
@@ -417,14 +407,19 @@ impl Engine {
         self.write_pick_views(views, slots.len(), size);
 
         let device = &self.gpu.device;
-        let (color, depth, texture) = self.picking.target.as_ref()?;
+        let (color_image, depth_image, _) = self.picking.target.as_ref()?;
+        let (color, depth) = {
+            let objects = self.shared.memory.objects();
+
+            (objects.attachment(color_image)?, objects.attachment(depth_image)?)
+        };
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("pick") });
 
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("pick"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: color,
+                    view: &color,
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
@@ -433,7 +428,7 @@ impl Engine {
                     },
                 })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: depth,
+                    view: &depth,
                     // The blocks of extrusion layers hide one another, the hills what lies behind them
                     depth_ops: Some(wgpu::Operations {
                         load: wgpu::LoadOp::Clear(1.0),
@@ -456,15 +451,26 @@ impl Engine {
             self.encode_pick_layers(&mut pass, views, (&slots, false));
         }
 
-        let (buffer, row) = read_block(device, &mut encoder, texture, &block);
+        // Its block read back through the GPU's memory, copied after the pass
+        let read = isard_core::draw::gpu::Gpu::read(
+            &self.shared.memory,
+            color_image,
+            (
+                block.x0 as u32,
+                block.y0 as u32,
+                block.width as u32,
+                block.height as u32,
+            ),
+        );
 
+        self.shared.memory.encode_reads(&mut encoder);
         self.gpu.queue.submit([encoder.finish()]);
+        self.shared.memory.map_reads();
 
         Some(Drawn {
             layers: slots.into_iter().map(|(id, _)| id).collect(),
             block,
-            buffer,
-            row,
+            read,
         })
     }
 }
@@ -530,94 +536,17 @@ impl Engine {
     }
 }
 
-/// The block's pixels from the rows of the buffer (each `row` bytes, WebGPU's alignment)
-fn unpad(bytes: &[u8], row: u32, block: &Block) -> Vec<u8> {
-    let width = block.width as usize * 4;
-
-    bytes
-        .chunks(row as usize)
-        .take(block.height as usize)
-        .flat_map(|r| &r[..width.min(r.len())])
-        .copied()
-        .collect()
-}
-
 impl Picking {
-    /// The target made again at the canvas's `size` when it changed
-    fn target_of(&mut self, device: &wgpu::Device, size: (u32, u32)) {
-        if self
-            .target
-            .as_ref()
-            .is_none_or(|(_, _, t)| (t.width(), t.height()) != size)
-        {
-            let texture = |label, format| {
-                device.create_texture(&wgpu::TextureDescriptor {
-                    label: Some(label),
-                    size: wgpu::Extent3d {
-                        width: size.0,
-                        height: size.1,
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format,
-                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-                    view_formats: &[],
-                })
-            };
-            let color = texture("pick", PICK_FORMAT);
-            let depth = texture("pick depth", crate::gpu::DEPTH);
+    /// The target made again at the canvas's `size` when it changed, by the GPU's memory (its colors read back
+    /// through it: `Gpu::read`)
+    fn target_of(&mut self, memory: &crate::render::draw::memory::Memory, size: (u32, u32)) {
+        use isard_core::draw::gpu::{Gpu, TargetFormat};
 
-            self.target = Some((
-                color.create_view(&wgpu::TextureViewDescriptor::default()),
-                depth.create_view(&wgpu::TextureViewDescriptor::default()),
-                color,
-            ));
+        if self.target.as_ref().is_none_or(|(_, _, at)| *at != size) {
+            self.target = memory
+                .target(TargetFormat::Packed, size)
+                .and_then(|color| Ok((color, memory.target(TargetFormat::Depth, size)?, size)))
+                .ok();
         }
     }
-}
-
-/// Copies the block of the picking target's pixels into a buffer to read back: the buffer and its rows' bytes
-fn read_block(
-    device: &wgpu::Device,
-    encoder: &mut wgpu::CommandEncoder,
-    texture: &wgpu::Texture,
-    block: &Block,
-) -> (wgpu::Buffer, u32) {
-    let row = (block.width as u32 * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("pick"),
-        size: u64::from(row) * block.height as u64,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-
-    encoder.copy_texture_to_buffer(
-        wgpu::TexelCopyTextureInfo {
-            texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d {
-                x: block.x0 as u32,
-                y: block.y0 as u32,
-                z: 0,
-            },
-            aspect: wgpu::TextureAspect::All,
-        },
-        wgpu::TexelCopyBufferInfo {
-            buffer: &buffer,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(row),
-                rows_per_image: None,
-            },
-        },
-        wgpu::Extent3d {
-            width: block.width as u32,
-            height: block.height as u32,
-            depth_or_array_layers: 1,
-        },
-    );
-
-    (buffer, row)
 }

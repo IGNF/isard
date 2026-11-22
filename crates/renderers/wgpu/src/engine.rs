@@ -624,12 +624,26 @@ impl Engine {
 pub(crate) struct Mapped(std::sync::Arc<std::sync::atomic::AtomicU8>);
 
 impl Mapped {
-    /// Not mapped yet, mapped, or failed
+    /// Not mapped yet, mapped, or failed; and asked to be mapped, not answered yet
     const STATES: [Option<bool>; 3] = [None, Some(true), Some(false)];
+    const ASKED: u8 = 3;
+
+    /// Whether it was asked to be mapped and the GPU has not answered
+    pub fn asked(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::Acquire) == Self::ASKED
+    }
+
+    /// Marks it asked to be mapped
+    pub fn ask(&self) {
+        self.0.store(Self::ASKED, std::sync::atomic::Ordering::Release);
+    }
 
     /// None until the GPU answers, then whether the buffer could be mapped
     pub fn get(&self) -> Option<bool> {
-        Self::STATES[usize::from(self.0.load(std::sync::atomic::Ordering::Acquire))]
+        Self::STATES
+            .get(usize::from(self.0.load(std::sync::atomic::Ordering::Acquire)))
+            .copied()
+            .flatten()
     }
 
     /// Sets the answer (None: not mapped yet)
@@ -643,7 +657,7 @@ impl Mapped {
     pub fn take(&self) -> Option<bool> {
         let state = self.0.swap(0, std::sync::atomic::Ordering::AcqRel);
 
-        Self::STATES[usize::from(state)]
+        Self::STATES.get(usize::from(state)).copied().flatten()
     }
 }
 
