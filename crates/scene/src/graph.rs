@@ -9,14 +9,14 @@
 use crate::backdrop::Backdrop;
 use crate::shadows::Shadows;
 use isard_core::draw::gpu::{Gpu, Image, Object, TargetFormat};
-use isard_core::draw::graph::{Drawn, FRAME, Id, Part, Target};
+use isard_core::draw::graph::{Drawn, FRAME, Id, Listed, Part, Target};
 use isard_core::draw::shaders::SHADOW_MAP;
 use isard_core::draw::view::Clip;
-use isard_core::draw::{DrawList, Pass, Resources};
+use isard_core::draw::{Pass, Resources};
 use isard_core::view::camera::View;
 
-/// The lists of a frame, a list and what its handles name
-pub type Lists<'a> = Vec<(&'a DrawList, &'a dyn Resources)>;
+/// The lists of a frame: each list, what its handles name and how it is laid in the frame (`Layering`)
+pub type Lists<'a> = Vec<Listed<'a>>;
 
 /// What a frame draws: from the camera's `view`, its backdrop, the ground's and the layers' lists in the frame's order,
 /// the sun's shadows and the night (with the sun's view)
@@ -25,8 +25,12 @@ pub struct Scene<'a> {
     pub view: &'a View,
     /// Behind and under the tiles
     pub backdrop: Option<&'a Backdrop>,
-    /// The ground's and the layers' lists, in the frame's order
+    /// The ground's and the layers' lists, in the frame's order, each laid as the engine says (`Layering`: on the
+    /// copies of the world, above the shadows, in its columns)
     pub layers: Lists<'a>,
+    /// The copies of the world besides the camera's view it reaches (`View::copies`), the repeating lists drawn again
+    /// on each; empty, the view alone
+    pub copies: &'a [View],
     /// The relief's lists (the ground's stacks in relief), drawn alone into the relief's ground depth for the layers
     /// reading it (`Targets::ground`); empty: none
     pub ground: Lists<'a>,
@@ -154,7 +158,7 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
             .iter()
             .copied()
             // A backend's part in its place (`Placeholder`) by the passes it declares, its list empty
-            .filter(|(list, resources)| list.draws_in(pass) || (list.passes.has(pass) && resources.backend().is_some()))
+            .filter(|l| l.list.draws_in(pass) || (l.list.passes.has(pass) && l.resources.backend().is_some()))
             .collect()
     };
     let solid = drawn_in(Pass::Depth);
@@ -177,6 +181,7 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
             node: node.name,
             pass,
             lists,
+            copies: &[],
         };
 
         match node.id {
@@ -206,19 +211,15 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
             }
             // Each layer drawing off the frame, into its own targets (a point cloud's lit points), from the camera
             Id::Offscreen => nodes.extend(off_frame(scene, node.name)),
-            Id::Frame => {
-                let backdrop = scene.backdrop.map(|b| (b.list(), b as &dyn Resources)).into_iter();
-
-                nodes.push(Drawn {
-                    view: scene.view,
-                    off_camera: false,
-                    clip: scene.clip,
-                    target: None,
-                    parts: vec![part(
-                        Pass::Color,
-                        backdrop.chain(scene.layers.iter().copied()).collect(),
-                    )],
-                });
+            Id::Frame => nodes.push(frame_node(scene, node.name)),
+            // The labels over the shadows and the night, into the frame's pass, last of its parts
+            Id::AboveShadows => {
+                if let (Some(part), Some(frame)) = (
+                    above_shadows(scene, node.name),
+                    nodes.iter_mut().find(|n| n.target.is_none()),
+                ) {
+                    frame.parts.push(part);
+                }
             }
             // Into the frame's pass, after it
             Id::Shadows | Id::Lights => {
@@ -230,9 +231,10 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
                 };
 
                 if node.id == Id::Shadows {
-                    frame
-                        .parts
-                        .push(part(Pass::Color, vec![(shadows.list(), shadows as &dyn Resources)]));
+                    frame.parts.push(part(
+                        Pass::Color,
+                        vec![(shadows.list(), shadows as &dyn Resources).into()],
+                    ));
                 } else if shadows.night() > 0.0 {
                     frame.parts.push(part(Pass::Lights, drawn_in(Pass::Lights)));
                 }
@@ -258,6 +260,52 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
     nodes
 }
 
+/// The frame's node: its backdrop, then the ground's and the layers' lists in their order, drawn again on the copies
+/// of the world; with a sun, the labels apart (`above_shadows`); `name` the graph's node's
+fn frame_node<'a>(scene: &Scene<'a>, name: &'static str) -> Drawn<'a> {
+    let backdrop = scene
+        .backdrop
+        .map(|b| Listed::from((b.list(), b as &dyn Resources)))
+        .into_iter();
+    // With a sun, the labels wait for the end: the shadows and the night darken all the rest, under them
+    let lists = scene
+        .layers
+        .iter()
+        .copied()
+        .filter(|l| scene.shadows.is_none() || !l.layering.above_shadows);
+
+    Drawn {
+        view: scene.view,
+        off_camera: false,
+        clip: scene.clip,
+        target: None,
+        parts: vec![Part {
+            node: name,
+            pass: Pass::Color,
+            lists: backdrop.chain(lists).collect(),
+            copies: scene.copies,
+        }],
+    }
+}
+
+/// With a sun, the part of the frame's pass drawing the labels over the shadows and the night (`Layering::above_shadows`),
+/// in their order; none without a sun or a label; `name` the graph's node's
+fn above_shadows<'a>(scene: &Scene<'a>, name: &'static str) -> Option<Part<'a>> {
+    let above: Lists<'a> = scene
+        .layers
+        .iter()
+        .copied()
+        .filter(|l| l.layering.above_shadows)
+        .collect();
+
+    (scene.shadows.is_some() && !above.is_empty()).then_some(Part {
+        node: name,
+        pass: Pass::Color,
+        lists: above,
+        copies: scene.copies,
+    })
+}
+
 /// The node of the relief's ground alone from the camera (`Targets::ground`), its lists in relief drawn into its
 /// depth; none without the target or the relief; `name` the graph's node's
 fn ground_node<'a>(scene: &Scene<'a>, targets: &'a Targets, name: &'static str) -> Option<Drawn<'a>> {
@@ -266,7 +314,7 @@ fn ground_node<'a>(scene: &Scene<'a>, targets: &'a Targets, name: &'static str) 
         .ground
         .iter()
         .copied()
-        .filter(|(list, _)| list.draws_in(Pass::Depth))
+        .filter(|l| l.list.draws_in(Pass::Depth))
         .collect();
 
     (!relief.is_empty()).then(|| Drawn {
@@ -287,6 +335,7 @@ fn ground_node<'a>(scene: &Scene<'a>, targets: &'a Targets, name: &'static str) 
             node: name,
             pass: Pass::Depth,
             lists: relief,
+            copies: &[],
         }],
     })
 }
@@ -297,8 +346,11 @@ fn off_frame<'a>(scene: &Scene<'a>, name: &'static str) -> Vec<Drawn<'a>> {
     scene
         .layers
         .iter()
-        .filter_map(|&(list, resources)| {
-            let target = resources.offscreen(list).filter(|_| list.draws_in(Pass::Offscreen))?;
+        .filter_map(|&listed| {
+            let target = listed
+                .resources
+                .offscreen(listed.list)
+                .filter(|_| listed.list.draws_in(Pass::Offscreen))?;
 
             Some(Drawn {
                 view: scene.view,
@@ -308,7 +360,8 @@ fn off_frame<'a>(scene: &Scene<'a>, name: &'static str) -> Vec<Drawn<'a>> {
                 parts: vec![Part {
                     node: name,
                     pass: Pass::Offscreen,
-                    lists: vec![(list, resources)],
+                    lists: vec![listed],
+                    copies: &[],
                 }],
             })
         })
@@ -319,7 +372,7 @@ fn off_frame<'a>(scene: &Scene<'a>, name: &'static str) -> Vec<Drawn<'a>> {
 mod tests {
     use super::*;
     use crate::testing::Numbers;
-    use isard_core::draw::{Bindings, Draw, Handle, Material, Mesh, Span};
+    use isard_core::draw::{Bindings, Draw, DrawList, Handle, Material, Mesh, Span};
     use isard_core::view::camera::Camera;
 
     /// A layer of one draw of `material`, in `passes`, its targets off the frame `target` if any
@@ -378,10 +431,11 @@ mod tests {
             view: &view,
             backdrop: None,
             ground: Vec::new(),
+            copies: &[],
             layers: vec![
-                (&lit.list, &lit as &dyn Resources),
-                (&without.list, &without as &dyn Resources),
-                (&plain.list, &plain as &dyn Resources),
+                (&lit.list, &lit as &dyn Resources).into(),
+                (&without.list, &without as &dyn Resources).into(),
+                (&plain.list, &plain as &dyn Resources).into(),
             ],
             shadows: None,
             clip: isard_core::draw::view::NO_CLIP,
@@ -423,9 +477,10 @@ mod tests {
             view: &view,
             backdrop: None,
             ground: Vec::new(),
+            copies: &[],
             layers: vec![
-                (&ground.list, &ground as &dyn Resources),
-                (&idle.list, &idle as &dyn Resources),
+                (&ground.list, &ground as &dyn Resources).into(),
+                (&idle.list, &idle as &dyn Resources).into(),
             ],
             shadows: None,
             clip: isard_core::draw::view::NO_CLIP,
@@ -435,8 +490,51 @@ mod tests {
             .iter()
             .find(|n| n.parts.iter().any(|p| p.pass == Pass::Depth))
             .expect("the camera's depth");
-        let parts: Vec<Option<u32>> = depth.parts[0].lists.iter().map(|(_, r)| r.backend()).collect();
+        let parts: Vec<Option<u32>> = depth.parts[0].lists.iter().map(|l| l.resources.backend()).collect();
 
         assert_eq!(parts, [Some(7)]);
+    }
+
+    #[test]
+    fn the_frame_draws_its_lists_on_the_copies_and_the_labels_in_their_place_without_a_sun() {
+        use isard_core::draw::graph::Layering;
+
+        let plain = Layer::new(Material::Points { lit: false }, None);
+        let label = Layer::new(Material::Points { lit: false }, None);
+        let camera = Camera::new(0.0, 0.0, 1.0);
+        let view = camera.view();
+        let copies = [view.clone()];
+        let laid = |layer: &'static str| Layering {
+            above_shadows: layer == "label",
+            columns: (layer == "label").then_some([0.0, 4.0]),
+            ..Layering::PLAIN
+        };
+        let scene = Scene {
+            view: &view,
+            backdrop: None,
+            ground: Vec::new(),
+            copies: &copies,
+            layers: vec![
+                Listed {
+                    layering: laid("plain"),
+                    ..(&plain.list, &plain as &dyn Resources).into()
+                },
+                Listed {
+                    layering: laid("label"),
+                    ..(&label.list, &label as &dyn Resources).into()
+                },
+            ],
+            shadows: None,
+            clip: isard_core::draw::view::NO_CLIP,
+        };
+        let targets = Targets::default();
+        let nodes = walk(&scene, &targets);
+        let frame = nodes.iter().find(|n| n.target.is_none()).expect("the frame");
+
+        // Without a sun nothing darkens the rest: the labels in their order, no part above the shadows
+        assert_eq!(frame.parts.len(), 1);
+        assert_eq!(frame.parts[0].copies.len(), 1);
+        assert_eq!(frame.parts[0].lists.len(), 2);
+        assert_eq!(frame.parts[0].lists[1].layering.columns, Some([0.0, 4.0]));
     }
 }

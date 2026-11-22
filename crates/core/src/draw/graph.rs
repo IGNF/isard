@@ -223,6 +223,58 @@ pub const PICK: &[Node] = &[Node {
     writes: &[Resource::Pick],
 }];
 
+/// How a layer's list is laid in the frame, beside what it draws: the engine's state of the layer, which the walk
+/// follows (the labels apart, above the shadows) and the backend applies (the copies, the columns)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Layering {
+    /// Drawn again on the copies of the world the view reaches (`Part::copies`): not a layer laying over the frame
+    /// what it drew off it (a point cloud's lit points, splats, a heat map), which would cover the frame twice
+    pub repeats: bool,
+    /// Drawn over the sun's shadows and the night, untouched by them (the labels): with a sun, the walk draws such
+    /// lists last (`Id::AboveShadows`), in their order
+    pub above_shadows: bool,
+    /// The columns of the canvas it shows in (device pixels from the left, from and to: a layer of the swipe); None,
+    /// the whole canvas
+    pub columns: Option<[f32; 2]>,
+}
+
+impl Layering {
+    /// A list drawn once in its place over the whole canvas, on every copy of the world
+    pub const PLAIN: Self = Self {
+        repeats: true,
+        above_shadows: false,
+        columns: None,
+    };
+}
+
+impl Default for Layering {
+    fn default() -> Self {
+        Self::PLAIN
+    }
+}
+
+/// A list of a frame: the list, what its handles name, how it is laid in the frame
+#[derive(Clone, Copy)]
+pub struct Listed<'a> {
+    /// What it draws
+    pub list: &'a DrawList,
+    /// What its handles name
+    pub resources: &'a dyn Resources,
+    /// Its copies, its place against the shadows, its columns
+    pub layering: Layering,
+}
+
+impl<'a> From<(&'a DrawList, &'a dyn Resources)> for Listed<'a> {
+    /// A list laid plainly (`Layering::PLAIN`)
+    fn from((list, resources): (&'a DrawList, &'a dyn Resources)) -> Self {
+        Self {
+            list,
+            resources,
+            layering: Layering::PLAIN,
+        }
+    }
+}
+
 /// A part of a pass drawn: lists in one of the layers' passes, as the node of the graph it draws (`Node::name`) says
 #[derive(Clone)]
 pub struct Part<'a> {
@@ -231,7 +283,10 @@ pub struct Part<'a> {
     /// The layers' pass its lists are drawn in
     pub pass: Pass,
     /// Its lists, in turn
-    pub lists: Vec<(&'a DrawList, &'a dyn Resources)>,
+    pub lists: Vec<Listed<'a>>,
+    /// The copies of the world besides its view (`View::copies`) its repeating lists are drawn again on, each list on
+    /// every copy before the next (the ground of a copy under the layers of the others); empty, its view alone
+    pub copies: &'a [View],
 }
 
 /// A pass of a frame as a backend draws it: from its view, into its target or the frame, its parts in turn in one

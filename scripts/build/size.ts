@@ -132,7 +132,9 @@ const BUDGETS = {
   // 809.9 the layers' own lists in the frame graph, the off-frame node drawn from the walk                  +0.8
   // 810.7 the camera's moves, relief following and collisions in isard-engine, asking the backend through two traits
   //       (`navigation::Ground`, `navigation::Probes`; #538 step 5)                                         +0.8
-  'isard_webgpu_bg.wasm': 810.7,
+  // 810.8 each list of the frame graph laid as its layer says (`graph::Layering`: its copies of the world, the labels
+  //       above the shadows, its columns of the swipe), the walk's, every backend's                         +0.1
+  'isard_webgpu_bg.wasm': 810.8,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured

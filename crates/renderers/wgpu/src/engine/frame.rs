@@ -629,7 +629,8 @@ impl Engine {
                     parts: vec![isard_core::draw::graph::Part {
                         node: "raster mask",
                         pass: isard_core::draw::Pass::Offscreen,
-                        lists: vec![(list, &masking as &dyn isard_core::draw::Resources)],
+                        lists: vec![(list, &masking as &dyn isard_core::draw::Resources).into()],
+                        copies: &[],
                     }],
                 };
 
@@ -796,16 +797,22 @@ impl Engine {
         // The frame walked by the scene (`isard_scene::graph::walk`) for the nodes it describes: each of its lists the
         // backend's part in its place for now (`Placeholder`: the relief, then each layer, its hooks drawing it)
         let placeholders = self.placeholders(steps, view);
+        // The view, then the copies of the world it reaches besides (`View::copies`): the ground and the layers drawn
+        // again a world over, but those laying over the frame what they drew off it (`Layering::repeats`)
+        let worlds: Vec<View> = view.copies().into_iter().map(|k| view.copy(k)).collect();
         let walked = isard_scene::graph::walk(
             &isard_scene::graph::Scene {
                 view,
                 backdrop: Some(&*self.backdrop),
                 layers: self.scene_lists(&placeholders),
+                copies: &worlds,
                 // The relief's ground: its stacks' lists
                 ground: placeholders
                     .iter()
                     .filter_map(|w| match w {
-                        Walked::Ground(_, list) => Some((list, &*self.raster_pass as &dyn isard_core::draw::Resources)),
+                        Walked::Ground(_, list) => {
+                            Some((list, &*self.raster_pass as &dyn isard_core::draw::Resources).into())
+                        }
                         _ => None,
                     })
                     .collect(),
@@ -924,12 +931,6 @@ impl Engine {
             dirty: false,
             next: 1,
         };
-        // With a sun, the labels wait for the end: the shadows and the night darken all the rest, under them, and the
-        // lights go over it
-        let mut above = Vec::new();
-        // The view, then the copies of the world it reaches besides (`View::copies`): the ground and the layers drawn
-        // again a world over, but those laying over the frame what they drew off it (`Layer::repeats`)
-        let worlds: Vec<View> = view.copies().into_iter().map(|k| view.copy(k)).collect();
         let views = std::iter::once((view, &self.view_binding.group))
             .chain(worlds.iter().zip(self.copy_views.iter().map(|(_, group)| group)))
             .collect::<Vec<_>>();
@@ -942,6 +943,38 @@ impl Engine {
             })
             .collect::<Vec<_>>();
 
+        // The steps of the frame's pass's part `id` in the walk's order (the steps': `placeholders`), each laid as the
+        // walk says (its copies, its columns); a layer once, whatever its lists (its stages off the frame before its
+        // own: `Layer::scene_stages`)
+        let steps_in = |id: Id| -> Vec<(Step, isard_core::draw::graph::Layering)> {
+            let name = isard_core::draw::graph::FRAME
+                .iter()
+                .find(|node| node.id == id)
+                .map(|node| node.name);
+            let mut steps: Vec<_> = walked
+                .iter()
+                .flat_map(|drawn| &drawn.parts)
+                .filter(|part| Some(part.node) == name && part.pass == isard_core::draw::Pass::Color)
+                .flat_map(|part| &part.lists)
+                .filter_map(|l| {
+                    let step = match l.resources.backend() {
+                        Some(n) => Some(Step::Layer(n as usize)),
+                        // A layer's own list: drawn by its hooks too (its copies, its columns, its timing); the
+                        // ground's
+                        None => self
+                            .layer_of_list(l.list)
+                            .map(Step::Layer)
+                            .or_else(|| ground_of_list(&placeholders, l.list).map(Step::Rasters)),
+                    };
+
+                    step.map(|step| (step, l.layering))
+                })
+                .collect();
+
+            steps.dedup_by(|a, b| matches!((&a.0, &b.0), (Step::Layer(x), Step::Layer(y)) if x == y));
+            steps
+        };
+
         for &id in &ORDER[at..] {
             match id {
                 Id::Frame => {
@@ -952,9 +985,9 @@ impl Engine {
                             .parts
                             .iter()
                             .flat_map(|part| &part.lists)
-                            .find(|(list, _)| std::ptr::eq(*list, self.backdrop.list()));
+                            .find(|l| std::ptr::eq(l.list, self.backdrop.list()));
 
-                        if let Some(&(list, resources)) = backdrop {
+                        if let Some(&isard_core::draw::graph::Listed { list, resources, .. }) = backdrop {
                             let walked = crate::render::draw::Walked(resources);
 
                             crate::render::draw::encode(
@@ -973,30 +1006,13 @@ impl Engine {
                             Slot::Layer(_) => None,
                         }),
                     );
-                    // The frame's lists in the walk's order (the steps': `placeholders`), each on every copy before the
-                    // next: the ground of a copy under the layers of the others
-                    let mut frame_steps: Vec<Step> = node(Id::Frame)
-                        .into_iter()
-                        .flat_map(|drawn| &drawn.parts)
-                        .filter(|part| part.pass == isard_core::draw::Pass::Color)
-                        .take(1)
-                        .flat_map(|part| &part.lists)
-                        .filter_map(|(list, resources)| match resources.backend() {
-                            Some(n) => Some(Step::Layer(n as usize)),
-                            // A layer's own list: drawn by its hooks too (its copies, its columns, its timing); the
-                            // ground's
-                            None => self
-                                .layer_of_list(list)
-                                .map(Step::Layer)
-                                .or_else(|| ground_of_list(&placeholders, list).map(Step::Rasters)),
-                        })
-                        .collect();
-
-                    // A layer once, whatever its lists (its stages off the frame before its own: `Layer::scene_stages`)
-                    frame_steps.dedup_by(|a, b| matches!((a, b), (Step::Layer(x), Step::Layer(y)) if x == y));
-
-                    for step in &frame_steps {
+                    // Each step on every copy before the next: the ground of a copy under the layers of the others
+                    for (step, layering) in &steps_in(Id::Frame) {
                         for (copy, encode) in per_world.iter().enumerate() {
+                            if copy > 0 && !layering.repeats {
+                                continue;
+                            }
+
                             match step {
                                 Step::Rasters(draw) => {
                                     let Some(list) = ground_list(&placeholders, *draw) else {
@@ -1017,17 +1033,8 @@ impl Engine {
                                         continue;
                                     };
 
-                                    if copy > 0 && !layer.repeats() {
-                                        continue;
-                                    }
-                                    if self.scene.is_some() && layer.above_shadows() {
-                                        if copy == 0 {
-                                            above.push((*id, layer));
-                                        }
-                                    } else {
-                                        pass.part(Part::Layer(*id));
-                                        self.in_columns(&mut pass, *id, |pass| layer.encode(pass, encode));
-                                    }
+                                    pass.part(Part::Layer(*id));
+                                    self.in_columns(&mut pass, layering.columns, |pass| layer.encode(pass, encode));
                                 }
                             }
                         }
@@ -1057,26 +1064,35 @@ impl Engine {
                         .flat_map(|part| &part.lists);
 
                     if let Some(scene) = self.scene.as_ref().filter(|scene| scene.night() > 0.0) {
-                        for (list, resources) in lights {
-                            let index = resources
+                        for l in lights {
+                            let index = l
+                                .resources
                                 .backend()
                                 .map(|i| i as usize)
-                                .or_else(|| self.layer_of_list(list));
+                                .or_else(|| self.layer_of_list(l.list));
 
-                            if let Some((id, Slot::Layer(layer))) = index.and_then(|i| self.layers.get(i)) {
-                                self.in_columns(&mut pass, *id, |pass| {
+                            if let Some((_, Slot::Layer(layer))) = index.and_then(|i| self.layers.get(i)) {
+                                self.in_columns(&mut pass, l.layering.columns, |pass| {
                                     layer.encode_lights(pass.render(), &encode, scene.night());
                                 });
                             }
                         }
                     }
                 }
+                // With a sun, the labels last (the walk's): the shadows and the night darkened all the rest, under them
                 Id::AboveShadows => {
-                    for &(id, layer) in &above {
+                    for (step, layering) in &steps_in(Id::AboveShadows) {
+                        let Step::Layer(i) = step else {
+                            continue;
+                        };
+                        let Some((id, Slot::Layer(layer))) = self.layers.get(*i) else {
+                            continue;
+                        };
+
                         for (copy, encode) in per_world.iter().enumerate() {
-                            if copy == 0 || layer.repeats() {
-                                pass.part(Part::Layer(id));
-                                self.in_columns(&mut pass, id, |pass| layer.encode(pass, encode));
+                            if copy == 0 || layering.repeats {
+                                pass.part(Part::Layer(*id));
+                                self.in_columns(&mut pass, layering.columns, |pass| layer.encode(pass, encode));
                             }
                         }
                     }
@@ -1180,8 +1196,8 @@ impl Engine {
 
     /// Runs `encode` in the columns of the canvas of layer `id` if it is a layer of the swipe (a scissor), else over
     /// all of it
-    fn in_columns(&self, pass: &mut FramePass<'_>, id: u32, encode: impl FnOnce(&mut FramePass<'_>)) {
-        let Some([from, to]) = swipe_columns(self.swipe.as_ref(), id, self.pixel_ratio) else {
+    fn in_columns(&self, pass: &mut FramePass<'_>, columns: Option<[f32; 2]>, encode: impl FnOnce(&mut FramePass<'_>)) {
+        let Some([from, to]) = columns else {
             encode(pass);
             return;
         };
@@ -1235,32 +1251,53 @@ impl Engine {
 
     /// The scene's lists of `walked` (`placeholders`): a placeholder's, the ground's, or a layer's own
     /// (`Layer::scene_draws`) after its stages off the frame (`Layer::scene_stages`)
-    fn scene_lists<'a>(
-        &'a self,
-        walked: &'a [Walked],
-    ) -> Vec<(&'a isard_core::draw::DrawList, &'a dyn isard_core::draw::Resources)> {
+    fn scene_lists<'a>(&'a self, walked: &'a [Walked]) -> isard_scene::graph::Lists<'a> {
+        use isard_core::draw::graph::{Layering, Listed};
+
+        // How a layer is laid in the frame: on the copies of the world, above the shadows, in its columns of the swipe
+        let layering = |i: usize| match self.layers.get(i) {
+            Some((id, Slot::Layer(layer))) => Layering {
+                repeats: layer.repeats(),
+                above_shadows: layer.above_shadows(),
+                columns: swipe_columns(self.swipe.as_ref(), *id, self.pixel_ratio),
+            },
+            _ => Layering::PLAIN,
+        };
+        let laid = |lists: Vec<(&'a isard_core::draw::DrawList, &'a dyn isard_core::draw::Resources)>, i: usize| {
+            let layering = layering(i);
+
+            lists
+                .into_iter()
+                .map(move |(list, resources)| Listed {
+                    list,
+                    resources,
+                    layering,
+                })
+                .collect::<Vec<_>>()
+        };
+
         walked
             .iter()
             .flat_map(|w| match w {
                 // A layer drawing with hooks of its own: its stages off the frame first (a vector layer's pixels over
                 // the relief)
                 Walked::Part(p) => {
-                    let mut lists =
-                        match isard_core::draw::Resources::backend(p).and_then(|i| self.layers.get(i as usize)) {
-                            Some((_, Slot::Layer(layer))) => layer.scene_stages(),
-                            _ => Vec::new(),
-                        };
+                    let i = isard_core::draw::Resources::backend(p).map_or(usize::MAX, |i| i as usize);
+                    let mut lists = match self.layers.get(i) {
+                        Some((_, Slot::Layer(layer))) => layer.scene_stages(),
+                        _ => Vec::new(),
+                    };
 
                     lists.push((&p.list, p as &dyn isard_core::draw::Resources));
-                    lists
+                    laid(lists, i)
                 }
-                Walked::Ground(_, list) => vec![(list, &*self.raster_pass as &dyn isard_core::draw::Resources)],
+                Walked::Ground(_, list) => vec![(list, &*self.raster_pass as &dyn isard_core::draw::Resources).into()],
                 Walked::Layer(i) => match self.layers.get(*i) {
                     Some((_, Slot::Layer(layer))) => {
                         let mut lists = layer.scene_stages();
 
                         lists.extend(layer.scene_draws());
-                        lists
+                        laid(lists, *i)
                     }
                     _ => Vec::new(),
                 },
@@ -1368,7 +1405,7 @@ impl Engine {
             .parts
             .iter()
             .flat_map(|part| &part.lists)
-            .find_map(|(list, _)| self.layer_of_list(list))
+            .find_map(|l| self.layer_of_list(l.list))
             .and_then(|i| self.layers.get(i))
             .map(|(id, _)| *id);
         let mut times = timing::PassTimes::new(parts, id.unwrap_or(u32::MAX));
@@ -1402,7 +1439,7 @@ impl Engine {
         });
 
         for part in &drawn.parts {
-            for &(list, resources) in &part.lists {
+            for &isard_core::draw::graph::Listed { list, resources, .. } in &part.lists {
                 let walked = crate::render::draw::Walked(resources);
 
                 crate::render::draw::encode(&mut pass, (list, &walked), part.pass, encode);
@@ -1442,7 +1479,7 @@ impl Engine {
         };
 
         for part in &drawn.parts {
-            for &(list, resources) in &part.lists {
+            for &isard_core::draw::graph::Listed { list, resources, .. } in &part.lists {
                 if let Some(i) = resources.backend() {
                     if let Some((_, Slot::Layer(layer))) = self.layers.get(i as usize) {
                         layer.encode_depth(&mut pass, &encode);
