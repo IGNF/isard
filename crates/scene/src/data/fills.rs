@@ -433,7 +433,7 @@ impl Resources for FillLayer {
         })
     }
 
-    fn offscreen(&self) -> Option<isard_core::draw::graph::Target<'_>> {
+    fn offscreen(&self, _: &isard_core::draw::DrawList) -> Option<isard_core::draw::graph::Target<'_>> {
         self.pixel_features
             .as_ref()
             .map(|(image, _)| isard_core::draw::graph::Target {

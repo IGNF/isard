@@ -888,7 +888,7 @@ impl Engine {
                     );
                     // The frame's lists in the walk's order (the steps': `placeholders`), each on every copy before the
                     // next: the ground of a copy under the layers of the others
-                    let frame_steps: Vec<Step> = node(Id::Frame)
+                    let mut frame_steps: Vec<Step> = node(Id::Frame)
                         .into_iter()
                         .flat_map(|drawn| &drawn.parts)
                         .filter(|part| part.pass == isard_core::draw::Pass::Color)
@@ -904,6 +904,9 @@ impl Engine {
                                 .or_else(|| ground_of_list(&placeholders, list).map(Step::Rasters)),
                         })
                         .collect();
+
+                    // A layer once, whatever its lists (its stages off the frame before its own: `Layer::scene_stages`)
+                    frame_steps.dedup_by(|a, b| matches!((a, b), (Step::Layer(x), Step::Layer(y)) if x == y));
 
                     for step in &frame_steps {
                         for (copy, encode) in per_world.iter().enumerate() {
@@ -1146,19 +1149,25 @@ impl Engine {
             .collect()
     }
 
-    /// The scene's lists of `walked` (`placeholders`): a placeholder's, or a layer's own (`Layer::scene_draws`)
+    /// The scene's lists of `walked` (`placeholders`): a placeholder's, the ground's, or a layer's own
+    /// (`Layer::scene_draws`) after its stages off the frame (`Layer::scene_stages`)
     fn scene_lists<'a>(
         &'a self,
         walked: &'a [Walked],
     ) -> Vec<(&'a isard_core::draw::DrawList, &'a dyn isard_core::draw::Resources)> {
         walked
             .iter()
-            .filter_map(|w| match w {
-                Walked::Part(p) => Some((&p.list, p as &dyn isard_core::draw::Resources)),
-                Walked::Ground(_, list) => Some((list, &*self.raster_pass as &dyn isard_core::draw::Resources)),
+            .flat_map(|w| match w {
+                Walked::Part(p) => vec![(&p.list, p as &dyn isard_core::draw::Resources)],
+                Walked::Ground(_, list) => vec![(list, &*self.raster_pass as &dyn isard_core::draw::Resources)],
                 Walked::Layer(i) => match self.layers.get(*i) {
-                    Some((_, Slot::Layer(layer))) => layer.scene_draws(),
-                    _ => None,
+                    Some((_, Slot::Layer(layer))) => {
+                        let mut lists = layer.scene_stages();
+
+                        lists.extend(layer.scene_draws());
+                        lists
+                    }
+                    _ => Vec::new(),
                 },
             })
             .collect()
@@ -1167,7 +1176,10 @@ impl Engine {
     /// The layer whose own list `list` is (`Layer::scene_draws`), by its index
     fn layer_of_list(&self, list: &isard_core::draw::DrawList) -> Option<usize> {
         self.layers.iter().position(|(_, slot)| match slot {
-            Slot::Layer(layer) => layer.scene_draws().is_some_and(|(own, _)| std::ptr::eq(own, list)),
+            Slot::Layer(layer) => {
+                layer.scene_draws().is_some_and(|(own, _)| std::ptr::eq(own, list))
+                    || layer.scene_stages().iter().any(|(own, _)| std::ptr::eq(*own, list))
+            }
             Slot::Raster(_) => false,
         })
     }

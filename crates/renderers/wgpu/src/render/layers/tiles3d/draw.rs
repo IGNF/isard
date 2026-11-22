@@ -455,7 +455,7 @@ impl Resources for Tiles3dLayer {
         self.draws.scene.bindings(draw, |tile| self.content(tile))
     }
 
-    fn offscreen(&self) -> Option<isard_core::draw::graph::Target<'_>> {
+    fn offscreen(&self, _: &isard_core::draw::DrawList) -> Option<isard_core::draw::graph::Target<'_>> {
         self.draws.scene.target()
     }
 }

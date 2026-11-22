@@ -159,6 +159,14 @@ pub enum Material {
     /// A 3D tile's Gaussian splats, projected by compute (`compute::Kernel::SplatsProject`) back to front: a quad an
     /// instance, blended over the finest level
     Splats,
+    /// A network's halo as a heat map (`Material::Network`'s pieces): its lines added thin off the frame into the
+    /// layer's heat map (`TargetFormat::Heat`), as weights
+    NetworkHeat,
+    /// The heat map blurred off the frame into its other target, across or down by its uniforms (`Bindings::Heat`):
+    /// over the screen
+    HeatBlur,
+    /// The heat map laid over the frame (its mean color, an opacity growing with its weight): over the screen
+    HeatLay,
     /// A fill layer's feature under each pixel over the relief, off the frame (`Pass::Offscreen`) into the layer's image
     /// at the canvas's size (`TargetFormat::Ids`) its draws over the relief then read: over the screen
     FillFeatures,
@@ -257,8 +265,11 @@ impl Material {
             | Self::Globe
             | Self::Shade
             | Self::Edl
-            | Self::SplatsCompose => Passes::NONE.with(Pass::Color),
-            Self::SplatsAlone | Self::FillFeatures => Passes::NONE.with(Pass::Offscreen),
+            | Self::SplatsCompose
+            | Self::HeatLay => Passes::NONE.with(Pass::Color),
+            Self::SplatsAlone | Self::FillFeatures | Self::NetworkHeat | Self::HeatBlur => {
+                Passes::NONE.with(Pass::Offscreen)
+            }
             Self::TileLines { .. }
             | Self::TileCircles
             | Self::Circles
@@ -695,6 +706,12 @@ pub enum Bindings<'a> {
         /// scales, the ramp (its sampler the backend's)
         network: Group<'a>,
     },
+    /// A network's heat map blurred or laid (`Material::HeatBlur`, `Material::HeatLay`): over the screen, its group at 0
+    Heat {
+        /// The pass's slot of uniforms (binding 0, its offset the slot's), the source map (binding 2; the sampler at 1
+        /// the backend's)
+        heat: Group<'a>,
+    },
     /// A volume layer's draw (`Material::Volumes`)
     Volumes {
         /// Its anchor over the ground (`draw::overlay`)
@@ -740,8 +757,11 @@ pub trait Resources {
     /// The bindings of `draw`; None when they are gone (the draw left out)
     fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>>;
 
-    /// The targets its `Pass::Offscreen` draws go into (`OFFSCREEN`); None: it draws none
-    fn offscreen(&self) -> Option<graph::Target<'_>> {
+    /// The targets the `Pass::Offscreen` draws of `list` (one of its lists) go into (`Material::offscreen`); None: it
+    /// draws none. A layer drawing off the frame in several passes gives a list each, each its target
+    fn offscreen(&self, list: &DrawList) -> Option<graph::Target<'_>> {
+        let _ = list;
+
         None
     }
 

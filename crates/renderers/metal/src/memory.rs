@@ -619,6 +619,7 @@ pub(crate) const fn pixel_format(format: TargetFormat) -> MTLPixelFormat {
         // A layer's own depth off the frame: the pipelines' one depth format (its stencil unused)
         TargetFormat::Depth | TargetFormat::DepthAlone => MTLPixelFormat::Depth32Float_Stencil8,
         TargetFormat::Ids => MTLPixelFormat::R32Uint,
+        TargetFormat::Heat => MTLPixelFormat::RGBA16Float,
     }
 }
 

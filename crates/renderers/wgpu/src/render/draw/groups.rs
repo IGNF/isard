@@ -683,6 +683,29 @@ fn key_of_tables(kind: &'static str, group: &Group, owner: isard_core::draw::gpu
     }
 }
 
+/// A network's heat map's group over the screen (0: `Bindings::Heat`): its pass's slot of uniforms (its offset given
+/// per draw), the sampler, the source map
+pub fn heat(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) -> wgpu::BindGroup {
+    shared.memory.group(key("network heat", group), |objects| {
+        create(
+            shared,
+            "network heat",
+            layout,
+            &[
+                uniforms(objects, group, HEAT_UNIFORMS),
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&shared.linear),
+                },
+                texture(2, table(objects, group, 1)),
+            ],
+        )
+    })
+}
+
+/// The bytes of a heat pass's uniforms (`heat.wgsl`'s `Blur`)
+const HEAT_UNIFORMS: u64 = 32;
+
 /// A point cloud's node's group (1): its slot of the nodes' uniforms, the look's, the classes' palette, the ramp and
 /// its sampler (`isard_scene::lidar::points::PointDraws::group`)
 pub fn points(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {

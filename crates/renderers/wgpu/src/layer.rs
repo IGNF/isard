@@ -177,6 +177,12 @@ pub trait Layer: Any + LayerState {
         None
     }
 
+    /// Its lists drawn off the frame before its own (`scene_draws`), in order, each into its target
+    /// (`Resources::offscreen`): a network's heat map, its lines then its blur
+    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_core::draw::Resources)> {
+        Vec::new()
+    }
+
     /// Places its labels before the frame is prepared, from the top layer down, against the `grid` the layers above
     /// left (`full`: worked out anew, else the labels shown following the camera); whether it waits for a frame
     fn place(

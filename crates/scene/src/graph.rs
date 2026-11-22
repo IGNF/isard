@@ -225,7 +225,7 @@ fn off_frame<'a>(scene: &Scene<'a>, name: &'static str) -> Vec<Drawn<'a>> {
         .layers
         .iter()
         .filter_map(|&(list, resources)| {
-            let target = resources.offscreen().filter(|_| list.draws_in(Pass::Offscreen))?;
+            let target = resources.offscreen(list).filter(|_| list.draws_in(Pass::Offscreen))?;
 
             Some(Drawn {
                 view: scene.view,
@@ -275,7 +275,7 @@ mod tests {
             None
         }
 
-        fn offscreen(&self) -> Option<Target<'_>> {
+        fn offscreen(&self, _: &isard_core::draw::DrawList) -> Option<Target<'_>> {
             self.target.map(|(color, depth_packed, depth)| Target {
                 colors: vec![color, depth_packed],
                 depth: Some(depth),

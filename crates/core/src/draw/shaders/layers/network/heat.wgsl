@@ -14,9 +14,10 @@ struct Blur {
   pad2: f32,
 }
 
-@group(0) @binding(0) var source: texture_2d<f32>;
-@group(0) @binding(1) var<uniform> blur: Blur;
-@group(0) @binding(2) var heat_sampler: sampler;
+// Its uniforms at 0, the sampler at 1 (the backend's), the source map at 2 (`Bindings::Heat`)
+@group(0) @binding(0) var<uniform> blur: Blur;
+@group(0) @binding(1) var heat_sampler: sampler;
+@group(0) @binding(2) var source: texture_2d<f32>;
 
 struct ScreenOut {
   @builtin(position) position: vec4<f32>,

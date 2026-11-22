@@ -56,6 +56,8 @@ pub enum TargetFormat {
     DepthAlone,
     /// A number a pixel, 32 bits unsigned (a fill layer's feature under each pixel over the relief)
     Ids,
+    /// Weights summed, half floats (a network's heat map: its lines added, then blurred)
+    Heat,
 }
 
 /// The format of an image given whole, its mip levels with it (`Gpu::compressed`): a 3D tile's KTX2 image transcoded for

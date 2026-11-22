@@ -10,15 +10,21 @@
 //! The value at a point of an edge is worked out per pixel: with costs, the quickest way there, min(t(A) + cost from
 //! A, t(B) + cost from B), so an edge reached from both ends shows where the two fronts meet; without, the two values
 //! interpolated. An unreached node (negative or 1e30 and above) reaches nothing. The halo (wide, faint, the reached
-//! parts only) is drawn directly, wide, before the lines (`Material::Network { halo }`), or by the backend as a heat
-//! map laid under them when it can (`prepare`'s `heat`: flat ground, targets of half floats), with the halo's slot of
-//! uniforms and the pieces in view (`heat_draws`).
+//! parts only) is drawn directly, wide, before the lines (`Material::Network { halo }`), or as a heat map laid under
+//! them where the backend draws into half floats (`prepare`'s `heat`, on flat ground): the lines in view added thin
+//! off the frame into a map of `HEAT_SCALE` of the canvas (`Material::NetworkHeat`), blurred by a separable gaussian
+//! as wide as the halo (`Material::HeatBlur`, across then down), laid under the lines (`Material::HeatLay`: the mean
+//! color, its opacity `1 - exp(-k·weight)` as blended layers grow). It costs the screen's pixels rather than the
+//! streets drawn over each other: on a region, the halo's pass from 10–13 ms to 4–5.5 ms (#146's prototype). Its blur
+//! and opacity fitted to the halo drawn directly over four views. The layer's lists off the frame are its `stages`,
+//! each into its target (`Resources::offscreen`).
 
 use crate::frame::Frame;
 use crate::overlay::{self, Overlay};
 use glam::DVec2;
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Table, TableFormat};
-use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Passes, Resources, Span};
+use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Image, Table, TableFormat, TargetFormat};
+use isard_core::draw::shaders::HEAT_SCALE;
+use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_core::mesh::pieces::{Grid, Lines, Piece, RELIEF_SEGMENTS, Visible};
 use isard_core::networks::{self, NetworkStyle};
 use isard_core::style::{RAMP_TEXELS, stops};
@@ -37,6 +43,51 @@ pub struct NetworkUniforms {
     style: [f32; 4],
     unreached: [f32; 4],
 }
+
+/// The heat map's lines' width (texels of the map)
+const HEAT_LINE: f64 = 1.5;
+/// The blur's sigma, a share of the halo's half width, and the opacity's scale: the least color difference with the
+/// halo drawn directly
+const SIGMA: f64 = 0.35;
+const OPACITY_SCALE: f64 = 0.85;
+
+/// The uniforms of a blur pass or of the laying (`heat.wgsl`'s `Blur`)
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct BlurUniforms {
+    step: [i32; 2],
+    radius: i32,
+    sigma: f32,
+    k: f32,
+    pad: [f32; 3],
+}
+
+/// The width (device pixels of the canvas) of the heat map's lines: `HEAT_LINE` texels, their half width (one more
+/// for the antialiasing) in its texels as `fragment_heat` reads it; `prepare`'s `heat` where the backend draws into
+/// half floats
+#[must_use]
+pub fn heat_line_width() -> f64 {
+    let half = (HEAT_LINE / 2.0 + 1.0) / HEAT_SCALE;
+
+    2.0 * (half - 1.0)
+}
+
+/// A layer's heat map: its two targets (the lines added into the first, blurred across into the second, down back
+/// into the first) at `HEAT_SCALE` of the canvas, the uniforms of its blur across, down and its laying (`SLOT` apart),
+/// and its lists off the frame (the lines, the blur across, down)
+struct HeatMap {
+    maps: [Image; 2],
+    size: (u32, u32),
+    uniforms: Buffer,
+    lines: DrawList,
+    across: DrawList,
+    down: DrawList,
+}
+
+/// The handles of the heat map's passes over the screen: its slot of uniforms and its source map
+const ACROSS: Handle = Handle(0);
+const DOWN: Handle = Handle(1);
+const LAY: Handle = Handle(2);
 
 /// A level of detail: its pieces, sorted by square, drawn up to `max_zoom`; its squares in view, kept from frame to
 /// frame
@@ -89,6 +140,8 @@ pub struct NetworkLayer {
     segments: u32,
     halo: Halo,
     list: DrawList,
+    /// Its heat map while the halo is one (`Halo::Heat`)
+    heat: Option<HeatMap>,
 }
 
 impl NetworkLayer {
@@ -163,6 +216,7 @@ impl NetworkLayer {
             segments: 1,
             halo: Halo::None,
             list: DrawList::default(),
+            heat: None,
         };
 
         // Unreached until the first values
@@ -313,7 +367,94 @@ impl NetworkLayer {
             self.list
                 .push_spans(Material::Network { halo: true }, (mesh, Handle(1)), spans(segments));
         }
+        // The heat map laid under the lines, drawn off the frame before
+        if self.halo == Halo::Heat {
+            self.list
+                .push_spans(Material::HeatLay, (LAY, LAY), [Span::instances((0, 1), (0, 3))]);
+        }
         self.list.push_spans(lines, (mesh, Handle(0)), spans(segments));
+        if self.halo == Halo::Heat {
+            self.prepare_heat(frame);
+        } else {
+            self.heat = None;
+        }
+    }
+
+    /// The heat map of the frame: its targets for the canvas (made again when it changed), its blur as wide as the
+    /// halo, its lists off the frame (the lines in view, thin: a segment each, the blur across, down)
+    fn prepare_heat(&mut self, frame: &Frame) {
+        let size = (
+            ((f64::from(frame.canvas.0) * HEAT_SCALE).ceil() as u32).max(1),
+            ((f64::from(frame.canvas.1) * HEAT_SCALE).ceil() as u32).max(1),
+        );
+
+        if self.heat.as_ref().is_none_or(|heat| heat.size != size) {
+            let map = || frame.gpu.target(TargetFormat::Heat, size);
+
+            self.heat = match (map(), map()) {
+                (Ok(first), Ok(second)) => Some(HeatMap {
+                    maps: [first, second],
+                    size,
+                    uniforms: frame.gpu.uniforms(3 * u64::from(SLOT)),
+                    lines: DrawList::default(),
+                    across: DrawList::default(),
+                    down: DrawList::default(),
+                }),
+                _ => None,
+            };
+        }
+
+        let Some(heat) = &mut self.heat else {
+            return;
+        };
+        // A gaussian holding as much as the halo's quadratic falloff, its opacity such that a lone line's middle is
+        // the halo's
+        let reach = stops(&self.style.halo, frame.camera.zoom) * frame.pixel_ratio * 0.5 + 1.0;
+        let sigma = (SIGMA * reach * HEAT_SCALE).max(0.5);
+        let radius = (3.0 * sigma).ceil() as i32;
+        let k = OPACITY_SCALE * f64::from(self.style.halo_opacity) * (2.0 * std::f64::consts::PI).sqrt() * sigma
+            / HEAT_LINE;
+
+        // The blur across, down, then the laying
+        for (slot, step) in [[1, 0], [0, 1], [0, 0]].into_iter().enumerate() {
+            let uniforms = BlurUniforms {
+                step,
+                radius,
+                sigma: sigma as f32,
+                k: k as f32,
+                pad: [0.0; 3],
+            };
+
+            frame.gpu.write(
+                &heat.uniforms,
+                slot as u64 * u64::from(SLOT),
+                bytemuck::bytes_of(&uniforms),
+            );
+        }
+
+        let off_frame = Passes::NONE.with(Pass::Offscreen);
+        let screen = [Span::instances((0, 1), (0, 3))];
+
+        heat.lines.clear(off_frame);
+        heat.lines.push_spans(
+            Material::NetworkHeat,
+            (Handle(self.level as u32), Handle(1)),
+            self.ranges.iter().map(|&range| Span::instances(range, (0, 4))),
+        );
+        heat.across.clear(off_frame);
+        heat.across.push_spans(Material::HeatBlur, (ACROSS, ACROSS), screen);
+        heat.down.clear(off_frame);
+        heat.down.push_spans(Material::HeatBlur, (DOWN, DOWN), screen);
+    }
+
+    /// Its lists off the frame, in order, before its own (`list`): the heat map's lines, its blur across and down,
+    /// each into its target (`Resources::offscreen`); none without a heat map
+    #[must_use]
+    pub fn stages(&self) -> Vec<&DrawList> {
+        self.heat
+            .as_ref()
+            .filter(|_| self.halo == Halo::Heat)
+            .map_or_else(Vec::new, |heat| vec![&heat.lines, &heat.across, &heat.down])
     }
 
     /// This frame's draws (`prepare`)
@@ -326,16 +467,6 @@ impl NetworkLayer {
     #[must_use]
     pub fn halo(&self) -> Halo {
         self.halo
-    }
-
-    /// The heat map's lines this frame (`Halo::Heat`): the pieces of its level, its spans in view (one part each),
-    /// their bindings (the halo's slot of uniforms)
-    pub fn heat_draws(&self) -> (&Buffer, impl Iterator<Item = Span> + '_, Bindings<'_>) {
-        (
-            &self.levels[self.level].pieces,
-            self.ranges.iter().map(|&range| Span::instances(range, (0, 4))),
-            self.group_bindings(1),
-        )
     }
 
     /// The bindings of the pass of `slot` (0 the lines, 1 the halo)
@@ -360,8 +491,15 @@ impl NetworkLayer {
 /// Its draws: the pieces of a level (`Draw::mesh`), the lines' or the halo's slot of uniforms (`Draw::bindings`)
 impl Resources for NetworkLayer {
     fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
+        // The heat map blurred or laid: over the screen, no buffers
+        let screen = matches!(draw.material, Material::HeatBlur | Material::HeatLay);
+
         Some(Mesh {
-            vertices: Some(&self.levels.get(draw.mesh.0 as usize)?.pieces),
+            vertices: if screen {
+                None
+            } else {
+                Some(&self.levels.get(draw.mesh.0 as usize)?.pieces)
+            },
             indices: None,
             instances: None,
             more: None,
@@ -369,7 +507,35 @@ impl Resources for NetworkLayer {
         })
     }
 
+    fn offscreen(&self, list: &DrawList) -> Option<isard_core::draw::graph::Target<'_>> {
+        let heat = self.heat.as_ref()?;
+        // The lines into the first map, the blur across into the second, down back into the first
+        let map = if std::ptr::eq(list, &raw const heat.across) {
+            &heat.maps[1]
+        } else if std::ptr::eq(list, &raw const heat.lines) || std::ptr::eq(list, &raw const heat.down) {
+            &heat.maps[0]
+        } else {
+            return None;
+        };
+
+        Some(isard_core::draw::graph::Target {
+            colors: vec![map],
+            depth: None,
+        })
+    }
+
     fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
+        if matches!(draw.material, Material::HeatBlur | Material::HeatLay) {
+            let heat = self.heat.as_ref()?;
+            let slot = draw.bindings.0;
+            // The blur across reads the lines' map, down the blur across's, the laying the blurred map
+            let source = &heat.maps[usize::from(slot == DOWN.0)];
+
+            return Some(Bindings::Heat {
+                heat: Group::new(&heat.uniforms, &[None, Some(source.object())]).at(slot * SLOT),
+            });
+        }
+
         Some(self.group_bindings(draw.bindings.0))
     }
 }

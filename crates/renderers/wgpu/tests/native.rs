@@ -502,6 +502,41 @@ fn network() {
     compare("network", &frame);
 }
 
+/// `network`'s streets with a halo on flat ground: drawn as a heat map (its lines added off the frame, blurred across
+/// then down, laid under the lines), where half floats can be drawn into
+#[test]
+fn network_heat() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit;
+    let (mercator, edges, values) = network_grid(center, unit, (6, 80.0));
+    let network = engine
+        .add_network(
+            &mercator,
+            &edges,
+            None,
+            None,
+            None,
+            &network_style(6.0, (28.0, 0.6), 600.0),
+        )
+        .expect("a network");
+
+    engine.set_network_values(network, &values);
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("network-heat", &frame);
+}
+
 /// A network over the hill's relief (`raster_over_relief`'s), with its halo drawn directly before its lines (no heat
 /// map in relief), its pieces bent along the ground: the picture `isard-metal` draws the same layer to (its test
 /// `network_over_relief`)

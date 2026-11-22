@@ -1582,7 +1582,7 @@ impl Resources for Cloud<'_> {
         })
     }
 
-    fn offscreen(&self) -> Option<isard_core::draw::graph::Target<'_>> {
+    fn offscreen(&self, _: &isard_core::draw::DrawList) -> Option<isard_core::draw::graph::Target<'_>> {
         self.draws.target()
     }
 }
@@ -1749,7 +1749,7 @@ impl Resources for OneTile<'_> {
         self.draws.bindings(draw, |_| Some(self.tile))
     }
 
-    fn offscreen(&self) -> Option<isard_core::draw::graph::Target<'_>> {
+    fn offscreen(&self, _: &isard_core::draw::DrawList) -> Option<isard_core::draw::graph::Target<'_>> {
         self.draws.target()
     }
 }

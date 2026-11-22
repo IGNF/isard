@@ -22,6 +22,7 @@ pub const fn target_format(format: TargetFormat) -> wgpu::TextureFormat {
         TargetFormat::Depth => crate::gpu::DEPTH,
         TargetFormat::DepthAlone => OFFSCREEN_DEPTH,
         TargetFormat::Ids => wgpu::TextureFormat::R32Uint,
+        TargetFormat::Heat => wgpu::TextureFormat::Rgba16Float,
     }
 }
 
@@ -368,9 +369,9 @@ impl Gpu for Memory {
                 wgpu::TextureUsages::empty(),
                 wgpu::TextureAspect::DepthOnly,
             ),
-            // A fill layer's feature under each pixel
-            TargetFormat::Ids => (
-                crate::render::draw::memory::target_format(TargetFormat::Ids),
+            // A fill layer's feature under each pixel, a network's heat map
+            TargetFormat::Ids | TargetFormat::Heat => (
+                crate::render::draw::memory::target_format(target_format),
                 wgpu::TextureUsages::empty(),
                 wgpu::TextureAspect::All,
             ),
