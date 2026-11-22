@@ -10,5 +10,6 @@ pub mod layer;
 pub mod loading;
 pub mod map;
 pub mod navigation;
+pub mod probe;
 pub mod raster;
 pub mod symbols;
