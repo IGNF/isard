@@ -26,12 +26,12 @@ const SOURCE_TILES: usize = 64;
 /// The sun of a summer evening (azimuth, altitude, degrees) and the shadows' opacity (the SDK's default)
 pub(super) const SUN: (f64, f64, f32) = (285.0, 18.0, 0.35);
 /// The Earth's halo (RGB, strength) and the lowest and highest altitudes of its relief, as the SDK sets the body
-const EARTH: (f64, f64) = (6_378_137.0, 1.0 / 298.257_223_563);
-const HALO: [f32; 4] = [0.42, 0.66, 1.0, 1.0];
-const RELIEF: (f64, f64) = (-450.0, 8900.0);
+pub(super) const EARTH: (f64, f64) = (6_378_137.0, 1.0 / 298.257_223_563);
+pub(super) const HALO: [f32; 4] = [0.42, 0.66, 1.0, 1.0];
+pub(super) const RELIEF: (f64, f64) = (-450.0, 8900.0);
 /// The page's background and the globe's color under the tiles (the SDK's defaults)
-const BACKGROUND: [f32; 3] = [0.949, 0.949, 0.941];
-const GLOBE: [f32; 3] = [0.761, 0.784, 0.792];
+pub(super) const BACKGROUND: [f32; 3] = [0.949, 0.949, 0.941];
+pub(super) const GLOBE: [f32; 3] = [0.761, 0.784, 0.792];
 
 /// Where the camera looks first
 #[derive(Clone, Copy, Debug)]

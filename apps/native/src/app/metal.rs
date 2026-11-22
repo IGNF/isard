@@ -42,10 +42,14 @@ use winit::window::{Window, WindowId};
 
 /// The largest texture of Apple's GPUs (pixels): the glyph atlas's limit
 const LARGEST_TEXTURE: u32 = 16_384;
+/// The frame's background where nothing is drawn: the application's (`map::BACKGROUND`)
+const CLEAR: [f64; 4] = {
+    let [r, g, b] = super::map::BACKGROUND;
+
+    [r as f64, g as f64, b as f64, 1.0]
+};
 /// The source tiles kept in memory for the levels cut from them (the application's, as on wgpu)
 const SOURCE_TILES: usize = 64;
-/// The frame's background where nothing is drawn (the space behind the globe draws over it)
-const CLEAR: [f64; 4] = [0.02, 0.02, 0.05, 1.0];
 /// Degrees a right drag turns and tilts per CSS pixel
 const TURN: f64 = 0.3;
 /// Zoom levels a line of the wheel moves, and a pixel of a trackpad's scroll
@@ -301,11 +305,23 @@ impl Drawing {
         set_network(Some(Rc::new(network::Requests::new(&http, wake))));
         set_decoder(Some(Rc::new(images::Images::new(super::available_threads() / 2, wake))));
 
-        backdrop.enabled = true;
+        // The application's Earth, globe, sky and colors, as on wgpu (`map::Map::open`)
+        let (radius, flattening) = super::map::EARTH;
+
+        map.nav.camera.body = isard_geodesy::body::Body {
+            radius,
+            flattening,
+            relief: super::map::RELIEF,
+        };
+        map.nav.camera.globe = true;
+        map.nav.camera.set_zoom_range(0.0, 22.0);
+        map.nav.camera.set_max_pitch(70.0);
         map.nav
             .camera
             .set_view(view.center[0], view.center[1], view.zoom, view.pitch, view.bearing);
-        map.nav.camera.set_max_pitch(70.0);
+        backdrop.enabled = true;
+        backdrop.halo = isard_scene::backdrop::halo(Some(&super::map::HALO));
+        backdrop.color = super::map::GLOBE;
         map.terrain = Some((terrain(gpu, &map), 1.0));
         map.layers
             .add(Slot::Raster(Box::new(basemap(gpu, &map, options.basemap))));
