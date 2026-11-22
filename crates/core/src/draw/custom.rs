@@ -28,6 +28,25 @@ pub struct CustomAttribute {
     pub instanced: bool,
 }
 
+/// A texture of a custom material: its name in the WGSL, its texels' format, a 2D array (else a 2D texture). Bound
+/// from binding 2 of its group, in their order, after its uniforms (1); the samplers after them all (`SAMPLERS`)
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct CustomTexture {
+    /// Its name in the WGSL
+    pub name: String,
+    /// Its texels' format
+    pub format: super::gpu::ArrayFormat,
+    /// A 2D array, its layers read by index (`texture_2d_array`)
+    pub array: bool,
+}
+
+/// Textures a custom material takes at most: its group's objects past its uniforms (as the page's WGSL's)
+pub const MAX_TEXTURES: usize = super::GROUP_OBJECTS - 1;
+
+/// The bindings of the samplers of a custom material's group: `isard_linear`, `isard_nearest` (the backend's, past the
+/// objects: a group binds object `i` at binding `i + 1`)
+pub const SAMPLERS: (u32, u32) = (MAX_TEXTURES as u32 + 2, MAX_TEXTURES as u32 + 3);
+
 /// How a custom material's primitives are made
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CustomTopology {
@@ -62,8 +81,10 @@ pub enum CustomBlend {
 pub struct CustomMaterial {
     /// The application's WGSL
     pub code: String,
-    /// The declarations of its own uniforms and textures (group 1 from binding 1, as `isard`'s group binds them)
-    pub inputs: String,
+    /// Its own uniforms, each a name and its WGSL type, read as `u.<name>` (group 1, binding 1)
+    pub uniforms: Vec<(String, String)>,
+    /// Its textures, from binding 2
+    pub textures: Vec<CustomTexture>,
     /// Its vertices' attributes, a vertex buffer each, at locations 0 and up
     pub attributes: Vec<CustomAttribute>,
     /// Its primitives
@@ -74,7 +95,12 @@ pub struct CustomMaterial {
     pub solid: bool,
     /// Its back faces culled (counterclockwise on screen its front)
     pub cull: bool,
+    /// Drawn into the picking pass, as its features `isard_color` gives
+    pub pickable: bool,
 }
+
+/// Attributes a custom material takes at most (the page's shader layers': the vertex buffers of WebGL2)
+pub const MAX_ATTRIBUTES: usize = 8;
 
 impl CustomMaterial {
     /// The vertices' buffer (or the instances', `instanced`) from each attribute's numbers (`arrays`, one an attribute
@@ -124,6 +150,12 @@ pub(crate) struct Interned {
 pub struct CustomRef(CustomId);
 
 impl CustomRef {
+    /// Its id
+    #[must_use]
+    pub fn id(&self) -> CustomId {
+        self.0
+    }
+
     /// Its material, as the layer's draws name it
     #[must_use]
     pub fn material(&self) -> super::Material {
@@ -145,6 +177,12 @@ impl Drop for CustomRef {
     }
 }
 
+/// The description interned as `id` (a backend lays its group out from its textures)
+#[must_use]
+pub fn described(id: CustomId) -> &'static CustomMaterial {
+    &get(id).material
+}
+
 /// Whether a layer still holds the custom material `id`: else a backend lets what it made of it go (its module, its
 /// pipelines), made again if the material comes back
 #[must_use]
@@ -161,8 +199,32 @@ fn registry() -> &'static Mutex<Vec<&'static Interned>> {
 
 /// A hold on it: on the id of an alike description interned before, else of a new one, its shader, vertices and steps
 /// made
-#[must_use]
-pub fn intern(material: CustomMaterial) -> CustomRef {
+///
+/// # Errors
+///
+/// Its uniforms not laid out (a name not WGSL's, a type it does not take), a texture's name not WGSL's, more textures
+/// than `MAX_TEXTURES`
+pub fn intern(material: CustomMaterial) -> Result<CustomRef, String> {
+    super::inputs::UniformLayout::new(&material.uniforms)?;
+    if let Some(attribute) = material.attributes.iter().find(|a| !attribute_name(&a.name)) {
+        return Err(format!("attribute {:?}: not a name it takes", attribute.name));
+    }
+    if let Some(attribute) = material.attributes.iter().find(|a| !(1..=4).contains(&a.size)) {
+        return Err(format!(
+            "attribute {}: {} numbers a vertex (1 to 4)",
+            attribute.name, attribute.size
+        ));
+    }
+    if material.attributes.len() > MAX_ATTRIBUTES {
+        return Err(format!("too many attributes ({MAX_ATTRIBUTES} at most)"));
+    }
+    if let Some(texture) = material.textures.iter().find(|t| !super::inputs::is_wgsl_name(&t.name)) {
+        return Err(format!("texture {:?}: not a WGSL name", texture.name));
+    }
+    if material.textures.len() > MAX_TEXTURES {
+        return Err(format!("{} textures: {MAX_TEXTURES} at most", material.textures.len()));
+    }
+
     let mut registry = registry().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let k = registry
         .iter()
@@ -175,7 +237,7 @@ pub fn intern(material: CustomMaterial) -> CustomRef {
 
     registry[id.0 as usize].users.fetch_add(1, Ordering::Relaxed);
 
-    CustomRef(id)
+    Ok(CustomRef(id))
 }
 
 /// An interned material, by its id (one `intern` gave)
@@ -186,6 +248,58 @@ pub(crate) fn get(id: CustomId) -> &'static Interned {
         .get(id.0 as usize)
         .copied()
         .unwrap_or_else(|| unreachable!("a custom material's id from intern"))
+}
+
+impl CustomTopology {
+    /// The core's topology of these primitives
+    const fn topology(self) -> Topology {
+        match self {
+            Self::Triangles => Topology::Triangles,
+            Self::TriangleStrip => Topology::Strip,
+            Self::Lines => Topology::Lines,
+            Self::LineStrip => Topology::LineStrip,
+            Self::Points => Topology::Points,
+        }
+    }
+}
+
+/// Whether an attribute can be named so: a WGSL name, not the engine's (`isard…`) nor `Vertex`'s own
+fn attribute_name(name: &str) -> bool {
+    super::inputs::is_wgsl_name(name)
+        && !name.starts_with("isard")
+        && !name.starts_with(|c: char| c.is_ascii_digit())
+        && name != "vertex_index"
+        && name != "instance_index"
+}
+
+/// The declarations of `material`'s inputs in group 1: its uniforms (`u`, binding 1), its textures (2 and up), the
+/// samplers (`SAMPLERS`)
+fn inputs(material: &CustomMaterial) -> String {
+    let layout = super::inputs::UniformLayout::new(&material.uniforms)
+        .unwrap_or_else(|e| unreachable!("uniforms checked by intern: {e}"));
+    let textures = material
+        .textures
+        .iter()
+        .enumerate()
+        .fold(String::new(), |mut out, (k, t)| {
+            let kind = if t.array { "texture_2d_array" } else { "texture_2d" };
+            let _ = writeln!(
+                out,
+                "@group(1) @binding({}) var {}: {kind}<{}>;",
+                2 + k,
+                t.name,
+                t.format.sample()
+            );
+
+            out
+        });
+
+    format!(
+        "{}{textures}@group(1) @binding({}) var isard_linear: sampler;\n@group(1) @binding({}) var isard_nearest: sampler;\n",
+        layout.wgsl(1),
+        SAMPLERS.0,
+        SAMPLERS.1
+    )
 }
 
 /// Its interned form: the WGSL whole (the view's, `struct Vertex` of its attributes, the prelude, its own), a vertex
@@ -202,9 +316,10 @@ fn made(material: CustomMaterial) -> Interned {
     let vertex = format!(
         "struct Vertex {{\n{fields}  @builtin(vertex_index) vertex_index: u32,\n  @builtin(instance_index) instance_index: u32,\n}}\n"
     );
+    let inputs = inputs(&material);
     let source = super::shaders::Shader::PageGeometry {
         vertex: &vertex,
-        inputs: &material.inputs,
+        inputs: &inputs,
         code: &material.code,
     }
     .source();
@@ -238,13 +353,7 @@ fn made(material: CustomMaterial) -> Interned {
             })
         })
         .collect();
-    let topology = match material.topology {
-        CustomTopology::Triangles => Topology::Triangles,
-        CustomTopology::TriangleStrip => Topology::Strip,
-        CustomTopology::Lines => Topology::Lines,
-        CustomTopology::LineStrip => Topology::LineStrip,
-        CustomTopology::Points => Topology::Points,
-    };
+    let topology = material.topology.topology();
     let step = |blend, depth_write| Step {
         vertex: "vertex",
         fragment: "fragment",
@@ -261,9 +370,10 @@ fn made(material: CustomMaterial) -> Interned {
     };
     let leak = |steps: Vec<Step>| -> &'static [Step] { Box::leak(steps.into_boxed_slice()) };
     let color = leak(vec![step(blend, material.solid)]);
+    // Its depth packed in a color (`fragment_depth`, the view's), into a scene's depth: the sun's map, the camera's
     let depth = leak(if material.solid {
         vec![Step {
-            colors: false,
+            fragment: "fragment_depth",
             ..step(Blend::Replace, true)
         }]
     } else {
@@ -277,7 +387,12 @@ fn made(material: CustomMaterial) -> Interned {
         cull: material.cull,
     };
 
-    let passes = super::Passes::NONE.with(Pass::Color).with(Pass::Pick);
+    let passes = super::Passes::NONE.with(Pass::Color);
+    let passes = if material.pickable {
+        passes.with(Pass::Pick)
+    } else {
+        passes
+    };
 
     Interned {
         passes: if material.solid {
@@ -321,10 +436,19 @@ fn format_of(size: u8) -> Format {
 mod tests {
     use super::*;
 
+    fn intern_ok(material: CustomMaterial) -> CustomRef {
+        intern(material).expect("a material well described")
+    }
+
     fn material(code: &str) -> CustomMaterial {
         CustomMaterial {
             code: code.to_owned(),
-            inputs: String::new(),
+            uniforms: vec![("tint".to_owned(), "vec4f".to_owned())],
+            textures: vec![CustomTexture {
+                name: "heights".to_owned(),
+                format: super::super::gpu::ArrayFormat::R32Float,
+                array: false,
+            }],
             attributes: vec![
                 CustomAttribute {
                     name: "position".to_owned(),
@@ -341,15 +465,16 @@ mod tests {
             blend: CustomBlend::Alpha,
             solid: true,
             cull: false,
+            pickable: true,
         }
     }
 
     #[test]
     fn alike_descriptions_share_an_id_and_their_vertices_are_laid_from_their_attributes() {
         let (a, b, c) = (
-            intern(material("// one")),
-            intern(material("// one")),
-            intern(material("// two")),
+            intern_ok(material("// one")),
+            intern_ok(material("// one")),
+            intern_ok(material("// two")),
         );
         let interned = get(a.0);
 
@@ -367,7 +492,7 @@ mod tests {
 
     #[test]
     fn a_material_no_layer_holds_is_no_longer_in_use_and_comes_back_under_its_id() {
-        let held = intern(material("// held, let go"));
+        let held = intern_ok(material("// held, let go"));
         let id = held.0;
         let again = held.clone();
 
@@ -377,7 +502,7 @@ mod tests {
         drop(again);
         assert!(!in_use(id));
 
-        let back = intern(material("// held, let go"));
+        let back = intern_ok(material("// held, let go"));
 
         assert_eq!(back.0, id);
         assert!(in_use(id));
@@ -403,12 +528,44 @@ mod tests {
         );
         assert_eq!(m.interleave(&[&positions, &colors, &sizes], true), vec![9.0; 4]);
 
-        let interned = get(intern(m).0);
+        let interned = get(intern_ok(m).0);
 
         // The position then the size in the vertices' buffer, the color alone in the instances'
         assert_eq!(interned.vertices.buffers[0].stride, 16);
         assert_eq!(interned.vertices.buffers[0].attributes[1].offset, 12);
         assert_eq!(interned.vertices.buffers[0].attributes[1].location, 2);
         assert_eq!(interned.vertices.buffers[1].stride, 16);
+    }
+
+    #[test]
+    fn a_solid_one_packs_its_depth_and_a_pickable_one_is_picked() {
+        let solid = intern_ok(material("// solid"));
+        let interned = get(solid.0);
+
+        // Into a scene's depth (the sun's map, the camera's) as the other solid materials: packed in a color
+        assert_eq!(interned.depth.len(), 1);
+        assert_eq!(interned.depth[0].fragment, "fragment_depth");
+        assert!(interned.depth[0].colors);
+        assert!(interned.passes.has(Pass::Pick));
+
+        let mut hidden = material("// not picked");
+
+        hidden.pickable = false;
+        assert!(!get(intern_ok(hidden).0).passes.has(Pass::Pick));
+    }
+
+    #[test]
+    fn its_inputs_are_declared_after_isard_and_checked() {
+        let held = intern_ok(material("// inputs"));
+        let source = get(held.0).source;
+
+        assert!(source.contains("tint: vec4<f32>"));
+        assert!(source.contains("@group(1) @binding(1) var<uniform> u: Uniforms;"));
+        assert!(source.contains("@group(1) @binding(2) var heights: texture_2d<f32>;"));
+
+        let mut wrong = material("// a wrong uniform");
+
+        wrong.uniforms = vec![("tint".to_owned(), "vec5f".to_owned())];
+        assert!(intern(wrong).is_err());
     }
 }

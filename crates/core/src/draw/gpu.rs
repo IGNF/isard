@@ -166,9 +166,9 @@ pub struct BlockFormats {
     pub s3tc: bool,
 }
 
-/// The format of the texels of an array of images (a raster source's pool of tiles) or of an atlas (the glyphs', the
-/// icons')
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The format of the texels of an array of images (a raster source's pool of tiles), of an atlas (the glyphs', the
+/// icons') or of an application's texture (a shader layer's, `draw::custom`: its names those the page gives)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ArrayFormat {
     /// Four bytes, read as 0 to 1 and filtered (a tile's colors, straight alpha; an icon's, premultiplied)
     Rgba8,
@@ -176,16 +176,75 @@ pub enum ArrayFormat {
     R32Float,
     /// One byte, read as 0 to 1 and filtered (a glyph's signed distances)
     R8,
+    /// One byte, read as an integer
+    R8Uint,
+    /// Two bytes, read as an unsigned integer
+    R16Uint,
+    /// Two bytes, read as a signed integer
+    R16Sint,
+    /// Four bytes, read as an integer
+    R32Uint,
+    /// Two 16-bit integers
+    Rg16Uint,
+    /// Two floats, read unfiltered
+    Rg32Float,
+    /// Four bytes, read as integers
+    Rgba8Uint,
+    /// Four 16-bit integers
+    Rgba16Uint,
+    /// Four floats, read unfiltered
+    Rgba32Float,
 }
 
 impl ArrayFormat {
+    /// The formats an application names (a shader layer's textures), by their names
+    pub const NAMED: [(&'static str, Self); 12] = [
+        ("r8", Self::R8),
+        ("r8ui", Self::R8Uint),
+        ("r16ui", Self::R16Uint),
+        ("r16i", Self::R16Sint),
+        ("r32ui", Self::R32Uint),
+        ("r32f", Self::R32Float),
+        ("rg16ui", Self::Rg16Uint),
+        ("rg32f", Self::Rg32Float),
+        ("rgba8", Self::Rgba8),
+        ("rgba8ui", Self::Rgba8Uint),
+        ("rgba16ui", Self::Rgba16Uint),
+        ("rgba32f", Self::Rgba32Float),
+    ];
+
+    /// The format of this name (`NAMED`)
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        Self::NAMED.iter().find(|(n, _)| *n == name).map(|&(_, format)| format)
+    }
+
     /// Bytes of a texel
     #[must_use]
     pub const fn bytes(self) -> usize {
         match self {
-            Self::Rgba8 | Self::R32Float => 4,
-            Self::R8 => 1,
+            Self::R8 | Self::R8Uint => 1,
+            Self::R16Uint | Self::R16Sint => 2,
+            Self::Rgba8 | Self::R32Float | Self::R32Uint | Self::Rg16Uint | Self::Rgba8Uint => 4,
+            Self::Rg32Float | Self::Rgba16Uint => 8,
+            Self::Rgba32Float => 16,
         }
+    }
+
+    /// The WGSL scalar its texels are read as (`texture_2d<…>`)
+    #[must_use]
+    pub const fn sample(self) -> &'static str {
+        match self {
+            Self::Rgba8 | Self::R8 | Self::R32Float | Self::Rg32Float | Self::Rgba32Float => "f32",
+            Self::R16Sint => "i32",
+            Self::R8Uint | Self::R16Uint | Self::R32Uint | Self::Rg16Uint | Self::Rgba8Uint | Self::Rgba16Uint => "u32",
+        }
+    }
+
+    /// Whether its texels can be filtered (sampled linearly): the normalized bytes alone
+    #[must_use]
+    pub const fn filterable(self) -> bool {
+        matches!(self, Self::Rgba8 | Self::R8)
     }
 }
 

@@ -350,6 +350,15 @@ impl Gpu for Memory {
             ArrayFormat::Rgba8 => MTLPixelFormat::RGBA8Unorm,
             ArrayFormat::R32Float => MTLPixelFormat::R32Float,
             ArrayFormat::R8 => MTLPixelFormat::R8Unorm,
+            ArrayFormat::R8Uint => MTLPixelFormat::R8Uint,
+            ArrayFormat::R16Uint => MTLPixelFormat::R16Uint,
+            ArrayFormat::R16Sint => MTLPixelFormat::R16Sint,
+            ArrayFormat::R32Uint => MTLPixelFormat::R32Uint,
+            ArrayFormat::Rg16Uint => MTLPixelFormat::RG16Uint,
+            ArrayFormat::Rg32Float => MTLPixelFormat::RG32Float,
+            ArrayFormat::Rgba8Uint => MTLPixelFormat::RGBA8Uint,
+            ArrayFormat::Rgba16Uint => MTLPixelFormat::RGBA16Uint,
+            ArrayFormat::Rgba32Float => MTLPixelFormat::RGBA32Float,
         });
         // SAFETY: a size within the largest 2D texture, layers within the largest array, of the GPUs Metal runs on
         unsafe {

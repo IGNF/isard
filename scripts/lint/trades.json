@@ -5,7 +5,19 @@
     "src": ["bind", "cli", "decoding", "layers", "map", "react", "style", "ui", "util", "wasm", "workers"],
     "test": ["bind", "cli", "decoding", "layers", "map", "react", "shared", "style", "ui", "util", "workers"],
     "rust": ["draw", "loading", "mesh", "pick", "raster", "style", "view"],
-    "scene": ["backdrop", "effects", "features", "fills", "frame", "graph", "ground", "overlay", "raster", "shadows"]
+    "scene": [
+      "backdrop",
+      "custom",
+      "effects",
+      "features",
+      "fills",
+      "frame",
+      "graph",
+      "ground",
+      "overlay",
+      "raster",
+      "shadows"
+    ]
   },
   "trades": {
     "geodesy": {

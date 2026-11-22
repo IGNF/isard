@@ -204,8 +204,8 @@ fn vertex_descriptor(vertices: material::Vertices) -> Retained<MTLVertexDescript
 }
 
 /// The groups a draw's bindings bind after the view's, in turn
-fn groups_of(bindings: Bindings<'_>) -> Vec<Group<'_>> {
-    match bindings {
+fn groups_of<'a>(bindings: &Bindings<'a>) -> Vec<Group<'a>> {
+    match *bindings {
         Bindings::Blocks {
             overlay,
             features,
@@ -234,7 +234,7 @@ fn groups_of(bindings: Bindings<'_>) -> Vec<Group<'_>> {
         Bindings::SplatsAlone { layer, depth } => vec![layer, Group::tables(&[]), depth],
         // One group: the splats laid, a heat map's, a custom material's (the engine's uniforms and the layer's own,
         // `isard_core::draw::custom`)
-        Bindings::SplatsCompose { laid: group } | Bindings::Heat { heat: group } | Bindings::Custom { group } => {
+        Bindings::SplatsCompose { laid: group } | Bindings::Heat { heat: group } | Bindings::Custom { group, .. } => {
             vec![group]
         }
         Bindings::VectorPixels {
@@ -679,9 +679,10 @@ pub struct Renderer {
     /// The render passes and draw calls of the frame encoded (`encode_nodes`)
     counts: std::cell::Cell<(u32, u32)>,
     empties: Empties,
-    /// The samplers: linear, and compared (a depth map's, `Slot::Comparison`)
+    /// The samplers: linear, compared (a depth map's, `Slot::Comparison`) and of the nearest texel (`Slot::Nearest`)
     linear: Retained<ProtocolObject<dyn MTLSamplerState>>,
     compare: Retained<ProtocolObject<dyn MTLSamplerState>>,
+    nearest: Retained<ProtocolObject<dyn MTLSamplerState>>,
     steps: RefCell<Vec<Steps>>,
     /// The compute kernels' module (the 3D Tiles' splats': one for every kernel), plain and cut by the clipping volume
     /// (`CLIPPED` 1: `Kernel::clipped`), each made with the first kernel of it, and the pipelines of the kernels
@@ -717,6 +718,15 @@ fn texture(
 }
 
 impl Renderer {
+    /// The sampler of a sampler's slot: compared, of the nearest texel, else linear
+    fn sampler(&self, slot: Slot) -> &ProtocolObject<dyn MTLSamplerState> {
+        match slot {
+            Slot::Comparison(_) => &self.compare,
+            Slot::Nearest(_) => &self.nearest,
+            _ => &self.linear,
+        }
+    }
+
     /// A renderer on the system's device; none without Metal
     #[must_use]
     pub fn new() -> Option<Self> {
@@ -756,6 +766,12 @@ impl Renderer {
         sampler.setCompareFunction(MTLCompareFunction::LessEqual);
 
         let compare = metal.newSamplerStateWithDescriptor(&sampler)?;
+        let nearest_sampler = MTLSamplerDescriptor::new();
+
+        nearest_sampler.setMinFilter(MTLSamplerMinMagFilter::Nearest);
+        nearest_sampler.setMagFilter(MTLSamplerMinMagFilter::Nearest);
+
+        let nearest = metal.newSamplerStateWithDescriptor(&nearest_sampler)?;
 
         Some(Self {
             device,
@@ -771,6 +787,7 @@ impl Renderer {
             empties,
             linear,
             compare,
+            nearest,
             steps: RefCell::default(),
             kernel_modules: RefCell::default(),
             kernels: RefCell::default(),
@@ -1704,7 +1721,7 @@ impl Renderer {
                     let (Some(mesh), Some(bindings)) = (resources.mesh(draw), resources.bindings(draw)) else {
                         continue;
                     };
-                    let groups = groups_of(bindings);
+                    let groups = groups_of(&bindings);
                     // The view at group 0, the bindings after it; else the bindings from 0 (`Material::view`)
                     let first = u32::from(material.view());
 
@@ -1815,12 +1832,8 @@ impl Renderer {
                         encoder.setTexture_atIndex(Some(texture), usize::from(at));
                     }
                 }
-                Slot::Sampler(at) | Slot::Comparison(at) => {
-                    let sampler = if matches!(slot, Slot::Comparison(_)) {
-                        &self.compare
-                    } else {
-                        &self.linear
-                    };
+                Slot::Sampler(at) | Slot::Comparison(at) | Slot::Nearest(at) => {
+                    let sampler = self.sampler(slot);
 
                     // SAFETY: a sampler at a sampler slot
                     unsafe {
@@ -1930,12 +1943,8 @@ impl Renderer {
                         encoder.setFragmentTexture_atIndex(Some(texture), usize::from(at));
                     }
                 }
-                Slot::Sampler(at) | Slot::Comparison(at) => {
-                    let sampler = if matches!(slot, Slot::Comparison(_)) {
-                        &self.compare
-                    } else {
-                        &self.linear
-                    };
+                Slot::Sampler(at) | Slot::Comparison(at) | Slot::Nearest(at) => {
+                    let sampler = self.sampler(slot);
 
                     // SAFETY: a sampler at a sampler slot, compared where the module compares
                     unsafe {

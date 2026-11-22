@@ -14,6 +14,9 @@
  *   bun run perf --report               a report (`map.report()`) recorded during the drag: what it costs, the drag's
  *                                       last third (GPU timed) apart
  *   bun run perf --renderer=webgl2      on the engine's WebGL2 fallback (WebGPU hidden from the page, as `bun run port`)
+ *   bun run perf --uncapped             frames unbounded (no vsync, no frame rate limit): what a frame costs, past the
+ *                                       display's rate
+ *   bun run perf --root=<dir>           another checkout's build measured (as `perf:main` measures main)
  *   bun run perf phone                  a phone's memory over Paris, checked against iOS's limit (`perf-phone.ts`)
  *   bun run perf features               a million fills, lines and circles pushed by the page, as GeoJSON then as a
  *                                       GeoArrow table (`apps/bench/src/features.ts`, `bun run build:bench` first):
@@ -41,13 +44,14 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 import { readArgs } from '../shared/args.ts';
-import { gpuFlags, HIDE_WEBGPU, proxyFlags, systemChrome } from '../shared/chrome.ts';
+import { gpuFlags, HIDE_WEBGPU, proxyFlags, systemChrome, uncappedFlags } from '../shared/chrome.ts';
 import { serveFiles } from '../shared/server.ts';
 import { gaps, percentile, sum } from '../shared/stats.ts';
 import { PERF_EXAMPLES } from './examples.ts';
 
-const root = join(import.meta.dir, '../..');
 const args = readArgs();
+// The checkout measured: this one, or another's build (`--root`: `perf:main` measures main with the checkout's script)
+const root = args.option('root') ?? join(import.meta.dir, '../..');
 
 // A phone's memory: its own scenario
 if (args.named.includes('phone')) {
@@ -382,6 +386,7 @@ const browser = await puppeteer.launch({
     // The features' page weighs its layer after a collection
     ...(features ? ['--js-flags=--expose-gc'] : []),
     ...gpuFlags(args.option('angle')),
+    ...uncappedFlags(args.has('uncapped')),
     ...proxyFlags(),
   ],
   defaultViewport: { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1 },

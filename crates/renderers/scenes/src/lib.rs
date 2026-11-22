@@ -1125,6 +1125,60 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
   return isard_color(vec4<f32>(0.85, 0.15, 0.1, 1.0), 0u);
 }";
 
+/// A custom layer reading its inputs: its `tint` uniform times a texel of its `checker`, the nearest to its UV
+pub const CUSTOM_INPUTS: &str = "struct Out {
+  @builtin(position) clip: vec4<f32>,
+  @location(0) uv: vec2<f32>,
+}
+@vertex
+fn vertex(v: Vertex) -> Out {
+  return Out(isard_clip(v.position), v.uv);
+}
+@fragment
+fn fragment(in: Out) -> @location(0) vec4<f32> {
+  let texel = textureSample(checker, isard_nearest, in.uv);
+  return isard_color(vec4<f32>(texel.rgb * u.tint.rgb, 1.0), 0u);
+}";
+
+/// The square of `CUSTOM_INPUTS`: two triangles' corners (metres east, north, up of `CENTER`), and their UVs
+pub const CUSTOM_SQUARE: [f32; 18] = [
+    -120.0, -120.0, 10.0, 120.0, -120.0, 10.0, 120.0, 120.0, 10.0, -120.0, -120.0, 10.0, 120.0, 120.0, 10.0, -120.0,
+    120.0, 10.0,
+];
+/// The UVs of `CUSTOM_SQUARE`'s corners
+pub const CUSTOM_SQUARE_UV: [f32; 12] = [0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0];
+
+/// The tint of `CUSTOM_INPUTS`: a blue
+pub const CUSTOM_TINT: [f64; 4] = [0.3, 0.55, 1.0, 1.0];
+
+/// The checker of `CUSTOM_INPUTS`: two by two texels, white and grey, row after row
+pub const CUSTOM_CHECKER: [u8; 16] = [255, 255, 255, 255, 96, 96, 96, 255, 96, 96, 96, 255, 255, 255, 255, 255];
+
+/// The material of `CUSTOM_INPUTS`: a position and a UV a vertex, a `tint` uniform (`CUSTOM_TINT`), an rgba8
+/// `checker` (`CUSTOM_CHECKER`)
+#[must_use]
+pub fn custom_inputs_material() -> isard_core::draw::custom::CustomMaterial {
+    use isard_core::draw::custom::{CustomAttribute, CustomTexture};
+
+    let attribute = |name: &str, size| CustomAttribute {
+        name: name.to_owned(),
+        size,
+        instanced: false,
+    };
+
+    isard_core::draw::custom::CustomMaterial {
+        code: CUSTOM_INPUTS.to_owned(),
+        uniforms: vec![("tint".to_owned(), "vec4f".to_owned())],
+        textures: vec![CustomTexture {
+            name: "checker".to_owned(),
+            format: isard_core::draw::gpu::ArrayFormat::Rgba8,
+            array: false,
+        }],
+        attributes: vec![attribute("position", 3), attribute("uv", 2)],
+        ..custom_material()
+    }
+}
+
 /// The custom layer's triangle: three corners in metres east, north, up of `CENTER`, 10 m over the flat ground
 pub const CUSTOM_TRIANGLE: [f32; 9] = [-130.0, -100.0, 10.0, 130.0, -100.0, 10.0, 0.0, 130.0, 10.0];
 
@@ -1135,7 +1189,8 @@ pub fn custom_material() -> isard_core::draw::custom::CustomMaterial {
 
     CustomMaterial {
         code: CUSTOM_LAYER.to_owned(),
-        inputs: String::new(),
+        uniforms: Vec::new(),
+        textures: Vec::new(),
         attributes: vec![CustomAttribute {
             name: "position".to_owned(),
             size: 3,
@@ -1145,5 +1200,6 @@ pub fn custom_material() -> isard_core::draw::custom::CustomMaterial {
         blend: CustomBlend::Opaque,
         solid: true,
         cull: false,
+        pickable: true,
     }
 }

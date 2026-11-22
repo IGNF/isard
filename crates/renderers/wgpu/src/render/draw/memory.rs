@@ -507,10 +507,11 @@ impl Gpu for Memory {
         // Colors filtered, and drawn into by the mask (`raster::mask`) and the host's image copies (a render
         // attachment, as the browser's copies ask); altitudes read with `textureLoad` (R32Float cannot be filtered
         // everywhere); a glyph's distances filtered
-        let (format, usage) = match array_format {
-            ArrayFormat::Rgba8 => (wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::RENDER_ATTACHMENT),
-            ArrayFormat::R32Float => (wgpu::TextureFormat::R32Float, wgpu::TextureUsages::empty()),
-            ArrayFormat::R8 => (wgpu::TextureFormat::R8Unorm, wgpu::TextureUsages::empty()),
+        let format = texture_format(array_format);
+        let usage = if array_format == ArrayFormat::Rgba8 {
+            wgpu::TextureUsages::RENDER_ATTACHMENT
+        } else {
+            wgpu::TextureUsages::empty()
         };
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("atlas"),
@@ -788,6 +789,25 @@ const fn block_format(format: BlockFormat) -> wgpu::TextureFormat {
     }
 }
 
+/// wgpu's format of an array's texels (`ArrayFormat`, the core's: the page's names and checks are its)
+#[must_use]
+pub const fn texture_format(format: ArrayFormat) -> wgpu::TextureFormat {
+    match format {
+        ArrayFormat::Rgba8 => wgpu::TextureFormat::Rgba8Unorm,
+        ArrayFormat::R32Float => wgpu::TextureFormat::R32Float,
+        ArrayFormat::R8 => wgpu::TextureFormat::R8Unorm,
+        ArrayFormat::R8Uint => wgpu::TextureFormat::R8Uint,
+        ArrayFormat::R16Uint => wgpu::TextureFormat::R16Uint,
+        ArrayFormat::R16Sint => wgpu::TextureFormat::R16Sint,
+        ArrayFormat::R32Uint => wgpu::TextureFormat::R32Uint,
+        ArrayFormat::Rg16Uint => wgpu::TextureFormat::Rg16Uint,
+        ArrayFormat::Rg32Float => wgpu::TextureFormat::Rg32Float,
+        ArrayFormat::Rgba8Uint => wgpu::TextureFormat::Rgba8Uint,
+        ArrayFormat::Rgba16Uint => wgpu::TextureFormat::Rgba16Uint,
+        ArrayFormat::Rgba32Float => wgpu::TextureFormat::Rgba32Float,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -798,16 +818,12 @@ mod tests {
             kind: "features",
             own: 1,
             owner: Object::Buffer(1),
-            binds: [
-                Some(Object::Table(1)),
-                Some(Object::Table(2)),
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-            ],
+            binds: {
+                let mut binds = [None; isard_core::draw::GROUP_OBJECTS];
+
+                binds[..2].copy_from_slice(&[Some(Object::Table(1)), Some(Object::Table(2))]);
+                binds
+            },
         };
 
         assert!(key.binds_any(&[Object::Table(2)]));

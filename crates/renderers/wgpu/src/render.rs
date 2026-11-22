@@ -120,23 +120,30 @@ impl Shared {
         pass: isard_core::draw::Pass,
         clipped: bool,
     ) -> Vec<wgpu::RenderPipeline> {
-        let steps = self.materials.custom.borrow().get(&id).cloned();
+        let steps = self.materials.custom.borrow().get(&id).map(|c| c.steps.clone());
         let steps = steps.unwrap_or_else(|| {
             let device = self.memory.device();
-            let layout = self.materials.custom_layout.get_or_init(|| custom_layout(device));
-            let pipeline_layout = self.pipeline_layout(device, "custom", &[layout]);
+            let layout = Rc::new(custom_layout(device, isard_core::draw::custom::described(id)));
+            let pipeline_layout = self.pipeline_layout(device, "custom", &[&layout]);
             // A family of one: its material named once, for as long as the program runs (an id is a few bytes)
             let materials: &'static [isard_core::draw::Material] =
                 Box::leak(Box::new([isard_core::draw::Material::Custom(id)]));
-            let made = Rc::new(draw::steps::Steps::new(
+            let steps = Rc::new(draw::steps::Steps::new(
                 device,
                 self,
                 pipeline_layout,
                 ("custom", materials),
             ));
 
-            self.materials.custom.borrow_mut().insert(id, made.clone());
-            made
+            self.materials.custom_samplers.get_or_init(|| custom_samplers(device));
+            self.materials.custom.borrow_mut().insert(
+                id,
+                draw::Custom {
+                    steps: steps.clone(),
+                    layout,
+                },
+            );
+            steps
         });
 
         steps
@@ -547,21 +554,77 @@ pub fn array_layers(n: u32) -> u32 {
     if n.is_multiple_of(6) { n + 1 } else { n }
 }
 
-/// The layout of a custom material's group (1): the engine's uniforms (`isard`), the layer's own
-fn custom_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    let uniform = |binding| wgpu::BindGroupLayoutEntry {
+/// The layout of a custom material's group (1): the engine's uniforms (`isard`), the layer's own, the samplers (linear,
+/// nearest), its textures by their formats (filtered or not, integers, 2D or arrays)
+fn custom_layout(device: &wgpu::Device, material: &isard_core::draw::custom::CustomMaterial) -> wgpu::BindGroupLayout {
+    use isard_core::draw::custom::SAMPLERS;
+
+    let visibility = wgpu::ShaderStages::VERTEX_FRAGMENT;
+    let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
         binding,
-        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-        ty: wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Uniform,
-            has_dynamic_offset: false,
-            min_binding_size: None,
-        },
+        visibility,
+        ty,
         count: None,
     };
+    let uniform = wgpu::BindingType::Buffer {
+        ty: wgpu::BufferBindingType::Uniform,
+        has_dynamic_offset: false,
+        min_binding_size: None,
+    };
+    let textures = material.textures.iter().zip(2..).map(|(t, binding)| {
+        let sample_type = match t.format.sample() {
+            "u32" => wgpu::TextureSampleType::Uint,
+            "i32" => wgpu::TextureSampleType::Sint,
+            _ => wgpu::TextureSampleType::Float {
+                filterable: t.format.filterable(),
+            },
+        };
+
+        entry(
+            binding,
+            wgpu::BindingType::Texture {
+                sample_type,
+                view_dimension: if t.array {
+                    wgpu::TextureViewDimension::D2Array
+                } else {
+                    wgpu::TextureViewDimension::D2
+                },
+                multisampled: false,
+            },
+        )
+    });
+    let entries: Vec<wgpu::BindGroupLayoutEntry> = [
+        entry(0, uniform),
+        entry(1, uniform),
+        entry(
+            SAMPLERS.0,
+            wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+        ),
+        entry(
+            SAMPLERS.1,
+            wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
+        ),
+    ]
+    .into_iter()
+    .chain(textures)
+    .collect();
 
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("custom"),
-        entries: &[uniform(0), uniform(1)],
+        entries: &entries,
     })
+}
+
+/// The custom materials' samplers: linear (`isard_linear`) and nearest (`isard_nearest`)
+fn custom_samplers(device: &wgpu::Device) -> (wgpu::Sampler, wgpu::Sampler) {
+    let sampler = |filter| {
+        device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("custom"),
+            mag_filter: filter,
+            min_filter: filter,
+            ..Default::default()
+        })
+    };
+
+    (sampler(wgpu::FilterMode::Linear), sampler(wgpu::FilterMode::Nearest))
 }

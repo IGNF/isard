@@ -535,7 +535,12 @@ impl LayerState for isard_scene::custom::CustomLayer {
     }
 
     fn pickable(&self) -> bool {
-        self.passes().has(Pass::Pick)
+        isard_scene::custom::CustomLayer::pickable(self)
+    }
+
+    // Its frame is at the anchor's copy of the world nearest the view's center
+    fn repeats(&self) -> bool {
+        false
     }
 
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
