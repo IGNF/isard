@@ -652,13 +652,6 @@ impl Mapped {
 
         self.0.store(state as u8, std::sync::atomic::Ordering::Release);
     }
-
-    /// The answer, the flag set back to not mapped
-    pub fn take(&self) -> Option<bool> {
-        let state = self.0.swap(0, std::sync::atomic::Ordering::AcqRel);
-
-        Self::STATES.get(usize::from(state)).copied().flatten()
-    }
 }
 
 /// Maps `buffer` to be read, `mapped` set once done (to whether it could be)

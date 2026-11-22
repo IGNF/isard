@@ -83,7 +83,7 @@ impl Engine {
             timing.poll(self.gpu.queue.get_timestamp_period());
         }
         if let Some(copy) = self.depth_copy.get_mut() {
-            copy.poll();
+            copy.poll(&self.shared.memory);
         }
         self.poll_probe();
         // After the probes' answers: the top round the eye as fresh as it is
@@ -790,7 +790,6 @@ impl Engine {
             .iter()
             .position(|&id| id == Id::Frame)
             .unwrap_or_else(|| unreachable!("the frame is a node of its graph"));
-        let mut copied = None;
         // The frame walked by the scene (`isard_scene::graph::walk`) for the nodes it describes: each of its lists the
         // backend's part in its place for now (`Placeholder`: the relief, then each layer, its hooks drawing it)
         let placeholders = self.placeholders(steps, view);
@@ -894,18 +893,18 @@ impl Engine {
                 }
                 // Copied for what is under a screen point (`surface`), read back a frame or two later
                 Id::DepthCopy => {
-                    copied = self.scene_depth.as_ref().and_then(|depth| {
+                    if let Some(depth) = &self.scene_depth {
                         self.depth_copy
                             .borrow_mut()
                             .get_or_insert_with(|| surface::DepthCopy::new(&self.gpu.device))
                             .encode(
-                                (&self.gpu.device, &self.gpu.queue),
+                                (&self.shared.memory, &self.gpu.queue),
                                 &mut encoder,
                                 (&depth.color, self.gpu.size()),
                                 (view, self.pixel_ratio),
                                 (now, moving, &self.redraw),
-                            )
-                    });
+                            );
+                    }
                 }
                 // The frame's pass and after it: the second walk's
                 other => debug_assert!(false, "{other:?} before the frame's pass"),
@@ -1144,9 +1143,6 @@ impl Engine {
         self.shared.memory.map_reads();
         if let (Some(timing), Some(buffer)) = (&self.timing, &read) {
             timing.map(buffer);
-        }
-        if let (Some(slot), Some(copy)) = (copied, self.depth_copy.borrow().as_ref()) {
-            copy.map(slot);
         }
         if let Some(frame) = frame {
             frame.present(&self.gpu.queue);

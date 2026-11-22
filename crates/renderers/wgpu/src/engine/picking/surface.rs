@@ -12,7 +12,7 @@
 //! another (`lineOfSight`) is measured so too, the probe looking from the one at the other (`isard_core::analysis::sight`)
 
 use crate::engine::analysis::viewshed::{texture_entry, uniform_entry};
-use crate::engine::{Engine, Slot, map_to_read, scene};
+use crate::engine::{Engine, Slot, scene};
 use crate::layer::Encode;
 use crate::render::shaders::{self, Shader};
 use glam::{DVec2, DVec3, DVec4};
@@ -60,12 +60,8 @@ struct Copy {
     pixels: Vec<[u8; 4]>,
 }
 
-/// A buffer a copy goes into: its copy's view, size, step and row length (bytes), mapped (Some(true)) or not yet
-struct CopySlot {
-    buffer: wgpu::Buffer,
-    copy: Option<(View, (u32, u32), u32, u32)>,
-    mapped: crate::engine::Mapped,
-}
+/// What a copy was drawn with: the view, its size, its step (device pixels a texel)
+type Copied = (View, (u32, u32), u32);
 
 /// The copies of the camera's depth: the pass making them, the buffers on their way back, the last one read
 pub(in crate::engine) struct DepthCopy {
@@ -73,9 +69,11 @@ pub(in crate::engine) struct DepthCopy {
     layout: wgpu::BindGroupLayout,
     step: wgpu::Buffer,
     /// The small target, and the group binding the camera's depth it reads
-    target: Option<(wgpu::Texture, (u32, u32))>,
+    /// Its target, the memory's (read back through it: `Gpu::read`), and its size
+    target: Option<(isard_core::draw::gpu::Image, (u32, u32))>,
     group: Option<(wgpu::TextureView, wgpu::BindGroup)>,
-    slots: Vec<CopySlot>,
+    /// The copies on their way back: their reads and what they were drawn with
+    reads: Vec<(isard_core::draw::gpu::Read, Copied)>,
     last: Option<Copy>,
     /// When the last copy was made (ms), and whether the camera has moved since: one more is made when it stops
     copied: (f64, bool),
@@ -135,7 +133,7 @@ impl DepthCopy {
             }),
             target: None,
             group: None,
-            slots: Vec::new(),
+            reads: Vec::new(),
             last: None,
             copied: (f64::NEG_INFINITY, false),
             waking: Rc::default(),
@@ -143,34 +141,27 @@ impl DepthCopy {
     }
 
     /// Reads the copies whose buffers are mapped: the latest becomes the last copy
-    pub(in crate::engine) fn poll(&mut self) {
-        for slot in &mut self.slots {
-            let Some(mapped) = slot.mapped.take() else {
-                continue;
-            };
-            let copy = slot.copy.take();
+    pub(in crate::engine) fn poll(&mut self, memory: &crate::render::draw::memory::Memory) {
+        let mut answered = Vec::new();
 
-            if !mapped {
-                continue;
+        for (k, (read, _)) in self.reads.iter().enumerate() {
+            if let Some(result) = isard_core::draw::gpu::Gpu::take(memory, read) {
+                answered.push((k, result));
             }
-            if let Some((view, size, step, row)) = copy
-                // Its rows alone: a buffer made for a larger copy holds more
-                && let Ok(range) = slot.buffer.slice(..u64::from(row * size.1)).get_mapped_range()
-            {
-                let pixels = range
-                    .chunks(row as usize)
-                    .flat_map(|r| r[..size.0 as usize * 4].as_chunks::<4>().0.to_vec())
-                    .collect();
+        }
+        // The latest answered kept, the others let go
+        for (k, result) in answered.into_iter().rev() {
+            let (_, (view, size, step)) = self.reads.remove(k);
 
-                drop(range);
+            if let Ok(bytes) = result {
                 self.last = Some(Copy {
                     view,
                     size,
                     step,
-                    pixels,
+                    pixels: bytes.as_chunks::<4>().0.to_vec(),
                 });
+                break;
             }
-            slot.buffer.unmap();
         }
     }
 
@@ -178,30 +169,32 @@ impl DepthCopy {
     /// that buffer, to map once submitted (`map`)
     pub(in crate::engine) fn encode(
         &mut self,
-        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        (memory, queue): (&crate::render::draw::memory::Memory, &wgpu::Queue),
         encoder: &mut wgpu::CommandEncoder,
         (depth, size): (&wgpu::TextureView, (u32, u32)),
         (view, pixel_ratio): (&View, f64),
         (now, moving, redraw): (f64, bool, &Rc<dyn Fn()>),
-    ) -> Option<usize> {
+    ) -> Option<()> {
         if !self.due(now, moving, redraw) {
             return None;
         }
 
         let step = (STEP * pixel_ratio).round().max(1.0) as u32;
         let small = (size.0.div_ceil(step), size.1.div_ceil(step));
-        let row = (small.0 * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-        let free = self.free_slot(device, u64::from(row * small.1))?;
+        // In flight at most
+        if self.reads.len() >= BUFFERS {
+            return None;
+        }
 
-        self.targets(device, depth, small);
+        self.targets(memory, depth, small);
 
-        let (Some((texture, _)), Some((_, group))) = (&self.target, &self.group) else {
+        let (Some((image, _)), Some((_, group))) = (&self.target, &self.group) else {
             return None;
         };
+        let target = memory.objects().attachment(image)?;
 
         queue.write_buffer(&self.step, 0, bytemuck::cast_slice(&[step, 0, 0, 0]));
         {
-            let target = texture.create_view(&wgpu::TextureViewDescriptor::default());
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("depth copy"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -221,27 +214,12 @@ impl DepthCopy {
             pass.draw(0..3, 0..1);
         }
 
-        let slot = &mut self.slots[free];
+        // Read back through the GPU's memory once the frame is drawn
+        let read = isard_core::draw::gpu::Gpu::read(memory, image, (0, 0, small.0, small.1));
 
-        encoder.copy_texture_to_buffer(
-            texture.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &slot.buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(row),
-                    rows_per_image: None,
-                },
-            },
-            wgpu::Extent3d {
-                width: small.0,
-                height: small.1,
-                depth_or_array_layers: 1,
-            },
-        );
-        slot.copy = Some((view.clone(), small, step, row));
+        self.reads.push((read, (view.clone(), small, step)));
 
-        Some(free)
+        Some(())
     }
 
     /// Whether this frame copies the depth: none while the camera moves, the first frame it is still, then every
@@ -271,64 +249,17 @@ impl DepthCopy {
         false
     }
 
-    /// A buffer free for a copy of `bytes`: one made again if too small, a new one up to `BUFFERS`; None while
-    /// `BUFFERS` copies are on their way back
-    fn free_slot(&mut self, device: &wgpu::Device, bytes: u64) -> Option<usize> {
-        if let Some(index) = self
-            .slots
-            .iter()
-            .position(|s| s.copy.is_none() && s.buffer.size() >= bytes)
-        {
-            return Some(index);
-        }
-
-        let free = self.slots.iter().position(|s| s.copy.is_none());
-
-        if free.is_none() && self.slots.len() >= BUFFERS {
-            return None;
-        }
-
-        let slot = CopySlot {
-            buffer: device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("depth copy"),
-                size: bytes,
-                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                mapped_at_creation: false,
-            }),
-            copy: None,
-            mapped: crate::engine::Mapped::default(),
-        };
-
-        if let Some(index) = free {
-            self.slots[index] = slot;
-
-            return Some(index);
-        }
-        self.slots.push(slot);
-
-        Some(self.slots.len() - 1)
-    }
-
     /// The small target at its `size`, and the group binding the camera's `depth`, made again when they change
-    fn targets(&mut self, device: &wgpu::Device, depth: &wgpu::TextureView, size: (u32, u32)) {
-        if self.target.as_ref().is_none_or(|(_, s)| *s != size) {
-            let texture = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("depth copy"),
-                size: wgpu::Extent3d {
-                    width: size.0,
-                    height: size.1,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: crate::render::SCENE_DEPTH_FORMAT,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-                view_formats: &[],
-            });
+    fn targets(&mut self, memory: &crate::render::draw::memory::Memory, depth: &wgpu::TextureView, size: (u32, u32)) {
+        use isard_core::draw::gpu::{Gpu, TargetFormat};
 
-            self.target = Some((texture, size));
+        if self.target.as_ref().is_none_or(|(_, s)| *s != size) {
+            self.target = memory
+                .target(TargetFormat::Packed, size)
+                .ok()
+                .map(|image| (image, size));
         }
+        let device = memory.device();
         if self.group.as_ref().is_none_or(|(bound, _)| bound != depth) {
             let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("depth copy"),
@@ -346,13 +277,6 @@ impl DepthCopy {
             });
 
             self.group = Some((depth.clone(), group));
-        }
-    }
-
-    /// Maps the buffer of the copy just submitted (`encode`'s)
-    pub(in crate::engine) fn map(&self, index: usize) {
-        if let Some(slot) = self.slots.get(index) {
-            map_to_read(&slot.buffer, &slot.mapped);
         }
     }
 
@@ -390,7 +314,7 @@ impl Engine {
     pub(in crate::engine) fn surface_point(&self, x: f64, y: f64) -> Option<(DVec2, f64, f64)> {
         // The copies mapped since the last frame read first (the frame that stopped the camera)
         if let Some(copy) = self.depth_copy.borrow_mut().as_mut() {
-            copy.poll();
+            copy.poll(&self.shared.memory);
         }
 
         let copy = self.depth_copy.borrow();
