@@ -756,6 +756,7 @@ impl Engine {
             view: &look,
             view_group: &probe.view.1,
             ground: &self.raster_pass,
+            ground_drawn: &self.map.ground,
             grid: &self.grid,
             // The scene as it stands (`NO_CLIP`)
             clipped: false,

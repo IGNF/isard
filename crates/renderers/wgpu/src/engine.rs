@@ -265,8 +265,11 @@ impl Engine {
         let grid = Grid::new(&shared.memory);
 
         Self {
-            map: isard_engine::map::Map::default(),
-            raster_pass: RasterPass::new(&shared, grid.scene()),
+            map: isard_engine::map::Map {
+                ground: isard_scene::ground::Ground::new(grid.scene()),
+                ..isard_engine::map::Map::default()
+            },
+            raster_pass: RasterPass::new(&shared),
             backdrop: Backdrop::new(&shared, grid.scene()),
             grid,
             stencil_clear: crate::render::stencil_clear(&gpu.device, target),

@@ -139,7 +139,9 @@ const BUDGETS = {
   // 811.6 the vector tiles' state and preparation the scene's, held through SceneLayer                        +0.4
   // 812.3 the raster sources' loading in isard-engine (`isard_engine::raster`: requests, queue, throttling, preload,
   //       the pool's uploads through `Uploads`), the polar caps the backend's: code across crates inlined otherwise +0.7
-  'isard_webgpu_bg.wasm': 812.3,
+  // 813.3 the map's ground and the frame's preparation in isard-engine (`Map::prepare_slots`, `FrameHooks`): the
+  //       sequence generic, the backend's part through its hooks, the map set aside while they run               +1.0
+  'isard_webgpu_bg.wasm': 813.3,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -240,7 +242,8 @@ const BUDGETS = {
   // 1689.3 the vector tiles held through SceneLayer                                                            +0.3
   // 1691.1 the raster sources' loading in isard-engine, the polar caps the backend's                           +1.8
   // 1691.2 the map's layers and budgets in isard-engine (`isard_engine::map::Layers`)                         +0.1
-  'isard_webgl2_bg.wasm': 1691.2,
+  // 1692.0 the map's ground and the frame's preparation in isard-engine (`Map::prepare_slots`)                 +0.8
+  'isard_webgl2_bg.wasm': 1692.0,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
