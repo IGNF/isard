@@ -139,7 +139,7 @@ impl Made<'_> {
                         (&buffers, primitive),
                         (
                             &formats,
-                            offscreen.depth.then_some(crate::render::draw::memory::OFFSCREEN_DEPTH),
+                            offscreen.depth.map(crate::render::draw::memory::target_format),
                             wgpu::MultisampleState::default(),
                         ),
                         &constants,
@@ -320,6 +320,7 @@ const fn compare(compare: Compare) -> wgpu::CompareFunction {
         Compare::Less => wgpu::CompareFunction::Less,
         Compare::LessEqual => wgpu::CompareFunction::LessEqual,
         Compare::Equal => wgpu::CompareFunction::Equal,
+        Compare::Greater => wgpu::CompareFunction::Greater,
     }
 }
 
@@ -377,6 +378,23 @@ pub(crate) fn stencil(stencil: Stencil) -> wgpu::StencilState {
             wgpu::StencilState {
                 write_mask: if stencil == Stencil::Level { 0xff } else { 0 },
                 ..both(level, level)
+            }
+        }
+        // The draw's reference written where it passes the depth test; drawn where the stencil holds it
+        Stencil::Mark => {
+            let mark = face(
+                wgpu::CompareFunction::Always,
+                (keep, keep, wgpu::StencilOperation::Replace),
+            );
+
+            both(mark, mark)
+        }
+        Stencil::Marked => {
+            let marked = face(wgpu::CompareFunction::Equal, (keep, keep, keep));
+
+            wgpu::StencilState {
+                write_mask: 0,
+                ..both(marked, marked)
             }
         }
     }

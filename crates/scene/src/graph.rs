@@ -130,6 +130,11 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
         Some(Target {
             colors: vec![color],
             depth: Some(depth),
+            layer: 0,
+            depth_ops: isard_core::draw::graph::DepthOps {
+                load: false,
+                keep: true,
+            },
         })
     };
     let mut nodes: Vec<Drawn<'a>> = Vec::new();
@@ -279,6 +284,8 @@ mod tests {
             self.target.map(|(color, depth_packed, depth)| Target {
                 colors: vec![color, depth_packed],
                 depth: Some(depth),
+                layer: 0,
+                depth_ops: isard_core::draw::graph::DepthOps::default(),
             })
         }
     }

@@ -502,7 +502,7 @@ fn vector_lines() {
 
     gpu.release();
     if layer.prepare(&frame) {
-        layer.finish(&frame, None);
+        layer.finish(&frame);
     }
 
     compare(&renderer, &view, &[(&layer.list, &layer)], "vector-lines");
@@ -574,7 +574,7 @@ fn frame_time() {
 
             gpu.release();
             if layer.prepare(&frame) {
-                layer.finish(&frame, None);
+                layer.finish(&frame);
             }
             ground.begin_frame();
 
@@ -1824,7 +1824,7 @@ fn vector_blocks() {
 
     gpu.release();
     if layer.prepare(&frame) {
-        layer.finish(&frame, None);
+        layer.finish(&frame);
     }
 
     compare(&renderer, &view, &[(&layer.list, &layer)], "vector-blocks-alone");
@@ -1853,7 +1853,7 @@ fn vector_blocks() {
         let frame = Frame { night, ..frame };
 
         if layer.prepare(&frame) {
-            layer.finish(&frame, None);
+            layer.finish(&frame);
         }
         compare_sunlit(
             &renderer,

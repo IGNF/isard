@@ -393,6 +393,33 @@ impl Gpu for Memory {
         Ok(Image::new(id, self.released.clone()))
     }
 
+    fn target_layers(&self, format: TargetFormat, (width, height): (u32, u32), layers: u32) -> Result<Image, String> {
+        if width > MAX_SIDE || height > MAX_SIDE {
+            return Err(format!("a target of {width} × {height}, past {MAX_SIDE}"));
+        }
+
+        let descriptor = MTLTextureDescriptor::new();
+
+        descriptor.setTextureType(MTLTextureType::Type2DArray);
+        descriptor.setPixelFormat(pixel_format(format));
+        // SAFETY: a size within the largest 2D texture of the GPUs Metal runs on (checked above)
+        unsafe {
+            descriptor.setWidth(width.max(1) as usize);
+            descriptor.setHeight(height.max(1) as usize);
+            descriptor.setArrayLength(layers.max(1) as usize);
+        }
+        descriptor.setStorageMode(MTLStorageMode::Private);
+        descriptor.setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
+
+        let texture = self
+            .device
+            .newTextureWithDescriptor(&descriptor)
+            .ok_or_else(|| format!("a target of {width} × {height}"))?;
+        let Handle(id) = self.objects.borrow_mut().images.insert(texture);
+
+        Ok(Image::new(id, self.released.clone()))
+    }
+
     fn write_region(&self, atlas: &Image, layer: u32, (x, y): (u32, u32), (width, height): (u32, u32), bytes: &[u8]) {
         let objects = self.objects();
         let Some(texture) = objects.texture(atlas.object()) else {
@@ -615,11 +642,12 @@ impl Gpu for Memory {
 /// The pixel format of a target of `format`
 pub(crate) const fn pixel_format(format: TargetFormat) -> MTLPixelFormat {
     match format {
-        TargetFormat::Packed => MTLPixelFormat::RGBA8Unorm,
+        TargetFormat::Packed | TargetFormat::Colors => MTLPixelFormat::RGBA8Unorm,
         // A layer's own depth off the frame: the pipelines' one depth format (its stencil unused)
         TargetFormat::Depth | TargetFormat::DepthAlone => MTLPixelFormat::Depth32Float_Stencil8,
         TargetFormat::Ids => MTLPixelFormat::R32Uint,
         TargetFormat::Heat => MTLPixelFormat::RGBA16Float,
+        TargetFormat::GroundPoints => MTLPixelFormat::RG32Uint,
     }
 }
 

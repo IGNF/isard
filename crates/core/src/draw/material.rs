@@ -126,6 +126,8 @@ pub enum Compare {
     LessEqual,
     /// Exactly where the depth was drawn: a translucent material's colors after its depth, the lights on the faces
     Equal,
+    /// Farther: a box's faces turned away behind the ground (a vector layer's pixels' colors over the relief)
+    Greater,
 }
 
 /// A model's vertex buffers (`Material::Models`): its vertices and instances, and its vertices' features, or their skin
@@ -194,6 +196,11 @@ pub enum Stencil {
     /// backend gives each run of such a step a reference of its own): a translucent line's joins and pieces blended
     /// once
     Once,
+    /// The draw's reference (`Draw::reference`) written where it is drawn: a vector tile's box's faces in front of the
+    /// ground marking its pixels
+    Mark,
+    /// Drawn where the stencil holds the draw's reference, left as it is: the pixels a tile's box marked
+    Marked,
 }
 
 /// A step a material is drawn in: its pipeline's interface
@@ -827,13 +834,68 @@ const HEAT_LAY: [Step; 1] = [Step {
     blend: Blend::Premultiplied,
 }];
 
+/// A vector layer's ground under each pixel over the relief (`Material::VectorGround`), over the screen: its point
+/// written, its depth too
+const VECTOR_GROUND: [Step; 1] = [Step {
+    vertex: "vertex",
+    fragment: "fragment",
+    depth_write: true,
+    compare: Compare::Always,
+    stencil: Stencil::None,
+    colors: true,
+    blend: Blend::Replace,
+}];
+/// A tile's box's faces in front of the ground marking its pixels with its reference (`PixelPart::Mark`)
+const PIXELS_MARK: [Step; 1] = [Step {
+    vertex: "vertex",
+    fragment: "fragment_mark",
+    depth_write: false,
+    compare: Compare::Less,
+    stencil: Stencil::Mark,
+    colors: false,
+    blend: Blend::Replace,
+}];
+/// Its faces turned away behind the ground coloring the pixels it marked (`PixelPart::Color`)
+const PIXELS_COLOR: [Step; 1] = [Step {
+    vertex: "vertex",
+    fragment: "fragment",
+    depth_write: false,
+    compare: Compare::Greater,
+    stencil: Stencil::Marked,
+    colors: true,
+    blend: Blend::Replace,
+}];
+/// The box holding the eye: its faces in front are behind the eye, none marks; its faces turned away color every
+/// pixel (`PixelPart::Inside`)
+const PIXELS_INSIDE: [Step; 1] = [Step {
+    vertex: "vertex",
+    fragment: "fragment",
+    depth_write: false,
+    compare: Compare::Greater,
+    stencil: Stencil::None,
+    colors: true,
+    blend: Blend::Replace,
+}];
+
+/// The part of a vector tile's box drawing its pixels' colors over the relief (`Material::VectorPixels`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PixelPart {
+    /// Its faces in front of the ground, marking its pixels in the stencil
+    Mark,
+    /// Its faces turned away behind the ground, coloring the pixels it marked
+    Color,
+    /// The box holding the eye: its faces turned away behind the ground, coloring every pixel
+    Inside,
+}
+
 /// A layer's own targets off the frame (`Material::offscreen`): its colors' formats, and whether it has a depth
 #[derive(Clone, Copy, Debug)]
 pub struct Offscreen {
     /// The formats of its colors, in order
     pub colors: &'static [TargetFormat],
-    /// A depth tested there (`TargetFormat::DepthAlone`)
-    pub depth: bool,
+    /// The format of the depth tested there, if any: `TargetFormat::DepthAlone`, or `TargetFormat::Depth` with its
+    /// stencil
+    pub depth: Option<TargetFormat>,
 }
 
 /// Off the frame into the layer's target (`Material::SplatsAlone`): blended back to front (premultiplied), no depth
@@ -1266,6 +1328,8 @@ impl Material {
             Self::Volumes => Shader::Volumes,
             Self::Network { .. } | Self::NetworkHeat => Shader::Network,
             Self::HeatBlur | Self::HeatLay => Shader::Heat,
+            Self::VectorGround => Shader::VectorGround,
+            Self::VectorPixels { .. } => Shader::VectorPixels,
             Self::Flow => Shader::Flow,
             Self::Symbols { .. } => Shader::Symbols,
             Self::Models { .. } => Shader::Models,
@@ -1293,27 +1357,36 @@ impl Material {
     }
 
     /// Its layer's own targets off the frame (`Pass::Offscreen`): their colors' formats in order, and whether a depth
-    /// (`TargetFormat::DepthAlone`) is tested there. A point cloud's lit points: their colors and their depth packed,
-    /// a depth (`draw::OFFSCREEN`); the splats: their premultiplied colors alone; a fill layer's features: a number a
-    /// pixel
+    /// is tested there. A point cloud's lit points: their colors and their depth packed, a depth (`draw::OFFSCREEN`);
+    /// the splats: their premultiplied colors alone; a fill layer's features: a number a pixel; a network's heat map;
+    /// a vector layer's ground points and pixels' colors over the relief, a depth with its stencil
     #[must_use]
     pub const fn offscreen(self) -> Offscreen {
         match self {
             Self::SplatsAlone => Offscreen {
                 colors: &[TargetFormat::Packed],
-                depth: false,
+                depth: None,
             },
             Self::FillFeatures => Offscreen {
                 colors: &[TargetFormat::Ids],
-                depth: false,
+                depth: None,
             },
             Self::NetworkHeat | Self::HeatBlur => Offscreen {
                 colors: &[TargetFormat::Heat],
-                depth: false,
+                depth: None,
+            },
+            // The ground's depth written with its points, each sublayer's pixels marked in the stencil
+            Self::VectorGround => Offscreen {
+                colors: &[TargetFormat::GroundPoints],
+                depth: Some(TargetFormat::Depth),
+            },
+            Self::VectorPixels { .. } => Offscreen {
+                colors: &[TargetFormat::Colors],
+                depth: Some(TargetFormat::Depth),
             },
             _ => Offscreen {
                 colors: &[TargetFormat::Packed, TargetFormat::Packed],
-                depth: true,
+                depth: Some(TargetFormat::DepthAlone),
             },
         }
     }
@@ -1370,6 +1443,18 @@ impl Material {
                 front: Winding::Counterclockwise,
                 cull: false,
             },
+            // A tile's box (36 vertices, no buffers): its faces in front of the ground marking its pixels, culled behind;
+            // its faces turned away (wound the other way: culled in front) coloring them
+            Self::VectorPixels { part } => Vertices {
+                buffers: &[],
+                topology: Topology::Triangles,
+                front: if matches!(part, PixelPart::Mark) {
+                    Winding::Counterclockwise
+                } else {
+                    Winding::Clockwise
+                },
+                cull: true,
+            },
             // Each piece a strip built on screen, as a line layer's
             Self::Network { .. } | Self::NetworkHeat => Vertices {
                 buffers: LINE_BUFFERS.split_at(1).0,
@@ -1403,7 +1488,8 @@ impl Material {
             | Self::SplatsCompose
             | Self::FillFeatures
             | Self::HeatBlur
-            | Self::HeatLay => Vertices {
+            | Self::HeatLay
+            | Self::VectorGround => Vertices {
                 buffers: &[],
                 topology: Topology::Triangles,
                 front: Winding::Counterclockwise,
@@ -1494,7 +1580,9 @@ impl Material {
                 | Self::FillFeatures
                 | Self::NetworkHeat
                 | Self::HeatBlur
-                | Self::HeatLay,
+                | Self::HeatLay
+                | Self::VectorGround
+                | Self::VectorPixels { .. },
                 _,
             ) => screen_steps(self, pass),
             (
@@ -1535,6 +1623,15 @@ const fn screen_steps(material: Material, pass: Pass) -> &'static [Step] {
         (Material::NetworkHeat, Pass::Offscreen) => &NETWORK_HEAT,
         (Material::HeatBlur, Pass::Offscreen) => &HEAT_BLUR,
         (Material::HeatLay, Pass::Color) => &HEAT_LAY,
+        (Material::VectorGround, Pass::Offscreen) => &VECTOR_GROUND,
+        (Material::VectorPixels { part: PixelPart::Mark }, Pass::Offscreen) => &PIXELS_MARK,
+        (Material::VectorPixels { part: PixelPart::Color }, Pass::Offscreen) => &PIXELS_COLOR,
+        (
+            Material::VectorPixels {
+                part: PixelPart::Inside,
+            },
+            Pass::Offscreen,
+        ) => &PIXELS_INSIDE,
         _ => &[],
     }
 }
@@ -1709,6 +1806,12 @@ mod tests {
             Material::NetworkHeat,
             Material::HeatBlur,
             Material::HeatLay,
+            Material::VectorGround,
+            Material::VectorPixels { part: PixelPart::Mark },
+            Material::VectorPixels { part: PixelPart::Color },
+            Material::VectorPixels {
+                part: PixelPart::Inside,
+            },
         ];
 
         for material in materials {

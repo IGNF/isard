@@ -258,6 +258,32 @@ pub struct Target<'a> {
     pub colors: Vec<&'a Image>,
     /// Its depth attachment, if its materials test one (`Material::offscreen`)
     pub depth: Option<&'a Image>,
+    /// The layer of its colors drawn into, when they are arrays (`Gpu::target_layers`)
+    pub layer: u32,
+    /// What its pass does with its depth
+    pub depth_ops: DepthOps,
+}
+
+impl<'a> Target<'a> {
+    /// Its `colors` and `depth`, both cleared, its depth not kept after its pass: a layer's targets off the frame
+    #[must_use]
+    pub fn new(colors: Vec<&'a Image>, depth: Option<&'a Image>) -> Self {
+        Self {
+            colors,
+            depth,
+            layer: 0,
+            depth_ops: DepthOps::default(),
+        }
+    }
+}
+
+/// What a pass does with its depth (and stencil): its colors always cleared and kept
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DepthOps {
+    /// Kept from the pass before (a vector layer's ground points, then each of its sublayers), else cleared
+    pub load: bool,
+    /// Kept after its pass, for a pass after to read or load
+    pub keep: bool,
 }
 
 /// The first pass reading what no pass before it wrote, and that resource: None when the order holds

@@ -58,6 +58,11 @@ pub enum TargetFormat {
     Ids,
     /// Weights summed, half floats (a network's heat map: its lines added, then blurred)
     Heat,
+    /// A point of the ground a pixel, two 32-bit integers (a vector layer's ground under each pixel over the relief)
+    GroundPoints,
+    /// Colors, RGBA8, in the layers of an array (`Gpu::target_layers`: a vector layer's pixels' colors over the
+    /// relief, a varied fill sublayer each)
+    Colors,
 }
 
 /// The format of an image given whole, its mip levels with it (`Gpu::compressed`): a 3D tile's KTX2 image transcoded for
@@ -524,6 +529,14 @@ pub trait Gpu {
     ///
     /// When it passes the device's largest texture
     fn target(&self, format: TargetFormat, size: (u32, u32)) -> Result<Image, String>;
+
+    /// An array of `layers` targets of `format` at `size`, as one image (its layers drawn into one at a time:
+    /// `graph::Target::layer`, read whole as an array)
+    ///
+    /// # Errors
+    ///
+    /// When it passes the device's largest texture
+    fn target_layers(&self, format: TargetFormat, size: (u32, u32), layers: u32) -> Result<Image, String>;
 
     /// Frees what was given back: called once per frame, at its start, by every way the frame is drawn (the page's, an
     /// immersive session's), before the layers make their lists again

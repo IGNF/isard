@@ -180,6 +180,21 @@ pub fn vector_sublayers(shared: &Shared, group: &Group) -> Option<wgpu::BindGrou
     }))
 }
 
+/// A vector layer's ground points' group (1: `Bindings::VectorGround`): their uniforms, the relief's ground from the
+/// camera
+pub fn vector_points(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let layout = shared.vectors.get()?.points_layout();
+
+    Some(shared.memory.group(key("vector ground points", group), |objects| {
+        create(
+            shared,
+            "vector ground points",
+            layout,
+            &[uniforms(objects, group, 0), texture(1, table(objects, group, 0))],
+        )
+    }))
+}
+
 /// A vector tile's group (3) in the pass of a fill sublayer's pixels' colors over the relief: its uniforms, the
 /// ground point under each pixel, its triangles and each square's range of them; None before the first vector layer
 /// made its pipelines (and its layout)
