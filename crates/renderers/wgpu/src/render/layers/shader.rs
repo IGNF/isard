@@ -767,7 +767,9 @@ impl Engine {
     }
 }
 
-/// A custom layer of the scene's (`isard_scene::custom`: an application's own WGSL, any backend's), drawn from its list
+/// A custom layer of the scene's (`isard_scene::custom`: an application's own WGSL, any backend's), drawn from its list:
+/// a native host's (the page has its shader layers, `ShaderLayer`)
+#[cfg(not(target_arch = "wasm32"))]
 impl Layer for isard_scene::custom::CustomLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         isard_engine::layer::SceneLayer::prepare(self, &frame.scene())
@@ -783,6 +785,7 @@ impl Layer for isard_scene::custom::CustomLayer {
 }
 
 /// The custom layers of a native host (Rust): an application's own WGSL drawn as any layer (`isard_core::draw::custom`)
+#[cfg(not(target_arch = "wasm32"))]
 impl Engine {
     /// A custom layer of `material` at `anchor` (longitude, latitude in degrees, altitude in metres above the
     /// ellipsoid); its id. Its attributes, indices and uniforms given through `wgsl_layer_mut`
