@@ -10,6 +10,8 @@
  *                                          with PROFILE=1 (the engines keep their names): their CPU and GPU time per
  *                                          phase join the table
  *   bun run perf:main --renderer=webgl2    on the WebGL2 fallback (`--headed`, `--angle=…` passed on as well)
+ *   bun run perf:main --uncapped           frames unbounded on both sides (no vsync, no frame rate limit): the cost of a
+ *                                          frame compared past the display's rate
  *   bun run perf:main --no-build           the checkout as it is built (main is still built when it moved)
  *   bun run perf:main --build-only         build main (and the checkout) and stop: no measure, no quiet machine needed
  *   bun run perf:main --force              measure although the machine is busy (a game, a high load): numbers suspect
@@ -477,7 +479,9 @@ const main = async () => {
   const profile = args.has('profile');
   const force = args.has('force');
   const buildOnly = args.has('build-only');
-  const passed = args.all.filter((a) => a === '--headed' || a.startsWith('--renderer=') || a.startsWith('--angle='));
+  const passed = args.all.filter(
+    (a) => a === '--headed' || a === '--uncapped' || a.startsWith('--renderer=') || a.startsWith('--angle='),
+  );
   const kind = profile ? 'profile' : 'release';
   const load = buildOnly ? undefined : Number(args.option('max-load') ?? (await maxLoad()));
 
@@ -503,12 +507,13 @@ const main = async () => {
   const sides = { branch: root, main: MAIN };
   const outputs: { run: number; side: keyof typeof sides; command: string; output: string }[] = [];
   const order = (run: number): (keyof typeof sides)[] => (run % 2 ? ['branch', 'main'] : ['main', 'branch']);
-  const commands = [
-    ['bun', 'run', 'perf', ...examples, ...passed],
-    ...(profile ? [['bun', 'run', 'profile', ...examples, '--parts', ...passed]] : []),
+  // The checkout's scripts measure both sides (`--root`: main's build served), so that the same tool measures both
+  const commands = (side: keyof typeof sides) => [
+    ['bun', 'run', 'perf', ...examples, ...passed, `--root=${sides[side]}`],
+    ...(profile ? [['bun', 'run', 'profile', ...examples, '--parts', ...passed, `--root=${sides[side]}`]] : []),
   ];
   const plan = Array.from({ length: runs }, (_, i) => i + 1).flatMap((run) =>
-    order(run).flatMap((side) => commands.map((command) => ({ run, side, command }))),
+    order(run).flatMap((side) => commands(side).map((command) => ({ run, side, command }))),
   );
 
   // One after the other, the machine checked before each
@@ -517,7 +522,7 @@ const main = async () => {
     // The load not checked again: the previous measure holds it up
     await checkQuiet(`Run ${run}, ${side}`, { load: undefined, games: true, force });
     console.log(`\n── run ${run}/${runs}: ${side}`);
-    outputs.push({ run, side, command: command.join(' '), output: await measure(command, sides[side]) });
+    outputs.push({ run, side, command: command.join(' '), output: await measure(command, root) });
   }, Promise.resolve());
 
   const samples = (side: keyof typeof sides) =>

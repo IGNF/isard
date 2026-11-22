@@ -40,12 +40,13 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { readArgs, sizeOption } from '../shared/args.ts';
-import { gpuFlags, HIDE_WEBGPU, proxyFlags, systemChrome } from '../shared/chrome.ts';
+import { gpuFlags, HIDE_WEBGPU, proxyFlags, systemChrome, uncappedFlags } from '../shared/chrome.ts';
 import { serveFiles } from '../shared/server.ts';
 import { mean, percentile, sum } from '../shared/stats.ts';
 
-const root = join(import.meta.dir, '../..');
 const args = readArgs();
+// The checkout measured: this one, or another's build (`--root`: `perf:main` measures main with the checkout's script)
+const root = args.option('root') ?? join(import.meta.dir, '../..');
 const url = args.option('url');
 const examples = args.named.length ? args.named : ['vector-3d'];
 const pages = url ? [url] : examples;
@@ -76,6 +77,7 @@ const browser = await puppeteer.launch({
     '--no-sandbox',
     `--window-size=${WIDTH},${HEIGHT + 90}`,
     ...gpuFlags(args.option('angle')),
+    ...uncappedFlags(args.has('uncapped')),
     ...proxyFlags(),
   ],
   defaultViewport: { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1 },

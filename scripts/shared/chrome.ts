@@ -101,3 +101,8 @@ export const isardFromBuild = (url: string, dist: string) => {
     body: found ? readFileSync(file).toString('base64') : '',
   };
 };
+
+/** Chrome's frames unbounded (`--uncapped`): no vertical sync, no frame rate limit, so that a measure tells two builds
+ * apart where both would hold the display's rate */
+export const uncappedFlags = (uncapped: boolean): string[] =>
+  uncapped ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : [];
