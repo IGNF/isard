@@ -877,6 +877,7 @@ version = "2.37.0"
 dependencies = [
  "glam",
  "isard-core",
+ "isard-geodesy",
  "isard-scene",
  "js-sys",
  "wasm-bindgen",
