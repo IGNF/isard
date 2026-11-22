@@ -217,9 +217,9 @@ pub struct TileDraws {
     /// after the other
     dispatches: DispatchList,
     bins: Option<Buffer>,
-    /// The splats' own target off the frame (`Material::SplatsAlone`): their colors at the canvas's size and the pass's
-    /// depth (unused), kept while the canvas keeps its size; and the scene's depth that hides them
-    alone: Option<(Image, Image, (u32, u32))>,
+    /// The splats' own target off the frame (`Material::SplatsAlone`): their colors at the canvas's size, kept while
+    /// the canvas keeps its size; and the scene's depth that hides them
+    alone: Option<(Image, (u32, u32))>,
     scene_depth: Option<Object>,
 }
 
@@ -398,12 +398,10 @@ impl TileDraws {
     /// off-frame node draws into (`Resources::offscreen`)
     #[must_use]
     pub fn target(&self) -> Option<isard_core::draw::graph::Target<'_>> {
-        self.alone
-            .as_ref()
-            .map(|(color, depth, _)| isard_core::draw::graph::Target {
-                colors: vec![color],
-                depth,
-            })
+        self.alone.as_ref().map(|(color, _)| isard_core::draw::graph::Target {
+            colors: vec![color],
+            depth: None,
+        })
     }
 
     /// The mesh of a draw of the list, `content` giving the tiles by their index in the tree: of its tile's content
@@ -432,7 +430,7 @@ impl TileDraws {
     #[must_use]
     pub fn bindings<'a>(&'a self, draw: &Draw, content: impl Fn(usize) -> Option<&'a Tile>) -> Option<Bindings<'a>> {
         if draw.material == Material::SplatsCompose {
-            return self.alone.as_ref().map(|(color, _, _)| Bindings::SplatsCompose {
+            return self.alone.as_ref().map(|(color, _)| Bindings::SplatsCompose {
                 laid: Group::tables(&[Some(color.object())]),
             });
         }
@@ -472,12 +470,8 @@ impl TileDraws {
         // made), in the frame's pass
         let material = match into {
             SplatsInto::Alone { size, depth } if !splatted.is_empty() => {
-                if self.alone.as_ref().is_none_or(|(_, _, at)| *at != size) {
-                    let made = gpu
-                        .target(TargetFormat::Packed, size)
-                        .and_then(|color| Ok((color, gpu.target(TargetFormat::DepthAlone, size)?, size)));
-
-                    self.alone = made.ok();
+                if self.alone.as_ref().is_none_or(|(_, at)| *at != size) {
+                    self.alone = gpu.target(TargetFormat::Packed, size).ok().map(|color| (color, size));
                 }
                 self.scene_depth = Some(depth);
                 if self.alone.is_some() {

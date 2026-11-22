@@ -256,8 +256,8 @@ pub struct Drawn<'a> {
 pub struct Target<'a> {
     /// Its color attachments, in order
     pub colors: Vec<&'a Image>,
-    /// Its depth attachment
-    pub depth: &'a Image,
+    /// Its depth attachment, if its materials test one (`Material::offscreen`)
+    pub depth: Option<&'a Image>,
 }
 
 /// The first pass reading what no pass before it wrote, and that resource: None when the order holds

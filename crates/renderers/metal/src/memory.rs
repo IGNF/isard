@@ -375,11 +375,7 @@ impl Gpu for Memory {
         let descriptor = MTLTextureDescriptor::new();
 
         descriptor.setTextureType(MTLTextureType::Type2D);
-        descriptor.setPixelFormat(match format {
-            TargetFormat::Packed => MTLPixelFormat::RGBA8Unorm,
-            // A layer's own depth off the frame: the pipelines' one depth format (its stencil unused)
-            TargetFormat::Depth | TargetFormat::DepthAlone => MTLPixelFormat::Depth32Float_Stencil8,
-        });
+        descriptor.setPixelFormat(pixel_format(format));
         // SAFETY: a size within the largest 2D texture of the GPUs Metal runs on (checked above)
         unsafe {
             descriptor.setWidth(width.max(1) as usize);
@@ -613,6 +609,16 @@ impl Gpu for Memory {
         objects.buffers.release();
         objects.tables.release();
         objects.images.release();
+    }
+}
+
+/// The pixel format of a target of `format`
+pub(crate) const fn pixel_format(format: TargetFormat) -> MTLPixelFormat {
+    match format {
+        TargetFormat::Packed => MTLPixelFormat::RGBA8Unorm,
+        // A layer's own depth off the frame: the pipelines' one depth format (its stencil unused)
+        TargetFormat::Depth | TargetFormat::DepthAlone => MTLPixelFormat::Depth32Float_Stencil8,
+        TargetFormat::Ids => MTLPixelFormat::R32Uint,
     }
 }
 

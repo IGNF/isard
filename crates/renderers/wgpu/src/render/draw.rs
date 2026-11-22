@@ -240,7 +240,7 @@ impl Materials {
             } => self.blocks.get().map(|blocks| &blocks.steps),
             Material::Circles => self.circles.get().map(|circles| &circles.steps),
             Material::Lines { .. } => self.lines.get().map(|lines| &lines.steps),
-            Material::Fills { .. } => self.fills.get().map(|fills| &fills.steps),
+            Material::Fills { .. } | Material::FillFeatures => self.fills.get().map(|fills| &fills.steps),
             Material::Volumes => self.volumes.get().map(|volumes| &volumes.steps),
             Material::Network { .. } => self.network.get().map(|network| &network.steps),
             Material::Flow => self.flow.get().map(|flow| &flow.steps),

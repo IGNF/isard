@@ -125,19 +125,26 @@ impl Made<'_> {
                     stencil(step.stencil),
                 ),
                 Pass::Pick => self.pipeline(step, (&buffers, primitive), &self.targets[1], &constants),
-                // Into the layer's own targets (`OFFSCREEN`, `Material::offscreen_colors`): its colors (and depth packed), a
-                // depth alone
-                Pass::Offscreen => self.pipeline_into(
-                    step,
-                    (&buffers, primitive),
-                    (
-                        &[crate::render::SCENE_DEPTH_FORMAT; isard_core::draw::OFFSCREEN.0]
-                            [..material.offscreen_colors()],
-                        crate::render::draw::memory::OFFSCREEN_DEPTH,
-                        wgpu::MultisampleState::default(),
-                    ),
-                    &constants,
-                ),
+                // Into the layer's own targets (`Material::offscreen`): its colors, its depth or none
+                Pass::Offscreen => {
+                    let offscreen = material.offscreen();
+                    let formats: Vec<wgpu::TextureFormat> = offscreen
+                        .colors
+                        .iter()
+                        .map(|&format| crate::render::draw::memory::target_format(format))
+                        .collect();
+
+                    self.pipeline_into(
+                        step,
+                        (&buffers, primitive),
+                        (
+                            &formats,
+                            offscreen.depth.then_some(crate::render::draw::memory::OFFSCREEN_DEPTH),
+                            wgpu::MultisampleState::default(),
+                        ),
+                        &constants,
+                    )
+                }
                 Pass::Color | Pass::Lights => {
                     let frame = (
                         wgpu::ColorTargetState {
@@ -164,17 +171,21 @@ impl Made<'_> {
         self.pipeline_into(
             step,
             vertices,
-            (&[target.format], crate::gpu::DEPTH, *multisample),
+            (&[target.format], Some(crate::gpu::DEPTH), *multisample),
             constants,
         )
     }
 
-    /// A step into color attachments of `formats` and a depth of `depth`
+    /// A step into color attachments of `formats` and a depth of `depth`, if any
     fn pipeline_into(
         &self,
         step: &Step,
         (buffers, primitive): (&[Option<wgpu::VertexBufferLayout>], wgpu::PrimitiveState),
-        (formats, depth, multisample): (&[wgpu::TextureFormat], wgpu::TextureFormat, wgpu::MultisampleState),
+        (formats, depth, multisample): (
+            &[wgpu::TextureFormat],
+            Option<wgpu::TextureFormat>,
+            wgpu::MultisampleState,
+        ),
         constants: &[(&'static str, f64)],
     ) -> wgpu::RenderPipeline {
         let targets: Vec<Option<wgpu::ColorTargetState>> = formats
@@ -215,8 +226,8 @@ impl Made<'_> {
                 targets: &targets,
             }),
             primitive,
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: depth,
+            depth_stencil: depth.map(|format| wgpu::DepthStencilState {
+                format,
                 depth_write_enabled: Some(step.depth_write),
                 depth_compare: Some(compare(step.compare)),
                 stencil: stencil(step.stencil),
