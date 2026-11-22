@@ -134,7 +134,9 @@ const BUDGETS = {
   //       (`navigation::Ground`, `navigation::Probes`; #538 step 5)                                         +0.8
   // 810.8 each list of the frame graph laid as its layer says (`graph::Layering`: its copies of the world, the labels
   //       above the shadows, its columns of the swipe), the walk's, every backend's                         +0.1
-  'isard_webgpu_bg.wasm': 810.8,
+  // 811.2 the scene's layers held through isard-engine's SceneLayer, the wgpu wrappers' state forwarded to them
+  //       (`delegate_state!`: a function of each wrapper's for every method of `LayerState`)                +0.4
+  'isard_webgpu_bg.wasm': 811.2,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -231,7 +233,8 @@ const BUDGETS = {
   // 1687.7 the frame drawn from the scene's graph (`isard_scene::graph::walk`)                                 +5.4
   // 1687.9 the engine's crate (isard-engine), the trait cut in two                                           +0.2
   // 1688.8 the layers' own lists in the frame graph, the off-frame node drawn from the walk                 +0.9
-  'isard_webgl2_bg.wasm': 1688.8,
+  // 1689.0 the scene's layers held through isard-engine's SceneLayer, the wrappers' state forwarded           +0.2
+  'isard_webgl2_bg.wasm': 1689.0,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
