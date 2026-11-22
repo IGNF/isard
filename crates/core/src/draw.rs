@@ -8,6 +8,7 @@
 //! own encoding cost.
 
 pub mod compute;
+pub mod custom;
 pub mod effect;
 pub mod gpu;
 pub mod graph;
@@ -78,6 +79,9 @@ impl Passes {
 /// (or a few, in turn) per material, pass and variant
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Material {
+    /// A material an application describes at run time (a shader layer's: its WGSL, its attributes, how it is drawn),
+    /// interned once (`custom::intern`)
+    Custom(custom::CustomId),
     /// Blocks raised from polygons (`city::extrusion::Block`): lit by the side they face, their windows, colored by their
     /// feature, its value through a ramp or a network's values
     Blocks {
@@ -248,8 +252,9 @@ pub enum Blocks {
 impl Material {
     /// The passes it can be drawn in
     #[must_use]
-    pub const fn passes(self) -> Passes {
+    pub fn passes(self) -> Passes {
         match self {
+            Self::Custom(id) => custom::get(id).passes,
             Self::Blocks { .. } => Passes::NONE
                 .with(Pass::Color)
                 .with(Pass::Depth)
@@ -344,7 +349,7 @@ impl Material {
     /// Whether its vertices are instances alone (its buffers' every step an instance), or none (a triangle over the
     /// screen): its draws' spans are of instances, no indices
     #[must_use]
-    pub const fn instanced(self) -> bool {
+    pub fn instanced(self) -> bool {
         let buffers = self.vertices().buffers;
         let mut k = 0;
 

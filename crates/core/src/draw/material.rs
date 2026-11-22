@@ -80,6 +80,12 @@ pub enum Topology {
     Triangles,
     /// A strip: each vertex past the second makes one with the two before it
     Strip,
+    /// Segments, two vertices each (a custom material's)
+    Lines,
+    /// A line through the vertices in turn (a custom material's)
+    LineStrip,
+    /// A point a vertex (a custom material's)
+    Points,
 }
 
 /// Which way a triangle's corners turn on screen when it faces the camera
@@ -1367,8 +1373,9 @@ const POINT_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
 impl Material {
     /// Its module (`draw::shaders`)
     #[must_use]
-    pub const fn shader(self) -> Shader<'static> {
+    pub fn shader(self) -> Shader<'static> {
         match self {
+            Self::Custom(id) => Shader::Interned(super::custom::get(id).source),
             Self::Blocks {
                 source: Blocks::Batches,
                 ..
@@ -1475,8 +1482,9 @@ impl Material {
 
     /// Its vertices
     #[must_use]
-    pub const fn vertices(self) -> Vertices {
+    pub fn vertices(self) -> Vertices {
         match self {
+            Self::Custom(id) => super::custom::get(id).vertices,
             Self::Blocks { .. } => one(&BLOCK_BUFFER, Topology::Triangles),
             // A volume's vertex as a fill's (`mesh::volumes::VolumeVertex`): seen from inside as from outside
             Self::TileFills { .. } | Self::Fills { .. } | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
@@ -1577,8 +1585,9 @@ impl Material {
 
     /// The steps it is drawn in, in turn, in `pass` (each over all the run's draws)
     #[must_use]
-    pub const fn steps(self, pass: Pass) -> &'static [Step] {
+    pub fn steps(self, pass: Pass) -> &'static [Step] {
         match (self, pass) {
+            (Self::Custom(id), pass) => super::custom::get(id).steps(pass),
             (Self::Blocks { translucent: true, .. }, Pass::Color) => &TRANSLUCENT,
             (Self::Blocks { .. }, Pass::Color) => &SOLID,
             (Self::Blocks { .. }, Pass::Pick) => &PICK,

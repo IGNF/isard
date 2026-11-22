@@ -116,6 +116,8 @@ pub enum Shader<'a> {
     XrEye,
     /// Mipmaps made
     Mips,
+    /// A material an application described, its module already whole (`custom::intern`)
+    Interned(&'a str),
 }
 
 impl Shader<'_> {
@@ -124,6 +126,7 @@ impl Shader<'_> {
     pub fn label(&self) -> &'static str {
         match self {
             Self::StencilClear => "stencil clear",
+            Self::Interned(_) => "custom material",
             Self::RasterCompose => "raster",
             Self::RasterMask => "raster mask",
             Self::Globe => "globe",
@@ -264,6 +267,7 @@ impl Shader<'_> {
                 "{view}\n{RASTER_VERTEX}\n{GROUND_ISARD}{inputs}const ISARD_CIRCUMFERENCE: f32 = {circumference:.3};\n\n\
                  {code}\n{GROUND_MAIN}"
             ),
+            Self::Interned(source) => (*source).to_owned(),
             Self::PageGeometry { vertex, inputs, code } => {
                 format!("{view}\n{vertex}{SHADER_ISARD}{inputs}\n{code}\n")
             }

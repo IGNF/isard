@@ -1614,6 +1614,9 @@ impl Renderer {
             primitive: match vertices.topology {
                 material::Topology::Triangles => MTLPrimitiveType::Triangle,
                 material::Topology::Strip => MTLPrimitiveType::TriangleStrip,
+                material::Topology::Lines => MTLPrimitiveType::Line,
+                material::Topology::LineStrip => MTLPrimitiveType::LineStrip,
+                material::Topology::Points => MTLPrimitiveType::Point,
             },
             stencil: step.stencil,
             winding: match vertices.front {
