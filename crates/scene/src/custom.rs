@@ -426,14 +426,13 @@ impl Resources for CustomLayer {
     }
 
     fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {
-        // Its uniforms at 1, its textures from 2
-        let objects: Vec<Option<_>> = std::iter::once(self.own.as_ref().map(Buffer::object))
-            .chain(
-                self.textures
-                    .iter()
-                    .map(|t| t.as_ref().map(|(image, _)| image.object())),
-            )
-            .collect();
+        // Its uniforms at 1, its textures from 2: on the stack, asked for every draw of every frame
+        let mut objects = [None; isard_core::draw::GROUP_OBJECTS];
+
+        objects[0] = self.own.as_ref().map(Buffer::object);
+        for (object, texture) in objects[1..].iter_mut().zip(&self.textures) {
+            *object = texture.as_ref().map(|(image, _)| image.object());
+        }
 
         Some(Bindings::Custom {
             material: self.held.id(),

@@ -59,8 +59,8 @@ flowchart TB
       the splats' sort and projection from the scene's dispatches (WebGPU and natively; the WebGL2 fallback's sort on
       the CPU in `splats`); the stand-in parents sorted by the stencil, `Stencil::Level`, `FramePass::own_stencil`), `models`
       (glTF models instanced, their textures uploaded by `tiles3d::gpu`), `points` (point clouds: quads, the Eye-Dome Lighting
-      drawn off the frame then laid over it; `points/copc` the COPC layer), `shader` (the page's geometry and WGSL
-      through the engine's pipelines: both renderers, solid, picked), `custom` (the page's own drawing).
+      drawn off the frame then laid over it; `points/copc` the COPC layer), `shader` (the page's API over the scene's
+      custom layer, `isard_scene::custom`, its material the core's `draw::custom`: the same layer natively), `custom` (the page's own drawing).
     - `passes/`, what is drawn once a frame around the layers: `backdrop` (the scene's, `isard_scene::backdrop`:
       space, the plane's sky, the globe's sphere, from their materials; the raster layers' polar caps over it),
       `effects` (post-processing).
@@ -70,8 +70,8 @@ flowchart TB
       `Gpu::grid`s sized by the extent; a raster source read through the core's `TilePool`, its pool bound by handle,
       `draw::gpu::Image`, kept by `render::draw::memory`, made by `Gpu::array` and written by `Gpu::write_array`, the
       host's images copied in by the engine), `draped`, `table` (the tables read with `textureLoad`), `grid`,
-      `mips` (mipmaps drawn on the GPU), `inputs` (the uniforms and textures of the page's WGSL: ground and shader
-      layers).
+      `mips` (mipmaps drawn on the GPU), `inputs` (the ground layers' textures; their uniforms laid out by
+      `isard_core::draw::inputs`).
   - `render::Shared` (`engine.shared`): the groups' layouts, the empty textures, the pipelines of each kind of layer,
     made once with its first layer.
   - `layer.rs`: `Layer::place` (labels), `Layer::prepare` (load, write buffers), `Layer::offscreen` (its own targets,

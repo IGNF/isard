@@ -588,8 +588,9 @@ pub struct Group<'a> {
     pub objects: [Option<gpu::Object>; GROUP_OBJECTS],
 }
 
-/// The bindings a group holds besides its uniforms, at most: a 3D tile's splats' projection (its group 2, bindings 7
-/// and 8, past the tile's and the sort's)
+/// The bindings a group holds besides its uniforms, at most: a custom material's (its own uniforms and the page's eight
+/// textures, `custom::MAX_TEXTURES`: the limit of the shader layers' API) sets it; a 3D tile's splats' projection (its
+/// group 2, bindings 7 and 8, past the tile's and the sort's) takes one fewer
 pub const GROUP_OBJECTS: usize = 9;
 
 impl<'a> Group<'a> {

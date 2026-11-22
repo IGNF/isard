@@ -1,8 +1,13 @@
 //! What an application gives its own WGSL (the ground layers, the shader layers, a custom material's): its uniforms,
 //! declared with their types when the layer is made and read as `u.<name>`, laid out as WGSL lays a uniform struct
-//! out (std140's rules: a vec3 aligned as a vec4, a matrix's columns so), written by name; and their declarations,
-//! binding 1 of the layer's group, the samplers at 2 and 3, the textures after. Any backend's: wgpu's page layers
-//! read them, the custom materials too.
+//! out (std140's rules: a vec3 aligned as a vec4, a matrix's columns so), written by name. One layout for every
+//! backend, so that the page's numbers land where the WGSL reads them whatever draws it.
+//!
+//! Their declarations, two layouts of the layer's group, the uniforms at binding 1 in both:
+//! - `declarations`, the ground layers' (wgpu's `render::shared::inputs`): the samplers at 2 and 3, the textures from 4;
+//! - `custom::inputs`, a custom material's (the shader layers, native or the page's): the textures from 2, the samplers
+//!   past them (`custom::SAMPLERS`), so that a group's objects are the uniforms then the textures, the object of
+//!   binding `i + 1` at `i` as every group of the core binds them (the samplers are the backend's, not objects).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -212,4 +217,65 @@ impl UniformLayout {
 #[must_use]
 pub fn is_wgsl_name(name: &str) -> bool {
     !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UniformLayout;
+
+    fn layout(declared: &[(&str, &str)]) -> UniformLayout {
+        let declared: Vec<(String, String)> = declared
+            .iter()
+            .map(|(n, t)| ((*n).to_owned(), (*t).to_owned()))
+            .collect();
+
+        UniformLayout::new(&declared).expect("uniforms WGSL takes")
+    }
+
+    fn word(bytes: &[u8], at: usize) -> [u8; 4] {
+        bytes[at..at + 4].try_into().expect("four bytes")
+    }
+
+    #[test]
+    fn a_vec3_is_aligned_as_a_vec4_and_the_buffer_padded_to_16() {
+        let uniforms = layout(&[("radius", "f32"), ("tint", "vec3f"), ("hovered", "i32")]);
+        let mut bytes = vec![0; uniforms.size];
+
+        // radius at 0, tint at 16 (a vec3's alignment), hovered right after it at 28; 32 bytes in all
+        assert_eq!(uniforms.size, 32);
+        uniforms
+            .write(&mut bytes, "tint", &[1.0, 2.0, 3.0])
+            .expect("tint declared");
+        uniforms
+            .write(&mut bytes, "hovered", &[-1.0])
+            .expect("hovered declared");
+        assert_eq!(word(&bytes, 16), 1.0f32.to_le_bytes());
+        assert_eq!(word(&bytes, 24), 3.0f32.to_le_bytes());
+        assert_eq!(word(&bytes, 28), (-1i32).to_le_bytes());
+        assert!(uniforms.wgsl(1).contains("  tint: vec3<f32>,\n  hovered: i32,\n"));
+    }
+
+    #[test]
+    fn a_mat3_s_columns_take_a_vec4_each() {
+        let uniforms = layout(&[("turn", "mat3x3f")]);
+        let mut bytes = vec![0; uniforms.size];
+
+        uniforms
+            .write(&mut bytes, "turn", &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0])
+            .expect("turn declared");
+        assert_eq!(uniforms.size, 48);
+        assert_eq!(word(&bytes, 16), 4.0f32.to_le_bytes());
+        assert_eq!(word(&bytes, 40), 9.0f32.to_le_bytes());
+    }
+
+    #[test]
+    fn a_wrong_name_count_or_type_is_refused() {
+        let uniforms = layout(&[("radius", "f32")]);
+        let mut bytes = vec![0; uniforms.size];
+
+        assert!(uniforms.write(&mut bytes, "height", &[1.0]).is_err());
+        assert!(uniforms.write(&mut bytes, "radius", &[1.0, 2.0]).is_err());
+        assert!(UniformLayout::new(&[("r".to_owned(), "vec5f".to_owned())]).is_err());
+        assert!(UniformLayout::new(&[("a b".to_owned(), "f32".to_owned())]).is_err());
+    }
 }
