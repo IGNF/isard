@@ -33,6 +33,7 @@
     "test:qgis": "python3 -m unittest discover -s integrations/qgis/tests -t integrations/qgis",
     "qgis:package": "bun scripts/build/qgis.ts",
     "app:macos": "bun scripts/build/macos-app.ts",
+    "native:ios": "bun scripts/build/ios-app.ts",
     "release:dry": "bun scripts/release/release.ts",
     "release:prepare": "bun scripts/release/release-prepare.ts",
     "docs:dev": "bun run build && bun scripts/docs/docs.ts && bun --filter @isard/docs dev",

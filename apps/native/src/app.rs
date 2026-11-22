@@ -7,7 +7,7 @@ mod controls;
 mod images;
 mod labels;
 mod map;
-#[cfg(target_os = "macos")]
+#[cfg(target_vendor = "apple")]
 mod metal;
 mod network;
 mod profile;
@@ -128,8 +128,8 @@ impl Options {
                 "--no-cache" => options.cache = false,
                 "--backend" => match args.next().as_deref() {
                     Some("wgpu") => options.metal = false,
-                    Some("metal") if cfg!(target_os = "macos") => options.metal = true,
-                    _ => return Err("--backend: wgpu, or metal on macOS".into()),
+                    Some("metal") if cfg!(target_vendor = "apple") => options.metal = true,
+                    _ => return Err("--backend: wgpu, or metal on Apple's systems".into()),
                 },
                 "--screenshot" => options.screenshot = Some(args.next().ok_or("--screenshot: a path")?),
                 "--profile" => options.profile = Some(PROFILE_WAIT_MS),
@@ -442,8 +442,8 @@ pub fn main() {
             std::process::exit(2);
         }
     };
-    #[cfg(target_os = "macos")]
-    if options.metal {
+    #[cfg(target_vendor = "apple")]
+    if options.metal || cfg!(target_os = "ios") {
         let metal = metal::Options {
             view: options.view,
             basemap: options.basemap,

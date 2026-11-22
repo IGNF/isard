@@ -108,6 +108,8 @@ struct Running {
     /// The cursor (CSS pixels), and the button held with where it was pressed
     cursor: (f64, f64),
     held: Option<(MouseButton, (f64, f64))>,
+    /// The fingers on the screen (CSS pixels), by their id
+    touches: Vec<(u64, glam::DVec2)>,
 }
 
 /// The map on Metal: the renderer, the engine's map, its sky and globe, the frame graph's targets
@@ -174,6 +176,7 @@ impl App {
             drawing,
             cursor: (0.0, 0.0),
             held: None,
+            touches: Vec::new(),
         });
 
         Ok(())
@@ -236,6 +239,7 @@ impl ApplicationHandler<Arrived> for App {
                 drawing.shadows.sun = sun(drawing.night);
                 running.window.request_redraw();
             }
+            WindowEvent::Touch(touch) => running.touched(&touch),
             WindowEvent::MouseInput { state, button, .. } => {
                 running.held = (state == ElementState::Pressed).then_some((button, running.cursor));
             }
@@ -257,6 +261,48 @@ impl ApplicationHandler<Arrived> for App {
 }
 
 impl Running {
+    /// A finger pans the map, two zoom round their middle as they part and turn it as they turn
+    fn touched(&mut self, touch: &winit::event::Touch) {
+        use winit::event::TouchPhase;
+
+        let ratio = self.window.scale_factor();
+        let at = glam::DVec2::new(touch.location.x / ratio, touch.location.y / ratio);
+        let before = self.touches.clone();
+
+        match touch.phase {
+            TouchPhase::Started => self.touches.push((touch.id, at)),
+            TouchPhase::Moved => {
+                if let Some(finger) = self.touches.iter_mut().find(|(id, _)| *id == touch.id) {
+                    finger.1 = at;
+                }
+            }
+            TouchPhase::Ended | TouchPhase::Cancelled => self.touches.retain(|(id, _)| *id != touch.id),
+        }
+        if touch.phase != TouchPhase::Moved || before.len() != self.touches.len() {
+            return;
+        }
+
+        let map = &mut self.drawing.map;
+        let relief = Relief(&map.terrain);
+
+        match (before.as_slice(), self.touches.as_slice()) {
+            ([(_, from)], [(_, to)]) => map.nav.pan(&relief, *from, *to),
+            ([(_, a0), (_, b0)], [(_, a1), (_, b1)]) => {
+                let (middle0, middle1) = ((*a0 + *b0) / 2.0, (*a1 + *b1) / 2.0);
+                let (apart0, apart1) = (*b0 - *a0, *b1 - *a1);
+
+                map.nav.pan(&relief, middle0, middle1);
+                if apart0.length() > 0.0 && apart1.length() > 0.0 {
+                    map.nav
+                        .zoom_at(&relief, (apart1.length() / apart0.length()).log2(), middle1);
+                    map.nav.rotate(-apart1.angle_to(apart0).to_degrees(), 0.0);
+                }
+            }
+            _ => return,
+        }
+        self.window.request_redraw();
+    }
+
     /// A drag pans the map (the left button), turns and tilts it (the right one)
     fn cursor_moved(&mut self, position: PhysicalPosition<f64>) {
         let ratio = self.window.scale_factor();
@@ -287,11 +333,9 @@ impl Running {
 
     /// The map's frame drawn into the window's layer, another asked for while tiles load
     fn frame(&mut self) -> Result<(), String> {
-        let size = self.window.inner_size();
-        let loading = self.drawing.frame(
-            ((size.width, size.height), self.window.scale_factor()),
-            Output::Window(&self.layer),
-        )?;
+        let ratio = self.window.scale_factor();
+        let size = window_size(&self.window, &self.layer, ratio);
+        let loading = self.drawing.frame((size, ratio), Output::Window(&self.layer))?;
 
         if loading {
             self.window.request_redraw();
@@ -458,6 +502,7 @@ impl Drawing {
 
         match output {
             Output::Window(layer) => {
+                fit_layer(layer, size, ratio);
                 layer.setDrawableSize(objc2_core_foundation::CGSize::new(f64::from(size.0), f64::from(size.1)));
 
                 let drawable = layer.nextDrawable().ok_or("no drawable from the window's layer")?;
@@ -717,9 +762,6 @@ fn basemap(gpu: &isard_metal::memory::Memory, map: &MetalMap, basemap: Basemap) 
 /// The window's view given a `CAMetalLayer` on the renderer's device, BGRA8 (what `Renderer::present` copies into)
 fn metal_layer(window: &Window, renderer: &Renderer) -> Result<Retained<CAMetalLayer>, String> {
     let handle = window.window_handle().map_err(|e| e.to_string())?;
-    let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
-        return Err("not an AppKit window".into());
-    };
     let layer = CAMetalLayer::new();
 
     layer.setDevice(Some(renderer.device()));
@@ -727,14 +769,58 @@ fn metal_layer(window: &Window, renderer: &Renderer) -> Result<Retained<CAMetalL
     layer.setFramebufferOnly(true);
     layer.setContentsScale(window.scale_factor());
 
-    // SAFETY: the window's view (an NSView, alive as long as the window), given the layer it draws through
-    unsafe {
-        let view: &AnyObject = appkit.ns_view.cast().as_ref();
-        let _: () = objc2::msg_send![view, setWantsLayer: true];
-        let _: () = objc2::msg_send![view, setLayer: &*layer];
+    match handle.as_raw() {
+        // SAFETY: the window's view (an NSView, alive as long as the window), given the layer it draws through
+        RawWindowHandle::AppKit(appkit) => unsafe {
+            let view: &AnyObject = appkit.ns_view.cast().as_ref();
+            let _: () = objc2::msg_send![view, setWantsLayer: true];
+            let _: () = objc2::msg_send![view, setLayer: &*layer];
+        },
+        // SAFETY: the window's view (a UIView, alive as long as the window): its own layer stays, the Metal layer
+        // over it, made the view's size at each frame (`fit_layer`)
+        RawWindowHandle::UiKit(uikit) => unsafe {
+            let view: &AnyObject = uikit.ui_view.cast().as_ref();
+            let own: *mut AnyObject = objc2::msg_send![view, layer];
+            let _: () = objc2::msg_send![own, addSublayer: &*layer];
+        },
+        _ => return Err("neither an AppKit nor a UIKit window".into()),
     }
 
     Ok(layer)
+}
+
+/// The frame's size (device pixels): on iOS the view's whole layer, under the safe areas too (winit's sizes leave them
+/// out), else the window's inner size
+fn window_size(window: &Window, layer: &CAMetalLayer, ratio: f64) -> (u32, u32) {
+    let size = window.inner_size();
+
+    if !cfg!(target_os = "ios") {
+        return (size.width, size.height);
+    }
+
+    // The topmost layer over the Metal layer: the window's, the whole screen (winit's view stops at the safe areas)
+    let top = std::iter::successors(layer.superlayer(), |above| above.superlayer()).last();
+    let bounds = top.map(|top| top.bounds());
+
+    bounds.map_or((size.width, size.height), |b| {
+        (
+            (b.size.width * ratio).round() as u32,
+            (b.size.height * ratio).round() as u32,
+        )
+    })
+}
+
+/// The Metal layer made the window's size (`size` device pixels at `ratio`): over a `UIKit` view, a sublayer laid by
+/// hand; an `AppKit` view's own layer follows the view
+fn fit_layer(layer: &CAMetalLayer, size: (u32, u32), ratio: f64) {
+    use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+
+    if cfg!(target_os = "ios") {
+        layer.setFrame(CGRect::new(
+            CGPoint::new(0.0, 0.0),
+            CGSize::new(f64::from(size.0) / ratio, f64::from(size.1) / ratio),
+        ));
+    }
 }
 
 /// The map on Metal as the application's layers feed it (the buildings), through `isard-engine`'s API

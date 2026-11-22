@@ -52,6 +52,10 @@ stay the wgpu backend's until the engine's other parts move to `isard-engine`.
 cargo run -p isard-native --release -- --backend metal --center 6.865,45.832 --zoom 12.5 --pitch 60 --bearing 30
 ```
 
+On iOS the app draws on Metal only: `bun run native:ios` builds it for the simulator, installs it on the booted one
+and launches it (`scripts/build/ios-app.ts`; one finger pans, two zoom and turn). A phone needs the app signed with an
+Apple Developer account (#540): the simulator only so far.
+
 ### As a Mac application
 
 ```sh

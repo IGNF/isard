@@ -34,7 +34,7 @@ winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11
 
 # On Metal without wgpu (`--backend metal`): the engine without a GPU, the Metal renderer, the scene's graph, the
 # window's CAMetalLayer
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(target_vendor = "apple")'.dependencies]
 isard-engine = { path = "../../crates/engine" }
 isard-geodesy = { path = "../../crates/geodesy" }
 isard-metal = { path = "../../crates/renderers/metal" }

@@ -107,11 +107,11 @@ impl Http {
     }
 }
 
-/// The cache's folder for this user (the platform's caches: `~/Library/Caches` on macOS, `$XDG_CACHE_HOME` or
+/// The cache's folder for this user (the platform's caches: `~/Library/Caches` on Apple's systems, the app's own on iOS, `$XDG_CACHE_HOME` or
 /// `~/.cache` on Linux, `%LOCALAPPDATA%` on Windows)
 pub fn cache_folder() -> Option<PathBuf> {
     let var = |name| std::env::var_os(name).map(PathBuf::from);
-    let base = if cfg!(target_os = "macos") {
+    let base = if cfg!(target_vendor = "apple") {
         var("HOME").map(|home| home.join("Library/Caches"))
     } else if cfg!(windows) {
         var("LOCALAPPDATA")
