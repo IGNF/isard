@@ -654,7 +654,7 @@ impl Engine {
     /// (`relief_tiles`): its mesh's tiles and the elevation tiles they take their heights from, empty without them or
     /// relief
     pub(in crate::engine) fn observed_relief(&self, view: &View) -> (Vec<TileId>, Vec<TileId>) {
-        let Some((terrain, _)) = &self.terrain else {
+        let Some((terrain, _)) = &self.map.terrain else {
             return (Vec::new(), Vec::new());
         };
         let viewshed = self.viewshed.iter().flat_map(|v| &v.settings.observers);
@@ -688,8 +688,8 @@ impl Engine {
         let frame = Frame {
             size,
             pixel_ratio: self.pixel_ratio as f32,
-            flat: self.terrain.is_none() && view.globe.factor <= 0.0,
-            exaggeration: self.terrain.as_ref().map_or(1.0, |(_, e)| f64::from(*e)),
+            flat: self.map.terrain.is_none() && view.globe.factor <= 0.0,
+            exaggeration: self.map.terrain.as_ref().map_or(1.0, |(_, e)| f64::from(*e)),
             views: &self.view_binding,
         };
 

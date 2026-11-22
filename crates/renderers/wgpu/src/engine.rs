@@ -21,7 +21,7 @@ pub use picking::pick::PickAnswer;
 pub use timing::PassTimes;
 
 use crate::gpu::Gpu;
-use crate::layer::{Layer, Loading};
+use crate::layer::Layer;
 use crate::render::Shared;
 use crate::render::layers::raster::SourceCaps;
 use crate::render::layers::raster::{RasterOptions, RasterPass, RasterSource};
@@ -36,11 +36,6 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
-
-/// The GPU memory budget of a map until the page sets it (`setMemoryBudget`, bytes)
-const MEMORY_BUDGET: usize = 1 << 30;
-/// The budget of the tiles kept on the CPU as decoded until the page sets it (`setTilesCacheBudget`, bytes)
-const CACHE_BUDGET: usize = 256 << 20;
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r#"
@@ -100,7 +95,7 @@ struct EngineGround<'a> {
 macro_rules! ground {
     ($engine:expr) => {
         $crate::engine::EngineGround {
-            terrain: &$engine.terrain,
+            terrain: &$engine.map.terrain,
             depth_copy: &$engine.depth_copy,
             memory: &$engine.shared.memory,
             pixel_ratio: $engine.pixel_ratio,
@@ -133,8 +128,8 @@ impl isard_engine::navigation::Ground for EngineGround<'_> {
 /// side calls it after `redraw` asks for a frame)
 #[wasm_bindgen]
 pub struct Engine {
-    /// The camera's state (`isard_engine::navigation`): where it stands, who placed it, what it remembers
-    pub(crate) nav: isard_engine::navigation::Navigation,
+    /// The map without a GPU (`isard_engine::map::Map`): its camera, its layers, its relief, its budgets
+    pub(crate) map: isard_engine::map::Map<dyn Layer, crate::render::layers::raster::caps::Caps>,
     pub(crate) gpu: Gpu,
     pixel_ratio: f64,
     /// Asks the page for a new frame (the `redraw` callback of `create`)
@@ -177,13 +172,6 @@ pub struct Engine {
     copied_images: Vec<crate::host::Image>,
     /// The probes looking down at a position (`surfaceAt`, the floor a camera without relief settles on)
     probe: Option<picking::surface::Probe>,
-    pub(crate) frame: u64,
-    /// The GPU memory the layers' tiles and the rasters' pools may hold all together (`setMemoryBudget`), and what
-    /// the tiles held after the last frame (`keep_to_budget`), bytes
-    memory_budget: usize,
-    /// The memory the 3D Tiles layers' tiles kept on the CPU as decoded may hold all together (`setTilesCacheBudget`)
-    cache_budget: usize,
-    tiles_held: usize,
     background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
     grid: Grid,
@@ -211,17 +199,9 @@ pub struct Engine {
     /// A placement of the labels worked out over several frames while the camera moves (`Engine::step_labels`)
     stepping: Option<frame::Stepping>,
     raster_pass: RasterPass,
-    layers: isard_engine::map::Layers<dyn Layer, crate::render::layers::raster::caps::Caps>,
-    /// Relief under the raster layers: the elevation source and its vertical exaggeration
-    terrain: Option<(RasterSource, f32)>,
-    /// Tiles were still loading in the last frame (`render`): the floor under the center measured again meanwhile
-    /// (`surface_under_center`)
-    tiles_loading: bool,
     /// What an immersive session draws with, once one has drawn (`xr`)
     #[cfg(target_arch = "wasm32")]
     xr: Option<xr::Xr>,
-    /// How tiles load and show
-    loading: Loading,
 }
 
 /// The web adapter's constructor: the engine of a canvas
@@ -285,7 +265,7 @@ impl Engine {
         let grid = Grid::new(&shared.memory);
 
         Self {
-            nav: isard_engine::navigation::Navigation::default(),
+            map: isard_engine::map::Map::default(),
             raster_pass: RasterPass::new(&shared, grid.scene()),
             backdrop: Backdrop::new(&shared, grid.scene()),
             grid,
@@ -300,12 +280,8 @@ impl Engine {
             stepping: None,
             copy_views: (0..4).map(|_| view_binding.separate_group(&gpu.device)).collect(),
             view_binding,
-            layers: isard_engine::map::Layers::default(),
-            terrain: None,
-            tiles_loading: false,
             #[cfg(target_arch = "wasm32")]
             xr: None,
-            loading: Loading::IMMEDIATE,
             gpu,
             pixel_ratio: 1.0,
             redraw,
@@ -328,10 +304,6 @@ impl Engine {
             sights: None,
             copied_images: Vec::new(),
             timing: None,
-            frame: 0,
-            memory_budget: MEMORY_BUDGET,
-            cache_budget: CACHE_BUDGET,
-            tiles_held: 0,
             background: [0.95, 0.95, 0.94],
         }
     }
@@ -349,8 +321,8 @@ impl Engine {
     pub fn resize(&mut self, width: f64, height: f64, pixel_ratio: f64) {
         // A size that is not a number keeps the last one
         if width.is_finite() && height.is_finite() {
-            self.nav.camera.width = width.max(1.0);
-            self.nav.camera.height = height.max(1.0);
+            self.map.nav.camera.width = width.max(1.0);
+            self.map.nav.camera.height = height.max(1.0);
         }
         if pixel_ratio.is_finite() && pixel_ratio > 0.0 {
             self.pixel_ratio = pixel_ratio;
@@ -362,7 +334,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setTilesCacheBudget)]
     pub fn set_tiles_cache_budget(&mut self, bytes: f64) {
         if bytes.is_finite() && bytes >= 0.0 {
-            self.cache_budget = bytes as usize;
+            self.map.cache_budget = bytes as usize;
             (self.redraw)();
         }
     }
@@ -373,7 +345,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setMemoryBudget)]
     pub fn set_memory_budget(&mut self, bytes: f64) {
         if bytes.is_finite() && bytes > 0.0 {
-            self.memory_budget = bytes as usize;
+            self.map.memory_budget = bytes as usize;
             (self.redraw)();
         }
     }
@@ -382,9 +354,10 @@ impl Engine {
     /// (a raster's pool, the tiles of a 3D Tiles layer, a point cloud or a vector tile layer), the relief last with id 0
     #[must_use]
     pub fn memory(&self) -> Vec<f64> {
-        let terrain = self.terrain.as_ref().map(|(source, _)| (0, source.pool_bytes()));
+        let terrain = self.map.terrain.as_ref().map(|(source, _)| (0, source.pool_bytes()));
 
-        self.layers
+        self.map
+            .layers
             .iter()
             .map(|(id, slot)| match slot {
                 Slot::Raster(source) => (*id, source.pool_bytes()),
@@ -414,7 +387,7 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(js_name = vectorTilesInView)]
     pub fn vector_tiles_in_view(&self, min_z: u8, max_z: u8, reach: f64, previous: &[u32]) -> Vec<u32> {
-        let view = self.nav.drawn.clone().unwrap_or_else(|| self.nav.camera.view());
+        let view = self.map.nav.drawn.clone().unwrap_or_else(|| self.map.nav.camera.view());
         let mut held = isard_core::view::tiles::Previous::default();
 
         held.hold(
@@ -430,7 +403,7 @@ impl Engine {
             (min_z, max_z),
             2.0 * isard_scene::ground::TILE_PX,
             reach,
-            (&self.nav.relief_tops, &held),
+            (&self.map.nav.relief_tops, &held),
         );
 
         tiles.sort_by(|a, b| a.priority.total_cmp(&b.priority));
@@ -446,7 +419,7 @@ impl Engine {
     #[wasm_bindgen(js_name = localMatrix)]
     #[must_use]
     pub fn local_matrix(&self, lon: f64, lat: f64, altitude: f64) -> Vec<f32> {
-        let view = self.nav.drawn.clone().unwrap_or_else(|| self.nav.camera.view());
+        let view = self.map.nav.drawn.clone().unwrap_or_else(|| self.map.nav.camera.view());
 
         (view.view_proj * view.enu_matrix(glam::DVec3::new(lon, lat, altitude)))
             .to_cols_array()
@@ -525,13 +498,13 @@ impl Engine {
     /// Removes a layer and frees its GPU objects (as it drops)
     #[wasm_bindgen(js_name = removeLayer)]
     pub fn remove_layer(&mut self, id: u32) {
-        self.layers.remove(id);
+        self.map.layers.remove(id);
     }
 
     /// Moves a layer to a drawing position (0 = bottom)
     #[wasm_bindgen(js_name = moveLayer)]
     pub fn move_layer(&mut self, id: u32, index: usize) {
-        self.layers.move_to(id, index);
+        self.map.layers.move_to(id, index);
     }
 }
 
@@ -543,7 +516,7 @@ impl Engine {
 
     /// The layer of this id if it is a `T`
     pub(crate) fn layer<T: Layer>(&self, id: u32) -> Option<&T> {
-        let Some((_, Slot::Layer(layer))) = self.layers.iter().find(|(i, _)| *i == id) else {
+        let Some((_, Slot::Layer(layer))) = self.map.layers.iter().find(|(i, _)| *i == id) else {
             return None;
         };
         let layer: &dyn Any = layer.as_ref();
@@ -553,7 +526,7 @@ impl Engine {
 
     /// The layer of this id if it is a `T`
     pub(crate) fn layer_mut<T: Layer>(&mut self, id: u32) -> Option<&mut T> {
-        let Some((_, Slot::Layer(layer))) = self.layers.iter_mut().find(|(i, _)| *i == id) else {
+        let Some((_, Slot::Layer(layer))) = self.map.layers.iter_mut().find(|(i, _)| *i == id) else {
             return None;
         };
         let layer: &mut dyn Any = layer.as_mut();
@@ -563,17 +536,17 @@ impl Engine {
 
     /// The raster layer of this id
     fn raster(&self, id: u32) -> Option<&RasterSource> {
-        self.layers.raster(id)
+        self.map.layers.raster(id)
     }
 
     /// The raster layer of this id
     fn raster_mut(&mut self, id: u32) -> Option<&mut RasterSource> {
-        self.layers.raster_mut(id)
+        self.map.layers.raster_mut(id)
     }
 
     /// Adds a slot on top under a new id, returned
     fn push(&mut self, slot: Slot) -> u32 {
-        self.layers.add(slot)
+        self.map.layers.add(slot)
     }
 
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
@@ -642,9 +615,10 @@ impl Engine {
     #[wasm_bindgen(unchecked_return_type = "RasterLayerStats[]")]
     pub fn stats(&self) -> js_sys::Array {
         // The relief comes last, with id 0
-        let terrain = self.terrain.as_ref().map(|(source, _)| (0, source));
+        let terrain = self.map.terrain.as_ref().map(|(source, _)| (0, source));
 
-        self.layers
+        self.map
+            .layers
             .iter()
             .filter_map(|(id, slot)| match slot {
                 Slot::Raster(layer) => Some((*id, layer.as_ref())),
@@ -705,7 +679,7 @@ impl Engine {
                 max_z,
                 ground: ground.unwrap_or(true),
                 elevation: false,
-                body: self.nav.camera.body,
+                body: self.map.nav.camera.body,
                 geoid: false,
                 size: size.unwrap_or(256).clamp(16, 1024),
                 loader,

@@ -4,12 +4,76 @@
 //! trait objects, a native host's `SceneLayer`s), what it draws with a raster source besides its tiles `C`.
 
 use crate::layer::LayerState;
-use crate::loading::{Memory, over_budget};
+use crate::loading::{LoadingProfile, Memory, over_budget};
+use crate::navigation::Navigation;
 use crate::raster::RasterSource;
 
 /// GPU memory the layers' tiles may hold at least, the raster pools taking the map's budget (bytes): a 3D Tiles layer
 /// shows its coarsest levels
 pub const MIN_TILES_BUDGET: usize = 64 << 20;
+
+/// The GPU memory budget of a map until the page sets it (`setMemoryBudget`, bytes)
+pub const MEMORY_BUDGET: usize = 1 << 30;
+/// The budget of the tiles kept on the CPU as decoded until the page sets it (`setTilesCacheBudget`, bytes)
+pub const CACHE_BUDGET: usize = 256 << 20;
+
+/// A map without a GPU: its camera, its layers and its relief, its frames counted, how its tiles load and what they
+/// may hold. A backend's engine holds one and draws it
+pub struct Map<L: ?Sized, C> {
+    /// The camera's state
+    pub nav: Navigation,
+    /// Its layers in their drawing order
+    pub layers: Layers<L, C>,
+    /// The relief: its elevation source and vertical exaggeration; None on flat ground
+    pub terrain: Option<(RasterSource<C>, f32)>,
+    /// The frames drawn
+    pub frame: u64,
+    /// How its tiles load and show
+    pub loading: LoadingProfile,
+    /// The GPU memory its tiles and pools may hold (bytes, `setMemoryBudget`)
+    pub memory_budget: usize,
+    /// What its tiles may keep on the CPU as decoded (bytes, `setTilesCacheBudget`)
+    pub cache_budget: usize,
+    /// What its layers' tiles held on the GPU after the last frame (bytes)
+    pub tiles_held: usize,
+    /// Tiles were still loading at the last frame
+    pub tiles_loading: bool,
+}
+
+impl<L: ?Sized, C> Default for Map<L, C> {
+    /// Over Paris, no layer, flat, everything loading at once, the default budgets
+    fn default() -> Self {
+        Self {
+            nav: Navigation::default(),
+            layers: Layers::default(),
+            terrain: None,
+            frame: 0,
+            loading: LoadingProfile::IMMEDIATE,
+            memory_budget: MEMORY_BUDGET,
+            cache_budget: CACHE_BUDGET,
+            tiles_held: 0,
+            tiles_loading: false,
+        }
+    }
+}
+
+impl<L: LayerState + ?Sized, C> Map<L, C> {
+    /// The GPU memory its layers' tiles may hold: its budget less what the raster pools take (`Layers::tiles_budget`)
+    #[must_use]
+    pub fn tiles_budget(&self) -> usize {
+        self.layers
+            .tiles_budget(self.memory_budget, self.terrain.as_ref().map(|(source, _)| source))
+    }
+
+    /// Past their budget, unloads the tiles drawn least recently (`Layers::keep_to_budget`), then gives back those kept
+    /// on the CPU past theirs (`Layers::keep_cache_to_budget`)
+    pub fn keep_to_budgets(&mut self) {
+        let budget = self.tiles_budget();
+
+        self.tiles_held = self.layers.keep_to_budget(self.frame, budget);
+        self.layers.keep_cache_to_budget(self.cache_budget);
+    }
+}
 
 /// A layer of the map
 pub enum Slot<L: ?Sized, C> {

@@ -127,7 +127,8 @@ impl Engine {
             f64::from(size.0) / self.pixel_ratio,
             f64::from(size.1) / self.pixel_ratio,
         );
-        let Some(view) = crate::engine::xr::ray_view(&self.nav.camera.view(), ray, placement, (width, height)) else {
+        let Some(view) = crate::engine::xr::ray_view(&self.map.nav.camera.view(), ray, placement, (width, height))
+        else {
             return 0;
         };
         let middle = (width / 2.0, height / 2.0);
@@ -246,7 +247,7 @@ impl Engine {
             .zip(pending.pixels.as_deref().filter(|pixels| !pixels.is_empty()))
             .and_then(|(drawn, pixels)| drawn.block.hit(pixels, &drawn.layers))
             // A layer removed meanwhile is no hit
-            .filter(|(layer, _)| self.layers.iter().any(|(id, _)| id == layer))
+            .filter(|(layer, _)| self.map.layers.iter().any(|(id, _)| id == layer))
             .or_else(|| self.fill_at(pending.ground?, pending.only.as_deref()))
     }
 
@@ -256,7 +257,7 @@ impl Engine {
         let Some((id, index)) = hit else {
             return true;
         };
-        let Some(layer) = self.layers.iter().find_map(|(i, slot)| match slot {
+        let Some(layer) = self.map.layers.iter().find_map(|(i, slot)| match slot {
             Slot::Layer(layer) if *i == id => Some(layer),
             _ => None,
         }) else {
@@ -311,9 +312,9 @@ impl Engine {
 
     /// The topmost layer picked on the ground holding a Mercator position, and its feature there
     fn fill_at(&self, m: glam::DVec2, only: Option<&[u32]>) -> Option<(u32, u32)> {
-        let zoom = self.nav.camera.zoom;
+        let zoom = self.map.nav.camera.zoom;
 
-        self.layers.iter().rev().find_map(|(id, slot)| match slot {
+        self.map.layers.iter().rev().find_map(|(id, slot)| match slot {
             Slot::Layer(layer) if only.is_none_or(|o| o.contains(id)) => {
                 layer.pick_ground(m, zoom).map(|index| (*id, index))
             }
@@ -373,7 +374,7 @@ impl Engine {
     fn draw_pick(&mut self, x: f64, y: f64, radius: f64, only: Option<&[u32]>) -> Option<Drawn> {
         // The layers' buffers are the last frame's: drawn with its view, and again on the copies of the world it draws
         // (`View::copies`), as the frame is
-        let drawn = self.nav.drawn.clone().unwrap_or_else(|| self.nav.camera.view());
+        let drawn = self.map.nav.drawn.clone().unwrap_or_else(|| self.map.nav.camera.view());
         let views: Vec<camera::View> = std::iter::once(drawn.clone())
             .chain(drawn.copies().into_iter().map(|copy| drawn.copy(copy)))
             .collect();
@@ -480,6 +481,7 @@ impl Engine {
     /// ids and slots in the frame's order; None without one or past 255 (their ordinal goes in the alpha channel)
     pub(in crate::engine) fn pick_slots(&self, only: Option<&[u32]>, ids: bool) -> Option<Vec<(u32, usize)>> {
         let slots: Vec<(u32, usize)> = self
+            .map
             .layers
             .iter()
             .enumerate()
@@ -507,13 +509,13 @@ impl Engine {
                 continue;
             };
 
-            if self.terrain.is_some()
+            if self.map.terrain.is_some()
                 && let Some((_, group)) = groups.first()
             {
                 self.raster_pass.encode_pick_depth(pass, view, group, &self.grid);
             }
             for ((_, slot), (_, group)) in slots.iter().zip(groups) {
-                if let Some((_, Slot::Layer(layer))) = self.layers.get(*slot)
+                if let Some((_, Slot::Layer(layer))) = self.map.layers.get(*slot)
                     && (v == 0 || layer.repeats())
                 {
                     let encode = Encode {

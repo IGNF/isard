@@ -304,7 +304,7 @@ impl Engine {
             &self.gpu.device,
             code,
             &uniforms,
-            self.nav.camera.body.circumference(),
+            self.map.nav.camera.body.circumference(),
             DVec2::new(anchor_x, anchor_y),
             (DVec2::new(min_x, min_y), DVec2::new(max_x, max_y)),
         )?;
