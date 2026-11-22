@@ -167,6 +167,15 @@ pub enum Material {
     HeatBlur,
     /// The heat map laid over the frame (its mean color, an opacity growing with its weight): over the screen
     HeatLay,
+    /// A vector layer's ground under each pixel over the relief, off the frame into its image of the canvas's size
+    /// (`TargetFormat::GroundPoints`), its depth written: over the screen
+    VectorGround,
+    /// A vector tile's box drawing its pixels' colors over the relief off the frame, into its varied fill sublayer's
+    /// layer of the pixels' colors (`TargetFormat::Colors`): its part (`material::PixelPart`)
+    VectorPixels {
+        /// Marking its pixels, coloring them, or the box holding the eye
+        part: material::PixelPart,
+    },
     /// A fill layer's feature under each pixel over the relief, off the frame (`Pass::Offscreen`) into the layer's image
     /// at the canvas's size (`TargetFormat::Ids`) its draws over the relief then read: over the screen
     FillFeatures,
@@ -267,9 +276,12 @@ impl Material {
             | Self::Edl
             | Self::SplatsCompose
             | Self::HeatLay => Passes::NONE.with(Pass::Color),
-            Self::SplatsAlone | Self::FillFeatures | Self::NetworkHeat | Self::HeatBlur => {
-                Passes::NONE.with(Pass::Offscreen)
-            }
+            Self::SplatsAlone
+            | Self::FillFeatures
+            | Self::NetworkHeat
+            | Self::HeatBlur
+            | Self::VectorGround
+            | Self::VectorPixels { .. } => Passes::NONE.with(Pass::Offscreen),
             Self::TileLines { .. }
             | Self::TileCircles
             | Self::Circles
@@ -705,6 +717,22 @@ pub enum Bindings<'a> {
         /// A pass's uniforms (its slot: the lines' or the halo's), the nodes' values, the edges' nodes, costs and
         /// scales, the ramp (its sampler the backend's)
         network: Group<'a>,
+    },
+    /// A vector layer's ground under each pixel (`Material::VectorGround`): its uniforms and the relief's ground from the
+    /// camera, at 1
+    VectorGround {
+        /// Its uniforms (binding 0), the relief's ground depth (binding 1)
+        points: Group<'a>,
+    },
+    /// A vector tile's box drawing its pixels' colors (`Material::VectorPixels`): its anchor at 1, its sublayer's slot of
+    /// its features at 2, its group of the pass at 3
+    VectorPixels {
+        /// Its anchor over the ground (`draw::overlay`)
+        overlay: Group<'a>,
+        /// The tile's features (its sublayer's slot: the offset)
+        features: Group<'a>,
+        /// Its uniforms, the ground points, its triangles and each square's range of them
+        pixels: Group<'a>,
     },
     /// A network's heat map blurred or laid (`Material::HeatBlur`, `Material::HeatLay`): over the screen, its group at 0
     Heat {

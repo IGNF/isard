@@ -102,6 +102,10 @@ pub(crate) mod testing {
             Ok(Image::new(self.next(), self.released.clone()))
         }
 
+        fn target_layers(&self, _format: TargetFormat, _size: (u32, u32), _layers: u32) -> Result<Image, String> {
+            Ok(Image::new(self.next(), self.released.clone()))
+        }
+
         fn release(&self) {}
     }
 }

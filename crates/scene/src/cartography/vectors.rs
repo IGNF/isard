@@ -14,6 +14,7 @@
 //!
 //! The page clips the geometry to its tile: the tiles meet at their edges without overlapping. A tile is in `tile`.
 
+pub mod pixels;
 pub mod tile;
 
 use crate::Frame;
@@ -165,6 +166,8 @@ pub struct VectorLayer {
     /// Per sublayer: its own draws, then its fills' outlines or its lit lines' glow (`DrawList::count` before and
     /// after)
     pub parts: Vec<[Range<usize>; 2]>,
+    /// The pixels' colors of the `varied` sublayers over the relief, drawn off the frame (`stages`)
+    pixels: Option<pixels::ReliefPixels>,
 }
 
 /// A buffer of `slots` uniform slots, in the GPU's memory
@@ -204,6 +207,7 @@ impl VectorLayer {
             shows: Vec::new(),
             varied: Vec::new(),
             eye_tiles: Vec::new(),
+            pixels: None,
             list: DrawList::default(),
             parts: Vec::new(),
         }
@@ -320,16 +324,29 @@ impl VectorLayer {
         true
     }
 
-    /// Ends a frame: its draws listed (`list_draws`), its sublayers' uniforms written; `pixels`: the backend's pixels'
-    /// colors over the relief, when it draws them
-    pub fn finish(&mut self, frame: &Frame, pixels: Option<Object>) {
+    /// Ends a frame: its draws listed (`list_draws`), the pixels' colors of its fills over the relief prepared (their
+    /// lists off the frame: `stages`), its sublayers' uniforms written
+    pub fn finish(&mut self, frame: &Frame) {
         self.list_draws();
+        self.pixels = pixels::prepare(frame, self.pixels.take(), (&self.tiles, &self.varied, &self.eye_tiles));
+
+        let pixels = self.pixels.as_ref().map(pixels::ReliefPixels::colors);
+
         self.bound = [
             frame.images.icons.map(|(icons, _)| icons),
             frame.images.ground_depth,
             pixels,
         ];
         self.write_slots(frame, pixels.is_some());
+    }
+
+    /// Its lists off the frame, in order, before its own: the ground points under its fills of colors of their own
+    /// over the relief, then each such sublayer's pixels' colors, each into its target (`Resources::offscreen`)
+    #[must_use]
+    pub fn stages(&self) -> Vec<&DrawList> {
+        self.pixels
+            .as_ref()
+            .map_or_else(Vec::new, |pixels| pixels.stages().collect())
     }
 
     /// The fill sublayers of colors of their own (no pattern) shown over the relief whose features' colors vary
@@ -849,6 +866,17 @@ const _: () = assert!(size_of::<TilePiece>() as u32 == PIECE_BYTES);
 
 impl Resources for VectorLayer {
     fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
+        // The ground points over the screen, a tile's box: no buffers
+        if matches!(draw.material, Material::VectorGround | Material::VectorPixels { .. }) {
+            return Some(Mesh {
+                vertices: None,
+                indices: None,
+                instances: None,
+                more: None,
+                short: false,
+            });
+        }
+
         let tile = self.tiles.get(draw.mesh)?;
 
         match draw.material {
@@ -904,15 +932,38 @@ impl Resources for VectorLayer {
             | Material::FillFeatures
             | Material::NetworkHeat
             | Material::HeatBlur
-            | Material::HeatLay => None,
+            | Material::HeatLay
+            | Material::VectorGround
+            | Material::VectorPixels { .. } => None,
         }
     }
 
     /// A draw's tile's anchor and features (`mesh`), at its sublayer's slots, and the layer's group at the draw's
     /// slot of the sublayers' (`bindings`: the sublayer's own, or its outlines')
+    fn offscreen(&self, list: &DrawList) -> Option<isard_core::draw::graph::Target<'_>> {
+        self.pixels.as_ref()?.target(list)
+    }
+
     fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
+        if draw.material == Material::VectorGround {
+            return Some(Bindings::VectorGround {
+                points: self.pixels.as_ref()?.points_group()?,
+            });
+        }
+
         let tile = self.tiles.get(draw.mesh)?;
         let slot = draw.bindings.0 as usize;
+
+        // A tile's box over sublayer `slot`'s fills: its anchor, its features at the sublayer's slot, its triangles
+        if matches!(draw.material, Material::VectorPixels { .. }) {
+            let relief = tile.relief_fills.get(slot)?.as_ref()?;
+
+            return Some(Bindings::VectorPixels {
+                overlay: tile.overlay.bindings(),
+                features: tile.features_group(&self.feature_slots, slot),
+                pixels: relief.pixels_group(self.pixels.as_ref()?.points()),
+            });
+        }
 
         Some(Bindings::Tiles {
             overlay: tile.overlay.bindings(),

@@ -1669,6 +1669,72 @@ fn vector_lines() {
     compare("vector-lines", &frame);
 }
 
+/// A vector style's fill over the hill's relief (`fills_over_relief`'s view): two squares of their own colors, the
+/// second over the first, each pixel's color found off the frame (`Material::VectorGround`, `Material::VectorPixels`:
+/// the ground point under each pixel, then each tile's box marking and coloring its pixels)
+#[test]
+fn vector_fills_over_relief() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    set_network(Some(Rc::new(Server)));
+    set_decoder(Some(Rc::new(Png)));
+    engine.set_terrain(
+        Some("hill".to_owned()),
+        1.0,
+        None,
+        Some(false),
+        Some(TileLoader(Rc::new(Hill))),
+    );
+    engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
+
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let fill = squares(
+        mercator_center(),
+        &[
+            ((-3000.0, 2000.0), 16000.0, 0.0, [0.95, 0.6, 0.1, 1.0]),
+            ((5000.0, -4000.0), 14000.0, 0.0, [0.1, 0.4, 0.9, 1.0]),
+        ],
+    );
+
+    engine.set_vector_sublayers(id, &[0], &[], &[], &[], &[], &[], &[], &[], &[], &[]);
+    engine
+        .set_vector_tile(
+            id,
+            0,
+            &fill.points,
+            &fill.ring_start,
+            &fill.polygon_start,
+            &fill.feature,
+            &[0, 2],
+            &[],
+            &[0],
+            &[],
+            &[0, 0],
+            &[0, 0],
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            1.0 / fill.unit,
+        )
+        .expect("a vector tile");
+    engine.set_feature_style(id, &fill.style, Some(0));
+    engine.set_camera(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("vector-fills-over-relief", &frame);
+}
+
 /// The page's effects over the frame: `blocks_alone`'s blocks, greyed, then warmed by the scene's depth (`EFFECTS`):
 /// the picture `isard-metal` draws from the scene's effects too
 #[test]

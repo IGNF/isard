@@ -101,8 +101,8 @@ impl Frame {
                 self.encoder.setStencilReferenceValue(self.reference);
             }
             Stencil::None | Stencil::Count | Stencil::Counted => self.encoder.setStencilReferenceValue(0),
-            // Each draw's reference (`Draw::reference`), the stencil the layer's own (`own_stencil`)
-            Stencil::Level | Stencil::Leveled => {}
+            // Each draw's reference (`Draw::reference`), the stencil the layer's own (`own_stencil`) or its pass's
+            Stencil::Level | Stencil::Leveled | Stencil::Mark | Stencil::Marked => {}
         }
 
         Ok(())
@@ -224,7 +224,12 @@ fn groups_of(bindings: Bindings<'_>) -> Vec<Group<'_>> {
         Bindings::SplatsAlone { layer, depth } => vec![layer, Group::tables(&[]), depth],
         Bindings::SplatsCompose { laid } => vec![laid],
         Bindings::Heat { heat } => vec![heat],
-        Bindings::Points { points } => vec![points],
+        Bindings::VectorPixels {
+            overlay,
+            features,
+            pixels,
+        } => vec![overlay, features, pixels],
+        Bindings::Points { points } | Bindings::VectorGround { points } => vec![points],
         Bindings::Edl { edl } => vec![edl],
         Bindings::Volumes {
             overlay,
@@ -404,10 +409,9 @@ fn instances(
     }
 }
 
-/// The pass of a node drawing into `target`: a layer's off the frame does not keep its depth (`offscreen`)
+/// The pass of a node drawing into `target`: its layer, what it does with its depth (`offscreen`)
 fn node_pass(
     objects: &Objects,
-    node: &isard_core::draw::graph::Drawn,
     target: &isard_core::draw::graph::Target,
 ) -> Result<Retained<MTLRenderPassDescriptor>, String> {
     let texture = |image: &Image| {
@@ -420,18 +424,20 @@ fn node_pass(
         .iter()
         .map(|&image| texture(image))
         .collect::<Result<Vec<_>, _>>()?;
-    let off_frame = node.parts.iter().any(|part| part.pass == Pass::Offscreen);
     let depth = target.depth.map(texture).transpose()?;
 
-    Ok(offscreen(&colors, depth.map(|depth| (depth, !off_frame))))
+    Ok(offscreen(
+        (&colors, target.layer),
+        depth.map(|depth| (depth, target.depth_ops)),
+    ))
 }
 
 /// A pass into a target (`Node::target`): its colors cleared transparent and its depth (if any) to 1, kept for a later
 /// pass to read (its depth not when `depth_kept` is false: a layer's off the frame, tested in the pass alone, what is
 /// read after packed in its colors), its stencil cleared
 fn offscreen(
-    colors: &[&ProtocolObject<dyn MTLTexture>],
-    depth: Option<(&ProtocolObject<dyn MTLTexture>, bool)>,
+    (colors, layer): (&[&ProtocolObject<dyn MTLTexture>], u32),
+    depth: Option<(&ProtocolObject<dyn MTLTexture>, isard_core::draw::graph::DepthOps)>,
 ) -> Retained<MTLRenderPassDescriptor> {
     let pass = MTLRenderPassDescriptor::new();
 
@@ -440,6 +446,8 @@ fn offscreen(
         let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(index) };
 
         attachment.setTexture(Some(color));
+        // Its layer, an array's (`Gpu::target_layers`)
+        attachment.setSlice(layer as usize);
         attachment.setLoadAction(MTLLoadAction::Clear);
         attachment.setStoreAction(MTLStoreAction::Store);
         attachment.setClearColor(MTLClearColor {
@@ -450,13 +458,17 @@ fn offscreen(
         });
     }
 
-    if let Some((depth, depth_kept)) = depth {
+    if let Some((depth, ops)) = depth {
         let depth_attachment = pass.depthAttachment();
 
         depth_attachment.setTexture(Some(depth));
-        depth_attachment.setLoadAction(MTLLoadAction::Clear);
+        depth_attachment.setLoadAction(if ops.load {
+            MTLLoadAction::Load
+        } else {
+            MTLLoadAction::Clear
+        });
         depth_attachment.setClearDepth(1.0);
-        depth_attachment.setStoreAction(if depth_kept {
+        depth_attachment.setStoreAction(if ops.keep {
             MTLStoreAction::Store
         } else {
             MTLStoreAction::DontCare
@@ -533,6 +545,14 @@ fn stencil_state(stencil: Stencil) -> [Option<Retained<MTLStencilDescriptor>>; 2
         }),
         Stencil::Leveled => [0, 1].map(|_| {
             let face = face(MTLCompareFunction::GreaterEqual, (keep, keep, keep))?;
+
+            face.setWriteMask(0);
+            Some(face)
+        }),
+        // The draw's reference written where it passes the depth test; drawn where the stencil holds it
+        Stencil::Mark => [0, 1].map(|_| face(MTLCompareFunction::Always, (keep, keep, MTLStencilOperation::Replace))),
+        Stencil::Marked => [0, 1].map(|_| {
+            let face = face(MTLCompareFunction::Equal, (keep, keep, keep))?;
 
             face.setWriteMask(0);
             Some(face)
@@ -828,7 +848,16 @@ impl Renderer {
         let color = texture(metal, (COLOR, MTLTextureType::Type2D, usage), size, 1);
         let depth = texture(metal, (DEPTH, MTLTextureType::Type2D, usage), size, 1);
         let commands = self.queue.commandBuffer().ok_or("a command buffer")?;
-        let pass = offscreen(&[&color], Some((&depth, true)));
+        let pass = offscreen(
+            (&[&color], 0),
+            Some((
+                &depth,
+                isard_core::draw::graph::DepthOps {
+                    load: false,
+                    keep: true,
+                },
+            )),
+        );
         let encoder = Frame::begin(&commands, &pass)?;
         let mut frame = Frame {
             commands: commands.clone(),
@@ -997,7 +1026,7 @@ impl Renderer {
 
         for (node, view) in nodes.iter().zip(views.iter()) {
             let pass = match &node.target {
-                Some(target) => node_pass(&objects, node, target)?,
+                Some(target) => node_pass(&objects, target)?,
                 None => frame_pass.take().ok_or("the frame drawn by one node")?,
             };
             let encoder = Frame::begin(&commands, &pass)?;
@@ -1288,7 +1317,7 @@ impl Renderer {
                     .iter()
                     .map(|&format| crate::memory::pixel_format(format))
                     .collect(),
-                offscreen.depth,
+                offscreen.depth.is_some(),
             )
         } else {
             (vec![COLOR], true)
@@ -1383,6 +1412,7 @@ impl Renderer {
             Compare::Less => MTLCompareFunction::Less,
             Compare::LessEqual => MTLCompareFunction::LessEqual,
             Compare::Equal => MTLCompareFunction::Equal,
+            Compare::Greater => MTLCompareFunction::Greater,
         });
         depth.setDepthWriteEnabled(step.depth_write);
 
@@ -1430,6 +1460,13 @@ impl Renderer {
         let objects = self.memory.objects();
         let steps = self.steps.borrow();
         let leveled = |stencil| matches!(stencil, Stencil::Level | Stencil::Leveled);
+        // Each draw its reference: the levels', and the marks'
+        let referenced = |stencil| {
+            matches!(
+                stencil,
+                Stencil::Level | Stencil::Leveled | Stencil::Mark | Stencil::Marked
+            )
+        };
 
         if list
             .runs()
@@ -1476,7 +1513,7 @@ impl Renderer {
 
                     let (base, count) = instances(encoder, &objects, (material, draw, &mesh));
 
-                    if leveled(pipeline.stencil) {
+                    if referenced(pipeline.stencil) {
                         encoder.setStencilReferenceValue(u32::from(draw.reference));
                     }
 

@@ -521,6 +521,8 @@ impl Resources for NetworkLayer {
         Some(isard_core::draw::graph::Target {
             colors: vec![map],
             depth: None,
+            layer: 0,
+            depth_ops: isard_core::draw::graph::DepthOps::default(),
         })
     }
 

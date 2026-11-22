@@ -23,6 +23,8 @@ pub const fn target_format(format: TargetFormat) -> wgpu::TextureFormat {
         TargetFormat::DepthAlone => OFFSCREEN_DEPTH,
         TargetFormat::Ids => wgpu::TextureFormat::R32Uint,
         TargetFormat::Heat => wgpu::TextureFormat::Rgba16Float,
+        TargetFormat::GroundPoints => wgpu::TextureFormat::Rg32Uint,
+        TargetFormat::Colors => wgpu::TextureFormat::Rgba8Unorm,
     }
 }
 
@@ -61,8 +63,20 @@ impl Objects {
     /// none for another image or once freed
     #[must_use]
     pub fn attachment(&self, image: &Image) -> Option<wgpu::TextureView> {
-        self.array(image)
-            .map(|texture| texture.create_view(&wgpu::TextureViewDescriptor::default()))
+        self.layer_attachment(image, 0)
+    }
+
+    /// The same of an array's layer `layer` (`Gpu::target_layers`)
+    #[must_use]
+    pub fn layer_attachment(&self, image: &Image, layer: u32) -> Option<wgpu::TextureView> {
+        self.array(image).map(|texture| {
+            texture.create_view(&wgpu::TextureViewDescriptor {
+                dimension: Some(wgpu::TextureViewDimension::D2),
+                base_array_layer: layer,
+                array_layer_count: Some(1),
+                ..Default::default()
+            })
+        })
     }
 
     /// The texture of an array (`Gpu::array`), none for a view kept by handle or once freed: what the engine copies
@@ -223,6 +237,74 @@ const fn format(format: TableFormat) -> wgpu::TextureFormat {
     }
 }
 
+impl Memory {
+    /// A target of `target_format` at its size, an array of `layers` when given (`Gpu::target_layers`), its view a
+    /// group binds whole (an array's as an array)
+    fn target_of(
+        &self,
+        target_format: TargetFormat,
+        (width, height): (u32, u32),
+        layers: Option<u32>,
+    ) -> Result<Image, String> {
+        let max = self.device.limits().max_texture_dimension_2d;
+
+        if width > max || height > max {
+            return Err(format!("a target of {width} × {height}, past {max}"));
+        }
+
+        let (format, usage, aspect) = match target_format {
+            // A probe's block copied out (`engine::surface`)
+            TargetFormat::Packed => (
+                crate::render::SCENE_DEPTH_FORMAT,
+                wgpu::TextureUsages::COPY_SRC,
+                wgpu::TextureAspect::All,
+            ),
+            // Its depth read (compared), its stencil the 3D Tiles' stand-ins'
+            TargetFormat::Depth => (
+                crate::gpu::DEPTH,
+                wgpu::TextureUsages::empty(),
+                wgpu::TextureAspect::DepthOnly,
+            ),
+            // A layer's own depth off the frame, not read
+            TargetFormat::DepthAlone => (
+                OFFSCREEN_DEPTH,
+                wgpu::TextureUsages::empty(),
+                wgpu::TextureAspect::DepthOnly,
+            ),
+            // A fill layer's feature under each pixel, a network's heat map, a vector layer's ground under each pixel
+            // and its pixels' colors
+            TargetFormat::Ids | TargetFormat::Heat | TargetFormat::GroundPoints | TargetFormat::Colors => (
+                crate::render::draw::memory::target_format(target_format),
+                wgpu::TextureUsages::empty(),
+                wgpu::TextureAspect::All,
+            ),
+        };
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("target"),
+            size: wgpu::Extent3d {
+                width: width.max(1),
+                height: height.max(1),
+                depth_or_array_layers: layers.map_or(1, crate::render::array_layers),
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: usage | wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        // The view a group binds; a pass draws into the texture's whole (`Objects::attachment`)
+        let view = texture.create_view(&wgpu::TextureViewDescriptor {
+            aspect,
+            dimension: layers.map(|_| wgpu::TextureViewDimension::D2Array),
+            ..Default::default()
+        });
+        let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
+
+        Ok(Image::new(id, self.released.clone()))
+    }
+}
+
 impl Gpu for Memory {
     fn buffer(&self, usage: BufferUse, bytes: &[u8]) -> Buffer {
         let usage = match usage {
@@ -343,61 +425,12 @@ impl Gpu for Memory {
         Ok(Image::new(id, self.released.clone()))
     }
 
-    fn target(&self, target_format: TargetFormat, (width, height): (u32, u32)) -> Result<Image, String> {
-        let max = self.device.limits().max_texture_dimension_2d;
+    fn target(&self, target_format: TargetFormat, size: (u32, u32)) -> Result<Image, String> {
+        self.target_of(target_format, size, None)
+    }
 
-        if width > max || height > max {
-            return Err(format!("a target of {width} × {height}, past {max}"));
-        }
-
-        let (format, usage, aspect) = match target_format {
-            // A probe's block copied out (`engine::surface`)
-            TargetFormat::Packed => (
-                crate::render::SCENE_DEPTH_FORMAT,
-                wgpu::TextureUsages::COPY_SRC,
-                wgpu::TextureAspect::All,
-            ),
-            // Its depth read (compared), its stencil the 3D Tiles' stand-ins'
-            TargetFormat::Depth => (
-                crate::gpu::DEPTH,
-                wgpu::TextureUsages::empty(),
-                wgpu::TextureAspect::DepthOnly,
-            ),
-            // A layer's own depth off the frame, not read
-            TargetFormat::DepthAlone => (
-                OFFSCREEN_DEPTH,
-                wgpu::TextureUsages::empty(),
-                wgpu::TextureAspect::DepthOnly,
-            ),
-            // A fill layer's feature under each pixel, a network's heat map
-            TargetFormat::Ids | TargetFormat::Heat => (
-                crate::render::draw::memory::target_format(target_format),
-                wgpu::TextureUsages::empty(),
-                wgpu::TextureAspect::All,
-            ),
-        };
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("target"),
-            size: wgpu::Extent3d {
-                width: width.max(1),
-                height: height.max(1),
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: usage | wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        });
-        // The view a group binds; a pass draws into the texture's whole (`Objects::attachment`)
-        let view = texture.create_view(&wgpu::TextureViewDescriptor {
-            aspect,
-            ..Default::default()
-        });
-        let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
-
-        Ok(Image::new(id, self.released.clone()))
+    fn target_layers(&self, target_format: TargetFormat, size: (u32, u32), layers: u32) -> Result<Image, String> {
+        self.target_of(target_format, size, Some(layers))
     }
 
     fn write_region(&self, atlas: &Image, layer: u32, (x, y): (u32, u32), (width, height): (u32, u32), bytes: &[u8]) {

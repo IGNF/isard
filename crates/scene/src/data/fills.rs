@@ -439,6 +439,8 @@ impl Resources for FillLayer {
             .map(|(image, _)| isard_core::draw::graph::Target {
                 colors: vec![image],
                 depth: None,
+                layer: 0,
+                depth_ops: isard_core::draw::graph::DepthOps::default(),
             })
     }
 }

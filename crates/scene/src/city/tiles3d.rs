@@ -401,6 +401,8 @@ impl TileDraws {
         self.alone.as_ref().map(|(color, _)| isard_core::draw::graph::Target {
             colors: vec![color],
             depth: None,
+            layer: 0,
+            depth_ops: isard_core::draw::graph::DepthOps::default(),
         })
     }
 

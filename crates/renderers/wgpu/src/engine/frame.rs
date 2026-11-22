@@ -1158,7 +1158,18 @@ impl Engine {
         walked
             .iter()
             .flat_map(|w| match w {
-                Walked::Part(p) => vec![(&p.list, p as &dyn isard_core::draw::Resources)],
+                // A layer drawing with hooks of its own: its stages off the frame first (a vector layer's pixels over
+                // the relief)
+                Walked::Part(p) => {
+                    let mut lists =
+                        match isard_core::draw::Resources::backend(p).and_then(|i| self.layers.get(i as usize)) {
+                            Some((_, Slot::Layer(layer))) => layer.scene_stages(),
+                            _ => Vec::new(),
+                        };
+
+                    lists.push((&p.list, p as &dyn isard_core::draw::Resources));
+                    lists
+                }
                 Walked::Ground(_, list) => vec![(list, &*self.raster_pass as &dyn isard_core::draw::Resources)],
                 Walked::Layer(i) => match self.layers.get(*i) {
                     Some((_, Slot::Layer(layer))) => {
@@ -1197,18 +1208,24 @@ impl Engine {
             return;
         };
         let objects = self.shared.memory.objects();
-        let views: Option<Vec<wgpu::TextureView>> =
-            target.colors.iter().map(|&image| objects.attachment(image)).collect();
+        // Its layer of each color, an array's (`Gpu::target_layers`)
+        let views: Option<Vec<wgpu::TextureView>> = target
+            .colors
+            .iter()
+            .map(|&image| objects.layer_attachment(image, target.layer))
+            .collect();
         let Some(colors) = views else {
             return;
         };
+        // Its depth, and its stencil when it has one (cleared: a vector layer's boxes mark it again)
         let depth = match target.depth {
-            Some(image) => match objects.attachment(image) {
-                Some(view) => Some(view),
-                None => return,
+            Some(image) => match (objects.attachment(image), objects.array(image)) {
+                (Some(view), Some(texture)) => Some((view, texture.format().has_stencil_aspect())),
+                _ => return,
             },
             None => None,
         };
+        let ops = target.depth_ops;
 
         drop(objects);
 
@@ -1238,15 +1255,28 @@ impl Engine {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("offscreen"),
             color_attachments: &attachments,
-            depth_stencil_attachment: depth.as_ref().map(|view| wgpu::RenderPassDepthStencilAttachment {
-                view,
-                // Tested in the pass alone: what a later pass reads is in the colors (a depth packed)
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(1.0),
-                    store: wgpu::StoreOp::Discard,
+            depth_stencil_attachment: depth
+                .as_ref()
+                .map(|(view, stencil)| wgpu::RenderPassDepthStencilAttachment {
+                    view,
+                    // Tested in the pass alone (what a later pass reads is in the colors), or kept for the next to load
+                    depth_ops: Some(wgpu::Operations {
+                        load: if ops.load {
+                            wgpu::LoadOp::Load
+                        } else {
+                            wgpu::LoadOp::Clear(1.0)
+                        },
+                        store: if ops.keep {
+                            wgpu::StoreOp::Store
+                        } else {
+                            wgpu::StoreOp::Discard
+                        },
+                    }),
+                    stencil_ops: stencil.then_some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0),
+                        store: wgpu::StoreOp::Discard,
+                    }),
                 }),
-                stencil_ops: None,
-            }),
             timestamp_writes: times.render(),
             ..Default::default()
         });

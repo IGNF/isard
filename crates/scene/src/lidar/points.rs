@@ -327,6 +327,8 @@ impl PointDraws {
         self.lit.as_ref().map(|lit| Target {
             colors: lit.colors.iter().collect(),
             depth: Some(&lit.depth),
+            layer: 0,
+            depth_ops: isard_core::draw::graph::DepthOps::default(),
         })
     }
 
