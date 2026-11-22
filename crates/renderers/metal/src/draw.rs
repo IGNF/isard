@@ -13,7 +13,7 @@ use isard_core::analysis::clip::cuts;
 use isard_core::draw::compute::{DispatchList, Dispatched, Kernel, WORKGROUP};
 use isard_core::draw::effect::{self, EffectDraw};
 use isard_core::draw::gpu::{Buffer, Gpu, Image, Object, TargetFormat};
-use isard_core::draw::graph::{Drawn, Part};
+use isard_core::draw::graph::{Drawn, Listed as FrameList, Part};
 use isard_core::draw::material::{self, Blend, Compare, MASK_COUNT, MASK_KEPT, Stencil, Step};
 use isard_core::draw::shaders::Shader;
 use isard_core::draw::view::{Clip, NO_CLIP, ViewUniforms};
@@ -29,9 +29,9 @@ use objc2_metal::{
     MTLComputePipelineState, MTLCullMode, MTLDepthStencilDescriptor, MTLDepthStencilState, MTLDevice, MTLIndexType,
     MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder,
     MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLResourceOptions,
-    MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerState, MTLSize, MTLStencilDescriptor,
-    MTLStencilOperation, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureType,
-    MTLTextureUsage, MTLVertexDescriptor, MTLVertexFormat, MTLVertexStepFunction, MTLWinding,
+    MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerState, MTLScissorRect, MTLSize,
+    MTLStencilDescriptor, MTLStencilOperation, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
+    MTLTextureType, MTLTextureUsage, MTLVertexDescriptor, MTLVertexFormat, MTLVertexStepFunction, MTLWinding,
 };
 use std::cell::RefCell;
 
@@ -659,6 +659,9 @@ pub struct Renderer {
     views: RefCell<Vec<Buffer>>,
     /// A view's uniforms a layer picked, its ordinal in them (`pick`)
     pick_views: RefCell<Vec<Buffer>>,
+    /// The views' uniforms of the copies of the world the frame reaches besides its view (`Part::copies`), its
+    /// repeating lists drawn again from each
+    copy_views: RefCell<Vec<Buffer>>,
     /// The page's effects' modules and pipelines, by their WGSL
     effects: RefCell<Vec<(String, Translated, Pipeline)>>,
     /// The last frame's textures, kept while the frames are of their size
@@ -750,6 +753,7 @@ impl Renderer {
             memory,
             views: RefCell::default(),
             pick_views: RefCell::default(),
+            copy_views: RefCell::default(),
             effects: RefCell::default(),
             frame: RefCell::default(),
             counts: std::cell::Cell::default(),
@@ -795,7 +799,8 @@ impl Renderer {
             parts: vec![Part {
                 node: "frame",
                 pass: Pass::Color,
-                lists: lists.to_vec(),
+                lists: lists.iter().map(|&l| FrameList::from(l)).collect(),
+                copies: &[],
             }],
             target: None,
         };
@@ -1030,19 +1035,16 @@ impl Renderer {
                 0,
                 bytemuck::bytes_of(&ViewUniforms::new(node.view, (0, node.off_camera), &node.clip)),
             );
+            self.write_copy_views(node);
             // A picking pass's layers each with its ordinal (the features' ids the effects read)
             for part in node.parts.iter().filter(|p| p.pass == Pass::Pick) {
-                let layers = part
-                    .lists
-                    .iter()
-                    .filter(|(list, _)| draws_colors(list, Pass::Pick))
-                    .count();
+                let layers = part.lists.iter().filter(|l| draws_colors(l.list, Pass::Pick)).count();
 
                 self.write_pick_views((node.view, &node.clip), layers)?;
             }
             // The pipelines first: they write nothing, the frame's copies then go before its commands
             for part in &node.parts {
-                for (list, _) in &part.lists {
+                for FrameList { list, .. } in &part.lists {
                     for (material, _) in list.runs() {
                         self.make(material, part.pass, (samples(node), cuts(&node.clip)))?;
                     }
@@ -1080,12 +1082,18 @@ impl Renderer {
             };
 
             let pick_views = self.pick_views.borrow();
+            let copy_views = self.copy_views.borrow();
 
             for part in &node.parts {
                 // In a picking pass, each layer drawing colors its view of its ordinal, the relief's depth the first's
                 let mut ordinal = 0;
 
-                for (list, resources) in &part.lists {
+                for &FrameList {
+                    list,
+                    resources,
+                    layering,
+                } in &part.lists
+                {
                     let view = if part.pass == Pass::Pick {
                         let at = ordinal;
 
@@ -1097,7 +1105,17 @@ impl Renderer {
                         view
                     };
 
-                    self.encode(&mut frame, (list, *resources), (part.pass, view))?;
+                    // In its columns of the swipe, on the frame; on each copy of the world after its view, repeating
+                    let columns = layering.columns.filter(|_| node.target.is_none());
+                    let copies = if layering.repeats { part.copies.len() } else { 0 };
+                    let views = std::iter::once(view).chain(copy_views.iter().take(copies));
+
+                    self.encode_laid(
+                        &mut frame,
+                        (list, resources),
+                        (part.pass, views),
+                        (columns, (width, height)),
+                    )?;
                 }
             }
             frame.encoder.endEncoding();
@@ -1109,6 +1127,47 @@ impl Renderer {
         let output = self.encode_effects(&commands, effects, &views[frame_view], (frame_image, effect_images))?;
 
         Ok((commands, resolved, output))
+    }
+
+    /// `list` encoded from each of `views` (its view, the copies of the world), in `columns` of the frame of `size` if
+    /// any (a layer of the swipe)
+    fn encode_laid<'v>(
+        &self,
+        frame: &mut Frame,
+        list: (&DrawList, &dyn Resources),
+        (pass, views): (Pass, impl Iterator<Item = &'v Buffer>),
+        (columns, size): (Option<[f32; 2]>, (u32, u32)),
+    ) -> Result<(), String> {
+        if columns.is_some() {
+            frame.encoder.setScissorRect(scissor(columns, size));
+        }
+        for view in views {
+            self.encode(frame, list, (pass, view))?;
+        }
+        if columns.is_some() {
+            frame.encoder.setScissorRect(scissor(None, size));
+        }
+
+        Ok(())
+    }
+
+    /// The views' uniforms of the copies of the world `node`'s parts draw again on (the frame's), written
+    fn write_copy_views(&self, node: &Drawn<'_>) {
+        let Some(part) = node.parts.iter().find(|p| !p.copies.is_empty()) else {
+            return;
+        };
+        let mut copy_views = self.copy_views.borrow_mut();
+
+        while copy_views.len() < part.copies.len() {
+            copy_views.push(self.memory.uniforms(size_of::<ViewUniforms>() as u64));
+        }
+        for (copy, buffer) in part.copies.iter().zip(copy_views.iter()) {
+            self.memory.write(
+                buffer,
+                0,
+                bytemuck::bytes_of(&ViewUniforms::new(copy, (0, node.off_camera), &node.clip)),
+            );
+        }
     }
 
     /// Counts `passes` render passes and `draws` draw calls more into the frame encoded
@@ -1782,5 +1841,22 @@ impl Renderer {
                 }
             }
         }
+    }
+}
+
+/// The scissor of the columns of a frame of `size` (device pixels from the left, from and to), the whole frame without
+/// them
+fn scissor(columns: Option<[f32; 2]>, (width, height): (u32, u32)) -> MTLScissorRect {
+    let [from, to] = columns.map_or([0, width], |[from, to]| {
+        let from = (from.max(0.0) as u32).min(width);
+
+        [from, (to.max(0.0) as u32).clamp(from, width)]
+    });
+
+    MTLScissorRect {
+        x: from as usize,
+        y: 0,
+        width: (to - from) as usize,
+        height: height as usize,
     }
 }

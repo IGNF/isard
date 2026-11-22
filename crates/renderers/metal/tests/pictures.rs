@@ -231,7 +231,8 @@ fn compare_cut(
         ground: Vec::new(),
         view,
         backdrop: None,
-        layers: lists.to_vec(),
+        layers: lists.iter().map(|&l| l.into()).collect(),
+        copies: &[],
         shadows: None,
         clip: *clip,
     };
@@ -270,7 +271,11 @@ fn compare_sunlit(
         ground: Vec::new(),
         view,
         backdrop: None,
-        layers: std::iter::once(ground).chain(solid.iter().copied()).collect(),
+        layers: std::iter::once(ground)
+            .chain(solid.iter().copied())
+            .map(Into::into)
+            .collect(),
+        copies: &[],
         shadows: Some((&shadows, &sun_view)),
         clip: isard_core::draw::view::NO_CLIP,
     };
@@ -608,7 +613,11 @@ fn frame_time() {
                 ground: Vec::new(),
                 view: &view,
                 backdrop: None,
-                layers: vec![(&ground_list, &ground as &dyn Resources), (&layer.list, &layer)],
+                layers: vec![
+                    (&ground_list, &ground as &dyn Resources).into(),
+                    (&layer.list, &layer as &dyn Resources).into(),
+                ],
+                copies: &[],
                 shadows: Some((&shadows, &sun_view)),
                 clip: isard_core::draw::view::NO_CLIP,
             };
@@ -1192,10 +1201,11 @@ fn effect_ids() {
         view: &view,
         backdrop: None,
         layers: vec![
-            (volumes.list(), &volumes as &dyn Resources),
-            (lines.list(), &lines),
-            (circles.list(), &circles),
+            (volumes.list(), &volumes as &dyn Resources).into(),
+            (lines.list(), &lines as &dyn Resources).into(),
+            (circles.list(), &circles as &dyn Resources).into(),
         ],
+        copies: &[],
         shadows: None,
         clip: isard_core::draw::view::NO_CLIP,
     };
@@ -2140,7 +2150,8 @@ fn blocks_with_effects() {
         ground: Vec::new(),
         view: &view,
         backdrop: None,
-        layers: layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect(),
+        layers: layers.iter().map(|l| (l.list(), l as &dyn Resources).into()).collect(),
+        copies: &[],
         shadows: None,
         clip: isard_core::draw::view::NO_CLIP,
     };
