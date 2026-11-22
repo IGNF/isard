@@ -747,7 +747,7 @@ impl Engine {
         let walked = isard_scene::graph::walk(
             &isard_scene::graph::Scene {
                 view,
-                backdrop: None,
+                backdrop: Some(&*self.backdrop),
                 layers: self.scene_lists(&placeholders),
                 shadows: self
                     .scene
@@ -880,7 +880,25 @@ impl Engine {
             match id {
                 Id::Frame => {
                     pass.part(Part::Backdrop);
-                    self.backdrop.draw(pass.render(), &self.shared);
+                    // The backdrop's list, first of the frame's (the walk's)
+                    if let Some(drawn) = node(Id::Frame) {
+                        let backdrop = drawn
+                            .parts
+                            .iter()
+                            .flat_map(|part| &part.lists)
+                            .find(|(list, _)| std::ptr::eq(*list, self.backdrop.list()));
+
+                        if let Some(&(list, resources)) = backdrop {
+                            let walked = crate::render::draw::Walked(resources);
+
+                            crate::render::draw::encode(
+                                pass.render(),
+                                (list, &walked),
+                                isard_core::draw::Pass::Color,
+                                &encode,
+                            );
+                        }
+                    }
                     self.backdrop.draw_caps(
                         pass.render(),
                         (&self.shared, &self.grid),
