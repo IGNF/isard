@@ -448,6 +448,7 @@ pub fn main() {
             view: options.view,
             basemap: options.basemap,
             cache: options.cache,
+            night: options.night,
             size: options.size,
             screenshot: options
                 .screenshot

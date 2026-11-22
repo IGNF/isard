@@ -4,7 +4,7 @@
 //! the sky and the globe, the buildings raised from OpenFreeMap's tiles (`buildings`, the same as on wgpu: they feed
 //! the map through `MapTarget`), moved with the mouse (a drag pans, the wheel zooms round the cursor, a right drag
 //! turns and tilts), lit by the sun of a summer evening with its shadows (`isard_scene::shadows`), with the labels of
-//! OpenFreeMap's tiles (`labels`, placed at once each frame). The night stays the wgpu backend's for now.
+//! OpenFreeMap's tiles (`labels`, placed at once each frame); the night (`--night`, N toggles it), the streets lit.
 
 use super::buildings::{Buildings, Template};
 use super::labels::Labels;
@@ -64,6 +64,7 @@ pub struct Options {
     pub view: View,
     pub basemap: Basemap,
     pub cache: bool,
+    pub night: bool,
     pub size: (f64, f64),
     /// No window: the map drawn once loaded, written to this path as a PNG (`--screenshot`), at this pixel ratio
     pub screenshot: Option<(String, f64)>,
@@ -120,8 +121,10 @@ pub struct Drawing {
     started: Instant,
     /// The buildings raised from OpenFreeMap's tiles, fed once a frame (the application's, as on wgpu)
     buildings: Option<Buildings>,
-    /// The sun of a summer evening and its shadows (the application's, as on wgpu)
+    /// The sun of a summer evening and its shadows, or the night (the application's, as on wgpu)
     shadows: Shadows,
+    /// It is night (N toggles it)
+    night: bool,
     /// The labels of OpenFreeMap's tiles, fed once a frame, and the grid they are placed against
     labels: Option<Labels>,
     grid: isard_core::cartography::symbols::collision::Grid,
@@ -218,6 +221,21 @@ impl ApplicationHandler<Arrived> for App {
             }
             WindowEvent::Resized(_) => running.window.request_redraw(),
             WindowEvent::CursorMoved { position, .. } => running.cursor_moved(position),
+            WindowEvent::KeyboardInput {
+                event:
+                    winit::event::KeyEvent {
+                        physical_key: winit::keyboard::PhysicalKey::Code(winit::keyboard::KeyCode::KeyN),
+                        state: ElementState::Pressed,
+                        ..
+                    },
+                ..
+            } => {
+                let drawing = &mut running.drawing;
+
+                drawing.night = !drawing.night;
+                drawing.shadows.sun = sun(drawing.night);
+                running.window.request_redraw();
+            }
             WindowEvent::MouseInput { state, button, .. } => {
                 running.held = (state == ElementState::Pressed).then_some((button, running.cursor));
             }
@@ -294,11 +312,7 @@ impl Drawing {
             ..MetalMap::default()
         };
         let mut backdrop = Backdrop::new(gpu, grid);
-        let (azimuth, altitude, opacity) = super::map::SUN;
-        let shadows = Shadows::new(
-            gpu,
-            Sun::new(azimuth, altitude, opacity, 0.0).unwrap_or_else(|| unreachable!("a sun over the horizon")),
-        );
+        let shadows = Shadows::new(gpu, sun(options.night));
         let view = &options.view;
         let http = network::Http::new(if options.cache { network::cache_folder() } else { None });
 
@@ -335,6 +349,7 @@ impl Drawing {
             started: Instant::now(),
             buildings: None,
             shadows,
+            night: options.night,
             labels: None,
             grid: isard_core::cartography::symbols::collision::Grid::new(1.0, 1.0),
         };
@@ -394,6 +409,7 @@ impl Drawing {
 
         let sun_view = self.shadows.sun_view(&view);
         let mut hooks = Hooks {
+            night: self.shadows.night(),
             grid: &mut self.grid,
             gpu,
             view: &view,
@@ -529,6 +545,18 @@ fn scene_lists<'a>(
     layers
 }
 
+/// The application's sun (`map::SUN`) by day; at night under the horizon: no shadows, the night's tint, the lights
+fn sun(night: bool) -> Sun {
+    let (azimuth, altitude, opacity) = super::map::SUN;
+    let sun = if night {
+        Sun::new(f64::NAN, f64::NAN, 0.0, 1.0)
+    } else {
+        Sun::new(azimuth, altitude, opacity, 0.0)
+    };
+
+    sun.unwrap_or_else(|| unreachable!("the application's sun and night"))
+}
+
 /// The camera's center down to the relief under it, the relief's tops made again as finer relief comes in (what the
 /// tiles' selection lifts them to)
 fn follow_relief(map: &mut MetalMap) {
@@ -579,6 +607,7 @@ impl Probes for NoProbes {
 
 /// What the map's preparation asks of the engine on Metal: its layers the scene's, prepared from the frame alone
 struct Hooks<'a> {
+    night: f32,
     grid: &'a mut isard_core::cartography::symbols::collision::Grid,
     gpu: &'a isard_metal::memory::Memory,
     view: &'a CameraView,
@@ -613,7 +642,7 @@ impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
             pixel_ratio: self.pixel_ratio,
             relief: map.terrain.as_ref().map(|(source, e)| (source as &dyn TilePool, *e)),
             drape: drape.map(|source| source as &dyn TilePool),
-            night: 0.0,
+            night: self.night,
             canvas: self.canvas,
             effect_ids: false,
             images: isard_scene::Images {
