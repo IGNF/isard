@@ -16,7 +16,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 /// An attribute of a custom material's vertices (or instances): its name in the shader's `struct Vertex`, its numbers a
-/// vertex (1 to 4: `f32` to `vec4<f32>`), whether it steps per instance. Each its own vertex buffer, in their order
+/// vertex (1 to 4: `f32` to `vec4<f32>`), whether it steps per instance. Interleaved: the vertices' attributes in one
+/// buffer, the instances' in another, each in their order (`CustomMaterial::interleave`)
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CustomAttribute {
     /// Its name in `struct Vertex`
@@ -73,6 +74,31 @@ pub struct CustomMaterial {
     pub solid: bool,
     /// Its back faces culled (counterclockwise on screen its front)
     pub cull: bool,
+}
+
+impl CustomMaterial {
+    /// The vertices' buffer (or the instances', `instanced`) from each attribute's numbers (`arrays`, one an attribute
+    /// in their order, those of the other rate ignored): interleaved as its vertex buffer reads them, as many steps as
+    /// the shortest holds
+    #[must_use]
+    pub fn interleave(&self, arrays: &[&[f32]], instanced: bool) -> Vec<f32> {
+        let own: Vec<(usize, &[f32])> = self
+            .attributes
+            .iter()
+            .zip(arrays)
+            .filter(|(a, _)| a.instanced == instanced)
+            .map(|(a, values)| (usize::from(a.size.clamp(1, 4)), *values))
+            .collect();
+        let steps = own.iter().map(|(size, values)| values.len() / size).min().unwrap_or(0);
+
+        (0..steps)
+            .flat_map(|k| {
+                own.iter()
+                    .flat_map(move |(size, values)| &values[k * size..(k + 1) * size])
+            })
+            .copied()
+            .collect()
+    }
 }
 
 /// A custom material's id, once interned (`intern`): what `Material::Custom` holds
@@ -182,18 +208,34 @@ fn made(material: CustomMaterial) -> Interned {
         code: &material.code,
     }
     .source();
-    let buffers: Vec<VertexBuffer> = material
-        .attributes
-        .iter()
-        .enumerate()
-        .map(|(k, a)| VertexBuffer {
-            stride: 4 * u32::from(a.size),
-            attributes: Box::leak(Box::new([Attribute {
-                location: k as u32,
-                format: format_of(a.size),
-                offset: 0,
-            }])),
-            rate: if a.instanced { Rate::Instance } else { Rate::Vertex },
+    // Its attributes interleaved: those of the vertices in one buffer, those of the instances in another, each at its
+    // offset in its own, at its location among all (their order); a buffer only for a rate one has
+    let buffers: Vec<VertexBuffer> = [(Rate::Vertex, false), (Rate::Instance, true)]
+        .into_iter()
+        .filter_map(|(rate, instanced)| {
+            let mut stride = 0;
+            let attributes: Vec<Attribute> = material
+                .attributes
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| a.instanced == instanced)
+                .map(|(k, a)| {
+                    let attribute = Attribute {
+                        location: k as u32,
+                        format: format_of(a.size),
+                        offset: stride,
+                    };
+
+                    stride += 4 * u32::from(a.size.clamp(1, 4));
+                    attribute
+                })
+                .collect();
+
+            (!attributes.is_empty()).then(|| VertexBuffer {
+                stride,
+                attributes: Box::leak(attributes.into_boxed_slice()),
+                rate,
+            })
         })
         .collect();
     let topology = match material.topology {
@@ -339,5 +381,34 @@ mod tests {
 
         assert_eq!(back.0, id);
         assert!(in_use(id));
+    }
+
+    #[test]
+    fn the_attributes_are_interleaved_by_their_rate() {
+        let mut m = material("// interleaved");
+
+        m.attributes.push(CustomAttribute {
+            name: "size".to_owned(),
+            size: 1,
+            instanced: false,
+        });
+
+        let positions = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0];
+        let colors = [9.0; 4];
+        let sizes = [7.0, 8.0];
+
+        assert_eq!(
+            m.interleave(&[&positions, &colors, &sizes], false),
+            vec![0.0, 1.0, 2.0, 7.0, 3.0, 4.0, 5.0, 8.0]
+        );
+        assert_eq!(m.interleave(&[&positions, &colors, &sizes], true), vec![9.0; 4]);
+
+        let interned = get(intern(m).0);
+
+        // The position then the size in the vertices' buffer, the color alone in the instances'
+        assert_eq!(interned.vertices.buffers[0].stride, 16);
+        assert_eq!(interned.vertices.buffers[0].attributes[1].offset, 12);
+        assert_eq!(interned.vertices.buffers[0].attributes[1].location, 2);
+        assert_eq!(interned.vertices.buffers[1].stride, 16);
     }
 }
