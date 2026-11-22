@@ -252,7 +252,10 @@ impl App {
             } else {
                 print!(
                     "{}",
-                    profile.report(&format!("isard-native ({})", running.engine.backend()))
+                    profile.report(&format!(
+                        "isard-native ({})",
+                        target::MapTarget::backend(&running.engine)
+                    ))
                 );
                 event_loop.exit();
 
