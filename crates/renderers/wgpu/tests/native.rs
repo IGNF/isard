@@ -439,6 +439,41 @@ fn raster_mask() {
     compare("raster-mask", &frame);
 }
 
+/// A probe of the surface (`surface_at`): the top of the tower measured from above, drawn off the frame and read back
+/// through the GPU's memory (`Gpu::read`), as the page's measures and the camera's floor are
+#[test]
+fn surface_probed() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    add_blocks(&mut engine, mercator_center(), &TOWER, 40.0);
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    // The tower's middle, 190 metres east of the center
+    let lon = CENTER.0 + 190.0 / (111_320.0 * CENTER.1.to_radians().cos());
+    let mut top = None;
+
+    for _ in 0..120 {
+        run_tasks();
+        engine.render();
+        top = engine.surface_at(lon, CENTER.1);
+        if top.is_some() {
+            break;
+        }
+    }
+
+    let top = top.expect("the tower's top measured");
+
+    assert!((top - 150.0).abs() < 2.0, "the tower's top at {top} m, not 150");
+}
+
 /// `fills_over_relief`'s layer of two features of their own colors, the second over the first: each pixel's feature over
 /// the relief drawn off the frame first (`Material::FillFeatures`), the last polygon on top whatever the relief's height
 #[test]

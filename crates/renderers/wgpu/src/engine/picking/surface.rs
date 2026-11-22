@@ -447,13 +447,12 @@ enum Ask {
 }
 
 /// A probe on its way back: what it measures, the view it looked with and the camera's, a line of sight's ends (the
-/// camera's local frame), its buffer, mapped or not yet
+/// camera's local frame), its block read back through the GPU's memory (`Gpu::read`)
 struct Pending {
     ask: Ask,
     views: (View, View),
     line: Option<(DVec3, DVec3)>,
-    buffer: wgpu::Buffer,
-    mapped: crate::engine::Mapped,
+    read: isard_core::draw::gpu::Read,
 }
 
 /// The top measured at `at` (degrees), unless far under the relief's copy `relief` there (the plane z = 0 drawn
@@ -498,7 +497,6 @@ pub(in crate::engine) struct Probe {
     view: (wgpu::Buffer, wgpu::BindGroup),
     asked: Vec<Ask>,
     pending: Option<Pending>,
-    spare: Option<wgpu::Buffer>,
     /// The floor under the center: where and when it was asked, whether tiles were loading then, the last altitude
     /// measured
     floor: Option<(DVec2, f64, bool)>,
@@ -535,9 +533,6 @@ pub(in crate::engine) struct Arm {
     pub(in crate::engine) before: Option<f64>,
 }
 
-/// Row length (bytes) of a probe's block in its buffer
-const BLOCK_ROW: u32 = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-
 impl Probe {
     /// The floor under the center was last asked while tiles loaded: maybe on coarser tiles than those drawn now
     pub(in crate::engine) fn floor_measured_loading(&self) -> bool {
@@ -550,7 +545,6 @@ impl Probe {
             view: views.separate_group(memory.device()),
             asked: Vec::new(),
             pending: None,
-            spare: None,
             floor: None,
             floor_altitude: None,
             tops: HashMap::new(),
@@ -603,25 +597,28 @@ impl Probe {
         true
     }
 
-    /// Reads the probe back once mapped: its answer kept; whether it changed
-    fn poll(&mut self) -> bool {
-        let Some(pending) = self.pending.take_if(|p| p.mapped.get().is_some()) else {
+    /// Reads the probe back once the GPU's memory has it (`memory`): its answer kept; whether it changed
+    fn poll(&mut self, memory: &crate::render::draw::memory::Memory) -> bool {
+        let Some(read) = self
+            .pending
+            .as_ref()
+            .and_then(|pending| isard_core::draw::gpu::Gpu::take(memory, &pending.read))
+        else {
+            return false;
+        };
+        let Some(pending) = self.pending.take() else {
             return false;
         };
         let (look, view) = &pending.views;
         // The block's depths (0 to 1), rows from the top; None where nothing was drawn
-        let depths: Vec<Option<f64>> = if pending.mapped.get() == Some(true)
-            && let Ok(range) = pending.buffer.slice(..).get_mapped_range()
-        {
-            (0..(BLOCK * BLOCK) as usize)
-                .map(|k| {
-                    let at = (k / BLOCK as usize) * BLOCK_ROW as usize + 4 * (k % BLOCK as usize);
-
-                    unpack_depth([range[at], range[at + 1], range[at + 2], range[at + 3]])
-                })
-                .collect()
-        } else {
-            Vec::new()
+        let depths: Vec<Option<f64>> = match read {
+            Ok(bytes) if bytes.len() >= (BLOCK * BLOCK * 4) as usize => bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|&texel| unpack_depth(texel))
+                .collect(),
+            _ => Vec::new(),
         };
         let middle = (BLOCK * BLOCK / 2) as usize;
         let altitudes: Vec<Option<f64>> = depths
@@ -640,11 +637,6 @@ impl Probe {
                 })
             })
             .collect();
-
-        if pending.mapped.get() == Some(true) {
-            pending.buffer.unmap();
-        }
-        self.spare = Some(pending.buffer);
 
         match pending.ask {
             Ask::Floor => {
@@ -728,7 +720,7 @@ impl Engine {
             return;
         };
 
-        if probe.poll() || probe.pending.is_some() {
+        if probe.poll(&self.shared.memory) || probe.pending.is_some() {
             (self.redraw)();
         }
     }
@@ -862,15 +854,6 @@ impl Engine {
             Ask::At(_) | Ask::Sight(_) => crate::engine::frame::Solid::All,
             Ask::Arm(_) | Ask::Eye(_) => crate::engine::frame::Solid::Layers,
         };
-        let buffer = probe.spare.take().unwrap_or_else(|| {
-            device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("surface probe"),
-                size: u64::from(BLOCK_ROW * BLOCK),
-                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                mapped_at_creation: false,
-            })
-        });
-
         crate::render::shared::view::write_as(
             queue,
             &probe.view.0,
@@ -900,44 +883,23 @@ impl Engine {
         }
 
         let corner = SIDE / 2 - AROUND;
+        // Its block read back through the GPU's memory, copied after the pass
+        let read = probe
+            .target
+            .own_image()
+            .map(|image| isard_core::draw::gpu::Gpu::read(&self.shared.memory, image, (corner, corner, BLOCK, BLOCK)));
 
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: probe.target.color.texture(),
-                mip_level: 0,
-                origin: wgpu::Origin3d {
-                    x: corner,
-                    y: corner,
-                    z: 0,
-                },
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(BLOCK_ROW),
-                    rows_per_image: None,
-                },
-            },
-            wgpu::Extent3d {
-                width: BLOCK,
-                height: BLOCK,
-                depth_or_array_layers: 1,
-            },
-        );
+        self.shared.memory.encode_reads(&mut encoder);
         queue.submit([encoder.finish()]);
+        self.shared.memory.map_reads();
 
-        let mapped = crate::engine::Mapped::default();
-
-        map_to_read(&buffer, &mapped);
+        let read = read.unwrap_or_else(|| unreachable!("a probe's target is its own"));
 
         Pending {
             ask,
             views: (look, view),
             line,
-            buffer,
-            mapped,
+            read,
         }
     }
 

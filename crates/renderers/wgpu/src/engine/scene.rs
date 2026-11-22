@@ -84,6 +84,11 @@ impl SceneDepth {
         made
     }
 
+    /// Its color's image when its own (a probe's), as the GPU's memory reads it back (`Gpu::read`)
+    pub(super) fn own_image(&self) -> Option<&Image> {
+        self.own.as_ref().map(|(color, _)| color)
+    }
+
     /// The views on targets the frame graph keeps (`isard_scene::graph::Targets`)
     pub(super) fn of(memory: &Memory, (image, depth_image): (&Image, &Image)) -> Self {
         let objects = memory.objects();
