@@ -592,6 +592,9 @@ impl VectorLayer {
         list.clear(TILE_PASSES);
         parts.clear();
         for (s, sublayer) in self.sublayers.iter().enumerate() {
+            // Each part of a sublayer its own runs: its stencil prepared anew (`DrawList::split`)
+            list.split();
+
             let start = list.count();
             let shown = self
                 .shows
@@ -637,6 +640,8 @@ impl VectorLayer {
             }
 
             let middle = list.count();
+
+            list.split();
 
             match (sublayer.kind, shown) {
                 // Its outlines (`fill-outline-color`), as lines of the sublayer

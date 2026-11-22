@@ -10,7 +10,7 @@ mod bindings;
 #[cfg(not(feature = "webgl"))]
 mod sort;
 
-use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::layer::{Encode, Frame, Layer};
 use crate::render::draw::groups::{self, Described};
 use crate::render::draw::steps::{self, Steps};
 use crate::render::draw::{self, Resources};
@@ -423,33 +423,6 @@ impl VectorLayer {
         groups::tile_features(&self.shared, &self.scene.features_group(tile, s))
     }
 
-    /// Encodes part `part` (0: its own draws, 1: its outlines' or glow's) of sublayer `s` into the frame's pass, the
-    /// stencil prepared for its material (`Stencil::Count`: cleared first; `Stencil::Once`: a reference of its own)
-    fn encode_part(&self, frame: &mut FramePass<'_>, (s, part): (usize, usize), encode: &Encode) {
-        let Some(range) = self
-            .parts
-            .get(s)
-            .map(|parts| parts[part].clone())
-            .filter(|r| !r.is_empty())
-        else {
-            return;
-        };
-        let reference = match self.scene.list.draws()[range.start].material {
-            Material::TileFills { volume: true } => {
-                frame.clear_stencil();
-                0
-            }
-            // Each pixel blended once, across the tiles (the joins overlap, and the lines cut at a tile's edge meet
-            // there)
-            Material::TileLines { translucent: true } => frame.stencil_reference(),
-            _ => 0,
-        };
-        let pass = frame.render();
-
-        pass.set_stencil_reference(reference);
-        draw::encode_part(pass, (&self.scene.list, &self.scene), range, Pass::Color, encode);
-    }
-
     /// Encodes sublayer `s`'s draws into `pass`, one of the frame's passes taking part in `at` other than its colors
     /// (the lights, the picking): no stencil
     fn encode_in(&self, pass: &mut wgpu::RenderPass<'_>, s: usize, at: Pass, encode: &Encode) {
@@ -547,26 +520,10 @@ impl Layer for VectorLayer {
             .collect()
     }
 
-    fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
-        if !self.scene.draw {
-            return;
-        }
-
-        for s in 0..self.scene.parts.len() {
-            self.encode_part(frame, (s, 0), encode);
-            self.encode_part(frame, (s, 1), encode);
-        }
-    }
-
-    fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
-        if !self.scene.draw {
-            return;
-        }
-
-        // Its blocks' windows, its lit lines' glow
-        for s in 0..self.scene.parts.len() {
-            self.encode_in(pass, s, Pass::Lights, encode);
-        }
+    /// Its list in the frame graph, its stencil prepared per sublayer's part (`DrawList::split`); its pixels' colors
+    /// over the relief off the frame before it (`scene_stages`)
+    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
+        Some((&self.scene.list, &self.scene))
     }
 
     /// Its blocks: their depth drawn from the list as is (`Layer::encode_depth`), their colors, lights and ids between

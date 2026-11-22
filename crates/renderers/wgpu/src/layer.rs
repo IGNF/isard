@@ -293,30 +293,40 @@ pub trait Layer: Any + LayerState {
 /// Records a layer's list into the frame's pass, the stencil prepared for its materials' steps: a reference of its own
 /// for each pixel drawn once (`Stencil::Once`: a translucent line's joins), a clear one to count in
 /// (`Stencil::Count`), a clear one left with its values (`Stencil::Level`: the 3D tiles' levels, each draw its own)
-pub fn encode_list(pass: &mut FramePass<'_>, draws: (&DrawList, &dyn Resources), encode: &Encode) {
+pub fn encode_list(pass: &mut FramePass<'_>, (list, resources): (&DrawList, &dyn Resources), encode: &Encode) {
     use isard_core::draw::material::Stencil;
 
-    let stencils = || {
-        draws
-            .0
-            .runs()
-            .flat_map(|(material, _)| material.steps(Pass::Color).iter().map(|step| step.stencil))
-    };
-
-    if stencils().any(|s| s == Stencil::Count) {
-        pass.clear_stencil();
-    }
-    if stencils().any(|s| matches!(s, Stencil::Level | Stencil::Leveled)) {
+    // A layer leaving its levels in the stencil (the 3D Tiles): the stencil its own
+    if list.runs().any(|(material, _)| {
+        material
+            .steps(Pass::Color)
+            .iter()
+            .any(|step| matches!(step.stencil, Stencil::Level | Stencil::Leveled))
+    }) {
         pass.own_stencil();
     }
 
-    let reference = if stencils().any(|s| s == Stencil::Once) {
-        pass.stencil_reference()
-    } else {
-        0
-    };
-    let render = pass.render();
+    let mut start = 0;
 
-    render.set_stencil_reference(reference);
-    draw::encode(render, draws, Pass::Color, encode);
+    // Each run its stencil prepared (as Metal's): a count from a clear stencil, each pixel blended once with a
+    // reference of its own
+    for (material, draws) in list.runs() {
+        let end = start + draws.len();
+        let steps = material.steps(Pass::Color);
+
+        if steps.iter().any(|step| step.stencil == Stencil::Count) {
+            pass.clear_stencil();
+        }
+
+        let reference = if steps.iter().any(|step| step.stencil == Stencil::Once) {
+            pass.stencil_reference()
+        } else {
+            0
+        };
+        let render = pass.render();
+
+        render.set_stencil_reference(reference);
+        draw::encode_part(render, (list, resources), start..end, Pass::Color, encode);
+        start = end;
+    }
 }

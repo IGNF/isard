@@ -426,6 +426,8 @@ pub struct Draw {
     pub instances: (u32, u32),
     /// Its stencil reference, for a material's `Stencil::Level` steps (a 3D tile's level)
     pub reference: u8,
+    /// The split of its list it belongs to (`DrawList::split`): draws of different splits never share a run
+    pub split: u16,
 }
 
 /// A layer's draws for a frame, and the passes it takes part in. Cleared and filled again each frame, its memory kept
@@ -436,6 +438,8 @@ pub struct DrawList {
     draws: Vec<Draw>,
     /// The stencil reference of the draws pushed from now on (`set_reference`)
     reference: u8,
+    /// The split of the draws pushed from now on (`split`)
+    split: u16,
     /// The draws' spans, one after the other
     spans: Vec<Span>,
 }
@@ -447,11 +451,19 @@ impl DrawList {
         self.draws.clear();
         self.spans.clear();
         self.reference = 0;
+        self.split = 0;
     }
 
     /// The stencil reference of the draws pushed from now on (`Stencil::Level`: a 3D tile's level)
     pub fn set_reference(&mut self, reference: u8) {
         self.reference = reference;
+    }
+
+    /// The draws pushed from now on in runs of their own, never with those before though of the same material: a
+    /// vector layer's sublayers and their parts, each its stencil prepared anew (a fill's count cleared, a translucent
+    /// line's reference its own)
+    pub fn split(&mut self) {
+        self.split = self.split.wrapping_add(1);
     }
 
     /// Adds a draw of `material`: the ranges of `mesh`'s indices given (first, end), with `bindings`, one instance
@@ -483,6 +495,7 @@ impl DrawList {
             spans: (first, first + 1),
             instances,
             reference: self.reference,
+            split: self.split,
         });
     }
 
@@ -507,6 +520,7 @@ impl DrawList {
             spans: (first, self.spans.len() as u32),
             instances: (0, 1),
             reference: self.reference,
+            split: self.split,
         });
     }
 
@@ -545,7 +559,7 @@ impl DrawList {
         let end = part.end.min(self.draws.len());
 
         self.draws[part.start.min(end)..end]
-            .chunk_by(|a, b| a.material == b.material)
+            .chunk_by(|a, b| a.material == b.material && a.split == b.split)
             .map(|run| (run[0].material, run))
     }
 }
