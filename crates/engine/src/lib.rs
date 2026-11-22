@@ -11,3 +11,4 @@ pub mod loading;
 pub mod map;
 pub mod navigation;
 pub mod raster;
+pub mod symbols;

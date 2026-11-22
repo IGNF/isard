@@ -25,7 +25,6 @@ use crate::layer::Layer;
 use crate::render::Shared;
 use crate::render::layers::raster::SourceCaps;
 use crate::render::layers::raster::{RasterOptions, RasterPass, RasterSource};
-use crate::render::layers::symbols::{GlyphAtlas, IconAtlas};
 use crate::render::passes::backdrop::Backdrop;
 use crate::render::shared::grid::Grid;
 use crate::render::shared::view::ViewBinding;
@@ -189,9 +188,6 @@ pub struct Engine {
     copy_views: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
     /// What the layers over the ground share: their groups' layouts, their pipelines
     pub(crate) shared: Rc<Shared>,
-    /// The glyph and icon atlases shared by the symbol layers (`setGlyphPages`, `setIconAtlas`)
-    pub(crate) glyphs: Option<GlyphAtlas>,
-    pub(crate) icons: Option<IconAtlas>,
     /// The collision grid the symbol layers share, kept from frame to frame, and when the labels were last placed in
     /// full (ms)
     label_grid: Option<isard_core::cartography::symbols::collision::Grid>,
@@ -276,8 +272,6 @@ impl Engine {
             effects: crate::render::passes::effects::Effects::new(&shared.memory),
             effect_slots: Vec::new(),
             shared,
-            glyphs: None,
-            icons: None,
             label_grid: None,
             placed_at: f64::NEG_INFINITY,
             stepping: None,

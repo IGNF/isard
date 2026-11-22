@@ -70,6 +70,42 @@ pub trait MapTarget {
 
     /// The style of a feature layer's features (of tile `key` of a vector layer)
     fn set_feature_style(&mut self, id: u32, style: &[f32], key: Option<u32>);
+
+    /// An empty symbol layer; its id
+    fn add_symbols(&mut self) -> Result<u32, String>;
+
+    /// The glyph atlas: `pages` pages of `width` × `height` bytes, made again empty
+    fn set_glyph_pages(&mut self, width: i32, height: i32, pages: i32) -> Result<(), String>;
+
+    /// A region of a page of the glyph atlas: `width` × `height` bytes at (`x`, `y`)
+    fn update_glyph_page(&mut self, page: i32, x: i32, y: i32, width: i32, height: i32, data: &[u8]);
+
+    /// The style of a symbol layer (`Engine::set_symbol_layer`)
+    #[expect(clippy::too_many_arguments, reason = "the engine's API, as the page gives it")]
+    fn set_symbol_layer(
+        &mut self,
+        id: u32,
+        size: &[f32],
+        opacity: &[f32],
+        min_zoom: f64,
+        max_zoom: f64,
+        visible: bool,
+        occluded: bool,
+    );
+
+    /// The labels of a symbol layer (`Engine::set_symbols`)
+    fn set_symbols(
+        &mut self,
+        id: u32,
+        anchors: &[f64],
+        boxes: &[f32],
+        styles: &[f32],
+        quads: &[f32],
+        paths: &[f64],
+    ) -> Result<(), String>;
+
+    /// Longitudes and latitudes the view covers, `[west, south, east, north]`
+    fn bounds(&self) -> Box<[f64]>;
 }
 
 impl MapTarget for Engine {
@@ -160,5 +196,46 @@ impl MapTarget for Engine {
 
     fn set_feature_style(&mut self, id: u32, style: &[f32], key: Option<u32>) {
         Engine::set_feature_style(self, id, style, key);
+    }
+
+    fn add_symbols(&mut self) -> Result<u32, String> {
+        Engine::add_symbols(self)
+    }
+
+    fn set_glyph_pages(&mut self, width: i32, height: i32, pages: i32) -> Result<(), String> {
+        Engine::set_glyph_pages(self, width, height, pages)
+    }
+
+    fn update_glyph_page(&mut self, page: i32, x: i32, y: i32, width: i32, height: i32, data: &[u8]) {
+        Engine::update_glyph_page(self, page, x, y, width, height, data);
+    }
+
+    fn set_symbol_layer(
+        &mut self,
+        id: u32,
+        size: &[f32],
+        opacity: &[f32],
+        min_zoom: f64,
+        max_zoom: f64,
+        visible: bool,
+        occluded: bool,
+    ) {
+        Engine::set_symbol_layer(self, id, size, opacity, min_zoom, max_zoom, visible, occluded);
+    }
+
+    fn set_symbols(
+        &mut self,
+        id: u32,
+        anchors: &[f64],
+        boxes: &[f32],
+        styles: &[f32],
+        quads: &[f32],
+        paths: &[f64],
+    ) -> Result<(), String> {
+        Engine::set_symbols(self, id, anchors, boxes, styles, quads, paths)
+    }
+
+    fn bounds(&self) -> Box<[f64]> {
+        Engine::bounds(self)
     }
 }

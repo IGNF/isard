@@ -43,6 +43,10 @@ pub struct Map<L: ?Sized, C> {
     pub tiles_held: usize,
     /// Tiles were still loading at the last frame
     pub tiles_loading: bool,
+    /// The glyph atlas its symbol layers read (`set_glyph_pages`)
+    pub glyphs: Option<crate::symbols::GlyphAtlas>,
+    /// The icon atlas its symbol layers read (`set_icon_atlas`)
+    pub icons: Option<crate::symbols::IconAtlas>,
 }
 
 impl<L: ?Sized, C> Default for Map<L, C> {
@@ -60,6 +64,8 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             cache_budget: CACHE_BUDGET,
             tiles_held: 0,
             tiles_loading: false,
+            glyphs: None,
+            icons: None,
         }
     }
 }

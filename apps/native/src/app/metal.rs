@@ -3,10 +3,11 @@
 //! (`isard_scene::graph::walk`) into the window's `CAMetalLayer`. What it shows so far: the basemap over the relief,
 //! the sky and the globe, the buildings raised from OpenFreeMap's tiles (`buildings`, the same as on wgpu: they feed
 //! the map through `MapTarget`), moved with the mouse (a drag pans, the wheel zooms round the cursor, a right drag
-//! turns and tilts), lit by the sun of a summer evening with its shadows (`isard_scene::shadows`). The labels and the
-//! night stay the wgpu backend's for now.
+//! turns and tilts), lit by the sun of a summer evening with its shadows (`isard_scene::shadows`), with the labels of
+//! OpenFreeMap's tiles (`labels`, placed at once each frame). The night stays the wgpu backend's for now.
 
 use super::buildings::{Buildings, Template};
+use super::labels::Labels;
 use super::map::{Basemap, View};
 use super::network::{self, Shared, Wake};
 use super::target::MapTarget;
@@ -39,6 +40,8 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy}
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Window, WindowId};
 
+/// The largest texture of Apple's GPUs (pixels): the glyph atlas's limit
+const LARGEST_TEXTURE: u32 = 16_384;
 /// The source tiles kept in memory for the levels cut from them (the application's, as on wgpu)
 const SOURCE_TILES: usize = 64;
 /// The frame's background where nothing is drawn (the space behind the globe draws over it)
@@ -115,6 +118,9 @@ pub struct Drawing {
     buildings: Option<Buildings>,
     /// The sun of a summer evening and its shadows (the application's, as on wgpu)
     shadows: Shadows,
+    /// The labels of OpenFreeMap's tiles, fed once a frame, and the grid they are placed against
+    labels: Option<Labels>,
+    grid: isard_core::cartography::symbols::collision::Grid,
 }
 
 /// Where a frame goes: a window's drawable, presented; or read back (RGBA8, row after row)
@@ -313,12 +319,20 @@ impl Drawing {
             started: Instant::now(),
             buildings: None,
             shadows,
+            labels: None,
+            grid: isard_core::cartography::symbols::collision::Grid::new(1.0, 1.0),
         };
         let shared = Arc::new(Shared::new(http, SOURCE_TILES));
 
-        match Buildings::new(&mut drawing, &shared, &Template::default(), wake) {
+        let template = Template::default();
+
+        match Buildings::new(&mut drawing, &shared, &template, wake) {
             Ok(buildings) => drawing.buildings = Some(buildings),
             Err(error) => eprintln!("isard-native: the buildings: {error}"),
+        }
+        match Labels::new(&mut drawing, &shared, &template, wake) {
+            Ok(labels) => drawing.labels = Some(labels),
+            Err(error) => eprintln!("isard-native: the labels: {error}"),
         }
 
         drawing
@@ -334,8 +348,12 @@ impl Drawing {
 
         let mut buildings = self.buildings.take();
         let waiting = buildings.as_mut().is_some_and(|b| b.update(self, now));
+        let mut labels = self.labels.take();
 
-        self.buildings = buildings;
+        if let Some(labels) = &mut labels {
+            labels.update(self, now);
+        }
+        (self.buildings, self.labels) = (buildings, labels);
 
         let map = &mut self.map;
 
@@ -360,6 +378,7 @@ impl Drawing {
 
         let sun_view = self.shadows.sun_view(&view);
         let mut hooks = Hooks {
+            grid: &mut self.grid,
             gpu,
             view: &view,
             sun: &sun_view,
@@ -544,6 +563,7 @@ impl Probes for NoProbes {
 
 /// What the map's preparation asks of the engine on Metal: its layers the scene's, prepared from the frame alone
 struct Hooks<'a> {
+    grid: &'a mut isard_core::cartography::symbols::collision::Grid,
     gpu: &'a isard_metal::memory::Memory,
     view: &'a CameraView,
     sun: &'a CameraView,
@@ -553,7 +573,13 @@ struct Hooks<'a> {
 }
 
 impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
-    fn place_labels(&mut self, _: &MetalMap, _: &mut Layers<dyn SceneLayer, ()>) {}
+    fn place_labels(&mut self, map: &MetalMap, layers: &mut Layers<dyn SceneLayer, ()>) {
+        use isard_core::draw::overlay::TilePool;
+
+        let relief = map.terrain.as_ref().map(|(source, e)| (source as &dyn TilePool, *e));
+
+        isard_engine::symbols::place_labels(layers, &map.nav.camera, relief, self.grid);
+    }
 
     fn prepare_layer(
         &mut self,
@@ -574,7 +600,11 @@ impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
             night: 0.0,
             canvas: self.canvas,
             effect_ids: false,
-            images: isard_scene::Images::default(),
+            images: isard_scene::Images {
+                glyphs: map.glyphs.as_ref().map(isard_engine::symbols::GlyphAtlas::bound),
+                icons: map.icons.as_ref().map(isard_engine::symbols::IconAtlas::bound),
+                ..isard_scene::Images::default()
+            },
             now: self.now,
             float_targets: true,
         })
@@ -772,5 +802,52 @@ impl MapTarget for Drawing {
 
     fn set_feature_style(&mut self, id: u32, style: &[f32], key: Option<u32>) {
         self.map.set_feature_style(self.renderer.memory(), (id, key), style);
+    }
+
+    fn add_symbols(&mut self) -> Result<u32, String> {
+        let layer = isard_scene::cartography::symbols::SymbolLayer::new(self.renderer.memory())?;
+
+        Ok(self.map.layers.add(Slot::Layer(Box::new(layer))))
+    }
+
+    fn set_glyph_pages(&mut self, width: i32, height: i32, pages: i32) -> Result<(), String> {
+        self.map
+            .set_glyph_pages(self.renderer.memory(), (width, height, pages), LARGEST_TEXTURE)
+    }
+
+    fn update_glyph_page(&mut self, page: i32, x: i32, y: i32, width: i32, height: i32, data: &[u8]) {
+        self.map
+            .update_glyph_page(self.renderer.memory(), page, (x, y, width, height), data);
+    }
+
+    fn set_symbol_layer(
+        &mut self,
+        id: u32,
+        size: &[f32],
+        opacity: &[f32],
+        min_zoom: f64,
+        max_zoom: f64,
+        visible: bool,
+        occluded: bool,
+    ) {
+        self.map
+            .set_symbol_layer(id, (size, opacity), (min_zoom, max_zoom), (visible, occluded));
+    }
+
+    fn set_symbols(
+        &mut self,
+        id: u32,
+        anchors: &[f64],
+        boxes: &[f32],
+        styles: &[f32],
+        quads: &[f32],
+        paths: &[f64],
+    ) -> Result<(), String> {
+        self.map
+            .set_symbols(self.renderer.memory(), id, (anchors, boxes, styles), (quads, paths))
+    }
+
+    fn bounds(&self) -> Box<[f64]> {
+        Box::new(self.map.bounds())
     }
 }
