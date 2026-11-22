@@ -265,7 +265,7 @@ impl Engine {
     /// `restoreVectorTile` shows it again or the map's memory budget unloads it (else freed, a kept one too)
     #[wasm_bindgen(js_name = removeVectorTile)]
     pub fn remove_vector_tile(&mut self, id: u32, key: u32, keep: bool) {
-        let frame = self.frame;
+        let frame = self.map.frame;
 
         if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
             layer.remove(key, keep, frame);

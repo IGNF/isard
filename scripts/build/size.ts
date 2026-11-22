@@ -239,7 +239,8 @@ const BUDGETS = {
   // 1689.0 the scene's layers held through isard-engine's SceneLayer, the wrappers' state forwarded           +0.2
   // 1689.3 the vector tiles held through SceneLayer                                                            +0.3
   // 1691.1 the raster sources' loading in isard-engine, the polar caps the backend's                           +1.8
-  'isard_webgl2_bg.wasm': 1691.1,
+  // 1691.2 the map's layers and budgets in isard-engine (`isard_engine::map::Layers`)                         +0.1
+  'isard_webgl2_bg.wasm': 1691.2,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

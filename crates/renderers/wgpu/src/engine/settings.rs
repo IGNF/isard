@@ -19,28 +19,28 @@ impl Engine {
     /// Globe (true) or Web Mercator (false)
     #[wasm_bindgen(js_name = setGlobe)]
     pub fn set_globe(&mut self, globe: bool) {
-        self.nav.camera.globe = globe;
+        self.map.nav.camera.globe = globe;
     }
 
     /// A flat view in a projected CRS in place of Web Mercator's plane, by its EPSG code (`Projection::from_epsg`):
     /// Lambert-93, the CC zones, the UTM zones; none (or another code): Web Mercator's
     #[wasm_bindgen(js_name = setPlane)]
     pub fn set_plane(&mut self, code: Option<u32>) {
-        self.nav.camera.plane = code.and_then(isard_geodesy::projection::Projection::from_epsg);
+        self.map.nav.camera.plane = code.and_then(isard_geodesy::projection::Projection::from_epsg);
     }
 
     /// Seen through parallel rays (an orthographic projection) on the plane, at the scale the perspective has at the
     /// center; the perspective on the globe
     #[wasm_bindgen(js_name = setOrthographic)]
     pub fn set_orthographic(&mut self, orthographic: bool) {
-        self.nav.camera.orthographic = orthographic;
+        self.map.nav.camera.orthographic = orthographic;
     }
 
     /// How tiles load and show: `true`, immediately (everything visible loads, no fade, the default); `false`,
     /// smoothly (levels skipped during flights, off-center tiles waiting while the camera moves, fade-in)
     #[wasm_bindgen(js_name = setImmediateLoading)]
     pub fn set_immediate_loading(&mut self, immediate: bool) {
-        self.loading = if immediate { Loading::IMMEDIATE } else { Loading::SMOOTH };
+        self.map.loading = if immediate { Loading::IMMEDIATE } else { Loading::SMOOTH };
     }
 
     /// The body the map is drawn on: its equatorial radius (metres) and flattening (0 for a sphere), the halo of its
@@ -61,7 +61,7 @@ impl Engine {
                 (-0.01 * radius, 0.01 * radius)
             };
 
-            self.nav.camera.body = isard_geodesy::body::Body {
+            self.map.nav.camera.body = isard_geodesy::body::Body {
                 radius,
                 flattening,
                 relief,
@@ -179,11 +179,11 @@ impl Engine {
         loader: Option<crate::host::TileLoader>,
     ) {
         let exaggeration = exaggeration.max(0.0) as f32;
-        let body = self.nav.camera.body;
+        let body = self.map.nav.camera.body;
         let (min_z, max_z) = terrain_levels(&body, max_z);
         let geoid = terrain_geoid(geoid, &body);
 
-        match (url, &mut self.terrain) {
+        match (url, &mut self.map.terrain) {
             (Some(url), Some((source, current)))
                 if source.options.url == url
                     && source.options.max_z == max_z
@@ -215,9 +215,9 @@ impl Engine {
                     },
                 );
 
-                self.terrain = Some((source, exaggeration));
+                self.map.terrain = Some((source, exaggeration));
             }
-            (None, _) => self.terrain = None,
+            (None, _) => self.map.terrain = None,
         }
         (self.redraw)();
     }

@@ -318,7 +318,7 @@ impl Engine {
     #[wasm_bindgen(unchecked_return_type = "[lon: number, lat: number, height: number] | undefined")]
     #[must_use]
     pub fn surface(&self, x: f64, y: f64) -> JsValue {
-        let Some((m, altitude, ground)) = self.nav.surface_point(&self.ground_view(), x, y) else {
+        let Some((m, altitude, ground)) = self.map.nav.surface_point(&self.ground_view(), x, y) else {
             return JsValue::UNDEFINED;
         };
         let at = camera::lon_lat(m);
@@ -618,11 +618,14 @@ impl Engine {
 
         if probe.pending.is_none()
             && !probe.asked.is_empty()
-            && let Some(view) = self.nav.drawn.clone()
+            && let Some(view) = self.map.nav.drawn.clone()
         {
             let ask = probe.asked.remove(0);
             let looked = match ask {
-                Ask::Floor => Some((self.looking_down(camera::lon_lat(self.nav.camera.center), &view), None)),
+                Ask::Floor => Some((
+                    self.looking_down(camera::lon_lat(self.map.nav.camera.center), &view),
+                    None,
+                )),
                 Ask::At([lon, lat]) | Ask::Relief([lon, lat]) => {
                     let at = DVec2::new(f64::from_bits(lon), f64::from_bits(lat));
 
@@ -854,7 +857,7 @@ impl Engine {
 
         self.poll_probe();
 
-        let view = self.nav.drawn.clone()?;
+        let view = self.map.nav.drawn.clone()?;
 
         if !self.sight_ends_measured(ends, now) {
             if wake {
@@ -912,7 +915,7 @@ impl Engine {
             known.is_some_and(|(_, top)| top.is_none() || drawn_top(Some(&probe.tops), [lon, lat], relief).is_some())
         });
 
-        measured && (self.terrain.is_none() || reliefs.iter().all(Option::is_some))
+        measured && (self.map.terrain.is_none() || reliefs.iter().all(Option::is_some))
     }
 
     /// The relief's altitude at a position (degrees) as drawn there, the finer tiles the GPU draws (the relief's copy
@@ -921,7 +924,7 @@ impl Engine {
     pub(in crate::engine) fn relief_drawn(&mut self, lon: f64, lat: f64) -> f64 {
         let relief = self.relief_at(camera::mercator(lon, lat));
 
-        if self.terrain.is_none() || !lon.is_finite() || !lat.is_finite() {
+        if self.map.terrain.is_none() || !lon.is_finite() || !lat.is_finite() {
             return relief.unwrap_or(0.0);
         }
 
@@ -989,10 +992,10 @@ macro_rules! probes {
             memory: &$engine.shared.memory,
             view_binding: &$engine.view_binding,
             redraw: &*$engine.redraw,
-            carries_ground: $engine.layers.iter().any(|(_, slot)| {
+            carries_ground: $engine.map.layers.iter().any(|(_, slot)| {
                 matches!(slot, $crate::engine::Slot::Layer(layer) if layer.carries_ground())
             }),
-            tiles_loading: $engine.tiles_loading,
+            tiles_loading: $engine.map.tiles_loading,
         }
     };
 }

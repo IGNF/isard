@@ -199,7 +199,7 @@ impl Engine {
         let Some(mut projectors) = self.projectors.take() else {
             return;
         };
-        let flat = self.terrain.is_none() && view.globe.factor <= 0.0;
+        let flat = self.map.terrain.is_none() && view.globe.factor <= 0.0;
         let Projectors {
             slots,
             project: (_, layout),
