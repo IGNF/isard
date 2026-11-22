@@ -210,6 +210,23 @@ fn groups_of(bindings: draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
             Some((groups::vector_pixels(shared, &pixels)?, None)),
         ]),
         draw::Bindings::None => Some([None, None, None]),
+        draw::Bindings::Shade { shade } => {
+            let pipelines = shared.materials.shade.get()?;
+
+            Some([
+                Some((
+                    groups::shade(
+                        shared,
+                        &pipelines.layout,
+                        &shade,
+                        (&pipelines.samplers.0, &pipelines.samplers.1),
+                    ),
+                    None,
+                )),
+                None,
+                None,
+            ])
+        }
         // The backdrop's uniforms alone, at 0
         draw::Bindings::Own { group } => Some([
             Some((
@@ -231,6 +248,8 @@ pub struct Materials {
     pub vector_ground: OnceCell<steps::Steps>,
     /// A raster mask's (`Material::RasterMask`), binding nothing, made with the first raster layer masked
     pub raster_mask: OnceCell<steps::Steps>,
+    /// The shadows' and the night's (`Material::Shade`), made with the first sun
+    pub shade: OnceCell<Rc<crate::engine::scene::ShadePipelines>>,
     /// The backdrop's (`Material::Space`, `Atmosphere`, `Globe`), made with it
     pub backdrop: OnceCell<Rc<crate::render::passes::backdrop::Pipelines>>,
     /// The ground's (`Material::Ground`), made with the raster pass
@@ -302,6 +321,7 @@ impl Materials {
             Material::VectorPixels { .. } => self.vector_pixels.get(),
             Material::VectorGround => self.vector_ground.get(),
             Material::RasterMask { .. } => self.raster_mask.get(),
+            Material::Shade => self.shade.get().map(|shade| &shade.steps),
             _ => self.tiles.get(),
         };
 

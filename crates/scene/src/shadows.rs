@@ -196,8 +196,8 @@ impl Resources for Shadows {
     fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {
         let (camera, map) = self.depths?;
 
-        Some(Bindings::Own {
-            group: Group::new(&self.uniforms, &[Some(camera), None, Some(map), None]),
+        Some(Bindings::Shade {
+            shade: Group::new(&self.uniforms, &[Some(camera), None, Some(map), None]),
         })
     }
 }

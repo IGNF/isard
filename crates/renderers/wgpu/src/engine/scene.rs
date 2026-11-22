@@ -5,15 +5,14 @@
 
 use super::Engine;
 use super::analysis::viewshed::{texture_entry, uniform_entry};
-use crate::render::Shared;
-use crate::render::draw::groups;
 use crate::render::draw::memory::Memory;
 use crate::render::draw::steps::Steps;
 use crate::render::shared::view;
+use isard_core::draw::Material;
 use isard_core::draw::gpu::{Gpu, Image, Object, TargetFormat};
-use isard_core::draw::{Bindings, Material, Pass, Resources};
 use isard_core::view::camera::View;
 use isard_scene::shadows::{Shadows, Sun};
+use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 /// A scene's depth: its depth buffer, and its depth in a color (`render::SCENE_DEPTH_FORMAT`), which the camera's is
@@ -106,10 +105,14 @@ pub(super) struct Scene {
     shadows: Shadows,
     /// The view of the sun, as the layers read it (group 0)
     sun_view: (wgpu::Buffer, wgpu::BindGroup),
-    /// The pass's pipeline (`Material::Shade`), its group's layout and samplers (the nearest texel, compared)
-    steps: Steps,
-    layout: wgpu::BindGroupLayout,
-    samplers: (wgpu::Sampler, wgpu::Sampler),
+}
+
+/// The darkening pass's pipeline (`Material::Shade`, `Materials::shade`), its group's layout and samplers (the nearest
+/// texel, compared)
+pub struct ShadePipelines {
+    pub(crate) steps: Steps,
+    pub layout: wgpu::BindGroupLayout,
+    pub samplers: (wgpu::Sampler, wgpu::Sampler),
 }
 
 /// The layout of the darkening pass's group: its uniforms, the camera's depth and its sampler, the sun's map and its
@@ -139,31 +142,38 @@ impl Scene {
     fn new(engine: &Engine, sun: Sun) -> Self {
         let shared = &engine.shared;
         let device = shared.memory.device();
-        let layout = shade_layout(device);
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("shade"),
-            bind_group_layouts: &[Some(&layout)],
-            immediate_size: 0,
+
+        // The shadows' pipeline among the materials', made with the first sun
+        shared.materials.shade.get_or_init(|| {
+            let layout = shade_layout(device);
+            let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("shade"),
+                bind_group_layouts: &[Some(&layout)],
+                immediate_size: 0,
+            });
+
+            Rc::new(ShadePipelines {
+                steps: Steps::new(device, shared, pipeline_layout, ("shade", &[Material::Shade])),
+                layout,
+                samplers: (
+                    device.create_sampler(&wgpu::SamplerDescriptor {
+                        label: Some("scene depth"),
+                        ..Default::default()
+                    }),
+                    device.create_sampler(&wgpu::SamplerDescriptor {
+                        label: Some("sun map"),
+                        mag_filter: wgpu::FilterMode::Linear,
+                        min_filter: wgpu::FilterMode::Linear,
+                        compare: Some(wgpu::CompareFunction::LessEqual),
+                        ..Default::default()
+                    }),
+                ),
+            })
         });
 
         Self {
             shadows: Shadows::new(&shared.memory, sun),
             sun_view: engine.view_binding.separate_group(device),
-            steps: Steps::new(device, shared, pipeline_layout, ("shade", &[Material::Shade])),
-            layout,
-            samplers: (
-                device.create_sampler(&wgpu::SamplerDescriptor {
-                    label: Some("scene depth"),
-                    ..Default::default()
-                }),
-                device.create_sampler(&wgpu::SamplerDescriptor {
-                    label: Some("sun map"),
-                    mag_filter: wgpu::FilterMode::Linear,
-                    min_filter: wgpu::FilterMode::Linear,
-                    compare: Some(wgpu::CompareFunction::LessEqual),
-                    ..Default::default()
-                }),
-            ),
         }
     }
 
@@ -200,30 +210,6 @@ impl Scene {
     /// Its shadows, as the frame graph walks them (`isard_scene::graph::Scene::shadows`)
     pub(super) fn shadows(&self) -> &Shadows {
         &self.shadows
-    }
-
-    /// Darkens the frame drawn so far where the sun does not reach, tints it at night (the scene's pass, `prepare`)
-    pub(super) fn draw(&self, pass: &mut wgpu::RenderPass<'_>, shared: &Shared) {
-        let list = self.shadows.list();
-
-        for draw in list.runs().flat_map(|(_, draws)| draws) {
-            let (Some(pipeline), Some(Bindings::Own { group })) = (
-                self.steps.get(draw.material, Pass::Color, false).first(),
-                self.shadows.bindings(draw),
-            ) else {
-                continue;
-            };
-
-            pass.set_pipeline(pipeline);
-            pass.set_bind_group(
-                0,
-                &groups::shade(shared, &self.layout, &group, (&self.samplers.0, &self.samplers.1)),
-                &[],
-            );
-            for span in list.spans(draw) {
-                pass.draw(span.vertices.0..span.vertices.1, span.first..span.end);
-            }
-        }
     }
 }
 

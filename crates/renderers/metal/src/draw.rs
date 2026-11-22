@@ -253,7 +253,7 @@ fn groups_of(bindings: Bindings<'_>) -> Vec<Group<'_>> {
             circles,
         } => vec![overlay, features, circles],
         Bindings::Ground { ground } => vec![ground],
-        Bindings::Own { group } => vec![group],
+        Bindings::Own { group } | Bindings::Shade { shade: group } => vec![group],
         Bindings::None => Vec::new(),
     }
 }

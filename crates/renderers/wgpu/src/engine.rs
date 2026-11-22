@@ -10,7 +10,7 @@ mod media;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 mod picking;
-mod scene;
+pub(crate) mod scene;
 mod settings;
 mod timing;
 #[cfg(target_arch = "wasm32")]

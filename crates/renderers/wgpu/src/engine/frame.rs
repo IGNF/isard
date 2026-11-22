@@ -1032,9 +1032,17 @@ impl Engine {
                     }
                 }
                 Id::Shadows => {
+                    // The scene's list, by the generic path
                     if let Some(scene) = &self.scene {
+                        let shadows = scene.shadows();
+
                         pass.part(Part::Shadows);
-                        scene.draw(pass.render(), &self.shared);
+                        crate::render::draw::encode(
+                            pass.render(),
+                            (shadows.list(), &crate::render::draw::Walked(shadows)),
+                            isard_core::draw::Pass::Color,
+                            &encode,
+                        );
                     }
                 }
                 // Each in its columns of the swipe, as the layer itself
