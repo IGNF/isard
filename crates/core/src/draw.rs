@@ -777,8 +777,14 @@ pub enum Bindings<'a> {
     },
     /// A draw binding nothing: a raster mask's
     None,
+    /// The shadows' and the night's pass over the screen (`Material::Shade`): its group at 0
+    Shade {
+        /// Its uniforms, the camera's depth in a color (its sampler the nearest texel's), the sun's map's depth (its
+        /// sampler compared): the samplers the backend's
+        shade: Group<'a>,
+    },
     /// A draw of a material reading no view, its one group at 0 (`Material::view`): the backdrop's (`Space`,
-    /// `Atmosphere`, `Globe`), the shadows' (`Shade`)
+    /// `Atmosphere`, `Globe`)
     Own {
         /// Its uniforms and what else it binds
         group: Group<'a>,

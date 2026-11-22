@@ -55,7 +55,7 @@ impl Objects {
         match object {
             Object::Table(id) => self.tables.get(Handle(id)).map(|(_, view)| view),
             Object::Image(id) => self.images.get(Handle(id)).map(|(_, view)| view),
-            Object::Buffer(_) => None,
+            Object::Buffer(_) | Object::Read(_) => None,
         }
     }
 
@@ -93,7 +93,7 @@ impl Objects {
     pub fn buffer_of(&self, object: Object) -> Option<&wgpu::Buffer> {
         match object {
             Object::Buffer(id) => self.buffers.get(Handle(id)),
-            Object::Table(_) | Object::Image(_) => None,
+            Object::Table(_) | Object::Image(_) | Object::Read(_) => None,
         }
     }
 
@@ -140,6 +140,16 @@ pub struct Memory {
     groups: RefCell<[Kept; 3]>,
     /// The mipmaps' pipeline (`Gpu::image`), made with the first image mipmapped
     mips: std::cell::OnceCell<crate::render::shared::mips::Mips>,
+    /// The reads asked (`Gpu::read`), on their way back (`encode_reads`, `map_reads`)
+    reads: RefCell<Slots<Reading>>,
+}
+
+/// A read on its way back: asked (the image and its region), copied into a buffer (its rows' bytes, its region's
+/// size), the buffer mapped (once the GPU answers), or done
+enum Reading {
+    Asked(Object, (u32, u32, u32, u32)),
+    Copied(wgpu::Buffer, u32, (u32, u32), crate::engine::Mapped),
+    Failed,
 }
 
 impl Memory {
@@ -159,6 +169,70 @@ impl Memory {
             released: Released::default(),
             groups: RefCell::default(),
             mips: std::cell::OnceCell::new(),
+            reads: RefCell::default(),
+        }
+    }
+
+    /// Records the copies of the reads asked since the last frame into `encoder`, after what it draws: their images'
+    /// regions into buffers to map once it is submitted (`map_reads`)
+    pub fn encode_reads(&self, encoder: &mut wgpu::CommandEncoder) {
+        let objects = self.objects.borrow();
+
+        for reading in self.reads.borrow_mut().values_mut() {
+            let &mut Reading::Asked(image, (x, y, width, height)) = reading else {
+                continue;
+            };
+            let Object::Image(id) = image else {
+                *reading = Reading::Failed;
+                continue;
+            };
+            let Some((Some(texture), _)) = objects.images.get(Handle(id)) else {
+                *reading = Reading::Failed;
+                continue;
+            };
+            let row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("read"),
+                size: u64::from(row) * u64::from(height.max(1)),
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+
+            encoder.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo {
+                    texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d { x, y, z: 0 },
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(row),
+                        rows_per_image: None,
+                    },
+                },
+                wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+            );
+            *reading = Reading::Copied(buffer, row, (width, height), crate::engine::Mapped::default());
+        }
+    }
+
+    /// Maps the buffers of the reads copied, once the encoder that copied them is submitted
+    pub fn map_reads(&self) {
+        for reading in self.reads.borrow_mut().values_mut() {
+            if let Reading::Copied(buffer, _, _, mapped) = reading
+                && mapped.get().is_none()
+                && !mapped.asked()
+            {
+                mapped.ask();
+                crate::engine::map_to_read(buffer, mapped);
+            }
         }
     }
 
@@ -196,6 +270,7 @@ impl Memory {
             Object::Buffer(id) => (0, id as usize),
             Object::Table(id) => (1, id as usize),
             Object::Image(id) => (2, id as usize),
+            Object::Read(_) => unreachable!("no group is kept by a read"),
         };
 
         if let Some((_, group)) = self.groups.borrow()[kind]
@@ -306,6 +381,46 @@ impl Memory {
 }
 
 impl Gpu for Memory {
+    fn read(&self, image: &Image, region: (u32, u32, u32, u32)) -> isard_core::draw::gpu::Read {
+        let Handle(id) = self.reads.borrow_mut().insert(Reading::Asked(image.object(), region));
+
+        isard_core::draw::gpu::Read::new(id, self.released.clone())
+    }
+
+    /// Once its buffer is mapped (the frame that copied it submitted, the GPU's answer polled): its rows unpadded
+    fn take(&self, read: &isard_core::draw::gpu::Read) -> Option<Result<Vec<u8>, String>> {
+        let mut reads = self.reads.borrow_mut();
+        let reading = reads.get_mut(Handle(read.id()))?;
+
+        match reading {
+            Reading::Asked(..) => None,
+            Reading::Failed => Some(Err("a read that could not be made".to_owned())),
+            Reading::Copied(buffer, row, (width, height), mapped) => match mapped.get() {
+                None => None,
+                Some(false) => {
+                    *reading = Reading::Failed;
+
+                    Some(Err("a read's buffer not mapped".to_owned()))
+                }
+                Some(true) => {
+                    let line = *width as usize * 4;
+                    let bytes: Option<Vec<u8>> = buffer.slice(..).get_mapped_range().ok().map(|view| {
+                        view.chunks(*row as usize)
+                            .take(*height as usize)
+                            .flat_map(|chunk| &chunk[..line])
+                            .copied()
+                            .collect()
+                    });
+
+                    buffer.unmap();
+                    *reading = Reading::Failed;
+
+                    Some(bytes.ok_or_else(|| "a read's range not mapped".to_owned()))
+                }
+            },
+        }
+    }
+
     fn buffer(&self, usage: BufferUse, bytes: &[u8]) -> Buffer {
         let usage = match usage {
             BufferUse::Vertices => wgpu::BufferUsages::VERTEX,
@@ -632,6 +747,7 @@ impl Gpu for Memory {
                 Object::Buffer(id) => drop(objects.buffers.remove(Handle(id))),
                 Object::Table(id) => drop(objects.tables.remove(Handle(id))),
                 Object::Image(id) => drop(objects.images.remove(Handle(id))),
+                Object::Read(id) => drop(self.reads.borrow_mut().remove(Handle(id))),
             }
         }
         // Their numbers given again from now on: the groups binding them dropped first
@@ -643,6 +759,7 @@ impl Gpu for Memory {
         objects.buffers.release();
         objects.tables.release();
         objects.images.release();
+        self.reads.borrow_mut().release();
     }
 }
 

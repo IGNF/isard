@@ -41,6 +41,8 @@ pub struct Objects {
     tables: Slots<MetalTexture>,
     /// The textures the backend made itself, kept by handle (`gpu::Image`): the arrays of the raster sources' tiles
     images: Slots<MetalTexture>,
+    /// The reads asked (`Gpu::read`): the image and its region
+    reads: Slots<(Object, (u32, u32, u32, u32))>,
 }
 
 impl Objects {
@@ -57,7 +59,7 @@ impl Objects {
     pub fn buffer_of(&self, object: Object) -> Option<&ProtocolObject<dyn MTLBuffer>> {
         match object {
             Object::Buffer(id) => self.buffers.get(Handle(id)).map(|b| &**b),
-            Object::Table(_) | Object::Image(_) => None,
+            Object::Table(_) | Object::Image(_) | Object::Read(_) => None,
         }
     }
 
@@ -67,7 +69,7 @@ impl Objects {
         match object {
             Object::Table(id) => self.tables.get(Handle(id)).map(|t| &**t),
             Object::Image(id) => self.images.get(Handle(id)).map(|t| &**t),
-            Object::Buffer(_) => None,
+            Object::Buffer(_) | Object::Read(_) => None,
         }
     }
 
@@ -622,6 +624,68 @@ impl Gpu for Memory {
         });
     }
 
+    fn read(&self, image: &Image, region: (u32, u32, u32, u32)) -> isard_core::draw::gpu::Read {
+        let Handle(id) = self.objects.borrow_mut().reads.insert((image.object(), region));
+
+        isard_core::draw::gpu::Read::new(id, self.released.clone())
+    }
+
+    /// Copied out at once, the queue waited for: what was sent before it drawn (Metal's frames are sent whole)
+    fn take(&self, read: &isard_core::draw::gpu::Read) -> Option<Result<Vec<u8>, String>> {
+        let objects = self.objects.borrow();
+        let &(image, (x, y, width, height)) = objects.reads.get(Handle(read.id()))?;
+        let Some(texture) = objects.texture(image) else {
+            return Some(Err("a read's image gone".to_owned()));
+        };
+        let row = width as usize * 4;
+        let bytes = row * height as usize;
+        let Some(target) = self
+            .device
+            .newBufferWithLength_options(bytes.max(1), MTLResourceOptions::StorageModeShared)
+        else {
+            return Some(Err("a buffer to read into".to_owned()));
+        };
+        let Some(commands) = self.queue.commandBuffer() else {
+            return Some(Err("a command buffer".to_owned()));
+        };
+        let Some(blit) = commands.blitCommandEncoder() else {
+            return Some(Err("a blit encoder".to_owned()));
+        };
+
+        // SAFETY: the region within the image (the backend's caller asked it of a target of its size), into a buffer
+        // as large
+        unsafe {
+            blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toBuffer_destinationOffset_destinationBytesPerRow_destinationBytesPerImage(
+                texture,
+                0,
+                0,
+                MTLOrigin {
+                    x: x as usize,
+                    y: y as usize,
+                    z: 0,
+                },
+                MTLSize {
+                    width: width as usize,
+                    height: height as usize,
+                    depth: 1,
+                },
+                &target,
+                0,
+                row,
+                bytes,
+            );
+        }
+        blit.endEncoding();
+        commands.commit();
+        commands.waitUntilCompleted();
+
+        // SAFETY: the buffer holds `bytes` bytes, shared with the CPU, the GPU done with it
+        Some(Ok(unsafe {
+            std::slice::from_raw_parts(target.contents().cast::<u8>().as_ptr(), bytes)
+        }
+        .to_vec()))
+    }
+
     fn release(&self) {
         let freed = std::mem::take(&mut *self.released.borrow_mut());
         let objects = &mut *self.objects.borrow_mut();
@@ -631,11 +695,13 @@ impl Gpu for Memory {
                 Object::Buffer(id) => drop(objects.buffers.remove(Handle(id))),
                 Object::Table(id) => drop(objects.tables.remove(Handle(id))),
                 Object::Image(id) => drop(objects.images.remove(Handle(id))),
+                Object::Read(id) => drop(objects.reads.remove(Handle(id))),
             }
         }
         objects.buffers.release();
         objects.tables.release();
         objects.images.release();
+        objects.reads.release();
     }
 }
 

@@ -228,6 +228,7 @@ fn compare_cut(
     name: &str,
 ) {
     let scene = Scene {
+        ground: Vec::new(),
         view,
         backdrop: None,
         layers: lists.to_vec(),
@@ -266,6 +267,7 @@ fn compare_sunlit(
     );
 
     let scene = Scene {
+        ground: Vec::new(),
         view,
         backdrop: None,
         layers: std::iter::once(ground).chain(solid.iter().copied()).collect(),
@@ -603,6 +605,7 @@ fn frame_time() {
             );
 
             let scene = Scene {
+                ground: Vec::new(),
                 view: &view,
                 backdrop: None,
                 layers: vec![(&ground_list, &ground as &dyn Resources), (&layer.list, &layer)],
@@ -1185,6 +1188,7 @@ fn effect_ids() {
     effects.prepare(gpu, &view, ((WIDTH, HEIGHT), 0.0, 1.0), read);
 
     let scene = Scene {
+        ground: Vec::new(),
         view: &view,
         backdrop: None,
         layers: vec![
@@ -2133,6 +2137,7 @@ fn blocks_with_effects() {
     effects.prepare(gpu, &view, ((WIDTH, HEIGHT), 0.0, 1.0), read);
 
     let scene = Scene {
+        ground: Vec::new(),
         view: &view,
         backdrop: None,
         layers: layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect(),

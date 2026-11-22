@@ -106,6 +106,14 @@ pub(crate) mod testing {
             Ok(Image::new(self.next(), self.released.clone()))
         }
 
+        fn read(&self, _image: &Image, _region: (u32, u32, u32, u32)) -> isard_core::draw::gpu::Read {
+            isard_core::draw::gpu::Read::new(self.next(), self.released.clone())
+        }
+
+        fn take(&self, _read: &isard_core::draw::gpu::Read) -> Option<Result<Vec<u8>, String>> {
+            None
+        }
+
         fn release(&self) {}
     }
 }

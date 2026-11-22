@@ -83,7 +83,7 @@ impl Engine {
             timing.poll(self.gpu.queue.get_timestamp_period());
         }
         if let Some(copy) = self.depth_copy.get_mut() {
-            copy.poll();
+            copy.poll(&self.shared.memory);
         }
         self.poll_probe();
         // After the probes' answers: the top round the eye as fresh as it is
@@ -161,13 +161,11 @@ impl Engine {
                 .iter()
                 .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.wants_ground_depth(self.camera.zoom)));
 
-        self.ground_depth =
-            wants_ground.then(|| scene::SceneDepth::camera(&self.shared.memory, self.ground_depth.take(), (w, h)));
         if !wants_depth && let Some(copy) = self.depth_copy.get_mut() {
             copy.forget();
         }
 
-        self.prepare_targets((w, h), wants_depth);
+        self.prepare_targets((w, h), (wants_depth, wants_ground));
 
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
         // at the horizon shows the halo beyond, not the base)
@@ -792,7 +790,6 @@ impl Engine {
             .iter()
             .position(|&id| id == Id::Frame)
             .unwrap_or_else(|| unreachable!("the frame is a node of its graph"));
-        let mut copied = None;
         // The frame walked by the scene (`isard_scene::graph::walk`) for the nodes it describes: each of its lists the
         // backend's part in its place for now (`Placeholder`: the relief, then each layer, its hooks drawing it)
         let placeholders = self.placeholders(steps, view);
@@ -801,6 +798,14 @@ impl Engine {
                 view,
                 backdrop: Some(&*self.backdrop),
                 layers: self.scene_lists(&placeholders),
+                // The relief's ground: its stacks' lists
+                ground: placeholders
+                    .iter()
+                    .filter_map(|w| match w {
+                        Walked::Ground(_, list) => Some((list, &*self.raster_pass as &dyn isard_core::draw::Resources)),
+                        _ => None,
+                    })
+                    .collect(),
                 shadows: self
                     .scene
                     .as_ref()
@@ -825,7 +830,11 @@ impl Engine {
         self.encode_masks(&mut encoder, &encode);
         for &id in &ORDER[..at] {
             match id {
-                Id::GroundDepth => self.encode_ground_depth(&mut encoder, &encode, parts.as_mut()),
+                Id::GroundDepth => {
+                    if let Some(drawn) = node(id) {
+                        self.encode_depth_node(&mut encoder, &encode, parts.as_mut(), (drawn, false));
+                    }
+                }
                 Id::SunDepth | Id::SceneDepth => {
                     if let Some(drawn) = node(id) {
                         self.encode_depth_node(&mut encoder, &encode, parts.as_mut(), (drawn, id == Id::SunDepth));
@@ -884,18 +893,18 @@ impl Engine {
                 }
                 // Copied for what is under a screen point (`surface`), read back a frame or two later
                 Id::DepthCopy => {
-                    copied = self.scene_depth.as_ref().and_then(|depth| {
+                    if let Some(depth) = &self.scene_depth {
                         self.depth_copy
                             .borrow_mut()
                             .get_or_insert_with(|| surface::DepthCopy::new(&self.gpu.device))
                             .encode(
-                                (&self.gpu.device, &self.gpu.queue),
+                                (&self.shared.memory, &self.gpu.queue),
                                 &mut encoder,
                                 (&depth.color, self.gpu.size()),
                                 (view, self.pixel_ratio),
                                 (now, moving, &self.redraw),
-                            )
-                    });
+                            );
+                    }
                 }
                 // The frame's pass and after it: the second walk's
                 other => debug_assert!(false, "{other:?} before the frame's pass"),
@@ -1022,9 +1031,17 @@ impl Engine {
                     }
                 }
                 Id::Shadows => {
+                    // The scene's list, by the generic path
                     if let Some(scene) = &self.scene {
+                        let shadows = scene.shadows();
+
                         pass.part(Part::Shadows);
-                        scene.draw(pass.render(), &self.shared);
+                        crate::render::draw::encode(
+                            pass.render(),
+                            (shadows.list(), &crate::render::draw::Walked(shadows)),
+                            isard_core::draw::Pass::Color,
+                            &encode,
+                        );
                     }
                 }
                 // Each in its columns of the swipe, as the layer itself
@@ -1120,12 +1137,12 @@ impl Engine {
             .zip(parts)
             .and_then(|(timing, parts)| timing.finish(&self.gpu.device, &mut encoder, (self.frame, parts)));
 
+        // The reads asked of the memory this frame, copied after what it draws, mapped once sent
+        self.shared.memory.encode_reads(&mut encoder);
         self.gpu.queue.submit([encoder.finish()]);
+        self.shared.memory.map_reads();
         if let (Some(timing), Some(buffer)) = (&self.timing, &read) {
             timing.map(buffer);
-        }
-        if let (Some(slot), Some(copy)) = (copied, self.depth_copy.borrow().as_ref()) {
-            copy.map(slot);
         }
         if let Some(frame) = frame {
             frame.present(&self.gpu.queue);
@@ -1174,32 +1191,21 @@ impl Engine {
         pass.render().set_scissor_rect(0, 0, width, height);
     }
 
-    /// The relief's ground alone from the camera (`Frame::ground_depth`), its depth in a color
-    fn encode_ground_depth(
-        &self,
-        encoder: &mut wgpu::CommandEncoder,
-        encode: &Encode,
-        mut parts: Option<&mut timing::FrameParts>,
-    ) {
-        if let Some(ground) = &self.ground_depth {
-            let writes = parts.as_mut().and_then(|p| p.next(Part::Ground));
-            let mut pass = ground.pass(encoder, true, writes);
-
-            self.raster_pass
-                .encode_depth(&mut pass, encode.view, encode.view_group, &self.grid, false);
-        }
-    }
-
     /// The frame graph's targets at the canvas's `size` (`isard_scene::graph::Targets`): the sun's map with a sun, the
     /// camera's depth when `camera` (its readers: the shadows, the layers hidden behind the buildings, the analyses)
-    fn prepare_targets(&mut self, size: (u32, u32), camera: bool) {
+    fn prepare_targets(&mut self, size: (u32, u32), (camera, ground): (bool, bool)) {
         self.targets
             .prepare(&self.shared.memory, size, (self.sun_view.is_some(), camera, false))
+            .and_then(|()| self.targets.prepare_ground(&self.shared.memory, size, ground))
             .unwrap_or_else(|e| unreachable!("the frame's targets within the device's textures: {e}"));
         self.scene_depth = self
             .targets
             .camera()
-            .map(|images| scene::SceneDepth::of(&self.shared.memory, images, size));
+            .map(|images| scene::SceneDepth::of(&self.shared.memory, images));
+        self.ground_depth = self
+            .targets
+            .ground()
+            .map(|images| scene::SceneDepth::of(&self.shared.memory, images));
     }
 
     /// The frame's `steps` as the frame graph walks them, in their order: a stack of rasters by its list (`Ground::list`,
@@ -1418,7 +1424,7 @@ impl Engine {
         else {
             return;
         };
-        let into = scene::SceneDepth::of(&self.shared.memory, (colour, depth), (0, 0));
+        let into = scene::SceneDepth::of(&self.shared.memory, (colour, depth));
         let writes = parts.as_mut().and_then(|p| p.next(Part::Shadows));
         // The sun's map read compared by its depth, its color not kept; the camera's color read by the frame
         let mut pass = into.pass(encoder, !from_sun, writes);

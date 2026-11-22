@@ -241,6 +241,8 @@ pub enum Object {
     Table(u32),
     /// A texture the backend made itself (`Image`), by its number
     Image(u32),
+    /// A read back asked of the backend (`Read`), by its number
+    Read(u32),
 }
 
 /// The objects given back since the backend last freed them, shared by its handles (one thread: see the module)
@@ -320,6 +322,34 @@ impl Image {
 impl Drop for Image {
     fn drop(&mut self) {
         self.released.borrow_mut().push(Object::Image(self.id));
+    }
+}
+
+/// A read back asked of the backend (`Gpu::read`): an image's region's bytes, row after row packed, once the GPU has
+/// drawn what the frame it was asked in drew there (`Gpu::take`); given back when dropped (taken or not)
+#[derive(Debug)]
+pub struct Read {
+    id: u32,
+    released: Released,
+}
+
+impl Read {
+    /// The backend's handle (`id`) of a read, given back into `released` when dropped. For a backend only
+    #[must_use]
+    pub const fn new(id: u32, released: Released) -> Self {
+        Self { id, released }
+    }
+
+    /// Its number in the backend's reads
+    #[must_use]
+    pub const fn id(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Drop for Read {
+    fn drop(&mut self) {
+        self.released.borrow_mut().push(Object::Read(self.id));
     }
 }
 
@@ -537,6 +567,14 @@ pub trait Gpu {
     ///
     /// When it passes the device's largest texture
     fn target_layers(&self, format: TargetFormat, size: (u32, u32), layers: u32) -> Result<Image, String>;
+
+    /// Asks for the bytes of `image`'s region (`x`, `y`, width, height, texels), read once the GPU has drawn what
+    /// this frame draws there: the picking's pixels, a probe's
+    fn read(&self, image: &Image, region: (u32, u32, u32, u32)) -> Read;
+
+    /// The bytes `read` asked for, its rows packed (4 bytes a texel of a target in colors), once they arrived; None
+    /// while on their way, an error if they cannot be read
+    fn take(&self, read: &Read) -> Option<Result<Vec<u8>, String>>;
 
     /// Frees what was given back: called once per frame, at its start, by every way the frame is drawn (the page's, an
     /// immersive session's), before the layers make their lists again
