@@ -189,6 +189,14 @@ fn groups_of(bindings: draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
             None,
             None,
         ]),
+        draw::Bindings::Heat { heat } => Some([
+            Some((
+                groups::heat(shared, &shared.materials.network.get()?.heat_layout, &heat),
+                heat.offset,
+            )),
+            None,
+            None,
+        ]),
         draw::Bindings::Own { .. } => None,
     }
 }
@@ -242,7 +250,8 @@ impl Materials {
             Material::Lines { .. } => self.lines.get().map(|lines| &lines.steps),
             Material::Fills { .. } | Material::FillFeatures => self.fills.get().map(|fills| &fills.steps),
             Material::Volumes => self.volumes.get().map(|volumes| &volumes.steps),
-            Material::Network { .. } => self.network.get().map(|network| &network.steps),
+            Material::Network { .. } | Material::NetworkHeat => self.network.get().map(|network| &network.steps),
+            Material::HeatBlur | Material::HeatLay => self.network.get().map(|network| &network.heat),
             Material::Flow => self.flow.get().map(|flow| &flow.steps),
             Material::Tiles3d { .. } | Material::TilePoints => self.tiles3d.get().map(|tiles| &tiles.steps),
             #[cfg(not(feature = "webgl"))]

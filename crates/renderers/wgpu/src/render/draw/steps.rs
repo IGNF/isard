@@ -300,10 +300,18 @@ const fn blend(blend: Blend) -> Option<wgpu::BlendState> {
         Blend::Replace => None,
         Blend::Alpha => Some(crate::render::BLEND),
         Blend::Add => Some(crate::render::ADD),
+        Blend::Sum => Some(wgpu::BlendState { color: SUM, alpha: SUM }),
         Blend::Premultiplied => Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
         Blend::Multiply => Some(crate::render::MULTIPLY),
     }
 }
+
+/// Added, alpha too (`Blend::Sum`)
+const SUM: wgpu::BlendComponent = wgpu::BlendComponent {
+    src_factor: wgpu::BlendFactor::One,
+    dst_factor: wgpu::BlendFactor::One,
+    operation: wgpu::BlendOperation::Add,
+};
 
 /// A step's depth test
 const fn compare(compare: Compare) -> wgpu::CompareFunction {

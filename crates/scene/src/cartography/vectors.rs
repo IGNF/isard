@@ -901,7 +901,10 @@ impl Resources for VectorLayer {
             | Material::Splats
             | Material::SplatsAlone
             | Material::SplatsCompose
-            | Material::FillFeatures => None,
+            | Material::FillFeatures
+            | Material::NetworkHeat
+            | Material::HeatBlur
+            | Material::HeatLay => None,
         }
     }
 

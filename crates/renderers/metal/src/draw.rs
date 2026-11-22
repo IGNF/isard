@@ -223,6 +223,7 @@ fn groups_of(bindings: Bindings<'_>) -> Vec<Group<'_>> {
         Bindings::Splats { layer, tile, data } => vec![layer, tile, data],
         Bindings::SplatsAlone { layer, depth } => vec![layer, Group::tables(&[]), depth],
         Bindings::SplatsCompose { laid } => vec![laid],
+        Bindings::Heat { heat } => vec![heat],
         Bindings::Points { points } => vec![points],
         Bindings::Edl { edl } => vec![edl],
         Bindings::Volumes {
@@ -485,6 +486,7 @@ const fn factors(blend: Blend) -> Option<[MTLBlendFactor; 4]> {
         Blend::Replace => None,
         Blend::Alpha => Some([MTLBlendFactor::SourceAlpha, over, one, over]),
         Blend::Add => Some([one, one, zero, one]),
+        Blend::Sum => Some([one, one, one, one]),
         Blend::Premultiplied => Some([one, over, one, over]),
         Blend::Multiply => Some([MTLBlendFactor::DestinationColor, zero, zero, one]),
     }

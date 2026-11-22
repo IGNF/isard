@@ -161,8 +161,10 @@ pub enum Blend {
     /// Over what is drawn by their alpha, the target's alpha kept growing (`src·a + dst·(1 − a)`, alpha
     /// `src + dst·(1 − a)`)
     Alpha,
-    /// Added (`src + dst`, both): the lights at night
+    /// Added (`src + dst`), the target's alpha kept: the lights at night
     Add,
+    /// Added, alpha too (`src + dst`, both): a network's heat map, its weights summed
+    Sum,
     /// Premultiplied by their alpha, over what is drawn (`src + dst·(1 − a)`, both): the ground's stack, composited
     /// by its shader
     Premultiplied,
@@ -794,6 +796,37 @@ const FILL_FEATURES: [Step; 1] = [Step {
     blend: Blend::Replace,
 }];
 
+/// A network's lines added into its heat map (`Material::NetworkHeat`), thin, as weights
+const NETWORK_HEAT: [Step; 1] = [Step {
+    vertex: "vertex",
+    fragment: "fragment_heat",
+    depth_write: false,
+    compare: Compare::Always,
+    stencil: Stencil::None,
+    colors: true,
+    blend: Blend::Sum,
+}];
+/// Its heat map blurred into its other target (`Material::HeatBlur`), over the screen
+const HEAT_BLUR: [Step; 1] = [Step {
+    vertex: "vertex",
+    fragment: "fragment_blur",
+    depth_write: false,
+    compare: Compare::Always,
+    stencil: Stencil::None,
+    colors: true,
+    blend: Blend::Replace,
+}];
+/// Its heat map laid over the frame (`Material::HeatLay`), premultiplied, the frame's depth neither tested nor written
+const HEAT_LAY: [Step; 1] = [Step {
+    vertex: "vertex",
+    fragment: "fragment_lay",
+    depth_write: false,
+    compare: Compare::Always,
+    stencil: Stencil::None,
+    colors: true,
+    blend: Blend::Premultiplied,
+}];
+
 /// A layer's own targets off the frame (`Material::offscreen`): its colors' formats, and whether it has a depth
 #[derive(Clone, Copy, Debug)]
 pub struct Offscreen {
@@ -1231,7 +1264,8 @@ impl Material {
             Self::Lines { .. } => Shader::Lines,
             Self::Fills { .. } | Self::FillFeatures => Shader::Fills,
             Self::Volumes => Shader::Volumes,
-            Self::Network { .. } => Shader::Network,
+            Self::Network { .. } | Self::NetworkHeat => Shader::Network,
+            Self::HeatBlur | Self::HeatLay => Shader::Heat,
             Self::Flow => Shader::Flow,
             Self::Symbols { .. } => Shader::Symbols,
             Self::Models { .. } => Shader::Models,
@@ -1273,6 +1307,10 @@ impl Material {
                 colors: &[TargetFormat::Ids],
                 depth: false,
             },
+            Self::NetworkHeat | Self::HeatBlur => Offscreen {
+                colors: &[TargetFormat::Heat],
+                depth: false,
+            },
             _ => Offscreen {
                 colors: &[TargetFormat::Packed, TargetFormat::Packed],
                 depth: true,
@@ -1286,7 +1324,14 @@ impl Material {
     pub const fn view(self) -> bool {
         !matches!(
             self,
-            Self::Space | Self::Atmosphere | Self::Globe | Self::Shade | Self::Edl | Self::SplatsCompose
+            Self::Space
+                | Self::Atmosphere
+                | Self::Globe
+                | Self::Shade
+                | Self::Edl
+                | Self::SplatsCompose
+                | Self::HeatBlur
+                | Self::HeatLay
         )
     }
 
@@ -1326,7 +1371,7 @@ impl Material {
                 cull: false,
             },
             // Each piece a strip built on screen, as a line layer's
-            Self::Network { .. } => Vertices {
+            Self::Network { .. } | Self::NetworkHeat => Vertices {
                 buffers: LINE_BUFFERS.split_at(1).0,
                 topology: Topology::Strip,
                 front: Winding::Counterclockwise,
@@ -1351,14 +1396,19 @@ impl Material {
                 cull: !lifted,
             },
             // A triangle over the screen, its corners from their number alone
-            Self::Space | Self::Atmosphere | Self::Shade | Self::Edl | Self::SplatsCompose | Self::FillFeatures => {
-                Vertices {
-                    buffers: &[],
-                    topology: Topology::Triangles,
-                    front: Winding::Counterclockwise,
-                    cull: false,
-                }
-            }
+            Self::Space
+            | Self::Atmosphere
+            | Self::Shade
+            | Self::Edl
+            | Self::SplatsCompose
+            | Self::FillFeatures
+            | Self::HeatBlur
+            | Self::HeatLay => Vertices {
+                buffers: &[],
+                topology: Topology::Triangles,
+                front: Winding::Counterclockwise,
+                cull: false,
+            },
             // Its far side culled
             Self::Globe => Vertices {
                 buffers: &GLOBE_BUFFERS,
@@ -1419,11 +1469,6 @@ impl Material {
             (Self::Points { lit: false }, Pass::Color) => &POINT_CLOUD,
             (Self::Points { lit: true }, Pass::Offscreen) => &POINTS_INTO_EDL,
             (Self::Points { .. }, Pass::Pick) => &PICK_POINT_CLOUD,
-            (Self::Edl, Pass::Color) => &EDL,
-            (Self::FillFeatures, Pass::Offscreen) => &FILL_FEATURES,
-            (Self::Splats, Pass::Color) => &SPLAT_STEPS,
-            (Self::SplatsAlone, Pass::Offscreen) => &SPLATS_ALONE,
-            (Self::SplatsCompose, Pass::Color) => &SPLATS_LAID,
             (Self::Volumes, Pass::Pick) => &PICK_VOLUMES,
             (
                 Self::Fills {
@@ -1437,20 +1482,27 @@ impl Material {
             (Self::Ground { lifted: true }, Pass::Color) => &LIFTED_GROUND,
             (Self::Ground { lifted: true }, Pass::Depth) => &GROUND_DEPTH,
             (Self::Ground { lifted: true }, Pass::Pick) => &GROUND_PICK,
-            (Self::Space, Pass::Color) => &SPACE,
-            (Self::Atmosphere, Pass::Color) => &ATMOSPHERE,
-            (Self::Globe, Pass::Color) => &GLOBE,
-            (Self::Shade, Pass::Color) => &SHADE,
+            (
+                Self::Space
+                | Self::Atmosphere
+                | Self::Globe
+                | Self::Shade
+                | Self::Edl
+                | Self::Splats
+                | Self::SplatsAlone
+                | Self::SplatsCompose
+                | Self::FillFeatures
+                | Self::NetworkHeat
+                | Self::HeatBlur
+                | Self::HeatLay,
+                _,
+            ) => screen_steps(self, pass),
             (
                 Self::TileFills { .. }
                 | Self::TileLines { .. }
                 | Self::TileGlow
                 | Self::TileCircles
                 | Self::Ground { .. }
-                | Self::Space
-                | Self::Atmosphere
-                | Self::Globe
-                | Self::Shade
                 | Self::Circles
                 | Self::Fills { .. }
                 | Self::Volumes
@@ -1458,17 +1510,32 @@ impl Material {
                 | Self::Flow
                 | Self::Symbols { .. }
                 | Self::TilePoints
-                | Self::Points { .. }
-                | Self::Edl
-                | Self::Splats
-                | Self::SplatsAlone
-                | Self::SplatsCompose
-                | Self::FillFeatures,
+                | Self::Points { .. },
                 _,
             )
             // Only lit points are drawn off the frame
             | (_, Pass::Offscreen) => &[],
         }
+    }
+}
+
+/// The steps of the backdrop, of the materials over the screen and of those a layer draws off the frame or lays over it
+/// (`Material::steps`)
+const fn screen_steps(material: Material, pass: Pass) -> &'static [Step] {
+    match (material, pass) {
+        (Material::Space, Pass::Color) => &SPACE,
+        (Material::Atmosphere, Pass::Color) => &ATMOSPHERE,
+        (Material::Globe, Pass::Color) => &GLOBE,
+        (Material::Shade, Pass::Color) => &SHADE,
+        (Material::Edl, Pass::Color) => &EDL,
+        (Material::Splats, Pass::Color) => &SPLAT_STEPS,
+        (Material::SplatsAlone, Pass::Offscreen) => &SPLATS_ALONE,
+        (Material::SplatsCompose, Pass::Color) => &SPLATS_LAID,
+        (Material::FillFeatures, Pass::Offscreen) => &FILL_FEATURES,
+        (Material::NetworkHeat, Pass::Offscreen) => &NETWORK_HEAT,
+        (Material::HeatBlur, Pass::Offscreen) => &HEAT_BLUR,
+        (Material::HeatLay, Pass::Color) => &HEAT_LAY,
+        _ => &[],
     }
 }
 
@@ -1639,6 +1706,9 @@ mod tests {
             Material::SplatsAlone,
             Material::SplatsCompose,
             Material::FillFeatures,
+            Material::NetworkHeat,
+            Material::HeatBlur,
+            Material::HeatLay,
         ];
 
         for material in materials {
