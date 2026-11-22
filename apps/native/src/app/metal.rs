@@ -1,15 +1,18 @@
 //! The map drawn on Metal without wgpu (`--backend metal`, #528): the engine without a GPU (`isard_engine::map::Map`:
 //! its camera, its raster layers over the relief, its frame prepared) drawn by `isard-metal` from the frame's graph
 //! (`isard_scene::graph::walk`) into the window's `CAMetalLayer`. What it shows so far: the basemap over the relief,
-//! the sky and the globe, moved with the mouse (a drag pans, the wheel zooms round the cursor, a right drag turns and
-//! tilts). The buildings, the labels, the sun and the night stay the wgpu backend's for now.
+//! the sky and the globe, the buildings raised from OpenFreeMap's tiles (`buildings`, the same as on wgpu: they feed
+//! the map through `MapTarget`), moved with the mouse (a drag pans, the wheel zooms round the cursor, a right drag
+//! turns and tilts). The labels, the sun and the night stay the wgpu backend's for now.
 
+use super::buildings::{Buildings, Template};
 use super::map::{Basemap, View};
-use super::network::{self, Wake};
+use super::network::{self, Shared, Wake};
+use super::target::MapTarget;
 use super::{Arrived, images};
 use isard_core::draw::Resources;
 use isard_core::draw::gpu::Gpu;
-use isard_core::draw::graph::Listed;
+use isard_core::draw::graph::{Layering, Listed};
 use isard_core::view::camera::{ReliefTops, View as CameraView};
 use isard_engine::host::native::{run_tasks, set_decoder, set_network};
 use isard_engine::layer::SceneLayer;
@@ -34,6 +37,8 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy}
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Window, WindowId};
 
+/// The source tiles kept in memory for the levels cut from them (the application's, as on wgpu)
+const SOURCE_TILES: usize = 64;
 /// The frame's background where nothing is drawn (the space behind the globe draws over it)
 const CLEAR: [f64; 4] = [0.02, 0.02, 0.05, 1.0];
 /// Degrees a right drag turns and tilts per CSS pixel
@@ -96,7 +101,7 @@ struct Running {
 }
 
 /// The map on Metal: the renderer, the engine's map, its sky and globe, the frame graph's targets
-struct Drawing {
+pub struct Drawing {
     renderer: Renderer,
     map: MetalMap,
     backdrop: Backdrop,
@@ -104,6 +109,8 @@ struct Drawing {
     /// Asks for a frame (what the rasters call once their tiles are in)
     redraw: Rc<dyn Fn()>,
     started: Instant,
+    /// The buildings raised from OpenFreeMap's tiles, fed once a frame (the application's, as on wgpu)
+    buildings: Option<Buildings>,
 }
 
 /// Where a frame goes: a window's drawable, presented; or read back (RGBA8, row after row)
@@ -288,26 +295,43 @@ impl Drawing {
         map.layers
             .add(Slot::Raster(Box::new(basemap(gpu, &map, options.basemap))));
 
-        Self {
+        let mut drawing = Self {
             renderer,
             map,
             backdrop,
             targets: Targets::default(),
             redraw,
             started: Instant::now(),
+            buildings: None,
+        };
+        let shared = Arc::new(Shared::new(http, SOURCE_TILES));
+
+        match Buildings::new(&mut drawing, &shared, &Template::default(), wake) {
+            Ok(buildings) => drawing.buildings = Some(buildings),
+            Err(error) => eprintln!("isard-native: the buildings: {error}"),
         }
+
+        drawing
     }
 
     /// Prepares the map's frame of `size` (device pixels) at `ratio` device pixels per CSS pixel
     /// (`Map::prepare_slots`), walks its graph and draws it on Metal into `output`; whether tiles still load
     fn frame(&mut self, (size, ratio): ((u32, u32), f64), output: Output<'_>) -> Result<bool, String> {
+        let now = self.started.elapsed().as_secs_f64() * 1000.0;
+
+        (self.map.nav.camera.width, self.map.nav.camera.height) =
+            (f64::from(size.0) / ratio, f64::from(size.1) / ratio);
+
+        let mut buildings = self.buildings.take();
+        let waiting = buildings.as_mut().is_some_and(|b| b.update(self, now));
+
+        self.buildings = buildings;
+
         let map = &mut self.map;
 
-        (map.nav.camera.width, map.nav.camera.height) = (f64::from(size.0) / ratio, f64::from(size.1) / ratio);
         map.frame += 1;
         follow_relief(map);
 
-        let now = self.started.elapsed().as_secs_f64() * 1000.0;
         let moving = map.nav.moving(now);
         let view = map.nav.camera.view();
         let ctx = DrawContext {
@@ -324,7 +348,15 @@ impl Drawing {
 
         gpu.release();
 
-        let (steps, loading) = map.prepare_slots(gpu, &ctx, (&[], Vec::new()), &mut Hooks);
+        let mut hooks = Hooks {
+            gpu,
+            view: &view,
+            pixel_ratio: ratio,
+            canvas: size,
+            now,
+        };
+        let (steps, loading) = map.prepare_slots(gpu, &ctx, (&[], Vec::new()), &mut hooks);
+        let loading = loading || waiting;
 
         map.ground.upload(gpu);
         self.backdrop.prepare(
@@ -334,21 +366,45 @@ impl Drawing {
         );
         self.targets.prepare(gpu, size, (false, false, false))?;
 
-        // The ground's stacks in their order (no layer over them yet)
-        let lists: Vec<_> = steps
+        // The ground's stacks and the layers in their order, each layer laid as its state says
+        let ground: Vec<_> = steps
             .iter()
-            .filter_map(|step| match step {
+            .map(|step| match step {
                 Step::Rasters(draw) => Some(map.ground.list(*draw, &view)),
                 Step::Layer(_) => None,
             })
             .collect();
+        let mut layers = Vec::new();
+
+        for (step, ground) in steps.iter().zip(&ground) {
+            match (step, ground) {
+                (Step::Rasters(_), Some(list)) => layers.push(Listed::from((list, &map.ground as &dyn Resources))),
+                (Step::Layer(i), _) => {
+                    let Some((_, Slot::Layer(layer))) = map.layers.get(*i) else {
+                        continue;
+                    };
+                    let layering = Layering {
+                        repeats: layer.repeats(),
+                        above_shadows: layer.above_shadows(),
+                        columns: None,
+                    };
+
+                    layers.extend(layer.stages().into_iter().chain(std::iter::once(layer.list())).map(
+                        |(list, resources)| Listed {
+                            list,
+                            resources,
+                            layering,
+                        },
+                    ));
+                }
+                _ => {}
+            }
+        }
+
         let scene = Scene {
             view: &view,
             backdrop: Some(&self.backdrop),
-            layers: lists
-                .iter()
-                .map(|list| Listed::from((list, &map.ground as &dyn Resources)))
-                .collect(),
+            layers,
             copies: &[],
             ground: Vec::new(),
             shadows: None,
@@ -457,18 +513,40 @@ impl Probes for NoProbes {
 }
 
 /// What the map's preparation asks of the engine on Metal: its layers the scene's, prepared from the frame alone
-struct Hooks;
+struct Hooks<'a> {
+    gpu: &'a isard_metal::memory::Memory,
+    view: &'a CameraView,
+    pixel_ratio: f64,
+    canvas: (u32, u32),
+    now: f64,
+}
 
-impl FrameHooks<dyn SceneLayer, ()> for Hooks {
+impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
     fn place_labels(&mut self, _: &MetalMap, _: &mut Layers<dyn SceneLayer, ()>) {}
 
     fn prepare_layer(
         &mut self,
-        _: &MetalMap,
-        _: &mut (dyn SceneLayer + 'static),
-        _: Option<&RasterSource<()>>,
+        map: &MetalMap,
+        layer: &mut (dyn SceneLayer + 'static),
+        drape: Option<&RasterSource<()>>,
     ) -> bool {
-        false
+        use isard_core::draw::overlay::TilePool;
+
+        layer.prepare(&isard_scene::Frame {
+            gpu: self.gpu,
+            camera: &map.nav.camera,
+            view: self.view,
+            sun: None,
+            pixel_ratio: self.pixel_ratio,
+            relief: map.terrain.as_ref().map(|(source, e)| (source as &dyn TilePool, *e)),
+            drape: drape.map(|source| source as &dyn TilePool),
+            night: 0.0,
+            canvas: self.canvas,
+            effect_ids: false,
+            images: isard_scene::Images::default(),
+            now: self.now,
+            float_targets: true,
+        })
     }
 }
 
@@ -551,4 +629,117 @@ fn metal_layer(window: &Window, renderer: &Renderer) -> Result<Retained<CAMetalL
     }
 
     Ok(layer)
+}
+
+/// The map on Metal as the application's layers feed it (the buildings), through `isard-engine`'s API
+impl MapTarget for Drawing {
+    fn add_vector_tiles(&mut self) -> Result<u32, String> {
+        let layer = isard_scene::cartography::vectors::VectorLayer::new(self.renderer.memory());
+
+        Ok(self.map.layers.add(Slot::Layer(Box::new(layer))))
+    }
+
+    fn set_vector_sublayers(
+        &mut self,
+        id: u32,
+        kinds: &[u8],
+        zooms: &[f64],
+        visible: &[u8],
+        dashes: &[f32],
+        opacities: &[f32],
+        caps: &[u8],
+        lit: &[u8],
+        joins: &[f32],
+        translates: &[f32],
+        patterned: &[u8],
+    ) {
+        self.map.set_vector_sublayers(
+            id,
+            &isard_core::cartography::vector_layer::SublayerArrays {
+                kinds,
+                zooms,
+                visible,
+                dashes,
+                opacities,
+                caps,
+                lit,
+                joins,
+                translates,
+                patterned,
+            },
+        );
+    }
+
+    fn camera_as_moved(&self) -> isard_core::view::camera::Camera {
+        let mut camera = self.map.nav.camera.clone();
+
+        if let Some((pitch, zoom)) = self.map.nav.held {
+            (camera.pitch, camera.zoom) = (pitch, zoom);
+        }
+
+        camera
+    }
+
+    fn vector_tiles_in_view(&self, min_z: u8, max_z: u8, reach: f64, previous: &[u32]) -> Vec<u32> {
+        self.map.vector_tiles_in_view((min_z, max_z), reach, previous)
+    }
+
+    fn restore_vector_tile(&mut self, id: u32, key: u32) -> bool {
+        self.map.restore_vector_tile(id, key)
+    }
+
+    fn remove_vector_tile(&mut self, id: u32, key: u32, keep: bool) {
+        self.map.remove_vector_tile(id, key, keep);
+    }
+
+    fn set_vector_tile_mesh(
+        &mut self,
+        id: u32,
+        key: u32,
+        points: &[f64],
+        ring_start: &[u32],
+        polygon_start: &[u32],
+        polygon_feature: &[u32],
+        fill_start: &[u32],
+        vertices: &[u8],
+        indices: &[u32],
+        fill_ranges: &[u32],
+        prism: bool,
+        pieces: &[u8],
+        line_table: &[f32],
+        line_ranges: &[u32],
+        blocks: &[u8],
+        block_indices: &[u32],
+        block_ranges: &[u32],
+        bounds: &[f64],
+        feature_sublayer: &[u16],
+    ) -> Result<(), String> {
+        self.map.set_vector_tile_mesh(
+            self.renderer.memory(),
+            (id, key),
+            &isard_engine::api::TileMesh {
+                points,
+                ring_start,
+                polygon_start,
+                polygon_feature,
+                fill_start,
+                vertices,
+                indices,
+                fill_ranges,
+                prism,
+                pieces,
+                line_table,
+                line_ranges,
+                blocks,
+                block_indices,
+                block_ranges,
+                bounds,
+                feature_sublayer,
+            },
+        )
+    }
+
+    fn set_feature_style(&mut self, id: u32, style: &[f32], key: Option<u32>) {
+        self.map.set_feature_style(self.renderer.memory(), (id, key), style);
+    }
 }

@@ -11,6 +11,7 @@ mod map;
 mod metal;
 mod network;
 mod profile;
+mod target;
 
 use controls::Controls;
 use isard_wgpu::Engine;

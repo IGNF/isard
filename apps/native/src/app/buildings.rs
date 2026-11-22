@@ -8,6 +8,7 @@
 //! GPU, shown again as it is if the view comes back.
 
 use super::network::{Shared, Wake};
+use super::target::MapTarget;
 use glam::DVec2;
 use isard_core::cartography::vector_tiles::{self, TileFills, TileLines, TileMesh, cut};
 use isard_core::city::extrusion::Roofs;
@@ -15,7 +16,6 @@ use isard_core::data::mvt::{self, Kind};
 use isard_core::mesh::polylines::Polylines;
 use isard_core::mesh::shapes::Polygons;
 use isard_core::style::{COLOR as COLOR_AT, FLOATS, SECOND_COLOR, SIZE, SIZE2};
-use isard_wgpu::Engine;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -78,7 +78,12 @@ pub struct Buildings {
 
 impl Buildings {
     /// The layer on `engine`, its tiles fetched through `http`, `wake` called once each one is ready
-    pub fn new(engine: &mut Engine, http: &Arc<Shared>, template: &Template, wake: &Wake) -> Result<Self, String> {
+    pub fn new(
+        engine: &mut impl MapTarget,
+        http: &Arc<Shared>,
+        template: &Template,
+        wake: &Wake,
+    ) -> Result<Self, String> {
         let id = engine.add_vector_tiles()?;
         let (jobs, queue) = channel::<Job>();
         let (finished, done) = channel();
@@ -136,7 +141,7 @@ impl Buildings {
 
     /// Once a frame, before it is drawn: the tiles ready uploaded, those in view asked for (every `MOVE_REFRESH_MS`
     /// while the camera moves, once it stops), those no longer needed let go. Whether tiles are still on their way
-    pub fn update(&mut self, engine: &mut Engine, now: f64) -> bool {
+    pub fn update(&mut self, engine: &mut impl MapTarget, now: f64) -> bool {
         let mut arrived = false;
 
         while let Ok((tile, ready)) = self.done.try_recv() {
@@ -182,7 +187,7 @@ impl Buildings {
     }
 
     /// The tiles in view asked for: shown again if parked, else read; those asked for out of view dropped
-    fn ask(&mut self, engine: &mut Engine) {
+    fn ask(&mut self, engine: &mut impl MapTarget) {
         self.in_view = engine.vector_tiles_in_view(0, OVERZOOM_LEVEL, f64::INFINITY, &self.in_view);
 
         let view: Vec<Tile> = tiles_of(&self.in_view).collect();
@@ -226,7 +231,7 @@ impl Buildings {
     }
 
     /// The tiles drawn out of view whose ground the view's tiles all cover now: parked
-    fn release(&mut self, engine: &mut Engine) {
+    fn release(&mut self, engine: &mut impl MapTarget) {
         let view: Vec<Tile> = tiles_of(&self.in_view).collect();
         let gone: Vec<Tile> = self
             .drawn
@@ -252,7 +257,7 @@ impl Buildings {
         *self.keys.entry(tile).or_insert(next)
     }
 
-    fn install(&mut self, engine: &mut Engine, tile: Tile, ready: &Ready) {
+    fn install(&mut self, engine: &mut impl MapTarget, tile: Tile, ready: &Ready) {
         let key = self.key(tile);
         let mesh = &ready.mesh;
         let fill_ranges: Vec<u32> = mesh
