@@ -231,7 +231,7 @@ impl Engine {
 
     /// The Mercator position on the ground (the relief) under a screen point (CSS pixels), None above the horizon
     pub fn ground_mercator(&self, x: f64, y: f64) -> Option<glam::DVec2> {
-        self.nav.ground_mercator(&self.ground(), x, y)
+        self.nav.ground_mercator(&self.ground_view(), x, y)
     }
 }
 

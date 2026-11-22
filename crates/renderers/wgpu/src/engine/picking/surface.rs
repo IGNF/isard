@@ -318,7 +318,7 @@ impl Engine {
     #[wasm_bindgen(unchecked_return_type = "[lon: number, lat: number, height: number] | undefined")]
     #[must_use]
     pub fn surface(&self, x: f64, y: f64) -> JsValue {
-        let Some((m, altitude, ground)) = self.nav.surface_point(&self.ground(), x, y) else {
+        let Some((m, altitude, ground)) = self.nav.surface_point(&self.ground_view(), x, y) else {
             return JsValue::UNDEFINED;
         };
         let at = camera::lon_lat(m);
