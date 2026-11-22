@@ -4,9 +4,11 @@
 //! state without a GPU (`layer::LayerState`), the renderer's hooks over it; the loading state of the tiles of the
 //! layers loaded by tree (`loading`).
 
+pub mod api;
 pub mod host;
 pub mod layer;
 pub mod loading;
 pub mod map;
 pub mod navigation;
 pub mod raster;
+pub mod symbols;

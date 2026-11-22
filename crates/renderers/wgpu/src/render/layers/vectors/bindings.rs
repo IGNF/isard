@@ -3,8 +3,7 @@
 
 use super::VectorLayer;
 use crate::engine::Engine;
-use glam::DVec2;
-use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays, ranges};
+use isard_core::cartography::vector_layer::SublayerArrays;
 use isard_core::cartography::vector_tiles::{self, TileFills, TileLines};
 use isard_core::city::extrusion::Roofs;
 use isard_core::mesh::polylines::Polylines;
@@ -54,22 +53,21 @@ impl Engine {
         translates: &[f32],
         patterned: &[u8],
     ) {
-        let sublayers = Sublayer::parse(&SublayerArrays {
-            kinds,
-            zooms,
-            visible,
-            dashes,
-            opacities,
-            caps,
-            lit,
-            joins,
-            translates,
-            patterned,
-        });
-
-        if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
-            layer.sublayers = sublayers;
-        }
+        self.map.set_vector_sublayers(
+            id,
+            &SublayerArrays {
+                kinds,
+                zooms,
+                visible,
+                dashes,
+                opacities,
+                caps,
+                lit,
+                joins,
+                translates,
+                patterned,
+            },
+        );
     }
 
     /// Adds or replaces tile `key` of a vector tile layer: its polygons as for `addFills` (`fill_start`: the first
@@ -218,65 +216,44 @@ impl Engine {
         bounds: &[f64],
         feature_sublayer: &[u16],
     ) -> Result<(), crate::host::Error> {
-        let points = vector_tiles::points(points);
-        let corner = |k: usize| {
-            DVec2::new(
-                bounds.get(k).copied().unwrap_or(0.0),
-                bounds.get(k + 1).copied().unwrap_or(0.0),
-            )
-        };
-        let ready = ReadyTile {
-            vertices,
-            indices,
-            fill_ranges: ranges::<2>(fill_ranges),
-            prism,
-            pieces,
-            line_table,
-            line_ranges: ranges::<1>(line_ranges).into_iter().map(|[r]| r).collect(),
-            blocks,
-            block_indices,
-            block_ranges: ranges::<1>(block_ranges).into_iter().map(|[r]| r).collect(),
-            min: corner(0),
-            max: corner(2),
-        };
-        let fills = TileFills {
-            polygons: Polygons {
-                points: &points,
-                ring_start,
-                polygon_start,
-            },
-            feature: polygon_feature,
-            start: fill_start,
-            raised: &[],
-            // Its blocks already made
-            tile: None,
-            roofs: Roofs::default(),
-        };
         let shared = self.shared.clone();
 
-        if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
-            layer.install(&shared.memory, key, &ready, (&fills, feature_sublayer))?;
-        }
-
-        Ok(())
+        self.map.set_vector_tile_mesh(
+            &shared.memory,
+            (id, key),
+            &isard_engine::api::TileMesh {
+                points,
+                ring_start,
+                polygon_start,
+                polygon_feature,
+                fill_start,
+                vertices,
+                indices,
+                fill_ranges,
+                prism,
+                pieces,
+                line_table,
+                line_ranges,
+                blocks,
+                block_indices,
+                block_ranges,
+                bounds,
+                feature_sublayer,
+            },
+        )
     }
 
     /// Removes tile `key` of a vector tile layer (nothing if there is none); `keep`: kept on the GPU, not drawn, until
     /// `restoreVectorTile` shows it again or the map's memory budget unloads it (else freed, a kept one too)
     #[wasm_bindgen(js_name = removeVectorTile)]
     pub fn remove_vector_tile(&mut self, id: u32, key: u32, keep: bool) {
-        let frame = self.map.frame;
-
-        if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
-            layer.remove(key, keep, frame);
-        }
+        self.map.remove_vector_tile(id, key, keep);
     }
 
     /// Shows again tile `key` of a vector tile layer, kept by `removeVectorTile`: false if it is not kept (never, or
     /// unloaded since)
     #[wasm_bindgen(js_name = restoreVectorTile)]
     pub fn restore_vector_tile(&mut self, id: u32, key: u32) -> bool {
-        self.layer_mut::<VectorLayer>(id)
-            .is_some_and(|layer| layer.restore(key))
+        self.map.restore_vector_tile(id, key)
     }
 }

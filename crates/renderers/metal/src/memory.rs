@@ -717,6 +717,13 @@ pub(crate) const fn pixel_format(format: TargetFormat) -> MTLPixelFormat {
     }
 }
 
+/// A host's decoded image (RGBA8, straight alpha) written into a raster pool's slot (`isard_engine::raster`)
+impl isard_engine::raster::Uploads for Memory {
+    fn copy_image(&self, image: &isard_engine::host::Image, (pool, slot): (&Image, u32), _size: u32) {
+        self.write_array(pool, slot, image.pixels());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -15,6 +15,8 @@ workspace = true
 [dependencies]
 bytemuck = "1"
 isard-core = { path = "../../core" }
+# The engine without a GPU it draws for: a raster pool's uploads (`raster::Uploads`), the scene's layers a host holds
+isard-engine = { path = "../../engine" }
 # The version wgpu uses: the same parsing and validation of the WGSL as isard-wgpu's
 naga = { version = "=30.0.2", features = ["wgsl-in", "msl-out"] }
 
@@ -22,13 +24,11 @@ naga = { version = "=30.0.2", features = ["wgsl-in", "msl-out"] }
 [target.'cfg(target_vendor = "apple")'.dependencies]
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSString"] }
-objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLAllocation", "MTLBlitCommandEncoder", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLComputeCommandEncoder", "MTLComputePipeline", "MTLDepthStencil", "MTLDevice", "MTLLibrary", "MTLPixelFormat", "MTLRenderCommandEncoder", "MTLRenderPass", "MTLRenderPipeline", "MTLResource", "MTLSampler", "MTLStageInputOutputDescriptor", "MTLTexture", "MTLTypes", "MTLVertexDescriptor"] }
+objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLAllocation", "MTLBlitCommandEncoder", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLComputeCommandEncoder", "MTLComputePipeline", "MTLDepthStencil", "MTLDevice", "MTLDrawable", "MTLLibrary", "MTLPixelFormat", "MTLRenderCommandEncoder", "MTLRenderPass", "MTLRenderPipeline", "MTLResource", "MTLSampler", "MTLStageInputOutputDescriptor", "MTLTexture", "MTLTypes", "MTLVertexDescriptor"] }
 
 [dev-dependencies]
 # The scenes both renderers' tests draw (`crates/renderers/scenes`)
 isard-test-scenes = { path = "../scenes" }
-# The scene's layers held as a host holds them, whatever its backend (`SceneLayer`)
-isard-engine = { path = "../../engine" }
 glam = { workspace = true }
 isard-scene = { path = "../../scene", features = ["basis"] }
 isard-weather = { path = "../../weather" }

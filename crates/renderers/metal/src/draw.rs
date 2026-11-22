@@ -26,8 +26,8 @@ use objc2_foundation::NSString;
 use objc2_metal::{
     MTLBlendFactor, MTLBlendOperation, MTLBlitCommandEncoder, MTLBuffer, MTLClearColor, MTLColorWriteMask,
     MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCompareFunction, MTLComputeCommandEncoder,
-    MTLComputePipelineState, MTLCullMode, MTLDepthStencilDescriptor, MTLDepthStencilState, MTLDevice, MTLIndexType,
-    MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder,
+    MTLComputePipelineState, MTLCullMode, MTLDepthStencilDescriptor, MTLDepthStencilState, MTLDevice, MTLDrawable,
+    MTLIndexType, MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder,
     MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLResourceOptions,
     MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerState, MTLScissorRect, MTLSize,
     MTLStencilDescriptor, MTLStencilOperation, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
@@ -41,6 +41,10 @@ const COLOR: MTLPixelFormat = MTLPixelFormat::RGBA8Unorm;
 const DEPTH: MTLPixelFormat = MTLPixelFormat::Depth32Float_Stencil8;
 /// Samples a pixel of the frame (`isard-wgpu`'s antialiased frame)
 const SAMPLES: usize = 4;
+
+/// The frame's copy into a window's drawable (`Renderer::present`): the copy translated, its pipeline, the view's and the
+/// effect's uniforms it binds
+type Presenting = (Translated, Pipeline, (Buffer, Buffer));
 
 /// A step's pipeline, its depth and stencil state, what it draws (`Topology`) and its stencil (`Stencil`)
 struct Pipeline {
@@ -664,6 +668,9 @@ pub struct Renderer {
     copy_views: RefCell<Vec<Buffer>>,
     /// The page's effects' modules and pipelines, by their WGSL
     effects: RefCell<Vec<(String, Translated, Pipeline)>>,
+    /// The frame copied into a window's drawable (`present`): the copy as an effect, its pipeline into BGRA8 (a
+    /// `CAMetalLayer`'s format), its uniforms (a view's and an effect's, unread by the copy)
+    presenting: RefCell<Option<Presenting>>,
     /// The last frame's textures, kept while the frames are of their size
     frame: RefCell<Option<FrameTextures>>,
     /// The render passes and draw calls of the frame encoded (`encode_nodes`)
@@ -755,6 +762,7 @@ impl Renderer {
             pick_views: RefCell::default(),
             copy_views: RefCell::default(),
             effects: RefCell::default(),
+            presenting: RefCell::default(),
             frame: RefCell::default(),
             counts: std::cell::Cell::default(),
             empties,
@@ -827,6 +835,86 @@ impl Renderer {
         let last = output.and_then(|image| objects.texture(image)).unwrap_or(&resolved);
 
         read_back(self.device.metal(), &commands, (last, size))
+    }
+
+    /// The Metal device it draws with: a window's layer is made on it
+    #[must_use]
+    pub fn device(&self) -> &ProtocolObject<dyn MTLDevice> {
+        self.device.metal()
+    }
+
+    /// `nodes` drawn into the frame of `size` cleared to `clear`, then copied into `target` (a window's drawable's
+    /// texture, BGRA8 of the same size) and `drawable` presented, not waited for: a window's frame
+    ///
+    /// # Errors
+    ///
+    /// A module Metal does not take, or a pipeline it does not make
+    pub fn present(
+        &self,
+        nodes: &[Drawn<'_>],
+        (clear, size): ([f64; 4], (u32, u32)),
+        (target, drawable): (&ProtocolObject<dyn MTLTexture>, &ProtocolObject<dyn MTLDrawable>),
+    ) -> Result<(), String> {
+        const COPY: &str = "fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32> {\n  return color(uv);\n}";
+
+        if self.presenting.borrow().is_none() {
+            let translated = translate(&Shader::Effect(COPY), &[])?;
+            let library = self.device.library(&translated.source)?;
+            let screen = material::Vertices {
+                buffers: &[],
+                topology: material::Topology::Triangles,
+                front: material::Winding::Counterclockwise,
+                cull: false,
+            };
+            let pipeline = self.pipeline(
+                &library,
+                &translated,
+                (screen, (1, &[MTLPixelFormat::BGRA8Unorm]), false),
+                &effect::STEP,
+            )?;
+            let uniforms = (
+                self.memory.uniforms(size_of::<ViewUniforms>() as u64),
+                self.memory.uniforms(size_of::<effect::EffectUniforms>() as u64),
+            );
+
+            *self.presenting.borrow_mut() = Some((translated, pipeline, uniforms));
+        }
+
+        let (commands, _, _) = self.encode_nodes(nodes, &[], clear, size)?;
+        let frame = self
+            .frame
+            .borrow()
+            .as_ref()
+            .map(|kept| kept.frame.object())
+            .ok_or("the frame's textures")?;
+        let presenting = self.presenting.borrow();
+        let Some((translated, pipeline, (view, uniforms))) = presenting.as_ref() else {
+            unreachable!("the copy made above");
+        };
+        let pass = MTLRenderPassDescriptor::new();
+        // SAFETY: attachment 0, which every render pass has
+        let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
+
+        attachment.setTexture(Some(target));
+        attachment.setLoadAction(MTLLoadAction::DontCare);
+        attachment.setStoreAction(MTLStoreAction::Store);
+
+        let encoder = commands
+            .renderCommandEncoderWithDescriptor(&pass)
+            .ok_or("the copy's encoder")?;
+
+        encoder.setRenderPipelineState(&pipeline.state);
+        self.bind(&encoder, translated, 0, &Group::new(view, &[]));
+        self.bind(&encoder, translated, 1, &Group::new(uniforms, &[Some(frame)]));
+        // SAFETY: a triangle over the screen, its corners from their number
+        unsafe {
+            encoder.drawPrimitives_vertexStart_vertexCount(pipeline.primitive, 0, 3);
+        }
+        encoder.endEncoding();
+        commands.presentDrawable(drawable);
+        commands.commit();
+
+        Ok(())
     }
 
     /// The same frame drawn and not read back: the time to encode it (ms), and until the GPU is done with it, encoding

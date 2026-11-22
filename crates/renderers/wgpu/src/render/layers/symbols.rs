@@ -7,74 +7,27 @@ use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use crate::render::Shared;
 use crate::render::draw::steps::Steps;
-use glam::DVec2;
-use isard_core::cartography::symbols::{Relief, Scene, collision};
-use isard_core::draw::gpu::{ArrayFormat, Gpu as _, Image, Object};
+use isard_core::cartography::symbols::{Scene, collision};
 use isard_core::draw::{DrawList, Material};
-use isard_core::style::stops_of;
 use isard_engine::layer::SceneLayer;
+pub use isard_engine::symbols::{GlyphAtlas, IconAtlas};
 pub use isard_scene::cartography::symbols::SymbolLayer as SceneSymbols;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
-/// Most pages of the glyph atlas (the least `MAX_ARRAY_TEXTURE_LAYERS` of WebGL2)
-const MAX_PAGES: u32 = 256;
-
 /// The symbols' materials: over everything, tested against the depth
 const MATERIALS: [Material; 2] = [Material::Symbols { tested: false }, Material::Symbols { tested: true }];
 
-/// Runs `place` on the scene of `camera` and `view` (the frame's, or those a placement over several frames started
-/// with), over the frame's relief
 fn with_scene<T>(
     frame: &Frame,
-    (camera, view): (&isard_core::view::camera::Camera, &isard_core::view::camera::View),
+    at: (&isard_core::view::camera::Camera, &isard_core::view::camera::View),
     place: impl FnOnce(&Scene) -> T,
 ) -> T {
-    let altitude = |m: DVec2| frame.relief.and_then(|(source, _)| source.altitude(m));
-    let copies = view.copies();
+    let relief = frame
+        .relief
+        .map(|(source, exaggeration)| (source as &dyn isard_core::draw::overlay::TilePool, exaggeration));
 
-    place(&Scene {
-        camera,
-        view,
-        copies: &copies,
-        relief: frame.relief.map(|(source, exaggeration)| Relief {
-            altitude: &altitude,
-            generation: source.generation(),
-            exaggeration,
-        }),
-    })
-}
-
-/// The glyph atlas of an engine: signed distances, one byte per texel, in pages of one size (an array of the GPU's
-/// memory)
-pub struct GlyphAtlas {
-    image: Image,
-    /// Size of a page
-    size: (u32, u32),
-    /// Pages in use
-    pages: u32,
-}
-
-impl GlyphAtlas {
-    /// What a described group binds, and the size of a page
-    pub fn bound(&self) -> (Object, (u32, u32)) {
-        (self.image.object(), self.size)
-    }
-}
-
-/// The icon atlas of an engine: RGBA, premultiplied (distance field icons: the distance in alpha), an image of the
-/// GPU's memory
-pub struct IconAtlas {
-    image: Image,
-    /// Its size, pixels
-    size: (u32, u32),
-}
-
-impl IconAtlas {
-    /// What a described group binds, and its size (pixels)
-    pub fn bound(&self) -> (Object, (u32, u32)) {
-        (self.image.object(), self.size)
-    }
+    isard_engine::symbols::with_scene(at, relief, place)
 }
 
 /// The pipelines of the symbol layers, made with the first: over the ground, or tested against its depth (in relief)
@@ -235,33 +188,6 @@ impl Layer for SymbolLayer {
     }
 }
 
-/// The size of an atlas of `width` × `height`, if positive and within the GPU's largest texture (`most`)
-fn atlas_size(width: i32, height: i32, most: u32) -> Option<(u32, u32)> {
-    let side = |length: i32| {
-        u32::try_from(length)
-            .ok()
-            .filter(|&length| length > 0 && length <= most)
-    };
-
-    Some((side(width)?, side(height)?))
-}
-
-/// Whether a region of `width` × `height` at (`x`, `y`) lies in an image of `size`
-fn region_fits(x: i32, y: i32, width: i32, height: i32, size: (u32, u32)) -> bool {
-    let inside =
-        |at: i32, length: i32, size: u32| at >= 0 && length > 0 && i64::from(at) + i64::from(length) <= i64::from(size);
-
-    inside(x, width, size.0) && inside(y, height, size.1)
-}
-
-/// Bytes of a region of `width` × `height` texels of `texel` bytes, if positive and not overflowing
-fn region_bytes(width: i32, height: i32, texel: usize) -> Option<usize> {
-    usize::try_from(width)
-        .ok()?
-        .checked_mul(usize::try_from(height).ok()?)?
-        .checked_mul(texel)
-}
-
 #[wasm_bindgen]
 impl Engine {
     /// An empty symbol layer
@@ -303,11 +229,8 @@ impl Engine {
     ) -> Result<(), crate::host::Error> {
         let shared = self.shared.clone();
 
-        if let Some(layer) = self.layer_mut::<SymbolLayer>(id) {
-            layer.set_labels(&shared.memory, (anchors, boxes, styles), quads, paths)?;
-        }
-
-        Ok(())
+        self.map
+            .set_symbols(&shared.memory, id, (anchors, boxes, styles), (quads, paths))
     }
 
     /// Layer-wide style of a symbol layer: size scale and opacity as zoom stops (four zooms then four values each),
@@ -327,20 +250,8 @@ impl Engine {
         visible: bool,
         occluded: bool,
     ) {
-        if let Some(layer) = self.layer_mut::<SymbolLayer>(id) {
-            let style = &mut layer.labels.style;
-
-            if let Some(size) = stops_of(size) {
-                style.size = size;
-            }
-            if let Some(opacity) = stops_of(opacity) {
-                style.opacity = opacity;
-            }
-            style.min_zoom = min_zoom;
-            style.max_zoom = max_zoom;
-            style.visible = visible;
-            style.occluded = occluded;
-        }
+        self.map
+            .set_symbol_layer(id, (size, opacity), (min_zoom, max_zoom), (visible, occluded));
     }
 
     /// The glyph atlas shared by the symbol layers, one page: `width` × `height` bytes of signed distances
@@ -375,16 +286,9 @@ impl Engine {
     #[wasm_bindgen(js_name = setGlyphPages)]
     pub fn set_glyph_pages(&mut self, width: i32, height: i32, pages: i32) -> Result<(), crate::host::Error> {
         let most = self.gpu.device.limits().max_texture_dimension_2d;
-        let pages = u32::try_from(pages).unwrap_or(0);
-        let Some(size) = atlas_size(width, height, most).filter(|_| (1..=MAX_PAGES).contains(&pages)) else {
-            return Err("glyph atlas: a positive size and 1 to 256 pages expected".into());
-        };
+        let shared = self.shared.clone();
 
-        let image = self.shared.memory.atlas(ArrayFormat::R8, size, Some(pages))?;
-
-        self.glyphs = Some(GlyphAtlas { image, size, pages });
-
-        Ok(())
+        self.map.set_glyph_pages(&shared.memory, (width, height, pages), most)
     }
 
     /// The icon atlas shared by the symbol layers: `width` × `height` RGBA texels, premultiplied, allocated again
@@ -396,36 +300,16 @@ impl Engine {
     #[wasm_bindgen(js_name = setIconAtlas)]
     pub fn set_icon_atlas(&mut self, width: i32, height: i32) -> Result<(), crate::host::Error> {
         let most = self.gpu.device.limits().max_texture_dimension_2d;
-        let Some(size) = atlas_size(width, height, most) else {
-            return Err("icon atlas: a positive size expected".into());
-        };
+        let shared = self.shared.clone();
 
-        let image = self.shared.memory.atlas(ArrayFormat::Rgba8, size, None)?;
-
-        self.icons = Some(IconAtlas { image, size });
-
-        Ok(())
+        self.map.set_icon_atlas(&shared.memory, (width, height), most)
     }
 
     /// A region of the icon atlas: `width` × `height` RGBA texels (premultiplied) at (`x`, `y`)
     #[wasm_bindgen(js_name = updateIconAtlas)]
     pub fn update_icon_atlas(&mut self, x: i32, y: i32, width: i32, height: i32, data: &[u8]) {
-        let Some(atlas) = &self.icons else {
-            return;
-        };
-        let Some(len) = region_bytes(width, height, 4) else {
-            return;
-        };
-
-        if data.len() >= len && region_fits(x, y, width, height, atlas.size) {
-            self.shared.memory.write_region(
-                &atlas.image,
-                0,
-                (x as u32, y as u32),
-                (width as u32, height as u32),
-                &data[..len],
-            );
-        }
+        self.map
+            .update_icon_atlas(&self.shared.memory, (x, y, width, height), data);
     }
 
     /// A region of the first page of the glyph atlas: `width` × `height` bytes at (`x`, `y`)
@@ -437,24 +321,7 @@ impl Engine {
     /// A region of a page of the glyph atlas: `width` × `height` bytes at (`x`, `y`) of the page
     #[wasm_bindgen(js_name = updateGlyphPage)]
     pub fn update_glyph_page(&mut self, page: i32, x: i32, y: i32, width: i32, height: i32, data: &[u8]) {
-        let Some(atlas) = &self.glyphs else {
-            return;
-        };
-        let Some(len) = region_bytes(width, height, 1) else {
-            return;
-        };
-        let Ok(page) = u32::try_from(page) else {
-            return;
-        };
-
-        if data.len() >= len && page < atlas.pages && region_fits(x, y, width, height, atlas.size) {
-            self.shared.memory.write_region(
-                &atlas.image,
-                page,
-                (x as u32, y as u32),
-                (width as u32, height as u32),
-                &data[..len],
-            );
-        }
+        self.map
+            .update_glyph_page(&self.shared.memory, page, (x, y, width, height), data);
     }
 }

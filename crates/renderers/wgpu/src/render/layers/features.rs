@@ -23,8 +23,6 @@ pub mod parts;
 pub mod volumes;
 
 use crate::engine::Engine;
-use crate::render::layers::extrusions::ExtrusionLayer;
-use crate::render::layers::vectors::VectorLayer;
 use crate::render::shared::table;
 use isard_core::draw::gpu::Gpu;
 pub use isard_scene::features::Features;
@@ -79,22 +77,6 @@ impl Engine {
         let shared = self.shared.clone();
         let gpu: &dyn Gpu = &shared.memory;
 
-        if let Some(layer) = self.layer_mut::<lines::LineLayer>(id) {
-            f(&mut layer.features, gpu);
-        } else if let Some(layer) = self.layer_mut::<circles::CircleLayer>(id) {
-            f(&mut layer.features, gpu);
-        } else if let Some(layer) = self.layer_mut::<fills::FillLayer>(id) {
-            f(&mut layer.features, gpu);
-        } else if let Some(layer) = self.layer_mut::<volumes::VolumeLayer>(id) {
-            f(&mut layer.features, gpu);
-        } else if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
-            for features in layer.features(key) {
-                f(features, gpu);
-            }
-        } else if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
-            for features in layer.features(key) {
-                f(features, gpu);
-            }
-        }
+        self.map.with_features(id, key, |features| f(features, gpu));
     }
 }

@@ -8,12 +8,12 @@
 
 use super::buildings::{Template, tile_template};
 use super::network::{Shared, Wake};
+use super::target::MapTarget;
 use glam::DVec2;
 use isard_core::cartography::glyphs::{self, BUFFER, Glyph, Placed, TextLayout};
 use isard_core::cartography::symbols::text_style;
 use isard_core::cartography::vector_tiles::tiles_around;
 use isard_core::data::mvt::{self, Kind, Value};
-use isard_wgpu::Engine;
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -138,7 +138,7 @@ struct Atlas {
 
 impl Atlas {
     /// A glyph put into the atlas (uploaded to the engine's page)
-    fn add(&mut self, engine: &mut Engine, font: Font, glyph: &Glyph) {
+    fn add(&mut self, engine: &mut impl MapTarget, font: Font, glyph: &Glyph) {
         let (w, h) = (glyph.width + 2 * BUFFER, glyph.height + 2 * BUFFER);
         let at = (!glyph.bitmap.is_empty()).then(|| {
             let (top, height, x) = self.row;
@@ -179,7 +179,12 @@ pub struct Labels {
 impl Labels {
     /// The layer on `engine`, its tiles and glyphs fetched through `http` (the buildings' source tiles, shared),
     /// `wake` called once each is in
-    pub fn new(engine: &mut Engine, http: &Arc<Shared>, template: &Template, wake: &Wake) -> Result<Self, String> {
+    pub fn new(
+        engine: &mut impl MapTarget,
+        http: &Arc<Shared>,
+        template: &Template,
+        wake: &Wake,
+    ) -> Result<Self, String> {
         let id = engine.add_symbols()?;
         let (jobs, queue) = channel::<Job>();
         let (finished, done) = channel();
@@ -243,7 +248,7 @@ impl Labels {
 
     /// Once a frame, before it is drawn: what came in, the tiles around the view asked for (every `MOVE_REFRESH_MS`
     /// while the camera moves), the labels given again to the engine if they changed
-    pub fn update(&mut self, engine: &mut Engine, now: f64) {
+    pub fn update(&mut self, engine: &mut impl MapTarget, now: f64) {
         while let Ok(done) = self.done.try_recv() {
             match done {
                 Done::Tile(tile, places) => {
@@ -285,7 +290,7 @@ impl Labels {
     }
 
     /// The tiles around the view asked for, those out of it let go
-    fn ask(&mut self, engine: &Engine) {
+    fn ask(&mut self, engine: &impl MapTarget) {
         let wanted = tiles_in_view(engine);
 
         self.tiles.retain(|tile, _| {
@@ -303,7 +308,7 @@ impl Labels {
     }
 
     /// Every label whose glyphs are loaded to the engine, the ranges of the others' asked for
-    fn send(&mut self, engine: &mut Engine) {
+    fn send(&mut self, engine: &mut impl MapTarget) {
         let mut places: Vec<&Place> = self.tiles.values().flatten().collect();
         let mut seen = HashSet::new();
 
@@ -364,7 +369,7 @@ impl Labels {
 
 /// The tiles the labels come from: the `MAX_TILES` nearest the center at the camera's level (up to the source's
 /// deepest) within the view's bounds
-fn tiles_in_view(engine: &Engine) -> Vec<Tile> {
+fn tiles_in_view(engine: &impl MapTarget) -> Vec<Tile> {
     let camera = engine.camera_as_moved();
     let z = camera.zoom.floor().clamp(0.0, SOURCE_MAX_ZOOM) as u8;
 

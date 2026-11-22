@@ -99,6 +99,10 @@ macro_rules! delegate_state {
             fn draws_on_ground(&self) -> bool {
                 self.$field.draws_on_ground()
             }
+
+            fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+                self.$field.scene_mut()
+            }
         }
     };
 }
@@ -205,6 +209,12 @@ pub trait LayerState {
     fn draws_on_ground(&self) -> bool {
         false
     }
+
+    /// The scene's layer it is or wraps (`isard_scene`'s), for the map's API reaching it whatever the backend
+    /// (`Map::scene_layer_mut`); none for a layer of the backend's alone
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        None
+    }
 }
 
 /// An extrusion layer of the scene's: its links to the networks, its drape, picked, solid
@@ -224,12 +234,20 @@ impl LayerState for isard_scene::city::extrusions::ExtrusionLayer {
     fn solid(&self) -> bool {
         true
     }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
 }
 
 /// A circle layer of the scene's: picked when its list takes part in picking
 impl LayerState for isard_scene::data::circles::CircleLayer {
     fn pickable(&self) -> bool {
         self.list().passes.has(Pass::Pick)
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
     }
 }
 
@@ -238,12 +256,20 @@ impl LayerState for isard_scene::city::volumes::VolumeLayer {
     fn pickable(&self) -> bool {
         self.list().passes.has(Pass::Pick)
     }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
 }
 
 /// A line layer of the scene's: picked when its list takes part in picking
 impl LayerState for isard_scene::data::lines::LineLayer {
     fn pickable(&self) -> bool {
         self.list().passes.has(Pass::Pick)
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
     }
 }
 
@@ -261,10 +287,18 @@ impl LayerState for isard_scene::data::fills::FillLayer {
     fn has_ids(&self) -> bool {
         true
     }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
 }
 
 /// A flow layer of the scene's (the winds' particles)
-impl LayerState for isard_scene::weather::flow::FlowLayer {}
+impl LayerState for isard_scene::weather::flow::FlowLayer {
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+}
 
 /// A network layer of the scene's: drawn once (its halo laid over the frame as a heat map), picked
 impl LayerState for isard_scene::networks::network::NetworkLayer {
@@ -274,6 +308,10 @@ impl LayerState for isard_scene::networks::network::NetworkLayer {
 
     fn pickable(&self) -> bool {
         self.list().passes.has(Pass::Pick)
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
     }
 }
 
@@ -295,6 +333,10 @@ impl LayerState for isard_scene::cartography::symbols::SymbolLayer {
     fn forget_placement(&mut self) {
         self.labels.forget_placement();
     }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
 }
 
 /// A model layer of the scene's (glTF): its drape, picked, solid
@@ -309,6 +351,10 @@ impl LayerState for isard_scene::city::models::ModelLayer {
 
     fn solid(&self) -> bool {
         true
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
     }
 }
 
@@ -447,6 +493,10 @@ impl LayerState for isard_scene::cartography::vectors::VectorLayer {
 
     fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<u32> {
         isard_scene::cartography::vectors::VectorLayer::pick_ground(self, m, zoom)
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
     }
 }
 

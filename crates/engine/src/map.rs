@@ -43,6 +43,10 @@ pub struct Map<L: ?Sized, C> {
     pub tiles_held: usize,
     /// Tiles were still loading at the last frame
     pub tiles_loading: bool,
+    /// The glyph atlas its symbol layers read (`set_glyph_pages`)
+    pub glyphs: Option<crate::symbols::GlyphAtlas>,
+    /// The icon atlas its symbol layers read (`set_icon_atlas`)
+    pub icons: Option<crate::symbols::IconAtlas>,
 }
 
 impl<L: ?Sized, C> Default for Map<L, C> {
@@ -60,6 +64,8 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             cache_budget: CACHE_BUDGET,
             tiles_held: 0,
             tiles_loading: false,
+            glyphs: None,
+            icons: None,
         }
     }
 }
@@ -194,6 +200,15 @@ impl<L: ?Sized, C> Layers<L, C> {
 }
 
 impl<L: LayerState + ?Sized, C> Layers<L, C> {
+    /// The scene's layer of this id if it is a `T` (`LayerState::scene_mut`: the backend's layer being it or wrapping it)
+    pub fn scene_layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T> {
+        let Some((_, Slot::Layer(layer))) = self.slots.iter_mut().find(|(i, _)| *i == id) else {
+            return None;
+        };
+
+        layer.scene_mut()?.downcast_mut()
+    }
+
     /// Removes a layer; what the others held of it let go (`LayerState::forget`)
     pub fn remove(&mut self, id: u32) {
         self.slots.retain(|(i, _)| *i != id);

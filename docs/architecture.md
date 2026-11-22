@@ -24,8 +24,15 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
   what to load, where the labels go and the geometry the GPU gets; `crates/geodesy` holds the domain computations
   they place things by (the bodies' ellipsoids, the geoid, the projections, the meridians' convergence). Tested
   natively (`cargo test`).
-- **The GPU's adapter**: `crates/renderers/wgpu`. It turns what the core computes into wgpu's buffers, textures, pipelines
-  and passes, and is the only crate that holds GPU objects.
+- **The engine without a GPU**: `crates/scene` and `crates/engine`. The layers' draw lists, the frame's graph and its
+  walk (`crates/scene`); the map itself (`crates/engine`): its camera and how it moves, its layers and their loading
+  within its budgets, the frame prepared in its order, the API a host feeds it with (vector tiles, styles, labels).
+  What it asks of a GPU goes through a port (`isard_core::draw::gpu`: buffers, images, read back) any renderer
+  implements.
+- **The GPU's adapters**: `crates/renderers/wgpu` (the browser's WebGPU and WebGL2, and Vulkan, DirectX 12 or Metal
+  natively) and `crates/renderers/metal` (Metal without wgpu). Each turns the draw lists and the frame's graph into its
+  API's buffers, textures, pipelines and passes, from the same WGSL; they alone hold GPU objects, and draw the same
+  frame (the native scenes compared image by image).
 - **The browser's and the developer's side**: `packages/typescript`. The API an application calls, the canvas and its
   events, the network, the workers, the formats read.
 - **A machine's side**: `crates/tools`, the native command line `isard`. Files read and written around
@@ -34,7 +41,8 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
 - **A native window's side**: `apps/native`, the application `isard-native`. The engine driven without a browser
   through its native host's ports (below): a window and its gestures (winit), the requests and the image decoding on
   threads of its own, OpenFreeMap's tiles read and cut there with the core's code (`isard_core::data::mvt`,
-  `cartography::vector_tiles`), as the page's workers do theirs ([its README](https://github.com/IGNF/isard/tree/main/apps/native)).
+  `cartography::vector_tiles`), as the page's workers do theirs. Drawn through wgpu or on Metal without it
+  (`--backend metal`), and on iOS on Metal (`bun run native:ios`) ([its README](https://github.com/IGNF/isard/tree/main/apps/native)).
 
 **The dependency rule**: dependencies point inwards. `crates/geodesy` depends on none of the others, and the others
 on it for the domain (`core`, `scene`, `tiles3d`, `lidar`, `renderers/wgpu`, `tools`); `renderers/wgpu` depends on the pure

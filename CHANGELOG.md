@@ -7,6 +7,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The native app on Metal without wgpu, on macOS and on iOS (#528): `isard-native --backend metal` draws the map from
+  the same engine (`isard-engine`) and the same application code as through wgpu, the same frame to 0.02 % of the
+  pixels (the relief, the orthophotos, the buildings, the sun and its shadows, the labels, the sky, the night).
+  `bun run native:ios` builds it for the iOS simulator, installs it and launches it, full screen, one finger panning
+  and two zooming and turning; a phone needs an Apple Developer account's signing (#540). The native app's requests
+  run on 24 threads (8 before): after a fast flight over the orthophotos, everything in view loads in about 1.2 s
+  (`--fly`) ([apps/native](https://github.com/IGNF/isard/tree/main/apps/native)).
+
 - The native app as a Mac application (#540, its first part): `bun run app:macos` makes `target/dist/isard.app`, a
   universal binary (Apple Silicon and Intel joined by `lipo`), its `Info.plist` at the workspace's version (macOS 11
   and later) and its icon from the logo, signed ad hoc, and `target/dist/isard-<version>.dmg` with a link to

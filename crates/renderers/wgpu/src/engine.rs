@@ -25,7 +25,6 @@ use crate::layer::Layer;
 use crate::render::Shared;
 use crate::render::layers::raster::SourceCaps;
 use crate::render::layers::raster::{RasterOptions, RasterPass, RasterSource};
-use crate::render::layers::symbols::{GlyphAtlas, IconAtlas};
 use crate::render::passes::backdrop::Backdrop;
 use crate::render::shared::grid::Grid;
 use crate::render::shared::view::ViewBinding;
@@ -189,9 +188,6 @@ pub struct Engine {
     copy_views: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
     /// What the layers over the ground share: their groups' layouts, their pipelines
     pub(crate) shared: Rc<Shared>,
-    /// The glyph and icon atlases shared by the symbol layers (`setGlyphPages`, `setIconAtlas`)
-    pub(crate) glyphs: Option<GlyphAtlas>,
-    pub(crate) icons: Option<IconAtlas>,
     /// The collision grid the symbol layers share, kept from frame to frame, and when the labels were last placed in
     /// full (ms)
     label_grid: Option<isard_core::cartography::symbols::collision::Grid>,
@@ -276,8 +272,6 @@ impl Engine {
             effects: crate::render::passes::effects::Effects::new(&shared.memory),
             effect_slots: Vec::new(),
             shared,
-            glyphs: None,
-            icons: None,
             label_grid: None,
             placed_at: f64::NEG_INFINITY,
             stepping: None,
@@ -390,30 +384,7 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(js_name = vectorTilesInView)]
     pub fn vector_tiles_in_view(&self, min_z: u8, max_z: u8, reach: f64, previous: &[u32]) -> Vec<u32> {
-        let view = self.map.nav.drawn.clone().unwrap_or_else(|| self.map.nav.camera.view());
-        let mut held = isard_core::view::tiles::Previous::default();
-
-        held.hold(
-            previous
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .map(|&[z, x, y]| isard_core::view::tiles::TileId::new(z as u8, x, y)),
-        );
-
-        let mut tiles = isard_core::view::tiles::select_lifted(
-            &view,
-            (min_z, max_z),
-            2.0 * isard_scene::ground::TILE_PX,
-            reach,
-            (&self.map.nav.relief_tops, &held),
-        );
-
-        tiles.sort_by(|a, b| a.priority.total_cmp(&b.priority));
-        tiles
-            .into_iter()
-            .flat_map(|t| [u32::from(t.tile.z), t.tile.x, t.tile.y])
-            .collect()
+        self.map.vector_tiles_in_view((min_z, max_z), reach, previous)
     }
 
     /// Model-view-projection matrix (16 numbers, column-major, WebGL's clip depth) of the local frame at a longitude,

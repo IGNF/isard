@@ -32,5 +32,17 @@ ureq = "3"
 # application (sctk-adwaita: a font parser no longer maintained, RUSTSEC-2026-0192), the compositor's own on Linux
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
 
+# On Metal without wgpu (`--backend metal`): the engine without a GPU, the Metal renderer, the scene's graph, the
+# window's CAMetalLayer
+[target.'cfg(target_vendor = "apple")'.dependencies]
+isard-engine = { path = "../../crates/engine" }
+isard-geodesy = { path = "../../crates/geodesy" }
+isard-metal = { path = "../../crates/renderers/metal" }
+isard-scene = { path = "../../crates/scene" }
+objc2 = "0.6.5"
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLPixelFormat"] }
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-foundation", "objc2-metal"] }
+
 [lints]
 workspace = true

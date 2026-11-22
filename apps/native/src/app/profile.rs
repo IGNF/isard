@@ -7,8 +7,8 @@
 //! not wall time: the frame waits for the display's next image in `render` (vsync), which costs the thread nothing.
 //! Printed, then the application quits.
 
+use super::target::MapTarget;
 use isard_core::view::camera::lon_lat;
-use isard_wgpu::Engine;
 use std::fmt::Write as _;
 
 /// What a camera is set with: longitude, latitude, zoom, pitch, bearing
@@ -89,7 +89,7 @@ impl Profile {
     }
 
     /// Before a frame: the camera where the moves put it at `now`. Whether the profile goes on (a frame asked for)
-    pub fn step(&mut self, engine: &mut Engine, now: f64, size: (f64, f64)) -> bool {
+    pub fn step(&mut self, engine: &mut impl MapTarget, now: f64, size: (f64, f64)) -> bool {
         // Timed while the map loads already: the first frames of the moves have their times
         if self.gpu.is_none() {
             self.gpu = Some(engine.set_gpu_timing(true));
@@ -131,7 +131,7 @@ impl Profile {
     }
 
     /// A phase starts: its camera's target
-    fn begin(&mut self, engine: &mut Engine, now: f64, start: Camera, (width, height): (f64, f64)) {
+    fn begin(&mut self, engine: &mut impl MapTarget, now: f64, start: Camera, (width, height): (f64, f64)) {
         let across = engine
             .ground_mercator(width * 0.66, height * 0.5)
             .map(|m| lon_lat(m).to_array());
@@ -144,7 +144,7 @@ impl Profile {
     }
 
     /// After a frame: its CPU times (ms)
-    pub fn frame(&mut self, engine: &Engine, now: f64, render: f64, whole: f64) {
+    pub fn frame(&mut self, engine: &impl MapTarget, now: f64, render: f64, whole: f64) {
         let Some(last) = self.last.replace(now) else {
             return;
         };
@@ -246,7 +246,7 @@ impl Profile {
 }
 
 /// The camera as the engine has it
-fn current(engine: &Engine) -> Camera {
+fn current(engine: &impl MapTarget) -> Camera {
     let camera = engine.camera_as_moved();
     let center = lon_lat(camera.center);
 
