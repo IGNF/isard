@@ -24,7 +24,7 @@ pub(super) const BLANK_TILES: [u32; 6] = [1651, 0x941c_1842, 0xdb20_164b, 755, 0
 /// The source tiles kept in memory for the levels cut from them
 const SOURCE_TILES: usize = 64;
 /// The sun of a summer evening (azimuth, altitude, degrees) and the shadows' opacity (the SDK's default)
-const SUN: (f64, f64, f32) = (285.0, 18.0, 0.35);
+pub(super) const SUN: (f64, f64, f32) = (285.0, 18.0, 0.35);
 /// The Earth's halo (RGB, strength) and the lowest and highest altitudes of its relief, as the SDK sets the body
 const EARTH: (f64, f64) = (6_378_137.0, 1.0 / 298.257_223_563);
 const HALO: [f32; 4] = [0.42, 0.66, 1.0, 1.0];

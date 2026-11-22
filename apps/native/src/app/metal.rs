@@ -3,7 +3,8 @@
 //! (`isard_scene::graph::walk`) into the window's `CAMetalLayer`. What it shows so far: the basemap over the relief,
 //! the sky and the globe, the buildings raised from OpenFreeMap's tiles (`buildings`, the same as on wgpu: they feed
 //! the map through `MapTarget`), moved with the mouse (a drag pans, the wheel zooms round the cursor, a right drag
-//! turns and tilts). The labels, the sun and the night stay the wgpu backend's for now.
+//! turns and tilts), lit by the sun of a summer evening with its shadows (`isard_scene::shadows`). The labels and the
+//! night stay the wgpu backend's for now.
 
 use super::buildings::{Buildings, Template};
 use super::map::{Basemap, View};
@@ -23,6 +24,7 @@ use isard_metal::draw::Renderer;
 use isard_scene::backdrop::Backdrop;
 use isard_scene::graph::{Scene, Targets, walk};
 use isard_scene::ground::{Grid, Look};
+use isard_scene::shadows::{Shadows, Sun};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
@@ -111,6 +113,8 @@ pub struct Drawing {
     started: Instant,
     /// The buildings raised from OpenFreeMap's tiles, fed once a frame (the application's, as on wgpu)
     buildings: Option<Buildings>,
+    /// The sun of a summer evening and its shadows (the application's, as on wgpu)
+    shadows: Shadows,
 }
 
 /// Where a frame goes: a window's drawable, presented; or read back (RGBA8, row after row)
@@ -280,6 +284,11 @@ impl Drawing {
             ..MetalMap::default()
         };
         let mut backdrop = Backdrop::new(gpu, grid);
+        let (azimuth, altitude, opacity) = super::map::SUN;
+        let shadows = Shadows::new(
+            gpu,
+            Sun::new(azimuth, altitude, opacity, 0.0).unwrap_or_else(|| unreachable!("a sun over the horizon")),
+        );
         let view = &options.view;
         let http = network::Http::new(if options.cache { network::cache_folder() } else { None });
 
@@ -303,6 +312,7 @@ impl Drawing {
             redraw,
             started: Instant::now(),
             buildings: None,
+            shadows,
         };
         let shared = Arc::new(Shared::new(http, SOURCE_TILES));
 
@@ -348,9 +358,11 @@ impl Drawing {
 
         gpu.release();
 
+        let sun_view = self.shadows.sun_view(&view);
         let mut hooks = Hooks {
             gpu,
             view: &view,
+            sun: &sun_view,
             pixel_ratio: ratio,
             canvas: size,
             now,
@@ -364,7 +376,14 @@ impl Drawing {
             &view,
             isard_scene::backdrop::depth(&view, map.terrain.as_ref().map(|(_, e)| *e)),
         );
-        self.targets.prepare(gpu, size, (false, false, false))?;
+        // The sun's map and the camera's depth: the shadows read them
+        self.targets.prepare(gpu, size, (true, true, false))?;
+        if let (Some(depth), Some(map_of_sun)) = (self.targets.camera_depth(), self.targets.sun_map()) {
+            let flat = map.terrain.is_none() && view.globe.factor <= 0.0;
+
+            self.shadows
+                .prepare(gpu, (&view, &sun_view), (size, flat), (depth, map_of_sun));
+        }
 
         // The ground's stacks and the layers in their order, each layer laid as its state says
         let ground: Vec<_> = steps
@@ -374,40 +393,14 @@ impl Drawing {
                 Step::Layer(_) => None,
             })
             .collect();
-        let mut layers = Vec::new();
-
-        for (step, ground) in steps.iter().zip(&ground) {
-            match (step, ground) {
-                (Step::Rasters(_), Some(list)) => layers.push(Listed::from((list, &map.ground as &dyn Resources))),
-                (Step::Layer(i), _) => {
-                    let Some((_, Slot::Layer(layer))) = map.layers.get(*i) else {
-                        continue;
-                    };
-                    let layering = Layering {
-                        repeats: layer.repeats(),
-                        above_shadows: layer.above_shadows(),
-                        columns: None,
-                    };
-
-                    layers.extend(layer.stages().into_iter().chain(std::iter::once(layer.list())).map(
-                        |(list, resources)| Listed {
-                            list,
-                            resources,
-                            layering,
-                        },
-                    ));
-                }
-                _ => {}
-            }
-        }
-
+        let layers = scene_lists(map, &steps, &ground);
         let scene = Scene {
             view: &view,
             backdrop: Some(&self.backdrop),
             layers,
             copies: &[],
             ground: Vec::new(),
-            shadows: None,
+            shadows: Some((&self.shadows, &sun_view)),
             clip: isard_core::draw::view::NO_CLIP,
         };
         let nodes = walk(&scene, &self.targets);
@@ -464,6 +457,43 @@ fn screenshot(options: &Options, path: &str, ratio: f64) -> Result<(), String> {
     image::save_buffer(path, &pixels, size.0, size.1, image::ColorType::Rgba8).map_err(|e| e.to_string())
 }
 
+/// The lists of the frame's `steps` in their order: the ground's stacks (`ground`, listed for each step drawing one)
+/// and each layer's stages and list, laid as its state says
+fn scene_lists<'a>(
+    map: &'a MetalMap,
+    steps: &[Step],
+    ground: &'a [Option<isard_core::draw::DrawList>],
+) -> Vec<Listed<'a>> {
+    let mut layers = Vec::new();
+
+    for (step, ground) in steps.iter().zip(ground) {
+        match (step, ground) {
+            (Step::Rasters(_), Some(list)) => layers.push(Listed::from((list, &map.ground as &dyn Resources))),
+            (Step::Layer(i), _) => {
+                let Some((_, Slot::Layer(layer))) = map.layers.get(*i) else {
+                    continue;
+                };
+                let layering = Layering {
+                    repeats: layer.repeats(),
+                    above_shadows: layer.above_shadows(),
+                    columns: None,
+                };
+
+                layers.extend(layer.stages().into_iter().chain(std::iter::once(layer.list())).map(
+                    |(list, resources)| Listed {
+                        list,
+                        resources,
+                        layering,
+                    },
+                ));
+            }
+            _ => {}
+        }
+    }
+
+    layers
+}
+
 /// The camera's center down to the relief under it, the relief's tops made again as finer relief comes in (what the
 /// tiles' selection lifts them to)
 fn follow_relief(map: &mut MetalMap) {
@@ -516,6 +546,7 @@ impl Probes for NoProbes {
 struct Hooks<'a> {
     gpu: &'a isard_metal::memory::Memory,
     view: &'a CameraView,
+    sun: &'a CameraView,
     pixel_ratio: f64,
     canvas: (u32, u32),
     now: f64,
@@ -536,7 +567,7 @@ impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
             gpu: self.gpu,
             camera: &map.nav.camera,
             view: self.view,
-            sun: None,
+            sun: Some(self.sun),
             pixel_ratio: self.pixel_ratio,
             relief: map.terrain.as_ref().map(|(source, e)| (source as &dyn TilePool, *e)),
             drape: drape.map(|source| source as &dyn TilePool),
