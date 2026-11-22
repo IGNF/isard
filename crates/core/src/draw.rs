@@ -12,6 +12,7 @@ pub mod custom;
 pub mod effect;
 pub mod gpu;
 pub mod graph;
+pub mod inputs;
 pub mod material;
 pub mod overlay;
 pub mod shaders;
