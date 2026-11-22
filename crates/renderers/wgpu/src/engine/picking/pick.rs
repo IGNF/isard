@@ -512,7 +512,8 @@ impl Engine {
             if self.map.terrain.is_some()
                 && let Some((_, group)) = groups.first()
             {
-                self.raster_pass.encode_pick_depth(pass, view, group, &self.grid);
+                self.raster_pass
+                    .encode_pick_depth(&self.map.ground, pass, view, group, &self.grid);
             }
             for ((_, slot), (_, group)) in slots.iter().zip(groups) {
                 if let Some((_, Slot::Layer(layer))) = self.map.layers.get(*slot)
@@ -522,6 +523,7 @@ impl Engine {
                         view,
                         view_group: group,
                         ground: &self.raster_pass,
+                        ground_drawn: &self.map.ground,
                         grid: &self.grid,
                         clipped: self.clip_volume.is_some(),
                         shared: &self.shared,

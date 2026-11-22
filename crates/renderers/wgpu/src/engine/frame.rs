@@ -182,7 +182,7 @@ impl Engine {
         self.apply_masks();
         self.map.keep_to_budgets();
 
-        self.raster_pass.upload(&self.shared);
+        self.raster_pass.upload(&mut self.map.ground, &self.shared);
         self.redraw_if_relief_arrived();
         if let (Some(scene), Some(sun), Some(depth), Some(map)) = (
             &mut self.scene,
@@ -247,7 +247,7 @@ impl Engine {
         let mut loading = false;
         let mut steps = Vec::new();
 
-        self.raster_pass.begin_frame();
+        self.map.ground.begin_frame();
 
         // The relief round a viewshed's observers and the projectors loaded, off the view too
         let (around, heights) = self.observed_relief(ctx.view);
@@ -271,7 +271,7 @@ impl Engine {
             let clock = self.clock(ctx);
             let terrain = self.map.terrain.as_mut().map(|(source, e)| (source, *e));
 
-            steps.push(Step::Rasters(self.raster_pass.draw_ground(
+            steps.push(Step::Rasters(self.map.ground.draw_ground(
                 (ctx.view, &ctx.relief_tops),
                 terrain,
                 clock,
@@ -310,7 +310,8 @@ impl Engine {
             let clock = self.clock(ctx);
 
             if let Some((terrain, exaggeration)) = &mut self.map.terrain {
-                self.raster_pass
+                self.map
+                    .ground
                     .draw_around(ctx.view, &around, (terrain, *exaggeration), clock);
             }
         }
@@ -452,6 +453,7 @@ impl Engine {
             camera: &self.map.nav.camera,
             pixel_ratio: self.pixel_ratio,
             ground: &self.raster_pass,
+            ground_drawn: &self.map.ground,
             view,
             sun: self.sun_view.as_ref(),
             relief: self.map.terrain.as_ref().map(|(source, e)| (source, *e)),
@@ -592,7 +594,7 @@ impl Engine {
             .terrain
             .as_mut()
             .map(|(source, exaggeration)| (source, *exaggeration));
-        let draw = self.raster_pass.draw(ctx.view, &mut stack, terrain, clock, fog);
+        let draw = self.map.ground.draw(ctx.view, &mut stack, terrain, clock, fog);
 
         for source in &stack {
             source.finish(&self.redraw);
@@ -699,6 +701,7 @@ impl Engine {
             view,
             view_group: &self.view_binding.group,
             ground: &self.raster_pass,
+            ground_drawn: &self.map.ground,
             grid: &self.grid,
             clipped: self.clip_volume.is_some(),
             shared: &self.shared,
@@ -728,7 +731,7 @@ impl Engine {
                     .iter()
                     .filter_map(|w| match w {
                         Walked::Ground(_, list) => {
-                            Some((list, &*self.raster_pass as &dyn isard_core::draw::Resources).into())
+                            Some((list, &self.map.ground as &dyn isard_core::draw::Resources).into())
                         }
                         _ => None,
                     })
@@ -936,7 +939,7 @@ impl Engine {
                                     let Some(list) = ground_list(&placeholders, *draw) else {
                                         continue;
                                     };
-                                    let ground = crate::render::draw::Walked(&*self.raster_pass);
+                                    let ground = crate::render::draw::Walked(&self.map.ground);
 
                                     pass.part(Part::Ground);
                                     crate::render::draw::encode(
@@ -1157,7 +1160,7 @@ impl Engine {
         steps
             .iter()
             .filter_map(|step| match *step {
-                Step::Rasters(draw) => Some(Walked::Ground(draw, self.raster_pass.list(draw, view))),
+                Step::Rasters(draw) => Some(Walked::Ground(draw, self.map.ground.list(draw, view))),
                 Step::Layer(i) => match self.map.layers.get(i) {
                     Some((_, Slot::Layer(l))) if l.scene_draws().is_some() => Some(Walked::Layer(i)),
                     Some((_, Slot::Layer(_))) => Some(Walked::Part(Placeholder::new(i as u32, layer))),
@@ -1209,7 +1212,7 @@ impl Engine {
                     lists.push((&p.list, p as &dyn isard_core::draw::Resources));
                     laid(lists, i)
                 }
-                Walked::Ground(_, list) => vec![(list, &*self.raster_pass as &dyn isard_core::draw::Resources).into()],
+                Walked::Ground(_, list) => vec![(list, &self.map.ground as &dyn isard_core::draw::Resources).into()],
                 Walked::Layer(i) => match self.map.layers.get(*i) {
                     Some((_, Slot::Layer(layer))) => {
                         let mut lists = layer.scene_stages();
@@ -1419,8 +1422,14 @@ impl Engine {
         if !matches!(solid, Solid::Floor | Solid::Layers) && self.map.terrain.is_some() {
             let around = matches!(solid, Solid::Relief | Solid::Observed);
 
-            self.raster_pass
-                .encode_depth(pass, encode.view, encode.view_group, &self.grid, around);
+            self.raster_pass.encode_depth(
+                &self.map.ground,
+                pass,
+                encode.view,
+                encode.view_group,
+                &self.grid,
+                around,
+            );
         }
         for (_, slot) in &self.map.layers {
             if let Slot::Layer(layer) = slot

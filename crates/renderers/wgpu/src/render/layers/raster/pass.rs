@@ -11,7 +11,7 @@ use crate::render::shared::grid::Grid;
 use isard_core::draw::{Material, Pass};
 use isard_core::raster::INSTANCE;
 use isard_core::view::camera::View;
-use isard_scene::ground::{self, Ground, indices};
+use isard_scene::ground::{Ground, indices};
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -28,9 +28,9 @@ pub struct Pipelines {
     pub layout: wgpu::BindGroupLayout,
 }
 
-/// Draws the scene's ground (`Ground`, which it derefs to): stacks of raster sources, the relief alone
+/// Draws the map's ground (`Ground`, the map's: `isard_engine::map::Map::ground`) where the frame's lists do not: its
+/// groups made from its draws, the relief's depth, the ground under the ground layers
 pub struct RasterPass {
-    scene: Ground,
     pipelines: Rc<Pipelines>,
     /// The scene's instances (`Ground::upload`) as the passes bind them
     instance_buffer: Option<wgpu::Buffer>,
@@ -38,23 +38,9 @@ pub struct RasterPass {
     groups: Vec<(wgpu::BindGroup, u32)>,
 }
 
-impl std::ops::Deref for RasterPass {
-    type Target = Ground;
-
-    fn deref(&self) -> &Ground {
-        &self.scene
-    }
-}
-
-impl std::ops::DerefMut for RasterPass {
-    fn deref_mut(&mut self) -> &mut Ground {
-        &mut self.scene
-    }
-}
-
 impl RasterPass {
     /// The ground's pipelines (`MATERIALS`), drawing into the engine's frame its tiles as instances of `grid`
-    pub fn new(shared: &Shared, grid: Rc<ground::Grid>) -> Self {
+    pub fn new(shared: &Shared) -> Self {
         let pipelines = shared
             .materials
             .ground
@@ -71,7 +57,6 @@ impl RasterPass {
             .clone();
 
         Self {
-            scene: Ground::new(grid),
             pipelines,
             instance_buffer: None,
             groups: Vec::new(),
@@ -85,22 +70,22 @@ impl RasterPass {
 
     /// Uploads the instances and the uniforms of the frame's draws into the GPU's memory, and makes their groups from
     /// their description (`Ground::group`, made by `groups::ground`: kept by the memory while what they bind lives)
-    pub fn upload(&mut self, shared: &Shared) {
+    pub fn upload(&mut self, ground: &mut Ground, shared: &Shared) {
         self.groups.clear();
-        if self.draws().is_empty() {
+        if ground.draws().is_empty() {
             return;
         }
 
-        self.scene.upload(&shared.memory);
+        ground.upload(&shared.memory);
 
-        let Some((instances, uniforms)) = self.scene.buffers() else {
+        let Some((instances, uniforms)) = ground.buffers() else {
             return;
         };
 
         self.instance_buffer = Some(shared.memory.objects().buffer(instances).clone());
-        self.groups = (0..self.draws().len())
+        self.groups = (0..ground.draws().len())
             .map(|k| {
-                let group = self.scene.group(k, uniforms);
+                let group = ground.group(k, uniforms);
 
                 (
                     groups::ground(shared, &self.pipelines.layout, &group),
@@ -112,8 +97,14 @@ impl RasterPass {
 
     /// Draws again `runs` of the frame's ground (`Ground::ground_runs`) with the pipeline set: a ground layer's, which
     /// takes the ground's group (1) and sets its own
-    pub fn encode_ground(&self, pass: &mut wgpu::RenderPass<'_>, view: &View, grid: &Grid, runs: &[Range<u32>]) {
-        let (Some(ground), Some((group, offset))) = (self.draws().first(), self.groups.first()) else {
+    pub fn encode_ground(
+        &self,
+        ground: &Ground,
+        pass: &mut wgpu::RenderPass<'_>,
+        (view, grid): (&View, &Grid),
+        runs: &[Range<u32>],
+    ) {
+        let (Some(ground), Some((group, offset))) = (ground.draws().first(), self.groups.first()) else {
             return;
         };
 
@@ -130,6 +121,7 @@ impl RasterPass {
     /// round a viewshed's observers too, where the frame's leaves it out (`Ground::draw_around`)
     pub fn encode_depth(
         &self,
+        ground: &Ground,
         pass: &mut wgpu::RenderPass<'_>,
         view: &View,
         view_group: &wgpu::BindGroup,
@@ -138,13 +130,14 @@ impl RasterPass {
     ) {
         if let Some(pipeline) = self.pipeline(Material::Ground { lifted: true }, Pass::Depth) {
             pass.set_pipeline(pipeline);
-            self.record_relief(pass, view, view_group, grid, around);
+            self.record_relief(ground, pass, view, view_group, grid, around);
         }
     }
 
     /// Records the relief's depth into the picking pass, its color left: the hills hide what lies behind them
     pub fn encode_pick_depth(
         &self,
+        ground: &Ground,
         pass: &mut wgpu::RenderPass<'_>,
         view: &View,
         view_group: &wgpu::BindGroup,
@@ -152,7 +145,7 @@ impl RasterPass {
     ) {
         if let Some(pipeline) = self.pipeline(Material::Ground { lifted: true }, Pass::Pick) {
             pass.set_pipeline(pipeline);
-            self.record_relief(pass, view, view_group, grid, false);
+            self.record_relief(ground, pass, view, view_group, grid, false);
         }
     }
 
@@ -164,6 +157,7 @@ impl RasterPass {
     /// Records the relief's tiles, the pipeline set: the frame's, and those round a viewshed's observers (`around`)
     fn record_relief(
         &self,
+        ground: &Ground,
         pass: &mut wgpu::RenderPass<'_>,
         view: &View,
         view_group: &wgpu::BindGroup,
@@ -173,7 +167,7 @@ impl RasterPass {
         pass.set_bind_group(0, view_group, &[]);
         grid.bind(pass);
 
-        for (draw, (group, offset)) in self.draws().iter().zip(&self.groups) {
+        for (draw, (group, offset)) in ground.draws().iter().zip(&self.groups) {
             if !draw.lifted || (draw.around && !around) {
                 continue;
             }

@@ -224,11 +224,11 @@ impl Layer for GroundLayer {
 
         let (min, max) = (self.min, self.max);
 
-        self.runs = frame.ground.ground_runs(|tile_min, tile_max| {
+        self.runs = frame.ground_drawn.ground_runs(|tile_min, tile_max| {
             tile_min.x <= max.x && tile_min.y <= max.y && tile_max.x >= min.x && tile_max.y >= min.y
         });
         // Made for the relief or not: depth tested in relief only
-        let lifted = frame.ground.ground_lifted();
+        let lifted = frame.ground_drawn.ground_lifted();
 
         if self.pipeline.as_ref().is_none_or(|p| p.lifted != lifted) {
             self.pipeline = Some(self.make_pipeline(frame, lifted));
@@ -268,7 +268,9 @@ impl Layer for GroundLayer {
         pass.set_pipeline(render);
         pass.set_bind_group(0, encode.view_group, &[]);
         pass.set_bind_group(2, group, &[]);
-        encode.ground.encode_ground(pass, encode.view, encode.grid, &self.runs);
+        encode
+            .ground
+            .encode_ground(encode.ground_drawn, pass, (encode.view, encode.grid), &self.runs);
     }
 }
 

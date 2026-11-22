@@ -38,6 +38,8 @@ pub struct Frame<'a> {
     pub pixel_ratio: f64,
     /// The ground recorded so far this frame: its tiles can be drawn again (`RasterPass::ground_runs`)
     pub ground: &'a RasterPass,
+    /// The map's ground recorded so far this frame (`isard_engine::map::Map::ground`)
+    pub ground_drawn: &'a isard_scene::ground::Ground,
     /// The frame's view
     pub view: &'a View,
     /// The sun's view (its shadow map's), with a sun or a night (`setSun`): what casts a shadow seen
@@ -124,6 +126,8 @@ pub struct Encode<'a> {
     pub view_group: &'a wgpu::BindGroup,
     /// The ground of the frame, to draw again
     pub ground: &'a RasterPass,
+    /// The map's ground recorded so far this frame (`isard_engine::map::Map::ground`)
+    pub ground_drawn: &'a isard_scene::ground::Ground,
     /// The tile mesh
     pub grid: &'a Grid,
     /// A clipping volume cuts the 3D layers: their pipelines' variants cut by it (`render::Clippable`)

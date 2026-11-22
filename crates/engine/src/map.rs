@@ -26,6 +26,9 @@ pub struct Map<L: ?Sized, C> {
     pub layers: Layers<L, C>,
     /// The relief: its elevation source and vertical exaggeration; None on flat ground
     pub terrain: Option<(RasterSource<C>, f32)>,
+    /// The ground of the frame: the raster sources' stacks composited over the relief, the relief alone
+    /// (`isard_scene::ground`), drawn by the backend from its lists
+    pub ground: isard_scene::ground::Ground,
     /// The frames drawn
     pub frame: u64,
     /// How its tiles load and show
@@ -41,12 +44,14 @@ pub struct Map<L: ?Sized, C> {
 }
 
 impl<L: ?Sized, C> Default for Map<L, C> {
-    /// Over Paris, no layer, flat, everything loading at once, the default budgets
+    /// Over Paris, no layer, flat, its ground recorded but not drawn (no grid: a backend gives its own), everything
+    /// loading at once, the default budgets
     fn default() -> Self {
         Self {
             nav: Navigation::default(),
             layers: Layers::default(),
             terrain: None,
+            ground: isard_scene::ground::Ground::default(),
             frame: 0,
             loading: LoadingProfile::IMMEDIATE,
             memory_budget: MEMORY_BUDGET,
