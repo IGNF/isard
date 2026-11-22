@@ -526,3 +526,32 @@ impl SceneLayer for isard_scene::cartography::vectors::VectorLayer {
             .collect()
     }
 }
+
+/// A custom layer of the scene's (an application's own WGSL): solid if its material is, picked, its preparation
+/// writing its uniforms and listing its draw
+impl LayerState for isard_scene::custom::CustomLayer {
+    fn solid(&self) -> bool {
+        isard_scene::custom::CustomLayer::solid(self)
+    }
+
+    fn pickable(&self) -> bool {
+        self.passes().has(Pass::Pick)
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+}
+
+/// A custom layer prepared from the frame alone: it asks for no other frame
+impl SceneLayer for isard_scene::custom::CustomLayer {
+    fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
+        isard_scene::custom::CustomLayer::prepare(self, frame);
+
+        false
+    }
+
+    fn list(&self) -> (&DrawList, &dyn Resources) {
+        (isard_scene::custom::CustomLayer::list(self), self)
+    }
+}

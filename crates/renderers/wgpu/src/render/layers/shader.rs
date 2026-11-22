@@ -766,3 +766,42 @@ impl Engine {
         Ok(())
     }
 }
+
+/// A custom layer of the scene's (`isard_scene::custom`: an application's own WGSL, any backend's), drawn from its list
+impl Layer for isard_scene::custom::CustomLayer {
+    fn prepare(&mut self, frame: &Frame) -> bool {
+        isard_engine::layer::SceneLayer::prepare(self, &frame.scene())
+    }
+
+    fn draws(&self) -> Option<(&isard_core::draw::DrawList, &dyn crate::render::draw::Resources)> {
+        Some((isard_engine::layer::SceneLayer::list(self).0, self))
+    }
+
+    fn scene_draws(&self) -> Option<(&isard_core::draw::DrawList, &dyn isard_core::draw::Resources)> {
+        Some(isard_engine::layer::SceneLayer::list(self))
+    }
+}
+
+/// The custom layers of a native host (Rust): an application's own WGSL drawn as any layer (`isard_core::draw::custom`)
+impl Engine {
+    /// A custom layer of `material` at `anchor` (longitude, latitude in degrees, altitude in metres above the
+    /// ellipsoid); its id. Its attributes, indices and uniforms given through `wgsl_layer_mut`
+    pub fn add_wgsl_layer(&mut self, material: isard_core::draw::custom::CustomMaterial, anchor: DVec3) -> u32 {
+        let layer = isard_scene::custom::CustomLayer::new(&self.shared.memory, material, anchor);
+
+        self.add_layer(Box::new(layer))
+    }
+
+    /// The custom layer of this id, with the GPU's memory its buffers are written into
+    pub fn wgsl_layer_mut(
+        &mut self,
+        id: u32,
+    ) -> Option<(&mut isard_scene::custom::CustomLayer, &dyn isard_core::draw::gpu::Gpu)> {
+        let layer = self
+            .map
+            .layers
+            .scene_layer_mut::<isard_scene::custom::CustomLayer>(id)?;
+
+        Some((layer, &self.shared.memory))
+    }
+}

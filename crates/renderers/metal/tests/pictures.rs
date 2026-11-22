@@ -2209,3 +2209,24 @@ fn globe_alone() {
     backdrop.prepare(gpu, &view, depth(&view, None));
     compare(&renderer, &view, &[(backdrop.list(), &backdrop)], "globe-alone");
 }
+
+/// `isard-wgpu`'s `custom_layer`: a custom layer (`isard_core::draw::custom`: an application's own WGSL, a native host's
+/// shader layer), a red triangle over the flat ground, its material interned and its pipelines made by Metal
+#[test]
+fn custom_layer() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer =
+        isard_scene::custom::CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0));
+    let camera = camera();
+    let view = camera.view();
+
+    layer.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
+    gpu.release();
+    layer.prepare(&frame(gpu, (&camera, &view)));
+    compare(&renderer, &view, &[(layer.list(), &layer)], "custom-layer");
+}

@@ -2366,3 +2366,28 @@ fn potree1() {
 
     compare("copc", &frame);
 }
+
+/// A custom layer (`isard_core::draw::custom`: an application's own WGSL, a native host's shader layer): a red
+/// triangle standing over the hill, solid: the picture `isard-metal` draws the same layer to (its test
+/// `custom_layer`)
+#[test]
+fn custom_layer() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let id = engine.add_wgsl_layer(custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0));
+    let (layer, gpu) = engine.wgsl_layer_mut(id).expect("the custom layer added");
+
+    layer.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("custom-layer", &frame);
+}
