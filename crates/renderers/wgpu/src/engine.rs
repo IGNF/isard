@@ -23,7 +23,7 @@ pub use timing::PassTimes;
 use crate::gpu::Gpu;
 use crate::layer::{Layer, Loading};
 use crate::render::Shared;
-use crate::render::layers::raster::{MaskPass, RasterOptions, RasterPass, RasterSource};
+use crate::render::layers::raster::{RasterOptions, RasterPass, RasterSource};
 use crate::render::layers::symbols::{GlyphAtlas, IconAtlas};
 use crate::render::passes::backdrop::Backdrop;
 use crate::render::shared::grid::Grid;
@@ -183,8 +183,6 @@ pub struct Engine {
     /// A placement of the labels worked out over several frames while the camera moves (`Engine::step_labels`)
     stepping: Option<frame::Stepping>,
     raster_pass: RasterPass,
-    /// The raster layers' masks applied in their pools, made with the first mask
-    raster_masks: Option<MaskPass>,
     layers: Vec<(u32, Slot)>,
     next_id: u32,
     /// Relief under the raster layers: the elevation source and its vertical exaggeration
@@ -292,7 +290,6 @@ impl Engine {
             stencil_clear: crate::render::stencil_clear(&gpu.device, target),
             effects: crate::render::passes::effects::Effects::new(&shared.memory),
             effect_slots: Vec::new(),
-            raster_masks: None,
             shared,
             glyphs: None,
             icons: None,

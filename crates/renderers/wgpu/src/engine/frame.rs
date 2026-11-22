@@ -576,11 +576,63 @@ impl Engine {
 
     /// The raster layers' masks in the slots their tiles were just copied into
     fn apply_masks(&mut self) {
-        let gpu = (&self.gpu.device, &self.gpu.queue);
-
         for (_, slot) in &mut self.layers {
             if let Slot::Raster(source) = slot {
-                source.apply_mask(&mut self.raster_masks, gpu);
+                source.prepare_mask(&self.shared.memory);
+            }
+        }
+    }
+
+    /// The raster layers' masks of the frame drawn into their pools (`isard_scene::raster::mask`), a slot at a time,
+    /// before anything reads them
+    fn encode_masks(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode) {
+        const MATERIALS: [isard_core::draw::Material; 3] = [
+            isard_core::draw::Material::RasterMask {
+                part: isard_core::draw::material::MaskPart::Rings,
+            },
+            isard_core::draw::Material::RasterMask {
+                part: isard_core::draw::material::MaskPart::Box,
+            },
+            isard_core::draw::Material::RasterMask {
+                part: isard_core::draw::material::MaskPart::Cover,
+            },
+        ];
+
+        for (_, slot) in &self.layers {
+            let Slot::Raster(source) = slot else {
+                continue;
+            };
+            let masking = source.masking();
+
+            for list in masking.jobs.stages() {
+                // Their pipelines made with the first mask: no group
+                self.shared.materials.raster_mask.get_or_init(|| {
+                    let device = self.shared.memory.device();
+                    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                        label: Some("raster mask"),
+                        bind_group_layouts: &[],
+                        immediate_size: 0,
+                    });
+
+                    crate::render::draw::steps::Steps::new(device, &self.shared, layout, ("raster mask", &MATERIALS))
+                });
+
+                let Some(target) = isard_core::draw::Resources::offscreen(&masking, list) else {
+                    continue;
+                };
+                let drawn = isard_core::draw::graph::Drawn {
+                    view: encode.view,
+                    off_camera: false,
+                    clip: isard_core::draw::view::NO_CLIP,
+                    target: Some(target),
+                    parts: vec![isard_core::draw::graph::Part {
+                        node: "raster mask",
+                        pass: isard_core::draw::Pass::Offscreen,
+                        lists: vec![(list, &masking as &dyn isard_core::draw::Resources)],
+                    }],
+                };
+
+                self.encode_off_frame_node(encoder, encode, None, &drawn);
             }
         }
     }
@@ -769,6 +821,8 @@ impl Engine {
                 .find(|drawn| drawn.parts.iter().any(|part| Some(part.node) == name))
         };
 
+        // The raster layers' masks in their pools, before anything reads them
+        self.encode_masks(&mut encoder, &encode);
         for &id in &ORDER[..at] {
             match id {
                 Id::GroundDepth => self.encode_ground_depth(&mut encoder, &encode, parts.as_mut()),
@@ -1289,7 +1343,12 @@ impl Engine {
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        // Kept from before (a raster mask's pool), else cleared
+                        load: if target.load_colors {
+                            wgpu::LoadOp::Load
+                        } else {
+                            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+                        },
                         store: wgpu::StoreOp::Store,
                     },
                 })

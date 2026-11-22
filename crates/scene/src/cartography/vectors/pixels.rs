@@ -94,6 +94,7 @@ impl ReliefPixels {
                 colors: vec![&self.points],
                 depth: Some(&self.depth),
                 layer: 0,
+                load_colors: false,
                 depth_ops: DepthOps {
                     load: false,
                     keep: true,
@@ -107,6 +108,7 @@ impl ReliefPixels {
             colors: vec![&self.colors],
             depth: Some(&self.depth),
             layer: layer as u32,
+            load_colors: false,
             depth_ops: DepthOps { load: true, keep: true },
         })
     }

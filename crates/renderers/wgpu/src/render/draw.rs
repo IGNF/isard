@@ -209,6 +209,7 @@ fn groups_of(bindings: draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
             Some((groups::tile_features(shared, &features), features.offset)),
             Some((groups::vector_pixels(shared, &pixels)?, None)),
         ]),
+        draw::Bindings::None => Some([None, None, None]),
         // The backdrop's uniforms alone, at 0
         draw::Bindings::Own { group } => Some([
             Some((
@@ -228,6 +229,8 @@ pub struct Materials {
     /// `Material::VectorGround`), made with the vector tiles' pipelines, whose groups they bind
     pub vector_pixels: OnceCell<steps::Steps>,
     pub vector_ground: OnceCell<steps::Steps>,
+    /// A raster mask's (`Material::RasterMask`), binding nothing, made with the first raster layer masked
+    pub raster_mask: OnceCell<steps::Steps>,
     /// The backdrop's (`Material::Space`, `Atmosphere`, `Globe`), made with it
     pub backdrop: OnceCell<Rc<crate::render::passes::backdrop::Pipelines>>,
     /// The ground's (`Material::Ground`), made with the raster pass
@@ -298,6 +301,7 @@ impl Materials {
             }
             Material::VectorPixels { .. } => self.vector_pixels.get(),
             Material::VectorGround => self.vector_ground.get(),
+            Material::RasterMask { .. } => self.raster_mask.get(),
             _ => self.tiles.get(),
         };
 
@@ -344,6 +348,8 @@ pub fn encode_part(
                     | draw::material::Stencil::Leveled
                     | draw::material::Stencil::Mark
                     | draw::material::Stencil::Marked
+                    | draw::material::Stencil::MaskJoin
+                    | draw::material::Stencil::MaskCleared
             )
         });
 

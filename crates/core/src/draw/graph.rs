@@ -260,6 +260,8 @@ pub struct Target<'a> {
     pub depth: Option<&'a Image>,
     /// The layer of its colors drawn into, when they are arrays (`Gpu::target_layers`)
     pub layer: u32,
+    /// Its colors kept from before its pass (a raster mask cutting a tile in its pool), else cleared
+    pub load_colors: bool,
     /// What its pass does with its depth
     pub depth_ops: DepthOps,
 }
@@ -272,6 +274,7 @@ impl<'a> Target<'a> {
             colors,
             depth,
             layer: 0,
+            load_colors: false,
             depth_ops: DepthOps::default(),
         }
     }

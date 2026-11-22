@@ -934,7 +934,8 @@ impl Resources for VectorLayer {
             | Material::HeatBlur
             | Material::HeatLay
             | Material::VectorGround
-            | Material::VectorPixels { .. } => None,
+            | Material::VectorPixels { .. }
+            | Material::RasterMask { .. } => None,
         }
     }
 

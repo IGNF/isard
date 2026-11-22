@@ -167,6 +167,12 @@ pub enum Material {
     HeatBlur,
     /// The heat map laid over the frame (its mean color, an opacity growing with its weight): over the screen
     HeatLay,
+    /// A raster mask cutting a tile in its pool's slot, off the frame (`material::MaskPart`): its polygons counted and
+    /// joined in the stencil, then the texels it leaves out cleared; once a tile, as it is copied in
+    RasterMask {
+        /// Its rings, their box, or the slot's cover
+        part: material::MaskPart,
+    },
     /// A vector layer's ground under each pixel over the relief, off the frame into its image of the canvas's size
     /// (`TargetFormat::GroundPoints`), its depth written: over the screen
     VectorGround,
@@ -281,7 +287,8 @@ impl Material {
             | Self::NetworkHeat
             | Self::HeatBlur
             | Self::VectorGround
-            | Self::VectorPixels { .. } => Passes::NONE.with(Pass::Offscreen),
+            | Self::VectorPixels { .. }
+            | Self::RasterMask { .. } => Passes::NONE.with(Pass::Offscreen),
             Self::TileLines { .. }
             | Self::TileCircles
             | Self::Circles
@@ -768,6 +775,8 @@ pub enum Bindings<'a> {
         /// of each line)
         lines: Group<'a>,
     },
+    /// A draw binding nothing: a raster mask's
+    None,
     /// A draw of a material reading no view, its one group at 0 (`Material::view`): the backdrop's (`Space`,
     /// `Atmosphere`, `Globe`), the shadows' (`Shade`)
     Own {

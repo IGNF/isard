@@ -131,6 +131,7 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
             colors: vec![color],
             depth: Some(depth),
             layer: 0,
+            load_colors: false,
             depth_ops: isard_core::draw::graph::DepthOps {
                 load: false,
                 keep: true,
@@ -285,6 +286,7 @@ mod tests {
                 colors: vec![color, depth_packed],
                 depth: Some(depth),
                 layer: 0,
+                load_colors: false,
                 depth_ops: isard_core::draw::graph::DepthOps::default(),
             })
         }

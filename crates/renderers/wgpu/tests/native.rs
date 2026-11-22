@@ -394,6 +394,51 @@ fn fills_over_relief() {
     compare("fills-over-relief", &frame);
 }
 
+/// A raster layer cut by its mask (`setRasterMask`): a square round the center with a square hole, the layer kept
+/// within, each tile it crosses cut in its pool's slot as it arrives (`Material::RasterMask`: its rings counted, its
+/// box joining them, the texels left out cleared), the tiles it leaves out cleared whole
+#[test]
+fn raster_mask() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    set_network(Some(Rc::new(Server)));
+    set_decoder(Some(Rc::new(Png)));
+
+    let raster = engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
+    let ring = |half: f64| {
+        let (x, y) = CENTER;
+
+        [
+            x - half,
+            y - half,
+            x + half,
+            y - half,
+            x + half,
+            y + half,
+            x - half,
+            y + half,
+            x - half,
+            y - half,
+        ]
+    };
+    let coordinates: Vec<f64> = ring(0.03).into_iter().chain(ring(0.01)).collect();
+
+    engine.set_raster_mask(raster, &coordinates, &[5, 5], &[2], false);
+    engine.set_camera(CENTER.0, CENTER.1, 12.0, 30.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("raster-mask", &frame);
+}
+
 /// `fills_over_relief`'s layer of two features of their own colors, the second over the first: each pixel's feature over
 /// the relief drawn off the frame first (`Material::FillFeatures`), the last polygon on top whatever the relief's height
 #[test]

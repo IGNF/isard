@@ -440,6 +440,7 @@ impl Resources for FillLayer {
                 colors: vec![image],
                 depth: None,
                 layer: 0,
+                load_colors: false,
                 depth_ops: isard_core::draw::graph::DepthOps::default(),
             })
     }

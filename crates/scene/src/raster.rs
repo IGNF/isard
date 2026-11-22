@@ -5,6 +5,8 @@
 //! tile's altitudes are written here, through the GPU's memory (`install_heights`). Drawn by the ground (`GroundSource`)
 //! and read over the ground (`TilePool`); as the relief, its altitudes under a point and its tops lift what is drawn.
 
+pub mod mask;
+
 use crate::ground::{Clock, GroundSource, Look, TILE_PX};
 use glam::DVec2;
 use isard_core::draw::gpu::{ArrayFormat, Gpu, Image};
@@ -46,6 +48,8 @@ pub struct RasterTiles {
     pub look: Look,
     kind: Kind,
     pool: Image,
+    /// Its mask's jobs in its pool's slots (`mask`)
+    masks: mask::MaskJobs,
     cache: Cache,
     /// This frame's plan: the tiles to draw (stand-ins included), to load
     plan: Plan,
@@ -78,6 +82,7 @@ impl RasterTiles {
         let generation = next_generation();
 
         Ok(Self {
+            masks: mask::MaskJobs::default(),
             look,
             kind,
             pool,
@@ -103,6 +108,20 @@ impl RasterTiles {
     #[must_use]
     pub fn pool(&self) -> &Image {
         &self.pool
+    }
+
+    /// Its mask's jobs, queued as its tiles are copied in (`mask::MaskJobs::push`)
+    pub fn masks_mut(&mut self) -> &mut mask::MaskJobs {
+        &mut self.masks
+    }
+
+    /// Its mask's lists of the frame and what they name, as the backend draws them into its pool
+    #[must_use]
+    pub fn masking(&self) -> mask::Masking<'_> {
+        mask::Masking {
+            jobs: &self.masks,
+            pool: &self.pool,
+        }
     }
 
     /// The core's bookkeeping of its slots: its failures, its stale tiles (the backend's requests)

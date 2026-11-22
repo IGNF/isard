@@ -20,10 +20,7 @@
 
 pub mod caps;
 mod fetch;
-mod mask;
 pub(crate) mod pass;
-
-pub use mask::MaskPass;
 
 pub use isard_core::relief::{terrain_geoid, terrain_levels};
 pub use pass::RasterPass;
@@ -44,8 +41,8 @@ use isard_core::relief;
 use isard_core::view::camera::View;
 use isard_core::view::tiles::{self, TileId};
 use isard_scene::ground::{Clock, GroundSource, Look};
+use isard_scene::raster::mask::Job;
 use isard_scene::raster::{Kind, RasterTiles};
-use mask::Job;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
@@ -231,8 +228,6 @@ pub struct RasterSource {
     pub stats: RasterStats,
     /// Where it shows (`set_mask`): within polygons, or outside them
     mask: Option<Mask>,
-    /// The slots to clear or cut by the mask since the last frame, once their images are copied in (`apply_mask`)
-    masking: Vec<Job>,
     /// Its polar caps, where its grid reaches past Web Mercator's tiles (`set_caps`)
     caps: Option<caps::Caps>,
 }
@@ -285,7 +280,6 @@ impl RasterSource {
             around: Vec::new(),
             stats: RasterStats::default(),
             mask: None,
-            masking: Vec::new(),
             caps: None,
         }
     }
@@ -430,17 +424,17 @@ impl RasterSource {
                 );
                 // Left out whole too: an image fetched before the mask changed
                 match self.mask.as_ref().map(|m| (m.cover(tile), m.outside)) {
-                    Some((Cover::Cut { vertices, counts }, outside)) => self.masking.push(Job::Cut {
+                    Some((Cover::Cut { vertices, counts }, outside)) => self.tiles.masks_mut().push(Job::Cut {
                         slot,
                         vertices,
                         counts,
                         outside,
                     }),
-                    Some((Cover::Cleared, _)) => self.masking.push(Job::Clear(slot)),
+                    Some((Cover::Cleared, _)) => self.tiles.masks_mut().push(Job::Clear(slot)),
                     Some((Cover::Kept, _)) | None => {}
                 }
             }
-            Pixels::Empty => self.masking.push(Job::Clear(slot)),
+            Pixels::Empty => self.tiles.masks_mut().push(Job::Clear(slot)),
             Pixels::Heights(_) => unreachable!("an elevation tile installed above"),
         }
     }
@@ -708,23 +702,23 @@ impl RasterSource {
         self.tiles.cache_mut().make_stale();
     }
 
-    /// Clears or cuts the slots the mask changed since the last frame, after their copies (`pass` made with the
-    /// first)
-    pub fn apply_mask(&mut self, pass: &mut Option<MaskPass>, gpu: (&wgpu::Device, &wgpu::Queue)) {
-        if self.masking.is_empty() {
-            return;
-        }
+    /// The slots the mask changed since the last frame, cleared or cut after their copies: the scene's lists of the
+    /// frame (`isard_scene::raster::mask`), drawn into the pool before anything reads it (`Engine::encode_masks`)
+    pub fn prepare_mask(&mut self, gpu: &dyn isard_core::draw::gpu::Gpu) {
+        let side = self.options.size as u32;
 
-        let jobs = std::mem::take(&mut self.masking);
+        self.tiles.masks_mut().prepare(gpu, side);
+    }
 
-        pass.get_or_insert_with(|| MaskPass::new(gpu.0))
-            .apply(gpu, &self.pool, self.options.size as u32, &jobs);
+    /// Its mask's lists of the frame and what they name
+    pub fn masking(&self) -> isard_scene::raster::mask::Masking<'_> {
+        self.tiles.masking()
     }
 
     /// Forgets every tile, those loading and those waiting for their upload: the pool is read again from nothing
     fn forget_tiles(&mut self) {
         self.abort_requests();
-        self.masking.clear();
+        self.tiles.masks_mut().clear();
         // What reads the pool looks at it again whole
         self.tiles.forget();
     }
