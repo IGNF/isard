@@ -320,14 +320,14 @@ impl Engine {
         let copy = self.depth_copy.borrow();
         let (depth, view) = copy.as_ref()?.depth_at((x * self.pixel_ratio, y * self.pixel_ratio))?;
         let ndc = DVec4::new(
-            2.0 * x / self.camera.width - 1.0,
-            1.0 - 2.0 * y / self.camera.height,
+            2.0 * x / self.nav.camera.width - 1.0,
+            1.0 - 2.0 * y / self.nav.camera.height,
             2.0 * depth - 1.0,
             1.0,
         );
         let p = view.inverse * ndc;
         let altitude = Camera::altitude_of(view, p.truncate() / p.w);
-        let m = self.camera.ground_at(view, x, y, altitude)?;
+        let m = self.nav.camera.ground_at(view, x, y, altitude)?;
 
         Some((m, altitude, self.relief_at(m).unwrap_or(0.0)))
     }
@@ -658,11 +658,11 @@ impl Engine {
 
         if probe.pending.is_none()
             && !probe.asked.is_empty()
-            && let Some(view) = self.drawn.clone()
+            && let Some(view) = self.nav.drawn.clone()
         {
             let ask = probe.asked.remove(0);
             let looked = match ask {
-                Ask::Floor => Some((self.looking_down(camera::lon_lat(self.camera.center), &view), None)),
+                Ask::Floor => Some((self.looking_down(camera::lon_lat(self.nav.camera.center), &view), None)),
                 Ask::At([lon, lat]) | Ask::Relief([lon, lat]) => {
                     let at = DVec2::new(f64::from_bits(lon), f64::from_bits(lat));
 
@@ -842,7 +842,7 @@ impl Engine {
         }
 
         let now = crate::host::now();
-        let center = self.camera.center;
+        let center = self.nav.camera.center;
         let probe = self
             .probe
             .get_or_insert_with(|| Probe::new(&self.shared.memory, &self.view_binding));
@@ -984,7 +984,7 @@ impl Engine {
 
         self.poll_probe();
 
-        let view = self.drawn.clone()?;
+        let view = self.nav.drawn.clone()?;
 
         if !self.sight_ends_measured(ends, now) {
             if wake {

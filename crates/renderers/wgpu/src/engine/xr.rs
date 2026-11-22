@@ -463,8 +463,8 @@ impl Engine {
         self.begin_frame();
 
         let device = self.gpu.device.clone();
-        let base = self.camera.view();
-        let (css_width, css_height) = (self.camera.width, self.camera.height);
+        let base = self.nav.camera.view();
+        let (css_width, css_height) = (self.nav.camera.width, self.nav.camera.height);
         let mut loading = false;
 
         for (k, eye) in eyes.as_chunks::<EYE_NUMBERS>().0.iter().enumerate() {
@@ -478,7 +478,7 @@ impl Engine {
             let rays = ray_vertices((matrix(4), matrix(20)), rays);
 
             // The eye's size as the camera's while it is drawn (the labels placed, the tiles sized on it)
-            (self.camera.width, self.camera.height) = (w / self.pixel_ratio, h / self.pixel_ratio);
+            (self.nav.camera.width, self.nav.camera.height) = (w / self.pixel_ratio, h / self.pixel_ratio);
             loading |= self.render_view(
                 &view,
                 size,
@@ -496,7 +496,7 @@ impl Engine {
             );
             self.gpu.queue.submit([encoder.finish()]);
         }
-        (self.camera.width, self.camera.height) = (css_width, css_height);
+        (self.nav.camera.width, self.nav.camera.height) = (css_width, css_height);
 
         loading
     }
