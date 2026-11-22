@@ -27,6 +27,9 @@ pub struct Scene<'a> {
     pub backdrop: Option<&'a Backdrop>,
     /// The ground's and the layers' lists, in the frame's order
     pub layers: Lists<'a>,
+    /// The relief's lists (the ground's stacks in relief), drawn alone into the relief's ground depth for the layers
+    /// reading it (`Targets::ground`); empty: none
+    pub ground: Lists<'a>,
     /// The sun's shadows and the night, and the sun's view
     pub shadows: Option<(&'a Shadows, &'a View)>,
     /// The clipping volume in the camera's local frame (`ClipVolume::in_view`; the sun's view shares it), `NO_CLIP`
@@ -40,6 +43,7 @@ pub struct Scene<'a> {
 pub struct Targets {
     sun: Option<(Image, Image)>,
     camera: Option<((Image, Image), (u32, u32))>,
+    ground: Option<((Image, Image), (u32, u32))>,
     ids: Option<((Image, Image), (u32, u32))>,
 }
 
@@ -79,6 +83,34 @@ impl Targets {
         self.ids = sized(ids, self.ids.take())?;
 
         Ok(())
+    }
+
+    /// The relief's ground alone from the camera at the canvas's `size`, while a layer reads it (`wanted`: the fills
+    /// and the vector fills over the relief); its depth in a color and the depth
+    ///
+    /// # Errors
+    ///
+    /// When it passes the device's largest texture
+    pub fn prepare_ground(&mut self, gpu: &dyn Gpu, size: (u32, u32), wanted: bool) -> Result<(), String> {
+        self.ground = match (wanted, self.ground.take()) {
+            (false, _) => None,
+            (true, Some(target)) if target.1 == size => Some(target),
+            (true, _) => Some((
+                (
+                    gpu.target(TargetFormat::Packed, size)?,
+                    gpu.target(TargetFormat::Depth, size)?,
+                ),
+                size,
+            )),
+        };
+
+        Ok(())
+    }
+
+    /// The relief's ground alone from the camera: its color (the depth packed) and its depth
+    #[must_use]
+    pub fn ground(&self) -> Option<(&Image, &Image)> {
+        self.ground.as_ref().map(|((color, depth), _)| (color, depth))
     }
 
     /// The camera's depth in a color, as the shadows and the effects read it
@@ -148,6 +180,8 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
         };
 
         match node.id {
+            // The relief alone from the camera, for the layers reading it
+            Id::GroundDepth => nodes.extend(ground_node(scene, targets, node.name)),
             Id::SunDepth => {
                 if let (Some((_, sun)), Some(map)) = (scene.shadows, &targets.sun) {
                     nodes.push(Drawn {
@@ -222,6 +256,39 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
     }
 
     nodes
+}
+
+/// The node of the relief's ground alone from the camera (`Targets::ground`), its lists in relief drawn into its
+/// depth; none without the target or the relief; `name` the graph's node's
+fn ground_node<'a>(scene: &Scene<'a>, targets: &'a Targets, name: &'static str) -> Option<Drawn<'a>> {
+    let ((color, depth), _) = targets.ground.as_ref()?;
+    let relief: Lists<'a> = scene
+        .ground
+        .iter()
+        .copied()
+        .filter(|(list, _)| list.draws_in(Pass::Depth))
+        .collect();
+
+    (!relief.is_empty()).then(|| Drawn {
+        view: scene.view,
+        off_camera: false,
+        clip: scene.clip,
+        target: Some(Target {
+            colors: vec![color],
+            depth: Some(depth),
+            layer: 0,
+            load_colors: false,
+            depth_ops: isard_core::draw::graph::DepthOps {
+                load: false,
+                keep: true,
+            },
+        }),
+        parts: vec![Part {
+            node: name,
+            pass: Pass::Depth,
+            lists: relief,
+        }],
+    })
 }
 
 /// The nodes of the layers drawing off the frame (`Pass::Offscreen`), each into its own targets (`Resources::offscreen`:
@@ -310,6 +377,7 @@ mod tests {
         let scene = Scene {
             view: &view,
             backdrop: None,
+            ground: Vec::new(),
             layers: vec![
                 (&lit.list, &lit as &dyn Resources),
                 (&without.list, &without as &dyn Resources),
@@ -354,6 +422,7 @@ mod tests {
         let scene = Scene {
             view: &view,
             backdrop: None,
+            ground: Vec::new(),
             layers: vec![
                 (&ground.list, &ground as &dyn Resources),
                 (&idle.list, &idle as &dyn Resources),

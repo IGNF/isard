@@ -28,17 +28,9 @@ pub(super) struct SceneDepth {
     /// Its images when its own (a probe's, the relief's ground); none when the frame graph's targets
     /// (`isard_scene::graph::Targets`: the camera's depth, the sun's map)
     own: Option<(Image, Image)>,
-    size: (u32, u32),
 }
 
 impl SceneDepth {
-    /// The camera's at the canvas's `size`: `depth` kept if it is that size already
-    pub(super) fn camera(memory: &Memory, depth: Option<Self>, size: (u32, u32)) -> Self {
-        depth
-            .filter(|d| d.size == size)
-            .unwrap_or_else(|| Self::new(memory, size))
-    }
-
     /// A pass drawing the solid scene's depth into it (`keep`: its color kept after the pass, the camera's)
     pub(super) fn pass<'a>(
         &self,
@@ -86,15 +78,15 @@ impl SceneDepth {
                 .unwrap_or_else(|e| unreachable!("a scene's depth within the device's textures: {e}"))
         };
         let (image, depth_image) = (target(TargetFormat::Packed), target(TargetFormat::Depth));
-        let mut made = Self::of(memory, (&image, &depth_image), size);
+        let mut made = Self::of(memory, (&image, &depth_image));
 
         made.own = Some((image, depth_image));
 
         made
     }
 
-    /// The views on targets the frame graph keeps (`isard_scene::graph::Targets`), `size` large
-    pub(super) fn of(memory: &Memory, (image, depth_image): (&Image, &Image), size: (u32, u32)) -> Self {
+    /// The views on targets the frame graph keeps (`isard_scene::graph::Targets`)
+    pub(super) fn of(memory: &Memory, (image, depth_image): (&Image, &Image)) -> Self {
         let objects = memory.objects();
         let (Some(color), Some(depth)) = (objects.attachment(image), objects.attachment(depth_image)) else {
             unreachable!("targets alive")
@@ -105,7 +97,6 @@ impl SceneDepth {
             color,
             image: image.object(),
             own: None,
-            size,
         }
     }
 }
