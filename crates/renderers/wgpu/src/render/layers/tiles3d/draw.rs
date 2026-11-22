@@ -9,8 +9,10 @@ use super::gpu::GpuMesh;
 use super::materials;
 use super::splats;
 #[cfg(feature = "webgl")]
+use crate::layer::Encode;
+use crate::layer::Frame;
+#[cfg(feature = "webgl")]
 use crate::layer::FramePass;
-use crate::layer::{Encode, Frame, PassTimes};
 #[cfg(feature = "webgl")]
 use crate::render::Clippable;
 use crate::render::Shared;
@@ -388,30 +390,6 @@ impl Tiles3dLayer {
                 pass.set_vertex_buffer(0, piece.order.slice(..));
                 pass.draw(0..4, 0..piece.count);
             }
-        }
-    }
-
-    /// Records the sort and projection of the frame's splats (WebGPU, natively: the scene's dispatches), a compute
-    /// pass before the frame's, before their drawing off the frame (the frame graph's node); the fallback projects them
-    /// at each corner of their quads, in the frame's pass
-    #[cfg_attr(
-        feature = "webgl",
-        expect(unused_variables, clippy::unused_self, reason = "the fallback has no compute pass")
-    )]
-    pub(super) fn encode_projection(
-        &self,
-        encoder: &mut wgpu::CommandEncoder,
-        encode: &Encode,
-        times: &mut PassTimes<'_, '_>,
-    ) {
-        #[cfg(not(feature = "webgl"))]
-        if !self.draws.splatted.is_empty() {
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("3d tiles splats sort and projection"),
-                timestamp_writes: times.compute(),
-            });
-
-            super::kernels::encode(&mut pass, (self.draws.scene.dispatches(), self), encode);
         }
     }
 

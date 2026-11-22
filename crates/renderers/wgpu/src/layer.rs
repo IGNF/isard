@@ -183,6 +183,18 @@ pub trait Layer: Any + LayerState {
         Vec::new()
     }
 
+    /// Its dispatches of the frame and what their handles name (`isard_core::draw::compute`), run in one compute pass
+    /// before anything is drawn off the frame: a 3D Tiles layer's splats sorted and projected (WebGPU, natively)
+    #[cfg(not(feature = "webgl"))]
+    fn scene_dispatches(
+        &self,
+    ) -> Option<(
+        &isard_core::draw::compute::DispatchList,
+        &dyn isard_core::draw::compute::Dispatched,
+    )> {
+        None
+    }
+
     /// Places its labels before the frame is prepared, from the top layer down, against the `grid` the layers above
     /// left (`full`: worked out anew, else the labels shown following the camera); whether it waits for a frame
     fn place(

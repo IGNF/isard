@@ -30,9 +30,11 @@ pub mod materials;
 mod splats;
 
 #[cfg(feature = "webgl")]
+use crate::layer::Encode;
+#[cfg(feature = "webgl")]
 use crate::layer::FramePass;
 use crate::layer::LayerState;
-use crate::layer::{Encode, Frame, Layer, PassTimes};
+use crate::layer::{Frame, Layer};
 use crate::render::layers::raster::RasterSource;
 use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::overlay::DRAPE_MARGIN;
@@ -690,8 +692,15 @@ impl Layer for Tiles3dLayer {
         in_flight > prefetching || !self.queue.is_empty()
     }
 
-    fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode, times: &mut PassTimes<'_, '_>) {
-        self.encode_projection(encoder, encode, times);
+    /// Its splats' sort and projection (WebGPU, natively: the scene's dispatches)
+    #[cfg(not(feature = "webgl"))]
+    fn scene_dispatches(
+        &self,
+    ) -> Option<(
+        &isard_core::draw::compute::DispatchList,
+        &dyn isard_core::draw::compute::Dispatched,
+    )> {
+        Some((self.draws.scene.dispatches(), self))
     }
 
     /// The fallback's splats drawn by the layer after its list

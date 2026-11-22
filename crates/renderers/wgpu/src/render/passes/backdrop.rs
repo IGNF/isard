@@ -1,6 +1,7 @@
 //! What is drawn behind and under the tiles, before them, on wgpu: the scene's backdrop (`isard_scene::backdrop`:
-//! space behind the globe, the plane's atmosphere, the globe's sphere under the tiles), its pipelines made from its
-//! materials' description (`Material::Space`, `Atmosphere`, `Globe`), its groups from its own; over the sphere, the
+//! space behind the globe, the plane's atmosphere, the globe's sphere under the tiles), drawn from its list by the
+//! frame graph, its pipelines made from its materials' description (`Material::Space`, `Atmosphere`, `Globe`:
+//! `Pipelines`), its groups from its own (`Bindings::Own`); over the sphere, the
 //! raster layers' polar caps (`raster::caps`, `caps.wgsl`): each pole's image on a disc of the sphere at the datum,
 //! past Web Mercator's tiles.
 
@@ -10,7 +11,7 @@ use crate::render::layers::raster::caps::{self, Caps};
 use crate::render::shaders::{self, Shader};
 use crate::render::shared::grid::Grid;
 use crate::render::{self, BLEND, Shared};
-use isard_core::draw::{Bindings, Material, Pass, Resources};
+use isard_core::draw::Material;
 use isard_core::mesh::tile_grid;
 use isard_scene::backdrop;
 use isard_scene::ground;
@@ -27,12 +28,18 @@ const CAP_REACH: f32 = 1.01;
 /// The backdrop's materials, in the order it draws them
 const MATERIALS: [Material; 3] = [Material::Atmosphere, Material::Space, Material::Globe];
 
-/// The scene's backdrop (which it derefs to) on wgpu, and the raster layers' polar caps
+/// The pipelines of the backdrop's materials (`MATERIALS`, `Materials::backdrop`), their one group their uniforms
+/// (`layout`, `Bindings::Own`)
+pub struct Pipelines {
+    pub(crate) steps: Steps,
+    pub layout: wgpu::BindGroupLayout,
+}
+
+/// The scene's backdrop (which it derefs to) on wgpu, drawn from its list by the frame graph, and the raster layers'
+/// polar caps
 pub struct Backdrop {
     scene: backdrop::Backdrop,
-    /// The pipelines of `MATERIALS`, their one group their uniforms (`layout`)
-    steps: Steps,
-    layout: wgpu::BindGroupLayout,
+    pipelines: Rc<Pipelines>,
     /// The caps' pipeline and patches (the north's, then the south's)
     caps: wgpu::RenderPipeline,
     cap_patches: wgpu::Buffer,
@@ -76,51 +83,26 @@ impl Backdrop {
             })
             .collect();
 
+        let pipelines = shared
+            .materials
+            .backdrop
+            .get_or_init(|| {
+                Rc::new(Pipelines {
+                    steps: Steps::new(device, shared, pipeline_layout, ("backdrop", &MATERIALS)),
+                    layout: layout.clone(),
+                })
+            })
+            .clone();
+
         Self {
             scene: backdrop::Backdrop::new(&shared.memory, grid),
-            steps: Steps::new(device, shared, pipeline_layout, ("backdrop", &MATERIALS)),
             caps: caps_pipeline(shared, &layout),
-            layout,
+            pipelines,
             cap_patches: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("cap patches"),
                 contents: bytemuck::cast_slice(&cap_patches),
                 usage: wgpu::BufferUsages::VERTEX,
             }),
-        }
-    }
-
-    /// Draws the frame's backdrop (`backdrop::Backdrop::prepare`): each draw of its list with its pipeline, its
-    /// uniforms' group and its mesh (none for a triangle over the screen)
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, shared: &Shared) {
-        let objects = shared.memory.objects();
-        let list = self.scene.list();
-
-        for draw in list.runs().flat_map(|(_, draws)| draws) {
-            let (Some(pipeline), Some(mesh), Some(Bindings::Own { group: uniforms })) = (
-                self.steps.get(draw.material, Pass::Color, false).first(),
-                self.scene.mesh(draw),
-                self.scene.bindings(draw),
-            ) else {
-                continue;
-            };
-
-            pass.set_pipeline(pipeline);
-            pass.set_bind_group(0, &groups::own_uniforms(shared, &self.layout, &uniforms), &[]);
-            match (mesh.vertices, mesh.indices, mesh.instances) {
-                (Some(vertices), Some(indices), Some(instances)) => {
-                    pass.set_vertex_buffer(0, objects.buffer(vertices).slice(..));
-                    pass.set_index_buffer(objects.buffer(indices).slice(..), wgpu::IndexFormat::Uint32);
-                    pass.set_vertex_buffer(1, objects.buffer(instances).slice(..));
-                    for span in list.spans(draw) {
-                        pass.draw_indexed(span.first..span.end, 0, draw.instances.0..draw.instances.1);
-                    }
-                }
-                _ => {
-                    for span in list.spans(draw) {
-                        pass.draw(span.vertices.0..span.vertices.1, span.first..span.end);
-                    }
-                }
-            }
         }
     }
 
@@ -142,7 +124,7 @@ impl Backdrop {
                 let globe = isard_core::draw::Group::new(self.scene.globe_uniforms(), &[]);
 
                 pass.set_pipeline(&self.caps);
-                pass.set_bind_group(0, &groups::own_uniforms(shared, &self.layout, &globe), &[]);
+                pass.set_bind_group(0, &groups::own_uniforms(shared, &self.pipelines.layout, &globe), &[]);
                 grid.bind(pass);
                 pass.set_vertex_buffer(1, self.cap_patches.slice(..));
                 set = true;

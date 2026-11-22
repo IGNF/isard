@@ -209,7 +209,15 @@ fn groups_of(bindings: draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
             Some((groups::tile_features(shared, &features), features.offset)),
             Some((groups::vector_pixels(shared, &pixels)?, None)),
         ]),
-        draw::Bindings::Own { .. } => None,
+        // The backdrop's uniforms alone, at 0
+        draw::Bindings::Own { group } => Some([
+            Some((
+                groups::own_uniforms(shared, &shared.materials.backdrop.get()?.layout, &group),
+                None,
+            )),
+            None,
+            None,
+        ]),
     }
 }
 
@@ -220,6 +228,8 @@ pub struct Materials {
     /// `Material::VectorGround`), made with the vector tiles' pipelines, whose groups they bind
     pub vector_pixels: OnceCell<steps::Steps>,
     pub vector_ground: OnceCell<steps::Steps>,
+    /// The backdrop's (`Material::Space`, `Atmosphere`, `Globe`), made with it
+    pub backdrop: OnceCell<Rc<crate::render::passes::backdrop::Pipelines>>,
     /// The ground's (`Material::Ground`), made with the raster pass
     pub ground: OnceCell<Rc<crate::render::layers::raster::pass::Pipelines>>,
     /// An extrusion layer's blocks (`draw::Blocks::Batches`)
@@ -283,6 +293,9 @@ impl Materials {
             Material::Edl => self.points.get().map(|points| &points.edl),
             Material::Models { .. } => self.models.get().map(|models| &models.steps),
             Material::Ground { .. } => self.ground.get().map(|ground| &ground.steps),
+            Material::Space | Material::Atmosphere | Material::Globe => {
+                self.backdrop.get().map(|backdrop| &backdrop.steps)
+            }
             Material::VectorPixels { .. } => self.vector_pixels.get(),
             Material::VectorGround => self.vector_ground.get(),
             _ => self.tiles.get(),
