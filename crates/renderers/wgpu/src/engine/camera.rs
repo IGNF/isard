@@ -1,7 +1,7 @@
 //! The camera and its interactions: set, moved by the user (drag, zoom, turn), cast on the ground and back, its
 //! flight's destination loaded in advance; and the camera following the relief under its center.
 
-use super::Engine;
+use super::{Engine, ground};
 #[cfg(target_arch = "wasm32")]
 use crate::js;
 use glam::DVec2;
@@ -11,11 +11,6 @@ use wasm_bindgen::prelude::*;
 /// The camera counts as moving until this long after its last change (ms)
 const MOVING_MS: f64 = 100.0;
 
-/// Where the view axis meets the relief (`relief_on_axis`): the altitudes taken again along it at most, the
-/// difference (metres) at which one holds, and the halvings of the two it goes back and forth between
-const AXIS_STEPS: usize = 8;
-const AXIS_TOLERANCE: f64 = 0.01;
-const AXIS_BISECTIONS: usize = 24;
 /// The eye's least height above the relief and the buildings by default (metres, `setCollisions`)
 const CLEARANCE: f64 = 2.0;
 /// Metres off the point orbited the camera's arm is measured from (`hold_arm`)
@@ -109,65 +104,31 @@ impl Engine {
     /// Drags the ground from one screen point to another (CSS pixels); in relief, the ground point grabbed stays
     /// under the cursor
     pub fn pan(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {
-        if ![x0, y0, x1, y1].iter().all(|v| v.is_finite()) {
-            return;
-        }
+        let ground = ground!(self);
 
-        let (from, to) = (DVec2::new(x0, y0), DVec2::new(x1, y1));
-        let altitude = self.grabbed(from);
-
-        self.nav.camera.pan_at(from, to, altitude);
-        self.nav.grab = Some((to, altitude));
-        self.nav.control = isard_engine::navigation::Control::User { base: None };
-        // Moved from the camera as drawn: what the collisions made of it is the user's now
-        self.nav.held = None;
+        self.nav.pan(&ground, DVec2::new(x0, y0), DVec2::new(x1, y1));
     }
 
     /// Zooms by `delta` levels around a screen point (CSS pixels), which keeps the same ground point under it
     #[wasm_bindgen(js_name = zoomAt)]
     pub fn zoom_at(&mut self, delta: f64, x: f64, y: f64) {
-        if ![delta, x, y].iter().all(|v| v.is_finite()) {
-            return;
-        }
+        let ground = ground!(self);
 
-        let at = DVec2::new(x, y);
-        // The relief kept on the CPU first: a wheel notch never waits for the GPU (a read back stalls it)
-        let altitude = match self.nav.grab {
-            Some((point, altitude)) if point == at => altitude,
-            _ => self.cpu_altitude(x, y).unwrap_or_else(|| self.grabbed(at)),
-        };
-
-        self.nav.camera.zoom_at_altitude(delta, at, altitude);
-        self.nav.grab = Some((at, altitude));
-        self.nav.control = isard_engine::navigation::Control::User { base: None };
-        // Moved from the camera as drawn: what the collisions made of it is the user's now
-        self.nav.held = None;
+        self.nav.zoom_at(&ground, delta, DVec2::new(x, y));
     }
 
     /// Turns and tilts, in degrees: around the pivot if one is set (`setPivot`), else around the screen center
     pub fn rotate(&mut self, bearing: f64, pitch: f64) {
-        if !bearing.is_finite() || !pitch.is_finite() {
-            return;
-        }
-        if let (Some((pivot, altitude)), None) = (self.nav.pivot, &self.nav.camera.first_person) {
-            self.nav.camera.rotate_around(pivot, altitude, bearing, pitch);
-        } else {
-            self.nav.camera.bearing += bearing;
-            self.nav.camera.pitch += pitch;
-            self.nav.camera.clamp();
-        }
-        self.nav.control = isard_engine::navigation::Control::User { base: None };
-        // Moved from the camera as drawn: what the collisions made of it is the user's now
-        self.nav.held = None;
+        self.nav.rotate(bearing, pitch);
     }
 
     /// Sets the point the next turns and tilts go around (`rotate`): what is drawn under a screen point (CSS
     /// pixels). Returns whether something was drawn there; over nothing, the turns go around the center
     #[wasm_bindgen(js_name = setPivot)]
     pub fn set_pivot(&mut self, x: f64, y: f64) -> bool {
-        self.nav.pivot = self.surface_point(x, y).map(|(m, altitude, _)| (m, altitude));
+        let ground = ground!(self);
 
-        self.nav.pivot.is_some()
+        self.nav.set_pivot(&ground, x, y)
     }
 
     /// The turns go around the screen center again
@@ -301,7 +262,7 @@ impl Engine {
             let h = if self.terrain.is_some() {
                 let start = self.relief_at(self.nav.camera.center).unwrap_or(h);
 
-                self.relief_on_axis(&self.nav.camera, start)
+                isard_engine::navigation::Navigation::relief_on_axis(&ground!(self), &self.nav.camera, start)
             } else {
                 h
             };
@@ -410,91 +371,9 @@ impl Engine {
         }
     }
 
-    /// The altitude where the view axis of `camera` (its eye kept) meets the relief, looked for from `start`. Settled on
-    /// an altitude (`Camera::settle_elevation`), the center slides along the axis, to where the relief differs on a
-    /// slope: the altitude is taken again there, until it holds. On a steep slope this goes back and forth between
-    /// two altitudes (a frame each when it was done once a frame: the camera shaking, the tiles in view with it); the
-    /// axis meets the relief between them, and that point is bisected
-    fn relief_on_axis(&self, camera: &Camera, start: f64) -> f64 {
-        let ground = |h: f64| {
-            let mut settled = camera.clone();
-
-            settled.settle_elevation(h);
-            self.relief_at(settled.center)
-        };
-        let mut h = start;
-
-        for _ in 0..AXIS_STEPS {
-            let Some(next) = ground(h) else {
-                return h;
-            };
-
-            if (next - h).abs() < AXIS_TOLERANCE {
-                return next;
-            }
-
-            let Some(after) = ground(next) else {
-                return next;
-            };
-
-            // The relief above the axis at one altitude, below it at the other: they bracket where it meets it
-            let rise = next - h;
-
-            if (after - next) * rise < 0.0 {
-                let (mut from, mut to) = (h, next);
-
-                for _ in 0..AXIS_BISECTIONS {
-                    let middle = f64::midpoint(from, to);
-                    let Some(g) = ground(middle) else {
-                        break;
-                    };
-
-                    if (g - middle) * rise > 0.0 {
-                        from = middle;
-                    } else {
-                        to = middle;
-                    }
-                }
-
-                return f64::midpoint(from, to);
-            }
-
-            h = next;
-        }
-
-        h
-    }
-
-    /// Altitude of the ground grabbed at a screen point: the one grabbed by the last move if it ended there, else
-    /// what is drawn under the point, else the center's
-    fn grabbed(&self, at: DVec2) -> f64 {
-        match self.nav.grab {
-            Some((point, altitude)) if point == at => altitude,
-            _ => self
-                .surface_point(at.x, at.y)
-                .map_or(self.nav.camera.elevation, |(_, altitude, _)| altitude),
-        }
-    }
-
     /// The Mercator position on the ground (the relief) under a screen point (CSS pixels), None above the horizon
-    pub fn ground_mercator(&mut self, x: f64, y: f64) -> Option<glam::DVec2> {
-        let altitude = self
-            .cpu_altitude(x, y)
-            .or_else(|| self.surface_point(x, y).map(|(_, altitude, _)| altitude))
-            .unwrap_or(self.nav.camera.elevation);
-
-        self.nav.camera.ground_at(&self.nav.camera.view(), x, y, altitude)
-    }
-
-    /// Altitude (metres, exaggeration included) of the relief under a screen point from the copy kept on the CPU,
-    /// without the GPU: the ground point under the ray at an altitude, the altitude there, and again. None without
-    /// relief tiles there
-    fn cpu_altitude(&self, x: f64, y: f64) -> Option<f64> {
-        let view = self.nav.camera.view();
-
-        (0..3).try_fold(self.nav.camera.elevation, |altitude, _| {
-            self.relief_at(self.nav.camera.ground_at(&view, x, y, altitude)?)
-        })
+    pub fn ground_mercator(&self, x: f64, y: f64) -> Option<glam::DVec2> {
+        self.nav.ground_mercator(&self.ground(), x, y)
     }
 }
 

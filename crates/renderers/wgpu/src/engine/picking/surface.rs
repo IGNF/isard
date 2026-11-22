@@ -282,7 +282,7 @@ impl DepthCopy {
 
     /// The last copy's depth (0 to 1) under a device pixel, and the view it was drawn with; None where nothing was
     /// drawn
-    fn depth_at(&self, (x, y): (f64, f64)) -> Option<(f64, &View)> {
+    pub(in crate::engine) fn depth_at(&self, (x, y): (f64, f64)) -> Option<(f64, &View)> {
         let copy = self.last.as_ref()?;
         let step = f64::from(copy.step);
         let (i, j) = ((x / step).floor(), (y / step).floor());
@@ -308,31 +308,6 @@ fn unpack_depth([r, g, b, a]: [u8; 4]) -> Option<f64> {
     (a > 127).then(|| f64::from(u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16)) / 16_777_215.0)
 }
 
-impl Engine {
-    /// What the last copy of the scene's depth holds under a screen point (CSS pixels): its Mercator position, its
-    /// altitude and the relief's there (metres, exaggeration included); None where nothing was drawn
-    pub(in crate::engine) fn surface_point(&self, x: f64, y: f64) -> Option<(DVec2, f64, f64)> {
-        // The copies mapped since the last frame read first (the frame that stopped the camera)
-        if let Some(copy) = self.depth_copy.borrow_mut().as_mut() {
-            copy.poll(&self.shared.memory);
-        }
-
-        let copy = self.depth_copy.borrow();
-        let (depth, view) = copy.as_ref()?.depth_at((x * self.pixel_ratio, y * self.pixel_ratio))?;
-        let ndc = DVec4::new(
-            2.0 * x / self.nav.camera.width - 1.0,
-            1.0 - 2.0 * y / self.nav.camera.height,
-            2.0 * depth - 1.0,
-            1.0,
-        );
-        let p = view.inverse * ndc;
-        let altitude = Camera::altitude_of(view, p.truncate() / p.w);
-        let m = self.nav.camera.ground_at(view, x, y, altitude)?;
-
-        Some((m, altitude, self.relief_at(m).unwrap_or(0.0)))
-    }
-}
-
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Engine {
@@ -342,7 +317,7 @@ impl Engine {
     #[wasm_bindgen(unchecked_return_type = "[lon: number, lat: number, height: number] | undefined")]
     #[must_use]
     pub fn surface(&self, x: f64, y: f64) -> JsValue {
-        let Some((m, altitude, ground)) = self.surface_point(x, y) else {
+        let Some((m, altitude, ground)) = self.nav.surface_point(&self.ground(), x, y) else {
             return JsValue::UNDEFINED;
         };
         let at = camera::lon_lat(m);

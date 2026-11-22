@@ -90,6 +90,49 @@ enum Slot {
     Layer(Box<dyn Layer>),
 }
 
+/// What the camera asks of the engine about what it drew (`isard_engine::navigation::Ground`): the relief kept on the
+/// CPU, the copy of the scene's depth
+struct EngineGround<'a> {
+    terrain: &'a Option<(RasterSource, f32)>,
+    depth_copy: &'a RefCell<Option<picking::surface::DepthCopy>>,
+    memory: &'a crate::render::draw::memory::Memory,
+    pixel_ratio: f64,
+}
+
+/// The engine's ground (`EngineGround`), borrowing only the fields it reads: the camera's state (`nav`) stays free to
+/// move by it
+macro_rules! ground {
+    ($engine:expr) => {
+        $crate::engine::EngineGround {
+            terrain: &$engine.terrain,
+            depth_copy: &$engine.depth_copy,
+            memory: &$engine.shared.memory,
+            pixel_ratio: $engine.pixel_ratio,
+        }
+    };
+}
+pub(in crate::engine) use ground;
+
+impl isard_engine::navigation::Ground for EngineGround<'_> {
+    fn relief_at(&self, m: DVec2) -> Option<f64> {
+        let (source, exaggeration) = self.terrain.as_ref()?;
+
+        source.altitude(m).map(|h| h * f64::from(*exaggeration))
+    }
+
+    fn depth_at(&self, x: f64, y: f64) -> Option<(f64, View)> {
+        // The copies mapped since the last frame read first (the frame that stopped the camera)
+        if let Some(copy) = self.depth_copy.borrow_mut().as_mut() {
+            copy.poll(self.memory);
+        }
+
+        let copy = self.depth_copy.borrow();
+        let (depth, view) = copy.as_ref()?.depth_at((x * self.pixel_ratio, y * self.pixel_ratio))?;
+
+        Some((depth, view.clone()))
+    }
+}
+
 /// A map on one canvas: its device, its camera, what it draws. Draws only when `render` is called (the JavaScript
 /// side calls it after `redraw` asks for a frame)
 #[wasm_bindgen]
@@ -562,9 +605,12 @@ impl Engine {
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
     /// the CPU: what the camera orbits; None without relief or before its tiles
     fn relief_at(&self, m: DVec2) -> Option<f64> {
-        let (source, exaggeration) = self.terrain.as_ref()?;
+        isard_engine::navigation::Ground::relief_at(&self.ground(), m)
+    }
 
-        source.altitude(m).map(|h| h * f64::from(*exaggeration))
+    /// What the camera asks about what was drawn (`isard_engine::navigation::Ground`)
+    fn ground(&self) -> EngineGround<'_> {
+        ground!(self)
     }
 }
 

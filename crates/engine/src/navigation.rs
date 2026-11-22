@@ -99,3 +99,250 @@ impl Default for Navigation {
         }
     }
 }
+
+/// Where the view axis meets the relief (`relief_on_axis`): the altitudes taken again along it at most, the
+/// difference (metres) at which one holds, and the halvings of the two it goes back and forth between
+const AXIS_STEPS: usize = 8;
+const AXIS_TOLERANCE: f64 = 0.01;
+const AXIS_BISECTIONS: usize = 24;
+
+/// What the camera asks of the backend about what it drew, without waiting for the GPU: the relief kept on the CPU,
+/// and the copy of the scene's depth from the last frames (a backend's read back of it)
+pub trait Ground {
+    /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
+    /// the CPU; None without relief or before its tiles
+    fn relief_at(&self, m: DVec2) -> Option<f64>;
+
+    /// The depth (0 to 1) the last copy of the scene's depth holds under a screen point (CSS pixels), and the view it
+    /// was drawn from; None where nothing was drawn or before a copy
+    fn depth_at(&self, x: f64, y: f64) -> Option<(f64, View)>;
+}
+
+impl Navigation {
+    /// What the last copy of the scene's depth holds under a screen point (CSS pixels): its Mercator position, its
+    /// altitude and the relief's there (metres, exaggeration included); None where nothing was drawn
+    pub fn surface_point(&self, ground: &dyn Ground, x: f64, y: f64) -> Option<(DVec2, f64, f64)> {
+        let (depth, view) = ground.depth_at(x, y)?;
+        let ndc = glam::DVec4::new(
+            2.0 * x / self.camera.width - 1.0,
+            1.0 - 2.0 * y / self.camera.height,
+            2.0 * depth - 1.0,
+            1.0,
+        );
+        let p = view.inverse * ndc;
+        let altitude = Camera::altitude_of(&view, p.truncate() / p.w);
+        let m = self.camera.ground_at(&view, x, y, altitude)?;
+
+        Some((m, altitude, ground.relief_at(m).unwrap_or(0.0)))
+    }
+
+    /// Altitude (metres, exaggeration included) of the relief under a screen point from the copy kept on the CPU,
+    /// without the GPU: the ground point under the ray at an altitude, the altitude there, and again. None without
+    /// relief tiles there
+    pub fn cpu_altitude(&self, ground: &dyn Ground, x: f64, y: f64) -> Option<f64> {
+        let view = self.camera.view();
+
+        (0..3).try_fold(self.camera.elevation, |altitude, _| {
+            ground.relief_at(self.camera.ground_at(&view, x, y, altitude)?)
+        })
+    }
+
+    /// Altitude of the ground grabbed at a screen point: the one grabbed by the last move if it ended there, else
+    /// what is drawn under the point, else the center's
+    pub fn grabbed(&self, ground: &dyn Ground, at: DVec2) -> f64 {
+        match self.grab {
+            Some((point, altitude)) if point == at => altitude,
+            _ => self
+                .surface_point(ground, at.x, at.y)
+                .map_or(self.camera.elevation, |(_, altitude, _)| altitude),
+        }
+    }
+
+    /// The Mercator position on the ground (the relief) under a screen point (CSS pixels), None above the horizon
+    pub fn ground_mercator(&self, ground: &dyn Ground, x: f64, y: f64) -> Option<DVec2> {
+        let altitude = self
+            .cpu_altitude(ground, x, y)
+            .or_else(|| self.surface_point(ground, x, y).map(|(_, altitude, _)| altitude))
+            .unwrap_or(self.camera.elevation);
+
+        self.camera.ground_at(&self.camera.view(), x, y, altitude)
+    }
+
+    /// The camera moved by the user: finer relief keeps its eye in place, and what the collisions made of the camera
+    /// as drawn is the user's now
+    fn moved_by_user(&mut self) {
+        self.control = Control::User { base: None };
+        self.held = None;
+    }
+
+    /// Drags the ground from one screen point to another (CSS pixels); in relief, the ground point grabbed stays
+    /// under the cursor
+    pub fn pan(&mut self, ground: &dyn Ground, from: DVec2, to: DVec2) {
+        if !from.is_finite() || !to.is_finite() {
+            return;
+        }
+
+        let altitude = self.grabbed(ground, from);
+
+        self.camera.pan_at(from, to, altitude);
+        self.grab = Some((to, altitude));
+        self.moved_by_user();
+    }
+
+    /// Zooms by `delta` levels around a screen point (CSS pixels), which keeps the same ground point under it
+    pub fn zoom_at(&mut self, ground: &dyn Ground, delta: f64, at: DVec2) {
+        if !delta.is_finite() || !at.is_finite() {
+            return;
+        }
+
+        // The relief kept on the CPU first: a wheel notch never waits for the GPU (a read back stalls it)
+        let altitude = match self.grab {
+            Some((point, altitude)) if point == at => altitude,
+            _ => self
+                .cpu_altitude(ground, at.x, at.y)
+                .unwrap_or_else(|| self.grabbed(ground, at)),
+        };
+
+        self.camera.zoom_at_altitude(delta, at, altitude);
+        self.grab = Some((at, altitude));
+        self.moved_by_user();
+    }
+
+    /// Turns and tilts, in degrees: around the pivot if one is set (`set_pivot`), else around the screen center
+    pub fn rotate(&mut self, bearing: f64, pitch: f64) {
+        if !bearing.is_finite() || !pitch.is_finite() {
+            return;
+        }
+        if let (Some((pivot, altitude)), None) = (self.pivot, &self.camera.first_person) {
+            self.camera.rotate_around(pivot, altitude, bearing, pitch);
+        } else {
+            self.camera.bearing += bearing;
+            self.camera.pitch += pitch;
+            self.camera.clamp();
+        }
+        self.moved_by_user();
+    }
+
+    /// Sets the point the next turns and tilts go around (`rotate`): what is drawn under a screen point (CSS
+    /// pixels). Returns whether something was drawn there; over nothing, the turns go around the center
+    pub fn set_pivot(&mut self, ground: &dyn Ground, x: f64, y: f64) -> bool {
+        self.pivot = self.surface_point(ground, x, y).map(|(m, altitude, _)| (m, altitude));
+
+        self.pivot.is_some()
+    }
+
+    /// The altitude where the view axis of `camera` (its eye kept) meets the relief, looked for from `start`. Settled on
+    /// an altitude (`Camera::settle_elevation`), the center slides along the axis, to where the relief differs on a
+    /// slope: the altitude is taken again there, until it holds. On a steep slope this goes back and forth between
+    /// two altitudes (a frame each when it was done once a frame: the camera shaking, the tiles in view with it); the
+    /// axis meets the relief between them, and that point is bisected
+    #[must_use]
+    pub fn relief_on_axis(ground: &dyn Ground, camera: &Camera, start: f64) -> f64 {
+        let at = |h: f64| {
+            let mut settled = camera.clone();
+
+            settled.settle_elevation(h);
+            ground.relief_at(settled.center)
+        };
+        let mut h = start;
+
+        for _ in 0..AXIS_STEPS {
+            let Some(next) = at(h) else {
+                return h;
+            };
+
+            if (next - h).abs() < AXIS_TOLERANCE {
+                return next;
+            }
+
+            let Some(after) = at(next) else {
+                return next;
+            };
+
+            // The relief above the axis at one altitude, below it at the other: they bracket where it meets it
+            let rise = next - h;
+
+            if (after - next) * rise < 0.0 {
+                let (mut from, mut to) = (h, next);
+
+                for _ in 0..AXIS_BISECTIONS {
+                    let middle = f64::midpoint(from, to);
+                    let Some(g) = at(middle) else {
+                        break;
+                    };
+
+                    if (g - middle) * rise > 0.0 {
+                        from = middle;
+                    } else {
+                        to = middle;
+                    }
+                }
+
+                return f64::midpoint(from, to);
+            }
+
+            h = next;
+        }
+
+        h
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Relief flat at 100 m, nothing drawn
+    struct Flat;
+
+    impl Ground for Flat {
+        fn relief_at(&self, _: DVec2) -> Option<f64> {
+            Some(100.0)
+        }
+
+        fn depth_at(&self, _: f64, _: f64) -> Option<(f64, View)> {
+            None
+        }
+    }
+
+    fn navigation() -> Navigation {
+        let mut nav = Navigation::default();
+
+        (nav.camera.width, nav.camera.height, nav.camera.pitch, nav.camera.elevation) = (800.0, 600.0, 50.0, 100.0);
+        nav
+    }
+
+    #[test]
+    fn zoom_keeps_the_ground_under_the_cursor() {
+        let mut nav = navigation();
+        let at = DVec2::new(600.0, 400.0);
+        let before = nav.ground_mercator(&Flat, at.x, at.y).unwrap();
+
+        nav.zoom_at(&Flat, 1.5, at);
+
+        let after = nav.ground_mercator(&Flat, at.x, at.y).unwrap();
+
+        assert!((after - before).length() < 1e-9, "{before} {after}");
+        assert_eq!(nav.control, Control::User { base: None });
+    }
+
+    #[test]
+    fn pan_moves_the_grabbed_ground_to_the_cursor() {
+        let mut nav = navigation();
+        let (from, to) = (DVec2::new(300.0, 350.0), DVec2::new(500.0, 250.0));
+        let grabbed = nav.ground_mercator(&Flat, from.x, from.y).unwrap();
+
+        nav.pan(&Flat, from, to);
+
+        let under = nav.ground_mercator(&Flat, to.x, to.y).unwrap();
+
+        assert!((under - grabbed).length() < 1e-9, "{grabbed} {under}");
+    }
+
+    #[test]
+    fn the_axis_meets_flat_relief_at_its_altitude() {
+        let nav = navigation();
+
+        assert!((Navigation::relief_on_axis(&Flat, &nav.camera, 0.0) - 100.0).abs() < AXIS_TOLERANCE);
+    }
+}
