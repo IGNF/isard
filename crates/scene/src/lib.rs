@@ -13,6 +13,7 @@
 pub mod backdrop;
 pub mod cartography;
 pub mod city;
+pub mod custom;
 pub mod data;
 pub mod effects;
 pub mod features;

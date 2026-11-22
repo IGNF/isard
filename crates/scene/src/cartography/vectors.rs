@@ -914,7 +914,8 @@ impl Resources for VectorLayer {
                 short: false,
             }),
             // Not a vector tile's: the ground's, the backdrop's, another layer's
-            Material::Ground { .. }
+            Material::Custom(_)
+            | Material::Ground { .. }
             | Material::Space
             | Material::Atmosphere
             | Material::Globe

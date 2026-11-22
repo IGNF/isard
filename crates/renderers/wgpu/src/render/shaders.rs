@@ -105,6 +105,7 @@ fn fragment(in: Out) -> @location(0) vec4f {
             Shader::CustomPick => 38,
             Shader::XrEye => 39,
             Shader::Mips => 40,
+            Shader::Interned(_) => 41,
         }
     }
 
@@ -114,9 +115,22 @@ fn fragment(in: Out) -> @location(0) vec4f {
         .union(wgpu::DownlevelFlags::SHADER_F16_IN_F32);
 
     /// The modules `number` knows
-    const MODULES: usize = 41;
+    const MODULES: usize = 42;
 
     /// Every module, those taking a page's WGSL with the page's code above, and whether the WebGL2 fallback draws it
+    /// The shader layer's module whole, as a custom material interns it (`isard_core::draw::custom`)
+    fn interned(inputs: &str) -> &'static str {
+        Box::leak(
+            Shader::PageGeometry {
+                vertex: SHADER_VERTEX,
+                inputs,
+                code: SHADER_LAYER,
+            }
+            .source()
+            .into_boxed_str(),
+        )
+    }
+
     fn every(inputs: &str) -> Vec<(Shader<'_>, bool)> {
         vec![
             (Shader::StencilClear, true),
@@ -182,6 +196,8 @@ fn fragment(in: Out) -> @location(0) vec4f {
             (Shader::CustomPick, false),
             (Shader::XrEye, true),
             (Shader::Mips, true),
+            // A custom material's module: the shader layer's, whole
+            (Shader::Interned(interned(inputs)), true),
         ]
     }
 

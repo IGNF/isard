@@ -360,11 +360,12 @@ fn fragment() -> @location(0) vec4f {
             Shader::CustomPick => 38,
             Shader::XrEye => 39,
             Shader::Mips => 40,
+            Shader::Interned(_) => 41,
         }
     }
 
     /// The modules `number` knows
-    const MODULES: usize = 41;
+    const MODULES: usize = 42;
 
     /// Every module
     fn every() -> Vec<Shader<'static>> {
@@ -421,6 +422,16 @@ fn fragment() -> @location(0) vec4f {
             Shader::CustomPick,
             Shader::XrEye,
             Shader::Mips,
+            // A custom material's module: the shader layer's, whole
+            Shader::Interned(Box::leak(
+                Shader::PageGeometry {
+                    vertex: SHADER_VERTEX,
+                    inputs: "",
+                    code: SHADER_LAYER,
+                }
+                .source()
+                .into_boxed_str(),
+            )),
         ]
     }
 

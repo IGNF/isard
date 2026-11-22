@@ -1110,3 +1110,40 @@ pub fn potree1_files() -> Vec<(&'static str, Vec<u8>)> {
         ("data/r/r.bin", node),
     ]
 }
+
+/// A custom layer's WGSL (`isard_core::draw::custom`): its vertices placed in metres at its anchor, red, picked as
+/// feature 0
+pub const CUSTOM_LAYER: &str = "struct Out {
+  @builtin(position) clip: vec4<f32>,
+}
+@vertex
+fn vertex(v: Vertex) -> Out {
+  return Out(isard_clip(v.position));
+}
+@fragment
+fn fragment(in: Out) -> @location(0) vec4<f32> {
+  return isard_color(vec4<f32>(0.85, 0.15, 0.1, 1.0), 0u);
+}";
+
+/// The custom layer's triangle: three corners in metres east, north, up of `CENTER`, 10 m over the flat ground
+pub const CUSTOM_TRIANGLE: [f32; 9] = [-130.0, -100.0, 10.0, 130.0, -100.0, 10.0, 0.0, 130.0, 10.0];
+
+/// The custom layer's material: its WGSL, a position a vertex, triangles, opaque, solid
+#[must_use]
+pub fn custom_material() -> isard_core::draw::custom::CustomMaterial {
+    use isard_core::draw::custom::{CustomAttribute, CustomBlend, CustomMaterial, CustomTopology};
+
+    CustomMaterial {
+        code: CUSTOM_LAYER.to_owned(),
+        inputs: String::new(),
+        attributes: vec![CustomAttribute {
+            name: "position".to_owned(),
+            size: 3,
+            instanced: false,
+        }],
+        topology: CustomTopology::Triangles,
+        blend: CustomBlend::Opaque,
+        solid: true,
+        cull: false,
+    }
+}

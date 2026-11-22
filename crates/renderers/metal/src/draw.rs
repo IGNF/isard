@@ -232,8 +232,11 @@ fn groups_of(bindings: Bindings<'_>) -> Vec<Group<'_>> {
         Bindings::Tiles3d { layer, tile, image } => vec![layer, tile, image],
         Bindings::Splats { layer, tile, data } => vec![layer, tile, data],
         Bindings::SplatsAlone { layer, depth } => vec![layer, Group::tables(&[]), depth],
-        Bindings::SplatsCompose { laid } => vec![laid],
-        Bindings::Heat { heat } => vec![heat],
+        // One group: the splats laid, a heat map's, a custom material's (the engine's uniforms and the layer's own,
+        // `isard_core::draw::custom`)
+        Bindings::SplatsCompose { laid: group } | Bindings::Heat { heat: group } | Bindings::Custom { group } => {
+            vec![group]
+        }
         Bindings::VectorPixels {
             overlay,
             features,
@@ -1092,6 +1095,7 @@ impl Renderer {
     ) -> Result<Encoded, String> {
         self.frame_textures((width, height))?;
         self.counts.set((0, 0));
+        self.sweep_custom();
 
         let (color, resolved, depth, frame_image, effect_images) = {
             let kept = self.frame.borrow();
@@ -1256,6 +1260,15 @@ impl Renderer {
                 bytemuck::bytes_of(&ViewUniforms::new(copy, (0, node.off_camera), &node.clip)),
             );
         }
+    }
+
+    /// Lets go the pipelines of the custom materials no layer holds any more (`custom::in_use`): their modules and
+    /// pipelines freed, made again if one comes back
+    fn sweep_custom(&self) {
+        self.steps.borrow_mut().retain(|steps| match steps.material {
+            Material::Custom(id) => isard_core::draw::custom::in_use(id),
+            _ => true,
+        });
     }
 
     /// Counts `passes` render passes and `draws` draw calls more into the frame encoded
@@ -1614,6 +1627,9 @@ impl Renderer {
             primitive: match vertices.topology {
                 material::Topology::Triangles => MTLPrimitiveType::Triangle,
                 material::Topology::Strip => MTLPrimitiveType::TriangleStrip,
+                material::Topology::Lines => MTLPrimitiveType::Line,
+                material::Topology::LineStrip => MTLPrimitiveType::LineStrip,
+                material::Topology::Points => MTLPrimitiveType::Point,
             },
             stencil: step.stencil,
             winding: match vertices.front {

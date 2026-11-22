@@ -230,6 +230,8 @@ impl Engine {
     /// the layers gave back since the last frame freed, as no list names them once the layers make their lists again
     pub(super) fn begin_frame(&self) {
         isard_core::draw::gpu::Gpu::release(&self.shared.memory);
+        // The custom materials no layer holds any more: their pipelines let go
+        self.shared.sweep_custom();
     }
 
     /// Prepares the slots bottom to top: each layer over the ground on its own, consecutive raster layers in one

@@ -242,6 +242,29 @@ pub fn own_uniforms(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Gro
     })
 }
 
+/// A custom material's group (`Bindings::Custom`, at 1): the engine's uniforms, the layer's own (its first object, a
+/// buffer; the engine's again where it has none: a layer whose WGSL declares none reads nothing there)
+pub fn custom(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) -> wgpu::BindGroup {
+    shared.memory.group(key("custom", group), |objects| {
+        let own = group.objects[0]
+            .and_then(|object| objects.buffer_of(object))
+            .unwrap_or_else(|| objects.buffer(group.uniforms.unwrap_or_else(|| unreachable!("isard's uniforms"))));
+
+        create(
+            shared,
+            "custom",
+            layout,
+            &[
+                uniforms(objects, group, 0),
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: own.as_entire_binding(),
+                },
+            ],
+        )
+    })
+}
+
 /// The shadows' group (`Material::Shade`, at 0): their uniforms, the camera's depth in a color and `samplers`' first
 /// (the nearest texel), the sun's map's depth and `samplers`' second (compared)
 pub fn shade(

@@ -246,6 +246,9 @@ pub fn primitive(vertices: &Vertices) -> wgpu::PrimitiveState {
         topology: match vertices.topology {
             Topology::Triangles => wgpu::PrimitiveTopology::TriangleList,
             Topology::Strip => wgpu::PrimitiveTopology::TriangleStrip,
+            Topology::Lines => wgpu::PrimitiveTopology::LineList,
+            Topology::LineStrip => wgpu::PrimitiveTopology::LineStrip,
+            Topology::Points => wgpu::PrimitiveTopology::PointList,
         },
         front_face: match vertices.front {
             Winding::Counterclockwise => wgpu::FrontFace::Ccw,
