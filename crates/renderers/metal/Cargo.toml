@@ -27,6 +27,8 @@ objc2-metal = { version = "0.3.2", default-features = false, features = ["std", 
 [dev-dependencies]
 # The scenes both renderers' tests draw (`crates/renderers/scenes`)
 isard-test-scenes = { path = "../scenes" }
+# The scene's layers held as a host holds them, whatever its backend (`SceneLayer`)
+isard-engine = { path = "../../engine" }
 glam = { workspace = true }
 isard-scene = { path = "../../scene", features = ["basis"] }
 isard-weather = { path = "../../weather" }

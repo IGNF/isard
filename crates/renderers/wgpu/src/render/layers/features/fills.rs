@@ -8,9 +8,9 @@ use crate::layer::{Encode, Frame, Layer};
 use crate::render::Shared;
 use crate::render::draw::steps::Steps;
 use crate::render::shared::table;
-use glam::DVec2;
 use isard_core::draw::{DrawList, Material, Pass};
 use isard_core::mesh::shapes::Polygons;
+use isard_engine::layer::SceneLayer;
 pub use isard_scene::data::fills::FillLayer as SceneFills;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -147,32 +147,23 @@ impl std::ops::DerefMut for FillLayer {
     }
 }
 
-impl isard_engine::layer::LayerState for FillLayer {
-    fn wants_ground_depth(&self, zoom: f64) -> bool {
-        self.scene.wants_ground_depth(zoom)
-    }
-
-    fn pick_ground(&self, m: DVec2, zoom: f64) -> Option<u32> {
-        self.scene.pick(m, zoom)
-    }
-
-    fn has_ids(&self) -> bool {
-        true
-    }
-}
+isard_engine::delegate_state!(FillLayer, scene);
 
 impl Layer for FillLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        self.scene.prepare(&frame.scene())
+        SceneLayer::prepare(&mut self.scene, &frame.scene())
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
-        Some((self.scene.list(), &self.scene))
+        Some((SceneLayer::list(&self.scene).0, &self.scene))
     }
 
-    /// Its list in the frame graph, each pixel's feature off the frame among its draws
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
-        Some((self.scene.list(), &self.scene))
+        Some(SceneLayer::list(&self.scene))
+    }
+
+    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_core::draw::Resources)> {
+        SceneLayer::stages(&self.scene)
     }
 
     /// Flat, or over the relief each pixel's feature: a shadow volume from the clear stencil the picking pass starts

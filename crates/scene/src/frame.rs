@@ -29,6 +29,10 @@ pub struct Frame<'a> {
     pub canvas: (u32, u32),
     /// Whether an effect reads the features' ids this frame (the picking's pass over the whole canvas)
     pub effect_ids: bool,
+    /// The frame's time (ms, the host's clock): what fades in and out over time (the labels)
+    pub now: f64,
+    /// Whether the GPU draws into half floats (`TargetFormat::Heat`: a network's halo as a heat map)
+    pub float_targets: bool,
     /// The images the backend makes for the frame, as the layers' groups bind them
     pub images: Images,
 }

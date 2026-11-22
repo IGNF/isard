@@ -12,7 +12,8 @@ use crate::render::draw::steps::Steps;
 use isard_core::city::models::Instance;
 use isard_core::city::models::paths::Path;
 use isard_core::draw::material::{ModelPart, ModelVertices};
-use isard_core::draw::{DrawList, Material, Pass};
+use isard_core::draw::{DrawList, Material};
+use isard_engine::layer::SceneLayer;
 use isard_scene::city::meshes::Mesh as SceneMesh;
 pub use isard_scene::city::models::ModelLayer as SceneModels;
 use isard_scene::city::models::{PALETTE, PrimitiveUniforms};
@@ -314,19 +315,7 @@ fn textures(_url: &str, frame: &Frame, images: Images) -> Vec<Option<(isard_core
         .collect()
 }
 
-impl isard_engine::layer::LayerState for ModelLayer {
-    fn drape(&self) -> Option<u32> {
-        self.scene.drape.map(|d| d.raster)
-    }
-
-    fn pickable(&self) -> bool {
-        self.scene.list().passes.has(Pass::Pick)
-    }
-
-    fn solid(&self) -> bool {
-        true
-    }
-}
+isard_engine::delegate_state!(ModelLayer, scene);
 
 impl Layer for ModelLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
@@ -334,17 +323,19 @@ impl Layer for ModelLayer {
         if !matches!(self.loading, Loading::Done) {
             return true;
         }
-        self.scene.prepare(&frame.scene());
-
-        false
+        SceneLayer::prepare(&mut self.scene, &frame.scene())
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
-        Some((self.scene.list(), &self.scene))
+        Some((SceneLayer::list(&self.scene).0, &self.scene))
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
-        Some((self.scene.list(), &self.scene))
+        Some(SceneLayer::list(&self.scene))
+    }
+
+    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_core::draw::Resources)> {
+        SceneLayer::stages(&self.scene)
     }
 }
 

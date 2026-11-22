@@ -23,6 +23,7 @@ pub use timing::PassTimes;
 use crate::gpu::Gpu;
 use crate::layer::{Layer, Loading};
 use crate::render::Shared;
+use crate::render::layers::raster::SourceCaps;
 use crate::render::layers::raster::{RasterOptions, RasterPass, RasterSource};
 use crate::render::layers::symbols::{GlyphAtlas, IconAtlas};
 use crate::render::passes::backdrop::Backdrop;

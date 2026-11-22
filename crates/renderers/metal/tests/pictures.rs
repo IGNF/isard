@@ -205,6 +205,8 @@ fn frame<'a>(gpu: &'a dyn Gpu, (camera, view): (&'a Camera, &'a isard_core::view
         night: 0.0,
         canvas: (WIDTH, HEIGHT),
         effect_ids: false,
+        now: 0.0,
+        float_targets: true,
         images: isard_scene::Images::default(),
     }
 }
@@ -2103,9 +2105,12 @@ fn blocks_in_the_sun() {
 }
 
 /// `isard-wgpu`'s `blocks_with_effects`: `blocks_alone`'s blocks, the camera's depth drawn, then the page's effects over
-/// the frame from the scene's (`isard_scene::effects`), each from the last one's image into the next
+/// the frame from the scene's (`isard_scene::effects`), each from the last one's image into the next. The layers held
+/// as a host without wgpu holds them (`isard_engine::layer::SceneLayer`): prepared, listed and laid through it
 #[test]
 fn blocks_with_effects() {
+    use isard_engine::layer::SceneLayer;
+
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
 
@@ -2113,7 +2118,10 @@ fn blocks_with_effects() {
     };
     let gpu = renderer.memory();
     let center = mercator_center();
-    let mut layers = [layer(gpu, center, &grid(), 30.0), layer(gpu, center, &TOWER, 40.0)];
+    let mut layers: Vec<Box<dyn SceneLayer>> = vec![
+        Box::new(layer(gpu, center, &grid(), 30.0)),
+        Box::new(layer(gpu, center, &TOWER, 40.0)),
+    ];
     let camera = camera();
     let view = camera.view();
     let frame = frame(gpu, (&camera, &view));
@@ -2150,7 +2158,22 @@ fn blocks_with_effects() {
         ground: Vec::new(),
         view: &view,
         backdrop: None,
-        layers: layers.iter().map(|l| (l.list(), l as &dyn Resources).into()).collect(),
+        layers: layers
+            .iter()
+            .map(|l| {
+                let (list, resources) = l.list();
+
+                isard_core::draw::graph::Listed {
+                    list,
+                    resources,
+                    layering: isard_core::draw::graph::Layering {
+                        repeats: l.repeats(),
+                        above_shadows: l.above_shadows(),
+                        columns: None,
+                    },
+                }
+            })
+            .collect(),
         copies: &[],
         shadows: None,
         clip: isard_core::draw::view::NO_CLIP,

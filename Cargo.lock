@@ -914,6 +914,7 @@ dependencies = [
  "bytemuck",
  "glam",
  "isard-core",
+ "isard-engine",
  "isard-lidar",
  "isard-scene",
  "isard-test-scenes",

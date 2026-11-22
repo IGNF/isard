@@ -9,20 +9,21 @@ use isard_core::city::extrusion;
 use isard_core::draw::DrawList;
 use isard_core::mesh::shapes::Polygons;
 use isard_core::view::anchor;
+use isard_engine::layer::SceneLayer;
 pub use isard_scene::city::extrusions::ExtrusionLayer;
 use wasm_bindgen::prelude::*;
 
 impl Layer for ExtrusionLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        ExtrusionLayer::prepare(self, &frame.scene())
+        SceneLayer::prepare(self, &frame.scene())
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
-        Some((self.list(), self))
+        Some((SceneLayer::list(self).0, self))
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
-        Some((self.list(), self))
+        Some(SceneLayer::list(self))
     }
 }
 

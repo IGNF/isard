@@ -8,6 +8,7 @@ use crate::render::Shared;
 use crate::render::draw::steps::Steps;
 use crate::render::shared::table;
 use isard_core::draw::{DrawList, Material};
+use isard_engine::layer::SceneLayer;
 pub use isard_scene::weather::flow::FlowLayer as SceneFlow;
 use isard_weather::flow::Spawn;
 use std::rc::Rc;
@@ -72,21 +73,23 @@ impl std::ops::DerefMut for FlowLayer {
     }
 }
 
-impl isard_engine::layer::LayerState for FlowLayer {}
+isard_engine::delegate_state!(FlowLayer, 0);
 
 impl Layer for FlowLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        self.0.prepare(&frame.scene());
-
-        false
+        SceneLayer::prepare(&mut self.0, &frame.scene())
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
-        Some((self.0.list(), &self.0))
+        Some((SceneLayer::list(&self.0).0, &self.0))
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
-        Some((self.0.list(), &self.0))
+        Some(SceneLayer::list(&self.0))
+    }
+
+    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_core::draw::Resources)> {
+        SceneLayer::stages(&self.0)
     }
 }
 

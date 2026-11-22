@@ -7,7 +7,8 @@ use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use crate::render::Shared;
 use crate::render::draw::steps::Steps;
-use isard_core::draw::{DrawList, Material, Pass};
+use isard_core::draw::{DrawList, Material};
+use isard_engine::layer::SceneLayer;
 pub use isard_scene::data::lines::LineLayer as SceneLines;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -148,15 +149,11 @@ pub(crate) fn buffer(device: &wgpu::Device, usage: wgpu::BufferUsages, bytes: &[
     })
 }
 
-impl isard_engine::layer::LayerState for LineLayer {
-    fn pickable(&self) -> bool {
-        self.scene.list().passes.has(Pass::Pick)
-    }
-}
+isard_engine::delegate_state!(LineLayer, scene);
 
 impl Layer for LineLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        self.scene.prepare(&frame.scene());
+        SceneLayer::prepare(&mut self.scene, &frame.scene());
         // Through WebGPU, its pieces over the relief sorted by their parts (the relief read from the overlay just
         // prepared)
         #[cfg(not(feature = "webgl"))]
@@ -168,11 +165,15 @@ impl Layer for LineLayer {
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
-        Some((self.scene.list(), &self.scene))
+        Some((SceneLayer::list(&self.scene).0, &self.scene))
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
-        Some((self.scene.list(), &self.scene))
+        Some(SceneLayer::list(&self.scene))
+    }
+
+    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_core::draw::Resources)> {
+        SceneLayer::stages(&self.scene)
     }
 }
 

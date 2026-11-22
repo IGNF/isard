@@ -7,8 +7,9 @@ use crate::layer::{Frame, Layer};
 use crate::render::Shared;
 use crate::render::draw::steps::Steps;
 use crate::render::shared::table;
-use isard_core::draw::{DrawList, Material, Pass};
+use isard_core::draw::{DrawList, Material};
 use isard_core::mesh::shapes::Polygons;
+use isard_engine::layer::SceneLayer;
 pub use isard_scene::city::volumes::VolumeLayer as SceneVolumes;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -65,25 +66,23 @@ impl std::ops::DerefMut for VolumeLayer {
     }
 }
 
-impl isard_engine::layer::LayerState for VolumeLayer {
-    fn pickable(&self) -> bool {
-        self.0.list().passes.has(Pass::Pick)
-    }
-}
+isard_engine::delegate_state!(VolumeLayer, 0);
 
 impl Layer for VolumeLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        self.0.prepare(&frame.scene());
-
-        false
+        SceneLayer::prepare(&mut self.0, &frame.scene())
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
-        Some((self.0.list(), &self.0))
+        Some((SceneLayer::list(&self.0).0, &self.0))
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
-        Some((self.0.list(), &self.0))
+        Some(SceneLayer::list(&self.0))
+    }
+
+    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_core::draw::Resources)> {
+        SceneLayer::stages(&self.0)
     }
 }
 
