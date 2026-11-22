@@ -10,6 +10,8 @@
  *   bun run port pointcloud --query='?budget=250000' --size=480x300   a query, a viewport (as `bun run test:visual`)
  *   bun run port relief --wait=15000             left longer to load (default 8 s; again after `--camera`)
  *   bun run port relief --angle=vulkan           headless on the GPU through ANGLE's Vulkan (Linux)
+ *   bun run port buildings --eval='map.pickSurface([512, 320])'   a value of the page printed once loaded (`map`:
+ *                                                the first map), after the screenshot
  *   bun run port relief --browser=firefox        in Firefox (its own WebGL, the fallback's on Linux), WebGPU turned off
  *                                                by its preference for the fallback; the React Native pages left out
  *
@@ -33,6 +35,7 @@ const args = readArgs();
 const renderer = args.option('renderer');
 const renderers = renderer ? [renderer] : ['webgpu', 'webgl2'];
 const camera = args.option('camera');
+const evaluated = args.option('eval');
 const query = args.option('query') ?? '';
 const [width, height] = sizeOption(args.option('size'), [1024, 640]);
 const viewport = { width, height, deviceScaleFactor: 1 };
@@ -51,6 +54,8 @@ interface Taken {
   shot: string;
   /** The renderer the map took, when not the one asked for */
   other?: string;
+  /** What `--eval` gave, as JSON */
+  value?: string;
   errors: string[];
 }
 
@@ -124,6 +129,12 @@ const take = async (browser: Browser, origin: string, example: string, kind: str
 
   // The renderer the map took: a fallback the page did not ask for shows here
   const drawn: unknown = await page.evaluate('window.__isardMaps?.[0]?.renderer').catch(() => undefined);
+  const value = evaluated
+    ? await page
+        .evaluate(`(() => { const map = window.__isardMaps?.[0]; return JSON.stringify(${evaluated}); })()`)
+        .then(String)
+        .catch((error: unknown) => `thrown: ${String(error)}`)
+    : undefined;
 
   await page.close();
 
@@ -132,13 +143,15 @@ const take = async (browser: Browser, origin: string, example: string, kind: str
     kind,
     shot,
     ...(typeof drawn === 'string' && drawn !== kind ? { other: drawn } : {}),
+    ...(value === undefined ? {} : { value }),
     // The same error once, the network's left out (a tile not served is the page's)
     errors: [...new Set(errors.filter((e) => !e.startsWith('Failed to load resource')))],
   };
 };
 
-const print = ({ example, kind, shot, other, errors }: Taken) => {
+const print = ({ example, kind, shot, other, value, errors }: Taken) => {
   console.log(`${example} ${kind}: ${shot}${other ? ` (drawn through ${other})` : ''}`);
+  if (value !== undefined) console.log(`  --eval: ${value}`);
   errors.forEach((e) => {
     console.log(`  error: ${e.slice(0, 300)}`);
   });

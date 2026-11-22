@@ -23,19 +23,21 @@ use isard_engine::navigation::{Arm, EyeTop, Ground, Probes};
 use isard_engine::raster::{DrawContext, RasterOptions, RasterSource, terrain_geoid, terrain_levels};
 use isard_metal::draw::Renderer;
 use isard_scene::backdrop::Backdrop;
+use isard_scene::depth_copy::{DepthCopy, Due};
 use isard_scene::graph::{Scene, Targets, walk};
 use isard_scene::ground::{Grid, Look};
 use isard_scene::shadows::{Shadows, Sun};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Window, WindowId};
@@ -106,6 +108,16 @@ struct App {
     running: Option<Running>,
 }
 
+/// The map's ground (`Relief`) from a `Drawing`'s fields: the camera's state (`map.nav`) stays free to move by it
+macro_rules! relief {
+    ($drawing:expr) => {
+        Relief {
+            terrain: &$drawing.map.terrain,
+            copy: Some((&$drawing.depth_copy, $drawing.renderer.memory(), $drawing.ratio)),
+        }
+    };
+}
+
 /// The map in its window
 struct Running {
     window: Arc<Window>,
@@ -138,6 +150,13 @@ pub struct Drawing {
     /// The labels of OpenFreeMap's tiles, fed once a frame, and the grid they are placed against
     labels: Option<Labels>,
     grid: isard_core::cartography::symbols::collision::Grid,
+    /// The camera's depth copied small and read back (`isard_scene::depth_copy`): what is under the cursor, the
+    /// camera's pivot and grab on the buildings as on the relief; read by the camera's moves (`Relief::depth_at`)
+    depth_copy: RefCell<Option<DepthCopy>>,
+    /// Device pixels per CSS pixel, the last frame's
+    ratio: f64,
+    /// A frame asked for at this time (the copy of the view the camera stops on, `Due::Later`)
+    wake_at: Option<Instant>,
 }
 
 /// Where a frame goes: a window's drawable, presented; or read back (RGBA8, row after row)
@@ -210,12 +229,23 @@ impl ApplicationHandler<Arrived> for App {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let waiting = run_tasks() > 0;
+        // A frame asked for later (`Due::Later`): woken then
+        let asked = self.running.as_ref().and_then(|running| running.drawing.wake_at);
+        let polled = waiting.then(|| Instant::now() + super::TASK_POLL);
 
-        event_loop.set_control_flow(if waiting {
-            ControlFlow::WaitUntil(Instant::now() + super::TASK_POLL)
-        } else {
-            ControlFlow::Wait
+        event_loop.set_control_flow(match polled.into_iter().chain(asked).min() {
+            Some(at) => ControlFlow::WaitUntil(at),
+            None => ControlFlow::Wait,
         });
+    }
+
+    fn new_events(&mut self, _: &ActiveEventLoop, cause: StartCause) {
+        if let (StartCause::ResumeTimeReached { .. }, Some(running)) = (cause, &mut self.running)
+            && running.drawing.wake_at.is_some_and(|at| at <= Instant::now())
+        {
+            running.drawing.wake_at = None;
+            running.window.request_redraw();
+        }
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
@@ -260,10 +290,10 @@ impl ApplicationHandler<Arrived> for App {
                     MouseScrollDelta::PixelDelta(pixels) => pixels.y * WHEEL_PIXEL,
                 };
                 let at = glam::DVec2::new(running.cursor.0, running.cursor.1);
-                let map = &mut running.drawing.map;
-                let relief = Relief(&map.terrain);
+                let drawing = &mut running.drawing;
+                let relief = relief!(drawing);
 
-                map.nav.zoom_at(&relief, delta, at);
+                drawing.map.nav.zoom_at(&relief, delta, at);
                 running.window.request_redraw();
             }
             _ => {}
@@ -293,20 +323,20 @@ impl Running {
             return;
         }
 
-        let map = &mut self.drawing.map;
-        let relief = Relief(&map.terrain);
+        let drawing = &mut self.drawing;
+        let relief = relief!(drawing);
+        let nav = &mut drawing.map.nav;
 
         match (before.as_slice(), self.touches.as_slice()) {
-            ([(_, from)], [(_, to)]) => map.nav.pan(&relief, *from, *to),
+            ([(_, from)], [(_, to)]) => nav.pan(&relief, *from, *to),
             ([(_, a0), (_, b0)], [(_, a1), (_, b1)]) => {
                 let (middle0, middle1) = ((*a0 + *b0) / 2.0, (*a1 + *b1) / 2.0);
                 let (apart0, apart1) = (*b0 - *a0, *b1 - *a1);
 
-                map.nav.pan(&relief, middle0, middle1);
+                nav.pan(&relief, middle0, middle1);
                 if apart0.length() > 0.0 && apart1.length() > 0.0 {
-                    map.nav
-                        .zoom_at(&relief, (apart1.length() / apart0.length()).log2(), middle1);
-                    map.nav.rotate(-apart1.angle_to(apart0).to_degrees(), 0.0);
+                    nav.zoom_at(&relief, (apart1.length() / apart0.length()).log2(), middle1);
+                    nav.rotate(-apart1.angle_to(apart0).to_degrees(), 0.0);
                 }
             }
             _ => return,
@@ -322,10 +352,10 @@ impl Running {
 
         match self.held {
             Some((MouseButton::Left, _)) => {
-                let map = &mut self.drawing.map;
-                let relief = Relief(&map.terrain);
+                let drawing = &mut self.drawing;
+                let relief = relief!(drawing);
 
-                map.nav.pan(
+                drawing.map.nav.pan(
                     &relief,
                     glam::DVec2::new(from.0, from.1),
                     glam::DVec2::new(cursor.0, cursor.1),
@@ -440,6 +470,9 @@ impl Drawing {
             night: options.night,
             labels: None,
             grid: isard_core::cartography::symbols::collision::Grid::new(1.0, 1.0),
+            depth_copy: RefCell::default(),
+            ratio: 1.0,
+            wake_at: None,
         };
         let shared = Arc::new(Shared::new(http, SOURCE_TILES));
 
@@ -462,6 +495,7 @@ impl Drawing {
     fn frame(&mut self, (size, ratio): ((u32, u32), f64), output: Output<'_>) -> Result<bool, String> {
         let now = self.started.elapsed().as_secs_f64() * 1000.0;
 
+        self.ratio = ratio;
         (self.map.nav.camera.width, self.map.nav.camera.height) =
             (f64::from(size.0) / ratio, f64::from(size.1) / ratio);
 
@@ -515,8 +549,15 @@ impl Drawing {
             &view,
             isard_scene::backdrop::depth(&view, map.terrain.as_ref().map(|(_, e)| *e)),
         );
-        // The sun's map and the camera's depth: the shadows read them
+        // The sun's map and the camera's depth: the shadows read them, and the copy of what is under the cursor
         self.targets.prepare(gpu, size, (true, true, false))?;
+        if let Some(depth) = self.targets.camera_depth() {
+            let copy = self.depth_copy.get_mut().get_or_insert_with(|| DepthCopy::new(gpu));
+
+            if let Due::Later(ms) = copy.prepare(gpu, (depth, size), (&view, ratio), (now, moving))? {
+                self.wake_at = Some(Instant::now() + std::time::Duration::from_secs_f64(ms / 1000.0));
+            }
+        }
         if let (Some(depth), Some(map_of_sun)) = (self.targets.camera_depth(), self.targets.sun_map()) {
             let flat = map.terrain.is_none() && view.globe.factor <= 0.0;
 
@@ -533,6 +574,7 @@ impl Drawing {
             })
             .collect();
         let layers = scene_lists(map, &steps, &ground);
+        let depth_copy = self.depth_copy.borrow();
         let scene = Scene {
             view: &view,
             backdrop: Some(&self.backdrop),
@@ -540,6 +582,7 @@ impl Drawing {
             copies: &[],
             ground: Vec::new(),
             shadows: Some((&self.shadows, &sun_view)),
+            depth_copy: depth_copy.as_ref(),
             clip: isard_core::draw::view::NO_CLIP,
         };
         let nodes = walk(&scene, &self.targets);
@@ -685,24 +728,40 @@ fn follow_relief(map: &mut MetalMap) {
         map.nav.relief_followed = terrain.generation();
     }
 
-    let relief = Relief(&map.terrain);
+    let relief = Relief {
+        terrain: &map.terrain,
+        copy: None,
+    };
 
     map.nav.follow_relief(&relief, &mut NoProbes, map.terrain.is_some());
     map.nav.keep_eye_clear(&relief, &mut NoProbes, map.terrain.is_some());
 }
 
-/// The relief as the camera asks it (`navigation::Ground`): its tiles kept on the CPU; no depth read back yet
-struct Relief<'a>(&'a Option<(RasterSource<()>, f32)>);
+/// What the camera asks of the map about what it drew (`navigation::Ground`): the relief's tiles kept on the CPU, the
+/// last copy of the camera's depth (with the GPU's memory it is read back from, and the device pixels per CSS pixel)
+struct Relief<'a> {
+    terrain: &'a Option<(RasterSource<()>, f32)>,
+    copy: Option<(&'a RefCell<Option<DepthCopy>>, &'a isard_metal::memory::Memory, f64)>,
+}
 
 impl Ground for Relief<'_> {
     fn relief_at(&self, m: glam::DVec2) -> Option<f64> {
-        let (source, exaggeration) = self.0.as_ref()?;
+        let (source, exaggeration) = self.terrain.as_ref()?;
 
         source.altitude(m).map(|h| h * f64::from(*exaggeration))
     }
 
-    fn depth_at(&self, _: f64, _: f64) -> Option<(f64, CameraView)> {
-        None
+    fn depth_at(&self, x: f64, y: f64) -> Option<(f64, CameraView)> {
+        let (copy, gpu, ratio) = self.copy?;
+        let mut copy = copy.borrow_mut();
+        let copy = copy.as_mut()?;
+
+        // The copies read back since the last frame first (the frame that stopped the camera)
+        copy.poll(gpu);
+
+        let (depth, view) = copy.depth_at((x * ratio, y * ratio))?;
+
+        Some((depth, view.clone()))
     }
 }
 
@@ -1065,7 +1124,7 @@ impl MapTarget for Drawing {
     }
 
     fn ground_mercator(&self, x: f64, y: f64) -> Option<glam::DVec2> {
-        self.map.nav.ground_mercator(&Relief(&self.map.terrain), x, y)
+        self.map.nav.ground_mercator(&relief!(self), x, y)
     }
 
     // No timestamps on Metal yet: the profile's GPU column stays empty

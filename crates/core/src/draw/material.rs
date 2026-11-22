@@ -840,6 +840,16 @@ const HEAT_BLUR: [Step; 1] = [Step {
     colors: true,
     blend: Blend::Replace,
 }];
+/// The camera's depth copied (`Material::DepthCopy`): its pixels as they are
+const DEPTH_COPY: [Step; 1] = [Step {
+    vertex: "vertex",
+    fragment: "fragment",
+    depth_write: false,
+    compare: Compare::Always,
+    stencil: Stencil::None,
+    colors: true,
+    blend: Blend::Replace,
+}];
 /// Its heat map laid over the frame (`Material::HeatLay`), premultiplied, the frame's depth neither tested nor written
 const HEAT_LAY: [Step; 1] = [Step {
     vertex: "vertex",
@@ -1397,6 +1407,7 @@ impl Material {
             Self::Volumes => Shader::Volumes,
             Self::Network { .. } | Self::NetworkHeat => Shader::Network,
             Self::HeatBlur | Self::HeatLay => Shader::Heat,
+            Self::DepthCopy => Shader::DepthCopy,
             Self::VectorGround => Shader::VectorGround,
             Self::RasterMask { .. } => Shader::RasterMask,
             Self::VectorPixels { .. } => Shader::VectorPixels,
@@ -1433,7 +1444,8 @@ impl Material {
     #[must_use]
     pub const fn offscreen(self) -> Offscreen {
         match self {
-            Self::SplatsAlone => Offscreen {
+            // Their colors packed, the depth packed as the camera's (the depth copied)
+            Self::SplatsAlone | Self::DepthCopy => Offscreen {
                 colors: &[TargetFormat::Packed],
                 depth: None,
             },
@@ -1475,6 +1487,7 @@ impl Material {
                 | Self::Edl
                 | Self::SplatsCompose
                 | Self::HeatBlur
+                | Self::DepthCopy
                 | Self::HeatLay
                 | Self::RasterMask { .. }
         )
@@ -1565,6 +1578,7 @@ impl Material {
             | Self::SplatsCompose
             | Self::FillFeatures
             | Self::HeatBlur
+            | Self::DepthCopy
             | Self::HeatLay
             | Self::VectorGround
             | Self::RasterMask { part: MaskPart::Cover } => Vertices {
@@ -1659,6 +1673,7 @@ impl Material {
                 | Self::FillFeatures
                 | Self::NetworkHeat
                 | Self::HeatBlur
+                | Self::DepthCopy
                 | Self::HeatLay
                 | Self::VectorGround
                 | Self::VectorPixels { .. }
@@ -1702,6 +1717,7 @@ const fn screen_steps(material: Material, pass: Pass) -> &'static [Step] {
         (Material::FillFeatures, Pass::Offscreen) => &FILL_FEATURES,
         (Material::NetworkHeat, Pass::Offscreen) => &NETWORK_HEAT,
         (Material::HeatBlur, Pass::Offscreen) => &HEAT_BLUR,
+        (Material::DepthCopy, Pass::Offscreen) => &DEPTH_COPY,
         (Material::HeatLay, Pass::Color) => &HEAT_LAY,
         (Material::VectorGround, Pass::Offscreen) => &VECTOR_GROUND,
         (Material::VectorPixels { part: PixelPart::Mark }, Pass::Offscreen) => &PIXELS_MARK,
@@ -1889,6 +1905,7 @@ mod tests {
             Material::NetworkHeat,
             Material::HeatBlur,
             Material::HeatLay,
+            Material::DepthCopy,
             Material::VectorGround,
             Material::VectorPixels { part: PixelPart::Mark },
             Material::VectorPixels { part: PixelPart::Color },

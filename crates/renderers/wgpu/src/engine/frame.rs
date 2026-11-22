@@ -3,7 +3,6 @@
 //! Prepared first (the tiles loaded and uploaded, the draws recorded), then the buffers written, then encoded in one
 //! pass.
 
-use super::picking::surface;
 use super::timing::{self, Part};
 use super::{Engine, Slot, scene};
 use crate::host::DecodedImage;
@@ -150,11 +149,8 @@ impl Engine {
                 |(_, slot)| matches!(slot, Slot::Layer(layer) if layer.wants_ground_depth(self.map.nav.camera.zoom)),
             );
 
-        if !wants_depth && let Some(copy) = self.depth_copy.get_mut() {
-            copy.forget();
-        }
-
         self.prepare_targets((w, h), (wants_depth, wants_ground));
+        self.prepare_depth_copy(view, (now, moving));
 
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
         // at the horizon shows the halo beyond, not the base)
@@ -206,7 +202,7 @@ impl Engine {
         self.prepare_quads(view);
         self.prepare_sights(view, (w, h));
         self.prepare_effects(view);
-        self.encode(view, &steps, (now, moving), into);
+        self.encode(view, &steps, now, into);
         for image in self.copied_images.drain(..) {
             DecodedImage::close(&image);
         }
@@ -501,9 +497,9 @@ impl Engine {
     /// background, the backdrop, the steps; presented. The pass's samples and depth are not kept past it: multisampled,
     /// only what it resolves into the canvas is (a store and a load of every sample, on a GPU drawing by tiles, would
     /// cost more than the frame). Timed (`setGpuTiming`), a pass a part, the samples and depth kept between them.
-    /// `motion`: the time (ms) and whether the camera moves, for the copy of the scene's depth (`DepthCopy`)
+    /// `now`: the frame's time (ms), as the effects read it
     #[expect(clippy::too_many_lines, reason = "the frame's passes in their order, timed or not")]
-    fn encode(&self, view: &View, steps: &[Step], (now, moving): (f64, bool), into: Option<&wgpu::TextureView>) {
+    fn encode(&self, view: &View, steps: &[Step], now: f64, into: Option<&wgpu::TextureView>) {
         // The target's texture, unless drawn into another
         let frame = if into.is_some() {
             None
@@ -599,6 +595,7 @@ impl Engine {
         // The view, then the copies of the world it reaches besides (`View::copies`): the ground and the layers drawn
         // again a world over, but those laying over the frame what they drew off it (`Layering::repeats`)
         let worlds: Vec<View> = view.copies().into_iter().map(|k| view.copy(k)).collect();
+        let depth_copy = self.depth_copy.borrow();
         let walked = isard_scene::graph::walk(
             &isard_scene::graph::Scene {
                 view,
@@ -620,15 +617,13 @@ impl Engine {
                     .as_ref()
                     .map(scene::Scene::shadows)
                     .zip(self.sun_view.as_ref()),
+                depth_copy: depth_copy.as_ref(),
                 clip: isard_core::draw::view::NO_CLIP,
             },
             &self.targets,
         );
         let node = |id: Id| {
-            let name = isard_core::draw::graph::FRAME
-                .iter()
-                .find(|node| node.id == id)
-                .map(|node| node.name);
+            let name = node_name(id);
 
             walked
                 .iter()
@@ -663,12 +658,12 @@ impl Engine {
                             layer.offscreen(&mut encoder, &encode, &mut timing::PassTimes::new(parts.as_mut(), *id));
                         }
                     }
+                    let offscreen = node_name(Id::Offscreen);
                     let off_frame = walked.iter().filter(|drawn| {
                         drawn.target.is_some()
-                            && drawn
-                                .parts
-                                .iter()
-                                .any(|part| part.pass == isard_core::draw::Pass::Offscreen)
+                            && drawn.parts.iter().any(|part| {
+                                part.pass == isard_core::draw::Pass::Offscreen && Some(part.node) == offscreen
+                            })
                     });
 
                     for drawn in off_frame {
@@ -703,17 +698,8 @@ impl Engine {
                 }
                 // Copied for what is under a screen point (`surface`), read back a frame or two later
                 Id::DepthCopy => {
-                    if let Some(depth) = &self.scene_depth {
-                        self.depth_copy
-                            .borrow_mut()
-                            .get_or_insert_with(|| surface::DepthCopy::new(&self.gpu.device))
-                            .encode(
-                                (&self.shared.memory, &self.gpu.queue),
-                                &mut encoder,
-                                (&depth.color, self.gpu.size()),
-                                (view, self.pixel_ratio),
-                                (now, moving, &self.redraw),
-                            );
+                    if let Some(drawn) = node(id) {
+                        self.encode_off_frame_node(&mut encoder, &encode, parts.as_mut(), drawn);
                     }
                 }
                 // The frame's pass and after it: the second walk's
@@ -1515,5 +1501,51 @@ impl isard_engine::map::FrameHooks<dyn Layer, crate::render::layers::raster::cap
 
     fn fog(&self, view: &View) -> Option<([f32; 3], [f32; 2])> {
         self.engine.backdrop.atmosphere.map(|a| a.fog(view))
+    }
+}
+
+/// The name of the frame graph's node `id` (`isard_core::draw::graph::FRAME`), as its parts carry it
+fn node_name(id: Id) -> Option<&'static str> {
+    isard_core::draw::graph::FRAME
+        .iter()
+        .find(|node| node.id == id)
+        .map(|node| node.name)
+}
+
+impl Engine {
+    /// The camera's depth copied this frame (`isard_scene::depth_copy`) while the frame draws it (its targets
+    /// prepared): its list and its read back made when due, a frame asked for when the camera may stop meanwhile;
+    /// without the camera's depth, the last copy forgotten
+    fn prepare_depth_copy(&mut self, view: &View, (now, moving): (f64, bool)) {
+        use isard_scene::depth_copy::{DepthCopy, Due};
+
+        let Some(depth) = self.targets.camera_depth() else {
+            if let Some(copy) = self.depth_copy.get_mut() {
+                copy.forget();
+            }
+            return;
+        };
+        let memory = &self.shared.memory;
+        let copy = self.depth_copy.get_mut().get_or_insert_with(|| DepthCopy::new(memory));
+
+        match copy.prepare(
+            memory,
+            (depth, self.gpu.size()),
+            (view, self.pixel_ratio),
+            (now, moving),
+        ) {
+            Ok(Due::Copy) => {
+                crate::render::passes::depth_copy::Pipelines::of(&self.gpu.device, &self.shared);
+            }
+            Ok(Due::Later(ms)) => {
+                let redraw = self.redraw.clone();
+
+                crate::host::spawn(async move {
+                    crate::host::sleep(ms).await;
+                    redraw();
+                });
+            }
+            Ok(Due::No) | Err(_) => {}
+        }
     }
 }

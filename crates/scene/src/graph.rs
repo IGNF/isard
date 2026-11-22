@@ -4,9 +4,10 @@
 //! lights) one render pass, the backend's; the features' ids the effects read a target too, drawn in the picking pass.
 //! A layer drawing off the frame (`Pass::Offscreen`: a point cloud's lit points) draws into its own targets
 //! (`Resources::offscreen`), from the camera, before the frame. What the scene has no part in yet is left to the
-//! backend: the relief's ground depth, the page's layers, the viewsheds' and the projectors' depths, the depth copied, the labels above the shadows, the overlays.
+//! backend: the relief's ground depth, the page's layers, the viewsheds' and the projectors' depths, the labels above the shadows, the overlays.
 
 use crate::backdrop::Backdrop;
+use crate::depth_copy::DepthCopy;
 use crate::shadows::Shadows;
 use isard_core::draw::gpu::{Gpu, Image, Object, TargetFormat};
 use isard_core::draw::graph::{Drawn, FRAME, Id, Listed, Part, Target};
@@ -36,6 +37,8 @@ pub struct Scene<'a> {
     pub ground: Lists<'a>,
     /// The sun's shadows and the night, and the sun's view
     pub shadows: Option<(&'a Shadows, &'a View)>,
+    /// The camera's depth copied, while a frame copies it (`depth_copy`: what is under a screen point); None: not
+    pub depth_copy: Option<&'a DepthCopy>,
     /// The clipping volume in the camera's local frame (`ClipVolume::in_view`; the sun's view shares it), `NO_CLIP`
     /// without one: every node's
     pub clip: Clip,
@@ -211,6 +214,8 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
             }
             // Each layer drawing off the frame, into its own targets (a point cloud's lit points), from the camera
             Id::Offscreen => nodes.extend(off_frame(scene, node.name)),
+            // The camera's depth copied small, read back for what is under a screen point
+            Id::DepthCopy => nodes.extend(depth_copy(scene, node.name)),
             Id::Frame => nodes.push(frame_node(scene, node.name)),
             // The labels over the shadows and the night, into the frame's pass, last of its parts
             Id::AboveShadows => {
@@ -258,6 +263,24 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
     }
 
     nodes
+}
+
+/// The camera's depth copied small (`depth_copy`), while a frame copies it; `name` the graph's node's
+fn depth_copy<'a>(scene: &Scene<'a>, name: &'static str) -> Option<Drawn<'a>> {
+    let copy = scene.depth_copy?;
+
+    Some(Drawn {
+        view: scene.view,
+        off_camera: false,
+        clip: scene.clip,
+        target: Some(copy.offscreen(copy.list())?),
+        parts: vec![Part {
+            node: name,
+            pass: Pass::Offscreen,
+            lists: vec![(copy.list(), copy as &dyn Resources).into()],
+            copies: &[],
+        }],
+    })
 }
 
 /// The frame's node: its backdrop, then the ground's and the layers' lists in their order, drawn again on the copies
@@ -438,6 +461,7 @@ mod tests {
                 (&plain.list, &plain as &dyn Resources).into(),
             ],
             shadows: None,
+            depth_copy: None,
             clip: isard_core::draw::view::NO_CLIP,
         };
         let targets_of_frame = Targets::default();
@@ -483,6 +507,7 @@ mod tests {
                 (&idle.list, &idle as &dyn Resources).into(),
             ],
             shadows: None,
+            depth_copy: None,
             clip: isard_core::draw::view::NO_CLIP,
         };
         let nodes = walk(&scene, &targets);
@@ -525,6 +550,7 @@ mod tests {
                 },
             ],
             shadows: None,
+            depth_copy: None,
             clip: isard_core::draw::view::NO_CLIP,
         };
         let targets = Targets::default();

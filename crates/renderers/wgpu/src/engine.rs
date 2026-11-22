@@ -84,7 +84,7 @@ type Slot = isard_engine::map::Slot<dyn Layer, crate::render::layers::raster::ca
 /// CPU, the copy of the scene's depth
 struct EngineGround<'a> {
     terrain: &'a Option<(RasterSource, f32)>,
-    depth_copy: &'a RefCell<Option<picking::surface::DepthCopy>>,
+    depth_copy: &'a RefCell<Option<isard_scene::depth_copy::DepthCopy>>,
     memory: &'a crate::render::draw::memory::Memory,
     pixel_ratio: f64,
 }
@@ -154,7 +154,7 @@ pub struct Engine {
     /// Layers shown on one side of a vertical line only (`setSwipe`)
     swipe: Option<Swipe>,
     /// The copies of the scene's depth read back, what is under a screen point (`surface`)
-    depth_copy: RefCell<Option<picking::surface::DepthCopy>>,
+    depth_copy: RefCell<Option<isard_scene::depth_copy::DepthCopy>>,
     /// What can be seen from points (`setViewshed`)
     viewshed: Option<analysis::viewshed::Viewshed>,
     /// The volume cutting the 3D layers (`setClipVolume`)

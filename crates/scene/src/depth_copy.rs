@@ -1,0 +1,280 @@
+//! What is under a screen point, at once: a GPU reads nothing back without waiting for it, so the camera's depth of the
+//! solid scene (`graph::Targets::camera_depth`: its depth packed in a color) is copied, one pixel in `STEP` CSS pixels
+//! each way, into a small target (`Material::DepthCopy`, the graph's `Id::DepthCopy`), read back through the GPU's
+//! memory (`Gpu::read`) a frame or two later: the last copy, with the view it was drawn with, answers at once (the
+//! camera's pivot and grab, `Ground::depth_at`). Not at every frame: none while the camera moves (a drag's grab and
+//! pivot are taken where it starts, the camera still), one when it stops (a frame asked for then, `Due::Later`), then
+//! every `COPY_MS` at most while the scene still changes under it (tiles arriving). Any backend's: the copy is a list,
+//! its reads the memory's.
+
+use isard_core::draw::gpu::{Buffer, Gpu, Image, Object, Read, TargetFormat};
+use isard_core::draw::graph::Target;
+use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Pass, Passes, Resources, Span};
+use isard_core::view::camera::View;
+
+/// CSS pixels between the pixels copied, each way
+pub const STEP: f64 = 4.0;
+/// Copies on their way back at most: past them, a frame copies nothing
+const BUFFERS: usize = 3;
+/// A copy at most this often while the camera is still and the scene changes (ms)
+const COPY_MS: f64 = 500.0;
+/// A frame asked for this long after a frame of a move (ms), past the camera's moving time: the copy of the view it
+/// stopped on, soon enough for a drag starting there (its grab and pivot read it)
+pub const STOPPED_MS: f64 = 150.0;
+
+/// A copy read back: the view it was drawn with, its size, `step` device pixels a pixel, its pixels (the depth's 24
+/// bits, alpha 0 where nothing was drawn)
+struct Copy {
+    view: View,
+    size: (u32, u32),
+    step: u32,
+    pixels: Vec<[u8; 4]>,
+}
+
+/// What a copy was drawn with: the view, its size, its step (device pixels a texel)
+type Copied = (View, (u32, u32), u32);
+
+/// What a frame does about the copy (`DepthCopy::prepare`)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Due {
+    /// It copies the camera's depth: its list drawn (the graph's node), read back
+    Copy,
+    /// Nothing; a frame wanted this long after (ms): the camera may stop meanwhile, its view to copy
+    Later(f64),
+    /// Nothing
+    No,
+}
+
+/// The copies of the camera's depth: the step's uniforms, the small target and its size, the camera's depth it reads
+/// this frame, the copies on their way back, the last one read, when the last was made
+pub struct DepthCopy {
+    uniforms: Buffer,
+    target: Option<(Image, (u32, u32))>,
+    /// The camera's depth read this frame: set while this frame copies
+    reading: Option<Object>,
+    reads: Vec<(Read, Copied)>,
+    last: Option<Copy>,
+    timing: Timing,
+    list: DrawList,
+}
+
+impl DepthCopy {
+    /// Its uniforms in `gpu`'s memory, nothing copied yet
+    #[must_use]
+    pub fn new(gpu: &dyn Gpu) -> Self {
+        Self {
+            uniforms: gpu.uniforms(16),
+            target: None,
+            reading: None,
+            reads: Vec::new(),
+            last: None,
+            timing: Timing::default(),
+            list: DrawList::default(),
+        }
+    }
+
+    /// Reads the copies the GPU's memory has back: the latest becomes the last copy, those before it let go
+    pub fn poll(&mut self, gpu: &dyn Gpu) {
+        let answered: Vec<(usize, Result<Vec<u8>, String>)> = self
+            .reads
+            .iter()
+            .enumerate()
+            .filter_map(|(k, (read, _))| gpu.take(read).map(|result| (k, result)))
+            .collect();
+
+        for (k, result) in answered.into_iter().rev() {
+            let (_, (view, size, step)) = self.reads.remove(k);
+
+            if let Ok(bytes) = result {
+                self.last = Some(Copy {
+                    view,
+                    size,
+                    step,
+                    pixels: bytes.as_chunks::<4>().0.to_vec(),
+                });
+                break;
+            }
+        }
+    }
+
+    /// Whether this frame copies the camera's `depth` (its canvas's `size`, drawn with `view` at `pixel_ratio`): none
+    /// while the camera moves (`moving`), the first frame it is still, then every `COPY_MS` at most (`now`, ms). Its
+    /// list, its target and its read back made when it copies (answered a frame or two later, `poll`)
+    ///
+    /// # Errors
+    ///
+    /// No target of the copy's size in `gpu`'s memory
+    pub fn prepare(
+        &mut self,
+        gpu: &dyn Gpu,
+        (depth, size): (Object, (u32, u32)),
+        (view, pixel_ratio): (&View, f64),
+        (now, moving): (f64, bool),
+    ) -> Result<Due, String> {
+        self.reading = None;
+        self.list.clear(Passes::NONE.with(Pass::Offscreen));
+
+        let due = self.timing.due(now, moving);
+
+        if due != Due::Copy {
+            return Ok(due);
+        }
+        // In flight at most
+        if self.reads.len() >= BUFFERS {
+            return Ok(Due::No);
+        }
+
+        let step = (STEP * pixel_ratio).round().max(1.0) as u32;
+        let small = (size.0.div_ceil(step), size.1.div_ceil(step));
+
+        if self.target.as_ref().is_none_or(|(_, s)| *s != small) {
+            self.target = Some((gpu.target(TargetFormat::Packed, small)?, small));
+        }
+        gpu.write(&self.uniforms, 0, bytemuck::cast_slice(&[step, 0, 0, 0]));
+        self.reading = Some(depth);
+        // Read back once the frame is drawn: wgpu copies its reads at the frame's end, Metal when one is taken
+        if let Some((image, _)) = &self.target {
+            self.reads
+                .push((gpu.read(image, (0, 0, small.0, small.1)), (view.clone(), small, step)));
+        }
+        self.list.push_spans(
+            Material::DepthCopy,
+            (Handle(0), Handle(0)),
+            [Span::instances((0, 1), (0, 3))],
+        );
+
+        Ok(Due::Copy)
+    }
+
+    /// Its list of the frame, drawn off the frame into its target (`Resources::offscreen`): empty unless it copies
+    #[must_use]
+    pub fn list(&self) -> &DrawList {
+        &self.list
+    }
+
+    /// The last copy's depth (0 to 1) under a device pixel, and the view it was drawn with; None where nothing was
+    /// drawn
+    #[must_use]
+    pub fn depth_at(&self, (x, y): (f64, f64)) -> Option<(f64, &View)> {
+        let copy = self.last.as_ref()?;
+        let step = f64::from(copy.step);
+        let (i, j) = ((x / step).floor(), (y / step).floor());
+
+        if i < 0.0 || j < 0.0 || i >= f64::from(copy.size.0) || j >= f64::from(copy.size.1) {
+            return None;
+        }
+
+        let pixel = *copy.pixels.get(j as usize * copy.size.0 as usize + i as usize)?;
+
+        unpack_depth(pixel).map(|depth| (depth, &copy.view))
+    }
+
+    /// Forgets the last copy (nothing drawn into the scene's depth any more)
+    pub fn forget(&mut self) {
+        self.last = None;
+    }
+}
+
+/// When the copies are made: when the last was (ms), whether the camera has moved since (one more is made when it
+/// stops), until when a frame is asked for (`Due::Later`: asked again once that time is past, as long as it moves)
+struct Timing {
+    copied: (f64, bool),
+    asked: f64,
+}
+
+impl Default for Timing {
+    fn default() -> Self {
+        Self {
+            copied: (f64::NEG_INFINITY, false),
+            asked: f64::NEG_INFINITY,
+        }
+    }
+}
+
+impl Timing {
+    /// Whether this frame copies: none while the camera moves, the first frame it is still, then every `COPY_MS` at
+    /// most. A frame of a move asks for one `STOPPED_MS` later, again at every move once the last asked is past: the
+    /// frame that finds the camera still copies the view it stopped on (a still map draws no frame of its own), however
+    /// long the move (a throw's glide outlasting a first frame asked for)
+    fn due(&mut self, now: f64, moving: bool) -> Due {
+        let (at, moved) = self.copied;
+
+        if !moving && (moved || now - at >= COPY_MS) {
+            self.copied = (now, false);
+
+            return Due::Copy;
+        }
+        if !moving {
+            return Due::No;
+        }
+        self.copied.1 = true;
+        if now < self.asked {
+            return Due::No;
+        }
+        self.asked = now + STOPPED_MS;
+
+        Due::Later(STOPPED_MS)
+    }
+}
+
+impl Resources for DepthCopy {
+    fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
+        // Over the screen, no buffers
+        Some(Mesh {
+            vertices: None,
+            indices: None,
+            instances: None,
+            more: None,
+            short: false,
+        })
+    }
+
+    fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {
+        Some(Bindings::DepthCopy {
+            copy: Group::new(&self.uniforms, &[Some(self.reading?)]),
+        })
+    }
+
+    fn offscreen(&self, list: &DrawList) -> Option<Target<'_>> {
+        let (image, _) = self.target.as_ref()?;
+
+        (std::ptr::eq(list, &raw const self.list) && self.reading.is_some()).then(|| Target::new(vec![image], None))
+    }
+}
+
+/// The depth (0 to 1) a pixel of a scene's depth holds (`TargetFormat::Packed`: its 24 bits in red, green and blue),
+/// None where nothing was drawn (alpha 0)
+#[must_use]
+pub fn unpack_depth([r, g, b, a]: [u8; 4]) -> Option<f64> {
+    (a > 127).then(|| f64::from(u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16)) / 16_777_215.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Due, Timing, unpack_depth};
+
+    #[test]
+    fn a_pixel_holds_its_depth_in_24_bits_or_nothing() {
+        assert_eq!(unpack_depth([0, 0, 0, 0]), None);
+        assert_eq!(unpack_depth([255, 255, 255, 255]), Some(1.0));
+        assert!((unpack_depth([0, 0, 128, 255]).unwrap_or(0.0) - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn copied_still_then_every_half_second_a_frame_asked_again_while_it_moves() {
+        let mut copy = Timing::default();
+
+        assert_eq!(copy.due(0.0, false), Due::Copy);
+        assert_eq!(copy.due(100.0, false), Due::No);
+        assert_eq!(copy.due(600.0, false), Due::Copy);
+        // Moving: a frame asked for, asked again at every move once it is past (a glide outlasting it), then the
+        // first still frame copies
+        assert_eq!(copy.due(700.0, true), Due::Later(super::STOPPED_MS));
+        assert_eq!(copy.due(710.0, true), Due::No);
+        assert_eq!(copy.due(860.0, true), Due::Later(super::STOPPED_MS));
+        assert_eq!(copy.due(1000.0, true), Due::No);
+        assert_eq!(copy.due(1020.0, true), Due::Later(super::STOPPED_MS));
+        assert_eq!(copy.due(1030.0, false), Due::Copy);
+        assert_eq!(copy.due(1040.0, false), Due::No);
+    }
+}
