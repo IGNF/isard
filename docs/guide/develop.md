@@ -21,7 +21,8 @@ crates/renderers/wgpu/ the WebAssembly engine on wgpu: the ground, the layers (r
 crates/weather/    GRIB2 and classic NetCDF files read into grids (a model's wind): the grid module of the basemap
                    workers; the flow layers' particles
 crates/tools/      the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
-                   heights, panorama attitudes), the projections checked against PROJ
+                   heights, panorama attitudes), the projections checked against PROJ; each crate played on its own
+                   (a file inspected, the tiles a camera chooses, a layer's draw list)
 packages/typescript/ the npm package isard: GeoMap, layer handles, overlays, workers, isard/react
 packages/react-native/  the npm package isard-react-native: the map in a React Native app's WebView (an iframe on the web)
 packages/python/   the Python package isard-map (PyPI): the map as a Jupyter widget, the page of isard-react-native
@@ -116,6 +117,17 @@ The command line runs the map's domain computations on files, before the map
 ```sh
 cargo run --release -p isard-tools -- reproject parcels.geojson parcels-wgs84.geojson
 cargo run --release -p isard-tools -- proj-check       # the projections' reference points made again with PROJ
+```
+
+It plays each crate on its own too, without the map nor a GPU, on the repository's fixtures:
+
+```sh
+cargo run -q -p isard-tools -- inspect examples/wind/gfs-wind-10m.grib2       # isard-weather: each grid
+cargo run -q -p isard-tools -- inspect crates/tiles3d/data/lille_L11_00.b3dm  # isard-tiles3d: the tile decoded
+cargo run -q -p isard-tools -- inspect crates/lidar/data/paris_header.bin \
+  --page crates/lidar/data/paris_page.bin --chunk crates/lidar/data/paris_4-4-10-1.laz  # isard-lidar: COPC
+cargo run -q -p isard-tools -- tiles --zoom 15 --pitch 60     # isard-core: the tiles the camera chooses
+cargo run -q -p isard-tools -- draws                          # isard-scene: the draw lists, the frame's passes
 ```
 
 ## A layer from end to end

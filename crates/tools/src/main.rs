@@ -1,5 +1,7 @@
 //! isard's command line: data prepared before the map by the computations the map runs (`isard-geodesy`), so that a
-//! file prepared once and the same file reprojected on the fly give the same numbers.
+//! file prepared once and the same file reprojected on the fly give the same numbers; and each crate played on its
+//! own, without the map nor a GPU: a file read by the crate that owns its format, the tiles a camera chooses, a
+//! layer's draw list.
 //!
 //! ```sh
 //! cargo run --release -p isard-tools -- reproject parcels.geojson parcels-wgs84.geojson
@@ -13,15 +15,23 @@
 //! - `proj-check`: the reference points of the projections (`tests/fixtures/crs.json`) and of the geoid
 //!   (`tests/fixtures/geoid.json`) made again with PROJ and compared
 //! - `splat-tiles`: a file of Gaussian splats cut into 3D Tiles with levels of detail (`isard-tiles3d`'s decoders)
+//! - `inspect`: a file read by the crate that owns its format, found by its first bytes (`isard-lidar`'s LAS, LAZ and
+//!   COPC, `isard-weather`'s GRIB2 and NetCDF, `isard-tiles3d`'s tiles), and what it understands of it
+//! - `tiles`: the tiles a camera chooses (`isard-core`'s camera and tile selection), on the plane or the globe
+//! - `draws`: a scene's layers prepared without a GPU (`isard-scene`), their draw lists and the frame's passes as a
+//!   backend gets them
 
 #![forbid(unsafe_code)]
 
+mod draws;
 mod geoid_check;
 mod geojson;
+mod inspect;
 mod panoramas;
 mod proj;
 mod raster;
 mod splat_tiles;
+mod tiles;
 mod warp;
 
 use isard_geodesy::crs::{Crs, epsg_code};
@@ -52,6 +62,20 @@ usage:
       KHR_gaussian_splatting in SPZ, the scene placed at --position, turned by --heading, scaled by --scale (default
       1), its up axis --up (default y); a node of more than --leaf splats (default 65536) holds a level of detail
 
+Each crate on its own, without the map nor a GPU:
+  isard inspect <file> [--page <file>] [--chunk <file>]
+      A file read by the crate that owns its format, found by its first bytes: LAS, LAZ and COPC (isard-lidar: the
+      header, the CRS, the octree, points decoded), GRIB2 and classic NetCDF (isard-weather: each grid), a 3D tile's
+      glb, b3dm, i3dm, pnts or cmpt (isard-tiles3d: meshes, points, images, features). A COPC file's head alone takes
+      its hierarchy page (--page) and a chunk of it (--chunk) apart
+  isard tiles [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--globe]
+      The tiles the camera chooses (isard-core): how many at each level, the first by loading priority, on the globe
+      its blend with the plane (defaults: Paris, zoom 15, straight down, 1920x1080)
+  isard draws [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--blocks <n>]
+      A grid of --blocks × --blocks buildings (default 3) and circles prepared by the scene (isard-scene) for the
+      camera's frame (defaults: Paris, zoom 17, pitch 55): their draw lists, the frame's passes walked from its graph,
+      the GPU's objects they name: what a renderer draws from
+
 CRSs: EPSG:4326, EPSG:3857, Lambert-93 (EPSG:2154), CC42 to CC50 (3942 to 3950), the UTM zones (326xx, 327xx,
 258xx), the overseas grids (5490, 2972, 2975, 4471, 4467), the polar grids (3413, 3995, 3031, 32661, 32761)";
 
@@ -62,7 +86,7 @@ pub(crate) struct Args {
 }
 
 /// The options that take no value
-const FLAGS: [&str; 2] = ["--nearest", "--write"];
+const FLAGS: [&str; 3] = ["--globe", "--nearest", "--write"];
 
 impl Args {
     fn parse(words: impl Iterator<Item = String>) -> Result<Self, String> {
@@ -274,6 +298,9 @@ fn run(command: &str, args: &Args) -> Result<String, String> {
         "attitudes" => &["--crs", "--geoid"],
         "proj-check" => &["--fixture", "--geoid-fixture", "--write"],
         "splat-tiles" => &["--position", "--heading", "--scale", "--up", "--leaf"],
+        "inspect" => &["--page", "--chunk"],
+        "draws" => &["--center", "--zoom", "--pitch", "--bearing", "--size", "--blocks"],
+        "tiles" => &["--center", "--zoom", "--pitch", "--bearing", "--size", "--globe"],
         _ => return Err(format!("{command}: no such command\n\n{USAGE}")),
     };
 
@@ -286,6 +313,9 @@ fn run(command: &str, args: &Args) -> Result<String, String> {
         "heights" => heights(args),
         "attitudes" => attitudes(args),
         "splat-tiles" => splat_tiles::run(args),
+        "inspect" => inspect::run(args),
+        "draws" => draws::run(args),
+        "tiles" => tiles::run(args),
         _ => {
             let projections = proj::check(
                 Path::new(args.option("--fixture").unwrap_or("tests/fixtures/crs.json")),

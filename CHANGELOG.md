@@ -122,6 +122,14 @@ scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as it
   `Pass::Offscreen`), by wgpu and Metal alike; the clipping volume described in the core (`isard_core::analysis::clip`)
   and applied by Metal too. Metal draws a COPC cloud, with and without EDL, whole and cut by a box, 0 pixels apart from
   wgpu (`copc`, `copc_edl`, `copc_clipped`, `copc_edl_clipped`); the point cloud examples as before, cut by a box too.
+- Each crate played on its own from the command line, without the map nor a GPU, for whoever discovers one:
+  `isard inspect <file>` reads a file with the crate that owns its format, found by its first bytes, and says what it
+  understands, naming the function that read each part (LAS, LAZ and COPC by `isard-lidar`: header, CRS, octree,
+  points decoded; GRIB2 and NetCDF by `isard-weather`: each grid; glb, b3dm, i3dm, pnts and cmpt by `isard-tiles3d`:
+  meshes, points, images, features); `isard tiles` shows the tiles `isard-core`'s camera chooses, on the plane or the
+  globe; `isard draws` prepares a few buildings and circles with `isard-scene` and prints their draw lists and the
+  frame's passes, the renderer's contract as text
+  ([crates/tools](https://github.com/IGNF/isard/tree/main/crates/tools)).
 
 ### Changed
 
