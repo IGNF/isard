@@ -779,8 +779,11 @@ impl Engine {
                 }
                 // What the layers draw off the frame, before its pass (the splats hidden by the scene's depth)
                 Id::Offscreen => {
-                    // The layers' hooks first (the splats' sort and projection, which their drawing off the frame
-                    // reads), then the layers drawing from their own lists off the frame (the walk's nodes)
+                    // The layers' dispatches first (the splats' sort and projection, which their drawing off the frame
+                    // reads), then their hooks, then the layers drawing from their own lists off the frame (the walk's
+                    // nodes)
+                    #[cfg(not(feature = "webgl"))]
+                    self.encode_dispatches(&mut encoder, &encode, parts.as_mut());
                     for step in steps {
                         if let Step::Layer(i) = step
                             && let Some((id, Slot::Layer(layer))) = self.layers.get(*i)
@@ -1193,6 +1196,37 @@ impl Engine {
             }
             Slot::Raster(_) => false,
         })
+    }
+
+    /// The layers' dispatches of the frame (`Layer::scene_dispatches`) in one compute pass, timed as the first's part
+    #[cfg(not(feature = "webgl"))]
+    fn encode_dispatches(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        encode: &Encode,
+        parts: Option<&mut timing::FrameParts>,
+    ) {
+        let lists: Vec<(u32, _)> = self
+            .layers
+            .iter()
+            .filter_map(|(id, slot)| match slot {
+                Slot::Layer(layer) => layer.scene_dispatches().map(|list| (*id, list)),
+                Slot::Raster(_) => None,
+            })
+            .filter(|(_, (list, _))| !list.is_empty())
+            .collect();
+        let Some(&(first, _)) = lists.first() else {
+            return;
+        };
+        let mut times = timing::PassTimes::new(parts, first);
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("dispatches"),
+            timestamp_writes: times.compute(),
+        });
+
+        for (_, list) in lists {
+            crate::render::layers::tiles3d::kernels::encode(&mut pass, list, encode);
+        }
     }
 
     /// An off-frame node of the frame graph (`isard_scene::graph::walk`): a layer's own list drawn into its targets
