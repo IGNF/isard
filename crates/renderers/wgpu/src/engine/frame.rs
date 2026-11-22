@@ -23,9 +23,7 @@ enum Walked {
     /// in the frame, its relief in the depths
     Ground(usize, isard_core::draw::DrawList),
 }
-use isard_core::raster::STACK;
 use isard_core::view::camera::View;
-use isard_scene::ground::Clock;
 use wasm_bindgen::prelude::*;
 
 /// How a view's labels are placed before it is drawn
@@ -59,13 +57,7 @@ pub(super) struct Stepping {
     whole: usize,
 }
 
-/// What the frame's pass draws after the backdrop, in order
-enum Step {
-    /// A stack of raster layers (or the ground alone), by its draw in the raster pass
-    Rasters(usize),
-    /// A layer, by its place in the layers
-    Layer(usize),
-}
+use isard_engine::map::Step;
 
 #[wasm_bindgen]
 impl Engine {
@@ -244,87 +236,29 @@ impl Engine {
     /// composited draw over the relief, which is prepared before them and finished after. The steps to encode, and
     /// whether tiles are still loading
     fn prepare_slots(&mut self, ctx: &DrawContext, placing: Placing) -> (Vec<Step>, bool) {
-        let mut loading = false;
-        let mut steps = Vec::new();
-
-        self.map.ground.begin_frame();
-
         // The relief round a viewshed's observers and the projectors loaded, off the view too
         let (around, heights) = self.observed_relief(ctx.view);
+        let shared = self.shared.clone();
+        // Out of the engine while it prepares: the hooks read it as given (`isard_engine::map::FrameHooks`)
+        let mut map = std::mem::take(&mut self.map);
+        let prepared = map.prepare_slots(
+            &shared.memory,
+            ctx,
+            (&around, heights),
+            &mut Hooks {
+                engine: self,
+                ctx,
+                placing,
+            },
+        );
 
-        if let Some((terrain, _)) = &mut self.map.terrain {
-            terrain.set_around(heights);
-            loading |= terrain.prepare(&self.shared.memory, ctx);
-        }
-
-        // Taken out while they draw: the rasters get the relief to drape on
-        let mut layers = std::mem::take(&mut self.map.layers);
-
-        self.place_labels(&mut layers, ctx, placing);
-        // The relief's ground under everything even when no raster layer draws it first: the ground layers draw its
-        // tiles again
-        let on_ground = layers
-            .iter()
-            .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.draws_on_ground()));
-
-        if (self.map.terrain.is_some() || on_ground) && !first_rasters_on_ground(&layers) {
-            let clock = self.clock(ctx);
-            let terrain = self.map.terrain.as_mut().map(|(source, e)| (source, *e));
-
-            steps.push(Step::Rasters(self.map.ground.draw_ground(
-                (ctx.view, &ctx.relief_tops),
-                terrain,
-                clock,
-            )));
-        }
-
-        let mut i = 0;
-
-        while i < layers.len() {
-            if let Some((layer, drape)) = layer_and_drape(&mut layers, i) {
-                loading |= layer.prepare(&Frame {
-                    drape,
-                    ..self.frame_state(ctx)
-                });
-                steps.push(Step::Layer(i));
-                i += 1;
-                continue;
-            }
-
-            // Consecutive raster layers: one composited draw (up to STACK layers)
-            let mut j = i;
-
-            while j < layers.len() && j - i < STACK && matches!(layers[j].1, Slot::Raster(_)) {
-                j += 1;
-            }
-
-            let (draw, more) = self.prepare_rasters(&mut layers[i..j], ctx);
-
-            loading |= more;
-            steps.extend(draw.map(Step::Rasters));
-            i = j;
-        }
-        self.map.layers = layers;
-        // Drawn in the observers' cubes and the projectors' depths alone
-        if !around.is_empty() {
-            let clock = self.clock(ctx);
-
-            if let Some((terrain, exaggeration)) = &mut self.map.terrain {
-                self.map
-                    .ground
-                    .draw_around(ctx.view, &around, (terrain, *exaggeration), clock);
-            }
-        }
-        if let Some((terrain, _)) = &self.map.terrain {
-            terrain.finish(&self.redraw);
-        }
-
-        (steps, loading)
+        self.map = map;
+        prepared
     }
 
     /// Places the labels before the layers are prepared, from the top layer down: a label shows only where none
     /// placed before it does. In full as `placing` says (a frame asked for while a layer waits for it)
-    fn place_labels(&mut self, layers: &mut [(u32, Slot)], ctx: &DrawContext, placing: Placing) {
+    fn place_labels(&mut self, map: &Map, layers: &mut [(u32, Slot)], (ctx, placing): (&DrawContext, Placing)) {
         let due = ctx.now - self.placed_at >= FADE_MS;
         let full = match placing {
             Placing::Camera => !ctx.moving || due,
@@ -336,14 +270,14 @@ impl Engine {
         let stepped = ctx.moving && placing == Placing::Camera;
 
         if stepped && (full || self.stepping.is_some()) {
-            self.step_labels(layers, ctx);
+            self.step_labels(map, layers, ctx);
         }
         if !stepped {
             self.stepping = None;
         }
 
         let full = full && !stepped;
-        let (width, height) = (self.map.nav.camera.width, self.map.nav.camera.height);
+        let (width, height) = (map.nav.camera.width, map.nav.camera.height);
         let mut grid = self
             .label_grid
             .take()
@@ -352,7 +286,7 @@ impl Engine {
 
         grid.reset(width, height);
         {
-            let frame = self.frame_state(ctx);
+            let frame = self.frame_state(map, ctx);
 
             for (_, slot) in layers.iter_mut().rev() {
                 if let Slot::Layer(layer) = slot {
@@ -371,7 +305,7 @@ impl Engine {
 
     /// Goes on with the placement worked out over several frames, `PLACE_STEP_MS` of it, from the top layer down:
     /// started for this frame's camera if none is under way (or the layers changed), shown once every layer's is whole
-    fn step_labels(&mut self, layers: &mut [(u32, Slot)], ctx: &DrawContext) {
+    fn step_labels(&mut self, map: &Map, layers: &mut [(u32, Slot)], ctx: &DrawContext) {
         let ids: Vec<u32> = layers
             .iter()
             .rev()
@@ -388,11 +322,11 @@ impl Engine {
                 self.placed_at = ctx.now;
 
                 Stepping {
-                    camera: self.map.nav.camera.clone(),
+                    camera: map.nav.camera.clone(),
                     view: ctx.view.clone(),
                     grid: isard_core::cartography::symbols::collision::Grid::new(
-                        self.map.nav.camera.width,
-                        self.map.nav.camera.height,
+                        map.nav.camera.width,
+                        map.nav.camera.height,
                     ),
                     layers: ids,
                     whole: 0,
@@ -404,7 +338,7 @@ impl Engine {
         let mut whole = true;
 
         {
-            let frame = self.frame_state(ctx);
+            let frame = self.frame_state(map, ctx);
             let Stepping {
                 camera,
                 view,
@@ -443,33 +377,33 @@ impl Engine {
     }
 
     /// What a layer gets to prepare this frame
-    fn frame_state<'a>(&'a self, ctx: &DrawContext<'a>) -> Frame<'a> {
+    fn frame_state<'a>(&'a self, map: &'a Map, ctx: &DrawContext<'a>) -> Frame<'a> {
         let view = ctx.view;
 
         Frame {
             device: &self.gpu.device,
             queue: &self.gpu.queue,
             view_layout: &self.view_binding.layout,
-            camera: &self.map.nav.camera,
+            camera: &map.nav.camera,
             pixel_ratio: self.pixel_ratio,
             ground: &self.raster_pass,
-            ground_drawn: &self.map.ground,
+            ground_drawn: &map.ground,
             view,
             sun: self.sun_view.as_ref(),
-            relief: self.map.terrain.as_ref().map(|(source, e)| (source, *e)),
+            relief: map.terrain.as_ref().map(|(source, e)| (source, *e)),
             shared: &self.shared,
             glyphs: self.glyphs.as_ref(),
             icons: self.icons.as_ref(),
             fog: self.backdrop.atmosphere.map(|a| a.fog(view)),
-            number: self.map.frame,
+            number: map.frame,
             moving: ctx.moving,
             flight: ctx.preload.filter(|_| ctx.moving).map(|(_, destination)| destination),
-            loading: self.map.loading,
+            loading: map.loading,
             memory: Memory {
-                held: self.map.tiles_held,
-                budget: self.map.tiles_budget(),
+                held: map.tiles_held,
+                budget: map.tiles_budget(),
             },
-            tiles_cache: self.map.cache_budget,
+            tiles_cache: map.cache_budget,
             drape: None,
             night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
             #[cfg(target_arch = "wasm32")]
@@ -479,15 +413,6 @@ impl Engine {
             scene_image: self.scene_depth.as_ref().map(|d| d.image),
             canvas: self.gpu.size(),
             effect_ids: self.effects.wants_ids(),
-        }
-    }
-
-    /// The frame and the time of the raster draws
-    fn clock(&self, ctx: &DrawContext) -> Clock {
-        Clock {
-            frame: self.map.frame,
-            now: ctx.now,
-            fade_ms: self.map.loading.fade_ms,
         }
     }
 
@@ -553,54 +478,6 @@ impl Engine {
                 self.encode_off_frame_node(encoder, encode, None, &drawn);
             }
         }
-    }
-
-    /// Prepares consecutive raster layers for one composited draw over the relief, each in its columns of the canvas;
-    /// the draw recorded (none without tiles), and whether tiles are still loading
-    fn prepare_rasters(&mut self, slots: &mut [(u32, Slot)], ctx: &DrawContext) -> (Option<usize>, bool) {
-        let mut loading = false;
-        let mut stack: Vec<&mut RasterSource> = slots
-            .iter_mut()
-            .filter_map(|(id, slot)| match slot {
-                Slot::Raster(source) => {
-                    source.look_mut().clip =
-                        swipe_columns(self.swipe.as_ref(), *id, self.pixel_ratio).unwrap_or(UNCLIPPED);
-
-                    Some(source.as_mut())
-                }
-                Slot::Layer(_) => None,
-            })
-            .collect();
-
-        for source in &mut stack {
-            source.prepare_caps(self.shared.memory.queue(), ctx);
-            loading |= source.prepare(&self.shared.memory, ctx);
-        }
-        // The rasters off the ground load their tiles as the ground's (for the 3D layers they are draped on), drawn
-        // by no pass
-        let (mut stack, off): (Vec<_>, Vec<_>) = stack.into_iter().partition(|source| source.options.ground);
-
-        for source in &off {
-            source.finish(&self.redraw);
-        }
-        if stack.is_empty() {
-            return (None, loading);
-        }
-
-        let clock = self.clock(ctx);
-        let fog = self.backdrop.atmosphere.map(|a| a.fog(ctx.view));
-        let terrain = self
-            .map
-            .terrain
-            .as_mut()
-            .map(|(source, exaggeration)| (source, *exaggeration));
-        let draw = self.map.ground.draw(ctx.view, &mut stack, terrain, clock, fog);
-
-        for source in &stack {
-            source.finish(&self.redraw);
-        }
-
-        (draw, loading)
     }
 
     /// Asks one more frame when relief came in during this one: the camera followed the relief before this frame's
@@ -1583,36 +1460,6 @@ fn swipe_columns(swipe: Option<&super::Swipe>, id: u32, pixel_ratio: f64) -> Opt
     Some(if right { [x, 1e9] } else { [-1e9, x] })
 }
 
-/// Whether the first slots (up to `STACK`) are raster layers of which one draws on the ground: the ground is then drawn
-/// by their pass
-fn first_rasters_on_ground(layers: &[(u32, Slot)]) -> bool {
-    layers
-        .iter()
-        .take(STACK)
-        .map_while(|(_, slot)| match slot {
-            Slot::Raster(source) => Some(source.options.ground),
-            Slot::Layer(_) => None,
-        })
-        .any(|ground| ground)
-}
-
-/// Layer `index` of `layers` (None for a raster layer) and the raster layer draped on it (`Layer::drape`), when that
-/// one is on the map
-fn layer_and_drape(layers: &mut [(u32, Slot)], index: usize) -> Option<(&mut dyn Layer, Option<&RasterSource>)> {
-    let (before, rest) = layers.split_at_mut(index);
-    let ((_, Slot::Layer(layer)), after) = rest.split_first_mut()? else {
-        return None;
-    };
-    let drape = layer.drape().and_then(|raster| {
-        before.iter().chain(after.iter()).find_map(|(id, slot)| match slot {
-            Slot::Raster(source) if *id == raster => Some(source.as_ref()),
-            _ => None,
-        })
-    });
-
-    Some((layer.as_mut(), drape))
-}
-
 /// The draw in the raster pass whose list `list` is, among the walked (`Walked::Ground`)
 fn ground_of_list(walked: &[Walked], list: &isard_core::draw::DrawList) -> Option<usize> {
     walked.iter().find_map(|w| match w {
@@ -1627,4 +1474,44 @@ fn ground_list(walked: &[Walked], draw: usize) -> Option<&isard_core::draw::Draw
         Walked::Ground(k, list) if *k == draw => Some(list),
         _ => None,
     })
+}
+
+/// The map's engine of this frame (`Map`)
+type Map = isard_engine::map::Map<dyn Layer, crate::render::layers::raster::caps::Caps>;
+
+/// What the map's preparation asks of the engine (`isard_engine::map::FrameHooks`): the labels placed, a layer prepared
+/// with the engine's frame, a raster source's polar caps, the columns of the swipe, the atmosphere's fog
+struct Hooks<'a, 'b> {
+    engine: &'a mut Engine,
+    ctx: &'a DrawContext<'b>,
+    placing: Placing,
+}
+
+impl isard_engine::map::FrameHooks<dyn Layer, crate::render::layers::raster::caps::Caps> for Hooks<'_, '_> {
+    fn place_labels(
+        &mut self,
+        map: &Map,
+        layers: &mut isard_engine::map::Layers<dyn Layer, crate::render::layers::raster::caps::Caps>,
+    ) {
+        self.engine.place_labels(map, layers, (self.ctx, self.placing));
+    }
+
+    fn prepare_layer(&mut self, map: &Map, layer: &mut dyn Layer, drape: Option<&RasterSource>) -> bool {
+        layer.prepare(&Frame {
+            drape,
+            ..self.engine.frame_state(map, self.ctx)
+        })
+    }
+
+    fn prepare_source(&mut self, source: &mut RasterSource) {
+        source.prepare_caps(self.engine.shared.memory.queue(), self.ctx);
+    }
+
+    fn columns(&self, id: u32) -> [f32; 2] {
+        swipe_columns(self.engine.swipe.as_ref(), id, self.engine.pixel_ratio).unwrap_or(UNCLIPPED)
+    }
+
+    fn fog(&self, view: &View) -> Option<([f32; 3], [f32; 2])> {
+        self.engine.backdrop.atmosphere.map(|a| a.fog(view))
+    }
 }
