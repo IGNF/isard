@@ -1,28 +1,13 @@
 //! The camera and its interactions: set, moved by the user (drag, zoom, turn), cast on the ground and back, its
 //! flight's destination loaded in advance; and the camera following the relief under its center.
 
+use super::picking::surface::probes;
 use super::{Engine, ground};
 #[cfg(target_arch = "wasm32")]
 use crate::js;
 use glam::DVec2;
 use isard_core::view::camera::{self, Camera, View};
 use wasm_bindgen::prelude::*;
-
-/// The camera counts as moving until this long after its last change (ms)
-const MOVING_MS: f64 = 100.0;
-
-/// The eye's least height above the relief and the buildings by default (metres, `setCollisions`)
-const CLEARANCE: f64 = 2.0;
-/// Metres off the point orbited the camera's arm is measured from (`hold_arm`)
-const ARM_START: f64 = 1.0;
-/// How far the eye may have moved since its arm was measured, in the arm's length, for the answer to hold
-const ARM_DRIFT: f64 = 0.25;
-/// Metres round the eye, past its clearance, within which what stands puts it among the buildings (`top_round_eye`)
-const EYE_REACH: f64 = 3.0;
-/// An eye less than this much of its arm over the tops round it is among them, its view filled with their roofs
-const AMONG: f64 = 0.25;
-
-use isard_engine::navigation::Collisions;
 
 #[wasm_bindgen]
 impl Engine {
@@ -69,15 +54,7 @@ impl Engine {
     /// or zoomed in close, the camera tilts up rather than go into it
     #[wasm_bindgen(js_name = setCollisions)]
     pub fn set_collisions(&mut self, ground: bool, buildings: bool, clearance: f64) {
-        self.nav.collisions = Collisions {
-            ground,
-            buildings,
-            clearance: if clearance.is_finite() {
-                clearance.max(0.0)
-            } else {
-                CLEARANCE
-            },
-        };
+        self.nav.set_collisions(ground, buildings, clearance);
     }
 
     /// Highest pitch the camera accepts, degrees (up to 85)
@@ -198,15 +175,9 @@ impl Engine {
 
     /// The time of this frame (ms) and whether the camera changed less than `MOVING_MS` ago, for the foveated loading
     pub(super) fn camera_motion(&mut self) -> (f64, bool) {
-        let key = key_of(&self.nav.camera);
         let now = crate::host::now();
 
-        if key != self.nav.last_camera {
-            self.nav.last_camera = key;
-            self.nav.moved_at = now;
-        }
-
-        (now, now - self.nav.moved_at < MOVING_MS)
+        (now, self.nav.moving(now))
     }
 
     /// The view of a camera flight's destination at the canvas size, with its generation: its tiles load in advance
@@ -237,149 +208,31 @@ impl Engine {
         }
         self.nav.relief_followed = generation;
 
-        let ground = if self.terrain.is_some() {
-            self.relief_at(self.nav.camera.center)
-        } else {
-            self.surface_under_center()
-        };
-        let Some(h) = ground else {
-            if self.terrain.is_none() {
-                self.nav.camera.elevation = 0.0;
-            }
+        let relief = self.terrain.is_some();
+        let (ground, mut probes) = (ground!(self), probes!(self));
 
-            return;
-        };
-
-        if let isard_engine::navigation::Control::User { base } = &mut self.nav.control {
-            // Moved by the user (or finer relief under a camera they moved): the eye stays, the orbited point comes
-            // down to the ground under the center, nothing moves on screen
-            let still = key_of(&self.nav.camera) == self.nav.last_camera;
-            let base = *base.get_or_insert((self.nav.camera.center, self.nav.camera.zoom, self.nav.camera.elevation));
-
-            (self.nav.camera.center, self.nav.camera.zoom, self.nav.camera.elevation) = base;
-
-            // Over relief, where the view axis meets it: the ground under the center the camera ends on
-            let h = if self.terrain.is_some() {
-                let start = self.relief_at(self.nav.camera.center).unwrap_or(h);
-
-                isard_engine::navigation::Navigation::relief_on_axis(&ground!(self), &self.nav.camera, start)
-            } else {
-                h
-            };
-
-            self.nav.camera.settle_elevation(h);
-
-            if still {
-                self.nav.last_camera = key_of(&self.nav.camera);
-            }
-        } else {
-            // Set by the application: its center holds, the camera rises and sinks with the ground
-            self.nav.camera.elevation = h;
-        }
+        self.nav.follow_relief(&ground, &mut probes, relief);
     }
 
     /// The eye kept out of the relief and of the buildings (`setCollisions`), once the center has followed the
     /// relief: above the relief under it (`Camera::keep_eye_above`, the camera tilted up), then before the first layer's
     /// surface on its arm from the point it orbits (`hold_arm`)
     pub(super) fn keep_eye_clear(&mut self) {
-        let Collisions {
-            ground,
-            buildings,
-            clearance,
-        } = self.nav.collisions;
+        let relief = self.terrain.is_some();
+        let (ground, mut probes) = (ground!(self), probes!(self));
 
-        if self.nav.camera.first_person.is_some() {
-            return;
-        }
-
-        let set = (self.nav.camera.pitch, self.nav.camera.zoom);
-
-        if ground && let Some((source, exaggeration)) = &self.terrain {
-            let exaggeration = f64::from(*exaggeration);
-
-            self.nav
-                .camera
-                .keep_eye_above(clearance, |m| source.altitude(m).map(|h| h * exaggeration));
-        }
-        if buildings {
-            self.hold_arm(clearance);
-        }
-        if matches!(self.nav.control, isard_engine::navigation::Control::App)
-            && (self.nav.camera.pitch, self.nav.camera.zoom) != set
-        {
-            self.nav.held = Some(set);
-        }
+        self.nav.keep_eye_clear(&ground, &mut probes, relief);
     }
 
     /// The pitch and zoom the application set given back before a frame (`held`), the collisions applied again
     pub(super) fn release_held(&mut self) {
-        if let Some((pitch, zoom)) = self.nav.held.take() {
-            (self.nav.camera.pitch, self.nav.camera.zoom) = (pitch, zoom);
-        }
-    }
-
-    /// The eye among the buildings (under the highest of what stands round it, `top_round_eye`) brought in along its
-    /// arm to `clearance` metres before the first layer's surface on it, from the point it orbits (a wall between
-    /// them: following a vehicle down a street, the camera stays in the street), its pitch and bearing kept. Measured by a probe a frame or two late (`arm_hit`): an answer is taken while the eye
-    /// is still near where it was measured from
-    fn hold_arm(&mut self, clearance: f64) {
-        let view = self.nav.camera.view();
-        let center = glam::DVec3::new(0.0, 0.0, view.lift);
-        let metres = (view.eye - center).length() / view.vertical;
-        // From a little off the point orbited, on a facade or a roof itself when zoomed in on one
-        let start = ARM_START.min(metres / 2.0);
-        let from = center + (view.eye - center) * (start / metres);
-        let end = |p: glam::DVec3| {
-            let (m, altitude) = Camera::stand(&view, p);
-            let at = camera::lon_lat(m);
-
-            [at.x, at.y, altitude]
-        };
-        let ([a, b, c], [d, e, f]) = (end(from), end(view.eye));
-        let margin = clearance.max(view.near / view.vertical);
-        // Only an eye among the buildings, under what stands round it or just over its roofs: one high in the air
-        // over them stays, whatever hides the point it orbits (a vault over it, a roof)
-        let top = self.top_round_eye(glam::DVec2::new(d, e), margin + EYE_REACH);
-
-        if top
-            .and_then(|t| t.top)
-            .is_none_or(|top| f >= top + margin.max(metres * AMONG))
-        {
-            return;
-        }
-
-        let Some(arm) = self.arm_hit([a, b, c, d, e, f]) else {
-            return;
-        };
-        let Some(before) = arm.before else {
-            return;
-        };
-        // The answer measured from an eye near this one only (a few frames of a move at most)
-        let [.., lon, lat, altitude] = arm.ends;
-        let measured = view.geodetic(glam::DVec3::new(lon, lat, altitude));
-
-        if (measured - view.eye).length() / view.vertical > metres * ARM_DRIFT {
-            return;
-        }
-
-        let hit = start + before * arm.metres;
-        let held = (hit - margin).max(start);
-
-        if held < metres {
-            self.nav.camera.zoom += (metres / held).log2();
-            self.nav.camera.clamp();
-        }
+        self.nav.release_held();
     }
 
     /// The Mercator position on the ground (the relief) under a screen point (CSS pixels), None above the horizon
     pub fn ground_mercator(&self, x: f64, y: f64) -> Option<glam::DVec2> {
         self.nav.ground_mercator(&self.ground(), x, y)
     }
-}
-
-/// The camera's key: its center, zoom, pitch and bearing, bit for bit (a frame whose camera has not moved)
-fn key_of(c: &Camera) -> [u64; 5] {
-    [c.center.x, c.center.y, c.zoom, c.pitch, c.bearing].map(f64::to_bits)
 }
 
 /// A camera as JavaScript reads it (`Camera`): center (degrees), zoom, pitch and bearing (degrees)
