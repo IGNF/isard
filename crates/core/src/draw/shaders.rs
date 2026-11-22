@@ -476,8 +476,8 @@ const RASTER_MASK: &str = "
 
 /// One pixel of the camera's depth in `STEP` (`step` device pixels), at its middle
 const DEPTH_COPY: &str = r"
-@group(0) @binding(0) var depth: texture_2d<f32>;
-@group(0) @binding(1) var<uniform> step: vec4<u32>;
+@group(0) @binding(0) var<uniform> step: vec4<u32>;
+@group(0) @binding(1) var depth: texture_2d<f32>;
 
 @vertex
 fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {

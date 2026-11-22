@@ -236,6 +236,7 @@ fn compare_cut(
         layers: lists.iter().map(|&l| l.into()).collect(),
         copies: &[],
         shadows: None,
+        depth_copy: None,
         clip: *clip,
     };
 
@@ -279,6 +280,7 @@ fn compare_sunlit(
             .collect(),
         copies: &[],
         shadows: Some((&shadows, &sun_view)),
+        depth_copy: None,
         clip: isard_core::draw::view::NO_CLIP,
     };
 
@@ -621,6 +623,7 @@ fn frame_time() {
                 ],
                 copies: &[],
                 shadows: Some((&shadows, &sun_view)),
+                depth_copy: None,
                 clip: isard_core::draw::view::NO_CLIP,
             };
             let prepared = start.elapsed().as_secs_f64() * 1000.0;
@@ -1209,6 +1212,7 @@ fn effect_ids() {
         ],
         copies: &[],
         shadows: None,
+        depth_copy: None,
         clip: isard_core::draw::view::NO_CLIP,
     };
 
@@ -2176,6 +2180,7 @@ fn blocks_with_effects() {
             .collect(),
         copies: &[],
         shadows: None,
+        depth_copy: None,
         clip: isard_core::draw::view::NO_CLIP,
     };
 
@@ -2262,4 +2267,70 @@ fn custom_layer_inputs() {
     gpu.release();
     layer.prepare(&frame(gpu, (&camera, &view)));
     compare(&renderer, &view, &[(layer.list(), &layer)], "custom-layer-inputs");
+}
+
+/// The camera's depth copied small through the frame's graph (`isard_scene::depth_copy`, `Material::DepthCopy`) and read
+/// back through the memory once the camera stops: a depth under the solid triangle of `custom_layer`, nothing beside it
+#[test]
+fn depth_copy() {
+    use isard_scene::depth_copy::{DepthCopy, Due};
+
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer =
+        isard_scene::custom::CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+            .expect("a material well described");
+    let camera = camera();
+    let view = camera.view();
+    let mut targets = Targets::default();
+    let mut copy = DepthCopy::new(gpu);
+
+    layer.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
+    targets
+        .prepare(gpu, (WIDTH, HEIGHT), (false, true, false))
+        .expect("the frame's targets");
+    gpu.release();
+    layer.prepare(&frame(gpu, (&camera, &view)));
+
+    let depth = targets.camera_depth().expect("the camera's depth");
+    let mut frame_at = |now: f64, moving: bool| {
+        copy.prepare(gpu, (depth, (WIDTH, HEIGHT)), (&view, 1.0), (now, moving))
+            .expect("the copy's target")
+    };
+
+    // A move: a frame asked for, asked again at every move once past (a glide outlasting the first); the first still
+    // frame copies the view the camera stopped on
+    assert_eq!(frame_at(0.0, true), Due::Later(isard_scene::depth_copy::STOPPED_MS));
+    assert_eq!(frame_at(16.0, true), Due::No);
+    assert_eq!(frame_at(160.0, true), Due::Later(isard_scene::depth_copy::STOPPED_MS));
+    assert_eq!(frame_at(320.0, false), Due::Copy);
+
+    let scene = Scene {
+        ground: Vec::new(),
+        view: &view,
+        backdrop: None,
+        layers: vec![(layer.list(), &layer as &dyn Resources).into()],
+        copies: &[],
+        shadows: None,
+        depth_copy: Some(&copy),
+        clip: isard_core::draw::view::NO_CLIP,
+    };
+
+    renderer
+        .draw_nodes(&walk(&scene, &targets), &[], CLEAR, (WIDTH, HEIGHT))
+        .unwrap_or_else(|e| panic!("drawn on {}: {e}", renderer.name()));
+    drop(scene);
+    copy.poll(gpu);
+
+    let middle = (f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0);
+
+    assert!(
+        copy.depth_at(middle).is_some_and(|(d, _)| d > 0.0 && d < 1.0),
+        "a depth under the triangle"
+    );
+    assert!(copy.depth_at((2.0, 2.0)).is_none(), "nothing in the corner");
 }

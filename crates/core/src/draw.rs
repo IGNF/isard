@@ -172,6 +172,9 @@ pub enum Material {
     HeatBlur,
     /// The heat map laid over the frame (its mean color, an opacity growing with its weight): over the screen
     HeatLay,
+    /// The camera's depth of the solid scene copied off the frame into a smaller target, one pixel in a step each way
+    /// (`Bindings::DepthCopy`), read back for what is under a screen point: over the screen
+    DepthCopy,
     /// A raster mask cutting a tile in its pool's slot, off the frame (`material::MaskPart`): its polygons counted and
     /// joined in the stencil, then the texels it leaves out cleared; once a tile, as it is copied in
     RasterMask {
@@ -292,6 +295,7 @@ impl Material {
             | Self::FillFeatures
             | Self::NetworkHeat
             | Self::HeatBlur
+            | Self::DepthCopy
             | Self::VectorGround
             | Self::VectorPixels { .. }
             | Self::RasterMask { .. } => Passes::NONE.with(Pass::Offscreen),
@@ -767,6 +771,11 @@ pub enum Bindings<'a> {
         /// The pass's slot of uniforms (binding 0, its offset the slot's), the source map (binding 2; the sampler at 1
         /// the backend's)
         heat: Group<'a>,
+    },
+    /// The camera's depth copied (`Material::DepthCopy`): over the screen, its group at 0
+    DepthCopy {
+        /// The step (binding 0: device pixels a pixel of the copy), the camera's depth packed in a color (binding 1)
+        copy: Group<'a>,
     },
     /// A volume layer's draw (`Material::Volumes`)
     Volumes {

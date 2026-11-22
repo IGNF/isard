@@ -799,6 +799,17 @@ pub fn points(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
     }))
 }
 
+/// The camera's depth copied, over the screen (0: `Bindings::DepthCopy`): the step's uniforms, the camera's depth
+pub fn depth_copy(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
+    let pipelines = shared.materials.depth_copy.get()?;
+
+    Some(shared.memory.group(key("depth copy", group), |objects| {
+        let entries = [uniforms(objects, group, 0), texture(1, table(objects, group, 0))];
+
+        create(shared, "depth copy", &pipelines.layout, &entries)
+    }))
+}
+
 /// A point cloud's EDL's group (0, `Material::Edl`): its uniforms, its lit points' colors and depth packed (the layer's
 /// targets, `isard_scene::lidar::points::PointDraws::edl_group`)
 pub fn edl(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {

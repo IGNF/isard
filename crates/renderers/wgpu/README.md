@@ -63,7 +63,7 @@ flowchart TB
       custom layer, `isard_scene::custom`, its material the core's `draw::custom`: the same layer natively), `custom` (the page's own drawing).
     - `passes/`, what is drawn once a frame around the layers: `backdrop` (the scene's, `isard_scene::backdrop`:
       space, the plane's sky, the globe's sphere, from their materials; the raster layers' polar caps over it),
-      `effects` (post-processing).
+      `effects` (post-processing), `depth_copy` (the pipeline of the camera's depth copied, `isard_scene::depth_copy`).
     - `shared/`, what the layers share: `view` (the view's uniforms, `isard_core::draw::view`, bound as group 0 of
       every pipeline), `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the
       depth bias, the relief through a page table; its uniforms and page tables on the memory port, the tables

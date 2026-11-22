@@ -125,6 +125,10 @@ scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as it
 
 ### Changed
 
+- The camera's depth copied for what is under a screen point (`map.pickSurface`, the camera's pivot and grab) is the
+  scene's (`isard_scene::depth_copy`), a material of the core (`Material::DepthCopy`) drawn from the frame's graph by
+  any backend: the native app on Metal pivots on and grabs the buildings as through wgpu. wgpu's own pipeline for it is
+  gone; `bun run port <example> --eval='<expression>'` prints a value of the page once loaded (`map`: its map).
 - Shader layers (`map.addShaderLayer`) drawn from the core's materials described at run time
   (`isard_core::draw::custom`) by the scene's layer (`isard_scene::custom::CustomLayer`), as an application in Rust
   draws its own WGSL natively, through wgpu or Metal (`Engine::add_wgsl_layer`, `wgsl_layer_mut`): the same uniforms

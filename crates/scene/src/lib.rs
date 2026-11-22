@@ -15,6 +15,7 @@ pub mod cartography;
 pub mod city;
 pub mod custom;
 pub mod data;
+pub mod depth_copy;
 pub mod effects;
 pub mod features;
 pub mod fills;

@@ -234,7 +234,10 @@ fn groups_of<'a>(bindings: &Bindings<'a>) -> Vec<Group<'a>> {
         Bindings::SplatsAlone { layer, depth } => vec![layer, Group::tables(&[]), depth],
         // One group: the splats laid, a heat map's, a custom material's (the engine's uniforms and the layer's own,
         // `isard_core::draw::custom`)
-        Bindings::SplatsCompose { laid: group } | Bindings::Heat { heat: group } | Bindings::Custom { group, .. } => {
+        Bindings::SplatsCompose { laid: group }
+        | Bindings::Heat { heat: group }
+        | Bindings::DepthCopy { copy: group }
+        | Bindings::Custom { group, .. } => {
             vec![group]
         }
         Bindings::VectorPixels {

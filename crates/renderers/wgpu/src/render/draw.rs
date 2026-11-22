@@ -187,6 +187,7 @@ fn groups_of(bindings: &draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
             Some([Some((groups::points(shared, &points)?, points.offset)), None, None])
         }
         draw::Bindings::Edl { edl } => Some([Some((groups::edl(shared, &edl)?, None)), None, None]),
+        draw::Bindings::DepthCopy { copy } => Some([Some((groups::depth_copy(shared, &copy)?, None)), None, None]),
         draw::Bindings::Ground { ground } => Some([
             Some((
                 groups::ground(shared, &shared.materials.ground.get()?.layout, &ground),
@@ -295,6 +296,8 @@ pub struct Materials {
     pub tiles3d: OnceCell<Rc<crate::render::layers::tiles3d::materials::Pipelines>>,
     /// A point cloud's (`Material::Points`)
     pub points: OnceCell<Rc<crate::render::layers::points::Pipelines>>,
+    /// The camera's depth copied (`Material::DepthCopy`)
+    pub depth_copy: OnceCell<Rc<crate::render::passes::depth_copy::Pipelines>>,
     /// The custom materials' pipelines (`Material::Custom`), each made when first drawn, let go once no layer holds
     /// its material (`custom::in_use`, `sweep_custom`); and the layout of their group (1)
     pub custom: std::cell::RefCell<std::collections::HashMap<draw::custom::CustomId, Custom>>,
@@ -334,6 +337,7 @@ impl Materials {
             Material::Symbols { .. } => self.symbols.get().map(|symbols| &symbols.steps),
             Material::Points { .. } => self.points.get().map(|points| &points.steps),
             Material::Edl => self.points.get().map(|points| &points.edl),
+            Material::DepthCopy => self.depth_copy.get().map(|copy| &copy.steps),
             Material::Models { .. } => self.models.get().map(|models| &models.steps),
             Material::Ground { .. } => self.ground.get().map(|ground| &ground.steps),
             Material::Space | Material::Atmosphere | Material::Globe => {
