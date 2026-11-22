@@ -13,6 +13,7 @@ description = "isard's engine without a GPU: its host (clock, tasks, network, im
 isard-core = { path = "../core" }
 # The scene's layers, their state without a GPU
 isard-scene = { path = "../scene" }
+isard-geodesy = { path = "../geodesy" }
 glam.workspace = true
 wasm-bindgen.workspace = true
 

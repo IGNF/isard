@@ -8,6 +8,7 @@ use super::timing::{self, Part};
 use super::{Engine, Slot, scene};
 use crate::host::DecodedImage;
 use crate::layer::{Encode, Frame, Layer};
+use crate::render::layers::raster::SourceCaps;
 use crate::render::layers::raster::{DrawContext, RasterSource, UNCLIPPED};
 use isard_core::cartography::symbols::FADE_MS;
 use isard_core::draw::graph::{Id, ORDER};
@@ -226,11 +227,11 @@ impl Engine {
         // The images the frame copied into the pools, read now
         for (_, slot) in &mut self.layers {
             if let Slot::Raster(source) = slot {
-                source.release();
+                source.release_all();
             }
         }
         if let Some((terrain, _)) = &mut self.terrain {
-            terrain.release();
+            terrain.release_all();
         }
 
         loading
@@ -657,6 +658,7 @@ impl Engine {
             .collect();
 
         for source in &mut stack {
+            source.prepare_caps(self.shared.memory.queue(), ctx);
             loading |= source.prepare(&self.shared.memory, ctx);
         }
         // The rasters off the ground load their tiles as the ground's (for the 3D layers they are draped on), drawn
