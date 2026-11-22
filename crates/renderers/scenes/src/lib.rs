@@ -1200,5 +1200,6 @@ pub fn custom_material() -> isard_core::draw::custom::CustomMaterial {
         blend: CustomBlend::Opaque,
         solid: true,
         cull: false,
+        pickable: true,
     }
 }

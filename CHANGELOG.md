@@ -125,6 +125,12 @@ scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as it
 
 ### Changed
 
+- Shader layers (`map.addShaderLayer`) drawn from the core's materials described at run time
+  (`isard_core::draw::custom`) by the scene's layer (`isard_scene::custom::CustomLayer`), as an application in Rust
+  draws its own WGSL natively, through wgpu or Metal (`Engine::add_wgsl_layer`, `wgsl_layer_mut`): the same uniforms
+  by name, textures (the page's twelve formats, sampled with `isard_linear` or `isard_nearest`), attributes given one by
+  one, counts, picking and shadows, the same picture; wgpu's own pipelines for them gone. A new attribute or texture
+  makes the layer's material again, the pipelines of the one before freed once no layer holds it.
 - The layers' depth off the frame (a point cloud's lit points, the splats hidden by the scene's depth) no longer kept
   after their pass, by wgpu and Metal: tested in the pass alone, what a later pass reads packed in their colors.
 - A point cloud cut in files (`files`: LiDAR HD's, a VPC's, the page's own) followed by the engine, in the browser and

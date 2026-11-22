@@ -83,7 +83,7 @@ pub struct CustomMaterial {
     pub code: String,
     /// Its own uniforms, each a name and its WGSL type, read as `u.<name>` (group 1, binding 1)
     pub uniforms: Vec<(String, String)>,
-    /// Its textures, from binding 4
+    /// Its textures, from binding 2
     pub textures: Vec<CustomTexture>,
     /// Its vertices' attributes, a vertex buffer each, at locations 0 and up
     pub attributes: Vec<CustomAttribute>,
@@ -95,7 +95,12 @@ pub struct CustomMaterial {
     pub solid: bool,
     /// Its back faces culled (counterclockwise on screen its front)
     pub cull: bool,
+    /// Drawn into the picking pass, as its features `isard_color` gives
+    pub pickable: bool,
 }
+
+/// Attributes a custom material takes at most (the page's shader layers': the vertex buffers of WebGL2)
+pub const MAX_ATTRIBUTES: usize = 8;
 
 impl CustomMaterial {
     /// The vertices' buffer (or the instances', `instanced`) from each attribute's numbers (`arrays`, one an attribute
@@ -201,6 +206,18 @@ fn registry() -> &'static Mutex<Vec<&'static Interned>> {
 /// than `MAX_TEXTURES`
 pub fn intern(material: CustomMaterial) -> Result<CustomRef, String> {
     super::inputs::UniformLayout::new(&material.uniforms)?;
+    if let Some(attribute) = material.attributes.iter().find(|a| !attribute_name(&a.name)) {
+        return Err(format!("attribute {:?}: not a name it takes", attribute.name));
+    }
+    if let Some(attribute) = material.attributes.iter().find(|a| !(1..=4).contains(&a.size)) {
+        return Err(format!(
+            "attribute {}: {} numbers a vertex (1 to 4)",
+            attribute.name, attribute.size
+        ));
+    }
+    if material.attributes.len() > MAX_ATTRIBUTES {
+        return Err(format!("too many attributes ({MAX_ATTRIBUTES} at most)"));
+    }
     if let Some(texture) = material.textures.iter().find(|t| !super::inputs::is_wgsl_name(&t.name)) {
         return Err(format!("texture {:?}: not a WGSL name", texture.name));
     }
@@ -231,6 +248,28 @@ pub(crate) fn get(id: CustomId) -> &'static Interned {
         .get(id.0 as usize)
         .copied()
         .unwrap_or_else(|| unreachable!("a custom material's id from intern"))
+}
+
+impl CustomTopology {
+    /// The core's topology of these primitives
+    const fn topology(self) -> Topology {
+        match self {
+            Self::Triangles => Topology::Triangles,
+            Self::TriangleStrip => Topology::Strip,
+            Self::Lines => Topology::Lines,
+            Self::LineStrip => Topology::LineStrip,
+            Self::Points => Topology::Points,
+        }
+    }
+}
+
+/// Whether an attribute can be named so: a WGSL name, not the engine's (`isard…`) nor `Vertex`'s own
+fn attribute_name(name: &str) -> bool {
+    super::inputs::is_wgsl_name(name)
+        && !name.starts_with("isard")
+        && !name.starts_with(|c: char| c.is_ascii_digit())
+        && name != "vertex_index"
+        && name != "instance_index"
 }
 
 /// The declarations of `material`'s inputs in group 1: its uniforms (`u`, binding 1), its textures (2 and up), the
@@ -314,13 +353,7 @@ fn made(material: CustomMaterial) -> Interned {
             })
         })
         .collect();
-    let topology = match material.topology {
-        CustomTopology::Triangles => Topology::Triangles,
-        CustomTopology::TriangleStrip => Topology::Strip,
-        CustomTopology::Lines => Topology::Lines,
-        CustomTopology::LineStrip => Topology::LineStrip,
-        CustomTopology::Points => Topology::Points,
-    };
+    let topology = material.topology.topology();
     let step = |blend, depth_write| Step {
         vertex: "vertex",
         fragment: "fragment",
@@ -337,9 +370,10 @@ fn made(material: CustomMaterial) -> Interned {
     };
     let leak = |steps: Vec<Step>| -> &'static [Step] { Box::leak(steps.into_boxed_slice()) };
     let color = leak(vec![step(blend, material.solid)]);
+    // Its depth packed in a color (`fragment_depth`, the view's), into a scene's depth: the sun's map, the camera's
     let depth = leak(if material.solid {
         vec![Step {
-            colors: false,
+            fragment: "fragment_depth",
             ..step(Blend::Replace, true)
         }]
     } else {
@@ -353,7 +387,12 @@ fn made(material: CustomMaterial) -> Interned {
         cull: material.cull,
     };
 
-    let passes = super::Passes::NONE.with(Pass::Color).with(Pass::Pick);
+    let passes = super::Passes::NONE.with(Pass::Color);
+    let passes = if material.pickable {
+        passes.with(Pass::Pick)
+    } else {
+        passes
+    };
 
     Interned {
         passes: if material.solid {
@@ -426,6 +465,7 @@ mod tests {
             blend: CustomBlend::Alpha,
             solid: true,
             cull: false,
+            pickable: true,
         }
     }
 
@@ -495,6 +535,23 @@ mod tests {
         assert_eq!(interned.vertices.buffers[0].attributes[1].offset, 12);
         assert_eq!(interned.vertices.buffers[0].attributes[1].location, 2);
         assert_eq!(interned.vertices.buffers[1].stride, 16);
+    }
+
+    #[test]
+    fn a_solid_one_packs_its_depth_and_a_pickable_one_is_picked() {
+        let solid = intern_ok(material("// solid"));
+        let interned = get(solid.0);
+
+        // Into a scene's depth (the sun's map, the camera's) as the other solid materials: packed in a color
+        assert_eq!(interned.depth.len(), 1);
+        assert_eq!(interned.depth[0].fragment, "fragment_depth");
+        assert!(interned.depth[0].colors);
+        assert!(interned.passes.has(Pass::Pick));
+
+        let mut hidden = material("// not picked");
+
+        hidden.pickable = false;
+        assert!(!get(intern_ok(hidden).0).passes.has(Pass::Pick));
     }
 
     #[test]

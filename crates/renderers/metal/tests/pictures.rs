@@ -2251,7 +2251,13 @@ fn custom_layer_inputs() {
     layer.set_attributes(gpu, &[&CUSTOM_SQUARE, &CUSTOM_SQUARE_UV]);
     layer.set_uniform(gpu, "tint", &CUSTOM_TINT).expect("its tint declared");
     layer
-        .set_texture(gpu, "checker", (2, 2, 0), Some(&CUSTOM_CHECKER))
+        .set_texture(
+            gpu,
+            "checker",
+            isard_core::draw::gpu::ArrayFormat::Rgba8,
+            (2, 2, 0),
+            Some(&CUSTOM_CHECKER),
+        )
         .expect("its checker declared");
     gpu.release();
     layer.prepare(&frame(gpu, (&camera, &view)));
