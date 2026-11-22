@@ -243,26 +243,54 @@ pub fn own_uniforms(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Gro
 }
 
 /// A custom material's group (`Bindings::Custom`, at 1): the engine's uniforms, the layer's own (its first object, a
-/// buffer; the engine's again where it has none: a layer whose WGSL declares none reads nothing there)
-pub fn custom(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) -> wgpu::BindGroup {
-    shared.memory.group(key("custom", group), |objects| {
+/// buffer; the engine's again where it has none: a layer whose WGSL declares none reads nothing there), the samplers,
+/// its textures (its objects from the second), the samplers; none while a texture is missing
+pub fn custom(
+    shared: &Shared,
+    (layout, samplers): (&wgpu::BindGroupLayout, &(wgpu::Sampler, wgpu::Sampler)),
+    group: &Group,
+) -> Option<wgpu::BindGroup> {
+    let objects = shared.memory.objects();
+    let textures: Option<Vec<_>> = group.objects[1..]
+        .iter()
+        .map_while(|object| *object)
+        .map(|object| objects.view(object).map(|_| object))
+        .collect();
+
+    drop(objects);
+    textures?;
+
+    Some(shared.memory.group(key("custom", group), |objects| {
         let own = group.objects[0]
             .and_then(|object| objects.buffer_of(object))
             .unwrap_or_else(|| objects.buffer(group.uniforms.unwrap_or_else(|| unreachable!("isard's uniforms"))));
+        let views: Vec<wgpu::BindGroupEntry> = group.objects[1..]
+            .iter()
+            .map_while(|object| *object)
+            .zip(2..)
+            .filter_map(|(object, binding)| Some(texture(binding, objects.view(object)?)))
+            .collect();
+        let entries: Vec<wgpu::BindGroupEntry> = [
+            uniforms(objects, group, 0),
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: own.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: isard_core::draw::custom::SAMPLERS.0,
+                resource: wgpu::BindingResource::Sampler(&samplers.0),
+            },
+            wgpu::BindGroupEntry {
+                binding: isard_core::draw::custom::SAMPLERS.1,
+                resource: wgpu::BindingResource::Sampler(&samplers.1),
+            },
+        ]
+        .into_iter()
+        .chain(views)
+        .collect();
 
-        create(
-            shared,
-            "custom",
-            layout,
-            &[
-                uniforms(objects, group, 0),
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: own.as_entire_binding(),
-                },
-            ],
-        )
-    })
+        create(shared, "custom", layout, &entries)
+    }))
 }
 
 /// The shadows' group (`Material::Shade`, at 0): their uniforms, the camera's depth in a color and `samplers`' first

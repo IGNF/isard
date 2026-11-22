@@ -6,7 +6,8 @@
 use crate::Frame;
 use glam::DVec3;
 use isard_core::draw::custom::{CustomMaterial, CustomRef, intern};
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu};
+use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Image};
+use isard_core::draw::inputs::UniformLayout;
 use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Mesh, Passes, Resources};
 
 /// The engine's uniforms of a custom layer (`isard` in its shader): the matrix from the frame at its anchor to the
@@ -29,8 +30,12 @@ pub struct CustomLayer {
     /// Its description, which lays its attributes (`CustomMaterial::interleave`)
     material: CustomMaterial,
     isard: Buffer,
-    /// Its own uniforms, as its WGSL declares them (group 1, binding 1)
+    /// Its own uniforms, as its WGSL declares them (group 1, binding 1): their layout, their bytes, their buffer
+    layout: UniformLayout,
+    own_bytes: Vec<u8>,
     own: Option<Buffer>,
+    /// Its textures, in its material's order (none until given)
+    textures: Vec<Option<Image>>,
     /// Its vertices' attributes interleaved, its instances', its indices and their counts
     vertices: Option<Buffer>,
     instances: Option<(Buffer, u32)>,
@@ -45,10 +50,19 @@ pub struct CustomLayer {
 impl CustomLayer {
     /// A layer of `material` at `anchor` (longitude, latitude, altitude), nothing to draw yet; its uniforms in `gpu`'s
     /// memory
-    #[must_use]
-    pub fn new(gpu: &dyn Gpu, material: CustomMaterial, anchor: DVec3) -> Self {
-        Self {
-            held: intern(material.clone()),
+    ///
+    /// # Errors
+    ///
+    /// Its material not well described (`custom::intern`)
+    pub fn new(gpu: &dyn Gpu, material: CustomMaterial, anchor: DVec3) -> Result<Self, String> {
+        let held = intern(material.clone())?;
+        let layout = UniformLayout::new(&material.uniforms)?;
+
+        Ok(Self {
+            own_bytes: vec![0; layout.size],
+            layout,
+            textures: material.textures.iter().map(|_| None).collect(),
+            held,
             material,
             isard: gpu.uniforms(size_of::<IsardUniforms>() as u64),
             own: None,
@@ -58,7 +72,7 @@ impl CustomLayer {
             anchor,
             visible: true,
             list: DrawList::default(),
-        }
+        })
     }
 
     /// Its attributes' numbers (one array an attribute, in the material's order), written interleaved: as many
@@ -104,7 +118,84 @@ impl CustomLayer {
         });
     }
 
-    /// Its own uniforms, as its WGSL lays them out (group 1, binding 1)
+    /// Its uniform `name` (as its material declares it: `u.<name>`), its numbers (column major for a matrix)
+    ///
+    /// # Errors
+    ///
+    /// No uniform of that name, or numbers not of its type
+    pub fn set_uniform(&mut self, gpu: &dyn Gpu, name: &str, values: &[f64]) -> Result<(), String> {
+        let mut bytes = std::mem::take(&mut self.own_bytes);
+        let written = self.layout.write(&mut bytes, name, values);
+
+        if written.is_ok() {
+            self.set_uniforms(gpu, &bytes);
+        }
+        self.own_bytes = bytes;
+        written
+    }
+
+    /// Its texture `name` (as its material declares it), `size` texels (width, height, and its layers for an array),
+    /// made again empty in `gpu`'s memory, then filled with `data` if given (its texels row after row, layer after
+    /// layer)
+    ///
+    /// # Errors
+    ///
+    /// No texture of that name, a size its kind does not take, or no image of that size
+    pub fn set_texture(
+        &mut self,
+        gpu: &dyn Gpu,
+        name: &str,
+        (width, height, layers): (u32, u32, u32),
+        data: Option<&[u8]>,
+    ) -> Result<(), String> {
+        let k = self.texture_index(name)?;
+        let texture = &self.material.textures[k];
+        let image = gpu.atlas(texture.format, (width, height), texture.array.then_some(layers.max(1)))?;
+
+        if let Some(data) = data {
+            let layer_bytes = width as usize * height as usize * texture.format.bytes();
+
+            for (layer, bytes) in data.chunks(layer_bytes).take(layers.max(1) as usize).enumerate() {
+                gpu.write_region(&image, layer as u32, (0, 0), (width, height), bytes);
+            }
+        }
+        self.textures[k] = Some(image);
+
+        Ok(())
+    }
+
+    /// A region of its texture `name`: `size` texels at `origin` of layer `layer`, `data` its texels row after row
+    ///
+    /// # Errors
+    ///
+    /// No texture of that name, or not given yet
+    pub fn update_texture(
+        &self,
+        gpu: &dyn Gpu,
+        name: &str,
+        (origin, size, layer): ((u32, u32), (u32, u32), u32),
+        data: &[u8],
+    ) -> Result<(), String> {
+        let k = self.texture_index(name)?;
+        let image = self.textures[k]
+            .as_ref()
+            .ok_or_else(|| format!("texture {name}: not given yet"))?;
+
+        gpu.write_region(image, layer, origin, size, data);
+
+        Ok(())
+    }
+
+    /// The place of texture `name` among its material's
+    fn texture_index(&self, name: &str) -> Result<usize, String> {
+        self.material
+            .textures
+            .iter()
+            .position(|t| t.name == name)
+            .ok_or_else(|| format!("texture {name}: not among the layer's"))
+    }
+
+    /// Its own uniforms whole, as its WGSL lays them out (group 1, binding 1)
     pub fn set_uniforms(&mut self, gpu: &dyn Gpu, bytes: &[u8]) {
         match &self.own {
             Some(own) if own.size() >= bytes.len() as u64 => gpu.write(own, 0, bytes),
@@ -183,8 +274,14 @@ impl Resources for CustomLayer {
     }
 
     fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {
+        // Its uniforms at 1, its textures from 2
+        let objects: Vec<Option<_>> = std::iter::once(self.own.as_ref().map(Buffer::object))
+            .chain(self.textures.iter().map(|t| t.as_ref().map(Image::object)))
+            .collect();
+
         Some(Bindings::Custom {
-            group: Group::new(&self.isard, &[self.own.as_ref().map(Buffer::object)]),
+            material: self.held.id(),
+            group: Group::new(&self.isard, &objects),
         })
     }
 }

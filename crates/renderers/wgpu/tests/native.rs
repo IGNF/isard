@@ -2380,7 +2380,9 @@ fn custom_layer() {
             return;
         }
     };
-    let id = engine.add_wgsl_layer(custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0));
+    let id = engine
+        .add_wgsl_layer(custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+        .expect("a material well described");
     let (layer, gpu) = engine.wgsl_layer_mut(id).expect("the custom layer added");
 
     layer.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
@@ -2390,4 +2392,34 @@ fn custom_layer() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("custom-layer", &frame);
+}
+
+/// A custom layer reading its inputs: a uniform (`tint`) and a texture sampled nearest (`checker`), the core's
+/// declarations (`isard_core::draw::inputs`) and wgpu's group of the material
+#[test]
+fn custom_layer_inputs() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let id = engine
+        .add_wgsl_layer(custom_inputs_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+        .expect("a material well described");
+    let (layer, gpu) = engine.wgsl_layer_mut(id).expect("the custom layer added");
+
+    layer.set_attributes(gpu, &[&CUSTOM_SQUARE, &CUSTOM_SQUARE_UV]);
+    layer.set_uniform(gpu, "tint", &CUSTOM_TINT).expect("its tint declared");
+    layer
+        .set_texture(gpu, "checker", (2, 2, 0), Some(&CUSTOM_CHECKER))
+        .expect("its checker declared");
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("custom-layer-inputs", &frame);
 }

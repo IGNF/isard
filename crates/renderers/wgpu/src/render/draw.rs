@@ -38,8 +38,14 @@ impl<T: draw::Resources> Resources for T {
     }
 
     fn groups(&self, draw: &Draw, shared: &Shared) -> Option<Groups> {
-        groups_of(self.bindings(draw)?, shared)
+        groups_of(&self.bindings(draw)?, shared)
     }
+}
+
+/// A custom material's pipelines and the layout of its group (1), its textures' (`custom::CustomMaterial::textures`)
+pub struct Custom {
+    pub steps: Rc<steps::Steps>,
+    pub layout: Rc<wgpu::BindGroupLayout>,
 }
 
 /// A list's resources of the frame graph's (`isard_scene::graph::walk`), behind the core's trait
@@ -51,7 +57,7 @@ impl Resources for Walked<'_> {
     }
 
     fn groups(&self, draw: &Draw, shared: &Shared) -> Option<Groups> {
-        groups_of(self.0.bindings(draw)?, shared)
+        groups_of(&self.0.bindings(draw)?, shared)
     }
 }
 
@@ -59,8 +65,8 @@ impl Resources for Walked<'_> {
 /// per layer type, as the generic `Resources` above would make of it)
 #[inline(never)]
 #[expect(clippy::too_many_lines, reason = "an arm a kind of bindings, each a line or a few")]
-fn groups_of(bindings: draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
-    match bindings {
+fn groups_of(bindings: &draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
+    match *bindings {
         draw::Bindings::Blocks {
             overlay,
             features,
@@ -210,14 +216,16 @@ fn groups_of(bindings: draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
             Some((groups::vector_pixels(shared, &pixels)?, None)),
         ]),
         draw::Bindings::None => Some([None, None, None]),
-        draw::Bindings::Custom { group } => Some([
-            Some((
-                groups::custom(shared, shared.materials.custom_layout.get()?, &group),
+        draw::Bindings::Custom { material, group } => {
+            let layout = shared.materials.custom.borrow().get(&material)?.layout.clone();
+            let samplers = shared.materials.custom_samplers.get()?;
+
+            Some([
+                Some((groups::custom(shared, (&layout, samplers), &group)?, None)),
                 None,
-            )),
-            None,
-            None,
-        ]),
+                None,
+            ])
+        }
         draw::Bindings::Shade { shade } => {
             let pipelines = shared.materials.shade.get()?;
 
@@ -289,8 +297,9 @@ pub struct Materials {
     pub points: OnceCell<Rc<crate::render::layers::points::Pipelines>>,
     /// The custom materials' pipelines (`Material::Custom`), each made when first drawn, let go once no layer holds
     /// its material (`custom::in_use`, `sweep_custom`); and the layout of their group (1)
-    pub custom: std::cell::RefCell<std::collections::HashMap<draw::custom::CustomId, Rc<steps::Steps>>>,
-    pub custom_layout: OnceCell<wgpu::BindGroupLayout>,
+    pub custom: std::cell::RefCell<std::collections::HashMap<draw::custom::CustomId, Custom>>,
+    /// The custom materials' samplers: linear (`isard_linear`) and nearest (`isard_nearest`)
+    pub custom_samplers: OnceCell<(wgpu::Sampler, wgpu::Sampler)>,
     /// Its splats' kernels and material (`compute::Kernel::Splats*`, `Material::Splats`; WebGPU and native)
     #[cfg(not(feature = "webgl"))]
     pub kernels: OnceCell<Rc<crate::render::layers::tiles3d::kernels::Kernels>>,

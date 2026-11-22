@@ -30,6 +30,8 @@ pub enum Slot {
     Sampler(u8),
     /// A comparison sampler (`sampler_comparison`: a depth map read compared, the sun's)
     Comparison(u8),
+    /// A sampler of the nearest texel (`isard_nearest`: the page's WGSL's, a custom material's)
+    Nearest(u8),
 }
 
 /// What a module's texture binding reads: an empty one of its kind is bound where the scene leaves its slot empty
@@ -232,19 +234,21 @@ fn textures(module: &naga::Module) -> BTreeMap<(u32, u32), TextureKind> {
 
 /// The slot of each resource of `module`, by kind, in the order of its groups and bindings
 fn slots(module: &naga::Module) -> Result<BTreeMap<(u32, u32), Slot>, String> {
-    let bound: BTreeMap<(u32, u32), &naga::TypeInner> = module
+    let bound: BTreeMap<(u32, u32), (&naga::TypeInner, bool)> = module
         .global_variables
         .iter()
         .filter_map(|(_, global)| {
-            global
-                .binding
-                .map(|b| ((b.group, b.binding), &module.types[global.ty].inner))
+            global.binding.map(|b| {
+                let nearest = global.name.as_deref() == Some("isard_nearest");
+
+                ((b.group, b.binding), (&module.types[global.ty].inner, nearest))
+            })
         })
         .collect();
     let (mut buffers, mut textures, mut samplers) = (0u8, 0u8, 0u8);
     let slots: BTreeMap<(u32, u32), Slot> = bound
         .into_iter()
-        .map(|(at, inner)| {
+        .map(|(at, (inner, nearest))| {
             let next = |n: &mut u8| {
                 *n += 1;
                 *n - 1
@@ -252,6 +256,7 @@ fn slots(module: &naga::Module) -> Result<BTreeMap<(u32, u32), Slot>, String> {
             let slot = match inner {
                 naga::TypeInner::Image { .. } => Slot::Texture(next(&mut textures)),
                 naga::TypeInner::Sampler { comparison: true } => Slot::Comparison(next(&mut samplers)),
+                naga::TypeInner::Sampler { .. } if nearest => Slot::Nearest(next(&mut samplers)),
                 naga::TypeInner::Sampler { .. } => Slot::Sampler(next(&mut samplers)),
                 _ => Slot::Buffer(next(&mut buffers)),
             };
@@ -288,7 +293,9 @@ fn target(slot: Slot, mutable: bool) -> msl::BindTarget {
     match slot {
         Slot::Buffer(i) => target.buffer = Some(i),
         Slot::Texture(i) => target.texture = Some(i),
-        Slot::Sampler(i) | Slot::Comparison(i) => target.sampler = Some(msl::BindSamplerTarget::Resource(i)),
+        Slot::Sampler(i) | Slot::Comparison(i) | Slot::Nearest(i) => {
+            target.sampler = Some(msl::BindSamplerTarget::Resource(i));
+        }
     }
 
     target

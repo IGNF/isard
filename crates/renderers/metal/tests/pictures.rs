@@ -2221,7 +2221,8 @@ fn custom_layer() {
     };
     let gpu = renderer.memory();
     let mut layer =
-        isard_scene::custom::CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0));
+        isard_scene::custom::CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+            .expect("a material well described");
     let camera = camera();
     let view = camera.view();
 
@@ -2229,4 +2230,30 @@ fn custom_layer() {
     gpu.release();
     layer.prepare(&frame(gpu, (&camera, &view)));
     compare(&renderer, &view, &[(layer.list(), &layer)], "custom-layer");
+}
+
+/// `isard-wgpu`'s `custom_layer_inputs`: a custom layer reading a uniform and a texture sampled nearest, Metal's slots
+/// for the core's declarations (`isard_nearest` its own sampler)
+#[test]
+fn custom_layer_inputs() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer =
+        isard_scene::custom::CustomLayer::new(gpu, custom_inputs_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+            .expect("a material well described");
+    let camera = camera();
+    let view = camera.view();
+
+    layer.set_attributes(gpu, &[&CUSTOM_SQUARE, &CUSTOM_SQUARE_UV]);
+    layer.set_uniform(gpu, "tint", &CUSTOM_TINT).expect("its tint declared");
+    layer
+        .set_texture(gpu, "checker", (2, 2, 0), Some(&CUSTOM_CHECKER))
+        .expect("its checker declared");
+    gpu.release();
+    layer.prepare(&frame(gpu, (&camera, &view)));
+    compare(&renderer, &view, &[(layer.list(), &layer)], "custom-layer-inputs");
 }

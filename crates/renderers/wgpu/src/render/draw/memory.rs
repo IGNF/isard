@@ -511,6 +511,15 @@ impl Gpu for Memory {
             ArrayFormat::Rgba8 => (wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::RENDER_ATTACHMENT),
             ArrayFormat::R32Float => (wgpu::TextureFormat::R32Float, wgpu::TextureUsages::empty()),
             ArrayFormat::R8 => (wgpu::TextureFormat::R8Unorm, wgpu::TextureUsages::empty()),
+            ArrayFormat::R8Uint => (wgpu::TextureFormat::R8Uint, wgpu::TextureUsages::empty()),
+            ArrayFormat::R16Uint => (wgpu::TextureFormat::R16Uint, wgpu::TextureUsages::empty()),
+            ArrayFormat::R16Sint => (wgpu::TextureFormat::R16Sint, wgpu::TextureUsages::empty()),
+            ArrayFormat::R32Uint => (wgpu::TextureFormat::R32Uint, wgpu::TextureUsages::empty()),
+            ArrayFormat::Rg16Uint => (wgpu::TextureFormat::Rg16Uint, wgpu::TextureUsages::empty()),
+            ArrayFormat::Rg32Float => (wgpu::TextureFormat::Rg32Float, wgpu::TextureUsages::empty()),
+            ArrayFormat::Rgba8Uint => (wgpu::TextureFormat::Rgba8Uint, wgpu::TextureUsages::empty()),
+            ArrayFormat::Rgba16Uint => (wgpu::TextureFormat::Rgba16Uint, wgpu::TextureUsages::empty()),
+            ArrayFormat::Rgba32Float => (wgpu::TextureFormat::Rgba32Float, wgpu::TextureUsages::empty()),
         };
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("atlas"),
@@ -798,16 +807,12 @@ mod tests {
             kind: "features",
             own: 1,
             owner: Object::Buffer(1),
-            binds: [
-                Some(Object::Table(1)),
-                Some(Object::Table(2)),
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-            ],
+            binds: {
+                let mut binds = [None; isard_core::draw::GROUP_OBJECTS];
+
+                binds[..2].copy_from_slice(&[Some(Object::Table(1)), Some(Object::Table(2))]);
+                binds
+            },
         };
 
         assert!(key.binds_any(&[Object::Table(2)]));

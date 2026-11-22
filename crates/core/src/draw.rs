@@ -590,7 +590,7 @@ pub struct Group<'a> {
 
 /// The bindings a group holds besides its uniforms, at most: a 3D tile's splats' projection (its group 2, bindings 7
 /// and 8, past the tile's and the sort's)
-pub const GROUP_OBJECTS: usize = 8;
+pub const GROUP_OBJECTS: usize = 9;
 
 impl<'a> Group<'a> {
     /// A group binding `uniforms` whole and `objects`, the slots past them empty
@@ -804,8 +804,11 @@ pub enum Bindings<'a> {
         shade: Group<'a>,
     },
     /// A custom material's draw (`Material::Custom`), its group at 1: the engine's uniforms (`isard`, binding 0), the
-    /// layer's own uniforms (binding 1, the group's first object: a buffer) if its WGSL declares them
+    /// layer's own uniforms (binding 1, the group's first object: a buffer), its textures (2 and up: the group's
+    /// objects from its second), the samplers (`custom::SAMPLERS`: the backend's)
     Custom {
+        /// Its material, whose textures lay its group out
+        material: custom::CustomId,
         /// Its group
         group: Group<'a>,
     },

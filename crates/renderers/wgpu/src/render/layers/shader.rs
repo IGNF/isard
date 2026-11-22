@@ -789,10 +789,18 @@ impl Layer for isard_scene::custom::CustomLayer {
 impl Engine {
     /// A custom layer of `material` at `anchor` (longitude, latitude in degrees, altitude in metres above the
     /// ellipsoid); its id. Its attributes, indices and uniforms given through `wgsl_layer_mut`
-    pub fn add_wgsl_layer(&mut self, material: isard_core::draw::custom::CustomMaterial, anchor: DVec3) -> u32 {
-        let layer = isard_scene::custom::CustomLayer::new(&self.shared.memory, material, anchor);
+    ///
+    /// # Errors
+    ///
+    /// Its material not well described (`custom::intern`)
+    pub fn add_wgsl_layer(
+        &mut self,
+        material: isard_core::draw::custom::CustomMaterial,
+        anchor: DVec3,
+    ) -> Result<u32, String> {
+        let layer = isard_scene::custom::CustomLayer::new(&self.shared.memory, material, anchor)?;
 
-        self.add_layer(Box::new(layer))
+        Ok(self.add_layer(Box::new(layer)))
     }
 
     /// The custom layer of this id, with the GPU's memory its buffers are written into
