@@ -13,4 +13,4 @@ workers start from there as in a React Native app.
   points) is better left to a layer that reads it itself (`tiles3d`, `pointcloud`, vector tiles) than sent as GeoJSON.
 
 The package's sources are in [`packages/python`](https://github.com/IGNF/isard/tree/main/packages/python): the
-widget's script is made from `js/widget.ts` by `bun scripts/build-widget.ts`.
+widget's script is made from `js/widget.ts` by `bun packages/python/scripts/build-widget.ts`.

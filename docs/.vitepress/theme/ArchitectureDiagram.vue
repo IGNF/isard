@@ -135,7 +135,7 @@ const PARTS: Part[] = [
     info: "Fetches and decodes vector tiles (MVT, PMTiles), draws them with the MapLibre style into images (Canvas 2D) or cuts them into geometry made ready for the GPU (vectors(), the tessellation module; past the source's deepest level, cut again from its tiles), scatters the trees of their woods, and lists their labels; decodes the relief and reprojects rasters.",
     files: [
       'packages/typescript/src/workers/basemap.worker.ts',
-      'packages/typescript/src/workers/basemap/',
+      'packages/typescript/src/decoding/basemap/',
       'packages/typescript/src/cartography/',
       'crates/core/src/module.rs',
     ],

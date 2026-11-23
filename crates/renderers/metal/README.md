@@ -23,7 +23,7 @@ cargo test -p isard-metal     # every module translated to MSL and compiled; the
 
 ## Where it goes
 
-`tests/pictures.rs` makes each of `isard-wgpu`'s native scenes (`tests/native.rs`: the blocks, a vector style's
+`tests/pictures.rs` makes each of `isard-wgpu`'s native scenes (`crates/renderers/wgpu/tests/native.rs`: the blocks, a vector style's
 tiles, the ground and the relief, the backdrop, the sun's shadows and the night, the effects, the circle, line, fill and
 volume layers, the network, the flows, the labels, the models, the 3D Tiles and their splats: `tiles3d_splats`, the
 point clouds with and without Eye-Dome Lighting: `copc`, `copc_edl`; each cut by a clipping volume too:
