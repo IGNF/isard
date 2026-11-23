@@ -26,6 +26,13 @@ const GROUND_MAX_Z: u8 = 20;
 /// Levels a tile of the relief round a viewshed's observers is split at most where the frame's covers part of it
 const AROUND_SPLITS: u8 = 3;
 
+/// The tiles the relief's ground is drawn over in `view` (`Ground::draw_ground`), lifted by the relief's `tops`, kept
+/// steady by the frame before's selection (`previous`): the walk of the quadtree every frame makes
+#[must_use]
+pub fn select(view: &View, tops: &ReliefTops, previous: &tiles::Previous) -> Vec<tiles::Selected> {
+    tiles::select_lifted(view, (0, GROUND_MAX_Z), TILE_PX, f64::INFINITY, (tops, previous))
+}
+
 /// The uniforms of each draw lie this far apart in their buffer (the offset alignment of uniform bindings)
 pub(crate) const UNIFORM_STRIDE: u64 = isard_core::draw::gpu::UNIFORM_SLOT as u64;
 
@@ -258,11 +265,7 @@ impl Ground {
         terrain: Option<(&mut S, f32)>,
         clock: Clock,
     ) -> usize {
-        let tiles: Vec<TileId> =
-            tiles::select_lifted(view, (0, GROUND_MAX_Z), TILE_PX, f64::INFINITY, (tops, &self.alone))
-                .into_iter()
-                .map(|s| s.tile)
-                .collect();
+        let tiles: Vec<TileId> = select(view, tops, &self.alone).into_iter().map(|s| s.tile).collect();
 
         self.alone.hold(tiles.iter().copied());
         self.draw_relief(view, &tiles, terrain, clock, false)

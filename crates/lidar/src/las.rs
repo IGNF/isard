@@ -14,6 +14,8 @@ pub struct Header {
     pub version: (u8, u8),
     /// Point data record format (0 to 10), the compression bits of LAZ cleared
     pub point_format: u8,
+    /// The points compressed (LAZ): the high bit of the format's byte, set by the LAZ compressor
+    pub compressed: bool,
     /// Bytes per point record
     pub record_length: u16,
     /// Bytes of the header (227 at least, 235 in LAS 1.3, `HEADER_SIZE` in LAS 1.4): the first VLR starts here
@@ -119,6 +121,7 @@ impl Header {
         Ok(Self {
             version,
             point_format: bytes[104] & 0x3f,
+            compressed: bytes[104] & 0x80 != 0,
             record_length: u16_at(bytes, 105).ok_or_else(truncated)?,
             header_size,
             point_data_offset,

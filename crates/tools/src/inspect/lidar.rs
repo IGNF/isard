@@ -1,0 +1,331 @@
+//! A LAS, LAZ or COPC file as `isard-lidar` reads it: its header (`las::Header::parse`), its variable length records
+//! (`las::Header::vlrs`), its CRS from its WKT (`isard_geodesy::wkt::read`); a COPC file's info and the octree of its
+//! hierarchy pages (`copc::Copc::parse`, `copc::parse_page`); and points decoded to the GPU's vertices as the map's
+//! decoding workers decode them (`decode::copc` for a COPC chunk, `decode::laz_file` for a whole file).
+//!
+//! The vertices are placed here on a grid of the file's own CRS (`frame::Grid`, the header's minimum its origin, z up),
+//! where the map places them in ECEF: their bounds and classes read back from them are the file's.
+
+use super::{read, size};
+use crate::Args;
+use glam::DVec3;
+use isard_geodesy::wkt;
+use isard_lidar::copc::{Copc, Entry, Head, parse_page};
+use isard_lidar::decode;
+use isard_lidar::frame::Grid;
+use isard_lidar::las::Header;
+use isard_lidar::points::{COLOR, Layout, STRIDE};
+use std::collections::BTreeMap;
+use std::fmt::Write;
+use std::path::Path;
+
+/// The names of the usual classes: ASPRS LAS 1.4's, then IGN's `LiDAR HD`
+const CLASSES: [(u8, &str); 15] = [
+    (1, "unclassified"),
+    (2, "ground"),
+    (3, "low vegetation"),
+    (4, "medium vegetation"),
+    (5, "high vegetation"),
+    (6, "building"),
+    (7, "low noise"),
+    (9, "water"),
+    (17, "bridge deck"),
+    (18, "high noise"),
+    (64, "permanent structure"),
+    (65, "artefact"),
+    (66, "virtual point"),
+    (67, "miscellaneous building"),
+    (0, "never classified"),
+];
+
+/// The grid placing points in the file's own CRS about `origin`: x, y and z as they are, less the origin
+fn own_frame(origin: [f64; 3], min: [f64; 2], max: [f64; 2]) -> Grid {
+    let [ox, oy, oz] = origin;
+    // A square of some extent, the grid interpolating its two nodes a side linearly
+    let max = [max[0].max(min[0] + 1.0), max[1].max(min[1] + 1.0)];
+    let nodes = Grid::nodes(min, max, 2);
+
+    Grid {
+        min,
+        max,
+        side: 2,
+        vertical_scale: 1.0,
+        base: nodes.iter().map(|[x, y]| DVec3::new(x - ox, y - oy, -oz)).collect(),
+        up: vec![DVec3::Z; nodes.len()],
+    }
+}
+
+/// What the vertices of a decoding say: their count, their bounds in the file's CRS, their classes
+fn vertices(out: &mut String, vertices: &[u8], origin: [f64; 3]) {
+    let count = vertices.len() / STRIDE;
+    let mut min = [f64::INFINITY; 3];
+    let mut max = [f64::NEG_INFINITY; 3];
+    let mut classes = BTreeMap::<u8, usize>::new();
+
+    for v in vertices.as_chunks::<STRIDE>().0 {
+        for i in 0..3 {
+            let at = 4 * i;
+            let p = f64::from(f32::from_le_bytes([v[at], v[at + 1], v[at + 2], v[at + 3]])) + origin[i];
+
+            min[i] = min[i].min(p);
+            max[i] = max[i].max(p);
+        }
+        *classes.entry(v[COLOR + 3]).or_default() += 1;
+    }
+
+    let _ = writeln!(
+        out,
+        "  {count} vertices of {STRIDE} bytes (position, color, class, intensity, returns)"
+    );
+    if count > 0 {
+        let _ = writeln!(
+            out,
+            "  their bounds: x {:.2} to {:.2}, y {:.2} to {:.2}, z {:.2} to {:.2}",
+            min[0], max[0], min[1], max[1], min[2], max[2]
+        );
+    }
+
+    let named: Vec<String> = classes
+        .iter()
+        .map(|(class, n)| match CLASSES.iter().find(|(c, _)| c == class) {
+            Some((_, name)) => format!("{class} {name} ({n})"),
+            None => format!("{class} ({n})"),
+        })
+        .collect();
+
+    if !named.is_empty() {
+        let _ = writeln!(out, "  classes: {}", named.join(", "));
+    }
+}
+
+/// The CRS of a WKT, as the map reads it: its EPSG code, its name, the metres of a unit of z
+fn crs(out: &mut String, text: &str) {
+    let file = wkt::read(text);
+    // The name: the first quoted string of the WKT (its outermost CRS's)
+    let name = text.split('"').nth(1).unwrap_or("unnamed");
+    let code = file
+        .code
+        .map_or("no EPSG code known".to_owned(), |c| format!("EPSG:{c}"));
+    let vertical = file
+        .vertical_scale
+        .map_or(String::new(), |s| format!(", z in units of {s} m"));
+    let geoid = if wkt::geoid_by_default(file.code, Some(text)) {
+        ", altitudes on the geoid (raised to the ellipsoid by the map)"
+    } else {
+        ""
+    };
+
+    let _ = writeln!(
+        out,
+        "CRS (isard_geodesy::wkt::read): {code}, \"{name}\"{vertical}{geoid}"
+    );
+}
+
+/// The hierarchy page of a COPC file: given apart (`--page`), else in the file when it holds it
+fn page<'a>(bytes: &'a [u8], copc: &Copc, given: Option<&'a [u8]>) -> Option<&'a [u8]> {
+    let page = copc.info.root_page;
+
+    given.or_else(|| {
+        let start = usize::try_from(page.offset).ok()?;
+
+        bytes.get(start..start.checked_add(usize::try_from(page.size).ok()?)?)
+    })
+}
+
+/// A COPC file's info, its octree and a chunk decoded
+fn copc(out: &mut String, bytes: &[u8], args: &Args) -> Result<(), String> {
+    let copc = match Copc::parse(bytes)? {
+        Head::Ready(copc) => copc,
+        Head::More(needed) => {
+            let _ = writeln!(out, "COPC: its head cut short, {needed} bytes needed");
+
+            return Ok(());
+        }
+    };
+    let info = &copc.info;
+    let [cx, cy, cz] = info.center;
+
+    let _ = writeln!(
+        out,
+        "COPC (isard_lidar::copc::Copc::parse): an octree's cube centered {cx:.2}, {cy:.2}, {cz:.2}, {:.1} a side, \
+         root spacing {:.3}, LAZ items {}",
+        2.0 * info.halfsize,
+        info.spacing,
+        size(copc.laz.len())
+    );
+    let _ = writeln!(
+        out,
+        "  its root hierarchy page at byte {}, {}",
+        info.root_page.offset,
+        size(usize::try_from(info.root_page.size).unwrap_or(usize::MAX))
+    );
+
+    let given = args.option("--page").map(|p| read(Path::new(p))).transpose()?;
+    let Some(page) = page(bytes, &copc, given.as_deref()) else {
+        let _ = writeln!(
+            out,
+            "  the page is past the bytes of this file (its head alone): give it with --page <file>"
+        );
+
+        return Ok(());
+    };
+    let entries = parse_page(page)?;
+    let points: i64 = entries.iter().map(|e| i64::from(e.count.max(0))).sum();
+    let deepest = entries.iter().map(|e| e.key.depth).max().unwrap_or(0);
+    let pages = entries.iter().filter(|e| e.count == -1).count();
+
+    let _ = writeln!(
+        out,
+        "hierarchy (isard_lidar::copc::parse_page): {} nodes down to depth {deepest}, {points} points, {pages} pages \
+         more",
+        entries.len()
+    );
+
+    let chunk = args.option("--chunk").map(|c| read(Path::new(c))).transpose()?;
+    // The chunk given, its node found by its size; else the first node with points, in the file
+    let found: Option<(&Entry, &[u8])> = match &chunk {
+        Some(chunk) => Some((
+            entries
+                .iter()
+                .find(|e| e.count > 0 && e.size as usize == chunk.len())
+                .ok_or("--chunk: no node of the page has a chunk of its size")?,
+            chunk.as_slice(),
+        )),
+        None => entries.iter().filter(|e| e.count > 0).find_map(|e| {
+            let start = usize::try_from(e.offset).ok()?;
+
+            Some((e, bytes.get(start..start + e.size as usize)?))
+        }),
+    };
+    let Some((entry, chunk)) = found else {
+        let _ = writeln!(
+            out,
+            "  the chunks are past the bytes of this file: give one with --chunk <file>"
+        );
+
+        return Ok(());
+    };
+    let key = entry.key;
+    let (min, side) = key.cube(info);
+    let header = &copc.header;
+    let layout = Layout {
+        format: header.point_format,
+        record_length: usize::from(header.record_length),
+        scale: header.scale,
+        offset: header.offset,
+    };
+    let grid = own_frame(min, [min[0], min[1]], [min[0] + side, min[1] + side]);
+    let decoded = decode::copc(chunk, &copc.laz, &layout, &grid, entry.count as u32)?;
+
+    let _ = writeln!(
+        out,
+        "node {}-{}-{}-{} (isard_lidar::decode::copc): {} chunk, {} points",
+        key.depth,
+        key.x,
+        key.y,
+        key.z,
+        size(chunk.len()),
+        entry.count
+    );
+    vertices(out, &decoded, min);
+
+    Ok(())
+}
+
+/// The report of a LAS, LAZ or COPC file
+pub(crate) fn report(bytes: &[u8], args: &Args) -> Result<String, String> {
+    let header = Header::parse(bytes)?;
+    let vlrs = header.vlrs(bytes)?;
+    let compressed = header.compressed;
+    let is_copc = vlrs.iter().any(|v| v.user == "copc" && v.record == 1);
+    let mut out = String::new();
+
+    let _ = writeln!(
+        out,
+        "{} {}.{} (isard_lidar::las::Header::parse): point format {}, {} bytes a record, {} points",
+        if is_copc {
+            "COPC, LAZ of LAS"
+        } else if compressed {
+            "LAZ of LAS"
+        } else {
+            "LAS"
+        },
+        header.version.0,
+        header.version.1,
+        header.point_format,
+        header.record_length,
+        header.point_count
+    );
+    let _ = writeln!(
+        out,
+        "  bounds: x {:.2} to {:.2}, y {:.2} to {:.2}, z {:.2} to {:.2}",
+        header.min[0], header.max[0], header.min[1], header.max[1], header.min[2], header.max[2]
+    );
+    let _ = writeln!(out, "  scale {:?}, offset {:?}", header.scale, header.offset);
+    let _ = writeln!(
+        out,
+        "VLRs (isard_lidar::las::Header::vlrs): {}",
+        vlrs.iter()
+            .map(|v| format!("{} {} ({})", v.user, v.record, size(v.data.len())))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+
+    match vlrs.iter().find(|v| v.user == "LASF_Projection" && v.record == 2112) {
+        Some(v) => crs(&mut out, &String::from_utf8_lossy(v.data).replace('\0', "")),
+        None => {
+            let _ = writeln!(out, "CRS: no WKT VLR (the map takes the page's)");
+        }
+    }
+
+    if is_copc {
+        copc(&mut out, bytes, args)?;
+    } else if args.option("--page").is_some() || args.option("--chunk").is_some() {
+        return Err("--page and --chunk are a COPC file's".into());
+    } else {
+        let origin = header.min;
+        let grid = own_frame(origin, [header.min[0], header.min[1]], [header.max[0], header.max[1]]);
+        let decoded = decode::laz_file(bytes, &grid)?;
+
+        let _ = writeln!(out, "points (isard_lidar::decode::laz_file):");
+        vertices(&mut out, &decoded, origin);
+    }
+
+    Ok(out.trim_end().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_own_frame_gives_the_coordinates_back() {
+        let grid = own_frame(
+            [652_000.0, 6_861_000.0, 30.0],
+            [652_000.0, 6_861_000.0],
+            [653_000.0, 6_862_000.0],
+        );
+        let p = grid.point(652_250.5, 6_861_750.25, 42.0);
+
+        assert!((p - DVec3::new(250.5, 750.25, 12.0)).length() < 1e-9, "{p}");
+    }
+
+    #[test]
+    fn vertices_say_their_bounds_and_classes() {
+        let mut bytes = Vec::new();
+
+        for (x, class) in [(1.0f32, 2u8), (3.0, 6), (2.0, 6)] {
+            for v in [x, 10.0, 0.5] {
+                bytes.extend(v.to_le_bytes());
+            }
+            bytes.extend([255, 255, 255, class, 0, 0, 1, 1]);
+        }
+
+        let mut out = String::new();
+
+        vertices(&mut out, &bytes, [100.0, 200.0, 300.0]);
+        assert!(out.contains("3 vertices"), "{out}");
+        assert!(out.contains("x 101.00 to 103.00, y 210.00 to 210.00"), "{out}");
+        assert!(out.contains("2 ground (1), 6 building (2)"), "{out}");
+    }
+}

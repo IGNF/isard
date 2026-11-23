@@ -1000,8 +1000,12 @@ version = "2.37.0"
 dependencies = [
  "flate2",
  "glam",
+ "isard-core",
  "isard-geodesy",
+ "isard-lidar",
+ "isard-scene",
  "isard-tiles3d",
+ "isard-weather",
  "serde_json",
  "tiff",
 ]
