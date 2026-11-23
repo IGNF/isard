@@ -8,7 +8,8 @@ From a clean machine to the examples running locally.
 |---|---|---|
 | Rust | `rust-toolchain.toml` (with clippy, rustfmt and the `wasm32-unknown-unknown` target) | [rustup](https://rustup.rs): it reads the file and installs the rest on the first `cargo` command |
 | `wasm-bindgen-cli` | the version of the `wasm-bindgen` crate in `Cargo.lock` | `cargo install wasm-bindgen-cli --version <it>`: the build stops with this command when it is missing |
-| Bun | the latest | [bun.sh](https://bun.sh) |
+| Bun | `packageManager` in `package.json` (1.4.2 today) | [bun.sh](https://bun.sh) |
+| GitHub CLI (`gh`) | any recent | [cli.github.com](https://cli.github.com): the katas' branches and issues, the pull requests |
 | Chrome | Google Chrome or Chromium, for perf and port; the visual tests download theirs (below) | [google.com/chrome](https://www.google.com/chrome/) |
 | uv | optional: the examples' Python versions | [astral.sh/uv](https://docs.astral.sh/uv/) |
 
@@ -23,15 +24,34 @@ Behind a proxy, `cargo`, `rustup` and `bun` read `HTTPS_PROXY` (and `HTTP_PROXY`
 ## The first build
 
 ```sh
-git clone git@github.com:IGNF/isard.git
+git clone git@github.com:IGNF/isard.git      # or https://github.com/IGNF/isard.git, where SSH is blocked (a proxy)
 cd isard
 bun install
 bun run build        # the engine twice (WebGPU, WebGL2), the modules, the package, the demo, the examples
 bun run test         # the Rust tests, then the package's
-bun run dev          # the demo on http://localhost:5180, the examples on /examples/
+bun run dev          # the demo on http://127.0.0.1:5180, the examples on /examples/
 ```
 
-The first build compiles wgpu and the crates: several minutes. The next ones only what changed.
+The first build compiles wgpu and the crates: several minutes. The next ones only what changed. The server listens on
+127.0.0.1, not `localhost`: on the IGN network, `localhost` goes through the proxy.
+
+**Access.** The repository and its documentation site are private to the IGNF organization on GitHub: ask for access to
+`IGNF/isard` first. A member pushes a branch to `origin` and opens a pull request from it
+([A pull request](./pull-request)); no fork is needed.
+
+## Without a browser
+
+The same engine runs natively, and each crate can be played on its own, without a GPU:
+
+```sh
+cargo run --release -p isard-native                        # the map in a window (wgpu; --backend metal on a Mac)
+cargo run --release -p isard-tools -- draws                # the scene's draw lists and the frame's walk, no GPU
+cargo run --release -p isard-tools -- tiles --zoom 15 --pitch 60   # the tiles a camera chooses
+cargo run --release -p isard-tools -- inspect <file>       # a tile, a LAS, LAZ or COPC file as the crates read it
+```
+
+The native app's options: `cargo run --release -p isard-native -- --help` and
+[its README](https://github.com/IGNF/isard/tree/main/apps/native).
 
 A browser with WebGPU shows the examples as they are meant; elsewhere the map draws through the WebGL2 fallback.
 
