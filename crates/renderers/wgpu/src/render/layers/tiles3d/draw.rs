@@ -4,13 +4,14 @@
 //! splats, the layer's own (blended back to front, over the depth of the rest), on the same groups.
 
 use super::Tiles3dLayer;
+#[cfg(feature = "webgl")]
 use super::gpu::GpuMesh;
 #[cfg(feature = "webgl")]
 use super::materials;
+#[cfg(feature = "webgl")]
 use super::splats;
 #[cfg(feature = "webgl")]
 use crate::layer::Encode;
-use crate::layer::Frame;
 #[cfg(feature = "webgl")]
 use crate::layer::FramePass;
 #[cfg(feature = "webgl")]
@@ -20,17 +21,16 @@ use crate::render::Shared;
 use crate::render::draw::groups;
 #[cfg(feature = "webgl")]
 use crate::render::shaders::{self, Shader};
-use crate::render::shared::draped::DrapeStyle;
 #[cfg(target_arch = "wasm32")]
 use crate::render::shared::mips::Mips;
 use isard_core::draw::{Bindings, Draw, DrawList, Group, Resources};
-use isard_engine::loading::State;
-use isard_scene::city::tiles3d::{BACKFILL_MAX, FINEST, Look, Ordered, SplatsInto, Tile, TileDraws};
+use isard_scene::city::tiles3d::Tile;
 use std::rc::Rc;
 
 /// The pipelines of the engine's 3D Tiles layers past their meshes' materials: their splats', made with the first
 pub struct Pipelines {
     /// Group 3 of the splats: their data (WebGPU and natively, the kernels')
+    #[cfg_attr(not(target_arch = "wasm32"), expect(dead_code, reason = "the browser's uploads"))]
     pub splat_layout: wgpu::BindGroupLayout,
     /// The fallback's splats, sorted on the CPU and projected at each corner of their quads
     #[cfg(feature = "webgl")]
@@ -159,37 +159,6 @@ fn splat_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     })
 }
 
-/// The layer's draws: the scene's list of its meshes and points, its splats
-#[derive(Default)]
-pub struct Draws {
-    /// The tiles of the frame, their uniforms and the list of their meshes and points
-    pub scene: TileDraws,
-    /// The draws (their place in the frame's tiles) of the tiles with splats, the farthest first
-    splatted: Vec<usize>,
-    /// What the splats' sorting works in
-    sorting: (Vec<u32>, tiles3d::vertices::SplatSorting),
-    /// Tiles whose splats wait for a frame to be sorted (past `splats::BUDGET`)
-    pub unsorted: bool,
-}
-
-impl Draws {
-    /// The splats of the frame's tiles
-    pub fn splats_drawn(&self, states: &isard_engine::loading::States<GpuMesh>) -> usize {
-        let tiles: Vec<usize> = self.scene.drawn().map(|(tile, _)| tile).collect();
-
-        self.splatted
-            .iter()
-            .filter_map(|&k| match states.get(*tiles.get(k)?) {
-                Some(State::Ready(mesh)) => Some(
-                    mesh.splats.iter().map(|s| s.count as usize).sum::<usize>()
-                        + mesh.tile.splats.iter().map(|s| s.count as usize).sum::<usize>(),
-                ),
-                _ => None,
-            })
-            .sum()
-    }
-}
-
 /// What the splats of the tile drawn `k`-th bind: the tile's mesh, its layer's group (1) and the offset of its slot,
 /// its group (2), its stencil reference (the WebGL2 fallback, which draws them in the frame's pass)
 #[cfg(feature = "webgl")]
@@ -202,154 +171,12 @@ struct SplatGroups<'a> {
 }
 
 impl Tiles3dLayer {
-    /// The tiles of the frame to draw (the selected ones, then their stand-ins), their uniforms written and their
-    /// draws listed by the scene, their splats sorted; `drape`: the raster draped on the layer
-    pub(super) fn prepare_draws(
-        &mut self,
-        frame: &Frame,
-        drape: Option<(&crate::render::layers::raster::RasterSource, DrapeStyle)>,
-    ) {
-        let mut draws = std::mem::take(&mut self.draws);
-        let level = |i: usize| {
-            let depth = (self.tree.nodes[i].depth + 1).min(u32::from(BACKFILL_MAX));
-
-            (i, u8::try_from(depth).unwrap_or(BACKFILL_MAX))
-        };
-        // The stand-ins, then the tiles fading out, drawn as stand-ins too: only where the tiles replacing them (drawn
-        // before) are not drawn yet
-        let levels = self.selection.backfill.iter().map(|&i| level(i));
-        let order = self
-            .selection
-            .draw
-            .iter()
-            .map(|&i| (i, FINEST))
-            .chain(levels)
-            .chain(self.fades.leaving().map(level))
-            .filter_map(|(tile, reference)| {
-                let Some(State::Ready(mesh)) = self.states.get(tile) else {
-                    return None;
-                };
-
-                Some(Ordered {
-                    tile,
-                    reference,
-                    content: &mesh.tile,
-                    fade: self.fades.weight(tile),
-                    table: drape.and_then(|_| self.tables.get(tile)?.as_ref()),
-                })
-            });
-        let look = Look {
-            color: self.color,
-            opacity: self.opacity,
-            facades: self.facades,
-            point_size: self.point_size,
-            colored: self.colored(),
-            drape: drape.map(|(_, style)| style),
-        };
-
-        draws.scene.prepare(&frame.scene(), order, &look);
-        self.sort_splats(frame, &mut draws);
-        // Sorted and projected by the kernels (WebGPU, natively); drawn off the frame's pass, single-sampled, hidden by
-        // the scene's depth, then laid over the frame (the scene's `SplatsInto::Alone`); in the frame without the
-        // scene's depth; the fallback's sorted on the CPU and drawn by the layer
-        if splats::PROJECTED {
-            let tiles: Vec<usize> = draws.scene.drawn().map(|(tile, _)| tile).collect();
-            let states = &self.states;
-            let size = (
-                (frame.camera.width * frame.pixel_ratio).round() as u32,
-                (frame.camera.height * frame.pixel_ratio).round() as u32,
-            );
-            let into = frame
-                .scene_image
-                .map_or(SplatsInto::Frame, |depth| SplatsInto::Alone { size, depth });
-
-            draws
-                .scene
-                .list_splats(&frame.shared.memory, (&draws.splatted, into), |k| {
-                    match states.get(*tiles.get(k)?) {
-                        Some(State::Ready(mesh)) => Some(&mesh.tile),
-                        _ => None,
-                    }
-                });
-        }
-        self.draws = draws;
-    }
-
-    /// The tiles with splats, the farthest first; those the view turned from sorted again: on the GPU, in a worker, or
-    /// here the nearest first, up to `splats::BUDGET` splats a frame (the others wait for the next)
-    fn sort_splats(&mut self, frame: &Frame, draws: &mut Draws) {
-        let tiles: Vec<usize> = draws.scene.drawn().map(|(tile, _)| tile).collect();
-        // The tiles with splats, the farthest first, each with the view's direction in its frame (the scene's order)
-        let by_depth = isard_scene::city::splats::splat_order(
-            frame.view,
-            tiles
-                .iter()
-                .enumerate()
-                .filter_map(|(k, &tile)| match self.states.get(tile) {
-                    Some(State::Ready(mesh)) if !(mesh.splats.is_empty() && mesh.tile.splats.is_empty()) => {
-                        Some((k, mesh.tile.mesh.anchor))
-                    }
-                    _ => None,
-                }),
-        );
-        let mut budget = splats::BUDGET;
-
-        draws.unsorted = false;
-        // Prepared the nearest first: the budget of the sort on this thread spent on them
-        for &(k, direction) in by_depth.iter().rev() {
-            let Some(State::Ready(mesh)) = tiles.get(k).and_then(|&tile| self.states.get_mut(tile)) else {
-                continue;
-            };
-
-            // On WebGPU and natively, sorted on the GPU, as many as there are
-            if splats::PROJECTED {
-                mesh.prepare_splats(&frame.shared.memory, direction);
-                continue;
-            }
-            isard_scene::city::splats::order_pieces(&mut mesh.splats, direction, |piece| piece.bounds);
-            for piece in &mut mesh.splats {
-                // The WebGL2 fallback's (WebGPU sorts on the GPU above: none of this in its module)
-                #[cfg(target_arch = "wasm32")]
-                if !splats::PROJECTED {
-                    splats::receive(piece, frame.queue);
-                }
-                if !splats::turned(piece, direction) {
-                    continue;
-                }
-                // In a worker when there is a pool: as many as there are, off this thread
-                #[cfg(target_arch = "wasm32")]
-                if !splats::PROJECTED
-                    && let Some(loader) = &self.loader
-                {
-                    if piece.worker.is_none() {
-                        piece.worker = splats::WorkerSort::new(loader, &self.splat_inbox);
-                    }
-                    if piece.worker.is_some() {
-                        splats::sort_in_worker(piece, direction, &self.redraw);
-                        continue;
-                    }
-                }
-                if budget == 0 {
-                    draws.unsorted = true;
-                    continue;
-                }
-                splats::resort(piece, direction, frame.queue, &mut draws.sorting);
-                budget = budget.saturating_sub(piece.count as usize);
-            }
-        }
-
-        draws.splatted.clear();
-        draws.splatted.extend(by_depth.into_iter().map(|(k, _)| k));
-    }
-
     #[cfg(feature = "webgl")]
     /// What the splats of the tile drawn `k`-th bind; None while one of them is not there
     fn splat_groups(&self, shared: &Shared, k: usize) -> Option<SplatGroups<'_>> {
         let scene = &self.draws.scene;
         let (tile, reference) = scene.drawn_at(k)?;
-        let Some(State::Ready(mesh)) = self.states.get(tile) else {
-            return None;
-        };
+        let mesh = self.tiles.content(tile)?;
         let layer = scene.layer_group(k)?;
 
         Some(SplatGroups {
@@ -375,7 +202,7 @@ impl Tiles3dLayer {
     #[cfg(feature = "webgl")]
     fn encode_fallback_splats(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_pipeline(self.pipelines.splats.get(encode.clipped));
+        pass.set_pipeline(self.tiles.backend.pipelines.splats.get(encode.clipped));
         for &k in &self.draws.splatted {
             let Some(bound) = self.splat_groups(encode.shared, k) else {
                 continue;
@@ -385,7 +212,7 @@ impl Tiles3dLayer {
             pass.set_bind_group(2, &bound.tile, &[]);
             pass.set_stencil_reference(u32::from(bound.reference));
             // A file's pieces in their order, the farthest first (`sort_splats`)
-            for piece in &bound.mesh.splats {
+            for piece in &bound.mesh.extra.0 {
                 pass.set_bind_group(3, &piece.group, &[]);
                 pass.set_vertex_buffer(0, piece.order.slice(..));
                 pass.draw(0..4, 0..piece.count);
@@ -393,17 +220,9 @@ impl Tiles3dLayer {
         }
     }
 
-    /// The page (or the application) gives its features' colors (`setTiles3dFeatureColors`)
-    const fn colored(&self) -> bool {
-        self.feature_colors.is_some()
-    }
-
     /// Its tiles' content by their index in the tree, as the scene's draws read it
-    fn content(&self, tile: usize) -> Option<&Tile> {
-        match self.states.get(tile) {
-            Some(State::Ready(mesh)) => Some(&mesh.tile),
-            _ => None,
-        }
+    fn tile(&self, tile: usize) -> Option<&Tile> {
+        self.tiles.content(tile).map(|content| &content.tile)
     }
 
     /// The scene's list of the frame and what its handles name: the tiles' meshes and points
@@ -420,17 +239,17 @@ impl isard_core::draw::compute::Dispatched for Tiles3dLayer {
     ) -> Option<[Group<'_>; isard_core::draw::compute::KERNEL_GROUPS]> {
         let scene = &self.draws.scene;
 
-        scene.dispatch_groups(dispatch, self.content(scene.dispatch_tile(dispatch)?)?)
+        scene.dispatch_groups(dispatch, self.tile(scene.dispatch_tile(dispatch)?)?)
     }
 }
 
 impl Resources for Tiles3dLayer {
     fn mesh(&self, draw: &Draw) -> Option<isard_core::draw::Mesh<'_>> {
-        self.draws.scene.mesh(draw, |tile| self.content(tile))
+        self.draws.scene.mesh(draw, |tile| self.tile(tile))
     }
 
     fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
-        self.draws.scene.bindings(draw, |tile| self.content(tile))
+        self.draws.scene.bindings(draw, |tile| self.tile(tile))
     }
 
     fn offscreen(&self, _: &isard_core::draw::DrawList) -> Option<isard_core::draw::graph::Target<'_>> {

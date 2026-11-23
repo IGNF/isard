@@ -137,7 +137,7 @@ impl Engine {
     #[wasm_bindgen(js_name = tiles3dFocusPending)]
     pub fn tiles3d_focus_pending(&self, id: u32) -> Option<u32> {
         self.layer::<Tiles3dLayer>(id)
-            .and_then(Tiles3dLayer::focus_pending)
+            .and_then(|layer| layer.focus_pending())
             .map(|n| n as u32)
     }
 

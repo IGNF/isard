@@ -291,13 +291,13 @@ into a buffer, mapped asynchronously (`map_async`) and read a frame or two later
    and keeps the id it returns. The map gave the engine its loader once, when it made it: `engine.setTileLoader(loader)`
    (`src/map/engines.ts`).
 2. On a frame, the engine traverses the tree (`crates/tiles3d/src/tileset/traversal.rs`) and, for a tile it wants,
-   calls the loader: `loader.load(id, url, transform, …)`, a promise (`render/layers/tiles3d/fetch.rs`).
+   calls the loader: `loader.load(id, url, transform, …)`, a promise (`crates/engine/src/tiles3d/fetch.rs`).
 3. The loader posts a `load` message to its least busy decoding worker and keeps the promise by the id. The worker
    fetches the content, decodes it with the 3D Tiles module and posts the decoded tile back, its buffers transferred.
    A tile that falls out of view while it loads is given up: the engine calls `loader.abort(id)`, the worker aborts its
    download.
 4. The promise resolves; the engine queues the tile and asks for a frame (`redraw`).
-5. On the next frames the engine uploads the queued tiles within the frame's budget (`render/layers/tiles3d/load.rs`,
+5. On the next frames the engine uploads the queued tiles within the frame's budget (`crates/engine/src/tiles3d/load.rs`,
    raising them by the geoid if the layer's heights are altitudes), then draws them; `render()` returns true while
    tiles are still loading, and once none is, the map sends `idle`.
 

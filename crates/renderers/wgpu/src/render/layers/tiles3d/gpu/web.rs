@@ -80,8 +80,10 @@ pub fn upload_decoded(up: &mut Upload, tile: &JsValue, frame: u64) -> Result<Gpu
 
     gpu.properties = listed.map(|_| properties);
 
-    for_each_array(up, tile, "splats", |up, vertices| gpu.add_splats(up, vertices))
-        .map_err(|_| JsValue::from_str("decoded tile: splats of no Uint8Array"))?;
+    for_each_array(up, tile, "splats", |up, vertices| {
+        super::add_splats(&mut gpu, up, vertices);
+    })
+    .map_err(|_| JsValue::from_str("decoded tile: splats of no Uint8Array"))?;
 
     Ok(gpu)
 }

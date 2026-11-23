@@ -9,7 +9,7 @@
 
 #[cfg(target_arch = "wasm32")]
 use super::fetch::{get_array, js_get};
-use isard_core::loading::Unloadable;
+use crate::loading::Unloadable;
 use std::collections::HashMap;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsValue;
@@ -154,8 +154,8 @@ fn decoded_bytes((mesh, images): &Decoded) -> Option<usize> {
         .iter()
         .flatten()
         .map(|image| match image.as_ref() {
-            super::gpu::TileImage::Decoded(image) => image.pixels().len(),
-            super::gpu::TileImage::Ktx2(bytes) => bytes.len(),
+            super::TileImage::Decoded(image) => image.pixels().len(),
+            super::TileImage::Ktx2(bytes) => bytes.len(),
         })
         .sum();
 

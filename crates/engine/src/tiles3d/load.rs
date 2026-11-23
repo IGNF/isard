@@ -4,20 +4,18 @@
 
 #[cfg(target_arch = "wasm32")]
 use super::fetch::{abort_in_worker, decode_images, fetch_bytes, load_in_worker};
-#[cfg(target_arch = "wasm32")]
-use super::gpu::upload_decoded;
-use super::gpu::{GpuMesh, Upload, upload};
-use super::{Arrival, ROOT, Root, TileRequest, Tiles3dLayer, discard, next_request};
+use super::{
+    Arrival, ROOT, Root, TileBackend, TileContent, TileRequest, Tiles3dFrame, Tiles3dLayer, discard, next_request,
+};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::host::Aborts as _;
-use crate::layer::Frame;
-use isard_engine::loading::{COOLDOWN_MS, Loading, State, root_retry_delay};
+use crate::loading::{COOLDOWN_MS, Loading, State, root_retry_delay};
 use tiles3d::decode;
 use tiles3d::tileset::{self, Content};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_futures::JsFuture;
 
-impl Tiles3dLayer {
+impl<B: TileBackend> Tiles3dLayer<B> {
     /// Fetches the root tileset after `delay_ms`: it arrives as the virtual tile `ROOT`
     pub(super) fn fetch_root(&self, delay_ms: f64) {
         let (inbox, redraw, url) = (self.inbox.clone(), self.redraw.clone(), self.url.clone());
@@ -66,7 +64,7 @@ impl Tiles3dLayer {
 
     /// Takes in what arrived (the root tileset, tiles' contents), then uploads the meshes queued within the frame's
     /// budget (at least one), the rest waiting for the next frames
-    pub(super) fn receive(&mut self, frame: &Frame) {
+    pub(super) fn receive(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu) {
         let now = crate::host::now();
         let arrivals: Vec<_> = self.inbox.borrow_mut().drain(..).collect();
 
@@ -78,7 +76,7 @@ impl Tiles3dLayer {
             }
         }
         if !self.queue.is_empty() {
-            self.upload_queued(frame);
+            self.upload_queued(frame, gpu);
         }
     }
 
@@ -127,30 +125,14 @@ impl Tiles3dLayer {
         }
     }
 
-    /// Uploads the queued meshes in arrival order for the frame's budget at most (at least one): those of tiles no
-    /// longer loading are discarded. Their mipmaps drawn by an encoder of their own, submitted after them; the bitmaps
-    /// closed then
-    #[cfg(target_arch = "wasm32")]
-    fn upload_queued(&mut self, frame: &Frame) {
+    /// Uploads the queued meshes in arrival order for the frame's budget at most (at least one), through the backend
+    /// (`TileBackend`: its images made images of the GPU's memory, mipmapped; in a browser its bitmaps closed once
+    /// copied): those of tiles no longer loading are discarded; kept on the CPU as decoded within the map's budget
+    fn upload_queued(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu) {
         let start = crate::host::now();
         let mut uploaded = 0;
-        let mut encoder = frame.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("3d tiles"),
-        });
-        let pipelines = self.pipelines.clone();
-        let mut bytes = std::mem::take(&mut self.bytes);
-        let mut copied = std::mem::take(&mut self.copied);
-        let mut up = Upload {
-            memory: &frame.shared.memory,
-            device: frame.device,
-            queue: frame.queue,
-            mips: &pipelines.mips,
-            splat_layout: &pipelines.splat_layout,
-            encoder: &mut encoder,
-            scratch: &mut bytes,
-            copied: &mut copied,
-        };
 
+        self.backend.begin(gpu);
         while uploaded == 0 || crate::host::now() - start < frame.loading.upload_budget_ms {
             let Some((tile, arrival)) = self.queue.pop_front() else {
                 break;
@@ -162,21 +144,32 @@ impl Tiles3dLayer {
                 continue;
             }
 
-            let mesh = match arrival {
-                Arrival::Mesh(mesh, images) => Ok(upload(&mut up, &mesh, images, frame.number)),
-                Arrival::Decoded(decoded) => match upload_decoded(&mut up, &decoded, frame.number) {
-                    Ok(mesh) => {
+            let content = match arrival {
+                Arrival::Mesh(mesh, images) => {
+                    // Kept on the CPU as decoded, within the map's budget for them (`tilesCache`)
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if frame.tiles_cache > 0 {
+                        self.cache.keep(tile, &(mesh.clone(), images.clone()), frame.number);
+                    }
+
+                    Ok(self
+                        .backend
+                        .upload(gpu, (&mesh, images), (frame.number, self.compress_textures)))
+                }
+                #[cfg(target_arch = "wasm32")]
+                Arrival::Decoded(decoded) => match self.backend.upload_decoded(gpu, &decoded, frame.number) {
+                    Ok(content) => {
                         if frame.tiles_cache > 0 {
                             self.cache.keep(tile, &decoded, frame.number);
                         }
 
-                        Ok(mesh)
+                        Ok(content)
                     }
                     Err(e) => {
                         // The images not uploaded are closed
                         discard(Arrival::Decoded(decoded));
 
-                        Err(format!("{e:?}"))
+                        Err(e)
                     }
                 },
                 other => {
@@ -185,57 +178,14 @@ impl Tiles3dLayer {
                 }
             };
 
-            self.install(tile, mesh);
+            self.install(tile, content);
         }
-        frame.queue.submit([encoder.finish()]);
-        for bitmap in copied.drain(..) {
-            bitmap.close();
-        }
-        // The scratch buffer kept for the next tiles, not a city's largest one
-        if bytes.capacity() > 16 << 20 {
-            bytes = Vec::new();
-        }
-        self.bytes = bytes;
-        self.copied = copied;
-    }
-
-    /// Uploads the queued meshes in arrival order for the frame's budget at most (at least one), natively: their
-    /// images made mipmapped images of the GPU's memory; those of tiles no longer loading dropped
-    #[cfg(not(target_arch = "wasm32"))]
-    fn upload_queued(&mut self, frame: &Frame) {
-        let start = crate::host::now();
-        let mut uploaded = 0;
-        let pipelines = self.pipelines.clone();
-        let mut up = Upload {
-            memory: &frame.shared.memory,
-            device: frame.device,
-            queue: frame.queue,
-            splat_layout: &pipelines.splat_layout,
-            compress: self.compress_textures,
-        };
-
-        while uploaded == 0 || crate::host::now() - start < frame.loading.upload_budget_ms {
-            let Some((tile, arrival)) = self.queue.pop_front() else {
-                break;
-            };
-
-            uploaded += 1;
-            if !matches!(self.states.get(tile), Some(State::Loading(_))) {
-                continue;
-            }
-            if let Arrival::Mesh(mesh, images) = arrival {
-                // Kept on the CPU as decoded, within the map's budget for them (`tilesCache`)
-                if frame.tiles_cache > 0 {
-                    self.cache.keep(tile, &(mesh.clone(), images.clone()), frame.number);
-                }
-                self.install(tile, Ok(upload(&mut up, &mesh, images, frame.number)));
-            }
-        }
+        self.backend.end(gpu);
     }
 
     /// A tile's mesh uploaded (raised by the geoid if the layer's heights are altitudes) becomes ready; a failed
     /// upload waits for the cooldown
-    fn install(&mut self, tile: usize, mesh: Result<GpuMesh, String>) {
+    fn install(&mut self, tile: usize, mesh: Result<TileContent<B::Extra>, String>) {
         match mesh {
             Ok(mut gpu) => {
                 if self.geoid {
@@ -474,7 +424,7 @@ impl Tiles3dLayer {
 /// Natively, fetches the tile through the application's network (abortable) and decodes it here: a tileset, or a
 /// mesh and its images, decoded by the application's decoder
 #[cfg(not(target_arch = "wasm32"))]
-impl Tiles3dLayer {
+impl<B: TileBackend> Tiles3dLayer<B> {
     fn fetch_here(&mut self, request: TileRequest) {
         let Some(abort) = crate::host::Abort::start() else {
             return;
@@ -509,7 +459,7 @@ impl Tiles3dLayer {
                         let mut images = Vec::with_capacity(mesh.images.len());
 
                         for (bytes, mime) in &mesh.images {
-                            images.push(super::gpu::TileImage::of(bytes, mime).await.map(std::rc::Rc::new));
+                            images.push(super::TileImage::of(bytes, mime).await.map(std::rc::Rc::new));
                         }
 
                         Arrival::Mesh(std::rc::Rc::new(mesh), images)
