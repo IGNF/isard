@@ -1236,13 +1236,17 @@ impl MapTarget for Drawing {
         self.map.nav.ground_mercator(&relief!(self), x, y)
     }
 
-    // No timestamps on Metal yet: the profile's GPU column stays empty
-    fn set_gpu_timing(&mut self, _: bool) -> bool {
-        false
+    // The frame's whole GPU time, from its commands' own times (no part apart, unlike wgpu's timestamps)
+    fn set_gpu_timing(&mut self, on: bool) -> bool {
+        self.renderer.set_timing(on)
     }
 
+    // The last frame measured: its number, then one part, the frame's whole (code 8)
     fn gpu_timings(&self) -> Vec<f64> {
-        Vec::new()
+        self.renderer
+            .gpu_time()
+            .map(|(frame, ms)| vec![frame as f64, 8.0, -1.0, ms])
+            .unwrap_or_default()
     }
 
     fn backend(&self) -> String {

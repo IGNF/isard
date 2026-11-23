@@ -25,13 +25,14 @@ use objc2::runtime::ProtocolObject;
 use objc2_foundation::NSString;
 use objc2_metal::{
     MTLBlendFactor, MTLBlendOperation, MTLBlitCommandEncoder, MTLBuffer, MTLClearColor, MTLColorWriteMask,
-    MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCompareFunction, MTLComputeCommandEncoder,
-    MTLComputePipelineState, MTLCullMode, MTLDepthStencilDescriptor, MTLDepthStencilState, MTLDevice, MTLDrawable,
-    MTLIndexType, MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder,
-    MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLResourceOptions,
-    MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerState, MTLScissorRect, MTLSize,
-    MTLStencilDescriptor, MTLStencilOperation, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
-    MTLTextureType, MTLTextureUsage, MTLVertexDescriptor, MTLVertexFormat, MTLVertexStepFunction, MTLWinding,
+    MTLCommandBuffer, MTLCommandBufferStatus, MTLCommandEncoder, MTLCommandQueue, MTLCompareFunction,
+    MTLComputeCommandEncoder, MTLComputePipelineState, MTLCullMode, MTLDepthStencilDescriptor, MTLDepthStencilState,
+    MTLDevice, MTLDrawable, MTLIndexType, MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat, MTLPrimitiveType,
+    MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState,
+    MTLResourceOptions, MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerState,
+    MTLScissorRect, MTLSize, MTLStencilDescriptor, MTLStencilOperation, MTLStorageMode, MTLStoreAction, MTLTexture,
+    MTLTextureDescriptor, MTLTextureType, MTLTextureUsage, MTLVertexDescriptor, MTLVertexFormat, MTLVertexStepFunction,
+    MTLWinding,
 };
 use std::cell::RefCell;
 
@@ -635,6 +636,48 @@ struct FrameTextures {
     effects: [Image; 2],
 }
 
+/// A command buffer of the renderer's
+type Commands = Retained<ProtocolObject<dyn MTLCommandBuffer>>;
+
+/// The frames presented timed: on or off, their count, the last one's commands on their way, the last time measured
+#[derive(Default)]
+struct Timing {
+    on: std::cell::Cell<bool>,
+    frames: std::cell::Cell<u64>,
+    pending: RefCell<Option<(u64, Commands)>>,
+    last: std::cell::Cell<Option<(u64, f64)>>,
+}
+
+impl Timing {
+    /// A frame's `commands` committed: kept, when timed, until the GPU is done with them (the one before measured
+    /// first, if done)
+    fn presented(&self, commands: &Commands) {
+        if !self.on.get() {
+            return;
+        }
+        self.measured();
+        self.frames.set(self.frames.get() + 1);
+        self.pending.replace(Some((self.frames.get(), commands.clone())));
+    }
+
+    /// The last frame measured: its commands' start and end on the GPU once they are done
+    fn measured(&self) -> Option<(u64, f64)> {
+        let done = self
+            .pending
+            .borrow()
+            .as_ref()
+            .filter(|(_, commands)| commands.status() == MTLCommandBufferStatus::Completed)
+            .map(|(frame, commands)| (*frame, (commands.GPUEndTime() - commands.GPUStartTime()) * 1000.0));
+
+        if let Some(time) = done {
+            self.pending.replace(None);
+            self.last.set(Some(time));
+        }
+
+        self.last.get()
+    }
+}
+
 /// A frame encoded, not committed: its command buffer, its resolved colors, the last effect's image (none without one)
 type Encoded = (
     Retained<ProtocolObject<dyn MTLCommandBuffer>>,
@@ -681,6 +724,9 @@ pub struct Renderer {
     frame: RefCell<Option<FrameTextures>>,
     /// The render passes and draw calls of the frame encoded (`encode_nodes`)
     counts: std::cell::Cell<(u32, u32)>,
+    /// The frames presented timed (`set_timing`): their number, the last one's commands until the GPU is done with
+    /// them, the last time measured (its number, ms)
+    timing: Timing,
     empties: Empties,
     /// The samplers: linear, compared (a depth map's, `Slot::Comparison`) and of the nearest texel (`Slot::Nearest`)
     linear: Retained<ProtocolObject<dyn MTLSamplerState>>,
@@ -787,6 +833,7 @@ impl Renderer {
             presenting: RefCell::default(),
             frame: RefCell::default(),
             counts: std::cell::Cell::default(),
+            timing: Timing::default(),
             empties,
             linear,
             compare,
@@ -956,8 +1003,26 @@ impl Renderer {
         encoder.endEncoding();
         commands.presentDrawable(drawable);
         commands.commit();
+        self.timing.presented(&commands);
 
         Ok(())
+    }
+
+    /// Whether the frames presented are timed on the GPU (`gpu_time`); always available: the command buffers' own times
+    pub fn set_timing(&self, on: bool) -> bool {
+        self.timing.on.set(on);
+        if !on {
+            self.timing.pending.replace(None);
+        }
+
+        true
+    }
+
+    /// The GPU time of the last frame presented and measured (timed, `set_timing`): its number and milliseconds, from
+    /// its commands' start to their end on the GPU; read once the GPU is done with them, without waiting
+    #[must_use]
+    pub fn gpu_time(&self) -> Option<(u64, f64)> {
+        self.timing.measured()
     }
 
     /// The same frame drawn and not read back: the time to encode it (ms), and until the GPU is done with it, encoding

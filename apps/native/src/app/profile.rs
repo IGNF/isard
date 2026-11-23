@@ -216,6 +216,8 @@ impl Profile {
                     1 => "ground".to_owned(),
                     2 => format!("layer {}", part[1]),
                     3 => "shadows".to_owned(),
+                    // The frame's whole, a backend timing its command buffers alone (Metal)
+                    8 => "frame".to_owned(),
                     code => format!("part {code}"),
                 };
 
