@@ -99,7 +99,7 @@ Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`
 |---|---|
 | [Point clouds](pointcloud/main.ts) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
 | [An EPT point cloud](pointcloud-ept/main.ts) | The USGS's LiDAR of Los Angeles, an Entwine Point Tile read by its ept.json |
-| [A Potree point cloud](pointcloud-potree/main.ts) | ITowns' sample lion, a Potree 2.0 octree compressed by Brotli |
+| [A Potree point cloud](pointcloud-potree/main.ts) | iTowns' sample lion, a Potree 2.0 octree compressed by Brotli |
 | [LiDAR HD over France](lidar-hd/main.ts) | The IGN's LiDAR HD over the whole of France, finer as you come down: one of its models shaded (the surface, the ground or the heights), then the points of the tiles around the center, opened as the camera moves |
 | [A virtual point cloud](vpc/main.ts) | Four tiles of LiDAR HD in the heart of Paris, four COPC files listed in a VPC and read as one |
 
@@ -107,8 +107,8 @@ Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`
 
 | Example | Shows |
 |---|---|
-| [glTF models](models/main.ts) | Wind turbines on the relief, textured trucks, picked |
-| [Models along paths](model-paths/main.ts) | Cesium's milk trucks driving loops of a few blocks in the 8th arrondissement at about 30 km/h, along OpenStreetMap's streets (one-way streets kept), at the map's time; one followed by the camera |
+| [glTF models](models/main.ts) | Wind turbines on the relief, vans, a morphing cube, picked |
+| [Models along paths](model-paths/main.ts) | A thousand vans driving loops of a few blocks in the 8th arrondissement at about 30 km/h, along OpenStreetMap's streets (one-way streets kept), walkers round the Arc de Triomphe, at the map's time; a van followed by the camera |
 | [A photo thrown onto the scene](projected-image/main.ts) | A photo of the Hôtel de Ville thrown onto the buildings from where it was taken, hidden where its camera does not see |
 | [A video in the scene](video/main.ts) | A video thrown onto the Hôtel de Ville from the middle of its square, hidden where the projector does not see, and on a screen standing in it |
 | [A drone's video](drone-video/main.ts) | A drone following a truck on a highway, its video thrown onto the ground from the camera of each frame as its KLV metadata (MISB ST 0601) says, the map following the frame |
@@ -129,7 +129,7 @@ Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`
 | Example | Shows |
 |---|---|
 | [IFC models](ifc/main.ts) | Two BIM models read from their IFC files (web-ifc): storey by storey as they are meshed, an element highlighted and its IFC properties shown on a click |
-| [A georeferenced BIM scene](ifc-scene/main.ts) | BuildingSMART's scene, one IFC file per discipline, each placed by its own IfcMapConversion: they fit together |
+| [A georeferenced BIM scene](ifc-scene/main.ts) | buildingSMART's scene, one IFC file per discipline, each placed by its own IfcMapConversion: they fit together |
 | [A section box](section-box/main.ts) | The KIT's FZK-Haus cut by a box, a cylinder or a prism on a polygon, inside it or outside it as in a BIM viewer, the walls' sections filled; its handles size and move it |
 | [A BIM building](bim/main.ts) | A COLLADA model read into glTF in the page, set on the IGN's orthophotos and relief |
 | [Inside a shopping mall](mall/main.ts) | Les 4 Temps at La Défense, its five floors stacked: shops, escalators, lifts, toilets, from OpenStreetMap's indoor data |
