@@ -1,9 +1,8 @@
 # The host contract (draft)
 
 What a renderer, or a host's own 3D engine, implements to draw isard's scene: the contract `isard-wgpu` and
-`isard-metal` already follow, written down, and what it lacks before another engine (three.js first, for iTowns) can
-take it. A draft for the iTowns workshop (24–27 November 2026), its questions at the end, to settle there
-([#538](https://github.com/IGNF/isard/issues/538)).
+`isard-metal` already follow, written down, and what it lacks before another engine (a three.js application, say)
+can take it. A draft: its open questions are at the end ([#538](https://github.com/IGNF/isard/issues/538)).
 
 ## Why
 
@@ -135,7 +134,7 @@ camera; front faces are counterclockwise in both.
 ## What a host outside isard still needs
 
 - **A negotiable graph**: which nodes isard needs and which the host provides (its camera, its shadows, its picking,
-  its frame target), and how the host's own drawing interleaves with isard's (iTowns' layers before, after, between).
+  its frame target), and how the host's own drawing interleaves with isard's (the host's layers before, after, between).
 - **Materials a host may skip**: a host implementing some materials (the blocks, the features) and telling the scene,
   the layers needing the others left out or falling back.
 - **A material by its interface, not its shader**: its inputs, uniforms and tables (byte layouts), bindings, what it
@@ -146,12 +145,12 @@ camera; front faces are counterclockwise in both.
 - **A JavaScript host's boundary**: no WebAssembly call per object; a frame's writes batched in shared typed arrays,
   once a frame (measured against isard's own renderer: CPU per frame, long tasks).
 
-## Questions for the workshop
+## Open questions
 
-1. **Which level** for iTowns first: data (its own materials, isard's meshes), or draw lists (isard's look in a
+1. **Which level** for a host first: data (its own materials, isard's meshes), or draw lists (isard's look in a
    three.js scene)?
-2. **The frame**: who owns the camera, the depth buffer, the shadows, picking? Does iTowns draw into isard's frame, or
-   isard into three.js's render target?
+2. **The frame**: who owns the camera, the depth buffer, the shadows, picking? Does the host draw into isard's frame,
+   or isard into three.js's render target?
 3. **The materials**: which first (the buildings' blocks, the vector tiles' fills and lines, the labels)? GLSL written
    by hand for three.js, or naga's translation of isard's WGSL?
 4. **The memory**: three.js's `BufferAttribute`s and `DataTexture`s behind isard's handles, written from shared typed

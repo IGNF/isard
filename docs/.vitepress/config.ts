@@ -31,7 +31,6 @@ const guide = [
       { text: 'A map in one object', link: '/guide/map-description' },
       { text: 'A web component', link: '/guide/web-component' },
       { text: 'Immersive views', link: '/guide/xr' },
-      { text: 'Coming from iTowns', link: '/guide/from-itowns' },
     ],
   },
   {
