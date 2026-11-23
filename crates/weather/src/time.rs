@@ -15,6 +15,27 @@ pub fn millis(year: i64, month: u32, day: u32, seconds_of_day: f64) -> f64 {
     days as f64 * 86_400_000.0 + seconds_of_day * 1000.0
 }
 
+/// The UTC date and time of day of milliseconds since 1970 (the inverse of `millis`): year, month, day and seconds into
+/// the day
+#[must_use]
+pub fn civil(millis: f64) -> (i64, u32, u32, f64) {
+    let seconds = millis / 1000.0;
+    let days = (seconds / 86_400.0).floor() as i64;
+    let of_day = seconds - days as f64 * 86_400.0;
+    // Howard Hinnant's civil_from_days, from 1970-01-01
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+
+    (year, month as u32, day as u32, of_day)
+}
+
 /// A CF time's units (`hours since 2026-10-22 00:00:00`, `days since 1970-01-01T00:00Z`…): milliseconds a unit and
 /// the epoch (milliseconds since 1970); None if they are not a time's
 #[must_use]
@@ -86,6 +107,22 @@ fn split_zone(text: &str) -> (&str, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn civil_dates_are_millis_back() {
+        assert_eq!(civil(0.0), (1970, 1, 1, 0.0));
+        assert_eq!(civil(-86_400_000.0), (1969, 12, 31, 0.0));
+        // A leap day, a year 2100 that is not one, the first of March after each
+        for (year, month, day, seconds) in [
+            (2000, 2, 29, 48_600.0),
+            (2026, 10, 22, 0.0),
+            (2100, 2, 28, 3_600.0),
+            (2100, 3, 1, 0.0),
+            (1600, 3, 1, 59.0),
+        ] {
+            assert_eq!(civil(millis(year, month, day, seconds)), (year, month, day, seconds));
+        }
+    }
 
     #[test]
     fn dates_and_cf_units_are_read() {

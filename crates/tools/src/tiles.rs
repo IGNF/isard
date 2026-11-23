@@ -1,19 +1,16 @@
 //! `isard tiles`: the tiles a camera chooses, without a GPU. The camera of `isard-core` (`view::camera::Camera`) set
 //! as the page sets it, its frame's view made (`Camera::view`), then the visible tiles selected by the ground's walk of
-//! the quadtree (`view::tiles::select_lifted`, at the ground's size of a tile on screen, `isard_scene::ground::TILE_PX`):
+//! the quadtree (`isard_scene::ground::select`, the one the scene's ground makes every frame):
 //! the count at each level, the first tiles by loading priority, and on the globe its blend with the plane.
 //!
 //!   isard tiles --center 2.35,48.85 --zoom 15 --pitch 60 --bearing 30 [--size 1920x1080] [--globe]
 
 use crate::Args;
 use isard_core::view::camera::{Camera, GLOBE_FULL, GLOBE_NONE, ReliefTops, View, lon_lat};
-use isard_core::view::tiles::{Previous, Selected, select_lifted};
-use isard_scene::ground::TILE_PX;
+use isard_core::view::tiles::{Previous, Selected};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-/// The deepest level selected: the raster layers' usual last one
-const MAX_Z: u8 = 19;
 /// Tiles listed by priority after the counts
 const LISTED: usize = 8;
 
@@ -62,17 +59,11 @@ pub(crate) fn camera(args: &Args, (zoom, pitch): (f64, f64)) -> Result<Camera, S
 
 /// The tiles the ground of `view` draws, as the scene's ground selects them: no relief, no previous selection
 pub(crate) fn select(view: &View) -> Vec<Selected> {
-    select_lifted(
-        view,
-        (0, MAX_Z),
-        TILE_PX,
-        f64::INFINITY,
-        (&ReliefTops::default(), &Previous::default()),
-    )
+    isard_scene::ground::select(view, &ReliefTops::default(), &Previous::default())
 }
 
 /// The report of `isard tiles`
-pub fn run(args: &Args) -> Result<String, String> {
+pub(crate) fn run(args: &Args) -> Result<String, String> {
     if let Some(extra) = args.positional.first() {
         return Err(format!("{extra}: takes no file"));
     }
@@ -120,8 +111,7 @@ pub fn run(args: &Args) -> Result<String, String> {
     }
     let _ = writeln!(
         out,
-        "{} tiles (isard_core::view::tiles::select_lifted, {TILE_PX} px a tile, levels 0 to {MAX_Z}), {} in the \
-         foveated cone",
+        "{} tiles (isard_scene::ground::select, the ground's walk of the quadtree), {} in the foveated cone",
         selected.len(),
         selected.iter().filter(|s| s.central).count()
     );

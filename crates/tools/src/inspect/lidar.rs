@@ -233,10 +233,10 @@ fn copc(out: &mut String, bytes: &[u8], args: &Args) -> Result<(), String> {
 }
 
 /// The report of a LAS, LAZ or COPC file
-pub fn report(bytes: &[u8], args: &Args) -> Result<String, String> {
+pub(crate) fn report(bytes: &[u8], args: &Args) -> Result<String, String> {
     let header = Header::parse(bytes)?;
     let vlrs = header.vlrs(bytes)?;
-    let compressed = bytes.get(104).is_some_and(|f| f & 0x80 != 0);
+    let compressed = header.compressed;
     let is_copc = vlrs.iter().any(|v| v.user == "copc" && v.record == 1);
     let mut out = String::new();
 

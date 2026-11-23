@@ -8,26 +8,12 @@ use std::fmt::Write;
 /// Grids listed at most; the others counted
 const LISTED: usize = 12;
 
-/// Milliseconds since 1970 as a UTC date and time (`2026-10-21 06:00`)
+/// Milliseconds since 1970 as a UTC date and time (`2026-10-21 06:00`), by `isard_weather::time::civil`
 fn date(millis: f64) -> String {
-    let seconds = (millis / 1000.0).floor() as i64;
-    let (days, of_day) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
-    // Howard Hinnant's days to civil dates, from 1970-01-01
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
+    let (year, month, day, seconds) = isard_weather::time::civil(millis);
+    let minutes = (seconds / 60.0).floor() as u32;
 
-    format!(
-        "{year}-{month:02}-{day:02} {:02}:{:02}",
-        of_day / 3600,
-        of_day % 3600 / 60
-    )
+    format!("{year}-{month:02}-{day:02} {:02}:{:02}", minutes / 60, minutes % 60)
 }
 
 /// The least, mean and largest of a grid's values, and how many have none
@@ -71,7 +57,7 @@ fn line(grid: &Grid) -> String {
 }
 
 /// The report of a GRIB2 or classic NetCDF file
-pub fn report(bytes: &[u8]) -> Result<String, String> {
+pub(crate) fn report(bytes: &[u8]) -> Result<String, String> {
     let grids = isard_weather::read(bytes)?;
     let reader = if bytes.starts_with(b"GRIB") {
         "GRIB2 (isard_weather::grib::read)"

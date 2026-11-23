@@ -36,7 +36,7 @@ const SPACING: f64 = 60.0;
 
 /// A GPU's memory without a GPU: each object made a number, and what it is written down
 #[derive(Default)]
-pub struct Ledger {
+pub(crate) struct Ledger {
     objects: RefCell<Vec<String>>,
     released: Released,
 }
@@ -417,7 +417,7 @@ fn frame(out: &mut String, nodes: &[Drawn], names: &[(&DrawList, &str)]) {
 }
 
 /// The report of `isard draws`
-pub fn run(args: &Args) -> Result<String, String> {
+pub(crate) fn run(args: &Args) -> Result<String, String> {
     if let Some(extra) = args.positional.first() {
         return Err(format!("{extra}: takes no file"));
     }

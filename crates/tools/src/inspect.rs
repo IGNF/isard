@@ -60,7 +60,7 @@ pub(crate) fn size(bytes: usize) -> String {
 }
 
 /// The report of `isard inspect`
-pub fn run(args: &Args) -> Result<String, String> {
+pub(crate) fn run(args: &Args) -> Result<String, String> {
     let [path] = args.positional.as_slice() else {
         return Err("one file".into());
     };

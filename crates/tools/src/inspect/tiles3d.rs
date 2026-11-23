@@ -125,7 +125,7 @@ fn mesh(out: &mut String, mesh: &Mesh) {
 }
 
 /// The report of a 3D tile's content or a SOG file
-pub fn report(bytes: &[u8]) -> Result<String, String> {
+pub(crate) fn report(bytes: &[u8]) -> Result<String, String> {
     // Decoded as a tileset of 3D Tiles 1.0 holds it (glTF's y up), at no transform of its own. A SOG file straight
     // through `decode`: it has neither Draco geometry nor SPZ streams, and `decode_here` looks for them in a glb
     let decoded = if bytes.starts_with(b"PK\x03\x04") {

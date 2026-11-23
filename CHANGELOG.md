@@ -129,7 +129,9 @@ scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as it
   meshes, points, images, features); `isard tiles` shows the tiles `isard-core`'s camera chooses, on the plane or the
   globe; `isard draws` prepares a few buildings and circles with `isard-scene` and prints their draw lists and the
   frame's passes, the renderer's contract as text
-  ([crates/tools](https://github.com/IGNF/isard/tree/main/crates/tools)).
+  ([crates/tools](https://github.com/IGNF/isard/tree/main/crates/tools)). The tool computes nothing of its own: the
+  ground's tiles by `isard_scene::ground::select` (the scene's own every frame), a grid's date by
+  `isard_weather::time::civil` (the inverse of `time::millis`), a LAZ file told by `isard_lidar::las::Header::compressed`.
 
 ### Changed
 
