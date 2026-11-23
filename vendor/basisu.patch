@@ -1,6 +1,6 @@
 diff -ru --exclude=Cargo.lock a/Cargo.toml b/Cargo.toml
---- a/Cargo.toml	2026-11-23 07:50:22
-+++ b/Cargo.toml	2026-11-23 07:50:22
+--- a/Cargo.toml	2026-11-23 10:26:50
++++ b/Cargo.toml	2026-11-23 10:26:50
 @@ -45,7 +45,16 @@
  default = [
      "std",
@@ -28,8 +28,8 @@ diff -ru --exclude=Cargo.lock a/Cargo.toml b/Cargo.toml
  default-features = false
  
 diff -ru --exclude=Cargo.lock a/src/basis.rs b/src/basis.rs
---- a/src/basis.rs	2026-11-23 07:50:22
-+++ b/src/basis.rs	2026-11-23 07:50:22
+--- a/src/basis.rs	2026-11-23 10:26:50
++++ b/src/basis.rs	2026-11-23 10:26:50
 @@ -537,6 +537,7 @@
                  dispatch::transcode_uastc(img, self.has_alpha, bx, by, lw, lh, fmt, flags, out)
              }
@@ -67,8 +67,8 @@ diff -ru --exclude=Cargo.lock a/src/basis.rs b/src/basis.rs
                  let stream = self.uastc_slice(image, level)?;
                  crate::xuastc::transcode::transcode_xuastc(
 diff -ru --exclude=Cargo.lock a/src/dispatch.rs b/src/dispatch.rs
---- a/src/dispatch.rs	2026-11-23 07:50:22
-+++ b/src/dispatch.rs	2026-11-23 07:50:22
+--- a/src/dispatch.rs	2026-11-23 10:26:50
++++ b/src/dispatch.rs	2026-11-23 10:26:50
 @@ -100,12 +100,14 @@
          },
          // PVRTC1_4_RGBA is image-global with alpha; without an alpha slice it
@@ -147,9 +147,24 @@ diff -ru --exclude=Cargo.lock a/src/dispatch.rs b/src/dispatch.rs
  pub fn transcode_astc_hdr_6x6(
      img: &[u8],
      bx: u32,
+diff -ru --exclude=Cargo.lock a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs	2026-11-23 10:26:50
++++ b/src/lib.rs	2026-11-23 10:26:50
+@@ -19,6 +19,11 @@
+ //! `alloc`); the `zstd` feature implies `std`.
+ 
+ #![cfg_attr(not(feature = "std"), no_std)]
++// With a feature off (`hdr`, `xuastc`, `legacy-targets`), the helpers only its paths call stay unused
++#![cfg_attr(
++    not(all(feature = "hdr", feature = "xuastc", feature = "legacy-targets")),
++    allow(dead_code, unused_variables)
++)]
+ 
+ #[macro_use]
+ extern crate alloc;
 diff -ru --exclude=Cargo.lock a/src/transcoder.rs b/src/transcoder.rs
---- a/src/transcoder.rs	2026-11-23 07:50:22
-+++ b/src/transcoder.rs	2026-11-23 07:50:22
+--- a/src/transcoder.rs	2026-11-23 10:26:50
++++ b/src/transcoder.rs	2026-11-23 10:26:50
 @@ -57,7 +57,7 @@
  #[cfg(feature = "zstd")]
  fn zstd_inflate(comp: &[u8], want: usize) -> Option<Vec<u8>> {
@@ -210,8 +225,8 @@ diff -ru --exclude=Cargo.lock a/src/transcoder.rs b/src/transcoder.rs
                  dispatch::transcode_astc_hdr_6x6(img, bx, by, lw, lh, fmt, flags, out)
              }
 diff -ru --exclude=Cargo.lock a/src/xuastc/decode.rs b/src/xuastc/decode.rs
---- a/src/xuastc/decode.rs	2026-11-23 07:50:22
-+++ b/src/xuastc/decode.rs	2026-11-23 07:50:22
+--- a/src/xuastc/decode.rs	2026-11-23 10:26:50
++++ b/src/xuastc/decode.rs	2026-11-23 10:26:50
 @@ -143,7 +143,7 @@
      // The frame may legitimately decode to fewer bytes than its declared
      // content size, so the output is truncated to what actually decoded;

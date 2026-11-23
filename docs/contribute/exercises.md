@@ -15,12 +15,12 @@ gh pr create --fill --label kata --body "Closes #461"
 
 | | Kata | Difficulty | Time | Issue | Done when | Learns |
 |---|---|---|---|---|---|---|
-| 1 | Trigonometry in styles | easy | 1–2 h | [#461](https://github.com/IGNF/isard/issues/461) | `bun test` | the style expressions, the package's tests |
-| 2 | `to-rgba` in styles | easy | 1–2 h | [#462](https://github.com/IGNF/isard/issues/462) | `bun test` | the same, colors |
+| 1 | Trigonometry in styles | easy | 1–2 h | [#461](https://github.com/IGNF/isard/issues/461) | `bun test` on `vectorstyle.test.ts` | the style expressions, the package's tests |
+| 2 | `to-rgba` in styles | easy | 1–2 h | [#462](https://github.com/IGNF/isard/issues/462) | `bun test` on `vectorstyle.test.ts` | the same, colors |
 | 3 | A geodesy test in Rust | easy | 1–2 h | — | `cargo test` | reading Rust, `crates/geodesy` |
 | 4 | One example changed in one version | easy | 1–2 h | — | `bun run test:visual` | the five versions, the visual tests |
-| 5 | `slice` and `index-of` in styles | medium | 1–2 h | [#463](https://github.com/IGNF/isard/issues/463) | `bun test` | the expressions, their types |
-| 6 | `let` and `var` in styles | hard | 2 h, the design first | [#464](https://github.com/IGNF/isard/issues/464) | `bun test`, the design reviewed | an evaluator's scope |
+| 5 | `slice` and `index-of` in styles | medium | 1–2 h | [#463](https://github.com/IGNF/isard/issues/463) | `bun test` on `vectorstyle.test.ts` | the expressions, their types |
+| 6 | `let` and `var` in styles | hard | 2 h, the design first | [#464](https://github.com/IGNF/isard/issues/464) | `bun test` on `vectorstyle.test.ts`, the design reviewed | an evaluator's scope |
 | 7 | A raster tile followed through the code | medium | half a day | — | answers with `file:line` | the whole path, TypeScript to GPU |
 | 8 | A shader changed, seen on both renderers | medium | half a day | — | `bun run port` | the engine, WGSL, WebGPU and WebGL2 |
 | 9 | Blurred circles (`blur`) | hard | a day | [#465](https://github.com/IGNF/isard/issues/465) | the checks, a review | a feature from end to end |
@@ -44,6 +44,9 @@ gives no value: a filter drops the feature, a property takes its default.
 
 `["to-rgba", color]` gives a color's `[r, g, b, a]`, the channels from 0 to 255 and the alpha from 0 to 1. Beside
 `to-color` in the same file. Start from `kata/to-rgba`, its test failing.
+
+- Open `packages/typescript/src/style/vectorstyle.ts` (`evaluate`) and `packages/typescript/test/style/vectorstyle.test.ts`.
+- Done: `bun test packages/typescript/test/style/vectorstyle.test.ts`, then a pull request.
 
 ## 3. A geodesy test in Rust
 
@@ -69,11 +72,17 @@ update the picture ([Visual tests](./visual-tests#updating-a-picture)). Thrown a
 specification says. Start from `kata/slice-index-of`, its tests failing, the edge cases included (negative indices,
 a missing needle).
 
+- Open `packages/typescript/src/style/vectorstyle.ts` (`evaluate`) and `packages/typescript/test/style/vectorstyle.test.ts`.
+- Done: `bun test packages/typescript/test/style/vectorstyle.test.ts`, then a pull request.
+
 ## 6. `let` and `var` in styles
 
 `["let", name, value, …, body]` binds names that `["var", name]` reads inside its body. The evaluator's context
 (`Context`) has no variables yet: decide where they live, so that a nested `let` hides an outer one and nothing leaks
 out of its body. The design is reviewed before the code, in the issue. Start from `kata/let-var`, its tests failing.
+
+- Open `packages/typescript/src/style/vectorstyle.ts` (`evaluate`) and `packages/typescript/test/style/vectorstyle.test.ts`.
+- Done: `bun test packages/typescript/test/style/vectorstyle.test.ts`, then a pull request.
 
 ## 7. A raster tile followed through the code
 
@@ -85,7 +94,8 @@ and one sentence. The questions to answer on the way:
 - Where does the tile wait on the GPU, and what is drawn while it is missing?
 - What frees it, and when?
 
-Start from [Architecture](../architecture) and "A layer from end to end" in [Develop and release](../guide/develop).
+Take `examples/lambert93/main.ts` (`map.addRaster` of a WMTS) as the starting point. Start from
+[Architecture](../architecture) and "A layer from end to end" in [Develop and release](../guide/develop).
 The answers are compared together; they feed the page on this path.
 
 ## 8. A shader changed, seen on both renderers
@@ -95,6 +105,9 @@ position on the screen. Build, then `bun run port mgrs` (an example drawing circ
 then through the WebGL2 fallback (`port-*.png` at the root). Find where the Rust side sets the shader's inputs
 (the scene's circle layer, `crates/scene/src/data/circles.rs`: its uniforms, drawn by wgpu and Metal alike). Thrown
 away at the end.
+
+Each change of a shader costs a build (`bun run build`: a few minutes once the caches are warm), and `port` needs a
+Google Chrome or Chromium installed ([Setup](./setup)): change several things between two builds.
 
 ## 9. Blurred circles (`blur`)
 

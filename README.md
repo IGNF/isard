@@ -53,7 +53,7 @@ General-purpose map libraries spend their time on things these maps do not need.
   relief), a survey of many files as one (a VPC, LiDAR HD over France), 3D Tiles points; colored by RGB, class, altitude or intensity, Eye-Dome Lighting, a point budget, picked.
 - 🧊 **Your own 3D.** glTF models at positions, instanced and picked; custom layers for your WebGPU or WebGL code or a three.js
   scene, in the map's frame and depth, with camera-relative matrices exact at any zoom.
-- 🦀 **Small and exact.** 278 KB of WebAssembly gzipped (452 KB once a 3D Tiles layer, a model or a point cloud is added), f64 on the CPU and f32 relative to the camera on the GPU
+- 🦀 **Exact, and loaded as needed.** The engine in one WebAssembly module (some 830 KB gzipped through WebGPU, 3D Tiles included), each format's decoder loaded apart with its first layer, f64 on the CPU and f32 relative to the camera on the GPU
   (centimetres at any zoom), frames on demand only, strict TypeScript types end to end.
 
 ## Quick start
@@ -170,7 +170,11 @@ crates/geodesy/    ellipsoids, the French geoid, the projections, the meridians'
 crates/core/       the base (camera, tiles in view, polygons) and the trades' folders                  tested natively
 crates/tiles3d/    3D Tiles tree, traversal and decoding                                                tested natively
 crates/lidar/      point clouds: COPC, EPT, Potree, octree hierarchy, traversal, LAZ chunks            tested natively
-crates/renderers/wgpu/ the WebAssembly engine on wgpu (WebGPU, or its WebGL2 fallback): the ground, the layers, picking
+crates/scene/      the scene without a GPU: each layer's state and draw lists, the frame's graph walked  tested natively
+crates/engine/     the map without a GPU: camera moves, layers, budgets, its host's ports (web, native)  tested natively
+crates/renderers/wgpu/ the engine exported to JavaScript, on wgpu (WebGPU, or its WebGL2 fallback); natively too
+crates/renderers/metal/ the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
+crates/renderers/scenes/ the scenes both renderers' tests draw alike
 crates/weather/    the grid module: GRIB2 and NetCDF read into grids, the wind, the flow's particles   tested natively
 crates/tools/      the command line isard: data reprojected, heights, panoramas prepared before the map tested natively
 packages/typescript/ the npm package isard: GeoMap, layer handles, overlays, workers

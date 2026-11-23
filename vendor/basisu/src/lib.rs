@@ -19,6 +19,11 @@
 //! `alloc`); the `zstd` feature implies `std`.
 
 #![cfg_attr(not(feature = "std"), no_std)]
+// With a feature off (`hdr`, `xuastc`, `legacy-targets`), the helpers only its paths call stay unused
+#![cfg_attr(
+    not(all(feature = "hdr", feature = "xuastc", feature = "legacy-targets")),
+    allow(dead_code, unused_variables)
+)]
 
 #[macro_use]
 extern crate alloc;

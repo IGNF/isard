@@ -16,8 +16,13 @@ crates/core/       the base (camera and its flat views, tile selection, draw lis
 crates/tiles3d/    3D Tiles tree, traversal and decoding (meshopt, quantization, b3dm, pnts, glb)
 crates/lidar/      point clouds: COPC (LAS header, octree hierarchy, LAZ chunks), the octree traversal; the LAZ
                    decoder is built apart, the point cloud module of the workers
-crates/renderers/wgpu/ the WebAssembly engine on wgpu: the ground, the layers (render/), picking, the passes; built twice,
-                   through WebGPU and through wgpu's WebGL2 fallback (its `webgl` feature)
+crates/scene/      the scene without a GPU: each layer's state and draw lists (a folder per trade), the frame's graph
+crates/engine/     the map without a GPU: its camera's moves, its layers and their loading within budgets, its host
+                   behind ports (a browser's, a native app's)
+crates/renderers/wgpu/ the engine exported to JavaScript, on wgpu: the ground, the layers' page API (render/), picking,
+                   the passes; built twice for the web, through WebGPU and through wgpu's WebGL2 fallback (its `webgl`
+                   feature), and natively
+crates/renderers/metal/ the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
 crates/weather/    GRIB2 and classic NetCDF files read into grids (a model's wind): the grid module of the basemap
                    workers; the flow layers' particles
 crates/tools/      the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
@@ -85,8 +90,10 @@ packages/typescript/test/ the same folders, a test per module mostly; shared/: t
 packages/typescript/vite.js the Vite plugin (isard/vite)
 ```
 
-`crates/geodesy`, `crates/core`, `crates/tiles3d`, `crates/lidar` and `crates/weather` have no GPU and no I/O: tested natively (the raster cache,
-the 3D Tiles state, the styles, the labels' placement are there); `crates/renderers/wgpu` is built for WebAssembly only. The package's pure
+`crates/geodesy`, `crates/core`, `crates/scene`, `crates/tiles3d`, `crates/lidar` and `crates/weather` have no GPU and no I/O: tested natively (the raster cache,
+the 3D Tiles state, the styles, the labels' placement are there); `crates/engine` has no GPU (its host behind ports, a
+browser's or a native app's); `crates/renderers/wgpu` is built for WebAssembly and natively, `crates/renderers/metal`
+natively on Apple's systems. The package's pure
 modules (MVT, style expressions, colors, glyphs) are tested by `bun test`.
 
 ## Commands
@@ -140,8 +147,9 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
 2. **The bindings**: the engine's methods are Rust functions exported by `#[wasm_bindgen]`, under their JavaScript name
    (`#[wasm_bindgen(js_name = addCircles)]` in `crates/renderers/wgpu/src/render/layers/features/circles.rs`); the build makes
    their TypeScript types (`packages/typescript/src/wasm/isard_webgpu.d.ts`).
-3. **The engine**: the layer's GPU side, its buffers and pipelines (`render/layers/features/circles.rs`), drawn each frame
-   among the others (`engine/frame.rs`), its WGSL in the core, one source for every renderer (`crates/core/src/draw/shaders/layers/features/circles.wgsl`). What does not need the GPU (geometry,
+3. **The engine**: the layer itself, its state and draw list without a GPU (`CircleLayer` in
+   `crates/scene/src/data/circles.rs`, re-exported by `render/layers/features/circles.rs`), drawn each frame among the
+   others (`engine/frame.rs`) by wgpu or Metal, its WGSL in the core, one source for every renderer (`crates/core/src/draw/shaders/layers/features/circles.wgsl`). What does not need the GPU (geometry,
    tile selection, label placement) lives in `crates/core`, the domain computations (projections, the geoid, the
    convergence) in `crates/geodesy`, tested natively (`cargo test`).
 4. **The example and the docs**: the example in its five versions, its page in `docs/` and its entry in

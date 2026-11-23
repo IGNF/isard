@@ -18,6 +18,32 @@ Two levels for a host, both kept possible:
    projections), drawn by the host with its own materials. The loosest coupling; the host rewrites the look.
 2. **Draw lists**: the host implements this contract, as `isard-metal` does: isard's pictures, the host a thin layer.
 
+**Not the custom layers.** [`addCustomLayer` and `isard/three`](../layers/custom) are the other way round: a three.js
+scene (or raw WebGPU or WebGL) drawn inside isard's frame, at its place among the layers. This page is about isard's
+scene drawn by someone else's engine.
+
+**What can be tried today.** Nothing of this contract is exported to JavaScript yet, and neither level has a JS API:
+it is Rust (`isard-core`, `isard-scene`, `isard-engine`). To see the lists a host would get, without a GPU:
+`cargo run --release -p isard-tools -- draws` (the scene's draw lists and the frame's walk) and `-- tiles` (the tiles
+a camera chooses); to see a second host drawing them, the native app on Metal
+(`cargo run --release -p isard-native -- --backend metal`).
+
+## Words
+
+| isard | WebGPU | three.js |
+|---|---|---|
+| a material (`Material`) | the pipelines of a shader module | a `ShaderMaterial` (or `RawShaderMaterial`) |
+| a step (`Step`) | a render pipeline's state: entry points, depth, stencil, blend | the material's `depthTest`, `depthWrite`, `blending`… |
+| a group (`Bindings`, `Group`) | a bind group | the material's uniforms and textures |
+| a table | a texture read with `textureLoad` (no filtering) | a `DataTexture`, `NearestFilter` |
+| an array, an atlas | a 2D array texture | a `DataArrayTexture` |
+| a target off the frame (`Offscreen`, `Gpu::target`) | a texture rendered into | a `WebGLRenderTarget` |
+| a draw list (`DrawList`) | the draws of one or more render passes | a layer's meshes, in order |
+| a dispatch list (`DispatchList`) | compute passes | none: three's WebGL renderer has no compute |
+| the blocks (`Material::Blocks`) | | the extruded buildings |
+| a probe (`probe`) | a small depth read back | a `readRenderTargetPixels` a frame later |
+| the slots (`Map::prepare_slots`) | | the map's layers, each prepared in its order |
+
 ## What a backend implements today
 
 ### The memory port (`isard_core::draw::gpu::Gpu`)
@@ -61,7 +87,9 @@ material that reads it), groups 1 to 3 the material's, each a slot of uniforms a
 A layer prepares, each frame, a **draw list**: its draws in order, each a material, a mesh and a group handle, spans of
 indices or instances; the passes it takes part in (`Pass`: `Color`, `Depth`, `Lights`, `Pick`, `Offscreen`). Its
 computations come as a **dispatch list** (`draw::compute`: a kernel, its groups, its workgroups: a 3D tile's splats
-sorted and projected), run before the frame.
+sorted and projected), run before the frame. A host without compute (three.js's `WebGLRenderer`, isard's own WebGL2
+fallback) does without: isard's fallback sorts the splats on the CPU instead
+(`crates/renderers/wgpu/src/render/layers/tiles3d/splats.rs`), the one list that needs compute today.
 
 ### The frame's graph (`isard_core::draw::graph`)
 
@@ -80,8 +108,10 @@ does not describe yet stays the backend's at its place (`Resources::backend`).
 3. The backend runs the dispatches, walks the graph (`isard_scene::graph::walk`) and encodes each node.
 4. After the frame: the probes and the depth copy read back (`Gpu::read`), the handles released.
 
-`apps/native`'s Metal mode is this loop end to end in some 1,300 lines (`app/metal.rs`): the reference for a
-new host.
+`apps/native`'s Metal mode is this loop end to end in some 1,300 lines (`apps/native/src/app/metal.rs`): the
+reference for a new host. Read it from `run` (the window and its loop), then the map's `frame` (its host's ports, the
+map prepared, `scene_lists`: the scene's lists for the frame), `dispatch` (the computations) and the renderer's
+`frame` (the graph walked and encoded).
 
 ## Conventions, implicit today
 
@@ -96,6 +126,11 @@ To write down as the contract's, so that a host that differs knows where:
   the canvas not sRGB.
 - **Multisampling**: the frame 4 samples a pixel, resolved; the targets off the frame single-sampled.
 - **Shaders**: WGSL the source; naga writes MSL (Metal), GLSL (WebGL2), and would write HLSL or SPIR-V.
+
+Against three.js's defaults: its `WebGLRenderer` clips depth from −1 to 1 (isard's custom layers already convert:
+`frame.matrixAt`), its color management converts to sRGB on output (`ColorManagement`, `outputColorSpace`) where
+isard writes colors as they are, and its matrices are f32 in world space where isard's are made in f64 around the
+camera; front faces are counterclockwise in both.
 
 ## What a host outside isard still needs
 
