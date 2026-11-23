@@ -1493,7 +1493,7 @@ fn tiles3d_splats_clipped() {
     splats_picture("tiles3d_splats_clipped", Some(&SPLATS_CLIP));
 }
 
-/// The splats' tile drawn by Metal from the scene's dispatches and list, cut by `clip` (`setClipVolume`'s numbers,
+/// The splats' tile drawn by Metal from the scene's dispatches and list, off the frame then laid over it, cut by `clip` (`setClipVolume`'s numbers,
 /// above the ellipsoid) if any, compared with wgpu's picture `name`
 fn splats_picture(name: &str, clip: Option<&[f64]>) {
     let Some(renderer) = Renderer::new() else {
@@ -1546,10 +1546,28 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
         drape: None,
     };
 
+    // Off the frame, as wgpu draws them: single-sampled into their own target, hidden by the camera's depth, then laid
+    // over the frame (`SplatsInto::Alone`)
+    let mut targets = Targets::default();
+
+    targets
+        .prepare(gpu, (WIDTH, HEIGHT), (false, true, false))
+        .expect("the frame's targets");
+
+    let depth = targets.camera_depth().expect("the camera's depth");
+
     draws.prepare(&frame, std::iter::once(ordered), &look);
-    draws.list_splats(gpu, (&[0], isard_scene::city::tiles3d::SplatsInto::Frame), |_| {
-        Some(&tile)
-    });
+    draws.list_splats(
+        gpu,
+        (
+            &[0],
+            isard_scene::city::tiles3d::SplatsInto::Alone {
+                size: (WIDTH, HEIGHT),
+                depth,
+            },
+        ),
+        |_| Some(&tile),
+    );
 
     let one = OneTile {
         draws: &draws,
@@ -1563,7 +1581,20 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
     renderer
         .dispatch((&view, &cut), &[(draws.dispatches(), &one)])
         .expect("the splats sorted and projected");
-    compare_cut(&renderer, (&view, &cut), &[(draws.list(), &one)], name);
+
+    // The frame's graph: the camera's depth, the splats off the frame, the frame with them laid over it
+    let scene = Scene {
+        ground: Vec::new(),
+        view: &view,
+        backdrop: None,
+        layers: vec![(draws.list(), &one as &dyn Resources).into()],
+        copies: &[],
+        shadows: None,
+        depth_copy: None,
+        clip: cut,
+    };
+
+    compare_nodes(&renderer, &walk(&scene, &targets), name);
 }
 
 /// A point cloud's draws (`isard_scene::lidar::points`) and its nodes' points, as the renderer reads them
