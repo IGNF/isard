@@ -1,7 +1,24 @@
 diff -ru --exclude=Cargo.lock a/Cargo.toml b/Cargo.toml
---- a/Cargo.toml	2026-11-20 20:56:54
-+++ b/Cargo.toml	2026-11-20 20:56:54
-@@ -62,7 +62,7 @@
+--- a/Cargo.toml	2026-11-23 07:50:22
++++ b/Cargo.toml	2026-11-23 07:50:22
+@@ -45,7 +45,16 @@
+ default = [
+     "std",
+     "zstd",
++    "hdr",
++    "xuastc",
++    "legacy-targets",
+ ]
++# The HDR sources (UASTC HDR 4x4, ASTC HDR 6x6, UASTC HDR 6x6) and their targets
++hdr = []
++# The XUASTC LDR sources
++xuastc = []
++# The PVRTC1, PVRTC2, ATC and FXT1 targets
++legacy-targets = []
+ libm = ["dep:libm"]
+ std = []
+ zstd = [
+@@ -62,7 +71,7 @@
  optional = true
  
  [dependencies.ruzstd]
@@ -10,9 +27,129 @@ diff -ru --exclude=Cargo.lock a/Cargo.toml b/Cargo.toml
  optional = true
  default-features = false
  
+diff -ru --exclude=Cargo.lock a/src/basis.rs b/src/basis.rs
+--- a/src/basis.rs	2026-11-23 07:50:22
++++ b/src/basis.rs	2026-11-23 07:50:22
+@@ -537,6 +537,7 @@
+                 dispatch::transcode_uastc(img, self.has_alpha, bx, by, lw, lh, fmt, flags, out)
+             }
+             // Same raw-slice framing as UASTC LDR, HDR per-target dispatch.
++            #[cfg(feature = "hdr")]
+             BasisSourceFormat::UastcHdr4x4 => {
+                 let img = self.uastc_slice(image, level)?;
+                 dispatch::transcode_uastc_hdr(img, bx, by, lw, lh, fmt, out)
+@@ -560,6 +561,7 @@
+                 )
+             }
+             // Raw 6x6 HDR blocks, same slice framing, HDR per-target dispatch.
++            #[cfg(feature = "hdr")]
+             BasisSourceFormat::AstcHdr6x6 => {
+                 let img = self.uastc_slice(image, level)?;
+                 dispatch::transcode_astc_hdr_6x6(img, bx, by, lw, lh, fmt, flags, out)
+@@ -567,6 +569,7 @@
+             // The slice is one intermediate stream; decompress it to raw ASTC
+             // HDR 6x6 blocks, then the raw 6x6 paths take over. The decoded
+             // dimensions must match the slice's recorded dimensions.
++            #[cfg(feature = "hdr")]
+             BasisSourceFormat::UastcHdr6x6 => {
+                 let stream = self.uastc_slice(image, level)?;
+                 let (blocks, dec_w, dec_h) = crate::uastc_hdr_6x6::decode_6x6_hdr(stream)?;
+@@ -577,6 +580,11 @@
+             }
+             // The slice is one XUASTC stream; the transcode layer validates
+             // the stream header against the slice's block counts.
++            #[cfg(not(feature = "hdr"))]
++            BasisSourceFormat::UastcHdr4x4 | BasisSourceFormat::AstcHdr6x6 | BasisSourceFormat::UastcHdr6x6 => None,
++            #[cfg(not(feature = "xuastc"))]
++            BasisSourceFormat::XuastcLdr(_) => None,
++            #[cfg(feature = "xuastc")]
+             BasisSourceFormat::XuastcLdr(b) => {
+                 let stream = self.uastc_slice(image, level)?;
+                 crate::xuastc::transcode::transcode_xuastc(
+diff -ru --exclude=Cargo.lock a/src/dispatch.rs b/src/dispatch.rs
+--- a/src/dispatch.rs	2026-11-23 07:50:22
++++ b/src/dispatch.rs	2026-11-23 07:50:22
+@@ -100,12 +100,14 @@
+         },
+         // PVRTC1_4_RGBA is image-global with alpha; without an alpha slice it
+         // falls back to the RGB path.
++        #[cfg(feature = "legacy-targets")]
+         target::PVRTC1_4_RGBA => match alpha {
+             Some(a) => t.transcode_slice_pvrtc1_4_rgba(rgb, a, bx, by, vid, out),
+             None => t.transcode_slice_pvrtc1_4_rgb(rgb, bx, by, vid.map(|(c, _)| c), out),
+         },
+         // PVRTC1 is image-global: per-block bounding-box endpoints, then a
+         // whole-image modulation pass. Opaque (alpha ignored).
++        #[cfg(feature = "legacy-targets")]
+         target::PVRTC1_4_RGB => {
+             t.transcode_slice_pvrtc1_4_rgb(rgb, bx, by, vid.map(|(c, _)| c), out)
+         }
+@@ -132,12 +134,16 @@
+             Some(a) => t.transcode_image_eac_rg11(rgb, a, bx, by, vid, out),
+             None => t.transcode_slice_eac_rg11_opaque(rgb, bx, by, vid.map(|(c, _)| c), out),
+         },
++        #[cfg(feature = "legacy-targets")]
+         target::ATC_RGB => t.transcode_slice_atc(rgb, bx, by, vid.map(|(c, _)| c), out),
++        #[cfg(feature = "legacy-targets")]
+         target::ATC_RGBA => match alpha {
+             Some(a) => t.transcode_image_atc_rgba(rgb, a, bx, by, vid, out),
+             None => t.transcode_slice_atc_rgba_opaque(rgb, bx, by, vid.map(|(c, _)| c), out),
+         },
++        #[cfg(feature = "legacy-targets")]
+         target::PVRTC2_4_RGB => t.transcode_slice_pvrtc2_rgb(rgb, bx, by, vid.map(|(c, _)| c), out),
++        #[cfg(feature = "legacy-targets")]
+         target::PVRTC2_4_RGBA => match alpha {
+             Some(a) => t.transcode_image_pvrtc2_rgba(rgb, a, bx, by, vid, out),
+             None => t.transcode_slice_pvrtc2_rgba_opaque(rgb, bx, by, vid.map(|(c, _)| c), out),
+@@ -149,6 +155,7 @@
+         target::ETC1_RGB => t.transcode_slice_etc1(rgb, bx, by, vid.map(|(c, _)| c), out),
+         // FXT1 has an 8x4 block (the only such target): output grid is
+         // ceil(w/8)*ceil(h/4), two ETC1S 4x4 blocks per FXT1 block.
++        #[cfg(feature = "legacy-targets")]
+         target::FXT1_RGB => t.transcode_slice_fxt1(rgb, bx, by, lw, lh, vid.map(|(c, _)| c), out),
+         target::RGB565 => {
+             t.transcode_slice_565(rgb, bx, by, lw, lh, false, vid.map(|(c, _)| c), out)
+@@ -189,9 +196,11 @@
+     // PVRTC1 is image-global: it can't go through the per-block loop. Build the
+     // whole image at once (per-block bounding-box endpoints, then a whole-image
+     // modulation pass). `None` for non-pow2 dimensions.
++    #[cfg(feature = "legacy-targets")]
+     if fmt == target::PVRTC1_4_RGB {
+         return crate::pvrtc::transcode_uastc_pvrtc1_4_rgb(img, bx, by, out);
+     }
++    #[cfg(feature = "legacy-targets")]
+     if fmt == target::PVRTC1_4_RGBA {
+         // a source with no alpha channel is encoded as PVRTC1_4_RGB instead;
+         // both variants produce the same block layout and output size
+@@ -339,6 +348,7 @@
+ /// uncompressed targets use as the output row pitch and row count. The HDR
+ /// path takes no decode flags. `None` for an unsupported target (only HDR
+ /// targets are valid here), a short input, or a block the ASTC decode rejects.
++#[cfg(feature = "hdr")]
+ pub fn transcode_uastc_hdr(
+     img: &[u8],
+     bx: u32,
+@@ -413,7 +423,9 @@
+         target::ETC2_RGBA => Target4x4::Etc2Rgba,
+         // Unlike the UASTC path, the raw-ASTC RGBA target never downgrades
+         // to RGB for opaque files; it always encodes RGBA endpoints.
++        #[cfg(feature = "legacy-targets")]
+         target::PVRTC1_4_RGB => Target4x4::Pvrtc1Rgb,
++        #[cfg(feature = "legacy-targets")]
+         target::PVRTC1_4_RGBA => Target4x4::Pvrtc1Rgba,
+         target::BC7_RGBA => Target4x4::Bc7,
+         _ => return None,
+@@ -429,6 +441,7 @@
+ /// HIGH_QUALITY enables the encoder's 2-subset search), or the uncompressed
+ /// half-float/9E5 rasters.
+ #[allow(clippy::too_many_arguments)]
++#[cfg(feature = "hdr")]
+ pub fn transcode_astc_hdr_6x6(
+     img: &[u8],
+     bx: u32,
 diff -ru --exclude=Cargo.lock a/src/transcoder.rs b/src/transcoder.rs
---- a/src/transcoder.rs	2026-11-20 20:56:54
-+++ b/src/transcoder.rs	2026-11-20 20:57:13
+--- a/src/transcoder.rs	2026-11-23 07:50:22
++++ b/src/transcoder.rs	2026-11-23 07:50:22
 @@ -57,7 +57,7 @@
  #[cfg(feature = "zstd")]
  fn zstd_inflate(comp: &[u8], want: usize) -> Option<Vec<u8>> {
@@ -22,9 +159,59 @@ diff -ru --exclude=Cargo.lock a/src/transcoder.rs b/src/transcoder.rs
      let mut out = vec![0u8; want];
      // Require an exact fill: read_exact errors if the stream yields fewer bytes.
      dec.read_exact(&mut out).ok()?;
+@@ -331,15 +331,21 @@
+             // UASTC (LDR/HDR) and the raw ASTC sources share the level/slice
+             // layout (contiguous raw 16-byte blocks per image); only the
+             // per-target dispatch differs.
+-            BasisFormat::Uastc
+-            | BasisFormat::UastcHdr4x4
+-            | BasisFormat::AstcLdr(_)
+-            | BasisFormat::AstcHdr6x6 => {
++            BasisFormat::Uastc | BasisFormat::AstcLdr(_) => {
+                 self.transcode_raw_level(level, layer, face, fmt, flags, bx, by, lw, lh, out)
+             }
++            #[cfg(feature = "hdr")]
++            BasisFormat::UastcHdr4x4 | BasisFormat::AstcHdr6x6 => {
++                self.transcode_raw_level(level, layer, face, fmt, flags, bx, by, lw, lh, out)
++            }
++            #[cfg(not(feature = "hdr"))]
++            BasisFormat::UastcHdr4x4 | BasisFormat::AstcHdr6x6 | BasisFormat::UastcHdr6x6 => None,
++            #[cfg(not(feature = "xuastc"))]
++            BasisFormat::XuastcLdr(_) => None,
+             // The XUASTC stream's slice comes from the SGD descs like the 6x6
+             // intermediate; the transcode layer validates the stream header
+             // against the level's block counts.
++            #[cfg(feature = "xuastc")]
+             BasisFormat::XuastcLdr(b) => {
+                 let face_count = self.header.face_count.max(1);
+                 let image_index = (level * self.header.layer_count.max(1) * face_count
+@@ -356,6 +362,7 @@
+             }
+             // The intermediate stream decompresses to raw ASTC HDR 6x6 blocks
+             // first; the per-target paths are then the raw 6x6 ones.
++            #[cfg(feature = "hdr")]
+             BasisFormat::UastcHdr6x6 => {
+                 let face_count = self.header.face_count.max(1);
+                 let image_index = (level * self.header.layer_count.max(1) * face_count
+@@ -431,6 +438,7 @@
+         let img = level_data.get(img_ofs..img_ofs + total_2d)?;
+ 
+         match self.header.format {
++            #[cfg(feature = "hdr")]
+             BasisFormat::UastcHdr4x4 => {
+                 dispatch::transcode_uastc_hdr(img, bx, by, lw, lh, fmt, out)
+             }
+@@ -447,6 +455,7 @@
+                 self.header.has_alpha,
+                 out,
+             ),
++            #[cfg(feature = "hdr")]
+             BasisFormat::AstcHdr6x6 => {
+                 dispatch::transcode_astc_hdr_6x6(img, bx, by, lw, lh, fmt, flags, out)
+             }
 diff -ru --exclude=Cargo.lock a/src/xuastc/decode.rs b/src/xuastc/decode.rs
---- a/src/xuastc/decode.rs	2026-11-20 20:56:54
-+++ b/src/xuastc/decode.rs	2026-11-20 20:57:13
+--- a/src/xuastc/decode.rs	2026-11-23 07:50:22
++++ b/src/xuastc/decode.rs	2026-11-23 07:50:22
 @@ -143,7 +143,7 @@
      // The frame may legitimately decode to fewer bytes than its declared
      // content size, so the output is truncated to what actually decoded;
