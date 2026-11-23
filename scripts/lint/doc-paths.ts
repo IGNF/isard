@@ -4,7 +4,8 @@
  * `docs/.vitepress`), the READMEs and CONTRIBUTING.md. A README may cite a path from its own folder (a crate's
  * `tests/proj.rs`). A file moved or renamed without its mentions fails here rather than leaving a reader on a dead
  * path. A path with a placeholder (`crates/<crate>/`, `*`) is a pattern, not a path, what a command writes
- * (`tests/visual/out`) is not there before it runs, and the CHANGELOG is history: none is checked.
+ * (`tests/visual/out` and `report`, the site's `docs/public/live`, `sandbox` and `stackblitz`, a build's `dist` and
+ * the package's `src/wasm`) is not there before it runs, and the CHANGELOG is history: none is checked.
  *
  *   bun scripts/lint/doc-paths.ts
  */
@@ -16,7 +17,7 @@ const root = join(import.meta.dir, '../..');
 const SKIPPED = new Set(['node_modules', 'dist', 'public', 'cache', 'reference', 'target']);
 const PATH = /(?<![\w./@-])(?:crates|packages|apps|scripts|examples|tests|integrations|vendor|fuzz|docs)\/[\w./-]+/g;
 /** What a command writes, absent until it runs */
-const WRITTEN = /^tests\/visual\/out\b/;
+const WRITTEN = /^(tests\/visual\/(out|report)|docs\/public\/(live|sandbox|stackblitz))\b|\/(dist|src\/wasm)(\/|$)/;
 
 /** The files under a folder whose names match */
 const filesOf = (dir: string, matches: RegExp): string[] =>
