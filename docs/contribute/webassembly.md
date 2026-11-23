@@ -25,6 +25,18 @@ wasm-opt -O3 … packages/typescript/src/wasm/isard_geodesy_bg.wasm
    and prints the install command ([Setup](./setup)).
 3. **wasm-opt** (binaryen) makes the module about a third smaller and drops its debug sections.
 
+`wasm32-unknown-unknown` is a target triple, `architecture-vendor-system` (a Mac is `aarch64-apple-darwin`):
+
+- `wasm32`: WebAssembly with 32-bit memory addresses, so 4 GB of memory at most;
+- `unknown` vendor: none in particular;
+- `unknown` system: none. The module has no files, no network, no console and no clock of its own: what it needs from
+  outside, it imports as JavaScript functions, and wasm-bindgen writes that bridge. The engine gets the clock, the
+  network and the images from its host (the `Host` trait, `crates/engine/src/host.rs`): the page on the web, the
+  window natively.
+
+Other targets exist for other hosts, such as `wasm32-wasip1` (WASI, a system interface for WebAssembly outside the
+browser); a web page with wasm-bindgen takes `wasm32-unknown-unknown`.
+
 These files are written by the build and not committed: run `bun run build` once after a clone, and again after
 changing a crate's exported functions.
 
