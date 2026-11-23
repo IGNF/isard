@@ -165,18 +165,7 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
             .collect()
     };
     let solid = drawn_in(Pass::Depth);
-    let pair = |(color, depth): &'a (Image, Image)| {
-        Some(Target {
-            colors: vec![color],
-            depth: Some(depth),
-            layer: 0,
-            load_colors: false,
-            depth_ops: isard_core::draw::graph::DepthOps {
-                load: false,
-                keep: true,
-            },
-        })
-    };
+    let pair = |(color, depth): &'a (Image, Image)| Some(depth_target((color, depth)));
     let mut nodes: Vec<Drawn<'a>> = Vec::new();
 
     for node in FRAME {
@@ -263,6 +252,44 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
     }
 
     nodes
+}
+
+/// A depth packed in `color` with its `depth`, both cleared, the depth kept: the sun's map's, the camera's, a probe's
+fn depth_target<'a>((color, depth): (&'a Image, &'a Image)) -> Target<'a> {
+    Target {
+        colors: vec![color],
+        depth: Some(depth),
+        layer: 0,
+        load_colors: false,
+        depth_ops: isard_core::draw::graph::DepthOps {
+            load: false,
+            keep: true,
+        },
+    }
+}
+
+/// The solid surfaces of `lists` (those drawing a depth) seen from `view`, their depth packed into `target` (a color
+/// and its depth: `TargetFormat::Packed`, `TargetFormat::Depth`): a probe's (`isard_engine::probe`), its view off the
+/// camera's; `name` the node it is drawn as
+#[must_use]
+pub fn depth_node<'a>(
+    view: &'a View,
+    target: (&'a Image, &'a Image),
+    lists: Lists<'a>,
+    name: &'static str,
+) -> Drawn<'a> {
+    Drawn {
+        view,
+        off_camera: true,
+        clip: isard_core::draw::view::NO_CLIP,
+        target: Some(depth_target(target)),
+        parts: vec![Part {
+            node: name,
+            pass: Pass::Depth,
+            lists: lists.into_iter().filter(|l| l.list.draws_in(Pass::Depth)).collect(),
+            copies: &[],
+        }],
+    }
 }
 
 /// The camera's depth copied small (`depth_copy`), while a frame copies it; `name` the graph's node's

@@ -3,38 +3,18 @@
 //! any backend's), at once (`surface`, the camera's pivot and grab). On the WebGL2 fallback each copy read back costs
 //! a fence and a read of the buffer, which the browser warns about
 //!
-//! What stands at a position (`surfaceAt`), and the ground a camera without relief settles on (the streets of a mesh
-//! under the center) are measured looking straight down at it: a probe drawn after the frame, one at a time, read back
-//! a frame or two later, its last answer kept and measured again every `PROBE_MS` at most. Whether a point sees
-//! another (`lineOfSight`) is measured so too, the probe looking from the one at the other (`isard_core::analysis::sight`)
+//! What stands at a position (`surfaceAt`), the relief as drawn there, whether a point sees another (`lineOfSight`)
+//! and the camera's own questions are measured by probes (`isard_engine::probe`: what is asked, when, the answers);
+//! wgpu draws them: the solid scene's depth seen from the probe after the frame, into a target of its own, its block
+//! read back through the GPU's memory
 
 use crate::engine::{Engine, scene};
 use crate::layer::Encode;
-use glam::{DVec2, DVec3, DVec4};
-use isard_core::view::camera::{self, Camera, View};
-use isard_core::view::cube::{DOWN, face_view};
-use isard_engine::navigation::{Arm, EyeTop};
-use isard_scene::depth_copy::unpack_depth;
-use std::collections::HashMap;
+#[cfg(target_arch = "wasm32")]
+use isard_core::view::camera;
+use isard_core::view::camera::View;
+use isard_engine::probe::{Look, SIDE, SightMeasure};
 use wasm_bindgen::prelude::*;
-
-/// A probe looks down from this high over the ground (metres)
-const ABOVE: f64 = 2000.0;
-/// Pixels across a probe's face (90°): some 30 m each at a city's height; an odd number, a middle pixel
-const SIDE: u32 = 125;
-/// The pixels read each side of the middle one: the lowest of them is the floor (the street between roofs, not the
-/// spire that happens to stand under the center)
-const AROUND: u32 = 2;
-/// Pixels of a side of the block a probe reads
-const BLOCK: u32 = 2 * AROUND + 1;
-/// A probe's answer measured again after this long (ms)
-const PROBE_MS: f64 = 250.0;
-/// Positions of `surfaceAt` kept at most
-const KEPT: usize = 256;
-/// Metres under the relief's copy a top measured is taken for the plane drawn before the relief arrived there
-const UNDER_RELIEF: f64 = 50.0;
-/// The camera's arm, and the top round its eye, measured again after this long at most (ms, `arm_hit`, `top_round_eye`)
-const ARM_MS: f64 = 100.0;
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
@@ -54,273 +34,11 @@ impl Engine {
     }
 }
 
-/// What a probe measures: the floor of the meshes carrying their own ground round the camera's center, the top of
-/// what stands at a position (its longitude's and latitude's bits), or the first surface on a line of sight (its ends'
-/// longitudes, latitudes and heights above the ground)
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Ask {
-    Floor,
-    At([u64; 2]),
-    Sight([u64; 6]),
-    /// The relief as drawn at a position (its longitude's and latitude's bits), the layers left out: where an
-    /// observer stands (`relief_drawn`)
-    Relief([u64; 2]),
-    /// The first layer's surface on the camera's arm, from the point it orbits to its eye (its ends' longitudes',
-    /// latitudes' and altitudes' bits, metres): what the eye must stay before (`arm_hit`)
-    Arm([u64; 6]),
-    /// The highest layer's surface within a reach of the camera's eye (its longitude's, latitude's and reach's bits,
-    /// metres): whether the eye stands among the buildings (`top_round_eye`)
-    Eye([u64; 3]),
-}
-
-/// A probe on its way back: what it measures, the view it looked with and the camera's, a line of sight's ends (the
-/// camera's local frame), its block read back through the GPU's memory (`Gpu::read`)
-struct Pending {
-    ask: Ask,
-    views: (View, View),
-    line: Option<(DVec3, DVec3)>,
-    read: isard_core::draw::gpu::Read,
-}
-
-/// The top measured at `at` (degrees), unless far under the relief's copy `relief` there (the plane z = 0 drawn
-/// before the relief's tiles arrived there)
-fn drawn_top(tops: Option<&Tops>, [lon, lat]: [f64; 2], relief: Option<f64>) -> Option<f64> {
-    tops.and_then(|t| t.get(&[lon.to_bits(), lat.to_bits()]))
-        .and_then(|(_, top)| *top)
-        .filter(|top| above_relief(*top, relief))
-}
-
-/// Whether an altitude measured is the surface drawn, not the plane drawn before the relief arrived: that plane at 0,
-/// far under the relief's copy (`UNDER_RELIEF`). A coarse tile of the relief drawn under a sharp summit stands far
-/// under its copy too (the Aiguille du Midi's, 90 m in a view of the massif), but well above 0
-fn above_relief(measured: f64, relief: Option<f64>) -> bool {
-    relief.is_none_or(|r| measured >= r - UNDER_RELIEF || measured.abs() > UNDER_RELIEF)
-}
-
-/// What a line of sight measured: the fraction of it before its first surface (Infinity for none), its length
-/// (metres), whether its second point is seen, its ends' altitudes (metres)
-pub(in crate::engine) struct SightMeasure {
-    pub(in crate::engine) fraction: f64,
-    pub(in crate::engine) metres: f64,
-    pub(in crate::engine) seen: bool,
-    pub(in crate::engine) altitudes: [f64; 2],
-}
-
-/// The tops measured (`surfaceAt`), per position's bits: when, the altitude of the top (None: nothing there)
-type Tops = HashMap<[u64; 2], (f64, Option<f64>)>;
-
-/// The relief as drawn at a position (`relief_drawn`): when it was asked for or measured, the altitude measured, the
-/// relief's copy there when asked (measured again once the copy changes, finer tiles arrived)
-#[derive(Clone, Copy)]
-struct Ground {
-    when: f64,
-    drawn: Option<f64>,
-    relief: Option<f64>,
-}
-
-/// The probes: their target and view, those asked for, the one on its way back, the answers kept
-pub(in crate::engine) struct Probe {
+/// What wgpu draws the probes into: the solid scene's depth (`SIDE` pixels square, packed in a color) and the view's
+/// group the probe looks with
+pub(in crate::engine) struct ProbeTarget {
     target: scene::SceneDepth,
     view: (wgpu::Buffer, wgpu::BindGroup),
-    asked: Vec<Ask>,
-    pending: Option<Pending>,
-    /// The floor under the center: where and when it was asked, whether tiles were loading then, the last altitude
-    /// measured
-    floor: Option<(DVec2, f64, bool)>,
-    floor_altitude: Option<f64>,
-    /// Per position of `surfaceAt`: when it was measured, the altitude of its top (None: nothing there)
-    tops: Tops,
-    /// Per position of `relief_drawn`: when it was measured, the altitude of the relief as drawn there
-    grounds: HashMap<[u64; 2], Ground>,
-    /// Per line of `lineOfSight`: when it was measured, the fraction of it before its first surface (None: none); a
-    /// few lines, searched in turn
-    sights: Vec<([u64; 6], f64, Option<f64>)>,
-    /// The camera's arm last asked for, and when (ms)
-    arm_asked: Option<([u64; 6], f64)>,
-    /// The camera's arm last measured
-    arm: Option<Arm>,
-    /// The top round the eye last asked for, and when (ms); the last one measured
-    eye_asked: Option<([u64; 3], f64)>,
-    eye_top: Option<EyeTop>,
-}
-
-impl Probe {
-    /// The floor under the center was last asked while tiles loaded: maybe on coarser tiles than those drawn now
-    pub(in crate::engine) fn floor_measured_loading(&self) -> bool {
-        self.floor.is_some_and(|(_, _, loading)| loading)
-    }
-
-    fn new(memory: &crate::render::draw::memory::Memory, views: &crate::render::shared::view::ViewBinding) -> Self {
-        Self {
-            target: scene::SceneDepth::new(memory, (SIDE, SIDE)),
-            view: views.separate_group(memory.device()),
-            asked: Vec::new(),
-            pending: None,
-            floor: None,
-            floor_altitude: None,
-            tops: HashMap::new(),
-            grounds: HashMap::new(),
-            sights: Vec::new(),
-            arm_asked: None,
-            arm: None,
-            eye_asked: None,
-            eye_top: None,
-        }
-    }
-
-    /// A line of sight's answer kept: the fraction of it before its first surface (None: none)
-    fn answer_sight(&mut self, key: [u64; 6], before: Option<f64>) {
-        self.sights.retain(|(line, ..)| *line != key);
-        if self.sights.len() >= KEPT {
-            self.sights.remove(0);
-        }
-        self.sights.push((key, crate::host::now(), before));
-    }
-
-    /// The top round the eye's answer kept, from its block's altitudes; whether it changed
-    fn answer_eye(&mut self, altitudes: &[Option<f64>]) -> bool {
-        let answer = EyeTop {
-            top: altitudes.iter().flatten().copied().reduce(f64::max),
-        };
-        let changed = self.eye_top.is_none_or(|was| was.top != answer.top);
-
-        self.eye_top = Some(answer);
-
-        changed
-    }
-
-    /// Asks for a probe, unless it is asked for already; false while the same is on its way back (drawn before now)
-    fn ask(&mut self, ask: Ask) -> bool {
-        if self.pending.as_ref().is_some_and(|p| p.ask == ask) {
-            return false;
-        }
-        // The camera's latest arm and eye only: those asked for before it moved are of no use any more
-        if matches!(ask, Ask::Arm(_)) {
-            self.asked.retain(|asked| !matches!(asked, Ask::Arm(_)));
-        }
-        if matches!(ask, Ask::Eye(_)) {
-            self.asked.retain(|asked| !matches!(asked, Ask::Eye(_)));
-        }
-        if !self.asked.contains(&ask) {
-            self.asked.push(ask);
-        }
-
-        true
-    }
-
-    /// Reads the probe back once the GPU's memory has it (`memory`): its answer kept; whether it changed
-    fn poll(&mut self, memory: &crate::render::draw::memory::Memory) -> bool {
-        let Some(read) = self
-            .pending
-            .as_ref()
-            .and_then(|pending| isard_core::draw::gpu::Gpu::take(memory, &pending.read))
-        else {
-            return false;
-        };
-        let Some(pending) = self.pending.take() else {
-            return false;
-        };
-        let (look, view) = &pending.views;
-        // The block's depths (0 to 1), rows from the top; None where nothing was drawn
-        let depths: Vec<Option<f64>> = match read {
-            Ok(bytes) if bytes.len() >= (BLOCK * BLOCK * 4) as usize => bytes
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|&texel| unpack_depth(texel))
-                .collect(),
-            _ => Vec::new(),
-        };
-        let middle = (BLOCK * BLOCK / 2) as usize;
-        let altitudes: Vec<Option<f64>> = depths
-            .iter()
-            .enumerate()
-            .map(|(k, depth)| {
-                let (i, j) = (k as u32 % BLOCK, k as u32 / BLOCK);
-                // The block's pixel in the face (rows from the top)
-                let (x, y) = (SIDE / 2 - AROUND + i, SIDE / 2 - AROUND + j);
-                let ndc = |p: u32| 2.0 * (f64::from(p) + 0.5) / f64::from(SIDE) - 1.0;
-
-                depth.map(|depth| {
-                    let p = look.inverse * DVec4::new(ndc(x), -ndc(y), 2.0 * depth - 1.0, 1.0);
-
-                    Camera::altitude_of(view, p.truncate() / p.w)
-                })
-            })
-            .collect();
-
-        match pending.ask {
-            Ask::Floor => {
-                let floor = altitudes.into_iter().flatten().reduce(f64::min);
-                // Over nothing, the last floor is kept
-                let changed = floor.is_some() && floor != self.floor_altitude;
-
-                self.floor_altitude = floor.or(self.floor_altitude);
-
-                changed
-            }
-            Ask::At(key) => {
-                let top = altitudes.get(middle).copied().flatten();
-                // A frame asked for only when the answer changed: measured again with nothing new, the map rests
-                let changed = self.tops.get(&key).is_none_or(|(_, was)| *was != top);
-
-                if self.tops.len() >= KEPT {
-                    self.tops.clear();
-                }
-                self.tops.insert(key, (crate::host::now(), top));
-
-                changed
-            }
-            Ask::Relief(key) => {
-                let drawn = altitudes.get(middle).copied().flatten();
-                let Some(ground) = self.grounds.get_mut(&key) else {
-                    return false;
-                };
-                let changed = ground.drawn != drawn;
-
-                ground.when = crate::host::now();
-                ground.drawn = drawn;
-
-                changed
-            }
-            Ask::Eye(_) => self.answer_eye(&altitudes),
-            Ask::Arm(key) => {
-                let before = pending
-                    .line
-                    .zip(depths.get(middle).copied().flatten())
-                    .map(|(line, depth)| isard_core::analysis::sight::fraction(look, line, depth))
-                    .filter(|&f| f < 1.0);
-                let metres = pending.line.map_or(0.0, |(a, b)| {
-                    (b - a).length() / view.pixels_per_metre(f64::from_bits(key[1]))
-                });
-                let changed = self.arm.is_none_or(|was| was.before != before);
-
-                self.arm = Some(Arm {
-                    ends: key.map(f64::from_bits),
-                    metres,
-                    before,
-                });
-
-                changed
-            }
-            Ask::Sight(key) => {
-                let before = pending
-                    .line
-                    .zip(depths.get(middle).copied().flatten())
-                    .map(|(line, depth)| isard_core::analysis::sight::fraction(look, line, depth));
-
-                let changed = self
-                    .sights
-                    .iter()
-                    .find(|(line, ..)| *line == key)
-                    .is_none_or(|(_, _, was)| *was != before);
-
-                self.answer_sight(key, before);
-
-                changed
-            }
-        }
-    }
 }
 
 impl Engine {
@@ -331,147 +49,48 @@ impl Engine {
             return;
         };
 
-        if probe.poll(&self.shared.memory) || probe.pending.is_some() {
+        if probe.poll(&self.shared.memory, crate::host::now()) || probe.pending() {
             (self.redraw)();
         }
     }
 
-    /// Draws the next probe asked for, after the frame (none while one is on its way back): the solid scene seen
-    /// straight down at its position, the 3D Tiles' matrices aimed at it, a block round the middle copied out
+    /// Draws the next probe asked for, after the frame (none while one is on its way back): the solid scene's depth as
+    /// the probe sees it, a block round its middle read back
     pub(in crate::engine) fn run_probe(&mut self) {
-        let Some(mut probe) = self.probe.take() else {
+        let Some(view) = self.map.nav.drawn.clone() else {
             return;
         };
+        let center = self.map.nav.camera.center;
+        let look = {
+            let ground = crate::engine::ground!(self);
 
-        if probe.pending.is_none()
-            && !probe.asked.is_empty()
-            && let Some(view) = self.map.nav.drawn.clone()
-        {
-            let ask = probe.asked.remove(0);
-            let looked = match ask {
-                Ask::Floor => Some((
-                    self.looking_down(camera::lon_lat(self.map.nav.camera.center), &view),
-                    None,
-                )),
-                Ask::At([lon, lat]) | Ask::Relief([lon, lat]) => {
-                    let at = DVec2::new(f64::from_bits(lon), f64::from_bits(lat));
+            self.probe
+                .as_mut()
+                .and_then(|probe| probe.next((&view, center), &ground, crate::host::now()))
+        };
 
-                    Some((self.looking_down(at, &view), None))
-                }
-                Ask::Eye([lon, lat, reach]) => {
-                    let at = DVec2::new(f64::from_bits(lon), f64::from_bits(lat));
+        if let Some(look) = look {
+            let read = self.probe_with(&look);
 
-                    Some((self.looking_down_within(at, f64::from_bits(reach), &view), None))
-                }
-                Ask::Arm(bits) => {
-                    let [lon, lat, altitude, to_lon, to_lat, to_altitude] = bits.map(f64::from_bits);
-                    let line = (
-                        view.geodetic(DVec3::new(lon, lat, altitude)),
-                        view.geodetic(DVec3::new(to_lon, to_lat, to_altitude)),
-                    );
-                    let sight = isard_core::analysis::sight::view(&view, line, view.pixels_per_metre(lat));
-
-                    // Too short to look along: nothing on it
-                    if sight.is_none() {
-                        probe.arm = None;
-                    }
-
-                    sight.map(|s| (s, Some(line)))
-                }
-                Ask::Sight(bits) => {
-                    let (line, _) = self.sight_line(bits.map(f64::from_bits), &view, Some(&probe.tops));
-                    let sight =
-                        isard_core::analysis::sight::view(&view, line, view.pixels_per_metre(f64::from_bits(bits[1])));
-
-                    // A line too short to look along (under a centimetre): nothing in the way, answered at once
-                    if sight.is_none() {
-                        probe.answer_sight(bits, None);
-                    }
-
-                    sight.map(|s| (s, Some(line)))
-                }
-            };
-
-            probe.pending = looked.map(|(look, line)| self.probe_with(&mut probe, ask, (look, view), line));
+            if let Some(probe) = &mut self.probe {
+                probe.sent(look, view, read);
+            }
         }
-        self.probe = Some(probe);
     }
 
-    /// The view looking straight down at `at` (degrees) from `ABOVE`, in the camera's `view`
-    fn looking_down(&self, at: DVec2, view: &View) -> View {
-        let ground = self.relief_at(camera::mercator(at.x, at.y)).unwrap_or(0.0);
-        let per_metre = view.pixels_per_metre(at.y);
-        let top = view.geodetic(DVec3::new(at.x, at.y, ground + ABOVE));
-
-        face_view(view, top, DOWN, per_metre, (ABOVE + 1000.0) * per_metre)
-    }
-
-    /// The view looking straight down at `at` (degrees) from `ABOVE`, narrowed so that the block read covers `reach`
-    /// metres each side of it at the ground
-    fn looking_down_within(&self, at: DVec2, reach: f64, view: &View) -> View {
-        let ground = self.relief_at(camera::mercator(at.x, at.y)).unwrap_or(0.0);
-        let per_metre = view.pixels_per_metre(at.y);
-        let top = view.geodetic(DVec3::new(at.x, at.y, ground + ABOVE));
-        // The face's half width at the ground: the block's `AROUND` pixels and a half cover `reach`
-        let half = reach * f64::from(SIDE) / f64::from(BLOCK);
-
-        view.looking(
-            (top, DVec3::NEG_Z, DVec3::NEG_Y),
-            (2.0 * (half / ABOVE).atan(), 1.0),
-            (per_metre, (ABOVE + 1000.0) * per_metre),
-        )
-    }
-
-    /// A line of sight's ends in the camera's `view` (as `sight_line`, on the surfaces measured so far)
-    pub(in crate::engine) fn sight_ends(&self, ends: [f64; 6], view: &View) -> (DVec3, DVec3) {
-        self.sight_line(ends, view, self.probe.as_ref().map(|p| &p.tops)).0
-    }
-
-    /// A line of sight's ends in the camera's `view`, and their altitudes (metres): each its height above the surface
-    /// drawn under it (`tops`: the probes' tops, the relief as drawn, a roof, a mesh), the relief's copy until measured.
-    /// On the relief's copy alone, an end on a sharp summit would stand inside the finer relief drawn
-    fn sight_line(
-        &self,
-        [lon, lat, height, to_lon, to_lat, to_height]: [f64; 6],
-        view: &View,
-        tops: Option<&Tops>,
-    ) -> ((DVec3, DVec3), [f64; 2]) {
-        let altitude = |lon: f64, lat: f64, height: f64| {
-            let relief = self.relief_at(camera::mercator(lon, lat));
-
-            drawn_top(tops, [lon, lat], relief).or(relief).unwrap_or(0.0) + height
-        };
-        let (a, b) = (altitude(lon, lat, height), altitude(to_lon, to_lat, to_height));
-
-        (
-            (
-                view.geodetic(DVec3::new(lon, lat, a)),
-                view.geodetic(DVec3::new(to_lon, to_lat, b)),
-            ),
-            [a, b],
-        )
-    }
-
-    /// Draws and copies out the probe of `ask` looking with `look` (down, or along a line of sight: `line`, its ends),
-    /// seen from the camera's `view`
-    fn probe_with(
-        &self,
-        probe: &mut Probe,
-        ask: Ask,
-        (look, view): (View, View),
-        line: Option<(DVec3, DVec3)>,
-    ) -> Pending {
+    /// Draws the probe `look` and copies its block out: its read back through the GPU's memory
+    fn probe_with(&mut self, look: &Look) -> isard_core::draw::gpu::Read {
+        // Taken out while the scene draws into it, put back after
+        let target = self.probe_target.take().unwrap_or_else(|| ProbeTarget {
+            target: scene::SceneDepth::new(&self.shared.memory, (SIDE, SIDE)),
+            view: self.view_binding.separate_group(&self.gpu.device),
+        });
         let (device, queue) = (&self.gpu.device, &self.gpu.queue);
-        let solid = match ask {
-            Ask::Floor => crate::engine::frame::Solid::Floor,
-            Ask::Relief(_) => crate::engine::frame::Solid::Relief,
-            Ask::At(_) | Ask::Sight(_) => crate::engine::frame::Solid::All,
-            Ask::Arm(_) | Ask::Eye(_) => crate::engine::frame::Solid::Layers,
-        };
+
         crate::render::shared::view::write_as(
             queue,
-            &probe.view.0,
-            &look,
+            &target.view.0,
+            &look.view,
             (0, true),
             &crate::render::shared::view::NO_CLIP,
         );
@@ -480,8 +99,8 @@ impl Engine {
             label: Some("surface probe"),
         });
         let encode = Encode {
-            view: &look,
-            view_group: &probe.view.1,
+            view: &look.view,
+            view_group: &target.view.1,
             ground: &self.raster_pass,
             ground_drawn: &self.map.ground,
             grid: &self.grid,
@@ -491,31 +110,30 @@ impl Engine {
         };
 
         {
-            let mut pass = probe.target.pass(&mut encoder, true, None);
+            let mut pass = target.target.pass(&mut encoder, true, None);
 
             // The floor: the meshes carrying their own ground alone, the relief left out; a ground: the relief alone
-            self.encode_solid_depth(&mut pass, &encode, solid);
+            self.encode_solid_depth(&mut pass, &encode, look.solid);
         }
 
-        let corner = SIDE / 2 - AROUND;
         // Its block read back through the GPU's memory, copied after the pass
-        let read = probe
+        let image = target
             .target
             .own_image()
-            .map(|image| isard_core::draw::gpu::Gpu::read(&self.shared.memory, image, (corner, corner, BLOCK, BLOCK)));
+            .unwrap_or_else(|| unreachable!("a probe's target is its own"));
+        let read = isard_core::draw::gpu::Gpu::read(&self.shared.memory, image, Look::block());
 
         self.shared.memory.encode_reads(&mut encoder);
         queue.submit([encoder.finish()]);
         self.shared.memory.map_reads();
+        self.probe_target = Some(target);
 
-        let read = read.unwrap_or_else(|| unreachable!("a probe's target is its own"));
+        read
+    }
 
-        Pending {
-            ask,
-            views: (look, view),
-            line,
-            read,
-        }
+    /// The probes, made on first use
+    fn probes(&mut self) -> &mut isard_engine::probe::Probe {
+        self.probe.get_or_insert_with(Default::default)
     }
 }
 
@@ -527,27 +145,18 @@ impl Engine {
     /// measured again every 250 ms at most
     #[wasm_bindgen(js_name = surfaceAt)]
     pub fn surface_at(&mut self, lon: f64, lat: f64) -> Option<f64> {
-        if !lon.is_finite() || !lat.is_finite() {
-            return None;
-        }
-
-        let key = [lon.to_bits(), lat.to_bits()];
-        let now = crate::host::now();
-
         self.poll_probe();
+        self.probes();
 
-        let ground = self.relief_at(camera::mercator(lon, lat)).unwrap_or(0.0);
-        let probe = self
-            .probe
-            .get_or_insert_with(|| Probe::new(&self.shared.memory, &self.view_binding));
-        let known = probe.tops.get(&key).copied();
+        let ground = crate::engine::ground!(self);
+        let probe = self.probe.as_mut()?;
+        let (top, wants) = probe.surface_at((lon, lat), &ground, crate::host::now());
 
-        if known.is_none_or(|(when, _)| now - when >= PROBE_MS) {
-            probe.ask(Ask::At(key));
+        if wants {
             (self.redraw)();
         }
 
-        known.and_then(|(_, top)| top).map(|top| top - ground)
+        top
     }
 
     // Whether a point sees another: the ends' longitudes, latitudes and heights above the ground, `[fraction, metres,
@@ -576,149 +185,62 @@ impl Engine {
     /// (the page waits for it), else measured with the frames drawn anyway (the lines drawn: none drawn for them alone,
     /// the map left to rest once their answers stop changing)
     pub(in crate::engine) fn measure_sight(&mut self, ends: [f64; 6], wake: bool) -> Option<SightMeasure> {
-        if !ends.iter().all(|v| v.is_finite()) {
-            return None;
-        }
-
-        let key = ends.map(f64::to_bits);
-        let now = crate::host::now();
-
         self.poll_probe();
+        self.probes();
 
-        let view = self.map.nav.drawn.clone()?;
+        let terrain = self.map.terrain.is_some();
+        let ground = crate::engine::ground!(self);
+        let probe = self.probe.as_mut()?;
+        let (measure, wants) = probe.measure_sight(
+            ends,
+            (self.map.nav.drawn.as_ref(), &ground, terrain),
+            crate::host::now(),
+        );
 
-        if !self.sight_ends_measured(ends, now) {
-            if wake {
-                (self.redraw)();
-            }
-            return None;
-        }
-
-        let ((from, to), altitudes) = self.sight_line(ends, &view, self.probe.as_ref().map(|p| &p.tops));
-        let metres = (to - from).length() / view.pixels_per_metre(ends[1]);
-        let probe = self
-            .probe
-            .get_or_insert_with(|| Probe::new(&self.shared.memory, &self.view_binding));
-        let known = probe
-            .sights
-            .iter()
-            .find(|(line, ..)| *line == key)
-            .map(|&(_, when, before)| (when, before));
-
-        if known.is_none_or(|(when, _)| now - when >= PROBE_MS) {
-            probe.ask(Ask::Sight(key));
-            if wake {
-                (self.redraw)();
-            }
-        }
-
-        known.map(|(_, before)| {
-            let fraction = before.unwrap_or(f64::INFINITY);
-
-            SightMeasure {
-                fraction,
-                metres,
-                seen: isard_core::analysis::sight::sees(fraction, metres),
-                altitudes,
-            }
-        })
-    }
-
-    /// Whether the surfaces under a line's ends are measured (as `surfaceAt`: nothing there, or a top not under the
-    /// relief, `drawn_top`), and with relief whether it is there under both; the probes asked for those due
-    fn sight_ends_measured(&mut self, ends: [f64; 6], now: f64) -> bool {
-        let points = [[ends[0], ends[1]], [ends[3], ends[4]]];
-        let reliefs = points.map(|[lon, lat]| self.relief_at(camera::mercator(lon, lat)));
-        let probe = self
-            .probe
-            .get_or_insert_with(|| Probe::new(&self.shared.memory, &self.view_binding));
-        let measured = points.iter().zip(reliefs).all(|(&[lon, lat], relief)| {
-            let end = [lon.to_bits(), lat.to_bits()];
-            let known = probe.tops.get(&end).copied();
-
-            if known.is_none_or(|(when, _)| now - when >= PROBE_MS) {
-                probe.ask(Ask::At(end));
-            }
-
-            known.is_some_and(|(_, top)| top.is_none() || drawn_top(Some(&probe.tops), [lon, lat], relief).is_some())
-        });
-
-        measured && (self.map.terrain.is_none() || reliefs.iter().all(Option::is_some))
-    }
-
-    /// The relief's altitude at a position (degrees) as drawn there, the finer tiles the GPU draws (the relief's copy
-    /// averages its cells: a summit's top under it by tens of metres, an observer set on it inside the rock); its copy
-    /// until measured (`Ask::Relief`, asked for when due), and without relief 0
-    pub(in crate::engine) fn relief_drawn(&mut self, lon: f64, lat: f64) -> f64 {
-        let relief = self.relief_at(camera::mercator(lon, lat));
-
-        if self.map.terrain.is_none() || !lon.is_finite() || !lat.is_finite() {
-            return relief.unwrap_or(0.0);
-        }
-
-        let key = [lon.to_bits(), lat.to_bits()];
-        let now = crate::host::now();
-        let probe = self
-            .probe
-            .get_or_insert_with(|| Probe::new(&self.shared.memory, &self.view_binding));
-
-        if probe.grounds.len() >= KEPT && !probe.grounds.contains_key(&key) {
-            probe.grounds.clear();
-        }
-
-        let ground = probe.grounds.entry(key).or_insert(Ground {
-            when: f64::NEG_INFINITY,
-            drawn: None,
-            relief,
-        });
-
-        let due = now - ground.when >= PROBE_MS || ground.relief != relief;
-        let drawn = ground.drawn;
-
-        // Asked in a frame, the next reads it back (none asked for otherwise, the map at rest); the same on its way
-        // back, drawn on older tiles, asked again once it is back
-        if due {
-            let ground = *ground;
-
-            if probe.ask(Ask::Relief(key)) {
-                probe.grounds.insert(
-                    key,
-                    Ground {
-                        when: now,
-                        relief,
-                        ..ground
-                    },
-                );
-            }
+        if wants && wake {
             (self.redraw)();
         }
 
-        drawn.filter(|d| above_relief(*d, relief)).or(relief).unwrap_or(0.0)
+        measure
+    }
+
+    /// A line of sight's ends in the camera's `view` (as `measure_sight`, on the surfaces measured so far)
+    pub(in crate::engine) fn sight_ends(&self, ends: [f64; 6], view: &View) -> (glam::DVec3, glam::DVec3) {
+        let ground = self.ground_view();
+
+        self.probe.as_ref().map_or_else(
+            || isard_engine::probe::Probe::default().sight_ends(ends, view, &ground),
+            |probe| probe.sight_ends(ends, view, &ground),
+        )
+    }
+
+    /// The relief's altitude at a position (degrees) as drawn there (`Probe::relief_drawn`), measured when due (a
+    /// frame asked for)
+    pub(in crate::engine) fn relief_drawn(&mut self, lon: f64, lat: f64) -> f64 {
+        self.probes();
+
+        let terrain = self.map.terrain.is_some();
+        let ground = crate::engine::ground!(self);
+        let Some(probe) = self.probe.as_mut() else {
+            return 0.0;
+        };
+        let (drawn, wants) = probe.relief_drawn((lon, lat), (&ground, terrain), crate::host::now());
+
+        if wants {
+            (self.redraw)();
+        }
+
+        drawn
     }
 }
 
-/// What the camera asks the engine to measure by drawing (`isard_engine::navigation::Probes`): its probes, and what
-/// they are made with
-pub(in crate::engine) struct EngineProbes<'a> {
-    pub(in crate::engine) probe: &'a mut Option<Probe>,
-    pub(in crate::engine) memory: &'a crate::render::draw::memory::Memory,
-    pub(in crate::engine) view_binding: &'a crate::render::shared::view::ViewBinding,
-    /// Asks the page for a frame (a new probe drawn after it)
-    pub(in crate::engine) redraw: &'a dyn Fn(),
-    /// A layer carries its own ground (3D Tiles): the floor under the center measured
-    pub(in crate::engine) carries_ground: bool,
-    /// Tiles still load: a floor measured meanwhile is measured again once they are all there
-    pub(in crate::engine) tiles_loading: bool,
-}
-
-/// The engine's probes (`EngineProbes`), borrowing only the fields they use: the camera's state (`nav`) stays free to
-/// move by them
+/// The camera's probes (`isard_engine::probe::CameraProbes`), borrowing only the fields they use: the camera's state
+/// (`nav`) stays free to move by them
 macro_rules! probes {
     ($engine:expr) => {
-        $crate::engine::picking::surface::EngineProbes {
+        isard_engine::probe::CameraProbes {
             probe: &mut $engine.probe,
-            memory: &$engine.shared.memory,
-            view_binding: &$engine.view_binding,
+            now: $crate::host::now(),
             redraw: &*$engine.redraw,
             carries_ground: $engine.map.layers.iter().any(|(_, slot)| {
                 matches!(slot, $crate::engine::Slot::Layer(layer) if layer.carries_ground())
@@ -728,92 +250,3 @@ macro_rules! probes {
     };
 }
 pub(in crate::engine) use probes;
-
-impl isard_engine::navigation::Probes for EngineProbes<'_> {
-    /// Without relief, the altitude of the meshes' floor under the camera's center (the street between their
-    /// roofs), the ground the camera settles on: asked again when the center moved, while none was found, and while
-    /// tiles load (once more after: the finest tiles under it, not whichever came first), every `PROBE_MS` at most
-    /// (the probe drawn after this frame), the last one kept over nothing; None without a layer carrying its own
-    /// ground (3D Tiles) or before a first answer
-    fn under_center(&mut self, center: DVec2) -> Option<f64> {
-        if !self.carries_ground {
-            return None;
-        }
-
-        let now = crate::host::now();
-        let probe = self
-            .probe
-            .get_or_insert_with(|| Probe::new(self.memory, self.view_binding));
-
-        // Again once the center moved, while nothing was found, or after an answer measured while tiles loaded: at
-        // once when they are all there (the frame `render` asked for)
-        let loaded = !self.tiles_loading;
-        let due = probe.floor.is_none_or(|(at, when, loading)| {
-            (loading && loaded)
-                || now - when >= PROBE_MS
-                    && (probe.floor_altitude.is_none() || loading || (at - center).length() >= 1e-10)
-        });
-
-        if due {
-            probe.floor = Some((center, now, self.tiles_loading));
-            probe.ask(Ask::Floor);
-        }
-
-        probe.floor_altitude
-    }
-
-    /// The first layer's surface on the camera's arm from `ends` (longitudes, latitudes, altitudes in metres: the
-    /// point it orbits, its eye), as last measured, maybe for the arm of a frame or two before; None before a first
-    /// answer. A new arm is measured at once, a frame asked for; the same again after `ARM_MS` with the frames drawn
-    /// anyway (tiles arriving): a still map rests
-    fn arm(&mut self, ends: [f64; 6]) -> Option<Arm> {
-        let key = ends.map(f64::to_bits);
-        let asked = self.probe_mut().arm_asked;
-
-        if self.measure(Ask::Arm(key), asked.map(|(was, when)| (was == key, when))) {
-            self.probe_mut().arm_asked = Some((key, crate::host::now()));
-        }
-
-        self.probe_mut().arm
-    }
-
-    /// The highest layer's surface within `reach` metres of the camera's eye at `at` (degrees), as last measured,
-    /// maybe a frame or two before, asked for as `arm_hit`; None before a first answer
-    fn top_round_eye(&mut self, at: DVec2, reach: f64) -> Option<EyeTop> {
-        let key = [at.x.to_bits(), at.y.to_bits(), reach.to_bits()];
-        let asked = self.probe_mut().eye_asked;
-
-        if self.measure(Ask::Eye(key), asked.map(|(was, when)| (was == key, when))) {
-            self.probe_mut().eye_asked = Some((key, crate::host::now()));
-        }
-
-        self.probe_mut().eye_top
-    }
-}
-
-impl EngineProbes<'_> {
-    /// Asks for the probe `ask` of the camera (its arm, its eye) given the last one asked: whether it was the same and
-    /// when. A new one at once, a frame asked for; the same after `ARM_MS`, once the last answer is back. Whether it
-    /// was asked for
-    fn measure(&mut self, ask: Ask, last: Option<(bool, f64)>) -> bool {
-        let now = crate::host::now();
-        let probe = self.probe_mut();
-        let new = last.is_none_or(|(same, _)| !same);
-        let again = last.is_some_and(|(_, when)| now - when >= ARM_MS) && probe.pending.is_none();
-
-        if !(new || again) || !probe.ask(ask) {
-            return false;
-        }
-        if new {
-            (self.redraw)();
-        }
-
-        true
-    }
-
-    /// The probes, made on first use
-    fn probe_mut(&mut self) -> &mut Probe {
-        self.probe
-            .get_or_insert_with(|| Probe::new(self.memory, self.view_binding))
-    }
-}

@@ -11,7 +11,7 @@
  *   bun run port relief --wait=15000             left longer to load (default 8 s; again after `--camera`)
  *   bun run port relief --angle=vulkan           headless on the GPU through ANGLE's Vulkan (Linux)
  *   bun run port buildings --eval='map.pickSurface([512, 320])'   a value of the page printed once loaded (`map`:
- *                                                the first map), after the screenshot
+ *                                                the first map; a promise awaited), after the screenshot
  *   bun run port relief --browser=firefox        in Firefox (its own WebGL, the fallback's on Linux), WebGPU turned off
  *                                                by its preference for the fallback; the React Native pages left out
  *
@@ -131,7 +131,9 @@ const take = async (browser: Browser, origin: string, example: string, kind: str
   const drawn: unknown = await page.evaluate('window.__isardMaps?.[0]?.renderer').catch(() => undefined);
   const value = evaluated
     ? await page
-        .evaluate(`(() => { const map = window.__isardMaps?.[0]; return JSON.stringify(${evaluated}); })()`)
+        .evaluate(
+          `(async () => { const map = window.__isardMaps?.[0]; return JSON.stringify(await (${evaluated})); })()`,
+        )
         .then(String)
         .catch((error: unknown) => `thrown: ${String(error)}`)
     : undefined;

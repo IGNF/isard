@@ -25,13 +25,14 @@ use objc2::runtime::ProtocolObject;
 use objc2_foundation::NSString;
 use objc2_metal::{
     MTLBlendFactor, MTLBlendOperation, MTLBlitCommandEncoder, MTLBuffer, MTLClearColor, MTLColorWriteMask,
-    MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCompareFunction, MTLComputeCommandEncoder,
-    MTLComputePipelineState, MTLCullMode, MTLDepthStencilDescriptor, MTLDepthStencilState, MTLDevice, MTLDrawable,
-    MTLIndexType, MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder,
-    MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLResourceOptions,
-    MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerState, MTLScissorRect, MTLSize,
-    MTLStencilDescriptor, MTLStencilOperation, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
-    MTLTextureType, MTLTextureUsage, MTLVertexDescriptor, MTLVertexFormat, MTLVertexStepFunction, MTLWinding,
+    MTLCommandBuffer, MTLCommandBufferStatus, MTLCommandEncoder, MTLCommandQueue, MTLCompareFunction,
+    MTLComputeCommandEncoder, MTLComputePipelineState, MTLCullMode, MTLDepthStencilDescriptor, MTLDepthStencilState,
+    MTLDevice, MTLDrawable, MTLIndexType, MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat, MTLPrimitiveType,
+    MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState,
+    MTLResourceOptions, MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerState,
+    MTLScissorRect, MTLSize, MTLStencilDescriptor, MTLStencilOperation, MTLStorageMode, MTLStoreAction, MTLTexture,
+    MTLTextureDescriptor, MTLTextureType, MTLTextureUsage, MTLVertexDescriptor, MTLVertexFormat, MTLVertexStepFunction,
+    MTLWinding,
 };
 use std::cell::RefCell;
 
@@ -635,6 +636,48 @@ struct FrameTextures {
     effects: [Image; 2],
 }
 
+/// A command buffer of the renderer's
+type Commands = Retained<ProtocolObject<dyn MTLCommandBuffer>>;
+
+/// The frames presented timed: on or off, their count, the last one's commands on their way, the last time measured
+#[derive(Default)]
+struct Timing {
+    on: std::cell::Cell<bool>,
+    frames: std::cell::Cell<u64>,
+    pending: RefCell<Option<(u64, Commands)>>,
+    last: std::cell::Cell<Option<(u64, f64)>>,
+}
+
+impl Timing {
+    /// A frame's `commands` committed: kept, when timed, until the GPU is done with them (the one before measured
+    /// first, if done)
+    fn presented(&self, commands: &Commands) {
+        if !self.on.get() {
+            return;
+        }
+        self.measured();
+        self.frames.set(self.frames.get() + 1);
+        self.pending.replace(Some((self.frames.get(), commands.clone())));
+    }
+
+    /// The last frame measured: its commands' start and end on the GPU once they are done
+    fn measured(&self) -> Option<(u64, f64)> {
+        let done = self
+            .pending
+            .borrow()
+            .as_ref()
+            .filter(|(_, commands)| commands.status() == MTLCommandBufferStatus::Completed)
+            .map(|(frame, commands)| (*frame, (commands.GPUEndTime() - commands.GPUStartTime()) * 1000.0));
+
+        if let Some(time) = done {
+            self.pending.replace(None);
+            self.last.set(Some(time));
+        }
+
+        self.last.get()
+    }
+}
+
 /// A frame encoded, not committed: its command buffer, its resolved colors, the last effect's image (none without one)
 type Encoded = (
     Retained<ProtocolObject<dyn MTLCommandBuffer>>,
@@ -681,6 +724,9 @@ pub struct Renderer {
     frame: RefCell<Option<FrameTextures>>,
     /// The render passes and draw calls of the frame encoded (`encode_nodes`)
     counts: std::cell::Cell<(u32, u32)>,
+    /// The frames presented timed (`set_timing`): their number, the last one's commands until the GPU is done with
+    /// them, the last time measured (its number, ms)
+    timing: Timing,
     empties: Empties,
     /// The samplers: linear, compared (a depth map's, `Slot::Comparison`) and of the nearest texel (`Slot::Nearest`)
     linear: Retained<ProtocolObject<dyn MTLSamplerState>>,
@@ -787,6 +833,7 @@ impl Renderer {
             presenting: RefCell::default(),
             frame: RefCell::default(),
             counts: std::cell::Cell::default(),
+            timing: Timing::default(),
             empties,
             linear,
             compare,
@@ -858,6 +905,26 @@ impl Renderer {
         let last = output.and_then(|image| objects.texture(image)).unwrap_or(&resolved);
 
         read_back(self.device.metal(), &commands, (last, size))
+    }
+
+    /// `nodes` drawn off the frame, each into its target (a probe's depth: `isard_engine::probe`), sent without waiting:
+    /// read back after through the memory (`Gpu::take` waits for the queue). The frame's textures kept as they are
+    ///
+    /// # Errors
+    ///
+    /// A node without a target, a module Metal does not take, or a pipeline it does not make
+    pub fn draw_off_frame(&self, nodes: &[Drawn<'_>]) -> Result<(), String> {
+        if nodes.iter().any(|node| node.target.is_none()) {
+            return Err("a node off the frame without its target".to_owned());
+        }
+
+        // The frame's own textures left at their size (made at the smallest before any frame): none drawn into
+        let size = self.frame.borrow().as_ref().map_or((1, 1), |frame| frame.size);
+        let (commands, ..) = self.encode_nodes(nodes, &[], [0.0; 4], size)?;
+
+        commands.commit();
+
+        Ok(())
     }
 
     /// The Metal device it draws with: a window's layer is made on it
@@ -936,8 +1003,26 @@ impl Renderer {
         encoder.endEncoding();
         commands.presentDrawable(drawable);
         commands.commit();
+        self.timing.presented(&commands);
 
         Ok(())
+    }
+
+    /// Whether the frames presented are timed on the GPU (`gpu_time`); always available: the command buffers' own times
+    pub fn set_timing(&self, on: bool) -> bool {
+        self.timing.on.set(on);
+        if !on {
+            self.timing.pending.replace(None);
+        }
+
+        true
+    }
+
+    /// The GPU time of the last frame presented and measured (timed, `set_timing`): its number and milliseconds, from
+    /// its commands' start to their end on the GPU; read once the GPU is done with them, without waiting
+    #[must_use]
+    pub fn gpu_time(&self) -> Option<(u64, f64)> {
+        self.timing.measured()
     }
 
     /// The same frame drawn and not read back: the time to encode it (ms), and until the GPU is done with it, encoding
@@ -1104,8 +1189,36 @@ impl Renderer {
         Ok(())
     }
 
+    /// A node's view written into its uniforms (`view`), a picking pass's views of its layers' ordinals, the pipelines
+    /// of its lists made: before any command of the frame, which then read them
+    fn prepare_node(&self, node: &Drawn<'_>, view: &Buffer) -> Result<(), String> {
+        self.memory.write(
+            view,
+            0,
+            bytemuck::bytes_of(&ViewUniforms::new(node.view, (0, node.off_camera), &node.clip)),
+        );
+        self.write_copy_views(node);
+        // A picking pass's layers each with its ordinal (the features' ids the effects read)
+        for part in node.parts.iter().filter(|p| p.pass == Pass::Pick) {
+            let layers = part.lists.iter().filter(|l| draws_colors(l.list, Pass::Pick)).count();
+
+            self.write_pick_views((node.view, &node.clip), layers)?;
+        }
+        // The pipelines first: they write nothing, the frame's copies then go before its commands
+        for part in &node.parts {
+            for FrameList { list, .. } in &part.lists {
+                for (material, _) in list.runs() {
+                    self.make(material, part.pass, (samples(node), cuts(&node.clip)))?;
+                }
+            }
+        }
+
+        Ok(())
+    }
+
     /// `nodes` and the page's `effects` encoded into a command buffer, not committed: it, the frame's resolved colors
-    /// and the last effect's image (none without one)
+    /// and the last effect's image (none without one). The reads asked so far copied at its end, once all of it is
+    /// drawn (`Gpu::read`: a probe's block, the depth copied)
     fn encode_nodes(
         &self,
         nodes: &[Drawn<'_>],
@@ -1142,26 +1255,7 @@ impl Renderer {
         let views = self.views.borrow();
 
         for (node, view) in nodes.iter().zip(views.iter()) {
-            self.memory.write(
-                view,
-                0,
-                bytemuck::bytes_of(&ViewUniforms::new(node.view, (0, node.off_camera), &node.clip)),
-            );
-            self.write_copy_views(node);
-            // A picking pass's layers each with its ordinal (the features' ids the effects read)
-            for part in node.parts.iter().filter(|p| p.pass == Pass::Pick) {
-                let layers = part.lists.iter().filter(|l| draws_colors(l.list, Pass::Pick)).count();
-
-                self.write_pick_views((node.view, &node.clip), layers)?;
-            }
-            // The pipelines first: they write nothing, the frame's copies then go before its commands
-            for part in &node.parts {
-                for FrameList { list, .. } in &part.lists {
-                    for (material, _) in list.runs() {
-                        self.make(material, part.pass, (samples(node), cuts(&node.clip)))?;
-                    }
-                }
-            }
+            self.prepare_node(node, view)?;
         }
         for effect in effects {
             self.effect(effect.source)?;
@@ -1235,8 +1329,10 @@ impl Renderer {
         drop(objects);
 
         // The page's effects over the frame, from its colors, the view the frame's
-        let frame_view = nodes.iter().position(|n| n.target.is_none()).unwrap_or(0);
-        let output = self.encode_effects(&commands, effects, &views[frame_view], (frame_image, effect_images))?;
+        let frame_view = &views[nodes.iter().position(|n| n.target.is_none()).unwrap_or(0)];
+        let output = self.encode_effects(&commands, effects, frame_view, (frame_image, effect_images))?;
+
+        self.memory.encode_reads(&commands);
 
         Ok((commands, resolved, output))
     }

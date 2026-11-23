@@ -170,7 +170,9 @@ pub struct Engine {
     /// Images copied into textures since the last frame, closed once it is submitted (the copies read them then)
     copied_images: Vec<crate::host::Image>,
     /// The probes looking down at a position (`surfaceAt`, the floor a camera without relief settles on)
-    probe: Option<picking::surface::Probe>,
+    probe: Option<isard_engine::probe::Probe>,
+    /// What wgpu draws the probes into, made with the first
+    probe_target: Option<picking::surface::ProbeTarget>,
     background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
     grid: Grid,
@@ -293,6 +295,7 @@ impl Engine {
             swipe: None,
             depth_copy: RefCell::default(),
             probe: None,
+            probe_target: None,
             viewshed: None,
             clip_volume: None,
             panorama: None,

@@ -46,6 +46,13 @@ impl<T> Slots<T> {
         item
     }
 
+    /// The live items, each with its handle
+    pub fn iter(&self) -> impl Iterator<Item = (Handle, &T)> {
+        (0..)
+            .zip(&self.items)
+            .filter_map(|(k, item)| Some((Handle(k), item.as_ref()?)))
+    }
+
     /// What `handle` names, if it still does
     #[must_use]
     pub fn get(&self, handle: Handle) -> Option<&T> {

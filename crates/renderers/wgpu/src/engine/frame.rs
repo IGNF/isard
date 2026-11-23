@@ -89,7 +89,7 @@ impl Engine {
             && self
                 .probe
                 .as_ref()
-                .is_some_and(super::picking::surface::Probe::floor_measured_loading)
+                .is_some_and(isard_engine::probe::Probe::floor_measured_loading)
         {
             (self.redraw)();
         }
@@ -1310,22 +1310,8 @@ impl Engine {
     }
 }
 
-/// What of the solid scene a depth is drawn of (`Engine::encode_solid_depth`)
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Solid {
-    /// The relief and every layer's solid surfaces
-    All,
-    /// The layers carrying their own ground alone (`Layer::carries_ground`: a mesh's streets), the relief left out
-    Floor,
-    /// The relief alone, as drawn: round a viewshed's observers and the projectors, the relief drawn there for them
-    /// (`draw_around`)
-    Relief,
-    /// The relief round a viewshed's observers and the projectors (`draw_around`, else the frame's) and every layer's
-    /// solid surfaces: their cubes and depths
-    Observed,
-    /// Every layer's solid surfaces, the relief left out: what stands on the camera's arm (`arm_hit`)
-    Layers,
-}
+/// What of the solid scene a depth is drawn of (`Engine::encode_solid_depth`): the engine's
+pub(super) use isard_engine::probe::Solid;
 
 /// The frame's render pass. A layer drawing each pixel once through the stencil (a translucent line) takes a reference
 /// of its own (`stencil_reference`: no clear needed between such layers), a layer counting in the stencil (a shadow
