@@ -34,8 +34,8 @@ export interface ModelInstance {
   scale?: number;
 }
 
-/** A clip of the model's animations played (glTF `animations`): its nodes moved, its skins bending its meshes (morph
- * targets stay at rest); every instance at the same point of the clip */
+/** A clip of the model's animations played (glTF `animations`): its nodes moved, its skins bending its meshes, its
+ * morph targets blended at their weights; every instance at the same point of the clip */
 export interface ModelAnimation {
   /** The clip, by its name in the file (default its first) */
   clip?: string;

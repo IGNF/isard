@@ -112,7 +112,7 @@ attributes:
 
 ```ts
 const city = tiles.vectors({ buildings3d: batiments3d() });
-map.on('click', ({ point }) => console.log(map.pickFeature(point, { layers: [city.buildings3d] })?.feature));
+map.on('click', async ({ point }) => console.log((await map.pickFeature(point, { layers: [city.buildings3d] }))?.feature));
 ```
 
 Over the relief, the style's fills as geometry are its dearest part: each drawn twice to lie on the ground under every
@@ -137,8 +137,8 @@ await water.ready; // the style loaded, its layers drawn known (`water.layers`)
 water.setPaintProperty('water', 'fill-color', '#2f7fc4');
 water.setLayoutProperty('waterway', 'visibility', 'none');
 
-map.on('click', ({ point }) => {
-  const feature = map.pickFeature(point, { layers: [water] })?.feature; // with `layer`, `sourceLayer`
+map.on('click', async ({ point }) => {
+  const feature = (await map.pickFeature(point, { layers: [water] }))?.feature; // with `layer`, `sourceLayer`
 });
 ```
 

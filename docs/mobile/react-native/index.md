@@ -1,8 +1,8 @@
 # React Native
 
 `isard-react-native` puts the map in a React Native app: `<IsardMapView>` holds isard's page in a WebView, the app's
-props and ref driving it. The map runs as it does in a browser (WebGL2, WebAssembly, its workers), on iOS 15 and later
-and on recent Android; the app speaks to it in messages.
+props and ref driving it. The map runs as it does in a browser (WebGPU, or WebGL2 where the WebView has no WebGPU;
+WebAssembly, its workers), on iOS 15 and later and on recent Android; the app speaks to it in messages.
 
 <PhoneExample slug="react-native/places" />
 

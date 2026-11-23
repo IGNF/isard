@@ -4,7 +4,8 @@ A raster layer shown within polygons only, or outside them (`RasterOptions.mask`
 the Rance, the coastal chart of the SHOM and the IGN at sea, over the IGN's orthophotos the land keeps. The polygons are
 the communes of the coast (ADMIN EXPRESS, from the Géoplateforme's WFS), whose outlines follow it; the chart is masked
 outside them, its edge sharp at any zoom, and its tiles wholly on land are not fetched. The button turns the mask over
-(`setMask`): the chart on the land.
+(`setMask`): the chart on the land. Another takes the mask from data on the map instead: the water of OpenFreeMap's
+vector tiles (`mask: { vectorTiles, layer: 'water' }`), drawn for each tile by their workers.
 
 <LiveExample slug="raster-mask" height="520px" />
 

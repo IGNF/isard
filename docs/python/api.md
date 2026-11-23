@@ -35,7 +35,7 @@ city = tiles.vectors(buildings3d=roofs)           # a handle given as an argumen
 ```
 
 `m.new(name, …)` makes one of isard's classes (`Marker`, `Popup`, `NavigationControl`, `Panel`…), `m.module(entry)`
-calls the functions of an entry point (`isard`, `isard/geoplateforme`, `isard/formats`, `isard/projections`).
+calls the functions of an entry point (`isard`, `isard/geoplateforme`, `isard/formats`, `isard/projections`, `isard/military`).
 
 ## What the arguments can be
 
@@ -72,5 +72,5 @@ Python with a few rules:
 | `map.on('click', (e) => …)` | `m.on("click", fn)`: `fn` gets the event as plain data |
 | `new Date(…)` | `datetime(…)` |
 
-The layers' pages show their code in both. What the package defines itself (`Map`, `add_circles`, `geoplateforme_wfs`…)
-is in its [reference](./reference).
+The layers' pages show their code in both. What the package defines itself (`Map`, `add_circles`,
+`geoplateforme_wfs`, `ogc_features`…) is in its [reference](./reference).

@@ -1,9 +1,9 @@
 # Working in Lambert-93
 
 isard draws on the globe and in Web Mercator, and takes Lambert-93 (EPSG:2154) everywhere else: the data in it are
-reprojected, and the map shows, measures and takes coordinates in it. What iTowns' `PlanarView` gives an application in
-Lambert-93 is here without a second kind of view: the same layers, the same precision (f64 relative to the camera,
-centimetres at any zoom).
+reprojected, and the map shows, measures and takes coordinates in it, with the same layers and the same precision (f64
+relative to the camera, centimetres at any zoom). The map itself can also be drawn flat in Lambert-93
+([below](#a-flat-view-in-lambert-93)).
 
 ## The data
 

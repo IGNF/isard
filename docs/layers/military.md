@@ -50,7 +50,7 @@ const plan = mergeTactical([
   tacticalGraphic('10032500001514030000', axis, { name: 'GOLD', width: 2500 }), // the main attack
 ]);
 
-addTacticalGraphics(map, plan, { width: 2.5 });
+addTacticalGraphics(map, plan, { width: 2.5 }); // and fillOpacity (0.35), textSize (13); setData(next), remove()
 ```
 
 | Graphic | Letters (function) | Digits (symbol set 25, entity) | Drawn |

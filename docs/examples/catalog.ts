@@ -408,7 +408,7 @@ export const EXAMPLES: Example[] = [
     title: 'A Potree point cloud',
     category: 'Point clouds',
     since: '2.25.0',
-    description: "ITowns' sample lion, a Potree 2.0 octree compressed by Brotli",
+    description: "iTowns' sample lion, a Potree 2.0 octree compressed by Brotli",
   },
   {
     slug: 'lidar-hd',
@@ -430,7 +430,7 @@ export const EXAMPLES: Example[] = [
     title: 'glTF models',
     category: 'Models in the scene',
     since: '0.4.0',
-    description: 'Wind turbines on the relief, textured trucks, picked',
+    description: 'Wind turbines on the relief, vans, a morphing cube, picked',
   },
   {
     slug: 'model-paths',
@@ -438,7 +438,7 @@ export const EXAMPLES: Example[] = [
     category: 'Models in the scene',
     since: '2.16.0',
     description:
-      "Cesium's milk trucks driving loops of a few blocks in the 8th arrondissement at about 30 km/h, along OpenStreetMap's streets (one-way streets kept), at the map's time; one followed by the camera",
+      "A thousand vans driving loops of a few blocks in the 8th arrondissement at about 30 km/h, along OpenStreetMap's streets (one-way streets kept), walkers round the Arc de Triomphe, at the map's time; a van followed by the camera",
   },
   {
     slug: 'projected-image',
@@ -522,7 +522,7 @@ export const EXAMPLES: Example[] = [
     category: 'BIM and indoor',
     since: '1.6.0',
     description:
-      "BuildingSMART's scene, one IFC file per discipline, each placed by its own IfcMapConversion: they fit together",
+      "buildingSMART's scene, one IFC file per discipline, each placed by its own IfcMapConversion: they fit together",
   },
   {
     slug: 'section-box',

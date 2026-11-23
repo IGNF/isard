@@ -141,6 +141,10 @@ buildings.remove_tile("15/16604/11274")
 
 :::
 
+`setValues(values, key)` and `setAnchors(anchors, key)` take a tile's key (none: the set given as `data`); `tileKeys`
+lists the tiles held, `properties(key)` a tile's features' properties. A picked index counts the tiles one after the
+other, in the order they were added: `tileAt(index)` gives its tile and its index there, `featureAt(index)` its feature.
+
 ## Colored by a network
 
 Each building is joined once to the two ends of its nearest street and the cost from each; the engine then reads the

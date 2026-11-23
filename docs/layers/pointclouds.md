@@ -10,6 +10,7 @@ const lidar = map.addPointCloud({
   pointBudget: 2_000_000,
 });
 lidar.setStyle({ colorBy: 'elevation', classifications: { 66: { visible: false } } });
+lidar.getStyle(); // the current style, a PointCloudStyle
 lidar.stats(); // { points, nodes, loaded, inFlight, gpuMb, known, files }
 lidar.info(); // { points, format, wkt, center, altitudes } once the head of the file is read
 map.pickFeature(point, { layers: [lidar] }); // feature: a Point, properties { classification, intensity, altitude… }
@@ -31,7 +32,7 @@ m.pick_feature(point, {"layers": [lidar]}, then=print)
 
 :::
 
-Two formats:
+COPC and 3D Tiles points here; [EPT](#ept) and [Potree](#potree) below:
 
 - **COPC** (Cloud Optimized Point Cloud: a LAZ 1.4 file whose points are grouped in the nodes of an octree, each node a
   compressed chunk read by an HTTP range request): the IGN distributes [LiDAR HD](../guide/geoplateforme#lidar-hd) so,
@@ -54,7 +55,7 @@ they leave the selection; past the map's GPU memory budget ([`memory`](../guide/
 other layers' tiles, the nodes least recently drawn are unloaded.
 
 The chunks are fetched and decoded in the decoding workers, by the point cloud module: the LAZ decoder (the `laz`
-crate, Apache-2.0), 43 KB gzipped, downloaded with the first COPC chunk; the engines do not hold it. `workers: false`
+crate, Apache-2.0), some 65 KB gzipped, downloaded with the first COPC chunk; the engines do not hold it. `workers: false`
 leaves COPC point clouds out. A server that turns requests away for their number (`429`) is asked again after a
 pause; the Géoplateforme, which allows 10 requests a second, is asked 8 times a second at most
 (`requestsPerSecond`).

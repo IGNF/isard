@@ -54,7 +54,7 @@ error; `preventDefault()` keeps it from the console). The map listens to an even
 const element = document.querySelector('isard-map');
 
 element?.addEventListener('isard-load', ({ detail: map }) => {
-  map.addGeoJson({ data: '/stations.geojson', type: 'circles', color: '#e8590c' });
+  map.load({ type: 'circles', data: '/stations.geojson', color: '#e8590c' }); // the GeoJSON file downloaded first
 });
 element?.addEventListener('isard-moveend', ({ detail: camera }) => console.log(camera.zoom));
 ```
@@ -82,7 +82,7 @@ export class MapComponent {
   zoom = 15;
 
   loaded() {
-    this.element?.nativeElement.map?.addGeoJson({ data: '/stations.geojson', type: 'circles' });
+    this.element?.nativeElement.map?.load({ type: 'circles', data: '/stations.geojson' });
   }
 
   moved(event: Event) {
@@ -106,7 +106,7 @@ import type { GeoMap } from 'isard';
 
 defineIsardMap();
 
-const loaded = ({ detail: map }: CustomEvent<GeoMap>) => map.addGeoJson({ data: '/stations.geojson', type: 'circles' });
+const loaded = ({ detail: map }: CustomEvent<GeoMap>) => map.load({ type: 'circles', data: '/stations.geojson' });
 </script>
 
 <template>

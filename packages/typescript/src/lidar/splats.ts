@@ -13,7 +13,7 @@ export interface SplatsOptions {
   url: string;
   /** Where the scene's origin stands: longitude, latitude (degrees), height over the ellipsoid (metres, 0 if left out) */
   position: [lon: number, lat: number, height?: number];
-  /** Degrees clockwise from the north the scene's x axis is turned by (0: x east) */
+  /** Degrees the scene's x axis is turned by, clockwise as a compass turns (0: x east, 90: x south) */
   heading?: number;
   /** Metres a unit of the scene (1 by default) */
   scale?: number;

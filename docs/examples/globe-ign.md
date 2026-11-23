@@ -2,7 +2,7 @@
 
 The IGN's data on the globe: the orthophotos over the relief (RGE ALTI), PLAN IGN's vector tiles drawn over them as
 geometry rather than images, as Mapbox GL and MapLibre draw their globe (`vectors()`: its roads and water stay
-vectors, sharp at any zoom and pitch on the relief; its land fills left out), its labels, the BD TOPO buildings in 3D, a
+vectors, sharp at any zoom and pitch on the relief; its land fills left out), its labels, its buildings raised to their height wherever the map goes (`extrusions`, from the same tiles), a
 scale, a minimap, the navigation buttons and a search of the Géoplateforme's places (type a place, pick it, the map
 flies there).
 

@@ -47,6 +47,9 @@ m.on("hover", lambda hover: hover["lonLat"] and network.set_values(travel_times(
 - **Costs per edge**: with costs, a point along an edge takes the quickest way there, min(value(A) + cost from A,
   value(B) + cost from B), worked out per pixel: the fronts meet where they should. Without, values are interpolated.
   `setCosts(…)` changes the profile (walk, bike, car) with the geometry kept on the graphics card.
+- **Style**: `setStyle` changes `width`, `max`, `contour`, `opacity`, `halo`, `haloOpacity` (0.11), `ramp`,
+  `unreachedColor` (a faint grey by default) and `fade`; `setEdgeWidths(…)` the widths per edge. `stats()` gives
+  `{ pieces, drawn }`.
 - **Only the view drawn**: the pieces are sorted by square; of 2 million pieces around Paris, about 18,000 are drawn
   at zoom 14.
 - **Picking**: `map.pickFeature(point)` gives the edge under the cursor.

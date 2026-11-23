@@ -73,7 +73,7 @@ import { panoramaxPhoto, panoramaxPicture, panoramaxStyle } from 'isard';
 
 const photos = map.vectorTiles({ style: panoramaxStyle() }).vectors(); // its sequences and a dot at each photo
 map.on('click', async ({ point }) => {
-  const feature = map.pickFeature(point, { layers: [photos], radius: 4 })?.feature;
+  const feature = (await map.pickFeature(point, { layers: [photos], radius: 4 }))?.feature;
   // A photo's dot (the sequences have ids of their own)
   const id = feature && 'layer' in feature && feature.layer === 'geovisio_pictures' ? feature.properties?.id : undefined;
 

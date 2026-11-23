@@ -1,4 +1,4 @@
-/** `<CustomLayer>`: your WebGL code or a three.js scene among the layers of the components */
+/** `<CustomLayer>`: your WebGPU or WebGL code, or a three.js scene among the layers of the components */
 
 import { type ReactNode, useContext, useEffect, useRef } from 'react';
 import type { CustomLayerInterface } from '../layers/custom.ts';
@@ -13,7 +13,7 @@ export interface CustomLayerProps {
   order?: number;
 }
 
-/** Your WebGL code or a three.js scene drawn in the map's frame and depth, among the layers of the components */
+/** Your WebGPU or WebGL code, or a three.js scene drawn in the map's frame and depth, among the layers of the components */
 export const CustomLayer = ({ layer, order = 0 }: CustomLayerProps): ReactNode => {
   const binding = useContext(MapContext);
   const initialOrder = useRef(order);

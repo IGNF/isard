@@ -64,7 +64,10 @@ def page() -> str:
             "`<any_method>(name)`", "`m.<any_method>(*args, then=None, **options)`"
         ),
         "## Functions\n",
-        *(entry(name, getattr(isard_map, name)) for name in ("prop", "js", "ref", "geoplateforme_wfs", "to_geojson")),
+        *(
+            entry(name, getattr(isard_map, name))
+            for name in ("prop", "js", "ref", "geoplateforme_wfs", "ogc_features", "to_geojson")
+        ),
         "## Handles\n",
         inspect.getdoc(JsObject) + "\n",
         *(entry(name, getattr(JsObject, name)) for name in ("get", "set", "value")),

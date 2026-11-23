@@ -86,15 +86,17 @@ map.elevationAt([2.35, 48.85]); // the relief's altitude there, metres
 map.metersPerPixel(); // metres per CSS pixel at the center (a scale bar), or at a point
 ```
 
-`pickSurface` draws the scene of the last frame again from the camera and reads its depth at the point: the
-position the pointer meets, on a building or a 3D Tiles mesh as well as on the relief. `surfaceAt` draws it from
-straight above into one pixel: the top of what stands at a position, whatever the camera sees in front of it (a
-marker dragged over roofs). Both wait for the GPU; `elevationAt` reads the copy of the relief's tiles the map keeps.
+`pickSurface` reads the copy of the scene's depth the map keeps (taken once the camera stops, a pixel every 4 CSS
+pixels): the position the pointer meets, on a building or a 3D Tiles mesh as well as on the relief, at once. `surfaceAt`
+draws the scene from straight above a position: the top of what stands there, whatever the camera sees in front of it
+(a marker dragged over roofs); its answer is read back a frame or two later, undefined until then (ask again on the
+next `render` event), and measured again every 250 ms at most. Neither waits for the GPU; `elevationAt` reads the copy
+of the relief's tiles the map keeps.
 
 ## Picking features
 
 ```ts
-const hit = map.pickFeature(point, { radius: 8, layers: [stations] });
+const hit = await map.pickFeature(point, { radius: 8, layers: [stations] });
 if (hit) console.log(hit.layer, hit.index, hit.feature?.properties);
 ```
 
@@ -105,8 +107,9 @@ number of features, and picking on every `hover` is fine. Within `radius`, the f
 
 `map.pick(point, { radius, layers })` is the raw form: `{ layer, index }` with the layer's id.
 
-`pickFeature` reads the pixels back at once: the main thread waits for the GPU to finish its frame. For hover effects,
-`hoverfeature` asks the GPU during the frame and reads its answer on a later one, when it is ready, without waiting:
+`pickFeature` and `pick` resolve once the GPU is done, a frame or two later: the main thread does not wait for it.
+For hover effects, `hoverfeature` asks the GPU during the frame the pointer moves in and reads its answer on a later
+one:
 
 ```ts
 map.hoverPicking = { radius: 8, layers: [stations] };

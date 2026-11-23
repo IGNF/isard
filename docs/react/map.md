@@ -8,11 +8,11 @@ map of the first mount is dropped as it should be.
 |---|---|
 | `center`, `zoom`, `pitch`, `bearing` | the camera at creation, then left to the user's gestures |
 | `camera` | a camera the map follows: set again whenever it changes |
-| `basemap`, `hillshade`, `terrain`, `projection`, `minZoom`, `maxZoom`, `maxPitch`, `sky`, `sun`, `atmosphere`, `background`, `loading` | taken again when they change |
+| `basemap`, `hillshade`, `terrain`, `projection`, `minZoom`, `maxZoom`, `maxPitch`, `sky`, `sun`, `time`, `atmosphere`, `background`, `loading`, `quality`, `targetFrameRate`, `collisions`, `orthographic` | taken again when they change |
 | `preset`, `body`, `interactive`, the URLs of the engine… | read at creation: a new `key` makes the map anew (`key={bodyName}` to change of body) |
-| `onClick`, `onMove`, `onMoveStart`, `onMoveEnd`, `onHover`, `onHoverFeature`, `onIdle`, `onResize`, `onRender`, `onLeave` | the map's [events](../guide/events) |
+| `onClick`, `onMove`, `onMoveStart`, `onMoveEnd`, `onHover`, `onHoverFeature`, `onIdle`, `onResize`, `onRender`, `onLeave`, `onQuality`, `onGpuLost`, `onClipVolume`, `onTime` | the map's [events](../guide/events) |
 | `hoverPicking` | what `onHoverFeature` picks: `{ layers, radius }` |
-| `onLoad(map)`, `onError(error)` | the map created, or its creation failed (no WebGL2) |
+| `onLoad(map)`, `onError(error)` | the map created, or its creation failed (neither WebGPU nor WebGL2, the engine not found) |
 
 The ref is the `GeoMap` once created, for what has no component (`flyTo`, `pickFeature`, `setFirstPerson`…):
 

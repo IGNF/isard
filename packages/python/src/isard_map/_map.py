@@ -17,8 +17,8 @@ Camera = dict[str, Any]
 
 
 class Map(anywidget.AnyWidget):
-    """An isard map: the IGN's WebGL2 engine in the notebook, the globe or a flat map, the relief, vector tiles, 3D
-    Tiles, point clouds, glTF models and the data of your frames.
+    """An isard map: the IGN's map engine in the notebook (WebGPU, or WebGL2 where the browser has no WebGPU), the
+    globe or a flat map, the relief, vector tiles, 3D Tiles, point clouds, glTF models and the data of your frames.
 
     >>> m = Map(center=(2.35, 48.85), zoom=15, pitch=60, basemap="ign-plan")
     >>> m.add_circles(gdf, color="#e8590c", radius=6)

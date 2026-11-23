@@ -2,7 +2,8 @@
 
 `m.add(type, data=None, id=None, **options)` adds a layer of [`map.add`](../layers/) (`"circles"`, `"lines"`,
 `"fills"`, `"extrusions"`, `"tiles3d"`, `"models"`…) with its options in snake_case or camelCase, and returns its id;
-a layer of the same id is replaced. The last added is on top.
+a layer of the same id is replaced. With data the page holds (a handle), the layer is made there and its handle
+returned. The last added is on top.
 
 ```python
 m.add_circles(stops, color="#e8590c", radius=6)

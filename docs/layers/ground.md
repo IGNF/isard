@@ -60,7 +60,7 @@ water.set_uniform("level", 13.5)
   position relative to the camera, never from absolute f32 coordinates). Times `ISARD_CIRCUMFERENCE`: metres of EPSG:3857.
 - Uniforms are declared once in `uniforms`, read as `u.<name>`: a number is an `f32`, 2 to 4 numbers a `vec2f` to
   `vec4f`, 9 or 16 a `mat3x3f` or `mat4x4f` (column major); another type with `{ type: 'u32', value: 3 }`. `setUniform`
-  changes their values.
+  changes their values; `setBounds` moves the box drawn again.
 - Textures in any format: `r8`, `r8ui`, `r16ui`, `r16i`, `r32ui`, `r32f`, `rg16ui`, `rg32f`, `rgba8`, `rgba8ui`,
   `rgba16ui`, `rgba32f`; 2D or 2D arrays (`depth`). Each is a global of its name (`texture_2d<f32>`, `<u32>` or `<i32>`
   for the integer formats), read with `textureLoad`, or sampled with `isard_linear` (`r8`, `rgba8`) or `isard_nearest`.

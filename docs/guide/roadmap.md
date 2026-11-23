@@ -8,7 +8,6 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 |---|---|---|---|
 | <Badge type="danger" text="P1" /> | next | [The memory budget measured on a phone](#on-phones-a-memory-budget) ([#248](https://github.com/IGNF/isard/issues/248)) | engine |
 | <Badge type="danger" text="P1" /> | next | [WebXR](#immersive-views-and-new-captures) ([#185](https://github.com/IGNF/isard/issues/185)) | engine |
-| <Badge type="danger" text="P1" /> | next | Firefox under Linux, an IGN workstation: WebGPU and the WebGL2 fallback tested ([#340](https://github.com/IGNF/isard/issues/340)) | engine |
 | <Badge type="warning" text="P2" /> | then | [DTED, GeoPackage, MBTiles and NITF: what is left](#defence-and-civil-security) ([#267](https://github.com/IGNF/isard/issues/267)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Several projections on the globe](#several-projections-on-the-globe) ([#252](https://github.com/IGNF/isard/issues/252)) | engine |
 | <Badge type="tip" text="P3" /> | later | [Gaussian splats, further](#immersive-views-and-new-captures) ([#253](https://github.com/IGNF/isard/issues/253)) | engine |
@@ -24,8 +23,8 @@ every layer, the rotation around a roof, the raster draped on some objects, the 
 attribute, the raster within an area (2.15, #190) and the performance report (2.14, #191) are done, and since then
 their work programme's time (2.16, #180), objects along paths (2.16, #181), photos and video thrown onto the meshes
 (2.17 and 2.18, #187, #192), the thematic map checked never to flicker (2.19, #249) and effects over the frame
-(#182). A phone holding the map and WebXR remain, with the custom layers on the WebGL2 fallback and the map tested on
-Firefox under Linux (the IGN's workstations, which draw through it). Then what defence and civil security ask of a 3D
+(#182), the custom layers on the WebGL2 fallback and the map tested on Firefox under Linux (the IGN's workstations,
+#340). A phone holding the map and WebXR remain. Then what defence and civil security ask of a 3D
 map, anticipated (P2: their coordinates, symbols, terrain analysis and formats; closed networks done, 2.31, #262), and the engine's own gaps (P2 too: the masks' other sources, the GeoJSON fills'
 cost over the relief, grids other than Web Mercator), the rest later (P3) or when time allows (P4).
 
@@ -88,8 +87,7 @@ example):
 
 - Done: **composable effects over the frame** ([#182](https://github.com/IGNF/isard/issues/182)): the application's
   passes in WGSL (`map.addEffect`: the frame's color, the scene's depth, the features' ids, ordered, on WebGPU and the
-  WebGL2 fallback; [Effects over the frame](../layers/custom#effects-over-the-frame)); the fills over the relief in the
-  ids wait for [#351](https://github.com/IGNF/isard/issues/351).
+  WebGL2 fallback; [Effects over the frame](../layers/custom#effects-over-the-frame)).
 
 ## Defence and civil security <Badge type="warning" text="P2" />
 
@@ -108,7 +106,7 @@ grid ([MGRS and UTM](./mgrs)); volumes between a floor and a ceiling over the gr
 points and tracks ([Volumes](../layers/volumes)); units as their APP-6 / MIL-STD-2525 symbols and the graphics
 of a plan ([Military symbols](../layers/military)); DTED, MBTiles, GeoPackage and NITF with CADRG and CIB
 read as carried, as files ([DTED](./basemaps#relief), [rasters](../layers/rasters#mbtiles)). On a closed network
-(2.31, #262): `setAllowedOrigins` keeps every request on the allowed origins, `npx isard-assets` gathers the decoders,
+(2.31, #262): `setAllowedOrigins` keeps every request on the allowed origins, `npx isard-assets` gathers web-ifc,
 fonts and styles, a strict CSP is checked in CI and each release has its bill of materials ([On a closed network](./closed-network)).
 
 **Next:**
@@ -126,7 +124,7 @@ tilesets and vector tilesets in any tile matrix set) ([OGC APIs](./ogcapi)), WFS
 Gaussian splats too), COPC point clouds (the LiDAR HD's, a survey cut in tiles opened as the camera moves) and virtual
 point clouds (`.vpc`: a survey's many COPC files as one layer, only the files in view opened), Cloud-Optimized GeoTIFF
 (rasters and elevations by range requests, without a tile server, decoded and reprojected in the workers), GeoJSON,
-GPX, KML, TopoJSON, glTF, IFC and COLLADA.
+GeoArrow tables (a GeoParquet file's, read by the application), GPX, KML, TopoJSON, glTF, IFC and COLLADA.
 
 **Standards.** [OGC API - Features](https://ogcapi.ogc.org/features/), [OGC API - Tiles](https://ogcapi.ogc.org/tiles/),
 [COPC](https://copc.io) and the [VPC](https://github.com/PDAL/wrench/blob/main/vpc-spec.md),
@@ -257,7 +255,9 @@ link), reprojected the same way: a vector tileset's tiles redrawn as Web Mercato
   `bun run splats:tiles`; sorted and projected on the GPU on WebGPU. Next: a PLY or a splat glTF read directly, the
   sort across tiles, the colors' spherical harmonics past degree 0, picking.
 - <Badge type="danger" text="P1" /> **WebXR** ([#185](https://github.com/IGNF/isard/issues/185)): immersive VR (a headset walking in a city model) and AR (a building or a network laid on a
-  table or in place), the scene drawn per eye, the controllers' rays picking, teleporting and scaling.
+  table or in place). Today `map.enterXR` draws each eye (through WebGPU where the browser binds WebXR to it, else the
+  WebGL2 fallback), the controllers' rays pick, teleport and move the map, and AR lays it on a real surface
+  ([Immersive views](./xr)); the issue stays open for what is left of it. Not in the native app yet.
 
 **Standards.** [WebXR](https://www.w3.org/TR/webxr/), glTF's `KHR_gaussian_splatting`.
 

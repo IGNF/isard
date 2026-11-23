@@ -1,7 +1,7 @@
 # A WFS followed
 
-The BD TOPO's buildings of Paris asked for tile by tile around the view as it moves (`map.followWfs`), as iTowns'
-`WFSSource` does: the tiles the camera comes to requested, those it leaves cancelled, never the whole city at once.
+The BD TOPO's buildings of Paris asked for tile by tile around the view as it moves (`map.followWfs`), raised to
+their height: the tiles the camera comes to requested, those it leaves cancelled, never the whole city at once.
 See [a WFS followed](../layers/features#a-wfs-followed).
 
 <LiveExample slug="wfs-tiles" height="520px" />

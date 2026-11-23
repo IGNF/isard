@@ -30,7 +30,9 @@ frame (`map.requestRender()` from `requestAnimationFrame`, or from `render` itse
 
 On a browser without WebGPU (the map then draws through its WebGL2 fallback), there is no `GPUDevice`: a layer is drawn
 there through `renderCanvas` ([your own WebGL](#your-own-webgl)), and a layer without it is not drawn (the console says
-so once). A [shader layer](./shader) instead hands the map your geometry and WGSL: drawn on both.
+so once). A [shader layer](./shader) instead hands the map your geometry and WGSL: drawn on both, and natively.
+Without a browser (the native application) there is no page's `GPUDevice` nor canvas: `render` and `renderCanvas` have
+no native counterpart yet, a layer of your own is a shader layer there.
 
 ## The targets
 

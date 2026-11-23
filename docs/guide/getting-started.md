@@ -23,14 +23,15 @@ pnpm add isard
 :::
 
 The package is ES modules with their types (your bundler keeps what you use), the engine in two builds
-(`isard_webgpu_bg.wasm`, 567 KB gzipped, through WebGPU, and `isard_webgl2_bg.wasm`, its WebGL2 fallback, loaded only
-where a browser has no WebGPU), the 3D Tiles module (`isard_tiles3d_bg.wasm`, loaded by the workers with the first
-tile), the point cloud
-module (`isard_points_bg.wasm`, 43 KB, the LAZ decoder, loaded with the first COPC point cloud), the tessellation
-module (`isard_tess_bg.wasm`, 37 KB, loaded with the first vector tile drawn as geometry), the grid module
-(`isard_grid_bg.wasm`, 68 KB, GRIB2 and NetCDF files, loaded with the first file `map.readGrids` reads or the first streets' wind) and two workers:
-`decoder.worker.js` decodes 3D Tiles and point clouds, `basemap.worker.js` draws vector basemaps. It draws through
-WebGPU, or WebGL2 where a browser has no WebGPU: it runs in every current browser.
+(`isard_webgpu_bg.wasm`, some 830 KB gzipped, through WebGPU, 3D Tiles included, and `isard_webgl2_bg.wasm`, its
+WebGL2 fallback, loaded only where a browser has no WebGPU), modules each loaded with the first data that needs it
+(`isard_tiles3d_bg.wasm`, 99 KB, a 3D tile's content decoded for the GPU, with `isard_draco_bg.wasm` and
+`isard_basis_bg.wasm` its versions decoding Draco geometry and KTX2 images, loaded with the first of them;
+`isard_points_bg.wasm`, 68 KB, the LAZ decoder of point clouds, and `isard_potree_bg.wasm` for Potree's Brotli nodes;
+`isard_sog_bg.wasm` for SOG splats; `isard_tess_bg.wasm`, 51 KB, the vector tiles drawn as geometry;
+`isard_grid_bg.wasm`, 70 KB, GRIB2 and NetCDF files, with the first file `map.readGrids` reads or the first streets'
+wind) and two workers: `decoder.worker.js` decodes 3D Tiles and point clouds, `basemap.worker.js` draws vector
+basemaps. It draws through WebGPU, or WebGL2 where a browser has no WebGPU: it runs in every current browser.
 
 ## A first map
 
@@ -86,7 +87,8 @@ export default defineConfig({ plugins: [isard()] });
 
 In development it keeps the package out of Vite's dependency pre-bundling (its files are found next to it, linked
 outside the project too); in a build it copies its files (the engine `isard_webgpu_bg.wasm` and its fallback `isard_webgl2_bg.wasm`, the
-modules `isard_points_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_tess_bg.wasm`, `isard_grid_bg.wasm` and the workers
+modules `isard_points_bg.wasm`, `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`,
+`isard_tess_bg.wasm`, `isard_grid_bg.wasm` and the workers
 `decoder.worker.js`, `basemap.worker.js`) to `dist/isard/` and tells the maps of the page (`isard({ folder })` for another folder).
 
 Elsewhere, serve those files from one folder and give it:

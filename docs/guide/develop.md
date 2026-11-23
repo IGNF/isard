@@ -23,6 +23,7 @@ crates/renderers/wgpu/ the engine exported to JavaScript, on wgpu: the ground, t
                    the passes; built twice for the web, through WebGPU and through wgpu's WebGL2 fallback (its `webgl`
                    feature), and natively
 crates/renderers/metal/ the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
+crates/renderers/scenes/ the scenes both renderers' tests draw, written once: their data and how two pictures compare
 crates/weather/    GRIB2 and classic NetCDF files read into grids (a model's wind): the grid module of the basemap
                    workers; the flow layers' particles
 crates/tools/      the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
@@ -34,7 +35,8 @@ packages/python/   the Python package isard-map (PyPI): the map as a Jupyter wid
                    in it (js/widget.ts, bundled into src/isard_map/static/widget.js)
 apps/demo/         the demo; apps/bench/: isard, iTowns and 3DTilesRendererJS on the same scenario; apps/viewer/: the
                    viewer of local files and its bridge (bun scripts/dev/viewer.ts serves it); apps/mobile/: the Expo app
-                   of the examples on a phone
+                   of the examples on a phone; apps/native/: isard-native, the map in a native window through wgpu
+                   or on Metal ([The native app](./native))
 examples/          one page per example, as an application would write it; examples/react/: the same in React;
                    examples/react-native/: React Native apps, run on React Native for Web; examples/python/: the
                    examples the notebook widget can draw, in Python
@@ -108,7 +110,8 @@ bun run dev          # builds, then serves the demo on :5180, the benchmark on /
 bun run build        # the engine, the package, the demo and the examples; build:bench adds the benchmark
 bun run test         # Rust tests, then the package's (bun test)
 bun run test:tools     # the command line built natively and run on a GeoTIFF (crates/tools)
-bun run lint         # Biome, rustfmt, clippy pedantic (native and wasm, every feature), warnings as errors
+bun run lint         # Biome, rustfmt, clippy pedantic (native and wasm, every feature), warnings as errors; the
+                     # crates' layout, the docs' paths and sizes
 bun run typecheck    # strict TypeScript
 bun run docs:dev     # this site, with the examples live and the API reference generated
 bun run docs:check   # the API reference: every type a public signature uses is exported
@@ -198,7 +201,8 @@ loaded from jsDelivr at fixed versions; a Python script runs as in a notebook, t
 and its clicks going back to its Python (`anywidget` played by `docs/.vitepress/theme/sandbox/python.ts`).
 
 `bun run build` ends with the sizes of what the package ships, gzipped: the engine (`isard_webgpu_bg.wasm`, and
-`isard_webgl2_bg.wasm` its WebGL2 fallback), the point cloud module (`isard_points_bg.wasm`), the tessellation module (`isard_tess_bg.wasm`), the grid module (`isard_grid_bg.wasm`), the package's modules, the engines' bindings and the workers. Each has a
+`isard_webgl2_bg.wasm` its WebGL2 fallback), the modules the workers load (point clouds, Potree, 3D Tiles, SOG, Draco,
+KTX2, tessellation, grids), the geodesy module, the package's modules, the engines' bindings and the workers. Each has a
 budget about 5 % above its size when it was set, in `scripts/build/size.ts`: over one, the build fails, and so do the
 checks. A growth is then raised there deliberately, in the commit that makes the code bigger (`bun scripts/build/size.ts`
 checks the last build again).

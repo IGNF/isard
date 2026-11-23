@@ -47,4 +47,5 @@ checked by the types: a misspelt one does not compile.
 | `js("(l) => l.type === 'fill-extrusion'")` | a JavaScript expression, `isard` and `map` in its scope |
 | `prop('hauteur', 6)` | a function of each feature's properties |
 
-Every example has its React Native version beside its TypeScript, React and Python, made this way.
+Most examples have their React Native version beside their TypeScript, React and Python, made this way (not those of
+IFC models, three.js, WebXR, the custom element and the diagnostics).

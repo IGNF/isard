@@ -13,18 +13,18 @@ A value is a constant, zoom stops, or a function of the feature returning either
 ```ts [TypeScript]
 map.addLines({
   data: rivers,
-  color: '#2f7fc4',                                   // a constant
+  color: (p) => (p.intermittent ? '#8fb8de' : '#2f7fc4'), // a function of the properties (and the index)
   width: [[8, 1], [13, 2], [17, 5]],                  // zoom stops: linear in between, constant outside
-  opacity: (p) => (p.intermittent ? 0.6 : 1),         // a function of the properties (and the index)
+  opacity: 0.9,                                       // a constant
 });
 ```
 
 ```python [Python]
 m.add_lines(
     rivers,
-    color="#2f7fc4",                                  # a constant
+    color=js("(p) => (p.intermittent ? '#8fb8de' : '#2f7fc4')"),  # a function of the properties (and the index)
     width=[[8, 1], [13, 2], [17, 5]],                 # zoom stops: linear in between, constant outside
-    opacity=js("(p) => (p.intermittent ? 0.6 : 1)"),  # a function of the properties (and the index)
+    opacity=0.9,                                      # a constant
 )
 ```
 
@@ -32,6 +32,9 @@ m.add_lines(
 
 Zoom stops are `[[zoom, value], …]` in increasing zooms, up to four (more are resampled), as MapLibre's
 `["interpolate", ["linear"], ["zoom"], …]`. Colors are CSS strings (`#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`).
+A per-feature value can also be a MapLibre expression of the properties (`["get", "color"]`): see
+[styles as expressions](./features#styles-as-expressions). The colors and sizes are per feature; the layer-wide
+settings below (`opacity` among them) are one for the layer.
 
 ## Values and ramps
 
@@ -66,9 +69,14 @@ gauges = m.add_circles(
 | `opacity` | a number or zoom stops: a layer fading in past a zoom |
 | `minZoom`, `maxZoom` | the zooms it shows in (from `minZoom` included to `maxZoom` excluded) |
 | `visible` | shown or not (`layer.setVisible(b)`) |
-| `filter` | a predicate on the properties: the others are hidden (`layer.setFilter(fn)`), one texture upload |
+| `filter` | a predicate on the properties, or a MapLibre filter expression: the others are hidden (`layer.setFilter(fn)`), one texture upload |
+| `time` | `{ start, end }`, the properties holding the dates a feature stands from and until: only those standing at the map's time are shown (`setTime`, `play`) |
+| `ramp` | the colors of the values given by `setValues` (above) |
 
 ## Data
 
-`setData(data)` replaces the features: a FeatureCollection, an array of features, or one feature. With the same
-number of features only the geometry is sent again; the route of a trip can change at every mouse move.
+`setData(data)` replaces the features: a FeatureCollection, an array of features, or one feature; for lines, circles
+and fills a [GeoArrow table](./features#geoarrow-tables) too. With the same number of features only the geometry is
+sent again; the route of a trip can change at every mouse move. On lines, circles, fills and volumes, `featureAt(i)`
+gives a feature by its index (the one picking returns), `toGeoJson()` the layer's features as a FeatureCollection in
+longitudes and latitudes.
