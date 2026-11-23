@@ -305,9 +305,10 @@ const BUDGETS = {
   /** The KTX2 module (the 3D Tiles module with KTX2 images transcoded: basisu), loaded by the decoding workers with the
    * first KTX2 image, in place of three.js's Basis transcoder (jsDelivr) */
   // 633.9 set with the module: 603.7 KB measured, the 3D Tiles module's 99.4 and basisu's, all its sources and targets
-  //       (three.js's C++ transcoder was about 220 KB, but its embind needed `'unsafe-eval'` and a CDN): to trim to
-  //       glTF's sources (ETC1S, UASTC LDR: `KHR_texture_basisu`) and the six targets read
-  'isard_basis_bg.wasm': 633.9,
+  //       (three.js's C++ transcoder was about 220 KB, but its embind needed `'unsafe-eval'` and a CDN)
+  // 420.0 basisu trimmed to glTF's sources (ETC1S, UASTC LDR: `KHR_texture_basisu`) and the targets read: its HDR and
+  //       XUASTC sources, its PVRTC, ATC and FXT1 targets behind features left off (vendor/basisu)       -213.9
+  'isard_basis_bg.wasm': 420.0,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
    * the main thread), loaded by the basemap workers with the first tile of geometry */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5

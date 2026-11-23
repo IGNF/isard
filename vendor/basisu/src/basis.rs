@@ -537,6 +537,7 @@ impl<'a> BasisTranscoder<'a> {
                 dispatch::transcode_uastc(img, self.has_alpha, bx, by, lw, lh, fmt, flags, out)
             }
             // Same raw-slice framing as UASTC LDR, HDR per-target dispatch.
+            #[cfg(feature = "hdr")]
             BasisSourceFormat::UastcHdr4x4 => {
                 let img = self.uastc_slice(image, level)?;
                 dispatch::transcode_uastc_hdr(img, bx, by, lw, lh, fmt, out)
@@ -560,6 +561,7 @@ impl<'a> BasisTranscoder<'a> {
                 )
             }
             // Raw 6x6 HDR blocks, same slice framing, HDR per-target dispatch.
+            #[cfg(feature = "hdr")]
             BasisSourceFormat::AstcHdr6x6 => {
                 let img = self.uastc_slice(image, level)?;
                 dispatch::transcode_astc_hdr_6x6(img, bx, by, lw, lh, fmt, flags, out)
@@ -567,6 +569,7 @@ impl<'a> BasisTranscoder<'a> {
             // The slice is one intermediate stream; decompress it to raw ASTC
             // HDR 6x6 blocks, then the raw 6x6 paths take over. The decoded
             // dimensions must match the slice's recorded dimensions.
+            #[cfg(feature = "hdr")]
             BasisSourceFormat::UastcHdr6x6 => {
                 let stream = self.uastc_slice(image, level)?;
                 let (blocks, dec_w, dec_h) = crate::uastc_hdr_6x6::decode_6x6_hdr(stream)?;
@@ -577,6 +580,11 @@ impl<'a> BasisTranscoder<'a> {
             }
             // The slice is one XUASTC stream; the transcode layer validates
             // the stream header against the slice's block counts.
+            #[cfg(not(feature = "hdr"))]
+            BasisSourceFormat::UastcHdr4x4 | BasisSourceFormat::AstcHdr6x6 | BasisSourceFormat::UastcHdr6x6 => None,
+            #[cfg(not(feature = "xuastc"))]
+            BasisSourceFormat::XuastcLdr(_) => None,
+            #[cfg(feature = "xuastc")]
             BasisSourceFormat::XuastcLdr(b) => {
                 let stream = self.uastc_slice(image, level)?;
                 crate::xuastc::transcode::transcode_xuastc(

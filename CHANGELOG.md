@@ -131,6 +131,9 @@ scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as it
 
 ### Changed
 
+- The KTX2 module (`isard_basis`, loaded with the first KTX2 image) from 603 to 412 KB gzip: its transcoder
+  (`basisu`, vendored) trimmed to what glTF's KTX2 holds and isard reads, its HDR and XUASTC sources and its PVRTC,
+  ATC and FXT1 targets behind features left off.
 - What the map measures by drawing (`map.surfaceAt`, `map.lineOfSight`, the relief under an observer, the camera's
   floor without relief, the first surface on its arm, the highest round its eye) is the engine's
   (`isard_engine::probe`), the backend drawing only the probe it asks for: the native app on Metal keeps the camera

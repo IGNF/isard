@@ -331,15 +331,21 @@ impl<'a> Ktx2Transcoder<'a> {
             // UASTC (LDR/HDR) and the raw ASTC sources share the level/slice
             // layout (contiguous raw 16-byte blocks per image); only the
             // per-target dispatch differs.
-            BasisFormat::Uastc
-            | BasisFormat::UastcHdr4x4
-            | BasisFormat::AstcLdr(_)
-            | BasisFormat::AstcHdr6x6 => {
+            BasisFormat::Uastc | BasisFormat::AstcLdr(_) => {
                 self.transcode_raw_level(level, layer, face, fmt, flags, bx, by, lw, lh, out)
             }
+            #[cfg(feature = "hdr")]
+            BasisFormat::UastcHdr4x4 | BasisFormat::AstcHdr6x6 => {
+                self.transcode_raw_level(level, layer, face, fmt, flags, bx, by, lw, lh, out)
+            }
+            #[cfg(not(feature = "hdr"))]
+            BasisFormat::UastcHdr4x4 | BasisFormat::AstcHdr6x6 | BasisFormat::UastcHdr6x6 => None,
+            #[cfg(not(feature = "xuastc"))]
+            BasisFormat::XuastcLdr(_) => None,
             // The XUASTC stream's slice comes from the SGD descs like the 6x6
             // intermediate; the transcode layer validates the stream header
             // against the level's block counts.
+            #[cfg(feature = "xuastc")]
             BasisFormat::XuastcLdr(b) => {
                 let face_count = self.header.face_count.max(1);
                 let image_index = (level * self.header.layer_count.max(1) * face_count
@@ -356,6 +362,7 @@ impl<'a> Ktx2Transcoder<'a> {
             }
             // The intermediate stream decompresses to raw ASTC HDR 6x6 blocks
             // first; the per-target paths are then the raw 6x6 ones.
+            #[cfg(feature = "hdr")]
             BasisFormat::UastcHdr6x6 => {
                 let face_count = self.header.face_count.max(1);
                 let image_index = (level * self.header.layer_count.max(1) * face_count
@@ -431,6 +438,7 @@ impl<'a> Ktx2Transcoder<'a> {
         let img = level_data.get(img_ofs..img_ofs + total_2d)?;
 
         match self.header.format {
+            #[cfg(feature = "hdr")]
             BasisFormat::UastcHdr4x4 => {
                 dispatch::transcode_uastc_hdr(img, bx, by, lw, lh, fmt, out)
             }
@@ -447,6 +455,7 @@ impl<'a> Ktx2Transcoder<'a> {
                 self.header.has_alpha,
                 out,
             ),
+            #[cfg(feature = "hdr")]
             BasisFormat::AstcHdr6x6 => {
                 dispatch::transcode_astc_hdr_6x6(img, bx, by, lw, lh, fmt, flags, out)
             }

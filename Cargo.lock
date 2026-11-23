@@ -879,6 +879,7 @@ dependencies = [
  "isard-core",
  "isard-geodesy",
  "isard-scene",
+ "isard-tiles3d",
  "js-sys",
  "wasm-bindgen",
  "wasm-bindgen-futures",

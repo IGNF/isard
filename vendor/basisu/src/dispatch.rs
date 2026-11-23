@@ -100,12 +100,14 @@ pub fn transcode_etc1s(
         },
         // PVRTC1_4_RGBA is image-global with alpha; without an alpha slice it
         // falls back to the RGB path.
+        #[cfg(feature = "legacy-targets")]
         target::PVRTC1_4_RGBA => match alpha {
             Some(a) => t.transcode_slice_pvrtc1_4_rgba(rgb, a, bx, by, vid, out),
             None => t.transcode_slice_pvrtc1_4_rgb(rgb, bx, by, vid.map(|(c, _)| c), out),
         },
         // PVRTC1 is image-global: per-block bounding-box endpoints, then a
         // whole-image modulation pass. Opaque (alpha ignored).
+        #[cfg(feature = "legacy-targets")]
         target::PVRTC1_4_RGB => {
             t.transcode_slice_pvrtc1_4_rgb(rgb, bx, by, vid.map(|(c, _)| c), out)
         }
@@ -132,12 +134,16 @@ pub fn transcode_etc1s(
             Some(a) => t.transcode_image_eac_rg11(rgb, a, bx, by, vid, out),
             None => t.transcode_slice_eac_rg11_opaque(rgb, bx, by, vid.map(|(c, _)| c), out),
         },
+        #[cfg(feature = "legacy-targets")]
         target::ATC_RGB => t.transcode_slice_atc(rgb, bx, by, vid.map(|(c, _)| c), out),
+        #[cfg(feature = "legacy-targets")]
         target::ATC_RGBA => match alpha {
             Some(a) => t.transcode_image_atc_rgba(rgb, a, bx, by, vid, out),
             None => t.transcode_slice_atc_rgba_opaque(rgb, bx, by, vid.map(|(c, _)| c), out),
         },
+        #[cfg(feature = "legacy-targets")]
         target::PVRTC2_4_RGB => t.transcode_slice_pvrtc2_rgb(rgb, bx, by, vid.map(|(c, _)| c), out),
+        #[cfg(feature = "legacy-targets")]
         target::PVRTC2_4_RGBA => match alpha {
             Some(a) => t.transcode_image_pvrtc2_rgba(rgb, a, bx, by, vid, out),
             None => t.transcode_slice_pvrtc2_rgba_opaque(rgb, bx, by, vid.map(|(c, _)| c), out),
@@ -149,6 +155,7 @@ pub fn transcode_etc1s(
         target::ETC1_RGB => t.transcode_slice_etc1(rgb, bx, by, vid.map(|(c, _)| c), out),
         // FXT1 has an 8x4 block (the only such target): output grid is
         // ceil(w/8)*ceil(h/4), two ETC1S 4x4 blocks per FXT1 block.
+        #[cfg(feature = "legacy-targets")]
         target::FXT1_RGB => t.transcode_slice_fxt1(rgb, bx, by, lw, lh, vid.map(|(c, _)| c), out),
         target::RGB565 => {
             t.transcode_slice_565(rgb, bx, by, lw, lh, false, vid.map(|(c, _)| c), out)
@@ -189,9 +196,11 @@ pub fn transcode_uastc(
     // PVRTC1 is image-global: it can't go through the per-block loop. Build the
     // whole image at once (per-block bounding-box endpoints, then a whole-image
     // modulation pass). `None` for non-pow2 dimensions.
+    #[cfg(feature = "legacy-targets")]
     if fmt == target::PVRTC1_4_RGB {
         return crate::pvrtc::transcode_uastc_pvrtc1_4_rgb(img, bx, by, out);
     }
+    #[cfg(feature = "legacy-targets")]
     if fmt == target::PVRTC1_4_RGBA {
         // a source with no alpha channel is encoded as PVRTC1_4_RGB instead;
         // both variants produce the same block layout and output size
@@ -339,6 +348,7 @@ pub fn transcode_uastc(
 /// uncompressed targets use as the output row pitch and row count. The HDR
 /// path takes no decode flags. `None` for an unsupported target (only HDR
 /// targets are valid here), a short input, or a block the ASTC decode rejects.
+#[cfg(feature = "hdr")]
 pub fn transcode_uastc_hdr(
     img: &[u8],
     bx: u32,
@@ -413,7 +423,9 @@ pub fn transcode_astc_ldr(
         target::ETC2_RGBA => Target4x4::Etc2Rgba,
         // Unlike the UASTC path, the raw-ASTC RGBA target never downgrades
         // to RGB for opaque files; it always encodes RGBA endpoints.
+        #[cfg(feature = "legacy-targets")]
         target::PVRTC1_4_RGB => Target4x4::Pvrtc1Rgb,
+        #[cfg(feature = "legacy-targets")]
         target::PVRTC1_4_RGBA => Target4x4::Pvrtc1Rgba,
         target::BC7_RGBA => Target4x4::Bc7,
         _ => return None,
@@ -429,6 +441,7 @@ pub fn transcode_astc_ldr(
 /// HIGH_QUALITY enables the encoder's 2-subset search), or the uncompressed
 /// half-float/9E5 rasters.
 #[allow(clippy::too_many_arguments)]
+#[cfg(feature = "hdr")]
 pub fn transcode_astc_hdr_6x6(
     img: &[u8],
     bx: u32,
