@@ -111,16 +111,16 @@ impl<X: TileExtra> Resident for TileContent<X> {
 /// bitmaps closed after them); and the splats it sorts on the CPU itself (the WebGL2 fallback's)
 pub trait TileBackend {
     /// The GPU's memory it uploads into
-    type Gpu: Gpu + ?Sized;
+    type Gpu<'g>: Gpu + ?Sized + 'g;
     /// What it adds to a tile's content
     type Extra: TileExtra;
 
     /// Before the frame's uploads
-    fn begin(&mut self, _gpu: &Self::Gpu) {}
+    fn begin(&mut self, _gpu: &Self::Gpu<'_>) {}
 
     /// A mesh decoded on this thread, with its images (one per `Mesh::images`), made in the GPU's memory at `frame`;
     /// `compress`: its opaque images compressed for the GPU
-    fn upload(&mut self, gpu: &Self::Gpu, decoded: (&Mesh, Images), at: (u64, bool)) -> TileContent<Self::Extra>;
+    fn upload(&mut self, gpu: &Self::Gpu<'_>, decoded: (&Mesh, Images), at: (u64, bool)) -> TileContent<Self::Extra>;
 
     /// A tile a decoding worker delivered (`{ anchor, primitives: [...] }`), made in the GPU's memory
     ///
@@ -130,20 +130,20 @@ pub trait TileBackend {
     #[cfg(target_arch = "wasm32")]
     fn upload_decoded(
         &mut self,
-        gpu: &Self::Gpu,
+        gpu: &Self::Gpu<'_>,
         decoded: &JsValue,
         frame: u64,
     ) -> Result<TileContent<Self::Extra>, String>;
 
     /// After the frame's uploads
-    fn end(&mut self, _gpu: &Self::Gpu) {}
+    fn end(&mut self, _gpu: &Self::Gpu<'_>) {}
 
     /// Before the frame's sorts of the splats the backend sorts itself
     fn begin_sorts(&mut self) {}
 
     /// The splats it sorts itself (`extra`'s), ordered and sorted again for `direction` (the view in the tile's frame)
     /// within its budget; whether some wait for a frame
-    fn sort(&mut self, _gpu: &Self::Gpu, _extra: &mut Self::Extra, _direction: [f32; 3]) -> bool {
+    fn sort(&mut self, _gpu: &Self::Gpu<'_>, _extra: &mut Self::Extra, _direction: [f32; 3]) -> bool {
         false
     }
 }
@@ -218,7 +218,7 @@ pub struct MemoryBackend;
 
 #[cfg(not(target_arch = "wasm32"))]
 impl TileBackend for MemoryBackend {
-    type Gpu = dyn Gpu;
+    type Gpu<'g> = dyn Gpu + 'g;
     type Extra = ();
 
     fn upload(&mut self, gpu: &dyn Gpu, decoded: (&Mesh, Images), at: (u64, bool)) -> TileContent<()> {

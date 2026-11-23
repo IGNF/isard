@@ -64,7 +64,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
 
     /// Takes in what arrived (the root tileset, tiles' contents), then uploads the meshes queued within the frame's
     /// budget (at least one), the rest waiting for the next frames
-    pub(super) fn receive(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu) {
+    pub(super) fn receive(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu<'_>) {
         let now = crate::host::now();
         let arrivals: Vec<_> = self.inbox.borrow_mut().drain(..).collect();
 
@@ -128,7 +128,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     /// Uploads the queued meshes in arrival order for the frame's budget at most (at least one), through the backend
     /// (`TileBackend`: its images made images of the GPU's memory, mipmapped; in a browser its bitmaps closed once
     /// copied): those of tiles no longer loading are discarded; kept on the CPU as decoded within the map's budget
-    fn upload_queued(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu) {
+    fn upload_queued(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu<'_>) {
         let start = crate::host::now();
         let mut uploaded = 0;
 

@@ -7,6 +7,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- 3D Tiles in the native app, on wgpu and on Metal (#516): `isard-native --tiles3d URL` loads a tileset over the map
+  (again for more), drawn the same by both backends (Lille's photomesh 0.00 % of the pixels apart; 120 fps over it on
+  Metal). The 3D Tiles layer's loading is the engine's (`isard_engine::tiles3d`: fetched, selected, uploaded through
+  its backend, kept within the budgets, web and native alike), wgpu's part its browser's uploads and the WebGL2
+  fallback's splats.
+
 - The native app on Metal without wgpu, on macOS and on iOS (#528): `isard-native --backend metal` draws the map from
   the same engine (`isard-engine`) and the same application code as through wgpu, the same frame to 0.02 % of the
   pixels (the relief, the orthophotos, the buildings, the sun and its shadows, the labels, the sky, the night).

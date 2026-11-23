@@ -578,7 +578,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     }
 
     /// Receives and uploads, selects, loads, prepares the draws; true while tiles are loading
-    pub fn prepare(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu) -> bool {
+    pub fn prepare(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu<'_>) -> bool {
         self.receive(frame, gpu);
 
         let root = match self.root {
@@ -667,7 +667,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
 
     /// The tiles of the frame to draw (the selected ones, then their stand-ins), their uniforms written and their
     /// draws listed by the scene, their splats sorted; `drape`: the raster draped on the layer
-    fn prepare_draws(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu, drape: Option<(&dyn TilePool, DrapeStyle)>) {
+    fn prepare_draws(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu<'_>, drape: Option<(&dyn TilePool, DrapeStyle)>) {
         let mut draws = std::mem::take(&mut self.draws);
         let level = |i: usize| {
             let depth = (self.tree.nodes[i].depth + 1).min(u32::from(isard_scene::city::tiles3d::BACKFILL_MAX));
@@ -739,7 +739,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
 
     /// The tiles with splats, the farthest first; those the view turned from sorted again: the scene's on the GPU (as
     /// many as there are), the backend's by it (within its budget, the nearest first)
-    fn sort_splats(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu, draws: &mut Draws) {
+    fn sort_splats(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu<'_>, draws: &mut Draws) {
         let tiles: Vec<usize> = draws.scene.drawn().map(|(tile, _)| tile).collect();
         // The tiles with splats, the farthest first, each with the view's direction in its frame (the scene's order)
         let by_depth = isard_scene::city::splats::splat_order(
@@ -883,5 +883,93 @@ impl<B: TileBackend> Drop for Tiles3dLayer<B> {
         for (_, _, arrival) in self.inbox.borrow_mut().drain(..) {
             discard(arrival);
         }
+    }
+}
+
+impl Tiles3dFrame<'_> {
+    /// A 3D Tiles layer's frame from the scene's and what loading layers read (`FrameLoading`)
+    #[must_use]
+    pub fn of<'a>(scene: &'a isard_scene::Frame<'a>, loading: &crate::layer::FrameLoading<'a>) -> Tiles3dFrame<'a> {
+        Tiles3dFrame {
+            scene,
+            number: loading.number,
+            moving: loading.moving,
+            flight: loading.flight,
+            loading: loading.loading,
+            memory: loading.memory,
+            tiles_cache: loading.tiles_cache,
+        }
+    }
+}
+
+/// Its draws as the scene lists them, its tiles' content by their index in the tree
+impl<B: TileBackend> isard_core::draw::Resources for Tiles3dLayer<B> {
+    fn mesh(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Mesh<'_>> {
+        self.draws
+            .scene
+            .mesh(draw, |tile| self.content(tile).map(|content| &content.tile))
+    }
+
+    fn bindings(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Bindings<'_>> {
+        self.draws
+            .scene
+            .bindings(draw, |tile| self.content(tile).map(|content| &content.tile))
+    }
+
+    fn offscreen(&self, _: &isard_core::draw::DrawList) -> Option<isard_core::draw::graph::Target<'_>> {
+        self.draws.scene.target()
+    }
+}
+
+/// The groups of the scene's dispatches: its splats' sort and projection
+impl<B: TileBackend> isard_core::draw::compute::Dispatched for Tiles3dLayer<B> {
+    fn groups(
+        &self,
+        dispatch: &isard_core::draw::compute::Dispatch,
+    ) -> Option<[isard_core::draw::Group<'_>; isard_core::draw::compute::KERNEL_GROUPS]> {
+        let scene = &self.draws.scene;
+
+        scene.dispatch_groups(dispatch, &self.content(scene.dispatch_tile(dispatch)?)?.tile)
+    }
+}
+
+/// A 3D Tiles layer of a host drawing through the GPU's memory alone (natively: Metal), prepared as the scene's
+/// layers are, its budgets from the map (`prepare_loading`)
+#[cfg(not(target_arch = "wasm32"))]
+impl crate::layer::SceneLayer for Tiles3dLayer<MemoryBackend> {
+    /// Without the map's budgets: loaded as they come, kept without limit
+    fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
+        let loading = crate::layer::FrameLoading {
+            number: 0,
+            moving: false,
+            flight: None,
+            loading: LoadingProfile::IMMEDIATE,
+            memory: Memory {
+                held: 0,
+                budget: usize::MAX,
+            },
+            tiles_cache: 0,
+        };
+
+        self.prepare_loading(frame, &loading)
+    }
+
+    fn prepare_loading(&mut self, frame: &isard_scene::Frame<'_>, loading: &crate::layer::FrameLoading<'_>) -> bool {
+        let tiles = Tiles3dFrame::of(frame, loading);
+
+        Tiles3dLayer::prepare(self, &tiles, frame.gpu)
+    }
+
+    fn list(&self) -> (&isard_core::draw::DrawList, &dyn isard_core::draw::Resources) {
+        (self.draws.scene.list(), self)
+    }
+
+    fn dispatches(
+        &self,
+    ) -> Option<(
+        &isard_core::draw::compute::DispatchList,
+        &dyn isard_core::draw::compute::Dispatched,
+    )> {
+        Some((self.draws.scene.dispatches(), self))
     }
 }

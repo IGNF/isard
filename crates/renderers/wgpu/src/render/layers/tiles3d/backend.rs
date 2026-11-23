@@ -87,7 +87,7 @@ impl WgpuTiles {
 }
 
 impl isard_engine::tiles3d::TileBackend for WgpuTiles {
-    type Gpu = Memory;
+    type Gpu<'g> = Memory;
     type Extra = Splats;
 
     /// The frame's uploads' encoder, in a browser (the bitmaps' mipmaps)
