@@ -43,7 +43,7 @@ m.add(
 
 Text is drawn from signed distance fields (MapLibre's glyph format), loaded on first use from OpenFreeMap's fonts (the
 `glyphs` option for others; a vector basemap's labels use the glyphs of its style). Lines break at `\n` and wrap at
-`maxWidth`; runs can have their own scale and font, as MapLibre's `format`:
+`maxWidth`, `lineHeight` ems apart (1.2); runs can have their own scale and font, as MapLibre's `format`:
 
 ::: code-group
 
@@ -128,7 +128,8 @@ show or neither, unless one is optional (`textOptional`, `iconOptional`, as MapL
 `icon-optional`). `overlap` and `iconOverlap` take `true` (shown wherever, hiding nothing), `'allow'` (shown wherever,
 still hiding the labels after it) or `'ignore'` (shown only where it fits, hiding nothing). An icon turns by
 `iconRotate` (degrees), and with the map when `iconRotationAlignment` is `'map'` (along its line with the `'line'`
-placement: a one-way arrow). A signed distance field image (`sdf: true`) is drawn in the `iconColor`.
+placement: a one-way arrow), is shifted by `iconOffset` (CSS pixels at size 1) and fades by `iconOpacity`. A signed
+distance field image (`sdf: true`) is drawn in the `iconColor`.
 
 `iconTextFit` stretches an icon around its text (`'width'`, `'height'` or `'both'`, with `iconTextFitPadding`): a road
 shield. An image with stretchable zones (`stretchX`, `stretchY`, in image pixels) keeps its other parts at their size,

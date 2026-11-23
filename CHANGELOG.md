@@ -5,6 +5,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Fixed
+
+- The Vite plugin (`isard/vite`) copies the Draco and KTX2 modules (`isard_draco_bg.wasm`, `isard_basis_bg.wasm`):
+  an application built by Vite failed on its first tile of Draco geometry or KTX2 images, their URLs pointing at the
+  plugin's folder without them. A test holds the plugin's list to the modules the package loads. The release's SBOM
+  lists the two modules' components too (`draco-core`, `basisu`, `ruzstd`).
+- The documentation brought in line with the code: the architecture (the engine and the scene without a GPU, the
+  frame walked from its graph, what is built natively, the directions done), the guides, the layers' pages (options
+  and methods missing), the React, Python and React Native pages, the examples' pages; no page aimed at one team.
+
 ## [2.38.0] - 2026-11-23
 
 With `isard-react-native` and `isard-map` (Python) 2.38.0.

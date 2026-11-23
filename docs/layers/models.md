@@ -32,7 +32,8 @@ A glTF binary (`.glb`) drawn at positions: its meshes uploaded once, every insta
 primitive, with depth (the relief and the buildings hide them, they hide what is behind them). The file is decoded as
 3D Tiles content is, by the same decoders: meshopt and mesh quantization in Rust, Draco geometry and KTX2 textures by
 isard's own modules in the decoding workers (see [3D Tiles](./tiles3d#decoding-and-heights) for the decoders and the Content Security
-Policy). Its scene's node transforms apply; skins, morph targets and animations do not.
+Policy). Its scene's node transforms apply; its skins, morph targets and animations are played with `animation`
+([below](#animations)).
 
 Each instance:
 
@@ -51,7 +52,8 @@ copy of the relief kept on the CPU (32 × 32 altitudes per tile): on steep slope
 above the ground drawn; a finer relief (its `maxZoom`) makes it closer.
 
 Textured surfaces are drawn unlit, as the 3D Tiles are, their texture times their material's base color factor;
-surfaces without texture take that base color, lit from above so that their shape reads.
+surfaces without texture take that base color, lit from above so that their shape reads. `setGlow(from, color)` lights
+at night the part of the model from `from` metres above its foot (a street lamp's head); `setGlow(0)` turns it off.
 
 Like the 3D Tiles, models are decoded in the decoding workers (see [3D Tiles](./tiles3d#decoding-and-heights)): the
 layer shows once its file is there. A file that cannot be loaded is reported in the console and the layer stays empty.
@@ -134,8 +136,8 @@ m.add_models(url="walker.glb", instances=instances, animation={"clip": "Walk", "
 The file's nodes are kept as a tree beside its meshes, each vertex bound to the matrices of its skin's joints (or of
 its node alone); the engine poses them at the clip's time, only when it changes, and the vertex shader moves the
 vertices: an animated model costs a palette of matrices a frame (up to 256 joints and animated nodes, a model past them
-drawn at rest), not its vertices. Translations, rotations and scales are played (step, linear and cubic spline keys);
-morph targets stay at rest. The animations are decoded by the decoding workers: a map without workers
+drawn at rest), not its vertices. Translations, rotations and scales are played (step, linear and cubic spline keys),
+and the morph targets' weights. The animations are decoded by the decoding workers: a map without workers
 (`workers: false`) draws its models at rest.
 
 ## Rasters draped on them

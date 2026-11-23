@@ -26,6 +26,8 @@ const MODULES: [module: string, crate: string, features: string][] = [
   ['isard_potree_bg.wasm', 'isard-lidar', 'module,brotli'],
   ['isard_tiles3d_bg.wasm', 'isard-tiles3d', 'module'],
   ['isard_sog_bg.wasm', 'isard-tiles3d', 'module,sog'],
+  ['isard_draco_bg.wasm', 'isard-tiles3d', 'module,draco'],
+  ['isard_basis_bg.wasm', 'isard-tiles3d', 'module,basis'],
   ['isard_tess_bg.wasm', 'isard-core', 'module'],
   ['isard_grid_bg.wasm', 'isard-weather', 'module'],
 ];

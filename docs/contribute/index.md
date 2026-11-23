@@ -18,11 +18,13 @@ these pages say how to work on it.
 
 ## What to know first
 
-- **Two halves.** A Rust core compiled to WebAssembly (`crates/`: the engine on wgpu, and crates with no GPU and no I/O,
-  tested natively) and a TypeScript package (`packages/typescript`: the API, the workers, the formats). A feature
-  usually crosses both.
-- **WebGPU first.** The engine is built twice from the same Rust and WGSL: through WebGPU, and through wgpu's WebGL2
-  fallback. A change of the drawing is checked on both (`bun run port`).
+- **Two halves.** A Rust core compiled to WebAssembly for the page and natively for an application (`crates/`: the
+  engine and its scene without a GPU, the renderers on wgpu and on Metal, and crates with no GPU and no I/O, tested
+  natively) and a TypeScript package (`packages/typescript`: the API, the workers, the formats). A feature usually
+  crosses both.
+- **WebGPU first.** For the page, the engine is built twice from the same Rust and WGSL: through WebGPU, and through
+  wgpu's WebGL2 fallback. A change of the drawing is checked on both (`bun run port`); natively, the renderers' tests
+  compare wgpu's and Metal's pictures of the same scenes (`cargo test`).
 - **Performance is a requirement.** A change of the drawing, the workers or the data path is measured before and after
   (`bun run perf`), and the build fails when a module grows past its size budget.
 - **Every example five times.** TypeScript, React, Python, React Native and a web component, kept in step by the visual

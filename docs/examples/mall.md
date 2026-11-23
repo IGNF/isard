@@ -10,7 +10,8 @@ tells what is there.
 The data, `les-4-temps.geojson` next to the example, comes from OpenStreetMap (© OpenStreetMap contributors, ODbL):
 the shopping floors (levels -2 to 2), each floor's plate drawn around its shops and corridors, each shop's walls a
 band along its outline, each escalator and staircase cut into steps between its two floors. The features' style is in
-`indoor.ts`, shared by the two versions.
+`indoor.ts`, shared by the TypeScript, React, React Native and web component versions; the Python one computes it
+into the features' properties.
 
 <LiveExample slug="mall" height="600px" />
 

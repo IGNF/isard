@@ -3,8 +3,9 @@
 ## Viewshed
 
 An observer's viewshed, with the options of `map.setViewshed` (`position`, `height`, `range`, `direction`, `tilt`,
-`fov`, `verticalFov`, `visibleColor`, `hiddenColor`, `opacity`, `coneColor`; see the [viewshed](../examples/viewshed)
-example); several `<Viewshed>` are drawn together, each one added and removed with its component:
+`fov`, `verticalFov`, `visibleColor`, `hiddenColor`, `opacity`, `coneColor`, `altitude`, `volume`; see the
+[viewshed](../examples/viewshed) example); several `<Viewshed>` are drawn together, each one added and removed with its
+component:
 
 Live: [Viewshed](../examples/viewshed).
 

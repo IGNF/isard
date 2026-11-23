@@ -28,6 +28,11 @@ covered by their ancestor.
 `ground: false` keeps a raster off the ground: its tiles still load as the ground's would, for the 3D layers it is
 draped on ([3D Tiles](./tiles3d#rasters-draped-on-them)), a solar potential on the roofs only.
 
+`setStyle({ opacity, saturation })` changes the look (`saturation` 0 grey, 1 the original colors). `attribution` (HTML)
+is credited by the attribution control while the layer is on the map. `time` makes it follow the map's clock: `{time}`
+in `url` replaced by the time it shows, the tiles of the time before drawn until those of the new one replace them
+(see [Time](../guide/time)).
+
 ## Within an area
 
 `mask` shows a raster within polygons only, or `outside` them: a nautical chart at sea and the orthophotos on land, a

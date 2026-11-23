@@ -3,8 +3,8 @@
 The map is drawn in Web Mercator, flat or on the globe. Data in another coordinate reference system (CRS) is
 reprojected into it as it loads, as MapLibre does: raster tiles of another grid are redrawn into Web Mercator tiles,
 GeoJSON in projected coordinates is turned into longitudes and latitudes. The map can also be drawn flat in
-Lambert-93 or a CC zone ([A flat view in Lambert-93](#a-flat-view-in-lambert-93)), the data placed in it point by
-point.
+Lambert-93 or a CC zone ([A flat view in Lambert-93](#a-flat-view-in-lambert-93)), a UTM zone or a polar
+stereographic grid, the data placed in it point by point.
 
 Flat, the map goes on across the antimeridian, and zoomed out wider than the world it shows it again on each side, as
 MapLibre does (`renderWorldCopies`): the ground, the tiles, the features and their labels, once on every copy. A
@@ -21,6 +21,7 @@ are drawn on that copy only.
 | `EPSG:3942` to `EPSG:3950` | the nine conic zones CC42 to CC50 of France |
 | `EPSG:32601` to `EPSG:32660`, `EPSG:32701` to `EPSG:32760` | the UTM zones of WGS 84, north and south |
 | `EPSG:25828` to `EPSG:25838` | the UTM zones of ETRS89 (Europe) |
+| `EPSG:5490`, `EPSG:2972`, `EPSG:2975`, `EPSG:4471`, `EPSG:4467` | the French overseas territories' UTM grids (Antilles, French Guiana, Réunion, Mayotte, Saint Pierre and Miquelon) |
 | `EPSG:3413`, `EPSG:3995`, `EPSG:3031` | polar stereographic: NSIDC's north, the Arctic's, the Antarctic's |
 | `EPSG:32661`, `EPSG:32761` | the Universal Polar Stereographic, north and south |
 
@@ -33,14 +34,15 @@ are taken as one datum: they differ by less than a metre in Europe. CRSs on the 
 Lambert II étendu) need a datum shift of up to a hundred metres: plug them with proj4 (below).
 
 ```ts
-import { getCrs, lambertConformalConic, transverseMercator } from 'isard/projections';
+import { getCrs, lambertConformalConic, polarStereographic, transverseMercator } from 'isard/projections';
 
 getCrs('EPSG:2154').forward([2.3461, 48.8462]); // [652011.88, 6860882.57]: the Panthéon in Lambert-93
 getCrs('EPSG:32631').inverse([452025.15, 5410564.93]); // [2.3461, 48.8462]
 ```
 
 `lambertConformalConic({ lat0, lon0, lat1, lat2, x0, y0, ellipsoid })` and `transverseMercator({ lon0, k0, x0, y0,
-ellipsoid })` make other CRSs of these projections (Belgian Lambert 2008, a Gauss-Krüger zone…).
+ellipsoid })` make other CRSs of these projections (Belgian Lambert 2008, a Gauss-Krüger zone…), and
+`polarStereographic` another polar grid.
 
 ## Any other CRS: proj4
 

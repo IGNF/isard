@@ -194,7 +194,7 @@ need goes to the lower trade, or to the base when every trade uses it).
 ## By subject
 
 A question of geodesy, projections or labels usually has three answers: the computation, in a pure crate; the drawing, in
-the engine (`crates/renderers/wgpu/src`, mostly `render/`); the API and the data, in the trade's folder of the package
+the scene (`crates/scene/src`, without a GPU) and the renderers (`crates/renderers/wgpu/src`, mostly `render/`); the API and the data, in the trade's folder of the package
 (`packages/typescript/src/<trade>/`). The domain's computations also run before the map, in the command line
 (`crates/tools`).
 

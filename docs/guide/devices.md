@@ -9,8 +9,9 @@ saves; [Performance](./performance) gives the measures.
 
 isard draws through WebGPU: the computers its applications run on are expected to have it, a GPU able to and a
 browser giving it. Where a browser gives no WebGPU device, the map still draws, through its WebGL2 fallback, but
-slower, and without the custom layers (three.js), which draw through WebGPU only. `map.renderer` says which one a map
-has (`'webgpu'` or `'webgl2'`).
+slower; a custom layer draws there only through the page's own WebGL (`renderCanvas`, three.js's `WebGLRenderer`), not
+a raw WebGPU one ([custom layers](../layers/custom)). `map.renderer` says which one a map has (`'webgpu'` or
+`'webgl2'`).
 
 | Browser | WebGPU |
 |---|---|
@@ -112,10 +113,11 @@ Whatever the method, there is a trade-off:
 |---|---|---|---|
 | Multisampling (MSAA) | low on opaque surfaces, up to four times a blended pixel | very good on 3D edges | `antialias: true` (default) |
 | None | none | lines and halos smooth themselves, 3D edges do not | `antialias: false` |
-| FXAA (a pass over the finished picture) | about 1 ms, whatever the layers | fair, a little blur | planned, by `quality` |
+| FXAA (a pass over the finished picture) | about 1 ms, whatever the layers | fair, a little blur | not in isard |
 
-Planned ([#140](https://github.com/IGNF/isard/issues/140)): multisampling for the 3D surfaces only, FXAA or none at
-lower qualities, stepped down by `quality: 'auto'` while the map runs.
+Not built: multisampling for the 3D surfaces only, FXAA or none at lower qualities, stepped down by `quality: 'auto'`
+while the map runs ([#140](https://github.com/IGNF/isard/issues/140), closed when the engine moved to WebGPU, its
+comparison kept for it).
 
 ## Work off the main thread
 
@@ -225,7 +227,7 @@ In `isard-react-native`, the view's `onError` hears it.
 | Laptop, integrated GPU (Intel UHD, AMD Radeon graphics) | `quality: 'auto'`; `antialias: false` with wide translucent layers | multisampling's cost on blended pixels; fewer pixels once the frames slow down |
 | Phone, tablet (`isard-react-native`, a browser) | `quality: 'auto'` or `'medium'`; `targetFrameRate: 30` for a map that keeps moving; `antialias: false` to save memory; `memory: 'auto'` (256 MB); `maxPitch: 65` over a city | half the frames, the battery and the heat; three times the pixels a CSS pixel; a page closed at about a gigabyte; the horizon's vector tiles (Paris by night: some 130 MB more at 70° than at 65°) |
 | An old or weak device | `quality: 'low'` | one pixel a CSS pixel, no sun's shadows, one worker |
-| A browser without WebGPU (Chrome on Linux without Vulkan) | [turn WebGPU on](#webgpu-on-the-computers) | the WebGL2 fallback is slower, and draws no custom layer |
+| A browser without WebGPU (Chrome on Linux without Vulkan) | [turn WebGPU on](#webgpu-on-the-computers) | the WebGL2 fallback is slower, and draws custom layers only through the page's WebGL |
 
 `quality: 'auto'` starts at `'high'` and steps down a level each time the frames of a move stay slower than some 40 a
 second, telling it by the `'quality'` event:

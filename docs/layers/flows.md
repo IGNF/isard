@@ -75,7 +75,11 @@ with trails of 24 positions keep 60 frames a second.
 `fields` are fields at their times (`{ time, field }`, on one grid: a model's hours), `time` the time shown. Between
 two of them, the layer's field is their linear mix at the time; before the first and after the last, theirs. Only the
 two around the time are on the engine, sent when the time passes one; the particles go on as the time changes
-(`setTime`), and on a new field of the same grid (`setField`, `setFields`).
+(`setTime`), and on a new field of the same grid (`setField`, `setFields`). With `clock: true` the fields follow the
+map's time instead (`map.setTime`, `play`): the wind of the hour the map shows.
+
+`setStyle` changes `colors`, `width`, `opacity` (0.9), `height` (metres over the ground, 0), `speed` and `density`;
+`playing: false` makes the layer still from the start (`play`, `pause`, `setPlaying` after).
 
 ## From the model's files
 

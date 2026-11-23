@@ -226,6 +226,7 @@ const fills = map.addFills({ data: parcels, color: ['match', ['get', 'kind'], 'f
 
 fills.featureAt(42);   // a feature as GeoJSON, its properties read from the columns
 fills.toGeoJson();     // the whole layer as a FeatureCollection
+fills.setData(next);   // another table (or GeoJSON)
 ```
 
 - The geometry column: the first with a GeoArrow extension, `geoarrow.point`, `.linestring`, `.polygon`,

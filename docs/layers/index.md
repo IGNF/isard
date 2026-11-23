@@ -2,7 +2,7 @@
 
 | Layer | Method | For |
 |---|---|---|
-| [Lines, circles, fills](./features) | `addLines`, `addCircles`, `addFills` | GeoJSON: outlines, routes, stations, areas, veils |
+| [Lines, circles, fills](./features) | `addLines`, `addCircles`, `addFills` | GeoJSON or a GeoArrow table: outlines, routes, stations, areas, veils |
 | [Labels](./labels) | `addSymbols` | text at points, along lines, in polygons |
 | [Networks](./networks) | `addNetwork` | millions of edges colored by a value per node: travel times, flows |
 | [Buildings](./buildings) | `addExtrusions` | polygons raised into blocks, colored by values or by a network |
@@ -13,7 +13,7 @@
 | [Rasters](./rasters) | `addRaster` | XYZ / WMTS tiles, or tiles drawn by your code |
 | [3D Tiles](./tiles3d) | `addTiles3d` | photomeshes, city models |
 | [glTF models](./models) | `addModels` | a glTF model at many positions: wind turbines, vehicles, street furniture |
-| [Point clouds](./pointclouds) | `addPointCloud` | LiDAR in COPC (IGN's LiDAR HD), 3D Tiles points |
+| [Point clouds](./pointclouds) | `addPointCloud` | LiDAR in COPC (IGN's LiDAR HD, a survey cut in files, a VPC), EPT, Potree, 3D Tiles points |
 | [Flows](./flows) | `addFlow` | particles carried by a wind or a current, animated: wind maps |
 | [Custom layers](./custom) | `addCustomLayer` | your WebGPU or WebGL code, or a three.js scene (`isard/three`), in the map's frame and depth |
 
@@ -49,8 +49,8 @@ for spec in layers:
 
 :::
 
-The types: `lines`, `circles`, `fills`, `symbols`, `extrusions`, `raster`, `ground`, `shader`, `network`, `tiles3d`,
-`pointcloud`, `models`, `trees` (`map.addTrees`), `flow`.
+The types: `lines`, `circles`, `fills`, `volumes`, `symbols`, `extrusions`, `raster`, `ground`, `shader`, `network`,
+`tiles3d`, `pointcloud`, `models`, `trees` (`map.addTrees`), `flow`, `splats` (`map.addSplats`).
 
 ## Comparing two layers: swipe
 

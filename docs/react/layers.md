@@ -18,11 +18,11 @@ by the least it needs:
 
 | What changed | |
 |---|---|
-| `data` | `setData`: the features sent again, the layer kept |
+| `data` (GeoJSON, or a GeoArrow table for lines, circles and fills) | `setData`: the features sent again, the layer kept |
 | `values` (a `Float32Array`, one per feature or node) | `setValues`: the layer colored by its `ramp` |
 | `filter` | `setFilter`: the features shown, nothing else sent again |
 | its style (`color`, `width`, `opacity`, `visible`…) | `setStyle`, the changed keys only |
-| `instances` of models, `drape` of 3D Tiles, extrusions and models, `uniforms` and `textures` of a ground shader, `costs` and `edgeWidths` of a network, `field`, `fields`, `time` and `playing` of a flow | their own setters |
+| `instances` and `animation` of models, `drape` of 3D Tiles, extrusions and models, `facades` of 3D Tiles, `mask` of a raster, `uniforms` and `textures` of a ground or shader layer, `attributes`, `indices`, `vertices`, `instances`, `anchor` and `altitude` of a shader layer, `costs` and `edgeWidths` of a network, `field`, `fields`, `time` and `playing` of a flow | their own setters |
 | what is set at creation (`url`, `grid`, `geoid`, `nodes`, `code`…), a key taken away, the `type` | the layer made anew, in its place |
 
 Props are compared by identity: data, arrays and functions made anew at each render are sent again at each render.
@@ -96,6 +96,7 @@ useMapEvent('hover', (e) => network.current?.setValues(times(e.lonLat)));
 - `<Geometry>`: the fills, lines and buildings as geometry (`vectors()`);
 - `<Trees>`, `<Lamps>`, `<Furniture>`: the trees of its woods and parks, the street lamps, the street furniture;
 - `<Extrusions>`: its buildings as an extrusion layer, styled by feature (`extrusions()`);
+- `<Raster>`: its fills, lines and circles drawn into images over the ground (`raster()`), the light way over the relief;
 - `<Labels>`: its labels, hidden by the buildings of a `<Geometry>` beside them.
 
 ```tsx

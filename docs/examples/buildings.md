@@ -1,6 +1,6 @@
 # Buildings
 
-BD TOPO buildings raised to their height and colored by it through a ramp, with depth, picked under the cursor.
+BD TOPO buildings (Géoplateforme WFS) over PLAN IGN, raised to their height and colored by it through a ramp, with depth, their roofs generated from their outlines (`bdtopoRoofs()`); the building under the cursor described.
 
 <LiveExample slug="buildings" height="520px" />
 

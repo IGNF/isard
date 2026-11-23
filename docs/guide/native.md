@@ -34,6 +34,7 @@ frame times of the moves `bun run profile` makes in a page, to compare the two.
 ## What is not native yet
 
 The application adds no models or point clouds yet (the engine draws them natively), reads no MapLibre style (its
-building and label layers are written by hand), and has no WebXR nor the page's raw WebGPU custom layers. The details,
+building and label layers are written by hand), and has no WebXR, nor the page's raw WebGPU custom layers, nor the
+page's images and videos (projectors, quads, panoramas fed from a video or a canvas). The details,
 the measures against Chrome and how it is built: [its README](https://github.com/IGNF/isard/tree/main/apps/native).
 Drawing isard's scene from another engine: [the host contract](../contribute/host-contract).

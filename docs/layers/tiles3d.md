@@ -7,13 +7,13 @@ const mesh = map.addTiles3d({
   url: "https://…/tileset.json",
   maxScreenSpaceError: 8,
 });
-mesh.stats(); // { drawn, loaded, inFlight, prefetching, gpuMb, tiles, splats }
+mesh.stats(); // { drawn, loaded, inFlight, prefetching, gpuMb, cachedMb, tiles, splats }
 map.fitBounds(await mesh.bounds(), { pitch: 55 }); // framed, once its tileset is read
 ```
 
 ```python [Python]
 mesh = m.js.add_tiles3d(url="https://…/tileset.json", max_screen_space_error=8)
-mesh.stats(then=print)  # { drawn, loaded, inFlight, prefetching, gpuMb, tiles, splats }
+mesh.stats(then=print)  # { drawn, loaded, inFlight, prefetching, gpuMb, cachedMb, tiles, splats }
 ```
 
 :::
@@ -137,6 +137,9 @@ those picking gives (a b3dm's batch table, `EXT_structural_metadata`'s property 
 [Bâtiments 3D by an attribute](../examples/batiments-3d-theme), the IGN's buildings by use, height or age
 (`bun run feature-colors` checks it steady, frame by frame).
 
+`time` (in `addTiles3d` and `setStyle`, `{ start, end }`: the properties holding the dates a feature stands from and
+until) shows the features standing at the map's time only (`setTime`, `play`): the buildings of a city as it grew.
+
 3D Tiles are specified in heights above the ellipsoid, as the photomeshes are (over France, `terrain: 'ign'` raises
 the IGN relief by the French geoid so that they sit on it). A tileset in altitudes (NGF-IGN69), as the IGN's
 Bâtiments 3D, takes `geoid: true`: each tile raised by the geoid onto the relief (44 m under it in Paris without).
@@ -258,7 +261,7 @@ sort across tiles (each tile's splats are sorted, not two tiles' splats among ea
 A scene captured in a file of its own, outside any tileset, its splats in its own axes: `addSplats` places it on the
 globe by hand, at a position, turned and scaled, and draws it as the splats of 3D Tiles are. It reads SOG (version
 2, PlayCanvas's compressed splats, as `splat-transform` writes them: a zip of lossless WebP images), in the decoding
-workers by a module of its own (`isard_sog_bg.wasm`, 136 KB, loaded with the first SOG file only); the higher degrees
+workers by a module of its own (`isard_sog_bg.wasm`, some 155 KB gzipped, loaded with the first SOG file only); the higher degrees
 of its spherical harmonics are left out.
 
 ```ts
@@ -294,8 +297,10 @@ sorts them on the CPU and draws them in the frame's pass.
 
 ## Decoding and heights
 
-The engine draws 3D Tiles from the start: the first layer starts the decoding workers, which load the 3D Tiles
-module (`isard_tiles3d_bg.wasm`) with its first tile; the layer shows its tiles as they are decoded. Splats need
+The engine draws 3D Tiles from the start: their loading (fetched, selected, uploaded) is `isard-engine`'s
+(`isard_engine::tiles3d`), the same for every backend, in a browser and natively. The first layer starts the decoding
+workers, which load the 3D Tiles module (`isard_tiles3d_bg.wasm`) with its first tile; the layer shows its tiles as
+they are decoded. Splats need
 the workers (`workers: false` decodes no SPZ).
 
 Meshes have ellipsoidal heights: over France, the IGN's relief (`terrain: 'ign'`) gets the French geoid height so

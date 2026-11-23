@@ -19,7 +19,7 @@ follows.
 
 One implementation, three users: a change reaches all of them, with the same numbers.
 
-- **The engine** (the map's WebAssembly): its flat views in Lambert-93, the CC zones, UTM and the polar grids, the
+- **The engine** (the map, in the page's WebAssembly and natively): its flat views in Lambert-93, the CC zones, UTM and the polar grids, the
   relief, 3D Tiles and point clouds raised by the geoid.
 - **The SDK** (`packages/typescript`): its built-in CRSs (`getCrs`, `reproject`, `gridNorth`, the rasters and vector
   tiles in another grid, the data files read) are a thin facade over the crate's WebAssembly module

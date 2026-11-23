@@ -28,4 +28,5 @@ await map.current?.flyTo({ center: [2.2945, 48.8584], zoom: 16 });
 | `isardUrl` | where the page loads isard from (`dist/index.js`, its engines and workers next to it): the npm package on jsDelivr by default, or a copy of yours (offline, a locked-down network) |
 
 The ref: `setCamera`, `easeTo(camera, duration)`, `flyTo(camera, duration)`, `getCamera()`, `pickSurface(point)` (what
-is drawn under a point: a roof, a mesh, the ground), each a promise the page answers.
+is drawn under a point: a roof, a mesh, the ground), each a promise the page answers; and the rest of isard's API
+(`api`, `make`, `module`, `valueOf`, `get`, `set`: see [the whole API](./api)).

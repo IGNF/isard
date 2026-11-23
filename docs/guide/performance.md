@@ -13,7 +13,8 @@ Isard is built for maps where everything changes at every mouse move. What makes
   composited in one fragment shader, each pixel shaded once.
 - **Frames on demand.** Nothing runs while idle, a mouse moving over the map included: a frame is drawn for the
   pointer only when something listens to `hover` or `hoverfeature`, and the hover listener runs in the frame it
-  draws. `pick` and `pickFeature` wait for the GPU: on hover, `hoverfeature` picks without waiting.
+  draws. `pick` and `pickFeature` resolve a frame or two later, the main thread never waiting for the GPU; on hover,
+  `hoverfeature` picks in the frame the pointer moves in.
 - **Work off the main thread.** Images decoded by the browser, 3D Tiles decoded in workers (Draco, meshopt, KTX2),
   vector tiles drawn in workers on CPU canvases (an opaque tile moved out of its canvas without a copy, no read-back
   on the main thread at the upload), each worker keeping its share of the decoded tiles. The same workers turn the
@@ -25,9 +26,11 @@ Isard is built for maps where everything changes at every mouse move. What makes
 - **Less WebAssembly for most maps.** The engine is one module, 3D Tiles included: through WebGPU
   (`isard_webgpu_bg.wasm`), or its WebGL2 fallback (`isard_webgl2_bg.wasm`), downloaded only where a browser has no
   WebGPU. The other modules are loaded by the
-  workers when first needed: the LAZ decoder of COPC point clouds (`isard_points_bg.wasm`, 43 KB) with the first COPC
-  chunk, the tessellation of the vector tiles drawn as geometry (`isard_tess_bg.wasm`, 37 KB) with the first of them,
-  the grid module (`isard_grid_bg.wasm`, 68 KB) with the first GRIB2 or NetCDF file or the first streets' wind. The
+  workers when first needed: the 3D Tiles module (`isard_tiles3d_bg.wasm`, 99 KB) with the first tile, its versions
+  with Draco (`isard_draco_bg.wasm`) and KTX2 (`isard_basis_bg.wasm`) with the first tile that has them, the LAZ
+  decoder of point clouds (`isard_points_bg.wasm`, 68 KB) with the first node, the tessellation of the vector tiles
+  drawn as geometry (`isard_tess_bg.wasm`, 51 KB) with the first of them, the grid module (`isard_grid_bg.wasm`, 70 KB)
+  with the first GRIB2 or NetCDF file or the first streets' wind. The
   modules are built without WebAssembly SIMD: measured on the streets' wind (300 sweeps over 300 × 300 cells), 219 ms
   without it and 215 with it, its sweeps depending on each other as the LAZ decoding and the triangulation do; the 2 %
   is not worth leaving out Safari before 16.4.

@@ -2,8 +2,8 @@
 
 Two BIM models read from their IFC files in the page by `loadIfc` (`isard/formats`: web-ifc in a worker of its own):
 the Karlsruhe Institute of Technology's FZK-Haus at the site its file gives, and buildingSMART's Duplex beside it.
-Each storey is a model layer, shown up to the one chosen; an element clicked gives its IFC attributes and property
-sets. See [IFC models](../layers/models#ifc-models).
+Each storey is a model layer, shown up to the one chosen; an element clicked is highlighted (`setHighlight`) and gives its IFC attributes and
+property sets. See [IFC models](../layers/models#ifc-models).
 
 <LiveExample slug="ifc" height="560px" />
 

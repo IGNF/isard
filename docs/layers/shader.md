@@ -1,8 +1,9 @@
 # Shader layers
 
 Your geometry drawn with your own WGSL among the layers: you give the vertices' attributes (and indices, instances),
-the map draws them through its own pipelines, so on WebGPU and on the WebGL2 fallback alike (naga translates your WGSL
-to GLSL there). It is drawn in the frame's pass, with its depth and antialiasing; a solid one casts the sun's shadows
+the map draws them as a material of its core described at run time (`isard_core::draw::custom`), so on WebGPU and on
+the WebGL2 fallback alike (naga translates your WGSL to GLSL there), and natively by any backend (wgpu, Metal) through
+the scene's custom layer (`isard_scene::custom`). It is drawn in the frame's pass, with its depth and antialiasing; a solid one casts the sun's shadows
 and hides the labels behind it; a pickable one is picked as the map's own features. For what a
 [custom layer](./custom) would draw with raw WebGPU, where the page must work without WebGPU too.
 

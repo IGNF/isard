@@ -1,7 +1,7 @@
 # Overseas in UTM
 
-A French overseas territory drawn flat in its own grid, a UTM zone on GRS 80, as the IGN maps it and as iTowns'
-`PlanarView` draws it (`projection: 'EPSG:5490'`, the Antilles' UTM 20 N; French Guiana's, Réunion's, Mayotte's):
+A French overseas territory drawn flat in its own grid, a UTM zone on GRS 80, as the IGN maps it
+(`projection: 'EPSG:5490'`, the Antilles' UTM 20 N; French Guiana's, Réunion's, Mayotte's):
 PLAN IGN over the IGN's relief, the grid's kilometres square (`addCrsGrid`), the pointer's coordinates in it
 (`CoordinatesControl`), the compass facing its north. Another territory, another page (`?territory=reunion`): the map
 made in its projection. See [A flat view in a UTM zone](../guide/projections#a-flat-view-in-a-utm-zone).

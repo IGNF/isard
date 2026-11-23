@@ -72,7 +72,7 @@ Then `bun run test:visual basic` draws one example: see [Visual tests](./visual-
 ## Everything the checks run
 
 ```sh
-bun run check                      # build, lint, typecheck, test, test:qgis, test:python, docs:check, docs:site
+bun run check                      # build, lint, typecheck, test, test:tools, test:qgis, test:python, docs:check, docs:site
 bun run check --visual             # and the visual tests
 ```
 

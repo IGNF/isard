@@ -17,8 +17,8 @@ Mars's come from NASA, no key needed.
 
 Each example's page says whether it needs another library than isard, and shows a small diagram of what it calls:
 its script's functions, the modules and workers they load, the services its data comes from. Most need isard alone;
-the [IFC examples](./ifc) download web-ifc when they run, [Space Shuttle Discovery](./smithsonian) Google's Draco decoder, and
-[three.js](./threejs) bundles three.js with its script.
+the [IFC examples](./ifc) download web-ifc when they run, [A tactical situation](./military) bundles milsymbol and
+[three.js](./threejs) three.js with their scripts.
 
 `?renderer=webgl2` in an example's address (its full page) draws its maps through the WebGL2 fallback, `?renderer=webgpu`
 through WebGPU: the two compared where one misbehaves (a browser, a driver). The diagnostics page (`live/diagnostics/` on this site) shows what

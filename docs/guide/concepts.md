@@ -72,16 +72,16 @@ goes; `addCustomLayer` takes your object, then its placement), and removed by th
 
 | Added by | Returns | Removed by |
 |---|---|---|
-| `addLines`, `addFills`, `addCircles`, `addSymbols`, `addExtrusions`, `addRaster`, `addNetwork`, `addTiles3d`, `addPointCloud`, `addModels`, `addTrees`, `addGround`, `addFlow`, `addCustomLayer`, `add({ type, … })` | the layer, at once | `layer.remove()` |
-| `addPhoto`, `addPmtiles`, `addMbtiles`, `addGeoPackage`, `addNitf` | a `Promise` of the layer (or of the vector tiles of a vector archive) | `layer.remove()`, `tiles.remove()` |
+| `addLines`, `addFills`, `addCircles`, `addVolumes`, `addSymbols`, `addExtrusions`, `addRaster`, `addNetwork`, `addTiles3d`, `addSplats`, `addPointCloud`, `addModels`, `addTrees`, `addGround`, `addFlow`, `addShaderLayer`, `addCustomLayer`, `add({ type, … })` | the layer, at once | `layer.remove()` |
+| `addPhoto`, `addProjectedImage`, `addPmtiles`, `addMbtiles`, `addGeoPackage`, `addNitf` | a `Promise` of the layer (or of the vector tiles of a vector archive) | `layer.remove()`, `tiles.remove()` |
 | `addPanoramas` | a `Promise` of the panoramas | `panoramas.remove()` |
 | `vectorTiles()` | the vector tiles, at once; their layers (`raster()`, `vectors()`, `labels()`…) each a layer | `tiles.remove()` (all of them), `layer.remove()` (one) |
 | `new Marker()`, `new Popup()`, `new Panel()` then `.addTo(map)` | the overlay itself (chained) | `overlay.remove()` |
 | `addControl(control)` | the map (chained) | `removeControl(control)` |
 
 A method returns a `Promise` when the layer cannot exist before a download: the photo's image (its size makes its
-frame), the archive's header (raster or vector), the panoramas' positions and cameras. Every other `add…` returns its
-layer at once, before anything is loaded: its `ready` resolves once the map has drawn it with what it shows in view.
+frame), the projected photo's, the archive's header (raster or vector), the panoramas' positions and cameras. Every
+other `add…` returns its layer at once, before anything is loaded: its `ready` resolves once the map has drawn it with what it shows in view.
 `map.destroy()` removes everything.
 
 ## Coordinates and precision
