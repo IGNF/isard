@@ -94,6 +94,11 @@ Public data, no key:
 - **the sun of a summer evening** casting their shadows (N: the night, its blue tint, the labels light on dark);
 - **the places named**: Liberty's place labels (cities, towns, villages, neighbourhoods; its fonts, sizes, colors and
   halos), OpenFreeMap's glyphs, placed and faded by the engine's symbol layer;
+- **3D Tiles** on demand (`--tiles3d URL`, again for more): a tileset loaded by the engine (`isard_engine::tiles3d`:
+  fetched through the application's network, decoded here, Draco, KTX2 and splats included), drawn the same on wgpu
+  and on Metal (Lille's photomesh 0.00 % of the pixels apart):
+  `cargo run -p isard-native --release -- --backend metal --center 3.0635,50.6366 --zoom 17 --pitch 55
+  --tiles3d https://webimaging.lillemetropole.fr/externe/maillage/2020_mel_5cm/tileset.json`;
 - the engine's defaults as a page's map has them: the globe, the sky, `maxPitch` 70.
 
 ## How it works
@@ -144,9 +149,9 @@ not wall time.
 
 The engine's layers that are not built natively ([#516](https://github.com/IGNF/isard/issues/516)), so absent here:
 
-- **3D Tiles**, **models** and **point clouds**: their tiles come decoded from the page's workers as JavaScript
-  objects (`setTileLoader`); a native tile source is #516's;
-- **custom layers** (the page's WGSL and buffers) and **the page's images and videos** (projectors, quads, panoramas
+- **models** and **point clouds** in the application (the engine draws them natively, the application adds none yet);
+- **the page's raw WebGPU custom layers** (its own `GPUDevice`; its WGSL layers are native, `add_wgsl_layer`) and
+  **the page's images and videos** (projectors, quads, panoramas
   fed from a video or a canvas);
 - **immersive sessions** (WebXR);
 - **picking's details** (`describePick`'s JavaScript value): the hit itself is native (`take_pick`), not used here.

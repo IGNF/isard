@@ -150,7 +150,9 @@ const BUDGETS = {
   //       per material; wgpu's own pipelines for them gone, the same layer drawn natively by wgpu and Metal        +7.9
   // 824.8 the probes in isard-engine (`isard_engine::probe`: asked, answered, the relief through `Ground`), wgpu
   //       drawing them alone, as any backend                                                                    +1.3
-  'isard_webgpu_bg.wasm': 824.8,
+  // 826.7 the 3D Tiles layer's loading in isard-engine (`isard_engine::tiles3d`: fetched, selected, uploaded through
+  //       its backend, `TileBackend`), wgpu's part its uploads of the browser's bitmaps and the fallback's sorts  +1.9
+  'isard_webgpu_bg.wasm': 826.7,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -256,7 +258,8 @@ const BUDGETS = {
   // 1695.0 materials described at run time in the core, any backend's                                       +2.7
   // 1701.0 the page's shader layers the scene's custom layer, its inputs declared by the core                 +6.0
   // 1701.6 the probes in isard-engine, wgpu drawing them alone                                               +0.6
-  'isard_webgl2_bg.wasm': 1701.6,
+  // 1704.7 the 3D Tiles layer's loading in isard-engine, wgpu's part its uploads and the fallback's sorts      +3.1
+  'isard_webgl2_bg.wasm': 1704.7,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
@@ -302,9 +305,10 @@ const BUDGETS = {
   /** The KTX2 module (the 3D Tiles module with KTX2 images transcoded: basisu), loaded by the decoding workers with the
    * first KTX2 image, in place of three.js's Basis transcoder (jsDelivr) */
   // 633.9 set with the module: 603.7 KB measured, the 3D Tiles module's 99.4 and basisu's, all its sources and targets
-  //       (three.js's C++ transcoder was about 220 KB, but its embind needed `'unsafe-eval'` and a CDN): to trim to
-  //       glTF's sources (ETC1S, UASTC LDR: `KHR_texture_basisu`) and the six targets read
-  'isard_basis_bg.wasm': 633.9,
+  //       (three.js's C++ transcoder was about 220 KB, but its embind needed `'unsafe-eval'` and a CDN)
+  // 420.0 basisu trimmed to glTF's sources (ETC1S, UASTC LDR: `KHR_texture_basisu`) and the targets read: its HDR and
+  //       XUASTC sources, its PVRTC, ATC and FXT1 targets behind features left off (vendor/basisu)       -213.9
+  'isard_basis_bg.wasm': 420.0,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
    * the main thread), loaded by the basemap workers with the first tile of geometry */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5

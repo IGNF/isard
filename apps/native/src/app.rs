@@ -55,8 +55,8 @@ Usage: isard-native [options]
   --screenshot PATH        no window: the map drawn headless once loaded, written to PATH as a PNG
   --fly                    with --screenshot on Metal: a fast flight across France first, then how long until it
                            has all loaded (the network's and the uploads' pace)
-  --backend wgpu|metal     drawn through wgpu (default) or on Metal without it (macOS; the basemap over the relief
-                           so far)
+  --backend wgpu|metal     drawn through wgpu (default) or on Metal without it (macOS)
+  --tiles3d URL            a 3D Tiles layer over the map (a tileset.json; again for more), on either backend
 
 Drag to pan, right-drag (or Ctrl or Shift and drag) to turn and tilt, scroll or pinch to zoom, rotate two fingers to
 turn; the arrows pan, Shift and the arrows turn and tilt; Escape quits.";
@@ -84,6 +84,8 @@ struct Options {
     backend: Backend,
     /// With `--screenshot` on Metal: a fast flight first, then the time until it has loaded (`--fly`)
     fly: bool,
+    /// 3D Tiles layers over the map, by their tilesets' URLs (`--tiles3d`)
+    tiles3d: Vec<String>,
 }
 
 impl Options {
@@ -99,6 +101,7 @@ impl Options {
             screenshot: None,
             backend: Backend::Wgpu,
             fly: false,
+            tiles3d: Vec::new(),
         };
         let number = |value: Option<String>, name: &str| {
             value
@@ -147,6 +150,7 @@ impl Options {
                 },
                 "--screenshot" => options.screenshot = Some(args.next().ok_or("--screenshot: a path")?),
                 "--fly" => options.fly = true,
+                "--tiles3d" => options.tiles3d.push(args.next().ok_or("--tiles3d: a tileset's URL")?),
                 "--profile" => options.profile = Some(PROFILE_WAIT_MS),
                 "--help" | "-h" => return Err(HELP.into()),
                 other => match other.strip_prefix("--profile=") {
@@ -414,7 +418,14 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
     set_network(Some(Rc::new(network::Requests::new(&http, wake))));
     set_decoder(Some(Rc::new(images::Images::new(available_threads() / 2, wake))));
 
-    Map::open(engine, &options.view, options.basemap, options.night, http, wake)
+    let map = Map::open(engine, &options.view, options.basemap, options.night, http, wake)?;
+
+    // The 3D Tiles layers asked for, over the map
+    for url in &options.tiles3d {
+        engine.add_tiles3d(url.clone(), 16.0, None);
+    }
+
+    Ok(map)
 }
 
 /// The map drawn headless once loaded, its frame written to `path` as a PNG (`--screenshot`)
@@ -474,6 +485,7 @@ pub fn main() {
                 .screenshot
                 .clone()
                 .map(|path| (path, options.pixel_ratio.unwrap_or(1.0))),
+            tiles3d: options.tiles3d.clone(),
         };
 
         if let Err(error) = metal::run(metal) {

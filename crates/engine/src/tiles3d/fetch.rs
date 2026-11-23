@@ -6,11 +6,13 @@ use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 
 /// Property `key` of a JavaScript object, undefined when missing or not an object
+#[must_use]
 pub fn js_get(target: &JsValue, key: &str) -> JsValue {
     js_sys::Reflect::get(target, &JsValue::from_str(key)).unwrap_or(JsValue::UNDEFINED)
 }
 
 /// Property `key` of a JavaScript object as an array, empty when missing or not one
+#[must_use]
 pub fn get_array(target: &JsValue, key: &str) -> js_sys::Array {
     js_get(target, key).dyn_into().unwrap_or_default()
 }
@@ -19,6 +21,7 @@ pub fn get_array(target: &JsValue, key: &str) -> js_sys::Array {
 /// worker's download (`"high"`, `"low"`), a sixth argument a loader may ignore; `quantized`: its vertices quantized
 /// (`tiles3d::vertices::Quantization`, a 3D Tiles layer's tile), a seventh; `compressed`: its opaque images
 /// compressed for the GPU (`tiles3d::texture`), an eighth
+#[must_use]
 pub fn load_in_worker(
     loader: &JsValue,
     id: u32,
@@ -98,6 +101,10 @@ async fn decode_image(bytes: &[u8], mime: &str) -> Result<web_sys::ImageBitmap, 
 /// Fetches a file; `priority`: the Fetch Priority (`"high"` for the root tileset and the first tiles of a frame,
 /// `"low"` for the rest: a tileset server can be slow, ~15 s per cold file in Lille, and must not hold the basemap
 /// back)
+///
+/// # Errors
+///
+/// The request refused (outside the allowed origins), failed or answered with an error status
 pub async fn fetch_bytes(
     url: &str,
     signal: Option<&web_sys::AbortSignal>,
@@ -133,6 +140,10 @@ pub async fn fetch_bytes(
 
 /// Fetches `length` bytes of a file from `start` (an HTTP range request, as point clouds are read). A server that
 /// ignores the range (200 for more than asked) is an error, its body not read: a whole point cloud is gigabytes
+///
+/// # Errors
+///
+/// The request refused, failed, answered with an error status, or a server ignoring the range
 pub async fn fetch_range(url: &str, start: u64, length: u64, priority: &str) -> Result<Vec<u8>, String> {
     let error = |e: JsValue| format!("{e:?}");
 

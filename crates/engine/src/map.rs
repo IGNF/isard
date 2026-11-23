@@ -71,6 +71,23 @@ impl<L: ?Sized, C> Default for Map<L, C> {
 }
 
 impl<L: LayerState + ?Sized, C> Map<L, C> {
+    /// What its layers loading their own tiles read besides the frame (`SceneLayer::prepare_loading`): its frame, the
+    /// camera's motion (`moving`), how its tiles load, its budgets
+    #[must_use]
+    pub fn frame_loading(&self, moving: bool) -> crate::layer::FrameLoading<'_> {
+        crate::layer::FrameLoading {
+            number: self.frame,
+            moving,
+            flight: None,
+            loading: self.loading,
+            memory: crate::loading::Memory {
+                held: self.tiles_held,
+                budget: self.tiles_budget(),
+            },
+            tiles_cache: self.cache_budget,
+        }
+    }
+
     /// The GPU memory its layers' tiles may hold: its budget less what the raster pools take (`Layers::tiles_budget`)
     #[must_use]
     pub fn tiles_budget(&self) -> usize {

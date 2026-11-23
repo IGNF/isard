@@ -358,6 +358,25 @@ impl LayerState for isard_scene::city::models::ModelLayer {
     }
 }
 
+/// What a layer loading its own tiles reads besides the frame (`SceneLayer::prepare_loading`): the frame's number, the
+/// camera's motion and the destination of its flight, how tiles load, what the layers' tiles hold on the GPU and their
+/// budget, the budget of the tiles kept on the CPU as decoded (`Map::frame_loading`)
+#[derive(Clone, Copy)]
+pub struct FrameLoading<'a> {
+    /// The frame's number
+    pub number: u64,
+    /// The camera moved during the last frames
+    pub moving: bool,
+    /// The destination of a camera flight, while it flies there
+    pub flight: Option<&'a isard_core::view::camera::View>,
+    /// How tiles load and show
+    pub loading: crate::loading::LoadingProfile,
+    /// What the layers' tiles hold on the GPU, and their budget
+    pub memory: crate::loading::Memory,
+    /// The budget of the tiles kept on the CPU as decoded (bytes): 0, none kept
+    pub tiles_cache: usize,
+}
+
 /// A layer of the scene's as any host holds it, whatever its backend: its state (`LayerState`), its preparation for a
 /// frame without a GPU (its buffers written through the GPU's memory, `Frame::gpu`) and the lists a backend draws.
 /// The page's raw WebGPU layers, the point clouds and the 3D Tiles stay their renderer's for now
@@ -365,6 +384,23 @@ pub trait SceneLayer: LayerState {
     /// Lists the frame's draws and writes what they read; whether it asks for another frame (still loading, still
     /// fading)
     fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool;
+
+    /// The same, given what a layer loading its own tiles reads besides the frame (a 3D Tiles layer's budgets,
+    /// `FrameLoading`); the frame's alone by default
+    fn prepare_loading(&mut self, frame: &isard_scene::Frame<'_>, _loading: &FrameLoading<'_>) -> bool {
+        self.prepare(frame)
+    }
+
+    /// Its computations of the frame, before its draws (a 3D Tiles layer's splats sorted and projected), and what
+    /// their groups bind; none by default
+    fn dispatches(
+        &self,
+    ) -> Option<(
+        &isard_core::draw::compute::DispatchList,
+        &dyn isard_core::draw::compute::Dispatched,
+    )> {
+        None
+    }
 
     /// Its list of the frame (`prepare`'s) and what its handles name
     fn list(&self) -> (&DrawList, &dyn Resources);

@@ -21,7 +21,7 @@ draco-core = { version = "=2.3.3", default-features = false, features = ["decode
 # The lossless WebP images of SOG splats (`decode::sog`, feature `sog`)
 image-webp = { version = "0.2", optional = true }
 # KTX2 images transcoded here (`texture::ktx2`, feature `basis`): Basis Universal's reference transcoder, ported
-basisu = { version = "=0.1.0", optional = true }
+basisu = { version = "=0.1.0", optional = true, default-features = false, features = ["std", "zstd"] }
 # The SPZ streams of splats inflated here (gzip, feature `native`), as the browser inflates them
 flate2 = { version = "1", optional = true }
 js-sys = { workspace = true, optional = true }

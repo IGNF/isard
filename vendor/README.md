@@ -48,8 +48,11 @@ the KTX2 images of 3D Tiles and glTF models transcoded for the GPU, in the brows
 kilobytes can make allocate gigabytes (RUSTSEC-2026-0344, a decompression bomb: a 3D tileset is untrusted input).
 The fix is in `ruzstd` 0.9.1, which `basisu` 0.1 cannot take.
 
-**What.** `ruzstd` 0.9.1, its decoder at its new path (`ruzstd::decoding::StreamingDecoder`). Next here: its sources
-and targets outside glTF's left out (`KHR_texture_basisu` holds ETC1S and UASTC LDR only), the KTX2 module made
-smaller.
+**What.** `ruzstd` 0.9.1, its decoder at its new path (`ruzstd::decoding::StreamingDecoder`). And three features, on
+by default (the crate as it was), isard leaving them off (`isard-tiles3d`: `std`, `zstd`): `hdr` (the UASTC HDR 4x4,
+ASTC HDR 6x6 and UASTC HDR 6x6 sources), `xuastc` (the XUASTC LDR sources), `legacy-targets` (the PVRTC1, PVRTC2,
+ATC and FXT1 targets); without them these paths answer None, as an unsupported format does. `KHR_texture_basisu`
+holds ETC1S and UASTC LDR only, and isard reads seven targets: the KTX2 module 603 to 412 KB gzip.
 
-**Until.** To propose upstream; once a release takes `ruzstd` ≥ 0.9.1, this folder and its `[patch]` go.
+**Until.** To propose upstream, both changes; once a release takes `ruzstd` ≥ 0.9.1 and such features, this folder
+and its `[patch]` go.

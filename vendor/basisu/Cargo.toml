@@ -45,7 +45,16 @@ repository = "https://github.com/marcogomez/basisu"
 default = [
     "std",
     "zstd",
+    "hdr",
+    "xuastc",
+    "legacy-targets",
 ]
+# The HDR sources (UASTC HDR 4x4, ASTC HDR 6x6, UASTC HDR 6x6) and their targets
+hdr = []
+# The XUASTC LDR sources
+xuastc = []
+# The PVRTC1, PVRTC2, ATC and FXT1 targets
+legacy-targets = []
 libm = ["dep:libm"]
 std = []
 zstd = [

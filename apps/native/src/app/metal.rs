@@ -77,6 +77,8 @@ pub struct Options {
     pub size: (f64, f64),
     /// No window: the map drawn once loaded, written to this path as a PNG (`--screenshot`), at this pixel ratio
     pub screenshot: Option<(String, f64)>,
+    /// 3D Tiles layers over the map, by their tilesets' URLs (`--tiles3d`)
+    pub tiles3d: Vec<String>,
 }
 
 /// Runs the map on Metal in a window until it is closed
@@ -132,6 +134,9 @@ struct Running {
     /// The scripted moves profiled (`--profile`), as on wgpu
     profile: Option<super::profile::Profile>,
 }
+
+/// The screen-space error (CSS pixels) above which a 3D tile is refined, as the page's default
+const TILES3D_ERROR: f64 = 16.0;
 
 /// The map on Metal: the renderer, the engine's map, its sky and globe, the frame graph's targets
 pub struct Drawing {
@@ -493,6 +498,17 @@ impl Drawing {
             Ok(labels) => drawing.labels = Some(labels),
             Err(error) => eprintln!("isard-native: the labels: {error}"),
         }
+        // The 3D Tiles layers asked for, the engine's (`isard_engine::tiles3d`), through the GPU's memory
+        for url in &options.tiles3d {
+            let layer = isard_engine::tiles3d::Tiles3dLayer::new(
+                isard_engine::tiles3d::MemoryBackend,
+                url.clone(),
+                TILES3D_ERROR,
+                &drawing.redraw,
+            );
+
+            drawing.map.layers.add(Slot::Layer(Box::new(layer)));
+        }
 
         drawing
     }
@@ -547,8 +563,14 @@ impl Drawing {
             pixel_ratio: ratio,
             canvas: size,
             now,
+            moving,
         };
         let (steps, loading) = map.prepare_slots(gpu, &ctx, (&[], Vec::new()), &mut hooks);
+
+        // Within the map's budgets: the tiles least recently drawn past them given back
+        map.keep_to_budgets();
+
+        dispatch(&self.renderer, map, &view)?;
         let loading = loading || waiting;
 
         map.ground.upload(gpu);
@@ -559,12 +581,10 @@ impl Drawing {
         );
         // The sun's map and the camera's depth: the shadows read them, and the copy of what is under the cursor
         self.targets.prepare(gpu, size, (true, true, false))?;
-        if let Some(depth) = self.targets.camera_depth() {
-            let copy = self.depth_copy.get_mut().get_or_insert_with(|| DepthCopy::new(gpu));
-
-            if let Due::Later(ms) = copy.prepare(gpu, (depth, size), (&view, ratio), (now, moving))? {
-                self.wake_at = Some(Instant::now() + std::time::Duration::from_secs_f64(ms / 1000.0));
-            }
+        if let Some(depth) = self.targets.camera_depth()
+            && let Some(ms) = prepare_copy(&mut self.depth_copy, gpu, (depth, size), (&view, ratio), (now, moving))?
+        {
+            self.wake_at = Some(Instant::now() + std::time::Duration::from_secs_f64(ms / 1000.0));
         }
         if let (Some(depth), Some(map_of_sun)) = (self.targets.camera_depth(), self.targets.sun_map()) {
             let flat = map.terrain.is_none() && view.globe.factor <= 0.0;
@@ -574,13 +594,7 @@ impl Drawing {
         }
 
         // The ground's stacks and the layers in their order, each layer laid as its state says
-        let ground: Vec<_> = steps
-            .iter()
-            .map(|step| match step {
-                Step::Rasters(draw) => Some(map.ground.list(*draw, &view)),
-                Step::Layer(_) => None,
-            })
-            .collect();
+        let ground = ground_lists(map, &steps, &view);
         let layers = scene_lists(map, &steps, &ground);
         let depth_copy = self.depth_copy.borrow();
         let scene = Scene {
@@ -716,6 +730,48 @@ fn scene_lists<'a>(
     }
 
     layers
+}
+
+/// The camera's `depth` copied this frame when due (`isard_scene::depth_copy`, made on first use): the time after which
+/// a frame is wanted (ms), the camera maybe stopped
+fn prepare_copy(
+    copy: &mut RefCell<Option<DepthCopy>>,
+    gpu: &isard_metal::memory::Memory,
+    depth: (isard_core::draw::gpu::Object, (u32, u32)),
+    view: (&CameraView, f64),
+    motion: (f64, bool),
+) -> Result<Option<f64>, String> {
+    let copy = copy.get_mut().get_or_insert_with(|| DepthCopy::new(gpu));
+
+    Ok(match copy.prepare(gpu, depth, view, motion)? {
+        Due::Later(ms) => Some(ms),
+        Due::Copy | Due::No => None,
+    })
+}
+
+/// The ground's list of each stack of rasters among `steps` (none for a layer's), from `view`
+fn ground_lists(map: &MetalMap, steps: &[Step], view: &CameraView) -> Vec<Option<isard_core::draw::DrawList>> {
+    steps
+        .iter()
+        .map(|step| match step {
+            Step::Rasters(draw) => Some(map.ground.list(*draw, view)),
+            Step::Layer(_) => None,
+        })
+        .collect()
+}
+
+/// The layers' computations before their draws (the 3D Tiles' splats sorted and projected), by `renderer`
+fn dispatch(renderer: &Renderer, map: &MetalMap, view: &CameraView) -> Result<(), String> {
+    let dispatches: Vec<_> = map
+        .layers
+        .iter()
+        .filter_map(|(_, slot)| match slot {
+            Slot::Layer(layer) => layer.dispatches(),
+            Slot::Raster(_) => None,
+        })
+        .collect();
+
+    renderer.dispatch((view, &isard_core::draw::view::NO_CLIP), &dispatches)
 }
 
 /// The application's sun (`map::SUN`) by day; at night under the horizon: no shadows, the night's tint, the lights
@@ -901,6 +957,8 @@ struct Hooks<'a> {
     pixel_ratio: f64,
     canvas: (u32, u32),
     now: f64,
+    /// The camera moved during the last frames (the 3D Tiles coarser meanwhile)
+    moving: bool,
 }
 
 impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
@@ -920,7 +978,7 @@ impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
     ) -> bool {
         use isard_core::draw::overlay::TilePool;
 
-        layer.prepare(&isard_scene::Frame {
+        let frame = isard_scene::Frame {
             gpu: self.gpu,
             camera: &map.nav.camera,
             view: self.view,
@@ -938,7 +996,10 @@ impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
             },
             now: self.now,
             float_targets: true,
-        })
+        };
+
+        // What a layer loading its own tiles reads besides (the 3D Tiles): the map's budgets
+        layer.prepare_loading(&frame, &map.frame_loading(self.moving))
     }
 }
 

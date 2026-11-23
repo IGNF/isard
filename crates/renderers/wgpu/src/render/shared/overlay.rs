@@ -1,7 +1,6 @@
 //! The layers over the ground's group (1) on wgpu: its layout. What it binds (an anchor, the relief's page table and
 //! pool, a draped raster's) is the scene's (`isard_scene::overlay`), its groups made by `render::draw::groups`.
 
-pub use isard_scene::overlay::DRAPE_MARGIN;
 pub use isard_scene::overlay::Overlay;
 
 /// The layout of the overlays' group (1): the anchor, the page table, the relief's pool; the draped raster's page
