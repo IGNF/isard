@@ -6,7 +6,7 @@
  * The budgets are about 5 % above the sizes measured when they were set: a growth is a decision, not an accident. To
  * raise one deliberately, set it to the new gzipped size printed by the build plus about 5 %, in the commit that makes
  * the code bigger, and add a line to its history (the budget raised from, what grew, by how much); update the sizes
- * quoted in the README and the guide if they change.
+ * quoted in the README and the architecture page if they change (`bun run lint` fails past 10 %: `scripts/lint/doc-sizes.ts`).
  *
  *   bun scripts/build/size.ts        the last build checked again
  *
@@ -21,7 +21,7 @@ import { join } from 'node:path';
  * Budgets: gzipped KB (1024 bytes, gzip level 9), set on 2026-10-17 (the point clouds and PMTiles on 2026-10-19). Under
  * each, its history: the budget it was raised from, what made the code grow, and by how much.
  */
-const BUDGETS = {
+export const BUDGETS = {
   /** The engine through WebGPU, which maps load where the browser has it (3D Tiles included) */
   // 596  set at the switch from the WebGL2 engine (#146): 567.3 KB measured
   // 605  Gaussian splats in 3D Tiles: their decoding (SPZ) and their pipeline, sorted back to front       +7.9

@@ -37,7 +37,7 @@ meridians' convergence and the scale factor. `tests/proj.rs` reads it (forward a
 
 ## In the SDK
 
-The SDK's built-in CRSs (`packages/typescript/src/data/crs.ts`) are a facade over this crate's WebAssembly module
+The SDK's built-in CRSs (`packages/typescript/src/geodesy/crs.ts`) are a facade over this crate's WebAssembly module
 (feature `module`, `src/module.rs`, `isard_geodesy_bg.wasm`): embedded in the package and compiled at its import, its
 calls synchronous, arrays of points converted in one call. `bun run build` makes it.
 
