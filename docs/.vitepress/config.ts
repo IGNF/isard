@@ -158,6 +158,7 @@ export default defineConfigWithTheme<ThemeConfig>({
             { text: 'Editors', link: '/contribute/editors' },
             { text: 'Trades, and where their code lives', link: '/contribute/domain' },
             { text: 'Changing the geodesy', link: '/contribute/geodesy' },
+            { text: 'The host contract (draft)', link: '/contribute/host-contract' },
             { text: 'Visual tests', link: '/contribute/visual-tests' },
             { text: 'A pull request', link: '/contribute/pull-request' },
             { text: 'Exercises', link: '/contribute/exercises' },

@@ -10,7 +10,8 @@ these pages say how to work on it.
 4. **[Trades, and where their code lives](./domain)**: the rules the repository is cut by (crates by layer, folders
    by trade, the base, the dependencies between trades) and why each one; then, for geodesy, projections, orientation,
    the camera, labels and the rest, the files that compute, draw and expose each. **[Changing the geodesy](./geodesy)**:
-   the projections and the geoid for a geodesist, their acceptance test against PROJ.
+   the projections and the geoid for a geodesist, their acceptance test against PROJ. **[The host contract
+   (draft)](./host-contract)**: what a renderer or a host's own 3D engine implements to draw isard's scene.
 5. **[Visual tests](./visual-tests)**: how the examples are drawn and compared, reading a failure, updating a picture.
 6. **[A pull request](./pull-request)**: from a branch to `main`, the checks, the review.
 7. **[Exercises](./exercises)**: katas in the repository itself, each checked by a test, from an hour to a day.

@@ -1,0 +1,127 @@
+# The host contract (draft)
+
+What a renderer, or a host's own 3D engine, implements to draw isard's scene: the contract `isard-wgpu` and
+`isard-metal` already follow, written down, and what it lacks before another engine (three.js first, for iTowns) can
+take it. A draft for the iTowns workshop (24–27 November 2026), its questions at the end, to settle there
+([#538](https://github.com/IGNF/isard/issues/538)).
+
+## Why
+
+isard prepares a scene without a GPU: its layers' tiles loaded and selected, their meshes built, their styles and
+labels placed, the frame's passes ordered (`isard-engine`, `isard-scene`, `isard-core`). Drawing it is the backend's:
+today wgpu (WebGPU, the WebGL2 fallback, Vulkan, DirectX 12, Metal through wgpu) and Metal without wgpu. Both draw the
+same lists from the same WGSL, their pictures compared pixel for pixel (0.00 to 0.02 % apart on the native tests).
+
+Two levels for a host, both kept possible:
+
+1. **Data**: the core's computations alone (tiles' meshes, buildings' blocks, labels placed, the relief, the
+   projections), drawn by the host with its own materials. The loosest coupling; the host rewrites the look.
+2. **Draw lists**: the host implements this contract, as `isard-metal` does: isard's pictures, the host a thin layer.
+
+## What a backend implements today
+
+### The memory port (`isard_core::draw::gpu::Gpu`)
+
+A layer holds no GPU object: it asks the backend for one and keeps an **owned handle** (`Buffer`, `Table`, `Image`,
+`Read`), given back to the backend when dropped (freed at the next `release`, after the frames using it).
+
+| Method | What |
+|---|---|
+| `buffer`, `uniforms`, `write` | vertex, index and instance buffers; uniforms; written from the layer's own bytes (borrowed: nothing copied) |
+| `table`, `grid`, `write_table`, `write_rows` | tables read with `textureLoad` (a feature's style, a page table) |
+| `array`, `atlas`, `write_region`, `write_array` | arrays of images (a raster's pool of tiles, the glyphs' and icons' atlases, an application's textures) |
+| `image`, `compressed`, `block_formats` | a mipmapped image (a model's texture), a compressed one (BC, ETC, ASTC) and the formats the GPU reads |
+| `target`, `target_layers` | targets off the frame (the sun's map, the scene's depth packed in a color, a layer's colors) |
+| `read`, `take` | a region of an image read back: asked, copied by the next commands, taken once the GPU is done (never waiting) |
+| `release` | the handles dropped since given back |
+
+### The materials (`isard_core::draw::Material`, `material.rs`)
+
+A **material is described, not compiled**: its WGSL module (`Material::shader`, assembled by `draw::shaders` for every
+backend), its vertex buffers and their attributes (`Vertices`), its primitives (`Topology`, `Winding`, culling), and
+for each pass it takes part in its **steps** (`Step`: vertex and fragment entry points, depth write and test, stencil,
+colors written, `Blend`), and its targets off the frame (`Offscreen`). A backend makes its pipelines from that
+description; nothing about a material is backend code.
+
+Some 35 materials today: the ground (`Ground`) and the backdrop (`Space`, `Atmosphere`, `Globe`), the vector tiles'
+(`Blocks`, `TileFills`, `TileLines`, `TileGlow`, `TileCircles`, `VectorGround`, `VectorPixels`), the data layers'
+(`Circles`, `Lines`, `Fills`, `FillFeatures`, `Volumes`), the city's (`Tiles3d`, `TilePoints`, `Models`, `Splats`,
+`SplatsAlone`, `SplatsCompose`), the point clouds' (`Points`, `Edl`), the network's (`Network`, `NetworkHeat`,
+`HeatBlur`, `HeatLay`), the flows' (`Flow`), the labels' (`Symbols`), the frame's (`Shade`, `DepthCopy`,
+`RasterMask`), and an application's own (`Custom`: its WGSL, uniforms by name, textures, attributes; interned at run
+time).
+
+A draw binds **groups** (`Bindings`, per material): group 0 the view (`draw::view::ViewUniforms`, the same for every
+material that reads it), groups 1 to 3 the material's, each a slot of uniforms and up to nine objects of the memory
+(`Group`: the object of binding `i + 1` at `i`, samplers the backend's). A layer answers for its draws through
+`Resources`: `mesh` (its buffers), `bindings` (its groups), `offscreen` (its targets off the frame).
+
+### The lists (`DrawList`, `DispatchList`)
+
+A layer prepares, each frame, a **draw list**: its draws in order, each a material, a mesh and a group handle, spans of
+indices or instances; the passes it takes part in (`Pass`: `Color`, `Depth`, `Lights`, `Pick`, `Offscreen`). Its
+computations come as a **dispatch list** (`draw::compute`: a kernel, its groups, its workgroups: a 3D tile's splats
+sorted and projected), run before the frame.
+
+### The frame's graph (`isard_core::draw::graph`)
+
+The frame's passes in their order (`FRAME`), each with what it reads and writes (`Resource`) and which of the layers'
+passes it draws: the relief's ground depth, the sun's map, the scene's depth, the layers' off-frame targets, the
+viewsheds' and projectors' depths, the page's layers, the depth copied, the frame, the shadows, the lights, the labels
+above the shadows, the overlays, the features' ids, the effects, the picking pass. `isard-scene`'s walk turns the
+scene into the nodes to draw (`Drawn`: a view, a target or the frame, its parts: lists in a pass); a part the scene
+does not describe yet stays the backend's at its place (`Resources::backend`).
+
+### A frame, from the host's side
+
+1. The host's ports answer (`isard_engine::host`: the clock, the tasks, the network, the decoded images).
+2. The map prepares (`isard_engine::map::Map::prepare_slots`): the camera, the rasters' tiles, each layer's lists,
+   within the GPU's and the CPU cache's budgets (`keep_to_budgets`).
+3. The backend runs the dispatches, walks the graph (`isard_scene::graph::walk`) and encodes each node.
+4. After the frame: the probes and the depth copy read back (`Gpu::read`), the handles released.
+
+`apps/native`'s Metal mode is this loop end to end in some 1,300 lines (`app/metal.rs`): the reference for a
+new host.
+
+## Conventions, implicit today
+
+To write down as the contract's, so that a host that differs knows where:
+
+- **Depth**: clip depth 0 to 1, near 0 (WebGPU's), tested `LessEqual`, cleared to 1; a scene's depth packed in an
+  RGBA8 color (24 bits, alpha 0 where nothing was drawn) where a later pass reads it.
+- **Frames**: the view's local frame around the camera, matrices made in f64 relative to it (`View`); a layer's
+  anchor east, north, up (`View::enu_matrix`); geometry in f32 near its anchor.
+- **Faces**: counterclockwise on screen the front (`Winding::Counterclockwise`; the ground's grid clockwise).
+- **Colors**: written as they are, no sRGB conversion by the target (straight alpha in, the blends `Blend` names);
+  the canvas not sRGB.
+- **Multisampling**: the frame 4 samples a pixel, resolved; the targets off the frame single-sampled.
+- **Shaders**: WGSL the source; naga writes MSL (Metal), GLSL (WebGL2), and would write HLSL or SPIR-V.
+
+## What a host outside isard still needs
+
+- **A negotiable graph**: which nodes isard needs and which the host provides (its camera, its shadows, its picking,
+  its frame target), and how the host's own drawing interleaves with isard's (iTowns' layers before, after, between).
+- **Materials a host may skip**: a host implementing some materials (the blocks, the features) and telling the scene,
+  the layers needing the others left out or falling back.
+- **A material by its interface, not its shader**: its inputs, uniforms and tables (byte layouts), bindings, what it
+  writes in each pass; isard's WGSL the reference implementation, a host's own shaders allowed (three.js's GLSL)
+  where the pictures compare and the layouts test alike.
+- **Versioning**: the contract named and versioned as a public API (its types, the layouts), not an internal
+  interface; a change of it a version's.
+- **A JavaScript host's boundary**: no WebAssembly call per object; a frame's writes batched in shared typed arrays,
+  once a frame (measured against isard's own renderer: CPU per frame, long tasks).
+
+## Questions for the workshop
+
+1. **Which level** for iTowns first: data (its own materials, isard's meshes), or draw lists (isard's look in a
+   three.js scene)?
+2. **The frame**: who owns the camera, the depth buffer, the shadows, picking? Does iTowns draw into isard's frame, or
+   isard into three.js's render target?
+3. **The materials**: which first (the buildings' blocks, the vector tiles' fills and lines, the labels)? GLSL written
+   by hand for three.js, or naga's translation of isard's WGSL?
+4. **The memory**: three.js's `BufferAttribute`s and `DataTexture`s behind isard's handles, written from shared typed
+   arrays? Who frees them?
+5. **The conventions** above: which differ in three.js (its depth, its color management, its frames), and which side
+   converts?
+6. **The schedule**: a first three.js host drawing one material (the blocks) against isard's pictures, as Metal's
+   first step was (#529).
