@@ -7,6 +7,10 @@ pageClass: wide-page
 
 <ArchitectureDiagram />
 
+The diagram follows a map in a page. Natively, an application takes the page's and the workers' place (the native
+app, `apps/native`: its window, its requests and decoding on threads of its own), and the same engine draws through
+wgpu or on Metal without it ([the native app](./guide/native)).
+
 Isard is a map engine in two halves: a **Rust core**, compiled to WebAssembly for a page and natively for an
 application, which holds the camera and every layer's state (the engine and its scene, without a GPU) and draws them
 through a renderer (wgpu: WebGPU, its WebGL2 fallback, or Vulkan, Metal and DirectX 12 natively; or Metal without

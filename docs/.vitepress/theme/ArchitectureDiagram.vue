@@ -38,7 +38,7 @@ const LANES = [
   { label: 'Your application', y: 10, h: 84 },
   { label: 'The page (main thread) · packages/typescript', y: 106, h: 132 },
   { label: 'Workers', y: 250, h: 104 },
-  { label: 'Engine (Rust → WebAssembly) · crates/', y: 366, h: 210 },
+  { label: 'Engine (Rust → WebAssembly, or native) · crates/', y: 366, h: 210 },
   { label: 'GPU', y: 588, h: 92 },
 ];
 
@@ -154,7 +154,7 @@ const PARTS: Part[] = [
   {
     id: 'engine',
     label: 'Engine',
-    sub: 'isard_webgpu / isard_webgl2.wasm',
+    sub: 'crates/engine, scene, renderers',
     x: 40,
     y: 396,
     w: 170,
@@ -232,14 +232,14 @@ const PARTS: Part[] = [
   },
   {
     id: 'gpu',
-    label: 'WebGPU',
-    sub: 'the canvas',
+    label: 'GPU',
+    sub: 'WebGPU or WebGL2 in a page · Metal, Vulkan, DirectX 12 natively',
     x: 230,
     y: 612,
     w: 740,
     h: 50,
-    info: 'The canvas the engine draws into, through WebGPU (or WebGL2 where a browser has no WebGPU); nothing is drawn while nothing changes.',
-    files: ['crates/renderers/wgpu/src/gpu.rs'],
+    info: 'In a page, the canvas the engine draws into through wgpu: WebGPU, or WebGL2 where a browser has no WebGPU. Natively, a window drawn through wgpu (Metal, Vulkan, DirectX 12) or on Metal without wgpu (isard-metal), the same frame from the same WGSL. Nothing is drawn while nothing changes.',
+    files: ['crates/renderers/wgpu/src/gpu.rs', 'crates/renderers/metal/src/draw.rs', 'apps/native/src/app/metal.rs'],
   },
   {
     id: 'net',
