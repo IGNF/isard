@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.38.0] - 2026-11-23
+
+With `isard-react-native` and `isard-map` (Python) 2.38.0.
+
 ### Added
 
 - 3D Tiles in the native app, on wgpu and on Metal (#516): `isard-native --tiles3d URL` loads a tileset over the map
