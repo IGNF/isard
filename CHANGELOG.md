@@ -125,6 +125,11 @@ scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as it
 
 ### Changed
 
+- What the map measures by drawing (`map.surfaceAt`, `map.lineOfSight`, the relief under an observer, the camera's
+  floor without relief, the first surface on its arm, the highest round its eye) is the engine's
+  (`isard_engine::probe`), the backend drawing only the probe it asks for: the native app on Metal keeps the camera
+  out of the buildings as wgpu does. Metal's reads no longer wait for the GPU (taken once the commands that copied them
+  are done), and its frames are timed on the GPU: `isard-native --backend metal --profile` prints its GPU column.
 - The camera's depth copied for what is under a screen point (`map.pickSurface`, the camera's pivot and grab) is the
   scene's (`isard_scene::depth_copy`), a material of the core (`Material::DepthCopy`) drawn from the frame's graph by
   any backend: the native app on Metal pivots on and grabs the buildings as through wgpu. wgpu's own pipeline for it is
