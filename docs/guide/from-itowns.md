@@ -100,6 +100,9 @@ The depth is drawn in a second pass with a material of its own: what the vertex 
 place (here a flat plane at the anchor's altitude), not where it is drawn. Displace the geometry itself when what it
 hides matters.
 
+The other way round, isard's scene drawn by another engine (a three.js host, as iTowns would be), is a draft for now:
+[the host contract](../contribute/host-contract).
+
 ## Browsers
 
 iTowns draws through WebGL2 everywhere. isard draws through WebGPU (Chrome and Edge, Safari 26, Firefox on Windows), and

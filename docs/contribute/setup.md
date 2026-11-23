@@ -33,7 +33,9 @@ bun run dev          # the demo on http://127.0.0.1:5180, the examples on /examp
 ```
 
 The first build compiles wgpu and the crates: several minutes. The next ones only what changed. The server listens on
-127.0.0.1, not `localhost`: on the IGN network, `localhost` goes through the proxy.
+127.0.0.1, not `localhost`: on the IGN network, `localhost` goes through the proxy. Served locally, the examples of the IGN's
+Bâtiments 3D (`batiments-3d`, `batiments-3d-theme`, `find-building`, `measure`, `ortho-roofs`) draw without their
+buildings: their bucket allows the documentation site's origin only (CORS), not a local one. See them on the site.
 
 **Access.** The repository and its documentation site are private to the IGNF organization on GitHub: ask for access to
 `IGNF/isard` first. A member pushes a branch to `origin` and opens a pull request from it

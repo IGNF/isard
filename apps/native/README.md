@@ -1,7 +1,7 @@
 # isard-native
 
-isard's map in a native window: the engine (`crates/renderers/wgpu`) drawn on Metal through wgpu (Vulkan on Linux,
-DirectX 12 on Windows), without a browser, WebGPU or JavaScript.
+isard's map in a native window, without a browser, WebGPU or JavaScript: the engine drawn through wgpu (Metal on
+macOS, Vulkan on Linux, DirectX 12 on Windows), or on Metal without wgpu (`--backend metal`, macOS and iOS).
 
 ## Why it exists
 
@@ -43,10 +43,9 @@ frame on the main thread, the GPU time from the frame's timestamps and by part. 
 headless once loaded and writes it.
 
 On macOS, `--backend metal` draws the map on Metal without wgpu (#528): the engine without a GPU (`isard-engine`'s
-`Map`, its frame prepared there) drawn by `isard-metal` from the frame's graph into the window's `CAMetalLayer`. So far
-the basemap over the relief, the sky and the globe, moved with the mouse (a drag pans, the wheel zooms round the
-cursor, a right drag turns and tilts); `--screenshot` works there too. The buildings, the labels, the sun and the night
-stay the wgpu backend's until the engine's other parts move to `isard-engine`.
+`Map`, its frame prepared there) drawn by `isard-metal` from the frame's graph into the window's `CAMetalLayer`: the
+same map as through wgpu (the basemap over the relief, the sky and the globe, the buildings, the sun and its shadows,
+the night, the labels, 3D Tiles), the same gestures; `--screenshot`, `--profile` and `--fly` work there too.
 
 ```sh
 cargo run -p isard-native --release -- --backend metal --center 6.865,45.832 --zoom 12.5 --pitch 60 --bearing 30
@@ -149,7 +148,8 @@ not wall time.
 
 The engine's layers that are not built natively ([#516](https://github.com/IGNF/isard/issues/516)), so absent here:
 
-- **models** and **point clouds** in the application (the engine draws them natively, the application adds none yet);
+- **models** and **point clouds** in the application (the engine draws them natively, the application adds none yet;
+  3D Tiles it adds, `--tiles3d`);
 - **the page's raw WebGPU custom layers** (its own `GPUDevice`; its WGSL layers are native, `add_wgsl_layer`) and
   **the page's images and videos** (projectors, quads, panoramas
   fed from a video or a canvas);

@@ -63,6 +63,7 @@ const guide = [
       { text: 'Weaker GPUs and phones', link: '/guide/devices' },
       { text: 'On a closed network', link: '/guide/closed-network' },
       { text: 'The viewer', link: '/guide/viewer' },
+      { text: 'The native app', link: '/guide/native' },
       { text: 'QGIS plugin', link: '/guide/qgis' },
     ],
   },
