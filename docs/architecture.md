@@ -25,8 +25,12 @@ and says, subject by subject (geodesy, projections, labels…), which files comp
 A **functional core in an imperative shell**, close to a hexagonal architecture (ports and adapters):
 
 - **The core, pure**: `crates/geodesy`, `crates/core`, `crates/tiles3d`, `crates/lidar` and `crates/weather`. No
-  GPU, no browser, no I/O: given a camera, the tiles that arrived and the page's arrays, they compute what is in view,
-  what to load, where the labels go and the geometry the GPU gets; `crates/geodesy` holds the domain computations
+  GPU, no browser, no I/O: they read no file, make no request and read no clock; what they need of the outside world
+  is handed to them as arguments, and what they decide is handed back. Their functions take inputs and return
+  outputs, and some keep state in memory (a tree's traversal, a raster's cache, a label's fade), updated by the
+  calls as a state machine is by its events: the same calls in the same order give the same state. Given a camera,
+  the tiles that arrived and the page's arrays, they compute what is in view, what to load, where the labels go and
+  the geometry the GPU gets; `crates/geodesy` holds the domain computations
   they place things by (the bodies' ellipsoids, the geoid, the projections, the meridians' convergence). Tested
   natively (`cargo test`).
 - **The engine without a GPU**: `crates/scene` and `crates/engine`. The layers' draw lists, the frame's graph and its

@@ -6,7 +6,7 @@ the navigation buttons and a search of the Géoplateforme's places."""
 
 from isard_map import Map, js, prop, ref
 
-m = Map(center=(2.351323, 48.856712), zoom=15.5, pitch=45, preset="ign-ortho-3d")
+m = Map(center=(2.351323, 48.856712), zoom=15.5, pitch=45, preset="ign-ortho-3d", projection="globe")
 
 # What PLAN IGN draws over the orthophotos: its lines, water and labels, not its land fills nor these layers
 OVER_ORTHO = js(
