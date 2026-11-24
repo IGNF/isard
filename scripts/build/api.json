@@ -72,6 +72,23 @@
         }
       ]
     },
+    "setBackground": {
+      "doc": "Color the canvas is cleared to (RGB 0-1), where neither ground nor sky is drawn",
+      "params": [
+        {
+          "name": "r",
+          "type": "f32"
+        },
+        {
+          "name": "g",
+          "type": "f32"
+        },
+        {
+          "name": "b",
+          "type": "f32"
+        }
+      ]
+    },
     "setCircleAlignment": {
       "doc": "Circles lying on the ground (true) or facing the screen",
       "params": [
@@ -170,6 +187,28 @@
         {
           "name": "sea",
           "type": "Option<bool>"
+        }
+      ]
+    },
+    "setMaxPitch": {
+      "doc": "Highest pitch the camera accepts, degrees (up to 85)",
+      "params": [
+        {
+          "name": "max",
+          "type": "f64"
+        }
+      ]
+    },
+    "setZoomRange": {
+      "doc": "Lowest and highest zoom levels the camera accepts",
+      "params": [
+        {
+          "name": "min",
+          "type": "f64"
+        },
+        {
+          "name": "max",
+          "type": "f64"
         }
       ]
     }
@@ -494,6 +533,62 @@
       ],
       "kind": "struct",
       "name": "LineStyle"
+    },
+    {
+      "api": {
+        "settings": true
+      },
+      "doc": "The camera's limits and the color behind the map, as the map keeps them (its `settings`)",
+      "fields": [
+        {
+          "api": {
+            "default": "0",
+            "engine": "setZoomRange",
+            "getter": true,
+            "spread": "zoomRange",
+            "store": "zoomRange[0]"
+          },
+          "doc": "Lowest zoom the camera goes down to (default 0)",
+          "name": "min_zoom",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "default": "22",
+            "engine": "setZoomRange",
+            "getter": true,
+            "spread": "zoomRange",
+            "store": "zoomRange[1]"
+          },
+          "doc": "Highest zoom the camera goes up to (default 22)",
+          "name": "max_zoom",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "default": "70",
+            "engine": "setMaxPitch",
+            "getter": true,
+            "store": "maxPitch"
+          },
+          "doc": "Highest pitch, degrees, up to 85 (default 70)",
+          "name": "max_pitch",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "convert": "rgb",
+            "engine": "setBackground",
+            "spread": "background",
+            "store": "background"
+          },
+          "doc": "Color behind the map (sky of tilted flat views), a CSS color (default `#f2f2f0`; black off the Earth)",
+          "name": "background",
+          "type": "Color"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapSettings"
     }
   ]
 }

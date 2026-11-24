@@ -202,8 +202,6 @@ export interface GeoMapOptions extends Partial<Camera> {
   basemap?: Basemap;
   /** Opacity of the IGN hillshade over the basemap (France, Géoplateforme), 0 for none (default 0) */
   hillshade?: number;
-  /** Color behind the map (sky of tilted flat views), a CSS color (default `#f2f2f0`; black off the Earth) */
-  background?: string;
   /** Space behind the globe: stars and atmosphere halo, fading out as the globe turns flat (default true) */
   sky?: boolean;
   /** The time of the map's clock (`setTime`), what the layers that follow it show (default now) */
@@ -241,10 +239,16 @@ export interface GeoMapOptions extends Partial<Camera> {
    * the Moon and Mars: LOLA, MOLA), one of the Earth's models by name (`'ign'`: France, RGE ALTI), or its options
    * (default false; on another body, its `url` is required). Network layers are draped on it */
   terrain?: boolean | TerrainModel | TerrainOptions;
+  // <api:settings> made by `bun run api` from the Rust declarations: not to edit
+  /** Lowest zoom the camera goes down to (default 0) */
   minZoom?: number;
+  /** Highest zoom the camera goes up to (default 22) */
   maxZoom?: number;
   /** Highest pitch, degrees, up to 85 (default 70) */
   maxPitch?: number;
+  /** Color behind the map (sky of tilted flat views), a CSS color (default `#f2f2f0`; black off the Earth) */
+  background?: string;
+  // </api:settings>
   /** What the camera does not go through (`Collisions`; default the relief, 2 m above it); `setCollisions` changes
    * it */
   collisions?: Collisions;

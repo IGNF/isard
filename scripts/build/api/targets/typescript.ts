@@ -1,0 +1,343 @@
+/**
+ * The TypeScript facade: the feature layers' options, defaults, classes and the tables the bindings and `map.add` use
+ * (`data/features.api.ts`), the map's methods of both patterns (`map.ts`), the options the bindings take again
+ * (`map/live-options.ts`) and the map's options of the settings (`types.ts`)
+ */
+import {
+  type Api,
+  camel,
+  type Field,
+  fieldType,
+  HEADER,
+  joined,
+  lowerFirst,
+  NONE,
+  text,
+  tsDoc,
+  tsType,
+} from '../model.ts';
+import type { FeatureLayer, Model, Setting } from '../patterns.ts';
+import type { Output, Target } from '../target.ts';
+
+const T = 'packages/typescript/src';
+
+// ── Feature layers
+
+/** An engine call's arguments bound by name: `id`, the feature count, the rows converter's arrays (`a.<name>`) */
+const engineArgs = (params: { name: string }[]): string =>
+  params
+    .map(({ name }) => {
+      if (name === 'id') return 'id';
+      if (name === 'feature_count') return 'this.rows.length';
+
+      return `a.${camel(name)}`;
+    })
+    .join(', ');
+
+/** A field's value as the engine call it names takes it (its `convert`) */
+const converted = (field: Field): string => {
+  const value = `this.style.${camel(field.name)}`;
+  const convert = text(field.api.convert);
+
+  if (!convert) return value;
+  if (convert.startsWith('is:')) return `${value} === '${convert.slice(3)}'`;
+
+  return `...convertValue.${convert}(${value})`;
+};
+
+const interfaces = (api: Api, layers: FeatureLayer[]): string[] => {
+  const bases = [...new Set(layers.map((f) => f.base).filter((b) => b !== undefined))];
+  const out: string[] = [];
+
+  bases.forEach((base) => {
+    out.push(tsDoc(base.doc), `export interface ${base.name}<P = Properties> {`);
+    base.fields?.forEach((field) => {
+      out.push(tsDoc(field.doc, '  '), `  ${camel(field.name)}: ${fieldType(api, field)};`);
+    });
+    out.push('}', '');
+
+    const defaults = text(base.api.defaults);
+
+    if (defaults) {
+      out.push(tsDoc(base.doc), `export const ${defaults} = {`);
+      base.fields?.forEach((field) => {
+        out.push(`  ${camel(field.name)}: ${field.api.default},`);
+      });
+      out.push(`} satisfies ${base.name};`, '');
+    }
+  });
+  layers.forEach((layer) => {
+    const extendsBase = layer.base ? ` extends ${layer.base.name}<P>` : '';
+
+    out.push(tsDoc(layer.style.doc), `export interface ${layer.style.name}<P = Properties>${extendsBase} {`);
+    layer.own.forEach((field) => {
+      out.push(tsDoc(field.doc, '  '), `  ${camel(field.name)}: ${fieldType(api, field)};`);
+    });
+    out.push('}', '');
+    out.push(
+      tsDoc(layer.options.doc),
+      `export interface ${layer.options.name}<P = Properties> extends Partial<${layer.style.name}<P>>, Placement {`,
+    );
+    layer.options.fields?.forEach((field) => {
+      const optional = field.api.option ? '?' : '';
+
+      out.push(tsDoc(field.doc, '  '), `  ${camel(field.name)}${optional}: ${fieldType(api, field)};`);
+    });
+    out.push('}', '');
+  });
+
+  return out;
+};
+
+const styleFunctions = (layers: FeatureLayer[]): string[] =>
+  layers.flatMap((layer) => {
+    const defaultsName = layer.base && text(layer.base.api.defaults);
+    const spread = defaultsName ? `...${defaultsName}, ` : '';
+    const defaults = layer.own.map((f) => `${camel(f.name)}: ${f.api.default}`).join(', ');
+
+    return [
+      `/** ${layer.options.name} as the layer's style: its defaults, then the options given */`,
+      `export const ${lowerFirst(layer.style.name)} = <P>(options: ${layer.options.name}<P>): ${layer.style.name}<P> => {`,
+      '  const { data: _, before: __, ...rest } = options;',
+      '',
+      `  return { ${spread}${defaults}, ...rest };`,
+      '};',
+      '',
+    ];
+  });
+
+/** A layer's class: its geometry read and sent to the engine, its features' style, the engine calls of its fields */
+const layerClass = (api: Api, layer: FeatureLayer): string[] => {
+  const slotted = layer.own.filter((f) => typeof f.api.slot === 'number');
+  const bySlot = [0, 1, 2, 3].map((slot) => slotted.find((f) => f.api.slot === slot));
+  const slotValue = (field: Field | undefined, slot: number): string => {
+    if (field) return `evaluate(${camel(field.name)}, properties, index)`;
+
+    return slot < 2 ? "'#000'" : '0';
+  };
+  const names = slotted.map((f) => camel(f.name)).join(', ');
+  const calls = layer.own.filter((f) => text(f.api.engine));
+  const options = layer.creation.length
+    ? `{ ${layer.creation.map((f) => `${camel(f.name)}?: ${fieldType(api, f)}`).join('; ')} }`
+    : undefined;
+  const extra = calls.length
+    ? [
+        '  /** @internal */',
+        '  protected applyExtra(engine: Engine, id: number): void {',
+        ...calls.map((f) => `    engine.${text(f.api.engine)}(id, ${converted(f)});`),
+        '  }',
+      ]
+    : ['  protected applyExtra(): void {}'];
+  const construct = options
+    ? [
+        `  /** @internal \`${layer.creation.map((f) => camel(f.name)).join('`, `')}\`: ${layer.options.name}'s */`,
+        '  constructor(',
+        '    map: LayerHost,',
+        '    data: FeatureLayerData<P>,',
+        `    style: ${layer.style.name}<P>,`,
+        `    private readonly options: ${options} = {},`,
+        '  ) {',
+        '    super(map, data, style);',
+        '  }',
+        '',
+      ]
+    : [];
+  const arrays = `engineArrays.${layer.rows}(this.rows${options ? ', this.options' : ''})`;
+
+  return [
+    tsDoc(layer.options.doc),
+    `export class ${layer.layer}<P = Properties> extends FeatureLayer<P, ${layer.style.name}<P>> {`,
+    ...construct,
+    '  /** @internal */',
+    '  protected read(data: FeatureLayerData<P>): FeatureLayerRows<P> {',
+    `    return rowsOf(data, '${layer.rows}');`,
+    '  }',
+    '',
+    '  /** @internal */',
+    '  protected add(engine: Engine): number {',
+    `    const a = ${arrays};`,
+    '',
+    `    return engine.${layer.add.name}(${engineArgs(layer.add.params)});`,
+    '  }',
+    '',
+    '  /** @internal */',
+    '  protected upload(engine: Engine, id: number): void {',
+    `    const a = ${arrays};`,
+    '',
+    `    engine.${layer.set.name}(${engineArgs(layer.set.params)});`,
+    '  }',
+    '',
+    '  protected featureStyle(properties: P, index: number): [string, string, Size, Size] {',
+    `    const { ${names} } = this.style;`,
+    '',
+    `    return [${bySlot.map((f, slot) => slotValue(f, slot)).join(', ')}];`,
+    '  }',
+    '',
+    '  protected styledPerFeature(): boolean {',
+    `    const { ${names} } = this.style;`,
+    '',
+    `    return perFeature(${names});`,
+    '  }',
+    '',
+    ...extra,
+    '}',
+    '',
+  ];
+};
+
+/** What the bindings and the descriptions need of the layers: their types, specs, handles, the keys of a change,
+ * `map.add`'s dispatch */
+const tables = (layers: FeatureLayer[]): string[] => [
+  "/** The declared feature layers' types */",
+  `export type FeatureLayerType = ${layers.map((f) => `'${f.kind}'`).join(' | ')};`,
+  '',
+  "/** The declared feature layers' descriptions (`map.add`'s `{ type, …options }`) */",
+  'export type FeatureLayerSpec<P = Properties> =',
+  ...layers.map((f) => `  | ({ type: '${f.kind}' } & ${f.options.name}<P>)`),
+  '  ;',
+  '',
+  '/** The handle of a declared feature layer, by its type */',
+  'export interface FeatureLayerHandles<P = Properties> {',
+  ...layers.map((f) => `  ${f.kind}: ${f.layer}<P>;`),
+  '}',
+  '',
+  '/** @internal The keys `setStyle` takes, by type: all of them but the data */',
+  "export const FEATURE_LAYER_STYLE_KEYS: Record<FeatureLayerType, 'all'> = {",
+  ...layers.map((f) => `  ${f.kind}: 'all',`),
+  '};',
+  '',
+  '/** @internal The keys a layer takes at its creation only, by type: a change makes it anew */',
+  'export const FEATURE_LAYER_CREATION_KEYS: Partial<Record<FeatureLayerType, ReadonlySet<string>>> = {',
+  ...layers
+    .filter((f) => f.creation.length > 0)
+    .map((f) => `  ${f.kind}: new Set([${f.creation.map((x) => `'${camel(x.name)}'`).join(', ')}]),`),
+  '};',
+  '',
+  "/** @internal The keys a layer takes by a method of its own, by type (the feature layers' `setData`, `setFilter`,",
+  ' * `setValues`) */',
+  'export const FEATURE_LAYER_OWN_SETTERS: Record<FeatureLayerType, ReadonlySet<string>> = {',
+  ...layers.map((f) => `  ${f.kind}: new Set(['data', 'filter', 'values']),`),
+  '};',
+  '',
+  `const FEATURE_LAYER_TYPES: ReadonlySet<string> = new Set<FeatureLayerType>([${layers.map((f) => `'${f.kind}'`).join(', ')}]);`,
+  '',
+  "/** @internal Whether a description is a declared feature layer's */",
+  'export const isFeatureLayerSpec = <P>(spec: { type: string }): spec is FeatureLayerSpec<P> =>',
+  '  FEATURE_LAYER_TYPES.has(spec.type);',
+  '',
+  '/** The map these layers are added to: its methods of the declared layers */',
+  'interface FeatureLayerMap {',
+  ...layers.map((f) => `  ${f.method}<P>(options: ${f.options.name}<P>): ${f.layer}<P>;`),
+  '}',
+  '',
+  '/** @internal Adds a declared feature layer by its description */',
+  'export const addFeatureLayer = <P>(',
+  '  map: FeatureLayerMap,',
+  '  spec: FeatureLayerSpec<P>,',
+  '): FeatureLayerHandles<P>[FeatureLayerType] => {',
+  '  switch (spec.type) {',
+  ...layers.flatMap((f) => [`    case '${f.kind}':`, `      return map.${f.method}<P>(spec);`]),
+  '  }',
+  '};',
+  '',
+];
+
+const featuresFile = (api: Api, layers: FeatureLayer[]): string =>
+  joined([
+    `// ${HEADER}`,
+    '/** The feature layers declared in Rust: their styles and options, their defaults, their layers */',
+    '',
+    "import type { FeatureTime, LayerHost, Placement } from '../types.ts';",
+    "import type { Ramp } from '../util/color.ts';",
+    "import type { Properties } from '../util/geojson.ts';",
+    "import type { Engine } from '../wasm/isard_webgpu.js';",
+    'import {',
+    '  convertValue,',
+    '  engineArrays,',
+    '  evaluate,',
+    '  FeatureLayer,',
+    '  type FeatureLayerData,',
+    '  type FeatureLayerRows,',
+    '  type Filter,',
+    '  perFeature,',
+    '  rowsOf,',
+    '  type Size,',
+    '  type Styled,',
+    "} from './features.ts';",
+    '',
+    ...interfaces(api, layers),
+    ...styleFunctions(layers),
+    ...layers.flatMap((layer) => layerClass(api, layer)),
+    ...tables(layers),
+  ]);
+
+/** GeoMap's methods adding the feature layers */
+const addMethods = (layers: FeatureLayer[]): string =>
+  joined(
+    layers.flatMap((layer) => {
+      const creation = layer.creation.length
+        ? `, { ${layer.creation.map((f) => `${camel(f.name)}: options.${camel(f.name)}`).join(', ')} }`
+        : '';
+
+      return [
+        tsDoc(layer.options.doc, '  '),
+        `  ${layer.method}<P = Record<string, unknown>>(options: ${layer.options.name}<P>): ${layer.layer}<P> {`,
+        `    return this.place(new ${layer.layer}<P>(this, options.data, ${lowerFirst(layer.style.name)}(options)${creation}), options.before);`,
+        '  }',
+        '',
+      ];
+    }),
+  );
+
+// ── Settings
+
+/** GeoMap's setters and getters of the settings */
+const settingMethods = (api: Api, settings: Setting[]): string =>
+  joined(
+    settings.flatMap((s) => {
+      const type = tsType(api, s.field.type);
+      const kept = s.convert ? `${s.convert}(${s.name})` : s.name;
+      const sent = s.spread ? `...this.settings.${s.spread}` : `this.settings.${s.store}`;
+      const getter = s.getter
+        ? [tsDoc(s.field.doc, '  '), `  ${s.getter}(): ${type} {`, `    return this.settings.${s.store};`, '  }', '']
+        : [];
+
+      return [
+        tsDoc(s.field.doc, '  '),
+        `  ${s.setter}(${s.name}: ${type}): void {`,
+        `    this.settings.${s.store} = ${kept};`,
+        `    this.engine.${s.engine}(${sent});`,
+        '    this.requestRender();',
+        '  }',
+        '',
+        ...getter,
+      ];
+    }),
+  );
+
+/** The options the bindings take again: each setting's setter, its default when the option is left out */
+const liveOptions = (settings: Setting[]): string =>
+  settings
+    .map((s) =>
+      s.default === undefined
+        ? `  ${s.name}: (map, o) => {\n    if (o.${s.name} !== undefined) map.${s.setter}(o.${s.name});\n  },`
+        : `  ${s.name}: (map, o) => map.${s.setter}(o.${s.name} ?? ${s.default}),`,
+    )
+    .join('\n');
+
+/** The map's options of the settings */
+const mapOptions = (api: Api, settings: Setting[]): string =>
+  joined(settings.flatMap((s) => [tsDoc(s.field.doc, '  '), `  ${s.name}?: ${tsType(api, s.field.type)};`]));
+
+export const typescript: Target = {
+  name: 'typescript',
+  outputs: (model: Model): Output[] => [
+    { path: `${T}/data/features.api.ts`, text: featuresFile(model.api, model.featureLayers), format: 'biome' },
+    { path: `${T}/map.ts`, region: 'features', text: addMethods(model.featureLayers), format: 'biome' },
+    { path: `${T}/map.ts`, region: 'settings', text: settingMethods(model.api, model.settings), format: 'biome' },
+    { path: `${T}/map/live-options.ts`, region: 'settings', text: liveOptions(model.settings), format: 'biome' },
+    { path: `${T}/types.ts`, region: 'settings', text: mapOptions(model.api, model.settings), format: 'biome' },
+  ],
+};
+
+export { NONE };

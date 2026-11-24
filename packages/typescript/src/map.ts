@@ -875,25 +875,51 @@ export class GeoMap {
     return [west, south, east, north];
   }
 
-  /** Lowest zoom the camera accepts (the widest view) */
-  setMinZoom(zoom: number): void {
-    this.settings.zoomRange[0] = zoom;
+  // <api:settings> made by `bun run api` from the Rust declarations: not to edit
+  /** Lowest zoom the camera goes down to (default 0) */
+  setMinZoom(minZoom: number): void {
+    this.settings.zoomRange[0] = minZoom;
     this.engine.setZoomRange(...this.settings.zoomRange);
     this.requestRender();
   }
 
-  setMaxZoom(zoom: number): void {
-    this.settings.zoomRange[1] = zoom;
+  /** Lowest zoom the camera goes down to (default 0) */
+  getMinZoom(): number {
+    return this.settings.zoomRange[0];
+  }
+
+  /** Highest zoom the camera goes up to (default 22) */
+  setMaxZoom(maxZoom: number): void {
+    this.settings.zoomRange[1] = maxZoom;
     this.engine.setZoomRange(...this.settings.zoomRange);
     this.requestRender();
   }
 
-  /** Highest pitch, degrees, up to 85 */
-  setMaxPitch(pitch: number): void {
-    this.settings.maxPitch = pitch;
-    this.engine.setMaxPitch(pitch);
+  /** Highest zoom the camera goes up to (default 22) */
+  getMaxZoom(): number {
+    return this.settings.zoomRange[1];
+  }
+
+  /** Highest pitch, degrees, up to 85 (default 70) */
+  setMaxPitch(maxPitch: number): void {
+    this.settings.maxPitch = maxPitch;
+    this.engine.setMaxPitch(this.settings.maxPitch);
     this.requestRender();
   }
+
+  /** Highest pitch, degrees, up to 85 (default 70) */
+  getMaxPitch(): number {
+    return this.settings.maxPitch;
+  }
+
+  /** Color behind the map (sky of tilted flat views), a CSS color (default `#f2f2f0`; black off the Earth) */
+  setBackground(background: string): void {
+    this.settings.background = rgb(background);
+    this.engine.setBackground(...this.settings.background);
+    this.requestRender();
+  }
+
+  // </api:settings>
 
   /** Sky over the plane and the fog of the ground (see `GeoMapOptions.atmosphere`); undefined to remove them */
   setAtmosphere(options: AtmosphereOptions | undefined): void {
@@ -1210,13 +1236,6 @@ export class GeoMap {
   /** @internal Calls `listener` when the credits change; returns what stops it */
   onAttributionChange(listener: () => void): () => void {
     return this.credits.onChange(listener);
-  }
-
-  /** Color behind the map, a CSS color (its alpha ignored) */
-  setBackground(color: string): void {
-    this.settings.background = rgb(color);
-    this.engine.setBackground(...this.settings.background);
-    this.requestRender();
   }
 
   /** The GPU memory its layers hold (bytes): the tiles of the 3D Tiles and point clouds, kept within the budget
@@ -1659,6 +1678,7 @@ export class GeoMap {
       options.before,
     );
   }
+
   // </api:features>
 
   /** Volumes between a floor and a ceiling from GeoJSON (#265): polygons as they are, points as circles of a `radius`,

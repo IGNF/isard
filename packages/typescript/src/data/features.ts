@@ -40,6 +40,7 @@ import { type GeoArrowTable, geoArrowColumns, isGeoArrowTable } from './geoarrow
 
 export type { Feature, FeatureCollection, FeatureData, GeoArrowTable, Geometry, Position, Properties };
 // What the declared layers' code (`features.api.ts`) calls
+/** @internal */
 export { perFeature };
 
 // ── Style values ──
@@ -166,6 +167,7 @@ export type FeatureLayerData<P = Properties> = FeatureData<P> | GeoArrowTable;
 export type FeatureLayerRows<P> = FeatureColumns<P> | GeoJsonRows<P>;
 
 /** A layer's data as it keeps it, a table's geometry read in the layer's kind */
+/** @internal */
 export const rowsOf = <P>(data: FeatureLayerData<P>, kind: GeometryKind): FeatureLayerRows<P> => {
   if (isGeoArrowTable(data)) return geoArrowColumns<P>(data, kind);
 
@@ -386,7 +388,8 @@ export abstract class FeatureLayer<
 
 /** The engine's arrays of a feature layer's rows, by the geometry they are read as: the arguments of its engine calls
  * (`addLines`, `setFills`…), named as the engine names them, which `scripts/build/api.ts` binds them by. The arrays as
- * the columns made them, not copied */
+ * the columns made them, not copied
+ * @internal */
 export const engineArrays = {
   points: <P>(rows: FeatureLayerRows<P>) => circleArrays(rowsGeometry(rows, 'points')),
   polygons: <P>(rows: FeatureLayerRows<P>) => fillArrays(rowsGeometry(rows, 'polygons')),
@@ -407,7 +410,7 @@ export const engineArrays = {
   },
 };
 
-/** A style value as the engine call of its field takes it (`convert` in the declarations) */
+/** @internal A style value as the engine call of its field takes it (`convert` in the declarations) */
 export const convertValue = {
   /** A line's dash and gap, solid when none */
   dash: (dash: [dash: number, gap: number] | undefined): [number, number] => dash ?? [0, 0],

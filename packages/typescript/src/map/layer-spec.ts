@@ -10,7 +10,7 @@ import type { ExtrusionOptions } from '../city/extrusions.ts';
 import type { ModelOptions } from '../city/models.ts';
 import type { TreeOptions } from '../city/trees.ts';
 import type { VolumeOptions } from '../city/volumes.ts';
-import { addFeatureLayer, type FeatureLayerSpec } from '../data/features.api.ts';
+import { addFeatureLayer, type FeatureLayerSpec, isFeatureLayerSpec } from '../data/features.api.ts';
 import type { PhotoOptions } from '../imagery/photos.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { ShaderLayerOptions } from '../layers/shader.ts';
@@ -71,9 +71,7 @@ export type Loaded = Layer | RasterLayer | VectorTiles | RasterLayer[];
 
 /** Adds the layer a description gives with the `add…` method of its type; an unknown type throws */
 export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpec<P>): Layer => {
-  const declared = addFeatureLayer<P>(map, spec);
-
-  if (declared) return declared;
+  if (isFeatureLayerSpec<P>(spec)) return addFeatureLayer<P>(map, spec);
   switch (spec.type) {
     case 'volumes':
       return map.addVolumes<P>(spec);

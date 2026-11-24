@@ -99,7 +99,7 @@ export interface LineOptions<P = Properties> extends Partial<LineStyle<P>>, Plac
   /** Lines in space: each point at its third coordinate, metres above the ground (`'ground'`) or above the sea
    * (`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from a roof to the street, a
    * flight path, a cable). Without it, the lines lie on the ground (their third coordinates left out) */
-  altitudeReference?: 'ground' | 'sea';
+  altitudeReference?: 'ground' | 'sea' | undefined;
 }
 
 /** CircleOptions as the layer's style: its defaults, then the options given */
@@ -260,6 +260,9 @@ export class LineLayer<P = Properties> extends FeatureLayer<P, LineStyle<P>> {
   }
 }
 
+/** The declared feature layers' types */
+export type FeatureLayerType = 'circles' | 'fills' | 'lines';
+
 /** The declared feature layers' descriptions (`map.add`'s `{ type, …options }`) */
 export type FeatureLayerSpec<P = Properties> =
   | ({ type: 'circles' } & CircleOptions<P>)
@@ -273,38 +276,50 @@ export interface FeatureLayerHandles<P = Properties> {
   lines: LineLayer<P>;
 }
 
-/** The declared feature layers' types */
-export const FEATURE_LAYER_TYPES = ['circles', 'fills', 'lines'] as const;
+/** @internal The keys `setStyle` takes, by type: all of them but the data */
+export const FEATURE_LAYER_STYLE_KEYS: Record<FeatureLayerType, 'all'> = {
+  circles: 'all',
+  fills: 'all',
+  lines: 'all',
+};
 
-/** What a binding changes of a declared feature layer: every style key, the creation's keys (made anew), the layer's own setters' */
-export const FEATURE_LAYER_KEYS = {
-  circles: { style: 'all', creation: [], own: ['data', 'filter', 'values'] },
-  fills: { style: 'all', creation: [], own: ['data', 'filter', 'values'] },
-  lines: { style: 'all', creation: ['altitudeReference'], own: ['data', 'filter', 'values'] },
-} as const;
+/** @internal The keys a layer takes at its creation only, by type: a change makes it anew */
+export const FEATURE_LAYER_CREATION_KEYS: Partial<Record<FeatureLayerType, ReadonlySet<string>>> = {
+  lines: new Set(['altitudeReference']),
+};
 
-/** The map these layers are added to: its methods of the declared families */
+/** @internal The keys a layer takes by a method of its own, by type (the feature layers' `setData`, `setFilter`,
+ * `setValues`) */
+export const FEATURE_LAYER_OWN_SETTERS: Record<FeatureLayerType, ReadonlySet<string>> = {
+  circles: new Set(['data', 'filter', 'values']),
+  fills: new Set(['data', 'filter', 'values']),
+  lines: new Set(['data', 'filter', 'values']),
+};
+
+const FEATURE_LAYER_TYPES: ReadonlySet<string> = new Set<FeatureLayerType>(['circles', 'fills', 'lines']);
+
+/** @internal Whether a description is a declared feature layer's */
+export const isFeatureLayerSpec = <P>(spec: { type: string }): spec is FeatureLayerSpec<P> =>
+  FEATURE_LAYER_TYPES.has(spec.type);
+
+/** The map these layers are added to: its methods of the declared layers */
 interface FeatureLayerMap {
   addCircles<P>(options: CircleOptions<P>): CircleLayer<P>;
   addFills<P>(options: FillOptions<P>): FillLayer<P>;
   addLines<P>(options: LineOptions<P>): LineLayer<P>;
 }
 
-/** Adds a declared feature layer by its description; undefined for another type */
+/** @internal Adds a declared feature layer by its description */
 export const addFeatureLayer = <P>(
   map: FeatureLayerMap,
-  spec: { type: string },
-): FeatureLayer<P, never> | undefined => {
-  const typed = spec as FeatureLayerSpec<P>;
-
-  switch (typed.type) {
+  spec: FeatureLayerSpec<P>,
+): FeatureLayerHandles<P>[FeatureLayerType] => {
+  switch (spec.type) {
     case 'circles':
-      return map.addCircles<P>(typed) as never;
+      return map.addCircles<P>(spec);
     case 'fills':
-      return map.addFills<P>(typed) as never;
+      return map.addFills<P>(spec);
     case 'lines':
-      return map.addLines<P>(typed) as never;
-    default:
-      return undefined;
+      return map.addLines<P>(spec);
   }
 };

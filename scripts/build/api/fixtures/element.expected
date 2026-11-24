@@ -1,0 +1,6 @@
+── packages/typescript/src/element.ts <settings>
+  'max-tilt': 'maxTilt',
+  'ink': 'ink',
+
+── packages/typescript/src/element.ts <settings-numbers>
+  'max-tilt',

@@ -16,6 +16,16 @@ Camera = dict[str, Any]
 """Where the map looks: `center` ([longitude, latitude]), `zoom`, `pitch` and `bearing` (degrees)"""
 
 
+class _Unset:
+    """An option not given, left out of the options (`None` given is passed on)"""
+
+    def __repr__(self) -> str:
+        return "unset"
+
+
+UNSET: Any = _Unset()
+
+
 class Map(anywidget.AnyWidget):
     """An isard map: the IGN's map engine in the notebook (WebGPU, or WebGL2 where the browser has no WebGPU), the
     globe or a flat map, the relief, vector tiles, 3D Tiles, point clouds, glTF models and the data of your frames.
@@ -83,18 +93,18 @@ class Map(anywidget.AnyWidget):
         self,
         data: Any,
         *,
-        color: str | dict[str, Any] | list[Any] | None = None,
-        radius: float | list[tuple[float, float]] | dict[str, Any] | list[Any] | None = None,
-        stroke_color: str | dict[str, Any] | list[Any] | None = None,
-        stroke_width: float | list[tuple[float, float]] | dict[str, Any] | list[Any] | None = None,
-        alignment: Literal["viewport", "map"] | None = None,
-        opacity: float | list[tuple[float, float]] | None = None,
-        min_zoom: float | None = None,
-        max_zoom: float | None = None,
-        visible: bool | None = None,
-        filter: Any | None = None,
-        time: Any | None = None,
-        ramp: Any | None = None,
+        color: str | dict[str, Any] | list[Any] | None = UNSET,
+        radius: float | list[tuple[float, float]] | dict[str, Any] | list[Any] | None = UNSET,
+        stroke_color: str | dict[str, Any] | list[Any] | None = UNSET,
+        stroke_width: float | list[tuple[float, float]] | dict[str, Any] | list[Any] | None = UNSET,
+        alignment: Literal["viewport", "map"] | None = UNSET,
+        opacity: float | list[tuple[float, float]] | None = UNSET,
+        min_zoom: float | None = UNSET,
+        max_zoom: float | None = UNSET,
+        visible: bool | None = UNSET,
+        filter: Any | None = UNSET,
+        time: Any | None = UNSET,
+        ramp: Any | None = UNSET,
         **more: Any,
     ) -> str:
         """Discs from GeoJSON points, styled per feature
@@ -106,13 +116,13 @@ class Map(anywidget.AnyWidget):
         alignment: `'viewport'` (default): discs facing the screen; `'map'`: lying on the ground (MapLibre's
             `circle-pitch-alignment`)
         opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)
-        min_zoom: Zooms the layer shows in: from `minZoom` (included) to `maxZoom` (excluded)
+        min_zoom: Zooms the layer shows in: from `min_zoom` (included) to `max_zoom` (excluded)
         max_zoom: The zoom the layer stops showing at (excluded)
         visible: Whether the layer shows at all
         filter: Features drawn; the others hidden (default all)
         time: The features shown at the map's time only, by the dates of their properties (default all, whatever the
             time)
-        ramp: Colors of the values given by `setValues`: a feature with a value takes its color here, the others keep
+        ramp: Colors of the values given by `set_values`: a feature with a value takes its color here, the others keep
             theirs
         """
         given = {
@@ -129,34 +139,34 @@ class Map(anywidget.AnyWidget):
             "time": time,
             "ramp": ramp,
         }
-        style = {key: value for key, value in given.items() if value is not None}
-        return self.add("circles", data, **style, **more)
+        options = {key: value for key, value in given.items() if value is not UNSET}
+        return self.add("circles", data, **options, **more)
 
     def add_fills(
         self,
         data: Any,
         *,
-        color: str | dict[str, Any] | list[Any] | None = None,
-        opacity: float | list[tuple[float, float]] | None = None,
-        min_zoom: float | None = None,
-        max_zoom: float | None = None,
-        visible: bool | None = None,
-        filter: Any | None = None,
-        time: Any | None = None,
-        ramp: Any | None = None,
+        color: str | dict[str, Any] | list[Any] | None = UNSET,
+        opacity: float | list[tuple[float, float]] | None = UNSET,
+        min_zoom: float | None = UNSET,
+        max_zoom: float | None = UNSET,
+        visible: bool | None = UNSET,
+        filter: Any | None = UNSET,
+        time: Any | None = UNSET,
+        ramp: Any | None = UNSET,
         **more: Any,
     ) -> str:
         """Filled polygons from GeoJSON (holes included), styled per feature; over the relief they lie on the ground
 
         color: CSS color (default `#000`)
         opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)
-        min_zoom: Zooms the layer shows in: from `minZoom` (included) to `maxZoom` (excluded)
+        min_zoom: Zooms the layer shows in: from `min_zoom` (included) to `max_zoom` (excluded)
         max_zoom: The zoom the layer stops showing at (excluded)
         visible: Whether the layer shows at all
         filter: Features drawn; the others hidden (default all)
         time: The features shown at the map's time only, by the dates of their properties (default all, whatever the
             time)
-        ramp: Colors of the values given by `setValues`: a feature with a value takes its color here, the others keep
+        ramp: Colors of the values given by `set_values`: a feature with a value takes its color here, the others keep
             theirs
         """
         given = {
@@ -169,24 +179,24 @@ class Map(anywidget.AnyWidget):
             "time": time,
             "ramp": ramp,
         }
-        style = {key: value for key, value in given.items() if value is not None}
-        return self.add("fills", data, **style, **more)
+        options = {key: value for key, value in given.items() if value is not UNSET}
+        return self.add("fills", data, **options, **more)
 
     def add_lines(
         self,
         data: Any,
         *,
-        color: str | dict[str, Any] | list[Any] | None = None,
-        width: float | list[tuple[float, float]] | dict[str, Any] | list[Any] | None = None,
-        dash: Any | None = None,
-        opacity: float | list[tuple[float, float]] | None = None,
-        min_zoom: float | None = None,
-        max_zoom: float | None = None,
-        visible: bool | None = None,
-        filter: Any | None = None,
-        time: Any | None = None,
-        ramp: Any | None = None,
-        altitude_reference: Literal["ground", "sea"] | None = None,
+        color: str | dict[str, Any] | list[Any] | None = UNSET,
+        width: float | list[tuple[float, float]] | dict[str, Any] | list[Any] | None = UNSET,
+        dash: Any | None = UNSET,
+        opacity: float | list[tuple[float, float]] | None = UNSET,
+        min_zoom: float | None = UNSET,
+        max_zoom: float | None = UNSET,
+        visible: bool | None = UNSET,
+        filter: Any | None = UNSET,
+        time: Any | None = UNSET,
+        ramp: Any | None = UNSET,
+        altitude_reference: Literal["ground", "sea"] | None = UNSET,
         **more: Any,
     ) -> str:
         """Lines from GeoJSON (line strings, and polygon outlines), styled per feature
@@ -195,13 +205,13 @@ class Map(anywidget.AnyWidget):
         width: CSS pixels (default 1)
         dash: Dash and gap, in line widths (MapLibre's `line-dasharray`); undefined: solid
         opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)
-        min_zoom: Zooms the layer shows in: from `minZoom` (included) to `maxZoom` (excluded)
+        min_zoom: Zooms the layer shows in: from `min_zoom` (included) to `max_zoom` (excluded)
         max_zoom: The zoom the layer stops showing at (excluded)
         visible: Whether the layer shows at all
         filter: Features drawn; the others hidden (default all)
         time: The features shown at the map's time only, by the dates of their properties (default all, whatever the
             time)
-        ramp: Colors of the values given by `setValues`: a feature with a value takes its color here, the others keep
+        ramp: Colors of the values given by `set_values`: a feature with a value takes its color here, the others keep
             theirs
         altitude_reference: Lines in space: each point at its third coordinate, metres above the ground (`'ground'`)
             or above the sea (`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from
@@ -221,8 +231,8 @@ class Map(anywidget.AnyWidget):
             "ramp": ramp,
             "altitude_reference": altitude_reference,
         }
-        style = {key: value for key, value in given.items() if value is not None}
-        return self.add("lines", data, **style, **more)
+        options = {key: value for key, value in given.items() if value is not UNSET}
+        return self.add("lines", data, **options, **more)
 
     # </api:features>
 
@@ -241,6 +251,39 @@ class Map(anywidget.AnyWidget):
     def remove(self, id: str) -> None:
         """Takes a layer away"""
         self.layers = [layer for layer in self.layers if layer["id"] != id]
+
+    # Settings
+
+    # <api:settings> made by `bun run api` from the Rust declarations: not to edit
+    def set_min_zoom(self, min_zoom: float) -> None:
+        """Lowest zoom the camera goes down to (default 0)"""
+        self._call("setMinZoom", min_zoom)
+
+    def get_min_zoom(self) -> JsObject:
+        """Lowest zoom the camera goes down to (default 0): the map's, as a handle (`then=` gives it as plain data)"""
+        return self._invoke("map", "getMinZoom", (), {})
+
+    def set_max_zoom(self, max_zoom: float) -> None:
+        """Highest zoom the camera goes up to (default 22)"""
+        self._call("setMaxZoom", max_zoom)
+
+    def get_max_zoom(self) -> JsObject:
+        """Highest zoom the camera goes up to (default 22): the map's, as a handle (`then=` gives it as plain data)"""
+        return self._invoke("map", "getMaxZoom", (), {})
+
+    def set_max_pitch(self, max_pitch: float) -> None:
+        """Highest pitch, degrees, up to 85 (default 70)"""
+        self._call("setMaxPitch", max_pitch)
+
+    def get_max_pitch(self) -> JsObject:
+        """Highest pitch, degrees, up to 85 (default 70): the map's, as a handle (`then=` gives it as plain data)"""
+        return self._invoke("map", "getMaxPitch", (), {})
+
+    def set_background(self, background: str) -> None:
+        """Color behind the map (sky of tilted flat views), a CSS color (default `#f2f2f0`; black off the Earth)"""
+        self._call("setBackground", background)
+
+    # </api:settings>
 
     # Camera
 

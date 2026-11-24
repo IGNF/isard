@@ -1,0 +1,201 @@
+── packages/typescript/src/data/features.api.ts
+// Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
+/** The feature layers declared in Rust: their styles and options, their defaults, their layers */
+
+import type { FeatureTime, LayerHost, Placement } from '../types.ts';
+import type { Ramp } from '../util/color.ts';
+import type { Properties } from '../util/geojson.ts';
+import type { Engine } from '../wasm/isard_webgpu.js';
+import {
+  convertValue,
+  engineArrays,
+  evaluate,
+  FeatureLayer,
+  type FeatureLayerData,
+  type FeatureLayerRows,
+  type Filter,
+  perFeature,
+  rowsOf,
+  type Size,
+  type Styled,
+} from './features.ts';
+
+/** What every layer's style has */
+export interface BaseStyle<P = Properties> {
+  /** Layer opacity (default 1) */
+  opacity: Size;
+  /** From `minZoom` */
+  minZoom: number;
+}
+
+/** What every layer's style has */
+export const BASE_DEFAULTS = {
+  opacity: 1,
+  minZoom: 0,
+} satisfies BaseStyle;
+
+/** A dot layer's style */
+export interface DotStyle<P = Properties> extends BaseStyle<P> {
+  /** CSS color (default `#000`) */
+  color: Styled<string, P>;
+  /** CSS pixels */
+  radius: Styled<Size, P>;
+  /** Where it faces, see `setFacing` */
+  facing: 'screen' | 'ground';
+}
+
+/** Dots from GeoJSON points */
+export interface DotOptions<P = Properties> extends Partial<DotStyle<P>>, Placement {
+  /** Point features */
+  data: FeatureLayerData<P>;
+  /** Lifted off the ground */
+  lifted?: boolean | undefined;
+}
+
+/** DotOptions as the layer's style: its defaults, then the options given */
+export const dotStyle = <P>(options: DotOptions<P>): DotStyle<P> => {
+  const { data: _, before: __, ...rest } = options;
+
+  return { ...BASE_DEFAULTS, color: '#000', radius: 5, facing: 'screen', ...rest };
+};
+
+/** Dots from GeoJSON points */
+export class DotLayer<P = Properties> extends FeatureLayer<P, DotStyle<P>> {
+  /** @internal `lifted`: DotOptions's */
+  constructor(
+    map: LayerHost,
+    data: FeatureLayerData<P>,
+    style: DotStyle<P>,
+    private readonly options: { lifted?: boolean | undefined } = {},
+  ) {
+    super(map, data, style);
+  }
+
+  /** @internal */
+  protected read(data: FeatureLayerData<P>): FeatureLayerRows<P> {
+    return rowsOf(data, 'points');
+  }
+
+  /** @internal */
+  protected add(engine: Engine): number {
+    const a = engineArrays.points(this.rows, this.options);
+
+    return engine.addDots(a.points, a.feature, this.rows.length);
+  }
+
+  /** @internal */
+  protected upload(engine: Engine, id: number): void {
+    const a = engineArrays.points(this.rows, this.options);
+
+    engine.setDots(id, a.points, a.feature);
+  }
+
+  protected featureStyle(properties: P, index: number): [string, string, Size, Size] {
+    const { color, radius } = this.style;
+
+    return [evaluate(color, properties, index), '#000', evaluate(radius, properties, index), 0];
+  }
+
+  protected styledPerFeature(): boolean {
+    const { color, radius } = this.style;
+
+    return perFeature(color, radius);
+  }
+
+  /** @internal */
+  protected applyExtra(engine: Engine, id: number): void {
+    engine.setDotFacing(id, this.style.facing === 'ground');
+  }
+}
+
+/** The declared feature layers' types */
+export type FeatureLayerType = 'dots';
+
+/** The declared feature layers' descriptions (`map.add`'s `{ type, …options }`) */
+export type FeatureLayerSpec<P = Properties> =
+  | ({ type: 'dots' } & DotOptions<P>)
+  ;
+
+/** The handle of a declared feature layer, by its type */
+export interface FeatureLayerHandles<P = Properties> {
+  dots: DotLayer<P>;
+}
+
+/** @internal The keys `setStyle` takes, by type: all of them but the data */
+export const FEATURE_LAYER_STYLE_KEYS: Record<FeatureLayerType, 'all'> = {
+  dots: 'all',
+};
+
+/** @internal The keys a layer takes at its creation only, by type: a change makes it anew */
+export const FEATURE_LAYER_CREATION_KEYS: Partial<Record<FeatureLayerType, ReadonlySet<string>>> = {
+  dots: new Set(['lifted']),
+};
+
+/** @internal The keys a layer takes by a method of its own, by type (the feature layers' `setData`, `setFilter`,
+ * `setValues`) */
+export const FEATURE_LAYER_OWN_SETTERS: Record<FeatureLayerType, ReadonlySet<string>> = {
+  dots: new Set(['data', 'filter', 'values']),
+};
+
+const FEATURE_LAYER_TYPES: ReadonlySet<string> = new Set<FeatureLayerType>(['dots']);
+
+/** @internal Whether a description is a declared feature layer's */
+export const isFeatureLayerSpec = <P>(spec: { type: string }): spec is FeatureLayerSpec<P> =>
+  FEATURE_LAYER_TYPES.has(spec.type);
+
+/** The map these layers are added to: its methods of the declared layers */
+interface FeatureLayerMap {
+  addDots<P>(options: DotOptions<P>): DotLayer<P>;
+}
+
+/** @internal Adds a declared feature layer by its description */
+export const addFeatureLayer = <P>(
+  map: FeatureLayerMap,
+  spec: FeatureLayerSpec<P>,
+): FeatureLayerHandles<P>[FeatureLayerType] => {
+  switch (spec.type) {
+    case 'dots':
+      return map.addDots<P>(spec);
+  }
+};
+
+
+── packages/typescript/src/map.ts <features>
+  /** Dots from GeoJSON points */
+  addDots<P = Record<string, unknown>>(options: DotOptions<P>): DotLayer<P> {
+    return this.place(new DotLayer<P>(this, options.data, dotStyle(options), { lifted: options.lifted }), options.before);
+  }
+
+
+── packages/typescript/src/map.ts <settings>
+  /** Highest tilt (default 60) */
+  setMaxTilt(maxTilt: number): void {
+    this.settings.maxTilt = maxTilt;
+    this.engine.setMaxTilt(this.settings.maxTilt);
+    this.requestRender();
+  }
+
+  /** Highest tilt (default 60) */
+  getMaxTilt(): number {
+    return this.settings.maxTilt;
+  }
+
+  /** The ink */
+  setInk(ink: string): void {
+    this.settings.ink = rgb(ink);
+    this.engine.setInk(...this.settings.ink);
+    this.requestRender();
+  }
+
+
+── packages/typescript/src/map/live-options.ts <settings>
+  maxTilt: (map, o) => map.setMaxTilt(o.maxTilt ?? 60),
+  ink: (map, o) => {
+    if (o.ink !== undefined) map.setInk(o.ink);
+  },
+
+── packages/typescript/src/types.ts <settings>
+  /** Highest tilt (default 60) */
+  maxTilt?: number;
+  /** The ink */
+  ink?: string;

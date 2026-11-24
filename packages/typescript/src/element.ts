@@ -18,9 +18,12 @@ const ATTRIBUTES = {
   zoom: 'zoom',
   pitch: 'pitch',
   bearing: 'bearing',
+  // <api:settings> made by `bun run api` from the Rust declarations: not to edit
   'min-zoom': 'minZoom',
   'max-zoom': 'maxZoom',
   'max-pitch': 'maxPitch',
+  background: 'background',
+  // </api:settings>
   basemap: 'basemap',
   hillshade: 'hillshade',
   terrain: 'terrain',
@@ -36,9 +39,11 @@ const NUMBERS: readonly Attribute[] = [
   'zoom',
   'pitch',
   'bearing',
+  // <api:settings-numbers> made by `bun run api` from the Rust declarations: not to edit
   'min-zoom',
   'max-zoom',
   'max-pitch',
+  // </api:settings-numbers>
   'hillshade',
   'target-frame-rate',
 ];

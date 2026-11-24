@@ -1,0 +1,38 @@
+── packages/python/src/isard_map/_map.py <features>
+    def add_dots(
+        self,
+        data: Any,
+        *,
+        color: str | dict[str, Any] | list[Any] | None = UNSET,
+        radius: float | list[tuple[float, float]] | dict[str, Any] | list[Any] | None = UNSET,
+        facing: Literal["screen", "ground"] | None = UNSET,
+        opacity: float | list[tuple[float, float]] | None = UNSET,
+        min_zoom: float | None = UNSET,
+        lifted: bool | None = UNSET,
+        **more: Any,
+    ) -> str:
+        """Dots from GeoJSON points
+
+        color: CSS color (default `#000`)
+        radius: CSS pixels
+        facing: Where it faces, see `set_facing`
+        opacity: Layer opacity (default 1)
+        min_zoom: From `min_zoom`
+        lifted: Lifted off the ground
+        """
+        given = {"color": color, "radius": radius, "facing": facing, "opacity": opacity, "min_zoom": min_zoom, "lifted": lifted}
+        options = {key: value for key, value in given.items() if value is not UNSET}
+        return self.add("dots", data, **options, **more)
+
+── packages/python/src/isard_map/_map.py <settings>
+    def set_max_tilt(self, max_tilt: float) -> None:
+        """Highest tilt (default 60)"""
+        self._call("setMaxTilt", max_tilt)
+
+    def get_max_tilt(self) -> JsObject:
+        """Highest tilt (default 60): the map's, as a handle (`then=` gives it as plain data)"""
+        return self._invoke("map", "getMaxTilt", (), {})
+
+    def set_ink(self, ink: str) -> None:
+        """The ink"""
+        self._call("setInk", ink)

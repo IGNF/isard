@@ -21,4 +21,5 @@
 //! - on an enum: `rename_all = "lowercase"` (its variants' names as TypeScript strings)
 
 pub mod features;
+pub mod settings;
 pub mod types;
