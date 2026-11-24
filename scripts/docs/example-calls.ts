@@ -55,7 +55,7 @@ const SERVICES: [RegExp, string][] = [
   [/^panoramax/, 'Panoramax'],
   [/itowns-project\.org$/, 'iTowns samples'],
   [/lillemetropole\.fr$/, 'Métropole Européenne de Lille'],
-  [/ldproxy\.net$/, 'ldproxy (OGC API demo)'],
+  [/^ogc-api\.nrw\.de$/, 'Geobasis NRW (OGC APIs)'],
   [/cubewerx\.com$/, 'CubeWerx (OGC API demo)'],
 ];
 

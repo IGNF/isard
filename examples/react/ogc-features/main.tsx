@@ -1,42 +1,43 @@
 /**
- * OGC API - Features in React: the vineyards of Rhineland-Palatinate from an OGC API - Features service (ldproxy's
- * demonstration), the wine region chosen asking for its vineyards only, filtered by the server (a CQL2 filter):
- * `useSource(ogcFeatures(…))`, loaded again when the region changes (the source's key), drawn as fills and outlines.
+ * OGC API - Features in React: the municipalities of a district of North Rhine-Westphalia from an OGC API - Features
+ * service (the Land's cadastre, Geobasis NRW), the district chosen asking for its municipalities only, filtered by the
+ * server (a CQL2 filter): `useSource(ogcFeatures(…))`, loaded again when the district changes (the source's key),
+ * drawn as fills and outlines.
  */
 import { IsardMap, Layer, ogcFeatures, useSource } from 'isard/react';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { COLLECTION, REGIONS, VINEYARDS, WINE } from '../../shared/ogcapi.ts';
+import { COLLECTION, DISTRICTS, MUNICIPALITY_COLOR, municipalitiesOf, NRW, NRW_CADASTRE } from '../../shared/ogcapi.ts';
 import { element } from '../../shared/page.ts';
 
 const App = () => {
-  const [region, setRegion] = useState(REGIONS[0] ?? 'Mosel');
-  const vineyards = useSource(ogcFeatures(VINEYARDS, COLLECTION, { filter: `region = '${region}'` }));
+  const [district, setDistrict] = useState(DISTRICTS[0] ?? 'Hochsauerlandkreis');
+  const municipalities = useSource(ogcFeatures(NRW_CADASTRE, COLLECTION, { filter: municipalitiesOf(district) }));
 
   return (
     <>
-      <IsardMap id="map" center={[7.45, 49.85]} zoom={8.2} basemap="osm-positron" projection="mercator">
-        {vineyards && <Layer type="fills" data={vineyards} color={WINE} opacity={0.45} />}
-        {vineyards && <Layer type="lines" data={vineyards} color={WINE} width={1} />}
+      <IsardMap id="map" {...NRW} basemap="osm-positron" projection="mercator">
+        {municipalities && <Layer type="fills" data={municipalities} color={MUNICIPALITY_COLOR} opacity={0.45} />}
+        {municipalities && <Layer type="lines" data={municipalities} color={MUNICIPALITY_COLOR} width={1} />}
       </IsardMap>
       <div className="panel">
         <h1>OGC API - Features</h1>
         <p>
-          The vineyards of Rhineland-Palatinate from an OGC API - Features service, a wine region's only (a CQL2
-          filter).
+          The municipalities of a district of North Rhine-Westphalia from an OGC API - Features service, the district's
+          only (a CQL2 filter).
         </p>
         <p>
-          <select value={region} onChange={(event) => setRegion(event.target.value)}>
-            {REGIONS.map((name) => (
+          <select value={district} onChange={(event) => setDistrict(event.target.value)}>
+            {DISTRICTS.map((name) => (
               <option key={name}>{name}</option>
             ))}
           </select>
         </p>
         <p className="note">
-          {vineyards ? `${vineyards.features.length} vineyards in ${region}.` : 'Asking the service…'}
+          {municipalities ? `${municipalities.features.length} municipalities in ${district}.` : 'Asking the service…'}
         </p>
         <p className="credit">
-          Vineyards: Landwirtschaftskammer Rheinland-Pfalz, served by ldproxy's demonstration (interactive instruments).
+          Cadastre: Geobasis NRW, Bezirksregierung Köln (dl-de/zero-2-0), served as OGC APIs by the Land.
         </p>
       </div>
     </>

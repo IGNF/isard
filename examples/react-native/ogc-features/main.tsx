@@ -1,15 +1,16 @@
 /**
- * OGC API - Features in a React Native app: the vineyards of Rhineland-Palatinate from an OGC API - Features service
- * (ldproxy's demonstration), read by isard in the page (`ogcFeatures`) and given back to the app as GeoJSON, the wine
- * region tapped asking for its vineyards only (a CQL2 filter); drawn as the view's layers, fills and outlines.
+ * OGC API - Features in a React Native app: the municipalities of a district of North Rhine-Westphalia from an OGC
+ * API - Features service (the Land's cadastre, Geobasis NRW), read by isard in the page (`ogcFeatures`) and given back
+ * to the app as GeoJSON, the district tapped asking for its municipalities only (a CQL2 filter); drawn as the view's
+ * layers, fills and outlines.
  */
 import { IsardMapView, type IsardMapViewHandle, type MapLayer } from 'isard-react-native';
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { COLLECTION, REGIONS, VINEYARDS, WINE } from '../../shared/ogcapi.ts';
+import { COLLECTION, DISTRICTS, MUNICIPALITY_COLOR, municipalitiesOf, NRW, NRW_CADASTRE } from '../../shared/ogcapi.ts';
 import { mount } from '../shared/mount.ts';
 
-const OPTIONS = { center: [7.45, 49.85], zoom: 8.2, basemap: 'osm-positron', projection: 'mercator' };
+const OPTIONS = { ...NRW, basemap: 'osm-positron', projection: 'mercator' };
 
 /** A GeoJSON feature collection, as the page gives it back */
 type Features = { type: 'FeatureCollection'; features: unknown[] };
@@ -19,29 +20,29 @@ const isFeatures = (value: unknown): value is Features =>
 
 const App = () => {
   const view = useRef<IsardMapViewHandle>(undefined);
-  const [region, setRegion] = useState(REGIONS[0] ?? 'Mosel');
-  const [vineyards, setVineyards] = useState<Features>();
+  const [district, setDistrict] = useState(DISTRICTS[0] ?? 'Hochsauerlandkreis');
+  const [municipalities, setMunicipalities] = useState<Features>();
   const layers = useMemo<MapLayer[]>(
     () =>
-      vineyards
+      municipalities
         ? [
-            { id: 'fills', type: 'fills', data: vineyards, color: WINE, opacity: 0.45 },
-            { id: 'outlines', type: 'lines', data: vineyards, color: WINE, width: 1 },
+            { id: 'fills', type: 'fills', data: municipalities, color: MUNICIPALITY_COLOR, opacity: 0.45 },
+            { id: 'outlines', type: 'lines', data: municipalities, color: MUNICIPALITY_COLOR, width: 1 },
           ]
         : [],
-    [vineyards],
+    [municipalities],
   );
 
-  /** The vineyards of a region, filtered by the server, read in the page */
+  /** The municipalities of a district, filtered by the server, read in the page */
   const show = (chosen: string) => {
     const page = view.current;
 
-    setRegion(chosen);
+    setDistrict(chosen);
     if (!page) return;
     page
-      .valueOf(page.module('isard').ogcFeatures(VINEYARDS, COLLECTION, { filter: `region = '${chosen}'` }))
+      .valueOf(page.module('isard').ogcFeatures(NRW_CADASTRE, COLLECTION, { filter: municipalitiesOf(chosen) }))
       .then((value) => {
-        if (isFeatures(value)) setVineyards(value);
+        if (isFeatures(value)) setMunicipalities(value);
       })
       .catch(() => undefined);
   };
@@ -54,14 +55,18 @@ const App = () => {
         layers={layers}
         onReady={(handle) => {
           view.current = handle;
-          show(region);
+          show(district);
         }}
       />
       <View style={styles.sheet}>
-        <Text style={styles.title}>Vineyards of {region}</Text>
+        <Text style={styles.title}>Municipalities of {district}</Text>
         <View style={styles.row}>
-          {REGIONS.map((name) => (
-            <Pressable key={name} style={[styles.button, name === region && styles.chosen]} onPress={() => show(name)}>
+          {DISTRICTS.map((name) => (
+            <Pressable
+              key={name}
+              style={[styles.button, name === district && styles.chosen]}
+              onPress={() => show(name)}
+            >
               <Text style={styles.label}>{name}</Text>
             </Pressable>
           ))}
@@ -86,7 +91,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 15, fontWeight: '600', color: '#1d2433' },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
   button: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, backgroundColor: '#8a91a0' },
-  chosen: { backgroundColor: WINE },
+  chosen: { backgroundColor: MUNICIPALITY_COLOR },
   label: { color: '#ffffff', fontSize: 13 },
 });
 

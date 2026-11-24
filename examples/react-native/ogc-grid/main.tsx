@@ -1,17 +1,17 @@
 /**
- * Vector tiles in another grid in a React Native app (#252): the Moselle's vineyards from an OGC API - Tiles tileset in
- * UTM zone 32N (`ogcSource(url, { tileMatrixSet })`, read by isard in the page), redrawn as Web Mercator tiles by the
+ * Vector tiles in another grid in a React Native app (#252): Cologne's land use from North Rhine-Westphalia's cadastre,
+ * an OGC API - Tiles tileset in UTM zone 32N (`ogcSource(url, { tileMatrixSet })`, read by isard in the page), redrawn as Web Mercator tiles by the
  * map's workers; through isard's API from the app (the view's `api`).
  */
 import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
 import { StyleSheet, Text, View } from 'react-native';
-import { MOSEL, VINEYARD_CREDIT, VINEYARD_GRID, VINEYARD_TILESETS } from '../../shared/ogcapi.ts';
+import { COLOGNE, LAND_USE_GRID, LAND_USE_LAYERS, LAND_USE_TILESETS, NRW_CREDIT } from '../../shared/ogcapi.ts';
 import { mount } from '../shared/mount.ts';
 
-const OPTIONS = { ...MOSEL, basemap: 'osm-positron', projection: 'mercator' };
+const OPTIONS = { ...COLOGNE, basemap: 'osm-positron', projection: 'mercator' };
 
 const App = () => {
-  // The vineyards added once the map is there
+  // The land use added once the map is there
   const ready = (view: IsardMapViewHandle) => {
     const isard = view.module('isard');
 
@@ -19,25 +19,10 @@ const App = () => {
       .vectorTiles({
         style: {
           version: 8,
-          sources: { vineyards: isard.ogcSource(VINEYARD_TILESETS, { tileMatrixSet: VINEYARD_GRID }) },
-          layers: [
-            {
-              id: 'fills',
-              type: 'fill',
-              source: 'vineyards',
-              'source-layer': 'vineyards',
-              paint: { 'fill-color': '#7b2d5b', 'fill-opacity': 0.5 },
-            },
-            {
-              id: 'outlines',
-              type: 'line',
-              source: 'vineyards',
-              'source-layer': 'vineyards',
-              paint: { 'line-color': '#3d0f2b', 'line-width': 1.5 },
-            },
-          ],
+          sources: { cadastre: isard.ogcSource(LAND_USE_TILESETS, { tileMatrixSet: LAND_USE_GRID }) },
+          layers: LAND_USE_LAYERS,
         },
-        attribution: VINEYARD_CREDIT,
+        attribution: NRW_CREDIT,
       })
       .vectors();
   };
@@ -46,7 +31,7 @@ const App = () => {
     <View style={styles.screen}>
       <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
       <View style={styles.sheet}>
-        <Text style={styles.title}>The Moselle's vineyards, from tiles in UTM zone 32N</Text>
+        <Text style={styles.title}>Cologne's land use, from tiles in UTM zone 32N</Text>
       </View>
     </View>
   );

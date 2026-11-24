@@ -340,7 +340,7 @@
     "workers": {
       "basemap": []
     },
-    "services": ["OpenFreeMap", "ldproxy (OGC API demo)"],
+    "services": ["Geobasis NRW (OGC APIs)", "OpenFreeMap"],
     "libraries": []
   },
   "ogc-grid": {
@@ -349,7 +349,7 @@
     "workers": {
       "basemap": ["isard_tess"]
     },
-    "services": ["OpenFreeMap", "ldproxy (OGC API demo)"],
+    "services": ["Geobasis NRW (OGC APIs)", "OpenFreeMap"],
     "libraries": []
   },
   "ogc-tiles": {

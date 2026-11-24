@@ -1,8 +1,8 @@
 /**
- * OGC API - Features: the vineyards of Rhineland-Palatinate from an OGC API - Features service (ldproxy's
- * demonstration). The wine region chosen asks for its vineyards only, filtered by the server (a CQL2 filter, Part 3:
- * `region = 'Mosel'`), its pages followed by their `next` links (`ogcFeatures`); drawn as fills and their outlines, a
- * vineyard clicked giving its properties.
+ * OGC API - Features: the municipalities of a district of North Rhine-Westphalia from an OGC API - Features service
+ * (the Land's cadastre, Geobasis NRW). The district chosen asks for its municipalities only, filtered by the server (a
+ * CQL2 filter, Part 3: `art = 'Gemeinde' AND ueboname = 'Kleve'`), its pages followed by their `next` links
+ * (`ogcFeatures`); drawn as fills and their outlines, a municipality clicked giving its properties.
  *
  * As a web component: `<isard-map>` in the page (index.html), its simple options as attributes, the map awaited from
  * it (`ready`).
@@ -10,36 +10,36 @@
 
 import { ogcFeatures, Popup } from 'isard';
 import { defineIsardMap } from 'isard/element';
-import { COLLECTION, REGIONS, VINEYARDS, WINE } from '../../shared/ogcapi.ts';
+import { COLLECTION, DISTRICTS, MUNICIPALITY_COLOR, municipalitiesOf, NRW_CADASTRE } from '../../shared/ogcapi.ts';
 import { element, mapElement } from '../../shared/page.ts';
 
 defineIsardMap();
 
 const map = await mapElement().ready;
 const empty = { type: 'FeatureCollection' as const, features: [] };
-const fills = map.addFills({ data: empty, color: WINE, opacity: 0.45 });
-const outlines = map.addLines({ data: empty, color: WINE, width: 1 });
-const select = element('region', HTMLSelectElement);
+const fills = map.addFills({ data: empty, color: MUNICIPALITY_COLOR, opacity: 0.45 });
+const outlines = map.addLines({ data: empty, color: MUNICIPALITY_COLOR, width: 1 });
+const select = element('district', HTMLSelectElement);
 const status = element('status');
 
-/** The vineyards of a region, filtered by the server */
-const show = async (region: string) => {
+/** The municipalities of a district, filtered by the server */
+const show = async (district: string) => {
   status.textContent = 'Asking the service…';
 
-  const vineyards = await ogcFeatures(VINEYARDS, COLLECTION, { filter: `region = '${region}'` });
+  const municipalities = await ogcFeatures(NRW_CADASTRE, COLLECTION, { filter: municipalitiesOf(district) });
 
-  fills.setData(vineyards);
-  outlines.setData(vineyards);
-  status.textContent = `${vineyards.features.length} vineyards in ${region}.`;
+  fills.setData(municipalities);
+  outlines.setData(municipalities);
+  status.textContent = `${municipalities.features.length} municipalities in ${district}.`;
 };
 
-select.append(...REGIONS.map((region) => new Option(region, region)));
+select.append(...DISTRICTS.map((district) => new Option(district, district)));
 select.addEventListener('change', () => {
   show(select.value).catch((error: unknown) => {
     status.textContent = String(error);
   });
 });
-await show(REGIONS[0] ?? 'Mosel');
+await show(DISTRICTS[0] ?? 'Hochsauerlandkreis');
 
 const popup = new Popup({ maxWidth: '260px' });
 
@@ -55,7 +55,7 @@ map.on('click', async ({ point, lonLat }) => {
 
   const table = document.createElement('table');
 
-  ['name', 'village', 'cluster', 'subregion', 'area_ha'].forEach((name) => {
+  ['name', 'art', 'ags', 'ueboname'].forEach((name) => {
     const value = properties[name];
 
     if (value === undefined || value === null) return;
