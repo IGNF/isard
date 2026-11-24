@@ -3521,83 +3521,73 @@
     "status": 200,
     "type": "image/png"
   },
-  "033e329e5abc5137e0ca": {
-    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles",
+  "50bc4853dc7b60d09022": {
+    "url": "https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles",
     "status": 200,
     "type": "application/json"
   },
-  "d4cdef711e27641d5e57": {
-    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832",
+  "fdd02f0950549003445e": {
+    "url": "https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles/AdV_25832",
     "status": 200,
     "type": "application/json"
   },
-  "8d4dd6adcf8f69c7f089": {
-    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/313/165?f=mvt",
+  "16cf6ef39dd8373a5fee": {
+    "url": "https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles/AdV_25832/11/1072/658?f=mvt",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
-  "6e69ff2a39f41c24975e": {
-    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/313/166?f=mvt",
+  "e2c6b09ce3af3aabfe65": {
+    "url": "https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles/AdV_25832/11/1072/659?f=mvt",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
-  "4730b3dd565ee029ef9e": {
-    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/313/167?f=mvt",
+  "fd3317112c380a11f33f": {
+    "url": "https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles/AdV_25832/11/1072/660?f=mvt",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
-  "2f1d2d3cecea47fb0193": {
-    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/313/168?f=mvt",
+  "29c39fe246de530e5342": {
+    "url": "https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles/AdV_25832/11/1073/657?f=mvt",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
-  "fdf76e157929f5d34e76": {
-    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/314/165?f=mvt",
+  "24c3092c2750774dff6a": {
+    "url": "https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles/AdV_25832/11/1073/658?f=mvt",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
-  "e314304c79d1c6576c35": {
-    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/314/166?f=mvt",
+  "5c30f6ac31b23c43448d": {
+    "url": "https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles/AdV_25832/11/1073/659?f=mvt",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
-  "e35ac9b822970552b125": {
-    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/314/167?f=mvt",
+  "422c2a12c4c33090444a": {
+    "url": "https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles/AdV_25832/11/1073/660?f=mvt",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
-  "2f040034c6b63d9f0b6c": {
-    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/314/168?f=mvt",
+  "d6fd4cef06178d3bb406": {
+    "url": "https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles/AdV_25832/11/1074/657?f=mvt",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
-  "7c486ebcf9d325cdf3d2": {
-    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/315/165?f=mvt",
+  "78fac002d119ee43900f": {
+    "url": "https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles/AdV_25832/11/1074/658?f=mvt",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
-  "5ad968514c8f06c2e8bc": {
-    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/315/166?f=mvt",
+  "be3eee3daa6c6ab7bdcb": {
+    "url": "https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles/AdV_25832/11/1074/659?f=mvt",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
-  "3d33cca38961a33bafb1": {
-    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/315/167?f=mvt",
+  "465bdfe007bf87cdddb9": {
+    "url": "https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles/AdV_25832/11/1074/660?f=mvt",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
-  "c9cfcc83f8bddddfead8": {
-    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/315/168?f=mvt",
-    "status": 200,
-    "type": "application/vnd.mapbox-vector-tile"
-  },
-  "8b0b62ef4ea304de2e7d": {
-    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/WebMercatorQuad",
-    "status": 200,
-    "type": "application/json"
-  },
-  "0191e6ff5c873a7ab9c0": {
-    "url": "https://demo.ldproxy.net/vineyards/tileMatrixSets/AdV_25832",
+  "2cc8443d739829c5580b": {
+    "url": "https://ogc-api.nrw.de/lika/v1/tileMatrixSets/AdV_25832",
     "status": 200,
     "type": "application/json"
   },
@@ -4121,6 +4111,11 @@
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
+  "0e7e4ce5ae53b5b45a51": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/13/4254/2744.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
   "de7e3a71bef2e0be8077": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/13/4256/2780.pbf",
     "status": 200,
@@ -4368,6 +4363,16 @@
   },
   "7f7cc90efc205587dd50": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8495/5900.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "45851e9dd51130b92752": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8508/5489.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "7c61c2aa4eaee266b9fd": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8509/5489.pbf",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },

@@ -112,7 +112,7 @@ are those of its capabilities (BD TOPO, ADMIN EXPRESS…). Needs geopandas.
 ### `ogc_features(url, collection, bbox=None, filter=None, filter_lang='cql2-text', crs=None, properties=None, count=10000, page_size=1000)`
 
 The features of a collection of an OGC API - Features service (`url` its landing page) as a GeoDataFrame:
-`ogc_features("https://demo.ldproxy.net/vineyards", "vineyards", filter="region = 'Mosel'")`. `bbox` (west,
+`ogc_features("https://ogc-api.nrw.de/lika/v1", "verwaltungseinheit", filter="ueboname = 'Kleve'")`. `bbox` (west,
 south, east, north, degrees) and `filter` (CQL2, Part 3) select them; `crs` (a URI, Part 2) the CRS of their
 coordinates, the frame's `crs`. At most `count` features, the pages followed by their `next` links. Needs
 geopandas.

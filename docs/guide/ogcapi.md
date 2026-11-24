@@ -14,34 +14,34 @@ layers.
 ```ts [TypeScript]
 import { ogcFeatures } from 'isard';
 
-const vineyards = await ogcFeatures('https://demo.ldproxy.net/vineyards', 'vineyards', {
-  filter: "region = 'Mosel'", // CQL2, the server filtering them
-  bbox: [6.5, 49.5, 7.5, 50.2], // west, south, east, north
+const municipalities = await ogcFeatures('https://ogc-api.nrw.de/lika/v1', 'verwaltungseinheit', {
+  filter: "art = 'Gemeinde' AND ueboname = 'Kleve'", // CQL2, the server filtering them
+  bbox: [5.8, 51.4, 6.7, 52.0], // west, south, east, north
 });
 
-map.addFills({ data: vineyards, color: '#7b2d5b', opacity: 0.45 });
+map.addFills({ data: municipalities, color: '#2f6f8f', opacity: 0.45 });
 ```
 
 ```tsx [React]
 import { IsardMap, Layer, ogcFeatures, useSource } from 'isard/react';
 
-const vineyards = useSource(ogcFeatures(url, 'vineyards', { filter: `region = '${region}'` }));
+const municipalities = useSource(ogcFeatures(url, 'verwaltungseinheit', { filter: `ueboname = '${district}'` }));
 
-<IsardMap>{vineyards && <Layer type="fills" data={vineyards} color="#7b2d5b" />}</IsardMap>;
+<IsardMap>{municipalities && <Layer type="fills" data={municipalities} color="#2f6f8f" />}</IsardMap>;
 ```
 
 ```python [Python]
 from isard_map import ogc_features
 
-vineyards = ogc_features("https://demo.ldproxy.net/vineyards", "vineyards", filter="region = 'Mosel'")
-m.add_fills(vineyards, color="#7b2d5b", opacity=0.45)  # a GeoDataFrame
+municipalities = ogc_features("https://ogc-api.nrw.de/lika/v1", "verwaltungseinheit", filter="ueboname = 'Kleve'")
+m.add_fills(municipalities, color="#2f6f8f", opacity=0.45)  # a GeoDataFrame
 ```
 
 :::
 
 - `bbox`: the features meeting a box (degrees).
 - `filter`: a CQL2 filter (Part 3), as text by default (`filterLang: 'cql2-json'` for JSON):
-  `"height > 30"`, `"region = 'Mosel' AND village LIKE 'B%'"`, `"S_INTERSECTS(geometry, POINT(2.33 48.87))"`. The
+  `"height > 30"`, `"art = 'Gemeinde' AND name LIKE 'B%'"`, `"S_INTERSECTS(geometry, POINT(2.33 48.87))"`. The
   properties a service filters on are its collection's `queryables`.
 - `crs`: the CRS of the coordinates (Part 2), a URI (`'http://www.opengis.net/def/crs/EPSG/0/2154'`); the collection
   names it in its `crs` member and the feature layers reproject it, as for a WFS in Lambert-93.
@@ -92,7 +92,7 @@ zones, the UTM zones, the polar grids, `WorldCRS84Quad`'s longitudes and latitud
 by `registerCrs`.
 
 ```ts
-const vineyards = await ogcSource('https://demo.ldproxy.net/vineyards/collections/vineyards/tiles', {
+const landUse = await ogcSource('https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles', {
   tileMatrixSet: 'AdV_25832', // ETRS89 / UTM zone 32N
 });
 ```

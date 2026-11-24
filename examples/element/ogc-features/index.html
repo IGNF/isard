@@ -7,13 +7,13 @@
     <link rel="stylesheet" href="../../shared/page.css" />
   </head>
   <body>
-    <isard-map id="map" center="7.45,49.85" zoom="8.2" basemap="osm-positron" projection="mercator"></isard-map>
+    <isard-map id="map" center="7.6,51.35" zoom="7" basemap="osm-positron" projection="mercator"></isard-map>
     <div class="panel">
       <h1>OGC API - Features</h1>
-      <p>The vineyards of Rhineland-Palatinate from an OGC API - Features service, a wine region's only (a CQL2 filter). Click a vineyard for its properties.</p>
-      <p><select id="region"></select></p>
+      <p>The municipalities of a district of North Rhine-Westphalia from an OGC API - Features service, the district's only (a CQL2 filter). Click a municipality for its properties.</p>
+      <p><select id="district"></select></p>
       <p id="status" class="note"></p>
-      <p class="credit">Vineyards: Landwirtschaftskammer Rheinland-Pfalz, served by ldproxy's demonstration (interactive instruments).</p>
+      <p class="credit">Cadastre: Geobasis NRW, Bezirksregierung Köln (dl-de/zero-2-0), served as OGC APIs by the Land.</p>
     </div>
     <script type="module" src="../../dist/element/ogc-features/main.js"></script>
   </body>

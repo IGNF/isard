@@ -1,9 +1,9 @@
 # OGC API - Features
 
-The vineyards of Rhineland-Palatinate from an OGC API - Features service (ldproxy's demonstration). The wine region
-chosen asks the service for its vineyards only: the server filters them by a CQL2 filter (Part 3,
-`region = 'Mosel'`), and `ogcFeatures` follows the pages of the answer by their `next` links. They are drawn as fills
-and outlines; a vineyard clicked gives its properties. In Python, `ogc_features` gives the same as a GeoDataFrame. See
+The municipalities of a district of North Rhine-Westphalia from an OGC API - Features service (the Land's cadastre,
+Geobasis NRW, open data). The district chosen asks the service for its municipalities only: the server filters them by
+a CQL2 filter (Part 3, `art = 'Gemeinde' AND ueboname = 'Kleve'`), and `ogcFeatures` follows the pages of the answer by
+their `next` links. They are drawn as fills and outlines; a municipality clicked gives its properties. In Python, `ogc_features` gives the same as a GeoDataFrame. See
 [OGC APIs](../guide/ogcapi).
 
 <LiveExample slug="ogc-features" height="520px" />

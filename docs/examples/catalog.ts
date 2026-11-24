@@ -259,7 +259,7 @@ export const EXAMPLES: Example[] = [
     category: 'Services and access',
     since: '2.6.0',
     description:
-      "The vineyards of Rhineland-Palatinate from an OGC API - Features service, a wine region's only (a CQL2 filter)",
+      "The municipalities of a district of North Rhine-Westphalia from an OGC API - Features service, the district's only (a CQL2 filter)",
   },
   {
     slug: 'ogc-tiles',
@@ -273,8 +273,7 @@ export const EXAMPLES: Example[] = [
     slug: 'ogc-grid',
     title: 'Vector tiles in another grid',
     category: 'Services and access',
-    description:
-      "The Moselle's vineyards from an OGC API - Tiles tileset in UTM zone 32N, redrawn as Web Mercator tiles",
+    description: "Cologne's land use from an OGC API - Tiles tileset in UTM zone 32N, redrawn as Web Mercator tiles",
   },
   {
     slug: 'private-sources',

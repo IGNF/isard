@@ -1,31 +1,54 @@
-"""Vector tiles in another grid (#252): the Moselle's vineyards from ldproxy's OGC API - Tiles, its tileset in ETRS89 /
-UTM zone 32N (`AdV_25832`, the German surveys' tiling) as the source of a style (`ogc_source(url, tile_matrix_set=…)`,
-read in the page), its tiles redrawn as Web Mercator ones by the map's workers, filled and outlined."""
+"""Vector tiles in another grid (#252): Cologne's land use from North Rhine-Westphalia's cadastre as OGC API - Tiles
+(Geobasis NRW), its tileset in ETRS89 / UTM zone 32N (`AdV_25832`, the German surveys' tiling) as the source of a
+style (`ogc_source(url, tile_matrix_set=…)`, read in the page), its tiles redrawn as Web Mercator ones by the map's
+workers, filled by their use and outlined."""
 
 from isard_map import Map
 
-VINEYARDS = "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles"
-CREDIT = "Vineyards: Landwirtschaftskammer Rheinland-Pfalz, ldproxy"
+LAND_USE = "https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles"
+CREDIT = "Cadastre: Geobasis NRW, Bezirksregierung Köln (dl-de/zero-2-0)"
 
-m = Map(center=(7.06, 49.925), zoom=13, basemap="osm-positron", projection="mercator")
+# The land use's colors, by its use (`nutzart`); others grey
+USES = {
+    "Wohnbaufläche": "#ecc9a4",
+    "Fläche gemischter Nutzung": "#e3b48c",
+    "Industrie- und Gewerbefläche": "#c9a9cc",
+    "Fläche besonderer funktionaler Prägung": "#dba3a3",
+    "Sport-, Freizeit- und Erholungsfläche": "#b5d99c",
+    "Friedhof": "#a3c696",
+    "Wald": "#7cae76",
+    "Gehölz": "#95bf8b",
+    "Landwirtschaft": "#efe9b3",
+    "Fließgewässer": "#94c1e6",
+    "Stehendes Gewässer": "#94c1e6",
+    "Hafenbecken": "#94c1e6",
+    "Straßenverkehr": "#ffffff",
+    "Weg": "#f6f3ec",
+    "Platz": "#f1ede5",
+    "Bahnverkehr": "#cbc6be",
+}
+
+m = Map(center=(6.962, 50.938), zoom=15, basemap="osm-positron", projection="mercator")
 isard = m.module("isard")
 style = {
     "version": 8,
-    "sources": {"vineyards": isard.ogc_source(VINEYARDS, tile_matrix_set="AdV_25832")},
+    "sources": {"cadastre": isard.ogc_source(LAND_USE, tile_matrix_set="AdV_25832")},
     "layers": [
         {
-            "id": "fills",
+            "id": "uses",
             "type": "fill",
-            "source": "vineyards",
-            "source-layer": "vineyards",
-            "paint": {"fill-color": "#7b2d5b", "fill-opacity": 0.5},
+            "source": "cadastre",
+            "source-layer": "nutzung",
+            "paint": {
+                "fill-color": ["match", ["get", "nutzart"], *[v for use in USES.items() for v in use], "#dddddd"]
+            },
         },
         {
-            "id": "outlines",
+            "id": "parcels",
             "type": "line",
-            "source": "vineyards",
-            "source-layer": "vineyards",
-            "paint": {"line-color": "#3d0f2b", "line-width": 1.5},
+            "source": "cadastre",
+            "source-layer": "nutzung",
+            "paint": {"line-color": "#8c7f73", "line-width": 0.5},
         },
     ],
 }

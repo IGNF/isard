@@ -5,6 +5,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Fixed
+
+- The OGC API - Features and Vector tiles in another grid examples drawn again: ldproxy's demonstration of the
+  vineyards they read (`demo.ldproxy.net`) no longer answers. They read North Rhine-Westphalia's cadastre as OGC APIs
+  (`ogc-api.nrw.de`, Geobasis NRW, dl-de/zero-2-0): a district's municipalities by a CQL2 filter, Cologne's land use
+  from vector tiles in UTM zone 32N (`AdV_25832`), in their five versions, the guide's and the Python reference's
+  snippets with them.
+- The mobile app's examples: its build read their list from the VitePress config, which no longer holds it, and found
+  none; it reads the documentation's catalog.
+
 ## [2.38.1] - 2026-11-23
 
 With `isard-react-native` and `isard-map` (Python) 2.38.1.

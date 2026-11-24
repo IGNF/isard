@@ -64,9 +64,9 @@ Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`
 | Example | Shows |
 |---|---|
 | [Find a building](find-building/main.ts) | The building at an address found in the BD TOPO, framed, its tiles of Bâtiments 3D loaded to their finest level and the building found and colored there |
-| [OGC API - Features](ogc-features/main.ts) | The vineyards of Rhineland-Palatinate from an OGC API - Features service, a wine region's only (a CQL2 filter) |
+| [OGC API - Features](ogc-features/main.ts) | The municipalities of a district of North Rhine-Westphalia from an OGC API - Features service, the district's only (a CQL2 filter) |
 | [OGC API - Tiles](ogc-tiles/main.ts) | A mosaic of images and its roads from OGC API - Tiles map and vector tilesets, read from their metadata |
-| [Vector tiles in another grid](ogc-grid/main.ts) | The Moselle's vineyards from an OGC API - Tiles tileset in UTM zone 32N, redrawn as Web Mercator tiles |
+| [Vector tiles in another grid](ogc-grid/main.ts) | Cologne's land use from an OGC API - Tiles tileset in UTM zone 32N, redrawn as Web Mercator tiles |
 | [Private sources](private-sources/main.ts) | A private stream of the Géoplateforme read with an account: its header on every request to the private streams (`setRequestHeaders`), the communes of the Métropole Nice Côte d’Azur colored by their forest |
 | [A closed network](closed-network/main.ts) | The map's requests kept on the network's servers (`setAllowedOrigins`), PLAN IGN from a folder gathered by `isard-assets`, OpenStreetMap's tiles refused |
 
