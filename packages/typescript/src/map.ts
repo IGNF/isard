@@ -43,15 +43,14 @@ import {
   CircleLayer,
   type CircleOptions,
   circleStyle,
-  type Feature,
   FillLayer,
   type FillOptions,
   fillStyle,
   LineLayer,
   type LineOptions,
   lineStyle,
-  type Properties,
-} from './data/features.ts';
+} from './data/features.api.ts';
+import type { Feature, Properties } from './data/features.ts';
 import {
   type FeatureDataLayer,
   FOLLOW_REACH,
@@ -1642,10 +1641,11 @@ export class GeoMap {
     });
   }
 
+  // <api:features> made by `bun run api` from the declarations (crates/engine/src/public): not to edit
   /** Lines from GeoJSON (line strings, and polygon outlines), styled per feature */
   addLines<P = Record<string, unknown>>(options: LineOptions<P>): LineLayer<P> {
     return this.place(
-      new LineLayer<P>(this, options.data, lineStyle(options), options.altitudeReference),
+      new LineLayer<P>(this, options.data, lineStyle(options), { altitudeReference: options.altitudeReference }),
       options.before,
     );
   }
@@ -1659,6 +1659,7 @@ export class GeoMap {
   addFills<P = Record<string, unknown>>(options: FillOptions<P>): FillLayer<P> {
     return this.place(new FillLayer<P>(this, options.data, fillStyle(options)), options.before);
   }
+  // </api:features>
 
   /** Volumes between a floor and a ceiling from GeoJSON (#265): polygons as they are, points as circles of a `radius`,
    * lines as corridors of a `width`, each between its floor and ceiling above the ground or the sea (airspace, safety

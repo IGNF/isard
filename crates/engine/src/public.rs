@@ -1,0 +1,21 @@
+//! The public API as the libraries built over the engine show it (the TypeScript SDK, its Python wrapper): its
+//! options, their defaults and documentation, the engine's calls behind each. Declared here, in Rust, once: `isard api`
+//! (crates/tools) reads these items and their `isard_api` attributes into `data/api.json`, from which
+//! `scripts/build/api.ts` writes the TypeScript and the Python. The attributes are inert in every build
+//! (`cfg_attr(isard_api, …)`, a cfg never set): they cost nothing to compile and keep this crate pure.
+//!
+//! The vocabulary of an `api(…)` attribute:
+//!
+//! - on an options' struct: `layer` (the layer's class), `method` (the map's method adding it), `rows` (the geometry its
+//!   data is read as, and the converter giving the engine's arrays), `engine_add` and `engine_set` (the engine's calls
+//!   adding and replacing its geometry, their arguments bound by name to what the converter gives), `style` (the
+//!   struct of its style)
+//! - on a field: `ts` (its TypeScript type when its Rust type does not say it), `default` (a TypeScript literal),
+//!   `slot` (where a styled value goes in a feature's style: 0 color, 1 second color, 2 size, 3 second size),
+//!   `engine` and `convert` (an engine call made with the value, through a named converter), `option` (an option of
+//!   the layer's creation, kept by the layer, not part of its style), `flatten` (the fields of another declared struct,
+//!   as TypeScript's `extends`)
+//! - on an enum: `rename_all = "lowercase"` (its variants' names as TypeScript strings)
+
+pub mod features;
+pub mod types;

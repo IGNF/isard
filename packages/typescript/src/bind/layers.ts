@@ -4,6 +4,7 @@
  * (its URL, its grid, its nodes). Free of any framework.
  */
 
+import { FEATURE_LAYER_KEYS } from '../data/features.api.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap, LayerSpec } from '../map.ts';
 
@@ -11,11 +12,18 @@ import type { GeoMap, LayerSpec } from '../map.ts';
  * (`setValues`: what colors them by a ramp) */
 export type BoundLayerSpec<P = Record<string, unknown>> = LayerSpec<P> & { values?: Float32Array };
 
+/** The declared feature layers' keys of one kind (`data/features.api.ts`), as the tables below hold them */
+const declared = <K extends 'style' | 'creation' | 'own'>(key: K) =>
+  Object.fromEntries(
+    Object.entries(FEATURE_LAYER_KEYS).map(([type, keys]) => [
+      type,
+      key === 'style' ? keys.style : new Set<string>(key === 'creation' ? keys.creation : keys.own),
+    ]),
+  ) as Record<keyof typeof FEATURE_LAYER_KEYS, K extends 'style' ? 'all' : ReadonlySet<string>>;
+
 /** The keys `setStyle` takes, by layer type; `'all'`: every key but the data (the feature layers) */
 const STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
-  lines: 'all',
-  circles: 'all',
-  fills: 'all',
+  ...declared('style'),
   volumes: 'all',
   symbols: 'all',
   extrusions: 'all',
@@ -45,15 +53,11 @@ const STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
 };
 
 /** Keys a layer takes at its creation only, by layer type: a change makes it anew (whatever its style keys say) */
-const CREATION_KEYS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
-  lines: new Set(['altitudeReference']),
-};
+const CREATION_KEYS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = declared('creation');
 
 /** Keys a layer takes by a method of its own, by layer type */
 const OWN_SETTERS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
-  lines: new Set(['data', 'filter', 'values']),
-  circles: new Set(['data', 'filter', 'values']),
-  fills: new Set(['data', 'filter', 'values']),
+  ...declared('own'),
   symbols: new Set(['data', 'filter']),
   extrusions: new Set(['data', 'filter', 'values', 'drape']),
   raster: new Set(['mask']),

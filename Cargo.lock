@@ -1007,7 +1007,9 @@ dependencies = [
  "isard-scene",
  "isard-tiles3d",
  "isard-weather",
+ "quote",
  "serde_json",
+ "syn 2.0.119",
  "tiff",
 ]
 

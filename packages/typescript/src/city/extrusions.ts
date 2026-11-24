@@ -5,11 +5,11 @@
  * the node values of a network layer (`linkNetwork`: the travel time to each building, recolored with the network).
  */
 
+import type { FeatureLayerStyle } from '../data/features.api.ts';
 import {
   evaluate,
   type Feature,
   type FeatureData,
-  type FeatureLayerStyle,
   type Filter,
   featuresOf,
   type Properties,

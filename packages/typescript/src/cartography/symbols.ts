@@ -5,11 +5,11 @@
  * basemap's sprite), beside their text or stretched around it.
  */
 
+import type { FeatureLayerStyle } from '../data/features.api.ts';
 import {
   evaluate,
   type Feature,
   type FeatureData,
-  type FeatureLayerStyle,
   type Filter,
   featuresOf,
   type Geometry,

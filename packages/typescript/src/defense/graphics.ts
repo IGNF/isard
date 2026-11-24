@@ -1,7 +1,7 @@
 /** Tactical graphics on the map (`addTacticalGraphics`): the lines, areas and labels of `tacticalGraphic`'s GeoJSON */
 
 import type { SymbolLayer } from '../cartography/symbols.ts';
-import type { FillLayer, LineLayer } from '../data/features.ts';
+import type { FillLayer, LineLayer } from '../data/features.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { TacticalGraphic, TacticalProperties } from './tactical.ts';
 

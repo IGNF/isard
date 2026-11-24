@@ -11,7 +11,7 @@ import { ExtrusionLayer } from '../city/extrusions.ts';
 import { ModelLayer } from '../city/models.ts';
 import { Tiles3dLayer } from '../city/tiles3d.ts';
 import { VolumeLayer } from '../city/volumes.ts';
-import { CircleLayer, FillLayer, LineLayer } from '../data/features.ts';
+import { CircleLayer, FillLayer, LineLayer } from '../data/features.api.ts';
 import type { Layer } from '../layers/layers.ts';
 import { PointCloudLayer } from '../lidar/pointclouds.ts';
 import { NetworkLayer } from '../networks/network.ts';

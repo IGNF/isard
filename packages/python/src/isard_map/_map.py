@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pathlib
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, Literal
 
 import anywidget
 import traitlets
@@ -78,17 +78,153 @@ class Map(anywidget.AnyWidget):
         self.layers = [*(layer for layer in self.layers if layer["id"] != key), spec]
         return key
 
-    def add_circles(self, data: Any, **style: Any) -> str:
-        """Points as circles: `color`, `radius`, `stroke_color`, `stroke_width`, `opacity`"""
-        return self.add("circles", data, **style)
+    # <api:features> made by `bun run api` from the declarations (crates/engine/src/public): not to edit
+    def add_lines(
+        self,
+        data: Any,
+        *,
+        color: str | dict[str, Any] | list[Any] | None = None,
+        width: float | list[tuple[float, float]] | dict[str, Any] | list[Any] | None = None,
+        dash: Any | None = None,
+        opacity: float | list[tuple[float, float]] | None = None,
+        min_zoom: float | None = None,
+        max_zoom: float | None = None,
+        visible: bool | None = None,
+        filter: Any | None = None,
+        time: Any | None = None,
+        ramp: Any | None = None,
+        altitude_reference: Literal["ground", "sea"] | None = None,
+        **more: Any,
+    ) -> str:
+        """Lines from GeoJSON (line strings, and polygon outlines), styled per feature
 
-    def add_lines(self, data: Any, **style: Any) -> str:
-        """Lines (and the rings of polygons): `color`, `width`, `opacity`"""
-        return self.add("lines", data, **style)
+        color: CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()` (default `#000`)
+        width: CSS pixels (default 1)
+        dash: Dash and gap, in line widths (MapLibre's `line-dasharray`); undefined: solid
+        opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)
+        min_zoom: Zooms the layer shows in: from `minZoom` (included) to `maxZoom` (excluded)
+        max_zoom: The zoom the layer stops showing at (excluded)
+        visible: Whether the layer shows at all
+        filter: Features drawn; the others hidden (default all)
+        time: The features shown at the map's time only, by the dates of their properties (default all, whatever the
+            time)
+        ramp: Colors of the values given by `setValues`: a feature with a value takes its color here, the others keep
+            theirs
+        altitude_reference: Lines in space: each point at its third coordinate, metres above the ground (`'ground'`)
+            or above the sea (`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from
+            a roof to the street, a flight path, a cable). Without it, the lines lie on the ground (their third
+            coordinates left out)
+        """
+        given = {
+            "color": color,
+            "width": width,
+            "dash": dash,
+            "opacity": opacity,
+            "min_zoom": min_zoom,
+            "max_zoom": max_zoom,
+            "visible": visible,
+            "filter": filter,
+            "time": time,
+            "ramp": ramp,
+            "altitude_reference": altitude_reference,
+        }
+        style = {key: value for key, value in given.items() if value is not None}
+        return self.add("lines", data, **style, **more)
 
-    def add_fills(self, data: Any, **style: Any) -> str:
-        """Polygons filled: `color`, `opacity`"""
-        return self.add("fills", data, **style)
+    def add_circles(
+        self,
+        data: Any,
+        *,
+        color: str | dict[str, Any] | list[Any] | None = None,
+        radius: float | list[tuple[float, float]] | dict[str, Any] | list[Any] | None = None,
+        stroke_color: str | dict[str, Any] | list[Any] | None = None,
+        stroke_width: float | list[tuple[float, float]] | dict[str, Any] | list[Any] | None = None,
+        alignment: Literal["viewport", "map"] | None = None,
+        opacity: float | list[tuple[float, float]] | None = None,
+        min_zoom: float | None = None,
+        max_zoom: float | None = None,
+        visible: bool | None = None,
+        filter: Any | None = None,
+        time: Any | None = None,
+        ramp: Any | None = None,
+        **more: Any,
+    ) -> str:
+        """Discs from GeoJSON points, styled per feature
+
+        color: CSS color (default `#000`)
+        radius: CSS pixels (default 5)
+        stroke_color: The stroke's CSS color (default `#fff`)
+        stroke_width: CSS pixels (default 0)
+        alignment: `'viewport'` (default): discs facing the screen; `'map'`: lying on the ground (MapLibre's
+            `circle-pitch-alignment`)
+        opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)
+        min_zoom: Zooms the layer shows in: from `minZoom` (included) to `maxZoom` (excluded)
+        max_zoom: The zoom the layer stops showing at (excluded)
+        visible: Whether the layer shows at all
+        filter: Features drawn; the others hidden (default all)
+        time: The features shown at the map's time only, by the dates of their properties (default all, whatever the
+            time)
+        ramp: Colors of the values given by `setValues`: a feature with a value takes its color here, the others keep
+            theirs
+        """
+        given = {
+            "color": color,
+            "radius": radius,
+            "stroke_color": stroke_color,
+            "stroke_width": stroke_width,
+            "alignment": alignment,
+            "opacity": opacity,
+            "min_zoom": min_zoom,
+            "max_zoom": max_zoom,
+            "visible": visible,
+            "filter": filter,
+            "time": time,
+            "ramp": ramp,
+        }
+        style = {key: value for key, value in given.items() if value is not None}
+        return self.add("circles", data, **style, **more)
+
+    def add_fills(
+        self,
+        data: Any,
+        *,
+        color: str | dict[str, Any] | list[Any] | None = None,
+        opacity: float | list[tuple[float, float]] | None = None,
+        min_zoom: float | None = None,
+        max_zoom: float | None = None,
+        visible: bool | None = None,
+        filter: Any | None = None,
+        time: Any | None = None,
+        ramp: Any | None = None,
+        **more: Any,
+    ) -> str:
+        """Filled polygons from GeoJSON (holes included), styled per feature; over the relief they lie on the ground
+
+        color: CSS color (default `#000`)
+        opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)
+        min_zoom: Zooms the layer shows in: from `minZoom` (included) to `maxZoom` (excluded)
+        max_zoom: The zoom the layer stops showing at (excluded)
+        visible: Whether the layer shows at all
+        filter: Features drawn; the others hidden (default all)
+        time: The features shown at the map's time only, by the dates of their properties (default all, whatever the
+            time)
+        ramp: Colors of the values given by `setValues`: a feature with a value takes its color here, the others keep
+            theirs
+        """
+        given = {
+            "color": color,
+            "opacity": opacity,
+            "min_zoom": min_zoom,
+            "max_zoom": max_zoom,
+            "visible": visible,
+            "filter": filter,
+            "time": time,
+            "ramp": ramp,
+        }
+        style = {key: value for key, value in given.items() if value is not None}
+        return self.add("fills", data, **style, **more)
+
+    # </api:features>
 
     def add_extrusions(self, data: Any, **style: Any) -> str:
         """Polygons raised: `height` (metres, or `prop("hauteur", 6)` from each feature), `base`, `color`, `roof`"""

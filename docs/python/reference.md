@@ -21,17 +21,61 @@ The `isard-map` package (2.38.1): what it defines itself. Every other method of 
 Adds a layer of a kind of `map.add` (`'circles'`, `'lines'`, `'fills'`, `'extrusions'`, `'tiles3d'`,
 `'models'`…) with its options; its id, given or made, is returned. A layer of the same id is replaced.
 
-### `add_circles(data, **style)`
+### `add_lines(data, color=None, width=None, dash=None, opacity=None, min_zoom=None, max_zoom=None, visible=None, filter=None, time=None, ramp=None, altitude_reference=None, **more)`
 
-Points as circles: `color`, `radius`, `stroke_color`, `stroke_width`, `opacity`
+Lines from GeoJSON (line strings, and polygon outlines), styled per feature
 
-### `add_lines(data, **style)`
+color: CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()` (default `#000`)
+width: CSS pixels (default 1)
+dash: Dash and gap, in line widths (MapLibre's `line-dasharray`); undefined: solid
+opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)
+min_zoom: Zooms the layer shows in: from `minZoom` (included) to `maxZoom` (excluded)
+max_zoom: The zoom the layer stops showing at (excluded)
+visible: Whether the layer shows at all
+filter: Features drawn; the others hidden (default all)
+time: The features shown at the map's time only, by the dates of their properties (default all, whatever the
+    time)
+ramp: Colors of the values given by `setValues`: a feature with a value takes its color here, the others keep
+    theirs
+altitude_reference: Lines in space: each point at its third coordinate, metres above the ground (`'ground'`)
+    or above the sea (`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from
+    a roof to the street, a flight path, a cable). Without it, the lines lie on the ground (their third
+    coordinates left out)
 
-Lines (and the rings of polygons): `color`, `width`, `opacity`
+### `add_circles(data, color=None, radius=None, stroke_color=None, stroke_width=None, alignment=None, opacity=None, min_zoom=None, max_zoom=None, visible=None, filter=None, time=None, ramp=None, **more)`
 
-### `add_fills(data, **style)`
+Discs from GeoJSON points, styled per feature
 
-Polygons filled: `color`, `opacity`
+color: CSS color (default `#000`)
+radius: CSS pixels (default 5)
+stroke_color: The stroke's CSS color (default `#fff`)
+stroke_width: CSS pixels (default 0)
+alignment: `'viewport'` (default): discs facing the screen; `'map'`: lying on the ground (MapLibre's
+    `circle-pitch-alignment`)
+opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)
+min_zoom: Zooms the layer shows in: from `minZoom` (included) to `maxZoom` (excluded)
+max_zoom: The zoom the layer stops showing at (excluded)
+visible: Whether the layer shows at all
+filter: Features drawn; the others hidden (default all)
+time: The features shown at the map's time only, by the dates of their properties (default all, whatever the
+    time)
+ramp: Colors of the values given by `setValues`: a feature with a value takes its color here, the others keep
+    theirs
+
+### `add_fills(data, color=None, opacity=None, min_zoom=None, max_zoom=None, visible=None, filter=None, time=None, ramp=None, **more)`
+
+Filled polygons from GeoJSON (holes included), styled per feature; over the relief they lie on the ground
+
+color: CSS color (default `#000`)
+opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)
+min_zoom: Zooms the layer shows in: from `minZoom` (included) to `maxZoom` (excluded)
+max_zoom: The zoom the layer stops showing at (excluded)
+visible: Whether the layer shows at all
+filter: Features drawn; the others hidden (default all)
+time: The features shown at the map's time only, by the dates of their properties (default all, whatever the
+    time)
+ramp: Colors of the values given by `setValues`: a feature with a value takes its color here, the others keep
+    theirs
 
 ### `add_extrusions(data, **style)`
 

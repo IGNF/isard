@@ -24,6 +24,8 @@ wasm-bindgen = "=0.2.129"
 [workspace.lints.rust]
 # Every public item says what it is, for whoever reads the code next
 missing_docs = "warn"
+# The public API's declarations (`crates/engine/src/public`): their attributes inert in every build, read by `isard api`
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(isard_api)"] }
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }

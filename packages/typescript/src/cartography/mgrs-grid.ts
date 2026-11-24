@@ -6,7 +6,8 @@
  * drawn as the others).
  */
 
-import type { Feature, LineLayer } from '../data/features.ts';
+import type { LineLayer } from '../data/features.api.ts';
+import type { Feature } from '../data/features.ts';
 import { getCrs } from '../geodesy/crs.ts';
 import { latitudeBand, squareId } from '../geodesy/mgrs.ts';
 import type { GeoMap } from '../map.ts';
