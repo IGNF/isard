@@ -30,3 +30,7 @@ __pycache__/
 .tmp/
 tests/visual/python/
 /port-*.png
+
+# Agent worktrees and per-machine settings; .claude/skills and .claude/agents are versioned
+.claude/worktrees/
+.claude/settings.local.json
