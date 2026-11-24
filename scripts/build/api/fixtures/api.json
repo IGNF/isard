@@ -1,5 +1,6 @@
 {
   "$comment": "A small API for the generator's tests: one feature layer with a shared style, one setting with a getter, one without",
+  "schema": 1,
   "items": [
     {
       "kind": "struct",
@@ -78,7 +79,7 @@
       ]
     }
   ],
-  "engine": {
+  "calls": {
     "addDots": {
       "doc": "",
       "params": [

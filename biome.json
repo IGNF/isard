@@ -18,7 +18,9 @@
       "!packages/python/src/isard_map/static",
       "!packages/python/.venv",
       "!examples/python/live/*/state.json",
-      "!examples/shared/paris-8-streets.json"
+      "!examples/shared/paris-8-streets.json",
+      "!scripts/build/api.json",
+      "!packages/apigen/test/example-repo/apigen/api.json"
     ]
   },
   "formatter": {
@@ -78,7 +80,9 @@
         "packages/typescript/src/military.ts",
         "packages/typescript/src/react/index.ts",
         "packages/react-native/src/index.ts",
-        "packages/react-native/src/index.web.ts"
+        "packages/react-native/src/index.web.ts",
+        "packages/apigen/src/index.ts",
+        "scripts/build/api/model.ts"
       ],
       "linter": {
         "rules": {

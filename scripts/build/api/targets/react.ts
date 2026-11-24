@@ -3,9 +3,10 @@
  * options (`react/features.api.tsx`). The settings are `<IsardMap>`'s props already: it takes them again through the
  * options the TypeScript target writes (`map/live-options.ts`)
  */
+
+import type { Output, Target } from 'apigen';
 import { HEADER, joined, tsDoc } from '../model.ts';
-import type { Model } from '../patterns.ts';
-import type { Output, Target } from '../target.ts';
+import { type Model, outputsOf } from '../patterns.ts';
 
 /** A layer's component: its class's name, plural (`CircleLayer` → `Circles`) */
 export const componentName = (layer: string): string => layer.replace(/Layer$/, 's');
@@ -33,7 +34,9 @@ const components = (model: Model): string =>
 
 export const react: Target = {
   name: 'react',
-  outputs: (model: Model): Output[] => [
-    { path: 'packages/typescript/src/react/features.api.tsx', text: components(model), format: 'biome' },
-  ],
+  outputs: outputsOf((model: Model): Output[] => [
+    { path: 'packages/typescript/src/react/features.api.tsx', text: components(model) },
+  ]),
 };
+
+export default react;

@@ -3,6 +3,8 @@
  * (`data/features.api.ts`), the map's methods of both patterns (`map.ts`), the options the bindings take again
  * (`map/live-options.ts`) and the map's options of the settings (`types.ts`)
  */
+
+import type { Output, Target } from 'apigen';
 import {
   type Api,
   camel,
@@ -16,8 +18,7 @@ import {
   tsDoc,
   tsType,
 } from '../model.ts';
-import type { FeatureLayer, Model, Setting } from '../patterns.ts';
-import type { Output, Target } from '../target.ts';
+import { type FeatureLayer, type Model, outputsOf, type Setting } from '../patterns.ts';
 
 const T = 'packages/typescript/src';
 
@@ -331,13 +332,15 @@ const mapOptions = (api: Api, settings: Setting[]): string =>
 
 export const typescript: Target = {
   name: 'typescript',
-  outputs: (model: Model): Output[] => [
-    { path: `${T}/data/features.api.ts`, text: featuresFile(model.api, model.featureLayers), format: 'biome' },
-    { path: `${T}/map.ts`, region: 'features', text: addMethods(model.featureLayers), format: 'biome' },
-    { path: `${T}/map.ts`, region: 'settings', text: settingMethods(model.api, model.settings), format: 'biome' },
-    { path: `${T}/map/live-options.ts`, region: 'settings', text: liveOptions(model.settings), format: 'biome' },
-    { path: `${T}/types.ts`, region: 'settings', text: mapOptions(model.api, model.settings), format: 'biome' },
-  ],
+  outputs: outputsOf((model: Model): Output[] => [
+    { path: `${T}/data/features.api.ts`, text: featuresFile(model.api, model.featureLayers) },
+    { path: `${T}/map.ts`, region: 'features', text: addMethods(model.featureLayers) },
+    { path: `${T}/map.ts`, region: 'settings', text: settingMethods(model.api, model.settings) },
+    { path: `${T}/map/live-options.ts`, region: 'settings', text: liveOptions(model.settings) },
+    { path: `${T}/types.ts`, region: 'settings', text: mapOptions(model.api, model.settings) },
+  ]),
 };
 
 export { NONE };
+
+export default typescript;

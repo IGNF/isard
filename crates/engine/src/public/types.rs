@@ -1,5 +1,5 @@
 //! The types the public API's declarations are written with, as Rust says them: a value styled per feature, a size
-//! that may follow the zoom, a color. Their TypeScript names are `scripts/build/api.ts`'s (`Styled<T, P>`, `Size`,
+//! that may follow the zoom, a color. Their TypeScript names are isard's targets' (`scripts/build/api/model.ts`) (`Styled<T, P>`, `Size`,
 //! `string`)
 
 /// A value for all the features, or one for each (a function of its properties, or an expression)

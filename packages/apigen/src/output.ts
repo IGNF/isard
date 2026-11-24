@@ -1,7 +1,8 @@
 /** The targets' outputs put in their files: the regions spliced, each file formatted, then written or compared */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { $ } from 'bun';
+import type { Config } from './config.ts';
 import type { Output } from './target.ts';
 
 /** `text` between the marker lines of region `name` (kept), the rest of `file` as it is */
@@ -11,7 +12,7 @@ export const region = (file: string, name: string, text: string, comment: '//' |
   const start = file.indexOf(open);
   const end = file.indexOf(close);
 
-  if (start < 0 || end < start) throw new Error(`api: no region ${open} … ${close}`);
+  if (start < 0 || end < start) throw new Error(`apigen: no region ${open} … ${close}`);
 
   const head = file.slice(0, file.indexOf('\n', start) + 1);
   const tail = file.slice(file.lastIndexOf('\n', end));
@@ -19,30 +20,31 @@ export const region = (file: string, name: string, text: string, comment: '//' |
   return `${head}${text}${tail}`;
 };
 
-const formatted = async (root: string, path: string, text: string, format: Output['format']): Promise<string> => {
-  const input = new Response(text);
-  const name = path.split('/').at(-1) ?? path;
-  const out =
-    format === 'biome'
-      ? await $`bunx biome format --stdin-file-path=${name} < ${input}`.cwd(root).quiet()
-      : await $`uv --directory packages/python run ruff format --stdin-filename ${name} - < ${input}`.cwd(root).quiet();
+/** A file's text through the configuration's formatter for its extension (`{name}`: the file's name), as it is else */
+const formatted = async (config: Config, path: string, text: string): Promise<string> => {
+  const command = config.format[extname(path)];
+
+  if (!command || command.length === 0) return text;
+
+  const run = command.map((part) => part.replaceAll('{name}', basename(path)));
+  const out = await $`${run} < ${new Response(text)}`.cwd(config.root).quiet();
 
   return out.text();
 };
 
 /** Each file the outputs make, formatted: the paths whose file differs (written unless `check`) */
-export const apply = async (root: string, outputs: Output[], check: boolean): Promise<string[]> => {
+export const apply = async (config: Config, outputs: Output[], check: boolean): Promise<string[]> => {
   const paths = [...new Set(outputs.map((o) => o.path))];
   const stale: string[] = [];
 
   for (const path of paths) {
     const own = outputs.filter((o) => o.path === path);
-    const full = join(root, path);
+    const full = join(config.root, path);
     const current = readFileSync(full, { encoding: 'utf8', flag: 'a+' });
     const comment = path.endsWith('.py') ? '#' : '//';
     const whole = own.find((o) => o.region === undefined);
     const text = whole ? whole.text : own.reduce((file, o) => region(file, o.region ?? '', o.text, comment), current);
-    const result = await formatted(root, path, text, own[0]?.format ?? 'biome');
+    const result = await formatted(config, path, text);
 
     if (result === current) continue;
     stale.push(path);

@@ -11,6 +11,7 @@
         "@types/bun": "^1.4.4",
         "@types/pngjs": "6.0.5",
         "ajv": "8.20.0",
+        "apigen": "workspace:*",
         "binaryen": "^132.0.0",
         "pixelmatch": "8.0.0",
         "pngjs": "7.0.0",
@@ -95,6 +96,13 @@
         "@types/react-dom": "^19.1.0",
         "@types/three": "0.187.0",
         "expo-location": "58.0.22",
+      },
+    },
+    "packages/apigen": {
+      "name": "apigen",
+      "version": "0.1.0",
+      "bin": {
+        "apigen": "./src/cli.ts",
       },
     },
     "packages/react-native": {
@@ -762,6 +770,8 @@
     "ansi-styles": ["ansi-styles@5.2.0", "", {}, "sha512-Cxwpt2SfTzTtXcfOlzGEee8O+c+MmUgGrNiBcXnuWxuFJHe6a5Hz7qwhwe5OgaSYI0IJvkLqWX1ASG+cJOkEiA=="],
 
     "apache-arrow": ["apache-arrow@21.2.0", "", { "dependencies": { "@types/node": "^25.2.0", "flatbuffers": "^25.1.24", "json-with-bigint": "^3.5.3", "tslib": "^2.6.2" }, "bin": { "arrow2csv": "bin/arrow2csv.js" } }, "sha512-Hxe6Agq26gQOM954qpzYSllJBPJl+e16U5CkfuMUhLrNba+5nKkttIVlflaovN6oaTratqMGAO8H5u/aNhmHWQ=="],
+
+    "apigen": ["apigen@workspace:packages/apigen"],
 
     "arg": ["arg@4.1.3", "", {}, "sha512-58S9QDqG0Xx27YwPSt9fJxivjYl432YCwfDMfZ+71RAqUrZef7LrKQZ3LHLOwCS4FLNBplP533Zx895SeOCHvA=="],
 

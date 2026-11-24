@@ -20,12 +20,9 @@
 //! - `tiles`: the tiles a camera chooses (`isard-core`'s camera and tile selection), on the plane or the globe
 //! - `draws`: a scene's layers prepared without a GPU (`isard-scene`), their draw lists and the frame's passes as a
 //!   backend gets them
-//! - `api`: the public API's declarations (its `isard_api` attributes, wherever they are in the workspace) read into
-//!   `scripts/build/api.json`, what the TypeScript and the Python are written from
 
 #![forbid(unsafe_code)]
 
-mod api;
 mod draws;
 mod geoid_check;
 mod geojson;
@@ -79,12 +76,6 @@ Each crate on its own, without the map nor a GPU:
       camera's frame (defaults: Paris, zoom 17, pitch 55): their draw lists, the frame's passes walked from its graph,
       the GPU's objects they name: what a renderer draws from
 
-The public API:
-  isard api [--check]
-      The public API's declarations (its isard_api attributes, in any crate of the workspace) and the engine's calls
-      they name read into scripts/build/api.json, what scripts/build/api.ts writes the TypeScript and the Python
-      from; --check fails if the file is not the one they make
-
 CRSs: EPSG:4326, EPSG:3857, Lambert-93 (EPSG:2154), CC42 to CC50 (3942 to 3950), the UTM zones (326xx, 327xx,
 258xx), the overseas grids (5490, 2972, 2975, 4471, 4467), the polar grids (3413, 3995, 3031, 32661, 32761)";
 
@@ -95,7 +86,7 @@ pub(crate) struct Args {
 }
 
 /// The options that take no value
-const FLAGS: [&str; 4] = ["--globe", "--nearest", "--write", "--check"];
+const FLAGS: [&str; 3] = ["--globe", "--nearest", "--write"];
 
 impl Args {
     fn parse(words: impl Iterator<Item = String>) -> Result<Self, String> {
@@ -310,7 +301,6 @@ fn run(command: &str, args: &Args) -> Result<String, String> {
         "inspect" => &["--page", "--chunk"],
         "draws" => &["--center", "--zoom", "--pitch", "--bearing", "--size", "--blocks"],
         "tiles" => &["--center", "--zoom", "--pitch", "--bearing", "--size", "--globe"],
-        "api" => &["--check"],
         _ => return Err(format!("{command}: no such command\n\n{USAGE}")),
     };
 
@@ -326,7 +316,6 @@ fn run(command: &str, args: &Args) -> Result<String, String> {
         "inspect" => inspect::run(args),
         "draws" => draws::run(args),
         "tiles" => tiles::run(args),
-        "api" => api::run(args),
         _ => {
             let projections = proj::check(
                 Path::new(args.option("--fixture").unwrap_or("tests/fixtures/crs.json")),

@@ -7,11 +7,13 @@
  * - setting: a field of a struct with `settings` (the camera's limits, the background): a setter, a getter where the
  *   map keeps the value as given, the engine's call, the option the bindings take again
  */
+
+import type { Context, Output } from 'apigen';
 import {
   type Api,
+  type Call,
   camel,
   type Declared,
-  type EngineCall,
   type Field,
   lowerFirst,
   structOf,
@@ -33,8 +35,8 @@ export interface FeatureLayer {
   kind: string;
   /** The geometry its data is read as (the converter giving the engine's arrays) */
   rows: string;
-  add: EngineCall & { name: string };
-  set: EngineCall & { name: string };
+  add: Call & { name: string };
+  set: Call & { name: string };
 }
 
 export interface Setting {
@@ -58,9 +60,9 @@ export interface Model {
   settings: Setting[];
 }
 
-const call = (api: Api, owner: Declared, key: string): EngineCall & { name: string } => {
+const call = (api: Api, owner: Declared, key: string): Call & { name: string } => {
   const name = String(owner.api[key]);
-  const found = api.engine[name];
+  const found = api.calls[name];
 
   if (!found) throw new Error(`api: ${owner.name}'s ${key}: no engine call ${name}`);
 
@@ -101,7 +103,7 @@ const settings = (api: Api): Setting[] =>
       const store = text(field.api.store);
 
       if (!engine || !store) throw new Error(`api: the setting ${field.name} needs its engine call and its store`);
-      if (!api.engine[engine]) throw new Error(`api: the setting ${field.name}: no engine call ${engine}`);
+      if (!api.calls[engine]) throw new Error(`api: the setting ${field.name}: no engine call ${engine}`);
 
       return {
         field,
@@ -117,3 +119,9 @@ const settings = (api: Api): Setting[] =>
     });
 
 export const modelOf = (api: Api): Model => ({ api, featureLayers: featureLayers(api), settings: settings(api) });
+
+/** A target's outputs from isard's model of the API */
+export const outputsOf =
+  (outputs: (model: Model) => Output[]) =>
+  ({ api }: Context): Output[] =>
+    outputs(modelOf(api));

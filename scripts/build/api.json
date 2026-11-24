@@ -1,6 +1,6 @@
 {
-  "$comment": "Made by `isard api` from the workspace's declarations and the engine's calls they name: not to edit",
-  "engine": {
+  "$comment": "Made by `apigen extract` from the workspace's declarations and the calls they name: not to edit",
+  "calls": {
     "addCircles": {
       "doc": "Circle layer of `feature_count` features: points (Mercator [0, 1], interleaved) and the feature of each\n\n# Errors\n\nThrows (to JavaScript) when `feature_count` features need a table past the GPU's largest texture",
       "params": [
@@ -590,5 +590,6 @@
       "kind": "struct",
       "name": "MapSettings"
     }
-  ]
+  ],
+  "schema": 1
 }

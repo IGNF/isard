@@ -1,19 +1,19 @@
-/** The API's generator: names and types per language, the regions, and each target's output for a small API
- * (`fixtures/api.json` → `fixtures/<target>.expected`; `UPDATE=1 bun test scripts/build/api` writes them again) */
+/** isard's plugins of apigen: its names and types per language, its patterns, and each of its targets' output for a
+ * small API (`fixtures/api.json` → `fixtures/<target>.expected`; `UPDATE=1 bun test scripts/build/api` writes them
+ * again) */
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Api, camel, kebab, pyDoc, pyType, snake, tsType } from './model.ts';
-import { region } from './output.ts';
+import { type Api, type Config, checkedApi, region, type Target } from 'apigen';
+import { camel, kebab, pyDoc, pyType, snake, tsType } from './model.ts';
 import { modelOf } from './patterns.ts';
-import type { Target } from './target.ts';
 import { element } from './targets/element.ts';
 import { python } from './targets/python.ts';
 import { react } from './targets/react.ts';
 import { typescript } from './targets/typescript.ts';
 
 const fixtures = join(import.meta.dir, 'fixtures');
-const api: Api = JSON.parse(readFileSync(join(fixtures, 'api.json'), 'utf8'));
+const api: Api = checkedApi(JSON.parse(readFileSync(join(fixtures, 'api.json'), 'utf8')));
 const model = modelOf(api);
 
 describe('names and types', () => {
@@ -56,7 +56,8 @@ describe('patterns', () => {
   });
 
   test('an engine call the declarations name and the engine does not have', () => {
-    const broken: Api = { ...api, engine: { ...api.engine, setDots: undefined } as unknown as Api['engine'] };
+    const { setDots: _, ...calls } = api.calls;
+    const broken: Api = { ...api, calls };
 
     expect(() => modelOf(broken)).toThrow('no engine call setDots');
   });
@@ -69,10 +70,23 @@ test('a region replaced between its markers, the rest kept', () => {
   expect(() => region(file, 'y', '', '//')).toThrow('no region');
 });
 
+/** The configuration the targets get: isard's targets read none of it */
+const config: Config = {
+  root: fixtures,
+  extractor: [],
+  api: 'api.json',
+  converters: undefined,
+  wasm: undefined,
+  extract: {},
+  types: {},
+  format: {},
+  targets: {},
+};
+
 /** A target's outputs as one text: each path (and region) before its text */
 const shown = (target: Target): string =>
   target
-    .outputs(model)
+    .outputs({ api, config, options: {} })
     .map((o) => `── ${o.path}${o.region ? ` <${o.region}>` : ''}\n${o.text}\n`)
     .join('\n');
 

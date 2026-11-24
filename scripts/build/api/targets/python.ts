@@ -3,9 +3,10 @@
  * and `get_<setting>` per setting; their docstrings in snake_case (`_map.py`'s regions). An option not given is left
  * out, `None` given is passed on, as `**options` did
  */
+
+import type { Output, Target } from 'apigen';
 import { type Api, type Field, pyDoc, pyType, snake, wrap } from '../model.ts';
-import type { Model } from '../patterns.ts';
-import type { Output, Target } from '../target.ts';
+import { type Model, outputsOf } from '../patterns.ts';
 
 const PATH = 'packages/python/src/isard_map/_map.py';
 
@@ -72,8 +73,10 @@ const settings = (api: Api, model: Model): string =>
 
 export const python: Target = {
   name: 'python',
-  outputs: (model: Model): Output[] => [
-    { path: PATH, region: 'features', text: featureLayers(model.api, model), format: 'ruff' },
-    { path: PATH, region: 'settings', text: settings(model.api, model), format: 'ruff' },
-  ],
+  outputs: outputsOf((model: Model): Output[] => [
+    { path: PATH, region: 'features', text: featureLayers(model.api, model) },
+    { path: PATH, region: 'settings', text: settings(model.api, model) },
+  ]),
 };
+
+export default python;
