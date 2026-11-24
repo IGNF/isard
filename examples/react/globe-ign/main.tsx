@@ -35,7 +35,7 @@ const App = () => {
 
   return (
     <>
-      <IsardMap id="map" center={[2.351323, 48.856712]} zoom={15.5} pitch={45} preset="ign-ortho-3d">
+      <IsardMap id="map" center={[2.351323, 48.856712]} zoom={15.5} pitch={45} preset="ign-ortho-3d" projection="globe">
         {/* PLAN IGN over the orthophotos: its roads and water, its buildings and its labels */}
         <VectorTiles style={PLAN_STYLES.standard}>
           <Geometry layers={overOrtho} />

@@ -10,7 +10,7 @@ import { IsardMapView, type IsardMapViewHandle, js, prop, ref } from 'isard-reac
 import { StyleSheet, View } from 'react-native';
 import { mount } from '../shared/mount.ts';
 
-const OPTIONS = { center: [2.351323, 48.856712], zoom: 15.5, pitch: 45, preset: 'ign-ortho-3d' };
+const OPTIONS = { center: [2.351323, 48.856712], zoom: 15.5, pitch: 45, preset: 'ign-ortho-3d', projection: 'globe' };
 
 // What PLAN IGN draws over the orthophotos: its lines, water and labels, not its land fills nor these layers
 const OVER_ORTHO = js(`(layer) =>

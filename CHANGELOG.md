@@ -5,8 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.38.1] - 2026-11-23
+
+With `isard-react-native` and `isard-map` (Python) 2.38.1.
+
 ### Fixed
 
+- The Globe IGN example on the globe, as its name says: its preset (`ign-ortho-3d`) made it a flat map in Web
+  Mercator; `projection: 'globe'` over it, in its five versions.
 - The Vite plugin (`isard/vite`) copies the Draco and KTX2 modules (`isard_draco_bg.wasm`, `isard_basis_bg.wasm`):
   an application built by Vite failed on its first tile of Draco geometry or KTX2 images, their URLs pointing at the
   plugin's folder without them. A test holds the plugin's list to the modules the package loads. The release's SBOM

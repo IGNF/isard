@@ -21,6 +21,8 @@ const map = await GeoMap.create(element('map'), {
   zoom: 15.5,
   pitch: 45,
   preset: 'ign-ortho-3d',
+  // On the globe: the preset's map is flat (Web Mercator), the options given go over it
+  projection: 'globe',
 });
 
 /** What PLAN IGN draws over the orthophotos: its lines, water and labels, not its land fills nor these layers */
