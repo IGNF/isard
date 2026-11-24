@@ -1641,15 +1641,7 @@ export class GeoMap {
     });
   }
 
-  // <api:features> made by `bun run api` from the declarations (crates/engine/src/public): not to edit
-  /** Lines from GeoJSON (line strings, and polygon outlines), styled per feature */
-  addLines<P = Record<string, unknown>>(options: LineOptions<P>): LineLayer<P> {
-    return this.place(
-      new LineLayer<P>(this, options.data, lineStyle(options), { altitudeReference: options.altitudeReference }),
-      options.before,
-    );
-  }
-
+  // <api:features> made by `bun run api` from the Rust declarations: not to edit
   /** Discs from GeoJSON points, styled per feature */
   addCircles<P = Record<string, unknown>>(options: CircleOptions<P>): CircleLayer<P> {
     return this.place(new CircleLayer<P>(this, options.data, circleStyle(options)), options.before);
@@ -1658,6 +1650,14 @@ export class GeoMap {
   /** Filled polygons from GeoJSON (holes included), styled per feature; over the relief they lie on the ground */
   addFills<P = Record<string, unknown>>(options: FillOptions<P>): FillLayer<P> {
     return this.place(new FillLayer<P>(this, options.data, fillStyle(options)), options.before);
+  }
+
+  /** Lines from GeoJSON (line strings, and polygon outlines), styled per feature */
+  addLines<P = Record<string, unknown>>(options: LineOptions<P>): LineLayer<P> {
+    return this.place(
+      new LineLayer<P>(this, options.data, lineStyle(options), { altitudeReference: options.altitudeReference }),
+      options.before,
+    );
   }
   // </api:features>
 

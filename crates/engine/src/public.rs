@@ -1,6 +1,7 @@
 //! The public API as the libraries built over the engine show it (the TypeScript SDK, its Python wrapper): its
 //! options, their defaults and documentation, the engine's calls behind each. Declared here, in Rust, once: `isard api`
-//! (crates/tools) reads these items and their `isard_api` attributes into `data/api.json`, from which
+//! (crates/tools) reads these items and their `isard_api` attributes, wherever they are in the workspace, into
+//! `scripts/build/api.json`, from which
 //! `scripts/build/api.ts` writes the TypeScript and the Python. The attributes are inert in every build
 //! (`cfg_attr(isard_api, …)`, a cfg never set): they cost nothing to compile and keep this crate pure.
 //!
@@ -15,6 +16,8 @@
 //!   `engine` and `convert` (an engine call made with the value, through a named converter), `option` (an option of
 //!   the layer's creation, kept by the layer, not part of its style), `flatten` (the fields of another declared struct,
 //!   as TypeScript's `extends`)
+//! - on a layer's style: `style` (a declaration without other keys); on the style every feature layer shares:
+//!   `defaults` (the name of its defaults' constant)
 //! - on an enum: `rename_all = "lowercase"` (its variants' names as TypeScript strings)
 
 pub mod features;

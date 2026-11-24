@@ -20,8 +20,8 @@
 //! - `tiles`: the tiles a camera chooses (`isard-core`'s camera and tile selection), on the plane or the globe
 //! - `draws`: a scene's layers prepared without a GPU (`isard-scene`), their draw lists and the frame's passes as a
 //!   backend gets them
-//! - `api`: the public API's declarations (`isard-engine`'s `public`) read into `crates/engine/data/api.json`, what the
-//!   TypeScript and the Python are written from
+//! - `api`: the public API's declarations (its `isard_api` attributes, wherever they are in the workspace) read into
+//!   `scripts/build/api.json`, what the TypeScript and the Python are written from
 
 #![forbid(unsafe_code)]
 
@@ -81,9 +81,9 @@ Each crate on its own, without the map nor a GPU:
 
 The public API:
   isard api [--check]
-      The public API's declarations (crates/engine/src/public) and the engine's calls they name read into
-      crates/engine/data/api.json, what scripts/build/api.ts writes the TypeScript and the Python from; --check fails
-      if the file is not the one they make
+      The public API's declarations (its isard_api attributes, in any crate of the workspace) and the engine's calls
+      they name read into scripts/build/api.json, what scripts/build/api.ts writes the TypeScript and the Python
+      from; --check fails if the file is not the one they make
 
 CRSs: EPSG:4326, EPSG:3857, Lambert-93 (EPSG:2154), CC42 to CC50 (3942 to 3950), the UTM zones (326xx, 327xx,
 258xx), the overseas grids (5490, 2972, 2975, 4471, 4467), the polar grids (3413, 3995, 3031, 32661, 32761)";

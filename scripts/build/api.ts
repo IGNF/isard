@@ -1,6 +1,6 @@
 /**
- * The public API written from its Rust declarations (`crates/engine/data/api.json`, made by `isard api` from
- * `crates/engine/src/public`): for each layer family declared, the TypeScript of its options, defaults and layer
+ * The public API written from its Rust declarations (`scripts/build/api.json`, made by `isard api` from the
+ * workspace's `isard_api` attributes, wherever they are): for each layer family declared, the TypeScript of its options, defaults and layer
  * classes (`packages/typescript/src/data/<family>.api.ts`), the map's methods adding them (a region of `map.ts`), its
  * React components (`packages/typescript/src/react/<family>.api.tsx`) and its Python methods (a region of
  * `_map.py`). The generated code calls the SDK's hand-written host (the feature layers' base `FeatureLayer`, the
@@ -42,7 +42,7 @@ interface Api {
   engine: Record<string, EngineCall>;
 }
 
-const HEADER = 'Made by `bun run api` from crates/engine/data/api.json (crates/engine/src/public): not to edit';
+const HEADER = 'Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit';
 
 // ── The declarations
 
@@ -50,7 +50,7 @@ const HEADER = 'Made by `bun run api` from crates/engine/data/api.json (crates/e
 const readApi = async (): Promise<Api> => {
   await $`cargo run -q -p isard-tools -- api ${check ? ['--check'] : []}`.cwd(root).quiet();
 
-  return JSON.parse(readFileSync(join(root, 'crates/engine/data/api.json'), 'utf8')) as Api;
+  return JSON.parse(readFileSync(join(import.meta.dir, 'api.json'), 'utf8')) as Api;
 };
 
 const camel = (name: string): string => name.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());

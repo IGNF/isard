@@ -78,59 +78,7 @@ class Map(anywidget.AnyWidget):
         self.layers = [*(layer for layer in self.layers if layer["id"] != key), spec]
         return key
 
-    # <api:features> made by `bun run api` from the declarations (crates/engine/src/public): not to edit
-    def add_lines(
-        self,
-        data: Any,
-        *,
-        color: str | dict[str, Any] | list[Any] | None = None,
-        width: float | list[tuple[float, float]] | dict[str, Any] | list[Any] | None = None,
-        dash: Any | None = None,
-        opacity: float | list[tuple[float, float]] | None = None,
-        min_zoom: float | None = None,
-        max_zoom: float | None = None,
-        visible: bool | None = None,
-        filter: Any | None = None,
-        time: Any | None = None,
-        ramp: Any | None = None,
-        altitude_reference: Literal["ground", "sea"] | None = None,
-        **more: Any,
-    ) -> str:
-        """Lines from GeoJSON (line strings, and polygon outlines), styled per feature
-
-        color: CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()` (default `#000`)
-        width: CSS pixels (default 1)
-        dash: Dash and gap, in line widths (MapLibre's `line-dasharray`); undefined: solid
-        opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)
-        min_zoom: Zooms the layer shows in: from `minZoom` (included) to `maxZoom` (excluded)
-        max_zoom: The zoom the layer stops showing at (excluded)
-        visible: Whether the layer shows at all
-        filter: Features drawn; the others hidden (default all)
-        time: The features shown at the map's time only, by the dates of their properties (default all, whatever the
-            time)
-        ramp: Colors of the values given by `setValues`: a feature with a value takes its color here, the others keep
-            theirs
-        altitude_reference: Lines in space: each point at its third coordinate, metres above the ground (`'ground'`)
-            or above the sea (`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from
-            a roof to the street, a flight path, a cable). Without it, the lines lie on the ground (their third
-            coordinates left out)
-        """
-        given = {
-            "color": color,
-            "width": width,
-            "dash": dash,
-            "opacity": opacity,
-            "min_zoom": min_zoom,
-            "max_zoom": max_zoom,
-            "visible": visible,
-            "filter": filter,
-            "time": time,
-            "ramp": ramp,
-            "altitude_reference": altitude_reference,
-        }
-        style = {key: value for key, value in given.items() if value is not None}
-        return self.add("lines", data, **style, **more)
-
+    # <api:features> made by `bun run api` from the Rust declarations: not to edit
     def add_circles(
         self,
         data: Any,
@@ -223,6 +171,58 @@ class Map(anywidget.AnyWidget):
         }
         style = {key: value for key, value in given.items() if value is not None}
         return self.add("fills", data, **style, **more)
+
+    def add_lines(
+        self,
+        data: Any,
+        *,
+        color: str | dict[str, Any] | list[Any] | None = None,
+        width: float | list[tuple[float, float]] | dict[str, Any] | list[Any] | None = None,
+        dash: Any | None = None,
+        opacity: float | list[tuple[float, float]] | None = None,
+        min_zoom: float | None = None,
+        max_zoom: float | None = None,
+        visible: bool | None = None,
+        filter: Any | None = None,
+        time: Any | None = None,
+        ramp: Any | None = None,
+        altitude_reference: Literal["ground", "sea"] | None = None,
+        **more: Any,
+    ) -> str:
+        """Lines from GeoJSON (line strings, and polygon outlines), styled per feature
+
+        color: CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()` (default `#000`)
+        width: CSS pixels (default 1)
+        dash: Dash and gap, in line widths (MapLibre's `line-dasharray`); undefined: solid
+        opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)
+        min_zoom: Zooms the layer shows in: from `minZoom` (included) to `maxZoom` (excluded)
+        max_zoom: The zoom the layer stops showing at (excluded)
+        visible: Whether the layer shows at all
+        filter: Features drawn; the others hidden (default all)
+        time: The features shown at the map's time only, by the dates of their properties (default all, whatever the
+            time)
+        ramp: Colors of the values given by `setValues`: a feature with a value takes its color here, the others keep
+            theirs
+        altitude_reference: Lines in space: each point at its third coordinate, metres above the ground (`'ground'`)
+            or above the sea (`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from
+            a roof to the street, a flight path, a cable). Without it, the lines lie on the ground (their third
+            coordinates left out)
+        """
+        given = {
+            "color": color,
+            "width": width,
+            "dash": dash,
+            "opacity": opacity,
+            "min_zoom": min_zoom,
+            "max_zoom": max_zoom,
+            "visible": visible,
+            "filter": filter,
+            "time": time,
+            "ramp": ramp,
+            "altitude_reference": altitude_reference,
+        }
+        style = {key: value for key, value in given.items() if value is not None}
+        return self.add("lines", data, **style, **more)
 
     # </api:features>
 

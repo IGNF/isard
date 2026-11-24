@@ -1,5 +1,5 @@
 {
-  "$comment": "Made by `isard api` from crates/engine/src/public and the engine's methods they name: not to edit",
+  "$comment": "Made by `isard api` from the workspace's declarations and the engine's calls they name: not to edit",
   "engine": {
     "addCircles": {
       "doc": "Circle layer of `feature_count` features: points (Mercator [0, 1], interleaved) and the feature of each\n\n# Errors\n\nThrows (to JavaScript) when `feature_count` features need a table past the GPU's largest texture",
@@ -177,6 +177,129 @@
   "items": [
     {
       "api": {
+        "rename_all": "lowercase"
+      },
+      "doc": "Where the lines' points stand when they have a third coordinate",
+      "kind": "enum",
+      "name": "AltitudeReference",
+      "variants": [
+        {
+          "doc": "Metres above the ground",
+          "name": "Ground"
+        },
+        {
+          "doc": "Metres above the sea",
+          "name": "Sea"
+        }
+      ]
+    },
+    {
+      "api": {
+        "rename_all": "lowercase"
+      },
+      "doc": "How circles face the camera",
+      "kind": "enum",
+      "name": "CircleAlignment",
+      "variants": [
+        {
+          "doc": "Discs facing the screen",
+          "name": "Viewport"
+        },
+        {
+          "doc": "Discs lying on the ground",
+          "name": "Map"
+        }
+      ]
+    },
+    {
+      "api": {
+        "engine_add": "addCircles",
+        "engine_set": "setCircles",
+        "layer": "CircleLayer",
+        "method": "addCircles",
+        "rows": "points",
+        "style": "CircleStyle"
+      },
+      "doc": "Discs from GeoJSON points, styled per feature",
+      "fields": [
+        {
+          "api": {
+            "ts": "FeatureLayerData<P>"
+          },
+          "doc": "Point and MultiPoint features, or a GeoArrow table of them (`geoarrow.point`, `.multipoint`, `.wkb`)",
+          "name": "data",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "CircleOptions"
+    },
+    {
+      "api": {
+        "style": true
+      },
+      "doc": "A circle layer's style",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "What every feature layer's style has",
+          "name": "layer",
+          "type": "FeatureLayerStyle"
+        },
+        {
+          "api": {
+            "default": "'#000'",
+            "slot": 0
+          },
+          "doc": "CSS color (default `#000`)",
+          "name": "color",
+          "type": "Styled<Color>"
+        },
+        {
+          "api": {
+            "default": "5",
+            "slot": 2
+          },
+          "doc": "CSS pixels (default 5)",
+          "name": "radius",
+          "type": "Styled<Size>"
+        },
+        {
+          "api": {
+            "default": "'#fff'",
+            "slot": 1
+          },
+          "doc": "The stroke's CSS color (default `#fff`)",
+          "name": "stroke_color",
+          "type": "Styled<Color>"
+        },
+        {
+          "api": {
+            "default": "0",
+            "slot": 3
+          },
+          "doc": "CSS pixels (default 0)",
+          "name": "stroke_width",
+          "type": "Styled<Size>"
+        },
+        {
+          "api": {
+            "convert": "is:map",
+            "default": "'viewport'",
+            "engine": "setCircleAlignment"
+          },
+          "doc": "`'viewport'` (default): discs facing the screen; `'map'`: lying on the ground (MapLibre's\n`circle-pitch-alignment`)",
+          "name": "alignment",
+          "type": "CircleAlignment"
+        }
+      ],
+      "kind": "struct",
+      "name": "CircleStyle"
+    },
+    {
+      "api": {
         "defaults": "FEATURE_DEFAULTS"
       },
       "doc": "What every feature layer's style starts from",
@@ -245,7 +368,90 @@
       "name": "FeatureLayerStyle"
     },
     {
-      "api": {},
+      "api": {
+        "engine_add": "addFills",
+        "engine_set": "setFills",
+        "layer": "FillLayer",
+        "method": "addFills",
+        "rows": "polygons",
+        "style": "FillStyle"
+      },
+      "doc": "Filled polygons from GeoJSON (holes included), styled per feature; over the relief they lie on the ground",
+      "fields": [
+        {
+          "api": {
+            "ts": "FeatureLayerData<P>"
+          },
+          "doc": "Polygon and MultiPolygon features, or a GeoArrow table of them (`geoarrow.polygon`, `.multipolygon`, `.wkb`)",
+          "name": "data",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "FillOptions"
+    },
+    {
+      "api": {
+        "style": true
+      },
+      "doc": "A fill layer's style",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "What every feature layer's style has",
+          "name": "layer",
+          "type": "FeatureLayerStyle"
+        },
+        {
+          "api": {
+            "default": "'#000'",
+            "slot": 0
+          },
+          "doc": "CSS color (default `#000`)",
+          "name": "color",
+          "type": "Styled<Color>"
+        }
+      ],
+      "kind": "struct",
+      "name": "FillStyle"
+    },
+    {
+      "api": {
+        "engine_add": "addLines",
+        "engine_set": "setLines",
+        "layer": "LineLayer",
+        "method": "addLines",
+        "rows": "lines",
+        "style": "LineStyle"
+      },
+      "doc": "Lines from GeoJSON (line strings, and polygon outlines), styled per feature",
+      "fields": [
+        {
+          "api": {
+            "ts": "FeatureLayerData<P>"
+          },
+          "doc": "LineString and MultiLineString features, the rings of Polygon and MultiPolygon features drawn as lines; or a\nGeoArrow table of them (`geoarrow.linestring`, `.multilinestring`, `.polygon`, `.multipolygon`, `.wkb`)",
+          "name": "data",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Lines in space: each point at its third coordinate, metres above the ground (`'ground'`) or above the sea\n(`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from a roof to the street, a\nflight path, a cable). Without it, the lines lie on the ground (their third coordinates left out)",
+          "name": "altitude_reference",
+          "type": "Option<AltitudeReference>"
+        }
+      ],
+      "kind": "struct",
+      "name": "LineOptions"
+    },
+    {
+      "api": {
+        "style": true
+      },
       "doc": "A line layer's style",
       "fields": [
         {
@@ -288,252 +494,6 @@
       ],
       "kind": "struct",
       "name": "LineStyle"
-    },
-    {
-      "api": {
-        "rename_all": "lowercase"
-      },
-      "doc": "Where the lines' points stand when they have a third coordinate",
-      "kind": "enum",
-      "name": "AltitudeReference",
-      "variants": [
-        {
-          "doc": "Metres above the ground",
-          "name": "Ground"
-        },
-        {
-          "doc": "Metres above the sea",
-          "name": "Sea"
-        }
-      ]
-    },
-    {
-      "api": {
-        "engine_add": "addLines",
-        "engine_set": "setLines",
-        "layer": "LineLayer",
-        "method": "addLines",
-        "rows": "lines",
-        "style": "LineStyle"
-      },
-      "doc": "Lines from GeoJSON (line strings, and polygon outlines), styled per feature",
-      "fields": [
-        {
-          "api": {
-            "ts": "FeatureLayerData<P>"
-          },
-          "doc": "LineString and MultiLineString features, the rings of Polygon and MultiPolygon features drawn as lines; or a\nGeoArrow table of them (`geoarrow.linestring`, `.multilinestring`, `.polygon`, `.multipolygon`, `.wkb`)",
-          "name": "data",
-          "type": "Page"
-        },
-        {
-          "api": {
-            "option": true
-          },
-          "doc": "Lines in space: each point at its third coordinate, metres above the ground (`'ground'`) or above the sea\n(`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from a roof to the street, a\nflight path, a cable). Without it, the lines lie on the ground (their third coordinates left out)",
-          "name": "altitude_reference",
-          "type": "Option<AltitudeReference>"
-        }
-      ],
-      "kind": "struct",
-      "name": "LineOptions"
-    },
-    {
-      "api": {
-        "rename_all": "lowercase"
-      },
-      "doc": "How circles face the camera",
-      "kind": "enum",
-      "name": "CircleAlignment",
-      "variants": [
-        {
-          "doc": "Discs facing the screen",
-          "name": "Viewport"
-        },
-        {
-          "doc": "Discs lying on the ground",
-          "name": "Map"
-        }
-      ]
-    },
-    {
-      "api": {},
-      "doc": "A circle layer's style",
-      "fields": [
-        {
-          "api": {
-            "flatten": true
-          },
-          "doc": "What every feature layer's style has",
-          "name": "layer",
-          "type": "FeatureLayerStyle"
-        },
-        {
-          "api": {
-            "default": "'#000'",
-            "slot": 0
-          },
-          "doc": "CSS color (default `#000`)",
-          "name": "color",
-          "type": "Styled<Color>"
-        },
-        {
-          "api": {
-            "default": "5",
-            "slot": 2
-          },
-          "doc": "CSS pixels (default 5)",
-          "name": "radius",
-          "type": "Styled<Size>"
-        },
-        {
-          "api": {
-            "default": "'#fff'",
-            "slot": 1
-          },
-          "doc": "The stroke's CSS color (default `#fff`)",
-          "name": "stroke_color",
-          "type": "Styled<Color>"
-        },
-        {
-          "api": {
-            "default": "0",
-            "slot": 3
-          },
-          "doc": "CSS pixels (default 0)",
-          "name": "stroke_width",
-          "type": "Styled<Size>"
-        },
-        {
-          "api": {
-            "convert": "is:map",
-            "default": "'viewport'",
-            "engine": "setCircleAlignment"
-          },
-          "doc": "`'viewport'` (default): discs facing the screen; `'map'`: lying on the ground (MapLibre's\n`circle-pitch-alignment`)",
-          "name": "alignment",
-          "type": "CircleAlignment"
-        }
-      ],
-      "kind": "struct",
-      "name": "CircleStyle"
-    },
-    {
-      "api": {
-        "engine_add": "addCircles",
-        "engine_set": "setCircles",
-        "layer": "CircleLayer",
-        "method": "addCircles",
-        "rows": "points",
-        "style": "CircleStyle"
-      },
-      "doc": "Discs from GeoJSON points, styled per feature",
-      "fields": [
-        {
-          "api": {
-            "ts": "FeatureLayerData<P>"
-          },
-          "doc": "Point and MultiPoint features, or a GeoArrow table of them (`geoarrow.point`, `.multipoint`, `.wkb`)",
-          "name": "data",
-          "type": "Page"
-        }
-      ],
-      "kind": "struct",
-      "name": "CircleOptions"
-    },
-    {
-      "api": {},
-      "doc": "A fill layer's style",
-      "fields": [
-        {
-          "api": {
-            "flatten": true
-          },
-          "doc": "What every feature layer's style has",
-          "name": "layer",
-          "type": "FeatureLayerStyle"
-        },
-        {
-          "api": {
-            "default": "'#000'",
-            "slot": 0
-          },
-          "doc": "CSS color (default `#000`)",
-          "name": "color",
-          "type": "Styled<Color>"
-        }
-      ],
-      "kind": "struct",
-      "name": "FillStyle"
-    },
-    {
-      "api": {
-        "engine_add": "addFills",
-        "engine_set": "setFills",
-        "layer": "FillLayer",
-        "method": "addFills",
-        "rows": "polygons",
-        "style": "FillStyle"
-      },
-      "doc": "Filled polygons from GeoJSON (holes included), styled per feature; over the relief they lie on the ground",
-      "fields": [
-        {
-          "api": {
-            "ts": "FeatureLayerData<P>"
-          },
-          "doc": "Polygon and MultiPolygon features, or a GeoArrow table of them (`geoarrow.polygon`, `.multipolygon`, `.wkb`)",
-          "name": "data",
-          "type": "Page"
-        }
-      ],
-      "kind": "struct",
-      "name": "FillOptions"
-    },
-    {
-      "api": {},
-      "doc": "A value for all the features, or one for each (a function of its properties, or an expression)",
-      "kind": "enum",
-      "name": "Styled",
-      "variants": [
-        {
-          "doc": "The same for every feature",
-          "name": "Value"
-        },
-        {
-          "doc": "Evaluated for each feature (on the page: a function or an expression)",
-          "name": "PerFeature"
-        }
-      ]
-    },
-    {
-      "api": {},
-      "doc": "A size: a constant, or zoom stops (zoom, value)",
-      "kind": "enum",
-      "name": "Size",
-      "variants": [
-        {
-          "doc": "The same at every zoom",
-          "name": "Value"
-        },
-        {
-          "doc": "Interpolated between these zooms",
-          "name": "Stops"
-        }
-      ]
-    },
-    {
-      "api": {},
-      "doc": "A CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`",
-      "fields": [],
-      "kind": "struct",
-      "name": "Color"
-    },
-    {
-      "api": {},
-      "doc": "A value only the page holds (a GeoJSON object, a function, a GeoArrow table): its TypeScript type is the field's\n`ts`",
-      "fields": [],
-      "kind": "struct",
-      "name": "Page"
     }
   ]
 }

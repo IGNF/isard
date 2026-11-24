@@ -30,6 +30,7 @@ pub struct FeatureLayerStyle {
 }
 
 /// A line layer's style
+#[cfg_attr(isard_api, api(style))]
 pub struct LineStyle {
     /// What every feature layer's style has
     #[cfg_attr(isard_api, api(flatten))]
@@ -96,6 +97,7 @@ pub enum CircleAlignment {
 }
 
 /// A circle layer's style
+#[cfg_attr(isard_api, api(style))]
 pub struct CircleStyle {
     /// What every feature layer's style has
     #[cfg_attr(isard_api, api(flatten))]
@@ -140,6 +142,7 @@ pub struct CircleOptions {
 }
 
 /// A fill layer's style
+#[cfg_attr(isard_api, api(style))]
 pub struct FillStyle {
     /// What every feature layer's style has
     #[cfg_attr(isard_api, api(flatten))]

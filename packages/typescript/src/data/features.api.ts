@@ -1,4 +1,4 @@
-// Made by `bun run api` from crates/engine/data/api.json (crates/engine/src/public): not to edit
+// Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
 /** The feature layers declared in Rust: their styles and options, their defaults, their layers */
 
 import type { FeatureTime, LayerHost, Placement } from '../types.ts';
@@ -48,27 +48,6 @@ export const FEATURE_DEFAULTS = {
   ramp: undefined,
 } satisfies FeatureLayerStyle;
 
-/** A line layer's style */
-export interface LineStyle<P = Properties> extends FeatureLayerStyle<P> {
-  /** CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()` (default `#000`) */
-  color: Styled<string, P>;
-  /** CSS pixels (default 1) */
-  width: Styled<Size, P>;
-  /** Dash and gap, in line widths (MapLibre's `line-dasharray`); undefined: solid */
-  dash: [dash: number, gap: number] | undefined;
-}
-
-/** Lines from GeoJSON (line strings, and polygon outlines), styled per feature */
-export interface LineOptions<P = Properties> extends Partial<LineStyle<P>>, Placement {
-  /** LineString and MultiLineString features, the rings of Polygon and MultiPolygon features drawn as lines; or a
-   * GeoArrow table of them (`geoarrow.linestring`, `.multilinestring`, `.polygon`, `.multipolygon`, `.wkb`) */
-  data: FeatureLayerData<P>;
-  /** Lines in space: each point at its third coordinate, metres above the ground (`'ground'`) or above the sea
-   * (`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from a roof to the street, a
-   * flight path, a cable). Without it, the lines lie on the ground (their third coordinates left out) */
-  altitudeReference?: 'ground' | 'sea';
-}
-
 /** A circle layer's style */
 export interface CircleStyle<P = Properties> extends FeatureLayerStyle<P> {
   /** CSS color (default `#000`) */
@@ -102,12 +81,26 @@ export interface FillOptions<P = Properties> extends Partial<FillStyle<P>>, Plac
   data: FeatureLayerData<P>;
 }
 
-/** LineOptions as the layer's style: its defaults, then the options given */
-export const lineStyle = <P>(options: LineOptions<P>): LineStyle<P> => {
-  const { data: _, before: __, ...rest } = options;
+/** A line layer's style */
+export interface LineStyle<P = Properties> extends FeatureLayerStyle<P> {
+  /** CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()` (default `#000`) */
+  color: Styled<string, P>;
+  /** CSS pixels (default 1) */
+  width: Styled<Size, P>;
+  /** Dash and gap, in line widths (MapLibre's `line-dasharray`); undefined: solid */
+  dash: [dash: number, gap: number] | undefined;
+}
 
-  return { ...FEATURE_DEFAULTS, color: '#000', width: 1, dash: undefined, ...rest };
-};
+/** Lines from GeoJSON (line strings, and polygon outlines), styled per feature */
+export interface LineOptions<P = Properties> extends Partial<LineStyle<P>>, Placement {
+  /** LineString and MultiLineString features, the rings of Polygon and MultiPolygon features drawn as lines; or a
+   * GeoArrow table of them (`geoarrow.linestring`, `.multilinestring`, `.polygon`, `.multipolygon`, `.wkb`) */
+  data: FeatureLayerData<P>;
+  /** Lines in space: each point at its third coordinate, metres above the ground (`'ground'`) or above the sea
+   * (`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from a roof to the street, a
+   * flight path, a cable). Without it, the lines lie on the ground (their third coordinates left out) */
+  altitudeReference?: 'ground' | 'sea';
+}
 
 /** CircleOptions as the layer's style: its defaults, then the options given */
 export const circleStyle = <P>(options: CircleOptions<P>): CircleStyle<P> => {
@@ -131,54 +124,12 @@ export const fillStyle = <P>(options: FillOptions<P>): FillStyle<P> => {
   return { ...FEATURE_DEFAULTS, color: '#000', ...rest };
 };
 
-/** Lines from GeoJSON (line strings, and polygon outlines), styled per feature */
-export class LineLayer<P = Properties> extends FeatureLayer<P, LineStyle<P>> {
-  /** @internal `altitudeReference`: LineOptions's */
-  constructor(
-    map: LayerHost,
-    data: FeatureLayerData<P>,
-    style: LineStyle<P>,
-    private readonly options: { altitudeReference?: 'ground' | 'sea' | undefined } = {},
-  ) {
-    super(map, data, style);
-  }
+/** LineOptions as the layer's style: its defaults, then the options given */
+export const lineStyle = <P>(options: LineOptions<P>): LineStyle<P> => {
+  const { data: _, before: __, ...rest } = options;
 
-  /** @internal */
-  protected read(data: FeatureLayerData<P>): FeatureLayerRows<P> {
-    return rowsOf(data, 'lines');
-  }
-
-  /** @internal */
-  protected add(engine: Engine): number {
-    const a = engineArrays.lines(this.rows, this.options);
-
-    return engine.addLines(a.points, a.start, a.feature, this.rows.length, a.heights, a.sea);
-  }
-
-  /** @internal */
-  protected upload(engine: Engine, id: number): void {
-    const a = engineArrays.lines(this.rows, this.options);
-
-    engine.setLines(id, a.points, a.start, a.feature, a.heights, a.sea);
-  }
-
-  protected featureStyle(properties: P, index: number): [string, string, Size, Size] {
-    const { color, width } = this.style;
-
-    return [evaluate(color, properties, index), '#000', evaluate(width, properties, index), 0];
-  }
-
-  protected styledPerFeature(): boolean {
-    const { color, width } = this.style;
-
-    return perFeature(color, width);
-  }
-
-  /** @internal */
-  protected applyExtra(engine: Engine, id: number): void {
-    engine.setLineDash(id, ...convertValue.dash(this.style.dash));
-  }
-}
+  return { ...FEATURE_DEFAULTS, color: '#000', width: 1, dash: undefined, ...rest };
+};
 
 /** Discs from GeoJSON points, styled per feature */
 export class CircleLayer<P = Properties> extends FeatureLayer<P, CircleStyle<P>> {
@@ -260,34 +211,83 @@ export class FillLayer<P = Properties> extends FeatureLayer<P, FillStyle<P>> {
   protected applyExtra(): void {}
 }
 
+/** Lines from GeoJSON (line strings, and polygon outlines), styled per feature */
+export class LineLayer<P = Properties> extends FeatureLayer<P, LineStyle<P>> {
+  /** @internal `altitudeReference`: LineOptions's */
+  constructor(
+    map: LayerHost,
+    data: FeatureLayerData<P>,
+    style: LineStyle<P>,
+    private readonly options: { altitudeReference?: 'ground' | 'sea' | undefined } = {},
+  ) {
+    super(map, data, style);
+  }
+
+  /** @internal */
+  protected read(data: FeatureLayerData<P>): FeatureLayerRows<P> {
+    return rowsOf(data, 'lines');
+  }
+
+  /** @internal */
+  protected add(engine: Engine): number {
+    const a = engineArrays.lines(this.rows, this.options);
+
+    return engine.addLines(a.points, a.start, a.feature, this.rows.length, a.heights, a.sea);
+  }
+
+  /** @internal */
+  protected upload(engine: Engine, id: number): void {
+    const a = engineArrays.lines(this.rows, this.options);
+
+    engine.setLines(id, a.points, a.start, a.feature, a.heights, a.sea);
+  }
+
+  protected featureStyle(properties: P, index: number): [string, string, Size, Size] {
+    const { color, width } = this.style;
+
+    return [evaluate(color, properties, index), '#000', evaluate(width, properties, index), 0];
+  }
+
+  protected styledPerFeature(): boolean {
+    const { color, width } = this.style;
+
+    return perFeature(color, width);
+  }
+
+  /** @internal */
+  protected applyExtra(engine: Engine, id: number): void {
+    engine.setLineDash(id, ...convertValue.dash(this.style.dash));
+  }
+}
+
 /** The declared feature layers' descriptions (`map.add`'s `{ type, …options }`) */
 export type FeatureLayerSpec<P = Properties> =
-  | ({ type: 'lines' } & LineOptions<P>)
   | ({ type: 'circles' } & CircleOptions<P>)
-  | ({ type: 'fills' } & FillOptions<P>);
+  | ({ type: 'fills' } & FillOptions<P>)
+  | ({ type: 'lines' } & LineOptions<P>);
 
 /** The handle of a declared feature layer, by its type */
 export interface FeatureLayerHandles<P = Properties> {
-  lines: LineLayer<P>;
   circles: CircleLayer<P>;
   fills: FillLayer<P>;
+  lines: LineLayer<P>;
 }
 
 /** The declared feature layers' types */
-export const FEATURE_LAYER_TYPES = ['lines', 'circles', 'fills'] as const;
+export const FEATURE_LAYER_TYPES = ['circles', 'fills', 'lines'] as const;
 
 /** What a binding changes of a declared feature layer: every style key, the creation's keys (made anew), the layer's own setters' */
 export const FEATURE_LAYER_KEYS = {
-  lines: { style: 'all', creation: ['altitudeReference'], own: ['data', 'filter', 'values'] },
   circles: { style: 'all', creation: [], own: ['data', 'filter', 'values'] },
   fills: { style: 'all', creation: [], own: ['data', 'filter', 'values'] },
+  lines: { style: 'all', creation: ['altitudeReference'], own: ['data', 'filter', 'values'] },
 } as const;
 
 /** The map these layers are added to: its methods of the declared families */
 interface FeatureLayerMap {
-  addLines<P>(options: LineOptions<P>): LineLayer<P>;
   addCircles<P>(options: CircleOptions<P>): CircleLayer<P>;
   addFills<P>(options: FillOptions<P>): FillLayer<P>;
+  addLines<P>(options: LineOptions<P>): LineLayer<P>;
 }
 
 /** Adds a declared feature layer by its description; undefined for another type */
@@ -298,12 +298,12 @@ export const addFeatureLayer = <P>(
   const typed = spec as FeatureLayerSpec<P>;
 
   switch (typed.type) {
-    case 'lines':
-      return map.addLines<P>(typed) as never;
     case 'circles':
       return map.addCircles<P>(typed) as never;
     case 'fills':
       return map.addFills<P>(typed) as never;
+    case 'lines':
+      return map.addLines<P>(typed) as never;
     default:
       return undefined;
   }
