@@ -30,6 +30,9 @@ export const MINIMUM_IOS = '17.0';
 const BINARY = 'isard-native';
 export const IDENTIFIER = 'fr.ign.isard.native';
 
+/** The scene delegate's class, as `apps/native/src/app/scene.rs` registers it */
+export const SCENE_DELEGATE = 'IsardSceneDelegate';
+
 /** The bundle's Info.plist: its name, identifier, version, executable, minimum iOS, full screen on every iPhone */
 export const iosPlist = (version: string): string => {
   const entries: [string, string][] = [
@@ -51,6 +54,29 @@ export const iosPlist = (version: string): string => {
     ['UIStatusBarHidden', '<true/>'],
     // The status bar hidden by the plist, not by a view controller the app does not have
     ['UIViewControllerBasedStatusBarAppearance', '<false/>'],
+    // The scene lifecycle, which iOS 27 requires: one scene, its delegate the app's (`apps/native/src/app/scene.rs`),
+    // which gives it winit's window
+    [
+      'UIApplicationSceneManifest',
+      [
+        '<dict>',
+        '    <key>UIApplicationSupportsMultipleScenes</key>',
+        '    <false/>',
+        '    <key>UISceneConfigurations</key>',
+        '    <dict>',
+        '      <key>UIWindowSceneSessionRoleApplication</key>',
+        '      <array>',
+        '        <dict>',
+        '          <key>UISceneConfigurationName</key>',
+        '          <string>Default</string>',
+        '          <key>UISceneDelegateClassName</key>',
+        `          <string>${SCENE_DELEGATE}</string>`,
+        '        </dict>',
+        '      </array>',
+        '    </dict>',
+        '  </dict>',
+      ].join('\n'),
+    ],
   ];
 
   return [

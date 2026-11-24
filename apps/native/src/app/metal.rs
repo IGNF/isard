@@ -91,6 +91,10 @@ pub fn run(options: Options) -> Result<(), String> {
         return screenshot(&options, path, *ratio);
     }
 
+    // iOS 27 stops an app without a scene: its scene's delegate, which the Info.plist names, registered first
+    #[cfg(target_os = "ios")]
+    super::scene::register();
+
     let event_loop = EventLoop::<Arrived>::with_user_event()
         .build()
         .map_err(|e| e.to_string())?;
@@ -1084,6 +1088,9 @@ fn metal_layer(window: &Window, renderer: &Renderer) -> Result<Retained<CAMetalL
             let view: &AnyObject = uikit.ui_view.cast().as_ref();
             let own: *mut AnyObject = objc2::msg_send![view, layer];
             let _: () = objc2::msg_send![own, addSublayer: &*layer];
+
+            #[cfg(target_os = "ios")]
+            super::scene::window_opened(view);
         },
         _ => return Err("neither an AppKit nor a UIKit window".into()),
     }

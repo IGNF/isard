@@ -14,6 +14,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   snippets with them.
 - The mobile app's examples: its build read their list from the VitePress config, which no longer holds it, and found
   none; it reads the documentation's catalog.
+- The native app on iOS 27: it stopped at launch, iOS 27 requiring the scene lifecycle (`UIScene`) that winit 0.30
+  does not adopt. The app declares one scene in its `Info.plist` (`UIApplicationSceneManifest`) and its delegate
+  gives it winit's window (`apps/native/src/app/scene.rs`); iOS 26 and earlier unchanged.
 
 ## [2.38.1] - 2026-11-23
 
