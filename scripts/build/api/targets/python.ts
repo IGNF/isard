@@ -4,7 +4,7 @@
  * out, `None` given is passed on, as `**options` did
  */
 
-import type { Output, Target } from 'apigen';
+import type { Output, Target } from 'wasm-facade';
 import { type Api, type Field, pyDoc, pyType, snake, wrap } from '../model.ts';
 import { type Model, outputsOf } from '../patterns.ts';
 

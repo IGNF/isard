@@ -4,7 +4,7 @@
  * (`map/live-options.ts`) and the map's options of the settings (`types.ts`)
  */
 
-import type { Output, Target } from 'apigen';
+import type { Output, Target } from 'wasm-facade';
 import {
   type Api,
   camel,

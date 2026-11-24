@@ -1,5 +1,5 @@
 [workspace]
-members = ["apps/native", "crates/apigen", "crates/core", "crates/engine", "crates/geodesy", "crates/lidar", "crates/renderers/metal", "crates/renderers/scenes", "crates/renderers/wgpu", "crates/scene", "crates/tiles3d", "crates/tools", "crates/weather"]
+members = ["apps/native", "crates/wasm-facade", "crates/core", "crates/engine", "crates/geodesy", "crates/lidar", "crates/renderers/metal", "crates/renderers/scenes", "crates/renderers/wgpu", "crates/scene", "crates/tiles3d", "crates/tools", "crates/weather"]
 # The fuzz targets (cargo-fuzz, nightly) are a workspace of their own
 exclude = ["fuzz", "vendor/wgpu-hal", "vendor/basisu"]
 resolver = "2"
@@ -24,7 +24,7 @@ wasm-bindgen = "=0.2.129"
 [workspace.lints.rust]
 # Every public item says what it is, for whoever reads the code next
 missing_docs = "warn"
-# The public API's declarations: their `isard_api` attributes inert in every build, read by apigen (`apigen.toml`)
+# The public API's declarations: their `isard_api` attributes inert in every build, read by wasm-facade (`wasm-facade.toml`)
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(isard_api)"] }
 
 [workspace.lints.clippy]

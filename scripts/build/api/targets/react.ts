@@ -4,7 +4,7 @@
  * options the TypeScript target writes (`map/live-options.ts`)
  */
 
-import type { Output, Target } from 'apigen';
+import type { Output, Target } from 'wasm-facade';
 import { HEADER, joined, tsDoc } from '../model.ts';
 import { type Model, outputsOf } from '../patterns.ts';
 

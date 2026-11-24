@@ -4,7 +4,7 @@
  * are the map's (`element.map`)
  */
 
-import type { Output, Target } from 'apigen';
+import type { Output, Target } from 'wasm-facade';
 import { kebab } from '../model.ts';
 import { type Model, outputsOf } from '../patterns.ts';
 

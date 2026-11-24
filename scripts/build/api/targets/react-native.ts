@@ -6,7 +6,7 @@
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Target } from 'apigen';
+import type { Target } from 'wasm-facade';
 
 const root = join(import.meta.dir, '../../../..');
 

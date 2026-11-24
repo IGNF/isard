@@ -1,5 +1,5 @@
 {
-  "$comment": "Made by `apigen extract` from the workspace's declarations and the calls they name: not to edit",
+  "$comment": "Made by `wasm-facade extract` from the workspace's declarations and the calls they name: not to edit",
   "calls": {
     "addCircles": {
       "doc": "Circle layer of `feature_count` features: points (Mercator [0, 1], interleaved) and the feature of each\n\n# Errors\n\nThrows (to JavaScript) when `feature_count` features need a table past the GPU's largest texture",

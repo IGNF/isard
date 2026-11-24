@@ -4,7 +4,7 @@
  * built, `bun run test`'s check covers it), the Python reference (`docs/python/reference.md`, from the docstrings).
  * The TypeScript reference is TypeDoc's, from the declarations, at the site's build
  */
-import type { Target } from 'apigen';
+import type { Target } from 'wasm-facade';
 
 export const pythonReference: Target = {
   name: 'python-reference',

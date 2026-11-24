@@ -1,0 +1,4 @@
+# A repository of its own using wasm-facade: its workspace, its crate, its wasm-facade.toml, its package
+[workspace]
+members = ["filters"]
+resolver = "2"

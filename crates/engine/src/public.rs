@@ -1,6 +1,6 @@
 //! The public API as the libraries built over the engine show it (the TypeScript SDK, its Python wrapper): its
-//! options, their defaults and documentation, the engine's calls behind each. Declared here, in Rust, once: apigen
-//! (`bun run api`, configured by `apigen.toml`) reads these items and their `isard_api` attributes, wherever they are in
+//! options, their defaults and documentation, the engine's calls behind each. Declared here, in Rust, once: wasm-facade
+//! (`bun run api`, configured by `wasm-facade.toml`) reads these items and their `isard_api` attributes, wherever they are in
 //! the workspace, into `scripts/build/api.json`, from which isard's targets (scripts/build/api) write the TypeScript
 //! and the Python. The attributes are inert in every build
 //! (`cfg_attr(isard_api, …)`, a cfg never set): they cost nothing to compile and keep this crate pure.

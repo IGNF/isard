@@ -1,10 +1,10 @@
-/** isard's plugins of apigen: its names and types per language, its patterns, and each of its targets' output for a
+/** isard's plugins of wasm-facade: its names and types per language, its patterns, and each of its targets' output for a
  * small API (`fixtures/api.json` → `fixtures/<target>.expected`; `UPDATE=1 bun test scripts/build/api` writes them
  * again) */
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Api, type Config, checkedApi, region, type Target } from 'apigen';
+import { type Api, type Config, checkedApi, region, type Target } from 'wasm-facade';
 import { camel, kebab, pyDoc, pyType, snake, tsType } from './model.ts';
 import { modelOf } from './patterns.ts';
 import { element } from './targets/element.ts';

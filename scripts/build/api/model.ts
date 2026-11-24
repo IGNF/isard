@@ -1,8 +1,8 @@
 /**
  * isard's part of the API's model: its types (`Styled`, `Size`, `Color`) in TypeScript and Python, its documentation
- * in Python, the header of its generated files; the rest is apigen's (names, declarations, documentation)
+ * in Python, the header of its generated files; the rest is wasm-facade's (names, declarations, documentation)
  */
-import { type Api, enumOf, type Field, snake, text, variantNames } from 'apigen';
+import { type Api, enumOf, type Field, snake, text, variantNames } from 'wasm-facade';
 
 export {
   type Api,
@@ -22,7 +22,7 @@ export {
   upperFirst,
   variantNames,
   wrap,
-} from 'apigen';
+} from 'wasm-facade';
 
 /** What a generated file says it is */
 export const HEADER = 'Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit';

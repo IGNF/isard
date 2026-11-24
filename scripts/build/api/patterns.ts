@@ -8,7 +8,7 @@
  *   map keeps the value as given, the engine's call, the option the bindings take again
  */
 
-import type { Context, Output } from 'apigen';
+import type { Context, Output } from 'wasm-facade';
 import {
   type Api,
   type Call,
