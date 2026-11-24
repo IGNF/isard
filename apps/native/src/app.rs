@@ -11,6 +11,8 @@ mod map;
 mod metal;
 mod network;
 mod profile;
+#[cfg(target_os = "ios")]
+mod scene;
 mod target;
 
 use controls::Controls;
