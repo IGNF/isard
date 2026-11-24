@@ -9,6 +9,7 @@
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { CATEGORIES, EXAMPLES } from '../../../docs/examples/catalog.ts';
 
 const app = resolve(import.meta.dir, '..');
 const root = resolve(app, '../..');
@@ -26,23 +27,12 @@ const DATA: Record<string, string> = {
   'discovery.glb': 'smithsonian/discovery.glb',
 };
 
-/** The documentation's groups of examples and their titles, as its navigation lists them */
-const groups = (): { title: string; examples: { slug: string; title: string }[] }[] => {
-  const config = readFileSync(join(root, 'docs/.vitepress/config.ts'), 'utf8');
-  const block = config.slice(config.indexOf('const examples:'));
-  const found: { title: string; examples: { slug: string; title: string }[] }[] = [];
-
-  for (const line of block.split('\n').slice(1)) {
-    const group = line.match(/^\s{4}'([^']+)',\s*$/);
-    const example = line.match(/^\s{6}\['([^']+)',\s*'([a-z0-9-]+)'\]/);
-
-    if (group?.[1]) found.push({ title: group[1], examples: [] });
-    else if (example?.[1] && example[2]) found.at(-1)?.examples.push({ title: example[1], slug: example[2] });
-    if (line.startsWith('];')) break;
-  }
-
-  return found;
-};
+/** The examples by group, as the documentation's catalog lists them */
+const groups = (): { title: string; examples: { slug: string; title: string }[] }[] =>
+  CATEGORIES.map((title) => ({
+    title,
+    examples: EXAMPLES.filter((e) => e.category === title).map(({ slug, title }) => ({ slug, title })),
+  }));
 
 /** A page's styles (its links to the shared ones and its own) and its markup, without its scripts */
 const pageOf = (slug: string): { style: string; body: string } => {
