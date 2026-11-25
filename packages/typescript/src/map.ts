@@ -194,6 +194,7 @@ export class GeoMap extends GeoMapApi {
   private readonly container: HTMLElement;
   /** The canvas in the container, the markers and popups over it, the controls in its corners */
   private readonly overlays: OverlayHost;
+  /** @internal */
   protected readonly settings: Settings;
   /** @internal Where the basemap workers load the tessellation module from (`isard_tess_bg.wasm`) */
   readonly tessUrl: string;
@@ -1709,11 +1710,12 @@ export class GeoMap extends GeoMapApi {
   }
 
   /** Adds a layer, under `before` if given */
-  /** The map, as its layers see it (`GeoMapApi`'s methods give it to the layers they make) */
+  /** @internal The map, as its layers see it (`GeoMapApi`'s methods give it to the layers they make) */
   protected get host(): LayerHost {
     return this;
   }
 
+  /** @internal */
   protected place<L extends Layer>(layer: L, before: Layer | undefined): L {
     this.addLayer(layer);
     if (before) this.moveLayer(layer, before);

@@ -143,6 +143,7 @@ export {
   CircleLayer,
   type CircleOptions,
   type CircleStyle,
+  type FeatureLayerSpec,
   type FeatureLayerStyle,
   FillLayer,
   type FillOptions,

@@ -176,12 +176,14 @@ import type { Engine } from './wasm/isard_webgpu.js';
 
 /** What `GeoMap` gives its generated methods: its settings, its engine, a frame, a layer's place */
 export abstract class GeoMapApi {
+  /** @internal */
   protected abstract readonly settings: Settings;
   /** @internal */
   abstract get engine(): Engine;
   abstract requestRender(): void;
+  /** @internal */
   protected abstract place<L extends Layer>(layer: L, before: Layer | undefined): L;
-  /** The map, as its layers see it */
+  /** @internal The map, as its layers see it */
   protected abstract get host(): LayerHost;
 
   /** Dots from GeoJSON points */
