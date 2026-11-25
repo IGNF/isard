@@ -39,17 +39,6 @@ import { ModelLayer, type ModelOptions } from './city/models.ts';
 import { Tiles3dLayer } from './city/tiles3d.ts';
 import { addTrees, type TreeOptions } from './city/trees.ts';
 import { VolumeLayer, type VolumeOptions, volumeStyle } from './city/volumes.ts';
-import {
-  CircleLayer,
-  type CircleOptions,
-  circleStyle,
-  FillLayer,
-  type FillOptions,
-  fillStyle,
-  LineLayer,
-  type LineOptions,
-  lineStyle,
-} from './data/features.api.ts';
 import type { Feature, Properties } from './data/features.ts';
 import {
   type FeatureDataLayer,
@@ -100,9 +89,10 @@ import { record } from './map/report.ts';
 import { type BasemapWorkers, defaultWorkerUrl } from './map/workerpool.ts';
 import { MapWorkers } from './map/workers.ts';
 import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
+import { GeoMapApi } from './map.api.ts';
 import { NetworkLayer } from './networks/network.ts';
 import { GroundLayer, type GroundOptions } from './relief/ground.ts';
-import { atmosphereSettings, rgb, type Settings, terrainSettings } from './settings.ts';
+import { atmosphereSettings, type Settings, terrainSettings } from './settings.ts';
 import type {
   AnimationOptions,
   AtmosphereOptions,
@@ -119,6 +109,7 @@ import type {
   FollowOptions,
   GeoMapOptions,
   Gestures,
+  LayerHost,
   LoadingMode,
   LonLat,
   MapEvents,
@@ -181,7 +172,7 @@ const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number):
 /** The parts of a frame by their code in the engine's GPU timings (`Engine.gpuTimings`) */
 const GPU_PARTS = ['backdrop', 'ground', 'layer', 'shadows', 'panorama', 'viewshed', 'projectors', 'effects'] as const;
 
-export class GeoMap {
+export class GeoMap extends GeoMapApi {
   readonly canvas: HTMLCanvasElement;
   #engine: Engine;
   /** The frames' parts timed on the GPU (`setGpuTiming`), again on a new engine */
@@ -203,7 +194,7 @@ export class GeoMap {
   private readonly container: HTMLElement;
   /** The canvas in the container, the markers and popups over it, the controls in its corners */
   private readonly overlays: OverlayHost;
-  private readonly settings: Settings;
+  protected readonly settings: Settings;
   /** @internal Where the basemap workers load the tessellation module from (`isard_tess_bg.wasm`) */
   readonly tessUrl: string;
   /** @internal Where the workers load the grid module from (`isard_grid_bg.wasm`) */
@@ -286,6 +277,7 @@ export class GeoMap {
   }
 
   private constructor(container: HTMLElement, options: GeoMapOptions, engineClass: EngineClass, renderer: EngineKind) {
+    super();
     this.engines = new MapEngines(engineClass, renderer, options);
 
     const workerUrl = options.basemapWorkerUrl ?? defaultWorkerUrl(options.assetsUrl);
@@ -874,52 +866,6 @@ export class GeoMap {
 
     return [west, south, east, north];
   }
-
-  // <api:settings> made by `bun run api` from the Rust declarations: not to edit
-  /** Lowest zoom the camera goes down to (default 0) */
-  setMinZoom(minZoom: number): void {
-    this.settings.zoomRange[0] = minZoom;
-    this.engine.setZoomRange(...this.settings.zoomRange);
-    this.requestRender();
-  }
-
-  /** Lowest zoom the camera goes down to (default 0) */
-  getMinZoom(): number {
-    return this.settings.zoomRange[0];
-  }
-
-  /** Highest zoom the camera goes up to (default 22) */
-  setMaxZoom(maxZoom: number): void {
-    this.settings.zoomRange[1] = maxZoom;
-    this.engine.setZoomRange(...this.settings.zoomRange);
-    this.requestRender();
-  }
-
-  /** Highest zoom the camera goes up to (default 22) */
-  getMaxZoom(): number {
-    return this.settings.zoomRange[1];
-  }
-
-  /** Highest pitch, degrees, up to 85 (default 70) */
-  setMaxPitch(maxPitch: number): void {
-    this.settings.maxPitch = maxPitch;
-    this.engine.setMaxPitch(this.settings.maxPitch);
-    this.requestRender();
-  }
-
-  /** Highest pitch, degrees, up to 85 (default 70) */
-  getMaxPitch(): number {
-    return this.settings.maxPitch;
-  }
-
-  /** Color behind the map (sky of tilted flat views), a CSS color (default `#f2f2f0`; black off the Earth) */
-  setBackground(background: string): void {
-    this.settings.background = rgb(background);
-    this.engine.setBackground(...this.settings.background);
-    this.requestRender();
-  }
-
-  // </api:settings>
 
   /** Sky over the plane and the fog of the ground (see `GeoMapOptions.atmosphere`); undefined to remove them */
   setAtmosphere(options: AtmosphereOptions | undefined): void {
@@ -1660,27 +1606,6 @@ export class GeoMap {
     });
   }
 
-  // <api:features> made by `bun run api` from the Rust declarations: not to edit
-  /** Discs from GeoJSON points, styled per feature */
-  addCircles<P = Record<string, unknown>>(options: CircleOptions<P>): CircleLayer<P> {
-    return this.place(new CircleLayer<P>(this, options.data, circleStyle(options)), options.before);
-  }
-
-  /** Filled polygons from GeoJSON (holes included), styled per feature; over the relief they lie on the ground */
-  addFills<P = Record<string, unknown>>(options: FillOptions<P>): FillLayer<P> {
-    return this.place(new FillLayer<P>(this, options.data, fillStyle(options)), options.before);
-  }
-
-  /** Lines from GeoJSON (line strings, and polygon outlines), styled per feature */
-  addLines<P = Record<string, unknown>>(options: LineOptions<P>): LineLayer<P> {
-    return this.place(
-      new LineLayer<P>(this, options.data, lineStyle(options), { altitudeReference: options.altitudeReference }),
-      options.before,
-    );
-  }
-
-  // </api:features>
-
   /** Volumes between a floor and a ceiling from GeoJSON (#265): polygons as they are, points as circles of a `radius`,
    * lines as corridors of a `width`, each between its floor and ceiling above the ground or the sea (airspace, safety
    * areas, range rings), translucent, hidden by the relief before them, picked; `at` and `along` test a point or a
@@ -1784,7 +1709,12 @@ export class GeoMap {
   }
 
   /** Adds a layer, under `before` if given */
-  private place<L extends Layer>(layer: L, before: Layer | undefined): L {
+  /** The map, as its layers see it (`GeoMapApi`'s methods give it to the layers they make) */
+  protected get host(): LayerHost {
+    return this;
+  }
+
+  protected place<L extends Layer>(layer: L, before: Layer | undefined): L {
     this.addLayer(layer);
     if (before) this.moveLayer(layer, before);
 

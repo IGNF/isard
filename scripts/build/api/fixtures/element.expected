@@ -1,6 +1,14 @@
-── packages/typescript/src/element.ts <settings>
+── packages/typescript/src/element.api.ts
+// Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
+/** `<isard-map>`'s attributes of the settings, and those read as numbers (`element.ts` takes them in) */
+
+/** Each setting's attribute and the option it gives */
+export const SETTING_ATTRIBUTES = {
   'max-tilt': 'maxTilt',
   'ink': 'ink',
+} as const;
 
-── packages/typescript/src/element.ts <settings-numbers>
+/** The settings' attributes read as numbers */
+export const SETTING_NUMBERS = [
   'max-tilt',
+] as const;

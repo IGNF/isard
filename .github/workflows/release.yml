@@ -93,12 +93,11 @@ jobs:
   pypi:
     if: vars.RELEASE == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
-          sparse-checkout: packages/python
       - id: pypi
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' packages/python/pyproject.toml | head -1)
@@ -111,6 +110,15 @@ jobs:
           fi
       - if: steps.pypi.outputs.new == 'true'
         uses: astral-sh/setup-uv@v7
+      # The package's methods made from the Rust declarations (`_map_api.py`, not in git): wasm-facade, then the build
+      - if: steps.pypi.outputs.new == 'true'
+        run: rustup toolchain install
+      - if: steps.pypi.outputs.new == 'true'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - if: steps.pypi.outputs.new == 'true'
+        run: bun install --frozen-lockfile && bun run api
       - if: steps.pypi.outputs.new == 'true'
         run: uv build --directory packages/python
       - if: steps.pypi.outputs.new == 'true'

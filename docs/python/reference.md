@@ -21,6 +21,53 @@ The `isard-map` package (2.38.1): what it defines itself. Every other method of 
 Adds a layer of a kind of `map.add` (`'circles'`, `'lines'`, `'fills'`, `'extrusions'`, `'tiles3d'`,
 `'models'`…) with its options; its id, given or made, is returned. A layer of the same id is replaced.
 
+### `add_extrusions(data, **style)`
+
+Polygons raised: `height` (metres, or `prop("hauteur", 6)` from each feature), `base`, `color`, `roof`
+
+### `add_tiles3d(url, **style)`
+
+A 3D Tiles tileset (`tileset.json`): `max_screen_space_error`, `opacity`
+
+### `set_data(id, data)`
+
+A layer's data, given anew (the layer kept, its data set in place)
+
+### `remove(id)`
+
+Takes a layer away
+
+### `fly_to(center=None, duration=None, **camera)`
+
+A flight to a camera (`center`, `zoom`, `pitch`, `bearing`), zooming out on its way
+
+### `ease_to(center=None, duration=None, **camera)`
+
+An animated move to a camera, in `duration` milliseconds
+
+### `set_camera(center=None, **camera)`
+
+Moves the camera at once
+
+### `m.js`
+
+isard's map itself, as a handle: its methods that the widget defines under the same name
+(`m.js.add_extrusions(...)` answers the layer's handle) and its properties
+(`m.js.set("hover_picking", {"layers": [layer], "radius": 4})`)
+
+### `new(name, *args, **kwargs)`
+
+One of isard's classes made in the page: `m.new("Marker", draggable=True).set_lon_lat(...).add_to(m)`
+
+### `module(name)`
+
+An entry point of isard, its functions called in the page: `m.module("isard/geoplateforme").batiments3d()`
+
+### `on_click(callback)`
+
+Calls `callback` with each click: `point` (pixels), `lon_lat`, and `feature` (its layer's `layer` id and
+`properties`) when one of the layers is under it
+
 ### `add_circles(data, color=unset, radius=unset, stroke_color=unset, stroke_width=unset, alignment=unset, opacity=unset, min_zoom=unset, max_zoom=unset, visible=unset, filter=unset, time=unset, ramp=unset, **more)`
 
 Discs from GeoJSON points, styled per feature
@@ -77,22 +124,6 @@ altitude_reference: Lines in space: each point at its third coordinate, metres a
     a roof to the street, a flight path, a cable). Without it, the lines lie on the ground (their third
     coordinates left out)
 
-### `add_extrusions(data, **style)`
-
-Polygons raised: `height` (metres, or `prop("hauteur", 6)` from each feature), `base`, `color`, `roof`
-
-### `add_tiles3d(url, **style)`
-
-A 3D Tiles tileset (`tileset.json`): `max_screen_space_error`, `opacity`
-
-### `set_data(id, data)`
-
-A layer's data, given anew (the layer kept, its data set in place)
-
-### `remove(id)`
-
-Takes a layer away
-
 ### `set_min_zoom(min_zoom)`
 
 Lowest zoom the camera goes down to (default 0)
@@ -120,37 +151,6 @@ Highest pitch, degrees, up to 85 (default 70): the map's, as a handle (`then=` g
 ### `set_background(background)`
 
 Color behind the map (sky of tilted flat views), a CSS color (default `#f2f2f0`; black off the Earth)
-
-### `fly_to(center=None, duration=None, **camera)`
-
-A flight to a camera (`center`, `zoom`, `pitch`, `bearing`), zooming out on its way
-
-### `ease_to(center=None, duration=None, **camera)`
-
-An animated move to a camera, in `duration` milliseconds
-
-### `set_camera(center=None, **camera)`
-
-Moves the camera at once
-
-### `m.js`
-
-isard's map itself, as a handle: its methods that the widget defines under the same name
-(`m.js.add_extrusions(...)` answers the layer's handle) and its properties
-(`m.js.set("hover_picking", {"layers": [layer], "radius": 4})`)
-
-### `new(name, *args, **kwargs)`
-
-One of isard's classes made in the page: `m.new("Marker", draggable=True).set_lon_lat(...).add_to(m)`
-
-### `module(name)`
-
-An entry point of isard, its functions called in the page: `m.module("isard/geoplateforme").batiments3d()`
-
-### `on_click(callback)`
-
-Calls `callback` with each click: `point` (pixels), `lon_lat`, and `feature` (its layer's `layer` id and
-`properties`) when one of the layers is under it
 
 ### `m.<any_method>(*args, then=None, **options)`
 

@@ -1,6 +1,6 @@
 # isard's public API declared in Rust and written as its bindings by wasm-facade (crates.io and npm, its version in
 # package.json):
-# `bun run api` generates them, `bun run lint` checks them. The declarations are the structs and enums with
+# `bun run build` generates them first (`bun run api` alone); they are not in git, scripts/build/api.json is. The declarations are the structs and enums with
 # `#[cfg_attr(isard_api, api(…))]`, wherever they are in the workspace; the calls they name the `js_name` methods of
 # the `#[wasm_bindgen] impl Engine` blocks. isard's targets are its plugins (scripts/build/api/targets).
 
@@ -16,7 +16,7 @@ out = "scripts/build/api.json"
 [format]
 ".ts" = ["bunx", "biome", "format", "--stdin-file-path={name}"]
 ".tsx" = ["bunx", "biome", "format", "--stdin-file-path={name}"]
-".py" = ["uv", "--directory", "packages/python", "run", "ruff", "format", "--stdin-filename", "{name}", "-"]
+".py" = ["bun", "scripts/build/api/format-python.ts", "{name}"]
 
 # The TypeScript facade: the feature layers (data/features.api.ts), the map's methods, its options, the live options
 [targets.isard-typescript]

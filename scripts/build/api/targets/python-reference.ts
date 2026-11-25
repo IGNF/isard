@@ -10,6 +10,7 @@ export const pythonReference: Target = {
   name: 'python-reference',
   outputs: () => [],
   command: (_context, check) => ({
+    ...(Bun.which('uv') ? {} : { skipped: 'uv not found: made by `bun run test:python`' }),
     run: [
       'uv',
       '--directory',

@@ -160,14 +160,35 @@ export const addFeatureLayer = <P>(
 };
 
 
-── packages/typescript/src/map.ts <features>
+── packages/typescript/src/map.api.ts
+// Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
+/** GeoMap's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters */
+
+import {
+  DotLayer,
+  dotStyle,
+  type DotOptions,
+} from './data/features.api.ts';
+import type { Layer } from './layers/layers.ts';
+import { rgb, type Settings } from './settings.ts';
+import type { LayerHost } from './types.ts';
+import type { Engine } from './wasm/isard_webgpu.js';
+
+/** What `GeoMap` gives its generated methods: its settings, its engine, a frame, a layer's place */
+export abstract class GeoMapApi {
+  protected abstract readonly settings: Settings;
+  /** @internal */
+  abstract get engine(): Engine;
+  abstract requestRender(): void;
+  protected abstract place<L extends Layer>(layer: L, before: Layer | undefined): L;
+  /** The map, as its layers see it */
+  protected abstract get host(): LayerHost;
+
   /** Dots from GeoJSON points */
   addDots<P = Record<string, unknown>>(options: DotOptions<P>): DotLayer<P> {
-    return this.place(new DotLayer<P>(this, options.data, dotStyle(options), { lifted: options.lifted }), options.before);
+    return this.place(new DotLayer<P>(this.host, options.data, dotStyle(options), { lifted: options.lifted }), options.before);
   }
 
-
-── packages/typescript/src/map.ts <settings>
   /** Highest tilt (default 60) */
   setMaxTilt(maxTilt: number): void {
     this.settings.maxTilt = maxTilt;
@@ -187,15 +208,30 @@ export const addFeatureLayer = <P>(
     this.requestRender();
   }
 
+}
 
-── packages/typescript/src/map/live-options.ts <settings>
+── packages/typescript/src/map/live-options.api.ts
+// Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
+/** The settings' options a map takes again after its creation (`map/live-options.ts` takes them in) */
+
+import type { GeoMap } from '../map.ts';
+import type { GeoMapOptions } from '../types.ts';
+import type { GeoMapSettings } from '../types.api.ts';
+
+export const LIVE_SETTINGS: { [K in keyof GeoMapSettings]: (map: GeoMap, options: GeoMapOptions) => void } = {
   maxTilt: (map, o) => map.setMaxTilt(o.maxTilt ?? 60),
   ink: (map, o) => {
     if (o.ink !== undefined) map.setInk(o.ink);
   },
+};
 
-── packages/typescript/src/types.ts <settings>
+── packages/typescript/src/types.api.ts
+// Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
+/** The map's options made from the Rust declarations: its settings (`types.ts`'s `GeoMapOptions` extends them) */
+
+export interface GeoMapSettings {
   /** Highest tilt (default 60) */
   maxTilt?: number;
   /** The ink */
   ink?: string;
+}

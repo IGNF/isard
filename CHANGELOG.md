@@ -8,10 +8,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 ### Added
 
 - The public API declared once in Rust and generated (prototype, on the feature layers and the camera's limits): inert
-  `cfg_attr(isard_api, api(...))` attributes on the engine's declarations, read into a versioned `api.json`, from which
-  `bun run api` writes the TypeScript facade, the React components, `<isard-map>`'s attributes, the Python methods and
-  React Native's names; `--check` in the lint fails on any drift. The generator is a tool of its own, wasm-facade
-  (`crates/wasm-facade`, `packages/wasm-facade`, `wasm-facade.toml`), isard's targets its plugins.
+  `cfg_attr(isard_api, api(...))` attributes on the engine's declarations, read into `scripts/build/api.json`, the
+  contract kept in git, from which wasm-facade (0.1.0, from crates.io and npm) writes the TypeScript facade, the React
+  components, `<isard-map>`'s attributes and the Python methods, isard's targets its plugins. The generated code is in
+  whole files, not in git, written first by `bun run build` (`bun run api` alone): `GeoMap` extends the generated
+  `GeoMapApi`, `GeoMapOptions` the generated `GeoMapSettings`, Python's `Map` the generated `MapApi`.
 
 ### Fixed
 

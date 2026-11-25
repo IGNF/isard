@@ -11,6 +11,7 @@ import type { DescribedLayer } from './map/layer-spec.ts';
 import type { QualitySettings } from './map/quality.ts';
 import type { PngEncoding } from './relief/terrain.ts';
 import type { Json } from './style/vectorstyle.ts';
+import type { GeoMapSettings } from './types.api.ts';
 import type { ControlSpec } from './ui/control-spec.ts';
 import type { AttributionOptions } from './ui/controls.ts';
 import type {
@@ -191,7 +192,7 @@ export interface Collisions {
 /** A level of the map's quality (`GeoMapOptions.quality`) */
 export type Quality = 'high' | 'medium' | 'low';
 
-export interface GeoMapOptions extends Partial<Camera> {
+export interface GeoMapOptions extends Partial<Camera>, GeoMapSettings {
   /** The body the map is drawn on (default 'earth'); set at creation */
   body?: CelestialBody;
   /** Default 'globe' */
@@ -239,16 +240,6 @@ export interface GeoMapOptions extends Partial<Camera> {
    * the Moon and Mars: LOLA, MOLA), one of the Earth's models by name (`'ign'`: France, RGE ALTI), or its options
    * (default false; on another body, its `url` is required). Network layers are draped on it */
   terrain?: boolean | TerrainModel | TerrainOptions;
-  // <api:settings> made by `bun run api` from the Rust declarations: not to edit
-  /** Lowest zoom the camera goes down to (default 0) */
-  minZoom?: number;
-  /** Highest zoom the camera goes up to (default 22) */
-  maxZoom?: number;
-  /** Highest pitch, degrees, up to 85 (default 70) */
-  maxPitch?: number;
-  /** Color behind the map (sky of tilted flat views), a CSS color (default `#f2f2f0`; black off the Earth) */
-  background?: string;
-  // </api:settings>
   /** What the camera does not go through (`Collisions`; default the relief, 2 m above it); `setCollisions` changes
    * it */
   collisions?: Collisions;

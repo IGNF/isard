@@ -1,7 +1,7 @@
 /**
- * The TypeScript facade: the feature layers' options, defaults, classes and the tables the bindings and `map.add` use
- * (`data/features.api.ts`), the map's methods of both patterns (`map.ts`), the options the bindings take again
- * (`map/live-options.ts`) and the map's options of the settings (`types.ts`)
+ * The TypeScript facade, in whole files: the feature layers' options, defaults, classes and the tables the bindings and
+ * `map.add` use (`data/features.api.ts`), the map's methods of both patterns (`map.api.ts`, `GeoMap`'s base), the
+ * options the bindings take again (`map/live-options.api.ts`) and the map's options of the settings (`types.api.ts`)
  */
 
 import type { Output, Target } from 'wasm-facade';
@@ -273,71 +273,115 @@ const featuresFile = (api: Api, layers: FeatureLayer[]): string =>
   ]);
 
 /** GeoMap's methods adding the feature layers */
-const addMethods = (layers: FeatureLayer[]): string =>
-  joined(
-    layers.flatMap((layer) => {
-      const creation = layer.creation.length
-        ? `, { ${layer.creation.map((f) => `${camel(f.name)}: options.${camel(f.name)}`).join(', ')} }`
-        : '';
+const addMethods = (layers: FeatureLayer[]): string[] =>
+  layers.flatMap((layer) => {
+    const creation = layer.creation.length
+      ? `, { ${layer.creation.map((f) => `${camel(f.name)}: options.${camel(f.name)}`).join(', ')} }`
+      : '';
 
-      return [
-        tsDoc(layer.options.doc, '  '),
-        `  ${layer.method}<P = Record<string, unknown>>(options: ${layer.options.name}<P>): ${layer.layer}<P> {`,
-        `    return this.place(new ${layer.layer}<P>(this, options.data, ${lowerFirst(layer.style.name)}(options)${creation}), options.before);`,
-        '  }',
-        '',
-      ];
-    }),
-  );
+    return [
+      tsDoc(layer.options.doc, '  '),
+      `  ${layer.method}<P = Record<string, unknown>>(options: ${layer.options.name}<P>): ${layer.layer}<P> {`,
+      `    return this.place(new ${layer.layer}<P>(this.host, options.data, ${lowerFirst(layer.style.name)}(options)${creation}), options.before);`,
+      '  }',
+      '',
+    ];
+  });
 
 // ── Settings
 
 /** GeoMap's setters and getters of the settings */
-const settingMethods = (api: Api, settings: Setting[]): string =>
-  joined(
-    settings.flatMap((s) => {
-      const type = tsType(api, s.field.type);
-      const kept = s.convert ? `${s.convert}(${s.name})` : s.name;
-      const sent = s.spread ? `...this.settings.${s.spread}` : `this.settings.${s.store}`;
-      const getter = s.getter
-        ? [tsDoc(s.field.doc, '  '), `  ${s.getter}(): ${type} {`, `    return this.settings.${s.store};`, '  }', '']
-        : [];
+const settingMethods = (api: Api, settings: Setting[]): string[] =>
+  settings.flatMap((s) => {
+    const type = tsType(api, s.field.type);
+    const kept = s.convert ? `${s.convert}(${s.name})` : s.name;
+    const sent = s.spread ? `...this.settings.${s.spread}` : `this.settings.${s.store}`;
+    const getter = s.getter
+      ? [tsDoc(s.field.doc, '  '), `  ${s.getter}(): ${type} {`, `    return this.settings.${s.store};`, '  }', '']
+      : [];
 
-      return [
-        tsDoc(s.field.doc, '  '),
-        `  ${s.setter}(${s.name}: ${type}): void {`,
-        `    this.settings.${s.store} = ${kept};`,
-        `    this.engine.${s.engine}(${sent});`,
-        '    this.requestRender();',
-        '  }',
-        '',
-        ...getter,
-      ];
-    }),
-  );
+    return [
+      tsDoc(s.field.doc, '  '),
+      `  ${s.setter}(${s.name}: ${type}): void {`,
+      `    this.settings.${s.store} = ${kept};`,
+      `    this.engine.${s.engine}(${sent});`,
+      '    this.requestRender();',
+      '  }',
+      '',
+      ...getter,
+    ];
+  });
+
+/** GeoMap's base: the methods of both patterns, over the few members of the map they use (`map.ts` extends it) */
+const mapFile = (model: Model): string => {
+  const layers = model.featureLayers;
+  const converters = [...new Set(model.settings.map((s) => s.convert).filter((c) => c !== undefined))];
+
+  return joined([
+    `// ${HEADER}`,
+    "/** GeoMap's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters */",
+    '',
+    'import {',
+    ...layers.flatMap((l) => [`  ${l.layer},`, `  type ${l.options.name},`, `  ${lowerFirst(l.style.name)},`]).sort(),
+    "} from './data/features.api.ts';",
+    "import type { Layer } from './layers/layers.ts';",
+    `import { ${[...converters, 'type Settings'].join(', ')} } from './settings.ts';`,
+    "import type { LayerHost } from './types.ts';",
+    "import type { Engine } from './wasm/isard_webgpu.js';",
+    '',
+    "/** What `GeoMap` gives its generated methods: its settings, its engine, a frame, a layer's place */",
+    'export abstract class GeoMapApi {',
+    '  protected abstract readonly settings: Settings;',
+    '  /** @internal */',
+    '  abstract get engine(): Engine;',
+    '  abstract requestRender(): void;',
+    '  protected abstract place<L extends Layer>(layer: L, before: Layer | undefined): L;',
+    '  /** The map, as its layers see it */',
+    '  protected abstract get host(): LayerHost;',
+    '',
+    ...addMethods(layers),
+    ...settingMethods(model.api, model.settings),
+    '}',
+  ]);
+};
 
 /** The options the bindings take again: each setting's setter, its default when the option is left out */
-const liveOptions = (settings: Setting[]): string =>
-  settings
-    .map((s) =>
+const liveOptionsFile = (settings: Setting[]): string =>
+  joined([
+    `// ${HEADER}`,
+    "/** The settings' options a map takes again after its creation (`map/live-options.ts` takes them in) */",
+    '',
+    "import type { GeoMap } from '../map.ts';",
+    "import type { GeoMapOptions } from '../types.ts';",
+    "import type { GeoMapSettings } from '../types.api.ts';",
+    '',
+    'export const LIVE_SETTINGS: { [K in keyof GeoMapSettings]: (map: GeoMap, options: GeoMapOptions) => void } = {',
+    ...settings.map((s) =>
       s.default === undefined
         ? `  ${s.name}: (map, o) => {\n    if (o.${s.name} !== undefined) map.${s.setter}(o.${s.name});\n  },`
         : `  ${s.name}: (map, o) => map.${s.setter}(o.${s.name} ?? ${s.default}),`,
-    )
-    .join('\n');
+    ),
+    '};',
+  ]);
 
-/** The map's options of the settings */
-const mapOptions = (api: Api, settings: Setting[]): string =>
-  joined(settings.flatMap((s) => [tsDoc(s.field.doc, '  '), `  ${s.name}?: ${tsType(api, s.field.type)};`]));
+/** The map's options of the settings (`GeoMapOptions` extends them) */
+const typesFile = (api: Api, settings: Setting[]): string =>
+  joined([
+    `// ${HEADER}`,
+    "/** The map's options made from the Rust declarations: its settings (`types.ts`'s `GeoMapOptions` extends them) */",
+    '',
+    'export interface GeoMapSettings {',
+    ...settings.flatMap((s) => [tsDoc(s.field.doc, '  '), `  ${s.name}?: ${tsType(api, s.field.type)};`]),
+    '}',
+  ]);
 
 export const typescript: Target = {
   name: 'typescript',
   outputs: outputsOf((model: Model): Output[] => [
     { path: `${T}/data/features.api.ts`, text: featuresFile(model.api, model.featureLayers) },
-    { path: `${T}/map.ts`, region: 'features', text: addMethods(model.featureLayers) },
-    { path: `${T}/map.ts`, region: 'settings', text: settingMethods(model.api, model.settings) },
-    { path: `${T}/map/live-options.ts`, region: 'settings', text: liveOptions(model.settings) },
-    { path: `${T}/types.ts`, region: 'settings', text: mapOptions(model.api, model.settings) },
+    { path: `${T}/map.api.ts`, text: mapFile(model) },
+    { path: `${T}/map/live-options.api.ts`, text: liveOptionsFile(model.settings) },
+    { path: `${T}/types.api.ts`, text: typesFile(model.api, model.settings) },
   ]),
 };
 

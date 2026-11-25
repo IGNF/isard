@@ -34,3 +34,8 @@ tests/visual/python/
 # Agent worktrees and per-machine settings; .claude/skills and .claude/agents are versioned
 .claude/worktrees/
 .claude/settings.local.json
+# Made by `bun run api` (wasm-facade) from the Rust declarations at each build; scripts/build/api.json, their contract,
+# stays in git
+packages/typescript/src/**/*.api.ts
+packages/typescript/src/**/*.api.tsx
+packages/python/src/isard_map/_map_api.py

@@ -13,6 +13,7 @@ import sys
 
 import isard_map
 from isard_map import JsObject, Map
+from isard_map._map_api import MapApi
 
 #: How a method of isard's map other than the package's own is called
 ANY = "m.<any_method>(*args, then=None, **options)"
@@ -44,9 +45,11 @@ def traits() -> str:
 
 
 def page() -> str:
+    # The package's own: `Map`'s, then those it inherits from the generated `MapApi` (`_map_api.py`)
     own = [
         (name, member)
-        for name, member in vars(Map).items()
+        for cls in (Map, MapApi)
+        for name, member in vars(cls).items()
         if not name.startswith("_") and (inspect.isfunction(member) or isinstance(member, property))
     ]
     parts = [

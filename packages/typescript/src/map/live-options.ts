@@ -4,6 +4,7 @@
  */
 import type { GeoMap } from '../map.ts';
 import type { GeoMapOptions } from '../types.ts';
+import { LIVE_SETTINGS } from './live-options.api.ts';
 
 export const LIVE_OPTIONS: { [K in keyof GeoMapOptions]?: (map: GeoMap, options: GeoMapOptions) => void } = {
   quality: (map, o) => map.setQuality(o.quality ?? 'high'),
@@ -25,14 +26,7 @@ export const LIVE_OPTIONS: { [K in keyof GeoMapOptions]?: (map: GeoMap, options:
   time: (map, o) => {
     if (o.time !== undefined) map.setTime(o.time);
   },
-  // <api:settings> made by `bun run api` from the Rust declarations: not to edit
-  minZoom: (map, o) => map.setMinZoom(o.minZoom ?? 0),
-  maxZoom: (map, o) => map.setMaxZoom(o.maxZoom ?? 22),
-  maxPitch: (map, o) => map.setMaxPitch(o.maxPitch ?? 70),
-  background: (map, o) => {
-    if (o.background !== undefined) map.setBackground(o.background);
-  },
-  // </api:settings>
+  ...LIVE_SETTINGS,
 };
 
 export const isLiveOption = (key: string): key is keyof typeof LIVE_OPTIONS => key in LIVE_OPTIONS;

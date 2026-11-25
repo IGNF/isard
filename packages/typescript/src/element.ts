@@ -6,6 +6,7 @@
  * whole API; its events are DOM events, `isard-<event>` (`isard-load`, `isard-moveend`, `isard-click`…).
  */
 
+import { SETTING_ATTRIBUTES, SETTING_NUMBERS } from './element.api.ts';
 import { isLiveOption, LIVE_OPTIONS } from './map/live-options.ts';
 import { GeoMap } from './map.ts';
 import type { GeoMapOptions, LonLat, MapEvents } from './types.ts';
@@ -18,12 +19,7 @@ const ATTRIBUTES = {
   zoom: 'zoom',
   pitch: 'pitch',
   bearing: 'bearing',
-  // <api:settings> made by `bun run api` from the Rust declarations: not to edit
-  'min-zoom': 'minZoom',
-  'max-zoom': 'maxZoom',
-  'max-pitch': 'maxPitch',
-  background: 'background',
-  // </api:settings>
+  ...SETTING_ATTRIBUTES,
   basemap: 'basemap',
   hillshade: 'hillshade',
   terrain: 'terrain',
@@ -39,11 +35,7 @@ const NUMBERS: readonly Attribute[] = [
   'zoom',
   'pitch',
   'bearing',
-  // <api:settings-numbers> made by `bun run api` from the Rust declarations: not to edit
-  'min-zoom',
-  'max-zoom',
-  'max-pitch',
-  // </api:settings-numbers>
+  ...SETTING_NUMBERS,
   'hillshade',
   'target-frame-rate',
 ];
