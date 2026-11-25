@@ -1,9 +1,11 @@
-# isard's public API declared in Rust and written as its bindings by wasm-facade (crates/wasm-facade, packages/wasm-facade):
+# isard's public API declared in Rust and written as its bindings by wasm-facade (crates.io and npm, its version in
+# package.json):
 # `bun run api` generates them, `bun run lint` checks them. The declarations are the structs and enums with
 # `#[cfg_attr(isard_api, api(…))]`, wherever they are in the workspace; the calls they name the `js_name` methods of
 # the `#[wasm_bindgen] impl Engine` blocks. isard's targets are its plugins (scripts/build/api/targets).
 
-extractor = ["cargo", "run", "-q", "-p", "wasm-facade", "--"]
+# The extractor of the npm package's version, installed once in target/ (scripts/build/api/extractor.ts)
+extractor = ["bun", "scripts/build/api/extractor.ts"]
 
 [extract]
 cfg = "isard_api"

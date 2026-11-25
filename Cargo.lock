@@ -2541,15 +2541,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "wasm-facade"
-version = "0.1.0"
-dependencies = [
- "quote",
- "serde_json",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "wayland-backend"
 version = "0.3.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -19,8 +19,7 @@
       "!packages/python/.venv",
       "!examples/python/live/*/state.json",
       "!examples/shared/paris-8-streets.json",
-      "!scripts/build/api.json",
-      "!packages/wasm-facade/test/example-repo/wasm-facade/api.json"
+      "!scripts/build/api.json"
     ]
   },
   "formatter": {
@@ -81,7 +80,6 @@
         "packages/typescript/src/react/index.ts",
         "packages/react-native/src/index.ts",
         "packages/react-native/src/index.web.ts",
-        "packages/wasm-facade/src/index.ts",
         "scripts/build/api/model.ts"
       ],
       "linter": {
