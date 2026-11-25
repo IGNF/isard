@@ -4,6 +4,11 @@
  * (its URL, its grid, its nodes). Free of any framework.
  */
 
+import {
+  FEATURE_LAYER_CREATION_KEYS,
+  FEATURE_LAYER_OWN_SETTERS,
+  FEATURE_LAYER_STYLE_KEYS,
+} from '../data/features.api.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap, LayerSpec } from '../map.ts';
 
@@ -13,9 +18,7 @@ export type BoundLayerSpec<P = Record<string, unknown>> = LayerSpec<P> & { value
 
 /** The keys `setStyle` takes, by layer type; `'all'`: every key but the data (the feature layers) */
 const STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
-  lines: 'all',
-  circles: 'all',
-  fills: 'all',
+  ...FEATURE_LAYER_STYLE_KEYS,
   volumes: 'all',
   symbols: 'all',
   extrusions: 'all',
@@ -45,15 +48,11 @@ const STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
 };
 
 /** Keys a layer takes at its creation only, by layer type: a change makes it anew (whatever its style keys say) */
-const CREATION_KEYS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
-  lines: new Set(['altitudeReference']),
-};
+const CREATION_KEYS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = { ...FEATURE_LAYER_CREATION_KEYS };
 
 /** Keys a layer takes by a method of its own, by layer type */
 const OWN_SETTERS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
-  lines: new Set(['data', 'filter', 'values']),
-  circles: new Set(['data', 'filter', 'values']),
-  fills: new Set(['data', 'filter', 'values']),
+  ...FEATURE_LAYER_OWN_SETTERS,
   symbols: new Set(['data', 'filter']),
   extrusions: new Set(['data', 'filter', 'values', 'drape']),
   raster: new Set(['mask']),

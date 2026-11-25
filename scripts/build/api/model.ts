@@ -1,0 +1,82 @@
+/**
+ * isard's part of the API's model: its types (`Styled`, `Size`, `Color`) in TypeScript and Python, its documentation
+ * in Python, the header of its generated files; the rest is wasm-facade's (names, declarations, documentation)
+ */
+import { type Api, enumOf, type Field, snake, text, variantNames } from 'wasm-facade';
+
+export {
+  type Api,
+  type Attributes,
+  type Call,
+  camel,
+  type Declared,
+  type Field,
+  joined,
+  kebab,
+  lowerFirst,
+  NONE,
+  snake,
+  structOf,
+  text,
+  tsDoc,
+  upperFirst,
+  variantNames,
+  wrap,
+} from 'wasm-facade';
+
+/** What a generated file says it is */
+export const HEADER = 'Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit';
+
+/** A Rust type as TypeScript says it; `P` the properties' type of a feature layer */
+export const tsType = (api: Api, rust: string): string => {
+  const option = /^Option<(.*)>$/.exec(rust);
+
+  if (option?.[1]) return `${tsType(api, option[1])} | undefined`;
+
+  const styled = /^Styled<(.*)>$/.exec(rust);
+
+  if (styled?.[1]) return `Styled<${tsType(api, styled[1])}, P>`;
+  if (rust === 'Color' || rust === 'String') return 'string';
+  if (rust === 'Size') return 'Size';
+  if (rust === 'f64' || rust === 'f32' || rust === 'u32') return 'number';
+  if (rust === 'bool') return 'boolean';
+
+  const declared = enumOf(api, rust);
+
+  if (declared)
+    return variantNames(declared)
+      .map((name) => `'${name}'`)
+      .join(' | ');
+  throw new Error(`api: no TypeScript for the Rust type ${rust}`);
+};
+
+/** A field's TypeScript type: its `ts` when it says one */
+export const fieldType = (api: Api, field: Field): string => text(field.api.ts) ?? tsType(api, field.type);
+
+/** A Rust type as a Python hint: what a notebook gives (`prop(…)`'s dict or an expression where a value is styled) */
+export const pyType = (api: Api, rust: string): string => {
+  const option = /^Option<(.*)>$/.exec(rust);
+
+  if (option?.[1]) return pyType(api, option[1]);
+
+  const styled = /^Styled<(.*)>$/.exec(rust);
+
+  if (styled?.[1]) return `${pyType(api, styled[1])} | dict[str, Any] | list[Any]`;
+  if (rust === 'Color' || rust === 'String') return 'str';
+  if (rust === 'Size') return 'float | list[tuple[float, float]]';
+  if (rust === 'f64' || rust === 'f32' || rust === 'u32') return 'float';
+  if (rust === 'bool') return 'bool';
+
+  const declared = enumOf(api, rust);
+
+  if (declared)
+    return `Literal[${variantNames(declared)
+      .map((name) => `"${name}"`)
+      .join(', ')}]`;
+
+  return 'Any';
+};
+
+/** The documentation as Python reads it: the API's names in code (`minZoom`, `setValues`) in snake_case */
+export const pyDoc = (doc: string): string =>
+  doc.replace(/`([a-z]+[A-Z][A-Za-z0-9]*)`/g, (_, name: string) => `\`${snake(name)}\``).replace(/"/g, "'");

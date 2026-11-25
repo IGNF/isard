@@ -28,6 +28,9 @@ const bin = join(process.env.CARGO_HOME ?? join(homedir(), '.cargo'), 'bin');
 process.env.PATH = `${bin}:${process.env.PATH ?? ''}`;
 $.cwd(root);
 
+// The bindings made from the Rust declarations first (wasm-facade, `wasm-facade.toml`): not in git, the rest builds on them
+await $`bun run api`;
+
 const pkg = 'packages/typescript';
 const bindings = `${pkg}/src/wasm`;
 /**

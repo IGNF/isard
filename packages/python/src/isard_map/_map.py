@@ -11,12 +11,13 @@ import traitlets
 
 from ._data import camel, options, to_geojson
 from ._js import JsObject, to_js
+from ._map_api import MapApi
 
 Camera = dict[str, Any]
 """Where the map looks: `center` ([longitude, latitude]), `zoom`, `pitch` and `bearing` (degrees)"""
 
 
-class Map(anywidget.AnyWidget):
+class Map(MapApi, anywidget.AnyWidget):
     """An isard map: the IGN's map engine in the notebook (WebGPU, or WebGL2 where the browser has no WebGPU), the
     globe or a flat map, the relief, vector tiles, 3D Tiles, point clouds, glTF models and the data of your frames.
 
@@ -78,18 +79,6 @@ class Map(anywidget.AnyWidget):
         self.layers = [*(layer for layer in self.layers if layer["id"] != key), spec]
         return key
 
-    def add_circles(self, data: Any, **style: Any) -> str:
-        """Points as circles: `color`, `radius`, `stroke_color`, `stroke_width`, `opacity`"""
-        return self.add("circles", data, **style)
-
-    def add_lines(self, data: Any, **style: Any) -> str:
-        """Lines (and the rings of polygons): `color`, `width`, `opacity`"""
-        return self.add("lines", data, **style)
-
-    def add_fills(self, data: Any, **style: Any) -> str:
-        """Polygons filled: `color`, `opacity`"""
-        return self.add("fills", data, **style)
-
     def add_extrusions(self, data: Any, **style: Any) -> str:
         """Polygons raised: `height` (metres, or `prop("hauteur", 6)` from each feature), `base`, `color`, `roof`"""
         return self.add("extrusions", data, **style)
@@ -105,6 +94,8 @@ class Map(anywidget.AnyWidget):
     def remove(self, id: str) -> None:
         """Takes a layer away"""
         self.layers = [layer for layer in self.layers if layer["id"] != id]
+
+    # Settings
 
     # Camera
 

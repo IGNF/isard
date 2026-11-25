@@ -1,0 +1,73 @@
+── packages/python/src/isard_map/_map_api.py
+# Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
+"""The map's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters
+(`Map` inherits them)"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any, Literal, Protocol
+
+from ._js import JsObject
+
+
+class _Unset:
+    """An option not given, left out of the options (`None` given is passed on)"""
+
+    def __repr__(self) -> str:
+        return "unset"
+
+
+UNSET: Any = _Unset()
+
+
+class _Map(Protocol):
+    """What `Map` gives the methods below"""
+
+    def add(self, type: str, data: Any = None, id: str | None = None, **settings: Any) -> Any: ...
+
+    def _call(self, method: str, *args: Any) -> None: ...
+
+    def _invoke(self, target: str, method: str, args: Sequence[Any], kwargs: dict[str, Any]) -> JsObject: ...
+
+
+class MapApi:
+    """The feature layers' and the settings' methods of `Map`"""
+
+    def add_dots(
+        self: _Map,
+        data: Any,
+        *,
+        color: str | dict[str, Any] | list[Any] | None = UNSET,
+        radius: float | list[tuple[float, float]] | dict[str, Any] | list[Any] | None = UNSET,
+        facing: Literal["screen", "ground"] | None = UNSET,
+        opacity: float | list[tuple[float, float]] | None = UNSET,
+        min_zoom: float | None = UNSET,
+        lifted: bool | None = UNSET,
+        **more: Any,
+    ) -> str:
+        """Dots from GeoJSON points
+
+        color: CSS color (default `#000`)
+        radius: CSS pixels
+        facing: Where it faces, see `set_facing`
+        opacity: Layer opacity (default 1)
+        min_zoom: From `min_zoom`
+        lifted: Lifted off the ground
+        """
+        given = {"color": color, "radius": radius, "facing": facing, "opacity": opacity, "min_zoom": min_zoom, "lifted": lifted}
+        options = {key: value for key, value in given.items() if value is not UNSET}
+        return self.add("dots", data, **options, **more)
+
+    def set_max_tilt(self: _Map, max_tilt: float) -> None:
+        """Highest tilt (default 60)"""
+        self._call("setMaxTilt", max_tilt)
+
+    def get_max_tilt(self: _Map) -> JsObject:
+        """Highest tilt (default 60): the map's, as a handle (`then=` gives it as plain data)"""
+        return self._invoke("map", "getMaxTilt", (), {})
+
+    def set_ink(self: _Map, ink: str) -> None:
+        """The ink"""
+        self._call("setInk", ink)
+

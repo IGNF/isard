@@ -1,0 +1,16 @@
+── packages/typescript/src/react/features.api.tsx
+// Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
+/** The declared feature layers as components: `<Circles data={…} color="…" />` is `<Layer type="circles" …>` */
+
+import type { ReactNode } from 'react';
+import { Layer, type LayerProps } from './Layer.tsx';
+
+/** Dots from GeoJSON points (`<Layer type="dots">`) */
+export const Dots = <P = Record<string, unknown>>(
+  props: Omit<LayerProps<P, 'dots'>, 'type'>,
+): ReactNode => {
+  const all: LayerProps<P, 'dots'> = { ...props, type: 'dots' };
+
+  return <Layer<P, 'dots'> {...all} />;
+};
+

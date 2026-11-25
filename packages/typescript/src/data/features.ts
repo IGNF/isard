@@ -15,7 +15,7 @@ import {
   isExpression,
   type Json,
 } from '../style/vectorstyle.ts';
-import type { FeatureTime, LayerHost, Placement } from '../types.ts';
+import type { FeatureTime, LayerHost } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
 import { sameMask, spansOf, standsAt } from '../util/feature-time.ts';
 import type { Feature, FeatureCollection, FeatureData, Geometry, Position, Properties } from '../util/geojson.ts';
@@ -27,7 +27,6 @@ import {
   type FeatureRows,
   fillArrays,
   type GeoJsonRows,
-  type GeometryColumns,
   type GeometryKind,
   geoJsonGeometry,
   geoJsonRows,
@@ -36,9 +35,13 @@ import {
   perFeature,
   rowsGeometry,
 } from './columns.ts';
+import type { FeatureLayerStyle } from './features.api.ts';
 import { type GeoArrowTable, geoArrowColumns, isGeoArrowTable } from './geoarrow.ts';
 
 export type { Feature, FeatureCollection, FeatureData, GeoArrowTable, Geometry, Position, Properties };
+// What the declared layers' code (`features.api.ts`) calls
+/** @internal */
+export { perFeature };
 
 // ── Style values ──
 
@@ -60,75 +63,6 @@ export type Expression = Json[];
 export type Filter<P = Properties> = ((properties: P, index: number) => boolean) | Expression;
 
 export type Styled<T, P = Properties> = T | ((properties: P, index: number) => T) | Expression;
-
-export interface FeatureLayerStyle<P = Properties> {
-  /** Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1) */
-  opacity: Size;
-  /** Zooms the layer shows in: from `minZoom` (included) to `maxZoom` (excluded) */
-  minZoom: number;
-  maxZoom: number;
-  visible: boolean;
-  /** Features drawn; the others hidden (default all) */
-  filter: Filter<P> | undefined;
-  /** The features shown at the map's time only, by the dates of their properties (default all, whatever the time) */
-  time: FeatureTime | undefined;
-  /** Colors of the values given by `setValues`: a feature with a value takes its color here, the others keep theirs */
-  ramp: Ramp | undefined;
-}
-
-export interface LineStyle<P = Properties> extends FeatureLayerStyle<P> {
-  /** CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()` (default `#000`) */
-  color: Styled<string, P>;
-  /** CSS pixels (default 1) */
-  width: Styled<Size, P>;
-  /** Dash and gap, in line widths (MapLibre's `line-dasharray`); undefined: solid */
-  dash: [dash: number, gap: number] | undefined;
-}
-
-export interface CircleStyle<P = Properties> extends FeatureLayerStyle<P> {
-  color: Styled<string, P>;
-  /** CSS pixels (default 5) */
-  radius: Styled<Size, P>;
-  strokeColor: Styled<string, P>;
-  /** CSS pixels (default 0) */
-  strokeWidth: Styled<Size, P>;
-  /** `'viewport'` (default): discs facing the screen; `'map'`: lying on the ground (MapLibre's
-   * `circle-pitch-alignment`) */
-  alignment: 'viewport' | 'map';
-}
-
-export interface FillStyle<P = Properties> extends FeatureLayerStyle<P> {
-  color: Styled<string, P>;
-}
-
-export interface LineOptions<P = Properties> extends Partial<LineStyle<P>>, Placement {
-  /** LineString and MultiLineString features, the rings of Polygon and MultiPolygon features drawn as lines; or a
-   * GeoArrow table of them (`geoarrow.linestring`, `.multilinestring`, `.polygon`, `.multipolygon`, `.wkb`) */
-  data: FeatureLayerData<P>;
-  /** Lines in space: each point at its third coordinate, metres above the ground (`'ground'`) or above the sea
-   * (`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from a roof to the street, a
-   * flight path, a cable). Without it, the lines lie on the ground (their third coordinates left out) */
-  altitudeReference?: 'ground' | 'sea';
-}
-export interface CircleOptions<P = Properties> extends Partial<CircleStyle<P>>, Placement {
-  /** Point and MultiPoint features, or a GeoArrow table of them (`geoarrow.point`, `.multipoint`, `.wkb`) */
-  data: FeatureLayerData<P>;
-}
-export interface FillOptions<P = Properties> extends Partial<FillStyle<P>>, Placement {
-  /** Polygon and MultiPolygon features, or a GeoArrow table of them (`geoarrow.polygon`, `.multipolygon`, `.wkb`) */
-  data: FeatureLayerData<P>;
-}
-
-/** What every feature layer's style starts from */
-export const FEATURE_DEFAULTS = {
-  opacity: 1,
-  minZoom: 0,
-  maxZoom: 24,
-  visible: true,
-  filter: undefined,
-  time: undefined,
-  ramp: undefined,
-} satisfies FeatureLayerStyle;
 
 /** Up to four stops as zooms then values, constant if a number */
 export const stops = (size: Size): [number, number, number, number, number, number, number, number] => {
@@ -233,7 +167,8 @@ export type FeatureLayerData<P = Properties> = FeatureData<P> | GeoArrowTable;
 export type FeatureLayerRows<P> = FeatureColumns<P> | GeoJsonRows<P>;
 
 /** A layer's data as it keeps it, a table's geometry read in the layer's kind */
-const rowsOf = <P>(data: FeatureLayerData<P>, kind: GeometryKind): FeatureLayerRows<P> => {
+/** @internal */
+export const rowsOf = <P>(data: FeatureLayerData<P>, kind: GeometryKind): FeatureLayerRows<P> => {
   if (isGeoArrowTable(data)) return geoArrowColumns<P>(data, kind);
 
   const { features, crs } = sourceOf(data);
@@ -451,162 +386,32 @@ export abstract class FeatureLayer<
   }
 }
 
-export class LineLayer<P = Properties> extends FeatureLayer<P, LineStyle<P>> {
-  /** @internal `altitudeReference`: lines in space (`LineOptions`) */
-  constructor(
-    map: LayerHost,
-    data: FeatureLayerData<P>,
-    style: LineStyle<P>,
-    private readonly altitudeReference?: 'ground' | 'sea',
-  ) {
-    super(map, data, style);
-  }
+/** The engine's arrays of a feature layer's rows, by the geometry they are read as: the arguments of its engine calls
+ * (`addLines`, `setFills`…), named as the engine names them, which `scripts/build/api.ts` binds them by. The arrays as
+ * the columns made them, not copied
+ * @internal */
+export const engineArrays = {
+  points: <P>(rows: FeatureLayerRows<P>) => circleArrays(rowsGeometry(rows, 'points')),
+  polygons: <P>(rows: FeatureLayerRows<P>) => fillArrays(rowsGeometry(rows, 'polygons')),
+  /** The lines, and in space (`altitudeReference`) their points' heights (0 for those without) and whether they are
+   * above the sea; none for lines on the ground */
+  lines: <P>(
+    rows: FeatureLayerRows<P>,
+    { altitudeReference }: { altitudeReference?: 'ground' | 'sea' | undefined },
+  ) => {
+    const geometry = rowsGeometry(rows, 'lines');
+    const { heights, positions } = geometry;
 
-  /** @internal */
-  protected read(data: FeatureLayerData<P>): FeatureLayerRows<P> {
-    return rowsOf(data, 'lines');
-  }
-
-  /** @internal */
-  protected add(engine: Engine): number {
-    const geometry = rowsGeometry(this.rows, 'lines');
-    const g = lineArrays(geometry);
-    const [heights, sea] = this.inSpace(geometry);
-
-    return engine.addLines(g.points, g.start, g.feature, this.rows.length, heights, sea);
-  }
-
-  /** @internal */
-  protected upload(engine: Engine, id: number): void {
-    const geometry = rowsGeometry(this.rows, 'lines');
-    const g = lineArrays(geometry);
-    const [heights, sea] = this.inSpace(geometry);
-
-    engine.setLines(id, g.points, g.start, g.feature, heights, sea);
-  }
-
-  /** The points' heights for the engine (0 for the points without) and whether they are above the sea; none for lines
-   * on the ground */
-  private inSpace({ heights, positions }: GeometryColumns): [Float64Array | undefined, boolean] {
-    if (!this.altitudeReference) return [undefined, false];
-
-    return [heights ?? new Float64Array(positions.length / 2), this.altitudeReference === 'sea'];
-  }
-
-  protected featureStyle(properties: P, index: number): [string, string, Size, Size] {
-    const { color, width } = this.style;
-
-    return [evaluate(color, properties, index), '#000', evaluate(width, properties, index), 0];
-  }
-
-  protected styledPerFeature(): boolean {
-    return perFeature(this.style.color, this.style.width);
-  }
-
-  /** @internal */
-  protected applyExtra(engine: Engine, id: number): void {
-    const [dash, gap] = this.style.dash ?? [0, 0];
-
-    engine.setLineDash(id, dash, gap);
-  }
-}
-
-export class CircleLayer<P = Properties> extends FeatureLayer<P, CircleStyle<P>> {
-  /** @internal */
-  protected read(data: FeatureLayerData<P>): FeatureLayerRows<P> {
-    return rowsOf(data, 'points');
-  }
-
-  /** @internal */
-  protected add(engine: Engine): number {
-    const g = circleArrays(rowsGeometry(this.rows, 'points'));
-
-    return engine.addCircles(g.points, g.feature, this.rows.length);
-  }
-
-  /** @internal */
-  protected upload(engine: Engine, id: number): void {
-    const g = circleArrays(rowsGeometry(this.rows, 'points'));
-
-    engine.setCircles(id, g.points, g.feature);
-  }
-
-  protected featureStyle(properties: P, index: number): [string, string, Size, Size] {
-    const { color, strokeColor, radius, strokeWidth } = this.style;
-
-    return [
-      evaluate(color, properties, index),
-      evaluate(strokeColor, properties, index),
-      evaluate(radius, properties, index),
-      evaluate(strokeWidth, properties, index),
-    ];
-  }
-
-  protected styledPerFeature(): boolean {
-    const { color, strokeColor, radius, strokeWidth } = this.style;
-
-    return perFeature(color, strokeColor, radius, strokeWidth);
-  }
-
-  /** @internal */
-  protected applyExtra(engine: Engine, id: number): void {
-    engine.setCircleAlignment(id, this.style.alignment === 'map');
-  }
-}
-
-export class FillLayer<P = Properties> extends FeatureLayer<P, FillStyle<P>> {
-  /** @internal */
-  protected read(data: FeatureLayerData<P>): FeatureLayerRows<P> {
-    return rowsOf(data, 'polygons');
-  }
-
-  /** @internal */
-  protected add(engine: Engine): number {
-    const g = fillArrays(rowsGeometry(this.rows, 'polygons'));
-
-    return engine.addFills(g.points, g.ringStart, g.polygonStart, g.feature, this.rows.length);
-  }
-
-  /** @internal */
-  protected upload(engine: Engine, id: number): void {
-    const g = fillArrays(rowsGeometry(this.rows, 'polygons'));
-
-    engine.setFills(id, g.points, g.ringStart, g.polygonStart, g.feature);
-  }
-
-  protected featureStyle(properties: P, index: number): [string, string, Size, Size] {
-    return [evaluate(this.style.color, properties, index), '#000', 0, 0];
-  }
-
-  protected styledPerFeature(): boolean {
-    return perFeature(this.style.color);
-  }
-
-  protected applyExtra(): void {}
-}
-
-export const lineStyle = <P>(options: LineOptions<P>): LineStyle<P> => {
-  const { data: _, before: __, ...rest } = options;
-
-  return { ...FEATURE_DEFAULTS, color: '#000', width: 1, dash: undefined, ...rest };
+    return {
+      ...lineArrays(geometry),
+      heights: altitudeReference ? (heights ?? new Float64Array(positions.length / 2)) : undefined,
+      sea: altitudeReference === 'sea',
+    };
+  },
 };
 
-export const circleStyle = <P>(options: CircleOptions<P>): CircleStyle<P> => {
-  const { data: _, before: __, ...rest } = options;
-
-  return {
-    ...FEATURE_DEFAULTS,
-    color: '#000',
-    radius: 5,
-    strokeColor: '#fff',
-    strokeWidth: 0,
-    alignment: 'viewport',
-    ...rest,
-  };
-};
-
-export const fillStyle = <P>(options: FillOptions<P>): FillStyle<P> => {
-  const { data: _, before: __, ...rest } = options;
-
-  return { ...FEATURE_DEFAULTS, color: '#000', ...rest };
+/** @internal A style value as the engine call of its field takes it (`convert` in the declarations) */
+export const convertValue = {
+  /** A line's dash and gap, solid when none */
+  dash: (dash: [dash: number, gap: number] | undefined): [number, number] => dash ?? [0, 0],
 };

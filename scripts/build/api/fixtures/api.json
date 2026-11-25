@@ -1,0 +1,106 @@
+{
+  "$comment": "A small API for the generator's tests: one feature layer with a shared style, one setting with a getter, one without",
+  "schema": 1,
+  "items": [
+    {
+      "kind": "struct",
+      "name": "BaseStyle",
+      "doc": "What every layer's style has",
+      "api": { "defaults": "BASE_DEFAULTS" },
+      "fields": [
+        { "name": "opacity", "type": "Size", "doc": "Layer opacity (default 1)", "api": { "default": "1" } },
+        { "name": "min_zoom", "type": "f64", "doc": "From `minZoom`", "api": { "default": "0" } }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "Facing",
+      "doc": "Where a dot faces",
+      "api": { "rename_all": "lowercase" },
+      "variants": [{ "name": "Screen", "doc": "The screen" }, { "name": "Ground", "doc": "The ground" }]
+    },
+    {
+      "kind": "struct",
+      "name": "DotStyle",
+      "doc": "A dot layer's style",
+      "api": { "style": true },
+      "fields": [
+        { "name": "base", "type": "BaseStyle", "doc": "What every layer has", "api": { "flatten": true } },
+        {
+          "name": "color",
+          "type": "Styled<Color>",
+          "doc": "CSS color (default `#000`)",
+          "api": { "default": "'#000'", "slot": 0 }
+        },
+        { "name": "radius", "type": "Styled<Size>", "doc": "CSS pixels", "api": { "default": "5", "slot": 2 } },
+        {
+          "name": "facing",
+          "type": "Facing",
+          "doc": "Where it faces, see `setFacing`",
+          "api": { "default": "'screen'", "engine": "setDotFacing", "convert": "is:ground" }
+        }
+      ]
+    },
+    {
+      "kind": "struct",
+      "name": "DotOptions",
+      "doc": "Dots from GeoJSON points",
+      "api": {
+        "method": "addDots",
+        "layer": "DotLayer",
+        "style": "DotStyle",
+        "rows": "points",
+        "engine_add": "addDots",
+        "engine_set": "setDots"
+      },
+      "fields": [
+        { "name": "data", "type": "Page", "doc": "Point features", "api": { "ts": "FeatureLayerData<P>" } },
+        { "name": "lifted", "type": "Option<bool>", "doc": "Lifted off the ground", "api": { "option": true } }
+      ]
+    },
+    {
+      "kind": "struct",
+      "name": "Limits",
+      "doc": "The camera's limits",
+      "api": { "settings": true },
+      "fields": [
+        {
+          "name": "max_tilt",
+          "type": "f64",
+          "doc": "Highest tilt (default 60)",
+          "api": { "default": "60", "store": "maxTilt", "engine": "setMaxTilt", "getter": true }
+        },
+        {
+          "name": "ink",
+          "type": "Color",
+          "doc": "The ink",
+          "api": { "store": "ink", "convert": "rgb", "engine": "setInk", "spread": "ink" }
+        }
+      ]
+    }
+  ],
+  "calls": {
+    "addDots": {
+      "doc": "",
+      "params": [
+        { "name": "points", "type": "&[f64]" },
+        { "name": "feature", "type": "&[u32]" },
+        { "name": "feature_count", "type": "usize" }
+      ]
+    },
+    "setDots": {
+      "doc": "",
+      "params": [
+        { "name": "id", "type": "u32" },
+        { "name": "points", "type": "&[f64]" },
+        { "name": "feature", "type": "&[u32]" }
+      ]
+    },
+    "setDotFacing": { "doc": "", "params": [{ "name": "id", "type": "u32" }, { "name": "on_ground", "type": "bool" }] },
+    "setMaxTilt": { "doc": "", "params": [{ "name": "tilt", "type": "f64" }] },
+    "setInk": {
+      "doc": "",
+      "params": [{ "name": "r", "type": "f32" }, { "name": "g", "type": "f32" }, { "name": "b", "type": "f32" }]
+    }
+  }
+}

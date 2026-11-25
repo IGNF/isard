@@ -1,0 +1,595 @@
+{
+  "$comment": "Made by `wasm-facade extract` from the workspace's declarations and the calls they name: not to edit",
+  "calls": {
+    "addCircles": {
+      "doc": "Circle layer of `feature_count` features: points (Mercator [0, 1], interleaved) and the feature of each\n\n# Errors\n\nThrows (to JavaScript) when `feature_count` features need a table past the GPU's largest texture",
+      "params": [
+        {
+          "name": "points",
+          "type": "&[f64]"
+        },
+        {
+          "name": "feature",
+          "type": "&[u32]"
+        },
+        {
+          "name": "feature_count",
+          "type": "usize"
+        }
+      ]
+    },
+    "addFills": {
+      "doc": "Fill layer of `feature_count` features: polygons given by their points (Mercator [0, 1], interleaved), the first\npoint of each ring (`ring_start`, one more entry than rings), the first ring of each polygon (`polygon_start`,\none more entry than polygons; the first ring is the outer one, the others holes) and the feature of each polygon\n\n# Errors\n\nThrows (to JavaScript) when `feature_count` features need a table past the GPU's largest texture",
+      "params": [
+        {
+          "name": "points",
+          "type": "&[f64]"
+        },
+        {
+          "name": "ring_start",
+          "type": "&[u32]"
+        },
+        {
+          "name": "polygon_start",
+          "type": "&[u32]"
+        },
+        {
+          "name": "feature",
+          "type": "&[u32]"
+        },
+        {
+          "name": "feature_count",
+          "type": "usize"
+        }
+      ]
+    },
+    "addLines": {
+      "doc": "Line layer of `feature_count` features: polylines given by their points (Mercator [0, 1], interleaved), the\nfirst point of each (`start`, one more entry than lines) and the feature each one belongs to\n\n# Errors\n\nThrows (to JavaScript) when the features or the lines need a table past the GPU's largest texture",
+      "params": [
+        {
+          "name": "points",
+          "type": "&[f64]"
+        },
+        {
+          "name": "start",
+          "type": "&[u32]"
+        },
+        {
+          "name": "feature",
+          "type": "&[u32]"
+        },
+        {
+          "name": "feature_count",
+          "type": "usize"
+        },
+        {
+          "name": "heights",
+          "type": "Option<Vec<f64>>"
+        },
+        {
+          "name": "sea",
+          "type": "Option<bool>"
+        }
+      ]
+    },
+    "setBackground": {
+      "doc": "Color the canvas is cleared to (RGB 0-1), where neither ground nor sky is drawn",
+      "params": [
+        {
+          "name": "r",
+          "type": "f32"
+        },
+        {
+          "name": "g",
+          "type": "f32"
+        },
+        {
+          "name": "b",
+          "type": "f32"
+        }
+      ]
+    },
+    "setCircleAlignment": {
+      "doc": "Circles lying on the ground (true) or facing the screen",
+      "params": [
+        {
+          "name": "id",
+          "type": "u32"
+        },
+        {
+          "name": "on_ground",
+          "type": "bool"
+        }
+      ]
+    },
+    "setCircles": {
+      "doc": "New points for a circle layer (same features)",
+      "params": [
+        {
+          "name": "id",
+          "type": "u32"
+        },
+        {
+          "name": "points",
+          "type": "&[f64]"
+        },
+        {
+          "name": "feature",
+          "type": "&[u32]"
+        }
+      ]
+    },
+    "setFills": {
+      "doc": "New polygons for a fill layer (same arguments as `addFills`, the same features)",
+      "params": [
+        {
+          "name": "id",
+          "type": "u32"
+        },
+        {
+          "name": "points",
+          "type": "&[f64]"
+        },
+        {
+          "name": "ring_start",
+          "type": "&[u32]"
+        },
+        {
+          "name": "polygon_start",
+          "type": "&[u32]"
+        },
+        {
+          "name": "feature",
+          "type": "&[u32]"
+        }
+      ]
+    },
+    "setLineDash": {
+      "doc": "Dashes of a line layer, in line widths (`MapLibre`'s `line-dasharray`); 0, 0: solid",
+      "params": [
+        {
+          "name": "id",
+          "type": "u32"
+        },
+        {
+          "name": "dash",
+          "type": "f32"
+        },
+        {
+          "name": "gap",
+          "type": "f32"
+        }
+      ]
+    },
+    "setLines": {
+      "doc": "New lines for a line layer (same arguments as `addLines`, the same features)\n\n# Errors\n\nThrows (to JavaScript) when the lines need a table past the GPU's largest texture; the layer then keeps its\nlines",
+      "params": [
+        {
+          "name": "id",
+          "type": "u32"
+        },
+        {
+          "name": "points",
+          "type": "&[f64]"
+        },
+        {
+          "name": "start",
+          "type": "&[u32]"
+        },
+        {
+          "name": "feature",
+          "type": "&[u32]"
+        },
+        {
+          "name": "heights",
+          "type": "Option<Vec<f64>>"
+        },
+        {
+          "name": "sea",
+          "type": "Option<bool>"
+        }
+      ]
+    },
+    "setMaxPitch": {
+      "doc": "Highest pitch the camera accepts, degrees (up to 85)",
+      "params": [
+        {
+          "name": "max",
+          "type": "f64"
+        }
+      ]
+    },
+    "setZoomRange": {
+      "doc": "Lowest and highest zoom levels the camera accepts",
+      "params": [
+        {
+          "name": "min",
+          "type": "f64"
+        },
+        {
+          "name": "max",
+          "type": "f64"
+        }
+      ]
+    }
+  },
+  "items": [
+    {
+      "api": {
+        "rename_all": "lowercase"
+      },
+      "doc": "Where the lines' points stand when they have a third coordinate",
+      "kind": "enum",
+      "name": "AltitudeReference",
+      "variants": [
+        {
+          "doc": "Metres above the ground",
+          "name": "Ground"
+        },
+        {
+          "doc": "Metres above the sea",
+          "name": "Sea"
+        }
+      ]
+    },
+    {
+      "api": {
+        "rename_all": "lowercase"
+      },
+      "doc": "How circles face the camera",
+      "kind": "enum",
+      "name": "CircleAlignment",
+      "variants": [
+        {
+          "doc": "Discs facing the screen",
+          "name": "Viewport"
+        },
+        {
+          "doc": "Discs lying on the ground",
+          "name": "Map"
+        }
+      ]
+    },
+    {
+      "api": {
+        "engine_add": "addCircles",
+        "engine_set": "setCircles",
+        "layer": "CircleLayer",
+        "method": "addCircles",
+        "rows": "points",
+        "style": "CircleStyle"
+      },
+      "doc": "Discs from GeoJSON points, styled per feature",
+      "fields": [
+        {
+          "api": {
+            "ts": "FeatureLayerData<P>"
+          },
+          "doc": "Point and MultiPoint features, or a GeoArrow table of them (`geoarrow.point`, `.multipoint`, `.wkb`)",
+          "name": "data",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "CircleOptions"
+    },
+    {
+      "api": {
+        "style": true
+      },
+      "doc": "A circle layer's style",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "What every feature layer's style has",
+          "name": "layer",
+          "type": "FeatureLayerStyle"
+        },
+        {
+          "api": {
+            "default": "'#000'",
+            "slot": 0
+          },
+          "doc": "CSS color (default `#000`)",
+          "name": "color",
+          "type": "Styled<Color>"
+        },
+        {
+          "api": {
+            "default": "5",
+            "slot": 2
+          },
+          "doc": "CSS pixels (default 5)",
+          "name": "radius",
+          "type": "Styled<Size>"
+        },
+        {
+          "api": {
+            "default": "'#fff'",
+            "slot": 1
+          },
+          "doc": "The stroke's CSS color (default `#fff`)",
+          "name": "stroke_color",
+          "type": "Styled<Color>"
+        },
+        {
+          "api": {
+            "default": "0",
+            "slot": 3
+          },
+          "doc": "CSS pixels (default 0)",
+          "name": "stroke_width",
+          "type": "Styled<Size>"
+        },
+        {
+          "api": {
+            "convert": "is:map",
+            "default": "'viewport'",
+            "engine": "setCircleAlignment"
+          },
+          "doc": "`'viewport'` (default): discs facing the screen; `'map'`: lying on the ground (MapLibre's\n`circle-pitch-alignment`)",
+          "name": "alignment",
+          "type": "CircleAlignment"
+        }
+      ],
+      "kind": "struct",
+      "name": "CircleStyle"
+    },
+    {
+      "api": {
+        "defaults": "FEATURE_DEFAULTS"
+      },
+      "doc": "What every feature layer's style starts from",
+      "fields": [
+        {
+          "api": {
+            "default": "1"
+          },
+          "doc": "Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)",
+          "name": "opacity",
+          "type": "Size"
+        },
+        {
+          "api": {
+            "default": "0"
+          },
+          "doc": "Zooms the layer shows in: from `minZoom` (included) to `maxZoom` (excluded)",
+          "name": "min_zoom",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "default": "24"
+          },
+          "doc": "The zoom the layer stops showing at (excluded)",
+          "name": "max_zoom",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "default": "true"
+          },
+          "doc": "Whether the layer shows at all",
+          "name": "visible",
+          "type": "bool"
+        },
+        {
+          "api": {
+            "default": "undefined",
+            "ts": "Filter<P> | undefined"
+          },
+          "doc": "Features drawn; the others hidden (default all)",
+          "name": "filter",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "undefined",
+            "ts": "FeatureTime | undefined"
+          },
+          "doc": "The features shown at the map's time only, by the dates of their properties (default all, whatever the time)",
+          "name": "time",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "undefined",
+            "ts": "Ramp | undefined"
+          },
+          "doc": "Colors of the values given by `setValues`: a feature with a value takes its color here, the others keep theirs",
+          "name": "ramp",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "FeatureLayerStyle"
+    },
+    {
+      "api": {
+        "engine_add": "addFills",
+        "engine_set": "setFills",
+        "layer": "FillLayer",
+        "method": "addFills",
+        "rows": "polygons",
+        "style": "FillStyle"
+      },
+      "doc": "Filled polygons from GeoJSON (holes included), styled per feature; over the relief they lie on the ground",
+      "fields": [
+        {
+          "api": {
+            "ts": "FeatureLayerData<P>"
+          },
+          "doc": "Polygon and MultiPolygon features, or a GeoArrow table of them (`geoarrow.polygon`, `.multipolygon`, `.wkb`)",
+          "name": "data",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "FillOptions"
+    },
+    {
+      "api": {
+        "style": true
+      },
+      "doc": "A fill layer's style",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "What every feature layer's style has",
+          "name": "layer",
+          "type": "FeatureLayerStyle"
+        },
+        {
+          "api": {
+            "default": "'#000'",
+            "slot": 0
+          },
+          "doc": "CSS color (default `#000`)",
+          "name": "color",
+          "type": "Styled<Color>"
+        }
+      ],
+      "kind": "struct",
+      "name": "FillStyle"
+    },
+    {
+      "api": {
+        "engine_add": "addLines",
+        "engine_set": "setLines",
+        "layer": "LineLayer",
+        "method": "addLines",
+        "rows": "lines",
+        "style": "LineStyle"
+      },
+      "doc": "Lines from GeoJSON (line strings, and polygon outlines), styled per feature",
+      "fields": [
+        {
+          "api": {
+            "ts": "FeatureLayerData<P>"
+          },
+          "doc": "LineString and MultiLineString features, the rings of Polygon and MultiPolygon features drawn as lines; or a\nGeoArrow table of them (`geoarrow.linestring`, `.multilinestring`, `.polygon`, `.multipolygon`, `.wkb`)",
+          "name": "data",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Lines in space: each point at its third coordinate, metres above the ground (`'ground'`) or above the sea\n(`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from a roof to the street, a\nflight path, a cable). Without it, the lines lie on the ground (their third coordinates left out)",
+          "name": "altitude_reference",
+          "type": "Option<AltitudeReference>"
+        }
+      ],
+      "kind": "struct",
+      "name": "LineOptions"
+    },
+    {
+      "api": {
+        "style": true
+      },
+      "doc": "A line layer's style",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "What every feature layer's style has",
+          "name": "layer",
+          "type": "FeatureLayerStyle"
+        },
+        {
+          "api": {
+            "default": "'#000'",
+            "slot": 0
+          },
+          "doc": "CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()` (default `#000`)",
+          "name": "color",
+          "type": "Styled<Color>"
+        },
+        {
+          "api": {
+            "default": "1",
+            "slot": 2
+          },
+          "doc": "CSS pixels (default 1)",
+          "name": "width",
+          "type": "Styled<Size>"
+        },
+        {
+          "api": {
+            "convert": "dash",
+            "default": "undefined",
+            "engine": "setLineDash",
+            "ts": "[dash: number, gap: number] | undefined"
+          },
+          "doc": "Dash and gap, in line widths (MapLibre's `line-dasharray`); undefined: solid",
+          "name": "dash",
+          "type": "Option<(f64, f64)>"
+        }
+      ],
+      "kind": "struct",
+      "name": "LineStyle"
+    },
+    {
+      "api": {
+        "settings": true
+      },
+      "doc": "The camera's limits and the color behind the map, as the map keeps them (its `settings`)",
+      "fields": [
+        {
+          "api": {
+            "default": "0",
+            "engine": "setZoomRange",
+            "getter": true,
+            "spread": "zoomRange",
+            "store": "zoomRange[0]"
+          },
+          "doc": "Lowest zoom the camera goes down to (default 0)",
+          "name": "min_zoom",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "default": "22",
+            "engine": "setZoomRange",
+            "getter": true,
+            "spread": "zoomRange",
+            "store": "zoomRange[1]"
+          },
+          "doc": "Highest zoom the camera goes up to (default 22)",
+          "name": "max_zoom",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "default": "70",
+            "engine": "setMaxPitch",
+            "getter": true,
+            "store": "maxPitch"
+          },
+          "doc": "Highest pitch, degrees, up to 85 (default 70)",
+          "name": "max_pitch",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "convert": "rgb",
+            "engine": "setBackground",
+            "spread": "background",
+            "store": "background"
+          },
+          "doc": "Color behind the map (sky of tilted flat views), a CSS color (default `#f2f2f0`; black off the Earth)",
+          "name": "background",
+          "type": "Color"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapSettings"
+    }
+  ],
+  "schema": 1
+}

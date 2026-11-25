@@ -4,7 +4,7 @@ import type { FeatureCollection } from '../../src/util/geojson.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { GeoMap, create, fetchMock } = await mapHarness();
-const { LineLayer } = await import('../../src/data/features.ts');
+const { LineLayer } = await import('../../src/data/features.api.ts');
 
 const passthrough = fetchMock.getMockImplementation();
 const routes = new Map<string, () => Response>();

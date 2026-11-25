@@ -4,6 +4,7 @@
  */
 import type { GeoMap } from '../map.ts';
 import type { GeoMapOptions } from '../types.ts';
+import { LIVE_SETTINGS } from './live-options.api.ts';
 
 export const LIVE_OPTIONS: { [K in keyof GeoMapOptions]?: (map: GeoMap, options: GeoMapOptions) => void } = {
   quality: (map, o) => map.setQuality(o.quality ?? 'high'),
@@ -15,9 +16,6 @@ export const LIVE_OPTIONS: { [K in keyof GeoMapOptions]?: (map: GeoMap, options:
     if (o.basemap) map.setBasemap(o.basemap, o.hillshade);
   },
   terrain: (map, o) => map.setTerrain(o.terrain ?? false),
-  minZoom: (map, o) => map.setMinZoom(o.minZoom ?? 0),
-  maxZoom: (map, o) => map.setMaxZoom(o.maxZoom ?? 22),
-  maxPitch: (map, o) => map.setMaxPitch(o.maxPitch ?? 70),
   atmosphere: (map, o) => map.setAtmosphere(o.atmosphere),
   projection: (map, o) => map.setProjection(o.projection ?? 'globe'),
   collisions: (map, o) => map.setCollisions(o.collisions ?? {}),
@@ -28,9 +26,7 @@ export const LIVE_OPTIONS: { [K in keyof GeoMapOptions]?: (map: GeoMap, options:
   time: (map, o) => {
     if (o.time !== undefined) map.setTime(o.time);
   },
-  background: (map, o) => {
-    if (o.background) map.setBackground(o.background);
-  },
+  ...LIVE_SETTINGS,
 };
 
 export const isLiveOption = (key: string): key is keyof typeof LIVE_OPTIONS => key in LIVE_OPTIONS;

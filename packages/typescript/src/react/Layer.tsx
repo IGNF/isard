@@ -24,7 +24,7 @@ import type { ExtrusionLayer } from '../city/extrusions.ts';
 import type { ModelLayer } from '../city/models.ts';
 import type { Tiles3dLayer } from '../city/tiles3d.ts';
 import type { VolumeLayer } from '../city/volumes.ts';
-import type { CircleLayer, FillLayer, LineLayer } from '../data/features.ts';
+import type { FeatureLayerHandles } from '../data/features.api.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
 import type { ShaderLayer } from '../layers/shader.ts';
 import type { PointCloudLayer } from '../lidar/pointclouds.ts';
@@ -35,10 +35,7 @@ import type { FlowLayer } from '../weather/flow.ts';
 import { MapContext, SwipeContext, useRank } from './context.ts';
 
 /** The handle of a layer by its type */
-export interface LayerHandles<P = Record<string, unknown>> {
-  lines: LineLayer<P>;
-  circles: CircleLayer<P>;
-  fills: FillLayer<P>;
+export interface LayerHandles<P = Record<string, unknown>> extends FeatureLayerHandles<P> {
   volumes: VolumeLayer<P>;
   symbols: SymbolLayer<P>;
   extrusions: ExtrusionLayer<P>;

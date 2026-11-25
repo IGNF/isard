@@ -139,22 +139,28 @@ export type {
 } from './data/columns.ts';
 export { FeatureColumns } from './data/columns.ts';
 export { type CsvOptions, parseCsv, parseWktGeometry } from './data/csv.ts';
+export {
+  CircleLayer,
+  type CircleOptions,
+  type CircleStyle,
+  type FeatureLayerSpec,
+  type FeatureLayerStyle,
+  FillLayer,
+  type FillOptions,
+  type FillStyle,
+  LineLayer,
+  type LineOptions,
+  type LineStyle,
+} from './data/features.api.ts';
 export type {
-  CircleOptions,
-  CircleStyle,
   Expression,
   Feature,
   FeatureCollection,
   FeatureData,
   FeatureLayerData,
   FeatureLayerRows,
-  FeatureLayerStyle,
-  FillOptions,
-  FillStyle,
   Filter,
   Geometry,
-  LineOptions,
-  LineStyle,
   Position,
   Properties,
   Ramp,
@@ -162,7 +168,7 @@ export type {
   Stops,
   Styled,
 } from './data/features.ts';
-export { CircleLayer, FeatureLayer, FillLayer, interpolate, LineLayer, parseColor } from './data/features.ts';
+export { FeatureLayer, interpolate, parseColor } from './data/features.ts';
 export type { FeatureDataLayer, FollowedWfs, FollowWfsOptions } from './data/follow-wfs.ts';
 export type { GeoArrowTable } from './data/geoarrow.ts';
 export { parseGpx } from './data/gpx.ts';

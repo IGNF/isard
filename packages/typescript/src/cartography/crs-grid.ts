@@ -4,7 +4,8 @@
  * coordinate, made again as the camera stops. The lines are the CRS's straight lines, curved on the Mercator map.
  */
 
-import type { Feature, LineLayer } from '../data/features.ts';
+import type { LineLayer } from '../data/features.api.ts';
+import type { Feature } from '../data/features.ts';
 import { type CrsLike, forwardMany, getCrs } from '../geodesy/crs.ts';
 import type { GeoMap } from '../map.ts';
 import { roundLength } from '../ui/scale.ts';
