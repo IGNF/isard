@@ -10,7 +10,12 @@ fn the_example_repository_reads_as_its_api_json() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/wasm-facade/test/example-repo");
     let source = repo.join("filters/src/lib.rs");
     let file = syn::parse_file(&fs::read_to_string(&source).unwrap()).unwrap();
-    let api = wasm_facade::api(&wasm_facade::Config::default(), &repo, &[(PathBuf::from(&source), file)]).unwrap();
+    let api = wasm_facade::api(
+        &wasm_facade::Config::default(),
+        &repo,
+        &[(PathBuf::from(&source), file)],
+    )
+    .unwrap();
     let held: Value = serde_json::from_str(&fs::read_to_string(repo.join("wasm-facade/api.json")).unwrap()).unwrap();
 
     assert_eq!(api, held);
