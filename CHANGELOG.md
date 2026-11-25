@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- The public API declared once in Rust and generated (prototype, on the feature layers and the camera's limits): inert
+  `cfg_attr(isard_api, api(...))` attributes on the engine's declarations, read into a versioned `api.json`, from which
+  `bun run api` writes the TypeScript facade, the React components, `<isard-map>`'s attributes, the Python methods and
+  React Native's names; `--check` in the lint fails on any drift. The generator is a tool of its own, wasm-facade
+  (`crates/wasm-facade`, `packages/wasm-facade`, `wasm-facade.toml`), isard's targets its plugins.
+
 ### Fixed
 
 - The OGC API - Features and Vector tiles in another grid examples drawn again: ldproxy's demonstration of the
