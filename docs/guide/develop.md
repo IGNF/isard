@@ -10,23 +10,23 @@ Rust, `biome.json` (format and lint) and `tsconfig.base.json` for TypeScript.
 crates/geodesy/    the domain computations: the bodies' ellipsoids (WGS 84, Moon, Mars), ECEF and east-north-up, the
                    French geoid, the built-in projections with their convergence and scale factor, attitudes to true
                    north; run by the engine and by the command line
-crates/core/       the base (camera and its flat views, tile selection, draw list, polygons, styles) and the trades'
+legacy/crates/core/       the base (camera and its flat views, tile selection, draw list, polygons, styles) and the trades'
                    folders (cartography, city, networks, analysis, imagery); the tessellation module of the basemap
                    workers (its `module` feature)
-crates/tiles3d/    3D Tiles tree, traversal and decoding (meshopt, quantization, b3dm, pnts, glb)
-crates/lidar/      point clouds: COPC (LAS header, octree hierarchy, LAZ chunks), the octree traversal; the LAZ
+legacy/crates/tiles3d/    3D Tiles tree, traversal and decoding (meshopt, quantization, b3dm, pnts, glb)
+legacy/crates/lidar/      point clouds: COPC (LAS header, octree hierarchy, LAZ chunks), the octree traversal; the LAZ
                    decoder is built apart, the point cloud module of the workers
-crates/scene/      the scene without a GPU: each layer's state and draw lists (a folder per trade), the frame's graph
-crates/engine/     the map without a GPU: its camera's moves, its layers and their loading within budgets, its host
+legacy/crates/scene/      the scene without a GPU: each layer's state and draw lists (a folder per trade), the frame's graph
+legacy/crates/engine/     the map without a GPU: its camera's moves, its layers and their loading within budgets, its host
                    behind ports (a browser's, a native app's)
-crates/renderers/wgpu/ the engine exported to JavaScript, on wgpu: the ground, the layers' page API (render/), picking,
+legacy/crates/renderers/wgpu/ the engine exported to JavaScript, on wgpu: the ground, the layers' page API (render/), picking,
                    the passes; built twice for the web, through WebGPU and through wgpu's WebGL2 fallback (its `webgl`
                    feature), and natively
-crates/renderers/metal/ the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
-crates/renderers/scenes/ the scenes both renderers' tests draw, written once: their data and how two pictures compare
-crates/weather/    GRIB2 and classic NetCDF files read into grids (a model's wind): the grid module of the basemap
+legacy/crates/renderers/metal/ the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
+legacy/crates/renderers/scenes/ the scenes both renderers' tests draw, written once: their data and how two pictures compare
+legacy/crates/weather/    GRIB2 and classic NetCDF files read into grids (a model's wind): the grid module of the basemap
                    workers; the flow layers' particles
-crates/tools/      the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
+legacy/crates/tools/      the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
                    heights, panorama attitudes), the projections checked against PROJ; each crate played on its own
                    (a file inspected, the tiles a camera chooses, a layer's draw list)
 packages/typescript/ the npm package isard: GeoMap, layer handles, overlays, workers, isard/react
@@ -92,9 +92,9 @@ packages/typescript/test/ the same folders, a test per module mostly; shared/: t
 packages/typescript/vite.js the Vite plugin (isard/vite)
 ```
 
-`crates/geodesy`, `crates/core`, `crates/scene`, `crates/tiles3d`, `crates/lidar` and `crates/weather` have no GPU and no I/O: tested natively (the raster cache,
-the 3D Tiles state, the styles, the labels' placement are there); `crates/engine` has no GPU (its host behind ports, a
-browser's or a native app's); `crates/renderers/wgpu` is built for WebAssembly and natively, `crates/renderers/metal`
+`crates/geodesy`, `legacy/crates/core`, `legacy/crates/scene`, `legacy/crates/tiles3d`, `legacy/crates/lidar` and `legacy/crates/weather` have no GPU and no I/O: tested natively (the raster cache,
+the 3D Tiles state, the styles, the labels' placement are there); `legacy/crates/engine` has no GPU (its host behind ports, a
+browser's or a native app's); `legacy/crates/renderers/wgpu` is built for WebAssembly and natively, `legacy/crates/renderers/metal`
 natively on Apple's systems. The package's pure
 modules (MVT, style expressions, colors, glyphs) are tested by `bun test`.
 
@@ -109,7 +109,7 @@ bun install
 bun run dev          # builds, then serves the demo on :5180, the benchmark on /bench/, the examples on /examples/
 bun run build        # the engine, the package, the demo and the examples; build:bench adds the benchmark
 bun run test         # Rust tests, then the package's (bun test)
-bun run test:tools     # the command line built natively and run on a GeoTIFF (crates/tools)
+bun run test:tools     # the command line built natively and run on a GeoTIFF (legacy/crates/tools)
 bun run lint         # Biome, rustfmt, clippy pedantic (native and wasm, every feature), warnings as errors; the
                      # crates' layout, the docs' paths and sizes
 bun run typecheck    # strict TypeScript
@@ -133,9 +133,9 @@ It plays each crate on its own too, without the map nor a GPU, on the repository
 
 ```sh
 cargo run -q -p isard-tools -- inspect examples/wind/gfs-wind-10m.grib2       # isard-weather: each grid
-cargo run -q -p isard-tools -- inspect crates/tiles3d/data/lille_L11_00.b3dm  # isard-tiles3d: the tile decoded
-cargo run -q -p isard-tools -- inspect crates/lidar/data/paris_header.bin \
-  --page crates/lidar/data/paris_page.bin --chunk crates/lidar/data/paris_4-4-10-1.laz  # isard-lidar: COPC
+cargo run -q -p isard-tools -- inspect legacy/crates/tiles3d/data/lille_L11_00.b3dm  # isard-tiles3d: the tile decoded
+cargo run -q -p isard-tools -- inspect legacy/crates/lidar/data/paris_header.bin \
+  --page legacy/crates/lidar/data/paris_page.bin --chunk legacy/crates/lidar/data/paris_4-4-10-1.laz  # isard-lidar: COPC
 cargo run -q -p isard-tools -- tiles --zoom 15 --pitch 60     # isard-core: the tiles the camera chooses
 cargo run -q -p isard-tools -- draws                          # isard-scene: the draw lists, the frame's passes
 ```
@@ -148,12 +148,12 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
    (`packages/typescript/src/data/features.ts`), the handle the page keeps: it reads the GeoJSON, turns the options into
    the engine's numbers (`circleStyle`), and calls the engine.
 2. **The bindings**: the engine's methods are Rust functions exported by `#[wasm_bindgen]`, under their JavaScript name
-   (`#[wasm_bindgen(js_name = addCircles)]` in `crates/renderers/wgpu/src/render/layers/features/circles.rs`); the build makes
+   (`#[wasm_bindgen(js_name = addCircles)]` in `legacy/crates/renderers/wgpu/src/render/layers/features/circles.rs`); the build makes
    their TypeScript types (`packages/typescript/src/wasm/isard_webgpu.d.ts`).
 3. **The engine**: the layer itself, its state and draw list without a GPU (`CircleLayer` in
-   `crates/scene/src/data/circles.rs`, re-exported by `render/layers/features/circles.rs`), drawn each frame among the
-   others (`engine/frame.rs`) by wgpu or Metal, its WGSL in the core, one source for every renderer (`crates/core/src/draw/shaders/layers/features/circles.wgsl`). What does not need the GPU (geometry,
-   tile selection, label placement) lives in `crates/core`, the domain computations (projections, the geoid, the
+   `legacy/crates/scene/src/data/circles.rs`, re-exported by `render/layers/features/circles.rs`), drawn each frame among the
+   others (`engine/frame.rs`) by wgpu or Metal, its WGSL in the core, one source for every renderer (`legacy/crates/core/src/draw/shaders/layers/features/circles.wgsl`). What does not need the GPU (geometry,
+   tile selection, label placement) lives in `legacy/crates/core`, the domain computations (projections, the geoid, the
    convergence) in `crates/geodesy`, tested natively (`cargo test`).
 4. **The example and the docs**: the example in its five versions, its page in `docs/` and its entry in
    `docs/examples/catalog.ts` (below), the method in `docs/api.md`.
@@ -162,7 +162,7 @@ The engine is built twice, through WebGPU and through WebGL2 (`--no-default-feat
 backend without its WebGPU one): the same Rust and the same WGSL,
 which wgpu translates to GLSL. A difference between the two shows in `bun run port <examples>`, which draws each
 example both ways (`--browser=firefox` in Firefox, whose WebGL is the fallback's on Linux); the pitfalls met are in
-`crates/renderers/wgpu/README.md`.
+`legacy/crates/renderers/wgpu/README.md`.
 
 ## Checking a change
 

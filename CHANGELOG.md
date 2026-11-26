@@ -14,6 +14,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   whole files, not in git, written first by `bun run build` (`bun run api` alone): `GeoMap` extends the generated
   `GeoMapApi`, `GeoMapOptions` the generated `GeoMapSettings`, Python's `Map` the generated `MapApi`.
 
+### Changed
+
+- The former base's crates moved to `legacy/crates/` (`core`, `engine`, `scene`, `renderers/*`, `tiles3d`, `lidar`,
+  `weather`, `tools`), frozen (fixes only), while the target architecture is built in `crates/`, where `geodesy`
+  stays. `bun run lint` fails when a crate of `crates/` depends on one of `legacy/` (`scripts/lint/dependency-rule.ts`);
+  the package, the native app and the crates' names are unchanged.
+
 ### Fixed
 
 - The OGC API - Features and Vector tiles in another grid examples drawn again: ldproxy's demonstration of the

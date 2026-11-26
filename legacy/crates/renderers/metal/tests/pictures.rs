@@ -1,0 +1,2447 @@
+//! The second renderer's proof (#529): the scenes of `isard-wgpu`'s native tests `blocks_alone` (a grid of blocks and
+//! a translucent tower), `vector_blocks_alone` (a vector style's tiles: a fill, solid blocks with their windows, a
+//! translucent tower), no ground, no sun, and `raster_alone` (the ground: a raster layer over Web Mercator's plane, its
+//! tiles in a pool written as the host's images are copied in), made by the scene (`isard-scene`) into Metal's memory,
+//! prepared from the same camera, drawn by `isard-metal` from their draw lists, and compared with the pictures wgpu drew
+//! of them (`legacy/crates/renderers/wgpu/data/native/`) as the visual tests compare theirs. Without Metal (not an Apple system,
+//! no device), a test says so and passes.
+
+#![cfg(target_vendor = "apple")]
+
+use glam::DVec2;
+use isard_core::cartography::symbols::{self as symbols_core, collision};
+use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays};
+use isard_core::cartography::vector_tiles::{self, TileFills, TileLines};
+use isard_core::city::extrusion::Roofs;
+use isard_core::city::models::Instance;
+use isard_core::draw::effect::EffectDraw;
+use isard_core::draw::gpu::ArrayFormat;
+use isard_core::draw::gpu::Gpu;
+use isard_core::draw::graph::Drawn;
+use isard_core::draw::{DrawList, Resources};
+use isard_core::mesh::polylines::Polylines;
+use isard_core::mesh::shapes::Polygons;
+use isard_core::networks::NetworkStyle;
+use isard_core::pick;
+use isard_core::raster::cache::Motion;
+use isard_core::relief::terrain_levels;
+use isard_core::style::stops_of;
+use isard_core::view::camera::Camera;
+use isard_core::view::camera::ReliefTops;
+use isard_core::view::tiles::TileId;
+use isard_metal::draw::Renderer;
+use isard_scene::Frame;
+use isard_scene::backdrop::{Backdrop, depth};
+use isard_scene::cartography::symbols::SymbolLayer;
+use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
+use isard_scene::city::extrusions::ExtrusionLayer;
+use isard_scene::city::meshes::Mesh as SceneMesh;
+use isard_scene::city::models::ModelLayer;
+use isard_scene::city::tiles3d::{FINEST, Look as TileLook, Ordered, Tile, TileDraws};
+use isard_scene::city::volumes::VolumeLayer;
+use isard_scene::data::circles::CircleLayer;
+use isard_scene::data::fills::FillLayer;
+use isard_scene::data::lines::LineLayer;
+use isard_scene::effects::Effects;
+use isard_scene::graph::{Scene, Targets, walk};
+use isard_scene::ground::{Clock, Grid, Ground, Look};
+use isard_scene::networks::network::NetworkLayer;
+use isard_scene::raster::{Kind, RasterTiles};
+use isard_scene::shadows::{Shadows, Sun};
+use isard_scene::weather::flow::FlowLayer;
+use isard_test_scenes::*;
+use isard_weather::flow::Spawn;
+use std::io::Write;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+/// The frame's background where nothing is drawn (wgpu's, no ground)
+const CLEAR: [f64; 4] = [242.0 / 255.0, 242.0 / 255.0, 240.0 / 255.0, 1.0];
+
+/// A block: its place east and north of the center (metres), its height (metres) and color
+type Block = ((f64, f64), f64, [f32; 4]);
+
+/// `blocks_alone`'s grid of blocks rising towards its far corner
+fn grid() -> Vec<Block> {
+    (0..25)
+        .map(|i| {
+            let (column, row) = (f64::from(i % 5) - 2.0, f64::from(i / 5) - 2.0);
+            let shade = 0.4 + 0.12 * (column + 2.0);
+
+            (
+                (column * 60.0, row * 60.0),
+                12.0 + 6.0 * f64::from(i),
+                [shade as f32, 0.55, 0.9 - shade as f32 / 2.0, 1.0],
+            )
+        })
+        .collect()
+}
+
+/// An extrusion layer of square blocks `side` metres each round `center`, as `blocks_alone` adds them through the page
+/// API (`setExtrusionBatch`, `setFeatureStyle`)
+fn layer(gpu: &dyn Gpu, center: DVec2, blocks: &[Block], side: f64) -> ExtrusionLayer {
+    let lat = (std::f64::consts::PI * (1.0 - 2.0 * center.y)).sinh().atan();
+    let unit = 1.0 / (WORLD_METRES * lat.cos());
+    let points: Vec<DVec2> = blocks
+        .iter()
+        .flat_map(|&((east, north), _, _)| {
+            let at = DVec2::new(center.x + east * unit, center.y - north * unit);
+            let half = side / 2.0 * unit;
+
+            [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0)]
+                .map(|(x, y)| at + DVec2::new(x, y) * half)
+        })
+        .collect();
+    let count = blocks.len() as u32;
+    let ring_start: Vec<u32> = (0..=count).map(|i| i * 5).collect();
+    let polygon_start: Vec<u32> = (0..=count).collect();
+    let feature: Vec<u32> = (0..count).collect();
+    let style: Vec<f32> = blocks
+        .iter()
+        .flat_map(|&(_, height, color)| {
+            let mut floats = [0.0; STYLE_FLOATS];
+
+            floats[..4].copy_from_slice(&color);
+            floats[4..8].copy_from_slice(&color);
+            floats[12..16].fill(height as f32);
+
+            floats
+        })
+        .collect();
+    let zeros = vec![0; blocks.len()];
+    let heights = vec![0.0; blocks.len()];
+    let mut layer = ExtrusionLayer::new(gpu);
+
+    layer
+        .set_batch(
+            gpu,
+            0,
+            (
+                &Polygons {
+                    points: &points,
+                    ring_start: &ring_start,
+                    polygon_start: &polygon_start,
+                },
+                &feature,
+                blocks.len(),
+            ),
+            Roofs {
+                shapes: &zeros,
+                heights: &heights,
+                metres: 1.0 / unit,
+                ..Roofs::default()
+            },
+        )
+        .expect("a batch of blocks");
+    for features in layer.features(None) {
+        features.set_style(gpu, &style);
+    }
+
+    layer
+}
+
+/// A PNG's size and pixels, RGBA (a model's image)
+fn decode_png(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes.to_vec()))
+        .read_info()
+        .expect("a PNG");
+    let mut pixels = vec![0; reader.output_buffer_size().expect("its size")];
+    let info = reader.next_frame(&mut pixels).expect("its pixels");
+
+    pixels.truncate(info.buffer_size());
+
+    (info.width, info.height, pixels)
+}
+
+/// wgpu's picture `name`, RGBA
+fn baseline(name: &str) -> Vec<u8> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../wgpu/data/native/{name}.png"));
+    let mut reader = png::Decoder::new(std::io::Cursor::new(std::fs::read(&path).expect("wgpu's picture")))
+        .read_info()
+        .expect("a PNG");
+    let mut pixels = vec![0; reader.output_buffer_size().expect("its size")];
+    let info = reader.next_frame(&mut pixels).expect("its pixels");
+
+    assert_eq!((info.width, info.height), (WIDTH, HEIGHT), "wgpu's picture's size");
+    pixels.truncate(info.buffer_size());
+
+    pixels
+}
+
+/// `pixels` written as a PNG at `path`
+fn write_png(path: &PathBuf, pixels: &[u8]) {
+    let file = std::fs::File::create(path).expect("the picture's file");
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), WIDTH, HEIGHT);
+
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(pixels))
+        .expect("the picture written");
+}
+
+/// The native tests' camera: `blocks_alone`'s, at their size
+fn camera() -> Camera {
+    let mut camera = Camera::new(CENTER.0, CENTER.1, 15.6);
+
+    camera.set_view(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    camera
+}
+
+/// A frame of `camera` on flat ground, by day, with no image of the backend's
+fn frame<'a>(gpu: &'a dyn Gpu, (camera, view): (&'a Camera, &'a isard_core::view::camera::View)) -> Frame<'a> {
+    Frame {
+        gpu,
+        camera,
+        view,
+        sun: None,
+        pixel_ratio: 1.0,
+        relief: None,
+        drape: None,
+        night: 0.0,
+        canvas: (WIDTH, HEIGHT),
+        effect_ids: false,
+        now: 0.0,
+        float_targets: true,
+        images: isard_scene::Images::default(),
+    }
+}
+
+/// `lists` drawn by `renderer` from `view`, written to the test's folder as `metal-<name>.png`, compared with wgpu's
+/// picture `name`
+fn compare(
+    renderer: &Renderer,
+    view: &isard_core::view::camera::View,
+    lists: &[(&DrawList, &dyn Resources)],
+    name: &str,
+) {
+    compare_cut(renderer, (view, &isard_core::draw::view::NO_CLIP), lists, name);
+}
+
+/// The same, cut by `clip` (the clipping volume in the view's local frame)
+fn compare_cut(
+    renderer: &Renderer,
+    (view, clip): (&isard_core::view::camera::View, &isard_core::draw::view::Clip),
+    lists: &[(&DrawList, &dyn Resources)],
+    name: &str,
+) {
+    let scene = Scene {
+        ground: Vec::new(),
+        view,
+        backdrop: None,
+        layers: lists.iter().map(|&l| l.into()).collect(),
+        copies: &[],
+        shadows: None,
+        depth_copy: None,
+        clip: *clip,
+    };
+
+    compare_nodes(renderer, &walk(&scene, &Targets::default()), name);
+}
+
+/// A scene under `sun` drawn through the frame's graph (`walk`) and compared with wgpu's picture `name`: the `solid`
+/// lists' depth from the sun into its map and from the camera, then the frame (the ground, the lists, the shadows and
+/// the night multiplied into them, the lists' lights added on the depth drawn)
+fn compare_sunlit(
+    renderer: &Renderer,
+    (view, ground): (&isard_core::view::camera::View, (&DrawList, &dyn Resources)),
+    solid: &[(&DrawList, &dyn Resources)],
+    (sun, name): (Sun, &str),
+) {
+    let gpu = renderer.memory();
+    let mut shadows = Shadows::new(gpu, sun);
+    let sun_view = shadows.sun_view(view);
+    let mut targets = Targets::default();
+
+    targets
+        .prepare(gpu, (WIDTH, HEIGHT), (true, true, false))
+        .expect("the frame's targets");
+    shadows.prepare(
+        gpu,
+        (view, &sun_view),
+        ((WIDTH, HEIGHT), true),
+        (
+            targets.camera_depth().expect("the camera's depth"),
+            targets.sun_map().expect("the sun's map"),
+        ),
+    );
+
+    let scene = Scene {
+        ground: Vec::new(),
+        view,
+        backdrop: None,
+        layers: std::iter::once(ground)
+            .chain(solid.iter().copied())
+            .map(Into::into)
+            .collect(),
+        copies: &[],
+        shadows: Some((&shadows, &sun_view)),
+        depth_copy: None,
+        clip: isard_core::draw::view::NO_CLIP,
+    };
+
+    compare_nodes(renderer, &walk(&scene, &targets), name);
+}
+
+/// The frame's `nodes` drawn by `renderer` in turn, written to the test's folder as `metal-<name>.png`, compared with
+/// wgpu's picture `name`
+fn compare_nodes(renderer: &Renderer, nodes: &[Drawn<'_>], name: &str) {
+    compare_with_effects(renderer, (nodes, &[]), name);
+}
+
+/// The same, the page's `effects` drawn over the frame
+fn compare_with_effects(renderer: &Renderer, (nodes, effects): (&[Drawn<'_>], &[EffectDraw<'_>]), name: &str) {
+    let drawn = renderer
+        .draw_nodes(nodes, effects, CLEAR, (WIDTH, HEIGHT))
+        .unwrap_or_else(|e| panic!("drawn on {}: {e}", renderer.name()));
+    let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("metal-{name}.png"));
+
+    write_png(&out, &drawn);
+
+    let max = 35_215.0 * THRESHOLD * THRESHOLD;
+    let expected = baseline(name);
+    let apart = drawn
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(expected.as_chunks::<4>().0)
+        .filter(|(a, b)| color_delta(**a, **b) > max)
+        .count() as f64
+        / f64::from(WIDTH * HEIGHT);
+
+    assert!(
+        apart <= MAX_DIFF,
+        "{name}: {:.3} % of the pixels apart from wgpu's, drawn on {}: {}",
+        apart * 100.0,
+        renderer.name(),
+        out.display()
+    );
+}
+
+#[test]
+fn blocks() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let mut layers = [layer(gpu, center, &grid(), 30.0), layer(gpu, center, &TOWER, 40.0)];
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    for layer in &mut layers {
+        layer.prepare(&frame);
+    }
+
+    let lists: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
+
+    compare(&renderer, &view, &lists, "blocks-alone");
+    // `isard-wgpu`'s `blocks_clipped`: cut by `CITY_CLIP`, the blocks' pipelines the cut variant
+    compare_cut(&renderer, (&view, &city_clip(&view)), &lists, "blocks_clipped");
+}
+
+/// `CITY_CLIP` in `view`'s local frame
+fn city_clip(view: &isard_core::view::camera::View) -> isard_core::draw::view::Clip {
+    isard_core::analysis::clip::ClipVolume::from_page(&CITY_CLIP, &[], &TILESET_SECTION)
+        .map_or(isard_core::draw::view::NO_CLIP, |volume| volume.in_view(view, 0.0))
+}
+
+/// A square of `vector_blocks_alone`'s tiles: its place east and north of the center, its side (metres), its height
+/// (metres) and color; and its sublayer (0 the fill, 1 the solid blocks, 2 the translucent ones)
+type Square = (u16, ((f64, f64), f64, f64, [f32; 4]));
+
+/// Tile `key` installed in `layer` as the page API does it (`setVectorTile`, then `setFeatureStyle` with the key):
+/// its squares round `center`, tessellated flat, each its feature, styled
+fn add_vector_tile(
+    layer: &mut VectorLayer,
+    gpu: &dyn Gpu,
+    (key, center): (u32, DVec2),
+    (squares, lines): (&[Square], &[Line]),
+) {
+    let lat = (std::f64::consts::PI * (1.0 - 2.0 * center.y)).sinh().atan();
+    let unit = 1.0 / (WORLD_METRES * lat.cos());
+    let points: Vec<DVec2> = squares
+        .iter()
+        .flat_map(|&(_, ((east, north), side, _, _))| {
+            let at = DVec2::new(center.x + east * unit, center.y - north * unit);
+            let half = side / 2.0 * unit;
+
+            [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0)]
+                .map(|(x, y)| at + DVec2::new(x, y) * half)
+        })
+        .collect();
+    let count = squares.len() as u32;
+    let ring_start: Vec<u32> = (0..=count).map(|i| i * 5).collect();
+    let polygon_start: Vec<u32> = (0..=count).collect();
+    let feature: Vec<u32> = (0..count).collect();
+    let sublayer: Vec<u16> = squares
+        .iter()
+        .map(|&(s, _)| s)
+        .chain(lines.iter().map(|&(s, ..)| s))
+        .collect();
+    // The first polygon of each sublayer, and the end; the same of the lines, their features after the polygons'
+    let fill_start: Vec<u32> = (0..=3u16)
+        .map(|s| squares.iter().filter(|&&(of, _)| of < s).count() as u32)
+        .collect();
+    let line_start: Vec<u32> = (0..=3u16)
+        .map(|s| lines.iter().filter(|&&(of, ..)| of < s).count() as u32)
+        .collect();
+    let line_points: Vec<f64> = lines
+        .iter()
+        .flat_map(|(_, points, ..)| points.iter())
+        .flat_map(|&(east, north)| [center.x + east * unit, center.y - north * unit])
+        .collect();
+    let line_first: Vec<u32> = std::iter::once(0)
+        .chain(lines.iter().scan(0, |end, (_, points, ..)| {
+            *end += points.len() as u32;
+            Some(*end)
+        }))
+        .collect();
+    let line_feature: Vec<u32> = (count..count + lines.len() as u32).collect();
+    let raised = layer.raised();
+    let fills = TileFills {
+        polygons: Polygons {
+            points: &points,
+            ring_start: &ring_start,
+            polygon_start: &polygon_start,
+        },
+        feature: &feature,
+        start: &fill_start,
+        raised: &raised,
+        tile: None,
+        roofs: Roofs {
+            metres: 1.0 / unit,
+            ..Roofs::default()
+        },
+    };
+    let tile_lines = TileLines {
+        lines: Polylines {
+            points: &line_points,
+            start: &line_first,
+            feature: &line_feature,
+        },
+        start: &line_start,
+    };
+    let mesh = vector_tiles::tessellate(&fills, &tile_lines, false);
+    let ready = ReadyTile {
+        vertices: bytemuck::cast_slice(&mesh.vertices),
+        indices: &mesh.indices,
+        fill_ranges: mesh.fill_ranges,
+        prism: mesh.prism,
+        pieces: bytemuck::cast_slice(&mesh.pieces),
+        line_table: &mesh.line_table,
+        line_ranges: mesh.line_ranges,
+        blocks: bytemuck::cast_slice(&mesh.blocks),
+        block_indices: &mesh.block_indices,
+        block_ranges: mesh.block_ranges,
+        min: mesh.min,
+        max: mesh.max,
+    };
+    let style: Vec<f32> = squares
+        .iter()
+        .flat_map(|&(_, (_, _, height, color))| {
+            let mut floats = [0.0; STYLE_FLOATS];
+
+            // The same color at either end of a vector tile's zooms
+            floats[..4].copy_from_slice(&color);
+            floats[4..8].copy_from_slice(&color);
+            floats[12..16].fill(height as f32);
+
+            floats
+        })
+        .chain(lines.iter().flat_map(|&(_, _, width, color)| {
+            let mut floats = [0.0; STYLE_FLOATS];
+
+            floats[..4].copy_from_slice(&color);
+            floats[4..8].copy_from_slice(&color);
+            floats[12..16].fill(width);
+
+            floats
+        }))
+        .collect();
+
+    layer
+        .install(gpu, key, &ready, (&fills, &sublayer))
+        .expect("a vector tile");
+    for features in layer.features(Some(key)) {
+        features.set_style(gpu, &style);
+    }
+}
+
+/// `isard-wgpu`'s `vector_lines` (`basic`'s basemap without its labels): a vector style's fill, an opaque road and a
+/// translucent line crossing itself, each pixel of it blended once (`Stencil::Once`), drawn from the scene's vector
+/// layer
+#[test]
+fn vector_lines() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer = VectorLayer::new(gpu);
+
+    // A fill, two line sublayers (`isard-wgpu`'s `LINE_SUBLAYERS`)
+    layer.sublayers = Sublayer::parse(&SublayerArrays {
+        kinds: &[0, 1, 1],
+        zooms: &[],
+        visible: &[],
+        dashes: &[],
+        opacities: &[],
+        caps: &[],
+        lit: &[],
+        joins: &[],
+        translates: &[],
+        patterned: &[],
+    });
+
+    let ground: [Square; 1] = [(0, ((0.0, 0.0), 400.0, 0.0, [0.35, 0.5, 0.3, 1.0]))];
+
+    add_vector_tile(&mut layer, gpu, (0, mercator_center()), (&ground, &LINES));
+
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    if layer.prepare(&frame) {
+        layer.finish(&frame);
+    }
+
+    compare(&renderer, &view, &[(&layer.list, &layer)], "vector-lines");
+}
+
+/// `isard-wgpu`'s `vector_blocks`' layer: a fill, solid blocks, translucent blocks (its `VECTOR_SUBLAYERS`, as
+/// `setVectorSublayers` parses them), its two tiles, their walls' windows shown
+fn vector_blocks_layer(gpu: &dyn Gpu) -> VectorLayer {
+    let mut layer = VectorLayer::new(gpu);
+
+    layer.sublayers = Sublayer::parse(&SublayerArrays {
+        kinds: &[0, 2, 2],
+        zooms: &[],
+        visible: &[],
+        dashes: &[],
+        opacities: &[],
+        caps: &[],
+        lit: &[],
+        joins: &[],
+        translates: &[],
+        patterned: &[],
+    });
+    for key in 0..2 {
+        add_vector_tile(&mut layer, gpu, (key, mercator_center()), (&vector_tile(key), &[]));
+    }
+    layer.facades = true;
+
+    layer
+}
+
+/// `isard-wgpu`'s `frame_time` on Metal: the frame of `vector_blocks` at night (the raster, the vector style's fills
+/// and blocks, the sun's map, the camera's depth, the night and the lights), each prepared by the scene, walked from
+/// its graph and encoded, then drawn: its CPU time and whole time until the GPU is done, the median of
+/// `TIMED_FRAMES` (ms), the camera turned a little each frame as wgpu's. `cargo test --release -p isard-metal --test
+/// pictures -- --ignored --nocapture frame_time`
+#[test]
+#[ignore = "a timing, run on a quiet machine"]
+fn frame_time() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer = vector_blocks_layer(gpu);
+    let mut raster = raster(gpu, &camera().view(), &ReliefTops::default());
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let mut shadows = Shadows::new(gpu, Sun::new(f64::NAN, f64::NAN, 0.0, 0.9).expect("a night"));
+    let mut targets = Targets::default();
+
+    targets
+        .prepare(gpu, (WIDTH, HEIGHT), (true, true, false))
+        .expect("the frame's targets");
+
+    // The last frame at the native tests' bearing: the picture compared below
+    let mut drawn = (0, 0);
+    let mut times: Vec<(f64, f64)> = (0..=2 * TIMED_FRAMES)
+        .map(|k| {
+            let mut camera = camera();
+
+            camera.set_view(CENTER.0, CENTER.1, 15.6, 55.0, if k % 2 == 0 { 20.0 } else { 20.001 });
+
+            let view = camera.view();
+            let start = std::time::Instant::now();
+            let frame = Frame {
+                night: 0.9,
+                ..frame(gpu, (&camera, &view))
+            };
+
+            gpu.release();
+            if layer.prepare(&frame) {
+                layer.finish(&frame);
+            }
+            ground.begin_frame();
+
+            let clock = Clock {
+                frame: k as u64 + LOADING_FRAMES + 1,
+                now: 0.0,
+                fade_ms: 0.0,
+            };
+            let index = ground
+                .draw(&view, &mut [&mut raster], None, clock, None)
+                .expect("tiles to draw");
+
+            ground.upload(gpu);
+
+            let ground_list = ground.list(index, &view);
+            let sun_view = shadows.sun_view(&view);
+
+            shadows.prepare(
+                gpu,
+                (&view, &sun_view),
+                ((WIDTH, HEIGHT), true),
+                (
+                    targets.camera_depth().expect("the camera's depth"),
+                    targets.sun_map().expect("the sun's map"),
+                ),
+            );
+
+            let scene = Scene {
+                ground: Vec::new(),
+                view: &view,
+                backdrop: None,
+                layers: vec![
+                    (&ground_list, &ground as &dyn Resources).into(),
+                    (&layer.list, &layer as &dyn Resources).into(),
+                ],
+                copies: &[],
+                shadows: Some((&shadows, &sun_view)),
+                depth_copy: None,
+                clip: isard_core::draw::view::NO_CLIP,
+            };
+            let prepared = start.elapsed().as_secs_f64() * 1000.0;
+            let nodes = walk(&scene, &targets);
+            let time = renderer
+                .time_nodes(&nodes, &[], CLEAR, (WIDTH, HEIGHT))
+                .expect("the frame drawn");
+
+            drawn = (time.passes, time.draws);
+            if k == 2 * TIMED_FRAMES {
+                // What it drew: wgpu's picture of the same frame
+                compare_nodes(&renderer, &nodes, "vector-blocks-at-night");
+            }
+
+            (prepared + time.cpu, prepared + time.whole)
+        })
+        .skip(TIMED_FRAMES)
+        .collect();
+    let median = |times: &mut Vec<(f64, f64)>, pick: fn(&(f64, f64)) -> f64| {
+        times.sort_by(|a, b| pick(a).total_cmp(&pick(b)));
+        pick(&times[times.len() / 2])
+    };
+    let (cpu, whole) = (median(&mut times, |t| t.0), median(&mut times, |t| t.1));
+
+    let _ = writeln!(
+        std::io::stdout(),
+        "Metal ({}): vector blocks at night ({} passes, {} draws, the picture wgpu's), CPU {cpu:.2} ms, whole frame \
+         {whole:.2} ms (median of {TIMED_FRAMES}; the frame's textures kept)",
+        renderer.name(),
+        drawn.0,
+        drawn.1
+    );
+}
+
+/// `isard-wgpu`'s `circles`: a circle layer facing the screen, tilted, drawn from the scene's circle layer
+/// (`isard_scene::data::circles`)
+/// `circles`' layer: its discs round `center` (`unit` Mercator units a metre), styled
+fn circle_layer(gpu: &dyn Gpu, center: DVec2, unit: f64) -> CircleLayer {
+    let points: Vec<f64> = circle_points()
+        .into_iter()
+        .flat_map(|(east, north)| [center.x + east * unit, center.y - north * unit])
+        .collect();
+    let feature: Vec<u32> = (0..35).collect();
+    let style: Vec<f32> = (0..35).flat_map(circle_style).collect();
+    let mut layer = CircleLayer::new(gpu, (&points, &feature), 35).expect("a circle layer");
+
+    layer.features.set_style(gpu, &style);
+
+    layer
+}
+
+#[test]
+fn circles() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let mut layer = circle_layer(gpu, center, unit_at(center));
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    layer.prepare(&frame);
+    compare(&renderer, &view, &[(layer.list(), &layer)], "circles");
+}
+
+/// Mercator units a metre at `center`
+fn unit_at(center: DVec2) -> f64 {
+    let lat = (std::f64::consts::PI * (1.0 - 2.0 * center.y)).sinh().atan();
+
+    1.0 / (WORLD_METRES * lat.cos())
+}
+
+/// `isard-wgpu`'s `feature_fills`: a fill layer on flat ground (a square with a hole, a triangle over it,
+/// translucent), drawn from the scene's fill layer (`isard_scene::data::fills`)
+#[test]
+fn feature_fills() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let (points, ring_start, polygon_start) = fill_geometry(center, unit_at(center), &FILL_POLYGONS);
+    let points = isard_core::view::anchor::points(&points);
+    let polygons = Polygons {
+        points: &points,
+        ring_start: &ring_start,
+        polygon_start: &polygon_start,
+    };
+    let mut fills = FillLayer::new(gpu, &polygons, &[0, 1], 2).expect("a fill layer");
+    let style: Vec<f32> = FILL_COLORS.iter().flat_map(|&color| fill_style(color)).collect();
+
+    fills.features.set_style(gpu, &style);
+
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    fills.prepare(&frame);
+    compare(&renderer, &view, &[(fills.list(), &fills)], "feature-fills");
+}
+
+/// `isard-wgpu`'s `fills_over_relief`: a fill layer of one color over `raster_over_relief`'s ground, a shadow volume
+/// counted behind the ground then colored, drawn from the scene's fill layer
+#[test]
+fn fills_over_relief() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut camera = Camera::new(CENTER.0, CENTER.1, 10.0);
+
+    camera.set_view(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let mut relief = relief(gpu, &mut camera);
+    let view = camera.view();
+    let tops = ReliefTops::new(relief.tops(1.0));
+    let mut raster = raster(gpu, &view, &tops);
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: LOADING_FRAMES + 1,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let index = ground
+        .draw(&view, &mut [&mut raster], Some((&mut relief, 1.0)), clock, None)
+        .expect("tiles to draw");
+
+    ground.upload(gpu);
+
+    let list = ground.list(index, &view);
+    let center = mercator_center();
+    let (points, ring_start, polygon_start) = fill_geometry(center, unit_at(center) * 1000.0, &[&RELIEF_POLYGON]);
+    let points = isard_core::view::anchor::points(&points);
+    let polygons = Polygons {
+        points: &points,
+        ring_start: &ring_start,
+        polygon_start: &polygon_start,
+    };
+    let mut fills = FillLayer::new(gpu, &polygons, &[0], 1).expect("a fill layer");
+
+    fills.features.set_style(gpu, &fill_style([0.95, 0.6, 0.1, 0.6]));
+
+    let frame = Frame {
+        relief: Some((&relief, 1.0)),
+        ..frame(gpu, (&camera, &view))
+    };
+
+    fills.prepare(&frame);
+    compare(
+        &renderer,
+        &view,
+        &[(&list, &ground), (fills.list(), &fills)],
+        "fills-over-relief",
+    );
+}
+
+/// `isard-wgpu`'s `feature_volumes`: a volume layer (a square with a hole from the ground, a triangle in the air over
+/// it), drawn from the scene's volume layer (`isard_scene::data::volumes`)
+#[test]
+fn feature_volumes() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let (points, ring_start, polygon_start) = fill_geometry(center, unit_at(center), &FILL_POLYGONS);
+    let points = isard_core::view::anchor::points(&points);
+    let polygons = Polygons {
+        points: &points,
+        ring_start: &ring_start,
+        polygon_start: &polygon_start,
+    };
+    let mut volumes = VolumeLayer::new(gpu, &polygons, &[0, 1], 2).expect("a volume layer");
+    let style: Vec<f32> = FILL_COLORS.iter().flat_map(|&color| volume_style(color)).collect();
+
+    volumes.features.set_style(gpu, &style);
+    volumes.set_heights(gpu, &VOLUME_HEIGHTS);
+
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    volumes.prepare(&frame);
+    compare(&renderer, &view, &[(volumes.list(), &volumes)], "feature-volumes");
+}
+
+/// `isard-wgpu`'s `network`: a grid of streets on flat ground colored by a front from a corner, drawn from the scene's
+/// network (`isard_scene::networks::network`)
+#[test]
+fn network() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let (mercator, edges, values) = network_grid(center, unit_at(center), (6, 80.0));
+    let style = NetworkStyle::from_floats(&network_style(6.0, (0.0, 0.0), 600.0)).expect("a style");
+    let mut network = NetworkLayer::new(gpu, &mercator, &edges, None, None, style).expect("a network");
+
+    network.set_values(gpu, &values);
+
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    network.prepare(&frame, None);
+    compare(&renderer, &view, &[(network.list(), &network)], "network");
+}
+
+/// `isard-wgpu`'s `network_over_relief`: a network over `raster_over_relief`'s ground, its halo drawn directly
+/// before its lines, drawn from the scene's network
+#[test]
+fn network_over_relief() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut camera = Camera::new(CENTER.0, CENTER.1, 10.0);
+
+    camera.set_view(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let mut relief = relief(gpu, &mut camera);
+    let view = camera.view();
+    let tops = ReliefTops::new(relief.tops(1.0));
+    let mut raster = raster(gpu, &view, &tops);
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: LOADING_FRAMES + 1,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let index = ground
+        .draw(&view, &mut [&mut raster], Some((&mut relief, 1.0)), clock, None)
+        .expect("tiles to draw");
+
+    ground.upload(gpu);
+
+    let list = ground.list(index, &view);
+    let center = mercator_center();
+    let (mercator, edges, values) = network_grid(center, unit_at(center), (7, 3000.0));
+    let style = NetworkStyle::from_floats(&network_style(4.0, (18.0, 0.4), 720.0)).expect("a style");
+    let mut network = NetworkLayer::new(gpu, &mercator, &edges, None, None, style).expect("a network");
+
+    network.set_values(gpu, &values);
+
+    let frame = Frame {
+        relief: Some((&relief, 1.0)),
+        ..frame(gpu, (&camera, &view))
+    };
+
+    network.prepare(&frame, None);
+    compare(
+        &renderer,
+        &view,
+        &[(&list, &ground), (network.list(), &network)],
+        "network-over-relief",
+    );
+}
+
+/// `isard-wgpu`'s `flow`: wind particles moved for a second on flat ground, their trails drawn from the scene's flow
+/// (`isard_scene::weather::flow`)
+#[test]
+fn flow() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let camera = camera();
+    let mut flow = FlowLayer::new(gpu, 4096, 16).expect("a flow");
+    let (u, v, bounds) = flow_field();
+    let spawn = Spawn::new(&camera, camera.view_bounds());
+
+    flow.set_field((4, 4), (u, v), &bounds);
+    flow.flow
+        .set_style(&FLOW_SPEEDS, &FLOW_COLORS, [2.0, 1.0, 0.0], 80.0, 40.0);
+    for _ in 0..FLOW_STEPS {
+        flow.step(gpu, 1.0 / 30.0, &spawn);
+    }
+
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    flow.prepare(&frame);
+    compare(&renderer, &view, &[(flow.list(), &flow)], "flow");
+}
+
+/// `isard-wgpu`'s `symbols`: four words of distance field glyphs placed and faded in, drawn from the scene's symbol
+/// layer (`isard_scene::cartography::symbols`) over a glyph atlas of the GPU's memory
+#[test]
+fn symbols() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let (anchors, boxes, styles, quads) = symbol_labels(center, unit_at(center));
+    let atlas = gpu.atlas(ArrayFormat::R8, (64, 64), Some(1)).expect("a glyph atlas");
+
+    gpu.write_region(&atlas, 0, (0, 0), (64, 64), &glyph_page());
+
+    let mut symbols = SymbolLayer::new(gpu).expect("a symbol layer");
+
+    symbols
+        .set_labels(gpu, (&anchors, &boxes, &styles), &quads, &[])
+        .expect("labels");
+
+    let style = &mut symbols.labels.style;
+
+    style.size = stops_of(&SYMBOL_STOPS).expect("stops");
+    style.opacity = style.size;
+    (style.min_zoom, style.max_zoom, style.visible, style.occluded) = (0.0, 24.0, true, false);
+
+    let camera = camera();
+    let view = camera.view();
+    let copies = view.copies();
+    let mut grid = collision::Grid::new(camera.width, camera.height);
+
+    symbols.labels.place(
+        &symbols_core::Scene {
+            camera: &camera,
+            view: &view,
+            copies: &copies,
+            relief: None,
+        },
+        &mut grid,
+        true,
+    );
+    symbols.labels.commit();
+
+    let frame = Frame {
+        images: isard_scene::Images {
+            glyphs: Some((atlas.object(), (64, 64))),
+            ..isard_scene::Images::default()
+        },
+        ..frame(gpu, (&camera, &view))
+    };
+
+    gpu.release();
+    // Faded in: from nothing, then a fade's length on
+    symbols.prepare(&frame, 0.0);
+    symbols.prepare(&frame, 1000.0);
+    compare(&renderer, &view, &[(symbols.list(), &symbols)], "symbols");
+}
+
+/// `isard-wgpu`'s `picking`: the same layers (volumes, lines on the ground, discs) picked by Metal's picking pass
+/// (`Renderer::pick`) at the same points, each answer as wgpu's (`data/native/picking.txt`)
+#[test]
+fn picking() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let unit = unit_at(center);
+    let (points, ring_start, polygon_start) = fill_geometry(center, unit, &FILL_POLYGONS);
+    let points = isard_core::view::anchor::points(&points);
+    let polygons = Polygons {
+        points: &points,
+        ring_start: &ring_start,
+        polygon_start: &polygon_start,
+    };
+    let mut volumes = VolumeLayer::new(gpu, &polygons, &[0, 1], 2).expect("a volume layer");
+    let style: Vec<f32> = FILL_COLORS.iter().flat_map(|&color| volume_style(color)).collect();
+
+    volumes.features.set_style(gpu, &style);
+    volumes.set_heights(gpu, &VOLUME_HEIGHTS);
+
+    let ground: Vec<&[(f64, f64)]> = LINES.iter().map(|&(_, points, ..)| points).collect();
+    let (points, start, feature) = line_geometry(center, unit, &ground);
+    let geometry = Polylines {
+        points: &points,
+        start: &start,
+        feature: &feature,
+    };
+    let mut lines = LineLayer::new(gpu, &geometry, (&[], false), LINES.len()).expect("a line layer");
+    let style: Vec<f32> = LINES
+        .iter()
+        .flat_map(|&(_, _, width, color)| line_style(color, width))
+        .collect();
+
+    lines.features.set_style(gpu, &style);
+
+    let mut circles = circle_layer(gpu, center, unit);
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    volumes.prepare(&frame);
+    lines.prepare(&frame);
+    circles.prepare(&frame);
+
+    let layers: [(&DrawList, &dyn Resources); 3] = [
+        (volumes.list(), &volumes),
+        (lines.list(), &lines),
+        (circles.list(), &circles),
+    ];
+    let hits: Vec<Picked> = pick_points()
+        .into_iter()
+        .map(|(x, y)| {
+            let block = pick::Block::around((x as i32, y as i32), 0.0, (WIDTH as i32, HEIGHT as i32));
+            let pixels = renderer
+                .pick(&view, (None, &layers), (WIDTH, HEIGHT), &block)
+                .expect("a picking pass");
+
+            ((x, y), block.hit(&pixels, &[0, 1, 2]))
+        })
+        .collect();
+
+    check_picks("picking", &hits);
+}
+
+/// `isard-wgpu`'s `picking_over_relief`: `circles`' discs spread over `raster_over_relief`'s hill, picked by Metal over
+/// the relief's depth (the ground's picking steps first), each answer as wgpu's
+#[test]
+fn picking_over_relief() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut camera = Camera::new(CENTER.0, CENTER.1, 10.0);
+
+    camera.set_view(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let mut relief = relief(gpu, &mut camera);
+    let view = camera.view();
+    let tops = ReliefTops::new(relief.tops(1.0));
+    let mut raster = raster(gpu, &view, &tops);
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: LOADING_FRAMES + 1,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let index = ground
+        .draw(&view, &mut [&mut raster], Some((&mut relief, 1.0)), clock, None)
+        .expect("tiles to draw");
+
+    ground.upload(gpu);
+
+    let list = ground.list(index, &view);
+    let center = mercator_center();
+    let mut circles = circle_layer(gpu, center, unit_at(center) * RELIEF_CIRCLES);
+    let frame = Frame {
+        relief: Some((&relief, 1.0)),
+        ..frame(gpu, (&camera, &view))
+    };
+
+    circles.prepare(&frame);
+
+    let layers: [(&DrawList, &dyn Resources); 1] = [(circles.list(), &circles)];
+    let hits: Vec<Picked> = pick_points()
+        .into_iter()
+        .map(|(x, y)| {
+            let block = pick::Block::around((x as i32, y as i32), PICK_RADIUS, (WIDTH as i32, HEIGHT as i32));
+            let pixels = renderer
+                .pick(&view, (Some((&list, &ground)), &layers), (WIDTH, HEIGHT), &block)
+                .expect("a picking pass");
+
+            ((x, y), block.hit(&pixels, &[0]))
+        })
+        .collect();
+
+    check_picks("picking-over-relief", &hits);
+}
+
+/// Compares Metal's picking answers with wgpu's (`data/native/<name>.txt`)
+fn check_picks(name: &str, hits: &[Picked]) {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../wgpu/data/native/{name}.txt"));
+
+    assert_eq!(
+        pick_lines(hits),
+        std::fs::read_to_string(&path).expect("wgpu's answers"),
+        "{name}"
+    );
+}
+
+/// `isard-wgpu`'s `effect_ids`: `picking`'s layers and an effect reading the features' ids, drawn from the scene's
+/// graph (its `ids` node: the picking pass over the canvas into a target, each layer's ordinal in turn)
+#[test]
+fn effect_ids() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let unit = unit_at(center);
+    let (points, ring_start, polygon_start) = fill_geometry(center, unit, &FILL_POLYGONS);
+    let points = isard_core::view::anchor::points(&points);
+    let polygons = Polygons {
+        points: &points,
+        ring_start: &ring_start,
+        polygon_start: &polygon_start,
+    };
+    let mut volumes = VolumeLayer::new(gpu, &polygons, &[0, 1], 2).expect("a volume layer");
+    let style: Vec<f32> = FILL_COLORS.iter().flat_map(|&color| volume_style(color)).collect();
+
+    volumes.features.set_style(gpu, &style);
+    volumes.set_heights(gpu, &VOLUME_HEIGHTS);
+
+    let ground: Vec<&[(f64, f64)]> = LINES.iter().map(|&(_, points, ..)| points).collect();
+    let (points, start, feature) = line_geometry(center, unit, &ground);
+    let geometry = Polylines {
+        points: &points,
+        start: &start,
+        feature: &feature,
+    };
+    let mut lines = LineLayer::new(gpu, &geometry, (&[], false), LINES.len()).expect("a line layer");
+    let style: Vec<f32> = LINES
+        .iter()
+        .flat_map(|&(_, _, width, color)| line_style(color, width))
+        .collect();
+
+    lines.features.set_style(gpu, &style);
+
+    let mut circles = circle_layer(gpu, center, unit);
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    volumes.prepare(&frame);
+    lines.prepare(&frame);
+    circles.prepare(&frame);
+
+    let mut effects = Effects::new(gpu);
+    let id = effects.add(gpu, IDS_EFFECT, (0.0, false, true));
+
+    effects.set_compiled(id);
+    // The layers' ids by their ordinal: any, the effect telling only a layer from none
+    effects.set_layers(gpu, &[1, 2, 3]);
+
+    let mut targets = Targets::default();
+
+    targets
+        .prepare(gpu, (WIDTH, HEIGHT), (false, false, effects.wants_ids()))
+        .expect("the frame's targets");
+
+    let read = (None, targets.ids());
+
+    effects.prepare(gpu, &view, ((WIDTH, HEIGHT), 0.0, 1.0), read);
+
+    let scene = Scene {
+        ground: Vec::new(),
+        view: &view,
+        backdrop: None,
+        layers: vec![
+            (volumes.list(), &volumes as &dyn Resources).into(),
+            (lines.list(), &lines as &dyn Resources).into(),
+            (circles.list(), &circles as &dyn Resources).into(),
+        ],
+        copies: &[],
+        shadows: None,
+        depth_copy: None,
+        clip: isard_core::draw::view::NO_CLIP,
+    };
+
+    compare_with_effects(&renderer, (&walk(&scene, &targets), &effects.draws(read)), "effect-ids");
+}
+
+/// `isard-wgpu`'s `models`: its file (`data/native/model.glb`) decoded here, its image made a mipmapped image of the
+/// GPU's memory, drawn from the scene's model layer (`isard_scene::city::models`) at the same instances
+#[test]
+fn models() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../wgpu/data/native/model.glb");
+    let bytes = std::fs::read(path).expect("wgpu's model");
+    let mut mesh = tiles3d::decode::decode(&bytes, &glam::DMat4::IDENTITY, true, &[], &[]).expect("a model");
+    let images = mesh
+        .images
+        .iter()
+        .map(|(bytes, _)| {
+            let (width, height, rgba) = decode_png(bytes);
+            let image = gpu.image(&rgba, (width, height), true).expect("an image");
+
+            Some((image, rgba.len()))
+        })
+        .collect();
+    let reach = SceneMesh::reach(
+        mesh.anchor,
+        mesh.primitives
+            .iter()
+            .flat_map(|p| p.positions.as_chunks::<3>().0.iter().copied()),
+    );
+    let rig = mesh.rig.take();
+    let scene_mesh = SceneMesh::of_decoded(gpu, &mesh, images);
+    let mut models = ModelLayer::new(gpu, (Instance::parse(&model_instances()), false));
+
+    models.set_mesh(scene_mesh, rig, reach);
+
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    models.prepare(&frame);
+    compare(&renderer, &view, &[(models.list(), &models)], "models");
+    // `isard-wgpu`'s `models_clipped`: cut by `CITY_CLIP`, the models' pipelines the cut variant
+    compare_cut(
+        &renderer,
+        (&view, &city_clip(&view)),
+        &[(models.list(), &models)],
+        "models_clipped",
+    );
+}
+
+/// `isard-wgpu`'s `tiles3d`: a tileset of one tile (the models' file, decoded with its tile's transform), drawn from
+/// the scene's 3D Tiles draws (`isard_scene::city::tiles3d`), its mesh made as `isard-wgpu`'s layer makes it
+#[test]
+fn tiles3d() {
+    tileset_picture("tiles3d", false);
+}
+
+/// `isard-wgpu`'s `tiles3d_clipped`: the tile cut by `TILESET_CLIP`, its sections filled, the meshes' pipelines the cut
+/// variant (`CLIPPED` 1)
+#[test]
+fn tiles3d_clipped() {
+    tileset_picture("tiles3d_clipped", true);
+}
+
+/// The model's tile drawn by Metal from the scene's list, cut by `TILESET_CLIP` when `clip`, compared with wgpu's
+/// picture `name`
+fn tileset_picture(name: &str, clip: bool) {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut tree = tiles3d::tileset::Tree::default();
+    let root = tree
+        .add(tileset_json().as_bytes(), TILESET_URL, None)
+        .expect("the tileset");
+    let node = &tree.nodes[root];
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../wgpu/data/native/model.glb");
+    let bytes = std::fs::read(path).expect("wgpu's model");
+    let mesh = tiles3d::decode::decode(&bytes, &node.transform, node.y_up, &[], &[]).expect("a tile");
+    // Made as the layer makes them: compressed where opaque (`setTiles3dCompressTextures`, on by default)
+    let images = mesh
+        .images
+        .iter()
+        .map(|(bytes, _)| {
+            let (width, height, rgba) = decode_png(bytes);
+
+            Some(isard_scene::city::images::decoded(gpu, &rgba, (width, height), true).expect("an image"))
+        })
+        .collect();
+    let tile = Tile::new(SceneMesh::of_tile(gpu, &mesh, images));
+    let mut camera = Camera::new(TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM);
+
+    camera.set_view(TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+    let mut draws = TileDraws::default();
+    let ordered = Ordered {
+        tile: root,
+        reference: FINEST,
+        content: &tile,
+        fade: 1.0,
+        table: None,
+    };
+    let look = TileLook {
+        color: None,
+        opacity: 1.0,
+        facades: false,
+        point_size: 2.0,
+        colored: false,
+        drape: None,
+    };
+
+    draws.prepare(&frame, std::iter::once(ordered), &look);
+
+    let one = OneTile {
+        draws: &draws,
+        tile: &tile,
+    };
+
+    let cut = if clip {
+        isard_core::analysis::clip::ClipVolume::from_page(&TILESET_CLIP, &[], &TILESET_SECTION)
+            .map_or(isard_core::draw::view::NO_CLIP, |volume| volume.in_view(&view, 0.0))
+    } else {
+        isard_core::draw::view::NO_CLIP
+    };
+
+    compare_cut(&renderer, (&view, &cut), &[(draws.list(), &one)], name);
+}
+
+/// `isard-wgpu`'s `tiles3d_ktx2`: the Lille photomesh tile, its KTX2 images transcoded as the layer transcodes them
+/// (`isard_scene::city::images::ktx2`: the best format the GPU reads), drawn from the scene's 3D Tiles draws
+#[test]
+fn tiles3d_ktx2() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut tree = tiles3d::tileset::Tree::default();
+    let root = tree
+        .add(ktx2_tileset_json().as_bytes(), KTX2_TILESET_URL, None)
+        .expect("the tileset");
+    let node = &tree.nodes[root];
+    let bytes = include_bytes!("../../../tiles3d/data/lille_ktx2.glb");
+    let mesh = tiles3d::decode::decode(bytes, &node.transform, node.y_up, &[], &[]).expect("a tile");
+    let images = mesh
+        .images
+        .iter()
+        .map(|(bytes, _)| Some(isard_scene::city::images::ktx2(gpu, bytes).expect("a KTX2 image")))
+        .collect();
+    let tile = Tile::new(SceneMesh::of_tile(gpu, &mesh, images));
+    let (lon, lat) = ktx2_view();
+    let mut camera = Camera::new(lon, lat, KTX2_ZOOM);
+
+    camera.set_view(lon, lat, KTX2_ZOOM, 55.0, 0.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+    let mut draws = TileDraws::default();
+    let ordered = Ordered {
+        tile: root,
+        reference: FINEST,
+        content: &tile,
+        fade: 1.0,
+        table: None,
+    };
+    let look = TileLook {
+        color: None,
+        opacity: 1.0,
+        facades: false,
+        point_size: 2.0,
+        colored: false,
+        drape: None,
+    };
+
+    draws.prepare(&frame, std::iter::once(ordered), &look);
+
+    let one = OneTile {
+        draws: &draws,
+        tile: &tile,
+    };
+
+    compare(&renderer, &view, &[(draws.list(), &one)], "tiles3d_ktx2");
+}
+
+/// `isard-wgpu`'s `tiles3d_features`: the instanced tile of the 3D Tiles samples, its features colored as an
+/// application's function gives them (`isard_scene::city::tiles3d::Tile::color_features`), every fifth hidden
+#[test]
+fn tiles3d_features() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut tree = tiles3d::tileset::Tree::default();
+    let root = tree
+        .add(features_tileset_json().as_bytes(), FEATURES_TILESET_URL, None)
+        .expect("the tileset");
+    let node = &tree.nodes[root];
+    let bytes = include_bytes!("../../../tiles3d/data/instancedWithBatchTable.i3dm");
+    let mesh = tiles3d::decode::decode_here(bytes, &node.transform, node.y_up).expect("a tile");
+    let images = mesh
+        .images
+        .iter()
+        .map(|(bytes, _)| {
+            let (width, height, rgba) = decode_png(bytes);
+
+            Some(isard_scene::city::images::decoded(gpu, &rgba, (width, height), true).expect("an image"))
+        })
+        .collect();
+    let mut tile = Tile::new(SceneMesh::of_tile(gpu, &mesh, images));
+    let count = tile.mesh.feature_count;
+
+    assert!(tile.color_features(gpu, &feature_rgba(count), 1));
+
+    let (lon, lat) = features_view();
+    let mut camera = Camera::new(lon, lat, FEATURES_ZOOM);
+
+    camera.set_view(lon, lat, FEATURES_ZOOM, 55.0, 0.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+    let mut draws = TileDraws::default();
+    let ordered = Ordered {
+        tile: root,
+        reference: FINEST,
+        content: &tile,
+        fade: 1.0,
+        table: None,
+    };
+    let look = TileLook {
+        color: None,
+        opacity: 1.0,
+        facades: false,
+        point_size: 2.0,
+        colored: true,
+        drape: None,
+    };
+
+    draws.prepare(&frame, std::iter::once(ordered), &look);
+
+    let one = OneTile {
+        draws: &draws,
+        tile: &tile,
+    };
+
+    compare(&renderer, &view, &[(draws.list(), &one)], "tiles3d_features");
+}
+
+/// `isard-wgpu`'s `tiles3d_splats`: 36 Gaussian splats at their own depths, sorted and projected by Metal's compute
+/// from the scene's dispatches (`isard_scene::city::splats`), drawn back to front
+#[test]
+fn tiles3d_splats() {
+    splats_picture("tiles3d_splats", None);
+}
+
+/// `isard-wgpu`'s `tiles3d_splats_clipped`: the splats cut by `SPLATS_CLIP`, the projection's kernel the cut variant
+/// (`CLIPPED` 1) with the volume in the view's uniforms
+#[test]
+fn tiles3d_splats_clipped() {
+    splats_picture("tiles3d_splats_clipped", Some(&SPLATS_CLIP));
+}
+
+/// The splats' tile drawn by Metal from the scene's dispatches and list, off the frame then laid over it, cut by `clip` (`setClipVolume`'s numbers,
+/// above the ellipsoid) if any, compared with wgpu's picture `name`
+fn splats_picture(name: &str, clip: Option<&[f64]>) {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut tree = tiles3d::tileset::Tree::default();
+    let root = tree
+        .add(splats_tileset_json().as_bytes(), SPLATS_TILESET_URL, None)
+        .expect("the tileset");
+    let node = &tree.nodes[root];
+    let mesh = tiles3d::decode::decode_here(&splats_glb(), &node.transform, node.y_up).expect("a tile");
+    let mut tile = Tile::new(SceneMesh::of_tile(gpu, &mesh, Vec::new()));
+
+    for splats in &mesh.splats {
+        if let Some(piece) =
+            isard_scene::city::splats::SplatPiece::new(gpu, &tiles3d::vertices::splats(splats)).expect("splats")
+        {
+            tile.splats.push(piece);
+        }
+    }
+
+    let mut camera = camera();
+
+    camera.set_view(TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
+
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+    // The scene's preparation, as the layer's: the tile's direction, its pieces ordered, sorted and projected
+    for (_, direction) in isard_scene::city::splats::splat_order(&view, [(0, tile.mesh.anchor)]) {
+        isard_scene::city::splats::prepare_pieces(&mut tile.splats, gpu, direction);
+    }
+
+    let mut draws = TileDraws::default();
+    let ordered = Ordered {
+        tile: root,
+        reference: FINEST,
+        content: &tile,
+        fade: 1.0,
+        table: None,
+    };
+    let look = TileLook {
+        color: None,
+        opacity: 1.0,
+        facades: false,
+        point_size: 2.0,
+        colored: false,
+        drape: None,
+    };
+
+    // Off the frame, as wgpu draws them: single-sampled into their own target, hidden by the camera's depth, then laid
+    // over the frame (`SplatsInto::Alone`)
+    let mut targets = Targets::default();
+
+    targets
+        .prepare(gpu, (WIDTH, HEIGHT), (false, true, false))
+        .expect("the frame's targets");
+
+    let depth = targets.camera_depth().expect("the camera's depth");
+
+    draws.prepare(&frame, std::iter::once(ordered), &look);
+    draws.list_splats(
+        gpu,
+        (
+            &[0],
+            isard_scene::city::tiles3d::SplatsInto::Alone {
+                size: (WIDTH, HEIGHT),
+                depth,
+            },
+        ),
+        |_| Some(&tile),
+    );
+
+    let one = OneTile {
+        draws: &draws,
+        tile: &tile,
+    };
+
+    let cut = clip
+        .and_then(|numbers| isard_core::analysis::clip::ClipVolume::from_page(numbers, &[], &[]))
+        .map_or(isard_core::draw::view::NO_CLIP, |volume| volume.in_view(&view, 0.0));
+
+    renderer
+        .dispatch((&view, &cut), &[(draws.dispatches(), &one)])
+        .expect("the splats sorted and projected");
+
+    // The frame's graph: the camera's depth, the splats off the frame, the frame with them laid over it
+    let scene = Scene {
+        ground: Vec::new(),
+        view: &view,
+        backdrop: None,
+        layers: vec![(draws.list(), &one as &dyn Resources).into()],
+        copies: &[],
+        shadows: None,
+        depth_copy: None,
+        clip: cut,
+    };
+
+    compare_nodes(&renderer, &walk(&scene, &targets), name);
+}
+
+/// A point cloud's draws (`isard_scene::lidar::points`) and its nodes' points, as the renderer reads them
+struct Cloud<'a> {
+    draws: &'a isard_scene::lidar::points::PointDraws,
+    nodes: &'a [(isard_core::draw::gpu::Buffer, u32)],
+}
+
+impl Resources for Cloud<'_> {
+    fn mesh(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Mesh<'_>> {
+        // The EDL over the screen: no vertices
+        let vertices = if draw.bindings == isard_scene::lidar::points::EDL {
+            None
+        } else {
+            Some(&self.nodes.get(draw.bindings.0 as usize)?.0)
+        };
+
+        Some(isard_core::draw::Mesh {
+            vertices,
+            indices: None,
+            instances: None,
+            more: None,
+            short: false,
+        })
+    }
+
+    fn bindings(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Bindings<'_>> {
+        if draw.bindings == isard_scene::lidar::points::EDL {
+            return Some(isard_core::draw::Bindings::Edl {
+                edl: self.draws.edl_group()?,
+            });
+        }
+
+        Some(isard_core::draw::Bindings::Points {
+            points: self.draws.group(draw.bindings.0 as usize)?,
+        })
+    }
+
+    fn offscreen(&self, _: &isard_core::draw::DrawList) -> Option<isard_core::draw::graph::Target<'_>> {
+        self.draws.target()
+    }
+}
+
+/// `isard-wgpu`'s `copc`: the COPC file of the shared scenes read as the native layer reads it (its head, its
+/// hierarchy's page, its root's chunk decoded by `lidar::decode`, placed by the same CRS), its root's points drawn by
+/// Metal from the scene's list (`Material::Points`), colored by their RGB
+#[test]
+fn copc() {
+    copc_picture("copc", None, None);
+}
+
+/// `isard-wgpu`'s `copc_clipped`: `copc` cut by `COPC_CLIP`, each point tested in its vertex shader (`CLIPPED`, the
+/// volume in the view's uniforms)
+#[test]
+fn copc_clipped() {
+    copc_picture("copc_clipped", None, Some(&COPC_CLIP));
+}
+
+/// `isard-wgpu`'s `copc_edl_clipped`: `copc_edl` cut by `COPC_CLIP`, the lit points cut as the frame's are
+#[test]
+fn copc_edl_clipped() {
+    let nan = f64::NAN;
+
+    copc_picture(
+        "copc_edl_clipped",
+        Some(&[2.0, 4.0, 4.0, 0.0, 1.0, 1.0, 1.4, 0.0, 18.0, nan, nan, nan, nan, nan]),
+        Some(&COPC_CLIP),
+    );
+}
+
+/// `isard-wgpu`'s `copc_edl`: the same cloud styled as its page's numbers say (round points of 4 pixels, colored by
+/// their altitude through a grey ramp), lit by Eye-Dome Lighting: drawn into the layer's targets (`Pass::Offscreen`,
+/// the scene's "offscreen" node), then laid over the frame (`Material::Edl`)
+#[test]
+fn copc_edl() {
+    let nan = f64::NAN;
+
+    copc_picture(
+        "copc_edl",
+        Some(&[2.0, 4.0, 4.0, 0.0, 1.0, 1.0, 1.4, 0.0, 18.0, nan, nan, nan, nan, nan]),
+        None,
+    );
+}
+
+/// `copc_file`'s root drawn by Metal from the scene's list, styled by the page's numbers (`style`, its classes and ramp
+/// grey) if any, as the layer looks it (`copc::draw`'s `look`), cut by `clip` (`setClipVolume`'s numbers, above the
+/// ellipsoid) if any, compared with wgpu's picture `name`
+fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
+    use lidar::copc::{Copc, Head, Hierarchy, parse_page};
+    use lidar::stream::{Style, Units, node_grid, place};
+
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let file = copc_file();
+    let Ok(Head::Ready(copc)) = Copc::parse(&file) else {
+        panic!("the COPC head");
+    };
+    let page = copc.info.root_page;
+    let mut hierarchy = Hierarchy::new(copc.info);
+    let inverse = |xy: &[f64]| Ok(copc_inverse(xy));
+    let units = Units {
+        geoid: false,
+        vertical: 1.0,
+        metres: lidar::stream::unit_metres(&copc.info, inverse).expect("the CRS places the points"),
+        offset: 0.0,
+    };
+
+    place(&mut hierarchy, &[0], &units, inverse).expect("the root placed");
+
+    let entries = parse_page(&copc_range(&file, page.offset..page.offset + page.size)).expect("the page");
+    let added = hierarchy.add_page(0, entries).expect("the page added");
+
+    place(&mut hierarchy, &added, &units, inverse).expect("the page placed");
+
+    let lidar::copc::Content::Points { offset, size, count } = hierarchy.nodes[0].content else {
+        panic!("the root holds points");
+    };
+    let (grid, anchor, up, base) = node_grid(&hierarchy, 0, &units, inverse).expect("the root's grid");
+    let header = &copc.header;
+    let layout = lidar::points::Layout {
+        format: header.point_format,
+        record_length: usize::from(header.record_length),
+        scale: header.scale,
+        offset: header.offset,
+    };
+    let chunk = copc_range(&file, offset..offset + u64::from(size));
+    let vertices = lidar::decode::copc(&chunk, &copc.laz, &layout, &grid, count).expect("the root decoded");
+    let nodes = [(
+        gpu.buffer(isard_core::draw::gpu::BufferUse::Instances, &vertices),
+        count,
+    )];
+    let (lon, lat, zoom, pitch, bearing) = COPC_VIEW;
+    let mut camera = camera();
+
+    camera.set_view(lon, lat, zoom, pitch, bearing);
+
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+    // As the layer looks and draws them (`Look::of`, `Draw::of`): the file has colors, its altitudes its header's
+    let parsed = style.map_or_else(Style::default, Style::parse);
+    let look = isard_scene::lidar::points::Look::of(&parsed, true, Some([header.min[2], header.max[2]]), None);
+    let (strength, radius) = parsed.edl;
+    let edl = (strength > 0.0).then_some((strength, radius));
+    let draw = isard_scene::lidar::points::Draw::of(
+        &view,
+        (anchor, up, base),
+        (hierarchy.info.spacing * units.metres, 0, hierarchy.nodes[0].geodetic.y),
+        (0, count),
+    );
+    let mut draws = isard_scene::lidar::points::PointDraws::new(gpu).expect("the points' tables");
+
+    if style.is_some() {
+        let grey: Vec<u8> = (0..=255u8).flat_map(|v| [v, v, v, 255]).collect();
+
+        draws.set_palette(gpu, &grey);
+        draws.set_ramp(gpu, &grey);
+    }
+    draws.prepare(&frame, &look, &[draw], edl);
+
+    let cut = clip
+        .and_then(|numbers| isard_core::analysis::clip::ClipVolume::from_page(numbers, &[], &[]))
+        .map_or(isard_core::draw::view::NO_CLIP, |volume| volume.in_view(&view, 0.0));
+
+    compare_cut(
+        &renderer,
+        (&view, &cut),
+        &[(
+            draws.list(),
+            &Cloud {
+                draws: &draws,
+                nodes: &nodes,
+            },
+        )],
+        name,
+    );
+}
+
+/// A frame's 3D Tiles draws and the one tile they draw, as the renderer reads them
+struct OneTile<'a> {
+    draws: &'a TileDraws,
+    tile: &'a Tile,
+}
+
+impl isard_core::draw::compute::Dispatched for OneTile<'_> {
+    fn groups(
+        &self,
+        dispatch: &isard_core::draw::compute::Dispatch,
+    ) -> Option<[isard_core::draw::Group<'_>; isard_core::draw::compute::KERNEL_GROUPS]> {
+        self.draws.dispatch_groups(dispatch, self.tile)
+    }
+}
+
+impl Resources for OneTile<'_> {
+    fn mesh(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Mesh<'_>> {
+        self.draws.mesh(draw, |_| Some(self.tile))
+    }
+
+    fn bindings(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Bindings<'_>> {
+        self.draws.bindings(draw, |_| Some(self.tile))
+    }
+
+    fn offscreen(&self, _: &isard_core::draw::DrawList) -> Option<isard_core::draw::graph::Target<'_>> {
+        self.draws.target()
+    }
+}
+
+/// `isard-wgpu`'s `feature_lines`: line layers on the ground (a road, a translucent line crossing itself) and in space
+/// (a line rising over them), drawn from the scene's line layers (`isard_scene::data::lines`)
+#[test]
+fn feature_lines() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let lat = (std::f64::consts::PI * (1.0 - 2.0 * center.y)).sinh().atan();
+    let unit = 1.0 / (WORLD_METRES * lat.cos());
+    let ground: Vec<&[(f64, f64)]> = LINES.iter().map(|&(_, points, ..)| points).collect();
+    let (points, start, feature) = line_geometry(center, unit, &ground);
+    let geometry = Polylines {
+        points: &points,
+        start: &start,
+        feature: &feature,
+    };
+    let mut on_ground = LineLayer::new(gpu, &geometry, (&[], false), LINES.len()).expect("a line layer");
+    let style: Vec<f32> = LINES
+        .iter()
+        .flat_map(|&(_, _, width, color)| line_style(color, width))
+        .collect();
+
+    on_ground.features.set_style(gpu, &style);
+
+    let rising: Vec<(f64, f64)> = SPACE_LINE.iter().map(|&(e, n, _)| (e, n)).collect();
+    let (points, start, feature) = line_geometry(center, unit, &[&rising]);
+    let heights: Vec<f64> = SPACE_LINE.iter().map(|&(.., h)| h).collect();
+    let geometry = Polylines {
+        points: &points,
+        start: &start,
+        feature: &feature,
+    };
+    let mut in_space = LineLayer::new(gpu, &geometry, (&heights, false), 1).expect("a line layer");
+
+    in_space.features.set_style(gpu, &line_style([0.2, 0.4, 0.9, 1.0], 6.0));
+
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    on_ground.prepare(&frame);
+    in_space.prepare(&frame);
+    compare(
+        &renderer,
+        &view,
+        &[(on_ground.list(), &on_ground), (in_space.list(), &in_space)],
+        "feature-lines",
+    );
+}
+
+#[test]
+fn vector_blocks() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer = vector_blocks_layer(gpu);
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    if layer.prepare(&frame) {
+        layer.finish(&frame);
+    }
+
+    compare(&renderer, &view, &[(&layer.list, &layer)], "vector-blocks-alone");
+
+    // Over `raster_alone`'s raster, in the sun, then at night: their windows lit
+    let mut raster = raster(gpu, &view, &ReliefTops::default());
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: 3,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let index = ground
+        .draw(&view, &mut [&mut raster], None, clock, None)
+        .expect("tiles to draw");
+
+    ground.upload(gpu);
+
+    let ground_list = ground.list(index, &view);
+    let sunlit = [
+        (Sun::new(220.0, 35.0, 0.6, 0.0), 0.0, "vector-blocks-in-the-sun"),
+        (Sun::new(f64::NAN, f64::NAN, 0.0, 0.9), 0.9, "vector-blocks-at-night"),
+    ];
+
+    for (sun, night, name) in sunlit {
+        let frame = Frame { night, ..frame };
+
+        if layer.prepare(&frame) {
+            layer.finish(&frame);
+        }
+        compare_sunlit(
+            &renderer,
+            (&view, (&ground_list, &ground)),
+            &[(&layer.list, &layer)],
+            (sun.expect("a sun or a night"), name),
+        );
+    }
+}
+
+/// The slots of `raster_alone`'s pool
+const SLOTS: usize = 256;
+
+/// Frames a source is given at most to load what its view wants (each loads what the last one's plan misses)
+const LOADING_FRAMES: u64 = 32;
+
+/// How `isard-wgpu` shows a layer added as the native tests add theirs: whole, its colors, unclipped
+const SHOWN: Look = Look {
+    opacity: 1.0,
+    saturation: 1.0,
+    clip: [-1e9, 1e9],
+};
+
+/// A raster source as `isard-wgpu`'s (the scene's tiles, `RasterTiles`), its tiles of `view` lifted by the relief's
+/// `tops` loaded as the host's images are copied in: frame after frame, each the tiles its plan misses
+fn raster(gpu: &dyn Gpu, view: &isard_core::view::camera::View, tops: &ReliefTops) -> RasterTiles {
+    let kind = Kind {
+        zooms: (0, 19),
+        slots: SLOTS,
+        side: 256,
+        elevation: false,
+    };
+    let mut raster = RasterTiles::new(gpu, kind, SHOWN).expect("a pool");
+
+    for frame in 1..=LOADING_FRAMES {
+        raster.want(view, tops, &[]);
+        raster.plan_frame(&[], (frame, 0.0), Motion::default());
+
+        let missing = raster.plan().missing.clone();
+
+        if missing.is_empty() {
+            break;
+        }
+        for tile in missing {
+            if let Some(slot) = raster.install(tile, None, frame, 0.0) {
+                gpu.write_array(
+                    raster.pool(),
+                    u32::from(slot),
+                    &tile_pixels(u32::from(tile.z), tile.x, tile.y),
+                );
+            }
+        }
+    }
+
+    raster
+}
+
+/// The hill's altitudes over `tile` (256², rows from the north), as the native tests' application draws them
+fn hill(tile: TileId) -> Vec<f32> {
+    let n = f64::from(1u32 << tile.z);
+
+    (0..256 * 256)
+        .map(|i| {
+            let (u, v) = (
+                (f64::from(tile.x) + (f64::from(i % 256) + 0.5) / 256.0) / n,
+                (f64::from(tile.y) + (f64::from(i / 256) + 0.5) / 256.0) / n,
+            );
+            let lon = u * 360.0 - 180.0;
+            let lat = (std::f64::consts::PI * (1.0 - 2.0 * v)).sinh().atan().to_degrees();
+            let d2 = ((lon - CENTER.0).powi(2) + (lat - CENTER.1).powi(2)) / HILL.1.powi(2);
+
+            (HILL.0 * (-d2).exp()) as f32
+        })
+        .collect()
+}
+
+/// The relief of the hill under `camera` (exaggerated 1), loaded as `isard-wgpu`'s engine loads it: frame after frame
+/// its tiles the view lifted by the tops so far wants, the camera set at the ground under its center (the application's
+/// camera rises and sinks with it)
+fn relief(gpu: &dyn Gpu, camera: &mut Camera) -> RasterTiles {
+    let kind = Kind {
+        zooms: terrain_levels(&camera.body, None),
+        slots: SLOTS,
+        side: 256,
+        elevation: true,
+    };
+    let mut relief = RasterTiles::new(gpu, kind, SHOWN).expect("a pool");
+
+    for frame in 1..=LOADING_FRAMES {
+        let tops = ReliefTops::new(relief.tops(1.0));
+
+        relief.want(&camera.view(), &tops, &[]);
+        relief.plan_frame(&[], (frame, 0.0), Motion::default());
+
+        let missing = relief.plan().missing.clone();
+
+        for &tile in &missing {
+            relief.install_heights(gpu, tile, &hill(tile), (frame, 0.0));
+        }
+        if let Some(h) = relief.altitude(mercator_center()) {
+            camera.elevation = h;
+        }
+        if missing.is_empty() {
+            break;
+        }
+    }
+
+    relief
+}
+
+/// `isard-wgpu`'s `raster_over_relief`: a raster layer over the hill's relief, the camera tilted (zoom 10, pitch 70°,
+/// bearing 30°), the ground lifted and drawn with its depth by the scene's ground from its relief and raster
+#[test]
+fn raster_over_relief() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut camera = Camera::new(CENTER.0, CENTER.1, 10.0);
+
+    camera.set_view(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let mut relief = relief(gpu, &mut camera);
+    let view = camera.view();
+    let tops = ReliefTops::new(relief.tops(1.0));
+    let mut raster = raster(gpu, &view, &tops);
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: LOADING_FRAMES + 1,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let index = ground
+        .draw(&view, &mut [&mut raster], Some((&mut relief, 1.0)), clock, None)
+        .expect("tiles to draw");
+
+    ground.upload(gpu);
+
+    let list = ground.list(index, &view);
+
+    compare(&renderer, &view, &[(&list, &ground)], "raster-over-relief");
+}
+
+/// `isard-wgpu`'s `raster_alone`: a raster layer over Web Mercator's plane from above, turned, its tiles covering the
+/// frame, drawn by the scene's ground (`isard_scene::ground`) from its draw list
+#[test]
+fn raster_alone() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut camera = Camera::new(CENTER.0, CENTER.1, RASTER_ALONE_ZOOM);
+
+    camera.set_view(CENTER.0, CENTER.1, RASTER_ALONE_ZOOM, 0.0, 30.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let view = camera.view();
+    let mut raster = raster(gpu, &view, &ReliefTops::default());
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: 3,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let index = ground
+        .draw(&view, &mut [&mut raster], None, clock, None)
+        .expect("tiles to draw");
+
+    ground.upload(gpu);
+
+    let list = ground.list(index, &view);
+
+    compare(&renderer, &view, &[(&list, &ground)], "raster-alone");
+}
+
+/// `isard-wgpu`'s `blocks_in_the_sun`: `blocks_alone`'s blocks over `raster_alone`'s raster, the sun casting their
+/// shadows (azimuth 220°, altitude 35°, opacity 0.6): the blocks' depth drawn from the sun into its map and from the
+/// camera, then the frame, the ground and the blocks, and the shadows multiplied into it (`isard_scene::shadows`), the
+/// passes of the frame's graph drawn by `isard-metal` in turn (`Renderer::draw_nodes`)
+#[test]
+fn blocks_in_the_sun() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let mut layers = [layer(gpu, center, &grid(), 30.0), layer(gpu, center, &TOWER, 40.0)];
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    for layer in &mut layers {
+        layer.prepare(&frame);
+    }
+
+    // The ground: `raster_alone`'s raster under the camera
+    let mut raster = raster(gpu, &view, &ReliefTops::default());
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: 3,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let index = ground
+        .draw(&view, &mut [&mut raster], None, clock, None)
+        .expect("tiles to draw");
+
+    ground.upload(gpu);
+
+    let ground_list = ground.list(index, &view);
+
+    let blocks: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
+
+    compare_sunlit(
+        &renderer,
+        (&view, (&ground_list, &ground)),
+        &blocks,
+        (
+            Sun::new(220.0, 35.0, 0.6, 0.0).expect("a sun casting shadows"),
+            "blocks-in-the-sun",
+        ),
+    );
+}
+
+/// `isard-wgpu`'s `blocks_with_effects`: `blocks_alone`'s blocks, the camera's depth drawn, then the page's effects over
+/// the frame from the scene's (`isard_scene::effects`), each from the last one's image into the next. The layers held
+/// as a host without wgpu holds them (`isard_engine::layer::SceneLayer`): prepared, listed and laid through it
+#[test]
+fn blocks_with_effects() {
+    use isard_engine::layer::SceneLayer;
+
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let mut layers: Vec<Box<dyn SceneLayer>> = vec![
+        Box::new(layer(gpu, center, &grid(), 30.0)),
+        Box::new(layer(gpu, center, &TOWER, 40.0)),
+    ];
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+
+    gpu.release();
+    for layer in &mut layers {
+        layer.prepare(&frame);
+    }
+
+    let mut effects = Effects::new(gpu);
+
+    for (order, (source, depth)) in (0..).zip(EFFECTS) {
+        let id = effects.add(gpu, source, (f64::from(order), depth, false));
+
+        effects.set_values(id, &[0.7]);
+        effects.set_compiled(id);
+    }
+
+    let mut targets = Targets::default();
+
+    targets
+        .prepare(
+            gpu,
+            (WIDTH, HEIGHT),
+            (false, effects.wants_depth(), effects.wants_ids()),
+        )
+        .expect("the frame's targets");
+
+    let read = (targets.camera_depth(), None);
+
+    effects.prepare(gpu, &view, ((WIDTH, HEIGHT), 0.0, 1.0), read);
+
+    let scene = Scene {
+        ground: Vec::new(),
+        view: &view,
+        backdrop: None,
+        layers: layers
+            .iter()
+            .map(|l| {
+                let (list, resources) = l.list();
+
+                isard_core::draw::graph::Listed {
+                    list,
+                    resources,
+                    layering: isard_core::draw::graph::Layering {
+                        repeats: l.repeats(),
+                        above_shadows: l.above_shadows(),
+                        columns: None,
+                    },
+                }
+            })
+            .collect(),
+        copies: &[],
+        shadows: None,
+        depth_copy: None,
+        clip: isard_core::draw::view::NO_CLIP,
+    };
+
+    compare_with_effects(
+        &renderer,
+        (&walk(&scene, &targets), &effects.draws(read)),
+        "blocks-with-effects",
+    );
+}
+
+/// `isard-wgpu`'s `globe_alone`: the globe seen from afar, no layer, drawn by the scene's backdrop
+/// (`isard_scene::backdrop`: space, its stars and halo, the globe's sphere) from its draw list
+#[test]
+fn globe_alone() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut camera = Camera::new(CENTER.0, CENTER.1, GLOBE_ALONE_ZOOM);
+
+    camera.globe = true;
+    camera.set_view(CENTER.0, CENTER.1, GLOBE_ALONE_ZOOM, 0.0, 0.0);
+    camera.width = f64::from(WIDTH);
+    camera.height = f64::from(HEIGHT);
+
+    let view = camera.view();
+    let mut backdrop = Backdrop::new(gpu, Rc::new(Grid::new(gpu)));
+
+    backdrop.prepare(gpu, &view, depth(&view, None));
+    compare(&renderer, &view, &[(backdrop.list(), &backdrop)], "globe-alone");
+}
+
+/// `isard-wgpu`'s `custom_layer`: a custom layer (`isard_core::draw::custom`: an application's own WGSL, a native host's
+/// shader layer), a red triangle over the flat ground, its material interned and its pipelines made by Metal
+#[test]
+fn custom_layer() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer =
+        isard_scene::custom::CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+            .expect("a material well described");
+    let camera = camera();
+    let view = camera.view();
+
+    layer.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
+    gpu.release();
+    layer.prepare(&frame(gpu, (&camera, &view)));
+    compare(&renderer, &view, &[(layer.list(), &layer)], "custom-layer");
+}
+
+/// `isard-wgpu`'s `custom_layer_inputs`: a custom layer reading a uniform and a texture sampled nearest, Metal's slots
+/// for the core's declarations (`isard_nearest` its own sampler)
+#[test]
+fn custom_layer_inputs() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer =
+        isard_scene::custom::CustomLayer::new(gpu, custom_inputs_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+            .expect("a material well described");
+    let camera = camera();
+    let view = camera.view();
+
+    layer.set_attributes(gpu, &[&CUSTOM_SQUARE, &CUSTOM_SQUARE_UV]);
+    layer.set_uniform(gpu, "tint", &CUSTOM_TINT).expect("its tint declared");
+    layer
+        .set_texture(
+            gpu,
+            "checker",
+            isard_core::draw::gpu::ArrayFormat::Rgba8,
+            (2, 2, 0),
+            Some(&CUSTOM_CHECKER),
+        )
+        .expect("its checker declared");
+    gpu.release();
+    layer.prepare(&frame(gpu, (&camera, &view)));
+    compare(&renderer, &view, &[(layer.list(), &layer)], "custom-layer-inputs");
+}
+
+/// The camera's depth copied small through the frame's graph (`isard_scene::depth_copy`, `Material::DepthCopy`) and read
+/// back through the memory once the camera stops: a depth under the solid triangle of `custom_layer`, nothing beside it
+#[test]
+fn depth_copy() {
+    use isard_scene::depth_copy::{DepthCopy, Due};
+
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer =
+        isard_scene::custom::CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+            .expect("a material well described");
+    let camera = camera();
+    let view = camera.view();
+    let mut targets = Targets::default();
+    let mut copy = DepthCopy::new(gpu);
+
+    layer.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
+    targets
+        .prepare(gpu, (WIDTH, HEIGHT), (false, true, false))
+        .expect("the frame's targets");
+    gpu.release();
+    layer.prepare(&frame(gpu, (&camera, &view)));
+
+    let depth = targets.camera_depth().expect("the camera's depth");
+    let mut frame_at = |now: f64, moving: bool| {
+        copy.prepare(gpu, (depth, (WIDTH, HEIGHT)), (&view, 1.0), (now, moving))
+            .expect("the copy's target")
+    };
+
+    // A move: a frame asked for, asked again at every move once past (a glide outlasting the first); the first still
+    // frame copies the view the camera stopped on
+    assert_eq!(frame_at(0.0, true), Due::Later(isard_scene::depth_copy::STOPPED_MS));
+    assert_eq!(frame_at(16.0, true), Due::No);
+    assert_eq!(frame_at(160.0, true), Due::Later(isard_scene::depth_copy::STOPPED_MS));
+    assert_eq!(frame_at(320.0, false), Due::Copy);
+
+    let scene = Scene {
+        ground: Vec::new(),
+        view: &view,
+        backdrop: None,
+        layers: vec![(layer.list(), &layer as &dyn Resources).into()],
+        copies: &[],
+        shadows: None,
+        depth_copy: Some(&copy),
+        clip: isard_core::draw::view::NO_CLIP,
+    };
+
+    renderer
+        .draw_nodes(&walk(&scene, &targets), &[], CLEAR, (WIDTH, HEIGHT))
+        .unwrap_or_else(|e| panic!("drawn on {}: {e}", renderer.name()));
+    drop(scene);
+    copy.poll(gpu);
+
+    let middle = (f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0);
+
+    assert!(
+        copy.depth_at(middle).is_some_and(|(d, _)| d > 0.0 && d < 1.0),
+        "a depth under the triangle"
+    );
+    assert!(copy.depth_at((2.0, 2.0)).is_none(), "nothing in the corner");
+}
+
+/// A probe drawn by Metal (`isard_engine::probe`): `surface_at` asks for it, `Probe::next` gives the view looking down
+/// at the point, Metal draws the solid triangle of `custom_layer` (10 m over the ground) into the probe's target off the
+/// frame (`graph::depth_node`, `Renderer::draw_off_frame`), its block read back answers: the triangle's top, 10 m
+#[test]
+fn probe_top() {
+    use isard_engine::probe::{Look, Probe, SIDE};
+
+    /// Flat ground at 0, no copy of the depth
+    struct Flat;
+
+    impl isard_engine::navigation::Ground for Flat {
+        fn relief_at(&self, _: glam::DVec2) -> Option<f64> {
+            Some(0.0)
+        }
+
+        fn depth_at(&self, _: f64, _: f64) -> Option<(f64, isard_core::view::camera::View)> {
+            None
+        }
+    }
+
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer =
+        isard_scene::custom::CustomLayer::new(gpu, custom_material(), glam::DVec3::new(CENTER.0, CENTER.1, 0.0))
+            .expect("a material well described");
+    let camera = camera();
+    let view = camera.view();
+    let target = (
+        gpu.target(isard_core::draw::gpu::TargetFormat::Packed, (SIDE, SIDE))
+            .expect("the probe's color"),
+        gpu.target(isard_core::draw::gpu::TargetFormat::Depth, (SIDE, SIDE))
+            .expect("the probe's depth"),
+    );
+    let mut probe = Probe::default();
+
+    layer.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
+    gpu.release();
+    layer.prepare(&frame(gpu, (&camera, &view)));
+
+    // Asked: nothing known yet, a frame wanted
+    assert_eq!(probe.surface_at(CENTER, &Flat, 0.0), (None, true));
+
+    let look = probe
+        .next((&view, camera.center), &Flat, 0.0)
+        .expect("the probe asked for");
+    let node = isard_scene::graph::depth_node(
+        &look.view,
+        (&target.0, &target.1),
+        vec![(layer.list(), &layer as &dyn Resources).into()],
+        "probe",
+    );
+
+    // Asked before it is drawn: copied by the commands drawing it, taken once they are done
+    let read = gpu.read(&target.0, Look::block());
+
+    renderer
+        .draw_off_frame(&[node])
+        .unwrap_or_else(|e| panic!("drawn on {}: {e}", renderer.name()));
+    probe.sent(look, view.clone(), read);
+
+    // Without waiting: answered once the GPU is done, within a second here
+    let answered = (0..100).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        probe.poll(gpu, 10.0)
+    });
+
+    assert!(answered, "an answer, changed");
+
+    let (top, _) = probe.surface_at(CENTER, &Flat, 20.0);
+
+    assert!(
+        top.is_some_and(|t| (t - 10.0).abs() < 0.5),
+        "the triangle's top, 10 m: {top:?}"
+    );
+}

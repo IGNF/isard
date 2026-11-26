@@ -1,15 +1,15 @@
 ---
 name: port-check
-description: Checks a rendering change on both backends of the wgpu engine — build, `bun run port` on WebGPU and on the WebGL2 fallback, comparison with main's rendering. Use after a change of the engine's drawing, a shader or a texture (crates/renderers/wgpu), before committing it, or when the user asks to check an example on WebGPU, on the fallback, or to compare with main (« comparer à main »).
+description: Checks a rendering change on both backends of the wgpu engine — build, `bun run port` on WebGPU and on the WebGL2 fallback, comparison with main's rendering. Use after a change of the engine's drawing, a shader or a texture (legacy/crates/renderers/wgpu), before committing it, or when the user asks to check an example on WebGPU, on the fallback, or to compare with main (« comparer à main »).
 ---
 
 # Checking a rendering on WebGPU and on the WebGL2 fallback
 
 > **WebGL2 is being removed (decided 26/11/2026): on the web, isard is WebGPU only.** New work targets WebGPU; the WebGL2 steps below stay only until the removal lands, then go.
 
-The engine (`crates/renderers/wgpu`, issue #146, merged by PR #147) is built twice: `isard_webgpu` and
+The engine (`legacy/crates/renderers/wgpu`, issue #146, merged by PR #147) is built twice: `isard_webgpu` and
 `isard_webgl2` (feature `webgl`). WebGPU is the main target; a limit of the WebGL2 fallback alone is acceptable if
-it is noted. `crates/renderers/wgpu/README.md` is authoritative (where things are, pitfalls met): reread "Pitfalls
+it is noted. `legacy/crates/renderers/wgpu/README.md` is authoritative (where things are, pitfalls met): reread "Pitfalls
 met" before starting.
 
 ## 1. Building
@@ -89,5 +89,5 @@ see the skill `perf-measure`.
 ## 6. Report and commit
 
 Give a table example × renderer (errors, gap to main) and the useful captures. A new wgpu/WGSL/naga pitfall goes
-as one line in "Pitfalls met" of `crates/renderers/wgpu/README.md`. The commit message says what and how, the
+as one line in "Pitfalls met" of `legacy/crates/renderers/wgpu/README.md`. The commit message says what and how, the
 examples checked and the gap to main. Never a mention of Claude or AI (no Co-Authored-By).

@@ -267,28 +267,28 @@ The answers are compared together; they feed the page on this path.
 ::: details Hint 1: the first steps
 In TypeScript: `map.addRaster` (`packages/typescript/src/map.ts`) makes a `RasterLayer` and
 calls the engine through its bindings (`src/wasm/`). Search for the engine method it calls in
-`crates/renderers/wgpu/src` (its `#[wasm_bindgen(js_name = …)]`).
+`legacy/crates/renderers/wgpu/src` (its `#[wasm_bindgen(js_name = …)]`).
 :::
 
 ::: details Hint 2: the tiles chosen
-`crates/core/src/view/tiles.rs` picks the tiles a view needs and their level;
-`crates/engine/src/raster.rs` (`RasterSource`) keeps a source's tiles. `cargo run --release -p isard-tools -- tiles
+`legacy/crates/core/src/view/tiles.rs` picks the tiles a view needs and their level;
+`legacy/crates/engine/src/raster.rs` (`RasterSource`) keeps a source's tiles. `cargo run --release -p isard-tools -- tiles
 --zoom 15 --pitch 60` shows the choice for a camera, without a browser.
 :::
 
 ::: details Hint 3: fetched, kept, drawn, freed
-The download and decoding: `crates/engine/src/raster/fetch.rs` (the host's
+The download and decoding: `legacy/crates/engine/src/raster/fetch.rs` (the host's
 `fetch_image`, `createImageBitmap` in a browser). The slots of the pool, least recently used first:
-`crates/core/src/raster/cache.rs`. Drawn: `crates/scene/src/ground.rs` (the ground's draws), what stands in for a
+`legacy/crates/core/src/raster/cache.rs`. Drawn: `legacy/crates/scene/src/ground.rs` (the ground's draws), what stands in for a
 missing tile: its parent's slot, coarser. Freed: when its slot is reused, and `RasterSource::release`.
 :::
 
 ## 8. A shader changed, seen on both renderers
 
-In `crates/core/src/draw/shaders/layers/features/circles.wgsl`, draw the circles as squares, or tint them by their
+In `legacy/crates/core/src/draw/shaders/layers/features/circles.wgsl`, draw the circles as squares, or tint them by their
 position on the screen. Build, then `bun run port mgrs` (an example drawing circles): the change drawn through WebGPU,
 then through the WebGL2 fallback (`port-*.png` at the root). Find where the Rust side sets the shader's inputs
-(the scene's circle layer, `crates/scene/src/data/circles.rs`: its uniforms, drawn by wgpu and Metal alike). Thrown
+(the scene's circle layer, `legacy/crates/scene/src/data/circles.rs`: its uniforms, drawn by wgpu and Metal alike). Thrown
 away at the end.
 
 Each change of a shader costs a build (`bun run build`: a few minutes once the caches are warm), and `port` needs a
@@ -315,9 +315,9 @@ A feature from end to end, as any feature of isard: circles faded at their edge 
 
 1. The issue: the option, its unit, its default, how it meets the stroke.
 2. The API: `CircleStyle` in `packages/typescript/src/data/features.ts`, turned into the engine's numbers.
-3. The engine: the scene's circle layer (`crates/scene/src/data/circles.rs`, its uniforms), its shader
-   (`crates/core/src/draw/shaders/layers/features/circles.wgsl`) and the page API's side in wgpu
-   (`crates/renderers/wgpu/src/render/layers/features/circles.rs`), checked with `bun run port`.
+3. The engine: the scene's circle layer (`legacy/crates/scene/src/data/circles.rs`, its uniforms), its shader
+   (`legacy/crates/core/src/draw/shaders/layers/features/circles.wgsl`) and the page API's side in wgpu
+   (`legacy/crates/renderers/wgpu/src/render/layers/features/circles.rs`), checked with `bun run port`.
 4. The vector basemaps: `circle-blur` read by the basemap worker (`packages/typescript/src/decoding/basemap/geometry.ts`,
    `packages/typescript/src/cartography/worker/raster.ts`), beside `circle-radius`.
 5. The example in its five versions, its picture, the docs page (`docs/layers/features.md`), `docs/api.md`, the
@@ -339,7 +339,7 @@ beside the radius and the stroke width.
 
 ::: details Hint 3: the path of a style value
 Follow `strokeWidth` from `CircleStyle` (`packages/typescript/src/data/features.ts`)
-to the scene's circle layer (`crates/scene/src/data/circles.rs`) and the shader: the blur takes the same path. For the
+to the scene's circle layer (`legacy/crates/scene/src/data/circles.rs`) and the shader: the blur takes the same path. For the
 basemaps, follow `circle-stroke-width` in the two workers named above.
 :::
 

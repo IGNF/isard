@@ -1,0 +1,32 @@
+[package]
+name = "isard-scene"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "isard's scene without a GPU: the layers' state and what they prepare each frame, drawn by any backend (isard-wgpu, isard-metal) from the core's draw lists and GPU memory port"
+
+[lints]
+workspace = true
+
+[dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+glam = { workspace = true }
+isard-core = { path = "../core" }
+# A 3D tile's up and height over the ellipsoid (`isard_scene::city::tiles3d`)
+isard-geodesy = { path = "../../../crates/geodesy" }
+# The flow layers' particles (`isard_weather::flow`)
+isard-weather = { path = "../weather" }
+# The point clouds' style (`lidar::stream::ColorBy`), drawn by `isard_scene::lidar::points`
+isard-lidar = { path = "../lidar" }
+# The models' meshes, decoded (`isard_scene::city::meshes`): their rig posed, their vertices interleaved
+tiles3d = { package = "isard-tiles3d", path = "../tiles3d", default-features = false }
+
+[features]
+# A tile's KTX2 images transcoded here (`city::images::ktx2`): the native backends', where the page's workers do it
+basis = ["tiles3d/basis"]
+
+[dev-dependencies]

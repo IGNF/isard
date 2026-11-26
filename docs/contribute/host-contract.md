@@ -88,7 +88,7 @@ indices or instances; the passes it takes part in (`Pass`: `Color`, `Depth`, `Li
 computations come as a **dispatch list** (`draw::compute`: a kernel, its groups, its workgroups: a 3D tile's splats
 sorted and projected), run before the frame. A host without compute (three.js's `WebGLRenderer`, isard's own WebGL2
 fallback) does without: isard's fallback sorts the splats on the CPU instead
-(`crates/renderers/wgpu/src/render/layers/tiles3d/splats.rs`), the one list that needs compute today.
+(`legacy/crates/renderers/wgpu/src/render/layers/tiles3d/splats.rs`), the one list that needs compute today.
 
 ### The frame's graph (`isard_core::draw::graph`)
 

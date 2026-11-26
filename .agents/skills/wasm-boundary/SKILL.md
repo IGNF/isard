@@ -9,9 +9,9 @@ description: "How a value crosses isard's Rust ↔ JavaScript boundary (wasm-bin
 
 | What crosses | Shape | Example in main |
 |---|---|---|
-| many numbers (points, styles, tiles, ids) | `&[T]` in, `Vec<T>` out: typed arrays, **flat** (`[z, x, y, z, x, y…]`) | `vectorTilesInView` (`crates/renderers/wgpu/src/engine.rs:388`) |
-| several arrays computed together | a `#[wasm_bindgen]` struct with one method per array; on the JS side, **`free()` required**, otherwise the wasm memory leaks | `TessellatedTile` (`crates/core/src/module.rs:13`), freed in `decoding/basemap/geometry.ts` |
-| a small, rare result (a picked feature, stats) | `crate::js::object(&[…])` with `unchecked_return_type = "…"`, and its TypeScript type declared next to it | `networkStats` (`crates/renderers/wgpu/src/render/layers/network/bindings.rs:120`) |
+| many numbers (points, styles, tiles, ids) | `&[T]` in, `Vec<T>` out: typed arrays, **flat** (`[z, x, y, z, x, y…]`) | `vectorTilesInView` (`legacy/crates/renderers/wgpu/src/engine.rs:388`) |
+| several arrays computed together | a `#[wasm_bindgen]` struct with one method per array; on the JS side, **`free()` required**, otherwise the wasm memory leaks | `TessellatedTile` (`legacy/crates/core/src/module.rs:13`), freed in `decoding/basemap/geometry.ts` |
+| a small, rare result (a picked feature, stats) | `crate::js::object(&[…])` with `unchecked_return_type = "…"`, and its TypeScript type declared next to it | `networkStats` (`legacy/crates/renderers/wgpu/src/render/layers/network/bindings.rs:120`) |
 | a failure | `Result<T, host::Error>`, which becomes a JS exception | `setVectorTileMesh` (`…/vectors/bindings.rs:197`) |
 
 ## Rules
@@ -24,8 +24,8 @@ description: "How a value crosses isard's Rust ↔ JavaScript boundary (wasm-bin
   for the rare case, and test it.
 - **The exports live in the binding crate** (today `isard-wgpu`, in the target `isard-bindings`). A pure crate
   (core, geodesy, formats) never imports `wasm_bindgen`, `js_sys` or `web_sys`. The current exception, the
-  `isard_tess` module in `crates/core/src/module.rs`, is to be moved out in the target.
-- **The public API is declared in Rust** (`crates/engine/src/public`, wasm-facade). Do not write by hand in the SDK a
+  `isard_tess` module in `legacy/crates/core/src/module.rs`, is to be moved out in the target.
+- **The public API is declared in Rust** (`legacy/crates/engine/src/public`, wasm-facade). Do not write by hand in the SDK a
   signature that already exists in Rust.
 - **Too many positional arguments** (more than 6) is the sign of a missing struct: group the arrays of the same
   notion (a tile, a layer) into a `#[wasm_bindgen]` struct or into a single buffer described by a layout.

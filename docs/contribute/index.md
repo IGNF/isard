@@ -18,7 +18,7 @@ these pages say how to work on it.
 
 ## What to know first
 
-- **Two halves.** A Rust core compiled to WebAssembly for the page and natively for an application (`crates/`: the
+- **Two halves.** A Rust core compiled to WebAssembly for the page and natively for an application (`legacy/crates/`: the
   engine and its scene without a GPU, the renderers on wgpu and on Metal, and crates with no GPU and no I/O, tested
   natively) and a TypeScript package (`packages/typescript`: the API, the workers, the formats). A feature usually
   crosses both.

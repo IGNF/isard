@@ -9,7 +9,7 @@
  * - The docs say it: the table of docs/contribute/domain.md is made from `trades.json` (`--write` makes it again).
  *
  * Each checked tree is a `Tree` (its folders and the imports between them): the SDK's sources and its tests, and the
- * core's sources (`crates/core/src/<trade>/`, the imports its `crate::<trade>` paths; the base never uses a trade). The
+ * core's sources (`legacy/crates/core/src/<trade>/`, the imports its `crate::<trade>` paths; the base never uses a trade). The
  * engine's `render/<trade>/` is one more entry of `trees()` once its layers are grouped by trade (#501).
  *
  *   bun scripts/lint/trades.ts            check
@@ -224,8 +224,8 @@ const sharedTestProblems = (): string[] => {
   return loneSharedFiles(files, tests);
 };
 
-const CORE = 'crates/core/src';
-const SCENE = 'crates/scene/src';
+const CORE = 'legacy/crates/core/src';
+const SCENE = 'legacy/crates/scene/src';
 
 /** The `<prefix>::<module>` paths of a Rust source's code (its comments left out): `crate::` its own crate's */
 export const cratePaths = (source: string, prefix = 'crate'): string[] =>
@@ -297,7 +297,7 @@ const rustCore = (table: Table): Tree => rustSources(table, CORE, table.base.rus
 const rustScene = (table: Table): Tree => rustSources(table, SCENE, table.base.scene ?? [], true);
 
 /** The crates a `Cargo.toml` depends on by path (`[dependencies]` and a target's, not the tests' and benchmarks'): the
- * folders under `crates/` */
+ * folders under `crates/` and `legacy/crates/`, by name (a crate's folder name is unique across both) */
 export const crateDependencies = (manifest: string): string[] => {
   let section = '';
 
@@ -310,27 +310,34 @@ export const crateDependencies = (manifest: string): string[] => {
       return [];
     }
 
-    // `../<crate>`, or `../../<crate>` from a folder gathering crates (`renderers/`)
-    const path = /\bpath\s*=\s*"(?:\.\.\/)+([\w-]+)"/.exec(line);
+    // `../<crate>`, `../../<crate>` from a folder gathering crates (`renderers/`), or `../../../crates/<crate>` from
+    // `legacy/crates/` to the target's
+    const path = /\bpath\s*=\s*"(?:\.\.\/)+(?:crates\/)?([\w-]+)"/.exec(line);
 
     return /(^|\.)dependencies$/.test(section) && path?.[1] ? [path[1]] : [];
   });
 };
 
-/** The crates under `crates/` and the dependencies between them: a crate is a trade's when its folder is among the
- * trade's Rust places (`crates/lidar`), the core is the base, the renderer and the command line belong to none */
+/** The folders gathering crates: the target architecture's and the former base's */
+const CRATE_ROOTS = ['crates', 'legacy/crates'];
+
+/** The crates under `crates/` and `legacy/crates/` and the dependencies between them: a crate is a trade's when its
+ * folder is among the trade's Rust places (`legacy/crates/lidar`), the core is the base, the renderer and the command
+ * line belong to none */
 const rustCrates = (table: Table): Tree => {
-  const crates = join(root, 'crates');
+  const placeOf = new Map(
+    CRATE_ROOTS.flatMap((dir) => foldersOf(join(root, dir)).map((crate) => [crate, `${dir}/${crate}`] as const)),
+  );
   const tradeOfCrate = new Map(
     Object.entries(table.trades).flatMap(([name, trade]) =>
       trade.rust
-        .filter((path) => /^crates\/[\w-]+$/.test(path))
-        .map((path) => [path.slice('crates/'.length), name] as const),
+        .filter((path) => /^(legacy\/)?crates\/[\w-]+$/.test(path))
+        .map((path) => [path.slice(path.lastIndexOf('/') + 1), name] as const),
     ),
   );
-  const edges = foldersOf(crates).flatMap((crate) => {
+  const edges = [...placeOf].flatMap(([crate, place]) => {
     const from = tradeOfCrate.get(crate);
-    const manifest = join(crates, crate, 'Cargo.toml');
+    const manifest = join(root, place, 'Cargo.toml');
 
     if (from === undefined || !existsSync(manifest)) return [];
 
@@ -339,7 +346,7 @@ const rustCrates = (table: Table): Tree => {
 
       return to === undefined || to === from
         ? []
-        : [{ from, to, file: `crates/${crate}/Cargo.toml`, imported: `crates/${dependency}` }];
+        : [{ from, to, file: `${place}/Cargo.toml`, imported: placeOf.get(dependency) ?? dependency }];
     });
   });
 

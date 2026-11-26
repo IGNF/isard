@@ -39,7 +39,7 @@ Reread the section in `CONTRIBUTING.md` (it is authoritative) and go through the
   documented, every `unsafe` justified; the repo's style (const, arrows, array methods, type guards rather than
   `as`).
 - **No duplication**: reuse shaders, helpers, geometry and style paths; what both engines share goes in
-  `crates/core`.
+  `legacy/crates/core`.
 - **It fits in**: not a second way of doing what the code already does; a coherent public API. An API
   changes directly, without a deprecated shim or a v2.
 

@@ -37,8 +37,8 @@ apart from the root's.
 cargo install cargo-fuzz                     # once
 cd fuzz
 cargo fuzz list                              # the targets
-cargo fuzz run decode corpus/decode seeds/decode ../crates/tiles3d/data -- -max_total_time=300
-cargo fuzz run grid corpus/grid ../crates/weather/data -- -max_total_time=300
+cargo fuzz run decode corpus/decode seeds/decode ../legacy/crates/tiles3d/data -- -max_total_time=300
+cargo fuzz run grid corpus/grid ../legacy/crates/weather/data -- -max_total_time=300
 cargo fuzz run copc corpus/copc seeds/copc   # the others: their own seeds
 cargo fuzz run sog corpus/sog seeds/sog
 ```

@@ -1,6 +1,6 @@
 /**
- * Each crate in Cargo's layout (docs/contribute/domain.md, rule 6), checked in `bun run lint`: those of `crates/` and
- * the Rust applications of `apps/` (a folder with a `Cargo.toml`, `apps/native`):
+ * Each crate in Cargo's layout (docs/contribute/domain.md, rule 6), checked in `bun run lint`: those of `crates/` (the
+ * target architecture), of `legacy/crates/` (the former base, frozen) and the Rust applications of `apps/` (a folder with a `Cargo.toml`, `apps/native`):
  *
  * - at its root only `Cargo.toml`, `README.md`, `build.rs` and the folders `src/` (the code, each module's unit tests
  *   inline at its end, `scripts/lint/inline-tests.ts`), `tests/` (integration and acceptance tests, through the public API),
@@ -18,7 +18,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
 const root = join(import.meta.dir, '../..');
-const crates = join(root, 'crates');
+/** The folders gathering crates: the target's and the former base's */
+const crateRoots = [join(root, 'crates'), join(root, 'legacy/crates')];
 const apps = join(root, 'apps');
 
 const ROOT_FILES = new Set(['Cargo.toml', 'README.md', 'build.rs']);
@@ -90,12 +91,14 @@ const folders = (dir: string) =>
   readdirSync(dir)
     .map((name) => join(dir, name))
     .filter((path) => statSync(path).isDirectory());
-// A folder of `crates/` without a manifest gathers crates of one kind (`renderers/`): theirs are checked
-const crateFolders = folders(crates).flatMap((folder) =>
-  existsSync(join(folder, 'Cargo.toml'))
-    ? [folder]
-    : folders(folder).filter((sub) => existsSync(join(sub, 'Cargo.toml'))),
-);
+// A folder of `crates/` without a manifest gathers crates of one kind (`legacy/crates/renderers/`): theirs are checked
+const crateFolders = crateRoots
+  .flatMap(folders)
+  .flatMap((folder) =>
+    existsSync(join(folder, 'Cargo.toml'))
+      ? [folder]
+      : folders(folder).filter((sub) => existsSync(join(sub, 'Cargo.toml'))),
+  );
 const names = [...crateFolders, ...folders(apps).filter((app) => existsSync(join(app, 'Cargo.toml')))];
 const found = names.flatMap(problemsOf);
 

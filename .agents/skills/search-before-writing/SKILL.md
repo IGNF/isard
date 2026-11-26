@@ -16,7 +16,7 @@ three versions (tile selection: `select_lifted`, `tilesAround`, `tiles_around`; 
    grep -rniE "tiles.?around|in.?view|select" crates packages/typescript/src apps --include='*.rs' --include='*.ts'
    ```
    Also search for the domain words (Mercator, overzoom, clip, extent) and the constants (the value `18`, `4096`).
-2. **The pure crates first** (`crates/core`, `crates/geodesy`): what is there does not have to be rewritten in TS.
+2. **The pure crates first** (`legacy/crates/core`, `crates/geodesy`): what is there does not have to be rewritten in TS.
    Call it through its wasm module.
 3. **The docs and the rules**: `docs/contribute/domain.md` (section "By subject"), `docs/architecture.md`.
 4. **The decisions**: `.claude/notes/` (target architecture, crate inventory), the issues cited in

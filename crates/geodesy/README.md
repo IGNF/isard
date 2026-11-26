@@ -2,7 +2,7 @@
 
 > **The domain computations, once.** The bodies' ellipsoids, the French geoid, the built-in projections, the
 > meridians' convergence: pure Rust, no GPU, no browser, no I/O. The engine runs them in the map, the SDK through
-> their WebAssembly module, the [command line](../tools/) before the map, so that a file prepared once and the same file
+> their WebAssembly module, the [command line](../../legacy/crates/tools/) before the map, so that a file prepared once and the same file
 > reprojected on the fly give the same numbers.
 
 ```mermaid
