@@ -300,6 +300,8 @@ pub struct VectorLayer {
     pipelines: Rc<Pipelines>,
     /// A tile's pieces being sorted by their parts over the relief (`sort`)
     sorting: Option<sort::Sorting>,
+    /// Asks the page for a frame: what it waits for (a sorting read back, the relief's ground) comes with no frame
+    redraw: Rc<dyn Fn()>,
 }
 
 impl std::ops::Deref for VectorLayer {
@@ -317,13 +319,14 @@ impl std::ops::DerefMut for VectorLayer {
 }
 
 impl VectorLayer {
-    /// An empty layer: no sublayer until `set_sublayers`, no tile until a tile comes
-    pub fn new(device: &wgpu::Device, shared: &Rc<Shared>) -> Self {
+    /// An empty layer: no sublayer until `set_sublayers`, no tile until a tile comes; `redraw` asks the page for a frame
+    pub fn new(device: &wgpu::Device, shared: &Rc<Shared>, redraw: Rc<dyn Fn()>) -> Self {
         Self {
             scene: isard_scene::cartography::vectors::VectorLayer::new(&shared.memory),
             shared: shared.clone(),
             pipelines: Pipelines::of(device, shared),
             sorting: None,
+            redraw,
         }
     }
 
@@ -457,6 +460,11 @@ impl Layer for VectorLayer {
         let sorting = self.sort_pieces(frame);
 
         self.scene.finish(&scene);
+        // Nothing else asks for the next frame (a still map draws none): without it the map would stay loading, never
+        // idle, and its sorting never read back
+        if waits || sorting {
+            (self.redraw)();
+        }
 
         waits || sorting
     }

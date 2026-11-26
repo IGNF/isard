@@ -21,7 +21,7 @@ impl Engine {
     /// Never in practice: the layer starts empty
     #[wasm_bindgen(js_name = addVectorTiles)]
     pub fn add_vector_tiles(&mut self) -> Result<u32, crate::host::Error> {
-        let layer = VectorLayer::new(&self.gpu.device, &self.shared);
+        let layer = VectorLayer::new(&self.gpu.device, &self.shared, self.redraw.clone());
 
         Ok(self.add_layer(Box::new(layer)))
     }

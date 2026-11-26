@@ -56,6 +56,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   and Firefox checked the globe's draw against the size of space's uniforms, drawn before it. Each now has its own
   layout declaring its uniforms' size, checked once when its pipeline is made, and a test compares that size with the
   one its WGSL declares.
+- A vector tiles' layer (`vectors()`) over the relief no longer leaves a still map loading for good: while its lines
+  wait for the GPU to sort them by their parts (one tile a frame, read back) or its fills for the relief's ground, it
+  asks for the next frame itself. Without a move of the camera, the map never became idle, and its `ready` never
+  resolved (the `vector` example's water stayed in its style's grey at `#relief` instead of turning blue).
 
 ### Removed
 
