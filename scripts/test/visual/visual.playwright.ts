@@ -39,6 +39,10 @@ const test = base.extend<object, { visual: { browser: Browser; origin: string; t
         args: [
           // WebGPU on SwiftShader's adapter (Dawn's, on the CPU): the headless shell gives none without it
           '--enable-unsafe-webgpu',
+          // Linux: Dawn on SwiftShader's Vulkan, the one the canvas is composited with. Without it, the device is
+          // lost at the first frame shown in a canvas ("A valid external Instance reference no longer exists."), the
+          // map made again and lost again, never drawn
+          ...(process.platform === 'linux' ? ['--enable-features=Vulkan', '--use-vulkan=swiftshader'] : []),
           '--use-angle=swiftshader',
           '--enable-unsafe-swiftshader',
           '--ignore-gpu-blocklist',
