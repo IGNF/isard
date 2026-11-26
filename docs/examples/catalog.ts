@@ -122,7 +122,7 @@ export const EXAMPLES: Example[] = [
     title: 'A shader layer',
     category: 'Relief and rasters',
     since: '2.32.0',
-    description: 'Columns instanced by your WGSL, solid and picked, on WebGPU and the WebGL2 fallback',
+    description: 'Columns instanced by your WGSL, solid and picked',
   },
   {
     slug: 'relief-sources',

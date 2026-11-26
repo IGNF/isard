@@ -1,7 +1,7 @@
 //! The tables the shaders read with `textureLoad`, an entry per texel, row after row `TABLE_WIDTH` wide: the styles of
-//! the features, their values and visibility, the lines of a line layer. Textures rather than storage buffers: `wgpu`'s
-//! WebGL2 fallback has none in the vertex shader. Their width, WGSL, size and the cut of their writes are the core's
-//! (`isard_core::draw::gpu`); these are the tables not yet on its handles (the layers still drawn by wgpu alone)
+//! the features, their values and visibility, the lines of a line layer. Their width, WGSL, size and the cut of their
+//! writes are the core's (`isard_core::draw::gpu`); these are the tables not yet on its handles (the layers still drawn
+//! by wgpu alone)
 
 /// A table texture of `format` for `entries`: as wide as they are up to `TABLE_WIDTH`, as many rows as they need
 ///

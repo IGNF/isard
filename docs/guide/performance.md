@@ -23,9 +23,8 @@ Isard is built for maps where everything changes at every mouse move. What makes
   page, 289 points projected, then sampled in a worker from the source tiles each worker keeps); with `workers:
   false`, both run in the page. The basemap's labels are shaped in the page, each vector tile's once
   while it is kept: as the view moves, only the labels of the tiles that come into view are shaped.
-- **Less WebAssembly for most maps.** The engine is one module, 3D Tiles included: through WebGPU
-  (`isard_webgpu_bg.wasm`), or its WebGL2 fallback (`isard_webgl2_bg.wasm`), downloaded only where a browser has no
-  WebGPU. The other modules are loaded by the
+- **Less WebAssembly for most maps.** The engine is one module, 3D Tiles included
+  (`isard_webgpu_bg.wasm`). The other modules are loaded by the
   workers when first needed: the 3D Tiles module (`isard_tiles3d_bg.wasm`, 99 KB) with the first tile, its versions
   with Draco (`isard_draco_bg.wasm`) and KTX2 (`isard_basis_bg.wasm`) with the first tile that has them, the LAZ
   decoder of point clouds (`isard_points_bg.wasm`, 68 KB) with the first node, the tessellation of the vector tiles
@@ -162,19 +161,19 @@ machine busy elsewhere (a shared or remote desktop, another heavy tab).
 | `still-frames` | frames are drawn while nothing moves nor loads | `requestRender` only when something changed, not in an animation loop |
 | `slow-server`, `wms`, `failed-requests`, `heavy-requests` | a server answers slowly, draws WMS on request, fails, sends heavy tiles | a CDN or tiles made in advance; WMTS for WMS; the URLs and access checked; compressed data |
 | `many-tiles` | a 3D Tiles layer draws hundreds of tiles at once | the dataset built with coarse levels of detail |
-| `rasters-waiting`, `memory-full`, `webgl2` | tiles waiting on their server, the GPU memory budget full, no WebGPU | a faster server, a larger `memory`, a browser with WebGPU |
+| `rasters-waiting`, `memory-full` | tiles waiting on their server, the GPU memory budget full | a faster server, a larger `memory` |
 
 It costs nothing outside a report. While it records, the page and its workers observe their requests (resource
 timings: a server hides their bytes without `Timing-Allow-Origin`), and the GPU times the frames' parts over the last
 third, each part drawn in a pass of its own (a layer's passes off the frame, the splats' projection or the points' EDL,
 counted to its layer): slower, which is why the frames are measured before. The GPU's time needs
-WebGPU's `timestamp-query` (not the WebGL2 fallback), its parts adding up to more than the frame on a GPU drawing by
+WebGPU's `timestamp-query`, its parts adding up to more than the frame on a GPU drawing by
 tiles (Apple's). The example [Performance report](../examples/perf-report) shows a report after another.
 
 ## Profiling
 
-`bun run profile` tells whether a scene is bound by the CPU and the WebGL API or by the GPU. It plays camera moves on a
-page (a pan, a zoom out of three levels and back, a turn, a tilt) and gives for each one the frames per second and
+`bun run profile` tells whether a scene is bound by the CPU and the graphics API or by the GPU. It plays camera moves
+on a page (a pan, a zoom out of three levels and back, a turn, a tilt) and gives for each one the frames per second and
 their intervals, the draw calls, programs, textures bound and other state changes a frame, the engine's CPU time a frame
 and its GPU time a frame, in all and by part: the backdrop, the ground, each layer, the shadows.
 
@@ -185,8 +184,8 @@ PROFILE=1 bun run build                         # an engine whose functions keep
 ```
 
 Many draws and state changes and milliseconds of CPU a frame point to the API; a GPU time over 16 ms with a few
-milliseconds of CPU points to the GPU, and its parts say which layer. The GPU's parts need WebGPU's `timestamp-query`
-(not the WebGL2 fallback). In a page, the same from code: `map.setGpuTiming(true)`, then `map.gpuTimings()` after a few
+milliseconds of CPU points to the GPU, and its parts say which layer. The GPU's parts need WebGPU's `timestamp-query`.
+In a page, the same from code: `map.setGpuTiming(true)`, then `map.gpuTimings()` after a few
 frames. The script finds a page's map by a hook: with `window.__isardProfile` set before isard loads, every map made is
 kept in `window.__isardMaps`.
 

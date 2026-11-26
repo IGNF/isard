@@ -1,7 +1,7 @@
-//! isard's engine on `wgpu`: in WebAssembly through WebGPU, or `wgpu`'s WebGL2 fallback (the `webgl` feature, a module
-//! of its own); natively through Vulkan, Metal or DirectX 12. The CPU crates shared (`isard-core`: the camera, the
-//! tiles, the meshes). What it asks of its host (the clock, the requests, the decoded images) goes through `host`: the
-//! browser's in WebAssembly, the native one elsewhere (headless frames read back, `host::native::Headless`).
+//! isard's engine on `wgpu`: in WebAssembly through WebGPU; natively through Vulkan, Metal or DirectX 12. The CPU
+//! crates shared (`isard-core`: the camera, the tiles, the meshes). What it asks of its host (the clock, the requests,
+//! the decoded images) goes through `host`: the browser's in WebAssembly, the native one elsewhere (headless frames
+//! read back, `host::native::Headless`).
 
 pub(crate) mod engine;
 mod gpu;

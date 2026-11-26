@@ -32,7 +32,6 @@ import type { DrawnFrame } from './frame-loop.ts';
 
 /** What the report needs of its map */
 export interface ReportHost {
-  renderer: 'webgpu' | 'webgl2';
   layers: readonly Layer[];
   /** Tells of each frame drawn until the end returned */
   watch(watcher: (frame: DrawnFrame) => void): () => void;
@@ -317,14 +316,6 @@ export const causesOf = (report: Omit<MapReport, 'causes' | 'limit' | 'toJSON'>)
       remedy: 'a larger budget (GeoMapOptions.memory) on a device that has it, or fewer layers',
     });
   }
-  if (report.renderer === 'webgl2') {
-    causes.push({
-      code: 'webgl2',
-      severity: 'low',
-      message: 'the map draws through WebGL2: this browser or device gave no WebGPU',
-      remedy: 'a browser with WebGPU (Chrome, Edge, Safari 26, Firefox 141 on Windows) draws faster',
-    });
-  }
 
   const order = { high: 0, medium: 1, low: 2 };
 
@@ -415,7 +406,6 @@ export const record = async (host: ReportHost, seconds = SECONDS): Promise<MapRe
     });
   const report = {
     seconds,
-    renderer: host.renderer,
     frames: {
       count: frames.length,
       fps: interval.mean > 0 ? Math.round(1000 / interval.mean) : 0,

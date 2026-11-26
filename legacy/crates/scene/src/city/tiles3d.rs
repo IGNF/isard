@@ -106,7 +106,7 @@ pub struct Tile {
     /// Its features' colors (`color_features`): a table of `feature_count` RGBA8 texels, and the version of the
     /// layer's colors it holds (0: none)
     pub colors: Option<(Table, u32)>,
-    /// Its Gaussian splats, a piece a file (drawn by a backend with compute; the WebGL2 fallback keeps its own)
+    /// Its Gaussian splats, a piece a file (sorted and projected by the backend's compute)
     pub splats: Vec<SplatPiece>,
 }
 

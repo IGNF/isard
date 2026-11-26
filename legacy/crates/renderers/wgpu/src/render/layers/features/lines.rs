@@ -17,7 +17,6 @@ use wasm_bindgen::prelude::*;
 pub use isard_core::mesh::polylines::Polylines;
 
 /// Frames the relief's generation lasts before the pieces are sorted again for it
-#[cfg(not(feature = "webgl"))]
 const SETTLED_FRAMES: u32 = 10;
 
 /// The line layers' materials: on the ground and in space, opaque and through the stencil
@@ -46,7 +45,6 @@ pub struct Pipelines {
     pub layout: wgpu::BindGroupLayout,
     pub(crate) steps: Steps,
     /// The parts of the pieces over the relief, to sort them by (`parts`)
-    #[cfg(not(feature = "webgl"))]
     parts: super::parts::PartsPipeline,
 }
 
@@ -73,7 +71,6 @@ impl Pipelines {
             "lines",
             &[&shared.overlay_layout, &shared.features_layout, &layout],
         );
-        #[cfg(not(feature = "webgl"))]
         let parts = {
             let pieces = MATERIALS[0].vertices().buffers[0];
 
@@ -91,7 +88,6 @@ impl Pipelines {
         Self {
             steps: Steps::new(device, shared, pipeline_layout, ("lines", &MATERIALS)),
             layout,
-            #[cfg(not(feature = "webgl"))]
             parts,
         }
     }
@@ -106,19 +102,12 @@ impl Pipelines {
     }
 }
 
-/// The scene's line layer (which it derefs to) and, through WebGPU, the sorting of its pieces by their parts over the
-/// relief under way
+/// The scene's line layer (which it derefs to) and the sorting of its pieces by their parts over the relief under way
 pub struct LineLayer {
     scene: SceneLines,
-    #[cfg_attr(
-        feature = "webgl",
-        expect(dead_code, reason = "the parts sorted through WebGPU only")
-    )]
     pipelines: Rc<Pipelines>,
-    #[cfg(not(feature = "webgl"))]
     sorting: Option<super::parts::PartsReading>,
     /// The relief's last generation and the frames it has lasted, to sort its pieces once it settles
-    #[cfg(not(feature = "webgl"))]
     settling: (u64, u32),
 }
 
@@ -136,8 +125,7 @@ impl std::ops::DerefMut for LineLayer {
     }
 }
 
-/// A buffer of `usage` holding `bytes` (at least 4: a buffer is never empty). One usage each: WebGL2 binds a buffer
-/// as vertices or as indices, never both
+/// A buffer of `usage` holding `bytes` (at least 4: a buffer is never empty)
 #[inline(never)]
 pub(crate) fn buffer(device: &wgpu::Device, usage: wgpu::BufferUsages, bytes: &[u8]) -> wgpu::Buffer {
     use wgpu::util::DeviceExt as _;
@@ -154,14 +142,8 @@ isard_engine::delegate_state!(LineLayer, scene);
 impl Layer for LineLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         SceneLayer::prepare(&mut self.scene, &frame.scene());
-        // Through WebGPU, its pieces over the relief sorted by their parts (the relief read from the overlay just
-        // prepared)
-        #[cfg(not(feature = "webgl"))]
-        let sorting = self.sort_pieces(frame);
-        #[cfg(feature = "webgl")]
-        let sorting = false;
-
-        sorting
+        // Its pieces over the relief sorted by their parts (the relief read from the overlay just prepared)
+        self.sort_pieces(frame)
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
@@ -180,7 +162,6 @@ impl Layer for LineLayer {
 impl LineLayer {
     /// Over the relief, its pieces on the ground sorted by their parts (`parts`): the reading under way taken in once
     /// read back, else one started once the relief settled since they were sorted; whether they wait to be
-    #[cfg(not(feature = "webgl"))]
     fn sort_pieces(&mut self, frame: &Frame) -> bool {
         use super::parts::{PartsReading, Read};
         use crate::render::draw::groups::Described;
@@ -270,9 +251,7 @@ impl Engine {
         let layer = LineLayer {
             scene,
             pipelines,
-            #[cfg(not(feature = "webgl"))]
             sorting: None,
-            #[cfg(not(feature = "webgl"))]
             settling: (0, 0),
         };
 

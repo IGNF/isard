@@ -9,11 +9,9 @@
  *   bun run perf --headed               in a window (the machine's GPU as a page has it)
  *   bun run perf moves                  the benchmark's camera moves (issue #138), isard then MapLibre: each phase's
  *                                       frames and WebGL calls (`bun run build:bench` first)
- *   bun run perf --angle=vulkan         headless on the GPU through ANGLE's Vulkan (Linux: its GL backends give no
- *                                       WebGL2 headless)
+ *   bun run perf --angle=vulkan         headless on the GPU through ANGLE's Vulkan (Linux)
  *   bun run perf --report               a report (`map.report()`) recorded during the drag: what it costs, the drag's
  *                                       last third (GPU timed) apart
- *   bun run perf --renderer=webgl2      on the engine's WebGL2 fallback (WebGPU hidden from the page, as `bun run port`)
  *   bun run perf --uncapped             frames unbounded (no vsync, no frame rate limit): what a frame costs, past the
  *                                       display's rate
  *   bun run perf --root=<dir>           another checkout's build measured (as `perf:main` measures main)
@@ -44,7 +42,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 import { readArgs } from '../shared/args.ts';
-import { gpuFlags, HIDE_WEBGPU, proxyFlags, systemChrome, uncappedFlags } from '../shared/chrome.ts';
+import { gpuFlags, proxyFlags, systemChrome, uncappedFlags } from '../shared/chrome.ts';
 import { serveFiles } from '../shared/server.ts';
 import { gaps, percentile, sum } from '../shared/stats.ts';
 import { PERF_EXAMPLES } from './examples.ts';
@@ -75,7 +73,6 @@ const LABEL = 20;
 const moves = args.named.includes('moves');
 /** The features pushed by the page, in place of the examples */
 const features = args.named.includes('features');
-const fallback = args.option('renderer') === 'webgl2';
 const reporting = args.has('report');
 
 /** A page measured while dragged: an example, left to load; a features' page, until its layer is drawn */
@@ -294,7 +291,6 @@ const measureTarget = async (browser: Browser, origin: string, { label, path, fe
   const page = await browser.newPage();
 
   await page.evaluateOnNewDocument(PROBE);
-  if (fallback) await page.evaluateOnNewDocument(HIDE_WEBGPU);
   // A report: the profiling hook keeps the page's maps (`window.__isardMaps`)
   if (reporting) await page.evaluateOnNewDocument(() => Reflect.set(globalThis, '__isardProfile', true));
   await page.goto(`${origin}${path}`, { waitUntil: 'load' });
@@ -308,7 +304,7 @@ const measureTarget = async (browser: Browser, origin: string, { label, path, fe
   // The report recorded over the drag (not awaited: the drag starts now), its end and its reading timed
   if (reporting) {
     await page.evaluate(`window.__report = window.__isardMaps[0].report({ seconds: ${DRAG_MS / 1000} }).then((r) => {
-      window.__reported = { ms: Math.round(performance.now() - window.__perf.start), renderer: r.renderer, gpuMs: r.gpu?.ms, limit: r.limit.by };
+      window.__reported = { ms: Math.round(performance.now() - window.__perf.start), gpuMs: r.gpu?.ms, limit: r.limit.by };
     }); undefined`);
   }
   await drag(page);

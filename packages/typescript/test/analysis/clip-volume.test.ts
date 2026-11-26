@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { FakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { create, canvasOf, restoreContext } = await mapHarness();
+const { create, loseDevice, restoreDevice } = await mapHarness();
 
 describe('the clipping volume', () => {
   const section = new Float32Array([217 / 255, 207 / 255, 193 / 255]);
@@ -34,8 +34,8 @@ describe('the clipping volume', () => {
     ]);
     expect(map.getClipVolume()?.cut).toBe('outside');
 
-    canvasOf(map).dispatch('webglcontextlost');
-    await restoreContext(map);
+    await loseDevice(map);
+    await restoreDevice();
     expect((map.engine as unknown as FakeEngine).last('setClipVolume')?.[0]).toEqual(
       Float64Array.of(2, 48, 0, 10, 20, 4, 0, 0, 0, 0),
     );

@@ -8,7 +8,7 @@ can take it. A draft: its open questions are at the end ([#538](https://github.c
 
 isard prepares a scene without a GPU: its layers' tiles loaded and selected, their meshes built, their styles and
 labels placed, the frame's passes ordered (`isard-engine`, `isard-scene`, `isard-core`). Drawing it is the backend's:
-today wgpu (WebGPU, the WebGL2 fallback, Vulkan, DirectX 12, Metal through wgpu) and Metal without wgpu. Both draw the
+today wgpu (WebGPU, Vulkan, DirectX 12, Metal through wgpu) and Metal without wgpu. Both draw the
 same lists from the same WGSL, their pictures compared pixel for pixel (0.00 to 0.02 % apart on the native tests).
 
 Two levels for a host, both kept possible:
@@ -86,9 +86,8 @@ material that reads it), groups 1 to 3 the material's, each a slot of uniforms a
 A layer prepares, each frame, a **draw list**: its draws in order, each a material, a mesh and a group handle, spans of
 indices or instances; the passes it takes part in (`Pass`: `Color`, `Depth`, `Lights`, `Pick`, `Offscreen`). Its
 computations come as a **dispatch list** (`draw::compute`: a kernel, its groups, its workgroups: a 3D tile's splats
-sorted and projected), run before the frame. A host without compute (three.js's `WebGLRenderer`, isard's own WebGL2
-fallback) does without: isard's fallback sorts the splats on the CPU instead
-(`legacy/crates/renderers/wgpu/src/render/layers/tiles3d/splats.rs`), the one list that needs compute today.
+sorted and projected), run before the frame. A host without compute (three.js's `WebGLRenderer`) cannot run it: the 3D
+Tiles' splats are the one list that needs compute today.
 
 ### The frame's graph (`isard_core::draw::graph`)
 
@@ -124,7 +123,7 @@ To write down as the contract's, so that a host that differs knows where:
 - **Colors**: written as they are, no sRGB conversion by the target (straight alpha in, the blends `Blend` names);
   the canvas not sRGB.
 - **Multisampling**: the frame 4 samples a pixel, resolved; the targets off the frame single-sampled.
-- **Shaders**: WGSL the source; naga writes MSL (Metal), GLSL (WebGL2), and would write HLSL or SPIR-V.
+- **Shaders**: WGSL the source; naga writes MSL (Metal), and would write HLSL, SPIR-V or GLSL.
 
 Against three.js's defaults: its `WebGLRenderer` clips depth from −1 to 1 (isard's custom layers already convert:
 `frame.matrixAt`), its color management converts to sRGB on output (`ColorManagement`, `outputColorSpace`) where

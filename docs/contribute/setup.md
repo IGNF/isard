@@ -29,7 +29,7 @@ cd isard
 bun install
 bun run setup:git    # once: the merge driver that merges CHANGELOG.md entry by entry
 bun run setup:agents # once: the code assistants' folders linked to .agents (AGENTS.md)
-bun run build        # the engine twice (WebGPU, WebGL2), the modules, the package, the demo, the examples
+bun run build        # the engine (WebGPU), the modules, the package, the demo, the examples
 bun run test         # the Rust tests, then the package's
 bun run dev          # the demo on http://127.0.0.1:5180, the examples on /examples/
 ```
@@ -57,7 +57,7 @@ cargo run --release -p isard-tools -- inspect <file>       # a tile, a LAS, LAZ 
 The native app's options: `cargo run --release -p isard-native -- --help` and
 [its README](https://github.com/IGNF/isard/tree/main/apps/native).
 
-A browser with WebGPU shows the examples as they are meant; elsewhere the map draws through the WebGL2 fallback.
+The examples need a browser with WebGPU ([WebGPU on the computers](../guide/devices#webgpu-on-the-computers)).
 
 ## Chrome for the visual tests
 

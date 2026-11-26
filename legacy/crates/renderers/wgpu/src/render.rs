@@ -473,13 +473,9 @@ pub fn multisample(samples: u32) -> wgpu::MultisampleState {
     }
 }
 
-/// The stages reading the groups of uniforms: the vertex and fragment shaders, and the compute ones on WebGPU (the
-/// projection of the 3D Tiles' splats; the WebGL2 fallback has none)
-pub const UNIFORM_STAGES: wgpu::ShaderStages = if cfg!(feature = "webgl") {
-    wgpu::ShaderStages::VERTEX_FRAGMENT
-} else {
-    wgpu::ShaderStages::VERTEX_FRAGMENT.union(wgpu::ShaderStages::COMPUTE)
-};
+/// The stages reading the groups of uniforms: the vertex and fragment shaders, and the compute ones (the projection
+/// of the 3D Tiles' splats)
+pub const UNIFORM_STAGES: wgpu::ShaderStages = wgpu::ShaderStages::VERTEX_FRAGMENT.union(wgpu::ShaderStages::COMPUTE);
 
 /// The layout of a group of one uniform buffer (binding 0, `UNIFORM_STAGES`), of `size` bytes when given: then checked
 /// against the shader once, when a pipeline is made, rather than by the browser at each draw
@@ -547,12 +543,10 @@ pub fn no_depth() -> wgpu::DepthStencilState {
     }
 }
 
-/// The layers of a texture array of `n`: `wgpu`'s WebGL2 fallback guesses an array's kind from its layers, a 2D texture
-/// for one and a cube array for a multiple of 6 (square), which an array's binding refuses: one more layer then
-pub fn array_layers(n: u32) -> u32 {
-    let n = n.max(2);
-
-    if n.is_multiple_of(6) { n + 1 } else { n }
+/// The layers of a texture array of `n`: two at least, a texture of one layer being viewed as a 2D texture, which an
+/// array's binding refuses
+pub const fn array_layers(n: u32) -> u32 {
+    if n < 2 { 2 } else { n }
 }
 
 /// The layout of a custom material's group (1): the engine's uniforms (`isard`), the layer's own, the samplers (linear,

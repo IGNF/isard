@@ -185,7 +185,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
 
     /// A tile's mesh uploaded (raised by the geoid if the layer's heights are altitudes) becomes ready; a failed
     /// upload waits for the cooldown
-    fn install(&mut self, tile: usize, mesh: Result<TileContent<B::Extra>, String>) {
+    fn install(&mut self, tile: usize, mesh: Result<TileContent, String>) {
         match mesh {
             Ok(mut gpu) => {
                 if self.geoid {

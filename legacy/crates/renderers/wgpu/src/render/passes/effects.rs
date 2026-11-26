@@ -3,7 +3,7 @@
 //! `isard_core::draw::effect::STEP`), compiled before it is drawn. With one at least, the frame is drawn (or resolved)
 //! into a texture of its own; each effect reads the last one's image (the frame's, for the first) and, if it asks, the
 //! scene's depth (the relief and the solid layers, as the shadows and the labels read it), and draws the next, the last
-//! into the canvas. Their WGSL goes through wgpu: the WebGL2 fallback runs them too.
+//! into the canvas.
 //!
 //! An effect defines `fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32>`, the color of the device pixel `p`
 //! (`uv` from 0 to 1 over the canvas), with `effects.wgsl`'s helpers before it (`isard_core::draw::shaders`) (`color_at`, `color`, `depth_at`,

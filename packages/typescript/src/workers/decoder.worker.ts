@@ -15,13 +15,7 @@ import initPoints, { decodeCopc, decodeLazFile, decodePotree, readLidarHdTile } 
 import initPotree, { decodePotree as decodeBrotliPotree } from '../wasm/isard_potree.js';
 import initSog, { decodeTile as decodeSog } from '../wasm/isard_sog.js';
 import type { DecodedPrimitive, TextureFormats } from '../wasm/isard_tiles3d.js';
-import initTiles3d, {
-  compressImage,
-  decodeTile,
-  dracoRequests,
-  SplatCenters,
-  spzRequests,
-} from '../wasm/isard_tiles3d.js';
+import initTiles3d, { compressImage, decodeTile, dracoRequests, spzRequests } from '../wasm/isard_tiles3d.js';
 
 /** The 3D Tiles module: its URL, and its instance once loaded */
 let tiles3dUrl = '';
@@ -64,8 +58,6 @@ const compressed = (bitmap: ImageBitmap): Pick<DecodedPrimitive, 'bitmap' | 'tex
 };
 let points: Promise<unknown> | undefined;
 const controllers = new Map<number, AbortController>();
-/** The splat centers of the tiles this worker sorts, by their key */
-const splats = new Map<number, SplatCenters>();
 
 // Its requests, while a page's report records
 postRequestTimings();
@@ -114,43 +106,8 @@ addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
         message.priority,
       );
       break;
-    case 'sortSplats':
-      void sortSplats(message.id, message.key, message.centers, message.direction);
-      break;
-    case 'forgetSplats':
-      splats.get(message.key)?.free();
-      splats.delete(message.key);
-      break;
   }
 });
-
-/** The order of a tile's splats, their centers kept from the first time; without them, an error (the engine sends
- * them again) */
-const sortSplats = async (
-  id: number,
-  key: number,
-  centers: Float32Array | undefined,
-  direction: Float32Array,
-): Promise<void> => {
-  try {
-    ready ??= initTiles3d({ module_or_path: request(tiles3dUrl) });
-    await ready;
-    if (centers) {
-      splats.get(key)?.free();
-      splats.set(key, new SplatCenters(centers));
-    }
-
-    const kept = splats.get(key);
-
-    if (!kept) throw new Error(`no splats ${key} in this worker`);
-
-    const order = kept.sort(direction);
-
-    reply({ type: 'order', id, order }, [order.buffer]);
-  } catch (error) {
-    reply({ type: 'error', id, error: String(error), aborted: false });
-  }
-};
 
 const load = async (
   id: number,

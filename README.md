@@ -6,7 +6,7 @@
 
 **Maps that recolor at every mouse move.**
 
-A WebGPU map engine (WebGL2 where a browser has no WebGPU) for large, interactive data layers, labels and 3D Tiles.<br />
+A WebGPU map engine for large, interactive data layers, labels and 3D Tiles.<br />
 Rust core in WebAssembly, a small TypeScript API.
 
 [![npm](https://img.shields.io/npm/v/isard?color=2f6fd1)](https://www.npmjs.com/package/isard)
@@ -175,7 +175,7 @@ legacy/crates/tiles3d/          3D Tiles tree, traversal and decoding           
 legacy/crates/lidar/            point clouds: COPC, EPT, Potree, octree hierarchy, traversal, LAZ chunks              tested natively
 legacy/crates/scene/            the scene without a GPU: each layer's state and draw lists, the frame's graph walked  tested natively
 legacy/crates/engine/           the map without a GPU: camera moves, layers, budgets, its host's ports (web, native)  tested natively
-legacy/crates/renderers/wgpu/   the engine exported to JavaScript, on wgpu (WebGPU, or its WebGL2 fallback); natively too
+legacy/crates/renderers/wgpu/   the engine exported to JavaScript, on wgpu (WebGPU); natively too
 legacy/crates/renderers/metal/  the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
 legacy/crates/renderers/scenes/ the scenes both renderers' tests draw alike
 legacy/crates/weather/          the grid module: GRIB2 and NetCDF read into grids, the wind, the flow's particles     tested natively
@@ -224,7 +224,7 @@ By priority:
   volume in 3D (#264; lines of sight and the coverage at an altitude done), volumes between a floor and a ceiling (#265), military symbols (#266), DTED, GeoPackage,
   MBTiles and NITF (#267); the fills of GeoJSON layers held to the ground (#251), several projections on the globe
   (#252).
-- **P3**, later: Gaussian splats further (#253), custom layers on the WebGL2 fallback (#254), flood maps by river
+- **P3**, later: Gaussian splats further (#253), flood maps by river
   section (#256), BIM further (#257).
 - **P4**, when time allows: a 3D vector map to walk through (#258), Panoramax further (#259), fluids further (#260).
 

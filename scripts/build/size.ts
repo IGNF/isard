@@ -155,116 +155,11 @@ export const BUDGETS = {
   // 827.2 a WebGPU exception caught where the 3D Tiles' pipelines are made (`gpu::catching`), the Engine left usable;
   //       an empty group in place of the splats' missing one (Firefox)                                       +0.5
   // 827.6 the backdrop's materials in a layout each, of their uniforms' size (Firefox drew no globe without)      +0.4
-  'isard_webgpu_bg.wasm': 827.6,
-  /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
-   * GLSL output: much larger) */
-  // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
-  // 1568 models' animations: their rigs read and posed, the skinned pipelines                           +3.2
-  // 1573 videos thrown onto the scene: the projectors' depths and pass                                        +5.2
-  // 1576 videos on quads in space: their pipeline                                                          +2.2
-  // 1584 lines of sight: the probe looking along a line, its ends on the surfaces drawn, the lines drawn   +7.2
-  // 1586 models culled: the instances the camera and the sun can show picked, drawn in place of all        +3.8
-  // 1591 the relief round a viewshed's observers: its tiles loaded and drawn in their cubes, wherever the view +5
-  // 1592 the relief along the lines of sight, a source slowing down when its server throttles                    +0.6
-  // 1593 models under 2 pixels left out (their size in each view)                                                +0.1
-  // 1595 custom layers drawn by the page's own WebGL, the fallback's first: its canvas copied, its depth tested  +2
-  // 1595.5 a source's requests halved when they hang (a slow link)                                         +0.1
-  // 1599 vector tiles out of view kept on the GPU; the GL backend's texture levels set only when they change     +3.5
-  // 1607.5 EPT point clouds: its ept.json and hierarchy files read, its nodes' files asked of the workers +8
-  // 1612  Potree 2.0: its metadata and hierarchy chunks read, its nodes asked of the workers +4
-  // 1613  the relief past the edge of its coverage: the ground served goes on, a tile not served its ancestor's +0.4
-  // 1616  the world again on each side when the flat view is wider (its copies drawn)                          +2.6
-  // 1620.5 Potree 1.x: its cloud.js and hierarchy files read, its nodes' files asked of the workers         +4.1
-  // 1622.5 custom layers picked: their picking pass where they drew, at their depth (its shader)           +2
-  // 1623  an orthographic camera: its projection, the tiles and labels at the scale of the center           +0.1
-  // 1624  the world's copies picked, the squares of a layer seen on a copy kept                                +0.8
-  // 1625  the fills' patterns over the relief on the globe: the ground under a pixel found on the sphere (#255) +0.6
-  // 1630.5 the polar caps of the rasters whose grid reaches the poles (#252)                                 +5
-  // 1634  a flat view in Lambert-93 and the CC zones (#316)                                              +3.1
-  // 1640.5 effects over the frame (#182)                                                              +6.4
-  // 1643.5 the effects read the features' ids (#182)                                                    +3
-  // 1646  the fills over the relief: each pixel's feature found before the frame (#351)                 +2.2
-  // 1646.5 the page's check of the engine's requests, on a closed network (`setAllowedOrigins`, #262)     +0.2
-  // 1650  the models' morph targets: their weights in the rig, the vertices blended again (#277)         +3.2
-  // 1653.5 a flat view in a UTM zone: the transverse Mercator, its series around the center (#252)      +3.5
-  // 1654  the shaders aired out: their blank lines in the module's text                              +0.1
-  // 1663  shader layers: the page's geometry and WGSL through the engine's pipelines, solid and picked (#254) +8.7
-  // 1665.5 the WebGL2 fallback's splats sorted in the decoding workers: their centers sent once, the order back       +2.5
-  // 1667  tiles lifted to the relief's top under them (`select_lifted`): summits rising from under the screen  +1.5
-  // 1667.5 labels matched across tiles of other levels (their boxes, their anchors near): no blinking        +0.3
-  // 1677  immersive sessions (`renderXr`, #185): each eye drawn, laid into the session layer's framebuffer      +8.5
-  // 1678  a coverage volume (#264): the camera's rays marched through the observers' reach, a haze over the frame  +1
-  // 1682.2 volumes between a floor and a ceiling (#265): prisms over the ground or the sea, their table, shaders +4.2
-  // 1685.2 a GeoJSON fill's prisms held to the ground under each square of its grid (#251)                   +3
-  // 1685.8 polar stereographic views (#252): the polar conic, a projected plane's tiles drawn as a grid      +0.6
-  // 1687.7 labels matched in a grid of their anchors, a hasher of small keys                                +1.9
-  // 1688.1 a label shown held against one it only just overlaps                                            +0.4
-  // 1688.5 a block of a network's grid inside the frustum whole taken at once                                    +0.4
-  // 1690.2 tiles held split near their size (`tiles::Previous`), weighed against the view's real axis            +1.7
-  // 1690.4 a point cloud's vertical offset (`verticalOffset`)                                                    +0.2
-  // 1691  the eye kept above the relief (`collisions`, #414)                                                     +0.6
-  // 1694  the eye held before the buildings (`collisions: { buildings }`, its arm and what stands round it)    +2.9
-  // 1694.5 a line's piece in relief in as many parts as the relief bends along it (`strip_point`)                +0.5
-  // 1696  3D Tiles measured by their oriented boxes (`Bounds`), a download kept a while out of view              +1.5
-  // 1696.2 a 3D Tiles mesh's indices in 16 bits where its vertices fit (`short_indices`)                         +0.2
-  // 1696.6 an ADD tile's children left out where it meets the error; a download in its grace takes no turn       +0.4
-  // 1697.2 3D Tiles' levels flown through skipped in a flight (`Refinement::flight`)                             +0.6
-  // 1698.1 the buildings drawn nearest first (`nearest_first_into`)                                              +0.9
-  // 1699.3 a 3D Tiles mesh's vertices quantized, 12 bytes in place of 20 (`Quantization`, #426)                  +1.2
-  // 1701.1 3D Tiles changes of level faded, dithered (`tiles3d::fade`, #428)                                    +1.8
-  // 1702.5 the controllers' rays drawn in an immersive session's eyes (`engine::xr`, #185)                     +1.4
-  // 1704.5 fills over the relief: each pixel's feature by its ground point in its square's triangles (#351)    +2.0
-  // 1713.2 a vector style's data-driven fills over the relief: each pixel's color by its ground point (#351)   +8.7
-  // 1714.0 an immersive session's controller picking what its ray points at (`requestPickXr`, #185)            +0.8
-  // 1715.5 the 3D Tiles' tiles kept on the CPU as decoded, uploaded again from there (#448)                    +1.5
-  // 1715.9 the eyes' targets of `engine::xr` shared with WebGPU's (#185)                                       +0.4
-  // 1718.1 a pipeline's program read at its first use, not waited for (`vendor/wgpu-hal`)                      +2.2
-  // 1722.9 labels placed over several frames while the camera moves (`Stepping`)                               +4.8
-  // 1724.3 the sorted lines' buckets drawn, their shader (`vectors::sort`, #424)                               +1.4
-  // 1724.9 the GeoJSON lines' buckets drawn (#424)                                                             +0.6
-  // 1665.0 built without wgpu's WebGPU backend, which it never uses: 1661.3 KB measured                       -59.9
-  // 1666.3 the extrusions' draw list encoded by the backend (`render::draw`: its store, its materials, #501)  +1.3
-  // 1666.6 the page's effects listed by the scene and described in the core (#529, step 5)                   +0.3
-  // 1666.9 the scene's depths made through the GPU's memory port (`Gpu::target`, #529, step 5)               +0.3
-  // 1667.3 the frame walked from its graph's order (`graph::ORDER`, #529, step 6)                          +0.4
-  // 1667.6 a raster source's tiles in the scene (`isard_scene::raster::RasterTiles`, #529, step 7)         +0.3
-  // 1668.7 the line layers in the scene (`isard_scene::data::lines`, `Material::Lines`, #529, step 8)          +1.1
-  // 1669.3 the fill and volume layers in the scene (`isard_scene::data::{fills, volumes}`, #529, step 8)      +0.6
-  // 1670.0 the network in the scene (`isard_scene::networks::network`, `Material::Network`, #529, step 8)          +0.7
-  // 1670.2 the flows and the symbols in the scene (`isard_scene::weather`, `cartography::symbols`, #529, step 8)    +0.2
-  // 1670.7 the models in the scene (`isard_scene::city::models`, `Material::Models`, #529, step 8)               +0.5
-  // 1667.6 lowered: a draw's groups made by one function, not a copy per layer type (`render::draw::groups_of`) -3.2
-  // 1667.8 the 3D Tiles' loading shared with the native build (a tile's decoded mesh boxed in its arrival)       +0.2
-  // 1668.6 images given whole through the GPU's port (`Gpu::compressed`), the features' colors and the decoded tiles'
-  //        cache shared with the native build                                                                  +0.8
-  // 1661.6 lowered: WebGPU's sort and projection of the splats out of the fallback, which never ran them; its sort
-  //        on the CPU keeps the scene's rules (`isard_scene::city::splats`)                                     -7.0
-  // 1662.1 the point clouds shared with the native build: a point picked and a cloud's description as Rust values +0.5
-  // 1664.4 the point clouds' points and EDL in the scene (`isard_scene::lidar::points`, `Material::Points`,
-  //        `Material::Edl`, `Pass::Offscreen`, #529, step 8)                                                    +2.3
-  // 1665.0 the point clouds' review: their look, node and loading one implementation each (`Look::of`, `Draw::of`,
-  //        `NodeLoad`), a whole small file's part shared; the 3D Tiles cut by the clipping volume again       +0.6
-  // 1669.8 a point cloud's CRS read by the engine from its file (`isard_geodesy::wkt`), the browser's and the native
-  //        engine's                                                                                           +4.8
-  // 1670.4 a point cloud's default classes and ramp in the engine (`isard_lidar::style`)                       +0.6
-  // 1681.8 a cloud cut in files following the camera in the engine (`isard_lidar::files`)                      +11.4
-  // 1682.3 the blocks' triangles turned out by their faces' normals                                     +0.5
-  // 1687.7 the frame drawn from the scene's graph (`isard_scene::graph::walk`)                                 +5.4
-  // 1687.9 the engine's crate (isard-engine), the trait cut in two                                           +0.2
-  // 1688.8 the layers' own lists in the frame graph, the off-frame node drawn from the walk                 +0.9
-  // 1689.0 the scene's layers held through isard-engine's SceneLayer, the wrappers' state forwarded           +0.2
-  // 1689.3 the vector tiles held through SceneLayer                                                            +0.3
-  // 1691.1 the raster sources' loading in isard-engine, the polar caps the backend's                           +1.8
-  // 1691.2 the map's layers and budgets in isard-engine (`isard_engine::map::Layers`)                         +0.1
-  // 1692.0 the map's ground and the frame's preparation in isard-engine (`Map::prepare_slots`)                 +0.8
-  // 1692.3 the map's API in isard-engine, wgpu's JavaScript API calling it                                  +0.3
-  // 1695.0 materials described at run time in the core, any backend's                                       +2.7
-  // 1701.0 the page's shader layers the scene's custom layer, its inputs declared by the core                 +6.0
-  // 1701.6 the probes in isard-engine, wgpu drawing them alone                                               +0.6
-  // 1704.7 the 3D Tiles layer's loading in isard-engine, wgpu's part its uploads and the fallback's sorts      +3.1
-  // 1705.1 a WebGPU exception caught where the 3D Tiles' pipelines are made                                 +0.4
-  // 1705.9 the backdrop's materials in a layout each, of their uniforms' size                                 +0.8
-  'isard_webgl2_bg.wasm': 1705.9,
+  // 826.4 lowered: the WebGL2 fallback removed, its splats' plumbing (`TileExtra`, the workers' sorts) and the
+  //       `webgl` cfgs gone                                                                                   -1.2
+  'isard_webgpu_bg.wasm': 826.4,
+  // isard_webgl2_bg.wasm's budget gone with the WebGL2 fallback: on the web, isard is WebGPU only (decided
+  // 26/11/2026); the browsers without WebGPU get a clear error, no second engine
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
@@ -290,7 +185,9 @@ export const BUDGETS = {
   // 93.8 a 3D Tiles mesh's indices in 16 bits where its vertices fit (`short_indices`)                                   +0.1
   // 94.6 a 3D Tiles mesh's vertices quantized in the workers (`Quantization`, #426)                                    +0.8
   // 99.5 a 3D Tiles tile's opaque images compressed in the workers, BC1 or ETC1 (`texture`, #427)                      +4.9
-  'isard_tiles3d_bg.wasm': 99.5,
+  // 98.5 lowered: the WebGL2 fallback's splats no longer sorted in the workers (`SplatCenters` gone, 98.0 KB
+  //      measured)                                                                                        -1.0
+  'isard_tiles3d_bg.wasm': 98.5,
   /** The SOG module (the 3D Tiles module with SOG splats' lossless WebP decoded: `addSplats`), loaded by the decoding
    * workers with the first SOG file only */
   // 136 set with SOG files (`addSplats`): the 3D Tiles module, image-webp (60 KB of it), the pieces cut
@@ -302,7 +199,8 @@ export const BUDGETS = {
   // 158.4 a 3D Tiles mesh's indices in 16 bits where its vertices fit (`short_indices`)                                 +0.1
   // 159.2 the 3D Tiles module's vertices quantized (`Quantization`, #426)                                              +0.8
   // 163.8 the 3D Tiles module's opaque images compressed (`texture`, #427)                                            +4.6
-  'isard_sog_bg.wasm': 163.8,
+  // 162.9 lowered: the 3D Tiles module's `SplatCenters` gone with the WebGL2 fallback (162.4 KB measured)        -0.9
+  'isard_sog_bg.wasm': 162.9,
   /** The Draco module (the 3D Tiles module with Draco geometry decoded: draco-core), loaded by the decoding workers with
    * the first tile of Draco geometry, in place of Google's decoder (gstatic.com) */
   // 199.1 set with the module: 189.6 KB measured, the 3D Tiles module's 99.4 and draco-core's
@@ -375,12 +273,12 @@ export const BUDGETS = {
   // 42.0 a cloud cut in files: followPointCloudFiles, pointCloudFiles, the workers' loadLidarHdTile        +0.6
   // 42.2 `addTiles3d` throwing the browser's exception, its closure called through `Function.call`        +0.2
   bindings: 42.2,
-  /** The other modules' bindings in dist/wasm (wasm-bindgen): the WebGL2 fallback's, imported on the main thread where a
-   * browser has no WebGPU, the grid module's, and those the workers bundle a copy of (3D Tiles, SOG, Potree,
-   * tessellation) */
+  /** The other modules' bindings in dist/wasm (wasm-bindgen): the grid module's, and those the workers bundle a copy of
+   * (3D Tiles, SOG, Potree, tessellation, Draco, KTX2) */
   // 56   set when the package's modules were all counted (#510): 53.3 KB measured, 35.9 of it the fallback's
   // 64   the Draco and KTX2 modules' bindings (isard's own decoders in place of Google's and three.js's)    +8.0
-  'other bindings': 64,
+  // 24.5 lowered: the WebGL2 fallback's bindings gone with it (23.3 KB measured)                          -39.5
+  'other bindings': 24.5,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
@@ -394,7 +292,8 @@ export const BUDGETS = {
   // 8   a 3D Tiles layer's tiles decoded quantized (`quantized`, #426)                                    +0.1
   // 8.2 a tile's opaque images compressed for the GPU (`compressImage`, #427)                           +0.2
   // 8.7 the Draco and KTX2 modules loaded (their bindings), Emscripten's loaders gone                     +0.5
-  'decoder.worker.js': 8.7,
+  // 8.2 lowered: the WebGL2 fallback's splats no longer sorted here (`sortSplats`, `forgetSplats` gone)   -0.5
+  'decoder.worker.js': 8.2,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3
@@ -471,7 +370,6 @@ export const checkSizes = (): boolean => {
     .sort();
   const groups: Record<keyof typeof BUDGETS, string[]> = {
     'isard_webgpu_bg.wasm': ['isard_webgpu_bg.wasm'],
-    'isard_webgl2_bg.wasm': ['isard_webgl2_bg.wasm'],
     'isard_points_bg.wasm': ['isard_points_bg.wasm'],
     'isard_potree_bg.wasm': ['isard_potree_bg.wasm'],
     'isard_tiles3d_bg.wasm': ['isard_tiles3d_bg.wasm'],
@@ -484,7 +382,6 @@ export const checkSizes = (): boolean => {
     modules,
     bindings: ['wasm/isard_webgpu.js', 'wasm/isard_points.js'],
     'other bindings': [
-      'wasm/isard_webgl2.js',
       'wasm/isard_grid.js',
       'wasm/isard_tiles3d.js',
       'wasm/isard_sog.js',

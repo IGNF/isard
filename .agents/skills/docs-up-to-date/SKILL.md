@@ -5,8 +5,6 @@ description: Keeps isard's documentation site (VitePress in docs/, IGNF/isard's 
 
 # Keeping the documentation up to date
 
-> **WebGL2 is being removed (decided 26/11/2026): on the web, isard is WebGPU only.** New work targets WebGPU; the WebGL2 steps below stay only until the removal lands, then go.
-
 The site is built from `docs/` (VitePress) by `pages.yml` when Checks passes on a push to main, and published
 on IGNF/isard's private Pages (https://ideal-adventure-zqn6y6p.pages.github.io/, GitHub login). What is on main
 must be in the docs: a feature without its page is not finished (CONTRIBUTING, "A change" 3.).

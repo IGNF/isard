@@ -5,8 +5,6 @@ description: Measures isard's performance before/after a change — frames, main
 
 # Measuring isard's performance
 
-> **WebGL2 is being removed (decided 26/11/2026): on the web, isard is WebGPU only.** New work targets WebGPU; the WebGL2 steps below stay only until the removal lands, then go.
-
 Performance is essential: it is what isard sells against iTowns and MapLibre. A rendering feature
 is not finished until it is measured against the existing path.
 
@@ -41,7 +39,6 @@ bun run build                       # first
 bun run perf                        # 3D vector examples day/night and winds: drag, frames, long tasks, heap,
                                     # draw calls; then a still map (must drop to 0 frames)
 bun run perf <examples> --headed    # in a window, the real GPU
-bun run perf --renderer=webgl2      # on the WebGL2 fallback (WebGPU hidden from the page)
 bun run perf --report               # a map.report() during the drag: its cost, its last third, its diagnosis
 bun run perf moves                  # the benchmark's moves (#138), isard then MapLibre (`bun run build:bench`)
 bun run profile <examples>          # per phase (pan, zoom, rotation, tilt): fps, draw calls, CPU and GPU / frame
@@ -72,5 +69,5 @@ Read the profile to know where the limit is: many draws and state changes, milli
 
 A before / after table per example and per phase: fps and frame interval (median, p95, worst), CPU / frame,
 GPU / frame (and the part that moves), draw calls, long tasks, heap and wasm memory, frames at rest. State the
-machine and the renderer (WebGPU, WebGL2 fallback). A regression: understand it and fix it, or write it in the PR
+machine and the browser. A regression: understand it and fix it, or write it in the PR
 with its reason. Module sizes stay within their budgets (`scripts/build/size.ts`).

@@ -16,7 +16,8 @@ const {
   forgetEngines,
   create: createMap,
   canvasOf,
-  restoreContext,
+  loseDevice,
+  restoreDevice,
 } = await mapHarness();
 
 /** Downloads of an engine: the one on wgpu alone */
@@ -81,8 +82,8 @@ describe('3D layers on the engine on wgpu: one module, 3D Tiles from the start (
     await refined;
 
     // On a new engine, the same box
-    canvasOf(map).dispatch('webglcontextlost');
-    await restoreContext(map);
+    await loseDevice(map);
+    await restoreDevice();
     expect(engineOf(map).last('setTiles3dFocus')).toEqual([tiles.id, Float64Array.of(2, 48, 3, 49, 10, 40)]);
     await tiles.refine(undefined);
     expect(engineOf(map).last('setTiles3dFocus')).toEqual([tiles.id, new Float64Array()]);
@@ -117,8 +118,8 @@ describe('3D layers on the engine on wgpu: one module, 3D Tiles from the start (
     const tiles = map.addTiles3d({ url: 'city/tileset.json' });
 
     map.addCircles({ data: point });
-    canvasOf(map).dispatch('webglcontextlost');
-    await restoreContext(map);
+    await loseDevice(map);
+    await restoreDevice();
     expect(created(engineOf(map))).toEqual(['addLines', 'addTiles3d', 'addCircles']);
     expect(tiles.id).toBeGreaterThanOrEqual(0);
     expect(reported).toEqual([]);
@@ -141,8 +142,8 @@ describe('context loss', () => {
     const network = map.addNetwork({ nodes: Float64Array.of(0, 0, 1, 1), edges: Uint32Array.of(0, 1) });
 
     buildings.linkNetwork(network, 600);
-    canvasOf(map).dispatch('webglcontextlost');
-    await restoreContext(map);
+    await loseDevice(map);
+    await restoreDevice();
 
     const fresh = engineOf(map);
 
@@ -159,8 +160,8 @@ describe('context loss', () => {
 
     buildings.setDrape({ raster: ortho });
     models.setDrape({ raster: ortho, faces: 'all' });
-    canvasOf(map).dispatch('webglcontextlost');
-    await restoreContext(map);
+    await loseDevice(map);
+    await restoreDevice();
 
     const fresh = engineOf(map);
     const sent = fresh.args('setDrape');
@@ -175,10 +176,10 @@ describe('context loss', () => {
     const failing = map.addCircles({ data: point });
     const last = map.addFills({ data: point });
 
-    canvasOf(map).dispatch('webglcontextlost');
+    await loseDevice(map);
     // The next engine fails to create circles
     FakeEngine.failNext.add('addCircles');
-    await restoreContext(map);
+    await restoreDevice();
     expect(String(reported[0])).toContain('addCircles failed');
     expect(failing.id).toBe(-1);
     expect(first.id).toBeGreaterThanOrEqual(0);
@@ -186,18 +187,18 @@ describe('context loss', () => {
     expect(engineOf(map).args('resize').length).toBe(1);
   });
 
-  test('a context restored after destroy brings nothing back', async () => {
+  test('a device given back after destroy brings nothing back: the new engine freed at once', async () => {
     const map = await create();
 
     map.addLines({ data: point });
-    canvasOf(map).dispatch('webglcontextlost');
+    await loseDevice(map);
     map.destroy();
+    await restoreDevice();
 
-    const engines = FakeEngine.instances.length;
+    const made = FakeEngine.instances.at(-1);
 
-    await restoreContext(map);
-    expect(FakeEngine.instances.length).toBe(engines);
-    expect(canvasOf(map).listeners.get('webglcontextrestored')?.size ?? 0).toBe(0);
+    expect(made?.freed).toBe(true);
+    expect(made?.args('addLines')).toEqual([]);
   });
 
   test('glyphs arriving after destroy go to the engine that does nothing', async () => {
@@ -339,8 +340,8 @@ describe('models', () => {
 
       expect(String(url)).toStartWith('blob:');
       // Kept for a context loss
-      canvasOf(map).dispatch('webglcontextlost');
-      await restoreContext(map);
+      await loseDevice(map);
+      await restoreDevice();
       expect(engineOf(map).last('addModels')?.[0]).toBe(url);
       expect(revoked).toEqual([]);
       models.remove();
@@ -355,8 +356,8 @@ describe('models', () => {
     const map = await create();
 
     map.addModels({ url: 'a.glb', instances: [{ lonLat: [0, 0] }] });
-    canvasOf(map).dispatch('webglcontextlost');
-    await restoreContext(map);
+    await loseDevice(map);
+    await restoreDevice();
     expect(created(engineOf(map))).toEqual(['addModels']);
   });
 });
@@ -431,8 +432,8 @@ describe('point clouds', () => {
       properties: { classification: 6 },
     });
     expect(cloud.featureAt(4)).toBeUndefined();
-    canvasOf(map).dispatch('webglcontextlost');
-    await restoreContext(map);
+    await loseDevice(map);
+    await restoreDevice();
     expect(created(engineOf(map))).toEqual(['addPointCloud']);
     expect(engineOf(map).last('setPointCloudStyle')?.[0]).toBe(cloud.id);
   });
@@ -580,8 +581,8 @@ describe('custom layers', () => {
     const { layer, calls } = custom('3d');
 
     map.addCustomLayer(layer, { before: below });
-    canvasOf(map).dispatch('webglcontextlost');
-    await restoreContext(map);
+    await loseDevice(map);
+    await restoreDevice();
     // In its place, under the lines
     expect(created(engineOf(map))).toEqual(['addCustomLayer', 'addLines']);
     // Its objects were lost with the old engine's device: made again on the new one, not freed
@@ -611,49 +612,49 @@ describe('custom layers', () => {
     expect(layer.onAdd.mock.calls[1]?.[0]).toBe(fresh.device as unknown as GPUDevice);
   });
 
-  test('each device lost makes the next engine lighter: the low quality and half the memory, then WebGL2', async () => {
-    const map = await create({ memory: 512, renderer: 'webgpu' });
+  test('each device lost makes the next engine lighter: the low quality, the memory halved each time', async () => {
+    const map = await create({ memory: 512 });
     const events: unknown[] = [];
     const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
     const lose = async () => {
       engineOf(map).loseDevice();
-      // The fallback's module loaded, the engine made
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 0));
     };
 
     map.on('gpulost', (event) => events.push(event));
     map.addLines({ data: point });
-    expect([map.renderer, map.getQuality()]).toEqual(['webgpu', 'high']);
+    expect(map.getQuality()).toBe('high');
 
     await lose();
-    expect([map.renderer, map.getQuality()]).toEqual(['webgpu', 'low']);
+    expect(map.getQuality()).toBe('low');
     expect(engineOf(map).last('setMemoryBudget')).toEqual([256 * 2 ** 20]);
     expect(created(engineOf(map))).toEqual(['addLines']);
 
     await lose();
-    expect(map.renderer).toBe('webgl2');
     expect(engineOf(map).last('setMemoryBudget')).toEqual([128 * 2 ** 20]);
     expect(events).toEqual([
-      { reason: 'unknown', message: '', losses: 1, recovery: 'lighter' },
-      { reason: 'unknown', message: '', losses: 2, recovery: 'webgl2' },
+      { reason: 'unknown', message: '', losses: 1 },
+      { reason: 'unknown', message: '', losses: 2 },
     ]);
     warn.mockRestore();
   });
 
-  test('no new WebGPU device after a loss: the map made again through WebGL2', async () => {
-    const map = await create({ renderer: 'webgpu' });
+  test('no new WebGPU device after a loss: reported once, the map left blank', async () => {
+    const map = await create();
     const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+    const lost = engineOf(map);
 
     map.addLines({ data: point });
     GpuFakeEngine.refusals = 1;
-    engineOf(map).loseDevice();
-    // The fallback's module loaded, the engine made
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    lost.loseDevice();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     warn.mockRestore();
 
-    expect(map.renderer).toBe('webgl2');
-    expect(engineOf(map).freed).toBe(false);
-    expect(created(engineOf(map))).toEqual(['addLines']);
+    expect(reported.map(String)).toEqual([
+      'Error: isard: no new WebGPU device after the GPU was lost: Error: no adapter',
+    ]);
+    expect(lost.freed).toBe(true);
+    expect(engineOf(map)).not.toBe(lost);
   });
 
   test("an engine the map freed itself: its device's loss leaves the map be", async () => {
@@ -663,9 +664,9 @@ describe('custom layers', () => {
 
     const first = engineOf(map);
 
-    // Replaced (the WebGL2 context restored): the first engine freed, its device destroyed
-    canvasOf(map).dispatch('webglcontextlost');
-    await restoreContext(map);
+    // Replaced (its device lost, a new engine made): the first engine freed, its device destroyed
+    await loseDevice(map);
+    await restoreDevice();
 
     const second = engineOf(map);
 
@@ -675,29 +676,7 @@ describe('custom layers', () => {
     expect(second.freed).toBe(false);
   });
 
-  test('on the WebGL2 fallback (no GPUDevice): not drawn, onAdd not called, the console warned once', async () => {
-    const map = await create();
-    const engine = engineOf(map);
-    const warn = mock((..._args: unknown[]) => undefined);
-    const original = console.warn;
-
-    engine.webgl2 = true;
-    console.warn = warn;
-    try {
-      const first = custom();
-      const second = custom();
-
-      map.addCustomLayer(first.layer);
-      map.addCustomLayer(second.layer);
-      expect(first.layer.onAdd).not.toHaveBeenCalled();
-      expect(engine.args('addCustomLayer').length).toBe(2);
-      expect(warn.mock.calls.filter(([m]) => String(m).includes('needs WebGPU')).length).toBeLessThanOrEqual(1);
-    } finally {
-      console.warn = original;
-    }
-  });
-
-  test("renderCanvas on the WebGL2 fallback: onAdd without a device, the matrices in WebGL's clip depth", async () => {
+  test("renderCanvas alone: onAdd without a device, the matrices in WebGL's clip depth", async () => {
     const map = await create();
     const engine = engineOf(map);
     const canvas = { width: 8, height: 2 };
@@ -714,8 +693,6 @@ describe('custom layers', () => {
       }),
       onRemove: mock((_device: GPUDevice | undefined, _map: unknown) => undefined),
     };
-
-    engine.webgl2 = true;
 
     const handle = map.addCustomLayer(layer);
 

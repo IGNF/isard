@@ -5,8 +5,7 @@
  * page measures (`apps/bench/src/scenario.ts`), the bytes downloaded in each phase, the workers' included, as Chrome
  * counts them on the wire.
  *
- *   bun run bench buildings             Bâtiments 3D: isard, isard through its WebGL2 fallback, then iTowns (also lidar,
- *                                       relief, tiles3d)
+ *   bun run bench buildings             Bâtiments 3D: isard, then iTowns (also lidar, relief, tiles3d)
  *   bun run bench relief --headed       in a window (the machine's GPU as a page has it)
  *   bun run bench lidar --angle=vulkan  headless on the GPU through ANGLE's Vulkan (Linux)
  *
@@ -25,10 +24,10 @@ const scene = args.find((a) => !a.startsWith('--')) ?? 'buildings';
 const headed = args.includes('--headed');
 const angle = option('angle');
 const ENGINES: Record<string, string[]> = {
-  tiles3d: ['isard', 'isard-webgl2', 'itowns', 'tiles-renderer'],
-  buildings: ['isard', 'isard-webgl2', 'itowns'],
-  lidar: ['isard', 'isard-webgl2', 'itowns'],
-  relief: ['isard', 'isard-webgl2', 'itowns'],
+  tiles3d: ['isard', 'itowns', 'tiles-renderer'],
+  buildings: ['isard', 'itowns'],
+  lidar: ['isard', 'itowns'],
+  relief: ['isard', 'itowns'],
 };
 const engines = ENGINES[scene];
 
@@ -109,14 +108,6 @@ const play = async (engine: string): Promise<{ result: Result; mb: Map<string, n
   // A context of its own: an empty cache, what the engine shows downloaded (the servers warm in the second round)
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
-  // isard through its WebGL2 fallback: its own page, WebGPU hidden (a browser without it, as the others draw)
-  const fallback = engine === 'isard-webgl2';
-
-  if (fallback) {
-    await page.evaluateOnNewDocument(() => {
-      Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined });
-    });
-  }
   /** The phase the page is in, polled, and the bytes of each request as it finishes, by phase */
   let phase = '0 page';
   const bytes = new Map<string, number>();
@@ -143,7 +134,7 @@ const play = async (engine: string): Promise<{ result: Result; mb: Map<string, n
   browser.on('targetcreated', attach);
   count(main);
   await main.send('Network.enable');
-  await page.goto(`http://127.0.0.1:${server.port}/bench/${fallback ? 'isard' : engine}.html?scenario=${scene}`, {
+  await page.goto(`http://127.0.0.1:${server.port}/bench/${engine}.html?scenario=${scene}`, {
     waitUntil: 'load',
   });
 
@@ -166,7 +157,7 @@ const play = async (engine: string): Promise<{ result: Result; mb: Map<string, n
   if (!isResult(result)) throw new Error(`${engine}: no result`);
 
   return {
-    result: fallback ? { ...result, engine: `${result.engine} (WebGL2)` } : result,
+    result,
     mb: new Map([...bytes].map(([name, b]) => [name, Math.round((b / 1048576) * 10) / 10])),
   };
 };

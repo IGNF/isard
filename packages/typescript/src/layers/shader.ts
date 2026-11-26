@@ -1,4 +1,4 @@
-/** A shader layer: the page's geometry drawn with its own WGSL, through the engine (WebGPU and the WebGL2 fallback) */
+/** A shader layer: the page's geometry drawn with its own WGSL, through the engine */
 
 import { bytesOf, type GroundTexture, type GroundUniform, uniformOf } from '../relief/ground.ts';
 import type { LayerHost, LonLat, Placement } from '../types.ts';

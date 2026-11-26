@@ -233,9 +233,6 @@ export interface GeoMapOptions extends Partial<Camera>, GeoMapSettings {
    * False draws each pixel once (lines and halos antialias themselves): wide translucent layers, a network's halo over
    * a region, cost up to four times less on an integrated GPU (MapLibre's default). Set at creation */
   antialias?: boolean;
-  /** The engine on wgpu (#146): 'auto' (default) WebGPU where the browser gives an adapter, else wgpu's WebGL2 fallback;
-   * 'webgpu' or 'webgl' forces one */
-  renderer?: 'auto' | 'webgpu' | 'webgl2';
   /** Relief under the basemap: true for the body's terrain model (on the Earth the worldwide Terrain Tiles; NASA's on
    * the Moon and Mars: LOLA, MOLA), one of the Earth's models by name (`'ign'`: France, RGE ALTI), or its options
    * (default false; on another body, its `url` is required). Network layers are draped on it */
@@ -258,17 +255,13 @@ export interface GeoMapOptions extends Partial<Camera>, GeoMapSettings {
   ariaLabel?: string;
   /** A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over it */
   preset?: 'ign' | 'ign-3d' | 'ign-ortho-3d';
-  /** The folder isard's files are served from (its engines, `isard_webgpu_bg.wasm`, `isard_webgl2_bg.wasm`, its
-   * modules, `isard_points_bg.wasm`, `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_basis_bg.wasm`, `isard_tess_bg.wasm`,
-   * `isard_grid_bg.wasm`, and its
-   * workers, `decoder.worker.js`, `basemap.worker.js`): one option for a bundler that moves them, the `…Url` options
+  /** The folder isard's files are served from (its engine, `isard_webgpu_bg.wasm`, its modules, `isard_points_bg.wasm`,
+   * `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_basis_bg.wasm`,
+   * `isard_tess_bg.wasm`, `isard_grid_bg.wasm`, and its workers, `decoder.worker.js`, `basemap.worker.js`): one option for a bundler that moves them, the `…Url` options
    * below for each one. `isard/vite` sets it for the whole page; default next to the module */
   assetsUrl?: string | URL;
   /** Where to load the engine on WebGPU from (`isard_webgpu_bg.wasm`), when a bundler does not resolve the default URL */
   webgpuWasmUrl?: string | URL;
-  /** Where to load the engine's WebGL2 fallback from (`isard_webgl2_bg.wasm`, for a browser without WebGPU), when a
-   * bundler does not resolve the default URL */
-  webgl2WasmUrl?: string | URL;
   /** Where the decoding workers load the point cloud module from (`isard_points_bg.wasm`, the LAZ decoder of COPC),
    * when a bundler does not resolve the default URL. Loaded with the first point cloud only */
   pointsWasmUrl?: string | URL;
@@ -874,8 +867,7 @@ export interface MapReportCause {
     | 'heavy-requests'
     | 'many-tiles'
     | 'rasters-waiting'
-    | 'memory-full'
-    | 'webgl2';
+    | 'memory-full';
   severity: 'high' | 'medium' | 'low';
   message: string;
   remedy: string;
@@ -891,7 +883,6 @@ export interface MapReportCause {
  */
 export interface MapReport {
   seconds: number;
-  renderer: 'webgpu' | 'webgl2';
   frames: {
     count: number;
     /** Frames a second while drawn one after the other (from their mean interval: frames alternating between one and
@@ -957,9 +948,8 @@ export interface MapEvents {
   /** The map's quality changed, by `setQuality` or stepped down by `'auto'` */
   quality: { quality: Quality };
   /** The WebGPU device was lost (a phone taking its memory back, the GPU process gone): the map made again at once,
-   * lighter (`recovery`): `'lighter'`, the low quality and half the GPU memory budget (the first loss); `'webgl2'`,
-   * through the WebGL2 fallback (a loss after it, or no new WebGPU device). `losses`: how many so far */
-  gpulost: { reason: string; message: string; losses: number; recovery: 'lighter' | 'webgl2' };
+   * lighter: the low quality, and the GPU memory budget halved at each loss. `losses`: how many so far */
+  gpulost: { reason: string; message: string; losses: number };
   /** Everything in view is loaded and drawn, nothing moves: the end of a load, once after each change (as MapLibre's
    * `idle`). Tiles requested by the first frame count, so it never fires before they arrive. */
   idle: Record<string, never>;

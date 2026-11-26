@@ -5,8 +5,6 @@ description: The steps to add or change an engine call exposed to JavaScript (a 
 
 # Add a wasm export
 
-> **WebGL2 is being removed (decided 26/11/2026): on the web, isard is WebGPU only.** New work targets WebGPU; the WebGL2 steps below stay only until the removal lands, then go.
-
 The shape of the values (typed arrays, class, object, error) is in `wasm-boundary`. Here, the steps.
 
 ## The steps
@@ -29,11 +27,9 @@ its engine (`isard-map`, `isard-layers::<module>`, `isard-graphic-engine::<modul
    The body delegates: a few lines, no computation. The `js_name` is the Rust name in camelCase, the same words.
 3. **The doc**: every export documented (the lint enforces it), with `# Errors` if it returns a `Result`.
 4. **Build**: `bun run build` rebuilds the wasm and its declaration `packages/typescript/src/wasm/isard_webgpu.d.ts`.
-5. **Both backends**: `bun run lint` runs clippy on WebGPU and on the `webgl` feature. An export does not depend on the
-   feature, unless on purpose.
-6. **If it carries the public API**: declare it in `legacy/crates/engine/src/public/` with `engine = "<jsName>"`, then
+5. **If it carries the public API**: declare it in `legacy/crates/engine/src/public/` with `engine = "<jsName>"`, then
    `bun run api`. `wasm-facade check`, in the lint, rejects a declared call that is not exported or is exported twice.
-7. **Call it from the TS side** from the class that needs it, once per tile or per batch, never per feature.
+6. **Call it from the TS side** from the class that needs it, once per tile or per batch, never per feature.
 8. **React Native**: if the public API changes, rebuild `packages/react-native`, then a full `bun run test` before
    pushing.
 

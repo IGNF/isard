@@ -1,7 +1,7 @@
 //! Every WGSL module a backend makes: each a `Shader`, its source assembled here (`Shader::source`) from the `.wgsl`
 //! files beside this module and the snippets below. One source for every backend: wgpu takes the WGSL as it is, Metal
-//! its translation by naga. A new module is a new variant, which the backends' tests validate (with naga, as WebGPU and
-//! the WebGL2 fallback take them), without a GPU.
+//! its translation by naga. A new module is a new variant, which the backends' tests validate (with naga, as WebGPU
+//! takes them), without a GPU.
 
 use crate::draw::gpu::TABLE_WGSL;
 use crate::style::Layout;
@@ -97,7 +97,8 @@ pub enum Shader<'a> {
     DepthCopy,
     /// A 3D Tiles layer
     Tiles3d {
-        /// With its splats projected by compute (which the WebGL2 fallback has not)
+        /// With its splats' sort and projection by compute (`splats.wgsl`, `sort.wgsl`); without, its meshes' and
+        /// points' module
         projected: bool,
     },
     /// A 3D Tiles layer's splats laid over the frame

@@ -23,8 +23,8 @@ struct PointUniforms {
     screen: [f32; 4],
 }
 
-/// Layers of the pixels' colors at least: the WebGL2 fallback makes a texture of one layer a plain 2D texture, which
-/// the shader's array then never reads
+/// Layers of the pixels' colors at least: a texture of one layer is viewed as a plain 2D texture, which the shader's
+/// array then never reads
 const MIN_LAYERS: u32 = 2;
 
 /// Its pixels' colors over the relief at the canvas's size (`TargetFormat::Colors`, a layer a sublayer), the ground

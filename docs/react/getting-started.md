@@ -23,9 +23,8 @@ pnpm add isard react react-dom
 :::
 
 
-React 18 or 19. The components are rendered in the browser only (the engine draws through WebGPU, or WebGL2 where a
-browser has no WebGPU): with server rendering, load the component that holds the map on the client (`'use client'`,
-`next/dynamic` with `ssr: false`).
+React 18 or 19. The components are rendered in the browser only (the engine draws through WebGPU): with server
+rendering, load the component that holds the map on the client (`'use client'`, `next/dynamic` with `ssr: false`).
 
 With Vite, add the package's plugin, which serves the engine and its workers as for the rest of the package (see
 [with a bundler](../guide/getting-started#with-a-bundler)):

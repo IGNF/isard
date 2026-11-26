@@ -1,9 +1,9 @@
 /**
  * Builds everything, in three stages:
  *
- * 1. The WebAssembly modules (`MODULES`): the Rust engine (through WebGPU, and its WebGL2 fallback) and the workers'
- *    modules (point clouds, 3D Tiles, tessellation, grids, geodesy), each compiled by Cargo, bound by wasm-bindgen and
- *    made smaller by wasm-opt.
+ * 1. The WebAssembly modules (`MODULES`): the Rust engine (through WebGPU) and the workers' modules (point clouds,
+ *    3D Tiles, tessellation, grids, geodesy), each compiled by Cargo, bound by wasm-bindgen and made smaller by
+ *    wasm-opt.
  * 2. The bundles, at once: the `isard` package (packages/typescript/dist: module, workers, type declarations), the
  *    demo, the viewer and the examples (bundled together from the package sources); the benchmark too with `--bench`
  *    (iTowns, three.js, MapLibre).
@@ -35,18 +35,12 @@ const pkg = 'packages/typescript';
 const bindings = `${pkg}/src/wasm`;
 /**
  * The WebAssembly modules, built in this order: each a crate compiled for wasm32 with some features, its bindings
- * generated (wasm-bindgen) under its name in `bindings`, then made smaller and faster (wasm-opt). The engine is built
- * twice from the same crate, so each module is bound before the next is compiled (they share Cargo's output file).
+ * generated (wasm-bindgen) under its name in `bindings`, then made smaller and faster (wasm-opt). Some crates are built
+ * more than once with other features, so each module is bound before the next is compiled (they share Cargo's output
+ * file).
  */
 const MODULES: { name: string; crate: string; cargo: string[]; why: string }[] = [
   { name: 'isard_webgpu', crate: 'isard_wgpu', cargo: ['-p', 'isard-wgpu'], why: 'the engine through WebGPU' },
-  {
-    name: 'isard_webgl2',
-    crate: 'isard_wgpu',
-    cargo: ['-p', 'isard-wgpu', '--no-default-features', '--features', 'webgl'],
-    // A module of its own, much larger; without wgpu's WebGPU backend, which it never uses
-    why: "the engine through wgpu's WebGL2 fallback, where a device has no WebGPU",
-  },
   {
     name: 'isard_points',
     crate: 'isard_lidar',

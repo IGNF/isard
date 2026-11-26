@@ -220,22 +220,14 @@ impl Engine {
         let size = (canvas.width(), canvas.height());
         let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
 
-        descriptor.backends = if cfg!(feature = "webgl") {
-            wgpu::Backends::GL
-        } else {
-            wgpu::Backends::BROWSER_WEBGPU
-        };
+        descriptor.backends = wgpu::Backends::BROWSER_WEBGPU;
 
         let instance = wgpu::Instance::new(descriptor);
         let surface = instance
             .create_surface(wgpu::SurfaceTarget::Canvas(canvas))
             .map_err(crate::js::thrown)?;
         // WebGPU's storage buffers and compute too (the projection of the 3D Tiles' splats)
-        let limits = if cfg!(feature = "webgl") {
-            wgpu::Limits::downlevel_webgl2_defaults()
-        } else {
-            wgpu::Limits::downlevel_defaults()
-        };
+        let limits = wgpu::Limits::downlevel_defaults();
         let gpu = Gpu::new(&instance, Some(surface), size, (antialias.unwrap_or(true), limits))
             .await
             .map_err(|e| crate::js::thrown(format!("no device: {e}")))?;

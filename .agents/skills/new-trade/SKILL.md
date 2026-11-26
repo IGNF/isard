@@ -5,8 +5,6 @@ description: The procedure for adding to isard a format, a layer, a source or a 
 
 # Adding a format, a layer or a trade
 
-> **WebGL2 is being removed (decided 26/11/2026): on the web, isard is WebGPU only.** New work targets WebGPU; the WebGL2 steps below stay only until the removal lands, then go.
-
 The rules and their why are in `docs/contribute/domain.md` (it is authoritative: reread it); the trades table
 in `scripts/lint/trades.json`. In short: crates follow layers, folders follow trades, with the same
 English names in Rust, in the engine, in the SDK's `src/` and `test/`; the base keeps only what every trade
@@ -66,7 +64,7 @@ separately** (a wasm module downloaded only when the map uses it, like `lidar`, 
 - Skill `perf-measure` against main (measurement lock): `bun run perf`, `bun run profile <example> --parts`, the
   first image, the memory; the size table read in full (a budget is raised only on purpose, with its
   history line).
-- Skill `port-check` if the drawing changes (WebGPU and WebGL2).
+- Skill `port-check` if the drawing changes.
 - Agents `structure-rust` / `structure-ts` on the branch; agent `geodesy` if the format touches CRSs or
   heights; agent `spatial-data` for the actual display (tiles, LOD, georeferencing).
 - Skill `before-merge` before asking the maintainer for the push.

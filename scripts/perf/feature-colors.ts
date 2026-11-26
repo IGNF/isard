@@ -6,8 +6,8 @@
  * layer's color (its features not colored yet, as the tiles refine) shows magenta; the check fails on any frame with
  * more than `--tolerance` of them (default 30, the antialiased edges of a JPEG frame).
  *
- *   bun run build && bun run feature-colors                  WebGPU, then the WebGL2 fallback
- *   bun run feature-colors --renderer=webgl2 --headed       one renderer, in a window (the real GPU)
+ *   bun run build && bun run feature-colors                  headless
+ *   bun run feature-colors --headed                         in a window (the real GPU)
  *   bun run feature-colors tiles3d-features                 another example
  *   bun run feature-colors --angle=vulkan                   headless on the GPU through ANGLE's Vulkan (Linux)
  *   bun run feature-colors --frames=out                     the first frame of each step saved there, to look at
@@ -19,15 +19,13 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import puppeteer, { type CDPSession, type Page, type Protocol } from 'puppeteer-core';
-import { gpuFlags, HIDE_WEBGPU, proxyFlags, systemChrome } from '../shared/chrome.ts';
+import { gpuFlags, proxyFlags, systemChrome } from '../shared/chrome.ts';
 import { serveFiles } from '../shared/server.ts';
 
 const root = join(import.meta.dir, '../..');
 const args = process.argv.slice(2);
 const option = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const example = args.find((a) => !a.startsWith('--')) ?? 'batiments-3d-theme';
-const renderer = option('renderer');
-const renderers = renderer ? [renderer] : ['webgpu', 'webgl2'];
 const tolerance = Number(option('tolerance') ?? 30);
 const headed = args.includes('--headed');
 const saved = option('frames');
@@ -141,7 +139,7 @@ const STEPS: [name: string, script: string][] = [
   ],
 ];
 
-const check = async (page: Page, session: CDPSession, kind: string) => {
+const check = async (page: Page, session: CDPSession) => {
   const frames: { step: string; count: number }[] = [];
   let step = 'load';
 
@@ -150,7 +148,7 @@ const check = async (page: Page, session: CDPSession, kind: string) => {
 
     if (saved && !frames.some((f) => f.step === step)) {
       mkdirSync(saved, { recursive: true });
-      writeFileSync(join(saved, `${example}-${kind}-${step.replace(/ /g, '-')}.png`), png);
+      writeFileSync(join(saved, `${example}-${step.replace(/ /g, '-')}.png`), png);
     }
     frames.push({ step, count: countMagenta(png) });
     void session.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
@@ -166,41 +164,32 @@ const check = async (page: Page, session: CDPSession, kind: string) => {
   return frames;
 };
 
-let failed = false;
+const page = await browser.newPage();
+const session = await page.createCDPSession();
+const errors: string[] = [];
 
-for (const kind of renderers) {
-  const page = await browser.newPage();
-  const session = await page.createCDPSession();
-  const errors: string[] = [];
+page.on('pageerror', (error) => errors.push(String(error)));
+await relay(session);
+await page.evaluateOnNewDocument(HOOK);
+await page.goto(`${origin}/examples/${example}/`, { waitUntil: 'load' });
+await page.waitForFunction('window.__isardMaps?.length > 0', { timeout: 60_000 });
+await new Promise((r) => setTimeout(r, LOAD_MS));
 
-  page.on('pageerror', (error) => errors.push(String(error)));
-  await relay(session);
-  await page.evaluateOnNewDocument(HOOK);
-  // The WebGL2 fallback: WebGPU hidden from the page
-  if (kind === 'webgl2') {
-    await page.evaluateOnNewDocument(HIDE_WEBGPU);
-  }
-  await page.goto(`${origin}/examples/${example}/`, { waitUntil: 'load' });
-  await page.waitForFunction('window.__isardMaps?.length > 0', { timeout: 60_000 });
-  await new Promise((r) => setTimeout(r, LOAD_MS));
+const frames = await check(page, session);
+const bad = frames.filter((f) => f.step !== CONTROL && f.count > tolerance);
+const seen = frames.some((f) => f.step === CONTROL && f.count > 1000);
+const steps = [...new Set(frames.map((f) => f.step))].map((name) => {
+  const of = frames.filter((f) => f.step === name);
 
-  const frames = await check(page, session, kind);
-  const bad = frames.filter((f) => f.step !== CONTROL && f.count > tolerance);
-  const seen = frames.some((f) => f.step === CONTROL && f.count > 1000);
-  const steps = [...new Set(frames.map((f) => f.step))].map((name) => {
-    const of = frames.filter((f) => f.step === name);
+  return `${name} ${of.length} frames, worst ${Math.max(0, ...of.map((f) => f.count))} px`;
+});
 
-    return `${name} ${of.length} frames, worst ${Math.max(0, ...of.map((f) => f.count))} px`;
-  });
+console.log(`${example}: ${frames.length} frames, ${bad.length} with the layer's color (> ${tolerance} px)`);
+console.log(`  ${steps.join('; ')}`);
+if (!seen) console.log("  the control showed no magenta: the layer's color not seen, the check blind");
+if (errors.length > 0) console.log(`  errors: ${errors.join(' | ')}`);
 
-  console.log(`${example} ${kind}: ${frames.length} frames, ${bad.length} with the layer's color (> ${tolerance} px)`);
-  console.log(`  ${steps.join('; ')}`);
-  if (!seen) console.log("  the control showed no magenta: the layer's color not seen, the check blind");
-  if (errors.length > 0) console.log(`  errors: ${errors.join(' | ')}`);
-  if (bad.length > 0 || !seen || errors.length > 0) failed = true;
-  await page.close();
-}
-
+await page.close();
 await browser.close();
 stop();
-process.exit(failed ? 1 : 0);
+process.exit(bad.length > 0 || !seen || errors.length > 0 ? 1 : 0);

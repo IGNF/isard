@@ -1,9 +1,7 @@
 # isard-wgpu
 
-isard's engine: WebGPU, or `wgpu`'s WebGL2 fallback where a browser has no WebGPU (the `webgl` feature, a module of
-its own, much larger), compiled to WebAssembly. WebGPU is the renderer that counts: a limitation of the fallback alone
-is acceptable (the custom layers are not drawn there). Built natively too, through Vulkan, Metal or DirectX 12
-(`Engine::headless`: a frame drawn into a texture and read back, `tests/native.rs`; `Engine::windowed`: a window's
+isard's engine on WebGPU, compiled to WebAssembly (`isard_webgpu_bg.wasm`). Built natively too, through Vulkan, Metal
+or DirectX 12 (`libisard_wgpu`; `Engine::headless`: a frame drawn into a texture and read back, `tests/native.rs`; `Engine::windowed`: a window's
 surface, the native application [`apps/native`](../../../../apps/native/)): what it asks of its host is behind ports
 (`host`, the browser's in `host::web`, the native one in `host::native`, its `Decoder` answering later from the
 host's threads), and a native host moves the camera through the same methods as the page (`pan`, `zoom_at`, `rotate`,
@@ -26,23 +24,20 @@ flowchart TB
   pick["requestPick"] -.-> pickpass["picking pass → buffer → pollPick"]
 ```
 
-| Built twice from one crate       | Module                 | Where                                                                                                                                                                                                                                                                                                 |
-| -------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `isard_webgpu`                   | `isard_webgpu_bg.wasm` | browsers with WebGPU: the renderer that counts                                                                                                                                                                                                                                                        |
-| `isard_webgl2` (feature `webgl`) | `isard_webgl2_bg.wasm` | the others: much larger, without compute or custom layers                                                                                                                                                                                                                                             |
-| natively                         | `libisard_wgpu`        | Vulkan, Metal, DirectX 12; the 3D Tiles and the models loaded through the application's network and image decoder, decoded as in the browser (Draco, KTX2, the features' colors and properties, the decoded tiles' cache); the point clouds (COPC, EPT, Potree) read by range requests through the application's network, their nodes decoded by decoding threads as the workers decode them; without the custom layers and the immersive sessions yet |
-
 ## Where things are
 
-- One crate (`isard-wgpu`, `wgpu =30.0.1`) built twice in WebAssembly, `isard_webgpu` and `isard_webgl2` (feature
-  `webgl`), and natively.
+- One crate (`isard-wgpu`, `wgpu =30.0.2`) built in WebAssembly (`isard_webgpu`) and natively. Natively, the 3D Tiles
+  and the models are loaded through the application's network and image decoder, decoded as in the browser (Draco,
+  KTX2, the features' colors and properties, the decoded tiles' cache); the point clouds (COPC, EPT, Potree) read by
+  range requests through the application's network, their nodes decoded by decoding threads as the workers decode
+  them; without the custom layers and the immersive sessions yet.
   - `host.rs` and `host/`: the ports, what the engine asks of its host (the clock and its tasks, the raster tiles'
     requests and their decoding, the application's loaders, the images copied into textures): the browser's (`web`),
     the native one (`native`, with `Engine::headless`); `js.rs` the JavaScript values the web adapter returns. The
     exports taking or returning JavaScript values are in `#[cfg(target_arch = "wasm32")]` blocks, the others plain
     methods natively.
   - `render/shaders.rs`: every WGSL module made there alone, from the core's sources (`isard_core::draw::shaders`,
-    one source for every renderer), validated by naga in its tests as WebGPU and the WebGL2 fallback take them.
+    one source for every renderer), validated by naga in its tests as WebGPU takes them.
   - `engine.rs` and `engine/`: the engine, the camera, the settings, the frame loop, the sun's shadows (`scene`), the
     GPU timings; grouped by role: `picking` (`pick`, `surface`), `analysis` (`viewshed`, `sights`, `clip`), `media`
     (`images`, `projectors`, `quads`, `panorama`).
@@ -56,8 +51,7 @@ flowchart TB
       the relief, the lines sorted by their parts, the features' ids), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`),
       `flow`, `tiles3d` (3D Tiles: `load`, `gpu` the uploads into the scene's meshes, `materials` the meshes' and
       points' pipelines, `draw` the frame's draws, listed by the scene's layer `isard_scene::city::tiles3d`, `kernels`
-      the splats' sort and projection from the scene's dispatches (WebGPU and natively; the WebGL2 fallback's sort on
-      the CPU in `splats`); the stand-in parents sorted by the stencil, `Stencil::Level`, `FramePass::own_stencil`), `models`
+      the splats' sort and projection from the scene's dispatches; the stand-in parents sorted by the stencil, `Stencil::Level`, `FramePass::own_stencil`), `models`
       (glTF models instanced, their textures uploaded by `tiles3d::gpu`), `points` (point clouds: quads, the Eye-Dome Lighting
       drawn off the frame then laid over it; `points/copc` the COPC layer), `shader` (the page's API over the scene's
       custom layer, `isard_scene::custom`, its material the core's `draw::custom`: the same layer natively), `custom` (the page's own drawing).
@@ -109,8 +103,8 @@ flowchart TB
     vector tiles' and the ground's.
 - The sun's shadows and the night (the scene's, `isard_scene::shadows`, drawn by `engine/scene.rs` with its targets;
   `scene.wgsl`): the solid scene's depth from the sun (a depth
-  map read by comparison) and from the camera (its depth packed in a color, `view.wgsl`'s `fragment_depth`: the
-  fallback reads no depth texture back) before the frame's pass (`Layer::encode_depth`, `render::depth_pipeline`; the
+  map read by comparison) and from the camera (its depth packed in a color, `view.wgsl`'s `fragment_depth`) before the
+  frame's pass (`Layer::encode_depth`, `render::depth_pipeline`; the
   3D Tiles' sun matrix in their uniforms); the darkening multiplied into the frame, then the lights
   (`Layer::encode_lights`: the buildings' and 3D Tiles' lit windows, the landmarks floodlit, the lit streets' glow, the
   models' glow; added on the very faces drawn, `@invariant` positions, their materials' `Lights` steps), then the labels
@@ -136,12 +130,11 @@ flowchart TB
   camera without relief settles on. The viewshed (`engine/analysis/viewshed.rs`), the panoramas (`engine/media/panorama.rs`), the
   custom layers (`render/layers/custom.rs`: the page draws with the engine's `GPUDevice` into the layer's targets), the GPU
   timings of the frames' parts (`engine/timing.rs`, read by `map.report()` and `bun run profile`).
-- TypeScript: `engine-loader.ts` (`rendererKind`, the two modules), `map/engines.ts` (the engine made asynchronously).
+- TypeScript: `engine-loader.ts` (the module loaded once), `map/engines.ts` (the engine made asynchronously).
 
 ## Pitfalls met
 
-- The WebGL2 fallback guesses a texture array's kind from its layers: one makes a 2D texture, a square multiple of 6
-  a cube array. Use `render::array_layers`.
+- A texture of one layer is viewed as a 2D texture, which an array's binding refuses: use `render::array_layers`.
 - A copy from an `ImageBitmap` runs at submit: close the bitmaps after it (`RasterSource::release`).
 - A buffer written during a frame holds its last content for every draw of the frame: record the draws, write the
   buffers once, then encode.
@@ -149,15 +142,10 @@ flowchart TB
 - WGSL wants derivatives (`fwidth`, `textureSample`) before any branch that depends on the pixel; `patch` is a
   reserved word.
 - WGSL errors come as GPU errors: reported in the console (`on_uncaptured_error`, error scopes), never a panic.
-- WebGL2 binds a buffer as vertices or as indices, never both: one usage per buffer. Its misuses come as console
-  warnings (`WebGL: INVALID_OPERATION…`), which `bun run port` reports.
-- No `first_instance` on WebGL2: a range of instances is drawn from a slice of its buffer (`set_vertex_buffer`).
+- A range of instances is drawn from a slice of its buffer (`set_vertex_buffer`), not from a first instance.
 - A pass cannot clear its stencil midway: a triangle over the screen draws 0 into it. Beginning the pass again
   instead would store and load every sample of a multisampled frame.
 - Clip depth from 0 to 1: WebGL's depth bias `2 × near × fraction` is `near × fraction` here.
-- naga's GLSL takes every depth texture for a comparison one: on the fallback a depth texture is read by comparison
-  only (`textureSampleCompare`, in uniform control flow: no `Level` form there); a depth to read back goes in a
-  color.
 - WGSL wants `textureSample` and `fwidth` in uniform control flow: a fragment input (flat or not) is not uniform, so
   every sample and derivative comes first, then the branches (`symbols.wgsl`, `extrusions.wgsl`).
 - `pass`, `patch`, `class` and `from` are reserved words in WGSL too.
@@ -168,8 +156,7 @@ flowchart TB
 - `queue.write_buffer` goes through the page's transfer buffer to the GPU process: megabytes of it hold the main
   thread (`CommandBufferProxyImpl::WaitForToken` in a trace). A buffer's first content goes in at its creation
   (`create_buffer_init`, mapped: memory of its own).
-- WebGL2 binds a uniform buffer by whole multiples of 16 bytes: a uniform struct's size must be one (the page's
-  uniforms padded, `inputs`), else the pipeline is refused there alone.
+- A uniform struct's size is a whole multiple of 16 bytes (the page's uniforms padded, `inputs`).
 - One WGSL file for two pipeline layouts (`extrusions.wgsl`: the extrusion layer's, the vector tiles' blocks): what
   only one binds comes in a function each layer prepends (`block_value`).
 

@@ -63,7 +63,7 @@ export interface IsardMapProps extends Omit<GeoMapOptions, keyof Camera>, MapEve
   hoverPicking?: GeoMap['hoverPicking'];
   /** The map, once created */
   onLoad?: (map: GeoMap) => void;
-  /** The map's creation failed (no WebGL2, the engine not found) */
+  /** The map's creation failed (no WebGPU, the engine not found) */
   onError?: (error: unknown) => void;
   id?: string;
   className?: string;

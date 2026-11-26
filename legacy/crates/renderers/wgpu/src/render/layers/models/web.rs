@@ -111,7 +111,7 @@ impl Drop for ModelLayer {
     }
 }
 
-/// `make` run with what the uploads need (the 3D Tiles' mipmaps and layouts, an encoder submitted after, the bitmaps
+/// `make` run with what the uploads need (the 3D Tiles' mipmaps, an encoder submitted after, the bitmaps
 /// closed then)
 fn with_upload<T>(frame: &Frame, fill: impl FnOnce(&mut Upload) -> T) -> T {
     let tiles3d = crate::render::layers::tiles3d::draw::Pipelines::of(frame.device, frame.queue, frame.shared);
@@ -124,7 +124,6 @@ fn with_upload<T>(frame: &Frame, fill: impl FnOnce(&mut Upload) -> T) -> T {
         device: frame.device,
         queue: frame.queue,
         mips: &tiles3d.mips,
-        splat_layout: &tiles3d.splat_layout,
         encoder: &mut encoder,
         scratch: &mut scratch,
         copied: &mut copied,

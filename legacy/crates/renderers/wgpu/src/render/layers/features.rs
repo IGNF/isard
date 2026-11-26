@@ -18,7 +18,6 @@ mod bindings;
 pub mod circles;
 pub mod fills;
 pub mod lines;
-#[cfg(not(feature = "webgl"))]
 pub mod parts;
 pub mod volumes;
 

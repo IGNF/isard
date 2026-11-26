@@ -201,7 +201,7 @@ impl Engine {
     /// The answer to request `id` once the GPU has delivered it (then forgotten), None while it is not there yet (or
     /// for a request given up)
     pub fn take_pick(&mut self, id: u32) -> Option<PickAnswer> {
-        // The WebGL2 fallback maps its buffers when polled
+        // A native device maps its buffers when polled (the browser's WebGPU by itself)
         let _ = self.gpu.device.poll(wgpu::PollType::Poll);
 
         let index = self.picking.pending.iter().position(|p| p.id == id)?;

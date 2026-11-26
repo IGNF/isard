@@ -5,7 +5,7 @@
 //! (`Kernel::SplatsProject`, `splats.wgsl`) into the instances their quads are drawn from (`Material::Splats`).
 //!
 //! Two splats in one bin keep no order between them (the sort's places are taken atomically): a bin is a 65,536th of
-//! the tile's depth. The browser's WebGL2 fallback, without compute, sorts and projects them its own way.
+//! the tile's depth.
 
 use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Table, TableFormat};
 use tiles3d::vertices::SPLAT_STRIDE;
@@ -53,8 +53,7 @@ fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
 }
 
 /// Whether splats sorted for the view direction `sorted_for` (none: never sorted) want sorting again for `direction`
-/// (both in the tile's frame, unit): the view turned by more than about a degree. Every backend's, the WebGL2
-/// fallback's sort on the CPU included
+/// (both in the tile's frame, unit): the view turned by more than about a degree
 #[must_use]
 pub fn turned(sorted_for: Option<[f32; 3]>, direction: [f32; 3]) -> bool {
     sorted_for.is_none_or(|sorted| dot(sorted, direction) < KEEP)
@@ -227,8 +226,7 @@ pub fn splat_order(
 
 /// A tile's splats, a piece a file (`addSplats`), each with the box of its centers (`bounds`, the tile's frame): in the
 /// order they draw along `direction`, the farthest first, by the depth of their box's farthest corner (a capture's
-/// background, kilometres across, before the scene in front of it); pieces as far kept in their order. Every
-/// backend's, the WebGL2 fallback's included
+/// background, kilometres across, before the scene in front of it); pieces as far kept in their order
 pub fn order_pieces<T>(pieces: &mut [T], direction: [f32; 3], bounds: impl Fn(&T) -> [[f32; 3]; 2]) {
     let far = |piece: &T| -> f32 {
         let [lo, hi] = bounds(piece);

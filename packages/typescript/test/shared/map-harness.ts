@@ -1,11 +1,12 @@
 /**
- * The map without WebGL, for the tests of a file: a recording engine, a minimal DOM and frames run by hand. A test file
- * calls `mapHarness()` at its top: the DOM's globals set for the file and restored after it, no engine loaded at its
- * start and none left at its end, the maps it makes destroyed after each test.
+ * The map without a GPU, for the tests of a file: a recording engine, a minimal DOM, a browser giving a WebGPU adapter
+ * (`gpu.adapter`) and frames run by hand. A test file calls `mapHarness()` at its top: the DOM's globals set for the
+ * file and restored after it, no engine loaded at its start and none left at its end, the maps it makes destroyed
+ * after each test.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, mock } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, mock, spyOn } from 'bun:test';
 import type { GeoMapOptions } from '../../src/types.ts';
-import { domGlobals, EMPTY_WASM, FakeElement, type FakeEngine, Frames, setGlobals } from './fakes.ts';
+import { domGlobals, EMPTY_WASM, FakeElement, type FakeEngine, Frames, GpuFakeEngine, setGlobals } from './fakes.ts';
 
 /** A stand-in for Worker: the tile loader only creates its workers with the first tile */
 class NoWorker {
@@ -19,6 +20,9 @@ export const mapHarness = async () => {
   /** The status the engine's downloads are answered with */
   const downloads = { status: 200 };
   const fetchMock = mock(async (_url: unknown) => new Response(EMPTY_WASM, { status: downloads.status }));
+  /** The browser's WebGPU: the adapter it gives (none: a browser without WebGPU) */
+  const gpu = { adapter: {} as object | null, requestAdapter: async () => gpu.adapter };
+  let ownGpu: PropertyDescriptor | undefined;
   const restore = setGlobals({
     ...domGlobals(frames),
     fetch: fetchMock,
@@ -30,13 +34,21 @@ export const mapHarness = async () => {
 
   type Map = Awaited<ReturnType<typeof GeoMap.create>>;
 
+  /** Lets the next engine be made (`restoreDevice`) */
+  let release: () => void = () => undefined;
   /** Maps made by a test, destroyed after it: they share the frame scheduler */
   const maps: Map[] = [];
 
-  beforeAll(forgetEngines);
+  beforeAll(() => {
+    forgetEngines();
+    ownGpu = Object.getOwnPropertyDescriptor(navigator, 'gpu');
+    Object.defineProperty(navigator, 'gpu', { configurable: true, value: gpu });
+  });
   afterAll(() => {
     forgetEngines();
     restore();
+    if (ownGpu) Object.defineProperty(navigator, 'gpu', ownGpu);
+    else Reflect.deleteProperty(navigator, 'gpu');
   });
   beforeEach(() => {
     frames.flush();
@@ -46,6 +58,9 @@ export const mapHarness = async () => {
     maps.splice(0).forEach((map) => {
       map.destroy();
     });
+    // A device lost and not given back: the next test's engines made at once
+    GpuFakeEngine.gate = undefined;
+    release();
   });
 
   /** A map with no basemap, no controls and no workers unless asked */
@@ -68,11 +83,40 @@ export const mapHarness = async () => {
 
   const canvasOf = (map: Map) => map.canvas as unknown as FakeElement;
 
-  /** The context restored: the engine on wgpu is made again asynchronously, awaited */
-  const restoreContext = async (map: Map): Promise<void> => {
-    canvasOf(map).dispatch('webglcontextrestored');
-    await new Promise((resolve) => setTimeout(resolve, 0));
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  /** The map's WebGPU device lost: the engine dropped, the next one held back until `restoreDevice`; the loss's
+   * warning kept out of the test's output */
+  const loseDevice = async (map: Map): Promise<void> => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    GpuFakeEngine.gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    (map.engine as unknown as FakeEngine).loseDevice();
+    await settle();
+    warn.mockRestore();
   };
 
-  return { frames, reported, downloads, fetchMock, GeoMap, forgetEngines, maps, create, canvasOf, restoreContext };
+  /** The next engine made (a new device), adopted by the map */
+  const restoreDevice = async (): Promise<void> => {
+    GpuFakeEngine.gate = undefined;
+    release();
+    await settle();
+  };
+
+  return {
+    frames,
+    reported,
+    downloads,
+    fetchMock,
+    gpu,
+    GeoMap,
+    forgetEngines,
+    maps,
+    create,
+    canvasOf,
+    loseDevice,
+    restoreDevice,
+  };
 };

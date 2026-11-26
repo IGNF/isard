@@ -649,7 +649,6 @@ impl Engine {
                     // The layers' dispatches first (the splats' sort and projection, which their drawing off the frame
                     // reads), then their hooks, then the layers drawing from their own lists off the frame (the walk's
                     // nodes)
-                    #[cfg(not(feature = "webgl"))]
                     self.encode_dispatches(&mut encoder, &encode, parts.as_mut());
                     for step in steps {
                         if let Step::Layer(i) = step
@@ -1103,7 +1102,6 @@ impl Engine {
     }
 
     /// The layers' dispatches of the frame (`Layer::scene_dispatches`) in one compute pass, timed as the first's part
-    #[cfg(not(feature = "webgl"))]
     fn encode_dispatches(
         &self,
         encoder: &mut wgpu::CommandEncoder,

@@ -1,8 +1,6 @@
 /**
  * Pool of decoding workers for 3D Tiles content and point clouds. The engine calls `load`, `loadPoints`,
- * `loadPointsFile`, `loadPotree`, `sortSplats` (the WebGL2 fallback's splats, on the worker keeping their centers),
- * `forgetSplats` and `abort`
- * (`TileLoaderLike`); the main thread then only uploads the decoded arrays to the GPU.
+ * `loadPointsFile`, `loadPotree` and `abort` (`TileLoaderLike`); the main thread then only uploads the decoded arrays to the GPU.
  */
 
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
@@ -11,7 +9,7 @@ import type { DecoderModules } from './decoders.ts';
 import type { WorkerReply, WorkerRequest } from './protocol.ts';
 
 interface Pending {
-  resolve: (result: DecodedTile | Uint8Array<ArrayBuffer> | Uint32Array<ArrayBuffer>) => void;
+  resolve: (result: DecodedTile | Uint8Array<ArrayBuffer>) => void;
   reject: (error: Error) => void;
   worker: Worker;
 }
@@ -21,8 +19,6 @@ export class TileLoader implements TileLoaderLike {
   /** Requests in flight per worker */
   private readonly busy = new Map<Worker, number>();
   private readonly pending = new Map<number, Pending>();
-  /** The ids of the sorts, apart from the engine's requests' (negative) */
-  private sorts = 0;
   /** Every worker failed: why */
   private failed: Error | undefined;
   /** The page's request rules, sent to the workers as they change */
@@ -168,31 +164,6 @@ export class TileLoader implements TileLoaderLike {
     });
   }
 
-  /** Called by the engine (the WebGL2 fallback): the order of a tile's splats, on the worker that keeps their
-   * centers (by their key) */
-  sortSplats(key: number, centers: Float32Array | undefined, direction: Float32Array): Promise<Uint32Array> {
-    if (this.failed) return Promise.reject(this.failed);
-    this.leastBusy();
-
-    const worker = this.keeper(key);
-    const id = --this.sorts;
-
-    this.busy.set(worker, (this.busy.get(worker) ?? 0) + 1);
-
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, worker });
-      worker.postMessage(
-        { type: 'sortSplats', id, key, direction, ...(centers ? { centers } : {}) } satisfies WorkerRequest,
-        centers ? [centers.buffer] : [],
-      );
-    });
-  }
-
-  /** Called by the engine: a tile's splats gone, their centers let go */
-  forgetSplats(key: number): void {
-    if (this.workers.length > 0) this.send(this.keeper(key), { type: 'forgetSplats', key });
-  }
-
   abort(id: number): void {
     const pending = this.pending.get(id);
 
@@ -244,15 +215,6 @@ export class TileLoader implements TileLoaderLike {
     return this.workers.reduce((best, worker) => (load(worker) < load(best) ? worker : best));
   }
 
-  /** The worker keeping the splats of `key` (the pool started) */
-  private keeper(key: number): Worker {
-    const worker = this.workers[key % this.workers.length];
-
-    if (!worker) throw new Error('isard: no decoding worker');
-
-    return worker;
-  }
-
   private send(worker: Worker, message: WorkerRequest): void {
     worker.postMessage(message);
   }
@@ -266,7 +228,6 @@ export class TileLoader implements TileLoaderLike {
     this.pending.delete(reply.id);
     if (reply.type === 'tile') pending.resolve(reply.tile);
     else if (reply.type === 'points') pending.resolve(reply.vertices);
-    else if (reply.type === 'order') pending.resolve(reply.order);
     else if (reply.aborted) pending.reject(new DOMException(`tile ${reply.id} aborted`, 'AbortError'));
     else pending.reject(new Error(reply.error));
   }

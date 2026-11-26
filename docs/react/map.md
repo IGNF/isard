@@ -12,7 +12,7 @@ map of the first mount is dropped as it should be.
 | `preset`, `body`, `interactive`, the URLs of the engine… | read at creation: a new `key` makes the map anew (`key={bodyName}` to change of body) |
 | `onClick`, `onMove`, `onMoveStart`, `onMoveEnd`, `onHover`, `onHoverFeature`, `onIdle`, `onResize`, `onRender`, `onLeave`, `onQuality`, `onGpuLost`, `onClipVolume`, `onTime` | the map's [events](../guide/events) |
 | `hoverPicking` | what `onHoverFeature` picks: `{ layers, radius }` |
-| `onLoad(map)`, `onError(error)` | the map created, or its creation failed (neither WebGPU nor WebGL2, the engine not found) |
+| `onLoad(map)`, `onError(error)` | the map created, or its creation failed (no WebGPU, the engine not found) |
 
 The ref is the `GeoMap` once created, for what has no component (`flyTo`, `pickFeature`, `setFirstPerson`…):
 

@@ -28,8 +28,8 @@ every layer, the rotation around a roof, the raster draped on some objects, the 
 attribute, the raster within an area (2.15, #190) and the performance report (2.14, #191) are done, and since then
 their work programme's time (2.16, #180), objects along paths (2.16, #181), photos and video thrown onto the meshes
 (2.17 and 2.18, #187, #192), the thematic map checked never to flicker (2.19, #249) and effects over the frame
-(#182), the custom layers on the WebGL2 fallback and the map tested on Firefox under Linux (the IGN's workstations,
-#340). A phone holding the map and WebXR remain. Then what defence and civil security ask of a 3D
+(#182), the custom layers drawn by the page's own WebGL (`renderCanvas`) and the map tested on Firefox under Linux
+(the IGN's workstations, #340). A phone holding the map and WebXR remain. Then what defence and civil security ask of a 3D
 map, anticipated (P2: their coordinates, symbols, terrain analysis and formats; closed networks done, 2.31, #262), and the engine's own gaps (P2 too: the masks' other sources, the GeoJSON fills'
 cost over the relief, grids other than Web Mercator), the rest later (P3) or when time allows (P4).
 
@@ -91,8 +91,8 @@ attribute](../examples/batiments-3d-theme)).
 example):
 
 - Done: **composable effects over the frame** ([#182](https://github.com/IGNF/isard/issues/182)): the application's
-  passes in WGSL (`map.addEffect`: the frame's color, the scene's depth, the features' ids, ordered, on WebGPU and the
-  WebGL2 fallback; [Effects over the frame](../layers/custom#effects-over-the-frame)).
+  passes in WGSL (`map.addEffect`: the frame's color, the scene's depth, the features' ids, ordered;
+  [Effects over the frame](../layers/custom#effects-over-the-frame)).
 
 ## Defence and civil security <Badge type="warning" text="P2" />
 
@@ -260,8 +260,8 @@ link), reprojected the same way: a vector tileset's tiles redrawn as Web Mercato
   `bun run splats:tiles`; sorted and projected on the GPU on WebGPU. Next: a PLY or a splat glTF read directly, the
   sort across tiles, the colors' spherical harmonics past degree 0, picking.
 - <Badge type="danger" text="P1" /> **WebXR** ([#185](https://github.com/IGNF/isard/issues/185)): immersive VR (a headset walking in a city model) and AR (a building or a network laid on a
-  table or in place). Today `map.enterXR` draws each eye (through WebGPU where the browser binds WebXR to it, else the
-  WebGL2 fallback), the controllers' rays pick, teleport and move the map, and AR lays it on a real surface
+  table or in place). Today `map.enterXR` draws each eye (through WebGPU, where the browser binds WebXR to it), the
+  controllers' rays pick, teleport and move the map, and AR lays it on a real surface
   ([Immersive views](./xr)); the issue stays open for what is left of it. Not in the native app yet.
 
 **Standards.** [WebXR](https://www.w3.org/TR/webxr/), glTF's `KHR_gaussian_splatting`.

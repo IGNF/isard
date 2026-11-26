@@ -625,7 +625,6 @@ fn key_tables(kind: &'static str, group: &Group) -> GroupKey {
 
 /// A 3D tile's splats' sort (group 2: its uniforms, the bins, each splat's bin, their order: bindings 3 to 6), kept by
 /// its uniforms' buffer
-#[cfg(not(feature = "webgl"))]
 pub fn splats_sort(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
     let kernels = shared.materials.kernels.get()?;
     let owner = group.objects[2]?;
@@ -658,7 +657,6 @@ pub fn splats_sort(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
 }
 
 /// A 3D tile's splats' projection (group 2: their order, those projected: bindings 7, 8), kept by their projection
-#[cfg(not(feature = "webgl"))]
 pub fn splats_projection(shared: &Shared, group: &Group) -> Option<wgpu::BindGroup> {
     let kernels = shared.materials.kernels.get()?;
     let owner = group.objects[7]?;
@@ -691,7 +689,6 @@ pub fn splats_projection(shared: &Shared, group: &Group) -> Option<wgpu::BindGro
 }
 
 /// A 3D tile's splats' data (group 3, binding 1: a table of `Rgba32Uint` texels, `layout`), kept by it
-#[cfg(not(feature = "webgl"))]
 pub fn splats_data(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) -> wgpu::BindGroup {
     shared.memory.group(key("3d tiles splats data", group), |objects| {
         create(
@@ -705,7 +702,6 @@ pub fn splats_data(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Grou
 
 /// The scene's depth the splats drawn off the frame are hidden by (group 3, binding 2: `Bindings::SplatsAlone`, its
 /// second table); none before the depth is there
-#[cfg(not(feature = "webgl"))]
 pub fn splats_depth(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) -> Option<wgpu::BindGroup> {
     let depth = group.objects[1]?;
 
@@ -724,7 +720,6 @@ pub fn splats_depth(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Gro
 }
 
 /// Their target laid over the frame (group 0, binding 1: `Bindings::SplatsCompose`)
-#[cfg(not(feature = "webgl"))]
 pub fn splats_laid(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) -> Option<wgpu::BindGroup> {
     group.objects.first().copied().flatten()?;
 
@@ -739,7 +734,6 @@ pub fn splats_laid(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Grou
 }
 
 /// The key of a group of tables alone whose first is not its owner (`owner`)
-#[cfg(not(feature = "webgl"))]
 fn key_of_tables(kind: &'static str, group: &Group, owner: isard_core::draw::gpu::Object) -> GroupKey {
     GroupKey {
         kind,

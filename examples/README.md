@@ -35,7 +35,7 @@ Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`
 | Example | Shows |
 |---|---|
 | [Relief and a ground shader](relief/main.ts) | Your WGSL over the mountains |
-| [A shader layer](shader-layer/main.ts) | Columns instanced by your WGSL, solid and picked, on WebGPU and the WebGL2 fallback |
+| [A shader layer](shader-layer/main.ts) | Columns instanced by your WGSL, solid and picked |
 | [A relief of several sources](relief-sources/main.ts) | The IGN's terrain model, France only, composed over the worldwide Terrain Tiles beyond the border at the Mont Blanc; a pit dug within a polygon |
 | [Elevations from DTED](dted/main.ts) | The Mont Blanc's relief read from a DTED level 1 cell, over the Terrain Tiles beyond its degree |
 | [Tiles in MBTiles](mbtiles/main.ts) | Briançon carried in two MBTiles files read in place by range requests: PLAN IGN's images, OpenFreeMap's vector tiles |

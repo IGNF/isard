@@ -88,7 +88,7 @@ const countWebGpu = (): void => {
 };
 
 /** Bytes a texel of WebGL's compressed formats (a block's per texel), as `texelBytes` counts WebGPU's: their storage
- * given by `texStorage2D` as well as by `compressedTexImage2D` (wgpu's WebGL2 backend) */
+ * given by `texStorage2D` as well as by `compressedTexImage2D` */
 const compressedTexelBytes = new Map<number, number>([
   // S3TC (BC1, BC2, BC3) and their sRGB
   [0x83f0, 0.5],

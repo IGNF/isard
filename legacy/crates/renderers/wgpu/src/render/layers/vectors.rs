@@ -7,7 +7,6 @@
 //! lists (`Materials::tiles`), these the passes of their own. The JavaScript API is in `bindings`.
 
 mod bindings;
-#[cfg(not(feature = "webgl"))]
 mod sort;
 
 use crate::layer::{Encode, Frame, Layer};
@@ -159,9 +158,7 @@ pub struct Pipelines {
     no_pixels: wgpu::TextureView,
     /// The group (1) of the ground point under each pixel (`Material::VectorGround`)
     points_layout: wgpu::BindGroupLayout,
-    /// The parts of a tile's pieces over the relief, to sort them by (`sort`); through WebGPU only: the WebGL2
-    /// fallback reads back on its main thread (frames of 7 to 17 ms as the tiles come), its lines drawn as they come
-    #[cfg(not(feature = "webgl"))]
+    /// The parts of a tile's pieces over the relief, to sort them by (`sort`)
     parts: crate::render::layers::features::parts::PartsPipeline,
 }
 
@@ -234,7 +231,6 @@ impl Pipelines {
             pixels_layout,
             no_pixels: no_pixels(device),
             points_layout,
-            #[cfg(not(feature = "webgl"))]
             parts: crate::render::layers::features::parts::PartsPipeline::new(
                 device,
                 &shaders::module(device, &Shader::VectorLines),
@@ -303,7 +299,6 @@ pub struct VectorLayer {
     shared: Rc<Shared>,
     pipelines: Rc<Pipelines>,
     /// A tile's pieces being sorted by their parts over the relief (`sort`)
-    #[cfg(not(feature = "webgl"))]
     sorting: Option<sort::Sorting>,
 }
 
@@ -328,7 +323,6 @@ impl VectorLayer {
             scene: isard_scene::cartography::vectors::VectorLayer::new(&shared.memory),
             shared: shared.clone(),
             pipelines: Pipelines::of(device, shared),
-            #[cfg(not(feature = "webgl"))]
             sorting: None,
         }
     }
@@ -338,7 +332,6 @@ impl VectorLayer {
         groups::vector_sublayers(&self.shared, group).unwrap_or_else(|| unreachable!("the layer made its pipelines"))
     }
 
-    #[cfg(not(feature = "webgl"))]
     /// Over the relief, sorts a tile's pieces by their parts (`sort`): the sorting under way taken in once read back,
     /// else one started for a tile whose lines show and whose relief changed since it was sorted; whether one is under
     /// way (a frame asked for)
@@ -351,7 +344,7 @@ impl VectorLayer {
         let generation = source.generation();
 
         if let Some(sorting) = &self.sorting {
-            // The WebGL2 fallback maps its buffers when polled
+            // A native device maps its buffers when polled (the browser's WebGPU by itself)
             let _ = frame.device.poll(wgpu::PollType::Poll);
             if !sorting.finish(&self.shared.memory, self.scene.tiles.get_mut(sorting.key())) {
                 return true;
@@ -431,7 +424,6 @@ impl VectorLayer {
 }
 
 /// A vector style's lines, as their parts are sorted by over the relief (`sort`: through WebGPU only)
-#[cfg(not(feature = "webgl"))]
 const LINES: Material = Material::TileLines { translucent: false };
 
 /// The vector tiles' materials (`Materials::tiles`), their groups the tiles' (anchor, features, sublayer)
@@ -461,11 +453,8 @@ impl Layer for VectorLayer {
 
         // Its fills of colors of their own over the relief wait for the relief's ground (a frame asked)
         let waits = !self.scene.varied.is_empty() && frame.ground_depth.is_none();
-        // Through WebGPU, its lines over the relief sorted by their parts
-        #[cfg(not(feature = "webgl"))]
+        // Its lines over the relief sorted by their parts
         let sorting = self.sort_pieces(frame);
-        #[cfg(feature = "webgl")]
-        let sorting = false;
 
         self.scene.finish(&scene);
 

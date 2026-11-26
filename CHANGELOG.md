@@ -43,6 +43,23 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   layout declaring its uniforms' size, checked once when its pipeline is made, and a test compares that size with the
   one its WGSL declares.
 
+### Removed
+
+- The WebGL2 fallback: on the web, isard draws through WebGPU only. Where a browser gives no WebGPU adapter,
+  `GeoMap.create` rejects once with `isard: WebGPU is not available…`, before the engine is downloaded. Gone with it:
+  the `isard_webgl2_bg.wasm` module and its bindings (1704 KB gzipped, which a browser without WebGPU loaded), its
+  package export and its copy by `isard/vite`; the `renderer` and `webgl2WasmUrl` options of `GeoMap.create`,
+  `GeoMap.renderer`, `MapReport.renderer` and its `webgl2` cause; the `recovery` field of the `gpulost` event (each
+  device lost makes the next engine lighter, the low quality and half the GPU memory budget, and a device that cannot
+  be made again is reported once); the immersive sessions on `XRWebGLLayer` (`Engine.renderXr`: a session needs
+  `XRGPUBinding`); the splats sorted on the CPU in the decoding workers (`sortSplats`, `forgetSplats`, `SplatCenters`:
+  the GPU sorts and projects them), and with them the engine's `TileExtra` and the backend's sorts in
+  `isard_engine::tiles3d`; the canvas's `webglcontextlost` handling. `isard-wgpu` has no `webgl` or `webgpu` feature
+  (WebGPU always on in WebAssembly), its shaders' tests no GLSL translation, and the vendored `wgpu-hal` patch of the
+  GL backend is gone (`wgpu-hal` 30.0.2 from crates.io). `bun run port`, `perf`, `perf:main`, `profile`, `bench` and
+  `feature-colors` lose `--renderer=webgl2` and the WebGL2 runs. The engine's module 1.5 KB lighter (825.0 KB
+  gzipped), the 3D Tiles module 1.4 KB, the decoding worker 0.6 KB.
+
 ## [2.38.1] - 2026-11-23
 
 With `isard-react-native` and `isard-map` (Python) 2.38.1.

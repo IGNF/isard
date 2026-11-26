@@ -4,7 +4,7 @@
 between them, and the objects hide the buildings. The scene is laid out in metres around an anchor, its camera the
 map's, exact at any zoom; a click names the object under it, the scene's objects picked as the map's features (`map.pickFeature`), a building
 before them hiding them. Through three's WebGPU renderer on the
-map's device, its WebGL renderer on the WebGL2 fallback. See [custom layers](../layers/custom#three-js).
+map's device. See [custom layers](../layers/custom#three-js).
 
 <LiveExample slug="threejs" height="520px" />
 

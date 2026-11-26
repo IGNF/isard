@@ -46,7 +46,7 @@ export interface HoverPicking {
 /** The hover picking of a map: one request in flight at most, its answer polled frame after frame */
 export class HoverPick {
   private readonly engine: () => Engine;
-  /** The WebGL context is lost: no answer will come */
+  /** The GPU device is lost: no answer will come */
   private readonly lost: () => boolean;
   private readonly answer: (result: PickResult) => void;
   /** Frame polling the engine for the answer, 0 if none */

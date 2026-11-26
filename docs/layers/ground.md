@@ -55,7 +55,7 @@ water.set_uniform("level", 13.5)
 :::
 
 - The code is WGSL: `fn ground(offset: vec2f) -> vec4f` returns the color of the ground there, premultiplied alpha
-  (0 for nothing). The same code runs on WebGPU and on the WebGL2 fallback.
+  (0 for nothing).
 - `offset` is the Mercator offset of the pixel from `anchor`, exact to the millimetre at any zoom (worked out from the
   position relative to the camera, never from absolute f32 coordinates). Times `ISARD_CIRCUMFERENCE`: metres of EPSG:3857.
 - Uniforms are declared once in `uniforms`, read as `u.<name>`: a number is an `f32`, 2 to 4 numbers a `vec2f` to

@@ -518,7 +518,7 @@ impl Gpu for Memory {
             size: wgpu::Extent3d {
                 width,
                 height,
-                // An array as WebGL2 tells it from an image (`array_layers`)
+                // Viewed as an array, not as a 2D texture (`array_layers`)
                 depth_or_array_layers: layers.map_or(1, crate::render::array_layers),
             },
             mip_level_count: 1,

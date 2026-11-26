@@ -3,7 +3,7 @@
  * is, one after the other in their order. Paris from OpenFreeMap's Liberty style as geometry, its buildings outlined
  * where the scene's depth jumps (`depth: true`, `distance_at`), then a warm grading of the colors; each switched on or
  * off. The building or park under the pointer outlined in its own color, from the features' ids (`ids: true`,
- * `layer_at`, `feature_at`). Through WebGPU and the WebGL2 fallback.
+ * `layer_at`, `feature_at`).
  */
 import { GeoMap, OPENFREEMAP_STYLES } from 'isard';
 import { element } from '../shared/page.ts';

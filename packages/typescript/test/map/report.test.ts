@@ -6,7 +6,6 @@ import type { MapReport } from '../../src/types.ts';
 /** A report of a map drawing smoothly, nothing found: each test changes what it looks at */
 const smooth = (): Omit<MapReport, 'causes' | 'limit' | 'toJSON'> => ({
   seconds: 5,
-  renderer: 'webgpu',
   frames: {
     count: 300,
     fps: 60,
@@ -86,19 +85,18 @@ describe('the causes of a report', () => {
     expect(codes(report).sort()).toEqual(['failed-requests', 'slow-server', 'wms']);
   });
 
-  test('the main thread held, a GPU memory full, the WebGL2 fallback', () => {
+  test('the main thread held, a GPU memory full', () => {
     const report = smooth();
 
     report.longTasks = { count: 3, ms: 900, worst: 600 };
     report.memory = { budget: 1000, held: 950 };
-    report.renderer = 'webgl2';
-    expect(codes(report)).toEqual(['long-tasks', 'memory-full', 'webgl2']);
+    expect(codes(report)).toEqual(['long-tasks', 'memory-full']);
   });
 
   test('the most severe first', () => {
     const report = smooth();
 
-    report.renderer = 'webgl2';
+    report.memory = { budget: 1000, held: 950 };
     report.longTasks = { count: 1, ms: 700, worst: 700 };
     expect(causesOf(report).map((c) => c.severity)).toEqual(['high', 'low']);
   });
@@ -155,7 +153,6 @@ describe('a report recorded', () => {
 
     return {
       timing,
-      renderer: 'webgpu',
       layers: [],
       watch: (watcher: (frame: DrawnFrame) => void) => {
         const interval = setInterval(() => watcher({ now: performance.now(), ms: 2, still }), 16);
@@ -194,6 +191,6 @@ describe('a report recorded', () => {
     const json = JSON.parse(JSON.stringify(report));
 
     expect(json.frames.still).toBe(report.frames.count);
-    expect(json.renderer).toBe('webgpu');
+    expect(json.seconds).toBe(0.3);
   });
 });

@@ -1,7 +1,7 @@
 //! Picking: what is under a screen point, from the pixels of a picking pass read back around it. Each pickable layer
 //! drawn there gives its features the color of their number + 1 (24 bits, little end in red) and its ordinal in alpha
 //! (`hit`); within the radius, the feature nearest to the cursor wins. The block of pixels and the cursor are in
-//! device pixels, in the target's rows (from the top on WebGPU, from the bottom on WebGL2: both the same way)
+//! device pixels, in the target's rows (from the top)
 
 /// The pixels read back around the cursor: the block (x0, y0, width, height), the cursor and the radius
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

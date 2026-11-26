@@ -7,8 +7,8 @@ the repository. A change that moves pixels shows here, before it is merged.
 
 - They are [Playwright Test](https://playwright.dev/docs/intro) tests: a test per example, view and version
   (`scripts/test/visual/visual.playwright.ts`, configured by `playwright.config.ts` at the root).
-- Each built example (`bun run build` first) is opened at 640 × 400 in a headless Chrome, through the WebGL2 fallback on
-  SwiftShader: the same picture on every machine with the same Chrome ([Setup](./setup#chrome-for-the-visual-tests)).
+- Each built example (`bun run build` first) is opened at 640 × 400 in a headless Chrome, drawn by SwiftShader on
+  the CPU: the same picture on every machine with the same Chrome ([Setup](./setup#chrome-for-the-visual-tests)).
 - Every request, the page's and its workers', is answered from `tests/visual/fixtures` (recorded once from the real
   URLs): no network, the same tiles each time. A request without a recording is answered 404 and reported, without
   failing.
@@ -104,10 +104,10 @@ A recording runs one browser: the servers recorded from limit requests, and the 
 at the end. Named, `--record` only adds the requests not recorded yet. Without a name it records every example and removes the
 fixtures no example asks for any more: the whole set rewritten, for the rare time it is meant.
 
-## On both renderers
+## On the GPU
 
-The visual tests draw through the WebGL2 fallback only. A change of the drawing is also looked at through WebGPU:
+The visual tests draw on the CPU. A change of the drawing is also looked at on the machine's GPU, against `main`:
 
 ```sh
-bun run port basic globe       # each example drawn through WebGPU, then the fallback (port-*.png at the root)
+bun run port basic globe       # each example drawn through WebGPU (port-*.png at the root), to compare with main's
 ```

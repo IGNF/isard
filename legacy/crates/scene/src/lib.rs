@@ -1,7 +1,7 @@
 //! isard's scene without a GPU (#529): the layers' state and what they prepare each frame, their draws said in the
 //! core's draw lists (`isard_core::draw`) and what they keep on the GPU held by handle through its memory port
-//! (`draw::gpu`). A backend draws them: `isard-wgpu` on WebGPU and its WebGL2 fallback, `isard-metal` on Metal, another
-//! one (Vulkan, DirectX 12, a host's engine) from the same lists and the same descriptions. Nothing here names an API.
+//! (`draw::gpu`). A backend draws them: `isard-wgpu` on WebGPU, `isard-metal` on Metal, another one (Vulkan, DirectX
+//! 12, a host's engine) from the same lists and the same descriptions. Nothing here names an API.
 //!
 //! Cut as the core is, by trade (`scripts/lint/trades.json`): its layers in their trade's folder, the extrusions
 //! (`city::extrusions`), the models (`city::models`, their meshes `city::meshes`), the network (`networks::network`), the flows (`weather::flow`), the labels (`cartography::symbols`), the vector tiles (`cartography::vectors`), the circles, lines and fills

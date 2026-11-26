@@ -1,9 +1,8 @@
 /**
  * A three.js scene in the map (`isard/three`, three.js a peer dependency): drawn at its place among the layers in
- * every frame, its camera the map's, hidden by the relief and the 3D layers standing before it, on WebGPU and on the
- * WebGL2 fallback. Where the map draws through WebGPU, three's `WebGPURenderer` on the map's device; elsewhere, or
- * with `renderer: 'webgl'` (GLSL materials: `ShaderMaterial`, `onBeforeCompile`), three's `WebGLRenderer` in a canvas
- * of its own that the map copies.
+ * every frame, its camera the map's, hidden by the relief and the 3D layers standing before it. three's
+ * `WebGPURenderer` on the map's device; with `renderer: 'webgl'` (GLSL materials: `ShaderMaterial`,
+ * `onBeforeCompile`), three's `WebGLRenderer` in a canvas of its own that the map copies.
  */
 
 import {
@@ -35,8 +34,8 @@ export interface ThreeLayerOptions {
   altitude?: number;
   /** `'3d'` (the default): hidden by the solid scene standing before it; `'2d'`: drawn over what is under it */
   renderingMode?: '2d' | '3d';
-  /** three's renderer: `'webgpu'` (the default where the map draws through WebGPU) or `'webgl'` (always, for GLSL
-   * materials; the only one on the WebGL2 fallback) */
+  /** three's renderer: `'webgpu'` (the default, on the map's device) or `'webgl'` (for GLSL materials, in a canvas
+   * the map copies) */
   renderer?: 'webgpu' | 'webgl';
   /** A name for the application */
   id?: string;

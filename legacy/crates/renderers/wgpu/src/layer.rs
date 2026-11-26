@@ -155,8 +155,7 @@ pub trait Layer: Any + LayerState {
     }
 
     /// Its dispatches of the frame and what their handles name (`isard_core::draw::compute`), run in one compute pass
-    /// before anything is drawn off the frame: a 3D Tiles layer's splats sorted and projected (WebGPU, natively)
-    #[cfg(not(feature = "webgl"))]
+    /// before anything is drawn off the frame: a 3D Tiles layer's splats sorted and projected
     fn scene_dispatches(
         &self,
     ) -> Option<(

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { create, canvasOf, restoreContext } = await mapHarness();
+const { create, loseDevice, restoreDevice } = await mapHarness();
 
 /** A video element of the page: its size, its listeners, a frame callback run by hand */
 const fakeVideo = () => {
@@ -181,10 +181,10 @@ describe('videos in the scene', () => {
 
     map.addVideo({ video: video as unknown as HTMLVideoElement, camera: { position: [2.35, 48.85] } });
     video.readyState = 2;
-    canvasOf(map).dispatch('webglcontextlost');
+    await loseDevice(map);
     // A frame while it is lost: nothing asked of the freed engine (it would throw)
     callbacks.shift()?.();
-    await restoreContext(map);
+    await restoreDevice();
 
     const next = map.engine as unknown as typeof engine;
 
@@ -193,7 +193,7 @@ describe('videos in the scene', () => {
     callbacks.at(-1)?.();
     expect(next.args('setProjectorImage').length).toBeGreaterThan(0);
     // Destroyed while lost: nothing thrown
-    canvasOf(map).dispatch('webglcontextlost');
+    await loseDevice(map);
     map.destroy();
   });
 });

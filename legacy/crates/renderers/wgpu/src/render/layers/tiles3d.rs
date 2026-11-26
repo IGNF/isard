@@ -1,25 +1,18 @@
 //! 3D Tiles layer on wgpu: the engine's (`isard_engine::tiles3d`: the tileset loaded, its tiles selected, requested,
 //! uploaded, kept within the budgets, their draws listed by the scene), drawn here.
 //!
-//! - `backend`: wgpu's part in the loading (the browser's bitmaps, the fallback's splats' sorts); `gpu`: the browser's
-//!   uploads, the fallback's splats
-//! - `draw`: the frame's draws, listed by the scene (`isard_scene::city::tiles3d`), and the fallback's splats;
-//!   `materials`: the meshes' and points' pipelines; `tiles3d.wgsl`: their shaders
+//! - `backend`: wgpu's part in the loading (the browser's bitmaps); `gpu`: the browser's uploads
+//! - `draw`: the frame's draws, listed by the scene (`isard_scene::city::tiles3d`); `kernels`: the splats' sort and
+//!   projection; `materials`: the meshes' and points' pipelines; `tiles3d.wgsl`: their shaders
 //! - `bindings`: the JavaScript API
 
 mod backend;
 mod bindings;
 pub mod draw;
 pub(crate) mod gpu;
-#[cfg(not(feature = "webgl"))]
 pub mod kernels;
 pub mod materials;
-mod splats;
 
-#[cfg(feature = "webgl")]
-use crate::layer::Encode;
-#[cfg(feature = "webgl")]
-use crate::layer::FramePass;
 use crate::layer::{Frame, Layer};
 use backend::WgpuTiles;
 use draw::Pipelines;
@@ -65,12 +58,7 @@ impl Tiles3dLayer {
         #[cfg(target_arch = "wasm32")] loader: Option<JsValue>,
         redraw: &Rc<dyn Fn()>,
     ) -> Self {
-        let backend = WgpuTiles::new(
-            (device, queue, Pipelines::of(device, queue, shared)),
-            #[cfg(target_arch = "wasm32")]
-            loader.clone(),
-            redraw,
-        );
+        let backend = WgpuTiles::new(device, queue, Pipelines::of(device, queue, shared));
 
         Self {
             tiles: Tiles::new(
@@ -104,8 +92,7 @@ impl Layer for Tiles3dLayer {
         self.tiles.prepare(&tiles, &frame.shared.memory)
     }
 
-    /// Its splats' sort and projection (WebGPU, natively: the scene's dispatches)
-    #[cfg(not(feature = "webgl"))]
+    /// Its splats' sort and projection (the scene's dispatches)
     fn scene_dispatches(
         &self,
     ) -> Option<(
@@ -115,14 +102,7 @@ impl Layer for Tiles3dLayer {
         Some((self.tiles.draws.scene.dispatches(), self))
     }
 
-    /// The fallback's splats drawn by the layer after its list
-    #[cfg(feature = "webgl")]
-    fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {
-        self.encode_draws(pass, encode);
-    }
-
     /// Its list in the frame graph, its splats' target off the frame and laid over it among its draws
-    #[cfg(not(feature = "webgl"))]
     fn scene_draws(&self) -> Option<(&isard_core::draw::DrawList, &dyn isard_core::draw::Resources)> {
         Some((self.tiles.draws.scene.list(), self))
     }

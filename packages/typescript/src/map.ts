@@ -50,11 +50,10 @@ import {
 import {
   destroyedEngine,
   type EngineClass,
-  type EngineKind,
   engineUrl,
   gridUrl,
   loadEngine,
-  rendererKind,
+  requireWebGpu,
   tessUrl,
 } from './engine-loader.ts';
 import { type CrsLike, getCrs, gridNorth } from './geodesy/crs.ts';
@@ -68,7 +67,7 @@ import { Layer } from './layers/layers.ts';
 import { ShaderLayer, type ShaderLayerOptions } from './layers/shader.ts';
 import { PointCloudLayer, type PointCloudOptions } from './lidar/pointclouds.ts';
 import { type SplatsOptions, splatsTileset } from './lidar/splats.ts';
-import { createCanvas, labelCanvas, watchContext, watchPixelRatio } from './map/canvas.ts';
+import { createCanvas, labelCanvas, watchPixelRatio } from './map/canvas.ts';
 import { checkBasemap, report, validateNetwork } from './map/checks.ts';
 import { Clock } from './map/clock.ts';
 import { Credits } from './map/credits.ts';
@@ -200,7 +199,7 @@ export class GeoMap extends GeoMapApi {
   readonly tessUrl: string;
   /** @internal Where the workers load the grid module from (`isard_grid_bg.wasm`) */
   readonly gridUrl: string;
-  /** The GPU is lost (the WebGL context, the WebGPU device): nothing is drawn until a new engine is there */
+  /** The GPU is lost (the WebGPU device): nothing is drawn until a new engine is there */
   private lost = false;
   private gone = false;
   private readonly listeners = new MapListeners();
@@ -239,8 +238,6 @@ export class GeoMap extends GeoMapApi {
   private ariaLabel = 'Map';
   /** Stops the camera following an instance (`follow`) */
   private unfollow: () => void = () => undefined;
-  /** Stops listening to the canvas's context loss and restoration */
-  private readonly unwatchContext: () => void;
 
   /** Loads the engine (once per page) and creates a map filling `container` */
   static async create(container: HTMLElement, given: GeoMapOptions = {}): Promise<GeoMap> {
@@ -249,10 +246,12 @@ export class GeoMap extends GeoMapApi {
     // Before anything is created
     if (options.basemap !== undefined) checkBasemap(options.basemap);
 
-    // The engine on wgpu (#146): WebGPU, else wgpu's WebGL2 fallback
-    const kind = await rendererKind(options.renderer);
-    const bindings = await loadEngine(kind, engineUrl(kind, options));
-    const map = new GeoMap(container, options, bindings.Engine, kind);
+    // The engine on wgpu through WebGPU (#146), the only renderer: said once here where the browser has none, before
+    // the engine is downloaded
+    await requireWebGpu();
+
+    const bindings = await loadEngine(engineUrl(options));
+    const map = new GeoMap(container, options, bindings.Engine);
 
     // Its device asked for: the map started on a placeholder meanwhile, its layers created on the engine once it is
     // there (as after a context loss)
@@ -277,9 +276,9 @@ export class GeoMap extends GeoMapApi {
     return map;
   }
 
-  private constructor(container: HTMLElement, options: GeoMapOptions, engineClass: EngineClass, renderer: EngineKind) {
+  private constructor(container: HTMLElement, options: GeoMapOptions, engineClass: EngineClass) {
     super();
-    this.engines = new MapEngines(engineClass, renderer, options);
+    this.engines = new MapEngines(engineClass, options);
 
     const workerUrl = options.basemapWorkerUrl ?? defaultWorkerUrl(options.assetsUrl);
 
@@ -330,13 +329,6 @@ export class GeoMap extends GeoMapApi {
     this.#engine = destroyedEngine(EARTH_START);
     // Once it has an engine: a map whose creation failed before is not left following them
     this.unwatchRules = onRequestRules((rules) => sendRules(this.#engine, rules));
-    // The browser may take the GPU away (driver reset, background tab on mobile): the map waits, then rebuilds. A
-    // WebGPU device lost is watched with each engine (`adopt`)
-    this.unwatchContext = watchContext(
-      this.canvas,
-      () => this.gpuLost(),
-      () => this.restore(),
-    );
 
     this.clock = new Clock(
       options.time,
@@ -419,24 +411,20 @@ export class GeoMap extends GeoMapApi {
   /** WebGPU devices lost so far: each one makes the next engine lighter (`lighten`) */
   #losses = 0;
 
-  /** What the map draws through: `'webgpu'`, or `'webgl2'` (the fallback of a browser without WebGPU, or of a device
-   * WebGPU kept losing) */
   /** An immersive session runs (`enterXR`): the map's own frames paused */
   #immersive = false;
 
   /**
    * Shows the map in an immersive session: in a headset (`'immersive-vr'`), or laid in the room (`'immersive-ar'`), as
    * `options` places it (a point of the map at the room's origin, its scale, its heading). Drawn through WebGPU where
-   * the browser binds WebXR to it (`XRGPUBinding`), else through the WebGL2 fallback: the map created with
-   * `renderer: 'webgl2'`. The map's own frames pause meanwhile; `end()` gives them back.
-   * Rejects without WebXR or the session refused (it must start from a user's gesture: a click)
+   * the browser binds WebXR to it (`XRGPUBinding`). The map's own frames pause meanwhile; `end()` gives them back.
+   * Rejects without WebXR, without `XRGPUBinding` or the session refused (it must start from a user's gesture: a
+   * click)
    */
   enterXR(mode: 'immersive-vr' | 'immersive-ar', options: XROptions = {}): Promise<MapXRSession> {
     return startXR(
       {
         engine: () => this.engine,
-        renderer: () => this.renderer,
-        canvas: () => this.canvas,
         center: () => this.getCamera().center,
         elevationAt: (lonLat) => this.elevationAt(lonLat),
         // Along a controller's ray, no screen point: a custom layer's object is not asked for
@@ -456,10 +444,6 @@ export class GeoMap extends GeoMapApi {
     return xrSupported(mode);
   }
 
-  get renderer(): 'webgpu' | 'webgl2' {
-    return this.engines.renderer;
-  }
-
   /** The GPU is lost: nothing drawn, the engine dropped (`dropLostEngine`) */
   private gpuLost(): void {
     this.lost = true;
@@ -474,50 +458,32 @@ export class GeoMap extends GeoMapApi {
    * (replaced, the map destroyed) is lost too: not the map's any more, left be
    */
   private watchDevice(engine: Engine): void {
-    void engine
-      .gpuDevice()
-      ?.lost.then(async (info) => {
-        if (this.gone || this.#engine !== engine) return;
-        this.gpuLost();
-
-        const recovery = await this.lighten();
-
-        console.warn(
-          `isard: the GPU device was lost (${info.reason}: ${info.message}), the map made again (${recovery})`,
-        );
-        this.emit('gpulost', { reason: info.reason, message: info.message, losses: this.#losses, recovery });
-        this.restore();
-      })
-      // The fallback's module not loaded: told, as a failed restore is
-      .catch(report);
+    void engine.gpuDevice()?.lost.then((info) => {
+      if (this.gone || this.#engine !== engine) return;
+      this.gpuLost();
+      this.lighten();
+      console.warn(`isard: the GPU device was lost (${info.reason}: ${info.message}), the map made again, lighter`);
+      this.emit('gpulost', { reason: info.reason, message: info.message, losses: this.#losses });
+      this.restore();
+    });
   }
 
   /**
-   * After a device lost, the next engine lighter, the same scene then holding less: at the first loss the low quality
-   * (one pixel a CSS pixel, no sun's shadows, one worker, fewer tiles far away) and half the GPU memory budget; at the
-   * next one, the WebGL2 fallback (a phone whose WebGPU keeps losing its device: Safari's GPU process taking its
-   * memory back) and half the budget again. What it did: `'lighter'` or `'webgl2'`
+   * After a device lost, the next engine lighter, the same scene then holding less (a phone whose WebGPU keeps losing
+   * its device: Safari's GPU process taking its memory back): the low quality (one pixel a CSS pixel, no sun's
+   * shadows, one worker, fewer tiles far away) and half the GPU memory budget, halved again at each loss
    */
-  private async lighten(): Promise<'lighter' | 'webgl2'> {
+  private lighten(): void {
     this.#losses += 1;
     this.settings.memory = Math.max(MIN_MEMORY, this.settings.memory / 2);
     this.settings.tilesCache /= 2;
-    if (this.#losses === 1 || this.engines.renderer === 'webgl2') {
-      this.qualityWatch = undefined;
-      this.applyQuality('low');
-
-      return 'lighter';
-    }
-    await this.engines.fallBack();
-
-    return 'webgl2';
+    this.qualityWatch = undefined;
+    this.applyQuality('low');
   }
 
   /**
-   * The context is lost: its engine freed at once, the map's calls going to one that does nothing until `restore`
-   * builds the next. The old engine's GPU objects went with the context: deleted now, it is silent (on the context
-   * restored, each one warns); its 3D Tiles downloads stop. Its layers' updates meanwhile (a tile uploaded, labels)
-   * would fail on the lost context, whose limits read 0
+   * The device is lost: its engine freed at once, the map's calls going to one that does nothing until `restore`
+   * builds the next. The old engine's GPU objects went with the device; its 3D Tiles downloads stop
    */
   private dropLostEngine(): void {
     this.hoverPick.cancel();
@@ -539,20 +505,13 @@ export class GeoMap extends GeoMapApi {
   private restore(): void {
     if (this.gone) return;
 
-    const make = () => this.engines.create(this.canvas, () => this.requestRender(), this.settings);
-
-    make()
-      .catch(async (error: unknown) => {
-        // WebGPU giving no new device after a loss (an adapter refused): the WebGL2 fallback
-        if (this.engines.renderer === 'webgl2') throw error;
-        console.warn(`isard: no new WebGPU device (${String(error)}), the map made again through WebGL2`);
-        await this.engines.fallBack();
-        this.emit('gpulost', { reason: 'unknown', message: String(error), losses: this.#losses, recovery: 'webgl2' });
-
-        return make();
-      })
+    this.engines
+      .create(this.canvas, () => this.requestRender(), this.settings)
       .then((engine) => this.adopt(engine))
-      .catch(report);
+      // WebGPU giving no new device after a loss (an adapter refused): said once, the map left blank
+      .catch((error: unknown) =>
+        report(new Error(`isard: no new WebGPU device after the GPU was lost: ${String(error)}`)),
+      );
   }
 
   /** A new engine in place of the map's (a placeholder, or a lost one): the same camera, settings and layers (same
@@ -671,24 +630,12 @@ export class GeoMap extends GeoMapApi {
   }
 
   private addLayer<L extends Layer>(layer: L): L {
-    try {
-      layer.attach(this.engine);
-    } catch (error) {
-      // A context lost before the browser says so (its event comes later): nothing could be made on it, the layer is
-      // made with the others on the next engine (`restore`). Any other failure is the caller's
-      if (!this.contextLost()) throw error;
-    }
+    layer.attach(this.engine);
     // Under the layers kept on top (the basemap's labels)
     this.stack.add(layer);
     this.requestRender();
 
     return layer;
-  }
-
-  /** Whether the canvas's WebGL context is lost, its event come or not */
-  private contextLost(): boolean {
-    // On a WebGPU canvas, no WebGL context: null, nothing taken
-    return this.lost || this.canvas.getContext('webgl2')?.isContextLost() === true;
   }
 
   /** @internal Keeps a layer above the layers added after it (they go under it), as the labels of a basemap */
@@ -1026,9 +973,8 @@ export class GeoMap extends GeoMapApi {
   /**
    * An effect over the frame, in WGSL (`EffectOptions`): drawn over the whole frame once it is drawn, labels and
    * overlays' images included, the effects one after the other in their `order`. An outline from the scene's depth,
-   * a color grading, a fog. Through WebGPU and the WebGL2 fallback; one that does not compile is reported in the
-   * console and left out. An effect that moves with the time (`fx.size.z`) asks for its frames
-   * (`requestRender`)
+   * a color grading, a fog. One that does not compile is reported in the console and left out. An effect that moves
+   * with the time (`fx.size.z`) asks for its frames (`requestRender`)
    */
   addEffect(options: EffectOptions): Effect {
     const effect = new Effect(this.sceneHost, options);
@@ -1213,7 +1159,6 @@ export class GeoMap extends GeoMapApi {
   report(options: MapReportOptions = {}): Promise<MapReport> {
     return record(
       {
-        renderer: this.renderer,
         layers: this.layers,
         watch: (watcher) => this.frames.watch(watcher),
         gpuTiming: () => this.gpuTiming,
@@ -1232,7 +1177,7 @@ export class GeoMap extends GeoMapApi {
   }
 
   /** Times the parts of each frame on the GPU (`gpuTimings`): timestamps, read a few frames later, each part drawn in
-   * a pass of its own meanwhile (slower); false where the device cannot (`timestamp-query`: not the WebGL2 fallback) */
+   * a pass of its own meanwhile (slower); false where the device cannot (no `timestamp-query`) */
   setGpuTiming(on: boolean): boolean {
     this.gpuTiming = this.engine.setGpuTiming(on);
 
@@ -1623,8 +1568,8 @@ export class GeoMap extends GeoMapApi {
     return this.place(new GroundLayer(this, options), options.before);
   }
 
-  /** The page's geometry drawn with its own WGSL among the layers, on WebGPU and the WebGL2 fallback alike (see
-   * `ShaderLayerOptions`); under `before` if given */
+  /** The page's geometry drawn with its own WGSL among the layers (see `ShaderLayerOptions`); under `before` if
+   * given */
   addShaderLayer(options: ShaderLayerOptions): ShaderLayer {
     return this.place(new ShaderLayer(this, options), options.before);
   }
@@ -1871,8 +1816,8 @@ export class GeoMap extends GeoMapApi {
 
   /**
    * The page's own drawing at its place among the layers, in every frame (see `CustomLayerInterface`): WebGPU with the
-   * map's device (`render`), or the page's own WebGL in a canvas the map copies (`renderCanvas`, the WebGL2 fallback
-   * too), with the matrices of the frame (`frame.matrixAt`); under `before` if given. A three.js scene: `isard/three`
+   * map's device (`render`), or the page's own WebGL in a canvas the map copies (`renderCanvas`), with the matrices
+   * of the frame (`frame.matrixAt`); under `before` if given. A three.js scene: `isard/three`
    */
   addCustomLayer(layer: CustomLayerInterface, options: { before?: Layer } = {}): CustomLayer {
     const custom = new CustomLayer(
@@ -1940,7 +1885,6 @@ export class GeoMap extends GeoMapApi {
     if (this.gone) return;
     this.gone = true;
     // A context restored later rebuilds nothing
-    this.unwatchContext();
 
     const camera = this.getCamera();
 

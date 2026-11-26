@@ -15,7 +15,7 @@ export interface FrameHost {
   engine(): Engine;
   /** The map's camera */
   camera(): Camera;
-  /** The WebGL context is lost: nothing is drawn */
+  /** The GPU device is lost: nothing is drawn */
   lost(): boolean;
   /** The pointer or the keys are moving the camera: no 'moveend' yet */
   interacting(): boolean;

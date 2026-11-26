@@ -14,7 +14,7 @@ m.ease_to({"bearing": 390}, {"duration": 120_000})
 def show(report):
     print(f"Held back by {report['limit']['by']}: {report['limit']['message']}")
     frames = report["frames"]
-    print(f"{frames['fps']} frames a second, {frames['cpuMs']['median']} ms of engine a frame ({report['renderer']})")
+    print(f"{frames['fps']} frames a second, {frames['cpuMs']['median']} ms of engine a frame")
     for part in report.get("gpu", {}).get("parts", [])[:4]:
         print(f"GPU {part['part']}: {part['ms']} ms")
     for host in report["requests"]["hosts"][:3]:

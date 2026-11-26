@@ -243,11 +243,9 @@ Each splat is a small translucent ellipsoid: its center, its 3D covariance (its 
 nodes and the tile's transform), its color of degree 0 and its opacity. The decoding workers inflate the SPZ streams
 (the browser's gzip) and decode them in the 3D Tiles module; the GPU holds two texels a splat. Each tile's splats are
 drawn back to front, sorted again when the view turns by more than a degree (moving along the same direction keeps
-their order: on WebGPU by a compute pass, on the WebGL2 fallback in the decoding workers, each tile's centers sent
-there once, its order back a frame or two later), the tiles farthest first; each splat is projected on the screen as an ellipse (its covariance by the derivative of the
+their order, by a compute pass), the tiles farthest first; each splat is projected on the screen as an ellipse (its covariance by the derivative of the
 projection, on the plane as on the globe), its Gaussian blended over the meshes, points and ground drawn before it,
-which hide it where they are nearer. On WebGPU a compute pass projects each splat once a frame; the WebGL2 fallback,
-without compute, projects it at each corner of its quad. While the camera moves, a layer of splats is refined to twice
+which hide it where they are nearer. A compute pass projects each splat once a frame. While the camera moves, a layer of splats is refined to twice
 its `maxScreenSpaceError` (about half as many splats), its full detail back once the camera stops. `opacity` fades
 the layer.
 
@@ -289,11 +287,10 @@ background (the splats far outside its box, a capture's sky) a tile of its own o
 (137 MB of SOG) makes 770 tiles (248 MB) in about 12 seconds, and draws at 60 frames a second on an Apple M5 where
 the whole file draws at 5.
 
-On WebGPU each tile's splats are sorted back to front on the GPU (a counting sort of their depths in a compute pass)
+Each tile's splats are sorted back to front on the GPU (a counting sort of their depths in a compute pass)
 and projected once a frame, then drawn into a target of their own, single-sampled (the frame's four samples would
 blend each of their pixels four times), hidden by the scene's depth, and laid over the frame. A layer of splats keeps
-to a budget (3 million a frame): past it, its tiles are refined less, until it is under it again. The WebGL2 fallback
-sorts them on the CPU and draws them in the frame's pass.
+to a budget (3 million a frame): past it, its tiles are refined less, until it is under it again.
 
 ## Decoding and heights
 

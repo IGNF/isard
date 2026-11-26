@@ -40,10 +40,10 @@ table of the trades: [Trades, and where their code lives](https://ideal-adventur
    ```
 
    `bun run perf` is not a test (its numbers depend on the machine and the network): run it before and after a change
-   of the drawing or of the workers (`--headed` to draw in a window, example names to pick them, `--renderer=webgl2`
-   on the WebGL2 fallback, `--report` with a `map.report()` recorded during the drag). `bun run perf:main` does the
-   before and after at once, main built apart, on a quiet machine (it refuses while a build, another measure or a game
-   runs), and says whether a path is slower beyond the noise.
+   of the drawing or of the workers (`--headed` to draw in a window, example names to pick them, `--report` with a
+   `map.report()` recorded during the drag). `bun run perf:main` does the before and after at once, main built
+   apart, on a quiet machine (it refuses while a build, another measure or a game runs), and says
+   whether a path is slower beyond the noise.
 
    The build fails when a WebAssembly module, the package's modules or a worker grows over its size budget
    (`scripts/build/size.ts`): raise it deliberately, with a line saying why.
