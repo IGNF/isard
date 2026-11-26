@@ -24,7 +24,7 @@ pub struct Pipelines {
 
 impl Pipelines {
     fn new(device: &wgpu::Device, shared: &Shared) -> Self {
-        let layout = crate::render::uniform_layout(device, "circles");
+        let layout = crate::render::uniform_layout(device, "circles", None);
         let pipeline_layout = shared.pipeline_layout(
             device,
             "circles",

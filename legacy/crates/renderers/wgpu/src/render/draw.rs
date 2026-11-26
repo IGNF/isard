@@ -38,7 +38,7 @@ impl<T: draw::Resources> Resources for T {
     }
 
     fn groups(&self, draw: &Draw, shared: &Shared) -> Option<Groups> {
-        groups_of(&self.bindings(draw)?, shared)
+        groups_of(draw.material, &self.bindings(draw)?, shared)
     }
 }
 
@@ -57,15 +57,15 @@ impl Resources for Walked<'_> {
     }
 
     fn groups(&self, draw: &Draw, shared: &Shared) -> Option<Groups> {
-        groups_of(&self.0.bindings(draw)?, shared)
+        groups_of(draw.material, &self.0.bindings(draw)?, shared)
     }
 }
 
-/// The groups of a draw's bindings, made by the backend from what they bind: one function for every layer's (not a copy
-/// per layer type, as the generic `Resources` above would make of it)
+/// The groups of a draw's bindings (of `material`), made by the backend from what they bind: one function for every
+/// layer's (not a copy per layer type, as the generic `Resources` above would make of it)
 #[inline(never)]
 #[expect(clippy::too_many_lines, reason = "an arm a kind of bindings, each a line or a few")]
-fn groups_of(bindings: &draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
+fn groups_of(material: Material, bindings: &draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
     match *bindings {
         draw::Bindings::Blocks {
             overlay,
@@ -245,10 +245,10 @@ fn groups_of(bindings: &draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
                 None,
             ])
         }
-        // The backdrop's uniforms alone, at 0
+        // The backdrop's uniforms alone, at 0, in its material's layout
         draw::Bindings::Own { group } => Some([
             Some((
-                groups::own_uniforms(shared, &shared.materials.backdrop.get()?.layout, &group),
+                groups::own_uniforms(shared, &shared.materials.backdrop.get()?.of(material).1, &group),
                 None,
             )),
             None,
@@ -342,7 +342,7 @@ impl Materials {
             Material::Models { .. } => self.models.get().map(|models| &models.steps),
             Material::Ground { .. } => self.ground.get().map(|ground| &ground.steps),
             Material::Space | Material::Atmosphere | Material::Globe => {
-                self.backdrop.get().map(|backdrop| &backdrop.steps)
+                self.backdrop.get().map(|backdrop| &backdrop.of(material).0)
             }
             Material::VectorPixels { .. } => self.vector_pixels.get(),
             Material::VectorGround => self.vector_ground.get(),

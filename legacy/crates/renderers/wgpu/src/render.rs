@@ -481,8 +481,9 @@ pub const UNIFORM_STAGES: wgpu::ShaderStages = if cfg!(feature = "webgl") {
     wgpu::ShaderStages::VERTEX_FRAGMENT.union(wgpu::ShaderStages::COMPUTE)
 };
 
-/// The layout of a group of one uniform buffer (binding 0, `UNIFORM_STAGES`)
-pub fn uniform_layout(device: &wgpu::Device, label: &str) -> wgpu::BindGroupLayout {
+/// The layout of a group of one uniform buffer (binding 0, `UNIFORM_STAGES`), of `size` bytes when given: then checked
+/// against the shader once, when a pipeline is made, rather than by the browser at each draw
+pub fn uniform_layout(device: &wgpu::Device, label: &str, size: Option<u64>) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(label),
         entries: &[wgpu::BindGroupLayoutEntry {
@@ -491,7 +492,7 @@ pub fn uniform_layout(device: &wgpu::Device, label: &str) -> wgpu::BindGroupLayo
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Uniform,
                 has_dynamic_offset: false,
-                min_binding_size: None,
+                min_binding_size: size.and_then(wgpu::BufferSize::new),
             },
             count: None,
         }],
@@ -510,7 +511,7 @@ pub fn uniforms(
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
-    let layout = uniform_layout(device, label);
+    let layout = uniform_layout(device, label, Some(size));
     let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some(label),
         layout: &layout,

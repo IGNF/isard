@@ -37,6 +37,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The native app on iOS 27: it stopped at launch, iOS 27 requiring the scene lifecycle (`UIScene`) that winit 0.30
   does not adopt. The app declares one scene in its `Info.plist` (`UIApplicationSceneManifest`) and its delegate
   gives it winit's window (`apps/native/src/app/scene.rs`); iOS 26 and earlier unchanged.
+- The globe drawn again on Firefox's WebGPU (the globe, moon, mars and wind examples showed nothing: "Buffer is bound
+  with size 128 where the shader expects 144"). The backdrop's three materials shared one layout of undeclared size,
+  and Firefox checked the globe's draw against the size of space's uniforms, drawn before it. Each now has its own
+  layout declaring its uniforms' size, checked once when its pipeline is made, and a test compares that size with the
+  one its WGSL declares.
 
 ## [2.38.1] - 2026-11-23
 

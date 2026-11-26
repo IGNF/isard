@@ -102,6 +102,17 @@ struct GlobeUniforms {
     color: [f32; 4],
 }
 
+/// The bytes of `material`'s uniforms (`Space`, `Atmosphere`, else `Globe`), as its shader declares them: its buffer's,
+/// and the size a backend's layout declares for them
+#[must_use]
+pub const fn uniforms_size(material: Material) -> u64 {
+    (match material {
+        Material::Atmosphere => size_of::<AtmosphereUniforms>(),
+        Material::Space => size_of::<SpaceUniforms>(),
+        _ => size_of::<GlobeUniforms>(),
+    }) as u64
+}
+
 /// The handles of its draws: the material's own
 const fn handle(material: Material) -> Handle {
     Handle(match material {
@@ -150,11 +161,7 @@ impl Backdrop {
             color: [0.80, 0.86, 0.90],
             grid,
             patches: gpu.buffer(BufferUse::Instances, bytemuck::cast_slice(&patches)),
-            uniforms: [
-                gpu.uniforms(size_of::<AtmosphereUniforms>() as u64),
-                gpu.uniforms(size_of::<SpaceUniforms>() as u64),
-                gpu.uniforms(size_of::<GlobeUniforms>() as u64),
-            ],
+            uniforms: [Material::Atmosphere, Material::Space, Material::Globe].map(|m| gpu.uniforms(uniforms_size(m))),
             list: DrawList::default(),
             sphere: false,
         }
