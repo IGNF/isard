@@ -16,17 +16,24 @@ without the context it was written in.
 | a comment that is a chain of noun phrases and possessives (`/** The tiles of the last update's view (z, x, y each), which the next one's holds to */`) | a plain sentence with a subject and a verb: `/** Tiles of the previous view, kept until the new ones are drawn (flat z, x, y). */` |
 | a comment on every line, restating it | a comment where the code cannot say why: a constraint, a measured number, a non-obvious order |
 | a function of 400 lines that builds closures over a shared `state` object (`vectors()` in `cartography/vectortiles/vectors.ts`) | a class whose fields are its state and whose methods are its steps, each a screen at most |
-| a mutable value wrapped in an object to keep it `const` (`const pace = { timer: 0 }`, `const once = { done: false }`) | what the code means, so the reader does not decode a trick (this repo prefers `const`; when a value really changes, ask before bending a convention rather than hiding it) |
+| a mutable value wrapped in an object to keep it `const` (`const pace = { timer: 0 }`, `const once = { done: false }`) | what the code means, so the reader does not decode a trick (this repo prefers `const`; when a value really changes, do not keep the trick silently: write the question in the report, such as "`draping` holds three mutable values: `let`, or fields of a class?", and leave the code as it is until it is answered) |
 | a clever one-liner (`flatMap` with a ternary returning `[]`, nested optional chains, a boolean `xor`) | two or three ordinary lines a reader follows at once |
 | a name that is a verb alone (`update`, `refresh`, `recut`, `cut`, `ask`, `drop`) on several things | a name that says what and on what: `requestTilesInView`, `recutAllTiles`, `removeTile` |
 | a `@internal` field set from outside and called with `?.()` | a dependency given to the constructor (`class-review`) |
 | a type or a record defined by position (`style[f + STYLE.fillPattern]`, 32 floats per feature at fixed offsets) | a named structure, or a layout declared once with named fields and read through it |
 | an abbreviation (`vz`, `vx`, `d`, `r`, `k`, `t`) outside a three-line scope | the word (`sourceZoom`, `levelsPastSource`, `renderer`, `key`, `tile`) |
 
+Renaming a function to follow these rules includes its callers in the same change: that is part of the task, not a
+diff overflowing it (`lean-code`). A rule the task cannot apply (a 400-line function turned into a class) goes into
+the report as the next step, with the file and the line, rather than being dropped.
+
 ## The test
 
 Give the file to someone who has not seen it (a teammate, or an agent with only that file: `fresh-eyes`) and ask
-what it does and where its data goes next. If they need the author's explanation, rewrite until they don't. For a
+what it does and where its data goes next. If they need the author's explanation, rewrite until they don't.
+
+A check you can run alone: reread a rewritten comment against the old one, fact by fact. Every unit, number and case
+the old one said (fill, line, background) is still there; a clearer comment that lost a fact is wrong. For a
 whole path through the code, `trace-a-path`.
 
 ## Red flags

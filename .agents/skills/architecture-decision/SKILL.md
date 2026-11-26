@@ -27,9 +27,9 @@ questions → one). Order: first what blocks the rest or starts soon, names at t
 ## After the decision
 
 1. Mark it decided (✓) with its answer, where the question is asked (board, note).
-2. Carry it to where it matters: the workshop note (`.claude/notes/<date>-*.md`), then, once confirmed by the
-   maintainer, `docs/contribute/domain.md` or `docs/architecture.md` with its reason, and the directions table of
-   `.claude/CLAUDE.md`.
+2. Carry it to where it matters: `docs/contribute/target.md` (the point marked Decided, or Proposed (to confirm)
+   until the maintainer confirms it, with its reason), then `docs/contribute/domain.md` or `docs/architecture.md`
+   when it changes the code's rules or how the parts talk.
 3. Run the review again (skill `architecture-review`) on everything the decision touches: a decision often
    contradicts a cell or an answer written before it.
 4. A decision that stays open keeps its proposal visible (in grey on a board) so everyone can answer it; reread it

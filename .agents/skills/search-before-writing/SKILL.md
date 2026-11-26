@@ -6,21 +6,29 @@ description: What to search for in isard before writing a function, a type, a co
 # Search before writing
 
 Code generated without looking at what exists duplicates. In isard, the same notion often already exists in two or
-three versions (tile selection: `select_lifted`, `tilesAround`, `tiles_around`; MVT decoding in TS and in Rust;
-`OVERZOOM_LEVEL` in two files). Each new copy makes the problem worse.
+three versions. Tile selection has three: `select_lifted` (`legacy/crates/core/src/view/tiles.rs`, reached from the
+page through `vectorTilesInView`), `tilesAround` (`packages/typescript/src/cartography/vectortiles/tiles.ts`) and
+`tiles_around` (`legacy/crates/core/src/cartography/vector_tiles.rs`, used by the native app). MVT decoding has two
+(`packages/typescript/src/data/mvt.ts`, `legacy/crates/core/src/data/mvt.rs`), and `OVERZOOM_LEVEL` is in two files.
+Each new copy makes the problem worse.
 
 ## Where to search, in this order
 
 1. **The code, in both languages, by the notion and not only by the name**:
    ```sh
-   grep -rniE "tiles.?around|in.?view|select" crates packages/typescript/src apps --include='*.rs' --include='*.ts'
+   grep -rniE "tiles.?around|in.?view|select" crates legacy/crates packages/typescript/src apps --include='*.rs' --include='*.ts'
    ```
    Also search for the domain words (Mercator, overzoom, clip, extent) and the constants (the value `18`, `4096`).
 2. **The pure crates first** (`legacy/crates/core`, `crates/geodesy`): what is there does not have to be rewritten in TS.
    Call it through its wasm module.
 3. **The docs and the rules**: `docs/contribute/domain.md` (section "By subject"), `docs/architecture.md`.
-4. **The decisions**: `.claude/notes/` (target architecture, crate inventory), the issues cited in
-   `.claude/CLAUDE.md`.
+4. **The decisions**: `docs/contribute/target.md` (the target's crates, the shared notions, what is decided and what
+   is proposed), the issues cited in `docs/architecture.md` ("Directions").
+
+## Report
+
+List every version found in a table (name, `file:line`, language, callers) before deciding. A grep hit left out of
+the table is a version lost.
 
 ## What to do with it
 
@@ -28,7 +36,7 @@ three versions (tile selection: `select_lifted`, `tilesAround`, `tiles_around`; 
 |---|---|
 | exactly what is needed | call it |
 | almost (one more parameter) | extend that one, and its callers stay green |
-| two versions that already exist | keep one, migrate the callers, delete the other (or report it if it is not the subject) |
+| two versions that already exist | keep one, migrate the callers, delete the other (or, if it is not the subject, report it with the table above and a proposal: which one stays, what it costs to measure) |
 | nothing | write it, in the place given by `place-the-code`, and say in the report what was searched |
 
 ## Warning signs

@@ -25,6 +25,7 @@ Start from the diff (`git diff main...HEAD --stat`) and go through this table:
 | Performance, low-end devices | `docs/guide/performance.md`, `devices.md` |
 | Commands, build, release, repo structure | `docs/guide/develop.md` (and CONTRIBUTING) |
 | Split of the engine, crates, workers, passes | `docs/architecture.md` |
+| A target crate or module ported, an architecture decision | `docs/contribute/target.md` (its point marked Decided or Proposed), `crates/README.md` ("Where to start") |
 | React, Python, React Native | `docs/react/`, `docs/python/`, `docs/mobile/` |
 | A roadmap feature done or started | `docs/guide/roadmap.md` (the line removed, or its **Today**) |
 | Any visible change | `CHANGELOG.md` under `[Unreleased]` (`docs/changelog.md` includes it) |
@@ -67,9 +68,3 @@ gh run list --repo IGNF/isard --workflow pages.yml --limit 3
 No run for the main commit (GitHub sometimes triggers no workflow on a push), or a run that failed because
 of a fluke: `gh workflow run pages.yml --repo IGNF/isard --ref main`, then follow the run. A real failure: fix it with a PR. The public site graffkevin.github.io/isard is frozen (archived repo):
 do not update it.
-
-## 5. The wgpu-engine branch (#146)
-
-The move to the wgpu engine is 2.0: the pages that change (ground layers in WGSL, custom layers with
-the `GPUDevice`, `wasmUrl`/`coreWasmUrl` options removed, new modules in `isard/vite`, architecture) are
-updated with the "switch" step of `WGPU-PORT.md`, not before: main keeps the WebGL2 engine and its docs.

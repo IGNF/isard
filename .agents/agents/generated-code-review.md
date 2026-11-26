@@ -15,7 +15,7 @@ Read the repo's skills that apply to the diff, in `.agents/skills/`:
   gesture touched (`add-a-setter`, `add-a-getter`, `add-an-event`, `add-a-wasm-export`,
   `add-a-worker-message`, `add-a-budget-constant`, `report-an-error`, `write-a-unit-test`,
   `write-a-contract-test`, `document-an-api`);
-- for a port: `port-to-the-target`, and the architecture notes in `.claude/notes/`.
+- for a port: `port-to-the-target`, and the target architecture in `docs/contribute/target.md`.
 
 ## How to review
 

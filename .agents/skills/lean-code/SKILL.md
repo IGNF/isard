@@ -24,12 +24,16 @@ remove what follows.
 | an `as` or an `unwrap()` to silence the compiler | a type guard, a handled `Result` |
 | a defensive check (`?? []`, `if (!x) return`, `try` around code that cannot fail) on a value the type guarantees | nothing: trust the type; check only at the boundaries (network, file, worker message, user input) |
 | a re-export (`export { x } from …`) to keep an old path, or a deprecated alias | the callers updated in the same change; no shim |
+| a behaviour next to the request changed to make it "consistent" (a cap, a reset, a default) | unchanged; say in the report what it would take, and let the requester decide |
+| an options object, or an exported options type, for a single new parameter | a plain parameter with its default; an object once there are two |
+| a test that waits real time (a `setTimeout` of a second in a test) | the clock replaced at the boundary (`write-a-unit-test`) |
 | a mock of the code's inside (an isard function, class) in a test | a mock only at the boundaries (network, clock, GPU); the inside is tested for real |
 
 ## The final check
 
 Reread the whole diff, line by line, asking for each line: "does the request require it?". What does not pass this
-question leaves the diff.
+question leaves the diff. Then list, in the report, every behaviour the diff changes besides the one asked; each one
+needs the requester's yes.
 
 ## Warning signs
 

@@ -30,7 +30,7 @@ module that holds state.
 | 2 | **The state lives in the class that describes it** | a `VectorLayer`'s modified style kept in a closure of the factory (`state.own`, `cartography/vectortiles/vectors.ts`) | `readable-parameters` |
 | 3 | **Dependencies arrive in the constructor, typed, required** | `restyle`, `recut`, `refresh`, `styled`: optional `@internal` fields set afterwards, called through `?.()` which does nothing if they are missing (`cartography/vectors.ts`) | — |
 | 4 | **Dependencies in one direction** | a source that receives the layer (`follow(layer)`) while the layer receives the source: each knows the other. The source gives values or events, the layer consumes them | — |
-| 5 | **What is settable is readable** | `setStyle` without a readable `style` (`data/features.ts`), `setPaintProperty` without `getPaintProperty` | `readable-parameters` |
+| 5 | **What is settable is readable** | `setStyle` without `getStyle()` (`data/features.ts`), `setPaintProperty` without `getPaintProperty` | `readable-parameters` |
 | 6 | **One boundary, one shape** | 18 positional arguments to the engine; a JS object built by hand without a checked type; a heavy computation on the main thread | `wasm-boundary`, `worker-boundary` |
 | 7 | **A single (re)loading path** | GPU loss, cut change and first load through three paths (`recut`, `refresh`, `update`) | `lifecycle` |
 | 8 | **No domain rule in the display class** | `isStreet`, `dashes`, `lineCap` evaluated in the layer; they are pure functions of the style | `place-the-code` |

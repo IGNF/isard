@@ -5,9 +5,12 @@ description: Where a notion, a module or a file goes in isard's crates — syste
 
 # Placing the code
 
-The structure **in force** is in `docs/contribute/domain.md` and `scripts/lint/trades.json` (it is authoritative for
-the current code). The **target** structure, proposed at the 26/11/2026 workshop and still to be confirmed, is
-summarized below. The criteria below apply to both.
+The structure **in force** is in `docs/contribute/domain.md` and `scripts/lint/trades.json` (authoritative for the
+current code, in `legacy/crates/` and the TypeScript package). The **target** structure is in
+`docs/contribute/target.md`: its crates and modules, the shared notions, the rules that go with them, each point
+Decided or Proposed (to confirm). That page is the source; reread it before placing a notion, and when this skill and
+it differ, it wins. The questions below apply to both. Where a change goes while both exist (a fix, a new feature)
+is the transition rule of `docs/contribute/target.md`.
 
 ## The questions, in order
 
@@ -20,6 +23,8 @@ Answer each one before moving to the next; the first one that decides gives the 
    format) → **technique**. Otherwise → **domain**.
 3. **In the domain, what kind?**
 
+   Target crates as proposed in `docs/contribute/target.md` (to confirm):
+
    | The notion is… | Target crate |
    |---|---|
    | reference frames, projections, geoid | `isard-geodesy` |
@@ -30,38 +35,20 @@ Answer each one before moving to the next; the first one that decides gives the 
    | the logic of a widget (compass, scale, attribution), without DOM | `isard-widgets` (or `isard-map`, open question) |
 
 4. **Split.** A notion that has a "how" and a "what" is split in two: the technique draws, the domain decides and
-   sets. Each half exists in **one single** place (next table).
+   sets. Each half exists in **one single** place (the shared notions, below).
 5. **Dependencies downward.** Domain → technique → systems; the technique receives **values** (a light direction, a
    delta, typed arrays), it never imports the domain. Within the domain: map imports neither layers, nor services,
    nor widgets; an `isard-layers` module imports a neighbour only through an edge of `trades.json`.
 6. **No obvious place?** It is an architecture decision: put it (skill `architecture-decision`), do not create a
    crate or a "utils" module yourself.
 
-## The shared notions (26/11 target)
+## The shared notions and the target's modules
 
-| Notion | Domain (what, rules) | Technique (how) |
-|---|---|---|
-| Text | `layers::labels`: what to label, text of the attributes, rules along lines, priorities, PBF glyphs and sprites | `scene` + `renderer`: SDF text (halo included), shaping, atlas, on-screen collisions |
-| Relief | `layers::relief`: elevation tiles, geoid applied | `renderer`: draping pass |
-| Backdrop | `layers::backdrop`: the body (Earth, Moon, Mars), its atmosphere | `renderer`: atmosphere and sky passes |
-| Fields | `layers::fields`: the field and its meaning; `data::grids`: the values, spatial interpolation | `scene`: particles |
-| Time | `map::time`: ISO and CF dates, the map's clock, series of steps, sun position | `graphic-engine::time`: frame time, delta, animations; no date |
-| Budgets | — | `streaming` (loading, memory), `renderer` (uploads per frame) |
-| Formats | in the module of the data type (MVT, COPC, tileset.json, GRIB2…) | `formats`: glTF, meshopt, Draco, KTX2, Basis only |
-| Service / source | `isard-services`: a request, a response | —; what is displayed continuously is a source, in `isard-layers` |
-| Collisions | `map`: the eye kept above the ground | `renderer`: on-screen labels |
-
-Target in short: domain `isard-geodesy`, `isard-map`, `isard-layers`, `isard-analysis`, `isard-services`,
-`isard-widgets`; technique `isard-graphic-engine` (spatial, streaming, scene, renderer, shaders, formats, time),
-`isard-data` (features, grids, style); systems `isard-system` (ports, web, native), `isard-rhi` (interface, wgpu,
-metal, vulkan). Entry points outside the levels: isard-bindings, SDK, apps/native, tools.
-
-The `isard-layers` modules, one per data type: `vector_tiles` (MVT, MapLibre style), `city` (extrusions, models,
-3D Tiles), `lidar` (LAS, LAZ, COPC, EPT, Potree), `fields` (GRIB2, NetCDF), `imagery` (panoramas, projectors),
-`backdrop`, `labels`, `relief`, `feature_layers`, `xyz` (rasters and terrain in tiles, COG included); `networks` and
-`defense` (symbology) proposed, open question. A type that is not there is a new module: propose it, do not file it
-in a neighbour. What is not displayed on the map (a frames-per-second counter, a debugging tool) is not a widget: its
-value comes from the engine, its display from the entry points.
+A notion with a "what" and a "how" has one place for each half: the table "Where each shared notion goes" of
+`docs/contribute/target.md` (text, relief, backdrop, fields, time, budgets, formats, service or source, widgets,
+collisions). The target's crates and their modules are in its table "ten crates". A data type that is in neither is a
+new module: propose it, do not file it in a neighbour. What is not displayed on the map (a frames-per-second counter,
+a debugging tool) is not a widget: its value comes from the engine, its display from the entry points.
 
 ## Example
 

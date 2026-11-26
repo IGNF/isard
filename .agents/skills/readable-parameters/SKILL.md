@@ -36,7 +36,7 @@ An option declared in `legacy/crates/engine/src/public/` (`#[cfg_attr(isard_api,
 ## Warning signs
 
 - A `protected style` or `private options` without a public getter.
-- A `setX` method without `getX` or a readable `x`.
+- A `setX` method without its `getX()` method (a getter is a method, never a read-only property).
 - An object's state in a closure of the factory (`state.own`, `cartography/vectortiles/vectors.ts`).
 - A getter that calls `this.map.engine.…`.
 - A getter that returns `this.#style` itself.
