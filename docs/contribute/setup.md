@@ -27,6 +27,8 @@ Behind a proxy, `cargo`, `rustup` and `bun` read `HTTPS_PROXY` (and `HTTP_PROXY`
 git clone git@github.com:IGNF/isard.git      # or https://github.com/IGNF/isard.git, where SSH is blocked (a proxy)
 cd isard
 bun install
+bun run setup:git    # once: the merge driver that merges CHANGELOG.md entry by entry
+bun run setup:agents # once: the code assistants' folders linked to .agents (AGENTS.md)
 bun run build        # the engine twice (WebGPU, WebGL2), the modules, the package, the demo, the examples
 bun run test         # the Rust tests, then the package's
 bun run dev          # the demo on http://127.0.0.1:5180, the examples on /examples/
