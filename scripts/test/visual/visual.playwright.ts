@@ -37,6 +37,8 @@ const test = base.extend<object, { visual: { browser: Browser; origin: string; t
         executablePath: await testChrome(),
         headless: true,
         args: [
+          // WebGPU on SwiftShader's adapter (Dawn's, on the CPU): the headless shell gives none without it
+          '--enable-unsafe-webgpu',
           '--use-angle=swiftshader',
           '--enable-unsafe-swiftshader',
           '--ignore-gpu-blocklist',
