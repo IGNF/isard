@@ -82,10 +82,14 @@ const VIEWPORTS: Record<string, [number, number]> = {
  *   profile, the measure), the orthophotos on Bâtiments 3D's roofs and the building found in it, the private stream,
  *   LiDAR HD (a WMTS over France, the points found by the WFS), the virtual point cloud (64 million points), the COGs
  *   over the Mont Blanc, the relief of several sources, the Gaussian splats, the EPT of Los Angeles, the Potree lion.
+ * - Drawn wrong by the CI's software WebGPU (SwiftShader) only: the rivers' water areas over the relief come out grey
+ *   instead of blue (`vector-relief`), blue on a real GPU; checked by hand there (`bun run port vector#relief`) while
+ *   the cause is looked for.
  * - Changing from a machine to another or moving: the WFS followed, the performance report, the raster within an
  *   area, the map in time, the models along paths, the video in the scene, the drone's video.
  */
 const OPT_IN = new Set([
+  'vector-relief',
   'pointcloud-potree',
   'pointcloud-ept',
   'wfs-tiles',
