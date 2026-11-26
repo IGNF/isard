@@ -163,20 +163,21 @@ bun run docs:dev   # the documentation, with the examples live
 ```
 
 The root holds two workspaces side by side: Rust (`Cargo.toml`) and TypeScript (`package.json`), and `bun run build`
-drives both. Each crate has its README; [crates/README.md](crates/README.md) guides through them.
+drives both. Each crate has its README; [crates/README.md](crates/README.md) guides through them: `crates/` the target
+architecture, `legacy/crates/` the former base, frozen (fixes only) while its notions are ported.
 
 ```
 crates/geodesy/    ellipsoids, the French geoid, the projections, the meridians' convergence           tested natively
-crates/core/       the base (camera, tiles in view, polygons) and the trades' folders                  tested natively
-crates/tiles3d/    3D Tiles tree, traversal and decoding                                                tested natively
-crates/lidar/      point clouds: COPC, EPT, Potree, octree hierarchy, traversal, LAZ chunks            tested natively
-crates/scene/      the scene without a GPU: each layer's state and draw lists, the frame's graph walked  tested natively
-crates/engine/     the map without a GPU: camera moves, layers, budgets, its host's ports (web, native)  tested natively
-crates/renderers/wgpu/ the engine exported to JavaScript, on wgpu (WebGPU, or its WebGL2 fallback); natively too
-crates/renderers/metal/ the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
-crates/renderers/scenes/ the scenes both renderers' tests draw alike
-crates/weather/    the grid module: GRIB2 and NetCDF read into grids, the wind, the flow's particles   tested natively
-crates/tools/      the command line isard: data reprojected, heights, panoramas prepared before the map tested natively
+legacy/crates/core/       the base (camera, tiles in view, polygons) and the trades' folders                  tested natively
+legacy/crates/tiles3d/    3D Tiles tree, traversal and decoding                                                tested natively
+legacy/crates/lidar/      point clouds: COPC, EPT, Potree, octree hierarchy, traversal, LAZ chunks            tested natively
+legacy/crates/scene/      the scene without a GPU: each layer's state and draw lists, the frame's graph walked  tested natively
+legacy/crates/engine/     the map without a GPU: camera moves, layers, budgets, its host's ports (web, native)  tested natively
+legacy/crates/renderers/wgpu/ the engine exported to JavaScript, on wgpu (WebGPU, or its WebGL2 fallback); natively too
+legacy/crates/renderers/metal/ the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
+legacy/crates/renderers/scenes/ the scenes both renderers' tests draw alike
+legacy/crates/weather/    the grid module: GRIB2 and NetCDF read into grids, the wind, the flow's particles   tested natively
+legacy/crates/tools/      the command line isard: data reprojected, heights, panoramas prepared before the map tested natively
 packages/typescript/ the npm package isard: GeoMap, layer handles, overlays, workers
 packages/react-native/ the npm package isard-react-native: the map in a React Native app's WebView
 packages/python/   the Python package isard-map: the map as a Jupyter widget (anywidget)

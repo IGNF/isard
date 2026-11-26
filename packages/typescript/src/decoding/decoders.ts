@@ -1,5 +1,5 @@
 /**
- * The decoders the decoding workers load on first use: isard's own modules, built from `crates/tiles3d` (a single
+ * The decoders the decoding workers load on first use: isard's own modules, built from `legacy/crates/tiles3d` (a single
  * decoder in the browser and natively). Draco geometry (`KHR_draco_mesh_compression`, `3DTILES_draco_point_compression`)
  * by the Draco module, the 3D Tiles module decoding it too (`draco-core`); KTX2 / Basis Universal images
  * (`KHR_texture_basisu`) transcoded to the best compressed format the GPU reads by the KTX2 module (`basisu`, the

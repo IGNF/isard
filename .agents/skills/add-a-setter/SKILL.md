@@ -13,8 +13,8 @@ The why is in `readable-parameters`. Here, the steps.
 section 2 is only for `main` code not yet ported, and for the web host layer (DOM).
 
 - **A map setting, or a layer wasm-facade can generate** (feature layers, settings): declare it in
-  `crates/engine/src/public/` with its attributes, then `bun run api`. Example:
-  `crates/engine/src/public/settings.rs`, field `max_pitch`:
+  `legacy/crates/engine/src/public/` with its attributes, then `bun run api`. Example:
+  `legacy/crates/engine/src/public/settings.rs`, field `max_pitch`:
   `#[cfg_attr(isard_api, api(default = "70", store = "maxPitch", engine = "setMaxPitch", getter))]`.
   The setter, the getter, the creation option and the bindings (React, `<isard-map>`, Python) are generated.
 - **Otherwise**, by hand in the class, as below. If wasm-facade's pattern is close, extending the pattern

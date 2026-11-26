@@ -135,6 +135,7 @@ test("a crate's dependencies on the others, its tests' and benchmarks' left out"
   const manifest = [
     '[dependencies]',
     'isard-core = { path = "../core" }',
+    'isard-geodesy = { path = "../../../crates/geodesy" }',
     'lidar = { package = "isard-lidar", path = "../lidar" }',
     'serde_json = "1"',
     '[target.\'cfg(target_arch = "wasm32")\'.dependencies]',
@@ -143,7 +144,7 @@ test("a crate's dependencies on the others, its tests' and benchmarks' left out"
     'isard-tools = { path = "../tools" }',
   ].join('\n');
 
-  expect(crateDependencies(manifest)).toEqual(['core', 'lidar', 'tiles3d']);
+  expect(crateDependencies(manifest)).toEqual(['core', 'geodesy', 'lidar', 'tiles3d']);
 });
 
 test('a malformed table names its faulty field', () => {

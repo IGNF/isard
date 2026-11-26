@@ -24,8 +24,8 @@ and TS sides, without a cycle. Going through the base to avoid declaring an edge
 
 ## 2. A crate or a folder?
 
-A folder of the trade in its layer's crate, by default (`crates/core/src/<trade>/` for pure computation,
-`crates/renderers/wgpu/src/render/<trade>/` for drawing). A separate crate only if the trade is **loaded
+A folder of the trade in its layer's crate, by default (`legacy/crates/core/src/<trade>/` for pure computation,
+`legacy/crates/renderers/wgpu/src/render/<trade>/` for drawing). A separate crate only if the trade is **loaded
 separately** (a wasm module downloaded only when the map uses it, like `lidar`, `weather`, `tiles3d`) or
 **owned separately** (like `geodesy`). Decoding a heavy format goes in a worker, never on the main thread.
 

@@ -26,7 +26,7 @@ must do.
    - a `style` property for `setStyle`;
    - `getX()` when the setter is `setX(value)` and wasm-facade generates the pair (`getMaxPitch`);
    - MapLibre's pairs when imitating MapLibre (`getPaintProperty(layer, name)` for `setPaintProperty`).
-4. **If it is declared in Rust**, add `getter` to the field's `api(...)` attribute in `crates/engine/src/public/`,
+4. **If it is declared in Rust**, add `getter` to the field's `api(...)` attribute in `legacy/crates/engine/src/public/`,
    then `bun run api`. It is not written by hand.
 5. **Test it**: set, then get returns the given value; changing the returned object throws (frozen) and changes
    nothing.

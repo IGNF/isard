@@ -165,10 +165,10 @@ const inline = (file: string, declaration: Declaration, target: string) => {
 
 const rustFiles = () =>
   new TextDecoder()
-    .decode(Bun.spawnSync(['git', 'ls-files', '-co', '--exclude-standard', 'crates/*.rs']).stdout)
+    .decode(Bun.spawnSync(['git', 'ls-files', '-co', '--exclude-standard', 'crates/*.rs', 'legacy/crates/*.rs']).stdout)
     .split('\n')
-    // A crate of `crates/`, or of a folder gathering crates of one kind (`crates/renderers/`)
-    .filter((file) => /^crates\/(renderers\/)?[^/]+\/src\//.test(file) && existsSync(file))
+    // A crate of `crates/` or `legacy/crates/`, or of a folder gathering crates of one kind (`legacy/crates/renderers/`)
+    .filter((file) => /^(legacy\/)?crates\/(renderers\/)?[^/]+\/src\//.test(file) && existsSync(file))
     .sort();
 
 const files = rustFiles();

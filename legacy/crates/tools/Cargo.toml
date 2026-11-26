@@ -1,0 +1,39 @@
+[package]
+name = "isard-tools"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "isard's command line: data prepared before the map by the computations the map runs (isard-geodesy): GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes turned to true north, the projections checked against PROJ, Gaussian splats cut into 3D Tiles; and each crate played on its own: a file inspected by the crate that reads it, the tiles a camera chooses, a layer's draw list"
+
+[[bin]]
+name = "isard"
+path = "src/main.rs"
+
+[dependencies]
+glam.workspace = true
+isard-geodesy = { path = "../../../crates/geodesy" }
+# `isard tiles`: the camera and the tiles it chooses; `isard draws`: the draw lists, the frame's graph, the GPU's port
+isard-core = { path = "../core" }
+# `isard inspect`: LAS, LAZ and COPC files read and their points decompressed (the LAZ decoder, feature `laz`)
+isard-lidar = { path = "../lidar", features = ["laz"] }
+# `isard draws`: a layer of the scene prepared without a GPU, the frame walked from its graph
+isard-scene = { path = "../scene" }
+# `isard splat-tiles`: the SOG files read and the splats' tiles checked by its decoders; `isard inspect`: a tile decoded
+# entirely here, its Draco geometry and SPZ streams too, as the native engine decodes it (feature `native`)
+isard-tiles3d = { path = "../tiles3d", features = ["native"] }
+# `isard inspect`: GRIB2 and classic NetCDF files read into grids
+isard-weather = { path = "../weather" }
+# The SPZ streams `isard splat-tiles` writes
+flate2 = "1"
+# GeoJSON read and written, its members in alphabetical order (`preserve_order` would reach the other crates'
+# serde_json in a workspace build: their maps' order)
+serde_json = "1"
+# GeoTIFF read and written, in pure Rust: uncompressed, LZW and Deflate
+tiff = { version = "0.11", default-features = false, features = ["deflate", "lzw"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,39 @@
+[package]
+name = "isard-core"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Camera and its views (Web Mercator, the globe, the flat views of projected CRSs), tile selection, labels and geometry of isard"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+glam = { workspace = true, features = ["bytemuck"] }
+earcut = "0.4"
+isard-geodesy = { path = "../../../crates/geodesy" }
+wasm-bindgen = { workspace = true, optional = true }
+js-sys = { workspace = true, optional = true }
+
+[features]
+# The tessellation module (isard_tess_bg.wasm): the vector tiles made ready for the GPU in the basemap workers, built
+# apart by scripts/build/build.ts
+module = ["dep:wasm-bindgen", "dep:js-sys"]
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+# Benchmarks (benches/, criterion): `cargo bench -p isard-core`; `cargo bench --no-run` only builds them
+criterion.workspace = true
+# The projections' reference points (tests/fixtures/crs.json), read by the tests
+serde_json = "1"
+
+[[bench]]
+name = "core"
+harness = false

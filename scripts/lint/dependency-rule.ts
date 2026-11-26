@@ -4,12 +4,15 @@
  * dependencies, but optional ones behind the features that build their WebAssembly module (`module`, `js`); none of
  * the engine's or the command line's crates. Each pure crate's tree is read by `cargo tree` with every feature but
  * those, for every target. The backends besides wgpu (`isard-metal`) never reach wgpu: the second renderer proves the
- * scene stands without it (#529).
+ * scene stands without it (#529). And no crate of `crates/` (the target architecture) depends on one of `legacy/`
+ * (the former base, frozen): the target is rebuilt from the decisions, not on the code it replaces, so that
+ * `legacy/` can be deleted once ported (the reverse, `legacy/` on `crates/`, is allowed; `apps/` and `packages/` may
+ * use both).
  *
  *   bun scripts/lint/dependency-rule.ts
  */
 
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { $ } from 'bun';
 
 const root = join(import.meta.dir, '../..');
@@ -33,8 +36,9 @@ const MODULE_FEATURES = new Set(['module', 'js']);
 
 interface Package {
   name: string;
+  manifest_path: string;
   features: Record<string, string[]>;
-  dependencies: { name: string; optional: boolean; rename?: string | null }[];
+  dependencies: { name: string; optional: boolean; rename?: string | null; path?: string; kind?: string | null }[];
 }
 
 const metadata = (await $`cargo metadata --format-version 1 --no-deps`.cwd(root).quiet().json()) as {
@@ -109,7 +113,25 @@ const gpuProblemsOf = async (name: string): Promise<string[]> => {
     );
 };
 
+/** Where a path lies from the root, `/`-separated */
+const fromRoot = (path: string) => relative(root, path).split('\\').join('/');
+
+/** The target's crates leaning on the former base: a dependency of any kind (dev and build ones too) by path */
+const legacyProblems = metadata.packages
+  .filter((pkg) => fromRoot(pkg.manifest_path).startsWith('crates/'))
+  .flatMap((pkg) =>
+    pkg.dependencies
+      .filter((d) => d.path !== undefined && fromRoot(d.path).startsWith('legacy/'))
+      .map(
+        (d) =>
+          `${pkg.name} (${fromRoot(pkg.manifest_path)}) depends on ${d.name} (${fromRoot(d.path ?? '')}): ` +
+          'a crate of crates/ never depends on legacy/, the former base it replaces (port the notion instead, ' +
+          'skill port-to-the-target)',
+      ),
+  );
+
 const found = [
+  ...legacyProblems,
   ...(await Promise.all(PURE.map(problemsOf))).flat(),
   ...(await Promise.all(BACKENDS.map(backendProblemsOf))).flat(),
   ...(await Promise.all(GPU_FREE.map(gpuProblemsOf))).flat(),
@@ -117,10 +139,11 @@ const found = [
 
 if (found.length > 0) {
   console.error(
-    `The dependency rule (docs/architecture.md, "The pattern"): the pure crates depend on no GPU and no browser\n  ${found.join('\n  ')}`,
+    `The dependency rule (docs/architecture.md, "The pattern"): the pure crates depend on no GPU and no browser, ` +
+      `the target's crates on nothing of legacy/\n  ${found.join('\n  ')}`,
   );
   process.exit(1);
 }
 console.log(
-  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${GPU_FREE.join(', ')} free of the GPU; ${BACKENDS.join(', ')} free of wgpu`,
+  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${GPU_FREE.join(', ')} free of the GPU; ${BACKENDS.join(', ')} free of wgpu; crates/ free of legacy/`,
 );

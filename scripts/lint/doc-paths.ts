@@ -1,6 +1,6 @@
 /**
  * The paths the docs cite exist, checked in `bun run lint`: every path from the repository's root (`crates/…`,
- * `packages/…`, `apps/…`, `scripts/…`, `examples/…`, `tests/…`, `docs/…`…) in the site's pages (`docs/**`, its theme in
+ * `legacy/crates/…`, `packages/…`, `apps/…`, `scripts/…`, `examples/…`, `tests/…`, `docs/…`…) in the site's pages (`docs/**`, its theme in
  * `docs/.vitepress`), the READMEs, CONTRIBUTING.md, AGENTS.md and the skills and agents in `.agents/`. A README may cite a path from its own folder (a crate's
  * `tests/proj.rs`). A file moved or renamed without its mentions fails here rather than leaving a reader on a dead
  * path. A path with a placeholder (`crates/<crate>/`, `*`) is a pattern, not a path, what a command writes
@@ -15,7 +15,8 @@ import { dirname, join, relative } from 'node:path';
 
 const root = join(import.meta.dir, '../..');
 const SKIPPED = new Set(['node_modules', 'dist', 'public', 'cache', 'reference', 'target']);
-const PATH = /(?<![\w./@-])(?:crates|packages|apps|scripts|examples|tests|integrations|vendor|fuzz|docs)\/[\w./-]+/g;
+const PATH =
+  /(?<![\w./@-])(?:crates|legacy|packages|apps|scripts|examples|tests|integrations|vendor|fuzz|docs)\/[\w./-]+/g;
 /** What a command writes, absent until it runs */
 const WRITTEN = /^(tests\/visual\/(out|report)|docs\/public\/(live|sandbox|stackblitz))\b|\/(dist|src\/wasm)(\/|$)/;
 
@@ -39,6 +40,7 @@ export const citedPaths = (text: string): string[] =>
 const sources = [
   ...filesOf(join(root, 'docs'), /\.(md|vue|ts|mts)$/),
   ...filesOf(join(root, 'crates'), /^README\.md$/),
+  ...filesOf(join(root, 'legacy'), /^README\.md$/),
   ...filesOf(join(root, 'apps'), /^README\.md$/),
   ...filesOf(join(root, 'scripts'), /^README\.md$/),
   // The skills and agents of code assistants: a stale path there is a guide that misleads

@@ -1,5 +1,5 @@
 //! An `EXT_meshopt_compression` buffer view. Input: mode (1 byte), filter (1 byte), count (u16 LE), stride (1 byte),
-//! then the compressed stream (seeds: the views of crates/tiles3d/data/lille_*.glb in that layout).
+//! then the compressed stream (seeds: the views of legacy/crates/tiles3d/data/lille_*.glb in that layout).
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;

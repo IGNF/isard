@@ -18,7 +18,7 @@ description: How to document a public or internal element of isard (TS and Rust 
 
 ## A single source
 
-- **An API declared in Rust** (`crates/engine/src/public/`) is documented in the Rust comment: wasm-facade carries it
+- **An API declared in Rust** (`legacy/crates/engine/src/public/`) is documented in the Rust comment: wasm-facade carries it
   to TS, React, Python and the reference. The doc is not rewritten in the SDK.
 - **A contract is documented in its type**, not in a comment next to an optional field ("set by its
   `VectorTiles`"): see `class-review`, check 3.

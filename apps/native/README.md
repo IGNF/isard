@@ -6,7 +6,7 @@ macOS, Vulkan on Linux, DirectX 12 on Windows), or on Metal without wgpu (`--bac
 ## Why it exists
 
 Since [#500](https://github.com/IGNF/isard/issues/500) the engine's host is behind ports
-(`crates/engine/src/host.rs`) and `isard-wgpu` builds natively, but only a headless test showed it. This
+(`legacy/crates/engine/src/host.rs`) and `isard-wgpu` builds natively, but only a headless test showed it. This
 application shows a real map drawn natively ([#528](https://github.com/IGNF/isard/issues/528)): the proof that the
 renderer stands without the browser, a base for a desktop or embedded host, and a way to compare the engine's frames
 natively with the same map in Chrome. It depends on the crates only; the SDK is not involved.

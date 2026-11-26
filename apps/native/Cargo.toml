@@ -20,8 +20,8 @@ bytemuck = "1"
 # The main thread's CPU time a frame (`--profile`): the frame waits for the display without costing it
 cpu-time = "1"
 glam.workspace = true
-isard-core = { path = "../../crates/core" }
-isard-wgpu = { path = "../../crates/renderers/wgpu" }
+isard-core = { path = "../../legacy/crates/core" }
+isard-wgpu = { path = "../../legacy/crates/renderers/wgpu" }
 # The raster tiles decoded: the Géoplateforme's JPEG and PNG
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 # OpenFreeMap's TileJSON, which names its tiles' current version
@@ -35,10 +35,10 @@ winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11
 # On Metal without wgpu (`--backend metal`): the engine without a GPU, the Metal renderer, the scene's graph, the
 # window's CAMetalLayer
 [target.'cfg(target_vendor = "apple")'.dependencies]
-isard-engine = { path = "../../crates/engine" }
+isard-engine = { path = "../../legacy/crates/engine" }
 isard-geodesy = { path = "../../crates/geodesy" }
-isard-metal = { path = "../../crates/renderers/metal" }
-isard-scene = { path = "../../crates/scene" }
+isard-metal = { path = "../../legacy/crates/renderers/metal" }
+isard-scene = { path = "../../legacy/crates/scene" }
 objc2 = "0.6.5"
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
 objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLPixelFormat"] }

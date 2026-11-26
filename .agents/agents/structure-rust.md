@@ -17,14 +17,14 @@ touched. If this file and the repo diverge, the repo wins: report the gap.
 1. **Performance above everything.** A change of the drawing, the workers or the data path is measured against main
    (skill `perf-measure`, `cargo bench` with a baseline). A byte cost can be accepted on purpose (`scripts/build/size.ts`, its
    history line); a time cost cannot.
-2. **Crates follow layers.** `isard-core`: pure computation. `isard-scene` (`crates/scene`): the scene without GPU, by trade like the core. `isard-wgpu`
-   (`crates/renderers/wgpu`) and `isard-metal` (`crates/renderers/metal`): the only ones that know the GPU, `isard-test-scenes`
-   (`crates/renderers/scenes`) their shared test scenes; `isard-wgpu` is also the engine exported to the web.
-   `isard-tools` (`crates/tools`): the `isard` command line. A trade has its own crate only if it is **loaded
+2. **Crates follow layers.** `isard-core`: pure computation. `isard-scene` (`legacy/crates/scene`): the scene without GPU, by trade like the core. `isard-wgpu`
+   (`legacy/crates/renderers/wgpu`) and `isard-metal` (`legacy/crates/renderers/metal`): the only ones that know the GPU, `isard-test-scenes`
+   (`legacy/crates/renderers/scenes`) their shared test scenes; `isard-wgpu` is also the engine exported to the web.
+   `isard-tools` (`legacy/crates/tools`): the `isard` command line. A trade has its own crate only if it is **loaded
    separately** (its wasm module downloaded only if the map uses it: `lidar`, `weather`, `tiles3d`) or **owned
    separately** (`geodesy`, pure, tested against PROJ). Otherwise it is a folder of its layer's crate: no small crate.
-3. **Folders follow trades**, same English names everywhere: `crates/core/src/<trade>/`,
-   `crates/scene/src/<trade>/`, `crates/renderers/wgpu/src/render/<trade>/` (after #501), `packages/typescript/src/<trade>/`.
+3. **Folders follow trades**, same English names everywhere: `legacy/crates/core/src/<trade>/`,
+   `legacy/crates/scene/src/<trade>/`, `legacy/crates/renderers/wgpu/src/render/<trade>/` (after #501), `packages/typescript/src/<trade>/`.
 4. **The base contains only what every trade uses.** A module used by a single trade goes in that
    trade.
 5. **The graph between trades is declared** (`uses` in `scripts/lint/trades.json`) and checked by `scripts/lint/trades.ts`: no
@@ -35,6 +35,10 @@ touched. If this file and the repo diverge, the repo wins: report the gap.
    geodesy against PROJ, native headless rendering), `benches/`, `data/` (data and fixtures specific to the crate; the
    fixtures shared by Rust/TS stay in `tests/fixtures/` at the root).
 7. **Pure crates never depend on wgpu or the browser** (`scripts/lint/dependency-rule.ts`).
+8. **The target never depends on the former base** (decided 2026-11-26): `crates/` holds the target architecture,
+   `legacy/crates/` the former base, frozen (fixes only). No crate of `crates/` depends on a crate of `legacy/`, not even
+   for its tests; the reverse is allowed, and `apps/` and `packages/` use both (`scripts/lint/dependency-rule.ts`,
+   `docs/contribute/domain.md` rule 8, skill `port-to-the-target`).
 
 ## Checks
 

@@ -281,7 +281,7 @@ is cut first into 3D Tiles with its levels of detail, then drawn as any tileset,
 bun run splats:tiles scene.sog out/ --position 2.3424,48.8865,130 --heading 20 --scale 20 --up -y
 ```
 
-`isard splat-tiles` (`crates/tools/src/splat_tiles.rs`) cuts the scene's own box as an octree: a node of more than
+`isard splat-tiles` (`legacy/crates/tools/src/splat_tiles.rs`) cuts the scene's own box as an octree: a node of more than
 65 536 splats (`--leaf`) holds a level of detail, its splats merged cell by cell (each cell's splats one Gaussian of
 their weighed center, covariance and color, its opacity covering as much), its eight children replacing it; its
 background (the splats far outside its box, a capture's sky) a tile of its own over it. Each tile is a glb of

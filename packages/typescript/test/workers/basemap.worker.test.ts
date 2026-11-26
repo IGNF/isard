@@ -947,7 +947,7 @@ describe('vectors', () => {
 
     // The module the build made, and NOAA's GFS over western Europe (10 m wind, spatial differences of order 2)
     tiles.set('https://t/isard_grid_bg.wasm', await file('../../src/wasm/isard_grid_bg.wasm'));
-    tiles.set('https://t/gfs.grib2', await file('../../../../crates/weather/data/gfs_europe_spatial.grib2'));
+    tiles.set('https://t/gfs.grib2', await file('../../../../legacy/crates/weather/data/gfs_europe_spatial.grib2'));
 
     const answer = await ask({ type: 'grids', module: 'https://t/isard_grid_bg.wasm', url: 'https://t/gfs.grib2' });
     const grids = 'grids' in answer ? answer.grids : [];
@@ -966,7 +966,7 @@ describe('vectors', () => {
     expect(values[0]?.[60 * 81]).toBeCloseTo(-0.4804, 3);
 
     // Its bytes given rather than its URL; a file of neither kind: its error
-    const bytes = (await file('../../../../crates/weather/data/wind_cf.nc')).buffer;
+    const bytes = (await file('../../../../legacy/crates/weather/data/wind_cf.nc')).buffer;
     const cf = await ask({ type: 'grids', module: 'https://t/isard_grid_bg.wasm', bytes });
 
     expect('grids' in cf ? cf.grids.map((g) => g.name) : []).toEqual(['u10', 'u10', 'v10', 'v10']);

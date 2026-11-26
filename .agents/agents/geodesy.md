@@ -12,7 +12,7 @@ cause and the place in the code.
 
 First read `docs/contribute/geodesy.md` (how geodesy evolves, the "no slower" rule),
 `docs/contribute/domain.md`, `crates/geodesy/README.md`, and the diff (`git diff main...HEAD -- crates/geodesy
-packages/typescript/src/geodesy crates/tools`).
+packages/typescript/src/geodesy legacy/crates/tools`).
 
 ## What is decided
 

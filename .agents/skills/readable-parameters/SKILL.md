@@ -1,6 +1,6 @@
 ---
 name: readable-parameters
-description: How a configurable isard object (layer, map, style, source) keeps its parameters, exposes them for reading and signals that they change, without recreating the instance or reading back from the engine. Use when writing or reviewing a setter (setStyle, setPaintProperty, setX), when adding an option to a layer or to the map, when declaring an API in crates/engine/src/public (wasm-facade), and when the user asks how to see or follow an object's settings (« réglages », « paramètres »).
+description: How a configurable isard object (layer, map, style, source) keeps its parameters, exposes them for reading and signals that they change, without recreating the instance or reading back from the engine. Use when writing or reviewing a setter (setStyle, setPaintProperty, setX), when adding an option to a layer or to the map, when declaring an API in legacy/crates/engine/src/public (wasm-facade), and when the user asks how to see or follow an object's settings (« réglages », « paramètres »).
 ---
 
 # Readable parameters
@@ -28,7 +28,7 @@ gave. The getter reads the object's copy.
 
 ## Generated when declared in Rust
 
-An option declared in `crates/engine/src/public/` (`#[cfg_attr(isard_api, api(...))]`) has its getter **generated**:
+An option declared in `legacy/crates/engine/src/public/` (`#[cfg_attr(isard_api, api(...))]`) has its getter **generated**:
 - `getter` on the field for a map setting (patterns in `scripts/build/api/patterns.ts`);
 - for a pattern that cannot write the getter or the event yet, extend the pattern rather than writing the getter by
   hand next to it: otherwise one layer would have a hand-written getter while its neighbour has a generated one.
