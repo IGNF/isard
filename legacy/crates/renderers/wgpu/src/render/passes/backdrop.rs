@@ -26,13 +26,50 @@ const CAP: f32 = 0.086_374_1;
 const CAP_REACH: f32 = 1.01;
 
 /// The backdrop's materials, in the order it draws them
-const MATERIALS: [Material; 3] = [Material::Atmosphere, Material::Space, Material::Globe];
+static MATERIALS: [Material; 3] = [Material::Atmosphere, Material::Space, Material::Globe];
 
 /// The pipelines of the backdrop's materials (`MATERIALS`, `Materials::backdrop`), their one group their uniforms
-/// (`layout`, `Bindings::Own`)
+/// (`Bindings::Own`). A layout each, declaring its uniforms' size (`backdrop::uniforms_size`): one layout of an
+/// undeclared size for the three had Firefox 146 check the globe's draw against the size of space's uniforms, drawn
+/// just before under the same layout (144 bytes expected, the globe's 128 bound: nothing drawn)
 pub struct Pipelines {
-    pub(crate) steps: Steps,
-    pub layout: wgpu::BindGroupLayout,
+    /// Each material's steps and the layout of its group, in `MATERIALS`' order
+    materials: [(Steps, wgpu::BindGroupLayout); 3],
+}
+
+impl Pipelines {
+    /// Each material's steps, its group in a layout of its own
+    fn new(device: &wgpu::Device, shared: &Shared) -> Self {
+        Self {
+            materials: MATERIALS.each_ref().map(|material| {
+                let size = backdrop::uniforms_size(*material);
+                let layout = render::uniform_layout(device, "backdrop", Some(size));
+                let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                    label: Some("backdrop"),
+                    bind_group_layouts: &[Some(&layout)],
+                    immediate_size: 0,
+                });
+                let steps = Steps::new(
+                    device,
+                    shared,
+                    pipeline_layout,
+                    ("backdrop", std::slice::from_ref(material)),
+                );
+
+                (steps, layout)
+            }),
+        }
+    }
+
+    /// The steps of `material`, one of `MATERIALS`, and the layout of its group
+    pub(crate) fn of(&self, material: Material) -> &(Steps, wgpu::BindGroupLayout) {
+        let at = MATERIALS
+            .iter()
+            .position(|&m| m == material)
+            .unwrap_or_else(|| unreachable!("a backdrop's material"));
+
+        &self.materials[at]
+    }
 }
 
 /// The scene's backdrop (which it derefs to) on wgpu, drawn from its list by the frame graph, and the raster layers'
@@ -63,12 +100,6 @@ impl Backdrop {
     /// Its pipelines, drawing into the engine's frame; the sphere drawn as instances of the ground's `grid`
     pub fn new(shared: &Shared, grid: Rc<ground::Grid>) -> Self {
         let device = shared.memory.device();
-        let layout = render::uniform_layout(device, "backdrop");
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("backdrop"),
-            bind_group_layouts: &[Some(&layout)],
-            immediate_size: 0,
-        });
         let pi = std::f32::consts::PI;
         let half = pi / 2.0;
         let edge = half - CAP * CAP_REACH;
@@ -86,17 +117,12 @@ impl Backdrop {
         let pipelines = shared
             .materials
             .backdrop
-            .get_or_init(|| {
-                Rc::new(Pipelines {
-                    steps: Steps::new(device, shared, pipeline_layout, ("backdrop", &MATERIALS)),
-                    layout: layout.clone(),
-                })
-            })
+            .get_or_init(|| Rc::new(Pipelines::new(device, shared)))
             .clone();
 
         Self {
             scene: backdrop::Backdrop::new(&shared.memory, grid),
-            caps: caps_pipeline(shared, &layout),
+            caps: caps_pipeline(shared, &pipelines.of(Material::Globe).1),
             pipelines,
             cap_patches: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("cap patches"),
@@ -122,9 +148,10 @@ impl Backdrop {
         for caps in layers {
             if !set {
                 let globe = isard_core::draw::Group::new(self.scene.globe_uniforms(), &[]);
+                let layout = &self.pipelines.of(Material::Globe).1;
 
                 pass.set_pipeline(&self.caps);
-                pass.set_bind_group(0, &groups::own_uniforms(shared, &self.pipelines.layout, &globe), &[]);
+                pass.set_bind_group(0, &groups::own_uniforms(shared, layout, &globe), &[]);
                 grid.bind(pass);
                 pass.set_vertex_buffer(1, self.cap_patches.slice(..));
                 set = true;
@@ -187,4 +214,36 @@ fn caps_pipeline(shared: &Shared, layout: &wgpu::BindGroupLayout) -> wgpu::Rende
         multiview_mask: None,
         cache: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MATERIALS;
+    use isard_scene::backdrop::uniforms_size;
+
+    /// The bytes of the uniforms (group 0, binding 0) a module declares, as naga lays them out
+    fn declared(source: &str) -> Option<u32> {
+        let module = naga::front::wgsl::parse_str(source).expect("a backdrop's WGSL parses");
+
+        module.global_variables.iter().find_map(|(_, global)| {
+            global
+                .binding
+                .as_ref()
+                .filter(|binding| binding.group == 0 && binding.binding == 0)
+                .map(|_| module.types[global.ty].inner.size(module.to_ctx()))
+        })
+    }
+
+    /// Each layout declares the size its shader reads: a struct grown on one side only fails here, not in a browser
+    /// at its first draw
+    #[test]
+    fn each_backdrop_layout_declares_its_shader_s_uniforms() {
+        for material in MATERIALS {
+            assert_eq!(
+                declared(&material.shader().source()).map(u64::from),
+                Some(uniforms_size(material)),
+                "{material:?}"
+            );
+        }
+    }
 }
