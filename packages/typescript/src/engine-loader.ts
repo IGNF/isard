@@ -28,9 +28,15 @@ export interface Bindings {
 export const requireWebGpu = async (): Promise<void> => {
   const gpu: unknown = typeof navigator === 'undefined' ? undefined : Reflect.get(navigator, 'gpu');
   const requestAdapter: unknown = gpu && typeof gpu === 'object' ? Reflect.get(gpu, 'requestAdapter') : undefined;
+  // The browser's refusal, when it rejects instead of giving null: the cause of the error below
+  let refusal: unknown;
   const adapter: unknown =
     typeof requestAdapter === 'function'
-      ? await Promise.resolve(Reflect.apply(requestAdapter, gpu, [])).catch(() => null)
+      ? await Promise.resolve(Reflect.apply(requestAdapter, gpu, [])).catch((error: unknown) => {
+          refusal = error;
+
+          return null;
+        })
       : undefined;
 
   if (!adapter) {
@@ -38,6 +44,7 @@ export const requireWebGpu = async (): Promise<void> => {
       requestAdapter
         ? 'isard: WebGPU is not available: this browser gave no GPU adapter (WebGPU turned off, or the device has none)'
         : 'isard: WebGPU is not available: this browser has none (navigator.gpu), and isard draws through WebGPU only',
+      refusal === undefined ? undefined : { cause: refusal },
     );
   }
 };
@@ -264,7 +271,7 @@ export const startTileLoader = (
   );
 };
 
-/** The engine of a map that has none, destroyed or while its context is lost: every method a no-op returning
+/** The engine of a map that has none, destroyed or while its device is lost: every method a no-op returning
  * undefined, but the camera (the last one set: the next engine takes it) and the bounds, which late callers read */
 export const destroyedEngine = (camera: Camera): Engine => {
   const state = { camera };

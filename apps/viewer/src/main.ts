@@ -53,6 +53,14 @@ const map = await GeoMap.create(element('map', HTMLElement), {
   center: center && isLonLat(center) ? center : [2.35, 48.85],
   zoom: Number.isFinite(zoom) && query.has('zoom') ? zoom : 3,
   attributionControl: { compact: true },
+}).catch((error: unknown) => {
+  // No map (a browser without WebGPU): the host told why, before the bridge that drives a map exists (QGIS's panel
+  // then opens the viewer in the web browser)
+  new Bridge(() => undefined, { http: query.get('bridge') === '1' }).send({
+    type: 'error',
+    message: error instanceof Error ? error.message : String(error),
+  });
+  throw error;
 });
 map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
 

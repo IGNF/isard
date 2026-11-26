@@ -16,6 +16,7 @@ giving it. Where a browser gives no WebGPU device, `GeoMap.create` rejects with 
 | Chrome, Edge on Windows, macOS, ChromeOS | on by default |
 | Chrome on Linux | through Vulkan, which Chrome leaves off on many configurations: turn it on (below) |
 | Safari 26 on macOS, iOS and iPadOS | on by default |
+| Chrome and the Android System WebView 121 or later, Android 12 or later | on by default with a Qualcomm (Adreno) or ARM (Mali) GPU |
 | Firefox | on Windows; elsewhere, see `about:support` |
 
 ### Chrome on Linux: turning Vulkan on
@@ -205,12 +206,15 @@ A phone takes its GPU's memory back from a page that holds too much, or its GPU 
 map's device, and with it everything on the GPU. The map makes itself again at once, its camera, settings and layers
 as they were, and lighter so as not to lose it again: at each loss the low quality (one pixel a CSS pixel, no sun's
 shadows, fewer tiles far away) and half the GPU memory budget. Where the browser gives no new WebGPU device, the map
-says so once in the console and draws nothing more.
+reports it once (the browser's error as its `cause`) and draws nothing more.
 
-The `'gpulost'` event tells each loss:
+The `'gpulost'` event tells each loss once its outcome is known: the new engine drawing (`restored: true`), or no new
+device (`restored: false`), for the page to say so or to make the map again later:
 
 ```ts
-map.on('gpulost', ({ reason, losses }) => console.warn(`GPU lost (${reason}), #${losses}`));
+map.on('gpulost', ({ reason, losses, restored }) =>
+  console.warn(restored ? `GPU lost (${reason}), #${losses}` : 'GPU lost, no new device: the map stopped'),
+);
 ```
 
 In `isard-react-native`, the view's `onError` hears it.

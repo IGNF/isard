@@ -45,6 +45,21 @@ describe('loading the engine', () => {
     expect(fetchMock.mock.calls.length).toBe(fetches);
   });
 
+  test("an adapter refused by a rejection: the browser's reason kept as the error's cause", async () => {
+    const reason = new Error('adapter blocked by policy');
+    const requestAdapter = gpu.requestAdapter;
+
+    gpu.requestAdapter = () => Promise.reject(reason);
+    try {
+      const error: unknown = await create().catch((e: unknown) => e);
+
+      expect(String(error)).toContain('isard: WebGPU is not available: this browser gave no GPU adapter');
+      expect((error as Error).cause).toBe(reason);
+    } finally {
+      gpu.requestAdapter = requestAdapter;
+    }
+  });
+
   test('decoding workers: a tile loader given to the engine, unless turned off', async () => {
     const off = await create({ workers: false });
 

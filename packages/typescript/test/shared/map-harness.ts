@@ -85,24 +85,28 @@ export const mapHarness = async () => {
 
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-  /** The map's WebGPU device lost: the engine dropped, the next one held back until `restoreDevice`; the loss's
-   * warning kept out of the test's output */
+  /** The map's WebGPU device lost: the engine dropped, the next one held back until `restoreDevice` */
   const loseDevice = async (map: Map): Promise<void> => {
-    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
-
     GpuFakeEngine.gate = new Promise((resolve) => {
       release = resolve;
     });
     (map.engine as unknown as FakeEngine).loseDevice();
     await settle();
-    warn.mockRestore();
   };
 
-  /** The next engine made (a new device), adopted by the map */
-  const restoreDevice = async (): Promise<void> => {
+  /** The next engine made (a new device), adopted by the map; the warnings it gives, kept out of the test's output */
+  const restoreDevice = async (): Promise<string[]> => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+
     GpuFakeEngine.gate = undefined;
     release();
     await settle();
+
+    const warnings = warn.mock.calls.map((args) => String(args[0]));
+
+    warn.mockRestore();
+
+    return warnings;
   };
 
   return {

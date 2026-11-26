@@ -87,7 +87,8 @@ fn sky_hidden(p: vec3<f32>, normal: vec3<f32>) -> f32 {
 }
 
 // How much shadow lies on `p`: 0 where the sun reaches it, and past the sun's map (`inside`). Its samples in uniform
-// control flow, as `sky_hidden`'s (no branch around them: the WebGL2 fallback's comparisons need it)
+// control flow, as `sky_hidden`'s (no branch around them: WGSL takes `textureSampleCompare` in uniform control flow
+// only)
 fn shadow(p: vec3<f32>, normal: vec3<f32>) -> f32 {
   // The point tested is moved off its surface by a texel and a half of the sun's map, so that the surface does not
   // shade itself where the sun grazes it

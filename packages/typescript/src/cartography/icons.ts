@@ -183,7 +183,7 @@ export class Icons {
     this.maxSize = clamp(maxSize, 256, 4096);
   }
 
-  /** Sends the whole atlas to an engine (a new one after a context loss) */
+  /** Sends the whole atlas to an engine (a new one after a device loss) */
   attach(engine: Engine): void {
     this.engine = engine;
     this.dirty = undefined;

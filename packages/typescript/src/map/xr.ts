@@ -238,11 +238,11 @@ export interface XRHost {
 const isXRSystem = (value: unknown): value is XRSystemLike =>
   typeof value === 'object' && value !== null && 'requestSession' in value;
 
-/** Whether this browser offers sessions of `mode` */
+/** Whether this browser offers sessions of `mode` that isard can draw: WebXR bound to WebGPU (`XRGPUBinding`) */
 export const xrSupported = async (mode: 'immersive-vr' | 'immersive-ar'): Promise<boolean> => {
   const xr: unknown = Reflect.get(navigator, 'xr');
 
-  return isXRSystem(xr) && xr.isSessionSupported(mode).catch(() => false);
+  return gpuBindingClass() !== undefined && isXRSystem(xr) && xr.isSessionSupported(mode).catch(() => false);
 };
 
 /** What a session's frames are drawn into: the session, and the drawing of a frame's views by the engine */

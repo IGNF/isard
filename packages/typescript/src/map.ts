@@ -254,7 +254,7 @@ export class GeoMap extends GeoMapApi {
     const map = new GeoMap(container, options, bindings.Engine);
 
     // Its device asked for: the map started on a placeholder meanwhile, its layers created on the engine once it is
-    // there (as after a context loss)
+    // there (as after a device loss)
     map.adopt(await map.engines.create(map.canvas, () => map.requestRender(), map.settings));
     // Its description's layers, in their order, what they read downloaded first
     const layers = options.layers ?? [];
@@ -309,7 +309,7 @@ export class GeoMap extends GeoMapApi {
       {
         engine: () => this.engine,
         camera: () => this.getCamera(),
-        // Nothing drawn in its page without a context, nor during an immersive session (its own frames draw)
+        // Nothing drawn in its page without a device, nor during an immersive session (its own frames draw)
         lost: () => this.lost || this.#immersive,
         interacting: () => this.interaction?.active === true,
         customLayers: () => this.layers.some((layer) => layer instanceof CustomLayer),
@@ -393,7 +393,7 @@ export class GeoMap extends GeoMapApi {
     return this.canvas;
   }
 
-  /** @internal The engine (replaced after a context loss) */
+  /** @internal The engine (replaced after a device loss) */
   get engine(): Engine {
     return this.#engine;
   }
@@ -439,7 +439,8 @@ export class GeoMap extends GeoMapApi {
     );
   }
 
-  /** Whether this browser offers immersive sessions of `mode` (`enterXR`) */
+  /** Whether this browser offers immersive sessions of `mode` that the map can draw (`enterXR`): WebXR bound to
+   * WebGPU (`XRGPUBinding`) */
   static xrSupported(mode: 'immersive-vr' | 'immersive-ar'): Promise<boolean> {
     return xrSupported(mode);
   }
@@ -458,13 +459,11 @@ export class GeoMap extends GeoMapApi {
    * (replaced, the map destroyed) is lost too: not the map's any more, left be
    */
   private watchDevice(engine: Engine): void {
-    void engine.gpuDevice()?.lost.then((info) => {
+    void engine.gpuDevice()?.lost.then(({ reason, message }) => {
       if (this.gone || this.#engine !== engine) return;
       this.gpuLost();
       this.lighten();
-      console.warn(`isard: the GPU device was lost (${info.reason}: ${info.message}), the map made again, lighter`);
-      this.emit('gpulost', { reason: info.reason, message: info.message, losses: this.#losses });
-      this.restore();
+      void this.restore({ reason, message, losses: this.#losses });
     });
   }
 
@@ -500,18 +499,29 @@ export class GeoMap extends GeoMapApi {
     this.atlases.attach(this.#engine);
   }
 
-  /** After the GPU lost: a new engine with the same camera, settings and layers (same handles, same order); the engine
-   * made asynchronously, adopted once there */
-  private restore(): void {
+  /**
+   * After the GPU lost: a new engine with the same camera, settings and layers (same handles, same order), made
+   * asynchronously and adopted once there; then `gpulost`, `restored` saying whether the map is drawn again. WebGPU
+   * giving no new device (an adapter refused): reported once, the map left blank
+   */
+  private async restore(loss: Omit<MapEvents['gpulost'], 'restored'>): Promise<void> {
     if (this.gone) return;
 
-    this.engines
+    const engine = await this.engines
       .create(this.canvas, () => this.requestRender(), this.settings)
-      .then((engine) => this.adopt(engine))
-      // WebGPU giving no new device after a loss (an adapter refused): said once, the map left blank
-      .catch((error: unknown) =>
-        report(new Error(`isard: no new WebGPU device after the GPU was lost: ${String(error)}`)),
-      );
+      .catch((error: unknown) => {
+        report(new Error('isard: no new WebGPU device after the GPU was lost, the map left blank', { cause: error }));
+      });
+
+    if (!engine) {
+      this.emit('gpulost', { ...loss, restored: false });
+
+      return;
+    }
+    this.adopt(engine);
+    if (this.gone) return;
+    console.warn(`isard: the GPU device was lost (${loss.reason}: ${loss.message}), the map made again, lighter`);
+    this.emit('gpulost', { ...loss, restored: true });
   }
 
   /** A new engine in place of the map's (a placeholder, or a lost one): the same camera, settings and layers (same
@@ -1884,7 +1894,6 @@ export class GeoMap extends GeoMapApi {
     });
     if (this.gone) return;
     this.gone = true;
-    // A context restored later rebuilds nothing
 
     const camera = this.getCamera();
 

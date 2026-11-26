@@ -111,7 +111,7 @@ export class FrameLoop {
 
   /** Asks for a frame; several calls before the next frame draw it once */
   request(): void {
-    // Changes made by listeners during a frame are drawn by that frame; nothing is drawn without a context
+    // Changes made by listeners during a frame are drawn by that frame; nothing is drawn without a device
     if (this.inFrame || this.host.lost()) return;
     this.requested ||= requestAnimationFrame((now) => this.frame(now));
   }
@@ -158,7 +158,7 @@ export class FrameLoop {
     this.frame(performance.now(), false);
   }
 
-  /** Cancels the frame asked for (the context is lost); a new one can be asked for */
+  /** Cancels the frame asked for (the device is lost); a new one can be asked for */
   cancel(): void {
     cancelAnimationFrame(this.requested);
     this.requested = 0;

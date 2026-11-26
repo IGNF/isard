@@ -247,11 +247,11 @@ export const start = (link: Transport = transport(), container?: HTMLElement): (
       link.send({ kind: 'click', click });
     });
     map.on('moveend', () => link.send({ kind: 'moveend', camera: cameraOf(map) }));
-    // The GPU device lost and the map made again lighter: told to the app (`onError`)
-    map.on('gpulost', ({ reason, message, losses }) =>
+    // The GPU device lost, the map made again lighter or left blank: told to the app (`onError`)
+    map.on('gpulost', ({ reason, message, losses, restored }) =>
       link.send({
         kind: 'error',
-        message: `the GPU device was lost (${reason}: ${message}; ${losses} so far), the map made again, lighter`,
+        message: `the GPU device was lost (${reason}: ${message}; ${losses} so far), ${restored ? 'the map made again, lighter' : 'no new device: the map left blank'}`,
       }),
     );
     link.send({ kind: 'ready' });

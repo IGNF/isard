@@ -434,7 +434,7 @@ export class VectorLayer extends Layer {
     engine.setFacades(id, this.facades);
     // A raster created before (on a new engine, the map relinks once every layer is there)
     sendDrape(engine, id, this.drape);
-    // An engine made anew (after a context loss): its tiles cut again by the workers, once
+    // An engine made anew (after a device loss): its tiles cut again by the workers, once
     // the layer has its id there. Keeping their geometry here would double the memory they take
     this.dispose();
     queueMicrotask(() => this.recut?.());

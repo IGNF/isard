@@ -4,7 +4,7 @@
 // six layers drawn with the six faces' views, their depths in colors (`fragment_depth`): the face is the major axis of
 // the way to the pixel, the point projected with that face's matrix (no cube sampling: the faces' orientations are
 // those of the matrices), compared with the four texels round it, weighted as a linear filter would (no comparison
-// sampler: the WebGL2 fallback takes a depth array for a mismatch). Seen (red) and within reach (green), blended by
+// sampler, kept from the WebGL2 era; simpler under WebGPU, to measure). Seen (red) and within reach (green), blended by
 // maximum with the other observers'. A coverage at an altitude (`size.w`) compares in place of the surface the point
 // where the camera's ray meets that altitude (a plane, or the shell round the globe), where it lies before the scene.
 // A coverage volume (`cone.w`): the camera's ray marched through the observer's sphere of reach up to the scene, each

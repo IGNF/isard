@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { Feature } from '../../src/data/features.ts';
-import type { GeoMapOptions } from '../../src/types.ts';
+import type { GeoMapOptions, MapEvents } from '../../src/types.ts';
 import { FakeEngine, GpuFakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
@@ -110,7 +110,7 @@ describe('3D layers on the engine on wgpu: one module, 3D Tiles from the start (
     await expect(tiles.bounds({ timeout: 0 })).rejects.toThrow('not read in time');
   });
 
-  test('a context lost and restored: the 3D Tiles layer is created again with the others, in order', async () => {
+  test('a device lost and given back: the 3D Tiles layer is created again with the others, in order', async () => {
     const map = await create();
 
     map.addLines({ data: point });
@@ -135,7 +135,7 @@ describe('3D layers on the engine on wgpu: one module, 3D Tiles from the start (
   });
 });
 
-describe('context loss', () => {
+describe('device loss', () => {
   test('buildings linked to a network above them get its new id', async () => {
     const map = await create();
     const buildings = map.addExtrusions();
@@ -339,7 +339,7 @@ describe('models', () => {
       const [url] = engineOf(map).last('addModels') ?? [];
 
       expect(String(url)).toStartWith('blob:');
-      // Kept for a context loss
+      // Kept for a device loss
       await loseDevice(map);
       await restoreDevice();
       expect(engineOf(map).last('addModels')?.[0]).toBe(url);
@@ -352,7 +352,7 @@ describe('models', () => {
     }
   });
 
-  test('a model and a context loss: created again in the new engine', async () => {
+  test('a model and a device loss: created again in the new engine', async () => {
     const map = await create();
 
     map.addModels({ url: 'a.glb', instances: [{ lonLat: [0, 0] }] });
@@ -420,7 +420,7 @@ describe('point clouds', () => {
     expect(lidar.id).toBeGreaterThanOrEqual(0);
   });
 
-  test('a picked point becomes a feature: its position and attributes; a context loss creates the layer again', async () => {
+  test('a picked point becomes a feature: its position and attributes; a device loss creates the layer again', async () => {
     const map = await create();
     const cloud = map.addPointCloud({ url: 'a.copc.laz' });
     const engine = engineOf(map) as unknown as Record<string, unknown>;
@@ -575,7 +575,7 @@ describe('custom layers', () => {
     expect(map.getCamera()).toMatchObject({ center: [5, 45], zoom: 12 });
   });
 
-  test('a context lost and restored: onAdd again in the new engine, in its place', async () => {
+  test('a device lost and given back: onAdd again in the new engine, in its place', async () => {
     const map = await create();
     const below = map.addLines({ data: point });
     const { layer, calls } = custom('3d');
@@ -633,26 +633,43 @@ describe('custom layers', () => {
     await lose();
     expect(engineOf(map).last('setMemoryBudget')).toEqual([128 * 2 ** 20]);
     expect(events).toEqual([
-      { reason: 'unknown', message: '', losses: 1 },
-      { reason: 'unknown', message: '', losses: 2 },
+      { reason: 'unknown', message: '', losses: 1, restored: true },
+      { reason: 'unknown', message: '', losses: 2, restored: true },
     ]);
     warn.mockRestore();
   });
 
-  test('no new WebGPU device after a loss: reported once, the map left blank', async () => {
+  test('gpulost and its warning once the new engine is adopted, not before', async () => {
     const map = await create();
+    const events: MapEvents['gpulost'][] = [];
+
+    map.on('gpulost', (event) => events.push(event));
+    await loseDevice(map);
+    // The new device not given yet: nothing said
+    expect(events).toEqual([]);
+    expect(await restoreDevice()).toEqual(['isard: the GPU device was lost (unknown: ), the map made again, lighter']);
+    expect(events).toEqual([{ reason: 'unknown', message: '', losses: 1, restored: true }]);
+  });
+
+  test('no new WebGPU device after a loss: reported once with its cause, gpulost not restored, the map blank', async () => {
+    const map = await create();
+    const events: MapEvents['gpulost'][] = [];
     const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
     const lost = engineOf(map);
 
+    map.on('gpulost', (event) => events.push(event));
     map.addLines({ data: point });
     GpuFakeEngine.refusals = 1;
     lost.loseDevice();
     await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
 
     expect(reported.map(String)).toEqual([
-      'Error: isard: no new WebGPU device after the GPU was lost: Error: no adapter',
+      'Error: isard: no new WebGPU device after the GPU was lost, the map left blank',
     ]);
+    expect(String((reported[0] as Error).cause)).toBe('Error: no adapter');
+    expect(events).toEqual([{ reason: 'unknown', message: '', losses: 1, restored: false }]);
     expect(lost.freed).toBe(true);
     expect(engineOf(map)).not.toBe(lost);
   });

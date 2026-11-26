@@ -111,8 +111,8 @@ fn fragment_pick(in: PointOut) -> @location(0) vec4<f32> {
   return pick_color(in.id);
 }
 
-// Into the EDL's targets: the color, and the depth packed in 24 bits (`edl.wgsl` reads it; a depth texture cannot be
-// read on the WebGL2 fallback)
+// Into the EDL's targets: the color, and the depth packed in 24 bits (`edl.wgsl` reads it; kept from the WebGL2 era,
+// where a depth texture could not be read; simpler under WebGPU, to measure)
 struct IntoEdl {
   @location(0) color: vec4<f32>,
   @location(1) depth: vec4<f32>,

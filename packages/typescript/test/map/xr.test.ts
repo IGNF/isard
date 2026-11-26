@@ -1,7 +1,7 @@
 /** An immersive session with a fake WebXR: the controllers' rays handed to the engine, a trigger, a hand gripping, the
  * map laid on a surface in AR */
 import { afterAll, describe, expect, test } from 'bun:test';
-import { openGlDepth, startXR, withXrAdapters, type XRSelectEvent } from '../../src/map/xr.ts';
+import { openGlDepth, startXR, withXrAdapters, type XRSelectEvent, xrSupported } from '../../src/map/xr.ts';
 
 type Listener = (event: unknown) => void;
 
@@ -335,6 +335,17 @@ describe('immersive session', () => {
     };
 
     expect(startXR(host, 'immersive-vr')).rejects.toThrow('does not bind WebXR to WebGPU (XRGPUBinding)');
+  });
+
+  test('supported only where the browser also binds WebXR to WebGPU (XRGPUBinding)', async () => {
+    Reflect.deleteProperty(globalThis, 'XRGPUBinding');
+    expect(await xrSupported('immersive-vr')).toBe(false);
+    Reflect.set(globalThis, 'XRGPUBinding', class {});
+    try {
+      expect(await xrSupported('immersive-vr')).toBe(true);
+    } finally {
+      Reflect.deleteProperty(globalThis, 'XRGPUBinding');
+    }
   });
 
   test("a WebGPU session's projection (depth 0 to 1) to OpenGL's depth (-1 to 1)", () => {
