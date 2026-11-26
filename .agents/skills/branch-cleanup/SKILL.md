@@ -53,4 +53,3 @@ check (it leaves the machine, but it is the decided rule: no need to ask again).
    commits (`git fsck --unreachable --no-reflogs`), to compare with its PR's head.
 4. The report: a table branch → PR → check → deleted or kept (and why).
 
-If a local (unversioned) `.claude/CLAUDE.md` tracks the issues' state: update the issue's line ("merged (#n)") once the branch is gone.

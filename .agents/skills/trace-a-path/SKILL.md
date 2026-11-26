@@ -21,6 +21,9 @@ Rules for writing it:
 - Start from the public call the application makes (`map.vectorTiles({ style }).vectors()`), end at the draw.
 - Every step names a real function at a real line (`grep`, read): nothing from memory.
 - Keep it high level: 8 to 12 steps. A step that needs sub-steps to be understood is a sign of a module that mixes.
+- On code not yet ported, the column "Family · module" says where the step is today, as "Legacy · <crate>::<module>",
+  and, after an arrow, the family and module it belongs to in the target (`docs/contribute/target.md`), for example
+  "Legacy · isard-wgpu::render::layers::vectors → Engine · graphic-engine::renderer". The gap is the finding.
 
 ## The reference shape: every tiled source goes through the same stages
 
@@ -51,14 +54,16 @@ domain).
 | **Nothing hidden** | a step happens through a callback set from outside, an optional field, an event nobody declared (`class-review`) |
 | **One language per notion** | the same step exists in TypeScript and in Rust (MVT decoding, the choice of tiles) |
 | **Names say it** | a module or function name does not tell what the step does (`naming`) |
-| **The same shape as its siblings** | two kinds of tiles (vector, 3D Tiles, point cloud) go through different steps for the same thing (choosing the tiles, loading, uploading) |
+| **The same shape as its siblings** | two kinds of tiles (vector, 3D Tiles, point cloud) go through different steps for the same thing (choosing the tiles, loading, uploading). Trace the sibling's step at least for stages 2 to 4 (where its tree, traversal and fetch are) and cite its `file:line`: a claim of "another shape" without the sibling's line is not checked |
+| **One path per host or backend** | the same step is written twice under `cfg` (web and native, WebGPU and WebGL2), or an application builds the layer by another path than the public call (the native app constructing a layer itself) |
 
 Each failure goes into the report with the row, the check and the fix. A slice is done when its walkthrough passes
 every check.
 
 ## Report
 
-The walkthrough table first, then the failures (row → check → fix), then the verdict in one sentence. Keep the
+The walkthrough table first, then the failures (row → check → fix), then a short list of what holds (the steps that
+pass every check, so that the fixes do not undo them), then the verdict in one sentence. Keep the
 walkthrough with the slice (its PR description, or the architecture docs for a reference path): it is the map the
 next developer reads.
 

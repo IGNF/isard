@@ -3,6 +3,12 @@
 What a developer new to the repository needs, in the order to read it. The rest of the site says what isard does;
 these pages say how to work on it.
 
+**Legacy and target.** The code is moving, in this repository, from a former base to a target architecture. The
+former base is in `legacy/crates/` (frozen: fixes only) with the TypeScript package; the target's crates are in
+`crates/`, and no crate there depends on `legacy/`. Each notion moves in a vertical slice, its old version deleted in
+the same pull request. [The target architecture](./target) says which crates and modules the target has, which
+points are decided and which are proposed, and where a fix or a new feature goes in the meantime.
+
 1. **[Setup](./setup)**: the tools, the first build, the examples running on your machine.
 2. **[Editors](./editors)**: VS Code and RustRover set up for the two halves, Rust and TypeScript.
 3. **[Architecture](../architecture)**, then [Develop and release](../guide/develop): how the parts work together and
@@ -12,6 +18,7 @@ these pages say how to work on it.
    the camera, labels and the rest, the files that compute, draw and expose each. **[Changing the geodesy](./geodesy)**:
    the projections and the geoid for a geodesist, their acceptance test against PROJ. **[The host contract
    (draft)](./host-contract)**: what a renderer or a host's own 3D engine implements to draw isard's scene.
+   **[The target architecture](./target)**: the crates the code is moving to, the shared notions, the transition rule.
 5. **[Visual tests](./visual-tests)**: how the examples are drawn and compared, reading a failure, updating a picture.
 6. **[A pull request](./pull-request)**: from a branch to `main`, the checks, the review.
 7. **[Exercises](./exercises)**: katas in the repository itself, each checked by a test, from an hour to a day.

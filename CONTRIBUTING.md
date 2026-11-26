@@ -33,7 +33,7 @@ table of the trades: [Trades, and where their code lives](https://ideal-adventur
 2. Run what the checks run, from the root:
 
    ```sh
-   bun run check                       # build, lint, typecheck, test, test:qgis, test:python, docs:check, docs:site, then a table
+   bun run check                       # build, lint, typecheck, test, test:tools, test:qgis, test:python, docs:check, docs:site, then a table
    bun run check --visual              # and the examples in a headless browser, against recorded data
    bun run perf                        # frames, long tasks and heap of the 3D vector and wind examples while dragged
    bun run perf:main                   # the same on main and on the branch, alternated: a before/after table

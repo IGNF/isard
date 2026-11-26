@@ -11,7 +11,7 @@
  * A raster tile of level z covers 256 CSS pixels at map zoom z - 1 (MapLibre's 512 px convention): it is drawn from
  * the vector tile of level z - 1 (or the deepest one the source has), with the style at that zoom.
  *
- * This module answers the page's messages (typed in `./basemap/protocol.ts`), each work run by its job (`jobs`); the
+ * This module answers the page's messages (typed in `../decoding/basemap/protocol.ts`), each work run by its job (`jobs`); the
  * jobs are in their trades' `worker/` folders: the images and the labels (`cartography/worker/`), the trees, lamps and
  * furniture (`city/worker/`), the streets' wind (`weather/worker/`); what they share in `decoding/basemap/`: their
  * messages (`protocol.ts`), their state (`tiles.ts`), a tile's geometry (`geometry.ts`), points along lines

@@ -1,7 +1,7 @@
 # Code assistants working on isard
 
 The rules of the repository are the same for people and for code assistants: read `CONTRIBUTING.md` and
-`docs/contribute/domain.md` first.
+`docs/contribute/domain.md` first, then `docs/contribute/target.md` (the architecture the code is moving to).
 
 ## Skills and agents
 
@@ -24,9 +24,12 @@ bun run setup:agents
 ```
 
 A tool that looks for its skills in a folder of its own gets a symbolic link from that folder to `.agents/skills` and
-`.agents/agents` (never a copy: two copies would diverge; a junction on Windows). Run again, it changes nothing. A
-folder already there (the copy of an older checkout) is moved aside to `<name>.old`, never deleted. The tools' own
-folders stay out of git; the list of them is `TOOL_FOLDERS` in `scripts/dev/agents-links.ts`.
+`.agents/agents` (never a copy: two copies would diverge; a junction on Windows). Today one tool is linked: Claude
+Code, whose folder is `.claude` (its `skills` and `agents` become links). Tools that read `AGENTS.md` and `.agents`
+directly (Codex and others) need nothing. Another tool with a folder of its own is added to `TOOL_FOLDERS` in
+`scripts/dev/agents-links.ts`, and its folder to `.gitignore`. Run again, the command changes nothing. A folder
+already there (the copy of an older checkout) is moved aside to `<name>.old` (`<name>.old.1`, `.old.2`… when that one
+is taken), never deleted. The tools' own folders stay out of git.
 
 ## Commits
 

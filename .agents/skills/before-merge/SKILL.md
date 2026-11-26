@@ -85,4 +85,4 @@ list fixed in the branch. Push, PR and merge leave the machine: ask the user for
 ## 5. After the merge
 
 `gh pr merge <n> --squash --delete-branch`, then the skill `branch-cleanup` (section 1): the merged branch
-disappears on origin, locally, with its worktree. A finished PR leaves no branch. On the `wgpu-engine` branch, `WGPU-PORT.md` is deleted before the merge into main.
+disappears on origin, locally, with its worktree. A finished PR leaves no branch.

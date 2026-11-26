@@ -7,8 +7,8 @@ description: Reviews a proposed isard structure (crates, modules, architecture t
 
 To do **after each change**, not once at the end: a local fix (moving a cell, renaming a module) often breaks another
 cell, an answer already given or a count. The placement criteria are in the skill `place-the-code`; the decisions
-made in `docs/contribute/domain.md` and, for the current target, in the workshop notes of `.claude/notes/` when they
-exist.
+made in `docs/contribute/domain.md` (the code as it is) and `docs/contribute/target.md` (the target, each point
+decided or proposed).
 
 ## Procedure
 

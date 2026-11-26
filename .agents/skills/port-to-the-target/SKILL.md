@@ -12,7 +12,8 @@ description: The procedure for taking code from isard's old codebase into the ta
 - **The new never imports the legacy** (lint). The legacy may call the new: a ported notion immediately replaces its
   old version, and the product keeps working. The entry points (`apps/`, `packages/`) use both during the
   transition.
-- No formal end date; about 15 days announced to the iTowns team.
+- The frame and the target's crates are in `docs/contribute/target.md`; where a fix or a new feature goes in the
+  meantime is its transition rule.
 
 The risk of a port is copying the old codebase's mixes into the new one. So a file is not ported: **notions** are
 ported, each in its place.
@@ -32,13 +33,18 @@ ported, each in its place.
 
    The fate is **taken over** (moved without change), **rewritten** (same behaviour, other shape) or **dropped**.
    "Taken over" requires the notion to pass the `class-review` grid as it is.
-4. **Review the table** with `architecture-review`, then **have a human validate it before writing the code**. This
-   is the checkpoint: a table is reviewed in minutes, a diff in hours.
+4. **Review the table** with `architecture-review`, then **stop and hand in the table**: the deliverable of a first
+   pass is the table and the open decisions, nothing else (no code, no draft in a scratchpad, no "code for after the
+   validation"). This holds when the request says "deliver the port" (« livre le port »). This is the checkpoint: a
+   table is reviewed in minutes, a diff in hours.
 5. **Before replacing one implementation with another**, a contract test that passes on the old one
    (`write-a-contract-test`). It must then pass on the new one. When there is no external reference, a
    **characterization test**: record what the old version does on real cases (a tile of Paris, one of the
    mountains, an empty one), then the new one must give the same thing. An intended difference is stated and
-   justified, it does not slip through.
+   justified, it does not slip through. When the old version is in TypeScript and the new one in Rust, the cases go
+   in one shared fixture file (as `tests/fixtures/crs.json`), read by a TypeScript test, run first on the old
+   version, and by the Rust test: a test rewritten from scratch in the new language does not prove the same
+   behaviour.
 5 bis. **One vertical slice at a time**: one notion ported end to end (data, computation, boundary, drawing),
    measured and the old one deleted, before moving to the next. Not ten half-ported notions at the same time.
 6. **Write the code** with the gesture skills (`add-a-setter`, `add-a-wasm-export`…), the class reviewed with
@@ -52,3 +58,5 @@ ported, each in its place.
 - A notion ported without having searched for its other versions.
 - Code written before the table is validated.
 - The old version left in place after the port.
+- A crate or module name chosen by the agent while it is an open question (`place-the-code`: an agent never creates
+  a crate).

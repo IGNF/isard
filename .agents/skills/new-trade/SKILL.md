@@ -12,6 +12,15 @@ in `scripts/lint/trades.json`. In short: crates follow layers, folders follow tr
 English names in Rust, in the engine, in the SDK's `src/` and `test/`; the base keeps only what every trade
 uses; **performance above everything**.
 
+## 0. Target or legacy?
+
+The code is moving to a target architecture (`docs/contribute/target.md`), and the transition rule there decides
+where new work goes (proposed, to confirm): a fix goes to the legacy code (or the TypeScript package) where the bug
+is; a new feature goes to the target when its crate and module exist in `crates/`, otherwise to the legacy code or
+the TypeScript package, by the steps below, with one line in its pull request saying which slice will port it (for
+example: "a new raster format: ported with the `isard-layers::xyz` slice"). The target's place for each data type is
+in `docs/contribute/target.md` (`isard-layers`, one module per type); the steps below are those of today's code.
+
 ## 1. Which trade?
 
 Who uses it, which trade will maintain it? Take the existing trade in `trades.json` that owns it
@@ -45,8 +54,10 @@ separately** (a wasm module downloaded only when the map uses it, like `lidar`, 
 
 - An example in `examples/<name>/` in **five versions** (TypeScript, React, Python, React Native, web component), that
   the visual tests compare; its network fixtures; its thumbnail.
-- The layer's or format's page in `docs/`, `api.md`, the sidebar (skill `docs-up-to-date`);
-  `packages/react-native/src/methods.ts` regenerated if the API moves.
+- The layer's or format's page in `docs/`, `api.md`, the sidebar (skill `docs-up-to-date`).
+- A public option, setter or getter is declared in Rust and generated (skill `generated-api`): `bun run build` runs
+  `bun run api`, which writes the TypeScript facade, React, the web component, Python and React Native's
+  `packages/react-native/src/methods.ts` again; never edit those by hand.
 - `CHANGELOG.md` `[Unreleased]`, Added.
 - The trades table regenerated if `trades.json` changes (`bun scripts/lint/trades.ts --write`).
 

@@ -20,6 +20,12 @@ how they talk, then follows a frame and a tile through them. The [layout of the 
 lists the folders; [trades, and where their code lives](./contribute/domain) states the rules the code is cut by
 and says, subject by subject (geodesy, projections, labels…), which files compute, draw and expose it.
 
+**Legacy and target.** This page describes the code as it runs today: the former base in `legacy/crates/` (frozen:
+fixes only) and the TypeScript package. The code is moving, in vertical slices, to a target architecture whose
+crates are in `crates/` and never depend on `legacy/`; [the target architecture](./contribute/target) says what it
+holds, what is decided (one `SpatialTree` for every tiled source, WebGPU only, an API generated from Rust) and what is
+still proposed.
+
 ## The pattern
 
 A **functional core in an imperative shell**, close to a hexagonal architecture (ports and adapters):
@@ -379,6 +385,36 @@ reads), keeping its opacity when a tile brings it again.
   for the content it wants, by priority; a decoding worker fetches and decodes it; the engine uploads what comes back
   and drops what fell out of view (a budget of points; the map's GPU memory budget, shared by every layer's tiles,
   unloads the tiles drawn least recently past it).
+
+### A vector tile, from the style to the pixel
+
+A vector basemap drawn as geometry (`tiles.vectors()`), followed through the code as it is today. Paths in
+`packages/typescript/src/` are written from there; the Rust ones from the root.
+
+| # | Step | Where |
+|---|---|---|
+| 1 | The application asks for vector tiles; the map makes a `VectorTiles` and its workers | `map.ts:1682` (`vectorTiles`) |
+| 2 | The style is fetched and its sources resolved | `cartography/vectortiles.ts:116`, `cartography/vectortiles/style.ts:135` (`loadStyle`) |
+| 3 | The style's layers are sent to the basemap workers as a renderer (a style's layers over a source) | `cartography/vectortiles.ts:236` (`renderer`) |
+| 4 | The geometry layer is made: its sublayers, its tiles following the view | `cartography/vectortiles.ts:393` (`vectors`), `cartography/vectortiles/vectors.ts:142` (`vectors`) |
+| 5 | On each move, the tiles in view are asked of the engine | `cartography/vectortiles/vectors.ts:308` (`update`) and `:323`, `legacy/crates/renderers/wgpu/src/engine.rs:389` (`vectorTilesInView`), `legacy/crates/engine/src/api.rs:179`, `legacy/crates/core/src/view/tiles.rs:168` (`select_lifted`) |
+| 6 | Each missing tile is asked of the worker that keeps its source tile | `cartography/vectortiles/vectors.ts:248` (`ask`), `cartography/vectortiles.ts:193` (`request`) |
+| 7 | The worker runs its `vectors` job | `workers/basemap.worker.ts:140` |
+| 8 | The tile is fetched once and decoded (MVT), kept for the tiles that share it | `decoding/basemap/tiles.ts:147` (`tile`), `data/mvt.ts:302` (`decode`) |
+| 9 | Its features are cut to the tile and styled per feature, the style's expressions evaluated | `decoding/basemap/geometry.ts:588` (`cut`), `:313` (`styleSink`), `style/vectorstyle.ts:311` (`evaluate`) |
+| 10 | The cut tile is made ready for the GPU (triangles, line pieces) by the tessellation module, in the worker | `decoding/basemap/geometry.ts:752` (`tessellate`), `legacy/crates/core/src/module.rs:111` (`tessellateVectorTile`), `legacy/crates/core/src/cartography/vector_tiles.rs:317` (`tessellate`) |
+| 11 | Back on the page, the tile waits for its upload, a few milliseconds a frame, then goes into the engine's layer | `cartography/vectors.ts:160` (`setTile`), `:202` (`upload`), `legacy/crates/renderers/wgpu/src/render/layers/vectors/bindings.rs:197` (`setVectorTileMesh`), `legacy/crates/engine/src/api.rs:75`, `legacy/crates/scene/src/cartography/vectors.rs:727` (`install`) |
+| 12 | Each frame, the layer prepares its draw list and wgpu encodes it with the vector shaders | `legacy/crates/renderers/wgpu/src/render/layers/vectors.rs:455` (`prepare`), `legacy/crates/scene/src/cartography/vectors.rs:289` (`prepare`), `legacy/crates/renderers/wgpu/src/render/draw.rs:358` (`encode`), `legacy/crates/core/src/draw/shaders/layers/vectors/fills.wgsl` and `lines.wgsl` |
+
+Two things a reader meets on this path:
+
+- **Two files named `vectors.ts`.** `cartography/vectortiles/vectors.ts` is the function `vectors()`: it reads the
+  style's layers for the engine, follows the view and asks the workers for tiles. `cartography/vectors.ts` is the
+  layer it returns, `VectorLayer`: the engine's layer of tiles, their uploads within a share of each frame, their
+  sublayers and their styles.
+- **The MVT decoding exists twice.** The workers decode vector tiles in TypeScript (`data/mvt.ts`); the native app
+  decodes them in Rust (`legacy/crates/core/src/data/mvt.rs`, used by `apps/native`). Keeping only one is part of
+  [#536](https://github.com/IGNF/isard/issues/536) and of the `isard-layers::vector_tiles` slice of the target.
 
 ## Directions
 

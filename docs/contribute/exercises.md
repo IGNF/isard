@@ -1,17 +1,19 @@
 # Exercises
 
 Katas in the repository itself: each names the files to open and the command that says when it is done, and
-ends with hints, folded, from where to start to the way through: open them one at a time when stuck. Some are
-exercises, to learn a part and then throw away; the others are real gaps of isard, whose pull request is merged.
+ends with hints, folded, from where to start to the way through: open them one at a time when stuck. Katas are
+exercises: their branches and pull requests are never merged into `main`, so that each kata stays the same for the
+next person who does it.
 
 The katas kept have their issue, labelled `kata` ([the list](https://github.com/IGNF/isard/issues?q=label%3Akata)).
 Some start from a branch of their own, one commit on `main`: the failing tests to make pass (1, 2, 5, 6) or the test
-to write (3). Branch off it, and open the pull request with the `kata` label, linked to the issue:
+to write (3). Branch off it; to have your work reviewed, open a pull request with the `kata` label, linked to the
+issue, and close it once reviewed:
 
 ```sh
 git fetch origin && git switch -c trigonometry origin/kata/trigonometry
 # … make the tests pass …
-gh pr create --fill --label kata --body "Closes #461"
+gh pr create --fill --label kata --body "Kata #461, not to merge"
 ```
 
 | | Kata | Difficulty | Time | Issue | Done when | Learns |
@@ -27,8 +29,8 @@ gh pr create --fill --label kata --body "Closes #461"
 | 9 | Blurred circles (`blur`) | hard | a day | [#465](https://github.com/IGNF/isard/issues/465) | the checks, a review | a feature from end to end |
 | 10 | A frame made cheaper | hard | a day, open | [#466](https://github.com/IGNF/isard/issues/466) | `bun run perf` against `main` | measuring, profiling |
 
-The katas with an issue are real gaps of isard: their pull request is merged (10's if it gains). The others (3, 4, 7,
-8) are exercises, thrown away once done.
+The katas with an issue name a real gap of isard: the kata is the exercise, and the gap itself is closed later by an
+ordinary pull request, not by a kata's branch. The others (3, 4, 7, 8) are exercises only, thrown away once done.
 
 ## 1. Trigonometry in styles
 

@@ -3,12 +3,36 @@
 isard's Rust is one workspace (`Cargo.toml` at the root) in two places, while the code moves to its target
 architecture in the same repository:
 
-- **`crates/`**: the target architecture, built from the decisions recorded in
-  [where the domain code lives](../docs/contribute/domain.md). It holds [`geodesy`](geodesy/) (ellipsoids, geoid,
-  projections, ECEF and east-north-up frames) and receives each notion as it is ported.
+- **`crates/`**: the target architecture, described in [the target architecture](../docs/contribute/target.md): its
+  crates, their modules, the shared notions and the rules that go with them, each marked decided or proposed. It
+  holds [`geodesy`](geodesy/) (ellipsoids, geoid, projections, ECEF and east-north-up frames) and receives each
+  notion as it is ported.
 - **[`legacy/crates/`](../legacy/crates/README.md)**: the former base (`core`, `scene`, `engine`, `renderers/*`,
-  `tiles3d`, `lidar`, `weather`, `tools`), which the npm package and the native app still build on. Frozen: fixes only.
+  `tiles3d`, `lidar`, `weather`, `tools`), which the npm package and the native app still build on. Frozen: fixes
+  only. Its rules are those of [where the domain code lives](../docs/contribute/domain.md).
 
 A crate of `crates/` never depends on one of `legacy/` (`bun run lint`, `scripts/lint/dependency-rule.ts`): the
 target is rebuilt notion by notion, not on the code it replaces, so that `legacy/` can go once everything is ported.
 The reverse is allowed, and `apps/` and `packages/` use both.
+
+## Where to start
+
+Today, most code is in `legacy/crates/` and in the TypeScript package; the target column says where the same work
+goes once its crate exists (proposed, to confirm: [the target architecture](../docs/contribute/target.md)). Until
+then, a fix goes to today's place, and a new feature follows [the transition rule](../docs/contribute/target.md#the-transition-rule).
+
+| I want to… | Today (legacy, TypeScript) | Target |
+|---|---|---|
+| change a projection, the geoid, the convergence | `crates/geodesy/src/projection/`, `crates/geodesy/src/geoid.rs`, checked against PROJ (`cargo run -p isard-tools -- proj-check`) | the same: `isard-geodesy` is already the target |
+| add a raster format | `packages/typescript/src/cartography/` (`raster-source.ts`, `archives.ts`, a reader like `cog.ts`), its tests in `packages/typescript/test/cartography/` ([Rasters](../docs/contribute/domain.md#rasters)) | `isard-layers::xyz` |
+| change the vector tiles or their style | `packages/typescript/src/cartography/vectortiles/`, `packages/typescript/src/style/vectorstyle.ts`, `legacy/crates/core/src/cartography/vector_tiles.rs`, `legacy/crates/scene/src/cartography/vectors.rs` | `isard-layers::vector_tiles`; the rules in `isard-data::style` |
+| change the labels | `packages/typescript/src/cartography/symbols.ts`, `legacy/crates/core/src/cartography/symbols/` | what to label in `isard-layers::labels`; SDF text and collisions in `isard-graphic-engine` |
+| read a new 3D Tiles format or extension | `legacy/crates/tiles3d/src/decode/` (the content), `legacy/crates/tiles3d/src/tileset/` (the tree) | `isard-layers::city`; glTF, Draco, KTX2 in `isard-graphic-engine::formats` |
+| change point clouds | `legacy/crates/lidar/src/`, `packages/typescript/src/lidar/` | `isard-layers::lidar` |
+| change the camera, a flat view, the tiles in view | `legacy/crates/core/src/view/camera.rs`, `legacy/crates/core/src/view/tiles.rs` | `isard-map::camera`; the tiles in view in the `SpatialTree` (`isard-graphic-engine::spatial`, `streaming`) |
+| draw a new layer over the ground | its state and draw lists in `legacy/crates/scene/src/<trade>/`, its WGSL in `legacy/crates/core/src/draw/shaders/`, its page API in `legacy/crates/renderers/wgpu/src/render/layers/` | its data type in `isard-layers`; its drawing in `isard-graphic-engine::scene` and `renderer` |
+| add a public option, setter or getter | declared in Rust and generated (`bun run api`; the skill `generated-api`) | the same |
+| move work off the main thread | a basemap worker's job (`packages/typescript/src/workers/`, the skill `add-a-worker-message`) or a module behind a `module` feature | the `Tasks` port of `isard-system` |
+
+The former base's crates, one by one, and its own table of where to start:
+[`legacy/crates/README.md`](../legacy/crates/README.md).

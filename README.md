@@ -19,6 +19,8 @@ Rust core in WebAssembly, a small TypeScript API.
 **[API](https://ideal-adventure-zqn6y6p.pages.github.io/api)** ·
 **[Changelog](CHANGELOG.md)**
 
+<sub>The documentation site is private to the IGNF organization: it opens after a GitHub login with access to IGNF/isard.</sub>
+
 <img src="docs/public/screenshots/hero.jpg" alt="Isard: rings drawn by a shader over the relief of the Mont Blanc, buildings colored by height, communes colored by population, the globe" />
 
 </div>
@@ -167,26 +169,26 @@ drives both. Each crate has its README; [crates/README.md](crates/README.md) gui
 architecture, `legacy/crates/` the former base, frozen (fixes only) while its notions are ported.
 
 ```
-crates/geodesy/    ellipsoids, the French geoid, the projections, the meridians' convergence           tested natively
-legacy/crates/core/       the base (camera, tiles in view, polygons) and the trades' folders                  tested natively
-legacy/crates/tiles3d/    3D Tiles tree, traversal and decoding                                                tested natively
-legacy/crates/lidar/      point clouds: COPC, EPT, Potree, octree hierarchy, traversal, LAZ chunks            tested natively
-legacy/crates/scene/      the scene without a GPU: each layer's state and draw lists, the frame's graph walked  tested natively
-legacy/crates/engine/     the map without a GPU: camera moves, layers, budgets, its host's ports (web, native)  tested natively
-legacy/crates/renderers/wgpu/ the engine exported to JavaScript, on wgpu (WebGPU, or its WebGL2 fallback); natively too
-legacy/crates/renderers/metal/ the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
+crates/geodesy/                 ellipsoids, the French geoid, the projections, the meridians' convergence             tested natively
+legacy/crates/core/             the base (camera, tiles in view, polygons) and the trades' folders                    tested natively
+legacy/crates/tiles3d/          3D Tiles tree, traversal and decoding                                                 tested natively
+legacy/crates/lidar/            point clouds: COPC, EPT, Potree, octree hierarchy, traversal, LAZ chunks              tested natively
+legacy/crates/scene/            the scene without a GPU: each layer's state and draw lists, the frame's graph walked  tested natively
+legacy/crates/engine/           the map without a GPU: camera moves, layers, budgets, its host's ports (web, native)  tested natively
+legacy/crates/renderers/wgpu/   the engine exported to JavaScript, on wgpu (WebGPU, or its WebGL2 fallback); natively too
+legacy/crates/renderers/metal/  the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
 legacy/crates/renderers/scenes/ the scenes both renderers' tests draw alike
-legacy/crates/weather/    the grid module: GRIB2 and NetCDF read into grids, the wind, the flow's particles   tested natively
-legacy/crates/tools/      the command line isard: data reprojected, heights, panoramas prepared before the map tested natively
-packages/typescript/ the npm package isard: GeoMap, layer handles, overlays, workers
-packages/react-native/ the npm package isard-react-native: the map in a React Native app's WebView
-packages/python/   the Python package isard-map: the map as a Jupyter widget (anywidget)
-apps/              the demo, the viewer (local files, a bridge for other apps), the benchmark, the Expo app (mobile/),
-                   the native app (native/: the engine in a window on Metal, Vulkan or DirectX 12, no browser)
-examples/          one page per example; in React (react/), React Native (react-native/), Python (python/)
-docs/              the documentation site (VitePress)
-scripts/           the tools by folder (scripts/README.md): build, test, lint, perf, docs, release, dev
-integrations/qgis/ the QGIS plugin (Python), its server tested with python3 -m unittest; integrations/README.md: the bridge
+legacy/crates/weather/          the grid module: GRIB2 and NetCDF read into grids, the wind, the flow's particles     tested natively
+legacy/crates/tools/            the command line isard: data reprojected, heights, panoramas prepared before the map  tested natively
+packages/typescript/            the npm package isard: GeoMap, layer handles, overlays, workers
+packages/react-native/          the npm package isard-react-native: the map in a React Native app's WebView
+packages/python/                the Python package isard-map: the map as a Jupyter widget (anywidget)
+apps/                           the demo, the viewer (local files, a bridge for other apps), the benchmark, the Expo app (mobile/),
+                                the native app (native/: the engine in a window on Metal, Vulkan or DirectX 12, no browser)
+examples/                       one page per example; in React (react/), React Native (react-native/), Python (python/)
+docs/                           the documentation site (VitePress)
+scripts/                        the tools by folder (scripts/README.md): build, test, lint, perf, docs, release, dev
+integrations/qgis/              the QGIS plugin (Python), its server tested with python3 -m unittest; integrations/README.md: the bridge
 ```
 
 More in [Develop and release](https://ideal-adventure-zqn6y6p.pages.github.io/guide/develop).

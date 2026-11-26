@@ -8,7 +8,7 @@ Run together by `bun run lint` (after biome, before Cargo's fmt and clippy); eac
 | `dependency-rule.ts` | `bun scripts/lint/dependency-rule.ts` | the pure crates depend on no GPU and no browser |
 | `crate-layout.ts` | `bun scripts/lint/crate-layout.ts` | each crate in Cargo's layout (`src/`, `tests/`, `benches/`, `data/`) |
 | `inline-tests.ts` | `bun scripts/lint/inline-tests.ts --check` (without `--check`: moves them back) | Rust unit tests inline at the end of their module |
-| `doc-paths.ts` | `bun scripts/lint/doc-paths.ts` | every path the docs cite from the root (`crates/…`, `legacy/crates/…`, `packages/…`, `scripts/…`…) exists, or from a README's own folder |
+| `doc-paths.ts` | `bun scripts/lint/doc-paths.ts` | every path the docs cite from the root (`crates/…`, `legacy/crates/…`, `packages/…`, `scripts/…`…) exists, or from a README's own folder; none is under `.claude/`, local to a machine |
 | `doc-sizes.ts` | `bun scripts/lint/doc-sizes.ts` | the modules' sizes the docs quote (`docs/architecture.md`, the README) within 10 % of their budgets in `scripts/build/size.ts` |
 
 Reading the output: a rule that holds prints one line saying what it checked; one that does not lists each offence
