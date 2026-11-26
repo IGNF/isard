@@ -12,7 +12,7 @@ goes from the setup to a first pull request, editors and visual tests included, 
 - Requirements: Rust (the version of `rust-toolchain.toml`), `wasm-bindgen-cli` at the version of `Cargo.lock`, Bun.
   Then `bun install`, `bun run build` and, once per clone, `bun run setup:git`: it lets git merge `CHANGELOG.md` by
   its entries (`scripts/release/changelog-merge.ts`), so that branches merged one after the other no longer conflict on
-  `[Unreleased]`.
+  `[Unreleased]`. With a code assistant, also `bun run setup:agents` (see `AGENTS.md`).
 
 ## Where new code goes
 

@@ -1,16 +1,16 @@
 ---
 name: katas
-description: Garde les katas de l'atelier isard à jour — les branches kata/* (un commit sur main : les tests qui échouent ou le test à écrire) refaites sur le main actuel après une réorganisation ou un déplacement de fichiers, docs/contribute/exercises.md aux bons chemins, chaque kata vérifié (il échoue comme annoncé, sa commande « Done when » existe). À utiliser après un merge qui déplace ou renomme des fichiers (#499, #526…), avant l'atelier iTowns (24–27 novembre 2026), ou quand l'utilisateur parle des katas, des exercices ou de l'atelier.
+description: Keeps the isard workshop's katas up to date — the kata/* branches (one commit on main: the failing tests or the test to write) rebuilt on the current main after a reorganization or a file move, docs/contribute/exercises.md at the right paths, each kata checked (it fails as announced, its "Done when" command exists). Use after a merge that moves or renames files (#499, #526…), before the iTowns workshop (24–27 November 2026), or when the user talks about the katas, the exercises (« exercices ») or the workshop (« atelier »).
 ---
 
-# Les katas d'isard
+# isard's katas
 
-`docs/contribute/exercises.md` liste les katas. Certains partent d'une branche `kata/<nom>` sur origin : **un seul
-commit sur main** qui ajoute les tests à faire passer (1, 2, 5, 6) ou le test à écrire (3). Un participant fait
-`git switch -c <nom> origin/kata/<nom>`. Une branche dont le commit touche un chemin qui n'existe plus sur main est
-cassée pour l'atelier.
+`docs/contribute/exercises.md` lists the katas. Some start from a `kata/<name>` branch on origin: **a single
+commit on main** that adds the tests to make pass (1, 2, 5, 6) or the test to write (3). A participant runs
+`git switch -c <name> origin/kata/<name>`. A branch whose commit touches a path that no longer exists on main is
+broken for the workshop.
 
-## 1. Trouver ce qui est périmé
+## 1. Finding what is stale
 
 ```sh
 cd "$(git rev-parse --show-toplevel)" && git fetch origin
@@ -21,38 +21,38 @@ for b in $(git ls-remote origin 'refs/heads/kata/*' | awk '{print $2}' | sed 's#
 done
 ```
 
-Puis les chemins cités par `exercises.md` : chaque `` `chemin` `` qui ressemble à un fichier doit exister sur main.
+Then the paths cited by `exercises.md`: every `` `path` `` that looks like a file must exist on main.
 
-## 2. Refaire une branche
+## 2. Rebuilding a branch
 
-Dans un worktree à part du scratchpad (jamais dans le checkout principal) :
+In a separate worktree in the scratchpad (never in the main checkout):
 
 ```sh
-git worktree add -B kata/<nom> <scratchpad>/kata-<nom> origin/main
+git worktree add -B kata/<name> <scratchpad>/kata-<name> origin/main
 ```
 
-Réappliquer le **contenu** du commit d'origine (`git show origin/kata/<nom>`) aux nouveaux chemins (un fichier déplacé :
-le retrouver par son contenu, `git log --follow`, ou la table des métiers de `docs/contribute/domain.md`). Le message
-de commit reste celui d'origine. Vérifier :
+Reapply the **content** of the original commit (`git show origin/kata/<name>`) to the new paths (a moved file:
+find it by its content, `git log --follow`, or the trades table of `docs/contribute/domain.md`). The commit
+message stays the original one. Check:
 
-- les tests du kata **échouent comme annoncé** (le `todo!`, les assertions des tests à faire passer) et rien d'autre
-  ne casse : `bun test <fichier>` ou `cargo test -p <crate> <test>` ;
-- le lint passe sur les fichiers touchés (`biome`, `cargo fmt --check`, `scripts/lint/inline-tests.ts --check`), puisque le
-  participant partira de là ;
-- la branche est toujours **un seul commit** sur `origin/main`.
+- the kata's tests **fail as announced** (the `todo!`, the assertions of the tests to make pass) and nothing else
+  breaks: `bun test <file>` or `cargo test -p <crate> <test>`;
+- the lint passes on the touched files (`biome`, `cargo fmt --check`, `scripts/lint/inline-tests.ts --check`), since the
+  participant will start from there;
+- the branch is still **a single commit** on `origin/main`.
 
-## 3. Publier
+## 3. Publishing
 
-Remplacer une branche distante est une réécriture : **le demander à l'utilisateur** avant, en donnant pour chaque branche
-l'ancien et le nouveau commit. Puis `git push --force-with-lease=kata/<nom>:<ancien sha> origin kata/<nom>`, et retirer
-le worktree. Si le push est refusé par les permissions, donner la commande exacte à l'utilisateur (`! cd … && git push …`).
+Replacing a remote branch is a rewrite: **ask the user** first, giving for each branch
+the old and the new commit. Then `git push --force-with-lease=kata/<name>:<old sha> origin kata/<name>`, and remove
+the worktree. If the push is refused by the permissions, give the user the exact command (`! cd … && git push …`).
 
-## 4. La doc
+## 4. The docs
 
-`exercises.md` : chemins, noms de fichiers et commandes « Done when » à jour ; ce fichier vit dans le dépôt, donc sa
-correction passe par une PR (avec le reste du changement qui a déplacé les fichiers, de préférence).
+`exercises.md`: paths, file names and "Done when" commands up to date; this file lives in the repo, so its
+fix goes through a PR (preferably with the rest of the change that moved the files).
 
-## 5. Compte rendu
+## 5. Report
 
-Un tableau branche → périmée ? → refaite (ancien → nouveau commit) → échoue comme annoncé ? → poussée ? ; les chemins
-corrigés dans `exercises.md` ; ce qui attend l'accord de l'utilisateur.
+A table branch → stale? → rebuilt (old → new commit) → fails as announced? → pushed?; the paths
+fixed in `exercises.md`; what waits for the user's approval.

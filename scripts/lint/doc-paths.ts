@@ -1,7 +1,7 @@
 /**
  * The paths the docs cite exist, checked in `bun run lint`: every path from the repository's root (`crates/…`,
  * `packages/…`, `apps/…`, `scripts/…`, `examples/…`, `tests/…`, `docs/…`…) in the site's pages (`docs/**`, its theme in
- * `docs/.vitepress`), the READMEs and CONTRIBUTING.md. A README may cite a path from its own folder (a crate's
+ * `docs/.vitepress`), the READMEs, CONTRIBUTING.md, AGENTS.md and the skills and agents in `.agents/`. A README may cite a path from its own folder (a crate's
  * `tests/proj.rs`). A file moved or renamed without its mentions fails here rather than leaving a reader on a dead
  * path. A path with a placeholder (`crates/<crate>/`, `*`) is a pattern, not a path, what a command writes
  * (`tests/visual/out` and `report`, the site's `docs/public/live`, `sandbox` and `stackblitz`, a build's `dist` and
@@ -41,6 +41,9 @@ const sources = [
   ...filesOf(join(root, 'crates'), /^README\.md$/),
   ...filesOf(join(root, 'apps'), /^README\.md$/),
   ...filesOf(join(root, 'scripts'), /^README\.md$/),
+  // The skills and agents of code assistants: a stale path there is a guide that misleads
+  ...filesOf(join(root, '.agents'), /\.md$/),
+  join(root, 'AGENTS.md'),
   join(root, 'README.md'),
   join(root, 'CONTRIBUTING.md'),
 ];

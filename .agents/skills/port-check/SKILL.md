@@ -1,91 +1,93 @@
 ---
 name: port-check
-description: Vérifie un changement du rendu sur les deux backends du moteur wgpu — build, `bun run port` en WebGPU et en fallback WebGL2, comparaison avec le rendu de main. À utiliser après un changement du dessin, d'un shader ou d'une texture du moteur (crates/renderers/wgpu), avant de le committer, ou quand l'utilisateur demande de vérifier un exemple en WebGPU, sur le fallback, ou de comparer à main.
+description: Checks a rendering change on both backends of the wgpu engine — build, `bun run port` on WebGPU and on the WebGL2 fallback, comparison with main's rendering. Use after a change of the engine's drawing, a shader or a texture (crates/renderers/wgpu), before committing it, or when the user asks to check an example on WebGPU, on the fallback, or to compare with main (« comparer à main »).
 ---
 
-# Vérifier un rendu sur WebGPU et sur le fallback WebGL2
+# Checking a rendering on WebGPU and on the WebGL2 fallback
 
-Le moteur (`crates/renderers/wgpu`, issue #146, fusionné par la PR #147) est construit deux fois : `isard_webgpu` et
-`isard_webgl2` (feature `webgl`). WebGPU est la cible principale ; une limite du seul fallback WebGL2 est acceptable si
-elle est notée. `crates/renderers/wgpu/README.md` fait foi (où sont les choses, pièges rencontrés) : relire « Pitfalls
-met » avant de commencer.
+> **WebGL2 is being removed (decided 26/11/2026): on the web, isard is WebGPU only.** New work targets WebGPU; the WebGL2 steps below stay only until the removal lands, then go.
 
-## 1. Construire
+The engine (`crates/renderers/wgpu`, issue #146, merged by PR #147) is built twice: `isard_webgpu` and
+`isard_webgl2` (feature `webgl`). WebGPU is the main target; a limit of the WebGL2 fallback alone is acceptable if
+it is noted. `crates/renderers/wgpu/README.md` is authoritative (where things are, pitfalls met): reread "Pitfalls
+met" before starting.
+
+## 1. Building
 
 ```sh
-bun run build      # isard_webgpu, isard_webgl2 et le reste ; lire tout le tableau des tailles
+bun run build      # isard_webgpu, isard_webgl2 and the rest; read the whole size table
 ```
 
-Le build échoue sur une erreur WGSL seulement si naga la voit ; les autres arrivent comme erreurs GPU dans la console,
-que `bun run port` rapporte. Les erreurs de wgpu-hal sur GL (`log::error!`) n'arrivent **pas** dans la console : un
-rendu noir ou vide sur le fallback sans aucune erreur est le signe d'un piège GL silencieux.
+The build fails on a WGSL error only if naga sees it; the others arrive as GPU errors in the console,
+which `bun run port` reports. wgpu-hal's errors on GL (`log::error!`) do **not** reach the console: a
+black or empty rendering on the fallback without any error is the sign of a silent GL pitfall.
 
-## 2. Lancer les exemples touchés
+## 2. Running the touched examples
 
 ```sh
-bun run port <exemples>                       # WebGPU puis le fallback WebGL2 (WebGPU caché à la page)
-bun run port <ex> --renderer=webgl2           # un seul rendu
-bun run port <ex> --camera='{"zoom":15,"pitch":60}'   # la vue où le changement se voit (map.setCamera)
-bun run port <ex> --query='?…' --size=640x400 # comme un test visuel (même taille que les baselines)
+bun run port <examples>                       # WebGPU then the WebGL2 fallback (WebGPU hidden from the page)
+bun run port <ex> --renderer=webgl2           # one rendering only
+bun run port <ex> --camera='{"zoom":15,"pitch":60}'   # the view where the change shows (map.setCamera)
+bun run port <ex> --query='?…' --size=640x400 # as a visual test (same size as the baselines)
 bun run port <ex> --wait=15000                # plus de temps de chargement (photomaillages, panoramas)
 ```
 
-Les versions React Native (`react-native/<ex>`) chargent isard depuis jsDelivr : `port` leur sert le build local,
-comme les tests visuels ; la capture s'appelle alors `port-react-native-<ex>-<rendu>.png`. Leur carte est dans une
-iframe : `--camera` n'y règle pas la vue.
+The React Native versions (`react-native/<ex>`) load isard from jsDelivr: `port` serves them the local build,
+like the visual tests; the capture is then named `port-react-native-<ex>-<renderer>.png`. Their map is in an
+iframe: `--camera` does not set the view there.
 
-`--camera` est évalué tel quel après `setCamera(` : on peut y glisser un appel de plus sur la carte
-(`--camera='{}); window.__isardMaps[0].setSun({azimuth:250,altitude:15}'`) pour régler un état sans toucher à
-l'exemple.
+`--camera` is evaluated as is after `setCamera(`: one more call on the map can be slipped in
+(`--camera='{}); window.__isardMaps[0].setSun({azimuth:250,altitude:15}'`) to set a state without touching
+the example.
 
-Linux : `CHROME_PATH=…`, `--angle=vulkan` pour le GPU en headless, `https_proxy` derrière le proxy IGN. Les captures
-`port-<exemple>-<rendu>.png` sont écrites dans le dossier courant : lancer depuis le scratchpad, et les **regarder**
-avec Read, pas seulement lire la sortie. Une image côte à côte (WebGPU | WebGL2) se compare mieux.
+Linux: `CHROME_PATH=…`, `--angle=vulkan` for the GPU in headless, `https_proxy` behind the IGN proxy. The captures
+`port-<example>-<renderer>.png` are written to the current folder: run from the scratchpad, and **look** at them
+with Read, not only at the output. A side-by-side image (WebGPU | WebGL2) compares better.
 
-Pour chaque exemple et chaque rendu, relever :
-- les erreurs de la page et les avertissements WebGL (`INVALID_OPERATION…`) ;
-- ce que montre la capture : le changement visible, rien de cassé autour (labels, relief, ombres, nuit).
+For each example and each renderer, note:
+- the page's errors and the WebGL warnings (`INVALID_OPERATION…`);
+- what the capture shows: the visible change, nothing broken around it (labels, relief, shadows, night).
 
-Choisir les exemples qui exercent le changement, plus `basic relief globe` comme garde-fous. Un rendu se vérifie aussi
-en mouvement et de nuit quand il a un rendu nocturne (`vector-night`).
+Choose the examples that exercise the change, plus `basic relief globe` as safeguards. A rendering is also checked
+in motion and at night when it has a night rendering (`vector-night`).
 
-## 3. Comparer avec main
+## 3. Comparing with main
 
-La référence est le rendu de main :
-- **baseline visuelle** quand l'exemple en a une : `tests/visual/baseline/<exemple>.png` (640×400, fallback WebGL2
-  sous SwiftShader, données enregistrées), donc `--size=640x400` et la même query ; les données réelles peuvent
-  différer des fixtures, ne comparer que ce que le changement dessine ;
-- sinon **main construit à part**, dans le scratchpad :
-  `git worktree add <scratchpad>/main-wt main`, `bun install` dedans,
-  `CARGO_TARGET_DIR=<scratchpad>/target-main bun run build` (un `target-main` dans le dépôt est indexé par l'IDE),
-  copier `scripts/test/port.ts` dans son `scripts/`, puis la même capture à la même caméra ; supprimer après
+The reference is main's rendering:
+- **visual baseline** when the example has one: `tests/visual/baseline/<example>.png` (640×400, WebGL2 fallback
+  under SwiftShader, recorded data), hence `--size=640x400` and the same query; real data may
+  differ from the fixtures, compare only what the change draws;
+- otherwise **main built separately**, in the scratchpad:
+  `git worktree add <scratchpad>/main-wt main`, `bun install` in it,
+  `CARGO_TARGET_DIR=<scratchpad>/target-main bun run build` (a `target-main` in the repo is indexed by the IDE),
+  copy `scripts/test/port.ts` into its `scripts/`, then the same capture at the same camera; delete afterwards
   (`git worktree remove --force …`).
 
-Mesurer l'écart avec pixelmatch (dans les devDependencies) plutôt qu'à l'œil, et le donner en % de pixels dans le
-message de commit (« as main's (0.02 % of the pixels apart) »). Un écart qui reste : le comprendre (précision, ordre de
-dessin, différence voulue) avant de l'accepter.
+Measure the gap with pixelmatch (in the devDependencies) rather than by eye, and give it in % of pixels in the
+commit message ("as main's (0.02 % of the pixels apart)"). A gap that remains: understand it (precision, draw
+order, intended difference) before accepting it.
 
-`bun run test:visual` ne teste que le fallback WebGL2 (pas de WebGPU sous SwiftShader) : le lancer aussi sur les
-exemples touchés. Un résultat qui alterne entre deux valeurs stables d'un run à l'autre est un état qui dépend de
-l'ordre d'arrivée (relief, tuiles, relectures asynchrones), pas du bruit : en chercher la cause avant de régénérer.
-Une baseline régénérée sur Mac peut s'écarter de celle des runners IGNF (vector-3d : 0,51 %) ; les images de la CI
-se récupèrent par `gh run download <id> --repo IGNF/isard -n visual-diffs-<n>`.
+`bun run test:visual` tests only the WebGL2 fallback (no WebGPU under SwiftShader): run it too on the
+touched examples. A result that alternates between two stable values from one run to the next is a state that depends on
+arrival order (relief, tiles, asynchronous readbacks), not noise: look for its cause before regenerating.
+A baseline regenerated on a Mac can differ from the IGNF runners' one (vector-3d: 0.51 %); the CI's images
+are retrieved with `gh run download <id> --repo IGNF/isard -n visual-diffs-<n>`.
 
-## 4. Pièges du fallback WebGL2 déjà rencontrés
+## 4. WebGL2 fallback pitfalls already met
 
-- wgpu-hal devine le type GL d'une texture à sa création d'après ses couches : une couche → 2D, six couches carrées →
-  cube map ; une vue `D2Array` dessus lit du noir. Toujours `render::array_layers(n)`.
-- Pas de sampler de comparaison sur un tableau de profondeur : comparer à la main dans des couches couleur.
-- Deux `@group(0) @binding(0)` dans un même module WGSL : refusé, séparer les modules.
-- Les couches personnalisées (`addCustomLayer`) ne sont pas dessinées sur le fallback, par choix.
+- wgpu-hal guesses a texture's GL type at its creation from its layers: one layer → 2D, six square layers →
+  cube map; a `D2Array` view on it reads black. Always `render::array_layers(n)`.
+- No comparison sampler on a depth array: compare by hand in color layers.
+- Two `@group(0) @binding(0)` in the same WGSL module: refused, split the modules.
+- Custom layers (`addCustomLayer`) are not drawn on the fallback, by choice.
 
 ## 5. Performance
 
-Un changement du dessin se mesure (`bun run profile <ex>`, `PROFILE=1 bun run build` pour les temps GPU par partie) :
-voir la skill `perf-mesure`.
+A drawing change is measured (`bun run profile <ex>`, `PROFILE=1 bun run build` for the GPU times per part):
+see the skill `perf-measure`.
 
-## 6. Compte rendu et commit
+## 6. Report and commit
 
-Donner un tableau exemple × rendu (erreurs, écart à main) et les captures utiles. Un piège wgpu/WGSL/naga nouveau va
-en une ligne dans « Pitfalls met » de `crates/renderers/wgpu/README.md`. Le message de commit dit quoi et comment, les
-exemples vérifiés et l'écart à main. Jamais de mention de Claude ni d'IA (pas de Co-Authored-By).
+Give a table example × renderer (errors, gap to main) and the useful captures. A new wgpu/WGSL/naga pitfall goes
+as one line in "Pitfalls met" of `crates/renderers/wgpu/README.md`. The commit message says what and how, the
+examples checked and the gap to main. Never a mention of Claude or AI (no Co-Authored-By).

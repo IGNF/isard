@@ -1,0 +1,48 @@
+---
+name: generated-api
+description: What, in isard, is declared in Rust and generated (wasm-facade) — the TypeScript facade, React, the web component, Python, React Native, the reference — and what stays hand-written, so that no gesture writes by hand what should be generated. Use before adding or changing an option, a setter, a getter, an event, a class or a public method, when designing an SDK class, and when the user talks about generation (« génération »), facade (« façade »), wasm-facade or "maintaining only the Rust" (« ne maintenir que le Rust »).
+---
+
+# The API generated from Rust
+
+The iTowns team wants to maintain only Rust. The target: **all of `packages/` generated** from the Rust declarations
+(tracked in issue #9 of IGNF/wasm-facade). Writing by hand what can be declared adds code to maintain in two
+languages.
+
+## What is declared (attributes `#[cfg_attr(isard_api, api(...))]`, read by wasm-facade)
+
+| Notion | Rust declaration | Generated |
+|---|---|---|
+| a layer's options, their defaults | struct with `api(layer)` / `api(default = "…")` | TS options, defaults, React, Python |
+| setting changeable after creation | field with `engine = "<jsName>"`, `store`, `getter` | setter, getter (the copy kept in the generated facade, `settings.<store>`), attribute of `<isard-map>`, Python method |
+| event | enum with `api(events, host = "…")`, one variant per event | `interface …Events`, `on(type, listener)` that returns the stop, protected `emit` |
+| callback | `js_sys::Function` parameter with `callback = "(…) => …"` | the typed parameter |
+| call to the engine | `js_name` method of a `#[wasm_bindgen] impl Engine` block | its signature in `scripts/build/api.json`, checked by `wasm-facade check` |
+
+Full reference of the attributes: the wasm-facade README (`~/dev/wasm-facade/README.md`, or the npm package
+`wasm-facade`). isard's configuration: `wasm-facade.toml`, plugins in `scripts/build/api/targets/`. The generated
+files (`*.api.ts`, `*.api.tsx`, `_map_api.py`) are not in git; `scripts/build/api.json`, the contract, is.
+
+## What stays hand-written
+
+Only what has no equivalent in Rust: the web host layer.
+- the DOM: markers, popups, controls, gestures and pointer events;
+- the workers' host (the pool, `postMessage`): the web implementation of the `Tasks` port;
+- the loading of the wasm modules (`engine-loader.ts`).
+
+This layer stays thin and stable. A domain rule or a computation never goes there.
+
+## The steps, for every public gesture
+
+1. Declare it in Rust, in the module of its trade (`place-the-code`).
+2. If a wasm-facade pattern is missing (the getter of a layer's style, for example), **extend the pattern**:
+   `scripts/build/api/patterns.ts` for isard, or wasm-facade itself if it is a generic case. Do not write that one
+   member by hand next to the generated members.
+3. `bun run api` (or `bun run build`), then `bun run lint`, which runs `wasm-facade check`.
+4. Reread the generated TS as a user would read it: names, docs, types.
+
+## Warning signs
+
+- A public SDK class written entirely by hand, while its options and its settings exist in Rust.
+- Docs written in TS for a member declared in Rust.
+- A `*.api.ts` file modified by hand (it will be overwritten at the next build).

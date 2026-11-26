@@ -9,16 +9,24 @@ The procedures of the repository are in `.agents/`, in plain Markdown that any t
 
 - `.agents/skills/<name>/SKILL.md`: one procedure each (the Agent Skills format: a front matter with `name` and
   `description`, the description saying when to use it). Before a task, read the skills whose description matches it:
-  where code goes (`placer-le-code`), how a class is shaped (`revue-classes`), each code gesture (`ajouter-un-setter`,
-  `ajouter-un-export-wasm`, `signaler-une-erreur`…), porting to the target architecture (`porter-vers-la-cible`),
-  checks before a merge (`avant-merge`).
+  where code goes (`place-the-code`), how a class is shaped (`class-review`), each code gesture (`add-a-setter`,
+  `add-a-wasm-export`, `report-an-error`…), porting to the target architecture (`port-to-the-target`),
+  checks before a merge (`before-merge`).
 - `.agents/agents/<name>.md`: reviewers with a narrow task (structure, geodesy, performance, an independent review of
   generated code). A tool without sub-agents can follow one as a checklist.
 
-The skills are written in French, the code and its identifiers in English.
+Skills, agents, code and identifiers are in English.
 
-A tool that looks for its skills in a folder of its own points to these by a symbolic link from that folder (never a
-copy: two copies would diverge). Each tool's own folder stays out of git.
+## Setup, once per clone
+
+```sh
+bun run setup:agents
+```
+
+A tool that looks for its skills in a folder of its own gets a symbolic link from that folder to `.agents/skills` and
+`.agents/agents` (never a copy: two copies would diverge; a junction on Windows). Run again, it changes nothing. A
+folder already there (the copy of an older checkout) is moved aside to `<name>.old`, never deleted. The tools' own
+folders stay out of git; the list of them is `TOOL_FOLDERS` in `scripts/dev/agents-links.ts`.
 
 ## Commits
 
