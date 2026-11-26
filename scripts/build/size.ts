@@ -157,7 +157,9 @@ export const BUDGETS = {
   // 827.6 the backdrop's materials in a layout each, of their uniforms' size (Firefox drew no globe without)      +0.4
   // 826.4 lowered: the WebGL2 fallback removed, its splats' plumbing (`TileExtra`, the workers' sorts) and the
   //       `webgl` cfgs gone                                                                                   -1.2
-  'isard_webgpu_bg.wasm': 826.4,
+  // 827.6 the lines on the relief cut where they pass behind the eye, not left out (a street under a camera close to
+  //       the ground drawn), their width against the center at its altitude: the lines' shaders               +1.2
+  'isard_webgpu_bg.wasm': 827.6,
   // isard_webgl2_bg.wasm's budget gone with the WebGL2 fallback: on the web, isard is WebGPU only (decided
   // 26/11/2026); the browsers without WebGPU get a clear error, no second engine
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
