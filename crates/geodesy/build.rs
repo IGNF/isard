@@ -9,6 +9,65 @@ use manifest::{Entry, Layer};
 use std::fmt::Write as _;
 use std::path::Path;
 
+/// The Rust file `src/geoid.rs` includes: the margins and fades, the base grids, the island grids, then what each grid
+/// is. Writing into a `String` cannot fail; the `?` only carries `std::fmt::Write`'s result.
+fn generated(manifest: &manifest::Manifest, base: &[String], islands: &[String]) -> Result<String, std::fmt::Error> {
+    let mut out = String::from("// Made by build.rs from data/geoid/grids.json: not to edit\n\n");
+
+    writeln!(
+        out,
+        "/// Beyond a grid, its edge value holds this far (degrees: Corsica's south, the coasts)\npub(super) const MARGIN: f64 = {:?};",
+        manifest.margin
+    )?;
+    writeln!(
+        out,
+        "/// Then fades smoothly to 0 over this distance (degrees): no step in the surface at the border of the grid\npub(super) const FADE: f64 = {:?};",
+        manifest.fade
+    )?;
+    writeln!(
+        out,
+        "/// An island's grid fades in over this distance inside its edge (degrees: at sea, short of the land)\npub(super) const ISLAND_EDGE: f64 = {:?};\n",
+        manifest.island_edge
+    )?;
+
+    writeln!(
+        out,
+        "/// The territories' grids, each held beyond its edge over `MARGIN` then faded over `FADE`; the first a place is in \
+         wins\npub(super) const SOURCES: [Source; {}] = [\n{}];\n",
+        base.len(),
+        base.concat()
+    )?;
+
+    writeln!(
+        out,
+        "/// The islands with altitudes of their own next to a grid above, within its margin: each laid over it, faded in \
+         across `ISLAND_EDGE` inside its edge\npub(super) const ISLAND_SOURCES: [Source; {}] = [\n{}];",
+        islands.len(),
+        islands.concat()
+    )?;
+
+    writeln!(
+        out,
+        "\n/// What each grid is, the base grids first\npub(super) const GRIDS: [super::GeoidGrid; {}] = [",
+        manifest.grids.len()
+    )?;
+    for g in &manifest.grids {
+        writeln!(
+            out,
+            "    super::GeoidGrid {{ name: {:?}, territory: {:?}, proj: {:?}, datum: {:?}, island: {}, within: {:?} }},",
+            g.name,
+            g.territory,
+            g.proj,
+            g.datum,
+            g.layer == Layer::Island,
+            g.within
+        )?;
+    }
+    writeln!(out, "];")?;
+
+    Ok(out)
+}
+
 /// A grid's `Source`, its file checked against its size
 fn source(entry: &Entry, dir: &Path) -> Result<String, String> {
     let file = dir.join(format!("{}.bin", entry.name));
@@ -62,56 +121,7 @@ fn main() {
             .collect()
     };
     let (base, islands) = (of(Layer::Base), of(Layer::Island));
-    let infos = manifest.grids.iter().fold(String::new(), |mut infos, g| {
-        let _ = writeln!(
-            infos,
-            "    super::GeoidGrid {{ name: {:?}, territory: {:?}, proj: {:?}, datum: {:?}, island: {}, within: {:?} }},",
-            g.name,
-            g.territory,
-            g.proj,
-            g.datum,
-            g.layer == Layer::Island,
-            g.within
-        );
-
-        infos
-    });
-    let mut out = String::from("// Made by build.rs from data/geoid/grids.json: not to edit\n\n");
-    let _ = writeln!(
-        out,
-        "/// Beyond a grid, its edge value holds this far (degrees: Corsica's south, the coasts)\npub(super) const MARGIN: f64 = {:?};",
-        manifest.margin
-    );
-    let _ = writeln!(
-        out,
-        "/// Then fades smoothly to 0 over this distance (degrees): no step in the surface at the border of the grid\npub(super) const FADE: f64 = {:?};",
-        manifest.fade
-    );
-    let _ = writeln!(
-        out,
-        "/// An island's grid fades in over this distance inside its edge (degrees: at sea, short of the land)\npub(super) const ISLAND_EDGE: f64 = {:?};\n",
-        manifest.island_edge
-    );
-    let _ = writeln!(
-        out,
-        "/// The territories' grids, each held beyond its edge over `MARGIN` then faded over `FADE`; the first a place is in \
-         wins\npub(super) const SOURCES: [Source; {}] = [\n{}];\n",
-        base.len(),
-        base.concat()
-    );
-    let _ = writeln!(
-        out,
-        "/// The islands with altitudes of their own next to a grid above, within its margin: each laid over it, faded in \
-         across `ISLAND_EDGE` inside its edge\npub(super) const ISLAND_SOURCES: [Source; {}] = [\n{}];",
-        islands.len(),
-        islands.concat()
-    );
-    let _ = writeln!(
-        out,
-        "\n/// What each grid is, the base grids first\npub(super) const GRIDS: [super::GeoidGrid; {}] = [\n{}];",
-        manifest.grids.len(),
-        infos
-    );
+    let out = generated(&manifest, &base, &islands).unwrap_or_else(|e| fail(e.to_string()));
 
     let target = Path::new(&std::env::var("OUT_DIR").unwrap_or_else(|e| fail(e.to_string()))).join("geoid_grids.rs");
 
