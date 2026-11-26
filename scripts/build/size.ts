@@ -152,7 +152,9 @@ export const BUDGETS = {
   //       drawing them alone, as any backend                                                                    +1.3
   // 826.7 the 3D Tiles layer's loading in isard-engine (`isard_engine::tiles3d`: fetched, selected, uploaded through
   //       its backend, `TileBackend`), wgpu's part its uploads of the browser's bitmaps and the fallback's sorts  +1.9
-  'isard_webgpu_bg.wasm': 826.7,
+  // 827.2 a WebGPU exception caught where the 3D Tiles' pipelines are made (`gpu::catching`), the Engine left usable;
+  //       an empty group in place of the splats' missing one (Firefox)                                       +0.5
+  'isard_webgpu_bg.wasm': 827.2,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -259,7 +261,8 @@ export const BUDGETS = {
   // 1701.0 the page's shader layers the scene's custom layer, its inputs declared by the core                 +6.0
   // 1701.6 the probes in isard-engine, wgpu drawing them alone                                               +0.6
   // 1704.7 the 3D Tiles layer's loading in isard-engine, wgpu's part its uploads and the fallback's sorts      +3.1
-  'isard_webgl2_bg.wasm': 1704.7,
+  // 1705.1 a WebGPU exception caught where the 3D Tiles' pipelines are made                                 +0.4
+  'isard_webgl2_bg.wasm': 1705.1,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
@@ -368,7 +371,8 @@ export const BUDGETS = {
   // 41.3 `renderXrTexture`, `requestPickXr` (#185)                                                     +0.7
   // 41.4 `addRaster`'s blank tiles                                                                    +0.1
   // 42.0 a cloud cut in files: followPointCloudFiles, pointCloudFiles, the workers' loadLidarHdTile        +0.6
-  bindings: 42.0,
+  // 42.2 `addTiles3d` throwing the browser's exception, its closure called through `Function.call`        +0.2
+  bindings: 42.2,
   /** The other modules' bindings in dist/wasm (wasm-bindgen): the WebGL2 fallback's, imported on the main thread where a
    * browser has no WebGPU, the grid module's, and those the workers bundle a copy of (3D Tiles, SOG, Potree,
    * tessellation) */

@@ -46,21 +46,27 @@ impl Engine {
     /// `geoid`: its heights are altitudes (NGF-IGN69), each tile raised by the French geoid onto the relief.
     ///
     /// The tileset is read later: a bad one leaves the layer empty
+    ///
+    /// # Errors
+    ///
+    /// The browser refused to create the 3D Tiles' pipelines, made with the first layer (`gpu::catching`)
     #[wasm_bindgen(js_name = addTiles3d)]
-    pub fn add_tiles3d(&mut self, url: String, max_error: f64, geoid: Option<bool>) -> u32 {
+    pub fn add_tiles3d(&mut self, url: String, max_error: f64, geoid: Option<bool>) -> Result<u32, crate::host::Error> {
         let gpu = (&self.gpu.device, &self.gpu.queue, self.shared.as_ref());
-        let mut layer = Tiles3dLayer::new(
-            gpu,
-            url,
-            max_error,
-            #[cfg(target_arch = "wasm32")]
-            self.loader.clone(),
-            &self.redraw,
-        );
+        let mut layer = crate::gpu::catching(|| {
+            Tiles3dLayer::new(
+                gpu,
+                url,
+                max_error,
+                #[cfg(target_arch = "wasm32")]
+                self.loader.clone(),
+                &self.redraw,
+            )
+        })?;
 
         layer.geoid = geoid.unwrap_or(false);
 
-        self.add_layer(Box::new(layer))
+        Ok(self.add_layer(Box::new(layer)))
     }
 
     /// Screen-space error threshold, opacity, size of the points (CSS pixels, 2 if not given) and color (RGB 0-1, empty

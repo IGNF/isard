@@ -1082,7 +1082,9 @@ fn tileset_picture(name: &str, clip: bool) {
 
     set_network(Some(Rc::new(Server)));
     set_decoder(Some(Rc::new(Png)));
-    engine.add_tiles3d(TILESET_URL.to_owned(), 16.0, None);
+    engine
+        .add_tiles3d(TILESET_URL.to_owned(), 16.0, None)
+        .expect("a 3D Tiles layer");
     if clip {
         engine.set_clip_volume(&TILESET_CLIP, &[], &TILESET_SECTION);
     }
@@ -1117,7 +1119,9 @@ fn tiles3d_ktx2() {
 
     set_network(Some(Rc::new(Server)));
     set_decoder(Some(Rc::new(Png)));
-    engine.add_tiles3d(KTX2_TILESET_URL.to_owned(), 16.0, None);
+    engine
+        .add_tiles3d(KTX2_TILESET_URL.to_owned(), 16.0, None)
+        .expect("a 3D Tiles layer");
     engine.set_camera(lon, lat, KTX2_ZOOM, 55.0, 0.0);
     draw_loaded(&mut engine);
 
@@ -1149,7 +1153,9 @@ fn tiles3d_features() {
     set_network(Some(Rc::new(Server)));
     set_decoder(Some(Rc::new(Png)));
 
-    let layer = engine.add_tiles3d(FEATURES_TILESET_URL.to_owned(), 16.0, None);
+    let layer = engine
+        .add_tiles3d(FEATURES_TILESET_URL.to_owned(), 16.0, None)
+        .expect("a 3D Tiles layer");
 
     engine.set_tiles3d_feature_colors(
         layer,
@@ -1199,7 +1205,9 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
 
     set_network(Some(Rc::new(Server)));
     set_decoder(Some(Rc::new(Png)));
-    engine.add_tiles3d(SPLATS_TILESET_URL.to_owned(), 16.0, None);
+    engine
+        .add_tiles3d(SPLATS_TILESET_URL.to_owned(), 16.0, None)
+        .expect("a 3D Tiles layer");
     if let Some(clip) = clip {
         engine.set_clip_volume(clip, &[], &[]);
     }
