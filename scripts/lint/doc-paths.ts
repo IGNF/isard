@@ -5,7 +5,9 @@
  * `tests/proj.rs`). A file moved or renamed without its mentions fails here rather than leaving a reader on a dead
  * path. A path with a placeholder (`crates/<crate>/`, `*`) is a pattern, not a path, what a command writes
  * (`tests/visual/out` and `report`, the site's `docs/public/live`, `sandbox` and `stackblitz`, a build's `dist` and
- * the package's `src/wasm`) is not there before it runs, and the CHANGELOG is history: none is checked.
+ * the package's `src/wasm`) is not there before it runs, and the CHANGELOG is history: none is checked. A path under
+ * `.claude/` always fails, even where it exists: that folder is local to a machine and out of git, so a clone never
+ * has it, and a reader sent there finds nothing.
  *
  *   bun scripts/lint/doc-paths.ts
  */
@@ -17,6 +19,8 @@ const root = join(import.meta.dir, '../..');
 const SKIPPED = new Set(['node_modules', 'dist', 'public', 'cache', 'reference', 'target']);
 const PATH =
   /(?<![\w./@-])(?:crates|legacy|packages|apps|scripts|examples|tests|integrations|vendor|fuzz|docs)\/[\w./-]+/g;
+/** A path under `.claude/`, local to a machine: never in a clone */
+const LOCAL = /(?<![\w./@-])\.claude\/[\w./-]+/g;
 /** What a command writes, absent until it runs */
 const WRITTEN = /^(tests\/visual\/(out|report)|docs\/public\/(live|sandbox|stackblitz))\b|\/(dist|src\/wasm)(\/|$)/;
 
@@ -29,6 +33,10 @@ const filesOf = (dir: string, matches: RegExp): string[] =>
 
     return matches.test(name) ? [path] : [];
   });
+
+/** The paths under `.claude/` a text cites, without the punctuation after them */
+export const localPaths = (text: string): string[] =>
+  [...text.matchAll(LOCAL)].map((match) => match[0].replace(/[./]+$/, ''));
 
 /** The paths a text cites from the root, without the punctuation after them; the patterns left out */
 export const citedPaths = (text: string): string[] =>
@@ -49,11 +57,17 @@ const sources = [
   join(root, 'README.md'),
   join(root, 'CONTRIBUTING.md'),
 ];
-const found = sources.flatMap((file) =>
-  [...new Set(citedPaths(readFileSync(file, 'utf8')))]
+const found = sources.flatMap((file) => {
+  const text = readFileSync(file, 'utf8');
+  const missing = [...new Set(citedPaths(text))]
     .filter((path) => !existsSync(join(root, path)) && !existsSync(join(dirname(file), path)))
-    .map((path) => `${relative(root, file)} cites ${path}, which does not exist`),
-);
+    .map((path) => `${relative(root, file)} cites ${path}, which does not exist`);
+  const local = [...new Set(localPaths(text))].map(
+    (path) => `${relative(root, file)} cites ${path}, which is local to a machine: no clone has it`,
+  );
+
+  return [...missing, ...local];
+});
 
 if (found.length > 0) {
   console.error(`The paths the docs cite\n  ${found.join('\n  ')}`);
