@@ -35,6 +35,9 @@ pub struct Kernels {
     pub depth_layout: wgpu::BindGroupLayout,
     /// Group 0 of their target laid over the frame (binding 1, `Bindings::SplatsCompose`)
     pub laid_layout: wgpu::BindGroupLayout,
+    /// Group 2 of the splats drawn off the frame, which read nothing there. WebGPU allows a missing group in a
+    /// pipeline layout, but Firefox refuses it, so the hole is an empty group.
+    pub empty_group: wgpu::BindGroup,
     /// `Material::SplatsAlone` and `Material::SplatsCompose`, from their descriptions
     pub(crate) alone: Steps,
     pub(crate) laid: Steps,
@@ -125,7 +128,7 @@ impl Kernels {
             "3d tiles splats",
             &[&materials.layer_layout, &materials.tile_layout, &data_layout],
         );
-        let (alone, laid, (depth_layout, laid_layout)) = drawn_alone(device, shared, &materials);
+        let (alone, laid, (depth_layout, laid_layout, empty_group)) = drawn_alone(device, shared, &materials);
 
         Self {
             steps: Steps::new(device, shared, draw_layout, ("3d tiles splats", &MATERIALS)),
@@ -133,6 +136,7 @@ impl Kernels {
             laid,
             depth_layout,
             laid_layout,
+            empty_group,
             sort_layout,
             projection_layout,
             data_layout,
@@ -188,14 +192,18 @@ pub fn encode(pass: &mut wgpu::ComputePass<'_>, (list, dispatched): (&DispatchLi
     }
 }
 
-/// The splats drawn off the frame (`Material::SplatsAlone`: the layer's group, the scene's depth) and their
-/// target laid over it (`Material::SplatsCompose`: its own group at 0); and the layouts of the depth's and the target's
-/// groups
+/// The splats drawn off the frame (`Material::SplatsAlone`: the layer's group, an empty one, the scene's depth) and
+/// their target laid over it (`Material::SplatsCompose`: its own group at 0); and the layouts of the depth's and the
+/// target's groups, and the empty group
 fn drawn_alone(
     device: &wgpu::Device,
     shared: &Shared,
     materials: &materials::Pipelines,
-) -> (Steps, Steps, (wgpu::BindGroupLayout, wgpu::BindGroupLayout)) {
+) -> (
+    Steps,
+    Steps,
+    (wgpu::BindGroupLayout, wgpu::BindGroupLayout, wgpu::BindGroup),
+) {
     let texture = |binding, label| {
         device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some(label),
@@ -213,13 +221,22 @@ fn drawn_alone(
     };
     let depth_layout = texture(2, "3d tiles splats scene depth");
     let laid_layout = texture(1, "3d tiles splats laid over");
-    // The view, the layer, none at 2, the scene's depth
+    let empty_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("3d tiles splats empty"),
+        entries: &[],
+    });
+    let empty_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("3d tiles splats empty"),
+        layout: &empty_layout,
+        entries: &[],
+    });
+    // The view, the layer, nothing at 2, the scene's depth
     let alone_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("3d tiles splats alone"),
         bind_group_layouts: &[
             Some(&shared.view_layout),
             Some(&materials.layer_layout),
-            None,
+            Some(&empty_layout),
             Some(&depth_layout),
         ],
         immediate_size: 0,
@@ -239,6 +256,6 @@ fn drawn_alone(
             laid_pipeline_layout,
             ("3d tiles splats laid over", &LAID),
         ),
-        (depth_layout, laid_layout),
+        (depth_layout, laid_layout, empty_group),
     )
 }

@@ -162,14 +162,15 @@ fn groups_of(bindings: &draw::Bindings<'_>, shared: &Shared) -> Option<Groups> {
             )),
         ]),
         #[cfg(not(feature = "webgl"))]
-        draw::Bindings::SplatsAlone { layer, depth } => Some([
-            Some((groups::tiles3d_layer(shared, &layer)?, layer.offset)),
-            None,
-            Some((
-                groups::splats_depth(shared, &shared.materials.kernels.get()?.depth_layout, &depth)?,
-                None,
-            )),
-        ]),
+        draw::Bindings::SplatsAlone { layer, depth } => {
+            let kernels = shared.materials.kernels.get()?;
+
+            Some([
+                Some((groups::tiles3d_layer(shared, &layer)?, layer.offset)),
+                Some((kernels.empty_group.clone(), None)),
+                Some((groups::splats_depth(shared, &kernels.depth_layout, &depth)?, None)),
+            ])
+        }
         #[cfg(not(feature = "webgl"))]
         draw::Bindings::SplatsCompose { laid } => Some([
             Some((

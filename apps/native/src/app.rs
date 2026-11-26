@@ -424,7 +424,7 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
 
     // The 3D Tiles layers asked for, over the map
     for url in &options.tiles3d {
-        engine.add_tiles3d(url.clone(), 16.0, None);
+        engine.add_tiles3d(url.clone(), 16.0, None)?;
     }
 
     Ok(map)

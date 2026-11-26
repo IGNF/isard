@@ -214,6 +214,44 @@ impl Gpu {
     }
 }
 
+/// Runs `make`, which creates GPU objects, and returns the exception the browser's WebGPU threw instead of letting it
+/// through.
+///
+/// A WebGPU call throws at once when the browser cannot read its descriptor (a `TypeError`: Firefox 146 refused a
+/// missing group in a pipeline layout). wgpu does not catch it, and with `panic = "abort"` a JavaScript exception
+/// crosses Rust without running destructors: the export that made the call never releases its borrow of `Engine`, and
+/// every later call fails with "recursive use of an object". `Function::call0` catches, so the exception comes back
+/// as an `Err` that the export returns once its borrow is released. What `make` held when the exception was thrown
+/// is leaked; a `OnceCell` whose initialization was interrupted stays empty and is tried again.
+///
+/// Errors the GPU finds later (validation, out of memory) do not throw: they go to `on_uncaptured_error`.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn catching<T>(make: impl FnOnce() -> T) -> Result<T, crate::host::Error> {
+    use wasm_bindgen::JsCast;
+
+    let mut make = Some(make);
+    let mut value = None;
+    let mut run = || value = make.take().map(|make| make());
+    let call = wasm_bindgen::closure::ScopedClosure::<dyn FnMut()>::borrow_mut_aborting(&mut run);
+
+    call.as_ref()
+        .unchecked_ref::<js_sys::Function>()
+        .call0(&wasm_bindgen::JsValue::NULL)?;
+    drop(call);
+
+    Ok(value.expect("call0 returned normally, so the closure ran to its end"))
+}
+
+/// Runs `make`: natively, wgpu reports its errors without throwing
+#[cfg(not(target_arch = "wasm32"))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the same call as the browser's, which may throw"
+)]
+pub(crate) fn catching<T>(make: impl FnOnce() -> T) -> Result<T, crate::host::Error> {
+    Ok(make())
+}
+
 /// A headless target at a size: drawn into, its pixels copied out
 fn headless_target(device: &wgpu::Device, (width, height): (u32, u32)) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {

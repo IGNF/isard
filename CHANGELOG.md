@@ -23,6 +23,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- 3D Tiles, Gaussian splats and models drawn again in Firefox with WebGPU: the splats drawn off the frame left group
+  2 of their pipeline layout empty, which Firefox refuses (Chrome accepts it); an empty group takes its place. A
+  WebGPU call that throws while `addTiles3d` makes the 3D Tiles' pipelines is now an error of that call: the engine
+  stays usable, where it was left borrowed and every later call failed with "recursive use of an object".
 - The OGC API - Features and Vector tiles in another grid examples drawn again: ldproxy's demonstration of the
   vineyards they read (`demo.ldproxy.net`) no longer answers. They read North Rhine-Westphalia's cadastre as OGC APIs
   (`ogc-api.nrw.de`, Geobasis NRW, dl-de/zero-2-0): a district's municipalities by a CQL2 filter, Cologne's land use
