@@ -2,6 +2,11 @@
 
 What isard may do next. Nothing here is started, unless its **Today** says so.
 
+**Decided: WebGPU only.** On the web, isard is moving to WebGPU only, and its WebGL2 fallback is being removed
+(decided on 26 November 2026). The mentions of the fallback below describe the code until that removal lands. The
+known risk is Firefox on Linux, where WebGPU is still behind a setting in release builds. The other decisions and the
+crates the code is moving to: [the target architecture](../contribute/target).
+
 ## Priorities
 
 | | Priority | What | In the engine, or in an application |

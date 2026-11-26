@@ -6,6 +6,10 @@ same name everywhere, and change it without knowing the rest. This page states t
 by, with why each one is there and what keeps it true; then the table of the trades; then, subject by subject, the
 files that compute, draw and expose each. The [architecture](../architecture) says how the parts talk.
 
+These rules describe the code as it is: the former base in `legacy/crates/` and the TypeScript package. The code is
+moving to a target architecture, whose crates and rules are in [the target architecture](./target) (rule 8 below
+says how the two sides meet).
+
 ## The rules
 
 ### 1. Performance above everything
@@ -164,10 +168,11 @@ browser into every test and every user of the crate, and the renderer would no l
 
 ### 8. The target never depends on the former base
 
-The Rust crates are in two places while the code moves to its target architecture (decided on 2026-11-26): `crates/`
-the target, built by the rules above, and `legacy/crates/` the former base the package and the native app still build
-on, frozen (fixes only). No crate of `crates/` depends on a crate of `legacy/`, not even for its tests; the reverse is
-allowed, and `apps/` and `packages/` use both.
+The Rust crates are in two places while the code moves to its target architecture (decided on 2026-11-26):
+`legacy/crates/`, the former base the package and the native app still build on, frozen (fixes only), and `crates/`,
+the target. Rules 1 to 7 above describe the former base and the TypeScript package as they are; the target's crates,
+their modules and their rules are in [the target architecture](./target). No crate of `crates/` depends on a crate of
+`legacy/`, not even for its tests; the reverse is allowed, and `apps/` and `packages/` use both.
 
 **Why.** The target is rebuilt notion by notion from the decisions, not on the code it replaces: one dependency on
 `legacy/` would carry its shape into the target and keep `legacy/` alive for good. Without any, each notion ported is
@@ -255,6 +260,21 @@ the scene (`legacy/crates/scene/src`, without a GPU) and the renderers (`legacy/
 | Computation  | `legacy/crates/core/src/style.rs` (the floats per feature, the texels each layer keeps, the zoom stops), `legacy/crates/core/src/cartography/symbols.rs` and `symbols/` (`build.rs`, `placement.rs`, `collision.rs`: the labels laid out, placed, tested in one grid), `legacy/crates/core/src/cartography/glyphs.rs` (the glyph ranges read and a text shaped, for a native host)   |
 | Drawing      | `legacy/crates/scene/src/cartography/symbols.rs` (the labels without a GPU: their tables, quads and fades), `legacy/crates/renderers/wgpu/src/render/layers/symbols.rs` (the page API, the atlases) and `legacy/crates/core/src/draw/shaders/layers/symbols.wgsl` (glyphs from signed distance fields, icons, the fades), the shaders of each feature layer reading the style texels |
 | API and data | `cartography/symbols.ts`, `cartography/glyphs.ts` (the text shaped), `cartography/icons.ts`, `style/floats.ts` (what each float holds), `style/vectorstyle.ts` (MapLibre's style evaluated), `cartography/vectortiles/labels.ts`, `cartography/worker/labels.ts`; the pages: [styling](../layers/styling), [labels](../layers/labels)                           |
+
+### Rasters
+
+|              | Files |
+| ------------ | ----- |
+| Computation  | `packages/typescript/src/cartography/raster-source.ts` (`rasterSource`: where a raster layer's tiles come from, a COG, a PMTiles archive, Web Mercator tiles or tiles reprojected from another grid), `cartography/archives.ts` (`archivedTile`: a tile named by the URL of the file that holds it, `pmtiles://`, `mbtiles://`, `gpkg://`), the readers of each format (`pmtiles.ts`, `mbtiles.ts`, `geopackage-tiles.ts`, `nitf-tiles.ts`; a COG's head in `tiff.ts`, its plan in `cogloader.ts`, its tiles decoded in `cog.ts`), `cartography/grid.ts` and `resample.ts` (a tile reprojected from its grid) |
+| Drawing      | `legacy/crates/core/src/raster/` (the tiles' pool and its page tables), `legacy/crates/scene/src/raster.rs`, `legacy/crates/renderers/wgpu/src/render/layers/raster.rs` |
+| API and data | `cartography/raster.ts` (`RasterLayer`); the basemap workers' `reproject` and `values` work (`workers/basemap.worker.ts`, typed in `decoding/basemap/protocol.ts`); the tests in `packages/typescript/test/cartography/` (`tiff.test.ts`, `pmtiles.test.ts`, `mbtiles.test.ts`, their files in `fixtures/`); the page: [rasters](../layers/rasters) |
+
+A new raster format, today: its reader in `packages/typescript/src/cartography/<format>.ts`, bounds-checked; a file of
+tiles gets its URL scheme in `archives.ts`, a raster on its own grid (as a COG) its branch in `raster-source.ts` and
+its decoding in the basemap workers (skill `add-a-worker-message`); its test and a small fixture in
+`packages/typescript/test/cartography/`; its section in [rasters](../layers/rasters). In the target, rasters and
+terrain in tiles go to `isard-layers::xyz` (**Proposed (to confirm)**, [the target architecture](./target)); a new
+format added now follows [the transition rule](./target#the-transition-rule).
 
 ### Geometry
 
