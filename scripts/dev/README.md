@@ -4,6 +4,7 @@
 | --- | --- | --- |
 | `serve.ts` | `bun run dev` (after a build) | the demo on http://127.0.0.1:5180, the examples on `/examples/`, the benchmark on `/bench/` |
 | `viewer.ts` | `bun run viewer [files...] [--port 5190] [--open]` | the local viewer on http://127.0.0.1:5190, the files given added as layers, its bridge for other tools |
+| `agents-links.ts` | `bun run setup:agents` (once per clone) | the code assistants' own folders linked to `.agents/skills` and `.agents/agents`, a folder there before moved aside |
 | `geoid.ts` | `bun scripts/dev/geoid.ts` (PROJ's `cct` needed) | the geoid grids of `crates/geodesy` made again from PROJ's data |
 
 Reading the output: the servers print their address and the requests they refuse; `viewer` prints the viewer's

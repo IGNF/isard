@@ -31,9 +31,8 @@ __pycache__/
 tests/visual/python/
 /port-*.png
 
-# Agent worktrees and per-machine settings; .claude/skills and .claude/agents are versioned
-.claude/worktrees/
-.claude/settings.local.json
+# One tool's own folder, per machine; the skills and agents every tool reads are versioned in .agents/
+.claude/
 # Made by `bun run api` (wasm-facade) from the Rust declarations at each build; scripts/build/api.json, their contract,
 # stays in git
 packages/typescript/src/**/*.api.ts
