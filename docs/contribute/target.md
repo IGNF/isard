@@ -154,7 +154,7 @@ isard, or does the application always provide a loader?
 
 ## The transition rule
 
-**Proposed (to confirm).** While `legacy/` and `crates/` live side by side, a change goes to one place:
+**Decided (26 November 2026).** While `legacy/` and `crates/` live side by side, a change goes to one place:
 
 - **A fix** goes to the legacy code (or the TypeScript package) where the bug is.
 - **A new feature** goes to the target when its crate and module exist in `crates/`. Otherwise it goes to the legacy
