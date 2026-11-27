@@ -24,6 +24,7 @@
     "setup:agents": "bun scripts/dev/agents-links.ts",
     "test": "cargo test && bun test packages/typescript packages/react-native scripts && bun --filter isard-react-native check",
     "test:visual": "bun scripts/test/visual.ts",
+    "compare:maplibre": "bun scripts/test/maplibre.ts",
     "test:tools": "cargo build --release -p isard-tools && target/release/isard reproject packages/typescript/test/cartography/fixtures/cog/dem-deflate.tif target/tools-dem-wgs84.tif && target/release/isard heights packages/typescript/test/cartography/fixtures/cog/dem-deflate.tif target/tools-dem-ellipsoidal.tif --to ellipsoidal",
     "viewer": "bun scripts/dev/viewer.ts",
     "perf": "bun scripts/perf/perf.ts",
