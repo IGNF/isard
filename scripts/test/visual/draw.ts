@@ -35,9 +35,9 @@ export interface Drawn {
 }
 
 /**
- * Run in the page before its scripts: counts the frames asked for (`__frames`), pins the clock of a frozen case,
- * counts the jobs sent to workers until their answer (`__jobs()`), records what the Content Security Policy refused
- * (`__csp`), hides everything but the map's canvas
+ * Run in the page before its scripts: counts the frames asked for (`__frames`) and those not drawn yet (`__waiting()`),
+ * pins the clock of a frozen case, counts the jobs sent to workers until their answer (`__jobs()`), records what the
+ * Content Security Policy refused (`__csp`), hides everything but the map's canvas
  */
 const instrument = (frozen: boolean) => `(() => {
   const raf = window.requestAnimationFrame.bind(window);
@@ -47,9 +47,23 @@ const instrument = (frozen: boolean) => `(() => {
   });
   window.__frames = 0;
   ${frozen ? 'const t = performance.now(); performance.now = () => t;' : ''}
+  // A frame asked for and not drawn yet: on SwiftShader, the browser holds the frames for seconds while the GPU
+  // process draws the one before, the page waiting on it with nothing else to show
+  const waiting = new Set();
+  window.__waiting = () => waiting.size;
   window.requestAnimationFrame = (callback) => {
     window.__frames++;
-    return raf((now) => callback(${frozen ? 't' : 'now'}));
+    const id = raf((now) => {
+      waiting.delete(id);
+      callback(${frozen ? 't' : 'now'});
+    });
+    waiting.add(id);
+    return id;
+  };
+  const cancel = window.cancelAnimationFrame.bind(window);
+  window.cancelAnimationFrame = (id) => {
+    waiting.delete(id);
+    cancel(id);
   };
   // A tile decoded in a worker asks for no request nor frame meanwhile, yet the page is not done. Jobs older than
   // WORKER_JOB_MS are dropped, for workers that do not answer each message
@@ -101,9 +115,10 @@ const leakedFrom = (traffic: Traffic, origin: string, allowed: readonly string[]
 
 /**
  * Waits until the map of `frame` is done: no request for QUIET_MS, no worker job unanswered and, unless frozen, no
- * frame asked for during the last second. A poll held up by the page's main thread (a long task: thousands of
- * buildings extruded), or a tile still in a worker, is no quiet time: what the page does next (the basemap's label
- * tiles) has not been asked for yet. Gives up TIMEOUT_MS after `start`: the picture is then taken as it is
+ * frame asked for during the last second nor one still to be drawn. A poll held up by the page's main thread (a long
+ * task: thousands of buildings extruded), or a tile still in a worker, is no quiet time: what the page does next (the
+ * basemap's label tiles) has not been asked for yet. Gives up TIMEOUT_MS after `start`: the picture is then taken as it
+ * is
  */
 const waitUntilDone = async (frame: Frame, traffic: Traffic, frozen: boolean, start: number) => {
   let frames: unknown = -1;
@@ -115,10 +130,11 @@ const waitUntilDone = async (frame: Frame, traffic: Traffic, frozen: boolean, st
     const askedAt = Date.now();
     const now: unknown = await frame.evaluate('window.__frames');
     const jobs: unknown = await frame.evaluate('window.__jobs()');
+    const waiting: unknown = await frame.evaluate('window.__waiting()');
     const busy = Date.now() - askedAt > BUSY_MS || (typeof jobs === 'number' && jobs > 0);
 
     if (busy) traffic.lastActivity = Date.now();
-    still = now === frames && !busy ? still + POLL_MS : 0;
+    still = now === frames && waiting === 0 && !busy ? still + POLL_MS : 0;
     frames = now;
     if (traffic.pending === 0 && Date.now() - traffic.lastActivity >= QUIET_MS && (frozen || still >= 1000)) break;
   }

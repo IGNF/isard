@@ -3,7 +3,7 @@
 //! backdrop, the ground, each layer, the shadows; the scene's depths and the layers' passes off the frame are passes
 //! already, each counted to its part), its samples kept from one to the next: slower than a frame drawn in one pass.
 //! The timestamps are resolved into a buffer read a few frames later, without waiting for the GPU. On a device with
-//! `timestamp-query` (WebGPU; not the WebGL2 fallback), off until asked for: a frame drawn untimed costs nothing more.
+//! `timestamp-query`, off until asked for: a frame drawn untimed costs nothing more.
 //! On a GPU drawing by tiles (Apple's) the passes overlap and each loads and stores the samples: the parts add up to
 //! more than the frame, to compare from a move to another
 
@@ -98,8 +98,7 @@ impl<'p, 'a> PassTimes<'p, 'a> {
         self.parts.as_mut()?.next(Part::Layer(layer))
     }
 
-    /// The timestamps of a compute pass (WebGPU's and native: the fallback has none)
-    #[cfg_attr(feature = "webgl", expect(dead_code, reason = "no compute on the WebGL2 fallback"))]
+    /// The timestamps of a compute pass
     pub fn compute(&mut self) -> Option<wgpu::ComputePassTimestampWrites<'a>> {
         let layer = self.layer;
         let parts = self.parts.as_mut()?;

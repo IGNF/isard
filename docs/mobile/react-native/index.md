@@ -1,8 +1,10 @@
 # React Native
 
 `isard-react-native` puts the map in a React Native app: `<IsardMapView>` holds isard's page in a WebView, the app's
-props and ref driving it. The map runs as it does in a browser (WebGPU, or WebGL2 where the WebView has no WebGPU;
-WebAssembly, its workers), on iOS 15 and later and on recent Android; the app speaks to it in messages.
+props and ref driving it. The map runs as it does in a browser (WebGPU, which the WebView must give; WebAssembly, its
+workers), on iOS and iPadOS 26 and later, and on Android 12 and later with an Android System WebView 121 or later on a
+Qualcomm (Adreno) or ARM (Mali) GPU, as Chrome ships WebGPU there; the app speaks to it in messages. Elsewhere
+(an older iOS, another Android GPU) the map is not made and `onError` says why (`isard: WebGPU is not available…`).
 
 <PhoneExample slug="react-native/places" />
 

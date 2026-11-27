@@ -1,6 +1,6 @@
 /**
  * The drawing order of a map's layers, kept beside the engine's: it recreates the layers in a new engine after a
- * context loss; a layer whose creation failed stays in the order, not in the engine.
+ * device loss; a layer whose creation failed stays in the order, not in the engine.
  */
 
 import type { Layer } from '../layers/layers.ts';
@@ -9,7 +9,7 @@ import { report } from './checks.ts';
 
 /** A map's layers in drawing order, bottom first, and those kept on top */
 export class LayerStack {
-  /** Layers in drawing order (bottom first), to recreate them after a context loss */
+  /** Layers in drawing order (bottom first), to recreate them after a device loss */
   readonly layers: Layer[] = [];
   /** Layers new layers go under */
   readonly onTop = new Set<Layer>();

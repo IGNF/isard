@@ -23,7 +23,7 @@ that use it), or owned by another team and kept self-contained (`geodesy`). The 
 ```mermaid
 flowchart TB
   subgraph base["The map: every page loads it"]
-    engine["<b>renderers/wgpu</b><br/>the renderer: WebGPU or WebGL2"]
+    engine["<b>renderers/wgpu</b><br/>the renderer: WebGPU"]
     map["<b>engine</b><br/>the map without a GPU:<br/>camera moves, layers, budgets, host ports"]
     scene["<b>scene</b><br/>the layers' state and draw lists,<br/>the frame's graph"]
     core["<b>core</b><br/>the base: camera, views, tiles in view,<br/>raster pool, draw list, geometry, styles<br/>the trades: cartography, relief, city,<br/>networks, analysis, imagery"]
@@ -59,7 +59,7 @@ flowchart TB
 | [`tiles3d`](tiles3d/)                   | `isard-tiles3d`     | the 3D Tiles tree, its traversal, the decoding of b3dm, pnts, glb (meshopt, Gaussian splats)                                                                                                                                                                                          | no                 |
 | [`lidar`](lidar/)                       | `isard-lidar`       | point clouds (COPC, EPT, Potree): header, octree hierarchy, traversal, LAZ chunks                                                                                                                                                                                                     | no                 |
 | [`weather`](weather/)                   | `isard-weather`     | GRIB2 and NetCDF files read into grids (a model's wind), the wind through a city's streets, the flow layers' particles                                                                                                                                                                | no                 |
-| [`renderers/wgpu`](renderers/wgpu/)     | `isard-wgpu`        | the engine exported to JavaScript, on wgpu (WebGPU, or its WebGL2 fallback): the ground, the layers, the passes, picking                                                                                                                                                              | yes                |
+| [`renderers/wgpu`](renderers/wgpu/)     | `isard-wgpu`        | the engine exported to JavaScript, on wgpu (WebGPU): the ground, the layers, the passes, picking                                                                                                                                                                                      | yes                |
 | [`engine`](engine/)                     | `isard-engine`      | the map without a GPU, which every renderer drives: its camera and how it moves, its layers and their loading within the GPU's and the cache's budgets, the frame prepared in its order, its host behind ports (clock, tasks, network, images; a browser's or a native app's)                 | through wgpu       |
 | [`scene`](scene/)                       | `isard-scene`       | the scene without a GPU (#529): the layers' state and what they prepare each frame, their draw lists, the frame walked from its graph                                                                                                                                                 | no                 |
 | [`renderers/metal`](renderers/metal/)   | `isard-metal`       | the second renderer, Metal without wgpu (#529): the scene's lists drawn from the same WGSL and material descriptions, compared with wgpu's pictures                                                                                                                                   | no (native, Apple) |
@@ -83,7 +83,7 @@ a layer), which opens the map in a window. Three classes, checked by `bun run li
 ## The base and the crates loaded apart
 
 The map itself is `core` (where things are and what the GPU gets from them), `scene` and `engine` (the layers and the
-map, without a GPU), and `renderers/wgpu`, which draws them. Every page loads them, as `isard_webgpu_bg.wasm` (or the WebGL2 fallback's module).
+map, without a GPU), and `renderers/wgpu`, which draws them. Every page loads them, as `isard_webgpu_bg.wasm`.
 
 The three others each read a family of formats, and are loaded apart: their decoding runs in the workers, from a
 module of its own (the next section), loaded with the first layer that needs it. A map without 3D Tiles, point
@@ -107,14 +107,13 @@ All crates are `publish = false`: none is a library with a stable API yet. `weat
 
 ## The modules
 
-`bun run build` (`scripts/build/build.ts`) compiles the crates to eleven WebAssembly modules. Each module is loaded only when
+`bun run build` (`scripts/build/build.ts`) compiles the crates to ten WebAssembly modules. Each module is loaded only when
 it is needed, by the page or by its workers:
 
 ```mermaid
 flowchart LR
   subgraph page["The page (main thread)"]
     webgpu["isard_webgpu_bg.wasm<br/><i>renderers/wgpu</i>"]
-    webgl2["isard_webgl2_bg.wasm<br/><i>renderers/wgpu + webgl</i>"]
   end
   subgraph decoding["Decoding workers"]
     t3d["isard_tiles3d_bg.wasm<br/><i>tiles3d + module</i>"]
@@ -128,13 +127,11 @@ flowchart LR
     gridm["isard_grid_bg.wasm<br/><i>weather + module</i>"]
   end
   geo["isard_geodesy_bg.wasm<br/><i>geodesy + module, in the package</i>"]
-  webgpu -. "no WebGPU in the browser" .-> webgl2
 ```
 
 | Module                  | Built from                         | Loaded                                                                                                           |
 | ----------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `isard_webgpu_bg.wasm`  | `renderers/wgpu`                   | by every map where the browser has WebGPU                                                                        |
-| `isard_webgl2_bg.wasm`  | `renderers/wgpu` with `webgl`      | instead, where the browser has no WebGPU                                                                         |
+| `isard_webgpu_bg.wasm`  | `renderers/wgpu`                   | by every map                                                                                                     |
 | `isard_points_bg.wasm`  | `lidar` with `module`              | by the decoding workers, with the first point cloud                                                              |
 | `isard_potree_bg.wasm`  | `lidar` with `module` and `brotli` | by the decoding workers, with the first BROTLI Potree node                                                       |
 | `isard_tiles3d_bg.wasm` | `tiles3d` with `module`            | by the decoding workers, with the first tile of a 3D Tiles layer or a model                                      |
@@ -194,7 +191,7 @@ cargo test -p isard-core                      # one crate
 cargo run --release -p isard-tools -- help      # the command line
 cargo bench -p isard-core                     # benchmarks: core, tiles3d
 cargo clippy --all-targets -- -D warnings    # as the CI runs it (bun run lint runs the wasm targets too)
-cargo clippy -p isard-wgpu --target wasm32-unknown-unknown -- -D warnings   # the engine (also --no-default-features --features webgl)
+cargo clippy -p isard-wgpu --target wasm32-unknown-unknown -- -D warnings   # the engine
 bun run build                                # the modules, their bindings, the package
 ```
 

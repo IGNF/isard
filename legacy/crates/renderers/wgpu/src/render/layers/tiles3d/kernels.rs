@@ -1,7 +1,6 @@
 //! The compute kernels on wgpu (`isard_core::draw::compute::Kernel`): a 3D tile's splats sorted back to front and
 //! projected, from the scene's dispatches (`isard_scene::city::tiles3d::TileDraws::dispatches`), their pipelines made
-//! from the same WGSL as Metal's; and the splats' material (`Material::Splats`), drawn from the scene's list. WebGPU and
-//! native: the WebGL2 fallback, without compute, keeps its own splats (`splats`).
+//! from the same WGSL as Metal's; and the splats' material (`Material::Splats`), drawn from the scene's list.
 
 use super::materials;
 use crate::layer::Encode;

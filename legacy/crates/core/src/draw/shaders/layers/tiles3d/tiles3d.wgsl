@@ -344,9 +344,9 @@ fn fragment_point(in: PointOut) -> @location(0) vec4<f32> {
   return vec4<f32>(in.color, layer.style.x);
 }
 
-// Gaussian splats: their data two texels of four u32 a splat, as many a row as the texture is wide (`gpu.rs`'s
-// `splat_row`): the center (f32), the color and opacity (RGBA8), the 3D covariance in six half floats (xx, xy | xz,
-// yy | yz, zz)
+// Gaussian splats: their data two texels of four u32 a splat, as many a row as the texture is wide
+// (`isard_scene::city::splats::splat_row`): the center (f32), the color and opacity (RGBA8), the 3D covariance in six
+// half floats (xx, xy | xz, yy | yz, zz)
 @group(3) @binding(1) var splat_data: texture_2d<u32>;
 
 // The quad of a splat reaches this many standard deviations at most (√8, as the reference renderer); less for a
@@ -452,15 +452,6 @@ fn splat_corner(vertex: u32, clip: vec4<f32>, u: vec2<f32>, v: vec2<f32>, color:
   out.color = color;
 
   return out;
-}
-
-// A splat (its index in the tile, the order drawn back to front) projected at each corner of its quad: the WebGL2
-// fallback's, which has no compute
-@vertex
-fn vertex_splat(@builtin(vertex_index) vertex: u32, @location(0) index: u32) -> SplatOut {
-  let p = project_splat(index);
-
-  return splat_corner(vertex, p.clip, p.u, p.v, p.color, p.extent);
 }
 
 // A splat projected once by the compute (`splats.wgsl`), in the order drawn: its quad's corner

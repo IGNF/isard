@@ -17,7 +17,7 @@ off(); // stops listening
 | `resize` | the container changed size | `{ width, height }` |
 | `render` | a frame was drawn | `{ ms }`: the engine's time |
 | `idle` | everything in view is loaded and drawn | |
-| `gpulost` | the WebGPU device was lost (a phone taking its memory back): the map made again at once, lighter ([devices](./devices#a-gpu-device-lost)) | `{ reason, message, losses, recovery }` |
+| `gpulost` | the WebGPU device was lost (a phone taking its memory back) and the map made again, lighter, once the new device is there; `restored` false when the browser gives none, the map then blank ([devices](./devices#a-gpu-device-lost)) | `{ reason, message, losses, restored }` |
 
 `point` is in CSS pixels from the top left of the map; `lonLat` is the ground under it, on the relief itself, and
 undefined above the horizon.

@@ -1,7 +1,7 @@
 /**
  * Test doubles: the WebAssembly engine module (mocked once for the whole test run, configured per test through
  * `wasm`), a minimal DOM and a manual frame scheduler. Import this file before importing (dynamically) a module that
- * loads the engine (`../src/wasm/isard_webgpu.js`, `../src/wasm/isard_webgl2.js`).
+ * loads the engine (`../src/wasm/isard_webgpu.js`).
  */
 import { mock } from 'bun:test';
 import type { Camera, PickResult } from '../../src/wasm/isard_webgpu.js';
@@ -44,8 +44,7 @@ export class FakeEngine {
   failing = new Set<string>();
   /** Runs while a frame is drawn (the custom layers' callbacks) */
   onRender: (() => void) | undefined;
-  /** Its `GPUDevice` (`gpuDevice`): one per engine, lost by `loseDevice` or once freed (destroyed, as wgpu drops it);
-   * none on the WebGL2 fallback (`webgl2`) */
+  /** Its `GPUDevice` (`gpuDevice`): one per engine, lost by `loseDevice` or once freed (destroyed, as wgpu drops it) */
   private resolveLost: (info: { reason: string; message: string }) => void = () => undefined;
   readonly device = {
     lost: new Promise<{ reason: string; message: string }>((resolve) => {
@@ -55,7 +54,6 @@ export class FakeEngine {
     createTexture: () => ({ destroy: () => undefined }),
     queue: { copyExternalImageToTexture: () => undefined },
   };
-  webgl2 = false;
   private nextId = 1;
   private nextPick = 0;
 
@@ -72,7 +70,7 @@ export class FakeEngine {
     FakeEngine.failNext.clear();
 
     const own: Record<string, (...args: never[]) => unknown> = {
-      gpuDevice: () => (this.webgl2 ? undefined : this.device),
+      gpuDevice: () => this.device,
       camera: () => ({ ...this.cam, center: [...this.cam.center] }),
       setCamera: (lon: number, lat: number, zoom: number, pitch: number, bearing: number) => {
         // As the engine's camera clamp: longitude and bearing wrapped to [-180, 180)
@@ -161,11 +159,14 @@ export class FakeEngine {
   }
 }
 
-/** The engine on wgpu (`isard_webgpu.js`, `isard_webgl2.js`): the same, made asynchronously */
+/** The engine on wgpu (`isard_webgpu.js`): the same, made asynchronously */
 export class GpuFakeEngine extends FakeEngine {
   /** The next creations that fail (WebGPU giving no device) */
   static refusals = 0;
+  /** Awaited before an engine is made: a test holds the next engine back (the GPU lost, not given back yet) */
+  static gate: Promise<void> | undefined;
   static create = async (canvas: unknown, onRequest: () => void, antialias?: boolean): Promise<GpuFakeEngine> => {
+    await GpuFakeEngine.gate;
     if (GpuFakeEngine.refusals > 0) {
       GpuFakeEngine.refusals -= 1;
       throw new Error('no adapter');
@@ -208,23 +209,8 @@ mock.module('../../src/wasm/isard_tiles3d.js', () => ({
   dracoRequests: (bytes: Uint8Array) => tiles3dWasm.dracoRequests(bytes),
   spzRequests: (bytes: Uint8Array) => tiles3dWasm.spzRequests(bytes),
   compressImage: (...args: Parameters<typeof tiles3dWasm.compressImage>) => tiles3dWasm.compressImage(...args),
-  // Splat centers sorted farthest first along a direction, as the module does
-  SplatCenters: class {
-    constructor(readonly centers: Float32Array) {}
-    sort(d: Float32Array): Uint32Array {
-      const depth = (i: number) =>
-        (this.centers[3 * i] ?? 0) * (d[0] ?? 0) +
-        (this.centers[3 * i + 1] ?? 0) * (d[1] ?? 0) +
-        (this.centers[3 * i + 2] ?? 0) * (d[2] ?? 0);
-      const order = Array.from({ length: this.centers.length / 3 }, (_, i) => i).sort((a, b) => depth(b) - depth(a));
-
-      return Uint32Array.from(order);
-    }
-    free(): void {}
-  },
 }));
 mock.module('../../src/wasm/isard_webgpu.js', bindings(GpuFakeEngine));
-mock.module('../../src/wasm/isard_webgl2.js', bindings(GpuFakeEngine));
 
 /** The point cloud module of the workers, configurable per test */
 export const pointsWasm = {
@@ -352,11 +338,9 @@ export class FakeElement {
     return [];
   }
 
-  /** The canvas's WebGL2 context, made by the engine (faked: nothing read from it); `lost` as the GPU took it away */
-  readonly gl = { getParameter: () => undefined, lost: false, isContextLost: () => this.gl.lost };
-
-  getContext(kind?: string): { getParameter: () => undefined; isContextLost: () => boolean } | null {
-    return kind === 'webgl2' ? this.gl : null;
+  /** No 2D context: what draws into one is left out */
+  getContext(): null {
+    return null;
   }
 
   /** Reads of the element's place on the page (a forced layout in a browser) */

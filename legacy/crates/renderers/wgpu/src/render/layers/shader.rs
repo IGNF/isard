@@ -1,8 +1,7 @@
 //! Shader layers: geometry the page gives (its vertices' attributes, indices) drawn with its own WGSL among the layers,
-//! through the engine's pipelines: on WebGPU and on the WebGL2 fallback alike (naga translates the WGSL to GLSL there),
-//! with the frame's depth and antialiasing, picked as the other layers; a solid one drawn into the scene's depth too:
-//! it casts the sun's shadows and hides the labels behind it. A custom layer draws with the page's own `GPUDevice`,
-//! which the fallback has not; this one hands the engine the shader and the buffers instead.
+//! through the engine's pipelines, with the frame's depth and antialiasing, picked as the other layers; a solid one
+//! drawn into the scene's depth too: it casts the sun's shadows and hides the labels behind it. A custom layer draws
+//! with the page's own `GPUDevice`; this one hands the engine the shader and the buffers instead.
 //!
 //! The layer is the scene's (`isard_scene::custom::CustomLayer`), its material the core's (`isard_core::draw::custom`),
 //! as a native host's: the same WGSL drawn by any backend. This module is its page's API.

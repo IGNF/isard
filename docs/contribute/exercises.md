@@ -25,7 +25,7 @@ gh pr create --fill --label kata --body "Kata #461, not to merge"
 | 5 | `slice` and `index-of` in styles | medium | 1–2 h | [#463](https://github.com/IGNF/isard/issues/463) | `bun test` on `vectorstyle.test.ts` | the expressions, their types |
 | 6 | `let` and `var` in styles | hard | 2 h, the design first | [#464](https://github.com/IGNF/isard/issues/464) | `bun test` on `vectorstyle.test.ts`, the design reviewed | an evaluator's scope |
 | 7 | A raster tile followed through the code | medium | half a day | — | answers with `file:line` | the whole path, TypeScript to GPU |
-| 8 | A shader changed, seen on both renderers | medium | half a day | — | `bun run port` | the engine, WGSL, WebGPU and WebGL2 |
+| 8 | A shader changed, seen in the browser | medium | half a day | — | `bun run port` | the engine, WGSL, WebGPU |
 | 9 | Blurred circles (`blur`) | hard | a day | [#465](https://github.com/IGNF/isard/issues/465) | the checks, a review | a feature from end to end |
 | 10 | A frame made cheaper | hard | a day, open | [#466](https://github.com/IGNF/isard/issues/466) | `bun run perf` against `main` | measuring, profiling |
 
@@ -285,12 +285,12 @@ The download and decoding: `legacy/crates/engine/src/raster/fetch.rs` (the host'
 missing tile: its parent's slot, coarser. Freed: when its slot is reused, and `RasterSource::release`.
 :::
 
-## 8. A shader changed, seen on both renderers
+## 8. A shader changed, seen in the browser
 
 In `legacy/crates/core/src/draw/shaders/layers/features/circles.wgsl`, draw the circles as squares, or tint them by their
-position on the screen. Build, then `bun run port mgrs` (an example drawing circles): the change drawn through WebGPU,
-then through the WebGL2 fallback (`port-*.png` at the root). Find where the Rust side sets the shader's inputs
-(the scene's circle layer, `legacy/crates/scene/src/data/circles.rs`: its uniforms, drawn by wgpu and Metal alike). Thrown
+position on the screen. Build, then `bun run port mgrs` (an example drawing circles): the change drawn through WebGPU
+(`port-*.png` at the root), to compare with the picture taken before it. Find where the Rust side sets the shader's
+inputs (the scene's circle layer, `legacy/crates/scene/src/data/circles.rs`: its uniforms, drawn by wgpu and Metal alike). Thrown
 away at the end.
 
 Each change of a shader costs a build (`bun run build`: a few minutes once the caches are warm), and `port` needs a
@@ -306,8 +306,8 @@ position from the center, `d` its distance, `in.radii` the fill's and the stroke
 
 ::: details Hint 2: a tint by position
 `@builtin(position)` gives the pixel's position on the screen: add it to the
-fragment's input (`CircleOut`) and mix the color with it. Compare what WebGPU and WebGL2 draw: the same WGSL,
-translated to GLSL by naga for the fallback.
+fragment's input (`CircleOut`) and mix the color with it. Compare with the picture before the change: only the
+circles differ.
 :::
 
 ## 9. Blurred circles (`blur`)

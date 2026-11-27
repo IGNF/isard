@@ -20,8 +20,7 @@ legacy/crates/scene/            the scene without a GPU: each layer's state and 
 legacy/crates/engine/           the map without a GPU: its camera's moves, its layers and their loading within budgets, its host
                                 behind ports (a browser's, a native app's)
 legacy/crates/renderers/wgpu/   the engine exported to JavaScript, on wgpu: the ground, the layers' page API (render/), picking,
-                                the passes; built twice for the web, through WebGPU and through wgpu's WebGL2 fallback (its `webgl`
-                                feature), and natively
+                                the passes; built for the web through WebGPU, and natively
 legacy/crates/renderers/metal/  the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
 legacy/crates/renderers/scenes/ the scenes both renderers' tests draw, written once: their data and how two pictures compare
 legacy/crates/weather/          GRIB2 and classic NetCDF files read into grids (a model's wind): the grid module of the basemap
@@ -158,16 +157,14 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
 4. **The example and the docs**: the example in its five versions, its page in `docs/` and its entry in
    `docs/examples/catalog.ts` (below), the method in `docs/api.md`.
 
-The engine is built twice, through WebGPU and through WebGL2 (`--no-default-features --features webgl`: wgpu's GL
-backend without its WebGPU one): the same Rust and the same WGSL,
-which wgpu translates to GLSL. A difference between the two shows in `bun run port <examples>`, which draws each
-example both ways (`--browser=firefox` in Firefox, whose WebGL is the fallback's on Linux); the pitfalls met are in
-`legacy/crates/renderers/wgpu/README.md`.
+The engine is built for the web through WebGPU, and natively through Vulkan, Metal or DirectX 12: the same Rust and
+the same WGSL. `bun run port <examples>` draws each example through WebGPU, a picture to compare
+with `main`'s (`--browser=firefox` in Firefox); the pitfalls met are in `legacy/crates/renderers/wgpu/README.md`.
 
 ## Checking a change
 
-- **Its drawing on both renderers**: `bun run port` as above, and the visual tests (`bun run test:visual`, drawn
-  through the WebGL2 fallback on the CPU, as in the checks).
+- **Its drawing**: `bun run port` as above, and the visual tests (`bun run test:visual`, drawn on the CPU by
+  SwiftShader, as in the checks).
 - **Its speed**: `bun run perf` and `bun run profile <examples>` (frames, CPU and GPU time per part), before and after
   on the same machine ([performance](./performance)); the benchmark (`bun run bench`) against iTowns.
 - **Its size**: the budgets of `scripts/build/size.ts`, which the build checks.
@@ -200,9 +197,9 @@ isard-map's Python): an example runs there as soon as it is merged. Its editor, 
 loaded from jsDelivr at fixed versions; a Python script runs as in a notebook, the widget's own script drawing its map
 and its clicks going back to its Python (`anywidget` played by `docs/.vitepress/theme/sandbox/python.ts`).
 
-`bun run build` ends with the sizes of what the package ships, gzipped: the engine (`isard_webgpu_bg.wasm`, and
-`isard_webgl2_bg.wasm` its WebGL2 fallback), the modules the workers load (point clouds, Potree, 3D Tiles, SOG, Draco,
-KTX2, tessellation, grids), the geodesy module, the package's modules, the engines' bindings and the workers. Each has a
+`bun run build` ends with the sizes of what the package ships, gzipped: the engine (`isard_webgpu_bg.wasm`), the
+modules the workers load (point clouds, Potree, 3D Tiles, SOG, Draco, KTX2, tessellation, grids), the geodesy module,
+the package's modules, the engines' bindings and the workers. Each has a
 budget about 5 % above its size when it was set, in `scripts/build/size.ts`: over one, the build fails, and so do the
 checks. A growth is then raised there deliberately, in the commit that makes the code bigger (`bun scripts/build/size.ts`
 checks the last build again).

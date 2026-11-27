@@ -6,7 +6,7 @@ same machine, against `main`.
 | Script | Command | What it measures |
 | --- | --- | --- |
 | `perf.ts` | `bun run perf [examples]`, `perf moves`, `perf features`, `perf phone` | the heavy examples dragged: fps, frame p95 and max, long tasks, heap, draw calls and main thread a frame, frames drawn left alone |
-| `against-main.ts` | `bun run perf:main [examples] [--runs=2] [--profile] [--renderer=webgl2]` | the checkout against main: main built apart (`$TMPDIR/isard-perf/main`, reused while main has not moved), `perf` (and `profile --parts`) on both, runs alternated, under the machine's lock; a before/after table with a verdict per number, a report for the PR |
+| `against-main.ts` | `bun run perf:main [examples] [--runs=2] [--profile] [--headed]` | the checkout against main: main built apart (`$TMPDIR/isard-perf/main`, reused while main has not moved), `perf` (and `profile --parts`) on both, runs alternated, under the machine's lock; a before/after table with a verdict per number, a report for the PR |
 | `profile.ts` | `bun run profile [examples] [--url=…]` | per phase of a camera move: fps, WebGL calls, the engine's CPU and GPU time a frame, the GPU's costliest parts |
 | `bench.ts`, `bench-server.ts` | `bun run bench <scene>` (`bun run build:bench` first) | the benchmark's 3D scenes, isard against iTowns and others, a Markdown table |
 | `perf-phone.ts` | `bun run perf phone` | an iPhone's memory over Paris against iOS's limit |

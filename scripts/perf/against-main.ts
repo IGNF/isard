@@ -9,7 +9,7 @@
  *   bun run perf:main --profile            `bun run profile <examples> --parts` too, after each perf; both sides built
  *                                          with PROFILE=1 (the engines keep their names): their CPU and GPU time per
  *                                          phase join the table
- *   bun run perf:main --renderer=webgl2    on the WebGL2 fallback (`--headed`, `--angle=…` passed on as well)
+ *   bun run perf:main --headed             in a window on both sides (`--angle=…` passed on as well)
  *   bun run perf:main --uncapped           frames unbounded on both sides (no vsync, no frame rate limit): the cost of a
  *                                          frame compared past the display's rate
  *   bun run perf:main --no-build           the checkout as it is built (main is still built when it moved)
@@ -479,9 +479,7 @@ const main = async () => {
   const profile = args.has('profile');
   const force = args.has('force');
   const buildOnly = args.has('build-only');
-  const passed = args.all.filter(
-    (a) => a === '--headed' || a === '--uncapped' || a.startsWith('--renderer=') || a.startsWith('--angle='),
-  );
+  const passed = args.all.filter((a) => a === '--headed' || a === '--uncapped' || a.startsWith('--angle='));
   const kind = profile ? 'profile' : 'release';
   const load = buildOnly ? undefined : Number(args.option('max-load') ?? (await maxLoad()));
 
@@ -534,7 +532,6 @@ const main = async () => {
   const stamp = new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-');
   const report = join(CACHE, 'reports', `${stamp}-${branch.replace(/[^\w.-]/g, '-')}.md`);
   const machine = `${cpus()[0]?.model ?? 'unknown CPU'}, ${cpus().length} cores, load ${loadavg()[0]?.toFixed(1)} at the end`;
-  const renderer = args.option('renderer') === 'webgl2' ? 'WebGL2 fallback' : 'WebGPU';
 
   console.log(`\n${textTable(rows)}\n\n${verdict}\n`);
   mkdirSync(join(CACHE, 'reports'), { recursive: true });
@@ -545,7 +542,7 @@ const main = async () => {
       '',
       `- branch: \`${branch}\` ${head.slice(0, 10)}${dirty ? ' (uncommitted changes)' : ''}`,
       `- main: ${commit.slice(0, 10)}`,
-      `- ${runs} run${runs > 1 ? 's' : ''} a side, alternated; ${renderer}${profile ? '; PROFILE=1 builds' : ''}${force ? '; forced on a busy machine' : ''}`,
+      `- ${runs} run${runs > 1 ? 's' : ''} a side, alternated${profile ? '; PROFILE=1 builds' : ''}${force ? '; forced on a busy machine' : ''}`,
       `- ${machine}`,
       '',
       markdownTable(rows),

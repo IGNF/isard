@@ -16,7 +16,6 @@ export const TURN_MS = 120_000;
 
 /** What the panel reads of a report */
 export interface ReportLike {
-  renderer: string;
   frames: {
     count: number;
     fps: number;
@@ -46,7 +45,7 @@ export const reportLines = (report: ReportLike): { title: string; lines: string[
   return [
     { title: `Held back by: ${LIMITS[limit.by] ?? limit.by}`, lines: [limit.message] },
     {
-      title: `Frames (${report.renderer})`,
+      title: 'Frames',
       lines: [
         frames.fps > 0
           ? `${frames.fps} a second, ${frames.interval.mean} ms apart on average (${frames.interval.median} at the median, ${frames.interval.p95} at the 95th percentile)`

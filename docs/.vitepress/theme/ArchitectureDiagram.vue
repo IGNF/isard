@@ -159,7 +159,7 @@ const PARTS: Part[] = [
     y: 396,
     w: 170,
     h: 150,
-    info: 'The map without a GPU (legacy/crates/engine: the camera and its moves, the layers and their loading within budgets, its host behind ports) and its scene (legacy/crates/scene: each layer’s state and draw lists, the frame’s graph), drawn by the renderer on wgpu, exported to JavaScript. Two builds: through WebGPU, and through its WebGL2 fallback where a browser has no WebGPU. The same engine runs natively, drawn by wgpu or by Metal without it (legacy/crates/renderers/metal).',
+    info: 'The map without a GPU (legacy/crates/engine: the camera and its moves, the layers and their loading within budgets, its host behind ports) and its scene (legacy/crates/scene: each layer’s state and draw lists, the frame’s graph), drawn by the renderer on wgpu, exported to JavaScript. Built through WebGPU for a page. The same engine runs natively, drawn by wgpu or by Metal without it (legacy/crates/renderers/metal).',
     files: [
       'legacy/crates/engine/src/map.rs',
       'legacy/crates/scene/src/graph.rs',
@@ -237,12 +237,12 @@ const PARTS: Part[] = [
   {
     id: 'gpu',
     label: 'GPU',
-    sub: 'WebGPU or WebGL2 in a page · Metal, Vulkan, DirectX 12 natively',
+    sub: 'WebGPU in a page · Metal, Vulkan, DirectX 12 natively',
     x: 230,
     y: 612,
     w: 740,
     h: 50,
-    info: 'In a page, the canvas the engine draws into through wgpu: WebGPU, or WebGL2 where a browser has no WebGPU. Natively, a window drawn through wgpu (Metal, Vulkan, DirectX 12) or on Metal without wgpu (isard-metal), the same frame from the same WGSL. Nothing is drawn while nothing changes.',
+    info: 'In a page, the canvas the engine draws into through wgpu: WebGPU. Natively, a window drawn through wgpu (Metal, Vulkan, DirectX 12) or on Metal without wgpu (isard-metal), the same frame from the same WGSL. Nothing is drawn while nothing changes.',
     files: [
       'legacy/crates/renderers/wgpu/src/gpu.rs',
       'legacy/crates/renderers/metal/src/draw.rs',

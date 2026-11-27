@@ -368,25 +368,3 @@ describe('Potree nodes', () => {
     expect(potreeWasm.decodePotree.mock.calls.at(-1)?.[3]).toBe(3);
   });
 });
-
-describe("the splats' order (the WebGL2 fallback)", () => {
-  test('their centers kept from the first sort; the order transferred, farthest first; forgotten, an error', async () => {
-    const up = Float32Array.of(0, 0, 1);
-
-    send({ type: 'sortSplats', id: -1, key: 3, centers: Float32Array.of(0, 0, 1, 0, 0, 5, 0, 0, 2), direction: up });
-    send({ type: 'sortSplats', id: -2, key: 3, direction: Float32Array.of(0, 0, -1) });
-
-    const [first, second] = await answered(2);
-
-    expect(first?.message).toEqual({ type: 'order', id: -1, order: Uint32Array.of(1, 2, 0) });
-    expect(first?.transfer).toHaveLength(1);
-    expect(second?.message).toEqual({ type: 'order', id: -2, order: Uint32Array.of(0, 2, 1) });
-
-    send({ type: 'forgetSplats', key: 3 });
-    send({ type: 'sortSplats', id: -3, key: 3, direction: up });
-
-    const [, , forgotten] = await answered(3);
-
-    expect(forgotten?.message).toMatchObject({ type: 'error', id: -3, aborted: false });
-  });
-});

@@ -1,9 +1,9 @@
 /**
  * Immersive views (WebXR): the 3D vector map of Paris in a headset (`map.enterXR('immersive-vr')`) or laid on a table
- * (`'immersive-ar'`), through the WebGL2 fallback (`renderer: 'webgl2'`, in the element's `options`).
+ * (`'immersive-ar'`), through WebGPU where the browser binds WebXR to it (`XRGPUBinding`).
  *
- * As a web component: `<isard-map>` in the page (index.html), its simple options as attributes, the renderer in its
- * `options`, the map awaited from it (`ready`).
+ * As a web component: `<isard-map>` in the page (index.html), its simple options as attributes, the map awaited from it
+ * (`ready`).
  */
 import { GeoMap, OPENFREEMAP_STYLES } from 'isard';
 import { defineIsardMap } from 'isard/element';
@@ -12,7 +12,6 @@ import { SESSIONS, toggle } from '../../shared/xr.ts';
 
 const view = mapElement();
 
-view.options = { renderer: 'webgl2' };
 defineIsardMap();
 
 const map = await view.ready;

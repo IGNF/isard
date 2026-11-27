@@ -1,5 +1,4 @@
-"""isard maps in Jupyter: the IGN's map engine (WebGPU, or WebGL2 where the browser has no WebGPU) as a notebook
-widget (anywidget)."""
+"""isard maps in Jupyter: the IGN's map engine (WebGPU) as a notebook widget (anywidget)."""
 
 from ._data import prop, to_geojson
 from ._geoplateforme import geoplateforme_wfs

@@ -1,5 +1,5 @@
-"""A shader layer: the page's geometry drawn with its own WGSL among the layers (`add_shader_layer`), on WebGPU and on
-the WebGL2 fallback alike. One hexagonal prism instanced at 576 columns over the centre of Paris (its corners a vertex,
+"""A shader layer: the page's geometry drawn with its own WGSL among the layers (`add_shader_layer`). One
+hexagonal prism instanced at 576 columns over the centre of Paris (its corners a vertex,
 the columns' centres and heights an instance), lit and colored in the shader, casting its shadows in the sun; the
 column under the cursor picked and lit."""
 

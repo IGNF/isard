@@ -6,8 +6,8 @@
 //! Meanwhile `Engine.customMatrix` turns a position into the model-view-projection matrix of a local east-north-up frame
 //! in metres there (WebGPU's clip depth, 0 to 1), made in f64 relative to the camera: exact at any zoom.
 //!
-//! On the WebGL2 fallback there is no `GPUDevice`: a canvas layer (`CanvasLayer`) is drawn by the page with a context
-//! of its own instead, its canvas copied into the frame, its depth beside its color tested against the scene's.
+//! A canvas layer (`CanvasLayer`) is drawn by the page with a context of its own instead (a WebGL2 library), its canvas
+//! copied into the frame, its depth beside its color tested against the scene's.
 //!
 //! A layer the page can pick (`pickable`) draws into the picking pass where what it drew shows, at its depth: picked as
 //! its feature 0 when it stands before the rest (`custom_pick.wgsl`), the page then asked what is there.
@@ -30,19 +30,6 @@ thread_local! {
 /// can be filled from it)
 const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-
-/// Built without the browser's WebGPU (the WebGL2 fallback), no `GPUDevice` or `GPUTexture` of the page behind wgpu's:
-/// `as_webgpu` gives none, as wgpu's does on another backend
-#[cfg(not(feature = "webgpu"))]
-trait AsWebGpu {
-    fn as_webgpu(&self) -> Option<&js_sys::Object> {
-        None
-    }
-}
-#[cfg(not(feature = "webgpu"))]
-impl AsWebGpu for wgpu::Device {}
-#[cfg(not(feature = "webgpu"))]
-impl AsWebGpu for wgpu::Texture {}
 
 /// The layer's targets at the canvas's size: the color, the depth (`'3d'`), the groups filling the depth from the
 /// scene's (and the scene's depth it reads) and laying the color over the frame
@@ -481,7 +468,7 @@ struct Drawn {
 }
 
 /// A layer the page draws with a context of its own (a WebGL2 library: three.js's `WebGLRenderer`…) into a canvas the
-/// engine copies before the frame's pass, on WebGPU and on the WebGL2 fallback alike. In the `'3d'` mode the canvas
+/// engine copies before the frame's pass. In the `'3d'` mode the canvas
 /// is twice as wide: the color on the left, on the right each pixel's depth packed as the scene's (24 bits, the low
 /// byte in red, alpha 1 where drawn), laid over the frame only where the scene does not hide it
 pub struct CanvasLayer {
@@ -697,19 +684,6 @@ impl Layer for CanvasLayer {
     }
 }
 
-/// A custom layer on the WebGL2 fallback: in its place among the layers, drawing nothing
-struct Absent;
-
-impl isard_engine::layer::LayerState for Absent {}
-
-impl Layer for Absent {
-    fn prepare(&mut self, _frame: &Frame) -> bool {
-        false
-    }
-
-    fn encode(&self, _pass: &mut FramePass<'_>, _encode: &Encode) {}
-}
-
 #[wasm_bindgen]
 impl Engine {
     /// Model-view-projection matrix (16 numbers, column-major, WebGPU's clip depth from 0 to 1) of the local frame at a
@@ -729,7 +703,7 @@ impl Engine {
         Some(matrix?.to_vec())
     }
 
-    /// The `GPUDevice` the engine draws with, for the custom layers' objects; undefined on the WebGL2 fallback
+    /// The `GPUDevice` the engine draws with, for the custom layers' objects
     #[wasm_bindgen(js_name = gpuDevice, unchecked_return_type = "GPUDevice | undefined")]
     #[must_use]
     pub fn gpu_device(&self) -> JsValue {
@@ -750,17 +724,12 @@ impl Engine {
         depth: bool,
         pickable: bool,
     ) -> u32 {
-        // Nothing on the WebGL2 fallback: no device for the page (it warns)
-        if self.gpu.device.as_webgpu().is_none() {
-            return self.add_layer(Box::new(Absent));
-        }
-
         let layer = CustomLayer::new(self, render, (depth, pickable));
 
         self.add_layer(Box::new(layer))
     }
 
-    /// A layer the page draws with a context of its own into a canvas, on both renderers: `render(target)` is called
+    /// A layer the page draws with a context of its own into a canvas: `render(target)` is called
     /// before every frame's pass with the size to draw at (`customMatrix` gives the matrices of that frame meanwhile)
     /// and returns the canvas (twice as wide in the '3d' mode: the color on the left, the depth packed on the right) or
     /// undefined for nothing; `depth`: hidden by the solid scene (`'3d'` mode); `pickable`: drawn into the picking pass

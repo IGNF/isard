@@ -1,7 +1,7 @@
 // The ground point under each pixel (after `view.wgsl`), a pass over the screen before the vector tiles' pixels' colors
 // (`vectors/pixels.wgsl`): its offset from the camera center (Mercator), found once for every tile and sublayer, far
-// off where no ground is under the pixel; as the bits of its two f32 (an integer target: renderable everywhere,
-// the WebGL2 fallback's too)
+// off where no ground is under the pixel; as the bits of its two f32 (an integer target, renderable without any
+// optional feature; kept from the WebGL2 era, a float target may be simpler under WebGPU, to measure)
 
 struct Points {
   // The camera center (Mercator) in two parts, as the positions

@@ -168,7 +168,7 @@ describe('<isard-map>', () => {
 
     forgetEngines();
     downloads.status = 404;
-    element.options = { basemap: 'none', webgl2WasmUrl: 'engine.wasm' };
+    element.options = { basemap: 'none', webgpuWasmUrl: 'engine.wasm' };
     element.addEventListener('isard-error', (event) => {
       errors.push(event.detail);
       event.preventDefault();

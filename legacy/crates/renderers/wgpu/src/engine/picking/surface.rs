@@ -1,7 +1,6 @@
 //! What is drawn under a screen point: the relief, or a surface standing on it (extrusions, 3D Tiles, models), from
 //! the last copy of the camera's depth (`isard_scene::depth_copy`: copied small and read back a frame or two later,
-//! any backend's), at once (`surface`, the camera's pivot and grab). On the WebGL2 fallback each copy read back costs
-//! a fence and a read of the buffer, which the browser warns about
+//! any backend's), at once (`surface`, the camera's pivot and grab)
 //!
 //! What stands at a position (`surfaceAt`), the relief as drawn there, whether a point sees another (`lineOfSight`)
 //! and the camera's own questions are measured by probes (`isard_engine::probe`: what is asked, when, the answers);

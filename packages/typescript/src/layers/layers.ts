@@ -1,4 +1,4 @@
-/** The base of the handles of the layers added to a map: its id in the engine, created again after a context
+/** The base of the handles of the layers added to a map: its id in the engine, created again after a device
  * loss with the same handle; its companions, its place, its removal */
 
 import type { Drape, LayerHost } from '../types.ts';
@@ -29,7 +29,7 @@ export abstract class Layer {
     return this.#ready;
   }
 
-  /** @internal Creates the layer in an engine (again after a context loss); its id is -1 if that fails */
+  /** @internal Creates the layer in an engine (again after a device loss); its id is -1 if that fails */
   attach(engine: Engine): void {
     this.#id = -1;
     this.#id = this.create(engine);

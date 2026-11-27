@@ -8,8 +8,7 @@ a theme changed recolors the tiles over a few frames, each keeping its old color
 [3D Tiles: colored by their properties](../layers/tiles3d#colored-by-their-properties).
 
 `bun run feature-colors` keeps it so: the example opened with its layer in magenta, each frame captured while the camera
-moves, the theme changes and it stays still, none may show the layer's color (WebGPU and the WebGL2 fallback; on Linux
-`--angle=vulkan` for the GPU).
+moves, the theme changes and it stays still, none may show the layer's color (on Linux `--angle=vulkan` for the GPU).
 
 <LiveExample slug="batiments-3d-theme" height="520px" />
 

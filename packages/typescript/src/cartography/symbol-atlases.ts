@@ -61,7 +61,7 @@ export class SymbolAtlases {
     this.#icons?.remove(name);
   }
 
-  /** Uploads the atlases made so far to a new engine (after a context loss, or the one left once the map is gone) */
+  /** Uploads the atlases made so far to a new engine (after a device loss, or the one left once the map is gone) */
   attach(engine: Engine): void {
     this.#glyphs?.attach(engine);
     this.#icons?.attach(engine);

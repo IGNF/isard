@@ -1,7 +1,7 @@
 {
   "name": "isard",
   "version": "2.38.1",
-  "description": "A WebGPU map engine (WebGL2 where a browser has no WebGPU) for large, interactive data layers, labels and 3D Tiles over raster or vector basemaps (Rust core in WebAssembly)",
+  "description": "A WebGPU map engine for large, interactive data layers, labels and 3D Tiles over raster or vector basemaps (Rust core in WebAssembly)",
   "license": "MIT",
   "author": "Kevin Graff",
   "homepage": "https://ideal-adventure-zqn6y6p.pages.github.io/",
@@ -13,7 +13,6 @@
   "bugs": "https://github.com/IGNF/isard/issues",
   "keywords": [
     "map",
-    "webgl2",
     "webassembly",
     "3d-tiles",
     "vector-tiles",
@@ -78,7 +77,6 @@
     "./decoder.worker.js": "./dist/decoder.worker.js",
     "./basemap.worker.js": "./dist/basemap.worker.js",
     "./isard_webgpu_bg.wasm": "./dist/isard_webgpu_bg.wasm",
-    "./isard_webgl2_bg.wasm": "./dist/isard_webgl2_bg.wasm",
     "./isard_points_bg.wasm": "./dist/isard_points_bg.wasm",
     "./isard_potree_bg.wasm": "./dist/isard_potree_bg.wasm",
     "./isard_tiles3d_bg.wasm": "./dist/isard_tiles3d_bg.wasm",

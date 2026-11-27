@@ -7,23 +7,22 @@ saves; [Performance](./performance) gives the measures.
 
 ## WebGPU on the computers
 
-isard draws through WebGPU: the computers its applications run on are expected to have it, a GPU able to and a
-browser giving it. Where a browser gives no WebGPU device, the map still draws, through its WebGL2 fallback, but
-slower; a custom layer draws there only through the page's own WebGL (`renderCanvas`, three.js's `WebGLRenderer`), not
-a raw WebGPU one ([custom layers](../layers/custom)). `map.renderer` says which one a map has (`'webgpu'` or
-`'webgl2'`).
+isard draws through WebGPU only: the computers its applications run on must have it, a GPU able to and a browser
+giving it. Where a browser gives no WebGPU device, `GeoMap.create` rejects with an error that says so
+(`isard: WebGPU is not available…`), and the map is not made.
 
 | Browser | WebGPU |
 |---|---|
 | Chrome, Edge on Windows, macOS, ChromeOS | on by default |
 | Chrome on Linux | through Vulkan, which Chrome leaves off on many configurations: turn it on (below) |
 | Safari 26 on macOS, iOS and iPadOS | on by default |
+| Chrome and the Android System WebView 121 or later, Android 12 or later | on by default with a Qualcomm (Adreno) or ARM (Mali) GPU |
 | Firefox | on Windows; elsewhere, see `about:support` |
 
 ### Chrome on Linux: turning Vulkan on
 
 Without Vulkan, Chrome on Linux offers pages no WebGPU device fit for isard (only a "compatibility mode" one over
-OpenGL ES): the console says `No available adapters` and the map draws through WebGL2.
+OpenGL ES): the console says `No available adapters` and the map is not made.
 
 1. Open `chrome://flags/#enable-vulkan`, set **Vulkan** to *Enabled*, and click **Relaunch**.
 2. Check `chrome://gpu`: **Vulkan** says *Enabled* and **WebGPU** *Hardware accelerated*; under *Dawn Info*, a
@@ -135,7 +134,7 @@ comparison kept for it).
   <rect class="task" x="200" y="22" width="170" height="36" rx="6" />
   <text class="text" x="285" y="45" text-anchor="middle">camera, your code</text>
   <rect class="task" x="380" y="22" width="170" height="36" rx="6" />
-  <text class="text" x="465" y="45" text-anchor="middle">draw calls (WebGL)</text>
+  <text class="text" x="465" y="45" text-anchor="middle">draw calls (WebGPU)</text>
   <rect class="task" x="560" y="22" width="170" height="36" rx="6" />
   <text class="text" x="645" y="45" text-anchor="middle">tiles uploaded</text>
   <rect class="lane" x="10" y="110" width="740" height="116" rx="10" />
@@ -205,16 +204,17 @@ says what it keeps (`cachedMb`).
 
 A phone takes its GPU's memory back from a page that holds too much, or its GPU process restarts: WebGPU loses the
 map's device, and with it everything on the GPU. The map makes itself again at once, its camera, settings and layers
-as they were, and lighter so as not to lose it again:
+as they were, and lighter so as not to lose it again: at each loss the low quality (one pixel a CSS pixel, no sun's
+shadows, fewer tiles far away) and half the GPU memory budget. Where the browser gives no new WebGPU device, the map
+reports it once (the browser's error as its `cause`) and draws nothing more.
 
-- the first loss: the low quality (one pixel a CSS pixel, no sun's shadows, fewer tiles far away) and half the GPU
-  memory budget;
-- the next one, or no new WebGPU device given: the WebGL2 fallback, and half the budget again.
-
-`map.renderer` says what it draws through, the `'gpulost'` event what it went through:
+The `'gpulost'` event tells each loss once its outcome is known: the new engine drawing (`restored: true`), or no new
+device (`restored: false`), for the page to say so or to make the map again later:
 
 ```ts
-map.on('gpulost', ({ reason, losses, recovery }) => console.warn(`GPU lost (${reason}), #${losses}: ${recovery}`));
+map.on('gpulost', ({ reason, losses, restored }) =>
+  console.warn(restored ? `GPU lost (${reason}), #${losses}` : 'GPU lost, no new device: the map stopped'),
+);
 ```
 
 In `isard-react-native`, the view's `onError` hears it.
@@ -227,7 +227,7 @@ In `isard-react-native`, the view's `onError` hears it.
 | Laptop, integrated GPU (Intel UHD, AMD Radeon graphics) | `quality: 'auto'`; `antialias: false` with wide translucent layers | multisampling's cost on blended pixels; fewer pixels once the frames slow down |
 | Phone, tablet (`isard-react-native`, a browser) | `quality: 'auto'` or `'medium'`; `targetFrameRate: 30` for a map that keeps moving; `antialias: false` to save memory; `memory: 'auto'` (256 MB); `maxPitch: 65` over a city | half the frames, the battery and the heat; three times the pixels a CSS pixel; a page closed at about a gigabyte; the horizon's vector tiles (Paris by night: some 130 MB more at 70° than at 65°) |
 | An old or weak device | `quality: 'low'` | one pixel a CSS pixel, no sun's shadows, one worker |
-| A browser without WebGPU (Chrome on Linux without Vulkan) | [turn WebGPU on](#webgpu-on-the-computers) | the WebGL2 fallback is slower, and draws custom layers only through the page's WebGL |
+| A browser without WebGPU (Chrome on Linux without Vulkan) | [turn WebGPU on](#webgpu-on-the-computers) | isard draws through WebGPU only |
 
 `quality: 'auto'` starts at `'high'` and steps down a level each time the frames of a move stay slower than some 40 a
 second, telling it by the `'quality'` event:

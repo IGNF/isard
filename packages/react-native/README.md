@@ -1,8 +1,9 @@
 # isard-react-native
 
 [isard](https://www.npmjs.com/package/isard) maps in React Native apps: `<IsardMapView>` holds isard's page in a
-WebView, driven by its props and its ref. The map runs as it does in a browser (WebGL2, WebAssembly, its workers), on
-iOS 15 and later and on recent Android.
+WebView, driven by its props and its ref. The map runs as it does in a browser (WebGPU, WebAssembly, its workers),
+where the WebView gives WebGPU: iOS and iPadOS 26 and later, Android 12 and later with an Android System WebView 121 or
+later on a Qualcomm (Adreno) or ARM (Mali) GPU. Elsewhere the map is not made and `onError` says why.
 
 ```sh
 npm install isard-react-native react-native-webview

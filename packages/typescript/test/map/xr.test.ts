@@ -1,7 +1,7 @@
 /** An immersive session with a fake WebXR: the controllers' rays handed to the engine, a trigger, a hand gripping, the
  * map laid on a surface in AR */
 import { afterAll, describe, expect, test } from 'bun:test';
-import { openGlDepth, startXR, withXrAdapters, type XRSelectEvent } from '../../src/map/xr.ts';
+import { openGlDepth, startXR, withXrAdapters, type XRSelectEvent, xrSupported } from '../../src/map/xr.ts';
 
 type Listener = (event: unknown) => void;
 
@@ -65,44 +65,45 @@ Object.defineProperty(navigator, 'xr', {
   configurable: true,
   value: { isSessionSupported: async () => true, requestSession: async () => session },
 });
+/** WebXR's binding of WebGPU: a projection layer of one texture, the eye its only layer */
 Reflect.set(
   globalThis,
-  'XRWebGLLayer',
+  'XRGPUBinding',
   class {
-    framebuffer = null;
-    framebufferWidth = 100;
-    framebufferHeight = 50;
-    getViewport = () => ({ x: 0, y: 0, width: 50, height: 50 });
+    getPreferredColorFormat = () => 'rgba8unorm';
+    createProjectionLayer = () => ({});
+    getViewSubImage = () => ({
+      colorTexture: { width: 100, height: 50, depthOrArrayLayers: 1 },
+      viewport: { x: 0, y: 0, width: 50, height: 50 },
+      getViewDescriptor: () => ({}),
+    });
   },
 );
 afterAll(() => {
   Object.defineProperty(navigator, 'xr', { configurable: true, value: previous });
-  Reflect.deleteProperty(globalThis, 'XRWebGLLayer');
+  Reflect.deleteProperty(globalThis, 'XRGPUBinding');
+});
+
+/** An engine drawing a session's frames through WebGPU: `draw` gets each frame's placement and rays */
+const gpuEngine = (draw: (placement: Float64Array, rays: Float64Array) => void) => ({
+  gpuDevice: () => ({}),
+  renderXrTexture: (...args: unknown[]) => {
+    const [placement, rays] = args.slice(7) as [Float64Array, Float64Array];
+
+    draw(placement, rays);
+
+    return false;
+  },
 });
 
 describe('immersive session', () => {
   test("the controllers' rays to the engine; a trigger on the ground selects there and takes you; a hand drags", async () => {
     const drawn: { placement: number[]; rays: number[] }[] = [];
     const selected: XRSelectEvent[] = [];
-    const engine = {
-      renderXr: (
-        _f: unknown,
-        _w: number,
-        _h: number,
-        _eyes: Float64Array,
-        placement: Float64Array,
-        rays: Float64Array,
-      ) => {
-        drawn.push({ placement: [...placement], rays: [...rays] });
-
-        return false;
-      },
-    };
+    const engine = gpuEngine((placement, rays) => drawn.push({ placement: [...placement], rays: [...rays] }));
     const xr = await startXR(
       {
         engine: () => engine,
-        renderer: () => 'webgl2',
-        canvas: () => ({ getContext: () => ({}) }) as unknown as HTMLCanvasElement,
         center: () => [2.35, 48.85],
         elevationAt: () => 35,
         pause: () => undefined,
@@ -168,25 +169,10 @@ describe('immersive session', () => {
     frames.length = 0;
 
     const drawn: number[][] = [];
-    const engine = {
-      renderXr: (
-        _f: unknown,
-        _w: number,
-        _h: number,
-        _e: Float64Array,
-        placement: Float64Array,
-        rays: Float64Array,
-      ) => {
-        drawn.push([...placement, ...rays.slice(-7)]);
-
-        return false;
-      },
-    };
+    const engine = gpuEngine((placement, rays) => drawn.push([...placement, ...rays.slice(-7)]));
     const xr = await startXR(
       {
         engine: () => engine,
-        renderer: () => 'webgl2',
-        canvas: () => ({ getContext: () => ({}) }) as unknown as HTMLCanvasElement,
         center: () => [2.35, 48.85],
         elevationAt: () => 35,
         pause: () => undefined,
@@ -230,7 +216,7 @@ describe('immersive session', () => {
     const asked: number[][] = [];
     let polls = 0;
     const engine = {
-      renderXr: () => false,
+      ...gpuEngine(() => undefined),
       requestPickXr: (ray: Float64Array, _placement: Float64Array, ground: Float64Array) => {
         asked.push([...ray, ground.length]);
 
@@ -246,8 +232,6 @@ describe('immersive session', () => {
     const xr = await startXR(
       {
         engine: () => engine,
-        renderer: () => 'webgl2',
-        canvas: () => ({ getContext: () => ({}) }) as unknown as HTMLCanvasElement,
         center: () => [2.35, 48.85],
         elevationAt: () => 35,
         pause: () => undefined,
@@ -314,8 +298,6 @@ describe('immersive session', () => {
       const xr = await startXR(
         {
           engine: () => engine,
-          renderer: () => 'webgpu',
-          canvas: () => ({}) as HTMLCanvasElement,
           center: () => [2.35, 48.85],
           elevationAt: () => 35,
           pause: () => undefined,
@@ -343,18 +325,27 @@ describe('immersive session', () => {
     }
   });
 
-  test('a WebGPU map in a browser that does not bind WebXR to WebGPU is told to use the WebGL2 fallback', async () => {
+  test('a browser that does not bind WebXR to WebGPU: no session, said so', async () => {
     const host = {
       engine: () => ({ gpuDevice: () => ({}), renderXrTexture: () => false }),
-      renderer: () => 'webgpu' as const,
-      canvas: () => ({}) as HTMLCanvasElement,
       center: (): [number, number] => [0, 0],
       elevationAt: () => undefined,
       pause: () => undefined,
       featureAt: () => undefined,
     };
 
-    expect(startXR(host, 'immersive-vr')).rejects.toThrow("renderer: 'webgl2'");
+    expect(startXR(host, 'immersive-vr')).rejects.toThrow('does not bind WebXR to WebGPU (XRGPUBinding)');
+  });
+
+  test('supported only where the browser also binds WebXR to WebGPU (XRGPUBinding)', async () => {
+    Reflect.deleteProperty(globalThis, 'XRGPUBinding');
+    expect(await xrSupported('immersive-vr')).toBe(false);
+    Reflect.set(globalThis, 'XRGPUBinding', class {});
+    try {
+      expect(await xrSupported('immersive-vr')).toBe(true);
+    } finally {
+      Reflect.deleteProperty(globalThis, 'XRGPUBinding');
+    }
   });
 
   test("a WebGPU session's projection (depth 0 to 1) to OpenGL's depth (-1 to 1)", () => {

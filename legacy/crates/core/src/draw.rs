@@ -370,7 +370,7 @@ impl Material {
 }
 
 /// A span of a draw: of its mesh's indices, or of its instances (an instanced material), each drawn as the vertices
-/// `vertices`. A backend binds the instances from `first` (the WebGL2 fallback has no first instance)
+/// `vertices`. A backend binds the instances from `first` (a slice of their buffer)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
     /// The first index or instance
@@ -407,7 +407,7 @@ pub struct Mesh<'a> {
     /// Its indices
     pub indices: Option<&'a gpu::Buffer>,
     /// Its material's second buffer: over a mesh of indices, its instances (the ground's tiles over its grid) bound from
-    /// the draw's first (`Draw::instances`: the WebGL2 fallback has no first instance); of a material of instances alone
+    /// the draw's first (`Draw::instances`: a slice of the buffer); of a material of instances alone
     /// (a line's pieces in space, their heights), bound from each span's first as the first buffer
     pub instances: Option<&'a gpu::Buffer>,
     /// Its material's last buffer, of vertices, bound whole: a model's features or skin (its third), a 3D tile's

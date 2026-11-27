@@ -1,5 +1,5 @@
-//! The GPU of a map: the device, its queue, the frame's target and its configuration: a canvas (WebGPU or `wgpu`'s
-//! WebGL2 fallback), a window, or a texture of its own (headless)
+//! The GPU of a map: the device, its queue, the frame's target and its configuration: a canvas (WebGPU), a window, or a
+//! texture of its own (headless)
 
 /// What the frame is drawn into
 pub enum Target {
@@ -49,7 +49,7 @@ pub const HEADLESS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm
 
 impl Gpu {
     /// The device of `instance` drawing into `surface` (a canvas, a window), or headless into a texture of its own,
-    /// `size` device pixels; `limits`: those it asks for (the WebGL2 fallback's are lower)
+    /// `size` device pixels; `limits`: those it asks for
     ///
     /// # Errors
     ///

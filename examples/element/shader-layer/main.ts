@@ -1,6 +1,6 @@
 /**
- * A shader layer: the page's geometry drawn with its own WGSL among the layers (`map.addShaderLayer`), on WebGPU and
- * on the WebGL2 fallback alike. One hexagonal prism instanced at 576 columns over the centre of Paris, casting its
+ * A shader layer: the page's geometry drawn with its own WGSL among the layers (`map.addShaderLayer`). One
+ * hexagonal prism instanced at 576 columns over the centre of Paris, casting its
  * shadows in the sun, the column under the pointer picked and lit.
  *
  * As a web component: `<isard-map>` in the page (index.html), its simple options as attributes, the sun its

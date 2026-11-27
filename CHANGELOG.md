@@ -21,6 +21,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   stays. `bun run lint` fails when a crate of `crates/` depends on one of `legacy/` (`scripts/lint/dependency-rule.ts`);
   the package, the native app and the crates' names are unchanged.
 
+- Since the WebGL2 fallback is gone (below), isard runs only in a browser or a WebView that gives WebGPU.
+  `isard-react-native` needs iOS and iPadOS 26 or later (iOS 15 before), and on Android 12 or later an Android System
+  WebView 121 or later on a Qualcomm (Adreno) or ARM (Mali) GPU; elsewhere the map is not made and `onError` gets
+  `isard: WebGPU is not available…`. The QGIS plugin's panel asks Qt WebEngine for WebGPU (`--enable-unsafe-webgpu` in
+  `QTWEBENGINE_CHROMIUM_FLAGS`); where the panel's page still has none (Qt 5's WebEngine, QGIS 3 on most platforms, has
+  none), it gives up its web view and opens the viewer in the web browser, as without Qt WebEngine; the viewer tells its
+  host when its map is not made (an `error` message before any `ready`). QGIS 3.28 is still the minimum.
+
+- `gpulost` is emitted once the new engine is adopted, its warning in the console with it, and carries `restored`: false
+  when the browser gives no new device, the map then blank for good, the error reported with the browser's as its
+  `cause` (`isard: no new WebGPU device after the GPU was lost, the map left blank`). `GeoMap.create`'s `WebGPU is not
+  available` error keeps the browser's rejection of `requestAdapter` as its `cause`. `GeoMap.xrSupported(mode)` is false
+  where the browser does not bind WebXR to WebGPU (`XRGPUBinding`), as `enterXR` would refuse the session.
+
 ### Fixed
 
 - 3D Tiles, Gaussian splats and models drawn again in Firefox with WebGPU: the splats drawn off the frame left group
@@ -42,6 +56,26 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   and Firefox checked the globe's draw against the size of space's uniforms, drawn before it. Each now has its own
   layout declaring its uniforms' size, checked once when its pipeline is made, and a test compares that size with the
   one its WGSL declares.
+- A vector tiles' layer (`vectors()`) over the relief no longer leaves a still map loading for good: while its lines
+  wait for the GPU to sort them by their parts (one tile a frame, read back) or its fills for the relief's ground, it
+  asks for the next frame itself. Without a move of the camera, the map never became idle, and its `ready` never
+  resolved (the `vector` example's water stayed in its style's grey at `#relief` instead of turning blue).
+
+### Removed
+
+- The WebGL2 fallback: on the web, isard draws through WebGPU only. Where a browser gives no WebGPU adapter,
+  `GeoMap.create` rejects once with `isard: WebGPU is not available…`, before the engine is downloaded. Gone with it:
+  the `isard_webgl2_bg.wasm` module and its bindings (1704 KB gzipped, which a browser without WebGPU loaded), its
+  package export and its copy by `isard/vite`; the `renderer` and `webgl2WasmUrl` options of `GeoMap.create`,
+  `GeoMap.renderer`, `MapReport.renderer` and its `webgl2` cause; the `recovery` field of the `gpulost` event (each
+  device lost makes the next engine lighter, the low quality and half the GPU memory budget; see `restored` below); the
+  immersive sessions on `XRWebGLLayer` (`Engine.renderXr`: a session needs `XRGPUBinding`); the splats sorted on the CPU
+  in the decoding workers (`sortSplats`, `forgetSplats`, `SplatCenters`: the GPU sorts and projects them), and with them
+  the engine's `TileExtra` and the backend's sorts in `isard_engine::tiles3d`; the canvas's `webglcontextlost` handling.
+  `isard-wgpu` has no `webgl` or `webgpu` feature (WebGPU always on in WebAssembly), its shaders' tests no GLSL
+  translation, and the vendored `wgpu-hal` patch of the GL backend is gone (`wgpu-hal` 30.0.2 from crates.io). `bun run
+  port`, `perf`, `perf:main`, `profile`, `bench` and `feature-colors` lose `--renderer=webgl2` and the WebGL2 runs. The
+  engine's module 1.5 KB lighter (825.0 KB gzipped), the 3D Tiles module 1.4 KB, the decoding worker 0.6 KB.
 
 ## [2.38.1] - 2026-11-23
 

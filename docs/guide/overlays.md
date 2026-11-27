@@ -44,7 +44,7 @@ video.src = 'camera.webm';
 new Panel({ element: video, width: 40, heading: 180, height: 4 }).setLonLat([2.3431, 48.8861]).addTo(map);
 ```
 
-It is placed after each frame by a CSS 3D transform from the camera: the element is not drawn by WebGL, so the scene
+It is placed after each frame by a CSS 3D transform from the camera: the element is not drawn by the GPU, so the scene
 does not hide it; it is hidden when its position is behind the camera, and seen mirrored from behind. Its CSS size
 is read once it is on the page (`resize()` reads it again). See [3D panels](../examples/panels).
 

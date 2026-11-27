@@ -62,11 +62,10 @@ export interface CanvasFrame {
  * - `render`: with WebGPU, on the map's `GPUDevice`. Before every frame's pass, `render` encodes and submits its
  *   passes into the layer's color texture (and tests against the scene's depth in the `'3d'` mode).
  * - `renderCanvas`: with a context of the page's own, a WebGL2 library (three.js's `WebGLRenderer`, GLSL shaders), into
- *   a canvas the map copies at the layer's place. Drawn on the WebGL2 fallback as on WebGPU.
+ *   a canvas the map copies at the layer's place.
  *
- * On WebGPU `render` is taken when given, else `renderCanvas`. On the WebGL2 fallback, only `renderCanvas`: a layer
- * without it is not drawn, and the console says so once. The map is busy drawing meanwhile: both read the frame, not
- * the map (`getCamera` excepted); they may call `requestRender` for an animation.
+ * `render` is taken when given, else `renderCanvas`. The map is busy drawing meanwhile: both read the frame, not the
+ * map (`getCamera` excepted); they may call `requestRender` for an animation.
  */
 export interface CustomLayerInterface {
   /** A name for the application (the map numbers its layers) */
@@ -98,9 +97,6 @@ export interface CustomLayerInterface {
 /** The model-view-projection of a local frame in the engine running the map (`Engine.customMatrix`) */
 /** @internal */
 export type CustomMatrix = (lon: number, lat: number, altitude: number) => Float32Array | undefined;
-
-/** The page warned once that a custom layer without `renderCanvas` needs WebGPU */
-let warned = false;
 
 /** A matrix in WebGPU's clip depth (0 to 1) turned to WebGL's (-1 to 1): z' = 2z - w */
 const webglDepth = (m: Float32Array): Float32Array =>
@@ -137,7 +133,7 @@ export class CustomLayer extends Layer {
     const depth = renderingMode === '3d';
     const pickable = pick !== undefined;
 
-    if ((!device || !render) && renderCanvas) {
+    if (!render && renderCanvas) {
       if (!this.canvas) {
         this.canvas = true;
         try {
@@ -149,13 +145,7 @@ export class CustomLayer extends Layer {
 
       return engine.addCanvasLayer(this.drawCanvas, depth, pickable);
     }
-    if (!device) {
-      if (!warned)
-        console.warn(
-          'isard: a custom layer without renderCanvas needs WebGPU; on its WebGL2 fallback, the map does not draw it',
-        );
-      warned = true;
-    } else if (device !== this.device) {
+    if (device && device !== this.device) {
       // Once, and again on the device of a new engine (its objects gone with the old one)
       this.device = device;
       this.lost = false;

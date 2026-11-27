@@ -19,6 +19,7 @@ from qgis.PyQt.QtGui import QDesktopServices, QIcon
 from .convert import bounds_close
 from .layers import Skipped, extent_bounds, layer_message, numeric_fields, wgs84
 from .server import ViewerServer
+from .webgpu import webgpu_missing
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS = 'isard_viewer/'
@@ -311,6 +312,10 @@ class IsardViewerPlugin:
         elif kind == 'click':
             self._clicked(message)
         elif kind == 'error':
+            # The panel's page without WebGPU: the viewer in the browser instead
+            if self.dock.web is not None and webgpu_missing(message.get('message')):
+                self.dock.use_browser()
+                self.open_browser()
             self._notify(f'Viewer: {message.get("message")}', warning=True)
         self._status()
 

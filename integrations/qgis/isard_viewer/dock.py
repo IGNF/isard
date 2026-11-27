@@ -25,6 +25,9 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from .convert import BASEMAPS, POINT_COLORS, TERRAINS
+from .webgpu import chromium_flags
+
+BROWSER_NOTE = '{why}: the 3D view opens in your web browser and stays synchronized with QGIS; this panel controls it.'
 
 
 def _enum(owner, scope, name):
@@ -36,10 +39,12 @@ def _enum(owner, scope, name):
 
 
 def make_web_view():
-    """A QWebEngineView with WebGL, or None when Qt WebEngine is missing or does not start (QGIS 4 on macOS ships
-    PyQt6 without it). ``ISARD_QGIS_BROWSER=1`` forces the browser."""
+    """A QWebEngineView, WebGPU asked of its Chromium (``chromium_flags``: heeded only if no web view of QGIS started
+    before), or None when Qt WebEngine is missing or does not start (QGIS 4 on macOS ships PyQt6 without it).
+    ``ISARD_QGIS_BROWSER=1`` forces the browser."""
     if os.environ.get('ISARD_QGIS_BROWSER'):
         return None
+    os.environ['QTWEBENGINE_CHROMIUM_FLAGS'] = chromium_flags(os.environ.get('QTWEBENGINE_CHROMIUM_FLAGS'))
     try:
         from qgis.PyQt.QtWebEngineWidgets import QWebEngineView
     except Exception:
@@ -80,13 +85,10 @@ class IsardDock(QDockWidget):
         top.addWidget(self.status, 1)
         top.addWidget(self.open_browser)
         layout.addLayout(top)
-        if self.web is None:
-            note = QLabel(
-                'Qt WebEngine is not available in this QGIS: the 3D view opens in your web browser and stays '
-                'synchronized with QGIS; this panel controls it.'
-            )
-            note.setWordWrap(True)
-            layout.addWidget(note)
+        self.browser_note = QLabel(BROWSER_NOTE.format(why='Qt WebEngine is not available in this QGIS'))
+        self.browser_note.setWordWrap(True)
+        self.browser_note.setVisible(self.web is None)
+        layout.addWidget(self.browser_note)
 
         # View
         view = QGroupBox('View')
@@ -169,6 +171,18 @@ class IsardDock(QDockWidget):
     def load(self, url):
         if self.web is not None:
             self.web.setUrl(QUrl(url))
+
+    def use_browser(self):
+        """The web view given up, its Qt WebEngine giving no WebGPU: the viewer in the browser, this panel its
+        controls, as without Qt WebEngine"""
+        if self.web is None:
+            return
+        self.web.setUrl(QUrl('about:blank'))
+        self.web.hide()
+        self.web.deleteLater()
+        self.web = None
+        self.browser_note.setText(BROWSER_NOTE.format(why="This QGIS's web view gives no WebGPU"))
+        self.browser_note.show()
 
     def set_extrude_fields(self, fields):
         current = self.extrude.currentData()

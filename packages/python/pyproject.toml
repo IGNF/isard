@@ -7,7 +7,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{ name = "IGN" }]
-keywords = ["map", "gis", "jupyter", "widget", "3d", "webgl", "ign"]
+keywords = ["map", "gis", "jupyter", "widget", "3d", "webgpu", "ign"]
 classifiers = [
   "Framework :: Jupyter",
   "Intended Audience :: Science/Research",

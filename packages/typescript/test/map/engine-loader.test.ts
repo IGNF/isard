@@ -14,8 +14,8 @@ describe('assetUrl', () => {
       'https://cdn.example.org/isard/decoder.worker.js',
     );
     (globalThis as { isardAssetsUrl?: string }).isardAssetsUrl = 'https://app.example.org/isard/';
-    expect(String(assetUrl('isard_webgl2_bg.wasm', undefined))).toBe(
-      'https://app.example.org/isard/isard_webgl2_bg.wasm',
+    expect(String(assetUrl('isard_tiles3d_bg.wasm', undefined))).toBe(
+      'https://app.example.org/isard/isard_tiles3d_bg.wasm',
     );
     delete (globalThis as { isardAssetsUrl?: string }).isardAssetsUrl;
     expect(String(assetUrl('basemap.worker.js', undefined))).toMatch(/\/basemap\.worker\.js$/);

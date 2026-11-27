@@ -1,6 +1,5 @@
 /**
- * isard: a WebGPU map engine (WebGL2 where a browser has no WebGPU) for large, interactive data layers, labels and
- * 3D Tiles.
+ * isard: a WebGPU map engine for large, interactive data layers, labels and 3D Tiles.
  *
  * ```ts
  * import { GeoMap } from 'isard';

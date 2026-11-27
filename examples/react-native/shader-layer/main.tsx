@@ -1,6 +1,6 @@
 /**
  * A shader layer in a React Native app: the page's geometry drawn with its own WGSL among the layers
- * (`addShaderLayer`, through isard's API from the app: the view's `api`), on WebGPU and on the WebGL2 fallback alike.
+ * (`addShaderLayer`, through isard's API from the app: the view's `api`).
  * One hexagonal prism instanced at 576 columns over the centre of Paris, casting its shadows in the sun; the column
  * under the finger picked and lit.
  */

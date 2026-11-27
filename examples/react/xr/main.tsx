@@ -1,6 +1,6 @@
 /**
  * Immersive views (WebXR) in React: the 3D vector map of Paris in a headset (`map.enterXR('immersive-vr')`) or laid on
- * a table (`'immersive-ar'`), through the WebGL2 fallback (`renderer="webgl2"`); each button where the browser offers
+ * a table (`'immersive-ar'`), through WebGPU where the browser binds WebXR to it; each button where the browser offers
  * its mode (`GeoMap.xrSupported`).
  */
 import { GeoMap, type MapXRSession, OPENFREEMAP_STYLES } from 'isard';
@@ -38,7 +38,6 @@ const App = () => {
         {...CAMERA}
         projection="mercator"
         basemap="none"
-        renderer="webgl2"
         onLoad={(m) => {
           build(m);
           setMap(m);

@@ -1,7 +1,7 @@
 # Custom layers
 
 Your own drawing in the map's frame, at its place among the layers: raw WebGPU or any library that can draw with an
-existing `GPUDevice` (`render`), or your own WebGL in a canvas of yours (`renderCanvas`, on the WebGL2 fallback too). As
+existing `GPUDevice` (`render`), or your own WebGL in a canvas of yours (`renderCanvas`). As
 MapLibre's custom layers, with the matrices to put it exactly on the map. For a three.js scene, [`isard/three`](#three-js)
 does it all. In Python, this needs page-side code: see `js()` in [The whole API](../python/api).
 
@@ -28,9 +28,7 @@ The map's render pass cannot be lent to the page: `render` draws into the layer'
 under it is drawn first, what is above it after. The map draws frames on demand: for an animation, ask for one every
 frame (`map.requestRender()` from `requestAnimationFrame`, or from `render` itself).
 
-On a browser without WebGPU (the map then draws through its WebGL2 fallback), there is no `GPUDevice`: a layer is drawn
-there through `renderCanvas` ([your own WebGL](#your-own-webgl)), and a layer without it is not drawn (the console says
-so once). A [shader layer](./shader) instead hands the map your geometry and WGSL: drawn on both, and natively.
+A [shader layer](./shader) instead hands the map your geometry and WGSL: drawn in a page and natively alike.
 Without a browser (the native application) there is no page's `GPUDevice` nor canvas: `render` and `renderCanvas` have
 no native counterpart yet, a layer of your own is a shader layer there.
 
@@ -147,8 +145,8 @@ map.addCustomLayer({
 ## Your own WebGL
 
 `renderCanvas(frame)` draws with a context of your own, a WebGL2 library or GLSL shaders, into a canvas of yours and
-returns it: the map copies it before its frame and lays it at the layer's place. It is taken on the WebGL2 fallback, and
-on WebGPU too when the layer has no `render`.
+returns it: the map copies it before its frame and lays it at the layer's place. It is taken when the layer has no
+`render`.
 
 ```ts
 const canvas = document.createElement('canvas');
@@ -187,8 +185,8 @@ WebGPU's `render` remains the light way where the map has a device.
 
 `isard/three` draws a three.js scene (three.js 0.171 or later, a peer dependency) laid out in metres around an anchor,
 z up, at the layer's place, hidden by the solid scene standing before it. Through three's `WebGPURenderer` on the map's
-device where the map draws through WebGPU, through its `WebGLRenderer` in a canvas of its own on the WebGL2 fallback
-(and always with `renderer: 'webgl'`, for GLSL materials: `ShaderMaterial`, `onBeforeCompile`).
+device, or with `renderer: 'webgl'` through its `WebGLRenderer` in a canvas of its own, for GLSL materials
+(`ShaderMaterial`, `onBeforeCompile`).
 
 ```ts
 import { addThreeLayer } from 'isard/three';
@@ -232,8 +230,7 @@ For glTF models at positions, [`addModels`](./models) draws them in the engine, 
 `map.addEffect({ wgsl, depth, ids, order, values })` draws the application's own pass over the whole frame once it is
 drawn (the layers, the labels, the overlays' images): an outline from the scene's depth, a color grading, a fog, a
 night or thermal look. The effects are drawn one after the other in their `order` (the lower first), each reading the
-image of the one before (the frame's, for the first); the last draws into the canvas. Their WGSL goes through wgpu:
-they run on WebGPU and on the WebGL2 fallback alike.
+image of the one before (the frame's, for the first); the last draws into the canvas. Their WGSL goes through wgpu.
 
 The WGSL defines `fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32>`, the color of device pixel `p` (`uv` from 0 to
 1 over the canvas, rows down), with these before it:

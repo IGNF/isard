@@ -108,7 +108,7 @@ give them; the features without one keep `color`).
 | `{ type: 'ready', version }` | the map is created (`version`: Isard's) |
 | `{ type: 'moveend', camera: { center, zoom, pitch, bearing }, bounds }` | the view stopped (sent 150 ms after) |
 | `{ type: 'click', lonLat, hit }` | a click; `hit`: `{ id, index, properties }` of the feature under it (`index` in the collection sent, for GeoJSON; a point cloud's point with its attributes), or `null` |
-| `{ type: 'error', message, id? }` | a message that failed (a layer's `id`), a file that could not be read |
+| `{ type: 'error', message, id? }` | a message that failed (a layer's `id`), a file that could not be read; the map not made (`isard: WebGPU is not available…`), sent once without a `ready` |
 
 ## Embedding it
 

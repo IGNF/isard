@@ -187,7 +187,7 @@ describe('glyph atlas', () => {
       await atlas.load('f', [0]);
       expect(updates).toEqual([[0, 0, 106, 106 * 512]]);
       updates.length = 0;
-      // After a context loss
+      // After a device loss
       atlas.attach(engine as unknown as Engine);
       expect(updates).toEqual([[0, 0, 106, 106 * 512]]);
     } finally {

@@ -152,7 +152,6 @@ fn groups_of(material: Material, bindings: &draw::Bindings<'_>, shared: &Shared)
             Some((groups::tiles3d_tile(shared, &tile)?, None)),
             Some((groups::tiles3d_image(shared, &image)?, None)),
         ]),
-        #[cfg(not(feature = "webgl"))]
         draw::Bindings::Splats { layer, tile, data } => Some([
             Some((groups::tiles3d_layer(shared, &layer)?, layer.offset)),
             Some((groups::tiles3d_tile(shared, &tile)?, None)),
@@ -161,7 +160,6 @@ fn groups_of(material: Material, bindings: &draw::Bindings<'_>, shared: &Shared)
                 None,
             )),
         ]),
-        #[cfg(not(feature = "webgl"))]
         draw::Bindings::SplatsAlone { layer, depth } => {
             let kernels = shared.materials.kernels.get()?;
 
@@ -171,7 +169,6 @@ fn groups_of(material: Material, bindings: &draw::Bindings<'_>, shared: &Shared)
                 Some((groups::splats_depth(shared, &kernels.depth_layout, &depth)?, None)),
             ])
         }
-        #[cfg(not(feature = "webgl"))]
         draw::Bindings::SplatsCompose { laid } => Some([
             Some((
                 groups::splats_laid(shared, &shared.materials.kernels.get()?.laid_layout, &laid)?,
@@ -180,10 +177,6 @@ fn groups_of(material: Material, bindings: &draw::Bindings<'_>, shared: &Shared)
             None,
             None,
         ]),
-        #[cfg(feature = "webgl")]
-        draw::Bindings::Splats { .. } | draw::Bindings::SplatsAlone { .. } | draw::Bindings::SplatsCompose { .. } => {
-            None
-        }
         draw::Bindings::Points { points } => {
             Some([Some((groups::points(shared, &points)?, points.offset)), None, None])
         }
@@ -304,8 +297,7 @@ pub struct Materials {
     pub custom: std::cell::RefCell<std::collections::HashMap<draw::custom::CustomId, Custom>>,
     /// The custom materials' samplers: linear (`isard_linear`) and nearest (`isard_nearest`)
     pub custom_samplers: OnceCell<(wgpu::Sampler, wgpu::Sampler)>,
-    /// Its splats' kernels and material (`compute::Kernel::Splats*`, `Material::Splats`; WebGPU and native)
-    #[cfg(not(feature = "webgl"))]
+    /// Its splats' kernels and material (`compute::Kernel::Splats*`, `Material::Splats`)
     pub kernels: OnceCell<Rc<crate::render::layers::tiles3d::kernels::Kernels>>,
 }
 
@@ -327,14 +319,9 @@ impl Materials {
             Material::HeatBlur | Material::HeatLay => self.network.get().map(|network| &network.heat),
             Material::Flow => self.flow.get().map(|flow| &flow.steps),
             Material::Tiles3d { .. } | Material::TilePoints => self.tiles3d.get().map(|tiles| &tiles.steps),
-            #[cfg(not(feature = "webgl"))]
             Material::Splats => self.kernels.get().map(|kernels| &kernels.steps),
-            #[cfg(not(feature = "webgl"))]
             Material::SplatsAlone => self.kernels.get().map(|kernels| &kernels.alone),
-            #[cfg(not(feature = "webgl"))]
             Material::SplatsCompose => self.kernels.get().map(|kernels| &kernels.laid),
-            #[cfg(feature = "webgl")]
-            Material::Splats | Material::SplatsAlone | Material::SplatsCompose => None,
             Material::Symbols { .. } => self.symbols.get().map(|symbols| &symbols.steps),
             Material::Points { .. } => self.points.get().map(|points| &points.steps),
             Material::Edl => self.points.get().map(|points| &points.edl),
@@ -362,8 +349,8 @@ pub fn encode(pass: &mut wgpu::RenderPass<'_>, list: (&DrawList, &dyn Resources)
 
 /// Encodes the draws `part` of `list` (`DrawList::count` before and after them) into `pass`, one of the frame's
 /// passes taking part in `at`: the view's group of `encode`, then each run of one material with its pipelines, each
-/// draw with its mesh, its groups and its spans (of indices, or of instances bound from the first: the WebGL2 fallback
-/// has no first instance). A group is not bound again while it stays the same under one pipeline (the tiles of a
+/// draw with its mesh, its groups and its spans (of indices, or of instances bound from a slice of their buffer, from
+/// the first). A group is not bound again while it stays the same under one pipeline (the tiles of a
 /// vector style share their sublayer's). A step's stencil is the caller's to prepare (`FramePass`): a clear one before
 /// a count (`Stencil::Count`), the run's reference for `Stencil::Once`, the layer's own for `Stencil::Level` (each
 /// draw then setting its reference, `Draw::reference`)
@@ -433,8 +420,8 @@ pub fn encode_part(
                     }
                 }
                 if let Some(indices) = mesh.indices {
-                    // The instances of a second buffer bound from the draw's first (the WebGL2 fallback has no first
-                    // instance), else the draw's own
+                    // The instances of a second buffer bound from the draw's first (a slice of the buffer), else the
+                    // draw's own
                     let instances = match mesh.instances {
                         Some(buffer) => {
                             let stride = u64::from(material.vertices().buffers[1].stride);

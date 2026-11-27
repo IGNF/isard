@@ -1,6 +1,6 @@
 /**
- * The two builds of the engine (WebGPU, its WebGL2 fallback), downloaded, compiled and instantiated once per page; the
- * decoding workers of 3D Tiles; the engine of a destroyed map.
+ * The engine (WebGPU), downloaded, compiled and instantiated once per page; the decoding workers of 3D Tiles; the
+ * engine of a destroyed map.
  */
 
 import { TileLoader } from './decoding/loader.ts';
@@ -8,56 +8,61 @@ import { qualitySettings, startLevel } from './map/quality.ts';
 import { defaultWorkerCount } from './map/workerpool.ts';
 import type { GeoMapOptions } from './types.ts';
 import { request } from './util/fetch.ts';
-import type { Camera, Engine, Engine as WebGl2Engine } from './wasm/isard_webgpu.js';
+import type { Camera, Engine } from './wasm/isard_webgpu.js';
 
 /** The class of the engine: made asynchronously, its device asked for (it has no constructor); its statics */
-export type EngineClass = Pick<typeof WebGl2Engine, 'customMatrix' | 'geoidHeight'> & {
+export type EngineClass = Pick<typeof Engine, 'customMatrix' | 'geoidHeight'> & {
   create: (canvas: HTMLCanvasElement, redraw: () => void, antialias?: boolean) => Promise<Engine>;
 };
 
-/** An engine loaded: its compiled module and its class */
+/** The engine loaded: its compiled module and its class */
 export interface Bindings {
   module: WebAssembly.Module;
   Engine: EngineClass;
 }
 
-/** The engine on wgpu through WebGPU, or through wgpu's WebGL2 fallback */
-export type EngineKind = 'webgpu' | 'webgl2';
-
-/** The engine on wgpu a map runs (#146): WebGPU where the browser gives an adapter, else wgpu's WebGL2 fallback;
- * `renderer` forces one */
-export const rendererKind = async (renderer: 'auto' | 'webgpu' | 'webgl2' = 'auto'): Promise<'webgpu' | 'webgl2'> => {
-  if (renderer !== 'auto') return renderer;
-
+/**
+ * isard draws through WebGPU only: rejects, before the engine is downloaded, where the browser gives no adapter (no
+ * `navigator.gpu`, a device or a browser without WebGPU, or WebGPU turned off)
+ */
+export const requireWebGpu = async (): Promise<void> => {
   const gpu: unknown = typeof navigator === 'undefined' ? undefined : Reflect.get(navigator, 'gpu');
-  const request: unknown = gpu && typeof gpu === 'object' ? Reflect.get(gpu, 'requestAdapter') : undefined;
+  const requestAdapter: unknown = gpu && typeof gpu === 'object' ? Reflect.get(gpu, 'requestAdapter') : undefined;
+  // The browser's refusal, when it rejects instead of giving null: the cause of the error below
+  let refusal: unknown;
+  const adapter: unknown =
+    typeof requestAdapter === 'function'
+      ? await Promise.resolve(Reflect.apply(requestAdapter, gpu, [])).catch((error: unknown) => {
+          refusal = error;
 
-  if (typeof request !== 'function') return 'webgl2';
-  try {
-    return (await Reflect.apply(request, gpu, [])) ? 'webgpu' : 'webgl2';
-  } catch {
-    return 'webgl2';
+          return null;
+        })
+      : undefined;
+
+  if (!adapter) {
+    throw new Error(
+      requestAdapter
+        ? 'isard: WebGPU is not available: this browser gave no GPU adapter (WebGPU turned off, or the device has none)'
+        : 'isard: WebGPU is not available: this browser has none (navigator.gpu), and isard draws through WebGPU only',
+      refusal === undefined ? undefined : { cause: refusal },
+    );
   }
 };
 
-/** The two builds of the engine, each compiled once per page: through WebGPU, or through its WebGL2 fallback (a module
- * of its own, loaded where a browser has no WebGPU) */
-const engines: Partial<Record<EngineKind, Promise<Bindings>>> = {};
-/** Their modules compiled */
-const modules: Partial<Record<EngineKind, Promise<WebAssembly.Module>>> = {};
+/** The engine, compiled once per page */
+let engine: Promise<Bindings> | undefined;
+/** Its module compiled */
+let compiled: Promise<WebAssembly.Module> | undefined;
 
-/** @internal Forgets the engines loaded (tests) */
+/** @internal Forgets the engine loaded (tests) */
 export const forgetEngines = (): void => {
-  (['webgpu', 'webgl2'] as const).forEach((kind) => {
-    delete engines[kind];
-    delete modules[kind];
-  });
+  engine = undefined;
+  compiled = undefined;
 };
 
 /** The files a map loads at run time, next to the module unless given elsewhere */
 export type AssetFile =
   | 'isard_webgpu_bg.wasm'
-  | 'isard_webgl2_bg.wasm'
   | 'isard_points_bg.wasm'
   | 'isard_potree_bg.wasm'
   | 'isard_tiles3d_bg.wasm'
@@ -98,8 +103,6 @@ export const assetUrl = (
   switch (file) {
     case 'isard_webgpu_bg.wasm':
       return new URL('./isard_webgpu_bg.wasm', import.meta.url);
-    case 'isard_webgl2_bg.wasm':
-      return new URL('./isard_webgl2_bg.wasm', import.meta.url);
     case 'isard_points_bg.wasm':
       return new URL('./isard_points_bg.wasm', import.meta.url);
     case 'isard_potree_bg.wasm':
@@ -123,55 +126,42 @@ export const assetUrl = (
   }
 };
 
-/** Where a build of the engine is loaded from: the option, the assets' folder, or next to the module */
-export const engineUrl = (
-  kind: EngineKind,
-  options: Pick<GeoMapOptions, 'webgpuWasmUrl' | 'webgl2WasmUrl' | 'assetsUrl'>,
-): string | URL =>
-  kind === 'webgpu'
-    ? assetUrl('isard_webgpu_bg.wasm', options.webgpuWasmUrl, options.assetsUrl)
-    : assetUrl('isard_webgl2_bg.wasm', options.webgl2WasmUrl, options.assetsUrl);
+/** Where the engine is loaded from: the option, the assets' folder, or next to the module */
+export const engineUrl = (options: Pick<GeoMapOptions, 'webgpuWasmUrl' | 'assetsUrl'>): string | URL =>
+  assetUrl('isard_webgpu_bg.wasm', options.webgpuWasmUrl, options.assetsUrl);
 
-/** Downloads and compiles a build (once per page, unless it failed: a later call tries again) */
-const compileEngine = (kind: EngineKind, url: string | URL): Promise<WebAssembly.Module> => {
-  const compiled = modules[kind];
-
+/** Downloads and compiles the engine (once per page, unless it failed: a later call tries again) */
+const compileEngine = (url: string | URL): Promise<WebAssembly.Module> => {
   if (compiled) return compiled;
 
   const compiling = compile(url).catch((error: unknown) => {
     // A later call tries again (a network error, a wrong URL fixed)
-    delete modules[kind];
+    compiled = undefined;
     throw error;
   });
 
-  modules[kind] = compiling;
+  compiled = compiling;
 
   return compiling;
 };
 
-/** The bindings of a build, by dynamic import: an application bundles the ones it loads only */
-const bindingsOf = (kind: EngineKind) =>
-  kind === 'webgpu' ? import('./wasm/isard_webgpu.js') : import('./wasm/isard_webgl2.js');
-
-/** A build compiled and instantiated with its bindings (once per page, unless it failed) */
-export const loadEngine = (kind: EngineKind, url: string | URL): Promise<Bindings> => {
-  const loaded = engines[kind];
-
-  if (loaded) return loaded;
+/** The engine compiled and instantiated with its bindings (once per page, unless it failed) */
+export const loadEngine = (url: string | URL): Promise<Bindings> => {
+  if (engine) return engine;
 
   const loading = (async () => {
-    // The bindings by dynamic import: an application bundles the ones it loads only
-    const [module, bindings] = await Promise.all([compileEngine(kind, url), bindingsOf(kind)]);
+    // The bindings by dynamic import: an application bundles them with the engine's first map
+    const [module, bindings] = await Promise.all([compileEngine(url), import('./wasm/isard_webgpu.js')]);
 
     await bindings.default({ module_or_path: module });
 
     return { module, Engine: bindings.Engine as unknown as EngineClass };
   })().catch((error: unknown) => {
-    delete engines[kind];
+    engine = undefined;
     throw error;
   });
 
-  engines[kind] = loading;
+  engine = loading;
 
   return loading;
 };
@@ -281,7 +271,7 @@ export const startTileLoader = (
   );
 };
 
-/** The engine of a map that has none, destroyed or while its context is lost: every method a no-op returning
+/** The engine of a map that has none, destroyed or while its device is lost: every method a no-op returning
  * undefined, but the camera (the last one set: the next engine takes it) and the bounds, which late callers read */
 export const destroyedEngine = (camera: Camera): Engine => {
   const state = { camera };

@@ -1,6 +1,6 @@
 /**
  * A shader layer: the page's geometry drawn with its own WGSL among the layers (`map.addShaderLayer`), through the
- * engine's pipelines, so on WebGPU and on the WebGL2 fallback alike. One hexagonal prism instanced at 576 columns over
+ * engine's pipelines. One hexagonal prism instanced at 576 columns over
  * the centre of Paris (its corners a vertex, the columns' centres and heights an instance), lit and colored in the
  * shader; solid, so it casts its shadows in the sun and hides what stands behind it; picked as its column, which the
  * pointer lights.

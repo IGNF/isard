@@ -104,10 +104,11 @@ const { GeoMap } = await import('isard');
 const create = GeoMap.create;
 GeoMap.create = async (container, options = {}) => {
   const map = await create.call(GeoMap, container, { ...${JSON.stringify(phone)}, ...options });
-  // The GPU device lost, the map made again lighter: told to the app (an isard without the event says nothing)
+  // The GPU device lost, the map made again lighter or left blank: told to the app (an isard without the event says
+  // nothing)
   try {
-    map.on('gpulost', ({ reason, message, losses, recovery }) =>
-      window.__isardWarn(\`the GPU device was lost (\${reason}: \${message}; \${losses} so far), the map made again (\${recovery})\`));
+    map.on('gpulost', ({ reason, message, losses, restored }) =>
+      window.__isardWarn(\`the GPU device was lost (\${reason}: \${message}; \${losses} so far), \${restored === false ? 'no new device: the map left blank' : 'the map made again, lighter'}\`));
   } catch {}
   return map;
 };

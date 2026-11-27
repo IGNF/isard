@@ -2,8 +2,8 @@
  * three.js in the map, in React: a three.js scene drawn at its place among the layers (`isard/three`), in the '3d'
  * mode: the IGN's BD TOPO buildings (Géoplateforme WFS), raised to their height, hide the objects passing behind them.
  * The scene is laid out in metres around an anchor (x east, y north, z up), the camera the map's at each frame.
- * Through three's WebGPU renderer where the map draws through WebGPU, its WebGL renderer on the WebGL2 fallback. A
- * click names what is under it: the scene's objects picked as the map's features (`map.pickFeature`).
+ * Through three's WebGPU renderer on the map's device. A click names what is under it: the scene's objects picked as
+ * the map's features (`map.pickFeature`).
  */
 import { IsardMap, Layer, useFrame, useMap, useMapEvent, useSource, wfs } from 'isard/react';
 import { addThreeLayer, type ThreeLayer } from 'isard/three';

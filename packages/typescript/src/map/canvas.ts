@@ -1,6 +1,5 @@
 /**
- * The map's canvas: created, named for screen readers, its WebGL context's loss and restoration followed, the device
- * pixel ratio watched (a canvas's pixels follow it).
+ * The map's canvas: created, named for screen readers, the device pixel ratio watched (a canvas's pixels follow it).
  */
 
 /** A canvas filling its container, the pointer's gestures left to the map */
@@ -19,26 +18,6 @@ export const labelCanvas = (canvas: HTMLCanvasElement, keyboard: boolean, label:
   canvas.setAttribute('aria-roledescription', 'map');
   canvas.setAttribute('aria-label', label);
   canvas.tabIndex = keyboard ? 0 : -1;
-};
-
-/**
- * Follows the loss and restoration of the canvas's WebGL context (the browser may take the GPU away: driver reset,
- * background tab on mobile): `lost` once it is gone, the context kept to be restored, `restored` once it is back.
- * Returns what stops following them
- */
-export const watchContext = (canvas: HTMLCanvasElement, lost: () => void, restored: () => void): (() => void) => {
-  const onLost = (event: Event) => {
-    event.preventDefault();
-    lost();
-  };
-
-  canvas.addEventListener('webglcontextlost', onLost);
-  canvas.addEventListener('webglcontextrestored', restored);
-
-  return () => {
-    canvas.removeEventListener('webglcontextlost', onLost);
-    canvas.removeEventListener('webglcontextrestored', restored);
-  };
 };
 
 /** Calls `changed` when the device pixel ratio changes (browser zoom, a window moved to another screen); returns what

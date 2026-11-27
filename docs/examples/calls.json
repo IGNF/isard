@@ -746,7 +746,7 @@
   },
   "xr": {
     "api": ["GeoMap.create", "vectorTiles", "vectors"],
-    "page": ["isard_webgl2"],
+    "page": ["isard_webgpu"],
     "workers": {
       "basemap": ["isard_tess"],
       "decoding": ["isard_tiles3d"]

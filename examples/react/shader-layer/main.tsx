@@ -1,6 +1,6 @@
 /**
  * A shader layer in React: the page's geometry drawn with its own WGSL among the layers (`<Layer type="shader">`),
- * through the engine's pipelines, so on WebGPU and on the WebGL2 fallback alike. One hexagonal prism instanced at 576
+ * through the engine's pipelines. One hexagonal prism instanced at 576
  * columns over the centre of Paris, lit and colored in the shader, casting its shadows in the sun; the column under
  * the pointer picked and lit.
  */

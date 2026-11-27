@@ -9,7 +9,7 @@
 | [Military symbols](./military) | `addMilitarySymbols`, `addTacticalGraphics` (`isard/military`) | units as their APP-6 / MIL-STD-2525 symbols, the graphics of a plan |
 | [Volumes](./volumes) | `addVolumes` | airspace, corridors, range rings: between a floor and a ceiling over the ground or the sea |
 | [Ground shaders](./ground) | `addGround` | your WGSL over the ground: water depth, heat maps |
-| [Shader layers](./shader) | `addShaderLayer` | your geometry and WGSL, on WebGPU and the WebGL2 fallback alike: solid, picked |
+| [Shader layers](./shader) | `addShaderLayer` | your geometry and WGSL, in a page and natively alike: solid, picked |
 | [Rasters](./rasters) | `addRaster` | XYZ / WMTS tiles, or tiles drawn by your code |
 | [3D Tiles](./tiles3d) | `addTiles3d` | photomeshes, city models |
 | [glTF models](./models) | `addModels` | a glTF model at many positions: wind turbines, vehicles, street furniture |

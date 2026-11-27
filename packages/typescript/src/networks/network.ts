@@ -10,7 +10,7 @@ import type { Engine, NetworkStats } from '../wasm/isard_webgpu.js';
 /** Line network colored by a value per node (travel time, water depth…) */
 export class NetworkLayer extends Layer {
   private values: Float32Array | undefined;
-  /** Node and line positions in Mercator, kept for a context loss: f32 offsets from an origin (exact to the centimetre
+  /** Node and line positions in Mercator, kept for a device loss: f32 offsets from an origin (exact to the centimetre
    * across a region, half the memory of f64) */
   private kept: { origin: [number, number]; nodes: Float32Array; lines: Float32Array | undefined } | undefined;
 

@@ -1,8 +1,8 @@
 /**
  * Diagnostics (#288): what a browser gives isard and how the map draws there, to compare browsers and machines. The
  * browser, the GPU adapter (its vendor, architecture, limits, features), then the orthophotos under PLAN IGN's vector
- * tiles (as Globe IGN) through WebGPU or the WebGL2 fallback, with the decoding workers or without; the renderer the
- * map took, its frames a second, the tiles loading, the GPU's errors. A report to copy and send.
+ * tiles (as Globe IGN), with the decoding workers or without; the map's frames a second, the tiles loading, the GPU's
+ * errors, or why the map could not be made (no WebGPU). A report to copy and send.
  */
 import { GeoMap, PLAN_STYLES, type StyleLayer } from 'isard';
 import { element } from '../shared/page.ts';
@@ -58,11 +58,12 @@ const overOrtho = (layer: StyleLayer) =>
   layer.type !== 'background' &&
   (layer.type !== 'fill' || (layer['source-layer']?.includes('hydro') ?? false));
 
-const renderer = element('renderer', HTMLSelectElement);
 const workers = element('workers', HTMLInputElement);
 const output = element('report');
 const adapter = await adapterReport();
 let map: GeoMap | undefined;
+/** Why the map could not be made (`GeoMap.create` rejected: no WebGPU, no adapter) */
+let failed: string | undefined;
 let frames = 0;
 
 /** The report: the browser, the adapter, the map's state now */
@@ -70,9 +71,8 @@ const report = () => ({
   browser: navigator.userAgent,
   pixelRatio: devicePixelRatio,
   ...adapter,
+  failed,
   map: map && {
-    renderer: map.renderer,
-    asked: renderer.value,
     workers: workers.checked,
     camera: map.getCamera(),
     rasters: map.stats(),
@@ -84,19 +84,23 @@ const report = () => ({
 /** The map made again with the options chosen */
 const make = async () => {
   map?.destroy();
+  map = undefined;
+  try {
+    map = await GeoMap.create(element('map'), {
+      center: [4.8, 43.7],
+      zoom: 10,
+      pitch: 30,
+      preset: 'ign-ortho-3d',
+      // Without workers: everything decoded on the page's thread
+      ...(workers.checked ? {} : { workers: false as const }),
+    });
+    failed = undefined;
+  } catch (error) {
+    // Shown in the report, the reason to send
+    failed = String(error);
 
-  const value = renderer.value;
-  const chosen = value === 'webgpu' || value === 'webgl2' ? value : 'auto';
-
-  map = await GeoMap.create(element('map'), {
-    center: [4.8, 43.7],
-    zoom: 10,
-    pitch: 30,
-    preset: 'ign-ortho-3d',
-    renderer: chosen,
-    // Without workers: everything decoded on the page's thread
-    ...(workers.checked ? {} : { workers: false as const }),
-  });
+    return;
+  }
 
   const plan = map.vectorTiles({ style: PLAN_STYLES.standard });
 
@@ -107,7 +111,6 @@ const make = async () => {
   });
 };
 
-renderer.addEventListener('change', () => void make());
 workers.addEventListener('change', () => void make());
 element('copy').addEventListener('click', () => void navigator.clipboard.writeText(JSON.stringify(report(), null, 2)));
 setInterval(() => {

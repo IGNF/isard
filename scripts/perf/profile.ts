@@ -5,7 +5,7 @@
  * backdrop, the ground, each layer, the shadows: `GeoMap.gpuTimings`). What tells whether a scene is bound by the CPU
  * and the API (many draws and state changes, milliseconds of CPU) or by the GPU (its time a frame).
  *
- * The GPU's parts need WebGPU's `timestamp-query` (not the WebGL2 fallback); without it, the GPU column stays empty.
+ * The GPU's parts need WebGPU's `timestamp-query`; without it, the GPU column stays empty.
  * The page's map is found by the profiling hook (`window.__isardProfile` set before isard loads: every map made is kept
  * in `window.__isardMaps`), so any page using isard works, an application's included. The moves are relative to its
  * camera when loaded: a pan of a third of the screen, a zoom out of three levels and back, a turn of 60°, a tilt of
@@ -17,7 +17,6 @@
  *   bun run profile --headed               in a window (the machine's GPU as a page has it)
  *   bun run profile --size=1864x943        the viewport (default 1280x800)
  *   bun run profile --parts                the GPU's parts phase by phase too
- *   bun run profile --renderer=webgl2      through the WebGL2 fallback (WebGPU hidden from the page): its draw calls
  *   bun run profile --before='map.setSun(undefined)'   run on the page's map before the moves (what a part costs)
  *   bun run profile --wait=30000           left longer to load before the moves (default 15 s)
  *
@@ -29,7 +28,8 @@
  * - fps: the page's frames a second; drawn: the map's (fewer under `targetFrameRate`, or a still map).
  * - frame: the interval between frames, median and 95th percentile.
  * - draws, programs, textures, state: the WebGL calls a frame (draws, programs used, textures bound, other state
- *   changes); 0 through WebGPU, whose calls are not WebGL's.
+ *   changes): a page's own WebGL (a canvas layer, three.js's `WebGLRenderer`); 0 for the map, whose calls are
+ *   WebGPU's.
  * - CPU: the engine's time a frame (its 'render' event); GPU: its GPU time a frame, and a second (what a lower frame
  *   rate saves). Many calls and CPU milliseconds: bound by the CPU and the API; GPU milliseconds: bound by the GPU.
  * - `GPU by part, mean ms`: the eight costliest parts over every phase (each phase too with `--parts`).
@@ -40,7 +40,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { readArgs, sizeOption } from '../shared/args.ts';
-import { gpuFlags, HIDE_WEBGPU, proxyFlags, systemChrome, uncappedFlags } from '../shared/chrome.ts';
+import { gpuFlags, proxyFlags, systemChrome, uncappedFlags } from '../shared/chrome.ts';
 import { serveFiles } from '../shared/server.ts';
 import { mean, percentile, sum } from '../shared/stats.ts';
 
@@ -55,8 +55,6 @@ const [WIDTH, HEIGHT] = sizeOption(args.option('size'), [1280, 800]);
 const LOAD_MS = Number(args.option('wait') ?? 15_000);
 /** Run on the page's map once loaded, before the moves */
 const before = args.option('before');
-/** The WebGL2 fallback: WebGPU hidden from the page */
-const fallback = args.option('renderer') === 'webgl2';
 /** Said before Chrome starts, not after a minute waiting for a map that never comes */
 const notBuilt = url ? [] : examples.filter((e) => !existsSync(join(root, 'examples/dist', e, 'main.js')));
 
@@ -200,7 +198,7 @@ const callsOf = (frames: Frame[]) => {
 for (const target of pages) {
   const page = await browser.newPage();
 
-  await page.evaluateOnNewDocument(fallback ? `${HIDE_WEBGPU}${PROBE}` : PROBE);
+  await page.evaluateOnNewDocument(PROBE);
   await page.goto(target.startsWith('http') ? target : `${origin}/examples/${target}/`, {
     waitUntil: 'load',
   });

@@ -1,5 +1,5 @@
 //! A 3D tile's content in the GPU's memory (`TileContent`: its meshes and points as the scene draws them, its Gaussian
-//! splats sorted and projected by the scene's kernels, what the backend adds), and how a decoded tile gets there
+//! splats sorted and projected by the scene's kernels), and how a decoded tile gets there
 //! (`TileBackend`): natively through the GPU's memory alone (`MemoryBackend`, `upload_mesh`: its images decoded by
 //! the application's decoder or KTX2 transcoded, made images of the memory); in a browser the backend's own (the
 //! bitmaps the browser decoded, the textures its workers transcoded)
@@ -14,29 +14,12 @@ use tiles3d::decode::Mesh;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsValue;
 
-/// What a backend adds to a tile's content (the WebGL2 fallback's splats, sorted on the CPU); nothing natively
-pub trait TileExtra: Default {
-    /// Its Gaussian splats
-    fn splats(&self) -> usize {
-        0
-    }
-
-    /// Its bytes in the GPU's memory
-    fn bytes(&self) -> usize {
-        0
-    }
-}
-
-impl TileExtra for () {}
-
-/// A tile's content in the GPU's memory: its meshes and points as the scene draws them (`tile`), what the backend adds
-/// (`extra`), its features' properties, the version of the layer's colors last asked for them
-pub struct TileContent<X> {
+/// A tile's content in the GPU's memory: its meshes and points as the scene draws them (`tile`), its features'
+/// properties, the version of the layer's colors last asked for them
+pub struct TileContent {
     /// Its primitives, textures and points about its anchor (ECEF metres, kept in f64: the matrices made relative to
     /// the camera), its features' colors, its splats as the scene sorts and projects them
     pub tile: Tile,
-    /// The backend's own (the WebGL2 fallback's splats)
-    pub extra: X,
     /// The properties of its features, a JavaScript array of one object per feature (its vertices' features index it)
     #[cfg(target_arch = "wasm32")]
     pub properties: Option<JsValue>,
@@ -51,13 +34,12 @@ pub struct TileContent<X> {
     used: u64,
 }
 
-impl<X: TileExtra> TileContent<X> {
+impl TileContent {
     /// A tile's content of `mesh` made in the GPU's memory, at frame `frame`
     #[must_use]
     pub fn new(mesh: SceneMesh, frame: u64) -> Self {
         Self {
             tile: Tile::new(mesh),
-            extra: X::default(),
             properties: None,
             colors_asked: 0,
             bytes: 0,
@@ -71,16 +53,16 @@ impl<X: TileExtra> TileContent<X> {
         self.bytes += isard_scene::city::splats::prepare_pieces(&mut self.tile.splats, gpu, direction);
     }
 
-    /// Its Gaussian splats, the scene's and the backend's
+    /// Its Gaussian splats
     #[must_use]
     pub fn splats(&self) -> usize {
-        self.tile.splats.iter().map(|s| s.count as usize).sum::<usize>() + self.extra.splats()
+        self.tile.splats.iter().map(|s| s.count as usize).sum()
     }
 
-    /// Its splats are the scene's (sorted and projected by its kernels) and none of the backend's
+    /// Whether it has Gaussian splats (sorted and projected by the scene's kernels)
     #[must_use]
     pub fn has_splats(&self) -> bool {
-        !self.tile.splats.is_empty() || self.extra.splats() > 0
+        !self.tile.splats.is_empty()
     }
 
     /// Its scene's splats added from their vertices (`SPLAT_STRIDE` bytes each), sorted and projected by the kernels
@@ -92,9 +74,9 @@ impl<X: TileExtra> TileContent<X> {
     }
 }
 
-impl<X: TileExtra> Resident for TileContent<X> {
+impl Resident for TileContent {
     fn bytes(&self) -> usize {
-        self.bytes + self.extra.bytes() + self.tile.mesh.bytes
+        self.bytes + self.tile.mesh.bytes
     }
 
     fn used(&self) -> u64 {
@@ -108,19 +90,17 @@ impl<X: TileExtra> Resident for TileContent<X> {
 
 /// How a backend makes a decoded tile's content in its GPU's memory (`Gpu`: the memory port, or the backend's own
 /// memory where it reads more of it), within a frame's uploads (`begin`, `end`: a browser's mipmaps drawn and its
-/// bitmaps closed after them); and the splats it sorts on the CPU itself (the WebGL2 fallback's)
+/// bitmaps closed after them)
 pub trait TileBackend {
     /// The GPU's memory it uploads into
     type Gpu<'g>: Gpu + ?Sized + 'g;
-    /// What it adds to a tile's content
-    type Extra: TileExtra;
 
     /// Before the frame's uploads
     fn begin(&mut self, _gpu: &Self::Gpu<'_>) {}
 
     /// A mesh decoded on this thread, with its images (one per `Mesh::images`), made in the GPU's memory at `frame`;
     /// `compress`: its opaque images compressed for the GPU
-    fn upload(&mut self, gpu: &Self::Gpu<'_>, decoded: (&Mesh, Images), at: (u64, bool)) -> TileContent<Self::Extra>;
+    fn upload(&mut self, gpu: &Self::Gpu<'_>, decoded: (&Mesh, Images), at: (u64, bool)) -> TileContent;
 
     /// A tile a decoding worker delivered (`{ anchor, primitives: [...] }`), made in the GPU's memory
     ///
@@ -128,24 +108,10 @@ pub trait TileBackend {
     ///
     /// What could not be read of it or made
     #[cfg(target_arch = "wasm32")]
-    fn upload_decoded(
-        &mut self,
-        gpu: &Self::Gpu<'_>,
-        decoded: &JsValue,
-        frame: u64,
-    ) -> Result<TileContent<Self::Extra>, String>;
+    fn upload_decoded(&mut self, gpu: &Self::Gpu<'_>, decoded: &JsValue, frame: u64) -> Result<TileContent, String>;
 
     /// After the frame's uploads
     fn end(&mut self, _gpu: &Self::Gpu<'_>) {}
-
-    /// Before the frame's sorts of the splats the backend sorts itself
-    fn begin_sorts(&mut self) {}
-
-    /// The splats it sorts itself (`extra`'s), ordered and sorted again for `direction` (the view in the tile's frame)
-    /// within its budget; whether some wait for a frame
-    fn sort(&mut self, _gpu: &Self::Gpu<'_>, _extra: &mut Self::Extra, _direction: [f32; 3]) -> bool {
-        false
-    }
 }
 
 /// A tile's image natively: decoded by the application's decoder, or a KTX2 image's bytes (transcoded as it is
@@ -191,11 +157,7 @@ pub fn tile_image(gpu: &dyn Gpu, image: &TileImage, compress: bool) -> Option<(i
 /// A mesh decoded on this thread made in the GPU's memory natively (`gpu`), with its images (a texture each, shared by
 /// the primitives using it, `tile_image`), its features' properties, its Gaussian splats as the scene's
 #[cfg(not(target_arch = "wasm32"))]
-pub fn upload_mesh<X: TileExtra>(
-    gpu: &dyn Gpu,
-    (mesh, images): (&Mesh, Images),
-    (frame, compress): (u64, bool),
-) -> TileContent<X> {
+pub fn upload_mesh(gpu: &dyn Gpu, (mesh, images): (&Mesh, Images), (frame, compress): (u64, bool)) -> TileContent {
     let images = images
         .into_iter()
         .map(|image| tile_image(gpu, image.as_deref()?, compress))
@@ -219,9 +181,8 @@ pub struct MemoryBackend;
 #[cfg(not(target_arch = "wasm32"))]
 impl TileBackend for MemoryBackend {
     type Gpu<'g> = dyn Gpu + 'g;
-    type Extra = ();
 
-    fn upload(&mut self, gpu: &dyn Gpu, decoded: (&Mesh, Images), at: (u64, bool)) -> TileContent<()> {
+    fn upload(&mut self, gpu: &dyn Gpu, decoded: (&Mesh, Images), at: (u64, bool)) -> TileContent {
         upload_mesh(gpu, decoded, at)
     }
 }

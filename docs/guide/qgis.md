@@ -19,11 +19,15 @@ link between QGIS and the viewer, and the local files the viewer reads. It only 
 
 ## In the panel or in the browser
 
-When the QGIS build has Qt WebEngine, the viewer is drawn in the panel, WebGL enabled. Otherwise (QGIS 4 on macOS,
-for one, ships without it) the viewer opens in the web browser, at `http://127.0.0.1:<port>/?bridge=1`, and the panel
-stays its control panel: everything below works the same, and **Open in browser** opens another view (several views
-can be open at once, each gets the current state when it connects). `ISARD_QGIS_BROWSER=1` in QGIS's environment
-forces the browser.
+isard draws through WebGPU only. When the QGIS build has Qt WebEngine, the plugin asks its Chromium for WebGPU
+(`--enable-unsafe-webgpu` added to `QTWEBENGINE_CHROMIUM_FLAGS`, heeded only when no other web view of QGIS started
+before) and draws the viewer in the panel. Qt 5's WebEngine (QGIS 3 on most platforms) has no WebGPU, Qt 6's has it
+behind that flag on some systems only: where the panel's page reports `WebGPU is not available`, the panel gives up its
+web view and the viewer opens in the web browser, as when QGIS has no Qt WebEngine at all (QGIS 4 on macOS, for one,
+ships without it). The browser must give WebGPU (Chrome, Edge, Safari 26, Firefox 141 on Windows). The viewer is then
+at `http://127.0.0.1:<port>/?bridge=1`, and the panel stays its control panel: everything below works the same, and
+**Open in browser** opens another view (several views can be open at once, each gets the current state when it
+connects). `ISARD_QGIS_BROWSER=1` in QGIS's environment forces the browser.
 
 ## What is synced
 
@@ -53,8 +57,9 @@ Layers removed from the project are removed from the viewer; **Remove** and **Cl
 
 ## Develop
 
-The plugin is in `integrations/qgis/isard_viewer` (Python, `qgis.PyQt` only). The server (`server.py`) and the
-conversions (`convert.py`) import nothing from QGIS and are tested with the standard library:
+The plugin is in `integrations/qgis/isard_viewer` (Python, `qgis.PyQt` only). The server (`server.py`), the
+conversions (`convert.py`) and the WebGPU flag (`webgpu.py`) import nothing from QGIS and are tested with the standard
+library:
 
 ```sh
 bun run test:qgis   # python3 -m unittest, no QGIS needed

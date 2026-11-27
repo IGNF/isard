@@ -1,6 +1,6 @@
 # isard-map
 
-[isard](https://github.com/IGNF/isard), the IGN's WebGL2 map engine, in Jupyter: a notebook widget (JupyterLab,
+[isard](https://github.com/IGNF/isard), the IGN's WebGPU map engine, in Jupyter: a notebook widget (JupyterLab,
 Notebook, VS Code, Colab) showing the globe or a flat map, the relief, vector tiles, 3D Tiles and the data of your
 frames, its layers set from Python.
 

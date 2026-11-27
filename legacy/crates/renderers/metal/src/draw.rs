@@ -400,8 +400,8 @@ fn bind_span(
     }
 }
 
-/// The instances of `draw`: a second buffer's bound from the draw's first at its slot (as wgpu's backend: the WebGL2
-/// fallback has no first instance), drawn from 0; else the draw's own (first, count)
+/// The instances of `draw`: a second buffer's bound from the draw's first at its slot (as wgpu's backend), drawn from
+/// 0; else the draw's own (first, count)
 fn instances(
     encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
     objects: &Objects,

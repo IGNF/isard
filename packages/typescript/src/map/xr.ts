@@ -2,8 +2,7 @@
  * Immersive sessions (WebXR, #185): the map in a headset (`'immersive-vr'`) or laid in the room through a phone or a
  * headset's cameras (`'immersive-ar'`), each eye drawn by the engine in the session's frames, the map's own frames
  * paused meanwhile. Through WebGPU where the browser binds WebXR to it (`XRGPUBinding`): a projection layer of the
- * map's own device, an eye a layer of its texture (`Engine.renderXrTexture`); on the WebGL2 fallback, the session's
- * layer (`XRWebGLLayer`) on the map's own WebGL2 context (`Engine.renderXr`).
+ * map's own device, an eye a layer of its texture (`Engine.renderXrTexture`).
  */
 
 import type { FeatureHit, LonLat } from '../types.ts';
@@ -93,12 +92,6 @@ interface XRInputEventLike {
   inputSource: XRInputSourceLike;
   frame: XRFrameLike;
 }
-interface XRWebGLLayerLike {
-  framebuffer: WebGLFramebuffer | null;
-  framebufferWidth: number;
-  framebufferHeight: number;
-  getViewport(view: XRView): { x: number; y: number; width: number; height: number } | null;
-}
 /** A projection layer's image of a view, through WebGPU */
 interface XRGPUSubImageLike {
   colorTexture: GPUTexture;
@@ -128,16 +121,6 @@ interface XRSystemLike {
   ): Promise<XRSessionLike>;
 }
 
-/** The engine's drawing of a session's frame (`Engine.renderXr`: the WebGL2 fallback's) */
-type RenderXr = (
-  framebuffer: WebGLFramebuffer | undefined,
-  width: number,
-  height: number,
-  eyes: Float64Array,
-  placement: Float64Array,
-  rays: Float64Array,
-) => boolean;
-
 /** Metres of the room a controller's ray reaches the ground within: a city round you (VR), a table (AR) */
 const VR_REACH = 300;
 const AR_REACH = 5;
@@ -154,8 +137,7 @@ const surfaceSource = async (session: XRSessionLike): Promise<XRHitTestSourceLik
   return viewer === undefined ? undefined : session.requestHitTestSource({ space: viewer }).catch(() => undefined);
 };
 
-/** The engine's picking along a controller's ray (`Engine.requestPickXr`, the WebGL2 fallback's), its answer read as
- * `map.pick`'s */
+/** The engine's picking along a controller's ray (`Engine.requestPickXr`), its answer read as `map.pick`'s */
 interface PickXr {
   requestPickXr(ray: Float64Array, placement: Float64Array, ground: Float64Array): number;
   pollPick(id: number): { hit?: { layer: number; index: number } } | undefined;
@@ -170,13 +152,10 @@ const hasPickXr = (engine: unknown): engine is PickXr =>
 /** Frames of the session a controller's picking waits for its answer at most */
 const MAX_PICK_FRAMES = 30;
 
-/** A placement as the engine takes it (`renderXr`, `requestPickXr`): longitude, latitude, altitude, scale, heading,
+/** A placement as the engine takes it (`renderXrTexture`, `requestPickXr`): longitude, latitude, altitude, scale, heading,
  * lift */
 const placementOf = ({ center: [lon, lat], altitude, scale, heading, lift }: Placed): Float64Array =>
   Float64Array.of(lon, lat, altitude, scale, heading, lift);
-
-const hasRenderXr = (engine: unknown): engine is { renderXr: RenderXr } =>
-  typeof engine === 'object' && engine !== null && typeof Reflect.get(engine, 'renderXr') === 'function';
 
 /** The engine's drawing of a session's frame through WebGPU (`Engine.renderXrTexture`), and its device */
 interface RenderXrTexture {
@@ -247,8 +226,6 @@ export const withXrAdapters = async <T>(make: () => Promise<T>): Promise<T> => {
 /** What a session needs of its map */
 export interface XRHost {
   engine(): unknown;
-  renderer(): 'webgpu' | 'webgl2';
-  canvas(): HTMLCanvasElement;
   center(): LonLat;
   /** The ground's altitude at a point, if its relief is loaded */
   elevationAt(lonLat: LonLat): number | undefined;
@@ -261,11 +238,11 @@ export interface XRHost {
 const isXRSystem = (value: unknown): value is XRSystemLike =>
   typeof value === 'object' && value !== null && 'requestSession' in value;
 
-/** Whether this browser offers sessions of `mode` */
+/** Whether this browser offers sessions of `mode` that isard can draw: WebXR bound to WebGPU (`XRGPUBinding`) */
 export const xrSupported = async (mode: 'immersive-vr' | 'immersive-ar'): Promise<boolean> => {
   const xr: unknown = Reflect.get(navigator, 'xr');
 
-  return isXRSystem(xr) && xr.isSessionSupported(mode).catch(() => false);
+  return gpuBindingClass() !== undefined && isXRSystem(xr) && xr.isSessionSupported(mode).catch(() => false);
 };
 
 /** What a session's frames are drawn into: the session, and the drawing of a frame's views by the engine */
@@ -290,9 +267,7 @@ const webGpuPresenter = async (
   const device = hasRenderXrTexture(engine) ? engine.gpuDevice() : undefined;
 
   if (!Binding || !device) {
-    throw new Error(
-      "isard: this browser does not bind WebXR to WebGPU (XRGPUBinding): create the map with `renderer: 'webgl2'`",
-    );
+    throw new Error('isard: this browser does not bind WebXR to WebGPU (XRGPUBinding): no immersive session');
   }
 
   const session = await xr.requestSession(mode, { requiredFeatures: ['webgpu'], optionalFeatures });
@@ -302,9 +277,7 @@ const webGpuPresenter = async (
     binding = new Binding(session, device);
   } catch (error) {
     await session.end().catch(() => undefined);
-    throw new Error(
-      `isard: the map's GPU device cannot draw the session (${String(error)}): create the map with \`renderer: 'webgl2'\``,
-    );
+    throw new Error(`isard: the map's GPU device cannot draw the session (${String(error)})`);
   }
 
   const format = binding.getPreferredColorFormat();
@@ -349,65 +322,6 @@ const webGpuPresenter = async (
   };
 };
 
-/** A session drawn on the WebGL2 fallback: its layer (`XRWebGLLayer`) on the map's own WebGL2 context, made fit for
- * the session's device */
-const webGlPresenter = async (
-  xr: XRSystemLike,
-  host: XRHost,
-  mode: string,
-  optionalFeatures: string[],
-): Promise<Presenter> => {
-  const gl = host.canvas().getContext('webgl2');
-
-  if (!gl) throw new Error('isard: the map has no WebGL2 context');
-  // The context made fit for the session's device (the DOM's types have no WebXR)
-  const compatible: unknown = Reflect.get(gl, 'makeXRCompatible');
-
-  if (typeof compatible === 'function') await Reflect.apply(compatible, gl, []);
-
-  const session = await xr.requestSession(mode, { optionalFeatures });
-  const Layer: unknown = Reflect.get(globalThis, 'XRWebGLLayer');
-
-  if (typeof Layer !== 'function') throw new Error('isard: this browser has no XRWebGLLayer');
-
-  const layer = Reflect.construct(Layer, [session, gl]) as XRWebGLLayerLike;
-
-  session.updateRenderState({ baseLayer: layer, ...DEPTHS });
-
-  return {
-    session,
-    draw: (engine, views, placement, rays) => {
-      if (!hasRenderXr(engine)) return;
-
-      // Each eye: its viewport, its projection, its view (the inverse of its pose)
-      const eyes = views.flatMap((view) => {
-        const viewport = layer.getViewport(view);
-
-        return viewport
-          ? [
-              viewport.x,
-              viewport.y,
-              viewport.width,
-              viewport.height,
-              ...view.projectionMatrix,
-              ...view.transform.inverse.matrix,
-            ]
-          : [];
-      });
-
-      // No framebuffer: the canvas's own (WebXR's default framebuffer)
-      engine.renderXr(
-        layer.framebuffer ?? undefined,
-        layer.framebufferWidth,
-        layer.framebufferHeight,
-        Float64Array.from(eyes),
-        placement,
-        rays,
-      );
-    },
-  };
-};
-
 /** Starts an immersive session of the map */
 export const startXR = async (
   host: XRHost,
@@ -420,10 +334,7 @@ export const startXR = async (
 
   const ar = mode === 'immersive-ar';
   const optionalFeatures = ar ? ['local-floor', 'hit-test'] : ['local-floor'];
-  const { session, draw } =
-    host.renderer() === 'webgpu'
-      ? await webGpuPresenter(xr, host, mode, optionalFeatures)
-      : await webGlPresenter(xr, host, mode, optionalFeatures);
+  const { session, draw } = await webGpuPresenter(xr, host, mode, optionalFeatures);
 
   const space = await session
     .requestReferenceSpace(options.referenceSpace ?? 'local-floor')

@@ -24,7 +24,7 @@ mod load;
 use crate::loading::{Loading, LoadingProfile, Memory, Resident as _, State, States, Unloadable};
 #[cfg(not(target_arch = "wasm32"))]
 pub use content::{MemoryBackend, TileImage, tile_image, upload_mesh};
-pub use content::{TileBackend, TileContent, TileExtra};
+pub use content::{TileBackend, TileContent};
 #[cfg(target_arch = "wasm32")]
 use fetch::{close, close_decoded};
 use isard_core::draw::overlay::TilePool;
@@ -68,8 +68,6 @@ pub struct Draws {
     pub scene: TileDraws,
     /// The draws (their place in the frame's tiles) of the tiles with splats, the farthest first
     pub splatted: Vec<usize>,
-    /// Tiles whose splats wait for a frame to be sorted (the backend's sort past its budget)
-    pub unsorted: bool,
 }
 
 /// A tile's images decoded by the host (one per `Mesh::images`, none where one could not be read)
@@ -198,7 +196,7 @@ pub struct Tiles3dLayer<B: TileBackend> {
     /// The tile tree (grown by external tilesets)
     pub tree: Tree,
     root: Root,
-    states: States<TileContent<B::Extra>>,
+    states: States<TileContent>,
     inbox: Inbox,
     /// Arrived, waiting for their upload
     queue: VecDeque<(usize, Arrival)>,
@@ -306,7 +304,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     }
 
     /// The tile and the index in it of a handle of the last picking pass (a feature, or the tile as a whole)
-    pub fn picked_feature(&self, index: u32) -> Option<(&TileContent<B::Extra>, u32)> {
+    pub fn picked_feature(&self, index: u32) -> Option<(&TileContent, u32)> {
         self.draws
             .scene
             .picked
@@ -626,13 +624,13 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         let drape = frame.scene.drape.zip(self.drape);
 
         self.update_drapes(frame.scene.gpu, drape.map(|(source, _)| source));
-        self.prepare_draws(frame, gpu, drape);
+        self.prepare_draws(frame, drape);
 
         let (in_flight, prefetching) = self.update_stats();
         let adjusting = self.keep_splats_to_budget();
 
         // Coarse while moving: a frame once the camera stops, to the full detail
-        if !self.queue.is_empty() || colors_left || self.draws.unsorted || coarse || adjusting || fading {
+        if !self.queue.is_empty() || colors_left || coarse || adjusting || fading {
             (self.redraw)();
         }
 
@@ -646,7 +644,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
 
     /// Its tiles' content by their index in the tree, as the scene's draws read it
     #[must_use]
-    pub fn content(&self, tile: usize) -> Option<&TileContent<B::Extra>> {
+    pub fn content(&self, tile: usize) -> Option<&TileContent> {
         match self.states.get(tile) {
             Some(State::Ready(mesh)) => Some(mesh),
             _ => None,
@@ -667,7 +665,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
 
     /// The tiles of the frame to draw (the selected ones, then their stand-ins), their uniforms written and their
     /// draws listed by the scene, their splats sorted; `drape`: the raster draped on the layer
-    fn prepare_draws(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu<'_>, drape: Option<(&dyn TilePool, DrapeStyle)>) {
+    fn prepare_draws(&mut self, frame: &Tiles3dFrame, drape: Option<(&dyn TilePool, DrapeStyle)>) {
         let mut draws = std::mem::take(&mut self.draws);
         let level = |i: usize| {
             let depth = (self.tree.nodes[i].depth + 1).min(u32::from(isard_scene::city::tiles3d::BACKFILL_MAX));
@@ -710,11 +708,10 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         };
 
         draws.scene.prepare(frame.scene, order, &look);
-        self.sort_splats(frame, gpu, &mut draws);
+        self.sort_splats(frame, &mut draws);
 
         // The scene's splats sorted and projected by the kernels, drawn off the frame's pass, single-sampled, hidden by
-        // the scene's depth, then laid over the frame (`SplatsInto::Alone`); in the frame without the scene's depth.
-        // The backend's own (the WebGL2 fallback's) drawn by it
+        // the scene's depth, then laid over the frame (`SplatsInto::Alone`); in the frame without the scene's depth
         let tiles: Vec<usize> = draws.scene.drawn().map(|(tile, _)| tile).collect();
         let states = &self.states;
         let camera = frame.scene.camera;
@@ -737,9 +734,9 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         self.draws = draws;
     }
 
-    /// The tiles with splats, the farthest first; those the view turned from sorted again: the scene's on the GPU (as
-    /// many as there are), the backend's by it (within its budget, the nearest first)
-    fn sort_splats(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu<'_>, draws: &mut Draws) {
+    /// The tiles with splats, the farthest first; those the view turned from sorted again on the GPU (as many as there
+    /// are)
+    fn sort_splats(&mut self, frame: &Tiles3dFrame, draws: &mut Draws) {
         let tiles: Vec<usize> = draws.scene.drawn().map(|(tile, _)| tile).collect();
         // The tiles with splats, the farthest first, each with the view's direction in its frame (the scene's order)
         let by_depth = isard_scene::city::splats::splat_order(
@@ -753,16 +750,12 @@ impl<B: TileBackend> Tiles3dLayer<B> {
                 }),
         );
 
-        draws.unsorted = false;
-        self.backend.begin_sorts();
-        // Prepared the nearest first: the backend's budget spent on them
-        for &(k, direction) in by_depth.iter().rev() {
+        for &(k, direction) in &by_depth {
             let Some(State::Ready(mesh)) = tiles.get(k).and_then(|&tile| self.states.get_mut(tile)) else {
                 continue;
             };
 
             mesh.prepare_splats(frame.scene.gpu, direction);
-            draws.unsorted |= self.backend.sort(gpu, &mut mesh.extra, direction);
         }
 
         draws.splatted.clear();
@@ -835,7 +828,7 @@ pub type FeatureColors = Rc<dyn Fn(Option<&tiles3d::decode::Properties>, u32) ->
 
 /// The colors of a tile's features, asked of the page's function
 #[cfg(target_arch = "wasm32")]
-fn ask_colors<X>(colors: &FeatureColors, mesh: &TileContent<X>) -> Option<Vec<u8>> {
+fn ask_colors(colors: &FeatureColors, mesh: &TileContent) -> Option<Vec<u8>> {
     let properties = mesh.properties.clone().unwrap_or(JsValue::UNDEFINED);
 
     colors
@@ -851,7 +844,7 @@ fn ask_colors<X>(colors: &FeatureColors, mesh: &TileContent<X>) -> Option<Vec<u8
 
 /// The colors of a tile's features, asked of the application's function
 #[cfg(not(target_arch = "wasm32"))]
-fn ask_colors<X>(colors: &FeatureColors, mesh: &TileContent<X>) -> Option<Vec<u8>> {
+fn ask_colors(colors: &FeatureColors, mesh: &TileContent) -> Option<Vec<u8>> {
     colors(mesh.properties.as_deref(), mesh.tile.mesh.feature_count)
 }
 

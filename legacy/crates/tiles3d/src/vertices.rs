@@ -316,67 +316,6 @@ pub fn half(v: f32) -> u16 {
     sign | ((e as u16) << 10) | (rounded >> 13) as u16
 }
 
-/// Bins of the counting sort at most: 16 bits of depth
-const MAX_BINS: usize = 1 << 16;
-
-/// What `sort_splats` works in, kept from one sort to the next: each splat's bin, the bins' counts
-#[derive(Default)]
-pub struct SplatSorting {
-    keys: Vec<u32>,
-    counts: Vec<u32>,
-}
-
-/// The order of splats (`centers`) along the view's `direction`, farthest first, into `order`: a counting sort of
-/// their depth on as many bins as splats (16 bits at most), linear in their count
-pub fn sort_splats(centers: &[[f32; 3]], direction: [f32; 3], order: &mut Vec<u32>, sorting: &mut SplatSorting) {
-    let bins = centers.len().next_power_of_two().clamp(256, MAX_BINS);
-    let SplatSorting { keys, counts } = sorting;
-
-    // Farthest first: the deepest in the lowest bin
-    keys.clear();
-    keys.extend(
-        centers
-            .iter()
-            .map(|c| (-(c[0] * direction[0] + c[1] * direction[1] + c[2] * direction[2])).to_bits()),
-    );
-
-    let depths = || keys.iter().map(|&k| f32::from_bits(k));
-    let (min, max) = depths().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), d| (lo.min(d), hi.max(d)));
-    let scale = if max > min {
-        (bins - 1) as f32 / (max - min)
-    } else {
-        0.0
-    };
-
-    // Each depth into its bin
-    for key in keys.iter_mut() {
-        *key = ((f32::from_bits(*key) - min) * scale) as u32;
-    }
-
-    // The splats of each bin counted, then summed: where each bin starts in `order`
-    counts.clear();
-    counts.resize(bins + 1, 0);
-
-    for &key in keys.iter() {
-        counts[key as usize + 1] += 1;
-    }
-
-    for bin in 1..=bins {
-        counts[bin] += counts[bin - 1];
-    }
-
-    // Each splat at the next slot of its bin
-    order.clear();
-    order.resize(centers.len(), 0);
-
-    for (i, &key) in keys.iter().enumerate() {
-        let slot = &mut counts[key as usize];
-
-        order[*slot as usize] = i as u32;
-        *slot += 1;
-    }
-}
-
 #[cfg(test)]
 mod quantized_tests {
     use super::*;
@@ -522,19 +461,5 @@ mod tests {
         assert_eq!(super::half(5.960_464_5e-8), 0x0001);
         assert_eq!(super::half(1e-9), 0);
         assert_eq!(super::half(0.333_333_34), 0x3555);
-    }
-
-    #[test]
-    fn splats_farthest_first_along_the_view() {
-        let centers = [[0.0, 0.0, 1.0], [0.0, 0.0, 5.0], [0.0, 0.0, -2.0], [0.0, 3.0, 5.0]];
-        let (mut order, mut sorting) = (Vec::new(), super::SplatSorting::default());
-
-        // Looking down z: the largest z farthest
-        super::sort_splats(&centers, [0.0, 0.0, 1.0], &mut order, &mut sorting);
-        assert_eq!(order, [1, 3, 0, 2]);
-
-        // The other way
-        super::sort_splats(&centers, [0.0, 0.0, -1.0], &mut order, &mut sorting);
-        assert_eq!(order, [2, 0, 1, 3]);
     }
 }

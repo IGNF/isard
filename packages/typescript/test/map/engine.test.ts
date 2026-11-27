@@ -1,10 +1,10 @@
-/** The map's engine: loaded once per page (WebGPU or its WebGL2 fallback), lost and made again, the sun it is given, destroyed */
+/** The map's engine: loaded once per page, refused without WebGPU, lost and made again, the sun it is given, destroyed */
 import { describe, expect, mock, test } from 'bun:test';
 import type { Feature } from '../../src/data/features.ts';
 import { type FakeEngine, FakeResizeObserver, wasm } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { frames, downloads, fetchMock, create, canvasOf, restoreContext } = await mapHarness();
+const { frames, downloads, fetchMock, gpu, create, loseDevice, restoreDevice } = await mapHarness();
 const { TileLoader } = await import('../../src/decoding/loader.ts');
 
 describe('loading the engine', () => {
@@ -14,33 +14,50 @@ describe('loading the engine', () => {
     const inits = wasm.init.mock.calls.length;
 
     downloads.status = 404;
-    // No WebGPU here: its WebGL2 fallback
-    await expect(create({ webgl2WasmUrl: 'engine.wasm' })).rejects.toThrow(
+    await expect(create({ webgpuWasmUrl: 'engine.wasm' })).rejects.toThrow(
       'isard: failed to load the engine from engine.wasm: 404',
     );
     downloads.status = 200;
 
-    const { map } = await create({ webgl2WasmUrl: 'engine.wasm' });
+    const { map } = await create({ webgpuWasmUrl: 'engine.wasm' });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(wasm.init.mock.calls.length - inits).toBe(1);
     expect(wasm.init.mock.calls.at(-1)?.[0]).toMatchObject({ module_or_path: expect.any(WebAssembly.Module) });
     // Compiled once per page
-    await create({ webgl2WasmUrl: 'engine.wasm' });
+    await create({ webgpuWasmUrl: 'engine.wasm' });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     map.destroy();
   });
 
-  test('the engine on WebGPU if asked or the browser has it, else its WebGL2 fallback, each compiled once per page', async () => {
-    // The fallback was compiled by the test above: not fetched again
-    const urls = () => fetchMock.mock.calls.map(([url]) => String(url));
-    const before = urls().length;
+  test('a browser without WebGPU, or giving no adapter: refused at once, the engine not downloaded', async () => {
+    const fetches = fetchMock.mock.calls.length;
 
-    await create({ renderer: 'webgpu', webgpuWasmUrl: 'gpu.wasm' });
-    expect(urls().slice(before)).toEqual(['gpu.wasm']);
-    await create({ renderer: 'webgpu', webgpuWasmUrl: 'gpu.wasm' });
-    await create({ webgl2WasmUrl: 'unused.wasm' });
-    expect(urls().slice(before)).toEqual(['gpu.wasm']);
+    gpu.adapter = null;
+    try {
+      await expect(create()).rejects.toThrow('isard: WebGPU is not available: this browser gave no GPU adapter');
+      Object.defineProperty(navigator, 'gpu', { configurable: true, value: undefined });
+      await expect(create()).rejects.toThrow('isard: WebGPU is not available: this browser has none');
+    } finally {
+      gpu.adapter = {};
+      Object.defineProperty(navigator, 'gpu', { configurable: true, value: gpu });
+    }
+    expect(fetchMock.mock.calls.length).toBe(fetches);
+  });
+
+  test("an adapter refused by a rejection: the browser's reason kept as the error's cause", async () => {
+    const reason = new Error('adapter blocked by policy');
+    const requestAdapter = gpu.requestAdapter;
+
+    gpu.requestAdapter = () => Promise.reject(reason);
+    try {
+      const error: unknown = await create().catch((e: unknown) => e);
+
+      expect(String(error)).toContain('isard: WebGPU is not available: this browser gave no GPU adapter');
+      expect((error as Error).cause).toBe(reason);
+    } finally {
+      gpu.requestAdapter = requestAdapter;
+    }
   });
 
   test('decoding workers: a tile loader given to the engine, unless turned off', async () => {
@@ -59,7 +76,7 @@ describe('loading the engine', () => {
   });
 });
 
-describe('context loss', () => {
+describe('device loss', () => {
   test('nothing is drawn while lost; a new engine gets the settings, the camera and the layers back', async () => {
     const { map, engine } = await create({ maxPitch: 50, projection: 'mercator', body: 'moon' });
     const line = map.addLines({
@@ -69,14 +86,14 @@ describe('context loss', () => {
     map.setMinZoom(3);
     map.setCamera({ center: [7, 8], zoom: 9 });
     frames.flush();
-    canvasOf(map).dispatch('webglcontextlost');
+    await loseDevice(map);
 
     const renders = engine.args('render').length;
 
     map.requestRender();
     frames.flush();
     expect(engine.args('render').length).toBe(renders);
-    await restoreContext(map);
+    await restoreDevice();
 
     const fresh = map.engine as unknown as FakeEngine;
 
@@ -91,25 +108,7 @@ describe('context loss', () => {
     expect(line.id).toBeGreaterThan(0);
   });
 
-  test('a layer added on a context lost before its event: kept, made on the next engine, nothing thrown', async () => {
-    const { map, engine } = await create();
-
-    canvasOf(map).gl.lost = true;
-    engine.failing.add('addCircles');
-
-    const circles = map.addCircles({
-      data: { type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] }, properties: {} },
-    });
-
-    expect(circles.id).toBe(-1);
-    canvasOf(map).dispatch('webglcontextlost');
-    canvasOf(map).gl.lost = false;
-    await restoreContext(map);
-    expect((map.engine as unknown as FakeEngine).args('addCircles').length).toBe(1);
-    expect(circles.id).toBeGreaterThan(0);
-  });
-
-  test("a layer that fails on a context still there: the error is the caller's", async () => {
+  test("a layer that fails on a device still there: the error is the caller's", async () => {
     const { map, engine } = await create();
 
     engine.failing.add('addCircles');
@@ -118,7 +117,7 @@ describe('context loss', () => {
     ).toThrow('addCircles failed');
   });
 
-  test('the engine freed as soon as the context is lost: updates meanwhile reach no engine, the next one has them', async () => {
+  test('the engine freed as soon as the device is lost: updates meanwhile reach no engine, the next one has them', async () => {
     const { map, engine } = await create();
     const point = (lon: number): Feature => ({
       type: 'Feature',
@@ -127,17 +126,17 @@ describe('context loss', () => {
     });
     const circles = map.addCircles({ data: point(0) });
 
-    canvasOf(map).dispatch('webglcontextlost');
-    // Its GPU objects deleted on the lost context (silent there), not on the context restored
+    await loseDevice(map);
+    // Its GPU objects gone with the device
     expect(engine.freed).toBe(true);
 
     const calls = engine.calls.length;
 
-    // On the lost context, an upload would fail: none is tried
+    // On the lost device, an upload would fail: none is tried
     expect(() => circles.setData(point(1))).not.toThrow();
     map.setCamera({ center: [5, 6], zoom: 7 });
     expect(engine.calls.length).toBe(calls);
-    await restoreContext(map);
+    await restoreDevice();
 
     const fresh = map.engine as unknown as FakeEngine;
 
@@ -165,8 +164,11 @@ describe('the sun', () => {
     map.setSun(undefined);
     expect(engine.last('setSun')?.[2]).toBe(0);
     map.setSun({ azimuth: 270, altitude: 10 });
-    canvasOf(map).dispatch('webglcontextlost');
-    await restoreContext(map);
+    await loseDevice(map);
+    await restoreDevice();
+    // The new engine lighter after the loss: the low quality, without the sun's shadows
+    expect((map.engine as unknown as FakeEngine).last('setSun')).toEqual([270, 10, 0, 0]);
+    map.setQuality('high');
     expect((map.engine as unknown as FakeEngine).last('setSun')).toEqual([270, 10, 0.35, 0]);
     // The sun set: the night fallen, the shadows gone; at dusk, half and half; or as the page says
     map.setSun({ azimuth: 300, altitude: -10 });

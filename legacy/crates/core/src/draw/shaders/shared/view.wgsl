@@ -224,8 +224,8 @@ fn vertical_at(p: vec3<f32>) -> vec3<f32> {
   return normalize(mix(vec3<f32>(0.0, 0.0, 1.0), normalize(p + vec3<f32>(0.0, 0.0, view.north.w)), factor));
 }
 
-// A scene's depth (`engine::scene`) in a color, 24 bits, alpha 1 where drawn: the WebGL2 fallback cannot read a depth
-// texture back
+// A scene's depth (`engine::scene`) in a color, 24 bits, alpha 1 where drawn (kept from the WebGL2 era, where a depth
+// texture could not be read back; simpler under WebGPU, to measure)
 fn depth_color(position: vec4<f32>) -> vec4<f32> {
   let d = u32(clamp(position.z, 0.0, 1.0) * 16777215.0);
 

@@ -506,7 +506,7 @@ describe('vectors', () => {
 
     const sent = calls.filter(([n]) => n === 'setVectorTile').length;
 
-    // After a context loss: the layer created again, its tiles asked for again
+    // After a device loss: the layer created again, its tiles asked for again
     vector.attach(engine as never);
     await flush();
     expect(vector.tileKeys).toEqual([]);
