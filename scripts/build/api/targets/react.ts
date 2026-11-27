@@ -20,7 +20,7 @@ const components = (model: Model): string =>
     "import { Layer, type LayerProps } from './Layer.tsx';",
     '',
     ...model.featureLayers.flatMap((layer) => [
-      tsDoc(`${layer.options.doc} (\`<Layer type="${layer.kind}">\`)`),
+      tsDoc(`${layer.doc} (\`<Layer type="${layer.kind}">\`)`),
       `export const ${componentName(layer.layer)} = <P = Record<string, unknown>>(`,
       `  props: Omit<LayerProps<P, '${layer.kind}'>, 'type'>,`,
       '): ReactNode => {',

@@ -108,7 +108,6 @@ import type {
   FollowOptions,
   GeoMapOptions,
   Gestures,
-  LayerHost,
   LoadingMode,
   LonLat,
   MapEvents,
@@ -1659,9 +1658,8 @@ export class GeoMap extends GeoMapApi {
     return this.workers.pool(count, url);
   }
 
-  /** Adds a layer, under `before` if given */
-  /** @internal The map, as its layers see it (`GeoMapApi`'s methods give it to the layers they make) */
-  protected get host(): LayerHost {
+  /** @internal The map itself (`GeoMapApi`'s methods give it to the layers they make, first in their constructor) */
+  protected get host(): GeoMap {
     return this;
   }
 

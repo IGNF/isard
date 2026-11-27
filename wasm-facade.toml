@@ -4,8 +4,12 @@
 # `#[cfg_attr(isard_api, api(…))]`, wherever they are in the workspace; the calls they name the `js_name` methods of
 # the `#[wasm_bindgen] impl Engine` blocks. isard's targets are its plugins (scripts/build/api/targets).
 
-# The extractor of the npm package's version, installed once in target/ (scripts/build/api/extractor.ts)
-extractor = ["bun", "scripts/build/api/extractor.ts"]
+# isard's style: a property is a pair of methods, `getMaxPitch()` / `setMaxPitch(value)`
+accessors = "methods"
+
+# Where the types a class's dependencies name (`deps = "map: GeoMap"`) come from
+[imports]
+GeoMap = "packages/typescript/src/map.ts"
 
 [extract]
 cfg = "isard_api"

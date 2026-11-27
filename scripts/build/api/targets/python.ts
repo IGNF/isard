@@ -41,7 +41,7 @@ const featureLayers = (api: Api, model: Model): string =>
         ...fields.map((f) => `        ${f.name}: ${pyType(api, f.type)} | None = UNSET,`),
         '        **more: Any,',
         '    ) -> str:',
-        ...docstring(layer.options.doc, fields),
+        ...docstring(layer.doc, fields),
         `        given = {${fields.map((f) => `"${f.name}": ${f.name}`).join(', ')}}`,
         '        options = {key: value for key, value in given.items() if value is not UNSET}',
         `        return self.add("${layer.kind}", data, **options, **more)`,

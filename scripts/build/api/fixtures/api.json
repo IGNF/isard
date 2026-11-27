@@ -1,5 +1,5 @@
 {
-  "$comment": "A small API for the generator's tests: one feature layer with a shared style, one setting with a getter, one without",
+  "$comment": "A small API for the generator's tests: one feature layer (its class taking the map first) with a shared style, one setting with a getter, one without",
   "schema": 1,
   "items": [
     {
@@ -42,17 +42,27 @@
       ]
     },
     {
-      "kind": "struct",
-      "name": "DotOptions",
+      "kind": "class",
+      "name": "DotLayer",
       "doc": "Dots from GeoJSON points",
       "api": {
-        "method": "addDots",
-        "layer": "DotLayer",
+        "class": true,
+        "options": "DotOptions",
         "style": "DotStyle",
+        "deps": "map: GeoMap",
+        "method": "addDots",
         "rows": "points",
         "engine_add": "addDots",
         "engine_set": "setDots"
       },
+      "methods": [],
+      "deps": [{ "name": "map", "type": "GeoMap" }]
+    },
+    {
+      "kind": "struct",
+      "name": "DotOptions",
+      "doc": "What `addDots` takes",
+      "api": { "options": true },
       "fields": [
         { "name": "data", "type": "Page", "doc": "Point features", "api": { "ts": "FeatureLayerData<P>" } },
         { "name": "lifted", "type": "Option<bool>", "doc": "Lifted off the ground", "api": { "option": true } }

@@ -4,6 +4,7 @@
  * options the bindings take again (`map/live-options.api.ts`) and the map's options of the settings (`types.api.ts`)
  */
 
+import { dirname, relative } from 'node:path';
 import type { Output, Target } from 'wasm-facade';
 import {
   type Api,
@@ -18,9 +19,11 @@ import {
   tsDoc,
   tsType,
 } from '../model.ts';
-import { type FeatureLayer, type Model, outputsOf, type Setting } from '../patterns.ts';
+import { type FeatureLayer, type Model, modelOf, type Setting } from '../patterns.ts';
 
 const T = 'packages/typescript/src';
+const FEATURES = `${T}/data/features.api.ts`;
+const MAP = `${T}/map.api.ts`;
 
 // ── Feature layers
 
@@ -118,9 +121,9 @@ const layerClass = (api: Api, layer: FeatureLayer): string[] => {
   };
   const names = slotted.map((f) => camel(f.name)).join(', ');
   const calls = layer.own.filter((f) => text(f.api.engine));
-  const options = layer.creation.length
-    ? `{ ${layer.creation.map((f) => `${camel(f.name)}?: ${fieldType(api, f)}`).join('; ')} }`
-    : undefined;
+  const creation = layer.creation.map((f) => camel(f.name));
+  const creationType = `{ ${layer.creation.map((f) => `${camel(f.name)}?: ${fieldType(api, f)}`).join('; ')} }`;
+  const deps = layer.deps.map((d) => camel(d.name));
   const extra = calls.length
     ? [
         '  /** @internal */',
@@ -129,24 +132,27 @@ const layerClass = (api: Api, layer: FeatureLayer): string[] => {
         '  }',
       ]
     : ['  protected applyExtra(): void {}'];
-  const construct = options
+  const kept = creation.length
     ? [
-        `  /** @internal \`${layer.creation.map((f) => camel(f.name)).join('`, `')}\`: ${layer.options.name}'s */`,
-        '  constructor(',
-        '    map: LayerHost,',
-        '    data: FeatureLayerData<P>,',
-        `    style: ${layer.style.name}<P>,`,
-        `    private readonly options: ${options} = {},`,
-        '  ) {',
-        '    super(map, data, style);',
-        '  }',
+        `  /** The options of its creation: a change makes the layer anew */`,
+        `  private readonly creation: ${creationType};`,
         '',
       ]
     : [];
-  const arrays = `engineArrays.${layer.rows}(this.rows${options ? ', this.options' : ''})`;
+  const params = [...layer.deps.map((d) => `${camel(d.name)}: ${d.type}`), `options: ${layer.options.name}<P>`];
+  const construct = [
+    ...kept,
+    `  /** @internal Made and placed by \`map.${layer.method}\` */`,
+    `  constructor(${params.join(', ')}) {`,
+    `    super(${[...deps, 'options.data', `${lowerFirst(layer.style.name)}(options)`].join(', ')});`,
+    ...(creation.length ? [`    this.creation = { ${creation.map((c) => `${c}: options.${c}`).join(', ')} };`] : []),
+    '  }',
+    '',
+  ];
+  const arrays = `engineArrays.${layer.rows}(this.rows${creation.length ? ', this.creation' : ''})`;
 
   return [
-    tsDoc(layer.options.doc),
+    tsDoc(layer.doc),
     `export class ${layer.layer}<P = Properties> extends FeatureLayer<P, ${layer.style.name}<P>> {`,
     ...construct,
     '  /** @internal */',
@@ -243,12 +249,26 @@ const tables = (layers: FeatureLayer[]): string[] => [
   '',
 ];
 
-const featuresFile = (api: Api, layers: FeatureLayer[]): string =>
+/** The `import type` lines of the types the layers' dependencies name (`GeoMap`), from their module in
+ * `wasm-facade.toml`'s `[imports]` */
+const dependencyImports = (imports: Record<string, string>, from: string, layers: FeatureLayer[]): string[] =>
+  [...new Set(layers.flatMap((l) => l.deps.map((d) => d.type)))].sort().map((type) => {
+    const module = imports[type];
+
+    if (!module) throw new Error(`api: the dependency type ${type} is not in wasm-facade.toml's [imports]`);
+
+    const path = relative(dirname(from), module);
+
+    return `import type { ${type} } from '${path.startsWith('.') ? path : `./${path}`}';`;
+  });
+
+const featuresFile = (api: Api, layers: FeatureLayer[], imports: Record<string, string>): string =>
   joined([
     `// ${HEADER}`,
     '/** The feature layers declared in Rust: their styles and options, their defaults, their layers */',
     '',
-    "import type { FeatureTime, LayerHost, Placement } from '../types.ts';",
+    ...dependencyImports(imports, FEATURES, layers),
+    "import type { FeatureTime, Placement } from '../types.ts';",
     "import type { Ramp } from '../util/color.ts';",
     "import type { Properties } from '../util/geojson.ts';",
     "import type { Engine } from '../wasm/isard_webgpu.js';",
@@ -272,17 +292,24 @@ const featuresFile = (api: Api, layers: FeatureLayer[]): string =>
     ...tables(layers),
   ]);
 
-/** GeoMap's methods adding the feature layers */
+/** What GeoMap's methods give a layer's dependency, by its name: the map itself */
+const GIVEN: Record<string, string> = { map: 'this.host' };
+
+/** GeoMap's methods adding the feature layers: each layer made with its dependencies and its options, then placed */
 const addMethods = (layers: FeatureLayer[]): string[] =>
   layers.flatMap((layer) => {
-    const creation = layer.creation.length
-      ? `, { ${layer.creation.map((f) => `${camel(f.name)}: options.${camel(f.name)}`).join(', ')} }`
-      : '';
+    const deps = layer.deps.map((d) => {
+      const given = GIVEN[camel(d.name)];
+
+      if (!given) throw new Error(`api: ${layer.layer}'s dependency ${d.name}: GeoMap has nothing to give it`);
+
+      return given;
+    });
 
     return [
-      tsDoc(layer.options.doc, '  '),
+      tsDoc(layer.doc, '  '),
       `  ${layer.method}<P = Record<string, unknown>>(options: ${layer.options.name}<P>): ${layer.layer}<P> {`,
-      `    return this.place(new ${layer.layer}<P>(this.host, options.data, ${lowerFirst(layer.style.name)}(options)${creation}), options.before);`,
+      `    return this.place(new ${layer.layer}<P>(${[...deps, 'options'].join(', ')}), options.before);`,
       '  }',
       '',
     ];
@@ -313,7 +340,7 @@ const settingMethods = (api: Api, settings: Setting[]): string[] =>
   });
 
 /** GeoMap's base: the methods of both patterns, over the few members of the map they use (`map.ts` extends it) */
-const mapFile = (model: Model): string => {
+const mapFile = (model: Model, imports: Record<string, string>): string => {
   const layers = model.featureLayers;
   const converters = [...new Set(model.settings.map((s) => s.convert).filter((c) => c !== undefined))];
 
@@ -322,14 +349,14 @@ const mapFile = (model: Model): string => {
     "/** GeoMap's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters */",
     '',
     'import {',
-    ...layers.flatMap((l) => [`  ${l.layer},`, `  type ${l.options.name},`, `  ${lowerFirst(l.style.name)},`]).sort(),
+    ...layers.flatMap((l) => [`  ${l.layer},`, `  type ${l.options.name},`]).sort(),
     "} from './data/features.api.ts';",
     "import type { Layer } from './layers/layers.ts';",
+    ...dependencyImports(imports, MAP, layers),
     `import { ${[...converters, 'type Settings'].join(', ')} } from './settings.ts';`,
-    "import type { LayerHost } from './types.ts';",
     "import type { Engine } from './wasm/isard_webgpu.js';",
     '',
-    "/** What `GeoMap` gives its generated methods: its settings, its engine, a frame, a layer's place */",
+    "/** What `GeoMap` gives its generated methods: its settings, its engine, a frame, a layer's place, itself */",
     'export abstract class GeoMapApi {',
     '  /** @internal */',
     '  protected abstract readonly settings: Settings;',
@@ -338,8 +365,8 @@ const mapFile = (model: Model): string => {
     '  abstract requestRender(): void;',
     '  /** @internal */',
     '  protected abstract place<L extends Layer>(layer: L, before: Layer | undefined): L;',
-    '  /** @internal The map, as its layers see it */',
-    '  protected abstract get host(): LayerHost;',
+    '  /** @internal The map itself, as a GeoMap: what the layers it makes take first (their `deps`) */',
+    '  protected abstract get host(): GeoMap;',
     '',
     ...addMethods(layers),
     ...settingMethods(model.api, model.settings),
@@ -379,12 +406,16 @@ const typesFile = (api: Api, settings: Setting[]): string =>
 
 export const typescript: Target = {
   name: 'typescript',
-  outputs: outputsOf((model: Model): Output[] => [
-    { path: `${T}/data/features.api.ts`, text: featuresFile(model.api, model.featureLayers) },
-    { path: `${T}/map.api.ts`, text: mapFile(model) },
-    { path: `${T}/map/live-options.api.ts`, text: liveOptionsFile(model.settings) },
-    { path: `${T}/types.api.ts`, text: typesFile(model.api, model.settings) },
-  ]),
+  outputs: ({ api, config }): Output[] => {
+    const model = modelOf(api);
+
+    return [
+      { path: FEATURES, text: featuresFile(api, model.featureLayers, config.imports) },
+      { path: MAP, text: mapFile(model, config.imports) },
+      { path: `${T}/map/live-options.api.ts`, text: liveOptionsFile(model.settings) },
+      { path: `${T}/types.api.ts`, text: typesFile(api, model.settings) },
+    ];
+  },
 };
 
 export { NONE };
