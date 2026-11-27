@@ -58,7 +58,9 @@ text = js(r"(p) => [{ text: p.name }, { text: '\nno data', scale: 0.85, font: 'N
 :::
 
 Labels are placed with every symbol layer sharing one collision grid, from the top layer down and in data order within
-a layer: a label shows only where no label placed before it does. As MapLibre's, the placement is worked out again every
+a layer: a label shows only where no label placed before it does. The application's symbol layers stay over a vector
+basemap's labels, whichever was added first: a road shield or a street name of the basemap never takes their place.
+As MapLibre's, the placement is worked out again every
 300 ms while the map moves, and at once when it stops; in between the labels shown follow the map (texts along lines
 following their bends), those coming into view waiting for the next placement. Far labels of a tilted view are smaller
 (MapLibre's perspective ratio). A label stands on the ground (the relief under it), or `height` metres over it:

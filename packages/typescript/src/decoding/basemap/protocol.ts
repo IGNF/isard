@@ -120,6 +120,8 @@ export type BasemapRequest =
       rasters?: Record<string, RasterSource>;
       /** The style's sprites, for the fill patterns (loaded once by the page) */
       sprites?: Sprite[];
+      /** The style's glyph URL (`{fontstack}`, `{range}`), for the lengths of the texts along lines */
+      glyphs?: string;
       /** Workers of the pool: each keeps its share of the decoded tiles */
       workers?: number;
       /** The decoded tiles the pool keeps, all its workers together, in megabytes (the map's quality) */

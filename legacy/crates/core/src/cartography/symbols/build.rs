@@ -26,6 +26,10 @@ const ICON_COLOR: Range<usize> = 24..28;
 const ICON_SIZE: Range<usize> = 28..36;
 /// Height over the ground (metres)
 const HEIGHT: usize = 36;
+/// The text's number in the layer (0: none)
+const TEXT_NUMBER: usize = 37;
+/// The distance within which the same text does not show again (CSS pixels, 0: no limit)
+const REPEAT_DISTANCE: usize = 38;
 /// Scale 1 at every zoom: what a scale whose stops are not numbers takes
 const UNIT_STOPS: [[f32; 4]; 2] = [[0.0; 4], [1.0; 4]];
 
@@ -137,6 +141,9 @@ pub fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32], path
                 path,
                 path_anchor,
                 glyphs: Vec::new(),
+                // Not a number or negative: none
+                text: style[TEXT_NUMBER].clamp(0.0, 16_777_216.0) as u32,
+                repeat: style[REPEAT_DISTANCE].max(0.0),
             }
         })
         .collect();

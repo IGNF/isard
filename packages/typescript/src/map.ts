@@ -403,11 +403,6 @@ export class GeoMap extends GeoMapApi {
     return this.stack.layers;
   }
 
-  /** Layers new layers go under */
-  private get onTop(): Set<Layer> {
-    return this.stack.onTop;
-  }
-
   /** WebGPU devices lost so far: each one makes the next engine lighter (`lighten`) */
   #losses = 0;
 
@@ -641,8 +636,8 @@ export class GeoMap extends GeoMapApi {
 
   private addLayer<L extends Layer>(layer: L): L {
     layer.attach(this.engine);
-    // Under the layers kept on top (the basemap's labels)
-    this.stack.add(layer);
+    // A label layer over all, another under the labels (`LayerStack`)
+    this.stack.add(layer, layer instanceof SymbolLayer);
     this.requestRender();
 
     return layer;
@@ -650,7 +645,7 @@ export class GeoMap extends GeoMapApi {
 
   /** @internal Keeps a layer above the layers added after it (they go under it), as the labels of a basemap */
   keepOnTop(layer: Layer): void {
-    this.onTop.add(layer);
+    this.stack.keepOnTop(layer);
   }
 
   /** @internal Moves a layer under `before`, or on top of all */

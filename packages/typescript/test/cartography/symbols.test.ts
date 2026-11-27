@@ -82,7 +82,7 @@ const point = (text: string, lon: number, icon?: string): Feature<P> => ({
 
 /** Floats per quad and per label style */
 const QUAD = 11;
-const LABEL = 37;
+const LABEL = 39;
 
 /** An image of `w` × `h` pixels */
 const image = (w: number, h: number) => ({ width: w, height: h, data: new Uint8Array(w * h * 4).fill(255) });
@@ -158,6 +158,30 @@ describe('symbol groups', () => {
     glyphs.loads.length = 0;
     await after(next(), () => symbols.setGroups([b, a]));
     expect(glyphs.loads.length).toBe(1);
+  });
+});
+
+describe('repeat distance', () => {
+  test('the same text has the same number in every group, sent with its repeat distance; none without one', async () => {
+    const { symbols, next } = layer();
+    const sent = next();
+
+    symbols.repeatTexts((p) => (p.text === 'c' ? 0 : 125));
+
+    symbols.setGroups([
+      [point('ab', 1), point('c', 2)],
+      [point('de', 3), point('ab', 4)],
+    ]);
+
+    const [, , , styles] = await sent;
+    const repeats = [0, 1, 2, 3].map((i) => [styles[i * LABEL + 37], styles[i * LABEL + 38]]);
+
+    expect(repeats).toEqual([
+      [1, 125],
+      [0, 0],
+      [2, 125],
+      [1, 125],
+    ]);
   });
 });
 

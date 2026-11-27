@@ -7,12 +7,18 @@ import type { Layer } from '../layers/layers.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { report } from './checks.ts';
 
-/** A map's layers in drawing order, bottom first, and those kept on top */
+/**
+ * A map's layers in drawing order, bottom first. From the top down: the application's labels, the layers kept on top
+ * (a basemap's labels), then the others. The labels are placed in this order too (the top first wins a collision): a
+ * basemap's road shield or street name never takes the place of the application's own label
+ */
 export class LayerStack {
   /** Layers in drawing order (bottom first), to recreate them after a device loss */
   readonly layers: Layer[] = [];
-  /** Layers new layers go under */
+  /** Layers kept under the application's labels and over the other layers (a basemap's labels) */
   readonly onTop = new Set<Layer>();
+  /** The application's labels, over all the others */
+  private readonly labels = new Set<Layer>();
   private readonly engine: () => Engine;
 
   /** `engine`: the map's engine of the moment */
@@ -24,19 +30,35 @@ export class LayerStack {
     return this.layers.includes(layer);
   }
 
-  /** Puts a new layer on top, under the layers kept on top (the basemap's labels) */
-  add(layer: Layer): void {
+  /** Puts a new layer on top: a label layer (`labels`) over all, another under the labels */
+  add(layer: Layer, labels: boolean): void {
     this.layers.push(layer);
+    if (labels) {
+      this.labels.add(layer);
 
-    const top = this.layers.find((l) => this.onTop.has(l) && l !== layer);
+      return;
+    }
+
+    const top = this.layers.find((l) => (this.onTop.has(l) || this.labels.has(l)) && l !== layer);
 
     if (top) this.move(layer, top);
+  }
+
+  /** Keeps a layer over the layers added after it, under the application's labels (a basemap's labels) */
+  keepOnTop(layer: Layer): void {
+    this.labels.delete(layer);
+    this.onTop.add(layer);
+
+    const label = this.layers.find((l) => this.labels.has(l));
+
+    if (label && this.layers.indexOf(label) < this.layers.indexOf(layer)) this.move(layer, label);
   }
 
   /** Forgets a removed layer */
   forget(layer: Layer): void {
     this.unlist(layer);
     this.onTop.delete(layer);
+    this.labels.delete(layer);
   }
 
   /** Moves a layer under `before`, or on top of all */

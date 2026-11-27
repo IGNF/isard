@@ -158,6 +158,7 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
     iconOpacity: (p) => p.icon?.opacity ?? 1,
   });
 
+  symbol.repeatTexts((p) => p.repeat ?? 0);
   map.keepOnTop(symbol);
   context.layers.push(symbol);
 
