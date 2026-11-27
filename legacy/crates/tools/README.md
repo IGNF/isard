@@ -1,7 +1,7 @@
 # isard-tools
 
 > **Data prepared before the map, by the computations the map runs.** A native command line on
-> [`isard-geodesy`](../../../crates/geodesy/): what the map does on the fly to the data it is given (reprojecting it, raising its
+> [`isard-geodesy`](../../../crates/domain/geodesy/): what the map does on the fly to the data it is given (reprojecting it, raising its
 > altitudes by the geoid, turning panoramas by the meridians' convergence), done once to a file, with the same numbers;
 > the splats of a capture cut into 3D Tiles; and each crate played on its own, without the map nor a GPU.
 
@@ -36,7 +36,7 @@ turns them into one that is. The output is Deflate-compressed, its no-data value
 - **The layer of the command line**, apart from the map: native, with files in and out, the one crate that does I/O.
   It was `isard-cli` until #526, named now for what it holds, the tools that prepare data; the command
   is still `isard`.
-- **What it uses.** [`isard-geodesy`](../../../crates/geodesy/): the numbers it writes are those the map computes; and
+- **What it uses.** [`isard-geodesy`](../../../crates/domain/geodesy/): the numbers it writes are those the map computes; and
   [`isard-tiles3d`](../tiles3d/) for `splat-tiles`, which writes tiles its decoders read back (the command was a binary
   of that crate, behind a feature, until #526: the tools of every trade in one command line). And to play each crate
   on its own (`inspect`, `tiles`, `draws`): `isard-lidar` (with its LAZ decoder), `isard-weather`, `isard-tiles3d` (as

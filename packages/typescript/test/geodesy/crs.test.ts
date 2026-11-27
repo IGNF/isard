@@ -20,7 +20,7 @@ interface Reference {
 const isReference = (value: unknown): value is Reference =>
   isRecord(value) && ['code', 'lon', 'lat', 'x', 'y', 'convergence'].every((key) => typeof value[key] === 'number');
 
-/** The same points as the Rust tests of the projections read (`crates/geodesy/tests/proj.rs`) */
+/** The same points as the Rust tests of the projections read (`crates/domain/geodesy/tests/proj.rs`) */
 const fixture: unknown = JSON.parse(readFileSync(join(import.meta.dir, '../../../../tests/fixtures/crs.json'), 'utf8'));
 const points = isRecord(fixture) && Array.isArray(fixture.points) ? fixture.points : [];
 const REFERENCES = points.filter(isReference);

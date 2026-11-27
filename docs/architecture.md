@@ -30,13 +30,13 @@ still proposed.
 
 A **functional core in an imperative shell**, close to a hexagonal architecture (ports and adapters):
 
-- **The core, pure**: `crates/geodesy`, `legacy/crates/core`, `legacy/crates/tiles3d`, `legacy/crates/lidar` and `legacy/crates/weather`. No
+- **The core, pure**: `crates/domain/geodesy`, `legacy/crates/core`, `legacy/crates/tiles3d`, `legacy/crates/lidar` and `legacy/crates/weather`. No
   GPU, no browser, no I/O: they read no file, make no request and read no clock; what they need of the outside world
   is handed to them as arguments, and what they decide is handed back. Their functions take inputs and return
   outputs, and some keep state in memory (a tree's traversal, a raster's cache, a label's fade), updated by the
   calls as a state machine is by its events: the same calls in the same order give the same state. Given a camera,
   the tiles that arrived and the page's arrays, they compute what is in view, what to load, where the labels go and
-  the geometry the GPU gets; `crates/geodesy` holds the domain computations
+  the geometry the GPU gets; `crates/domain/geodesy` holds the domain computations
   they place things by (the bodies' ellipsoids, the geoid, the projections, the meridians' convergence). Tested
   natively (`cargo test`).
 - **The engine without a GPU**: `legacy/crates/scene` and `legacy/crates/engine`. The layers' draw lists, the frame's graph and its
@@ -51,7 +51,7 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
 - **The browser's and the developer's side**: `packages/typescript`. The API an application calls, the canvas and its
   events, the network, the workers, the formats read.
 - **A machine's side**: `legacy/crates/tools`, the native command line `isard`. Files read and written around
-  `crates/geodesy`: data prepared before the map by the computations the map runs
+  `crates/domain/geodesy`: data prepared before the map by the computations the map runs
   ([data prepared before the map](./guide/prepare)).
 - **A native window's side**: `apps/native`, the application `isard-native`. The engine driven without a browser
   through its native host's ports (below): a window and its gestures (winit), the requests and the image decoding on
@@ -59,7 +59,7 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
   `cartography::vector_tiles`), as the page's workers do theirs. Drawn through wgpu or on Metal without it
   (`--backend metal`), and on iOS on Metal (`bun run native:ios`) ([its README](https://github.com/IGNF/isard/tree/main/apps/native)).
 
-**The dependency rule**: dependencies point inwards. `crates/geodesy` depends on none of the others, and the others
+**The dependency rule**: dependencies point inwards. `crates/domain/geodesy` depends on none of the others, and the others
 on it for the domain (`core`, `scene`, `engine`, `tiles3d`, `lidar`, `renderers/wgpu`, `tools`); `tiles3d`, `lidar`
 and `weather` depend on `core`; `scene` on `core`, `geodesy`, `weather` (the flows), `tiles3d` (the models and the 3D
 Tiles' meshes) and `lidar` (the point clouds' style and points); `engine` on `core`, `scene`, `geodesy` and `tiles3d`;
@@ -68,7 +68,7 @@ application (`apps/native`) depends on the renderers, nothing on `tools` or the 
 pure crate on wgpu or the browser: neither wgpu, naga, web-sys, js-sys nor wasm-bindgen but behind the features that
 build their WebAssembly module (`module`, `js`), which `bun run lint` checks (`scripts/lint/dependency-rule.ts`). The TypeScript reaches the Rust only through the modules' generated bindings
 (`src/wasm/`). What can be computed without a GPU belongs in a pure crate, where it is tested without a browser; a
-domain computation the map and the data prepared for it share, in `crates/geodesy`.
+domain computation the map and the data prepared for it share, in `crates/domain/geodesy`.
 
 **The ports.** Explicit where the halves meet: the wasm-bindgen API, the `#[wasm_bindgen] impl Engine` blocks of
 `legacy/crates/renderers/wgpu/src` and each format module's `module.rs` (`legacy/crates/tiles3d`, `legacy/crates/lidar`, `legacy/crates/weather`,
@@ -124,7 +124,7 @@ the base every trade uses. A trade has a crate of its own only when its WebAssem
 
 | Crate                    | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `crates/geodesy`         | the domain computations: the bodies (Earth, Moon, Mars) and their ECEF and east-north-up frames, the French geoid (mainland and overseas), the built-in projections (Lambert-93, the CC zones, UTM, the overseas and polar grids) forward and inverse with their meridians' convergence and scale factor, attitudes turned to true north; the SDK's built-in CRSs as its module (feature `module`); the geoid's grids described by a manifest read at build time; checked against PROJ (`tests/fixtures/crs.json`, `geoid.json`)                                                                                                                                                                                                                                                                                        |
+| `crates/domain/geodesy`         | the domain computations: the bodies (Earth, Moon, Mars) and their ECEF and east-north-up frames, the French geoid (mainland and overseas), the built-in projections (Lambert-93, the CC zones, UTM, the overseas and polar grids) forward and inverse with their meridians' convergence and scale factor, attitudes turned to true north; the SDK's built-in CRSs as its module (feature `module`); the geoid's grids described by a manifest read at build time; checked against PROJ (`tests/fixtures/crs.json`, `geoid.json`)                                                                                                                                                                                                                                                                                        |
 | `legacy/crates/core`            | the base: the camera and its views (globe, Mercator, the flat views of a projected CRS, first person), the selection of tiles in view and their loading state, the raster tiles' pool the ground's imagery, the relief and the draped layers share (`raster`), a frame's draw list and its passes (`draw`), polygons, lines and points made ready for the GPU (`mesh`), the styles; the trades, a folder each: `cartography` (the vector tiles made ready for the GPU, exported to the basemap workers as the tessellation module, feature `module`; label placement; a raster in a projected CRS's own grid), `relief` (the altitudes cleaned and raised to the ellipsoid), `city` (extruded buildings and their roofs, models), `networks`, `analysis` (viewsheds, lines of sight, the clipping volume), `imagery` (panoramas, projectors) |
 | `legacy/crates/tiles3d`         | the 3D Tiles tree and its traversal (refinement, implicit tiling), the decoding of b3dm, pnts and glb (meshopt, quantization, metadata)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `legacy/crates/lidar`           | point clouds (COPC, EPT, Potree): the LAS header, the octree hierarchy, its traversal; the LAZ decoder built apart                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -148,7 +148,7 @@ It ships as ten WebAssembly modules, each loaded only when needed (sizes near th
 | `isard_draco_bg.wasm`   | ~190 KB     | in the decoding workers, with the first tile of Draco geometry: the 3D Tiles module with `draco-core`, the native engine's decoder too                                                                                                                                            |
 | `isard_basis_bg.wasm`   | ~412 KB     | in the decoding workers, with the first KTX2 image: the 3D Tiles module with `basisu` (Basis Universal's transcoder ported), the native engine's too                                                                                                                              |
 | `isard_grid_bg.wasm`    | ~70 KB      | in the basemap workers, with the first GRIB2 or NetCDF file `map.readGrids` reads (its grids to the page) or the first `vectorTiles().streetWind` (the potential flow round the buildings)                                                                                        |
-| `isard_geodesy_bg.wasm` | ~31 KB      | with the package itself, embedded in it (base64) and compiled the first time a CRS needs it (a map without one never pays for it): the projections of the built-in CRSs (`crates/geodesy`, `geodesy/crs.ts` a facade over it); the basemap workers get the page's compiled module |
+| `isard_geodesy_bg.wasm` | ~31 KB      | with the package itself, embedded in it (base64) and compiled the first time a CRS needs it (a map without one never pays for it): the projections of the built-in CRSs (`crates/domain/geodesy`, `geodesy/crs.ts` a facade over it); the basemap workers get the page's compiled module |
 | `isard_tess_bg.wasm`    | ~51 KB      | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`isard_core::cartography::vector_tiles`), which then only uploads them                      |
 
 The engine's network goes through its host: in a page it downloads the rasters and a 3D Tiles layer's tilesets
@@ -420,7 +420,7 @@ Six changes of the architecture are decided, each in its issue: three done (#499
 implemented (#501, #529, #503). The rest of this page describes the code as it is today; each direction below says what
 it is today, where it goes, and why.
 
-- **Domain tools in one crate** ([#499](https://github.com/IGNF/isard/issues/499)), _done_. `crates/geodesy`
+- **Domain tools in one crate** ([#499](https://github.com/IGNF/isard/issues/499)), _done_. `crates/domain/geodesy`
   holds the domain computations (ellipsoids, geoids, projections forward and inverse on any ellipsoid, the meridians'
   convergence and the scale factor, the ECEF and east-north-up frames, attitudes to true north), moved out of
   `legacy/crates/core`: the engine runs them in the map, the SDK's built-in CRSs through its WebAssembly module (embedded in

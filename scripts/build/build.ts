@@ -98,7 +98,7 @@ const MODULES: { name: string; crate: string; cargo: string[]; why: string }[] =
     crate: 'isard_geodesy',
     cargo: ['-p', 'isard-geodesy', '--features', 'module'],
     // Embedded in the package as base64 (below), not a file next to the bundles
-    why: "the built-in CRSs of the SDK (`geodesy/crs.ts`) on crates/geodesy, compiled at the package's import",
+    why: "the built-in CRSs of the SDK (`geodesy/crs.ts`) on crates/domain/geodesy, compiled at the package's import",
   },
 ];
 /** The module embedded in the package, never fetched: not copied next to the bundles */
@@ -140,7 +140,7 @@ await Promise.all(optimized);
 // The geodesy module's bytes as a module of the package (`geodesy/module.ts` imports it): no file to fetch at the import
 writeFileSync(
   join(root, bindings, 'isard_geodesy_wasm.js'),
-  `/** The geodesy module (crates/geodesy, isard_geodesy_bg.wasm) in base64, made by scripts/build/build.ts */\nexport default '${readFileSync(join(root, wasmOf(EMBEDDED))).toString('base64')}';\n`,
+  `/** The geodesy module (crates/domain/geodesy, isard_geodesy_bg.wasm) in base64, made by scripts/build/build.ts */\nexport default '${readFileSync(join(root, wasmOf(EMBEDDED))).toString('base64')}';\n`,
 );
 writeFileSync(
   join(root, bindings, 'isard_geodesy_wasm.d.ts'),

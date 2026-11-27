@@ -1,7 +1,7 @@
 # Changing the geodesy
 
 For a geodesist, a geodesy team or a company maintaining isard's projections and geoid without knowing the engine.
-Everything isard computes about the Earth's shape lives in one place, `crates/geodesy` (Rust, no GPU, no browser), and
+Everything isard computes about the Earth's shape lives in one place, `crates/domain/geodesy` (Rust, no GPU, no browser), and
 is checked against [PROJ](https://proj.org) by one command. Change it there, run the command, and every part of isard
 follows.
 
@@ -9,11 +9,11 @@ follows.
 
 | | Files |
 |---|---|
-| The ellipsoids, ECEF and east-north-up frames | `crates/geodesy/src/body.rs` |
-| The projections (Lambert conformal conic, polar stereographic, transverse Mercator) on any ellipsoid, their meridians' convergence and scale factor | `crates/geodesy/src/projection/` (`conic.rs`, `transverse.rs`, `ellipsoid.rs`) |
-| The CRSs built in, by EPSG code or name | `crates/geodesy/src/crs.rs` |
-| The geoid grids | `crates/geodesy/data/geoid/grids.json` (the manifest) and `<name>.bin` (the nodes), read by `geoid.rs` |
-| A vehicle's attitude turned to true north | `crates/geodesy/src/orientation.rs` |
+| The ellipsoids, ECEF and east-north-up frames | `crates/domain/geodesy/src/body.rs` |
+| The projections (Lambert conformal conic, polar stereographic, transverse Mercator) on any ellipsoid, their meridians' convergence and scale factor | `crates/domain/geodesy/src/projection/` (`conic.rs`, `transverse.rs`, `ellipsoid.rs`) |
+| The CRSs built in, by EPSG code or name | `crates/domain/geodesy/src/crs.rs` |
+| The geoid grids | `crates/domain/geodesy/data/geoid/grids.json` (the manifest) and `<name>.bin` (the nodes), read by `geoid.rs` |
+| A vehicle's attitude turned to true north | `crates/domain/geodesy/src/orientation.rs` |
 
 ## Who uses it
 
@@ -41,13 +41,13 @@ and compares, with the files and with isard:
 - `tests/fixtures/geoid.json`: points in each grid's territory with PROJ's geoid height there. isard must stay within
   the grid's `within` (the error of the nodes it keeps, in the manifest) and a centimetre.
 
-The same files are read by `cargo test` (the crate's acceptance tests, `crates/geodesy/tests/proj.rs`, and the core's
+The same files are read by `cargo test` (the crate's acceptance tests, `crates/domain/geodesy/tests/proj.rs`, and the core's
 flat views, `legacy/crates/core/tests/proj.rs`) and by `bun test` (the SDK's CRSs and `gridNorth`): the checks of every pull
 request fail when a number moves past its tolerance.
 
 ## Changing a projection
 
-1. Change `crates/geodesy/src/projection/`. A new CRS built in: its EPSG code in `Conic::from_epsg` or
+1. Change `crates/domain/geodesy/src/projection/`. A new CRS built in: its EPSG code in `Conic::from_epsg` or
    `Transverse::from_epsg` (and a point or more in `tests/fixtures/crs.json`: its code, a `place`, its `lon` and `lat`).
 2. `cargo run --release -p isard-tools -- proj-check --write`: the points' PROJ values written again, isard compared.
 3. `cargo test -p isard-geodesy`, then `bun run build && bun run test`: the engine and the SDK follow.
@@ -56,7 +56,7 @@ request fail when a number moves past its tolerance.
 
 No code: data, the manifest and the acceptance test.
 
-1. Add the grid to `crates/geodesy/data/geoid/grids.json`: its `name` (its file, lowercase), `territory`, `proj` (the
+1. Add the grid to `crates/domain/geodesy/data/geoid/grids.json`: its `name` (its file, lowercase), `territory`, `proj` (the
    PROJ grid, `fr_ign_*.tif`), `datum` (the altitudes it lifts), `every` (one node in so many kept: the fewest within
    about 0.1 m) and `layer` (`base` for a territory, `island` for an island laid over one). The base grids first: the
    first a place is in wins.

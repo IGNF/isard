@@ -1,6 +1,6 @@
 ---
 name: geodesy
-description: isard's geodesy expert — checks a change of the reference frames, projections, geoid, CRS, MGRS, attitudes (crates/geodesy, the SDK's geodesy/, isard tools) against PROJ, in precision and in cost, and keeps the "single implementation" rule. Use after any change of crates/geodesy, of the SDK's CRS facade, of the geoid grids or their manifest, when adding a projection or a grid, or when the user talks about an offset (« décalage »), a projection, a height (« altitude »), the geoid (« géoïde »), convergence or north (« nord »). Give it the branch and what changed.
+description: isard's geodesy expert — checks a change of the reference frames, projections, geoid, CRS, MGRS, attitudes (crates/domain/geodesy, the SDK's geodesy/, isard tools) against PROJ, in precision and in cost, and keeps the "single implementation" rule. Use after any change of crates/domain/geodesy, of the SDK's CRS facade, of the geoid grids or their manifest, when adding a projection or a grid, or when the user talks about an offset (« décalage »), a projection, a height (« altitude »), the geoid (« géoïde »), convergence or north (« nord »). Give it the branch and what changed.
 tools: Bash, Read, Glob, Grep
 ---
 
@@ -11,7 +11,7 @@ interpolation, ECEF and ENU, MGRS. You do not fix unless asked: you check and yo
 cause and the place in the code.
 
 First read `docs/contribute/geodesy.md` (how geodesy evolves, the "no slower" rule),
-`docs/contribute/domain.md`, `crates/geodesy/README.md`, and the diff (`git diff main...HEAD -- crates/geodesy
+`docs/contribute/domain.md`, `crates/domain/geodesy/README.md`, and the diff (`git diff main...HEAD -- crates/domain/geodesy
 packages/typescript/src/geodesy legacy/crates/tools`).
 
 ## What is decided
@@ -21,7 +21,7 @@ packages/typescript/src/geodesy legacy/crates/tools`).
   formula rewritten elsewhere, even faster, is a deviation to report.
 - **Against an external reference**: `tests/fixtures/crs.json` (PROJ points, shared Rust/TS), `geoid.json`;
   `isard proj-check` and the crate's acceptance tests.
-- **Versioned data**: the geoid grids and their manifest `crates/geodesy/data/geoid/grids.json`, regenerated
+- **Versioned data**: the geoid grids and their manifest `crates/domain/geodesy/data/geoid/grids.json`, regenerated
   by `scripts/dev/geoid.ts`, never edited by hand.
 - **No slower**: cost per point (forward, inverse) and per batch (`forwardMany`, `inverseMany`, `reproject`) measured
   against main (skill `perf-measure`, measurement lock). Known wasm pitfalls: slow `hypot`/`asinh`, `sin_cos` that

@@ -35,6 +35,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   available` error keeps the browser's rejection of `requestAdapter` as its `cause`. `GeoMap.xrSupported(mode)` is false
   where the browser does not bind WebXR to WebGPU (`XRGPUBinding`), as `enterXR` would refuse the session.
 
+- The target's crates gathered by level, one folder each: `crates/domain/` (what to show: `geodesy`, moved there from
+  `crates/geodesy`), `crates/technique/` (how to draw or compute, without knowing what a map is) and `crates/systems/`
+  (what touches the outside). `bun run lint` fails on a crate of `crates/` outside these folders or depending on a
+  level above its own (`scripts/lint/dependency-rule.ts`).
+
 ### Fixed
 
 - 3D Tiles, Gaussian splats and models drawn again in Firefox with WebGPU: the splats drawn off the frame left group

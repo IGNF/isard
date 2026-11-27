@@ -9,7 +9,7 @@ use isard_geodesy::projection::{Ellipsoid, Projection};
 
 #[test]
 fn the_projections_place_points_as_proj_does() {
-    let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../tests/fixtures/crs.json")).unwrap();
+    let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../../tests/fixtures/crs.json")).unwrap();
     let points = fixture["points"].as_array().unwrap();
     let failures: Vec<String> = points
         .iter()
@@ -52,7 +52,8 @@ fn the_projections_place_points_as_proj_does() {
 fn the_geoid_gives_the_heights_proj_does() {
     // The reference points of tests/fixtures/geoid.json (`isard proj-check`: PROJ's `cct` with each territory's full
     // grid), within the error of the kept nodes each grid gives (`within`) and a centimetre of rounding
-    let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../tests/fixtures/geoid.json")).unwrap();
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../tests/fixtures/geoid.json")).unwrap();
     let points = fixture["points"].as_array().unwrap();
     let failures: Vec<String> = points
         .iter()

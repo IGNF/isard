@@ -3,7 +3,7 @@
 The map takes data as it comes: GeoJSON in Lambert-93 reprojected as it loads, a relief in altitudes raised by the
 geoid, a vehicle's panoramas turned by the meridians' convergence ([projections](./projections),
 [the geoid](./basemaps#the-french-geoid), [panoramas](./streetview)). Data a team controls can be prepared once
-instead, before the map, by a command line on the same computations (`crates/geodesy`): the file the map then loads
+instead, before the map, by a command line on the same computations (`crates/domain/geodesy`): the file the map then loads
 needs no CRS, no geoid and no turn, and gives the numbers the map would have given.
 
 ```sh
@@ -22,7 +22,7 @@ nothing else); `isard help` lists the commands.
 | A file the user drops on the map, an API's answer | **on the fly** | it exists only in the page: the map reads its CRS (`crs` member, `.prj`) and reprojects it |
 
 Both give the same numbers: the command line, the engine and the SDK's built-in CRSs run one implementation of the
-projections and the geoid (`crates/geodesy`), checked against the reference points of PROJ
+projections and the geoid (`crates/domain/geodesy`), checked against the reference points of PROJ
 (`tests/fixtures/crs.json`, `tests/fixtures/geoid.json`): within a micrometre and 1e-8° of convergence.
 
 ## The commands

@@ -4,9 +4,15 @@ isard's Rust is one workspace (`Cargo.toml` at the root) in two places, while th
 architecture in the same repository:
 
 - **`crates/`**: the target architecture, described in [the target architecture](../docs/contribute/target.md): its
-  crates, their modules, the shared notions and the rules that go with them, each marked decided or proposed. It
-  holds [`geodesy`](geodesy/) (ellipsoids, geoid, projections, ECEF and east-north-up frames) and receives each
-  notion as it is ported.
+  crates, their modules, the shared notions and the rules that go with them, each marked decided or proposed. One
+  folder per level, a crate's level being its folder:
+  - [`domain/`](domain/): what to show and by which rules; today [`geodesy`](domain/geodesy/) (ellipsoids, geoid,
+    projections, ECEF and east-north-up frames);
+  - [`technique/`](technique/): how to draw or compute, without knowing what a map is;
+  - [`systems/`](systems/): what touches the outside (network, files, clock, threads, GPU, browser).
+
+  A level depends only on its own and on those below it, domain → technique → systems (`bun run lint`). Each notion
+  arrives in its level's folder as it is ported.
 - **[`legacy/crates/`](../legacy/crates/README.md)**: the former base (`core`, `scene`, `engine`, `renderers/*`,
   `tiles3d`, `lidar`, `weather`, `tools`), which the npm package and the native app still build on. Frozen: fixes
   only. Its rules are those of [where the domain code lives](../docs/contribute/domain.md).
@@ -23,7 +29,7 @@ then, a fix goes to today's place, and a new feature follows [the transition rul
 
 | I want to… | Today (legacy, TypeScript) | Target |
 |---|---|---|
-| change a projection, the geoid, the convergence | `crates/geodesy/src/projection/`, `crates/geodesy/src/geoid.rs`, checked against PROJ (`cargo run -p isard-tools -- proj-check`) | the same: `isard-geodesy` is already the target |
+| change a projection, the geoid, the convergence | `crates/domain/geodesy/src/projection/`, `crates/domain/geodesy/src/geoid.rs`, checked against PROJ (`cargo run -p isard-tools -- proj-check`) | the same: `isard-geodesy` is already the target |
 | add a raster format | `packages/typescript/src/cartography/` (`raster-source.ts`, `archives.ts`, a reader like `cog.ts`), its tests in `packages/typescript/test/cartography/` ([Rasters](../docs/contribute/domain.md#rasters)) | `isard-layers::xyz` |
 | change the vector tiles or their style | `packages/typescript/src/cartography/vectortiles/`, `packages/typescript/src/style/vectorstyle.ts`, `legacy/crates/core/src/cartography/vector_tiles.rs`, `legacy/crates/scene/src/cartography/vectors.rs` | `isard-layers::vector_tiles`; the rules in `isard-data::style` |
 | change the labels | `packages/typescript/src/cartography/symbols.ts`, `legacy/crates/core/src/cartography/symbols/` | what to label in `isard-layers::labels`; SDF text and collisions in `isard-graphic-engine` |

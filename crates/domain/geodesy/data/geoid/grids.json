@@ -1,5 +1,5 @@
 {
-  "about": "The geoid grids of crates/geodesy (geoid.rs), read when the crate is built (build.rs). Each grid: its name (the file <name>.bin beside), its territory, the PROJ grid it is made from, the datum of the altitudes it lifts, every how many nodes are kept, its layer (base: the territories' grids, the first a place is in wins, else those in reach blended; island: laid over a base grid, faded in at its edge) and the error of the kept nodes against the full grid (metres); then its nodes' geometry. `bun scripts/dev/geoid.ts` writes the files and the geometry; its reference points against PROJ are in tests/fixtures/geoid.json (`isard proj-check`).",
+  "about": "The geoid grids of crates/domain/geodesy (geoid.rs), read when the crate is built (build.rs). Each grid: its name (the file <name>.bin beside), its territory, the PROJ grid it is made from, the datum of the altitudes it lifts, every how many nodes are kept, its layer (base: the territories' grids, the first a place is in wins, else those in reach blended; island: laid over a base grid, faded in at its edge) and the error of the kept nodes against the full grid (metres); then its nodes' geometry. `bun scripts/dev/geoid.ts` writes the files and the geometry; its reference points against PROJ are in tests/fixtures/geoid.json (`isard proj-check`).",
   "margin": 1,
   "fade": 3,
   "islandEdge": 0.015,

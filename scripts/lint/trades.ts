@@ -310,16 +310,16 @@ export const crateDependencies = (manifest: string): string[] => {
       return [];
     }
 
-    // `../<crate>`, `../../<crate>` from a folder gathering crates (`renderers/`), or `../../../crates/<crate>` from
-    // `legacy/crates/` to the target's
-    const path = /\bpath\s*=\s*"(?:\.\.\/)+(?:crates\/)?([\w-]+)"/.exec(line);
+    // `../<crate>`, `../../<crate>` from a folder gathering crates (`renderers/`), or `../../../crates/<level>/<crate>`
+    // from `legacy/crates/` to the target's: the crate is the path's last folder
+    const path = /\bpath\s*=\s*"(?:\.\.\/)+(?:[\w-]+\/)*([\w-]+)"/.exec(line);
 
     return /(^|\.)dependencies$/.test(section) && path?.[1] ? [path[1]] : [];
   });
 };
 
-/** The folders gathering crates: the target architecture's and the former base's */
-const CRATE_ROOTS = ['crates', 'legacy/crates'];
+/** The folders gathering crates: the target architecture's, one folder per level, and the former base's */
+const CRATE_ROOTS = ['crates/domain', 'crates/technique', 'crates/systems', 'legacy/crates'];
 
 /** The crates under `crates/` and `legacy/crates/` and the dependencies between them: a crate is a trade's when its
  * folder is among the trade's Rust places (`legacy/crates/lidar`), the core is the base, the renderer and the command
@@ -331,7 +331,7 @@ const rustCrates = (table: Table): Tree => {
   const tradeOfCrate = new Map(
     Object.entries(table.trades).flatMap(([name, trade]) =>
       trade.rust
-        .filter((path) => /^(legacy\/)?crates\/[\w-]+$/.test(path))
+        .filter((path) => /^(legacy\/crates|crates\/(domain|technique|systems))\/[\w-]+$/.test(path))
         .map((path) => [path.slice(path.lastIndexOf('/') + 1), name] as const),
     ),
   );

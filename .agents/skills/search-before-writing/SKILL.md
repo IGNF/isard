@@ -19,7 +19,7 @@ Each new copy makes the problem worse.
    grep -rniE "tiles.?around|in.?view|select" crates legacy/crates packages/typescript/src apps --include='*.rs' --include='*.ts'
    ```
    Also search for the domain words (Mercator, overzoom, clip, extent) and the constants (the value `18`, `4096`).
-2. **The pure crates first** (`legacy/crates/core`, `crates/geodesy`): what is there does not have to be rewritten in TS.
+2. **The pure crates first** (`legacy/crates/core`, `crates/domain/geodesy`): what is there does not have to be rewritten in TS.
    Call it through its wasm module.
 3. **The docs and the rules**: `docs/contribute/domain.md` (section "By subject"), `docs/architecture.md`.
 4. **The decisions**: `docs/contribute/target.md` (the target's crates, the shared notions, what is decided and what

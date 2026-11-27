@@ -135,7 +135,7 @@ test("a crate's dependencies on the others, its tests' and benchmarks' left out"
   const manifest = [
     '[dependencies]',
     'isard-core = { path = "../core" }',
-    'isard-geodesy = { path = "../../../crates/geodesy" }',
+    'isard-geodesy = { path = "../../../crates/domain/geodesy" }',
     'lidar = { package = "isard-lidar", path = "../lidar" }',
     'serde_json = "1"',
     '[target.\'cfg(target_arch = "wasm32")\'.dependencies]',

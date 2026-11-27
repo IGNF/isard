@@ -14,7 +14,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 isard-core = { path = "../core" }
-isard-geodesy = { path = "../../../crates/geodesy" }
+isard-geodesy = { path = "../../../crates/domain/geodesy" }
 glam.workspace = true
 # EPT's metadata and hierarchy (JSON)
 serde_json = "1"

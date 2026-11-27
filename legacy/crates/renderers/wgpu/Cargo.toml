@@ -19,7 +19,7 @@ isard-core = { path = "../../core" }
 # Its host: the clock, the tasks, the network, the decoded images
 isard-engine = { path = "../../engine" }
 isard-scene = { path = "../../scene" }
-isard-geodesy = { path = "../../../../crates/geodesy" }
+isard-geodesy = { path = "../../../../crates/domain/geodesy" }
 # The flow layers' particles (`isard_weather::flow`)
 isard-weather = { path = "../../weather" }
 glam = { workspace = true, features = ["bytemuck"] }

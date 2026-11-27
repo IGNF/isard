@@ -24,7 +24,7 @@
     "geodesy": {
       "about": "Reference systems, projections and their convergence, the geoid, MGRS",
       "ts": "geodesy",
-      "rust": ["crates/geodesy"],
+      "rust": ["crates/domain/geodesy"],
       "uses": []
     },
     "data": {

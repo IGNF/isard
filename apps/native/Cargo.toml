@@ -36,7 +36,7 @@ winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11
 # window's CAMetalLayer
 [target.'cfg(target_vendor = "apple")'.dependencies]
 isard-engine = { path = "../../legacy/crates/engine" }
-isard-geodesy = { path = "../../crates/geodesy" }
+isard-geodesy = { path = "../../crates/domain/geodesy" }
 isard-metal = { path = "../../legacy/crates/renderers/metal" }
 isard-scene = { path = "../../legacy/crates/scene" }
 objc2 = "0.6.5"

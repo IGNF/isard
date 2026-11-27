@@ -14,7 +14,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 isard-core = { path = "../core" }
-isard-geodesy = { path = "../../../crates/geodesy" }
+isard-geodesy = { path = "../../../crates/domain/geodesy" }
 glam.workspace = true
 # Draco geometry decoded here (`decode::decode_draco`, feature `draco`): natively, and in the Draco module
 draco-core = { version = "=2.3.3", default-features = false, features = ["decoder", "point_cloud_decode", "edgebreaker_valence_decode", "legacy_bitstream_decode"], optional = true }

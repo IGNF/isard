@@ -27,7 +27,7 @@ are drawn on that copy only.
 
 A name may be written `EPSG:2154`, `urn:ogc:def:crs:EPSG::2154` or `http://www.opengis.net/def/crs/EPSG/0/2154` (as
 WFS and GeoJSON files write it). The projections are computed by the package's geodesy module, the engine's own
-code (`crates/geodesy`, in WebAssembly, embedded in the package and ready at its import), exactly: within a
+code (`crates/domain/geodesy`, in WebAssembly, embedded in the package and ready at its import), exactly: within a
 micrometre of [PROJ](https://proj.org) on the reference points of the tests (Lambert-93 across France and Corsica,
 every CC zone, UTM up to 6° off its central meridian and near the antimeridian, the polar grids), forward and back. WGS 84, ETRS89 and RGF93
 are taken as one datum: they differ by less than a metre in Europe. CRSs on the old French datum NTF (Lambert I to IV,

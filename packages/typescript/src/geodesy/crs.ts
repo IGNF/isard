@@ -3,7 +3,7 @@
  * (`forward`) and back (`inverse`). The map stays in Web Mercator (or the globe): data in another CRS is reprojected
  * into it, as rasters (see `TileGrid`) or as GeoJSON (`reproject`).
  *
- * Built in, computed by the geodesy module (`crates/geodesy`: the engine's and the command line's projections, one
+ * Built in, computed by the geodesy module (`crates/domain/geodesy`: the engine's and the command line's projections, one
  * implementation; `geodesy/module.ts`), exact to a micrometre against PROJ: EPSG:4326 (and the geographic ETRS89, RGF93), EPSG:3857, Lambert-93
  * (EPSG:2154), the nine conic zones CC42 to CC50 (EPSG:3942 to 3950), the UTM zones of WGS 84 (EPSG:32601 to 32660
  * north, 32701 to 32760 south) and of ETRS89 (EPSG:25828 to 25838), the French overseas territories' grids (the

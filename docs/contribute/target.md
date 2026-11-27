@@ -22,7 +22,8 @@ world (network, files, clock, threads, GPU, browser), behind ports.
 
 | Decision | What it means |
 |---|---|
-| **Same repository, two places** | The target's crates are in `crates/`. The former base moved to `legacy/crates/` (`core`, `engine`, `scene`, `renderers/*`, `tiles3d`, `lidar`, `weather`, `tools`). `isard-geodesy` stays in `crates/`, unchanged in the target. |
+| **Same repository, two places** | The target's crates are in `crates/`. The former base moved to `legacy/crates/` (`core`, `engine`, `scene`, `renderers/*`, `tiles3d`, `lidar`, `weather`, `tools`). `isard-geodesy` stays in `crates/` (`crates/domain/geodesy`), unchanged in the target. |
+| **One folder per level** | `crates/domain/`, `crates/technique/`, `crates/systems/`: a crate's level is its folder, chosen when it is created (skill `place-the-code`). A level depends only on its own and on those below it, domain → technique → systems, checked by path in `scripts/lint/dependency-rule.ts`; a crate of `crates/` outside these folders fails the lint (decided 27 November 2026). |
 | **The new never imports the legacy** | No crate of `crates/` depends on a crate of `legacy/`, not even for its tests (`scripts/lint/dependency-rule.ts`). The legacy may call the new, so that a ported notion replaces its old version at once. The entry points (`apps/`, `packages/`) may use both during the transition. |
 | **Vertical slices** | A notion is ported end to end (data, computation, boundary, drawing), measured against the old version, and its legacy part is deleted in the same pull request. Never a file at a time, never ten notions half ported. |
 | **Legacy frozen** | `legacy/` takes fixes only, no new notion. It is deleted once nothing uses it. |

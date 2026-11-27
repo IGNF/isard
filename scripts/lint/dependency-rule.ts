@@ -130,8 +130,48 @@ const legacyProblems = metadata.packages
       ),
   );
 
+/**
+ * The target's three levels, one folder each in `crates/` (docs/contribute/target.md): the domain says what to show,
+ * the technique how to draw or compute without knowing what a map is, the systems touch the outside. A level depends
+ * only on the levels below it, and on its own: the domain on everything, the technique on the systems, the systems on
+ * nothing of `crates/`
+ */
+const LEVELS = ['domain', 'technique', 'systems'];
+
+/** The level of a path under `crates/`, undefined elsewhere */
+const levelOf = (path: string): string | undefined => {
+  const [top, level] = fromRoot(path).split('/');
+
+  return top === 'crates' ? level : undefined;
+};
+
+/** The target's crates outside a level's folder, or depending on a level above their own */
+const levelProblems = metadata.packages
+  .filter((pkg) => levelOf(pkg.manifest_path) !== undefined)
+  .flatMap((pkg) => {
+    const level = levelOf(pkg.manifest_path) ?? '';
+    const rank = LEVELS.indexOf(level);
+
+    if (rank < 0) {
+      return [
+        `${pkg.name} (${fromRoot(pkg.manifest_path)}) is outside the levels: a crate of crates/ lives in ` +
+          `crates/${LEVELS.join('/, crates/')}/ (skill place-the-code)`,
+      ];
+    }
+
+    return pkg.dependencies
+      .filter((d) => d.path !== undefined && LEVELS.indexOf(levelOf(d.path) ?? '') >= 0)
+      .filter((d) => LEVELS.indexOf(levelOf(d.path ?? '') ?? '') < rank)
+      .map(
+        (d) =>
+          `${pkg.name} (${level}) depends on ${d.name} (${levelOf(d.path ?? '')}): a level depends only on those ` +
+          'below it, domain → technique → systems (pass a value down instead, skill place-the-code)',
+      );
+  });
+
 const found = [
   ...legacyProblems,
+  ...levelProblems,
   ...(await Promise.all(PURE.map(problemsOf))).flat(),
   ...(await Promise.all(BACKENDS.map(backendProblemsOf))).flat(),
   ...(await Promise.all(GPU_FREE.map(gpuProblemsOf))).flat(),
@@ -140,10 +180,10 @@ const found = [
 if (found.length > 0) {
   console.error(
     `The dependency rule (docs/architecture.md, "The pattern"): the pure crates depend on no GPU and no browser, ` +
-      `the target's crates on nothing of legacy/\n  ${found.join('\n  ')}`,
+      `the target's crates on nothing of legacy/ and only on their level or those below\n  ${found.join('\n  ')}`,
   );
   process.exit(1);
 }
 console.log(
-  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${GPU_FREE.join(', ')} free of the GPU; ${BACKENDS.join(', ')} free of wgpu; crates/ free of legacy/`,
+  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${GPU_FREE.join(', ')} free of the GPU; ${BACKENDS.join(', ')} free of wgpu; crates/ free of legacy/, each level on those below it`,
 );

@@ -2,7 +2,7 @@
 
 > **The domain computations, once.** The bodies' ellipsoids, the French geoid, the built-in projections, the
 > meridians' convergence: pure Rust, no GPU, no browser, no I/O. The engine runs them in the map, the SDK through
-> their WebAssembly module, the [command line](../../legacy/crates/tools/) before the map, so that a file prepared once and the same file
+> their WebAssembly module, the [command line](../../../legacy/crates/tools/) before the map, so that a file prepared once and the same file
 > reprojected on the fly give the same numbers.
 
 ```mermaid
@@ -46,7 +46,7 @@ calls synchronous, arrays of points converted in one call. `bun run build` makes
 `data/geoid/grids.json` describes them (territory, PROJ grid, datum, layer, geometry); `build.rs` reads it when the
 crate is built and embeds each `<name>.bin`. A grid is added or replaced without code: the manifest, `bun
 scripts/dev/geoid.ts`, a reference point in `tests/fixtures/geoid.json` and `isard proj-check --write`
-([changing the geodesy](../../docs/contribute/geodesy.md)).
+([changing the geodesy](../../../docs/contribute/geodesy.md)).
 
 ## Its place, and why
 
@@ -60,4 +60,4 @@ scripts/dev/geoid.ts`, a reference point in `tests/fixtures/geoid.json` and `isa
   private items. The grids are the crate's own data, in `data/` (`scripts/lint/crate-layout.ts` keeps data out of `src/`),
   the reference points the repository's, shared with the SDK's tests (`tests/fixtures/`).
 
-The trades and the rules for the whole repository: [where the domain code lives](../../docs/contribute/domain.md).
+The trades and the rules for the whole repository: [where the domain code lives](../../../docs/contribute/domain.md).

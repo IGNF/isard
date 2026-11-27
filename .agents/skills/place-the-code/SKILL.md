@@ -38,7 +38,9 @@ Answer each one before moving to the next; the first one that decides gives the 
    sets. Each half exists in **one single** place (the shared notions, below).
 5. **Dependencies downward.** Domain → technique → systems; the technique receives **values** (a light direction, a
    delta, typed arrays), it never imports the domain. Within the domain: map imports neither layers, nor services,
-   nor widgets; an `isard-layers` module imports a neighbour only through an edge of `trades.json`.
+   nor widgets; an `isard-layers` module imports a neighbour only through an edge of `trades.json`. A crate's level is
+   its folder: `crates/domain/`, `crates/technique/`, `crates/systems/`; `scripts/lint/dependency-rule.ts` fails on a
+   dependency upward or a crate outside these folders.
 6. **No obvious place?** It is an architecture decision: put it (skill `architecture-decision`), do not create a
    crate or a "utils" module yourself.
 

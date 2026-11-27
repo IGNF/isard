@@ -1,0 +1,9 @@
+# Domain crates
+
+What to show and by which rules: the map's base tools, the data types it displays, the computations on the scene, the
+remote services, the widgets' logic, and the geodesy. A domain crate may depend on the domain, the technique and the
+systems; it does not rewrite what the engine does, it sets its parameters.
+
+- [`geodesy`](geodesy/) (`isard-geodesy`): ellipsoids, the geoid, the projections, ECEF and east-north-up frames.
+
+The crates still to come here, and what each holds: [the target architecture](../../docs/contribute/target.md).
