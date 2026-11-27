@@ -21,6 +21,8 @@ without the context it was written in.
 | a name that is a verb alone (`update`, `refresh`, `recut`, `cut`, `ask`, `drop`) on several things | a name that says what and on what: `requestTilesInView`, `recutAllTiles`, `removeTile` |
 | a `@internal` field set from outside and called with `?.()` | a dependency given to the constructor (`class-review`) |
 | a type or a record defined by position (`style[f + STYLE.fillPattern]`, 32 floats per feature at fixed offsets) | a named structure, or a layout declared once with named fields and read through it |
+| a result thrown away to silence the compiler (`let _ = writeln!(out, …)`, `.ok();`, `_ = f()` in TS) | the result handled: `?` in a function that returns it, or the error reported (`report-an-error`); if it truly cannot fail, a function returning `Result` whose doc says why, called once |
+| a wall of statements with no blank line, each step glued to the next | a blank line between the steps of a function, around a run of declarations, around `if` and loop blocks, and before `return` (TypeScript, Rust, WGSL); rustfmt and Biome keep the blank lines you write but never add them |
 | an abbreviation (`vz`, `vx`, `d`, `r`, `k`, `t`) outside a three-line scope | the word (`sourceZoom`, `levelsPastSource`, `renderer`, `key`, `tile`) |
 
 Renaming a function to follow these rules includes its callers in the same change: that is part of the task, not a
