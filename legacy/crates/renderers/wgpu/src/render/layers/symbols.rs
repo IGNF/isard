@@ -209,7 +209,7 @@ impl Engine {
     }
 
     /// Labels of a symbol layer, shaped by the page: anchors (Mercator, interleaved), their texts' boxes (min x, min y,
-    /// max x, max y, CSS pixels from the anchor), styles (37 floats each, see `LABEL_FLOATS`), glyph and icon quads
+    /// max x, max y, CSS pixels from the anchor), styles (39 floats each, see `LABEL_FLOATS`), glyph and icon quads
     /// (11 floats each, see `QUAD_FLOATS`) and the lines their curved texts follow (`paths`: for each label, its number
     /// of points, the index of its anchor among them, then the points, Mercator; 0, 0 and none for the others)
     ///

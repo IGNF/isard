@@ -351,6 +351,12 @@ export class SymbolLayer<P = Properties> extends Layer {
   /** No style function takes the index of a feature: a group's labels do not depend on its place */
   private indexFree = true;
   private labels: Labels | undefined;
+  /** CSS pixels within which a label's text is not shown again where the same text of the layer shows (`repeatTexts`;
+   * none: no limit) */
+  private repeatDistance: ((properties: P) => number) | undefined;
+  /** A number for each text with a repeat distance, the same for the same text (from 1), for the engine to tell them
+   * apart */
+  private readonly textNumbers = new Map<string, number>();
 
   /** @internal */
   constructor(
@@ -381,6 +387,15 @@ export class SymbolLayer<P = Properties> extends Layer {
     this.groups = groups;
     this.list = groups.flat();
     void this.update();
+  }
+
+  /**
+   * @internal A text not shown within `distance` CSS pixels of the same text of the layer already shown: a vector
+   * basemap's texts along lines, within half their `symbol-spacing` as MapLibre's (a street labelled once, not once
+   * per piece and sidewalk). Given before the first labels
+   */
+  repeatTexts(distance: (properties: P) => number): void {
+    this.repeatDistance = distance;
   }
 
   setStyle(style: Partial<SymbolStyle<P>>): void {
@@ -627,6 +642,8 @@ export class SymbolLayer<P = Properties> extends Layer {
       // The collision box: the ink, with the halo and a little room
       const pad = halo + 1;
       const textBox = s ? [s.box[0] - pad, s.box[1] - pad, s.box[2] + pad, s.box[3] + pad] : [0, 0, 0, 0];
+      const repeat = s && text && this.repeatDistance ? Math.max(0, this.repeatDistance(p)) : 0;
+      const textNumber = repeat > 0 && text ? this.textNumber(text.map((t) => t.text).join('')) : 0;
 
       for (const { at, along: line, path, pathAnchor = 0 } of anchors(f.geometry)) {
         const label = count++;
@@ -666,6 +683,8 @@ export class SymbolLayer<P = Properties> extends Layer {
           ...iconColor,
           ...stops(iconScale),
           Math.max(0, Number(evaluate(st.height, p, i)) || 0),
+          textNumber,
+          repeat,
         );
         for (const q of quads) iconQuads.push(label, ...q);
         if (s) for (const q of s.quads) textQuads.push(label, ...q, 0);
@@ -686,6 +705,19 @@ export class SymbolLayer<P = Properties> extends Layer {
       icons: icons.version,
       complete,
     };
+  }
+
+  /** The number of a text (`textNumbers`) */
+  private textNumber(text: string): number {
+    const known = this.textNumbers.get(text);
+
+    if (known !== undefined) return known;
+
+    const number = this.textNumbers.size + 1;
+
+    this.textNumbers.set(text, number);
+
+    return number;
   }
 
   private send(engine: Engine, id: number): void {

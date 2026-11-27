@@ -12,7 +12,7 @@ import {
   landmarksOf,
   simplifyLine,
 } from '../../src/decoding/basemap/geometry.ts';
-import { besideLine, lineAnchors, lineBetween } from '../../src/decoding/basemap/lines.ts';
+import { besideLine, lineAnchors, lineBetween, mergeLines } from '../../src/decoding/basemap/lines.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork } from '../../src/decoding/basemap/protocol.ts';
 import { cacheShare } from '../../src/decoding/basemap/tiles.ts';
 import type { Json, StyleLayer } from '../../src/style/vectorstyle.ts';
@@ -40,23 +40,30 @@ const string = (field: number, s: string) => bytes(field, [...new TextEncoder().
 const uint = (field: number, v: number) => [...tag(field, 0), ...varint(v)];
 const command = (id: number, count: number) => varint((count << 3) | id);
 
-/** A layer of one feature: a point (type 1) or a line (type 2) through `points` (tile units), `name` its property */
-const layer = (name: string, type: 1 | 2, points: [number, number][], text?: string): number[] => {
-  const geometry: number[] = [];
-  let [x, y] = [0, 0];
+/** A layer of features, each a point (type 1) or a line (type 2) through its points (tile units); `text` the `name`
+ * property of them all */
+const featuresLayer = (name: string, type: 1 | 2, features: [number, number][][], text?: string): number[] => {
+  const encoded = features.map((points) => {
+    const geometry: number[] = [];
+    let [x, y] = [0, 0];
 
-  points.forEach(([px, py], i) => {
-    if (i === 0) geometry.push(...command(1, 1));
-    else if (i === 1) geometry.push(...command(2, points.length - 1));
-    geometry.push(...varint(zigzag(px - x)), ...varint(zigzag(py - y)));
-    [x, y] = [px, py];
+    points.forEach(([px, py], i) => {
+      if (i === 0) geometry.push(...command(1, 1));
+      else if (i === 1) geometry.push(...command(2, points.length - 1));
+      geometry.push(...varint(zigzag(px - x)), ...varint(zigzag(py - y)));
+      [x, y] = [px, py];
+    });
+
+    return bytes(2, [...(text ? bytes(2, [0, 0]) : []), ...uint(3, type), ...bytes(4, geometry)]);
   });
-
-  const feature = [...(text ? bytes(2, [0, 0]) : []), ...uint(3, type), ...bytes(4, geometry)];
   const properties = text ? [...string(3, 'name'), ...bytes(4, string(1, text))] : [];
 
-  return bytes(3, [...string(1, name), ...properties, ...bytes(2, feature), ...uint(5, 4096)]);
+  return bytes(3, [...string(1, name), ...properties, ...encoded.flat(), ...uint(5, 4096)]);
 };
+
+/** A layer of one feature: a point (type 1) or a line (type 2) through `points` (tile units), `name` its property */
+const layer = (name: string, type: 1 | 2, points: [number, number][], text?: string): number[] =>
+  featuresLayer(name, type, [points], text);
 
 /** A layer of one polygon (type 3) of `rings` (tile units, each closed by ClosePath), its `hauteur` an unsigned value */
 const polygonLayer = (name: string, rings: [number, number][][], hauteur: number): number[] => {
@@ -409,6 +416,281 @@ describe('labels', () => {
     expect(number?.along).toBeDefined();
     expect(number?.textAlong).toBeUndefined();
     expect(number?.icon?.alignment).toBe('viewport');
+  });
+
+  test('a street cut at its crossings is labelled every symbol-spacing along the whole street, not once per piece', async () => {
+    // Rue de Rivoli across the tile in four pieces of 1,024 units (128 CSS pixels), as a tile cuts a street at each
+    // crossing; the default spacing is 250 pixels (2,000 units)
+    const rivoli: [number, number][][] = [
+      [
+        [0, 2048],
+        [1024, 2048],
+      ],
+      [
+        [1024, 2048],
+        [2048, 2048],
+      ],
+      [
+        [2048, 2048],
+        [3072, 2048],
+      ],
+      [
+        [3072, 2048],
+        [4095, 2048],
+      ],
+    ];
+
+    tiles.set('https://t/6/3/3.pbf', Uint8Array.from(featuresLayer('streets', 2, rivoli, 'Rue de Rivoli')));
+
+    const key = await renderer([
+      {
+        id: 'street',
+        type: 'symbol',
+        source: 'osm',
+        'source-layer': 'streets',
+        layout: { 'text-field': '{name}', 'symbol-placement': 'line' },
+      },
+    ]);
+    const answer = await ask({ type: 'labels', key, z: 6, x: 3, y: 3 });
+    const labels = 'labels' in answer ? answer.labels : [];
+    const [first, second] = labels;
+
+    // 1,000 units in, then 2,000 further: two labels where each piece alone gave one, four in all
+    expect(labels.length).toBe(2);
+    expect(labels.every((l) => l.text === 'Rue de Rivoli' && l.textAlong)).toBe(true);
+    expect(((second?.lon ?? 0) - (first?.lon ?? 0)) / (360 / 2 ** 6 / 4096)).toBeCloseTo(2000, 6);
+  });
+
+  test('a street and its sidewalks of the same name each give their places, for the placement to show the name once every half spacing', async () => {
+    // The street east, its two sidewalks 40 units (5 CSS pixels) on each side, the south one drawn west as OSM's
+    // sidewalks often are; a street of another name 400 units (50 pixels) north
+    const street = (y: number, from: number, to: number): [number, number][] => [
+      [from, y],
+      [to, y],
+    ];
+
+    tiles.set(
+      'https://t/6/4/4.pbf',
+      Uint8Array.from([
+        ...featuresLayer(
+          'streets',
+          2,
+          [street(2048, 0, 4095), street(2008, 0, 4095), street(2088, 4095, 0)],
+          'Rue de Rivoli',
+        ),
+        ...featuresLayer('others', 2, [street(1648, 0, 4095)], 'Rue Saint-Honoré'),
+      ]),
+    );
+
+    const key = await renderer(
+      ['streets', 'others'].map((source) => ({
+        id: source,
+        type: 'symbol',
+        source: 'osm',
+        'source-layer': source,
+        layout: { 'text-field': '{name}', 'symbol-placement': 'line' },
+      })),
+    );
+    const answer = await ask({ type: 'labels', key, z: 6, x: 4, y: 4 });
+    const labels = 'labels' in answer ? answer.labels : [];
+
+    // 1,000 and 3,000 units in along each line: the engine leaves out those within 125 pixels of the same text shown,
+    // not the worker (a place it kept could lose its place to another label, and the name be lost)
+    const rivoli = labels.filter((l) => l.text === 'Rue de Rivoli');
+
+    expect(rivoli.length).toBe(6);
+    expect(rivoli.every((l) => l.repeat === 125)).toBe(true);
+    expect(labels.filter((l) => l.text === 'Rue Saint-Honoré').length).toBe(2);
+  });
+
+  /** Where the labels of lines named `Cours des Maréchaux` in tile 6/x/x are in the tile (tile units, x and y) */
+  const maréchaux = async (x: number, lines: [number, number][][]): Promise<[number, number][]> => {
+    tiles.set(`https://t/6/${x}/${x}.pbf`, Uint8Array.from(featuresLayer('streets', 2, lines, 'Cours des Maréchaux')));
+
+    const key = await renderer([
+      {
+        id: 'street',
+        type: 'symbol',
+        source: 'osm',
+        'source-layer': 'streets',
+        layout: { 'text-field': '{name}', 'symbol-placement': 'line' },
+      },
+    ]);
+    const answer = await ask({ type: 'labels', key, z: 6, x, y: x });
+    const unit = 360 / 2 ** 6 / 4096;
+
+    const tileY = (lat: number) => {
+      const r = (lat * Math.PI) / 180;
+
+      return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** 6 * 4096 - x * 4096;
+    };
+
+    return ('labels' in answer ? answer.labels : []).map((l) => [
+      Math.round((l.lon + 180) / unit - x * 4096),
+      Math.round(tileY(l.lat)),
+    ]);
+  };
+
+  // Cours des Maréchaux at 16 pixels, 8 units a pixel: about 1,143 units long (19 characters, 0.47 of its size each, its
+  // glyphs not known). As MapLibre's getAnchors, each line cut to the tile: one from the neighbouring tile labelled from
+  // half a spacing (1,000 units) past the tile's edge, one that starts in the tile from 828 units in (half the text and
+  // two characters of 128), the middle of a line shorter than that; then every spacing (2,000 units)
+
+  test('a line is labelled from the tile edge, its part in the buffer left to the neighbouring tile', async () => {
+    // A dual carriageway, each way a line, 100 units apart. The west-bound one comes from the east neighbour: cut at
+    // the tile's edge (x 4,096), 896 units are left in the tile, short of half a spacing. The east-bound one starts in
+    // the tile: 828 units in (x 3,428)
+    const labels = await maréchaux(5, [
+      [
+        [5200, 2000],
+        [3200, 2000],
+      ],
+      [
+        [2600, 2100],
+        [4050, 2100],
+      ],
+    ]);
+
+    expect(labels).toEqual([[3428, 2100]]);
+  });
+
+  test('a text is offered where it does not fit too: the placement measures it there, and it hides nothing', async () => {
+    // The first line, 400 units, is too short for the text: at its middle (x 2,800); the second, 2,400 units drawn
+    // west, 828 units in (x 2,672)
+    const labels = await maréchaux(7, [
+      [
+        [2600, 2000],
+        [3000, 2000],
+      ],
+      [
+        [3500, 2100],
+        [1100, 2100],
+      ],
+    ]);
+
+    expect(labels).toEqual([
+      [2800, 2000],
+      [2672, 2100],
+    ]);
+  });
+
+  test('a street that starts in the tile is labelled as soon as its text fits, before a bend half a spacing in', async () => {
+    // 1,500 units north, then a right angle east: 828 units in (y 2,672) the text stays clear of the bend, which it
+    // would reach half a spacing in (y 2,500)
+    const labels = await maréchaux(9, [
+      [
+        [1000, 3500],
+        [1000, 2000],
+        [2000, 2000],
+      ],
+    ]);
+
+    expect(labels).toEqual([[1000, 2672]]);
+  });
+
+  test("a text along a line is measured by its font's glyphs, as MapLibre shapes it, where the style gives them", async () => {
+    // A glyph range of Noto Sans Regular whose glyphs all advance one em (24): Cours des Maréchaux is 19 ems long,
+    // 2,432 units at 16 pixels. The line starts in the tile at x 500: its text from half that and two characters of 128
+    // in (x 500 + 1,216 + 256), where 0.47 em a character would put it at x 1,328
+    const glyph = (code: number) => bytes(3, [...uint(1, code), ...uint(7, 24)]);
+    const glyphs = Array.from({ length: 256 }, (_, code) => glyph(code)).flat();
+
+    tiles.set('https://g/Noto%20Sans%20Regular/0-255.pbf', Uint8Array.from(bytes(1, glyphs)));
+    tiles.set(
+      'https://t/6/13/13.pbf',
+      Uint8Array.from(
+        layer(
+          'streets',
+          2,
+          [
+            [500, 2000],
+            [3900, 2000],
+          ],
+          'Cours des Maréchaux',
+        ),
+      ),
+    );
+
+    const key = `k${keys++}`;
+    const street: StyleLayer = {
+      id: 'street',
+      type: 'symbol',
+      source: 'osm',
+      'source-layer': 'streets',
+      layout: { 'text-field': '{name}', 'symbol-placement': 'line' },
+    };
+
+    await onmessage({
+      data: {
+        type: 'init',
+        key,
+        tiles: 'https://t/{z}/{x}/{y}.pbf',
+        maxzoom: 14,
+        layers: [street],
+        glyphs: 'https://g/{fontstack}/{range}.pbf',
+      },
+    });
+
+    const answer = await ask({ type: 'labels', key, z: 6, x: 13, y: 13 });
+    const unit = 360 / 2 ** 6 / 4096;
+
+    expect(('labels' in answer ? answer.labels : []).map((l) => Math.round((l.lon + 180) / unit - 13 * 4096))).toEqual([
+      1972,
+    ]);
+  });
+
+  test('a road shield along a line comes every spacing, from the tile edge when the tile is drawn a zoom deeper', async () => {
+    // A road across the tile, its shield facing the screen; the tile drawn at zoom 7: 4 units a pixel, a spacing of
+    // 1,000 units. As MapLibre's overscaled tiles, a line from the neighbouring tile is labelled from half a spacing
+    // twice over past the edge: from the edge itself
+    tiles.set(
+      'https://t/6/11/11.pbf',
+      Uint8Array.from(
+        layer(
+          'roads',
+          2,
+          [
+            [0, 2048],
+            [4095, 2048],
+          ],
+          'A 1',
+        ),
+      ),
+    );
+
+    const key = await renderer([
+      {
+        id: 'shield',
+        type: 'symbol',
+        source: 'osm',
+        'source-layer': 'roads',
+        layout: { 'text-field': '{name}', 'symbol-placement': 'line', 'text-rotation-alignment': 'viewport' },
+      },
+    ]);
+    const answer = await ask({ type: 'labels', key, z: 6, x: 11, y: 11, zoom: 7 });
+    const unit = 360 / 2 ** 6 / 4096;
+    const labels = 'labels' in answer ? answer.labels : [];
+
+    expect(labels.map((l) => Math.round((l.lon + 180) / unit - 11 * 4096))).toEqual([0, 1000, 2000, 3000, 4000]);
+    expect(labels.every((l) => l.along !== undefined && l.path === undefined && !l.textAlong)).toBe(true);
+  });
+
+  test('mergeLines: the lines of a text joined end to start, in any order; other texts and reversed lines apart', () => {
+    const merged = mergeLines([
+      { text: 'Rivoli', line: [20, 0, 30, 0], label: 'c' },
+      { text: 'Rivoli', line: [0, 0, 10, 0], label: 'a' },
+      { text: 'Louvre', line: [10, 0, 10, 50], label: 'l' },
+      // Between the two: the three become one, under the first's label
+      { text: 'Rivoli', line: [10, 0, 15, 5, 20, 0], label: 'b' },
+      // Drawn the other way: MapLibre does not reverse lines either
+      { text: 'Rivoli', line: [40, 0, 30, 0], label: 'd' },
+    ]);
+
+    expect(merged).toEqual([
+      { line: [0, 0, 10, 0, 15, 5, 20, 0, 30, 0], label: 'a' },
+      { line: [10, 0, 10, 50], label: 'l' },
+      { line: [40, 0, 30, 0], label: 'd' },
+    ]);
   });
 
   test('lineAnchors: half a spacing in, then every spacing; the middle of a shorter line', () => {

@@ -78,6 +78,25 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   The layer now asks for its frames while it waits, and takes a sorting in before listing its draw. The visual tests'
   `airspace` and `overseas` failed now and then on that; `overseas`'s baseline is drawn again, its grid's lines
   following the relief.
+- A street labelled many times over in the vector basemaps (rue de Rivoli in the Paris examples): a tile cuts a street
+  at each crossing, each piece long enough got its own label, and its sidewalks of the same name theirs. As MapLibre
+  does, the lines of a symbol layer with the same text are joined end to start within the tile before the texts are
+  placed along them every `symbol-spacing` (`mergeLines` in `decoding/basemap/lines.ts`), at MapLibre's places
+  (`getAnchors`): each line cut to the tile, one from the neighbouring tile labelled from half a spacing past the tile's
+  edge (a whole number of spacings when the tile is drawn deeper than its data's zoom), one that starts in the tile as
+  soon as its text fits, a short one at its middle; road shields along their lines every spacing too, no longer once at
+  the middle. The texts are measured by their font's glyphs, as MapLibre shapes them (the worker reads the advances of
+  the style's glyph ranges): guessed from their number of characters, a street's name was placed a few units short of
+  fitting. Checked against MapLibre GL JS drawing the same views from the same tiles: « Rheinufertunnel »,
+  « Rathausbrunnen » and L 111 back in `ogc-grid`, « Louvre - Rivoli » in `ortho-city`. The engine's placement then
+  leaves out a text within half a `symbol-spacing` of the same text already shown on the screen in the layer (MapLibre's
+  `anchorIsTooClose`, here on the labels shown, across tiles): a place that loses to another label, or does not fit its
+  line, or lies just off the screen, hides nothing, so a name is not lost for it (« La Loire » in the `vector` example).
+  Each label sends the engine its text's number and that distance (`LABEL_FLOATS` 37 → 39); the symbol layers of the
+  public API have no such limit, as MapLibre's. The application's symbol layers (`addSymbols`, the labels of the grids
+  and of the tactical symbols) are drawn and placed over a basemap's labels, whichever came first
+  (`map/layer-stack.ts`): the basemap's shields and street names never take their place (the shops of the `mall`
+  example).
 
 ### Removed
 

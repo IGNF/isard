@@ -189,6 +189,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
       layers: data.layers,
       rasters: data.rasters ?? {},
       sprites: data.sprites ?? [],
+      ...(data.glyphs ? { glyphs: data.glyphs } : {}),
       patterns: new Map(),
     });
 

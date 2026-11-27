@@ -3,7 +3,7 @@
 //! layers (`MapLibre`'s overlap and optional rules); an unchanged placement takes its boxes again without working
 //! anything out.
 
-use super::{Label, Labels, Scene, SymbolStyle, flag};
+use super::{Fx, Label, Labels, Scene, SymbolStyle, flag};
 use crate::cartography::symbols::collision;
 use crate::style::stops;
 use glam::{DVec2, DVec4};
@@ -42,6 +42,33 @@ pub(super) struct Curve {
     points: Vec<DVec2>,
     along: Vec<f64>,
     placed: Vec<(usize, DVec2, f64, collision::Rect)>,
+}
+
+/// Where a placement showed each text so far (its anchors on screen, by the text's number): a label is left out
+/// within its repeat distance of the same text shown, as `MapLibre`'s `anchorIsTooClose` (a street labelled once
+/// every half `symbol-spacing`). Only labels shown on the screen count: one that lost its place in the collision grid,
+/// or one placed just off the screen, hides nothing.
+/// Cleared at the start of each placement, its lists kept (nothing allocated once warm)
+#[derive(Default)]
+pub(super) struct ShownTexts(std::collections::HashMap<u32, Vec<DVec2>, std::hash::BuildHasherDefault<Fx>>);
+
+impl ShownTexts {
+    /// Forgets the anchors, keeping the lists
+    pub(super) fn clear(&mut self) {
+        self.0.values_mut().for_each(Vec::clear);
+    }
+
+    /// Whether the text `text` shows within `distance` of `at`
+    fn shown_near(&self, text: u32, at: DVec2, distance: f64) -> bool {
+        self.0
+            .get(&text)
+            .is_some_and(|anchors| anchors.iter().any(|a| a.distance_squared(at) < distance * distance))
+    }
+
+    /// The text `text` shows at `at`
+    fn add(&mut self, text: u32, at: DVec2) {
+        self.0.entry(text).or_default().push(at);
+    }
 }
 
 /// Where a placement takes its boxes: the collision grid shared by the layers, and the layer's own list of them (none
@@ -471,6 +498,7 @@ impl Labels {
         let layer_scale = stops(&self.style.size, camera.zoom);
         let mut changed = false;
         let mut curve = std::mem::take(&mut self.curve);
+        let mut shown_texts = std::mem::take(&mut self.shown_texts);
         let follow = room.is_none();
         let mut paused = None;
 
@@ -525,6 +553,15 @@ impl Labels {
                 continue;
             }
 
+            // Left out within its repeat distance of the same text shown; labels only following the camera between two
+            // placements keep what they showed
+            let repeat = f64::from(label.repeat) * perspective;
+            let repeats = !follow && label.text != 0 && repeat > 0.0;
+
+            if repeats && shown_texts.shown_near(label.text, at, repeat) {
+                continue;
+            }
+
             let placed = if label.flags & flag::TEXT_CURVED != 0 {
                 // A curved text: its line on screen at the anchor's altitude, as far as its glyphs reach (and one more)
                 let reach = label
@@ -554,6 +591,14 @@ impl Labels {
                 continue;
             };
 
+            // Only a text the screen shows hides the same text: one placed just off it (`MARGIN`) would hide a name
+            // in view for one nobody sees
+            let in_view = at.x >= 0.0 && at.y >= 0.0 && at.x <= camera.width && at.y <= camera.height;
+
+            if repeats && in_view && placed[0] as u32 & TEXT != 0 {
+                shown_texts.add(label.text, at);
+            }
+
             if follow {
                 // Following the camera, a label keeps the parts it showed
                 let parts = TEXT | ICON;
@@ -567,6 +612,7 @@ impl Labels {
             self.states_changed = true;
         }
         self.curve = curve;
+        self.shown_texts = shown_texts;
 
         paused
     }
@@ -644,6 +690,8 @@ mod tests {
                 (1, [-5.0, -5.0, 10.0, 10.0]),
                 (2, [5.0, -5.0, 10.0, 10.0]),
             ],
+            text: 0,
+            repeat: 0.0,
         }
     }
 
@@ -870,6 +918,8 @@ mod tests {
             path: Vec::new(),
             path_anchor: 0,
             glyphs: Vec::new(),
+            text: 0,
+            repeat: 0.0,
         };
         let at = DVec2::new(100.0, 100.0);
         let mut boxes = Vec::new();
@@ -987,6 +1037,8 @@ mod tests {
             path: Vec::new(),
             path_anchor: 0,
             glyphs: Vec::new(),
+            text: 0,
+            repeat: 0.0,
         };
         let at = DVec2::new(100.0, 100.0);
         // Its box [80, 95, 120, 105] under another taken before, by `overlap` pixels
@@ -1048,5 +1100,81 @@ mod tests {
         // A box narrower than twice `HELD` is held down to its middle
         assert_eq!(tested([0.0, 0.0, 4.0, 20.0], true), [2.0, 5.0, 2.0, 15.0]);
         assert_eq!(tested([0.0, 0.0, 4.0, 20.0], false), [0.0, 0.0, 4.0, 20.0]);
+    }
+
+    /// The texts a placement shows of labels along lines 40 × 10 pixels, at these offsets from the center of an
+    /// 800 × 600 screen (CSS pixels) with these texts' numbers, a text not shown again within 125 pixels; `taken` a box
+    /// a layer above took first
+    fn texts_shown(labels_at: &[(f64, f64, u32)], taken: Option<collision::Rect>) -> Vec<bool> {
+        let mut camera = crate::view::camera::Camera::new(2.35, 48.85, 16.0);
+
+        camera.width = 800.0;
+        camera.height = 600.0;
+
+        let pixel = 1.0 / camera.world_size();
+        let mut labels = Labels::default();
+
+        labels.set(
+            labels_at
+                .iter()
+                .map(|&(x, y, text)| Label {
+                    merc: camera.center + DVec2::new(x, y) * pixel,
+                    rect: [-20.0, -5.0, 20.0, 5.0],
+                    icon: [0.0; 4],
+                    flags: flag::TEXT | flag::TEXT_ALONG,
+                    direction: DVec2::X,
+                    size: [[0.0; 4], [1.0; 4]],
+                    icon_size: [[0.0; 4], [1.0; 4]],
+                    height: 0.0,
+                    path: Vec::new(),
+                    path_anchor: 0,
+                    glyphs: Vec::new(),
+                    text,
+                    repeat: 125.0,
+                })
+                .collect(),
+            labels_at.len(),
+            0,
+        );
+
+        let view = camera.view();
+        let scene = Scene {
+            camera: &camera,
+            view: &view,
+            relief: None,
+            copies: &[],
+        };
+        let mut grid = collision::Grid::new(camera.width, camera.height);
+
+        if let Some(r) = taken {
+            grid.insert(r);
+        }
+        labels.place(&scene, &mut grid, true);
+
+        labels.targets.iter().map(|t| t[0]).collect()
+    }
+
+    #[test]
+    fn a_text_shown_hides_the_same_text_near_it_only() {
+        // The same text 60 pixels further (their boxes apart), 200 pixels further; another text 60 pixels further
+        let shown = texts_shown(&[(0.0, 0.0, 1), (60.0, 0.0, 1), (200.0, 0.0, 1), (60.0, 30.0, 2)], None);
+
+        assert_eq!(shown, [true, false, true, true]);
+    }
+
+    #[test]
+    fn a_text_refused_by_a_collision_hides_nothing() {
+        // The first under a box a layer above took: the same text 60 pixels further shows in its place
+        let shown = texts_shown(&[(0.0, 0.0, 1), (60.0, 0.0, 1)], Some([370.0, 290.0, 430.0, 310.0]));
+
+        assert_eq!(shown, [false, true]);
+    }
+
+    #[test]
+    fn a_text_placed_just_off_the_screen_hides_nothing_on_it() {
+        // 50 pixels left of the screen (within `MARGIN`), the same text 80 pixels further, on the screen
+        let shown = texts_shown(&[(-450.0, 0.0, 1), (-370.0, 0.0, 1)], None);
+
+        assert_eq!(shown, [true, true]);
     }
 }

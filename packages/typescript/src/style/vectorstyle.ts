@@ -91,6 +91,9 @@ export interface LabelCandidate {
   /** Its text runs along the line (`symbol-placement: line`, `text-rotation-alignment` not `viewport`) */
   textAlong?: boolean;
   textOptional?: boolean;
+  /** A text along a line: CSS pixels within which it is not shown where the same text shows (half its
+   * `symbol-spacing`, as MapLibre's) */
+  repeat?: number;
   icon?: CandidateIcon;
   /** Metres over the ground: a point in a building of the style's, on its roof */
   height?: number;

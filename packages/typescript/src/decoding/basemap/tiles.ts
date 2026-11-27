@@ -26,6 +26,8 @@ export interface Renderer {
   layers: StyleLayer[];
   rasters: Record<string, RasterSource>;
   sprites: Sprite[];
+  /** The style's glyph URL (`{fontstack}`, `{range}`): the lengths of the texts along lines */
+  glyphs?: string;
   /** Fill patterns by icon name, cut from the sprites once */
   patterns: Map<string, OffscreenCanvas | undefined>;
 }

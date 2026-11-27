@@ -19,7 +19,7 @@ pub use placement::shown;
 
 use crate::view::camera::{Camera, View};
 use glam::DVec2;
-use placement::{Curve, PlaceKey, Room};
+use placement::{Curve, PlaceKey, Room, ShownTexts};
 
 /// Floats per quad from the page: label, rect (x, y, w, h, CSS pixels from the anchor at the shaped size), atlas rect
 /// (u0, v0, u1, v1, texels; for a glyph, v counts the rows of the pages before the glyph's), font scale (shaped size /
@@ -28,8 +28,10 @@ pub const QUAD_FLOATS: usize = 11;
 /// Floats per label from the page: fill RGBA, halo RGBA, halo width (CSS pixels), flags (`flag`), direction (Mercator;
 /// 0, 0: none), the text's scale as zoom stops (four zooms, four values: displayed size over shaped size), the icon's
 /// box (CSS pixels from the anchor at its shaped size), its color (RGBA, its opacity in alpha) and scale as zoom stops,
-/// its height over the ground (metres: a label on a building's floor or roof)
-pub const LABEL_FLOATS: usize = 37;
+/// its height over the ground (metres: a label on a building's floor or roof), its text's number (the same for the same
+/// text in the layer, 0 for none) and the distance within which that text does not show again (CSS pixels, 0: no
+/// limit)
+pub const LABEL_FLOATS: usize = 39;
 /// Texels per label in the table: offset and height, fill, halo, halo width, icon color
 pub const TEXELS: usize = 5;
 /// Milliseconds for a label to fade in or out (`MapLibre`'s `fadeDuration`), and between two full placements while
@@ -102,6 +104,10 @@ pub struct Label {
     path_anchor: usize,
     /// A curved text's glyphs: their slots in the glyph table and boxes (CSS pixels from the anchor at the shaped size)
     glyphs: Vec<(usize, [f32; 4])>,
+    /// Its text's number, the same for the same text in the layer (0: none), and the distance on screen within which
+    /// a label of that text shown hides it (CSS pixels at the perspective's scale, 0: none)
+    text: u32,
+    repeat: f32,
 }
 
 /// Layer-wide style
@@ -190,6 +196,8 @@ pub struct Labels {
     fading: bool,
     /// What placing a curved text works with, kept from one label and one placement to the next
     curve: Curve,
+    /// Where the placement under way showed each text, kept from one placement to the next
+    shown_texts: ShownTexts,
     /// The states of the placement before, to tell whether they changed (a buffer kept between placements)
     previous: Vec<f32>,
     /// What the last placement depended on (`PlaceKey`), and the boxes it took in the collision grid: an unchanged
@@ -357,6 +365,8 @@ impl Labels {
         self.placed = self.placed.take().map(|(key, _)| (key, Vec::new()));
         self.fresh = true;
         self.pending = None;
+        // The texts of the labels before forgotten
+        self.shown_texts = ShownTexts::default();
         self.states_changed = true;
     }
 
@@ -542,6 +552,7 @@ impl Labels {
         // The buffer of the placement before the last reused for the new states
         let mut visible = std::mem::take(&mut self.previous);
 
+        self.shown_texts.clear();
         visible.clear();
         visible.resize(self.visible.len(), 0.0);
         self.pending = Some(Pending {
@@ -603,6 +614,8 @@ mod tests {
             path: Vec::new(),
             path_anchor: 0,
             glyphs: Vec::new(),
+            text: 0,
+            repeat: 0.0,
         }
     }
 

@@ -199,9 +199,25 @@ describe('layers', () => {
     expect(() => map.vectorTiles({ style: { version: 8, sources: {}, layers: [] } })).toThrow('destroyed');
   });
 
+  test("the application's labels over a basemap's, whichever came first; the other layers under both", async () => {
+    const { map } = await create();
+    const style = { version: 8, sources: { v: { type: 'vector', tiles: ['https://t/{z}/{x}/{y}'] } }, layers: [] };
+    const internals = map as unknown as { layers: unknown[] };
+    const shops = map.addSymbols({ data: [], text: 'shop' });
+    const basemap = map.vectorTiles({ style }).labels();
+    const names = map.addSymbols({ data: [], text: 'name' });
+    const fills = map.addFills({ data: [] });
+    const order = (layer: unknown) => internals.layers.indexOf(layer);
+
+    // Drawn and placed from the top: the application's labels first, a basemap's shields and names never in their place
+    expect(order(fills)).toBeLessThan(order(basemap));
+    expect(order(basemap)).toBeLessThan(order(shops));
+    expect(order(basemap)).toBeLessThan(order(names));
+  });
+
   test('vector tiles: a removed labels layer is forgotten; destroy removes the layers still there', async () => {
     const { map, engine } = await create();
-    const internals = map as unknown as { onTop: Set<unknown>; vectorSets: Set<unknown> };
+    const internals = map as unknown as { stack: { onTop: Set<unknown> }; vectorSets: Set<unknown> };
     const tiles = map.vectorTiles({
       style: { version: 8, sources: { v: { type: 'vector', tiles: ['https://t/{z}/{x}/{y}'] } }, layers: [] },
     });
@@ -209,9 +225,9 @@ describe('layers', () => {
     const labels = tiles.labels();
     const other = tiles.raster();
 
-    expect(internals.onTop.has(labels)).toBe(true);
+    expect(internals.stack.onTop.has(labels)).toBe(true);
     labels.remove();
-    expect(internals.onTop.size).toBe(0);
+    expect(internals.stack.onTop.size).toBe(0);
     other.remove();
 
     const removed = engine.args('removeLayer').length;

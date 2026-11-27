@@ -13,6 +13,7 @@ import type { Anchor } from '../ui/overlay.ts';
 import { httpError, request } from '../util/fetch.ts';
 import { clamp } from '../util/math.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
+import { type GlyphMetrics, parseGlyphs } from './glyph-ranges.ts';
 
 /** OpenFreeMap's fonts, those of its styles (Noto Sans Regular, Bold, Italic) */
 export const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
@@ -24,12 +25,7 @@ export const DEFAULT_FONT = 'Noto Sans Regular';
 const EM = 24;
 const BUFFER = 3;
 
-export interface Glyph {
-  width: number;
-  height: number;
-  left: number;
-  top: number;
-  advance: number;
+export interface Glyph extends GlyphMetrics {
   /**
    * Place of its bitmap ((width + 6) × (height + 6)) in the atlas, `y` counting the rows of the pages before its
    * own; undefined for an empty one (a space)
@@ -43,111 +39,6 @@ export interface Glyph {
 /** Largest side of a page of the atlas, and most pages (WebGL2 guarantees 256 layers of a texture array) */
 const PAGE_MAX = 2048;
 const MAX_PAGES = 256;
-
-/** A protobuf reader, enough for the glyph files */
-class Reader {
-  pos = 0;
-  constructor(private readonly buf: Uint8Array) {}
-  get done(): boolean {
-    return this.pos >= this.buf.length;
-  }
-  varint(): number {
-    let value = 0;
-    let shift = 0;
-
-    for (;;) {
-      const b = this.buf[this.pos++] ?? 0;
-
-      value += (b & 0x7f) * 2 ** shift;
-      if (b < 0x80) return value;
-      shift += 7;
-    }
-  }
-  sint(): number {
-    const v = this.varint();
-
-    return v % 2 === 1 ? -(v + 1) / 2 : v / 2;
-  }
-  bytes(): Uint8Array {
-    const n = this.varint();
-    const out = this.buf.subarray(this.pos, this.pos + n);
-
-    this.pos += n;
-
-    return out;
-  }
-  skip(wire: number): void {
-    if (wire === 0) this.varint();
-    else if (wire === 2) this.pos += this.varint();
-    else if (wire === 5) this.pos += 4;
-    else if (wire === 1) this.pos += 8;
-  }
-}
-
-/** Glyphs of a range file: id → metrics and bitmap */
-const parse = (buffer: ArrayBuffer): Map<number, { glyph: Glyph; bitmap: Uint8Array }> => {
-  const out = new Map<number, { glyph: Glyph; bitmap: Uint8Array }>();
-  const root = new Reader(new Uint8Array(buffer));
-
-  while (!root.done) {
-    const tag = root.varint();
-
-    if (tag >> 3 !== 1) {
-      root.skip(tag & 7);
-      continue;
-    }
-
-    // A fontstack
-    const stack = new Reader(root.bytes());
-
-    while (!stack.done) {
-      const t = stack.varint();
-
-      if (t >> 3 !== 3) {
-        stack.skip(t & 7);
-        continue;
-      }
-
-      const g = new Reader(stack.bytes());
-      let id = 0;
-      let bitmap: Uint8Array = new Uint8Array(0);
-      const glyph: Glyph = { width: 0, height: 0, left: 0, top: 0, advance: 0 };
-
-      while (!g.done) {
-        const f = g.varint();
-
-        switch (f >> 3) {
-          case 1:
-            id = g.varint();
-            break;
-          case 2:
-            bitmap = g.bytes();
-            break;
-          case 3:
-            glyph.width = g.varint();
-            break;
-          case 4:
-            glyph.height = g.varint();
-            break;
-          case 5:
-            glyph.left = g.sint();
-            break;
-          case 6:
-            glyph.top = g.sint();
-            break;
-          case 7:
-            glyph.advance = g.varint();
-            break;
-          default:
-            g.skip(f & 7);
-        }
-      }
-      out.set(id, { glyph, bitmap });
-    }
-  }
-
-  return out;
-};
 
 /** A shelf of the packer: its page, y, height, and the x of the next free place */
 interface Shelf {
@@ -237,7 +128,7 @@ export class Glyphs {
     const pending = request(url)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(httpError(url, r.status))))
       .then((buffer) => {
-        parse(buffer).forEach(({ glyph, bitmap }, id) => {
+        parseGlyphs(buffer).forEach(({ glyph, bitmap }, id) => {
           if (glyph.width > 0 && bitmap.length >= (glyph.width + 2 * BUFFER) * (glyph.height + 2 * BUFFER)) {
             this.pack(glyph, bitmap);
           }

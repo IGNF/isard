@@ -159,7 +159,9 @@ export const BUDGETS = {
   //       `webgl` cfgs gone                                                                                   -1.2
   // 827.6 the lines on the relief cut where they pass behind the eye, not left out (a street under a camera close to
   //       the ground drawn), their width against the center at its altitude: the lines' shaders               +1.2
-  'isard_webgpu_bg.wasm': 827.6,
+  // 828.8 a text along a line shown once within half its `symbol-spacing` of the same text shown, in the placement
+  //       (`ShownTexts`: the screen anchors by text number), MapLibre's `anchorIsTooClose` on the labels shown  +1.2
+  'isard_webgpu_bg.wasm': 828.8,
   // isard_webgl2_bg.wasm's budget gone with the WebGL2 fallback: on the web, isard is WebGPU only (decided
   // 26/11/2026); the browsers without WebGPU get a clear error, no second engine
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
