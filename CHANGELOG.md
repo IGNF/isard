@@ -70,6 +70,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (their labels kept) while MapLibre draws them. Its part in front of the eye is drawn (`eye_span` in the lines'
   shaders, the lines of `addLines` too). Their width is taken against the center at its altitude, not
   the sea level under it: over Paris at zoom 22 the streets were four to six times as wide as the style says.
+- Lines of `addLines` draped on the relief (a CRS grid, range rings) no longer lose pieces on a still map. Two causes.
+  The layer waited for the relief to settle and for the GPU to read back its pieces' parts, but asked for no frame
+  meanwhile: on a still map the pieces stayed as first sorted, on the flat ground of the first frame, one part each,
+  cutting under the hills. And the frame that took a sorting in had already listed its draw: it drew the pieces in their
+  new places with the old buckets, some in fewer parts than they need, hidden under the relief, and no frame followed.
+  The layer now asks for its frames while it waits, and takes a sorting in before listing its draw. The visual tests'
+  `airspace` and `overseas` failed now and then on that; `overseas`'s baseline is drawn again, its grid's lines
+  following the relief.
 
 ### Removed
 
