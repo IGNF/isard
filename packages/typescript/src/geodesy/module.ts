@@ -1,5 +1,5 @@
 /**
- * The geodesy module (`crates/geodesy`, feature `module`): the projections of the built-in CRSs, the same code the
+ * The geodesy module (`crates/domain/geodesy`, feature `module`): the projections of the built-in CRSs, the same code the
  * engine places its flat views with and the command line prepares data with. Its bytes are embedded in the package
  * (`wasm/isard_geodesy_wasm.js`, some 20 KB gzipped) and compiled the first time a CRS needs them (`geodesy()`), so
  * that `getCrs`, `reproject` and the rest stay synchronous, without a URL to resolve, and a map without a CRS never

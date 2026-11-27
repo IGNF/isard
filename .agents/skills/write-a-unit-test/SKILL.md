@@ -10,7 +10,7 @@ description: Where and how to write a unit test in isard, in Rust and in TypeScr
 | Language | Location | Run alone |
 |---|---|---|
 | Rust | at the end of the tested module: `#[cfg(test)] mod tests { use super::*; … }`. Never a `tests.rs` under `src/` (the lint rejects it, `bun scripts/lint/inline-tests.ts` puts it back in place) | `cargo test -p <crate> <name>` |
-| Rust, integration | the crate's `tests/` folder (`crates/geodesy/tests/proj.rs`) | `cargo test -p <crate> --test <file>` |
+| Rust, integration | the crate's `tests/` folder (`crates/domain/geodesy/tests/proj.rs`) | `cargo test -p <crate> --test <file>` |
 | TypeScript | `packages/typescript/test/<trade>/<file>.test.ts`, at the same path as the source | `bun test packages/typescript/test/<trade>/<file>.test.ts` |
 
 ## How

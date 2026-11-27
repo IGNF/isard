@@ -181,7 +181,7 @@ export const classPalette = (overrides: Record<number, ClassStyle> = {}): Uint8A
 /**
  * The page's CRS for a point cloud's file, asked by the engine for each file (it reads the file's WKT itself:
  * `isard_geodesy::wkt`): the `crs` option, else the CRS registered (`registerCrs`) or built in (the geodesy module, the
- * native engine's `crates/geodesy`) that the file's EPSG code names; undefined for an unknown one
+ * native engine's `crates/domain/geodesy`) that the file's EPSG code names; undefined for an unknown one
  */
 export const ownCrs =
   (options: Pick<PointCloudOptions, 'crs'>) =>

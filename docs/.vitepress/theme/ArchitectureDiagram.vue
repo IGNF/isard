@@ -175,8 +175,12 @@ const PARTS: Part[] = [
     y: 396,
     w: 170,
     h: 64,
-    info: 'The camera and its views (globe, Mercator, the flat views of a projected CRS, first person) and which tiles are in view, placed by the domain computations of crates/geodesy: the bodies, the geoid, the projections.',
-    files: ['legacy/crates/core/src/view/camera.rs', 'legacy/crates/core/src/view/tiles.rs', 'crates/geodesy/src/'],
+    info: 'The camera and its views (globe, Mercator, the flat views of a projected CRS, first person) and which tiles are in view, placed by the domain computations of crates/domain/geodesy: the bodies, the geoid, the projections.',
+    files: [
+      'legacy/crates/core/src/view/camera.rs',
+      'legacy/crates/core/src/view/tiles.rs',
+      'crates/domain/geodesy/src/',
+    ],
   },
   {
     id: 'ground',

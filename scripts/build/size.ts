@@ -101,7 +101,7 @@ export const BUDGETS = {
   // 779.8 a server's blank tiles counted as no tile: their length, then the FNV-1a of their bytes (`blankTiles`)   +1.0
   // 780.1 the host behind ports (`host`: the requests, the decoded images, the target), built natively (#500)     +0.3
   // 780.8 the extrusions' draw list encoded by the backend (`render::draw`: its store, its materials, #501)        +0.7
-  // 781.8 the projections of crates/geodesy, the SDK's too (#499): any ellipsoid, Krüger to the sixth order summed
+  // 781.8 the projections of crates/domain/geodesy, the SDK's too (#499): any ellipsoid, Krüger to the sixth order summed
   //       by Clenshaw's recurrence, the latitude back by Newton's steps                                          +1.0
   // 782.2 the page's effects listed by the scene and described in the core (#529, step 5: Metal draws them too)    +0.4
   // 782.3 the renderers in crates/renderers/ (#529): the panics' source paths a few bytes longer                  +0.1
@@ -228,7 +228,7 @@ export const BUDGETS = {
   // 66  GRIB2's CCSDS packing (AROME's, ECMWF's open data)                                        +2.4
   // 68.5 NetCDF's records and GRIB2's packings bounded by their data, NetCDF's longitudes going west    +1.5
   'isard_grid_bg.wasm': 70.5,
-  /** The geodesy module (crates/geodesy: the projections of the built-in CRSs, `geodesy/crs.ts` on it), embedded in
+  /** The geodesy module (crates/domain/geodesy: the projections of the built-in CRSs, `geodesy/crs.ts` on it), embedded in
    * base64 in a module of the package and compiled at its import, with its bindings */
   // 32  set at the single implementation of the projections (#499): 30.4 KB measured (20 KB of WebAssembly, 27
   //     in base64, its bindings 3)

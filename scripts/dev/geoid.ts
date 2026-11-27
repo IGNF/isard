@@ -1,13 +1,13 @@
 /**
- * The geoid grids of `crates/geodesy/src/geoid.rs` made again from PROJ's data: each IGN grid (`fr_ign_*.tif`, Licence
+ * The geoid grids of `crates/domain/geodesy/src/geoid.rs` made again from PROJ's data: each IGN grid (`fr_ign_*.tif`, Licence
  * Ouverte) read node by node through PROJ's `cct` (its vertical grid shift), the nodes without a value (Réunion's sea)
  * filled from their neighbours, every `every`-th node kept (the grid first padded with its edge to a whole number of
- * them), in centimetres, northern row first, into `crates/geodesy/data/geoid/<name>.bin`: each node as its difference from
+ * them), in centimetres, northern row first, into `crates/domain/geodesy/data/geoid/<name>.bin`: each node as its difference from
  * the plane of its west, north and north-west neighbours (from its west one on the first row, its north one in the
  * first column), zigzagged and written in 7-bit groups (LEB128): a smooth surface's differences are small, most of
  * them a byte, and compress well (the 40 KB of the heights as `i16` are 25 KB gzipped, their differences 11 KB).
  *
- * The grids are those of the manifest, `crates/geodesy/data/geoid/grids.json`: each its `name`, `territory`, `proj`
+ * The grids are those of the manifest, `crates/domain/geodesy/data/geoid/grids.json`: each its `name`, `territory`, `proj`
  * grid, `datum`, `every` (one node in so many kept) and `layer` (base or island) written by hand; this script writes
  * the rest, its nodes' geometry (`columns`, `rows`, `west`, `north`, `stepLon`, `stepLat`) and `within`, how far the
  * kept nodes, interpolated, are from every node of the full grid. The crate reads the manifest when it is built: a
@@ -20,7 +20,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(import.meta.dir, '../..');
-const out = join(root, 'crates/geodesy/data/geoid');
+const out = join(root, 'crates/domain/geodesy/data/geoid');
 const projData = process.env.PROJ_DATA ?? '/opt/homebrew/share/proj';
 
 /** A grid of the manifest, as written by hand (the step kept of each: the fewest nodes within about 0.1 m of the full

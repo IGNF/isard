@@ -3,7 +3,7 @@
 > **Where things are, and what the GPU gets from them.** No GPU, no browser, no I/O: the engine and the format crates
 > stand on it, and all of it is tested natively. Its base serves every trade; each trade's own computations live in a
 > folder of their own. The domain computations it places things by (the bodies' ellipsoids, the geoid, the
-> projections) are [`isard-geodesy`](../../../crates/geodesy/)'s.
+> projections) are [`isard-geodesy`](../../../crates/domain/geodesy/)'s.
 
 ```mermaid
 flowchart LR

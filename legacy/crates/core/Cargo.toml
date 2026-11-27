@@ -16,7 +16,7 @@ crate-type = ["cdylib", "rlib"]
 bytemuck = { version = "1", features = ["derive"] }
 glam = { workspace = true, features = ["bytemuck"] }
 earcut = "0.4"
-isard-geodesy = { path = "../../../crates/geodesy" }
+isard-geodesy = { path = "../../../crates/domain/geodesy" }
 wasm-bindgen = { workspace = true, optional = true }
 js-sys = { workspace = true, optional = true }
 

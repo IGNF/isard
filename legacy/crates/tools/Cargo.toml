@@ -15,7 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 glam.workspace = true
-isard-geodesy = { path = "../../../crates/geodesy" }
+isard-geodesy = { path = "../../../crates/domain/geodesy" }
 # `isard tiles`: the camera and the tiles it chooses; `isard draws`: the draw lists, the frame's graph, the GPU's port
 isard-core = { path = "../core" }
 # `isard inspect`: LAS, LAZ and COPC files read and their points decompressed (the LAZ decoder, feature `laz`)

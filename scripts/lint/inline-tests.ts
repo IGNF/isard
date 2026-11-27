@@ -168,7 +168,7 @@ const rustFiles = () =>
     .decode(Bun.spawnSync(['git', 'ls-files', '-co', '--exclude-standard', 'crates/*.rs', 'legacy/crates/*.rs']).stdout)
     .split('\n')
     // A crate of `crates/` or `legacy/crates/`, or of a folder gathering crates of one kind (`legacy/crates/renderers/`)
-    .filter((file) => /^(legacy\/)?crates\/(renderers\/)?[^/]+\/src\//.test(file) && existsSync(file))
+    .filter((file) => /^(legacy\/)?crates\/([^/]+\/)?[^/]+\/src\//.test(file) && existsSync(file))
     .sort();
 
 const files = rustFiles();

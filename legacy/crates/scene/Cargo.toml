@@ -17,7 +17,7 @@ bytemuck = { version = "1", features = ["derive"] }
 glam = { workspace = true }
 isard-core = { path = "../core" }
 # A 3D tile's up and height over the ellipsoid (`isard_scene::city::tiles3d`)
-isard-geodesy = { path = "../../../crates/geodesy" }
+isard-geodesy = { path = "../../../crates/domain/geodesy" }
 # The flow layers' particles (`isard_weather::flow`)
 isard-weather = { path = "../weather" }
 # The point clouds' style (`lidar::stream::ColorBy`), drawn by `isard_scene::lidar::points`

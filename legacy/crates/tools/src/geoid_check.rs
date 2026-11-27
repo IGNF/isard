@@ -49,7 +49,7 @@ pub(crate) fn points(fixture: &Value) -> Result<Vec<Point>, String> {
 fn grid_of(point: &Point) -> Result<&'static GeoidGrid, String> {
     geoid::grids().iter().find(|g| g.name == point.grid).ok_or_else(|| {
         format!(
-            "{}: no grid `{}` in crates/geodesy/data/geoid/grids.json",
+            "{}: no grid `{}` in crates/domain/geodesy/data/geoid/grids.json",
             point.place, point.grid
         )
     })

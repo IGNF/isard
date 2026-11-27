@@ -169,7 +169,7 @@ drives both. Each crate has its README; [crates/README.md](crates/README.md) gui
 architecture, `legacy/crates/` the former base, frozen (fixes only) while its notions are ported.
 
 ```
-crates/geodesy/                 ellipsoids, the French geoid, the projections, the meridians' convergence             tested natively
+crates/domain/geodesy/                 ellipsoids, the French geoid, the projections, the meridians' convergence             tested natively
 legacy/crates/core/             the base (camera, tiles in view, polygons) and the trades' folders                    tested natively
 legacy/crates/tiles3d/          3D Tiles tree, traversal and decoding                                                 tested natively
 legacy/crates/lidar/            point clouds: COPC, EPT, Potree, octree hierarchy, traversal, LAZ chunks              tested natively

@@ -20,7 +20,7 @@ gh pr create --fill --label kata --body "Kata #461, not to merge"
 |---|---|---|---|---|---|---|
 | 1 | Trigonometry in styles | easy | 1–2 h | [#461](https://github.com/IGNF/isard/issues/461) | `bun test` on `vectorstyle.test.ts` | the style expressions, the package's tests |
 | 2 | `to-rgba` in styles | easy | 1–2 h | [#462](https://github.com/IGNF/isard/issues/462) | `bun test` on `vectorstyle.test.ts` | the same, colors |
-| 3 | A geodesy test in Rust | easy | 1–2 h | — | `cargo test` | reading Rust, `crates/geodesy` |
+| 3 | A geodesy test in Rust | easy | 1–2 h | — | `cargo test` | reading Rust, `crates/domain/geodesy` |
 | 4 | One example changed in one version | easy | 1–2 h | — | `bun run test:visual` | the five versions, the visual tests |
 | 5 | `slice` and `index-of` in styles | medium | 1–2 h | [#463](https://github.com/IGNF/isard/issues/463) | `bun test` on `vectorstyle.test.ts` | the expressions, their types |
 | 6 | `let` and `var` in styles | hard | 2 h, the design first | [#464](https://github.com/IGNF/isard/issues/464) | `bun test` on `vectorstyle.test.ts`, the design reviewed | an evaluator's scope |
@@ -111,7 +111,7 @@ case 'to-rgba': {
 
 ## 3. A geodesy test in Rust
 
-`crates/geodesy/src/body.rs` turns longitudes, latitudes and heights into Earth-centred coordinates and back, and
+`crates/domain/geodesy/src/body.rs` turns longitudes, latitudes and heights into Earth-centred coordinates and back, and
 gives the east, north and up directions at a point (`enu`). Read it and its tests (its `mod tests`, at the end of the
 file), then add one: the three directions are unit vectors at right angles, at the poles and on the antimeridian as
 anywhere else. Start from
