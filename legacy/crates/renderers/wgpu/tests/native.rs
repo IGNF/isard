@@ -1823,6 +1823,80 @@ fn vector_fills_over_relief() {
     compare("vector-fills-over-relief", &frame);
 }
 
+/// A street of a vector style over the hill's relief, close to the ground and tilted (a view at the deepest zoom): one
+/// piece 600 metres long through the center, north to south, passing under the camera. Its part in front of the eye is
+/// drawn down to the bottom of the frame, not the whole piece left out because its southern end lies behind the eye
+#[test]
+fn vector_line_under_the_camera() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    engine.set_terrain(
+        Some("hill".to_owned()),
+        1.0,
+        None,
+        Some(false),
+        Some(TileLoader(Rc::new(Hill))),
+    );
+
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit;
+    let street = [center.x, center.y - 300.0 * unit, center.x, center.y + 300.0 * unit];
+    let mut style = [0.0; STYLE_FLOATS];
+
+    style[..4].copy_from_slice(&[1.0, 0.0, 0.0, 1.0]);
+    style[4..8].copy_from_slice(&[1.0, 0.0, 0.0, 1.0]);
+    style[12..16].fill(24.0);
+    // An opaque line sublayer, its one feature
+    engine.set_vector_sublayers(id, &[1], &[], &[], &[], &[], &[], &[], &[], &[], &[]);
+    engine
+        .set_vector_tile(
+            id,
+            0,
+            &[],
+            &[0],
+            &[0],
+            &[],
+            &[0, 0],
+            &street,
+            &[0, 2],
+            &[0],
+            &[0, 1],
+            &[0],
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            1.0 / unit,
+        )
+        .expect("a vector tile");
+    engine.set_feature_style(id, &style, Some(0));
+    engine.set_camera(CENTER.0, CENTER.1, 20.0, 60.0, 0.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+    let red = |y: u32| {
+        let i = ((y * WIDTH + WIDTH / 2) * 4) as usize;
+        let p = &frame.pixels()[i..i + 4];
+
+        p[0] > 200 && p[1] < 60 && p[2] < 60
+    };
+
+    assert!(red(HEIGHT / 2), "the street at the center of the frame");
+    assert!(
+        red(HEIGHT - 4),
+        "the street at the bottom of the frame, under the camera"
+    );
+}
+
 /// The page's effects over the frame: `blocks_alone`'s blocks, greyed, then warmed by the scene's depth (`EFFECTS`):
 /// the picture `isard-metal` draws from the scene's effects too
 #[test]

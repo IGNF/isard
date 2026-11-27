@@ -60,6 +60,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   wait for the GPU to sort them by their parts (one tile a frame, read back) or its fills for the relief's ground, it
   asks for the next frame itself. Without a move of the camera, the map never became idle, and its `ready` never
   resolved (the `vector` example's water stayed in its style's grey at `#relief` instead of turning blue).
+- The streets of a vector style over the relief at the deepest zooms (`vectors()`, the camera close to the ground and
+  tilted): a piece of a line whose end lay behind the eye was left out whole, so the streets under the camera vanished
+  (their labels kept) while MapLibre draws them. Its part in front of the eye is drawn (`eye_span` in the lines'
+  shaders, the lines of `addLines` too). Their width is taken against the center at its altitude, not
+  the sea level under it: over Paris at zoom 22 the streets were four to six times as wide as the style says.
 
 ### Removed
 

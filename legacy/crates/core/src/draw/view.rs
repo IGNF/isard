@@ -35,7 +35,8 @@ impl ViewUniforms {
 
         Self {
             matrix: clip_matrix(&view.view_proj),
-            eye: axis(view.eye, 0.0),
+            // w: the eye's distance to the center, standing at its altitude (local units): the scale of the center
+            eye: axis(view.eye, view.center_distance),
             east: axis(globe.east, globe.factor),
             north: axis(globe.north, globe.radius),
             up: axis(globe.up, view.world_size),
@@ -85,6 +86,30 @@ mod tests {
     fn the_uniforms_are_as_view_wgsl_lays_them() {
         // 16 + 5 × 4 + 16 + 14 × 4 floats
         assert_eq!(size_of::<ViewUniforms>(), (16 + 20 + 16 + 56) * 4);
+    }
+
+    #[test]
+    fn the_eye_holds_the_depth_of_the_center_at_its_altitude() {
+        // Close to the ground over the relief, tilted: the center 1500 m up, the eye a few tens of metres from it
+        let mut camera = crate::view::camera::Camera::new(6.865, 45.832, 20.0);
+
+        camera.set_view(6.865, 45.832, 20.0, 60.0, 0.0);
+        camera.elevation = 1500.0;
+
+        let view = camera.view();
+        let uniforms = ViewUniforms::new(&view, (0, false), &NO_CLIP);
+        let center = glam::Mat4::from_cols_array(&uniforms.matrix) * glam::Vec4::new(0.0, 0.0, view.lift as f32, 1.0);
+        let sea_level = glam::Mat4::from_cols_array(&uniforms.matrix) * glam::Vec4::new(0.0, 0.0, 0.0, 1.0);
+
+        // What draws at the center's scale (a street's width): its depth, not the sea level's under it, many times
+        // farther
+        assert!(
+            (uniforms.eye[3] - center.w).abs() < 1e-3 * center.w,
+            "{} {}",
+            uniforms.eye[3],
+            center.w
+        );
+        assert!(sea_level.w > 10.0 * center.w);
     }
 
     #[test]

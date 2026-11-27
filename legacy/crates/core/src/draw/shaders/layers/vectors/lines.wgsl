@@ -93,11 +93,27 @@ fn vertex_bent(b: Bent) -> BentOut {
   let lift = vec2<f32>(0.0);
   let entry = textureLoad(line_table, table_texel(p.line), 0).xy;
   let f = u32(entry.x);
-  let c0 = piece_clip(p, lift, false, 0.0);
-  let c1 = piece_clip(p, lift, false, 1.0);
+  let e0 = piece_clip(p, lift, false, 0.0);
+  let e1 = piece_clip(p, lift, false, 1.0);
+  // The part in front of the eye: a street passing under the camera cut there (`eye_span`), its cut ends no ends
+  let span = eye_span(p, lift, false, e0, e1);
+  let cut = vec2<bool>(span.x > 0.0, span.y < 1.0);
+  // (branches, not `select`, which would sample the ground twice more for every piece)
+  var c0 = e0;
+  var c1 = e1;
+
+  if (cut.x) {
+    c0 = piece_clip(p, lift, false, span.x);
+  }
+
+  if (cut.y) {
+    c1 = piece_clip(p, lift, false, span.y);
+  }
   // The piece's scale in the ground's perspective against the view's center: a street lies on the ground, as wide as
-  // its style says at the center, wider nearer the eye and narrower farther (MapLibre's lines, the raster basemap's)
-  let perspective = clamp((view.matrix * vec4<f32>(0.0, 0.0, 0.0, 1.0)).w / max(0.5 * (c0.w + c1.w), 1e-6), 0.0, 8.0);
+  // its style says at the center, wider nearer the eye and narrower farther (MapLibre's lines, the raster basemap's).
+  // The center at its altitude (`view.eye.w`), not the sea level under it: over the relief, close to the ground, that
+  // made the streets several times as wide as the style says
+  let perspective = clamp(view.eye.w / max(0.5 * (c0.w + c1.w), 1e-6), 0.0, 8.0);
   // How near the camera the piece is (the glow narrower far away)
   let near = min(perspective, 1.0);
   // Widened by the glow (`params.z`, narrower far away) or the picking's slop
@@ -112,7 +128,7 @@ fn vertex_bent(b: Bent) -> BentOut {
     color = vec4<f32>(0.0, 0.0, 0.0, style_texel(f, 0u).a * layer_opacity());
   }
 
-  if (!feature_visible(f) || width <= 0.0 || color.a <= 0.0 || c0.w <= 0.0 || c1.w <= 0.0) {
+  if (!feature_visible(f) || width <= 0.0 || color.a <= 0.0 || span.y <= span.x || c0.w <= 0.0 || c1.w <= 0.0) {
     return out;
   }
 
@@ -125,8 +141,8 @@ fn vertex_bent(b: Bent) -> BentOut {
   let l = length(piece.zw - piece.xy);
   let back = piece.xy - l * normalize(diamond(b.bends.x));
   let ahead = piece.zw + l * normalize(diamond(b.bends.y));
-  let u0 = select(u, toward(offset_clip(back), c0, u), b.fractions.x > 0.0);
-  let u1 = select(u, toward(c1, offset_clip(ahead), u), b.fractions.y < 1.0);
+  let u0 = select(u, toward(offset_clip(back), c0, u), b.fractions.x > 0.0 && !cut.x);
+  let u1 = select(u, toward(c1, offset_clip(ahead), u), b.fractions.y < 1.0 && !cut.y);
   let turns = vec4<f32>(dot(u0, u), dot(u0, n), dot(u1, u), dot(u1, n));
   // MapLibre's limit: the miter against the width, 1 / cos(turn / 2)
   let join = i32(line.joins.x);
@@ -149,9 +165,12 @@ fn vertex_bent(b: Bent) -> BentOut {
   let t = f32(k) * step;
   let cap = select(select(0.0, 1.0, k == parts), -1.0, k == 0);
   let half_width = width * 0.5 + 1.0;
-  let c = piece_clip(p, lift, false, t);
-  let prev = select(c, piece_clip(p, lift, false, t - step), k > 0);
-  let next = select(c, piece_clip(p, lift, false, t + step), k < parts);
+  // Along the span in front of the eye (the whole piece but under the camera)
+  let along_piece = (span.y - span.x) * step;
+  let at_piece = mix(span.x, span.y, t);
+  let c = piece_clip(p, lift, false, at_piece);
+  let prev = select(c, piece_clip(p, lift, false, at_piece - along_piece), k > 0);
+  let next = select(c, piece_clip(p, lift, false, at_piece + along_piece), k < parts);
 
   if (c.w <= 0.0 || prev.w <= 0.0 || next.w <= 0.0) {
     return out;
@@ -167,10 +186,15 @@ fn vertex_bent(b: Bent) -> BentOut {
 
   let pushed = half_width * cap_length;
   let along = select(select(t * len, len + pushed, cap > 0.0), -pushed, cap < 0.0);
-  let dash = mix(p.fractions.x, p.fractions.y, t) * entry.y * view.up.w * pixel_ratio() / max(width, 1e-3);
+  let dash = mix(p.fractions.x, p.fractions.y, at_piece) * entry.y * view.up.w * pixel_ratio() / max(width, 1e-3);
 
   out.color = color;
-  out.shape = vec4<f32>(width, len, select(0.0, 1.0, p.fractions.x <= 0.0), select(0.0, 1.0, p.fractions.y >= 1.0));
+  out.shape = vec4<f32>(
+    width,
+    len,
+    select(0.0, 1.0, p.fractions.x <= 0.0 && !cut.x),
+    select(0.0, 1.0, p.fractions.y >= 1.0 && !cut.y)
+  );
   out.at = vec3<f32>(side * half_width, along, dash);
   out.turns = turns;
   out.miters = miters;

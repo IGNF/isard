@@ -5,6 +5,8 @@
 
 struct View {
   matrix: mat4x4<f32>,
+  // The eye; w: its distance to the center standing at its altitude (the depth, clip w, of what is drawn at the center's
+  // scale)
   eye: vec4<f32>,
   // The globe's axes at the center; w: the globe factor (1 the sphere, 0 the plane), its radius (pixels), the size
   // of the world (pixels)
