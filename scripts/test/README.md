@@ -4,6 +4,7 @@
 | --- | --- | --- |
 | `visual.ts`, `visual/` | `bun run test:visual [names] [--update] [--record] [--shard=i/n] [--jobs=N]` | the visual tests on Playwright Test (`playwright.config.ts` at the root): each example drawn in headless Chrome from recorded fixtures, compared with its baseline |
 | `port.ts` | `bun run port <examples> [--browser=firefox]` | each example drawn through WebGPU, a screenshot of each (`port-*.png` at the root) and its page's errors |
+| `maplibre.ts` | `bun run compare:maplibre [names] [--out=dir]` | the visual cases' basemap views drawn by MapLibre GL JS from the same recorded tiles, style and camera: the reference for the labels (`<name>-maplibre.png` and the symbols MapLibre shows) |
 | `check.ts` | `bun run check [steps] [--visual]` | the CI's checks in their order, each run whatever the last gave |
 
 Reading the output:
