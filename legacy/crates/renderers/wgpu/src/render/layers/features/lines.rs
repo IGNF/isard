@@ -109,6 +109,8 @@ pub struct LineLayer {
     sorting: Option<super::parts::PartsReading>,
     /// The relief's last generation and the frames it has lasted, to sort its pieces once it settles
     settling: (u64, u32),
+    /// Asks the page for a frame: what it waits for (the relief to settle, a sorting read back) comes with no frame
+    redraw: Rc<dyn Fn()>,
 }
 
 impl std::ops::Deref for LineLayer {
@@ -141,9 +143,23 @@ isard_engine::delegate_state!(LineLayer, scene);
 
 impl Layer for LineLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
+        // A sorting read back is taken in before the draw is listed. Listed first, this frame would draw the pieces in
+        // their new places with the buckets of the old ones: a piece in a bucket of fewer parts than it needs cuts
+        // under the relief and vanishes, and on a still map no frame follows to put it right
+        let reading = self.take_sorting(frame);
+
         SceneLayer::prepare(&mut self.scene, &frame.scene());
+
         // Its pieces over the relief sorted by their parts (the relief read from the overlay just prepared)
-        self.sort_pieces(frame)
+        let waits = reading || self.sort_pieces(frame);
+
+        // Nothing else asks for the next frame (a still map draws none): without it the relief's settling would not be
+        // counted, the sorting never read back, the map never idle
+        if waits {
+            (self.redraw)();
+        }
+
+        waits
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
@@ -160,33 +176,41 @@ impl Layer for LineLayer {
 }
 
 impl LineLayer {
-    /// Over the relief, its pieces on the ground sorted by their parts (`parts`): the reading under way taken in once
-    /// read back, else one started once the relief settled since they were sorted; whether they wait to be
-    fn sort_pieces(&mut self, frame: &Frame) -> bool {
-        use super::parts::{PartsReading, Read};
-        use crate::render::draw::groups::Described;
+    /// The sorting under way, once read back: its pieces written in their new places with the first of each bucket
+    /// (`set_sorted`); whether it is still being read back
+    fn take_sorting(&mut self, frame: &Frame) -> bool {
+        use super::parts::Read;
         use isard_core::mesh::pieces::{Piece, by_parts};
 
-        let Some((source, _)) = frame.relief.filter(|_| self.scene.sortable()) else {
-            self.sorting = None;
+        let Some(reading) = &self.sorting else {
+            return false;
+        };
+        let laid = self.scene.laid();
 
+        match reading.read(|parts, pieces: &[Piece]| by_parts(pieces, parts, laid)) {
+            Read::Waiting => return true,
+            Read::Done((pieces, starts)) => {
+                self.scene
+                    .set_sorted(&frame.shared.memory, reading.of(), (&pieces, starts));
+            }
+            Read::Failed => {}
+        }
+        self.sorting = None;
+
+        false
+    }
+
+    /// Over the relief, its pieces on the ground sorted by their parts (`parts`): a sorting started once the relief
+    /// settled since they were sorted (none under way: `take_sorting`); whether they wait to be
+    fn sort_pieces(&mut self, frame: &Frame) -> bool {
+        use super::parts::PartsReading;
+        use crate::render::draw::groups::Described;
+        use isard_core::mesh::pieces::Piece;
+
+        let Some((source, _)) = frame.relief.filter(|_| self.scene.sortable()) else {
             return false;
         };
         let generation = source.generation();
-
-        if let Some(reading) = &self.sorting {
-            let laid = self.scene.laid();
-
-            match reading.read(|parts, pieces: &[Piece]| by_parts(pieces, parts, laid)) {
-                Read::Waiting => return true,
-                Read::Done((pieces, starts)) => {
-                    self.scene
-                        .set_sorted(&frame.shared.memory, reading.of(), (&pieces, starts));
-                }
-                Read::Failed => {}
-            }
-            self.sorting = None;
-        }
 
         // Sorted again once the relief under them settles: not at each of its generations as it comes (sorting a
         // million pieces takes some 15 ms), drawn meanwhile as last sorted
@@ -253,6 +277,7 @@ impl Engine {
             pipelines,
             sorting: None,
             settling: (0, 0),
+            redraw: self.redraw.clone(),
         };
 
         Ok(self.add_layer(Box::new(layer)))
