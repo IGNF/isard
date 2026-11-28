@@ -7,7 +7,7 @@ import { CLASSIFICATIONS, classPalette, ownCrs, vpcFiles } from '../../src/lidar
 import { isStyle } from '../../src/style/vectorstyle.ts';
 
 describe("the page's CRS for a file", () => {
-  // The engine reads each file's WKT (`isard_geodesy::wkt`); the page gives the CRS its EPSG code names
+  // The engine reads each file's WKT (`isard_geodesy::file_crs`); the page gives the CRS its EPSG code names
 
   test('a CRS built in by its code (the geodesy module); none for an unknown one', () => {
     expect(ownCrs({})(undefined, 2154)?.code).toBe(2154);

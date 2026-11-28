@@ -111,7 +111,7 @@ fn main() {
 
     let fail = |e: String| -> ! { panic!("{}: {e}", path.display()) };
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| fail(e.to_string()));
-    let manifest = manifest::parse(&text).unwrap_or_else(|e| fail(e));
+    let manifest = manifest::parse(&text).unwrap_or_else(|e| fail(e.to_string()));
     let of = |layer: Layer| -> Vec<String> {
         manifest
             .grids

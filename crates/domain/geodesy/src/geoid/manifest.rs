@@ -1,8 +1,10 @@
 //! The geoid grids' manifest (`data/geoid/grids.json`): read by `build.rs` when the crate is built, which writes the
 //! grids' constants for `geoid.rs`, and by the tests. A grid is added or replaced in data alone (its file, its entry,
-//! `bun scripts/dev/geoid.ts`), its error said with the grid's name and the field at fault.
+//! `bun scripts/dev/geoid.ts`); a manifest that does not hold gives a `ManifestError` naming the grid and the field at
+//! fault.
 
 use serde_json::Value;
+use std::fmt;
 
 /// Which grids a grid is among: the territories' (the first a place is in wins, else those in reach blended) or the
 /// islands' laid over them
@@ -49,96 +51,225 @@ pub struct Manifest {
     pub grids: Vec<Entry>,
 }
 
-/// A positive finite number of an object, else an error naming it
-fn positive(object: &Value, key: &str, of: &str) -> Result<f64, String> {
+/// The part of the manifest a faulty field is in: its top level or one of its grids
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Section {
+    Top,
+    /// The grid at this index of `grids`, with its name once it has been read
+    Grid {
+        index: usize,
+        name: Option<String>,
+    },
+}
+
+impl fmt::Display for Section {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Section::Top => write!(f, "the manifest"),
+            Section::Grid { index, name: None } => write!(f, "grid {index}"),
+            Section::Grid {
+                index,
+                name: Some(name),
+            } => write!(f, "grid {index} (`{name}`)"),
+        }
+    }
+}
+
+/// Why a manifest cannot be read. Each error names the grid and the field at fault, so that whoever edits
+/// `grids.json` knows what to fix.
+#[derive(Debug)]
+pub enum ManifestError {
+    /// The file is not valid JSON
+    NotJson(serde_json::Error),
+    /// The top level has no `grids` array
+    NoGridArray,
+    /// The field is missing, or is not a positive finite number
+    NotPositive { section: Section, key: &'static str },
+    /// The field is missing, or is not a finite number
+    NotANumber { section: Section, key: &'static str },
+    /// The field is missing, or is not a non-empty string
+    EmptyText { section: Section, key: &'static str },
+    /// The field is missing, or is not a whole number of nodes of at least 2
+    TooFewNodes { section: Section, key: &'static str },
+    /// The grid's `every` is missing, or is not a whole number of at least 1
+    EveryBelowOne { section: Section },
+    /// The field's whole number does not fit in this machine's `usize`
+    TooLarge { section: Section, key: &'static str },
+    /// The grid's `name` is not a file name of lowercase letters, digits and dashes
+    BadName { section: Section },
+    /// The grid's `layer` is neither `"base"` nor `"island"`
+    BadLayer { section: Section },
+    /// The grid's west or east edge is outside -180° to 180° (degrees)
+    LongitudesOutOfRange { section: Section, west: f64, east: f64 },
+    /// The grid's south or north edge is outside -90° to 90° (degrees)
+    LatitudesOutOfRange { section: Section, south: f64, north: f64 },
+    /// Two grids have this name
+    GivenTwice { name: String },
+    /// This base grid comes after an island grid: the base grids must come first
+    BaseAfterIsland { name: String },
+    /// The manifest has island grids only
+    NoBaseGrid,
+}
+
+impl fmt::Display for ManifestError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ManifestError::NotJson(error) => write!(f, "not JSON: {error}"),
+            ManifestError::NoGridArray => write!(f, "`grids` must be an array of grids"),
+            ManifestError::NotPositive { section, key } => write!(f, "{section}: `{key}` must be a positive number"),
+            ManifestError::NotANumber { section, key } => write!(f, "{section}: `{key}` must be a number"),
+            ManifestError::EmptyText { section, key } => write!(f, "{section}: `{key}` must be a non-empty string"),
+            ManifestError::TooFewNodes { section, key } => {
+                write!(f, "{section}: `{key}` must be a whole number of nodes, at least 2")
+            }
+            ManifestError::EveryBelowOne { section } => {
+                write!(f, "{section}: `every` must be a whole number, at least 1")
+            }
+            ManifestError::TooLarge { section, key } => write!(f, "{section}: `{key}` is too large for this machine"),
+            ManifestError::BadName { section } => write!(
+                f,
+                "{section}: `name` must be a file name of lowercase letters, digits and dashes"
+            ),
+            ManifestError::BadLayer { section } => write!(f, "{section}: `layer` must be \"base\" or \"island\""),
+            ManifestError::LongitudesOutOfRange { section, west, east } => {
+                write!(f, "{section}: its longitudes ({west} to {east}) out of -180° to 180°")
+            }
+            ManifestError::LatitudesOutOfRange { section, south, north } => {
+                write!(f, "{section}: its latitudes ({south} to {north}) out of -90° to 90°")
+            }
+            ManifestError::GivenTwice { name } => write!(f, "grid `{name}` given twice"),
+            ManifestError::BaseAfterIsland { name } => {
+                write!(f, "grid `{name}`: the base grids come before the islands")
+            }
+            ManifestError::NoBaseGrid => write!(f, "no base grid"),
+        }
+    }
+}
+
+impl std::error::Error for ManifestError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            ManifestError::NotJson(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
+/// A positive finite number
+fn positive(object: &Value, key: &'static str, section: &Section) -> Result<f64, ManifestError> {
     match object.get(key).and_then(Value::as_f64) {
         Some(v) if v.is_finite() && v > 0.0 => Ok(v),
-        _ => Err(format!("{of}: `{key}` must be a positive number")),
+        _ => Err(ManifestError::NotPositive {
+            section: section.clone(),
+            key,
+        }),
     }
 }
 
 /// A finite number
-fn finite(object: &Value, key: &str, of: &str) -> Result<f64, String> {
+fn finite(object: &Value, key: &'static str, section: &Section) -> Result<f64, ManifestError> {
     match object.get(key).and_then(Value::as_f64) {
         Some(v) if v.is_finite() => Ok(v),
-        _ => Err(format!("{of}: `{key}` must be a number")),
+        _ => Err(ManifestError::NotANumber {
+            section: section.clone(),
+            key,
+        }),
     }
 }
 
 /// A non-empty string
-fn text(object: &Value, key: &str, of: &str) -> Result<String, String> {
+fn text(object: &Value, key: &'static str, section: &Section) -> Result<String, ManifestError> {
     match object.get(key).and_then(Value::as_str) {
         Some(s) if !s.trim().is_empty() => Ok(s.to_owned()),
-        _ => Err(format!("{of}: `{key}` must be a non-empty string")),
+        _ => Err(ManifestError::EmptyText {
+            section: section.clone(),
+            key,
+        }),
     }
 }
 
+/// A whole number as a `usize`: it fails only on a 32-bit machine, for a number beyond 4 billion
+fn whole(n: u64, key: &'static str, section: &Section) -> Result<usize, ManifestError> {
+    usize::try_from(n).map_err(|_| ManifestError::TooLarge {
+        section: section.clone(),
+        key,
+    })
+}
+
 /// A count of nodes, at least 2
-fn count(object: &Value, key: &str, of: &str) -> Result<usize, String> {
+fn count(object: &Value, key: &'static str, section: &Section) -> Result<usize, ManifestError> {
     match object.get(key).and_then(Value::as_u64) {
-        Some(n) if n >= 2 => usize::try_from(n).map_err(|e| format!("{of}: `{key}`: {e}")),
-        _ => Err(format!("{of}: `{key}` must be a whole number of nodes, at least 2")),
+        Some(n) if n >= 2 => whole(n, key, section),
+        _ => Err(ManifestError::TooFewNodes {
+            section: section.clone(),
+            key,
+        }),
     }
 }
 
 /// One grid's entry
-fn entry(grid: &Value, index: usize) -> Result<Entry, String> {
-    let name = text(grid, "name", &format!("grid {index}"))?;
-    let of = format!("grid {index} (`{name}`)");
+fn entry(grid: &Value, index: usize) -> Result<Entry, ManifestError> {
+    let name = text(grid, "name", &Section::Grid { index, name: None })?;
+    let section = Section::Grid {
+        index,
+        name: Some(name.clone()),
+    };
 
     if !name
         .bytes()
         .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
     {
-        return Err(format!(
-            "{of}: `name` must be a file name of lowercase letters, digits and dashes"
-        ));
+        return Err(ManifestError::BadName { section });
     }
 
     let layer = match grid.get("layer").and_then(Value::as_str) {
         Some("base") => Layer::Base,
         Some("island") => Layer::Island,
-        _ => return Err(format!("{of}: `layer` must be \"base\" or \"island\"")),
+        _ => return Err(ManifestError::BadLayer { section }),
     };
-    let (west, north) = (finite(grid, "west", &of)?, finite(grid, "north", &of)?);
+    let (west, north) = (finite(grid, "west", &section)?, finite(grid, "north", &section)?);
     let entry = Entry {
-        territory: text(grid, "territory", &of)?,
-        proj: text(grid, "proj", &of)?,
-        datum: text(grid, "datum", &of)?,
+        territory: text(grid, "territory", &section)?,
+        proj: text(grid, "proj", &section)?,
+        datum: text(grid, "datum", &section)?,
         every: match grid.get("every").and_then(Value::as_u64) {
-            Some(n) if n >= 1 => usize::try_from(n).map_err(|e| format!("{of}: `every`: {e}"))?,
-            _ => return Err(format!("{of}: `every` must be a whole number, at least 1")),
+            Some(n) if n >= 1 => whole(n, "every", &section)?,
+            _ => return Err(ManifestError::EveryBelowOne { section }),
         },
         layer,
-        within: positive(grid, "within", &of)?,
-        columns: count(grid, "columns", &of)?,
-        rows: count(grid, "rows", &of)?,
+        within: positive(grid, "within", &section)?,
+        columns: count(grid, "columns", &section)?,
+        rows: count(grid, "rows", &section)?,
         west,
         north,
-        step_lon: positive(grid, "stepLon", &of)?,
-        step_lat: positive(grid, "stepLat", &of)?,
+        step_lon: positive(grid, "stepLon", &section)?,
+        step_lat: positive(grid, "stepLat", &section)?,
         name,
     };
     let east = west + (entry.columns - 1) as f64 * entry.step_lon;
     let south = north - (entry.rows - 1) as f64 * entry.step_lat;
 
     if !(-180.0..=180.0).contains(&west) || !(-180.0..=180.0).contains(&east) {
-        return Err(format!("{of}: its longitudes ({west} to {east}) out of -180° to 180°"));
+        return Err(ManifestError::LongitudesOutOfRange { section, west, east });
     }
     if !(-90.0..=90.0).contains(&south) || !(-90.0..=90.0).contains(&north) {
-        return Err(format!("{of}: its latitudes ({south} to {north}) out of -90° to 90°"));
+        return Err(ManifestError::LatitudesOutOfRange { section, south, north });
     }
 
     Ok(entry)
 }
 
-/// The manifest of a file's text; an error saying which grid and field is wrong
-pub fn parse(json: &str) -> Result<Manifest, String> {
-    let root: Value = serde_json::from_str(json).map_err(|e| format!("not JSON: {e}"))?;
+/// The manifest of a file's text
+///
+/// # Errors
+///
+/// A [`ManifestError`] naming the grid and the field at fault, when the text is not JSON or a field does not hold.
+pub fn parse(json: &str) -> Result<Manifest, ManifestError> {
+    let root: Value = serde_json::from_str(json).map_err(ManifestError::NotJson)?;
     let grids = root
         .get("grids")
         .and_then(Value::as_array)
-        .ok_or("`grids` must be an array of grids")?
+        .ok_or(ManifestError::NoGridArray)?
         .iter()
         .enumerate()
         .map(|(i, grid)| entry(grid, i))
@@ -149,25 +280,26 @@ pub fn parse(json: &str) -> Result<Manifest, String> {
         .enumerate()
         .find(|(i, g)| grids[..*i].iter().any(|other| other.name == g.name))
     {
-        return Err(format!("grid `{}` given twice", twice.1.name));
+        return Err(ManifestError::GivenTwice {
+            name: twice.1.name.clone(),
+        });
     }
     if let Some(after) = grids
         .windows(2)
         .find(|pair| pair[0].layer == Layer::Island && pair[1].layer == Layer::Base)
     {
-        return Err(format!(
-            "grid `{}`: the base grids come before the islands",
-            after[1].name
-        ));
+        return Err(ManifestError::BaseAfterIsland {
+            name: after[1].name.clone(),
+        });
     }
     if !grids.iter().any(|g| g.layer == Layer::Base) {
-        return Err("no base grid".into());
+        return Err(ManifestError::NoBaseGrid);
     }
 
     Ok(Manifest {
-        margin: positive(&root, "margin", "the manifest")?,
-        fade: positive(&root, "fade", "the manifest")?,
-        island_edge: positive(&root, "islandEdge", "the manifest")?,
+        margin: positive(&root, "margin", &Section::Top)?,
+        fade: positive(&root, "fade", &Section::Top)?,
+        island_edge: positive(&root, "islandEdge", &Section::Top)?,
         grids,
     })
 }
@@ -242,7 +374,7 @@ mod tests {
             ),
             ("\"grids\": [", "\"grids\": {", "not JSON"),
         ] {
-            let error = parse(&broken(from, to)).unwrap_err();
+            let error = parse(&broken(from, to)).unwrap_err().to_string();
 
             assert!(error.contains(says), "{to}: {error}");
         }
@@ -253,11 +385,10 @@ mod tests {
         let island = grids.pop().unwrap();
 
         grids.insert(1, island);
-        assert!(
-            parse(&m.to_string())
-                .unwrap_err()
-                .contains("the base grids come before the islands")
-        );
+        assert!(matches!(
+            parse(&m.to_string()),
+            Err(ManifestError::BaseAfterIsland { .. })
+        ));
     }
 
     #[test]

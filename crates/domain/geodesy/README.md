@@ -8,10 +8,9 @@
 ```mermaid
 flowchart LR
   geodesy["isard-geodesy<br/>ellipsoids · geoid · projections · convergence"]
-  geodesy --> core["isard-core<br/>the camera's flat views, the relief raised"]
-  geodesy --> formats["isard-tiles3d, isard-lidar<br/>tiles placed on the body"]
-  geodesy --> engine["isard-wgpu<br/>3D Tiles and point clouds lifted by the geoid"]
-  geodesy --> cli["isard-tools<br/>data prepared before the map"]
+  geodesy --> view["the map's camera<br/>its flat views, the relief raised"]
+  geodesy --> placed["the 3D Tiles and point clouds<br/>placed on the body, lifted by the geoid"]
+  geodesy --> cli["the command line<br/>data prepared before the map"]
   geodesy --> sdk["isard_geodesy_bg.wasm (feature module)<br/>the SDK's built-in CRSs"]
 ```
 
@@ -25,6 +24,7 @@ cargo test -p isard-geodesy     # the unit tests, and PROJ's reference points (t
 | `geoid` | the IGN's geoid grids over mainland France (RAF20) and overseas: altitudes to heights above the ellipsoid (`data/geoid/`, made by `scripts/dev/geoid.ts`) |
 | `projection` | Lambert-93, the CC zones and the polar stereographic grids (`Conic`), the UTM zones and the overseas territories' grids (`Transverse`, Krüger's series), forward and inverse, with the meridians' convergence and the scale factor (`convergence_and_scale`) |
 | `crs` | the CRSs built in by EPSG code or name (`epsg_code`, as `data/crs.ts`'s `epsgCode`): longitudes and latitudes, Web Mercator and the projections |
+| `file_crs` | the CRS a file says it is in (its WKT, a proj4 definition, an EPSG name: `read`), and whether its altitudes are above the geoid by default (`geoid_by_default`) |
 | `orientation` | a vehicle's attitude (heading, pitch, roll as iTowns reads them), turned from a grid's north to the true north |
 
 ## Checked against PROJ

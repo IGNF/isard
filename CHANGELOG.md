@@ -44,6 +44,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (what touches the outside). `bun run lint` fails on a crate of `crates/` outside these folders or depending on a
   level above its own (`scripts/lint/dependency-rule.ts`).
 
+- `isard_geodesy::wkt` renamed `isard_geodesy::file_crs`, after what it reads: the CRS a file says it is in (its WKT,
+  a proj4 definition or an EPSG name) and whether its altitudes are above the geoid. Its functions and `FileCrs` are
+  unchanged.
+
 ### Fixed
 
 - 3D Tiles, Gaussian splats and models drawn again in Firefox with WebGPU: the splats drawn off the frame left group

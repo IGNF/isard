@@ -126,7 +126,7 @@ decoder (`isard_points_bg.wasm`) loaded with the first chunk.
 ## CRS and heights
 
 The positions are reprojected as they are decoded: the CRS of the file comes from its WKT (or a Potree's proj4
-definition, an EPT's EPSG name), read by the engine (`isard_geodesy::wkt`, the browser's and the native engine's), its
+definition, an EPT's EPSG name), read by the engine (`isard_geodesy::file_crs`, the browser's and the native engine's), its
 EPSG code naming a built-in CRS (Lambert-93, the CC zones, UTM: see [projections](../guide/projections)) or one
 registered with `registerCrs`; `crs` gives another (`proj4('EPSG:2992')`, or any object with `forward` and `inverse`).
 Natively the same: the CRS built in, the application's own only when it is not (`add_point_cloud`'s `resolve`). The
