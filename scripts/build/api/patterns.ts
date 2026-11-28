@@ -2,8 +2,9 @@
  * The patterns of the public API: what the declarations describe, in the terms the targets write them in. A pattern
  * reads the declarations carrying its keys; a target writes each pattern it knows.
  *
- * - feature layer: an options struct with `layer` (lines, circles, fills): its style, its creation's options, the
- *   engine's calls adding and replacing its geometry, the engine calls of its fields
+ * - feature layer: a class with `method` (lines, circles, fills): what its constructor takes first (`deps`), its
+ *   options and style, its creation's options, the engine's calls adding and replacing its geometry, the engine calls
+ *   of its fields
  * - setting: a field of a struct with `settings` (the camera's limits, the background): a setter, a getter where the
  *   map keeps the value as given, the engine's call, the option the bindings take again
  */
@@ -21,7 +22,16 @@ import {
   upperFirst,
 } from './model.ts';
 
+/** What a class's constructor takes first (`deps = "map: GeoMap"`): a name and its TypeScript type */
+export interface Dependency {
+  name: string;
+  type: string;
+}
+
 export interface FeatureLayer {
+  /** Its class's documentation, and what its constructor takes before its options */
+  doc: string;
+  deps: Dependency[];
   options: Declared;
   style: Declared;
   /** The style every feature layer shares (`flatten`), and the style's own fields */
@@ -71,24 +81,27 @@ const call = (api: Api, owner: Declared, key: string): Call & { name: string } =
 
 const featureLayers = (api: Api): FeatureLayer[] =>
   api.items
-    .filter((item) => item.kind === 'struct' && item.api.layer)
-    .map((options) => {
-      const method = String(options.api.method);
-      const style = structOf(api, String(options.api.style));
+    .filter((item) => item.kind === 'class' && item.api.method)
+    .map((declared) => {
+      const method = String(declared.api.method);
+      const options = structOf(api, String(declared.api.options));
+      const style = structOf(api, String(declared.api.style));
       const flat = style.fields?.find((f) => f.api.flatten);
 
       return {
+        doc: declared.doc,
+        deps: declared.deps ?? [],
         options,
         style,
         base: flat ? structOf(api, flat.type) : undefined,
         own: (style.fields ?? []).filter((f) => !f.api.flatten),
         creation: (options.fields ?? []).filter((f) => f.api.option),
-        layer: String(options.api.layer),
+        layer: declared.name,
         method,
         kind: lowerFirst(method.replace(/^add/, '')),
-        rows: String(options.api.rows),
-        add: call(api, options, 'engine_add'),
-        set: call(api, options, 'engine_set'),
+        rows: String(declared.api.rows),
+        add: call(api, declared, 'engine_add'),
+        set: call(api, declared, 'engine_set'),
       };
     })
     .sort((a, b) => a.method.localeCompare(b.method));

@@ -2,7 +2,8 @@
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
 /** The feature layers declared in Rust: their styles and options, their defaults, their layers */
 
-import type { FeatureTime, LayerHost, Placement } from '../types.ts';
+import type { GeoMap } from '../map.ts';
+import type { FeatureTime, Placement } from '../types.ts';
 import type { Ramp } from '../util/color.ts';
 import type { Properties } from '../util/geojson.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
@@ -44,7 +45,7 @@ export interface DotStyle<P = Properties> extends BaseStyle<P> {
   facing: 'screen' | 'ground';
 }
 
-/** Dots from GeoJSON points */
+/** What `addDots` takes */
 export interface DotOptions<P = Properties> extends Partial<DotStyle<P>>, Placement {
   /** Point features */
   data: FeatureLayerData<P>;
@@ -61,14 +62,13 @@ export const dotStyle = <P>(options: DotOptions<P>): DotStyle<P> => {
 
 /** Dots from GeoJSON points */
 export class DotLayer<P = Properties> extends FeatureLayer<P, DotStyle<P>> {
-  /** @internal `lifted`: DotOptions's */
-  constructor(
-    map: LayerHost,
-    data: FeatureLayerData<P>,
-    style: DotStyle<P>,
-    private readonly options: { lifted?: boolean | undefined } = {},
-  ) {
-    super(map, data, style);
+  /** The options of its creation: a change makes the layer anew */
+  private readonly creation: { lifted?: boolean | undefined };
+
+  /** @internal Made and placed by `map.addDots` */
+  constructor(map: GeoMap, options: DotOptions<P>) {
+    super(map, options.data, dotStyle(options));
+    this.creation = { lifted: options.lifted };
   }
 
   /** @internal */
@@ -78,14 +78,14 @@ export class DotLayer<P = Properties> extends FeatureLayer<P, DotStyle<P>> {
 
   /** @internal */
   protected add(engine: Engine): number {
-    const a = engineArrays.points(this.rows, this.options);
+    const a = engineArrays.points(this.rows, this.creation);
 
     return engine.addDots(a.points, a.feature, this.rows.length);
   }
 
   /** @internal */
   protected upload(engine: Engine, id: number): void {
-    const a = engineArrays.points(this.rows, this.options);
+    const a = engineArrays.points(this.rows, this.creation);
 
     engine.setDots(id, a.points, a.feature);
   }
@@ -166,15 +166,14 @@ export const addFeatureLayer = <P>(
 
 import {
   DotLayer,
-  dotStyle,
   type DotOptions,
 } from './data/features.api.ts';
 import type { Layer } from './layers/layers.ts';
+import type { GeoMap } from './map.ts';
 import { rgb, type Settings } from './settings.ts';
-import type { LayerHost } from './types.ts';
 import type { Engine } from './wasm/isard_webgpu.js';
 
-/** What `GeoMap` gives its generated methods: its settings, its engine, a frame, a layer's place */
+/** What `GeoMap` gives its generated methods: its settings, its engine, a frame, a layer's place, itself */
 export abstract class GeoMapApi {
   /** @internal */
   protected abstract readonly settings: Settings;
@@ -183,12 +182,12 @@ export abstract class GeoMapApi {
   abstract requestRender(): void;
   /** @internal */
   protected abstract place<L extends Layer>(layer: L, before: Layer | undefined): L;
-  /** @internal The map, as its layers see it */
-  protected abstract get host(): LayerHost;
+  /** @internal The map itself, as a GeoMap: what the layers it makes take first (their `deps`) */
+  protected abstract get host(): GeoMap;
 
   /** Dots from GeoJSON points */
   addDots<P = Record<string, unknown>>(options: DotOptions<P>): DotLayer<P> {
-    return this.place(new DotLayer<P>(this.host, options.data, dotStyle(options), { lifted: options.lifted }), options.before);
+    return this.place(new DotLayer<P>(this.host, options), options.before);
   }
 
   /** Highest tilt (default 60) */

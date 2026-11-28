@@ -9,10 +9,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - The public API declared once in Rust and generated (prototype, on the feature layers and the camera's limits): inert
   `cfg_attr(isard_api, api(...))` attributes on the engine's declarations, read into `scripts/build/api.json`, the
-  contract kept in git, from which wasm-facade (0.1.0, from crates.io and npm) writes the TypeScript facade, the React
-  components, `<isard-map>`'s attributes and the Python methods, isard's targets its plugins. The generated code is in
-  whole files, not in git, written first by `bun run build` (`bun run api` alone): `GeoMap` extends the generated
-  `GeoMapApi`, `GeoMapOptions` the generated `GeoMapSettings`, Python's `Map` the generated `MapApi`.
+  contract kept in git, from which wasm-facade (0.3.0, from crates.io and npm, its extractor in the npm package)
+  writes the TypeScript facade, the React components, `<isard-map>`'s attributes and the Python methods, isard's
+  targets its plugins. The generated code is in whole files, not in git, written first by `bun run build` (`bun run
+  api` alone): `GeoMap` extends the generated `GeoMapApi`, `GeoMapOptions` the generated `GeoMapSettings`, Python's
+  `Map` the generated `MapApi`. A feature layer's class is declared in Rust with what its constructor takes first
+  (`deps = "map: GeoMap"`, the type's module in `wasm-facade.toml`'s `[imports]`): `new LineLayer(map, options)`, made
+  and placed by `map.addLines(options)`; a property is a pair of methods (`accessors = "methods"`, `getMaxPitch()` /
+  `setMaxPitch(value)`).
 
 ### Changed
 

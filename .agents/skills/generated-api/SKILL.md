@@ -13,7 +13,9 @@ languages.
 
 | Notion | Rust declaration | Generated |
 |---|---|---|
-| a layer's options, their defaults | struct with `api(layer)` / `api(default = "…")` | TS options, defaults, React, Python |
+| a feature layer's class | `impl` block never compiled (`#[cfg(isard_api)] #[api(class, options = "…", style = "…", method = "…", …)]`) | the class, the map's `add…` method, React's component, Python's `add_…` |
+| what a class's constructor takes first | `deps = "map: GeoMap"` on its `impl` block, the type's module in `wasm-facade.toml`'s `[imports]` | `constructor(map: GeoMap, options)`; never set afterwards |
+| a layer's options, their defaults | struct with `api(options)`, its fields `api(default = "…")` | TS options, defaults, React, Python |
 | setting changeable after creation | field with `engine = "<jsName>"`, `store`, `getter` | setter, getter (the copy kept in the generated facade, `settings.<store>`), attribute of `<isard-map>`, Python method |
 | event | enum with `api(events, host = "…")`, one variant per event | `interface …Events`, `on(type, listener)` that returns the stop, protected `emit` |
 | callback | `js_sys::Function` parameter with `callback = "(…) => …"` | the typed parameter |
@@ -50,5 +52,9 @@ This layer stays thin and stable. A domain rule or a computation never goes ther
 - Docs written in TS for a member declared in Rust.
 - A `*.api.ts` file modified by hand (it will be overwritten at the next build).
 - A public member added to a hand-written base class of generated classes (`FeatureLayer`).
-- A getter named other than `getX()`: getters are methods everywhere, as wasm-facade generates them (`getMaxPitch`)
-  and as MapLibre names them (`getStyle`, `getPaintProperty`); no read-only property.
+- A getter named other than `getX()`: getters are methods everywhere, as wasm-facade generates them (`getMaxPitch`;
+  `accessors = "methods"` in `wasm-facade.toml`) and as MapLibre names them (`getStyle`, `getPaintProperty`); no
+  read-only property.
+- A dependency set after construction (`layer.map = …`, an `attach(map)`), or the engine kept in a layer's field: the
+  map replaces its engine (the placeholder until `GeoMap.create` adopts the real one, a new one after a GPU loss), so
+  a layer reads it from the map (`this.map.engine`) or gets it as a parameter (`attach(engine)`).

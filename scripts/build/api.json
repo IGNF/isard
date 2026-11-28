@@ -252,14 +252,31 @@
     },
     {
       "api": {
+        "class": true,
+        "deps": "map: GeoMap",
         "engine_add": "addCircles",
         "engine_set": "setCircles",
-        "layer": "CircleLayer",
         "method": "addCircles",
+        "options": "CircleOptions",
         "rows": "points",
         "style": "CircleStyle"
       },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
       "doc": "Discs from GeoJSON points, styled per feature",
+      "kind": "class",
+      "methods": [],
+      "name": "CircleLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `addCircles` takes: the data and the style",
       "fields": [
         {
           "api": {
@@ -408,14 +425,31 @@
     },
     {
       "api": {
+        "class": true,
+        "deps": "map: GeoMap",
         "engine_add": "addFills",
         "engine_set": "setFills",
-        "layer": "FillLayer",
         "method": "addFills",
+        "options": "FillOptions",
         "rows": "polygons",
         "style": "FillStyle"
       },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
       "doc": "Filled polygons from GeoJSON (holes included), styled per feature; over the relief they lie on the ground",
+      "kind": "class",
+      "methods": [],
+      "name": "FillLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `addFills` takes: the data and the style",
       "fields": [
         {
           "api": {
@@ -458,14 +492,31 @@
     },
     {
       "api": {
+        "class": true,
+        "deps": "map: GeoMap",
         "engine_add": "addLines",
         "engine_set": "setLines",
-        "layer": "LineLayer",
         "method": "addLines",
+        "options": "LineOptions",
         "rows": "lines",
         "style": "LineStyle"
       },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
       "doc": "Lines from GeoJSON (line strings, and polygon outlines), styled per feature",
+      "kind": "class",
+      "methods": [],
+      "name": "LineLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `addLines` takes: the data, the style, the options of the layer's creation",
       "fields": [
         {
           "api": {

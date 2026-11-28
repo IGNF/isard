@@ -39,10 +39,11 @@ describe('names and types', () => {
 });
 
 describe('patterns', () => {
-  test('a feature layer: its style, its creation options, its engine calls', () => {
+  test('a feature layer: its dependencies, its style, its creation options, its engine calls', () => {
     const [dots] = model.featureLayers;
 
     expect(dots?.kind).toBe('dots');
+    expect(dots?.deps).toEqual([{ name: 'map', type: 'GeoMap' }]);
     expect(dots?.base?.name).toBe('BaseStyle');
     expect(dots?.creation.map((f) => f.name)).toEqual(['lifted']);
     expect(dots?.add.params.map((p) => p.name)).toEqual(['points', 'feature', 'feature_count']);
@@ -70,7 +71,7 @@ test('a region replaced between its markers, the rest kept', () => {
   expect(() => region(file, 'y', '', '//')).toThrow('no region');
 });
 
-/** The configuration the targets get: isard's targets read none of it */
+/** The configuration the targets get: isard's targets read only its `[imports]` */
 const config: Config = {
   root: fixtures,
   extractor: [],
@@ -81,7 +82,17 @@ const config: Config = {
   types: {},
   format: {},
   targets: {},
+  inputs: [],
+  cache: '',
+  accessors: 'methods',
+  imports: { GeoMap: 'packages/typescript/src/map.ts' },
 };
+
+test('a dependency whose type is not in [imports]', () => {
+  expect(() => typescript.outputs({ api, config: { ...config, imports: {} }, options: {} })).toThrow(
+    'the dependency type GeoMap is not in',
+  );
+});
 
 /** A target's outputs as one text: each path (and region) before its text */
 const shown = (target: Target): string =>

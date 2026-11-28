@@ -17,7 +17,7 @@
         "puppeteer-core": "24.10.0",
         "ts-json-schema-generator": "2.9.0",
         "typescript": "~6.0.2",
-        "wasm-facade": "0.1.0",
+        "wasm-facade": "0.3.0",
       },
     },
     "apps/bench": {
@@ -1536,6 +1536,8 @@
 
     "smart-buffer": ["smart-buffer@4.2.0", "", {}, "sha512-94hK0Hh8rPqQl2xXc3HsaBoOXKV20MToPkcXvwbISWLEs+64sBq5kFgn2kJDHb1Pry9yrP0dxrCI9RRci7RXKg=="],
 
+    "smol-toml": ["smol-toml@1.9.1", "", {}, "sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ=="],
+
     "socks": ["socks@2.8.10", "", { "dependencies": { "ip-address": "^10.1.1", "smart-buffer": "^4.2.0" } }, "sha512-e0VyvkVTwVYViNovRkZ9aodhxVlyoMn7eJhVUPxZ+eK9P/7CBkxvvsBOHqFPEH416726W8tLXXXjKwqgTErrCQ=="],
 
     "socks-proxy-agent": ["socks-proxy-agent@8.0.5", "", { "dependencies": { "agent-base": "^7.1.2", "debug": "^4.3.4", "socks": "^2.8.3" } }, "sha512-HehCEsotFqbPW9sJ8WVYB6UbmIMv7kUUORIF2Nncq4VQvBfNBLibW9YZR5dlYCSUhwcD628pRllm7n+E+YTzJw=="],
@@ -1690,7 +1692,7 @@
 
     "walker": ["walker@1.0.8", "", { "dependencies": { "makeerror": "1.0.12" } }, "sha512-ts/8E8l5b7kY0vlWLewOkDXMmPdLcVV4GmOQLyxuSswIJsweeFZtAsMF7k1Nszz+TYBQrlYRmzOnr398y1JemQ=="],
 
-    "wasm-facade": ["wasm-facade@0.1.0", "", { "bin": { "wasm-facade": "dist/cli.js" } }, "sha512-Q+E5dkPbE0xxnMsvYMy+EIpEodCKSq7iVrfpZkEejpc4b4zutcaOH3FBHe5PJN+m6OoQWIkPcQXWHzFeqpkyvw=="],
+    "wasm-facade": ["wasm-facade@0.3.0", "", { "dependencies": { "smol-toml": "^1.9.1" }, "bin": { "wasm-facade": "dist/cli.js" } }, "sha512-uXuiH599cetjBElr39e0zEXUeMUwBNXzSdxW5aW//W1L/JjeLbEuKpDuDVsDM1+sY25RVqq74Fhv8ioNwJTBXA=="],
 
     "wcwidth": ["wcwidth@1.0.1", "", { "dependencies": { "defaults": "^1.0.3" } }, "sha512-XHPEwS0q6TaxcvG85+8EYkbiCux2XtWG2mkc47Ng2A77BQu9+DqIOJldST4HgPkuea7dvKSj5VgX3P1d4rW8Tg=="],
 

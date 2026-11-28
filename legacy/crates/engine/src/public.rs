@@ -7,10 +7,13 @@
 //!
 //! The vocabulary of an `api(…)` attribute:
 //!
-//! - on an options' struct: `layer` (the layer's class), `method` (the map's method adding it), `rows` (the geometry its
-//!   data is read as, and the converter giving the engine's arrays), `engine_add` and `engine_set` (the engine's calls
-//!   adding and replacing its geometry, their arguments bound by name to what the converter gives), `style` (the
-//!   struct of its style)
+//! - on a feature layer's class (an `impl` block never compiled, `#[cfg(isard_api)]`, its attribute bare): `class`,
+//!   `deps` (what its constructor takes first, `"map: GeoMap"`: TypeScript types, their modules in `wasm-facade.toml`'s
+//!   `[imports]`), `options` (the struct of the map's method's options), `style` (the struct of its style), `method`
+//!   (the map's method adding it), `rows` (the geometry its data is read as, and the converter giving the engine's
+//!   arrays), `engine_add` and `engine_set` (the engine's calls adding and replacing its geometry, their arguments bound
+//!   by name to what the converter gives)
+//! - on a layer's options: `options` (a declaration without other keys)
 //! - on a field: `ts` (its TypeScript type when its Rust type does not say it), `default` (a TypeScript literal),
 //!   `slot` (where a styled value goes in a feature's style: 0 color, 1 second color, 2 size, 3 second size),
 //!   `engine` and `convert` (an engine call made with the value, through a named converter), `option` (an option of

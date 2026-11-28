@@ -64,17 +64,21 @@ pub enum AltitudeReference {
 }
 
 /// Lines from GeoJSON (line strings, and polygon outlines), styled per feature
-#[cfg_attr(
-    isard_api,
-    api(
-        method = "addLines",
-        layer = "LineLayer",
-        style = "LineStyle",
-        rows = "lines",
-        engine_add = "addLines",
-        engine_set = "setLines"
-    )
+#[cfg(isard_api)]
+#[api(
+    class,
+    options = "LineOptions",
+    style = "LineStyle",
+    deps = "map: GeoMap",
+    method = "addLines",
+    rows = "lines",
+    engine_add = "addLines",
+    engine_set = "setLines"
 )]
+impl LineLayer {}
+
+/// What `addLines` takes: the data, the style, the options of the layer's creation
+#[cfg_attr(isard_api, api(options))]
 pub struct LineOptions {
     /// LineString and MultiLineString features, the rings of Polygon and MultiPolygon features drawn as lines; or a
     /// GeoArrow table of them (`geoarrow.linestring`, `.multilinestring`, `.polygon`, `.multipolygon`, `.wkb`)
@@ -124,17 +128,21 @@ pub struct CircleStyle {
 }
 
 /// Discs from GeoJSON points, styled per feature
-#[cfg_attr(
-    isard_api,
-    api(
-        method = "addCircles",
-        layer = "CircleLayer",
-        style = "CircleStyle",
-        rows = "points",
-        engine_add = "addCircles",
-        engine_set = "setCircles"
-    )
+#[cfg(isard_api)]
+#[api(
+    class,
+    options = "CircleOptions",
+    style = "CircleStyle",
+    deps = "map: GeoMap",
+    method = "addCircles",
+    rows = "points",
+    engine_add = "addCircles",
+    engine_set = "setCircles"
 )]
+impl CircleLayer {}
+
+/// What `addCircles` takes: the data and the style
+#[cfg_attr(isard_api, api(options))]
 pub struct CircleOptions {
     /// Point and MultiPoint features, or a GeoArrow table of them (`geoarrow.point`, `.multipoint`, `.wkb`)
     #[cfg_attr(isard_api, api(ts = "FeatureLayerData<P>"))]
@@ -153,17 +161,21 @@ pub struct FillStyle {
 }
 
 /// Filled polygons from GeoJSON (holes included), styled per feature; over the relief they lie on the ground
-#[cfg_attr(
-    isard_api,
-    api(
-        method = "addFills",
-        layer = "FillLayer",
-        style = "FillStyle",
-        rows = "polygons",
-        engine_add = "addFills",
-        engine_set = "setFills"
-    )
+#[cfg(isard_api)]
+#[api(
+    class,
+    options = "FillOptions",
+    style = "FillStyle",
+    deps = "map: GeoMap",
+    method = "addFills",
+    rows = "polygons",
+    engine_add = "addFills",
+    engine_set = "setFills"
 )]
+impl FillLayer {}
+
+/// What `addFills` takes: the data and the style
+#[cfg_attr(isard_api, api(options))]
 pub struct FillOptions {
     /// Polygon and MultiPolygon features, or a GeoArrow table of them (`geoarrow.polygon`, `.multipolygon`, `.wkb`)
     #[cfg_attr(isard_api, api(ts = "FeatureLayerData<P>"))]
