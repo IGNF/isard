@@ -21,6 +21,10 @@ A crate of `crates/` never depends on one of `legacy/` (`bun run lint`, `scripts
 target is rebuilt notion by notion, not on the code it replaces, so that `legacy/` can go once everything is ported.
 The reverse is allowed, and `apps/` and `packages/` use both.
 
+The target's crates are pure libraries: no `wasm-bindgen`, no `cdylib`. Their WebAssembly modules for the SDK are
+built by the entry points of [`bindings/`](../bindings/README.md), one crate per module (`bindings/geodesy` for
+`isard-geodesy`), which hold the JavaScript boundary and no computation.
+
 ## Where to start
 
 Today, most code is in `legacy/crates/` and in the TypeScript package; the target column says where the same work

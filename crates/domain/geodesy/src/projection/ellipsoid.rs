@@ -135,15 +135,16 @@ const fn const_sqrt(x: f64) -> f64 {
     r
 }
 
-/// The sine and cosine of an angle (radians): in the geodesy module, libm's `sincos`, one reduction of the angle for
-/// both (`f64::sin_cos` on WebAssembly takes two, a third slower), what the SDK's points take a point at a time; the
-/// platform's elsewhere, the engine's few a frame without libm's bytes
+/// The sine and cosine of an angle (radians). With the feature `libm-sincos` on WebAssembly (the geodesy module,
+/// `bindings/geodesy`), libm's `sincos`: one reduction of the angle for both, where `f64::sin_cos` takes two and is a
+/// third slower; the SDK's points take this path one at a time. Elsewhere the platform's: the engine projects few
+/// points a frame and spares libm's bytes
 #[must_use]
 #[inline]
 pub fn sin_cos(x: f64) -> (f64, f64) {
-    #[cfg(all(target_arch = "wasm32", feature = "module"))]
+    #[cfg(all(target_arch = "wasm32", feature = "libm-sincos"))]
     return libm::sincos(x);
-    #[cfg(not(all(target_arch = "wasm32", feature = "module")))]
+    #[cfg(not(all(target_arch = "wasm32", feature = "libm-sincos")))]
     return x.sin_cos();
 }
 

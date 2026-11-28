@@ -11,7 +11,7 @@ flowchart LR
   geodesy --> view["the map's camera<br/>its flat views, the relief raised"]
   geodesy --> placed["the 3D Tiles and point clouds<br/>placed on the body, lifted by the geoid"]
   geodesy --> cli["the command line<br/>data prepared before the map"]
-  geodesy --> sdk["isard_geodesy_bg.wasm (feature module)<br/>the SDK's built-in CRSs"]
+  geodesy --> sdk["isard_geodesy_bg.wasm (bindings/geodesy)<br/>the SDK's built-in CRSs"]
 ```
 
 ```sh
@@ -38,7 +38,7 @@ meridians' convergence and the scale factor. `tests/proj.rs` reads it (forward a
 ## In the SDK
 
 The SDK's built-in CRSs (`packages/typescript/src/geodesy/crs.ts`) are a facade over this crate's WebAssembly module
-(feature `module`, `src/module.rs`, `isard_geodesy_bg.wasm`): embedded in the package and compiled at its import, its
+(`isard_geodesy_bg.wasm`, built by the crate `isard-bindings-geodesy` in `bindings/geodesy`): embedded in the package and compiled at its import, its
 calls synchronous, arrays of points converted in one call. `bun run build` makes it.
 
 ## The geoid's grids
@@ -53,8 +53,8 @@ scripts/dev/geoid.ts`, a reference point in `tests/fixtures/geoid.json` and `isa
 - **A crate of its own, at the centre.** Geodesy is owned by its own trade: a geodesy team changes the geoid or a
   projection here without knowing the engine or the page, and every other crate, the SDK and the command line take the
   same numbers from it. It depends on no other isard crate.
-- **Pure: no GPU, no browser, no I/O.** wasm-bindgen only behind the `module` feature (`scripts/lint/dependency-rule.ts`):
-  the same code runs in the map, in the SDK and natively.
+- **Pure: no GPU, no browser, no I/O.** No wasm-bindgen (`scripts/lint/dependency-rule.ts`): its JavaScript boundary is
+  `bindings/geodesy`, and the same code runs in the map, in the SDK and natively.
 - **Tested against an external reference.** The acceptance tests in `tests/` go through the public API only and compare
   with PROJ, the reference a geodesist trusts; the unit tests inline at the end of each module (`mod tests`) see its
   private items. The grids are the crate's own data, in `data/` (`scripts/lint/crate-layout.ts` keeps data out of `src/`),

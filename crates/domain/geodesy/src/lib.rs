@@ -11,7 +11,9 @@
 //! - `file_crs`: the CRS a file says it is in (its WKT, a proj4 definition, an EPSG name), and whether its altitudes are
 //!   above the geoid by default
 //! - `orientation`: a vehicle's attitude, turned from a grid's north to the true north
-//! - `module` (feature `module`): the geodesy module, the SDK's CRSs on the crate (`data/crs.ts`)
+//!
+//! The SDK reaches these computations through the geodesy module (`isard_geodesy_bg.wasm`), whose JavaScript boundary
+//! lives in its own crate, `isard-bindings-geodesy` (`bindings/geodesy`).
 
 #![forbid(unsafe_code)]
 
@@ -19,7 +21,5 @@ pub mod body;
 pub mod crs;
 pub mod file_crs;
 pub mod geoid;
-#[cfg(feature = "module")]
-mod module;
 pub mod orientation;
 pub mod projection;

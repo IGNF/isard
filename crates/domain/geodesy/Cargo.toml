@@ -9,19 +9,17 @@ authors.workspace = true
 repository.workspace = true
 description = "The domain computations of isard, pure: the bodies' ellipsoids and their ECEF and east-north-up frames, the French geoid, the built-in projections forward and inverse with their meridians' convergence and scale factor, attitudes turned to true north"
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
 [dependencies]
 glam.workspace = true
-wasm-bindgen = { workspace = true, optional = true }
-# sincos in the geodesy module (`projection::sin_cos`): Rust's own sin_cos on WebAssembly computes the two apart
+# The sine and cosine together on WebAssembly (`projection::sin_cos`, feature `libm-sincos`): Rust's own sin_cos
+# there computes the two apart
 libm = { version = "0.2", optional = true }
 
 [features]
-# The geodesy module (isard_geodesy_bg.wasm): the SDK's coordinate reference systems on this crate, built apart by
-# scripts/build/build.ts and embedded in the package
-module = ["dep:wasm-bindgen", "dep:libm"]
+# On WebAssembly, the projections' sine and cosine computed together by libm's `sincos`, a third faster than Rust's
+# own. The geodesy module turns it on (bindings/geodesy): the SDK's points go through the projections one at a time.
+# The engine leaves it off: it projects few points a frame and spares libm's bytes
+libm-sincos = ["dep:libm"]
 
 [lints]
 workspace = true

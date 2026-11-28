@@ -1,0 +1,24 @@
+[package]
+name = "isard-bindings-geodesy"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The geodesy module (isard_geodesy_bg.wasm): the SDK's built-in coordinate reference systems exposed to JavaScript, the computations isard-geodesy's"
+
+# One WebAssembly file, built by scripts/build/build.ts and embedded in the package
+[lib]
+crate-type = ["cdylib"]
+path = "src/crs.rs"
+
+[dependencies]
+glam.workspace = true
+# The SDK's points go through the projections one at a time: their sine and cosine together
+isard-geodesy = { path = "../../crates/domain/geodesy", features = ["libm-sincos"] }
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

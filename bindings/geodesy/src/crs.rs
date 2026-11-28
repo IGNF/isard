@@ -1,12 +1,12 @@
-//! The geodesy module (`isard_geodesy_bg.wasm`, feature `module`): the SDK's coordinate reference systems
-//! (`packages/typescript/src/data/crs.ts`) on this crate's projections, so that the page, its workers, the engine and
-//! the command line compute them once. Embedded in the package and compiled when it is imported, the calls then
+//! The geodesy module (`isard_geodesy_bg.wasm`): the SDK's coordinate reference systems
+//! (`packages/typescript/src/data/crs.ts`) on `isard-geodesy`'s projections, so that the page, its workers, the engine
+//! and the command line compute them once. Embedded in the package and compiled when it is imported, the calls then
 //! synchronous: a point at a time (its two numbers left in `out`, no allocation), or an array of points converted in
-//! place, one call for all of them.
+//! place, one call for all of them. Only the JavaScript boundary is here: every computation is `isard-geodesy`'s.
 
-use crate::crs::{Crs, epsg_code as code_of};
-use crate::projection::{Conic, Ellipsoid, Projection, Transverse};
 use glam::DVec2;
+use isard_geodesy::crs::{Crs, epsg_code as code_of};
+use isard_geodesy::projection::{Conic, Ellipsoid, Projection, Transverse};
 use std::sync::atomic::{AtomicU64, Ordering};
 use wasm_bindgen::prelude::*;
 

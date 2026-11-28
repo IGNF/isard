@@ -147,7 +147,7 @@ and a tool (the checks, an editor, `cargo`) finds them without being told. Unit 
 Rust has them, are read and changed with the code they test; integration tests through the public API catch what a
 change of the internals breaks for the callers.
 
-**What keeps it true.** `bun run lint` fails, for the crates of `crates/` and `legacy/crates/` and the Rust applications of `apps/`, on a
+**What keeps it true.** `bun run lint` fails, for the crates of `crates/`, `legacy/crates/` and `bindings/` and the Rust applications of `apps/`, on a
 data file in a crate's `src/`, a crate folder other than `src/`,
 `tests/`, `benches/` and `data/`, and code of `src/` that reads a file outside its crate's `src/` and `data/`
 (`include_str!`, `include_bytes!`, a path joined to `CARGO_MANIFEST_DIR`: such a test belongs in `tests/`), through
@@ -326,7 +326,7 @@ format added now follows [the transition rule](./target#the-transition-rule).
 Lambert-93, the CC zones, UTM and the polar grids are written once, in Rust: `crates/domain/geodesy/src/projection`
 ([#499](https://github.com/IGNF/isard/issues/499)), on any ellipsoid. The engine places its flat views with it, the
 command line reprojects files with it, and the SDK's built-in CRSs are a thin facade over it: `geodesy/crs.ts` calls the
-crate's WebAssembly module (`geodesy/module.ts`, `crates/domain/geodesy/src/module.rs`), only the CRSs an application plugs (proj4)
+crate's WebAssembly module (`geodesy/module.ts`, `bindings/geodesy/src/crs.rs`), only the CRSs an application plugs (proj4)
 computed elsewhere. One file of reference points made with PROJ checks them, `tests/fixtures/crs.json`
 ([#497](https://github.com/IGNF/isard/issues/497)): read by `cargo test` and by `bun test` (the facade, `gridNorth`),
 made again by `isard proj-check`. How to change them: [changing the geodesy](./geodesy).

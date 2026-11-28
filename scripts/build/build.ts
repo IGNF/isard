@@ -95,10 +95,10 @@ const MODULES: { name: string; crate: string; cargo: string[]; why: string }[] =
   },
   {
     name: 'isard_geodesy',
-    crate: 'isard_geodesy',
-    cargo: ['-p', 'isard-geodesy', '--features', 'module'],
+    crate: 'isard_bindings_geodesy',
+    cargo: ['-p', 'isard-bindings-geodesy'],
     // Embedded in the package as base64 (below), not a file next to the bundles
-    why: "the built-in CRSs of the SDK (`geodesy/crs.ts`) on crates/domain/geodesy, compiled at the package's import",
+    why: "the built-in CRSs of the SDK (`geodesy/crs.ts`) on crates/domain/geodesy, through bindings/geodesy, compiled at the package's import",
   },
 ];
 /** The module embedded in the package, never fetched: not copied next to the bundles */

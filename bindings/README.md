@@ -1,0 +1,34 @@
+# The WebAssembly modules' bindings
+
+`isard-bindings`: the entry points through which the SDK loads the target's crates in the browser. Each crate here
+builds one WebAssembly file, loaded on its own (`scripts/build/build.ts` builds it, `scripts/build/size.ts` holds its
+size budget).
+
+| Crate | Folder | Its file | What it exposes |
+|---|---|---|---|
+| `isard-bindings-geodesy` | [`geodesy/`](geodesy/) | `isard_geodesy_bg.wasm`, embedded in the package | the SDK's built-in CRSs (`packages/typescript/src/geodesy/module.ts`) on `isard-geodesy`'s projections |
+
+## What goes here
+
+- The JavaScript boundary of a crate of `crates/`: the `#[wasm_bindgen]` functions and types, their names as the SDK
+  calls them (`js_name`), the conversion of their arguments and results (an array of points converted in place, a
+  result left in the module's memory).
+- One crate per WebAssembly file. Two files loaded at different times (one with the first point cloud, another with the
+  first 3D tile) are two crates, so that a page pays only for what it uses.
+- Its features, when a crate of `crates/` has one that only matters to this module (the geodesy module turns on
+  `isard-geodesy`'s `libm-sincos`).
+
+## What does not go here
+
+- A computation. A projection, a decoder, a traversal is written in its crate of `crates/` and tested there, natively;
+  the binding only calls it. A function that does more than convert its arguments, call the crate and convert the
+  result is in the wrong place.
+- A dependency on `legacy/`: a binding wraps the target's crates only (`scripts/lint/dependency-rule.ts`).
+- `wasm-bindgen` in a crate of `crates/`: the target's crates stay pure libraries, without a `module` feature or a
+  `cdylib` crate type.
+
+The former base's modules (`legacy/crates/*`, their `module` feature) keep their own bindings until their notion is
+ported to `crates/`; its binding then moves here.
+
+The rules for a crate's folder are those of every crate: Cargo's layout (`scripts/lint/crate-layout.ts`) and the unit
+tests inline (`scripts/lint/inline-tests.ts`).

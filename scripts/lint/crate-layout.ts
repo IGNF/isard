@@ -1,6 +1,7 @@
 /**
  * Each crate in Cargo's layout (docs/contribute/domain.md, rule 6), checked in `bun run lint`: those of `crates/` (the
- * target architecture), of `legacy/crates/` (the former base, frozen) and the Rust applications of `apps/` (a folder with a `Cargo.toml`, `apps/native`):
+ * target architecture), of `legacy/crates/` (the former base, frozen), the Rust applications of `apps/` (a folder with a
+ * `Cargo.toml`, `apps/native`) and the WebAssembly modules' crates of `bindings/` (`bindings/geodesy`):
  *
  * - at its root only `Cargo.toml`, `README.md`, `build.rs` and the folders `src/` (the code, each module's unit tests
  *   inline at its end, `scripts/lint/inline-tests.ts`), `tests/` (integration and acceptance tests, through the public API),
@@ -20,7 +21,8 @@ import { dirname, join, relative, resolve } from 'node:path';
 const root = join(import.meta.dir, '../..');
 /** The folders gathering crates: the target's and the former base's */
 const crateRoots = [join(root, 'crates'), join(root, 'legacy/crates')];
-const apps = join(root, 'apps');
+/** The folders of entry points, a crate in some of their folders: the applications and the WebAssembly modules */
+const entryPoints = [join(root, 'apps'), join(root, 'bindings')];
 
 const ROOT_FILES = new Set(['Cargo.toml', 'README.md', 'build.rs']);
 const ROOT_FOLDERS = new Set(['src', 'tests', 'benches', 'data']);
@@ -99,7 +101,10 @@ const crateFolders = crateRoots
       ? [folder]
       : folders(folder).filter((sub) => existsSync(join(sub, 'Cargo.toml'))),
   );
-const names = [...crateFolders, ...folders(apps).filter((app) => existsSync(join(app, 'Cargo.toml')))];
+const names = [
+  ...crateFolders,
+  ...entryPoints.flatMap(folders).filter((entryPoint) => existsSync(join(entryPoint, 'Cargo.toml'))),
+];
 const found = names.flatMap(problemsOf);
 
 if (found.length > 0) {
