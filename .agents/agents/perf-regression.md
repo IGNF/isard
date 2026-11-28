@@ -35,7 +35,12 @@ each command.
   grow forever; cut it into parts (32,768 points).
 - **Work at import**: decoding and compiling a module when the SDK loads costs the first image for a map that
   does not use it; do it on first need.
-- **Inlining lost between crates** after moving code: check with a bench before adding `#[inline]`.
+- **Inlining lost between crates** after moving code: check with a bench before adding `#[inline]`. When an entry-point crate (`bindings/`) loops over points and calls the domain crate once per point, the domain
+  crate's call is no longer inlined even with LTO, and `#[inline]` does not bring it back: put the loop in the domain
+  crate (`Crs::forward_many`) and have the binding call it once.
+- **JavaScriptCore code placement**: a ±5 % gap under Bun on code that is identical in the wasm is checked by adding
+  unused functions to the reference module and by swapping the order the two modules are loaded (the second loaded
+  loses on small calls); it is noise, not a regression.
 - **Sorted structure**: a `BTreeMap` walked every frame versus a sorted `Vec` (~0.1 ms on vector-night, #525).
 - **Uploads**: a `queue.write_buffer` of several MB holds the main thread; `create_buffer_init`.
 - **Allocation per frame**: a `Vec` recreated instead of being cleared and reused.
