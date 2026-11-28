@@ -32,7 +32,7 @@ Answer each one before moving to the next; the first one that decides gives the 
    | a **data type displayed** continuously (tiles, point cloud, field, relief, labels, backdrop): its format, its adapter, its style | `isard-layers`, one module per type |
    | a **computation** on the scene (visibility, cut, simulation) | `isard-analysis` |
    | a **question asked to a server** and its answer (geocoding, routing, heights at points, catalog) | `isard-services`, one trait per service |
-   | the logic of a widget (compass, scale, attribution), without DOM | `isard-widgets` (or `isard-map`, open question) |
+   | the logic of a widget (compass, scale, attribution), without DOM | `isard-widgets` |
 
 4. **Split.** A notion that has a "how" and a "what" is split in two: the technique draws, the domain decides and
    sets. Each half exists in **one single** place (the shared notions, below).
