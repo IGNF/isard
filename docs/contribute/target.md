@@ -157,9 +157,6 @@ Still open, with its proposal:
 |---|---|---|---|
 | 8 | Are the names `isard-layers` and `isard-graphic-engine` right? | — | Yes |
 
-A related question from 25 November is open too: in the browser, does fetching by URL (rasters, tilesets) stay in
-isard, or does the application always provide a loader?
-
 ## Decided 28 November 2026
 
 The maintainer decided these points on 28 November 2026, after reading how other engines do the same thing
@@ -202,6 +199,11 @@ thread. The `Tasks` contract stays "a type and input bytes give output bytes", w
 key (for a vector tile, the source tile), so that the tasks of one source tile go to the same worker and keep its
 cache of decoded tiles. On the web, `isard-system::web` hashes the key to choose the worker; natively the key is
 ignored. Request limits, priorities and cancellation belong to `streaming`, not to `Tasks`.
+
+**Fetching by URL** (the question of 25 November) stays in isard: given a URL, isard downloads through the `Fetch`
+port, in the browser as natively. The application can change the requests (headers, tokens, signed URLs) or replace
+the port, as MapLibre's `transformRequest` and `addProtocol`, Cesium's `Resource` and OpenLayers'
+`tileLoadFunction` allow.
 
 ### Vector tiles and the MapLibre style
 
@@ -251,6 +253,19 @@ Whatever is draped on a surface (rasters, vectors) is drawn into a composed page
 drawn into it) changes. Sources not in Web Mercator are reprojected at composition; the reprojection grid is
 computed in `layers::xyz` through `isard-geodesy`. When the draping slice lands, today's Canvas 2D raster path and
 the prisms are removed.
+
+Defaults until the team says otherwise:
+- **Consumers**: the terrain, 3D Tiles, extrusions and models; not point clouds, which no engine we read drapes onto.
+- **What**: rasters and vectors in the same composed page, vectors as one more layer of it, drawn on the GPU at twice
+  the tile size so that they are as sharp as the Canvas 2D path.
+- **How many layers**: no fixed limit, since the composition flattens them; a budget of composed pages per frame and
+  in memory instead.
+- **Resolution on 3D Tiles**: about one page per primitive at first, as Cesium does; the screen's resolution later,
+  with the feedback pass of #503.
+- **Borders and time**: 2 to 4 pixels of border per page; a time step and a mask are part of the page's fingerprint.
+- **Done when**: the IGN orthophoto and Plan IGN draped on the LiDAR HD elevation and on 3D buildings, with the GPU
+  time of the ground constant from 1 to 8 layers and no more than main's with one, the GPU memory lower from 3
+  layers, no shimmering at grazing angles and no long task.
 
 ### A domain module's shaders
 
