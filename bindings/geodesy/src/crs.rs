@@ -106,23 +106,13 @@ impl Converter {
     /// Longitudes and latitudes (pairs) to the CRS's coordinates, in place
     #[wasm_bindgen(js_name = forwardMany)]
     pub fn forward_many(&self, points: &mut [f64]) {
-        points.as_chunks_mut::<2>().0.iter_mut().for_each(|p| {
-            let q = self.crs.forward(p[0], p[1]);
-
-            p[0] = q.x;
-            p[1] = q.y;
-        });
+        self.crs.forward_many(points.as_chunks_mut::<2>().0);
     }
 
     /// The CRS's coordinates (pairs) to longitudes and latitudes, in place
     #[wasm_bindgen(js_name = inverseMany)]
     pub fn inverse_many(&self, points: &mut [f64]) {
-        points.as_chunks_mut::<2>().0.iter_mut().for_each(|p| {
-            let q = self.crs.inverse(DVec2::new(p[0], p[1]));
-
-            p[0] = q.x;
-            p[1] = q.y;
-        });
+        self.crs.inverse_many(points.as_chunks_mut::<2>().0);
     }
 
     /// The meridians' convergence at a longitude and latitude (degrees, the grid's north clockwise from the true
