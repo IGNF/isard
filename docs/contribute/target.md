@@ -74,13 +74,13 @@ The workshop of 26 November 2026 proposed to go from about twenty crates to ten,
 |---|---|---|
 | Domain | `isard-geodesy` | unchanged; a crate of its own because another team maintains it and it is used without the map |
 | Domain | `isard-map` | `map`: the layers, their order, the selection; defines the traits `Layer` and `Ground` that the domain modules implement. `camera` and `navigation`: the geographic camera, its moves, the eye kept above the ground. `time`: ISO and CF dates, the map's clock (play, speed, range), the features' dates, series of steps, the sun's position; it moves forward by the engine's delta |
-| Domain | `isard-layers` (name to settle; or `isard-sources`) | `vector_tiles`: MVT, the cut, the MapLibre style turned into rules. `city`: extrusions, models, 3D Tiles (tileset.json, b3dm, i3dm, pnts, the adapter). `lidar`: LAS, LAZ, COPC, EPT, Potree, their adapters, the points' style. `fields`: a field and its meaning, vectors, ramps, GRIB2, NetCDF (not only weather). `imagery`: panoramas, projectors. `backdrop`: the body and its atmosphere. `labels`: what to label, the attributes' text, the rules along lines (the merge of line pieces included), priorities, PBF glyphs and MapLibre sprites. `relief`: elevation tiles, the geoid applied. `feature_layers`: the features of `isard-data` placed on the map (anchor, altitude). `xyz`: the adapter and the tile matrix sets of rasters and terrain |
+| Domain | `isard-layers` (name to settle; or `isard-sources`) | `vector_tiles`: MVT read into columns (the layers no style uses skipped undecoded), the cut. `maplibre_style`: the MapLibre style model, its expressions, filters and sprites, translated into the rules and `Binding` of `isard-data::style`; `vector_tiles` and `labels` import it. `city`: extrusions, models, 3D Tiles (tileset.json, b3dm, i3dm, pnts, the adapter). `lidar`: LAS, LAZ, COPC, EPT, Potree, their adapters, the points' style. `fields`: a field and its meaning, vectors, ramps, GRIB2, NetCDF (not only weather). `imagery`: panoramas, projectors. `backdrop`: the body and its atmosphere. `labels`: what to label, the attributes' text, the rules along lines (the merge of line pieces included), priorities, PBF glyphs. `relief`: elevation tiles, the geoid applied. `feature_layers`: the features of `isard-data` placed on the map (anchor, altitude). `xyz`: the adapter and the tile matrix sets of rasters and terrain, the tile archives (PMTiles, MBTiles, GeoPackage tiles), the reprojection grid of sources not in Web Mercator |
 | Domain | `isard-widgets` (new) | the logic of the widgets, without DOM: compass (bearing, pitch, back to north), scale (a length at a latitude and in the CRS), coordinates (the position under the cursor, through geodesy), attribution (through the `Layer` trait), time slider (its range and steps from `map::time`), minimap, overlays (markers and popups placed after each frame), search (shows the suggestions of any `Geocoder`). The drawing stays in the SDK (DOM) and in `apps/native`; the gestures stay there too and drive `map::camera`. Imports `map`, `services` and `geodesy`; neither `map` nor `layers` imports it |
 | Domain | `isard-services` (new) | remote services, one question and one answer each: `geocoding` (`Geocoder`, `ReverseGeocoder`), `routing` (`Router`: routes, isochrones), `elevation` (heights at points without loading tiles), `catalog` (GetCapabilities, OGC API collections); `geoplateforme`, the default implementations. Asynchronous traits over the `Fetch` port; an application can plug its own. The sources of what the map displays (WMTS, WMS, 3D Tiles, LiDAR HD tiles, the Géoplateforme's included) stay in `isard-layers`. Imports `geodesy` and the ports; neither `map` nor `layers` imports it |
 | Domain | `isard-analysis` | `visibility` (viewsheds, lines of sight, clipping); `networks`; `defense` (on `layers::labels`, an edge in `trades.json`); street wind (from weather) |
-| Technique | `isard-graphic-engine` | `spatial`: the `SpatialTree` alone. `streaming`: the traversal by screen-space error, state transitions, budgets, LRU, the `Source` trait without implementation. `scene`: what to draw, without a GPU (lines, fills, circles, SDF text, particles). `renderer`: render preparation, uploads, the frame graph, generic passes (EDL, draping, atmosphere, sky), on-screen collisions, picking; GPU culling to evaluate. `shaders`: generic WGSL. `formats`: generic 3D formats only (glTF, meshopt, Draco, KTX2, Basis). `time`: the frame's time read through the `Clock` port, the delta, the animations' clock; no date |
-| Technique | `isard-data` | `features`: lines, polygons, points and their attributes in isard's own columns, stable ids; GeoArrow accepted as input, read from the buffers of the table the application brings, without depending on Arrow or arrow-rs. `grids`: values on a grid, spatial interpolation (time steps are in `map::time`). `style`: rules and `Binding`; imports `features` and `grids`, never the reverse; no style format |
-| Systems | `isard-system` (`system` and `system-web` merged) | `ports` (`Fetch`, `Clock`, `Tasks`, `ImageDecode`, `Cache`); `web` (a feature); `native` (a feature, optional, or left to `apps/native`: to settle) |
+| Technique | `isard-graphic-engine` | `spatial`: the `SpatialTree` alone. `streaming`: the traversal by screen-space error, state transitions, budgets, request limits, priorities and cancellation, LRU, the `Source` trait without implementation. `scene`: what to draw, without a GPU (lines, fills, circles, SDF text, particles), the clipping and simplification of lines and rings. `renderer`: the frame function, render preparation, uploads, the frame graph, generic passes (EDL, draping, atmosphere, sky), on-screen collisions and label placement, picking; GPU culling to evaluate. `shaders`: generic WGSL and the hook functions a domain module may fill. `formats`: generic binary decoders without map meaning (glTF, meshopt, Draco, KTX2, Basis, protobuf, SQLite). `time`: the frame's time read through the `Clock` port, the delta, the animations' clock; no date |
+| Technique | `isard-data` | `features`: lines, polygons, points and their attributes in isard's own columns, stable ids; GeoArrow accepted as input, read from the buffers of the table the application brings, without depending on Arrow or arrow-rs. `features::formats`: the feature exchange formats (GeoJSON, KML, GPX, Shapefile, GeoPackage, FlatGeobuf, CSV) read into those columns. `grids`: values on a grid, spatial interpolation (time steps are in `map::time`). `style`: rules and `Binding`; the per-feature layout of each primitive; imports `features` and `grids`, never the reverse. The only formats `isard-data` excludes are style formats (the MapLibre style is in `layers::maplibre_style`) |
+| Systems | `isard-system` (`system` and `system-web` merged) | `ports` (`Fetch`, `Clock`, `Tasks`, `ImageDecode`, `Cache`); `web` (a feature); `native` (a feature: the network and the disk cache isard provides by default natively, decided 28 November 2026) |
 | Systems | `isard-rhi` (the backends merged) | the interface of the graphics API; `wgpu`, `metal`, `vulkan` as features |
 
 The entry points stay outside these levels: `isard-bindings` (one `cdylib` per module loaded apart, in `bindings/`:
@@ -93,16 +93,17 @@ with the split.
 
 | Notion | Domain (what, rules) | Technique (how) |
 |---|---|---|
-| Text | `layers::labels`: what to label, rules, priorities, MapLibre formats | `scene` and `renderer`: SDF, shaping, atlas, on-screen collisions |
-| Relief | `layers::relief`: altitudes, the geoid | `renderer`: the draping pass |
+| Text | `layers::labels`: what to label, rules, priorities, PBF glyphs | `scene` and `renderer`: SDF, shaping, atlas, on-screen collisions |
+| Relief | `layers::relief`: altitudes, the geoid | `renderer`: the draping pass and its composed pages |
+| MapLibre style | `layers::maplibre_style`: the style read, its expressions, filters, sprites | `data::style`: rules, `Binding`, the per-feature layout; `renderer`: packing into texels |
 | Backdrop | `layers::backdrop`: the body, its atmosphere | `renderer`: the atmosphere and sky passes |
 | Fields | `layers::fields`: the field and its meaning; `data::grids`: the values | `scene`: the particles |
 | Time | `map::time`: dates, the map's clock, the sun | `graphic-engine::time`: frame, delta, animations |
-| Budgets | none | `streaming` (loading, memory); `renderer` (uploads per frame) |
+| Budgets | none | `streaming` (tile selection, requests, memory); `renderer` (uploads and label placement per frame) |
 | Service or source | `isard-services`: one request, one response (geocoding, routing, heights, catalog) | none; what the map displays continuously is a source, in `isard-layers` |
 | Widgets | `isard-widgets`: the logic (bearing, scale, attributions, range) | none; the drawing is in the entry points |
 | Collisions | `map::camera`: the eye above the ground | `renderer`: the labels' collisions on screen |
-| Formats | in the module of their data type (MVT, COPC, tileset.json, GRIB2) | `formats`: glTF, meshopt, Draco, KTX2, Basis |
+| Formats | in the module of their data type (MVT, COPC, tileset.json, GRIB2); tile archives in `layers::xyz` | `formats`: glTF, meshopt, Draco, KTX2, Basis, protobuf, SQLite; feature exchange formats in `data::features::formats` |
 
 One correction is also proposed: the relief's page table of altitudes belongs to the renderer's page cache, like
 every page table; `layers::relief` only says which pages hold altitudes. Otherwise the notion would be in two places.
@@ -124,8 +125,9 @@ every page table; `layers::relief` only says which pages hold altitudes. Otherwi
     backends.
 - **Dependencies point down.** Domain, then technique, then systems. The technique receives values (a light
   direction, a delta, typed arrays) and never imports the domain.
-- **The `Tasks` port** is platform-neutral: a task is a type and input bytes, it returns output bytes. On the web it
-  runs on the SDK's workers, natively on threads.
+- **The `Tasks` port** is platform-neutral: a task is a type and input bytes, it returns output bytes, with an
+  optional affinity key (decided 28 November 2026, below). On the web it runs on the SDK's workers, natively on
+  threads.
 
 ### Questions of the workshop
 
@@ -137,21 +139,155 @@ Answered at the workshop, with the split (**Proposed (to confirm)**):
 | 3 | Where do Eye-Dome Lighting and draping go? | Generic passes of the renderer; the domain turns them on and sets them |
 | 5 | Where do `tileset.json` and COPC pages go? | `layers::city` and `layers::lidar` |
 | 6 | Are the systems the outgoing adapters? | Yes; `isard-system` is merged into one crate |
+| 10 | Do compass, scale and attribution go in `isard-map`? | No: in `isard-widgets`, with the minimap and the search (settled by the split) |
+| 11 | Are networks and military symbols data to display rather than analyses? | Settled by the split: `networks` and `defense` are modules of `isard-analysis` |
 
-Still open, each with its proposal:
+Decided on 28 November 2026 (the details in [the next section](#decided-28-november-2026)):
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | Who decides the order of the work in each frame (load, upload, draw, stop)? | The engine, on demand, in one frame function; the map only signals what changed |
+| 4 | Can a domain module bring its own shader (a viewshed)? | Yes, through hook functions and declared passes, checked by the engine |
+| 7 | Vulkan: start from wgpu-hal, or write everything with ash? | Neither: Vulkan through wgpu; ash only if a measurement shows wgpu's CPU cost is too high |
+| 9 | Natively, does isard provide the network and the disk cache, or the application? | isard by default, in the `native` feature of `isard-system`; the application can replace them |
+
+Still open, with its proposal:
 
 | # | Question | What is at stake | Proposal |
 |---|---|---|---|
-| 1 | Who decides the order of the work in each frame (load, upload, draw, stop)? | Smoothness | The engine decides; the map tells it what changed |
-| 4 | Can a domain module bring its own shader (a viewshed)? | The domains' autonomy against one place that is checked | Yes; the engine checks it and inserts it |
-| 7 | Vulkan: start from wgpu-hal, or write everything with ash? | Time against control | wgpu-hal first, ash if a measurement justifies it |
 | 8 | Are the names `isard-layers` and `isard-graphic-engine` right? | — | Yes |
-| 9 | Natively, does isard provide the network and the disk cache, or the application? | Simplicity against "a visualization API only" | isard by default; the application can bring its own |
-| 10 | Do compass, scale and attribution go in `isard-map`? | — | Yes; the minimap and the search optional |
-| 11 | Are networks and military symbols data to display rather than analyses? | — | Yes; `isard-analysis` keeps only the computations |
 
-A related question from 25 November is open too: in the browser, does fetching by URL (rasters, tilesets) stay in
-isard, or does the application always provide a loader?
+## Decided 28 November 2026
+
+The maintainer decided these points on 28 November 2026, after reading how other engines do the same thing
+(MapLibre, Cesium, OpenLayers, deck.gl, loaders.gl, mbgl-native, among others), judged on how readable the code is
+for a person and on how fast it runs. They are written in the modules of the proposed split above; if the split
+changes, each point moves with its module.
+
+### The frame
+
+The engine orders the work of each frame, and draws a frame only when something asks for one. One frame function,
+in `graphic-engine::renderer`, does the work in this order:
+
+1. take the results of the tasks that finished;
+2. apply the changes the map signalled;
+3. `streaming` selects the tiles and makes its requests, and cancels those no longer wanted;
+4. upload to the GPU, under a time budget;
+5. place the labels, under a time budget;
+6. draw;
+7. after the draw, purge the least recently used content and send the new requests.
+
+A next frame is drawn only if a flag is still raised (uploads or a placement left over, a task pending, an
+animation). `isard-map` does not run the frame: it only raises change flags (the camera moved, a style or a layer
+changed). This follows MapLibre's `Map._render`, and Cesium, which sends its requests after the draw.
+
+**Tile selection.** `streaming` selects the tiles in every frame where the view or the tree changed, and skips it
+when the view is identical: one traversal by screen-space error over the `SpatialTree`. No timer drives it: the
+250 ms refresh constants of today (`VECTOR_MOVE_REFRESH_MS` in the TypeScript package, `MOVE_REFRESH_MS` natively)
+go. Requests are held back in two ways: a tile is requested only once it has been on screen long enough, and a
+request no longer wanted is cancelled. Each threshold is one constant in `streaming`.
+
+**Budgets.** Uploads take `UPLOAD_MS`, 4 ms a frame, and always at least one tile so that loading never stops.
+Label placement takes 2 ms a step while the camera moves, and is redone in full at most every 300 ms, as MapLibre
+does. Both constants are in `renderer`. Whether uploads and placement share one budget or keep two is decided by a
+measurement.
+
+### Tasks and downloads
+
+The task downloads its own data, in the worker, through the `Fetch` port, so that tiles never go through the main
+thread. The `Tasks` contract stays "a type and input bytes give output bytes", with one optional field: an affinity
+key (for a vector tile, the source tile), so that the tasks of one source tile go to the same worker and keep its
+cache of decoded tiles. On the web, `isard-system::web` hashes the key to choose the worker; natively the key is
+ignored. Request limits, priorities and cancellation belong to `streaming`, not to `Tasks`.
+
+**Fetching by URL** (the question of 25 November) stays in isard: given a URL, isard downloads through the `Fetch`
+port, in the browser as natively. The application can change the requests (headers, tokens, signed URLs) or replace
+the port, as MapLibre's `transformRequest` and `addProtocol`, Cesium's `Resource` and OpenLayers'
+`tileLoadFunction` allow.
+
+### Vector tiles and the MapLibre style
+
+- **MVT** is read in `layers::vector_tiles`, straight into columns; a layer that no style uses is skipped without
+  being decoded. There is one MVT reader, in Rust, shared by every task: during the transition, the TypeScript tasks
+  (labels, raster, trees, wind) read its columns through views on the WebAssembly memory instead of reading the tile
+  again.
+- **The MapLibre style** has its own module, `layers::maplibre_style`: the style model, expressions, filters and
+  sprites. It translates the style into the rules and `Binding` of `isard-data::style`. `vector_tiles` and `labels`
+  import it; the PBF glyphs stay in `labels`. Keeping it apart avoids a cycle between `vector_tiles` and `labels`,
+  which both read it, as MapLibre keeps its style specification apart.
+- **Per-feature style values** are evaluated on the CPU at the tile's zoom levels and interpolated on the GPU. Each
+  primitive (fill, line, circle, text) has a named layout of these values, declared once in Rust in `data::style`,
+  instead of today's 32 floats at fixed offsets reused for different meanings. `renderer` packs the values into
+  texels.
+- **Buildings of a vector basemap** are extruded one way only: the style's `fill-extrusion` layers, through
+  `vectors()`. `extrusions()` on a vector basemap is removed and its callers migrated. For `feature_layers`, the
+  values that vary per feature are columns of attributes (`Binding`), not JavaScript callbacks, which cannot cross a
+  task.
+
+### Generic formats
+
+`graphic-engine::formats` holds the generic binary decoders that give no map meaning to what they read: glTF,
+meshopt, Draco, KTX2, Basis, and also protobuf (read by MVT and the glyphs) and SQLite (shared by MBTiles and
+GeoPackage). The clipping of a line or a ring to a box and the simplification of lines go in `scene`, with the
+tessellation; the LRU goes in `streaming`.
+
+### Tile archives
+
+PMTiles, MBTiles and GeoPackage tiles are read in `layers::xyz`. An archive reader answers the bytes of a z/x/y tile,
+reading the archive through the `Fetch` port with range requests, as MapLibre's `pmtiles://` protocol does.
+`vector_tiles`, the rasters and the terrain ask for a tile's bytes and do not know whether they come from an archive.
+
+### Feature exchange formats
+
+GeoJSON, KML, GPX, Shapefile, GeoPackage, FlatGeobuf and CSV are read in
+`isard-data::features::formats::{geojson, kml, gpx, shapefile, geopackage, flatgeobuf, csv}`, one module per format.
+Each takes bytes (Shapefile: its files as named bytes, or a zip) and writes the features directly into isard's
+columns, with no intermediate list of features and no conversion through GeoJSON. None opens a file. GeoPackage uses
+the SQLite reader of `graphic-engine::formats`, the same one as MBTiles. The caller decides which thread runs them.
+
+### Draping
+
+Whatever is draped on a surface (rasters, vectors) is drawn into a composed page per consumer tile: a ground tile, a
+3D tile, a batch of extrusions. The page is rendered on the GPU into the shared page cache of virtual texturing
+(#503), its mipmaps are made after the composition, and it is composed again only when its fingerprint (what was
+drawn into it) changes. Sources not in Web Mercator are reprojected at composition; the reprojection grid is
+computed in `layers::xyz` through `isard-geodesy`. When the draping slice lands, today's Canvas 2D raster path and
+the prisms are removed.
+
+Defaults until the team says otherwise:
+- **Consumers**: the terrain, 3D Tiles, extrusions and models; not point clouds, which no engine we read drapes onto.
+- **What**: rasters and vectors in the same composed page, vectors as one more layer of it, drawn on the GPU at twice
+  the tile size so that they are as sharp as the Canvas 2D path.
+- **How many layers**: no fixed limit, since the composition flattens them; a budget of composed pages per frame and
+  in memory instead.
+- **Resolution on 3D Tiles**: about one page per primitive at first, as Cesium does; the screen's resolution later,
+  with the feedback pass of #503.
+- **Borders and time**: 2 to 4 pixels of border per page; a time step and a mask are part of the page's fingerprint.
+- **Done when**: the IGN orthophoto and Plan IGN draped on the LiDAR HD elevation and on 3D buildings, with the GPU
+  time of the ground constant from 1 to 8 layers and no more than main's with one, the GPU memory lower from 3
+  layers, no shimmering at grazing angles and no long task.
+
+### A domain module's shaders
+
+A domain module may bring WGSL in two ways: by filling hook functions that `shaders` publishes with fixed signatures
+(for example `filter_color`), and by adding passes that declare what they read and what they produce. The WGSL is
+given as values; the engine validates it with naga when it is registered, caches the compiled shader per (shader,
+hooks), and never creates it through wgpu's unchecked `trusted` variant. A viewshed, for example, is a generic pass
+that renders depth from a point, plus a `filter_color` hook that colours what that point sees.
+
+### Vulkan
+
+No wgpu-hal. Vulkan goes through wgpu, as on Linux and Windows today. A backend written with ash goes into
+`isard-rhi` only if a measurement of the draw list shows that wgpu's CPU cost exceeds the frame budget; it would then
+come with an explicit frame graph for the barriers and a CI run with the Vulkan validation layers.
+
+### Network and disk cache natively
+
+Natively, isard provides the network and a disk cache by default, in the `native` feature of `isard-system`. The
+application gives the cache's folder (without one, the cache stays in memory) and may replace `Fetch` or `Cache`
+with its own. The cache wraps the network: it has a budget in bytes, evicts the least recently used entries, follows
+HTTP `Cache-Control` and `no-store`, revalidates with `ETag`, and serves a stale entry while it revalidates it.
+Whether it stores into SQLite or into files with an index is measured when it is ported.
 
 ## The transition rule
 
