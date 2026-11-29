@@ -94,7 +94,7 @@ struct FillSlot {
 }
 
 /// A tile ready for the GPU, as `install` takes it: from `vector_tiles::tessellate` (the geometry given alone) or from
-/// the basemap workers (the tessellation module), its vertices and pieces as the bytes the buffers take
+/// the basemap workers (the vector tiles module), its vertices and pieces as the bytes the buffers take
 pub struct ReadyTile<'a> {
     /// Fill vertices (`shapes::Vertex`), as bytes, and their triangles
     pub vertices: &'a [u8],

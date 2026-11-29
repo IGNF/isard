@@ -15,6 +15,12 @@ what allows changing implementation (TS to Rust, one algorithm for another) with
 - It is read by the Rust test (`crates/domain/geodesy/tests/proj.rs`, `legacy/crates/core/tests/proj.rs`) and by the TS test
   (`packages/typescript/test/geodesy/crs.test.ts`).
 
+A second one, for a format: MVT decoding against `@mapbox/vector-tile`. `tests/fixtures/mvt.json` is made by
+`scripts/test/mvt-fixture.ts` and read by `crates/domain/layers/tests/mvt.rs` and
+`packages/typescript/test/data/mvt.test.ts`; when the cases are too big to write out (a city's tile), it holds
+summaries and fingerprints (`packages/typescript/test/data/mvt-fingerprint.ts`). It was run on the former TypeScript
+reader before the Rust one replaced it.
+
 ## The steps
 
 1. **Choose the reference** and note its version: PROJ, MapLibre GL JS (evaluation of style expressions), the MVT
@@ -30,8 +36,6 @@ what allows changing implementation (TS to Rust, one algorithm for another) with
 
 - MapLibre style evaluation (`packages/typescript/src/style/vectorstyle.ts`, `evaluate`, `filter`): no MapLibre
   fixture. It is a prerequisite for porting style evaluation to Rust without changing the rendering.
-- MVT decoding, which exists in TS (`data/mvt.ts`) and in Rust (`legacy/crates/core/src/data/mvt.rs`): a common fixture is
-  needed before removing one of the two (#536).
 
 ## Common mistakes
 

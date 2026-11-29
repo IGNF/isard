@@ -11,7 +11,7 @@ crates/domain/geodesy/                 the domain computations: the bodies' elli
                                 French geoid, the built-in projections with their convergence and scale factor, attitudes to true
                                 north; run by the engine and by the command line
 legacy/crates/core/             the base (camera and its flat views, tile selection, draw list, polygons, styles) and the trades'
-                                folders (cartography, city, networks, analysis, imagery); the tessellation module of the basemap
+                                folders (cartography, city, networks, analysis, imagery); the vector tiles module of the basemap
                                 workers (its `module` feature)
 legacy/crates/tiles3d/          3D Tiles tree, traversal and decoding (meshopt, quantization, b3dm, pnts, glb)
 legacy/crates/lidar/            point clouds: COPC (LAS header, octree hierarchy, LAZ chunks), the octree traversal; the LAZ

@@ -19,14 +19,15 @@
 //! `scripts/lint/trades.ts`):
 //!
 //! - `cartography`: the basemaps: the vector tiles, the labels, a raster in a projected CRS's own grid
-//! - `data`: the exchange formats read in Rust: the protobuf wire format, the Mapbox Vector Tiles
+//! - `data`: URLs resolved against their document's (the Mapbox Vector Tiles are read by `isard-layers`)
 //! - `relief`: the altitudes of the elevation tiles, cleaned and raised to the ellipsoid
 //! - `city`: buildings extruded with their roofs, the instances of the model layers
 //! - `networks`: the network layers' style, costs and levels of detail
 //! - `analysis`: what can be seen from points (`viewshed`), lines of sight (`sight`)
 //! - `imagery`: images thrown onto the scene: a camera's (`projector`), a street-level panorama's (`panorama`)
 //!
-//! - `module` (feature `module`): the tessellation module, `cartography::vector_tiles` exported to the basemap workers
+//! - `module` (feature `module`): the vector tiles module, the tiles' reader (`isard-layers`) and
+//!   `cartography::vector_tiles` exported to the basemap workers
 
 #![forbid(unsafe_code)]
 

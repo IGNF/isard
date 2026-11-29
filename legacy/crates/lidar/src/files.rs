@@ -3,7 +3,8 @@
 //! QGIS write it); those of the IGN's `LiDAR HD`, from the vector tiles of its tiles' polygons that cartes.gouv.fr shows.
 //! The browser's engine and the native one choose them alike, as the camera stops
 
-use isard_core::data::{mvt, url};
+use isard_core::data::url;
+use isard_layers::vector_tiles::mvt;
 
 /// A file of a point cloud cut in tiles: its URL (COPC) and its box (west, south, east, north, degrees)
 #[derive(Clone, Debug, PartialEq)]
@@ -150,7 +151,7 @@ pub fn lidar_hd_near(view: [f64; 4], [lon, lat]: [f64; 2]) -> Option<([f64; 4], 
 ///
 /// When the tile is malformed
 pub fn lidar_hd_tile(bytes: &[u8], (z, x, y): Tile) -> Result<Vec<PointCloudFile>, String> {
-    let layers = mvt::decode(bytes, |name| name == LIDAR_HD_TILES_LAYER)?;
+    let layers = mvt::decode(bytes, |name| name == LIDAR_HD_TILES_LAYER).map_err(|error| error.to_string())?;
     let Some(layer) = layers.into_iter().next() else {
         return Ok(Vec::new());
     };
@@ -164,11 +165,10 @@ pub fn lidar_hd_tile(bytes: &[u8], (z, x, y): Tile) -> Result<Vec<PointCloudFile
     };
 
     Ok(layer
-        .features
-        .iter()
+        .features()
         .filter_map(|feature| {
-            let file = layer.property(feature, "url")?.string()?.to_owned();
-            let points = feature.geometry.iter().flatten();
+            let file = feature.property("url")?.string()?.to_owned();
+            let points = feature.geometry().flatten();
             let (mut u0, mut v0, mut u1, mut v1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
 
             for [u, v] in points {

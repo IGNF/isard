@@ -1,78 +1,55 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { decode, decodedBytes } from '../../src/data/mvt.ts';
-import { bytes, command, double, string, tag, tile, uint, varint, zigzag } from './mvt-writer.ts';
+import initVectorTiles from '../../src/wasm/isard_vector_tiles.js';
+import { type LayerSummary, summary } from './mvt-fingerprint.ts';
+import { bytes, command, string, tile, uint, varint, zigzag } from './mvt-writer.ts';
 
-describe('mvt', () => {
-  test('values: strings, doubles, negative int64, sint64, uint64, booleans', () => {
-    const values = [
-      string(1, 'Paris'),
-      double(3, 1.5),
-      uint(4, -1n),
-      uint(4, -123456789n),
-      uint(6, zigzag(-42)),
-      uint(5, 2 ** 40),
-      uint(7, 1),
-    ].flatMap((v) => bytes(4, v));
-    const keys = ['name', 'd', 'neg', 'big', 'sint', 'uint', 'bool'].flatMap((k) => string(3, k));
-    const tags = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6].flatMap((i) => varint(i));
-    const feature = [
-      ...bytes(2, tags),
-      ...uint(3, 1),
-      ...bytes(4, [...command(1, 1), ...varint(zigzag(10)), ...varint(zigzag(20))]),
-    ];
-    // A field after the 10-byte varints: read right only if they were consumed whole
-    const layer = [...string(1, 'places'), ...keys, ...values, ...bytes(2, feature), ...uint(5, 512)];
-    const decoded = decode(tile(layer)).get('places');
+// The reader, in the vector tiles module (built by `bun run build`)
+await initVectorTiles({
+  module_or_path: readFileSync(join(import.meta.dir, '../../src/wasm/isard_vector_tiles_bg.wasm')),
+});
 
-    expect(decoded?.extent).toBe(512);
-    expect(decoded?.features[0]?.properties).toEqual({
-      name: 'Paris',
-      d: 1.5,
-      neg: -1,
-      big: -123456789,
-      sint: -42,
-      uint: 2 ** 40,
-      bool: true,
-    });
-    expect(decoded?.features[0]?.geometry.map((ring) => Array.from(ring))).toEqual([[10, 20]]);
+/** The contract's fixture (`tests/fixtures/mvt.json`, made by `scripts/test/mvt-fixture.ts` from the reference) */
+interface Fixture {
+  reference: string;
+  tiles: { name: string; file: string; layers: LayerSummary[] }[];
+  cases: { name: string; bytes: number[]; layers: LayerSummary[] }[];
+  malformed: { name: string; bytes: number[] }[];
+}
+
+const root = join(import.meta.dir, '../../../..');
+const fixture = JSON.parse(readFileSync(join(root, 'tests/fixtures/mvt.json'), 'utf8')) as Fixture;
+const fileBytes = (file: string): Uint8Array => {
+  const raw = readFileSync(join(root, file));
+
+  return new Uint8Array(file.endsWith('.gz') ? gunzipSync(raw) : raw);
+};
+/** The summaries of a tile as isard reads it, without the ids (the SDK's features do not give them) */
+const read = (data: Uint8Array) =>
+  [...decode(data)].map(([name, layer]) => {
+    const { ids: _, ...rest } = summary(name, layer.extent, layer.features);
+
+    return rest;
   });
+const expected = (layers: LayerSummary[]) => layers.map(({ ids: _, ...rest }) => rest);
 
-  test('a 10-byte varint in an unknown field keeps the next fields in step', () => {
-    const layer = [...uint(9, -5n), ...string(1, 'roads'), ...uint(5, 4096)];
-
-    expect([...decode(tile(layer)).keys()]).toEqual(['roads']);
+describe(`mvt: the contract with the reference (tests/fixtures/mvt.json, ${fixture.reference})`, () => {
+  test.each(fixture.tiles.map((t) => [t.name, t] as const))('%s', (_, t) => {
+    expect(read(fileBytes(t.file))).toEqual(expected(t.layers));
   });
-
-  test('polygons: MoveTo, LineTo, ClosePath with zigzag deltas', () => {
-    const geometry = [
-      ...command(1, 1),
-      ...varint(zigzag(0)),
-      ...varint(zigzag(0)),
-      ...command(2, 2),
-      ...varint(zigzag(10)),
-      ...varint(zigzag(0)),
-      ...varint(zigzag(0)),
-      ...varint(zigzag(10)),
-      ...command(7, 1),
-      // A hole, from the last point (10, 10)
-      ...command(1, 1),
-      ...varint(zigzag(-5)),
-      ...varint(zigzag(-3)),
-      ...command(2, 1),
-      ...varint(zigzag(1)),
-      ...varint(zigzag(-1)),
-      ...command(7, 1),
-    ];
-    const feature = [...uint(3, 3), ...bytes(4, geometry)];
-    const decoded = decode(tile([...string(1, 'water'), ...bytes(2, feature)])).get('water');
-
-    expect(decoded?.features[0]?.type).toBe(3);
-    expect(decoded?.features[0]?.geometry.map((ring) => Array.from(ring))).toEqual([
-      [0, 0, 10, 0, 10, 10, 0, 0],
-      [5, 7, 6, 6, 5, 7],
-    ]);
+  test.each(fixture.cases.map((c) => [c.name, c] as const))('%s', (_, c) => {
+    expect(read(Uint8Array.from(c.bytes))).toEqual(expected(c.layers));
   });
+  // None of it read: the former reader (TypeScript) read what it could of them
+  test.each(fixture.malformed.map((c) => [c.name, c] as const))('malformed, an error: %s', (_, c) => {
+    expect(() => decode(Uint8Array.from(c.bytes))).toThrow(/mvt:/);
+  });
+});
 
+describe('mvt: the columns seen from TypeScript', () => {
   test("a layer's point lists: views of one buffer, made as they are read; the tile's heap weighed", () => {
     const point = (x: number, y: number) => [
       ...uint(3, 1),
@@ -96,8 +73,7 @@ describe('mvt', () => {
   test("a feature's properties: an object made as they are read, the same through the task, again after it", async () => {
     const keys = ['class', 'name'].flatMap((k) => string(3, k));
     const values = [string(1, 'shop'), string(1, 'Bazar')].flatMap((v) => bytes(4, v));
-    // A tag out of the keys or values left out
-    const tags = [0, 0, 1, 1, 2, 0, 0, 5].flatMap((i) => varint(i));
+    const tags = [0, 0, 1, 1].flatMap((i) => varint(i));
     const feature = [...bytes(2, tags), ...uint(3, 1)];
     const decoded = decode(tile([...string(1, 'poi'), ...keys, ...values, ...bytes(2, feature)]));
     const f = decoded.get('poi')?.features[0];
@@ -108,23 +84,5 @@ describe('mvt', () => {
     await new Promise((resolve) => setTimeout(resolve));
     expect(f?.properties).not.toBe(first);
     expect(f?.properties).toEqual({ class: 'shop', name: 'Bazar' });
-  });
-
-  test('only the wanted layers', () => {
-    const bytes = Uint8Array.from([...tile(string(1, 'a')), ...tile(string(1, 'b'))]);
-
-    expect([...decode(bytes, new Set(['b'])).keys()]).toEqual(['b']);
-  });
-
-  test('truncated buffers end without hanging or throwing', () => {
-    const geometry = [...command(2, 1000000), ...varint(zigzag(1))];
-    const feature = [...uint(3, 2), ...bytes(4, geometry)];
-    const full = tile([...string(1, 'lines'), ...double(3, 0), ...bytes(2, feature)]);
-
-    Array.from({ length: full.length }, (_, n) => n).forEach((n) => {
-      expect(() => decode(full.subarray(0, n))).not.toThrow();
-    });
-    // A length far past the end
-    expect(() => decode(Uint8Array.from([...tag(3, 2), ...varint(2 ** 40), 1, 2]))).not.toThrow();
   });
 });

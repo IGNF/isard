@@ -54,7 +54,7 @@ import {
   gridUrl,
   loadEngine,
   requireWebGpu,
-  tessUrl,
+  vectorTilesUrl,
 } from './engine-loader.ts';
 import { type CrsLike, getCrs, gridNorth } from './geodesy/crs.ts';
 import { panoramaHost } from './imagery/panorama-host.ts';
@@ -194,8 +194,8 @@ export class GeoMap extends GeoMapApi {
   private readonly overlays: OverlayHost;
   /** @internal */
   protected readonly settings: Settings;
-  /** @internal Where the basemap workers load the tessellation module from (`isard_tess_bg.wasm`) */
-  readonly tessUrl: string;
+  /** @internal Where the basemap workers load the vector tiles module from (`isard_vector_tiles_bg.wasm`) */
+  readonly vectorTilesUrl: string;
   /** @internal Where the workers load the grid module from (`isard_grid_bg.wasm`) */
   readonly gridUrl: string;
   /** The GPU is lost (the WebGPU device): nothing is drawn until a new engine is there */
@@ -281,7 +281,7 @@ export class GeoMap extends GeoMapApi {
 
     const workerUrl = options.basemapWorkerUrl ?? defaultWorkerUrl(options.assetsUrl);
 
-    this.tessUrl = tessUrl(options);
+    this.vectorTilesUrl = vectorTilesUrl(options);
     this.gridUrl = gridUrl(options);
 
     this.workers = new MapWorkers(

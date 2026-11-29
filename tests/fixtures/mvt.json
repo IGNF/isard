@@ -1,0 +1,2092 @@
+{
+  "$comment": "Made by `bun scripts/test/mvt-fixture.ts` from the reference reader; never edited by hand. What each summary holds: packages/typescript/test/data/mvt-fingerprint.ts",
+  "reference": "@mapbox/vector-tile 3.0.0 on pbf 5.2.1",
+  "tolerance": {
+    "relative": 1e-15,
+    "$comment": "The numbers of the first features, as JSON writes them, read back within a part in 10^15 (a reader of decimal numbers may miss the last bit); every count, coordinate and fingerprint exactly"
+  },
+  "tiles": [
+    {
+      "name": "Paris z14, OpenFreeMap",
+      "file": "tests/visual/fixtures/b2d19b54710781f19f62.gz",
+      "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8298/5636.pbf",
+      "layers": [
+        {
+          "name": "boundary",
+          "extent": 4096,
+          "features": 2,
+          "geometryTypes": [0, 0, 2, 0],
+          "lists": 14,
+          "points": 150,
+          "geometry": "fcb7833d",
+          "properties": "c40c48bb",
+          "ids": "3bd77356"
+        },
+        {
+          "name": "building",
+          "extent": 4096,
+          "features": 151,
+          "geometryTypes": [0, 0, 0, 151],
+          "lists": 5939,
+          "points": 51770,
+          "geometry": "6c56eda7",
+          "properties": "885faa32",
+          "ids": "c22aece7",
+          "first": {
+            "type": 3,
+            "properties": {
+              "render_height": 0,
+              "render_min_height": 0
+            },
+            "geometry": [[4100, 1503, 4160, 1388, 4160, 1422, 4096, 1542, 4077, 1532, 4096, 1501, 4100, 1503]]
+          }
+        },
+        {
+          "name": "housenumber",
+          "extent": 4096,
+          "features": 395,
+          "geometryTypes": [0, 395, 0, 0],
+          "lists": 1602,
+          "points": 1602,
+          "geometry": "32b325ab",
+          "properties": "8dfe3f7d",
+          "ids": "7caa5aca",
+          "first": {
+            "type": 1,
+            "properties": {
+              "housenumber": "144"
+            },
+            "geometry": [[2529, 1216], [2513, 1197]]
+          }
+        },
+        {
+          "name": "landcover",
+          "extent": 4096,
+          "features": 252,
+          "geometryTypes": [0, 0, 0, 252],
+          "lists": 259,
+          "points": 2678,
+          "geometry": "95c5f70e",
+          "properties": "ee062587",
+          "ids": "7150591e",
+          "first": {
+            "type": 3,
+            "properties": {
+              "subclass": "flowerbed",
+              "class": "grass"
+            },
+            "geometry": [
+              [3642, 4119, 3615, 4110, 3619, 4102, 3631, 4087, 3633, 4088, 3645, 4114, 3645, 4117, 3642, 4119],
+              [
+                3634, 4098, 3631, 4095, 3627, 4096, 3625, 4098, 3625, 4101, 3628, 4105, 3632, 4104, 3634, 4102, 3634,
+                4098
+              ]
+            ]
+          }
+        },
+        {
+          "name": "landuse",
+          "extent": 4096,
+          "features": 53,
+          "geometryTypes": [0, 0, 0, 53],
+          "lists": 57,
+          "points": 842,
+          "geometry": "a6fd3b07",
+          "properties": "c3054299",
+          "ids": "db8ca4cd",
+          "first": {
+            "type": 3,
+            "properties": {
+              "class": "commercial"
+            },
+            "geometry": [
+              [4091, 527, 4087, 538, 4137, 555, 4125, 592, 4076, 573, 4069, 594, 4036, 582, 4060, 516, 4091, 527],
+              [4102, 567, 4107, 553, 4090, 547, 4085, 560, 4102, 567]
+            ]
+          }
+        },
+        {
+          "name": "park",
+          "extent": 4096,
+          "features": 6,
+          "geometryTypes": [0, 4, 0, 2],
+          "lists": 6,
+          "points": 47,
+          "geometry": "d6fb6e7c",
+          "properties": "8242a44d",
+          "ids": "75663b3f",
+          "first": {
+            "type": 1,
+            "properties": {
+              "name:vi": "Hầm mộ khảo cổ đảo île de la Cité",
+              "name_int": "Archaeological Crypt of the Notre-Dame Forecourt",
+              "name:ar": "سرداب أثري في ساحة نوتردام الأمامية",
+              "name:hy": "Նոտր Դամի գավիթ",
+              "name:nl": "archeologische crypte van de Notre-Dame",
+              "name:fi": "Crypte archéologique",
+              "name:ru": "Крипта паперти Нотр-Дам",
+              "name:ko": "노트르담",
+              "name:de": "Archäologische Gruft von île de la Cité",
+              "name:el": "Αρχαιολογική Κρύπτη της Ιλ ντε λα Σιτέ",
+              "name_de": "Crypte archéologique du parvis Notre-Dame",
+              "name": "Crypte archéologique du parvis Notre-Dame",
+              "name:it": "Crypte archéologique",
+              "name:fr": "crypte archéologique de l'île de la Cité",
+              "rank": 1,
+              "name:en": "Archaeological Crypt of the Notre-Dame Forecourt",
+              "class": "historic",
+              "name:cs": "Crypte archéologique",
+              "name:eu": "Notre Dameko atrioko kripta arkeologikoa",
+              "name:es": "Cripta arqueológica de la île de la Cité",
+              "name:latin": "Crypte archéologique du parvis Notre-Dame",
+              "name_en": "Archaeological Crypt of the Notre-Dame Forecourt"
+            },
+            "geometry": [[3551, 3149]]
+          }
+        },
+        {
+          "name": "place",
+          "extent": 4096,
+          "features": 38,
+          "geometryTypes": [0, 38, 0, 0],
+          "lists": 38,
+          "points": 38,
+          "geometry": "e0563a18",
+          "properties": "645450f6",
+          "ids": "f679b802",
+          "first": {
+            "type": 1,
+            "properties": {
+              "name:fy": "Parys",
+              "name:oc": "París",
+              "name_int": "Paris",
+              "capital": 2,
+              "name:bs": "Pariz",
+              "name:sk": "Paríž",
+              "name:ka": "პარიზი",
+              "name:sl": "Pariz",
+              "name:ga": "Páras",
+              "name:sr": "Париз",
+              "name:kk": "Париж",
+              "name:gd": "Parais",
+              "name:ca": "París",
+              "name:sq": "Parisi",
+              "name:kn": "ಪ್ಯಾರಿಸ್",
+              "name:sv": "Paris",
+              "name:ko": "파리",
+              "name_de": "Paris",
+              "name:co": "Parighji",
+              "rank": 1,
+              "name:ku": "Parîs",
+              "name:pnb": "پیرس",
+              "name:cs": "Paříž",
+              "name:ta": "பாரிஸ்",
+              "name:latin": "Paris",
+              "name:vi": "Paris",
+              "name:ar": "باريس",
+              "name:ja": "パリ",
+              "name:fa": "پاریس",
+              "name:rm": "Paris",
+              "name:az": "Paris",
+              "name:ro": "Paris",
+              "name:nl": "Parijs",
+              "name:be": "Парыж",
+              "name:fi": "Pariisi",
+              "name:ru": "Париж",
+              "name:no": "Paris",
+              "name:bg": "Париж",
+              "name": "Paris",
+              "name:bn": "প্যারিস",
+              "name:fr": "Paris",
+              "name:br": "Pariz",
+              "name:hy": "Փարիզ",
+              "name:uk": "Париж",
+              "name:id": "Paris",
+              "name:tok": "ma tomo Paki",
+              "name:ml": "പാരിസ്",
+              "name:ur": "پیرس",
+              "name:mk": "Париз",
+              "name:el": "Παρίσι",
+              "name:mt": "Pariġi",
+              "name:af": "Parys",
+              "name:it": "Parigi",
+              "name:am": "ፓሪስ",
+              "name:en": "Paris",
+              "name:eo": "Parizo",
+              "name:is": "París",
+              "name:et": "Pariis",
+              "class": "city",
+              "name:eu": "Paris",
+              "name:es": "París",
+              "name:zh": "巴黎",
+              "name:th": "ปารีส",
+              "name:pa": "ਪੈਰਿਸ",
+              "name:te": "పారిస్",
+              "name:la": "Lutetia",
+              "name:cy": "Paris",
+              "name:lb": "Paräis",
+              "name:pl": "Paryż",
+              "name:da": "Paris",
+              "name:he": "פריז",
+              "name:tr": "Paris",
+              "name:pt": "Paris",
+              "name:de": "Paris",
+              "name:hi": "पैरिस",
+              "name:lt": "Paryžius",
+              "name:hr": "Pariz",
+              "name:lv": "Parīze",
+              "name:zh-Hans": "巴黎",
+              "name:zh-Hant": "巴黎",
+              "name:hu": "Párizs",
+              "name_en": "Paris"
+            },
+            "geometry": [[3596, 3179]]
+          }
+        },
+        {
+          "name": "poi",
+          "extent": 4096,
+          "features": 13827,
+          "geometryTypes": [0, 13827, 0, 0],
+          "lists": 13827,
+          "points": 13827,
+          "geometry": "d0151ee6",
+          "properties": "1efcd242",
+          "ids": "35b71e40",
+          "first": {
+            "type": 1,
+            "properties": {
+              "name_int": "Institut Arthur Vernes",
+              "name_de": "Institut Arthur Vernes",
+              "name": "Institut Arthur Vernes",
+              "subclass": "clinic",
+              "rank": 1,
+              "class": "hospital",
+              "name:latin": "Institut Arthur Vernes",
+              "name_en": "Institut Arthur Vernes"
+            },
+            "geometry": [[93, 4882]]
+          }
+        },
+        {
+          "name": "transportation",
+          "extent": 4096,
+          "features": 1682,
+          "geometryTypes": [0, 0, 1056, 626],
+          "lists": 4291,
+          "points": 23165,
+          "geometry": "d7988782",
+          "properties": "1812b48f",
+          "ids": "c4d9d6eb",
+          "first": {
+            "type": 3,
+            "properties": {
+              "subclass": "pedestrian",
+              "class": "path"
+            },
+            "geometry": [[1424, 220, 1394, 210, 1412, 160, 1442, 170, 1424, 220]]
+          }
+        },
+        {
+          "name": "transportation_name",
+          "extent": 4096,
+          "features": 646,
+          "geometryTypes": [0, 0, 646, 0],
+          "lists": 749,
+          "points": 2809,
+          "geometry": "6cb428a1",
+          "properties": "7d1fccb4",
+          "ids": "766e458b",
+          "first": {
+            "type": 2,
+            "properties": {
+              "name_int": "Promenade René Capitant",
+              "name_de": "Promenade René Capitant",
+              "name": "Promenade René Capitant",
+              "subclass": "footway",
+              "class": "path",
+              "layer": -5,
+              "name:latin": "Promenade René Capitant",
+              "name_en": "Promenade René Capitant"
+            },
+            "geometry": [[3284, 3255, 2892, 3094, 2815, 3050]]
+          }
+        },
+        {
+          "name": "water",
+          "extent": 4096,
+          "features": 28,
+          "geometryTypes": [0, 0, 0, 28],
+          "lists": 28,
+          "points": 431,
+          "geometry": "24327205",
+          "properties": "2fae73c6",
+          "ids": "8632c09c",
+          "first": {
+            "type": 3,
+            "properties": {
+              "intermittent": 0,
+              "class": "lake",
+              "id": 14037695
+            },
+            "geometry": [
+              [
+                86, 522, 83, 539, 75, 554, 62, 565, 54, 569, 38, 572, 21, 570, 6, 562, -1, 556, -10, 542, -15, 526, -13,
+                509, -6, 493, 6, 481, 21, 473, 30, 472, 47, 473, 55, 475, 69, 484, 75, 490, 83, 505, 86, 522
+              ]
+            ]
+          }
+        },
+        {
+          "name": "water_name",
+          "extent": 4096,
+          "features": 33,
+          "geometryTypes": [0, 33, 0, 0],
+          "lists": 33,
+          "points": 33,
+          "geometry": "d85aef82",
+          "properties": "7ddd33d1",
+          "ids": "718f3843",
+          "first": {
+            "type": 1,
+            "properties": {
+              "name_int": "Bassin de l'Arsenal",
+              "name:ja": "アルスナル港",
+              "intermittent": 0,
+              "name:mk": "Пристаниште л'Арсенал",
+              "name:fi": "Port de l’Arsenal",
+              "name:pt": "Porto do Arsenal",
+              "name:de": "Port de l’Arsenal",
+              "name_de": "Bassin de l'Arsenal",
+              "name": "Bassin de l'Arsenal",
+              "name:it": "Bassin de l'Arsenal",
+              "name:fr": "port de l'Arsenal",
+              "name:en": "Bassin de l'Arsenal",
+              "name:et": "Bassin de l'Arsenal",
+              "class": "lake",
+              "name:cs": "Bassin de l'Arsenal",
+              "name:latin": "Bassin de l'Arsenal",
+              "name:zh": "兵工厂港",
+              "name_en": "Bassin de l'Arsenal"
+            },
+            "geometry": [[7151, 4186]]
+          }
+        },
+        {
+          "name": "waterway",
+          "extent": 4096,
+          "features": 8,
+          "geometryTypes": [0, 0, 8, 0],
+          "lists": 8,
+          "points": 39,
+          "geometry": "ca4f6bd2",
+          "properties": "752a7e49",
+          "ids": "2dd079d7",
+          "first": {
+            "type": 2,
+            "properties": {
+              "name:be": "Сена",
+              "name:ru": "Сена",
+              "name:vi": "Sông Seine",
+              "name_int": "La Seine - Bras de la Monnaie",
+              "name_de": "La Seine - Bras de la Monnaie",
+              "intermittent": 0,
+              "name": "La Seine - Bras de la Monnaie",
+              "class": "river",
+              "name:br": "Ar Saena - Brec'h ar Moneiz",
+              "name:es": "Rio Siena",
+              "name:latin": "La Seine - Bras de la Monnaie",
+              "name_en": "La Seine - Bras de la Monnaie"
+            },
+            "geometry": [
+              [
+                4160, 3708, 3971, 3624, 3786, 3525, 3608, 3422, 3378, 3258, 3028, 3079, 2880, 3017, 2783, 2953, 2561,
+                2767, 2431, 2606, 2277, 2403, 2188, 2308, 2152, 2278
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Paris z14, PLAN IGN",
+      "file": "tests/visual/fixtures/89b67950a7878321de96.gz",
+      "url": "https://data.geopf.fr/tms/1.0.0/PLAN.IGN/14/8298/5636.pbf",
+      "layers": [
+        {
+          "name": "bati_lin",
+          "extent": 4096,
+          "features": 65,
+          "geometryTypes": [0, 0, 65, 0],
+          "lists": 66,
+          "points": 353,
+          "geometry": "ad4b1a42",
+          "properties": "9a13c0b8",
+          "ids": "c13a6915",
+          "first": {
+            "type": 2,
+            "properties": {
+              "territoire": "FXX",
+              "symbo": "QUAI",
+              "niveau": "n0"
+            },
+            "geometry": [
+              [
+                2171, 1741, 2127, 1724, 2069, 1698, 2004, 1684, 1990, 1683, 1869, 1662, 1751, 1637, 1716, 1627, 1684,
+                1615, 1644, 1603, 1448, 1575, 1363, 1559, 1358, 1562, 1279, 1544, 1179, 1510, 1068, 1478, 832, 1399,
+                645, 1329, 451, 1273, 434, 1276, 216, 1167, 157, 1134, 152, 1128, 0, 1053, -80, 1014
+              ]
+            ]
+          }
+        },
+        {
+          "name": "bati_ponc",
+          "extent": 4096,
+          "features": 124,
+          "geometryTypes": [0, 124, 0, 0],
+          "lists": 124,
+          "points": 124,
+          "geometry": "53ea7044",
+          "properties": "e44beddc",
+          "ids": "7ac1da85",
+          "first": {
+            "type": 1,
+            "properties": {
+              "niveau": "n0",
+              "rotation": 0,
+              "symbo": "MONUMENT_PONC",
+              "territoire": "FXX"
+            },
+            "geometry": [[-24, 171]]
+          }
+        },
+        {
+          "name": "bati_surf",
+          "extent": 4096,
+          "features": 4881,
+          "geometryTypes": [0, 0, 0, 4881],
+          "lists": 5495,
+          "points": 49481,
+          "geometry": "2c1cc153",
+          "properties": "87b55ad1",
+          "ids": "674a0215",
+          "first": {
+            "type": 3,
+            "properties": {
+              "niveau": "n0",
+              "hauteur": 18.5,
+              "alti_sol": 33.3,
+              "territoire": "FXX",
+              "isole": false,
+              "symbo": "BATI_QQUE"
+            },
+            "geometry": [[-78, -80, -80, -75, -80, -80, -78, -80]]
+          }
+        },
+        {
+          "name": "bati_zai",
+          "extent": 4096,
+          "features": 143,
+          "geometryTypes": [0, 0, 0, 143],
+          "lists": 144,
+          "points": 2684,
+          "geometry": "3dcc0724",
+          "properties": "6987d01e",
+          "ids": "82280075",
+          "first": {
+            "type": 3,
+            "properties": {
+              "niveau": "n0",
+              "nature": "Enseignement primaire",
+              "territoire": "FXX"
+            },
+            "geometry": [
+              [
+                882, -80, 882, -13, 855, -12, 820, 0, 801, 7, 793, 0, 784, -10, 787, -17, 805, -41, 793, -58, 804, -75,
+                803, -80, 882, -80
+              ]
+            ]
+          }
+        },
+        {
+          "name": "bati_zone_surf",
+          "extent": 4096,
+          "features": 2,
+          "geometryTypes": [0, 0, 0, 2],
+          "lists": 4,
+          "points": 204,
+          "geometry": "ac553dc1",
+          "properties": "8568e295",
+          "ids": "9be17165"
+        },
+        {
+          "name": "ferre_sou",
+          "extent": 4096,
+          "features": 26,
+          "geometryTypes": [0, 0, 26, 0],
+          "lists": 26,
+          "points": 210,
+          "geometry": "5d692695",
+          "properties": "2ab16e52",
+          "ids": "2d2af4e5",
+          "first": {
+            "type": 2,
+            "properties": {
+              "symbo": "VF_ELEC_1_SOU",
+              "territoire": "FXX",
+              "niveau": "n0"
+            },
+            "geometry": [[3139, 430, 3104, 259, 3073, 78, 3062, 0, 3051, -80]]
+          }
+        },
+        {
+          "name": "fond_opaque",
+          "extent": 4096,
+          "features": 1,
+          "geometryTypes": [0, 0, 0, 1],
+          "lists": 1,
+          "points": 5,
+          "geometry": "0bbd83a9",
+          "properties": "0f0c6cdd",
+          "ids": "4b95f515",
+          "first": {
+            "type": 3,
+            "properties": {},
+            "geometry": [[4176, -80, 4176, 4176, -80, 4176, -80, -80, 4176, -80]]
+          }
+        },
+        {
+          "name": "hydro_ponc",
+          "extent": 4096,
+          "features": 6,
+          "geometryTypes": [0, 6, 0, 0],
+          "lists": 6,
+          "points": 6,
+          "geometry": "273e9996",
+          "properties": "b96709b5",
+          "ids": "e2ba14a5",
+          "first": {
+            "type": 1,
+            "properties": {
+              "territoire": "FXX",
+              "symbo": "FONTAINE",
+              "niveau": "n0"
+            },
+            "geometry": [[778, 3921]]
+          }
+        },
+        {
+          "name": "hydro_surf",
+          "extent": 4096,
+          "features": 19,
+          "geometryTypes": [0, 0, 0, 19],
+          "lists": 19,
+          "points": 334,
+          "geometry": "6c698713",
+          "properties": "8ea39100",
+          "ids": "eb049fb5",
+          "first": {
+            "type": 3,
+            "properties": {
+              "niveau": "n1",
+              "territoire": "FXX",
+              "symbo": "BASSIN"
+            },
+            "geometry": [[1655, -80, 1656, -78, 1646, -55, 1623, -45, 1600, -55, 1590, -78, 1590, -80, 1655, -80]]
+          }
+        },
+        {
+          "name": "ocs_vegetation_surf",
+          "extent": 4096,
+          "features": 257,
+          "geometryTypes": [0, 0, 0, 257],
+          "lists": 259,
+          "points": 4478,
+          "geometry": "cf9d158d",
+          "properties": "d5174c3f",
+          "ids": "c807c515",
+          "first": {
+            "type": 3,
+            "properties": {
+              "niveau": "n0",
+              "symbo": "ZONE_BOISEE",
+              "territoire": "FXX"
+            },
+            "geometry": [
+              [1536, -80, 1526, -49, 1508, 0, 1464, 129, 1452, 131, 1442, 123, 1449, 111, 1485, 0, 1512, -80, 1536, -80]
+            ]
+          }
+        },
+        {
+          "name": "oro_courbe",
+          "extent": 4096,
+          "features": 6,
+          "geometryTypes": [0, 0, 6, 0],
+          "lists": 7,
+          "points": 391,
+          "geometry": "6e8e0a9a",
+          "properties": "0e4ca236",
+          "ids": "e2ba14a5",
+          "first": {
+            "type": 2,
+            "properties": {
+              "symbo": "CUVETTE_NORMALE",
+              "hors_zone": true,
+              "texte": "30",
+              "territoire": "FXX",
+              "niveau": "n0"
+            },
+            "geometry": [
+              [
+                1992, 1055, 2017, 1058, 2068, 1075, 2079, 1088, 2074, 1114, 2069, 1128, 2062, 1140, 2049, 1191, 2037,
+                1216, 2023, 1267, 2019, 1272, 1994, 1274, 1984, 1268, 1966, 1242, 2010, 1114, 2011, 1089, 1986, 1064,
+                1992, 1055
+              ]
+            ]
+          }
+        },
+        {
+          "name": "oro_lin",
+          "extent": 4096,
+          "features": 1,
+          "geometryTypes": [0, 0, 1, 0],
+          "lists": 1,
+          "points": 4,
+          "geometry": "2942e4e0",
+          "properties": "c9de5de4",
+          "ids": "4b95f515",
+          "first": {
+            "type": 2,
+            "properties": {
+              "niveau": "n0",
+              "symbo": "LEVEE",
+              "territoire": "FXX"
+            },
+            "geometry": [[2875, 1970, 2998, 2021, 3035, 2034, 3064, 2041]]
+          }
+        },
+        {
+          "name": "routier_chemin",
+          "extent": 4096,
+          "features": 302,
+          "geometryTypes": [0, 0, 302, 0],
+          "lists": 302,
+          "points": 855,
+          "geometry": "bb2e9edc",
+          "properties": "79d551cb",
+          "ids": "bdd97525",
+          "first": {
+            "type": 2,
+            "properties": {
+              "territoire": "FXX",
+              "symbo": "PISTE_CYCLABLE",
+              "sens_circu": "Double sens",
+              "niveau": "n0"
+            },
+            "geometry": [[204, 115, 0, 14, -80, -26]]
+          }
+        },
+        {
+          "name": "routier_chemin_sou",
+          "extent": 4096,
+          "features": 65,
+          "geometryTypes": [0, 0, 65, 0],
+          "lists": 65,
+          "points": 152,
+          "geometry": "422b4f8b",
+          "properties": "989ab693",
+          "ids": "c13a6915",
+          "first": {
+            "type": 2,
+            "properties": {
+              "symbo": "ESCALIER_SOU",
+              "sens_circu": "Sans objet",
+              "territoire": "FXX",
+              "niveau": "n0"
+            },
+            "geometry": [[766, 857, 725, 943, 704, 933]]
+          }
+        },
+        {
+          "name": "routier_chemin_sup",
+          "extent": 4096,
+          "features": 2,
+          "geometryTypes": [0, 0, 2, 0],
+          "lists": 2,
+          "points": 4,
+          "geometry": "cc0ff92b",
+          "properties": "3f3cc81d",
+          "ids": "9be17165",
+          "first": {
+            "type": 2,
+            "properties": {
+              "niveau": "n0",
+              "symbo": "RUE_PIETONNE_SUP",
+              "sens_circu": "Sans objet",
+              "territoire": "FXX"
+            },
+            "geometry": [[1640, 1592, 1568, 1803]]
+          }
+        },
+        {
+          "name": "routier_liaison",
+          "extent": 4096,
+          "features": 11,
+          "geometryTypes": [0, 0, 11, 0],
+          "lists": 11,
+          "points": 22,
+          "geometry": "c1b9b707",
+          "properties": "1944f67b",
+          "ids": "9bcfe135",
+          "first": {
+            "type": 2,
+            "properties": {
+              "niveau": "n0",
+              "territoire": "FXX",
+              "symbo": "PONT_PASSERELLE"
+            },
+            "geometry": [[1966, 1303, 1994, 1311]]
+          }
+        },
+        {
+          "name": "routier_ponc",
+          "extent": 4096,
+          "features": 32,
+          "geometryTypes": [0, 32, 0, 0],
+          "lists": 32,
+          "points": 32,
+          "geometry": "fec1ea52",
+          "properties": "c43edac5",
+          "ids": "a7b537c5",
+          "first": {
+            "type": 1,
+            "properties": {
+              "rotation": 0,
+              "niveau": "n0",
+              "territoire": "FXX",
+              "symbo": "BARRIERE"
+            },
+            "geometry": [[166, 957]]
+          }
+        },
+        {
+          "name": "routier_route",
+          "extent": 4096,
+          "features": 1141,
+          "geometryTypes": [0, 0, 1141, 0],
+          "lists": 1141,
+          "points": 2990,
+          "geometry": "584fddcb",
+          "properties": "af6ea821",
+          "ids": "e5832f55",
+          "first": {
+            "type": 2,
+            "properties": {
+              "territoire": "FXX",
+              "fictif": false,
+              "sens_circu": "Sens direct",
+              "symbo": "NON_CLASSEE_RESTREINT",
+              "terminaison": "round",
+              "rond_point": false,
+              "niveau": "n0"
+            },
+            "geometry": [[36, 13, 10, 0, -80, -45]]
+          }
+        },
+        {
+          "name": "routier_route_sou",
+          "extent": 4096,
+          "features": 21,
+          "geometryTypes": [0, 0, 21, 0],
+          "lists": 21,
+          "points": 127,
+          "geometry": "6e461a75",
+          "properties": "8a94dc59",
+          "ids": "4771c155",
+          "first": {
+            "type": 2,
+            "properties": {
+              "sens_circu": "Sens inverse",
+              "symbo": "LOCALE_3_SOU",
+              "fictif": false,
+              "territoire": "FXX",
+              "niveau": "n0",
+              "rond_point": false
+            },
+            "geometry": [[394, 614, 336, 734]]
+          }
+        },
+        {
+          "name": "routier_route_sup",
+          "extent": 4096,
+          "features": 25,
+          "geometryTypes": [0, 0, 25, 0],
+          "lists": 25,
+          "points": 53,
+          "geometry": "d89d966a",
+          "properties": "386a0814",
+          "ids": "e5464095",
+          "first": {
+            "type": 2,
+            "properties": {
+              "rond_point": false,
+              "niveau": "n0",
+              "territoire": "FXX",
+              "sens_circu": "Sens inverse",
+              "symbo": "LOCALE_2_SUP",
+              "fictif": false
+            },
+            "geometry": [[206, 1136, 218, 1167]]
+          }
+        },
+        {
+          "name": "routier_surf",
+          "extent": 4096,
+          "features": 40,
+          "geometryTypes": [0, 0, 0, 40],
+          "lists": 40,
+          "points": 247,
+          "geometry": "53522143",
+          "properties": "77c1b46c",
+          "ids": "02187e45",
+          "first": {
+            "type": 3,
+            "properties": {
+              "niveau": "n0",
+              "symbo": "PARKING_SURF",
+              "territoire": "FXX"
+            },
+            "geometry": [[3928, -13, 3928, 0, 3916, 0, 3916, -12, 3928, -13]]
+          }
+        },
+        {
+          "name": "toponyme_bati_ponc",
+          "extent": 4096,
+          "features": 166,
+          "geometryTypes": [0, 166, 0, 0],
+          "lists": 166,
+          "points": 166,
+          "geometry": "aee12302",
+          "properties": "c9a2f8e3",
+          "ids": "c0efd6a5",
+          "first": {
+            "type": 1,
+            "properties": {
+              "niveau": "n0",
+              "txt_typo": "zai",
+              "symbo": "ZAI",
+              "territoire": "FXX",
+              "texte": "École Élémentaire Suzanne Spaak  ",
+              "designation": "Éc."
+            },
+            "geometry": [[842, -36]]
+          }
+        },
+        {
+          "name": "toponyme_hydro_lin",
+          "extent": 4096,
+          "features": 3,
+          "geometryTypes": [0, 0, 3, 0],
+          "lists": 3,
+          "points": 31,
+          "geometry": "76c42fde",
+          "properties": "109c3c54",
+          "ids": "e23c62b5",
+          "first": {
+            "type": 2,
+            "properties": {
+              "territoire": "FXX",
+              "texte": "la Seine",
+              "txt_typo": "TYPO_D_4",
+              "niveau": "n0"
+            },
+            "geometry": [[1597, 1814, 1358, 1725, 1068, 1634, 393, 1426, 0, 1215, -80, 1172]]
+          }
+        },
+        {
+          "name": "toponyme_hydro_ponc",
+          "extent": 4096,
+          "features": 3,
+          "geometryTypes": [0, 3, 0, 0],
+          "lists": 3,
+          "points": 3,
+          "geometry": "d50e1638",
+          "properties": "d72a1d63",
+          "ids": "e23c62b5",
+          "first": {
+            "type": 1,
+            "properties": {
+              "territoire": "FXX",
+              "texte": "Fontaine Saint Sulpice",
+              "txt_typo": "TYPO_E_GE_cyan",
+              "symbo": "FONTAINE",
+              "niveau": "n0"
+            },
+            "geometry": [[778, 3921]]
+          }
+        },
+        {
+          "name": "toponyme_localite_ponc",
+          "extent": 4096,
+          "features": 7,
+          "geometryTypes": [0, 7, 0, 0],
+          "lists": 7,
+          "points": 7,
+          "geometry": "07d6b61f",
+          "properties": "f13c81b0",
+          "ids": "f5cbf9f5",
+          "first": {
+            "type": 1,
+            "properties": {
+              "texte": "Palais Royal",
+              "territoire": "FXX",
+              "symbo": "QUARTIER",
+              "txt_typo": "TYPO_A_9",
+              "niveau": "n0"
+            },
+            "geometry": [[1344, 14]]
+          }
+        },
+        {
+          "name": "toponyme_ocs_ponc",
+          "extent": 4096,
+          "features": 4,
+          "geometryTypes": [0, 4, 0, 0],
+          "lists": 4,
+          "points": 4,
+          "geometry": "ce685308",
+          "properties": "35e1f88d",
+          "ids": "69691905",
+          "first": {
+            "type": 1,
+            "properties": {
+              "rotation": 0,
+              "niveau": "n0",
+              "symbo": "LIEU-DIT_NON_HABITE",
+              "txt_typo": "TYPO_E_GE",
+              "texte": "Quai de Conti",
+              "territoire": "FXX"
+            },
+            "geometry": [[1655, 2061]]
+          }
+        },
+        {
+          "name": "toponyme_oro_ponc",
+          "extent": 4096,
+          "features": 1,
+          "geometryTypes": [0, 1, 0, 0],
+          "lists": 1,
+          "points": 1,
+          "geometry": "74f8e4f0",
+          "properties": "aa62f668",
+          "ids": "4b95f515",
+          "first": {
+            "type": 1,
+            "properties": {
+              "rotation": 0,
+              "niveau": "n0",
+              "txt_typo": "TYPO_G_6",
+              "texte": "Île de la Cité",
+              "territoire": "FXX"
+            },
+            "geometry": [[3262, 2744]]
+          }
+        }
+      ]
+    },
+    {
+      "name": "the Alps z12, OpenFreeMap",
+      "file": "tests/visual/fixtures/e6f9d25cca85d76cdef3.gz",
+      "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/12/2123/1474.pbf",
+      "layers": [
+        {
+          "name": "boundary",
+          "extent": 4096,
+          "features": 1,
+          "geometryTypes": [0, 0, 1, 0],
+          "lists": 6,
+          "points": 299,
+          "geometry": "7b2fa0ae",
+          "properties": "b14c2359",
+          "ids": "16ddee1b"
+        },
+        {
+          "name": "landcover",
+          "extent": 4096,
+          "features": 35,
+          "geometryTypes": [0, 0, 0, 35],
+          "lists": 56,
+          "points": 3457,
+          "geometry": "4bc7eb22",
+          "properties": "c8f859b5",
+          "ids": "1edfd550",
+          "first": {
+            "type": 3,
+            "properties": {
+              "subclass": "grassland",
+              "class": "grass"
+            },
+            "geometry": [
+              [
+                268, 124, 245, 123, 208, 203, 179, 336, 172, 343, 163, 347, 133, 384, 141, 394, 91, 514, 30, 565, 8,
+                674, 112, 778, 158, 778, 208, 802, 252, 898, 268, 1009, 325, 1112, 389, 1173, 243, 1480, 146, 1570, -64,
+                1652, -64, -64, 179, -64, 196, 16, 268, 124
+              ]
+            ]
+          }
+        },
+        {
+          "name": "landuse",
+          "extent": 4096,
+          "features": 6,
+          "geometryTypes": [0, 0, 0, 6],
+          "lists": 19,
+          "points": 579,
+          "geometry": "9f2168e7",
+          "properties": "6fc478eb",
+          "ids": "15abcf8b",
+          "first": {
+            "type": 3,
+            "properties": {
+              "class": "cemetery"
+            },
+            "geometry": [
+              [
+                2363, 4083, 2369, 4062, 2395, 4068, 2417, 4079, 2434, 4082, 2433, 4107, 2417, 4105, 2399, 4151, 2394,
+                4150, 2392, 4153, 2344, 4122, 2360, 4083, 2363, 4083
+              ]
+            ]
+          }
+        },
+        {
+          "name": "mountain_peak",
+          "extent": 4096,
+          "features": 23,
+          "geometryTypes": [0, 23, 0, 0],
+          "lists": 23,
+          "points": 23,
+          "geometry": "e551c7fd",
+          "properties": "a4296c68",
+          "ids": "16ca7029",
+          "first": {
+            "type": 1,
+            "properties": {
+              "name_int": "Le Grand Aréa",
+              "name:nl": "Grand Aréa",
+              "ele_ft": 9413,
+              "name_de": "Le Grand Aréa",
+              "name": "Le Grand Aréa",
+              "name:it": "Grand Aréa",
+              "name:fr": "Grand Aréa",
+              "rank": 1,
+              "name:en": "Grand Aréa",
+              "class": "peak",
+              "ele": 2869,
+              "name:latin": "Le Grand Aréa",
+              "name:zh": "大阿雷阿山",
+              "name_en": "Le Grand Aréa"
+            },
+            "geometry": [[-876, -1005]]
+          }
+        },
+        {
+          "name": "park",
+          "extent": 4096,
+          "features": 1,
+          "geometryTypes": [0, 1, 0, 0],
+          "lists": 1,
+          "points": 1,
+          "geometry": "84864742",
+          "properties": "2a1c7ba8",
+          "ids": "aa4b309c",
+          "first": {
+            "type": 1,
+            "properties": {
+              "name_int": "Réserve naturelle des Partias",
+              "name_de": "Réserve naturelle des Partias",
+              "name": "Réserve naturelle des Partias",
+              "name:fr": "réserve naturelle régionale des Partias",
+              "rank": 1,
+              "name:en": "réserve naturelle régionale des Partias",
+              "class": "wildlife_refuge",
+              "name:es": "Partias",
+              "name:latin": "Réserve naturelle des Partias",
+              "name_en": "Réserve naturelle des Partias"
+            },
+            "geometry": [[-2426, 4650]]
+          }
+        },
+        {
+          "name": "place",
+          "extent": 4096,
+          "features": 74,
+          "geometryTypes": [0, 74, 0, 0],
+          "lists": 74,
+          "points": 74,
+          "geometry": "f03771b3",
+          "properties": "0279b67e",
+          "ids": "058bc2dc",
+          "first": {
+            "type": 1,
+            "properties": {
+              "name:oc": "Briançon",
+              "name_int": "Briançon",
+              "name:sk": "Briançon",
+              "name:sl": "Briançon",
+              "name:ga": "Briançon",
+              "name:sr": "Бријансон",
+              "name:gd": "Briançon",
+              "name:ca": "Briançon",
+              "name:sq": "Briançon",
+              "name:sv": "Briançon",
+              "name:ko": "브리앙송",
+              "name_de": "Briançon",
+              "name:co": "Briançon",
+              "rank": 11,
+              "name:ku": "Briançon",
+              "name:cs": "Briançon",
+              "name:latin": "Briançon",
+              "name:vi": "Briançon",
+              "name:ar": "بريانسون",
+              "name:ja": "ブリアンソン",
+              "name:fa": "بریانسون",
+              "name:rm": "Briançon",
+              "name:ro": "Briançon",
+              "name:nl": "Briançon",
+              "name:be": "Брыянсон",
+              "name:fi": "Briançon",
+              "name:ru": "Бриансон",
+              "name": "Briançon",
+              "name:fr": "Briançon",
+              "name:br": "Briançon",
+              "name:hy": "Բրիանսոն",
+              "name:uk": "Бріансон",
+              "name:id": "Briançon",
+              "name:ur": "برائنسن",
+              "name:mk": "Бријансон",
+              "name:el": "Μπριανσόν",
+              "name:af": "Briançon",
+              "name:it": "Briançon",
+              "name:en": "Briançon",
+              "name:eo": "Briançon",
+              "name:is": "Briançon",
+              "name:et": "Briançon",
+              "class": "town",
+              "name:eu": "Briançon",
+              "name:es": "Briançon",
+              "name:zh": "布里扬松",
+              "name:la": "Brigantio",
+              "name:cy": "Briançon",
+              "name:lb": "Briançon",
+              "name:pl": "Briançon",
+              "name:da": "Briançon",
+              "name:he": "בריאנסון",
+              "name:tr": "Briançon",
+              "name:pt": "Briançon",
+              "name:de": "Briançon",
+              "name:lt": "Briansonas",
+              "name:hr": "Briançon",
+              "name:lv": "Briansona",
+              "name:hu": "Briançon",
+              "name_en": "Briançon"
+            },
+            "geometry": [[2416, 4371]]
+          }
+        },
+        {
+          "name": "poi",
+          "extent": 4096,
+          "features": 1,
+          "geometryTypes": [0, 1, 0, 0],
+          "lists": 1,
+          "points": 1,
+          "geometry": "30ccab19",
+          "properties": "59cf6a5e",
+          "ids": "c7423811",
+          "first": {
+            "type": 1,
+            "properties": {
+              "name_int": "Briançon",
+              "name:pl": "Gare de Briançon",
+              "name:nl": "station Briançon",
+              "name_de": "Briançon",
+              "name": "Briançon",
+              "name:it": "stazione di Briançon",
+              "subclass": "station",
+              "name:fr": "Briançon",
+              "rank": 1,
+              "name:en": "Gare de Briançon",
+              "name:eo": "Briançon",
+              "class": "railway",
+              "name:hu": "Gare de Briançon",
+              "name:latin": "Briançon",
+              "name:zh": "布里昂松站",
+              "name_en": "Briançon"
+            },
+            "geometry": [[1922, 4927]]
+          }
+        },
+        {
+          "name": "transportation",
+          "extent": 4096,
+          "features": 118,
+          "geometryTypes": [0, 0, 118, 0],
+          "lists": 351,
+          "points": 2383,
+          "geometry": "4042f61d",
+          "properties": "78ba226d",
+          "ids": "00db7a96",
+          "first": {
+            "type": 2,
+            "properties": {
+              "subclass": "path",
+              "class": "path",
+              "mtb_scale": "0"
+            },
+            "geometry": [[2543, 3530, 2550, 3545, 2554, 3562]]
+          }
+        },
+        {
+          "name": "transportation_name",
+          "extent": 4096,
+          "features": 5,
+          "geometryTypes": [0, 0, 5, 0],
+          "lists": 6,
+          "points": 200,
+          "geometry": "6bcd72eb",
+          "properties": "8a03e88c",
+          "ids": "80977b93",
+          "first": {
+            "type": 2,
+            "properties": {
+              "route_2_network": "nwn",
+              "ref": "C 13",
+              "route_1_name": "Via Domitia, Montgenèvre - Eygalières",
+              "ref_length": 4,
+              "route_1_network": "iwn",
+              "class": "track",
+              "network": "road"
+            },
+            "geometry": [
+              [
+                3182, 4105, 3265, 4087, 3284, 4079, 3319, 4081, 3377, 4061, 3387, 4053, 3378, 4020, 3384, 3999, 3385,
+                3979, 3404, 3945, 3425, 3934, 3439, 3931, 3446, 3926, 3482, 3885, 3491, 3864, 3510, 3848, 3513, 3849,
+                3513, 3858, 3518, 3865, 3521, 3865, 3528, 3852, 3539, 3844, 3571, 3837, 3581, 3826, 3586, 3826, 3604,
+                3837
+              ]
+            ]
+          }
+        },
+        {
+          "name": "water",
+          "extent": 4096,
+          "features": 2,
+          "geometryTypes": [0, 0, 0, 2],
+          "lists": 2,
+          "points": 17,
+          "geometry": "b2976024",
+          "properties": "e0d07fa6",
+          "ids": "29530930",
+          "first": {
+            "type": 3,
+            "properties": {
+              "intermittent": 0,
+              "class": "lake",
+              "id": 1320100458
+            },
+            "geometry": [[3651, 3598, 3648, 3583, 3667, 3580, 3676, 3582, 3678, 3589, 3671, 3594, 3651, 3598]]
+          }
+        },
+        {
+          "name": "waterway",
+          "extent": 4096,
+          "features": 41,
+          "geometryTypes": [0, 0, 41, 0],
+          "lists": 42,
+          "points": 615,
+          "geometry": "50dee019",
+          "properties": "62abb5bb",
+          "ids": "7d18a013",
+          "first": {
+            "type": 2,
+            "properties": {
+              "name_int": "La Durance",
+              "name_de": "La Durance",
+              "intermittent": 0,
+              "name": "La Durance",
+              "class": "river",
+              "name:latin": "La Durance",
+              "name_en": "La Durance"
+            },
+            "geometry": [
+              [
+                3511, 3663, 3500, 3674, 3482, 3709, 3465, 3728, 3450, 3750, 3415, 3778, 3363, 3799, 3326, 3855, 3306,
+                3869, 3267, 3911, 3238, 3927, 3228, 3962, 3192, 3981, 3141, 4027, 3108, 4052, 3079, 4068, 3055, 4079
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "the world z1, OpenFreeMap",
+      "file": "tests/visual/fixtures/1bd82b99cb537302d8b6.gz",
+      "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/1/0/0.pbf",
+      "layers": [
+        {
+          "name": "boundary",
+          "extent": 4096,
+          "features": 3,
+          "geometryTypes": [0, 0, 3, 0],
+          "lists": 292,
+          "points": 3362,
+          "geometry": "06677d81",
+          "properties": "57323755",
+          "ids": "bf63fb30",
+          "first": {
+            "type": 2,
+            "properties": {
+              "admin_level": 2,
+              "disputed": 1,
+              "maritime": 0
+            },
+            "geometry": [
+              [
+                2714, 3977, 2699, 3961, 2705, 3954, 2705, 3943, 2714, 3942, 2723, 3936, 2723, 3933, 2716, 3931, 2714,
+                3924, 2734, 3908, 2730, 3901
+              ],
+              [2811, 4052, 2806, 4050, 2794, 4031, 2792, 4019, 2785, 4019],
+              [2853, 4043, 2858, 4040, 2863, 4032, 2865, 4020]
+            ]
+          }
+        },
+        {
+          "name": "landcover",
+          "extent": 4096,
+          "features": 3,
+          "geometryTypes": [0, 0, 0, 3],
+          "lists": 4,
+          "points": 156,
+          "geometry": "c623a734",
+          "properties": "2094f773",
+          "ids": "31f719eb",
+          "first": {
+            "type": 3,
+            "properties": {
+              "subclass": "glacier",
+              "class": "ice"
+            },
+            "geometry": [
+              [
+                3267, 445, 3281, 511, 3204, 556, 3171, 501, 3171, 477, 3205, 490, 3218, 470, 3255, 427, 3245, 394, 3274,
+                383, 3281, 401, 3267, 445
+              ]
+            ]
+          }
+        },
+        {
+          "name": "place",
+          "extent": 4096,
+          "features": 128,
+          "geometryTypes": [0, 128, 0, 0],
+          "lists": 219,
+          "points": 219,
+          "geometry": "4debb410",
+          "properties": "d1bddc0b",
+          "ids": "0adb67c8",
+          "first": {
+            "type": 1,
+            "properties": {
+              "name:fy": "Jeropa",
+              "name:oc": "Euròpa",
+              "name_int": "Europe",
+              "name:bs": "Evropa",
+              "name:sk": "Európa",
+              "name:ka": "ევროპა",
+              "name:ja-Latn": "Yōroppa",
+              "name:sl": "Evropa",
+              "name:ga": "Eoraip",
+              "name:sr": "Европа",
+              "name:kk": "Еуропа",
+              "name:gd": "An Roinn-Eòrpa",
+              "name:ca": "Europa",
+              "name:sq": "Evropë",
+              "name:kn": "ಯುರೋಪ್",
+              "name:sv": "Europa",
+              "name:ko": "유럽",
+              "name_de": "Europa",
+              "name:co": "Europa",
+              "rank": 1,
+              "name:ku": "Ewropa",
+              "name:pnb": "یورپ",
+              "name:cs": "Evropa",
+              "name:ta": "ஐரோப்பா",
+              "name:latin": "Europe",
+              "name:vi": "Châu Âu",
+              "name:ar": "أوروبا",
+              "name:ja": "ヨーロッパ",
+              "name:fa": "اروپا",
+              "name:rm": "Europa",
+              "name:az": "Avropa",
+              "name:ro": "Europa",
+              "name:nl": "Europa",
+              "name:be": "Еўропа",
+              "name:fi": "Eurooppa",
+              "name:ru": "Европа",
+              "name:no": "Europa",
+              "name:bg": "Европа",
+              "name": "Europe",
+              "name:bn": "ইউরোপ",
+              "name:fr": "Europe",
+              "name:br": "Europa",
+              "name:hy": "Եվրոպա",
+              "name:uk": "Європа",
+              "name:id": "Eropa",
+              "name:tok": "ma Elopa",
+              "name:ml": "യൂറോപ്പ്",
+              "name:ur": "یورپ",
+              "name:mk": "Европа",
+              "name:el": "Ευρώπη",
+              "name:mt": "Ewropa",
+              "name:af": "Europa",
+              "name:it": "Europa",
+              "name:am": "አውሮፓ",
+              "name:en": "Europe",
+              "name:eo": "Eŭropo",
+              "name:is": "Evrópa",
+              "name:et": "Euroopa",
+              "class": "continent",
+              "name:eu": "Europa",
+              "name:es": "Europa",
+              "name:zh": "欧洲/歐洲",
+              "name:th": "ทวีปยุโรป",
+              "name:pa": "ਯੂਰਪ",
+              "name:te": "ఐరోపా",
+              "name:la": "Europa",
+              "name:cy": "Ewrop",
+              "name:lb": "Europa",
+              "name:pl": "Europa",
+              "name:da": "Europa",
+              "name:he": "אירופה",
+              "name:tr": "Avrupa",
+              "name:pt": "Europa",
+              "name:de": "Europa",
+              "name:hi": "यूरोप",
+              "name:lt": "Europa",
+              "name:hr": "Europa",
+              "name:lv": "Eiropa",
+              "name:zh-Hans": "欧洲",
+              "name:zh-Hant": "歐洲",
+              "name:hu": "Európa",
+              "name_en": "Europe"
+            },
+            "geometry": [[4324, 2742], [-3868, 2742]]
+          }
+        },
+        {
+          "name": "water",
+          "extent": 4096,
+          "features": 12,
+          "geometryTypes": [0, 0, 0, 12],
+          "lists": 56,
+          "points": 1902,
+          "geometry": "d93e552c",
+          "properties": "3251b454",
+          "ids": "f4e397e5",
+          "first": {
+            "type": 3,
+            "properties": {
+              "class": "lake",
+              "id": 1205149
+            },
+            "geometry": [
+              [
+                2149, 2913, 2167, 2917, 2163, 2921, 2160, 2934, 2155, 2937, 2151, 2953, 2149, 2942, 2140, 2950, 2128,
+                2976, 2127, 2989, 2135, 3009, 2134, 3029, 2120, 3048, 2114, 3052, 2106, 3052, 2098, 3034, 2099, 3018,
+                2096, 3003, 2105, 2963, 2117, 2938, 2114, 2939, 2097, 2959, 2094, 2955, 2116, 2923, 2149, 2913
+              ]
+            ]
+          }
+        },
+        {
+          "name": "water_name",
+          "extent": 4096,
+          "features": 18,
+          "geometryTypes": [0, 18, 0, 0],
+          "lists": 26,
+          "points": 26,
+          "geometry": "f2cd37d3",
+          "properties": "38d048bc",
+          "ids": "32aff083",
+          "first": {
+            "type": 1,
+            "properties": {
+              "name:fy": "Súd-Sineeske See",
+              "name:oc": "Mar de China Meridionala",
+              "name_int": "South China Sea",
+              "name:bs": "Južno kinesko more",
+              "name:sk": "Juhočínske more",
+              "name:ka": "სამხრეთ ჩინეთის ზღვა",
+              "name:nonlatin": "南海",
+              "intermittent": 0,
+              "name:sl": "Južnokitajsko morje",
+              "name:ga": "Muir na Síne Theas",
+              "name:sr": "Јужно кинеско море",
+              "name:kk": "Оңтүстік Қытай теңізі",
+              "name:ca": "Mar de la Xina Meridional",
+              "name:sq": "Deti i Kinës Jugore",
+              "name:sv": "Sydkinesiska havet",
+              "name:ko": "남중국해",
+              "name_de": "Südchinesisches Meer",
+              "name:ku": "Deryaya Çîna Başûr",
+              "name:pnb": "بحیرہ جنوبی چین",
+              "name:cs": "Jihočínské moře",
+              "name:ta": "தென்சீனக் கடல்",
+              "name:latin": "South China Sea",
+              "name:vi": "Biển Đông",
+              "name:ar": "بحر الصين الجنوبي",
+              "name:ja": "南シナ海",
+              "name:fa": "دریای جنوبی چین",
+              "name:az": "Cənubi Çin dənizi",
+              "name:ro": "Marea Chinei de Sud",
+              "name:nl": "Zuid-Chinese Zee",
+              "name:be": "Паўднёва-Кітайскае мора",
+              "name:fi": "Etelä-Kiinan meri",
+              "name:ru": "Южно-Китайское море",
+              "name:bg": "Южнокитайско море",
+              "name": "南海/Biển Đông/South China Sea",
+              "name:bn": "দক্ষিণ চীন সাগর",
+              "name:fr": "Mer de Chine méridionale",
+              "name:br": "Mor Su Sina",
+              "name:hy": "Հարավ-չինական ծով",
+              "name:uk": "Південно-Китайське море",
+              "name:id": "Laut Tiongkok Selatan",
+              "name:ja-Hira": "みなみシナかい",
+              "name:ml": "ദക്ഷിണ ചൈനാക്കടൽ",
+              "name:ur": "بحیرۂ جنوبی چین",
+              "name:mk": "Јужнокинеско Море",
+              "name:el": "Θάλασσα της Νότιας Κίνας",
+              "name:af": "Suid-Chinese See",
+              "name:it": "Mar Cinese Meridionale",
+              "name:am": "ደቡብ ቻይና ባሕር",
+              "name:en": "South China Sea",
+              "name:eo": "Sudĉina Maro",
+              "name:is": "Suður-Kínahaf",
+              "name:et": "Lõuna-Hiina meri",
+              "class": "sea",
+              "name:eu": "Hego Txinako itsasoa",
+              "name:es": "Mar de la China Meridional",
+              "name:zh": "南海",
+              "name:th": "ทะเลจีนใต้",
+              "name:pa": "ਦੱਖਣੀ ਚੀਨ ਸਾਗਰ",
+              "name:la": "Mare Sinense Australe",
+              "name:cy": "Môr De Tsieina",
+              "name:pl": "Morze Południowochińskie",
+              "name:da": "Sydkinesiske Hav",
+              "name:he": "ים סין הדרומי",
+              "name:tr": "Güney Çin Denizi",
+              "name:pt": "Mar da China Meridional",
+              "name:de": "Südchinesisches Meer",
+              "name:hi": "दक्षिणी चीन सागर",
+              "name:lt": "Pietų Kinijos jūra",
+              "name:hr": "Južno kinesko more",
+              "name:lv": "Dienvidķīnas jūra",
+              "name:hu": "Dél-kínai-tenger",
+              "name_en": "South China Sea"
+            },
+            "geometry": [[6713, 3751], [-1479, 3751]]
+          }
+        }
+      ]
+    },
+    {
+      "name": "countryside z14, OpenFreeMap",
+      "file": "tests/visual/fixtures/061d47c20ed88a75358c.gz",
+      "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8320/5945.pbf",
+      "layers": [
+        {
+          "name": "boundary",
+          "extent": 4096,
+          "features": 1,
+          "geometryTypes": [0, 0, 1, 0],
+          "lists": 3,
+          "points": 43,
+          "geometry": "8d90d200",
+          "properties": "b14c2359",
+          "ids": "4f65c7fa"
+        },
+        {
+          "name": "building",
+          "extent": 4096,
+          "features": 2,
+          "geometryTypes": [0, 0, 0, 2],
+          "lists": 38,
+          "points": 239,
+          "geometry": "a8787e10",
+          "properties": "45e388f1",
+          "ids": "f00c8595",
+          "first": {
+            "type": 3,
+            "properties": {
+              "render_height": 4,
+              "render_min_height": 0
+            },
+            "geometry": [[667, -64, 677, -52, 650, -30, 637, -47, 658, -64, 667, -64]]
+          }
+        },
+        {
+          "name": "landcover",
+          "extent": 4096,
+          "features": 11,
+          "geometryTypes": [0, 0, 0, 11],
+          "lists": 12,
+          "points": 192,
+          "geometry": "98ca3fc7",
+          "properties": "742bf27a",
+          "ids": "ee1cc373",
+          "first": {
+            "type": 3,
+            "properties": {
+              "subclass": "meadow",
+              "class": "grass"
+            },
+            "geometry": [[2878, 4160, 2926, 4075, 3426, 3537, 4138, 3411, 4160, 3397, 4160, 4160, 2878, 4160]]
+          }
+        },
+        {
+          "name": "place",
+          "extent": 4096,
+          "features": 23,
+          "geometryTypes": [0, 23, 0, 0],
+          "lists": 23,
+          "points": 23,
+          "geometry": "1c4c2b3f",
+          "properties": "0a762216",
+          "ids": "8c3e4da2",
+          "first": {
+            "type": 1,
+            "properties": {
+              "name:oc": "Curanh",
+              "name_int": "Curan",
+              "name:sk": "Curan",
+              "name:ga": "Curan",
+              "name:sr": "Киран",
+              "name:gd": "Curan",
+              "name:ca": "Curanh",
+              "name:sv": "Curan",
+              "name_de": "Curan",
+              "name:co": "Curan",
+              "rank": 11,
+              "name:ku": "Curan",
+              "name:cs": "Curan",
+              "name:latin": "Curan",
+              "name:vi": "Curan",
+              "name:rm": "Curan",
+              "name:az": "Kyuran",
+              "name:ro": "Curan",
+              "name:nl": "Curan",
+              "name:fi": "Curan",
+              "name:ru": "Кюран",
+              "name": "Curan",
+              "name:fr": "Curan",
+              "name:br": "Curan",
+              "name:hy": "Կուրան",
+              "name:uk": "Кюран",
+              "name:id": "Curan",
+              "name:el": "Κυράν",
+              "name:af": "Curan",
+              "name:it": "Curan",
+              "name:en": "Curan",
+              "name:eo": "Curan",
+              "name:is": "Curan",
+              "name:et": "Curan",
+              "class": "village",
+              "name:eu": "Curan",
+              "name:es": "Curan",
+              "name:zh": "屈朗",
+              "name:la": "Curan",
+              "name:cy": "Curan",
+              "name:lb": "Curan",
+              "name:pl": "Curan",
+              "name:da": "Curan",
+              "name:tr": "Curan",
+              "name:pt": "Curan",
+              "name:de": "Curan",
+              "name:lt": "Curan",
+              "name:hr": "Curan",
+              "name:lv": "Curan",
+              "name:hu": "Curan",
+              "name_en": "Curan"
+            },
+            "geometry": [[7926, -494]]
+          }
+        },
+        {
+          "name": "poi",
+          "extent": 4096,
+          "features": 2,
+          "geometryTypes": [0, 2, 0, 0],
+          "lists": 2,
+          "points": 2,
+          "geometry": "663104b0",
+          "properties": "d1b1aa90",
+          "ids": "ae08c35f",
+          "first": {
+            "type": 1,
+            "properties": {
+              "name_int": "Aire de camping-car au Mas d'Herens",
+              "name_de": "Aire de camping-car au Mas d'Herens",
+              "name": "Aire de camping-car au Mas d'Herens",
+              "subclass": "caravan_site",
+              "rank": 1,
+              "class": "campsite",
+              "name:latin": "Aire de camping-car au Mas d'Herens",
+              "name_en": "Aire de camping-car au Mas d'Herens"
+            },
+            "geometry": [[69, 4586]]
+          }
+        },
+        {
+          "name": "transportation",
+          "extent": 4096,
+          "features": 6,
+          "geometryTypes": [0, 0, 6, 0],
+          "lists": 16,
+          "points": 168,
+          "geometry": "dc8b1788",
+          "properties": "6394a02b",
+          "ids": "c866d423",
+          "first": {
+            "type": 2,
+            "properties": {
+              "class": "service",
+              "access": "no"
+            },
+            "geometry": [[-64, 4105, -4, 4133]]
+          }
+        },
+        {
+          "name": "transportation_name",
+          "extent": 4096,
+          "features": 2,
+          "geometryTypes": [0, 0, 2, 0],
+          "lists": 3,
+          "points": 29,
+          "geometry": "46d9c7ea",
+          "properties": "262a2eb2",
+          "ids": "b833185c",
+          "first": {
+            "type": 2,
+            "properties": {
+              "ref_length": 5,
+              "ref": "D 199",
+              "class": "tertiary",
+              "network": "road"
+            },
+            "geometry": [
+              [
+                4224, 3227, 4190, 3257, 3925, 3390, 3770, 3464, 3678, 3488, 3132, 3562, 3080, 3572, 3027, 3588, 2958,
+                3629, 2437, 3997, 2267, 4102, 2162, 4156, 2028, 4202, 1897, 4215, 1750, 4224
+              ],
+              [1503, 4224, 1078, 4087, 897, 4014]
+            ]
+          }
+        },
+        {
+          "name": "water",
+          "extent": 4096,
+          "features": 1,
+          "geometryTypes": [0, 0, 0, 1],
+          "lists": 1,
+          "points": 14,
+          "geometry": "e3bf7033",
+          "properties": "444a0b6c",
+          "ids": "68eaf8f6",
+          "first": {
+            "type": 3,
+            "properties": {
+              "intermittent": 0,
+              "class": "lake",
+              "id": 263772243
+            },
+            "geometry": [
+              [
+                557, 1188, 573, 1190, 581, 1198, 604, 1233, 597, 1247, 580, 1261, 565, 1261, 559, 1256, 543, 1250, 536,
+                1225, 523, 1209, 523, 1197, 537, 1190, 557, 1188
+              ]
+            ]
+          }
+        },
+        {
+          "name": "waterway",
+          "extent": 4096,
+          "features": 4,
+          "geometryTypes": [0, 0, 4, 0],
+          "lists": 5,
+          "points": 31,
+          "geometry": "6cb41eaf",
+          "properties": "badd3d10",
+          "ids": "ca3df6b0",
+          "first": {
+            "type": 2,
+            "properties": {
+              "intermittent": 0,
+              "class": "stream"
+            },
+            "geometry": [[4160, 345, 4159, 342, 4160, 282], [4160, 199, 4114, 58, 4078, -6, 4017, -63, 4007, -64]]
+          }
+        }
+      ]
+    },
+    {
+      "name": "North Rhine-Westphalia z11, an OGC API",
+      "file": "tests/visual/fixtures/16cf6ef39dd8373a5fee.gz",
+      "url": "https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles/AdV_25832/11/1072/658?f=mvt",
+      "layers": [
+        {
+          "name": "nutzung",
+          "extent": 4096,
+          "features": 255,
+          "geometryTypes": [0, 0, 0, 255],
+          "lists": 258,
+          "points": 4675,
+          "geometry": "f146ef04",
+          "properties": "e8a0fd9d",
+          "ids": "35b4eb75",
+          "first": {
+            "type": 3,
+            "properties": {
+              "aktualit": "2025-08-29T06:08:52Z",
+              "name": "Unter Goldschmied",
+              "nutzart": "Straßenverkehr",
+              "objid": "DENW37AL1000sYciTN"
+            },
+            "geometry": [
+              [
+                2044, 4224, 2045, 4211, 2048, 4104, 2044, 3997, 2035, 3850, 2051, 3851, 2132, 3901, 2125, 3906, 2123,
+                3915, 2130, 4040, 2129, 4224, 2044, 4224
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "LiDAR HD's index z12, IGN",
+      "file": "legacy/crates/lidar/data/lidar_hd_12_2074_1409.pbf",
+      "url": "https://data.geopf.fr/tms/1.0.0/IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit/12/2074/1409.pbf",
+      "layers": [
+        {
+          "name": "nuage_dalle",
+          "extent": 4096,
+          "features": 64,
+          "geometryTypes": [0, 0, 0, 64],
+          "lists": 64,
+          "points": 371,
+          "geometry": "e82f996b",
+          "properties": "b78c76ce",
+          "ids": "e6a1d1c5",
+          "first": {
+            "type": 3,
+            "properties": {
+              "format": "copc",
+              "zoom_stop": "",
+              "id_chantier": "135",
+              "width": "",
+              "type_produit": "",
+              "projection": "EPSG:2154",
+              "legend": "",
+              "bbox": "",
+              "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0647_6864_PTS_LAMB93_IGN69.copc.laz",
+              "height": "",
+              "fid": 10987,
+              "metadata": "{\"capteur\":[\"Leica TerrainMapper:90517\"],\"code_mission\":\"22LHDKE\",\"date_edition\":\"2025-06-06\",\"nombre_points\":18161920,\"coordonnees_NW\":\"0647-6864\",\"moa_acquisition\":\"IGN\",\"moe_acquisition\":\"IGN\",\"date_fin_acquisition\":\"2023-03-03\",\"systeme_altimetrique\":\"IGN69\",\"moe_classement_manuel\":\"NR\",\"systeme_planimetrique\":\"LAMB93\",\"date_debut_acquisition\":\"2023-03-03\",\"moe_classement_automatique\":\"IGN\"}",
+              "name_download": "LHD_FXX_0647_6864_PTS_O_LAMB93_IGN69.copc.laz",
+              "timestamp": "2025-06-06",
+              "id": "315777",
+              "zoom_start": 10,
+              "name": "LHD_FXX_0647_6864_PTS_O_LAMB93_IGN69"
+            },
+            "geometry": [[279, -80, 280, -16, -80, -13, -80, -80, 279, -80]]
+          }
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "name": "values: a string (characters of 2, 3 and 4 bytes), a float, a double, a negative int64, a large one, a sint64, a uint64, booleans",
+      "bytes": [
+        26, 181, 1, 10, 6, 112, 108, 97, 99, 101, 115, 18, 27, 18, 18, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7,
+        8, 8, 24, 1, 34, 3, 9, 20, 40, 26, 4, 110, 97, 109, 101, 26, 1, 102, 26, 1, 100, 26, 3, 110, 101, 103, 26, 3,
+        98, 105, 103, 26, 4, 115, 105, 110, 116, 26, 4, 117, 105, 110, 116, 26, 3, 121, 101, 115, 26, 2, 110, 111, 34,
+        31, 10, 29, 80, 97, 114, 105, 115, 32, 226, 128, 147, 32, 195, 142, 108, 101, 45, 100, 101, 45, 70, 114, 97,
+        110, 99, 101, 32, 240, 159, 151, 188, 34, 5, 21, 205, 204, 204, 61, 34, 9, 25, 0, 0, 0, 0, 0, 0, 248, 63, 34,
+        11, 32, 255, 255, 255, 255, 255, 255, 255, 255, 255, 1, 34, 11, 32, 235, 229, 144, 197, 255, 255, 255, 255, 255,
+        1, 34, 2, 48, 83, 34, 7, 40, 128, 128, 128, 128, 128, 32, 34, 2, 56, 1, 34, 2, 56, 0, 40, 128, 4
+      ],
+      "layers": [
+        {
+          "name": "places",
+          "extent": 512,
+          "features": 1,
+          "geometryTypes": [0, 1, 0, 0],
+          "lists": 1,
+          "points": 1,
+          "geometry": "cad91b0a",
+          "properties": "41484cb4",
+          "ids": "4b95f515",
+          "first": {
+            "type": 1,
+            "properties": {
+              "name": "Paris – Île-de-France 🗼",
+              "f": 0.10000000149011612,
+              "d": 1.5,
+              "neg": -1,
+              "big": -123456789,
+              "sint": -42,
+              "uint": 1099511627776,
+              "yes": true,
+              "no": false
+            },
+            "geometry": [[10, 20]]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a 10-byte varint in an unknown field keeps the next fields in step",
+      "bytes": [
+        26, 30, 72, 251, 255, 255, 255, 255, 255, 255, 255, 255, 1, 10, 5, 114, 111, 97, 100, 115, 18, 10, 24, 2, 34, 6,
+        9, 0, 0, 10, 10, 10
+      ],
+      "layers": [
+        {
+          "name": "roads",
+          "extent": 4096,
+          "features": 1,
+          "geometryTypes": [0, 0, 1, 0],
+          "lists": 1,
+          "points": 2,
+          "geometry": "76e722a4",
+          "properties": "0f0c6cdd",
+          "ids": "4b95f515",
+          "first": {
+            "type": 2,
+            "properties": {},
+            "geometry": [[0, 0, 5, 5]]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a polygon with a hole, each ring closed by ClosePath, the cursor carried from one ring to the next",
+      "bytes": [
+        26, 29, 10, 5, 119, 97, 116, 101, 114, 18, 20, 24, 3, 34, 16, 9, 0, 0, 18, 20, 0, 0, 20, 15, 9, 9, 5, 10, 2, 1,
+        15
+      ],
+      "layers": [
+        {
+          "name": "water",
+          "extent": 4096,
+          "features": 1,
+          "geometryTypes": [0, 0, 0, 1],
+          "lists": 2,
+          "points": 7,
+          "geometry": "73f14879",
+          "properties": "0f0c6cdd",
+          "ids": "4b95f515",
+          "first": {
+            "type": 3,
+            "properties": {},
+            "geometry": [[0, 0, 10, 0, 10, 10, 0, 0], [5, 7, 6, 6, 5, 7]]
+          }
+        }
+      ]
+    },
+    {
+      "name": "several points in one MoveTo, a line, an id, the same key twice (the last one kept)",
+      "bytes": [
+        26, 68, 10, 3, 112, 111, 105, 18, 19, 8, 42, 18, 4, 0, 0, 0, 1, 24, 1, 34, 7, 25, 2, 4, 6, 8, 10, 12, 18, 14, 8,
+        7, 24, 2, 34, 8, 9, 2, 2, 18, 2, 4, 6, 10, 26, 5, 99, 108, 97, 115, 115, 34, 7, 10, 5, 102, 105, 114, 115, 116,
+        34, 8, 10, 6, 115, 101, 99, 111, 110, 100
+      ],
+      "layers": [
+        {
+          "name": "poi",
+          "extent": 4096,
+          "features": 2,
+          "geometryTypes": [0, 1, 1, 0],
+          "lists": 4,
+          "points": 6,
+          "geometry": "f839b29e",
+          "properties": "ee452560",
+          "ids": "bc9720d8",
+          "first": {
+            "type": 1,
+            "properties": {
+              "class": "second"
+            },
+            "geometry": [[1, 2], [4, 6], [9, 12]]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a feature without geometry, one without type, a LineTo before any MoveTo (left out)",
+      "bytes": [
+        26, 31, 10, 3, 111, 100, 100, 18, 2, 24, 3, 18, 5, 34, 3, 9, 6, 6, 18, 13, 24, 2, 34, 9, 10, 2, 2, 9, 6, 6, 10,
+        2, 2
+      ],
+      "layers": [
+        {
+          "name": "odd",
+          "extent": 4096,
+          "features": 3,
+          "geometryTypes": [1, 0, 1, 1],
+          "lists": 2,
+          "points": 3,
+          "geometry": "0c8bd997",
+          "properties": "e5a529ed",
+          "ids": "e23c62b5",
+          "first": {
+            "type": 3,
+            "properties": {},
+            "geometry": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "an empty tile",
+      "bytes": [],
+      "layers": []
+    }
+  ],
+  "malformed": [
+    {
+      "name": "a property past its layer's keys",
+      "bytes": [26, 24, 10, 1, 108, 18, 11, 18, 2, 3, 0, 24, 1, 34, 3, 9, 2, 2, 26, 1, 107, 34, 3, 10, 1, 118]
+    },
+    {
+      "name": "a key without its value",
+      "bytes": [26, 23, 10, 1, 108, 18, 10, 18, 1, 0, 24, 1, 34, 3, 9, 2, 2, 26, 1, 107, 34, 3, 10, 1, 118]
+    },
+    {
+      "name": "a LineTo of a million points with one coordinate",
+      "bytes": [26, 18, 10, 5, 108, 105, 110, 101, 115, 18, 9, 24, 2, 34, 5, 130, 164, 232, 3, 2]
+    },
+    {
+      "name": "a geometry command 4",
+      "bytes": [26, 12, 10, 1, 108, 18, 7, 24, 1, 34, 3, 12, 0, 0]
+    },
+    {
+      "name": "a length far past the end",
+      "bytes": [26, 128, 128, 128, 128, 128, 32, 1, 2]
+    },
+    {
+      "name": "a tile cut in the middle of a feature",
+      "bytes": [26, 24, 10, 5, 108, 105, 110, 101, 115, 18, 15, 24, 2, 34]
+    }
+  ]
+}

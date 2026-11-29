@@ -1,13 +1,132 @@
-//! The tessellation module (`isard_tess_bg.wasm`): what the basemap workers run on the geometry of a vector tile they
-//! cut (`vectorTiles().vectors()`), the code the engine would run on the main thread (`cartography::vector_tiles`), so that the
-//! main thread only uploads the result. Its arrays go to JavaScript as typed arrays copied once out of the module's
-//! memory. Loaded by the workers with the first tile of geometry; without it, the engine makes the tiles ready itself.
+//! The vector tiles module (`isard_vector_tiles_bg.wasm`): what the basemap workers run on the vector tiles. It reads them
+//! (`isard_layers::vector_tiles::mvt`, the one MVT reader of isard), and makes the geometry they cut for
+//! `vectorTiles().vectors()` ready for the GPU (`cartography::vector_tiles`, the code the engine would run on the main
+//! thread), so that the main thread only uploads the result. Its arrays go to JavaScript as typed arrays copied once
+//! out of the module's memory. The page tells the workers where it is when a `VectorTiles` starts; a worker loads it
+//! with its first tile.
 
 use crate::cartography::vector_tiles::{self, TileFills, TileLines};
 use crate::city::extrusion::Roofs;
 use crate::mesh::polylines::Polylines;
 use crate::mesh::shapes::Polygons;
+use isard_layers::vector_tiles::mvt;
 use wasm_bindgen::prelude::*;
+
+/// A vector tile read (`mvt::decode`), every layer of it, its columns (`mvt::TileLayer`) left in the module's memory:
+/// `columns` says where each is, and JavaScript copies them out at once (`data/mvt.ts`), a few calls a tile whatever
+/// its number of layers
+#[wasm_bindgen]
+pub struct VectorTile {
+    layers: Vec<mvt::TileLayer>,
+    /// Per layer, its keys' and its values' ranges of text in UTF-16 code units (`utf16_ranges`)
+    key_text: Vec<Vec<u32>>,
+    value_text: Vec<Vec<u32>>,
+}
+
+/// The words `columns` gives per layer, after the number of layers
+const LAYER_WORDS: usize = 25;
+
+#[wasm_bindgen]
+impl VectorTile {
+    /// Where the columns are in the module's memory (`vectorTilesMemory`), as 32-bit words: the number of layers, then
+    /// per layer (`LAYER_WORDS` words) its extent and, as a pointer and a length each, in this order:
+    ///
+    /// - bytes: its name (UTF-8), its text (the keys and string values, UTF-8: decoded at once, each a slice of it),
+    ///   per feature its geometry type (0 not said, 1 point, 2 line, 3 polygon), per value its type (0 a string,
+    ///   1 a number, 2 a boolean);
+    /// - 32-bit integers: its points (x then y, one feature's after the other); per point list its first point and the
+    ///   end; per feature its first point list and the end; the properties (a key's index then a value's); per
+    ///   feature its first property and the end; per key and per value the start and end of its text, in UTF-16 code
+    ///   units (the indices of the JavaScript string; empty for a number or a boolean);
+    /// - 64-bit floats: per value its number (a boolean's 0 or 1).
+    ///
+    /// The pointers hold while the tile lives and nothing else runs in the module
+    #[must_use]
+    pub fn columns(&self) -> Vec<u32> {
+        // A slice's pointer and length (in its own elements); the module's addresses are 32-bit
+        fn at<T>(slice: &[T]) -> [u32; 2] {
+            [slice.as_ptr() as u32, slice.len() as u32]
+        }
+
+        let mut words = Vec::with_capacity(1 + LAYER_WORDS * self.layers.len());
+
+        words.push(self.layers.len() as u32);
+        for (l, layer) in self.layers.iter().enumerate() {
+            words.push(layer.extent);
+            words.extend(at(layer.name.as_bytes()));
+            words.extend(at(layer.text().as_bytes()));
+            words.extend(at(layer.geometry_types()));
+            words.extend(at(layer.value_types()));
+            words.extend(at(layer.points().as_flattened()));
+            words.extend(at(layer.point_list_start()));
+            words.extend(at(layer.feature_list_start()));
+            words.extend(at(layer.tags().as_flattened()));
+            words.extend(at(layer.feature_tag_start()));
+            words.extend(at(&self.key_text[l]));
+            words.extend(at(&self.value_text[l]));
+            words.extend(at(layer.value_numbers()));
+        }
+
+        words
+    }
+}
+
+/// The module's memory, where `VectorTile::columns` points (made anew when the module is, after a trap)
+#[must_use]
+#[wasm_bindgen(js_name = vectorTilesMemory)]
+pub fn vector_tiles_memory() -> JsValue {
+    wasm_bindgen::memory()
+}
+
+/// Ranges of `text` in bytes, in ascending order, as ranges in UTF-16 code units: the indices of the same text once
+/// JavaScript decodes it into a string. A character takes one code unit, two from four bytes of UTF-8 up
+fn utf16_ranges(text: &str, ranges: &[[u32; 2]]) -> Vec<u32> {
+    if text.is_ascii() {
+        return ranges.as_flattened().to_vec();
+    }
+
+    let bytes = text.as_bytes();
+    // The bytes read so far, and the code units they make
+    let (mut byte, mut unit) = (0, 0);
+
+    ranges
+        .as_flattened()
+        .iter()
+        .map(|&end| {
+            let read = bytes.get(byte..end as usize).unwrap_or_default();
+
+            unit += read
+                .iter()
+                .map(|&b| u32::from(b & 0xc0 != 0x80) + u32::from(b >= 0xf0))
+                .sum::<u32>();
+            byte = end as usize;
+
+            unit
+        })
+        .collect()
+}
+
+/// A vector tile read, every layer of it
+///
+/// # Errors
+///
+/// The tile is malformed (`mvt::Error`): none of it is read
+#[wasm_bindgen(js_name = readVectorTile)]
+pub fn read_vector_tile(bytes: &[u8]) -> Result<VectorTile, JsError> {
+    let layers = mvt::decode(bytes, |_| true)?;
+    let utf16 = |ranges: fn(&mvt::TileLayer) -> &[[u32; 2]]| {
+        layers
+            .iter()
+            .map(|layer| utf16_ranges(layer.text(), ranges(layer)))
+            .collect()
+    };
+
+    Ok(VectorTile {
+        key_text: utf16(mvt::TileLayer::key_text),
+        value_text: utf16(mvt::TileLayer::value_text),
+        layers,
+    })
+}
 
 /// A vector tile ready for the GPU (`cartography::vector_tiles::TileMesh`), as the engine's `setVectorTileMesh` takes it
 #[wasm_bindgen]

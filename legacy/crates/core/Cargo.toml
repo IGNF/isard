@@ -17,13 +17,17 @@ bytemuck = { version = "1", features = ["derive"] }
 glam = { workspace = true, features = ["bytemuck"] }
 earcut = "0.4"
 isard-geodesy = { path = "../../../crates/domain/geodesy" }
+# The protobuf reader of the glyph ranges
+isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
+# The vector tiles' reader, exported by the vector tiles module (feature `module`)
+isard-layers = { path = "../../../crates/domain/layers", optional = true }
 wasm-bindgen = { workspace = true, optional = true }
 js-sys = { workspace = true, optional = true }
 
 [features]
-# The tessellation module (isard_tess_bg.wasm): the vector tiles made ready for the GPU in the basemap workers, built
-# apart by scripts/build/build.ts
-module = ["dep:wasm-bindgen", "dep:js-sys"]
+# The vector tiles module (isard_vector_tiles_bg.wasm): the vector tiles read (isard-layers) and made ready for the GPU in the
+# basemap workers, built apart by scripts/build/build.ts
+module = ["dep:wasm-bindgen", "dep:js-sys", "dep:isard-layers"]
 
 [lints]
 workspace = true

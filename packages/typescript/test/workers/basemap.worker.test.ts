@@ -13,6 +13,7 @@ import {
   simplifyLine,
 } from '../../src/decoding/basemap/geometry.ts';
 import { besideLine, lineAnchors, lineBetween, mergeLines } from '../../src/decoding/basemap/lines.ts';
+import { recoverFromTrap } from '../../src/decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork } from '../../src/decoding/basemap/protocol.ts';
 import { cacheShare } from '../../src/decoding/basemap/tiles.ts';
 import type { Json, StyleLayer } from '../../src/style/vectorstyle.ts';
@@ -139,7 +140,7 @@ const restore = setGlobals({
     if (body === undefined || typeof body === 'number')
       return new Response(null, { status: typeof body === 'number' ? body : 404 });
 
-    // The tessellation module as a server sends it
+    // The vector tiles module as a server sends it
     return new Response(body, url.endsWith('.wasm') ? { headers: { 'content-type': 'application/wasm' } } : {});
   }),
   createImageBitmap: async (source: unknown, options?: unknown) => {
@@ -161,6 +162,14 @@ afterAll(restore);
 // The worker's entry, once the globals it uses are there: its `onmessage`
 await import('../../src/workers/basemap.worker.ts');
 const onmessage = (globalThis as unknown as { onmessage: (e: { data: BasemapRequest }) => Promise<void> }).onmessage;
+
+// The vector tiles module the build made (scripts/build/build.ts), served as the page would: the worker reads its tiles
+// with it
+tiles.set(
+  'https://t/isard_vector_tiles_bg.wasm',
+  new Uint8Array(await Bun.file(new URL('../../src/wasm/isard_vector_tiles_bg.wasm', import.meta.url)).arrayBuffer()),
+);
+await onmessage({ data: { type: 'vectorTilesModule', url: 'https://t/isard_vector_tiles_bg.wasm' } });
 
 beforeEach(() => {
   posted.length = 0;
@@ -795,6 +804,64 @@ describe('polygons', () => {
     // Tile (1, 1) of level 1: the south-east quarter of the world, its first point at its corner
     expect([...(tile?.arrays.points ?? []).slice(0, 4)]).toEqual([0.5, 0.5, 0.75, 0.5]);
   });
+
+  test('a malformed tile: an error, marked malformed, and asked for again the next time', async () => {
+    // A property past its layer's keys (none)
+    const malformed = Uint8Array.from(bytes(3, [...string(1, 'bati_surf'), ...bytes(2, bytes(2, [3, 0]))]));
+
+    tiles.set('https://t/2/3/1.pbf', malformed);
+
+    const key = await renderer([{ id: 'a', type: 'fill', source: 'plan', 'source-layer': 'bati_surf' }]);
+    const answer = await ask({ type: 'polygons', key, z: 2, x: 3, y: 1 });
+
+    expect(answer).toMatchObject({
+      malformed: true,
+      error: expect.stringContaining('https://t/2/3/1.pbf is malformed'),
+    });
+    tiles.set(
+      'https://t/2/3/1.pbf',
+      Uint8Array.from(
+        polygonLayer(
+          'bati_surf',
+          [
+            [
+              [0, 0],
+              [8, 0],
+              [8, 8],
+            ],
+          ],
+          1,
+        ),
+      ),
+    );
+    expect(await ask({ type: 'polygons', key, z: 2, x: 3, y: 1 })).toHaveProperty('polygons');
+  });
+
+  test('a trap of the module: its instance made again, the next tiles read', async () => {
+    tiles.set(
+      'https://t/2/3/2.pbf',
+      Uint8Array.from(
+        polygonLayer(
+          'bati_surf',
+          [
+            [
+              [0, 0],
+              [8, 0],
+              [8, 8],
+            ],
+          ],
+          1,
+        ),
+      ),
+    );
+
+    const key = await renderer([{ id: 'a', type: 'fill', source: 'plan', 'source-layer': 'bati_surf' }]);
+
+    expect(recoverFromTrap(new WebAssembly.RuntimeError('unreachable'))).toBe(true);
+    // A malformed tile is not a trap: the caller's
+    expect(recoverFromTrap(new Error('mvt: a field cut short'))).toBe(false);
+    expect(await ask({ type: 'polygons', key, z: 2, x: 3, y: 2 })).toHaveProperty('polygons');
+  });
 });
 
 describe('vectors', () => {
@@ -875,7 +942,7 @@ describe('vectors', () => {
     expect('styles' in again && [...again.styles]).toEqual([...styles]);
   });
 
-  test('with the tessellation module: the tile made ready for the GPU in the worker, its prisms if asked', async () => {
+  test('with the vector tiles module: the tile made ready for the GPU in the worker, its prisms if asked', async () => {
     const square: [number, number][] = [
       [1024, 1024],
       [3072, 1024],
@@ -885,17 +952,10 @@ describe('vectors', () => {
 
     // A tile of level 14: smaller than a square of the grid the fills are cut along (no cut)
     tiles.set('https://t/14/8192/5000.pbf', Uint8Array.from([...polygonLayer('bati_surf', [square], 3)]));
-    // The module the build made (scripts/build/build.ts), served as the page would
-    tiles.set(
-      'https://t/isard_tess_bg.wasm',
-      new Uint8Array(await Bun.file(new URL('../../src/wasm/isard_tess_bg.wasm', import.meta.url)).arrayBuffer()),
-    );
 
     const key = await renderer([
       { id: 'bati', type: 'fill', source: 'plan', 'source-layer': 'bati_surf', paint: { 'fill-color': '#00ff00' } },
     ]);
-
-    await onmessage({ data: { type: 'tess', url: 'https://t/isard_tess_bg.wasm' } });
 
     const flat = await ask({ type: 'vectors', key, z: 14, x: 8192, y: 5000 });
     const prism = await ask({ type: 'vectors', key, z: 14, x: 8192, y: 5000, prism: true });
@@ -1107,10 +1167,6 @@ describe('vectors', () => {
     ];
 
     tiles.set('https://t/14/8192/5001.pbf', Uint8Array.from([...polygonLayer('building', [square], 12)]));
-    tiles.set(
-      'https://t/isard_tess_bg.wasm',
-      new Uint8Array(await Bun.file(new URL('../../src/wasm/isard_tess_bg.wasm', import.meta.url)).arrayBuffer()),
-    );
 
     const key = await renderer([
       {
@@ -1125,8 +1181,6 @@ describe('vectors', () => {
         },
       },
     ]);
-
-    await onmessage({ data: { type: 'tess', url: 'https://t/isard_tess_bg.wasm' } });
 
     const answer = await ask({ type: 'vectors', key, z: 14, x: 8192, y: 5001 });
     const tile = 'vectors' in answer ? answer.vectors : undefined;
@@ -1178,8 +1232,6 @@ describe('vectors', () => {
       },
     ]);
 
-    await onmessage({ data: { type: 'tess', url: 'https://t/isard_tess_bg.wasm' } });
-
     const answer = await ask({ type: 'vectors', key, z: 14, x: 8192, y: 5002, roofs: 'generated' });
     const tile = 'vectors' in answer ? answer.vectors : undefined;
 
@@ -1209,8 +1261,6 @@ describe('vectors', () => {
         paint: { 'fill-extrusion-height': ['get', 'hauteur'] },
       },
     ]);
-
-    await onmessage({ data: { type: 'tess', url: 'https://t/isard_tess_bg.wasm' } });
 
     const cut = async (covered: number[], styles = false) =>
       ask({ type: 'vectors', key, z: 14, x: 8192, y: 5002, covered, ...(styles ? { styles } : {}) });

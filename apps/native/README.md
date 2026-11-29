@@ -108,7 +108,7 @@ Public data, no key:
 | the map's layers | `src/app/map.rs` |
 | requests: a pool of threads (ureq: rustls, gzip, `https_proxy`), a cache on disk (`~/Library/Caches/isard-native`, `~/.cache`, `%LOCALAPPDATA%`; `--no-cache`), through the host's `Network` port | `src/app/network.rs` |
 | images: JPEG and PNG decoded on threads, through the host's `Decoder` port | `src/app/images.rs` |
-| buildings: the tiles in view (`vectorTilesInView`), read (`isard_core::data::mvt`), cut (`cartography::vector_tiles::cut`) and made ready for the GPU (`vector_tiles::tessellate`) on threads, uploaded (`setVectorTileMesh`) | `src/app/buildings.rs` |
+| buildings: the tiles in view (`vectorTilesInView`), read (`isard_layers::vector_tiles::mvt`), cut (`cartography::vector_tiles::cut`) and made ready for the GPU (`vector_tiles::tessellate`) on threads, uploaded (`setVectorTileMesh`) | `src/app/buildings.rs` |
 | labels: the place layer's tiles around the view (`vector_tiles::tiles_around`), the glyph ranges read and the names shaped (`cartography::glyphs`), styled (`symbols::text_style`) and given to the symbol layer (`setSymbols`) | `src/app/labels.rs` |
 | the profile | `src/app/profile.rs` |
 
@@ -165,8 +165,7 @@ What the application does not do that the SDK does (the SDK's code, in TypeScrip
 - the labels' sizes are those past their last zoom stop (street level), and a label is not raised onto the roof under
   it.
 
-The MVT reader, the cut of the polygons, the glyph reader and the shaping of a text, the tiles around the view are
-Rust versions of the SDK's (`data/mvt.ts`, `cartography/clip.ts`, `cartography/glyphs.ts`,
-`cartography/vectortiles/tiles.ts`), in the core: the browser's workers still run the TypeScript ones. Moving the
-workers onto the core's (through the tessellation module) would make them one implementation; it is to be measured
-first, the TypeScript readers being tuned for the workers' heaps.
+The MVT reader is the browser's workers' too (`isard-layers::vector_tiles::mvt`, through the vector tiles module). The
+cut of the polygons, the glyph reader and the shaping of a text, the tiles around the view are Rust versions of the
+SDK's (`cartography/clip.ts`, `cartography/glyphs.ts`, `cartography/vectortiles/tiles.ts`), in the core: the browser's
+workers still run the TypeScript ones, until their slices of the target port them.

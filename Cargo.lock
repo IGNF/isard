@@ -843,6 +843,8 @@ dependencies = [
  "earcut",
  "glam",
  "isard-geodesy",
+ "isard-graphic-engine",
+ "isard-layers",
  "js-sys",
  "serde_json",
  "wasm-bindgen",
@@ -873,6 +875,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-graphic-engine"
+version = "2.38.1"
+
+[[package]]
+name = "isard-layers"
+version = "2.38.1"
+dependencies = [
+ "criterion",
+ "flate2",
+ "isard-graphic-engine",
+ "serde_json",
+]
+
+[[package]]
 name = "isard-lidar"
 version = "2.38.1"
 dependencies = [
@@ -880,6 +896,7 @@ dependencies = [
  "glam",
  "isard-core",
  "isard-geodesy",
+ "isard-layers",
  "laz",
  "serde_json",
  "wasm-bindgen",
@@ -916,6 +933,7 @@ dependencies = [
  "isard-core",
  "isard-engine",
  "isard-geodesy",
+ "isard-layers",
  "isard-metal",
  "isard-scene",
  "isard-wgpu",

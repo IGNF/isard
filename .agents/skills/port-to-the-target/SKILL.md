@@ -29,7 +29,7 @@ ported, each in its place.
 
    | Notion | Source (`file:line`) | Other versions | Target place | Fate |
    |---|---|---|---|---|
-   | MVT decoding | `data/mvt.ts:302` | `legacy/crates/core/src/data/mvt.rs:102` | `layers::vector_tiles` | Rust taken over, TS dropped |
+   | Tiles around the view | `cartography/vectortiles/tiles.ts:60` | `legacy/crates/core/src/cartography/vector_tiles.rs:359` | `graphic-engine::streaming` | rewritten, both dropped |
 
    The fate is **taken over** (moved without change), **rewritten** (same behaviour, other shape) or **dropped**.
    "Taken over" requires the notion to pass the `class-review` grid as it is.

@@ -71,6 +71,9 @@ export class BasemapWorkers {
    * any request still sent their way */
   private readonly answered = new WeakSet<PoolWorker>();
   private readonly dead = new Map<PoolWorker, Error>();
+  /** Whether a malformed vector tile was reported: the first one only, whichever worker and layer met it (the others
+   * fail as it does, asked for again later) */
+  private malformedReported = false;
   /** The worker the next file of grids goes to, in turn */
   private turn = 0;
   private namespaces = 0;
@@ -99,8 +102,13 @@ export class BasemapWorkers {
 
         if (!p) return;
         this.pending.delete(data.id);
-        if ('error' in data) p.reject(new Error(data.error));
-        else p.resolve(data);
+        if ('error' in data) {
+          if (data.malformed && !this.malformedReported) {
+            this.malformedReported = true;
+            console.warn(`${data.error} (the next malformed tiles not reported)`);
+          }
+          p.reject(new Error(data.error));
+        } else p.resolve(data);
       };
       // A worker that fails to load (a bundler serving it from elsewhere) or to read a message fails its requests; one
       // that never answered is dead: its tiles go to the others, and with none left every request fails at once
@@ -170,8 +178,10 @@ export class BasemapWorkers {
     return at(Math.max(0, k));
   }
 
-  /** Sends a message to every worker (a renderer, or its removal, or where the tessellation module is) */
-  broadcast(message: Extract<BasemapRequest, { type: 'init' } | { type: 'drop' } | { type: 'tess' }>): void {
+  /** Sends a message to every worker (a renderer, or its removal, or where the vector tiles module is) */
+  broadcast(
+    message: Extract<BasemapRequest, { type: 'init' } | { type: 'drop' } | { type: 'vectorTilesModule' }>,
+  ): void {
     if (this.terminated) return;
 
     // A renderer tells the workers how many they are: they share the decoded tiles' budget

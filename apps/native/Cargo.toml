@@ -21,6 +21,8 @@ bytemuck = "1"
 cpu-time = "1"
 glam.workspace = true
 isard-core = { path = "../../legacy/crates/core" }
+# The vector tiles read: the buildings and the place labels
+isard-layers = { path = "../../crates/domain/layers" }
 isard-wgpu = { path = "../../legacy/crates/renderers/wgpu" }
 # The raster tiles decoded: the Géoplateforme's JPEG and PNG
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

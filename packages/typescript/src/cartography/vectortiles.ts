@@ -110,6 +110,9 @@ export class VectorTiles {
     this.pool = pool;
     this.ownPool = own;
     this.namespace = pool.namespace();
+    // The workers read the tiles, and tessellate those of `vectors()` (the main thread only uploads them), with the
+    // vector tiles module
+    pool.broadcast({ type: 'vectorTilesModule', url: map.vectorTilesUrl });
 
     const style = options.style ?? OPENFREEMAP_STYLES.positron;
 

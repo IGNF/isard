@@ -61,6 +61,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `libm-sincos`, which the module turns on, keeps its sine and cosine computed together on WebAssembly. `bun run lint`
   checks `bindings/` as it checks `apps/`, and its crates never depend on `legacy/`.
 
+- Vector tiles are read by one MVT reader, in Rust, the first step of the target's vector tiles slice:
+  `isard-layers::vector_tiles::mvt` (a new crate, `crates/domain/layers`), into columns, on the protobuf reader of
+  `isard-graphic-engine::formats` (a new crate, `crates/technique/graphic-engine`). The basemap workers read their
+  tiles with it through the vector tiles module, and so do the native application and the LiDAR HD index; the
+  TypeScript reader and the former base's (`data/mvt.rs`, `data/pbf.rs`) are gone. The module, renamed from the
+  tessellation module, is `isard_vector_tiles_bg.wasm` (`isard_tess_bg.wasm` before), its option `vectorTilesWasmUrl`
+  (`tessWasmUrl` before), and it is loaded when a `vectorTiles()` layer starts, not only with `vectors()`. A polygon's
+  ring is closed (its first point again at its end) and a feature without a geometry type stays one, natively as in
+  the browser, as `@mapbox/vector-tile` reads them, checked on recorded tiles by `tests/fixtures/mvt.json` (made by
+  `bun scripts/test/mvt-fixture.ts`). A malformed tile (a field cut short, a property past its layer's keys) is an
+  error, asked for again later, the first one reported in the console; the TypeScript reader drew what it could read
+  of it. A trap of the module makes its instance again with a fresh memory, where the worker used to stop
+  tessellating. The module is 5.4 KB larger gzipped.
+
 ### Fixed
 
 - 3D Tiles, Gaussian splats and models drawn again in Firefox with WebGPU: the splats drawn off the frame left group

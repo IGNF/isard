@@ -1,5 +1,5 @@
 /** A vector tile cut into geometry for the engine: the polygons of the extrusions, the fills, lines and buildings of
- * `vectors()` with their style per feature, made ready for the GPU by the tessellation module */
+ * `vectors()` with their style per feature, made ready for the GPU by the vector tiles module */
 
 import { clipLine, clipRing } from '../../cartography/clip.ts';
 import { type RoofMode, roofHeightOf, roofNumber, roofShapeOf } from '../../city/roofs.ts';
@@ -15,10 +15,10 @@ import {
   usesZoom,
   vectorKind,
 } from '../../style/vectorstyle.ts';
-import { request } from '../../util/fetch.ts';
 import { metresAt, tileUrl } from '../../util/geo.ts';
-import initTess, { tessellateVectorTile } from '../../wasm/isard_tess.js';
+import { tessellateVectorTile } from '../../wasm/isard_vector_tiles.js';
 import { inRings } from './lines.ts';
+import { recoverFromTrap } from './module.ts';
 import type { TileAt, TileMesh, TilePolygons, TileStyles, TileVectors, WorkOf } from './protocol.ts';
 import { aborted, lonLat, type Renderer, tile, value } from './tiles.ts';
 
@@ -724,31 +724,8 @@ export const tileVectors = async (r: Renderer, work: WorkOf<'vectors'>): Promise
   } satisfies TileVectors;
 };
 
-/** The tessellation module: where it is, and once loaded whether it works (false: the main thread does its work) */
-export const tess: { url?: string; ready?: Promise<boolean> } = {};
-
-/** The tessellation module loaded, once; false without one or if it failed */
-export const tessellator = (): Promise<boolean> => {
-  if (!tess.url) return Promise.resolve(false);
-
-  const ready =
-    tess.ready ??
-    initTess({ module_or_path: request(tess.url) }).then(
-      () => true,
-      (error: unknown) => {
-        console.warn('isard: the tessellation module failed to load, the main thread does its work', error);
-
-        return false;
-      },
-    );
-
-  tess.ready = ready;
-
-  return ready;
-};
-
-/** A cut tile made ready for the GPU by the tessellation module (`raised`: per sublayer, whether its polygons are
- * extruded into blocks); undefined if it fails (it is then left aside) */
+/** A cut tile made ready for the GPU by the vector tiles module (`raised`: per sublayer, whether its polygons are
+ * extruded into blocks); undefined after a trap of the module (the engine then does it on the main thread) */
 export const tessellate = (out: TileVectors, raised: Uint8Array, prism: boolean): TileMesh | undefined => {
   const { fills, lines } = out;
 
@@ -790,10 +767,9 @@ export const tessellate = (out: TileVectors, raised: Uint8Array, prism: boolean)
 
     return mesh;
   } catch (error) {
-    // A trap leaves the module unusable: the next tiles without it
-    console.warn('isard: the tessellation module failed, the main thread does its work', error);
-    tess.ready = Promise.resolve(false);
+    // A trap: the module made again for the next tiles, this one left to the main thread
+    if (recoverFromTrap(error)) return undefined;
 
-    return undefined;
+    throw error;
   }
 };

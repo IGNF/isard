@@ -4,8 +4,8 @@
 //! browser's SDK does both in `cartography/glyphs.ts`).
 
 use super::symbols::QUAD_FLOATS;
-use crate::data::pbf::{Reader, Wire, zigzag};
 use glam::DVec2;
+use isard_graphic_engine::formats::protobuf::{Reader, Wire, zigzag};
 
 /// Size the glyphs are drawn at in the files (pixels)
 pub const EM: f64 = 24.0;
@@ -40,13 +40,13 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Glyph>, String> {
     let mut glyphs = Vec::new();
     let mut root = Reader::new(bytes);
 
-    while let Some((number, value)) = root.field()? {
+    while let Some((number, value)) = root.field().map_err(|e| e.to_string())? {
         let (1, Wire::Bytes(stack)) = (number, value) else {
             continue;
         };
         let mut stack = Reader::new(stack);
 
-        while let Some((number, value)) = stack.field()? {
+        while let Some((number, value)) = stack.field().map_err(|e| e.to_string())? {
             if let (3, Wire::Bytes(glyph)) = (number, value) {
                 glyphs.push(read_glyph(glyph)?);
             }
@@ -62,7 +62,7 @@ fn read_glyph(bytes: &[u8]) -> Result<Glyph, String> {
     let small = |v: u64| u32::try_from(v).map_err(|_| "glyphs: a metric past u32".to_owned());
     let signed = |v: u64| i32::try_from(zigzag(v)).map_err(|_| "glyphs: an offset past i32".to_owned());
 
-    while let Some((number, value)) = reader.field()? {
+    while let Some((number, value)) = reader.field().map_err(|e| e.to_string())? {
         match (number, value) {
             (1, Wire::Varint(v)) => glyph.id = small(v)?,
             (2, Wire::Bytes(b)) => glyph.bitmap = b.to_vec(),

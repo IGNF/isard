@@ -105,8 +105,9 @@ export type BasemapWork =
 export type BasemapRequest =
   /** The page's request rules (`setRequestHeaders`, `setAllowedOrigins`) */
   | { type: 'requests'; rules: RequestRules }
-  /** Where the tessellation module is (`isard_tess_bg.wasm`), loaded with the first `vectors` job */
-  | { type: 'tess'; url: string }
+  /** Where the vector tiles module is (`isard_vector_tiles_bg.wasm`, which reads the tiles and tessellates them), loaded with
+   * the first tile */
+  | { type: 'vectorTilesModule'; url: string }
   /** The page's geodesy module, compiled (the CRSs' projections: `geodesy/module.ts`), the worker's first message */
   | { type: 'geodesy'; module: WebAssembly.Module }
   | {
@@ -135,7 +136,8 @@ export type BasemapRequest =
 export type BasemapResponse =
   | { id: number; image: ImageBitmap }
   | { id: number; missing: true }
-  | { id: number; error: string }
+  /** A real error; `malformed`: a vector tile the reader refused (the page reports the first one) */
+  | { id: number; error: string; malformed?: true }
   | { id: number; labels: LabelCandidate[] }
   | { id: number; polygons: TilePolygons }
   | { id: number; trees: Float64Array }
@@ -195,7 +197,7 @@ export interface TileVectors {
   /** Its feature's properties (shared by the styled features of one feature) and its sublayer */
   properties: Record<string, Value>[];
   sublayer: Uint16Array;
-  /** The geometry made ready for the GPU by the tessellation module (the engine's `setVectorTileMesh`); without it,
+  /** The geometry made ready for the GPU by the vector tiles module (the engine's `setVectorTileMesh`); without it,
    * the engine does that on the main thread */
   mesh?: TileMesh;
 }
@@ -206,7 +208,7 @@ export interface TileStyles {
   patterns: string[];
 }
 
-/** A vector tile ready for the GPU, as the tessellation module makes it (`TessellatedTile`) */
+/** A vector tile ready for the GPU, as the vector tiles module makes it (`TessellatedTile`) */
 export interface TileMesh {
   /** Fill vertices, as bytes */
   vertices: Uint8Array;

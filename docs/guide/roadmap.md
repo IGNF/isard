@@ -139,7 +139,7 @@ GeoArrow tables (a GeoParquet file's, read by the application), GPX, KML, TopoJS
 
 **Today.** `vectorTiles().vectors()` draws the fills, lines and circles of the tiles as geometry on the globe and the relief
 (see [Basemaps and relief](./basemaps)): sharp at any zoom and pitch, restyled at run time, picked by feature. The
-workers cut the tiles and make them ready for the GPU (the tessellation module), the main thread only uploads them;
+workers cut the tiles and make them ready for the GPU (the vector tiles module), the main thread only uploads them;
 over the relief, each tile's fills reach no higher nor lower than the ground under it, which keeps them at the frame
 rate of the raster path. The style's `fill-extrusion` layers rise into buildings in the same tiles; the fills' outlines,
 the lines' caps, joins (`miter`, `bevel`, `round`) and offset (`line-offset`), the colors and opacities following the

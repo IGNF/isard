@@ -19,7 +19,16 @@ import { $ } from 'bun';
 const root = join(import.meta.dir, '../..');
 
 /** The crates without GPU, browser or I/O: the domain's, the core, the scene (its layers, drawn by any backend) */
-const PURE = ['isard-geodesy', 'isard-core', 'isard-scene', 'isard-tiles3d', 'isard-lidar', 'isard-weather'];
+const PURE = [
+  'isard-geodesy',
+  'isard-layers',
+  'isard-graphic-engine',
+  'isard-core',
+  'isard-scene',
+  'isard-tiles3d',
+  'isard-lidar',
+  'isard-weather',
+];
 /** What they never depend on, but through the features below */
 const FORBIDDEN =
   /^(wgpu(-.*)?|naga|web-sys|js-sys|wasm-bindgen(-.*)?|isard-wgpu|isard-metal|isard-tools|isard-native)$/;

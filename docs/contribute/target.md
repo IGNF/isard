@@ -57,6 +57,11 @@ struct SpatialTree<C> {
 - Each format has a **source adapter**, a module and not a crate: its root, its children (computed, read from a
   `tileset.json`, from a COPC page) and how its content loads. The heavy decoders (LAZ, Draco, KTX2) stay
   WebAssembly modules loaded apart.
+- A tree whose children are computed (vector tiles, terrain, rasters) is kept between frames, not rebuilt at each
+  traversal, as Cesium does: a node's children are created when the traversal visits it (the flag "children
+  unknown"), and a node without content, not visited for some frames and with no descendant holding content, goes
+  back to a free list. A tree rebuilt each time would lose the states it keeps per node (a failure, its backoff, the
+  content) *(29 November 2026)*.
 - One generic traversal, monomorphized (no `dyn` call per node), modelled on cesium-native's `Tileset::updateView`
   and on 3DTilesRendererJS. It replaces the three traversals of today (`legacy/crates/core/src/view/tiles.rs`,
   `legacy/crates/tiles3d/src/tileset/traversal.rs`, `legacy/crates/lidar/src/traversal.rs`) and is measured against
@@ -68,13 +73,14 @@ struct SpatialTree<C> {
 ## Proposed (to confirm): ten crates
 
 The workshop of 26 November 2026 proposed to go from about twenty crates to ten, each cut into modules. This split is
-**Proposed (to confirm)**.
+**Proposed (to confirm)**. The names `isard-layers` and `isard-graphic-engine` are decided (29 November 2026,
+question 8 below), and both crates exist since the vector tiles slice began.
 
 | Level | Crate | Modules |
 |---|---|---|
 | Domain | `isard-geodesy` | unchanged; a crate of its own because another team maintains it and it is used without the map |
 | Domain | `isard-map` | `map`: the layers, their order, the selection; defines the traits `Layer` and `Ground` that the domain modules implement. `camera` and `navigation`: the geographic camera, its moves, the eye kept above the ground. `time`: ISO and CF dates, the map's clock (play, speed, range), the features' dates, series of steps, the sun's position; it moves forward by the engine's delta |
-| Domain | `isard-layers` (name to settle; or `isard-sources`) | `vector_tiles`: MVT read into columns (the layers no style uses skipped undecoded), the cut. `maplibre_style`: the MapLibre style model, its expressions, filters and sprites, translated into the rules and `Binding` of `isard-data::style`; `vector_tiles` and `labels` import it. `city`: extrusions, models, 3D Tiles (tileset.json, b3dm, i3dm, pnts, the adapter). `lidar`: LAS, LAZ, COPC, EPT, Potree, their adapters, the points' style. `fields`: a field and its meaning, vectors, ramps, GRIB2, NetCDF (not only weather). `imagery`: panoramas, projectors. `backdrop`: the body and its atmosphere. `labels`: what to label, the attributes' text, the rules along lines (the merge of line pieces included), priorities, PBF glyphs. `relief`: elevation tiles, the geoid applied. `feature_layers`: the features of `isard-data` placed on the map (anchor, altitude). `xyz`: the adapter and the tile matrix sets of rasters and terrain, the tile archives (PMTiles, MBTiles, GeoPackage tiles), the reprojection grid of sources not in Web Mercator |
+| Domain | `isard-layers` | `vector_tiles`: MVT read into columns (the layers no style uses skipped undecoded), the cut. `maplibre_style`: the MapLibre style model, its expressions, filters and sprites, translated into the rules and `Binding` of `isard-data::style`; `vector_tiles` and `labels` import it. `city`: extrusions, models, 3D Tiles (tileset.json, b3dm, i3dm, pnts, the adapter). `lidar`: LAS, LAZ, COPC, EPT, Potree, their adapters, the points' style. `fields`: a field and its meaning, vectors, ramps, GRIB2, NetCDF (not only weather). `imagery`: panoramas, projectors. `backdrop`: the body and its atmosphere. `labels`: what to label, the attributes' text, the rules along lines (the merge of line pieces included), priorities, PBF glyphs. `relief`: elevation tiles, the geoid applied. `feature_layers`: the features of `isard-data` placed on the map (anchor, altitude). `xyz`: the adapter and the tile matrix sets of rasters and terrain, the tile archives (PMTiles, MBTiles, GeoPackage tiles), the reprojection grid of sources not in Web Mercator |
 | Domain | `isard-widgets` (new) | the logic of the widgets, without DOM: compass (bearing, pitch, back to north), scale (a length at a latitude and in the CRS), coordinates (the position under the cursor, through geodesy), attribution (through the `Layer` trait), time slider (its range and steps from `map::time`), minimap, overlays (markers and popups placed after each frame), search (shows the suggestions of any `Geocoder`). The drawing stays in the SDK (DOM) and in `apps/native`; the gestures stay there too and drive `map::camera`. Imports `map`, `services` and `geodesy`; neither `map` nor `layers` imports it |
 | Domain | `isard-services` (new) | remote services, one question and one answer each: `geocoding` (`Geocoder`, `ReverseGeocoder`), `routing` (`Router`: routes, isochrones), `elevation` (heights at points without loading tiles), `catalog` (GetCapabilities, OGC API collections); `geoplateforme`, the default implementations. Asynchronous traits over the `Fetch` port; an application can plug its own. The sources of what the map displays (WMTS, WMS, 3D Tiles, LiDAR HD tiles, the Géoplateforme's included) stay in `isard-layers`. Imports `geodesy` and the ports; neither `map` nor `layers` imports it |
 | Domain | `isard-analysis` | `visibility` (viewsheds, lines of sight, clipping); `networks`; `defense` (on `layers::labels`, an edge in `trades.json`); street wind (from weather) |
@@ -151,18 +157,19 @@ Decided on 28 November 2026 (the details in [the next section](#decided-28-novem
 | 7 | Vulkan: start from wgpu-hal, or write everything with ash? | Neither: Vulkan through wgpu; ash only if a measurement shows wgpu's CPU cost is too high |
 | 9 | Natively, does isard provide the network and the disk cache, or the application? | isard by default, in the `native` feature of `isard-system`; the application can replace them |
 
-Still open, with its proposal:
+Decided on 29 November 2026:
 
-| # | Question | What is at stake | Proposal |
-|---|---|---|---|
-| 8 | Are the names `isard-layers` and `isard-graphic-engine` right? | — | Yes |
+| # | Question | Answer |
+|---|---|---|
+| 8 | Are the names `isard-layers` and `isard-graphic-engine` right? | Yes, both kept. deck.gl splits the same way: its engine in `@deck.gl/core`, its layers in `@deck.gl/layers` and `@deck.gl/geo-layers`; iTowns calls them `Layer` too. `isard-sources` was too narrow: the crate also holds the style and the labels |
 
 ## Decided 28 November 2026
 
 The maintainer decided these points on 28 November 2026, after reading how other engines do the same thing
 (MapLibre, Cesium, OpenLayers, deck.gl, loaders.gl, mbgl-native, among others), judged on how readable the code is
 for a person and on how fast it runs. They are written in the modules of the proposed split above; if the split
-changes, each point moves with its module.
+changes, each point moves with its module. The points marked *(29 November 2026)* were decided the next day, with the
+table of the vector tiles slice, on the same grounds.
 
 ### The frame
 
@@ -186,8 +193,16 @@ when the view is identical: one traversal by screen-space error over the `Spatia
 250 ms refresh constants of today (`VECTOR_MOVE_REFRESH_MS` in the TypeScript package, `MOVE_REFRESH_MS` natively)
 go. Requests are held back in two ways: a tile is requested only once it has been on screen long enough, and a
 request no longer wanted is cancelled. Each threshold is one constant in `streaming`.
+For vector tiles, the geometric error of a level is the tile's size in metres divided by 724, and a tile is refined
+past an error of 1 CSS pixel, as Cesium compares a level's error on screen: this gives exactly today's rule (a tile
+refined once it covers more than `2 × TILE_PX` = 724 CSS pixels) inside the common traversal. The hysteresis is a
+constant of `streaming`, and any difference from today's selection is written in its characterization test *(29
+November 2026)*.
 
-**Budgets.** Uploads take `UPLOAD_MS`, 4 ms a frame, and always at least one tile so that loading never stops.
+**Budgets.** Uploads take `UPLOAD_MS`, 4 ms a frame, and always at least one tile so that loading never stops. It
+is one total for the frame, shared by every layer, not a budget per layer: today each vector layer has 4 ms and each
+raster or 3D Tiles layer 8 or 3 ms, so three layers can take 12 to 24 ms. Cesium also gives its whole load queue one
+time slice. The profiles `IMMEDIATE` and `SMOOTH` stay, as two values of that one total *(29 November 2026)*.
 Label placement takes 2 ms a step while the camera moves, and is redone in full at most every 300 ms, as MapLibre
 does. Both constants are in `renderer`. Whether uploads and placement share one budget or keep two is decided by a
 measurement.
@@ -200,6 +215,11 @@ key (for a vector tile, the source tile), so that the tasks of one source tile g
 cache of decoded tiles. On the web, `isard-system::web` hashes the key to choose the worker; natively the key is
 ignored. Request limits, priorities and cancellation belong to `streaming`, not to `Tasks`.
 
+**The decoded tiles a worker keeps** are its own: a least recently used cache weighed in bytes, per source tile, in
+the task of `vector_tiles` (the LRU type of `streaming`). It has one owner and costs no message; the overzoomed tiles
+of a source tile find its reading there, without the engine knowing that they share it. `streaming` evicts only the
+GPU content *(29 November 2026)*.
+
 **Fetching by URL** (the question of 25 November) stays in isard: given a URL, isard downloads through the `Fetch`
 port, in the browser as natively. The application can change the requests (headers, tokens, signed URLs) or replace
 the port, as MapLibre's `transformRequest` and `addProtocol`, Cesium's `Resource` and OpenLayers'
@@ -209,8 +229,10 @@ the port, as MapLibre's `transformRequest` and `addProtocol`, Cesium's `Resource
 
 - **MVT** is read in `layers::vector_tiles`, straight into columns; a layer that no style uses is skipped without
   being decoded. There is one MVT reader, in Rust, shared by every task: during the transition, the TypeScript tasks
-  (labels, raster, trees, wind) read its columns through views on the WebAssembly memory instead of reading the tile
-  again.
+  (labels, raster, trees, wind) read its columns instead of reading the tile again. This is done
+  (`isard-layers::vector_tiles::mvt`, checked against `@mapbox/vector-tile` by `tests/fixtures/mvt.json`): the columns
+  are copied once out of the WebAssembly memory into typed arrays, not viewed in it, since a worker keeps its tiles
+  while it reads others and the memory then grows, which would leave the views empty.
 - **The MapLibre style** has its own module, `layers::maplibre_style`: the style model, expressions, filters and
   sprites. It translates the style into the rules and `Binding` of `isard-data::style`. `vector_tiles` and `labels`
   import it; the PBF glyphs stay in `labels`. Keeping it apart avoids a cycle between `vector_tiles` and `labels`,
@@ -219,10 +241,33 @@ the port, as MapLibre's `transformRequest` and `addProtocol`, Cesium's `Resource
   primitive (fill, line, circle, text) has a named layout of these values, declared once in Rust in `data::style`,
   instead of today's 32 floats at fixed offsets reused for different meanings. `renderer` packs the values into
   texels.
+- **A layer's values that follow the zoom** (`line-dasharray`, `line-translate`, widths, opacities) are evaluated at
+  each frame, as MapLibre evaluates its paint properties: `maplibre_style` turns them into zoom curves in the layer's
+  rule in `data::style`, and the renderer evaluates the curves at the frame's zoom (step 2 of the frame). `line-cap`
+  and `line-join` are evaluated per tile, in the task, at the tile's zoom, as MapLibre's layout properties are *(29
+  November 2026)*.
+- **Restyling a value that varies per feature** (`setPaintProperty('building', 'fill-extrusion-color', …)`) runs a
+  "styles only" task with the same affinity key: it returns only the table of the features' values, the geometry
+  staying on the GPU. This is cheaper than MapLibre, which reads the tile again and rebuilds its buffers. A value that
+  is constant or follows only the zoom goes through no task *(29 November 2026)*.
+- **Picking** a feature of a vector tile reads its properties from the tile's own bytes, as MapLibre and
+  maplibre-native do: the task hands over the MVT bytes of the source tile once, without a copy, the layer keeps them
+  on the engine's side, and the same Rust reader decodes the touched feature on demand. No copy of the properties per
+  tile is kept on the page *(29 November 2026)*.
+- **Streets that glow at night** are found by a default predicate of `vector_tiles` on the style's layer ids (the
+  option `streets`, as today), documented as a convention of isard for OpenMapTiles and PLAN IGN, since no other
+  engine has this notion. The scene receives only a flag per layer *(29 November 2026)*.
 - **Buildings of a vector basemap** are extruded one way only: the style's `fill-extrusion` layers, through
   `vectors()`. `extrusions()` on a vector basemap is removed and its callers migrated. For `feature_layers`, the
   values that vary per feature are columns of attributes (`Binding`), not JavaScript callbacks, which cannot cross a
   task.
+
+### Labels
+
+The labels' text is shaped in the labels' task, off the main thread, as MapLibre shapes in its worker: the glyphs'
+metrics come from the PBF glyphs, which the task downloads through `Fetch` (the HTTP cache shares them), and the task
+gives glyph ids and offsets. The renderer places the glyphs in its atlas when it uploads them, and does the collisions
+on screen (above). This holds on one condition, measured with #536: no frame slower *(29 November 2026)*.
 
 ### Generic formats
 
@@ -236,6 +281,10 @@ tessellation; the LRU goes in `streaming`.
 PMTiles, MBTiles and GeoPackage tiles are read in `layers::xyz`. An archive reader answers the bytes of a z/x/y tile,
 reading the archive through the `Fetch` port with range requests, as MapLibre's `pmtiles://` protocol does.
 `vector_tiles`, the rasters and the terrain ask for a tile's bytes and do not know whether they come from an archive.
+
+**Vector tiles of a source in another grid** (today `cartography/regrid.ts`) follow the same split: the grid and the
+adapter are in `layers::xyz`, with the other tiles in another grid, and the features recomposed into a Web Mercator
+tile are in `vector_tiles` *(29 November 2026)*.
 
 ### Feature exchange formats
 
@@ -298,6 +347,11 @@ Whether it stores into SQLite or into files with an index is measured when it is
   code or the TypeScript package, as the rules of [the domain page](./domain) say, and its pull request says in one
   line which vertical slice will port it (for example: "a new raster format: ported with the `isard-layers::xyz`
   slice").
+
+One exception is written down: the MVT reader of `isard-layers` is exported to the workers by the former base's vector
+tiles module (`legacy/crates/core/src/module.rs`), not by a crate of `bindings/`, so that a worker downloads one module
+for reading and tessellating a tile. It is temporary: the whole task moves to `bindings/` with the third step of the
+vector tiles slice.
 
 This keeps the product moving without freezing features until the target is complete, and keeps a list, in the pull
 requests, of what each slice must carry over.

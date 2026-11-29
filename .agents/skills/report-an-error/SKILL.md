@@ -11,7 +11,7 @@ description: How isard tells its failures apart and reports them (normal absence
 |---|---|---|---|
 | **normal absence** (404 or 204 on a tile, nothing in the area) | `undefined` | reply `missing` | `None` |
 | **cancellation** (view changed, layer removed) | `DOMException(…, 'AbortError')`, ignored without a message | request in `aborted`, result not posted | — |
-| **real error** (network, malformed data, GPU) | `throw new Error('isard: …')`; HTTP: `httpError(url, status)` (`util/fetch.ts:6`) | reply `error` | `Result<T, Error>`; never `panic!` in a pure crate (a malformed MVT tile is an error: `legacy/crates/core/src/data/mvt.rs`) |
+| **real error** (network, malformed data, GPU) | `throw new Error('isard: …')`; HTTP: `httpError(url, status)` (`util/fetch.ts:6`) | reply `error` | `Result<T, Error>`; never `panic!` in a pure crate (a malformed MVT tile is an error: `crates/domain/layers/src/vector_tiles/mvt.rs`) |
 
 ## Where to say it
 

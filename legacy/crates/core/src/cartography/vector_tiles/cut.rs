@@ -30,7 +30,12 @@ pub fn overzoomed(part: &[[i32; 2]], extent: f64, d: u32, offset: (u32, u32)) ->
 /// it turns clockwise on screen (`MapLibre`'s), a hole otherwise; the holes of an outline cut away go with it, and so
 /// does a ring with no area
 #[must_use]
-pub fn polygons(parts: &[Vec<[i32; 2]>], extent: f64, d: u32, offset: (u32, u32)) -> Vec<Vec<Vec<DVec2>>> {
+pub fn polygons<'a>(
+    parts: impl IntoIterator<Item = &'a [[i32; 2]]>,
+    extent: f64,
+    d: u32,
+    offset: (u32, u32),
+) -> Vec<Vec<Vec<DVec2>>> {
     let mut polygons: Vec<Vec<Vec<DVec2>>> = Vec::new();
     let mut outline = false;
 
@@ -94,7 +99,7 @@ mod tests {
     #[test]
     fn a_polygon_across_the_edge_keeps_its_part_inside() {
         // A square from -10 to 10: its quarter inside [0, 100]
-        let cut = polygons(&[square(-10, 10, true)], 100.0, 0, (0, 0));
+        let cut = polygons([square(-10, 10, true).as_slice()], 100.0, 0, (0, 0));
 
         assert_eq!(cut.len(), 1);
         assert!((area_of(&cut[0]) - 100.0).abs() < 1e-9, "{cut:?}");
@@ -104,11 +109,11 @@ mod tests {
     #[test]
     fn a_polygon_outside_is_dropped_and_one_inside_unchanged() {
         assert_eq!(
-            polygons(&[square(200, 300, true)], 100.0, 0, (0, 0)),
+            polygons([square(200, 300, true).as_slice()], 100.0, 0, (0, 0)),
             Vec::<Vec<Vec<DVec2>>>::new()
         );
 
-        let cut = polygons(&[square(10, 20, true)], 100.0, 0, (0, 0));
+        let cut = polygons([square(10, 20, true).as_slice()], 100.0, 0, (0, 0));
 
         assert_eq!(cut[0][0][0], DVec2::new(10.0, 10.0));
         assert_eq!(cut[0][0].len(), 4);
@@ -124,13 +129,13 @@ mod tests {
             square(210, 220, false),
             square(70, 90, true),
         ];
-        let cut = polygons(&parts, 100.0, 0, (0, 0));
+        let cut = polygons(parts.iter().map(Vec::as_slice), 100.0, 0, (0, 0));
 
         assert_eq!(cut.iter().map(Vec::len).collect::<Vec<_>>(), [2, 1]);
         assert!((area_of(&cut[0]) - (2500.0 - 100.0)).abs() < 1e-9);
         // A hole without an outline first is dropped
         assert_eq!(
-            polygons(&[square(20, 30, false)], 100.0, 0, (0, 0)),
+            polygons([square(20, 30, false).as_slice()], 100.0, 0, (0, 0)),
             Vec::<Vec<Vec<DVec2>>>::new()
         );
     }

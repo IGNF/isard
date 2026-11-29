@@ -83,7 +83,7 @@
     "./isard_sog_bg.wasm": "./dist/isard_sog_bg.wasm",
     "./isard_draco_bg.wasm": "./dist/isard_draco_bg.wasm",
     "./isard_basis_bg.wasm": "./dist/isard_basis_bg.wasm",
-    "./isard_tess_bg.wasm": "./dist/isard_tess_bg.wasm",
+    "./isard_vector_tiles_bg.wasm": "./dist/isard_vector_tiles_bg.wasm",
     "./isard_grid_bg.wasm": "./dist/isard_grid_bg.wasm",
     "./package.json": "./package.json"
   },

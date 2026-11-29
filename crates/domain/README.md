@@ -5,5 +5,7 @@ remote services, the widgets' logic, and the geodesy. A domain crate may depend 
 systems; it does not rewrite what the engine does, it sets its parameters.
 
 - [`geodesy`](geodesy/) (`isard-geodesy`): ellipsoids, the geoid, the projections, ECEF and east-north-up frames.
+- [`layers`](layers/) (`isard-layers`): the data types the map displays and their sources; today the vector tiles'
+  MVT read into columns (`vector_tiles::mvt`).
 
 The crates still to come here, and what each holds: [the target architecture](../../docs/contribute/target.md).

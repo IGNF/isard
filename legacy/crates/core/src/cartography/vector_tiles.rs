@@ -2,7 +2,7 @@
 //! (each style layer's polygons one after the other, cut along the grid, with their prisms over the relief), its lines
 //! cut into pieces around the tile's center, the polygons of its raised sublayers (a style's `fill-extrusion` layers)
 //! extruded into blocks around the same center. The engine runs it on the main thread when it is given the geometry
-//! alone; the tessellation module (`isard_tess_bg.wasm`) runs the same code in the basemap workers, so that the main
+//! alone; the vector tiles module (`isard_vector_tiles_bg.wasm`) runs the same code in the basemap workers, so that the main
 //! thread only uploads what comes out.
 
 use crate::city::extrusion::{self, Block};

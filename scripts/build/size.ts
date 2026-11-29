@@ -170,7 +170,9 @@ export const BUDGETS = {
   // 64.6  laz 0.14: a COPC chunk decoded 1.4 to 3 times as fast (native, 61.5 KB measured)               +4.6
   // 68.3 the files of LiDAR HD's tiles read from their vector tiles (`readLidarHdTile`): the engine carries no vector
   //      tile decoder                                                                                         +3.7
-  'isard_points_bg.wasm': 68.3,
+  // 72   that vector tile read by isard's one MVT reader (`isard-layers`): its columns, its errors named (68.6 KB
+  //      measured)                                                                                            +0.4
+  'isard_points_bg.wasm': 72,
   /** The Potree module (the point cloud module with Brotli and its dictionary: Potree 2.0's BROTLI nodes), loaded by the
    * decoding workers with the first BROTLI node only */
   // 141  set with Potree 2.0's BROTLI nodes: the point cloud module and Brotli (its dictionary 120 KB raw)
@@ -216,14 +218,16 @@ export const BUDGETS = {
   // 420.0 basisu trimmed to glTF's sources (ETC1S, UASTC LDR: `KHR_texture_basisu`) and the targets read: its HDR and
   //       XUASTC sources, its PVRTC, ATC and FXT1 targets behind features left off (vendor/basisu)       -213.9
   'isard_basis_bg.wasm': 420.0,
-  /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
-   * the main thread), loaded by the basemap workers with the first tile of geometry */
+  /** The vector tiles module (the vector tiles read, those of `vectors()` triangulated and their lines cut, as the
+   * engine would on the main thread), loaded by the basemap workers with the first tile */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5
   // 37  bends of the lines' pieces (for their joins and offset)                                   +0.6
   // 38  buildings' roofs                                                                          +5.7
   // 44  roofs over concave outlines                                                               +2.7
   // 51.5 earcut 0.4.12: its holes bridged through an index of chunks (faster on many holes), more code   +4.3
-  'isard_tess_bg.wasm': 51.5,
+  // 59.1 the vector tiles read there by isard's one MVT reader (`isard-layers`), into columns copied out to the
+  //      workers (56.3 KB measured)                                                                          +5.4
+  'isard_vector_tiles_bg.wasm': 59.1,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7
@@ -278,11 +282,13 @@ export const BUDGETS = {
   // 42.2 `addTiles3d` throwing the browser's exception, its closure called through `Function.call`        +0.2
   bindings: 42.2,
   /** The other modules' bindings in dist/wasm (wasm-bindgen): the grid module's, and those the workers bundle a copy of
-   * (3D Tiles, SOG, Potree, tessellation, Draco, KTX2) */
+   * (3D Tiles, SOG, Potree, vector tiles, Draco, KTX2) */
   // 56   set when the package's modules were all counted (#510): 53.3 KB measured, 35.9 of it the fallback's
   // 64   the Draco and KTX2 modules' bindings (isard's own decoders in place of Google's and three.js's)    +8.0
   // 24.5 lowered: the WebGL2 fallback's bindings gone with it (23.3 KB measured)                          -39.5
-  'other bindings': 24.5,
+  // 26   the vector tiles module's: the MVT reader's columns, its instance made again after a trap (24.5 KB
+  //      measured)                                                                                            +0.2
+  'other bindings': 25.7,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
@@ -305,7 +311,7 @@ export const BUDGETS = {
   // 11.8  PMTiles archives (`pmtiles://` sources)                                                 +1.6
   // 13.5  polygons of vector tiles for extrusions                                                 +0.4
   // 14    fills and lines of the vector tiles cut for the engine                                  +1.2
-  // 15.5  bindings of the tessellation module                                                     +1.1
+  // 15.5  bindings of the vector tiles module                                                     +1.1
   // 17    trees scattered over the woods                                                          +0.6
   // 18    their cells bounded per tile                                                            +0.1
   // 18.5  grid module's bindings, the grids read there                                            +0.8
@@ -325,7 +331,9 @@ export const BUDGETS = {
   // 31.2  MBTiles files' vector tiles read in place: the SQLite reader (pages, B-trees, records) in the worker +3.2
   // 33.2  NITF images drawn in the worker: blocks uncompressed, JPEG and CADRG's VQ, tiles of their grids made there  +2
   // 37.2  vector tiles in another grid redrawn as Web Mercator ones: the built-in CRSs (LCC, TM, polar) and the cut   +4
-  'basemap.worker.js': 37.2,
+  // 39.4  the vector tiles read by the module's MVT reader: the TypeScript reader gone, the columns shown to the jobs,
+  //       the module made again after a trap (37.3 KB measured)                                               +0.1
+  'basemap.worker.js': 39.2,
 } as const;
 
 const root = join(import.meta.dir, '../..');
@@ -380,7 +388,7 @@ export const checkSizes = (): boolean => {
     'isard_sog_bg.wasm': ['isard_sog_bg.wasm'],
     'isard_draco_bg.wasm': ['isard_draco_bg.wasm'],
     'isard_basis_bg.wasm': ['isard_basis_bg.wasm'],
-    'isard_tess_bg.wasm': ['isard_tess_bg.wasm'],
+    'isard_vector_tiles_bg.wasm': ['isard_vector_tiles_bg.wasm'],
     'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
     isard_geodesy: ['wasm/isard_geodesy_wasm.js', 'wasm/isard_geodesy.js'],
     modules,
@@ -392,7 +400,7 @@ export const checkSizes = (): boolean => {
       'wasm/isard_draco.js',
       'wasm/isard_basis.js',
       'wasm/isard_potree.js',
-      'wasm/isard_tess.js',
+      'wasm/isard_vector_tiles.js',
     ],
     'decoder.worker.js': ['decoder.worker.js'],
     'basemap.worker.js': ['basemap.worker.js'],

@@ -123,7 +123,7 @@ flowchart LR
     pts["isard_points_bg.wasm<br/><i>lidar + module</i>"]
   end
   subgraph basemap["Basemap workers"]
-    tessm["isard_tess_bg.wasm<br/><i>core + module</i>"]
+    tessm["isard_vector_tiles_bg.wasm<br/><i>core + module</i>"]
     gridm["isard_grid_bg.wasm<br/><i>weather + module</i>"]
   end
   geo["isard_geodesy_bg.wasm<br/><i>geodesy + module, in the package</i>"]
@@ -139,7 +139,7 @@ flowchart LR
 | `isard_draco_bg.wasm`   | `tiles3d` with `module` and `draco` | by the decoding workers, with the first tile of Draco geometry                                                   |
 | `isard_basis_bg.wasm`   | `tiles3d` with `module` and `basis` | by the decoding workers, with the first KTX2 image                                                               |
 | `isard_geodesy_bg.wasm` | `geodesy` with `module`            | embedded in the package, compiled the first time a CRS needs it                                                  |
-| `isard_tess_bg.wasm`    | `core` + `module`                  | by the basemap workers, with the first vector tile drawn as geometry                                             |
+| `isard_vector_tiles_bg.wasm`    | `core` + `module`                  | by the basemap workers, with the first vector tile drawn as geometry                                             |
 | `isard_grid_bg.wasm`    | `weather` with `module`            | by the basemap workers, with the first file `map.readGrids` reads or the first `streetWind`                      |
 
 Each module's gzipped size has a budget in `scripts/build/size.ts`, and the build fails when a module goes over its budget.

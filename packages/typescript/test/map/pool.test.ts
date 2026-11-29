@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import type { BasemapRequest, BasemapResponse } from '../../src/decoding/basemap/protocol.ts';
 import { BasemapWorkers, type PoolWorker, rendererKey, tilePriority, workerIndex } from '../../src/map/workerpool.ts';
 
@@ -90,6 +90,19 @@ describe('pool requests', () => {
     expect(await b).toEqual({ id: idb, labels: [] });
     await expect(a).rejects.toThrow('nope');
     expect(p.size).toBe(0);
+  });
+
+  test('the first malformed vector tile reported once, whichever worker met it; every one an error', async () => {
+    const { p, workers } = pool(2);
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+    const asked = workers.map((w) => [w, p.request(w as unknown as PoolWorker, work, {}), lastId(w)] as const);
+
+    asked.forEach(([w, , id]) => {
+      w.reply({ id, error: `isard: the vector tile ${id} is malformed`, malformed: true });
+    });
+    await Promise.all(asked.map(([, request]) => expect(request).rejects.toThrow('is malformed')));
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 
   test('cancel stops the requests of one owner only, and tells the worker', async () => {
