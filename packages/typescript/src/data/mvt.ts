@@ -2,14 +2,14 @@
  * Mapbox Vector Tiles (MVT 2.1) as the workers' jobs read them. A tile is read by isard's one reader, in Rust
  * (`isard-layers::vector_tiles::mvt`, through the vector tiles module, which must be loaded first:
  * `decoding/basemap/module.ts`); its layers' columns are copied once out of the module's memory into typed arrays,
- * kept in the worker's cache of tiles while other tiles are read.
+ * in a few calls a tile whatever its number of layers, kept in the worker's cache of tiles while other tiles are read.
  *
  * Coordinates are in tile units (`extent`, usually 4096 across, y down). Points are lists of points, lines lists of
  * lines, polygons lists of rings (the outer ones clockwise in tile coordinates, holes the other way round, each closed:
  * its first point again at its end), as `@mapbox/vector-tile` reads them (`tests/fixtures/mvt.json`).
  */
 
-import { readVectorTile } from '../wasm/isard_vector_tiles.js';
+import { readVectorTile, vectorTilesMemory } from '../wasm/isard_vector_tiles.js';
 
 export type Value = string | number | boolean;
 
@@ -140,12 +140,32 @@ export const decode = (bytes: Uint8Array): Map<string, TileLayer> => {
   const layers = new Map<string, TileLayer>();
 
   try {
-    for (let l = 0; l < tile.layerCount(); l += 1) {
+    // Where the columns are in the module's memory (`VectorTile::columns`), read in their order: the number of layers,
+    // then per layer its extent and each column as a pointer and a length
+    const header = tile.columns();
+    const memory = (vectorTilesMemory() as WebAssembly.Memory).buffer;
+    let at = 1;
+    const next = () => header[at++] ?? 0;
+    const bytesAt = () => new Uint8Array(memory, next(), next());
+    const uint32At = () => new Uint32Array(memory, next(), next());
+
+    for (let l = 0; l < (header[0] ?? 0); l += 1) {
+      const extent = next();
+      const name = utf8.decode(bytesAt());
       // The layer's text decoded at once, each key or value a slice of it (five times as fast as a decoding each)
-      const text = utf8.decode(tile.text(l));
+      const text = utf8.decode(bytesAt());
+      // The columns kept are copied out of the module's memory: the worker keeps its tiles while it reads others
+      const geometryTypes = bytesAt().slice();
+      const valueTypes = bytesAt();
+      const points = new Int32Array(memory, next(), next()).slice();
+      const pointListStart = uint32At().slice();
+      const featureListStart = uint32At().slice();
+      const tags = uint32At().slice();
+      const featureTagStart = uint32At().slice();
+      const keyText = uint32At();
+      const valueText = uint32At();
+      const valueNumbers = new Float64Array(memory, next(), next());
       const string = (ranges: Uint32Array, i: number) => text.slice(ranges[i * 2], ranges[i * 2 + 1]);
-      const keyText = tile.keyText(l);
-      const [valueTypes, valueNumbers, valueText] = [tile.valueTypes(l), tile.valueNumbers(l), tile.valueText(l)];
       // A value's type (`ValueType` of the Rust reader): 0 a string, 1 a number, 2 a boolean
       const values = Array.from(valueTypes, (valueType, i): Value => {
         if (valueType === 0) return string(valueText, i);
@@ -153,12 +173,12 @@ export const decode = (bytes: Uint8Array): Map<string, TileLayer> => {
         return valueType === 1 ? (valueNumbers[i] ?? 0) : valueNumbers[i] !== 0;
       });
       const store: Store = {
-        geometryTypes: tile.geometryTypes(l),
-        points: tile.points(l),
-        pointListStart: tile.pointListStart(l),
-        featureListStart: tile.featureListStart(l),
-        tags: tile.tags(l),
-        featureTagStart: tile.featureTagStart(l),
+        geometryTypes,
+        points,
+        pointListStart,
+        featureListStart,
+        tags,
+        featureTagStart,
         keys: Array.from({ length: keyText.length / 2 }, (_, i) => string(keyText, i)),
         values,
       };
@@ -173,7 +193,7 @@ export const decode = (bytes: Uint8Array): Map<string, TileLayer> => {
         columns.reduce((n, column) => n + column.byteLength, store.featureTagStart.byteLength) +
         strings;
 
-      layers.set(tile.name(l), { extent: tile.extent(l), features, bytes });
+      layers.set(name, { extent, features, bytes });
     }
   } finally {
     tile.free();

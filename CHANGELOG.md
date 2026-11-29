@@ -73,7 +73,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `bun scripts/test/mvt-fixture.ts`). A malformed tile (a field cut short, a property past its layer's keys) is an
   error, asked for again later, the first one reported in the console; the TypeScript reader drew what it could read
   of it. A trap of the module makes its instance again with a fresh memory, where the worker used to stop
-  tessellating. The module is 5.6 KB larger gzipped.
+  tessellating. The module is 5.4 KB larger gzipped.
 
 ### Fixed
 

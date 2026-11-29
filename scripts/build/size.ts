@@ -225,9 +225,9 @@ export const BUDGETS = {
   // 38  buildings' roofs                                                                          +5.7
   // 44  roofs over concave outlines                                                               +2.7
   // 51.5 earcut 0.4.12: its holes bridged through an index of chunks (faster on many holes), more code   +4.3
-  // 59.3 the vector tiles read there by isard's one MVT reader (`isard-layers`), into columns copied out to the
-  //      workers (56.5 KB measured)                                                                          +5.6
-  'isard_vector_tiles_bg.wasm': 59.3,
+  // 59.1 the vector tiles read there by isard's one MVT reader (`isard-layers`), into columns copied out to the
+  //      workers (56.3 KB measured)                                                                          +5.4
+  'isard_vector_tiles_bg.wasm': 59.1,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7
@@ -286,9 +286,9 @@ export const BUDGETS = {
   // 56   set when the package's modules were all counted (#510): 53.3 KB measured, 35.9 of it the fallback's
   // 64   the Draco and KTX2 modules' bindings (isard's own decoders in place of Google's and three.js's)    +8.0
   // 24.5 lowered: the WebGL2 fallback's bindings gone with it (23.3 KB measured)                          -39.5
-  // 26   the vector tiles module's: the MVT reader's columns, its instance made again after a trap (24.8 KB
-  //      measured)                                                                                            +0.5
-  'other bindings': 26,
+  // 26   the vector tiles module's: the MVT reader's columns, its instance made again after a trap (24.5 KB
+  //      measured)                                                                                            +0.2
+  'other bindings': 25.7,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
@@ -332,8 +332,8 @@ export const BUDGETS = {
   // 33.2  NITF images drawn in the worker: blocks uncompressed, JPEG and CADRG's VQ, tiles of their grids made there  +2
   // 37.2  vector tiles in another grid redrawn as Web Mercator ones: the built-in CRSs (LCC, TM, polar) and the cut   +4
   // 39.4  the vector tiles read by the module's MVT reader: the TypeScript reader gone, the columns shown to the jobs,
-  //       the module made again after a trap (37.5 KB measured)                                               +0.3
-  'basemap.worker.js': 39.4,
+  //       the module made again after a trap (37.3 KB measured)                                               +0.1
+  'basemap.worker.js': 39.2,
 } as const;
 
 const root = join(import.meta.dir, '../..');
