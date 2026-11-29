@@ -66,6 +66,7 @@ export const METHODS = [
   'applyViewshed',
   'applyViewsheds',
   'archivedTile',
+  'areaOfUse',
   'asCanvas',
   'ask',
   'assetUrl',

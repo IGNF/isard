@@ -23,7 +23,7 @@ cargo test -p isard-geodesy     # the unit tests, and PROJ's reference points (t
 | `body` | the bodies (WGS 84, the Moon, Mars): longitude, latitude and height to body-centered coordinates (ECEF, the frame of 3D Tiles) and back, the local east-north-up axes |
 | `geoid` | the IGN's geoid grids over mainland France (RAF20) and overseas: altitudes to heights above the ellipsoid (`data/geoid/`, made by `scripts/dev/geoid.ts`) |
 | `projection` | Lambert-93, the CC zones and the polar stereographic grids (`Conic`), the UTM zones and the overseas territories' grids (`Transverse`, Krüger's series), forward and inverse, with the meridians' convergence and the scale factor (`convergence_and_scale`) |
-| `crs` | the CRSs built in by EPSG code or name (`epsg_code`, as `data/crs.ts`'s `epsgCode`): longitudes and latitudes, Web Mercator and the projections |
+| `crs` | the CRSs built in by EPSG code or name (`epsg_code`, as `data/crs.ts`'s `epsgCode`): longitudes and latitudes, Web Mercator and the projections; the EPSG area of use of those that have one (`area_of_use`, Lambert-93 so far) |
 | `file_crs` | the CRS a file says it is in (its WKT, a proj4 definition, an EPSG name: `read`), and whether its altitudes are above the geoid by default (`geoid_by_default`) |
 | `orientation` | a vehicle's attitude (heading, pitch, roll as iTowns reads them), turned from a grid's north to the true north |
 

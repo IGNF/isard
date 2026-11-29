@@ -2,7 +2,8 @@
  * Data in Lambert-93 on a Web Mercator map, in React: the Géoplateforme's PLAN IGN as served in its Lambert-93 tile
  * matrix set (2154_10cm_6_20), reprojected by the map's workers, over OpenFreeMap's basemap (or the same map in its Web
  * Mercator grid, to compare); the arrondissements of Paris from its WFS in EPSG:2154 (the collection names its CRS, the
- * layers reproject it); a GPX file: a boat trip down the Seine and its bridges.
+ * layers reproject it); a GPX file: a boat trip down the Seine and its bridges. Lambert-93's grid and rectangle,
+ * shaded, beside Web Mercator's grid: the two grids part away from Paris, the rectangle bends.
  */
 import { CoordinatesControl, NavigationControl, type Properties } from 'isard';
 import { geoplateformeWmts, IGN_ATTRIBUTION } from 'isard/geoplateforme';
@@ -39,14 +40,19 @@ const timed = (p: Properties) => p.time !== undefined;
 const anchor = (_: Properties, i: number): 'top' | 'bottom' => (i % 2 ? 'top' : 'bottom');
 const offset = (_: Properties, i: number): [number, number] => [0, i % 2 ? 0.7 : -0.7];
 
-/** Lambert-93's kilometric grid over the map around while mounted */
+/** Lambert-93's kilometric grid kept to its area of use, that area's rectangle shaded under it, and Web Mercator's grid
+ * to compare, over the map around while mounted */
 const L93Grid = () => {
   const map = useMap();
 
   useEffect(() => {
-    const grid = map?.addCrsGrid({ crs: 'EPSG:2154' });
+    const mercator = map?.addCrsGrid({ crs: 'EPSG:3857', color: '#c2410c', opacity: 0.8, labels: false });
+    const grid = map?.addCrsGrid({ crs: 'EPSG:2154', footprint: { color: '#2563eb' } });
 
-    return () => grid?.remove();
+    return () => {
+      grid?.remove();
+      mercator?.remove();
+    };
   }, [map]);
 
   return null;
@@ -112,6 +118,11 @@ const App = () => {
         <p>
           PLAN IGN served in Lambert-93, reprojected over the Web Mercator basemap; the arrondissements from a WFS in
           EPSG:2154; a GPX trip down the Seine.
+        </p>
+        <p>
+          <span style={{ color: '#c2410c' }}>Web Mercator grid</span> ·{' '}
+          <span style={{ color: '#3b4a6b' }}>Lambert-93 grid</span> ·{' '}
+          <span style={{ color: '#2563eb' }}>Lambert-93 rectangle</span>
         </p>
         <p>
           {Object.keys(GRIDS)

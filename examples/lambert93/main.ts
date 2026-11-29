@@ -3,8 +3,9 @@
  * (2154_10cm_6_20), reprojected by the map's workers, over OpenFreeMap's basemap (or the same map in its Web Mercator
  * grid, to compare); the arrondissements of Paris from its WFS in EPSG:2154 (the collection names its CRS, the layers
  * reproject it); a GPX file: a boat trip down the Seine and its bridges. Lambert-93's kilometric grid over it, the
- * pointer's coordinates in Lambert-93, the compass facing its grid north. The map itself drawn flat in Lambert-93 (as
- * iTowns' `PlanarView`), its kilometric grid then square, or in Web Mercator.
+ * pointer's coordinates in Lambert-93, the compass facing its grid north. Web Mercator's grid beside it and
+ * Lambert-93's rectangle, shaded: the two grids part away from Paris, the rectangle bends, as each view draws them. The map itself drawn flat in Lambert-93 (as
+ * iTowns' `PlanarView`), its kilometric grid then square, in Web Mercator, or on the globe.
  */
 import { CoordinatesControl, GeoMap, NavigationControl, type RasterLayer } from 'isard';
 import { parseGpx } from 'isard/formats';
@@ -33,9 +34,11 @@ const plan = (matrixSet: keyof typeof GRIDS) => {
 };
 let raster: RasterLayer = plan('2154_10cm_6_20');
 
-// Working in Lambert-93: its kilometric grid, the pointer's coordinates in it (a click copies them), the compass
-// facing its north
-map.addCrsGrid({ crs: 'EPSG:2154' });
+// Working in Lambert-93: its kilometric grid kept to its area of use, the rectangle of that area shaded under it (its
+// edges straight in Lambert-93, bent as the view draws them), the pointer's coordinates in it (a click copies them),
+// the compass facing its north; Web Mercator's grid to compare, its lines the meridians and parallels
+const mercatorGrid = map.addCrsGrid({ crs: 'EPSG:3857', color: '#c2410c', opacity: 0.8, labels: false });
+map.addCrsGrid({ crs: 'EPSG:2154', footprint: { color: '#2563eb' } });
 map.addControl(new NavigationControl({ north: 'EPSG:2154' }), 'top-right');
 map.addControl(new CoordinatesControl({ crs: 'EPSG:2154' }), 'bottom-left');
 
@@ -84,8 +87,13 @@ Object.keys(GRIDS)
   });
 opacity.oninput = () => raster.setStyle({ opacity: Number(opacity.value) });
 
-// The map's own projection: Web Mercator, or a flat view in Lambert-93
-const VIEWS = { 'view-mercator': 'mercator', 'view-2154': 'EPSG:2154' } as const;
+const showGrids = element('grids', HTMLInputElement);
+showGrids.onchange = () => {
+  mercatorGrid.lines.setStyle({ visible: showGrids.checked });
+};
+
+// The map's own projection: Web Mercator, a flat view in Lambert-93, or the globe
+const VIEWS = { 'view-mercator': 'mercator', 'view-2154': 'EPSG:2154', 'view-globe': 'globe' } as const;
 
 Object.entries(VIEWS).forEach(([id, projection]) => {
   element(id).onclick = () => {

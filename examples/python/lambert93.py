@@ -22,9 +22,10 @@ plan = m.module("isard/geoplateforme").geoplateforme_wmts(
 raster = m.add_raster(plan)
 # Its opacity: raster.set_style(opacity=0.9)
 
-# Working in Lambert-93: its kilometric grid, the pointer's coordinates in it (a click copies them), the compass facing
-# its north
-m.add_crs_grid(crs="EPSG:2154")
+# Working in Lambert-93: its kilometric grid kept to its area of use, that area's rectangle shaded under it, the
+# pointer's coordinates in it (a click copies them), the compass facing its north; Web Mercator's grid to compare
+m.add_crs_grid(crs="EPSG:3857", color="#c2410c", opacity=0.8, labels=False)
+m.add_crs_grid(crs="EPSG:2154", footprint={"color": "#2563eb"})
 m.add_control(m.new("NavigationControl", north="EPSG:2154"), "top-right")
 m.add_control(m.new("CoordinatesControl", crs="EPSG:2154"), "bottom-left")
 

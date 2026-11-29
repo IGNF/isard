@@ -16,7 +16,7 @@
 
 import type { Feature, FeatureCollection, FeatureData, Geometry, Position } from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
-import { epsgCode as moduleEpsgCode } from '../wasm/isard_geodesy.js';
+import { areaOfUse as moduleAreaOfUse, epsgCode as moduleEpsgCode } from '../wasm/isard_geodesy.js';
 import { Converter, geodesy, lastPoint } from './module.ts';
 
 /** A CRS: longitudes and latitudes (degrees) to its coordinates (x east, y north), and back. A converter of proj4
@@ -203,6 +203,21 @@ export const epsgCode = (name: string): number | undefined => {
   geodesy();
 
   return moduleEpsgCode(name);
+};
+
+/**
+ * Where a built-in CRS is meant to be used, as the EPSG registry gives it: `[west, south, east, north]` in degrees
+ * (Lambert-93's: mainland France and Corsica). Undefined for a CRS without one, a registered one, or an object
+ */
+export const areaOfUse = (crs: CrsLike): [west: number, south: number, east: number, north: number] | undefined => {
+  if (typeof crs !== 'string' || registered.has(normalize(crs))) return undefined;
+
+  const code = epsgCode(crs);
+  const [west, south, east, north] = (code === undefined ? undefined : moduleAreaOfUse(code)) ?? [];
+
+  return west === undefined || south === undefined || east === undefined || north === undefined
+    ? undefined
+    : [west, south, east, north];
 };
 
 /** The geographic codes: WGS 84, ETRS89, RGF93 (taken as one datum) */

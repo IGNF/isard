@@ -5,7 +5,7 @@
 //! place, one call for all of them. Only the JavaScript boundary is here: every computation is `isard-geodesy`'s.
 
 use glam::DVec2;
-use isard_geodesy::crs::{Crs, epsg_code as code_of};
+use isard_geodesy::crs::{Crs, area_of_use as area_of, epsg_code as code_of};
 use isard_geodesy::projection::{Conic, Ellipsoid, Projection, Transverse};
 use std::sync::atomic::{AtomicU64, Ordering};
 use wasm_bindgen::prelude::*;
@@ -30,6 +30,13 @@ fn write(p: DVec2) {
 #[must_use]
 pub fn epsg_code(name: &str) -> Option<u32> {
     code_of(name)
+}
+
+/// The area of use of an EPSG code, `[west, south, east, north]` in degrees (`isard_geodesy::crs::area_of_use`)
+#[wasm_bindgen(js_name = areaOfUse)]
+#[must_use]
+pub fn area_of_use(code: u32) -> Option<Vec<f64>> {
+    area_of(code).map(Vec::from)
 }
 
 /// A CRS's conversions between longitudes and latitudes (degrees) and its coordinates

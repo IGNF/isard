@@ -5,8 +5,10 @@ matrix set (`2154_10cm_6_20`), reprojected by the map's workers over OpenFreeMap
 Mercator grid, to compare: the two match to a twentieth of a pixel); the arrondissements of Paris from the WFS in
 EPSG:2154, reprojected by the layer since the collection names its CRS; a GPX file, a boat trip down the Seine with
 its bridges, parsed by `parseGpx`. Lambert-93's kilometric grid over it (`addCrsGrid`), the pointer's coordinates in
-Lambert-93 (a click copies them), the compass facing its grid north. The map itself can be drawn flat in Lambert-93 (`map.setProjection('EPSG:2154')`),
-its kilometric grid then square. See [Projections](../guide/projections).
+Lambert-93 (a click copies them), the compass facing its grid north. Web Mercator's grid beside it and Lambert-93's
+rectangle shaded (`footprint`): the two grids part away from Paris, the rectangle bends. The map itself can be drawn
+flat in Lambert-93 (`map.setProjection('EPSG:2154')`), its kilometric grid then square and Web Mercator's fanned out,
+or on the globe (`'globe'`). See [Projections](../guide/projections).
 
 <LiveExample slug="lambert93" height="520px" />
 
