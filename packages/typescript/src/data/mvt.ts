@@ -9,16 +9,22 @@
  * its first point again at its end), as `@mapbox/vector-tile` reads them (`tests/fixtures/mvt.json`).
  */
 
-import { readVectorTile } from '../wasm/isard_tess.js';
+import { readVectorTile } from '../wasm/isard_vector_tiles.js';
 
 export type Value = string | number | boolean;
 
 /** A point list: x0, y0, x1, y1… in tile units */
 export type Ring = ArrayLike<number>;
 
+/** A feature's geometry type, numbered as MVT numbers it (`GeometryType` of the Rust reader): 0 not said, 1 point,
+ * 2 line, 3 polygon */
+export type GeometryType = 0 | 1 | 2 | 3;
+
+const isGeometryType = (n: number | undefined): n is GeometryType => n === 0 || n === 1 || n === 2 || n === 3;
+
 export interface TileFeature {
-  /** 0 not said, 1 point, 2 line, 3 polygon */
-  readonly type: 0 | 1 | 2 | 3;
+  /** Its geometry type (MapLibre's `VectorTileFeature.type`) */
+  readonly type: GeometryType;
   /** Its properties (an object made from its layer's keys and values when read, kept for the task) */
   readonly properties: Record<string, Value>;
   /** Point lists (views made as they are read, of one buffer for its whole layer) */
@@ -31,7 +37,7 @@ export interface TileFeature {
  * list and its first property (each column ending with the end)
  */
 interface Store {
-  types: Uint8Array;
+  geometryTypes: Uint8Array;
   points: Int32Array;
   pointListStart: Uint32Array;
   featureListStart: Uint32Array;
@@ -56,8 +62,10 @@ class Feature implements TileFeature {
     private readonly index: number,
   ) {}
 
-  get type(): 0 | 1 | 2 | 3 {
-    return (this.store.types[this.index] ?? 0) as 0 | 1 | 2 | 3;
+  get type(): GeometryType {
+    const type = this.store.geometryTypes[this.index];
+
+    return isGeometryType(type) ? type : 0;
   }
 
   get geometry(): Int32Array[] {
@@ -137,15 +145,15 @@ export const decode = (bytes: Uint8Array): Map<string, TileLayer> => {
       const text = utf8.decode(tile.text(l));
       const string = (ranges: Uint32Array, i: number) => text.slice(ranges[i * 2], ranges[i * 2 + 1]);
       const keyText = tile.keyText(l);
-      const [valueKinds, valueNumbers, valueText] = [tile.valueKinds(l), tile.valueNumbers(l), tile.valueText(l)];
-      // A value's kind: 0 a string, 1 a number, 2 a boolean
-      const values = Array.from(valueKinds, (kind, i): Value => {
-        if (kind === 0) return string(valueText, i);
+      const [valueTypes, valueNumbers, valueText] = [tile.valueTypes(l), tile.valueNumbers(l), tile.valueText(l)];
+      // A value's type (`ValueType` of the Rust reader): 0 a string, 1 a number, 2 a boolean
+      const values = Array.from(valueTypes, (valueType, i): Value => {
+        if (valueType === 0) return string(valueText, i);
 
-        return kind === 1 ? (valueNumbers[i] ?? 0) : valueNumbers[i] !== 0;
+        return valueType === 1 ? (valueNumbers[i] ?? 0) : valueNumbers[i] !== 0;
       });
       const store: Store = {
-        types: tile.kinds(l),
+        geometryTypes: tile.geometryTypes(l),
         points: tile.points(l),
         pointListStart: tile.pointListStart(l),
         featureListStart: tile.featureListStart(l),
@@ -154,12 +162,12 @@ export const decode = (bytes: Uint8Array): Map<string, TileLayer> => {
         keys: Array.from({ length: keyText.length / 2 }, (_, i) => string(keyText, i)),
         values,
       };
-      const features = Array.from(store.types, (_, i) => new Feature(store, i));
+      const features = Array.from(store.geometryTypes, (_, i) => new Feature(store, i));
       const strings = [...store.keys, ...values].reduce(
         (n: number, v) => n + VALUE_BYTES + (typeof v === 'string' ? v.length : 0),
         0,
       );
-      const columns = [store.types, store.points, store.pointListStart, store.featureListStart, store.tags];
+      const columns = [store.geometryTypes, store.points, store.pointListStart, store.featureListStart, store.tags];
       const bytes =
         features.length * FEATURE_BYTES +
         columns.reduce((n, column) => n + column.byteLength, store.featureTagStart.byteLength) +

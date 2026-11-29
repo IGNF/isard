@@ -17,7 +17,7 @@ workspace = true
 
 [dev-dependencies]
 criterion.workspace = true
-# The recorded tiles of the contract test (tests/fixtures/mvt/*.pbf.gz), ungzipped
+# The tiles the visual tests recorded (tests/visual/fixtures/*.gz), read by the contract test, ungzipped
 flate2 = "1"
 # The contract test's fixture (tests/fixtures/mvt.json)
 serde_json.workspace = true

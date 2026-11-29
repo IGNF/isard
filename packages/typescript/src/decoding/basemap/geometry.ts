@@ -16,9 +16,9 @@ import {
   vectorKind,
 } from '../../style/vectorstyle.ts';
 import { metresAt, tileUrl } from '../../util/geo.ts';
-import { tessellateVectorTile } from '../../wasm/isard_tess.js';
+import { tessellateVectorTile } from '../../wasm/isard_vector_tiles.js';
 import { inRings } from './lines.ts';
-import { vectorTilesModule } from './module.ts';
+import { recoverFromTrap } from './module.ts';
 import type { TileAt, TileMesh, TilePolygons, TileStyles, TileVectors, WorkOf } from './protocol.ts';
 import { aborted, lonLat, type Renderer, tile, value } from './tiles.ts';
 
@@ -725,7 +725,7 @@ export const tileVectors = async (r: Renderer, work: WorkOf<'vectors'>): Promise
 };
 
 /** A cut tile made ready for the GPU by the vector tiles module (`raised`: per sublayer, whether its polygons are
- * extruded into blocks); undefined if it fails (it is then left aside) */
+ * extruded into blocks); undefined after a trap of the module (the engine then does it on the main thread) */
 export const tessellate = (out: TileVectors, raised: Uint8Array, prism: boolean): TileMesh | undefined => {
   const { fills, lines } = out;
 
@@ -767,10 +767,9 @@ export const tessellate = (out: TileVectors, raised: Uint8Array, prism: boolean)
 
     return mesh;
   } catch (error) {
-    // A trap leaves the module unusable: this worker reads and tessellates no more tiles with it
-    console.warn('isard: the vector tiles module failed, this worker reads no more tiles', error);
-    vectorTilesModule.ready = Promise.resolve(false);
+    // A trap: the module made again for the next tiles, this one left to the main thread
+    if (recoverFromTrap(error)) return undefined;
 
-    return undefined;
+    throw error;
   }
 };

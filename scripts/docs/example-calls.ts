@@ -71,7 +71,7 @@ const IMPLIED: [RegExp, string][] = [
   [/^addPointCloud$/, 'isard_points'],
   [/^(addTiles3d|addModels|loadIfc)$/, 'isard_tiles3d'],
   [/^addSplats$/, 'isard_sog'],
-  [/^vectors$/, 'isard_tess'],
+  [/^vectors$/, 'isard_vector_tiles'],
   [/^(readGrids|streetWind)$/, 'isard_grid'],
 ];
 
@@ -80,7 +80,7 @@ const WORKER: Record<string, string> = {
   isard_points: 'decoding',
   isard_tiles3d: 'decoding',
   isard_sog: 'decoding',
-  isard_tess: 'basemap',
+  isard_vector_tiles: 'basemap',
   isard_grid: 'basemap',
 };
 

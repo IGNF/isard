@@ -3,17 +3,19 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { decode, decodedBytes } from '../../src/data/mvt.ts';
-import initTess from '../../src/wasm/isard_tess.js';
+import initVectorTiles from '../../src/wasm/isard_vector_tiles.js';
 import { type LayerSummary, summary } from './mvt-fingerprint.ts';
 import { bytes, command, string, tile, uint, varint, zigzag } from './mvt-writer.ts';
 
 // The reader, in the vector tiles module (built by `bun run build`)
-await initTess({ module_or_path: readFileSync(join(import.meta.dir, '../../src/wasm/isard_tess_bg.wasm')) });
+await initVectorTiles({
+  module_or_path: readFileSync(join(import.meta.dir, '../../src/wasm/isard_vector_tiles_bg.wasm')),
+});
 
 /** The contract's fixture (`tests/fixtures/mvt.json`, made by `scripts/test/mvt-fixture.ts` from the reference) */
 interface Fixture {
   reference: string;
-  tiles: { file: string; layers: LayerSummary[] }[];
+  tiles: { name: string; file: string; layers: LayerSummary[] }[];
   cases: { name: string; bytes: number[]; layers: LayerSummary[] }[];
   malformed: { name: string; bytes: number[] }[];
 }
@@ -35,7 +37,7 @@ const read = (data: Uint8Array) =>
 const expected = (layers: LayerSummary[]) => layers.map(({ ids: _, ...rest }) => rest);
 
 describe(`mvt: the contract with the reference (tests/fixtures/mvt.json, ${fixture.reference})`, () => {
-  test.each(fixture.tiles.map((t) => [t.file, t] as const))('%s', (_, t) => {
+  test.each(fixture.tiles.map((t) => [t.name, t] as const))('%s', (_, t) => {
     expect(read(fileBytes(t.file))).toEqual(expected(t.layers));
   });
   test.each(fixture.cases.map((c) => [c.name, c] as const))('%s', (_, c) => {

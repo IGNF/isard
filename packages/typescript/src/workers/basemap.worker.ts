@@ -44,7 +44,15 @@ import type {
 } from '../decoding/basemap/protocol.ts';
 import { render } from '../cartography/worker/raster.ts';
 import { streetFlowOf } from '../weather/worker/street.ts';
-import { aborted, active, cache, cacheShare, type Renderer, renderers } from '../decoding/basemap/tiles.ts';
+import {
+  aborted,
+  active,
+  cache,
+  cacheShare,
+  MalformedTile,
+  type Renderer,
+  renderers,
+} from '../decoding/basemap/tiles.ts';
 import { trees } from '../city/worker/trees.ts';
 
 /** The signals of the relief and reprojection requests in progress, aborted with them */
@@ -151,7 +159,8 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
 
     if (!cut) return undefined;
 
-    // Made ready for the GPU here when the vector tiles module loads (else by the engine, on the main thread)
+    // Made ready for the GPU here by the vector tiles module; without it, or after a trap (the module made again for
+    // the next tiles), by the engine on the main thread
     const raised = Uint8Array.from(r.layers, (l) => (vectorKind(l) === 'extrusion' ? 1 : 0));
     const mesh = (await loadVectorTilesModule()) ? tessellate(cut, raised, work.prism === true) : undefined;
     const vectors = mesh ? { ...cut, mesh } : cut;
@@ -177,7 +186,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
 
     return;
   }
-  if (data.type === 'tess') {
+  if (data.type === 'vectorTilesModule') {
     vectorTilesModule.url = data.url;
     // Loaded now, while the style and the first tiles download, rather than once the first tile is in
     void loadVectorTilesModule();
@@ -231,7 +240,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
     if (answer) post({ id: data.id, ...answer[0] }, answer[1]);
     else post({ id: data.id, missing: true });
   } catch (error) {
-    post({ id: data.id, error: String(error) });
+    post({ id: data.id, error: String(error), ...(error instanceof MalformedTile ? { malformed: true } : {}) });
   } finally {
     active.delete(data.id);
     aborted.delete(data.id);

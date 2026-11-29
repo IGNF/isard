@@ -15,7 +15,7 @@ use isard_core::city::extrusion::Roofs;
 use isard_core::mesh::polylines::Polylines;
 use isard_core::mesh::shapes::Polygons;
 use isard_core::style::{COLOR as COLOR_AT, FLOATS, SECOND_COLOR, SIZE, SIZE2};
-use isard_layers::vector_tiles::mvt::{self, Kind};
+use isard_layers::vector_tiles::mvt::{self, GeometryType};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -353,7 +353,7 @@ fn cut_tile(http: &Shared, template: &str, (z, x, y): Tile) -> Option<Ready> {
     for layer in &layers {
         let extent = f64::from(layer.extent);
 
-        for f in layer.features().filter(|f| f.kind() == Kind::Polygon) {
+        for f in layer.features().filter(|f| f.geometry_type() == GeometryType::Polygon) {
             if f.property("hide_3d").is_some() {
                 continue;
             }

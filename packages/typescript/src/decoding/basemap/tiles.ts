@@ -18,7 +18,7 @@ import { latitude, longitude, tileUrl } from '../../util/geo.ts';
 import { Lru } from '../../util/lru.ts';
 import { clamp } from '../../util/math.ts';
 import { allowedUrl, ruleHeaders } from '../../util/requests.ts';
-import { loadVectorTilesModule } from './module.ts';
+import { loadVectorTilesModule, recoverFromTrap } from './module.ts';
 import type { Priority } from './protocol.ts';
 
 export interface Renderer {
@@ -146,17 +146,22 @@ const weighed = (url: string, layers: Map<string, TileLayer>): Map<string, TileL
   return layers;
 };
 
-/** A tile's bytes read, every layer of it (renderers of other subsets share the tile); a malformed tile is reported
- * and read as no tile there (it would be malformed again if asked for again) */
-const read = async (url: string, bytes: Uint8Array): Promise<Map<string, TileLayer> | undefined> => {
+/** A vector tile the reader refused (a field cut short, a property past its layer's keys…): a real error, which the
+ * worker answers as such, marked so that the page reports the first one (`BasemapWorkers`) */
+export class MalformedTile extends Error {}
+
+/** A tile's bytes read, every layer of it (renderers of other subsets share the tile). A malformed tile fails
+ * (`MalformedTile`); a trap of the module fails the tile too, the module made again for the next ones */
+const read = async (url: string, bytes: Uint8Array): Promise<Map<string, TileLayer>> => {
   if (!(await loadVectorTilesModule())) throw new Error(`isard: ${url}: no vector tiles module to read it`);
 
   try {
     return weighed(url, decode(bytes));
   } catch (error) {
-    console.warn(`isard: the vector tile ${url} is malformed`, error);
+    if (recoverFromTrap(error))
+      throw new Error(`isard: the vector tiles module trapped reading ${url}`, { cause: error });
 
-    return undefined;
+    throw new MalformedTile(`isard: the vector tile ${url} is malformed: ${String(error)}`, { cause: error });
   }
 };
 

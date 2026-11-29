@@ -10,7 +10,7 @@ cargo bench -p isard-layers     # what reading a city's, a mountain's and the wo
 
 | Module | |
 |---|---|
-| `vector_tiles::mvt` | a Mapbox Vector Tile (MVT 2.1) read into columns, the one reader of isard: the SDK's basemap workers through the vector tiles module (`isard_tess_bg.wasm`, `legacy/crates/core/src/module.rs`), the native application and the LiDAR HD index alike |
+| `vector_tiles::mvt` | a Mapbox Vector Tile (MVT 2.1) read into columns, the one reader of isard: the SDK's basemap workers through the vector tiles module (`isard_vector_tiles_bg.wasm`, `legacy/crates/core/src/module.rs`), the native application and the LiDAR HD index alike |
 
 The other modules of the target (`maplibre_style`, `labels`, `city`, `lidar`, `fields`, `imagery`, `backdrop`,
 `relief`, `feature_layers`, `xyz`) come here as they are ported: see

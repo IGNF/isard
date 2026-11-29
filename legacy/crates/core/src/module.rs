@@ -1,4 +1,4 @@
-//! The vector tiles module (`isard_tess_bg.wasm`): what the basemap workers run on the vector tiles. It reads them
+//! The vector tiles module (`isard_vector_tiles_bg.wasm`): what the basemap workers run on the vector tiles. It reads them
 //! (`isard_layers::vector_tiles::mvt`, the one MVT reader of isard), and makes the geometry they cut for
 //! `vectorTiles().vectors()` ready for the GPU (`cartography::vector_tiles`, the code the engine would run on the main
 //! thread), so that the main thread only uploads the result. Its arrays go to JavaScript as typed arrays copied once
@@ -12,11 +12,11 @@ use crate::mesh::shapes::Polygons;
 use isard_layers::vector_tiles::mvt;
 use wasm_bindgen::prelude::*;
 
-/// A vector tile read (`mvt::decode`), every layer of it: each layer's columns (`mvt::Layer`), copied once each into
+/// A vector tile read (`mvt::decode`), every layer of it: each layer's columns (`mvt::TileLayer`), copied once each into
 /// a typed array when asked for, its layer given by its index (below `layerCount`)
 #[wasm_bindgen]
 pub struct VectorTile {
-    layers: Vec<mvt::Layer>,
+    layers: Vec<mvt::TileLayer>,
 }
 
 #[wasm_bindgen]
@@ -42,8 +42,13 @@ impl VectorTile {
 
     /// Per feature, its geometry type (0 not said, 1 point, 2 line, 3 polygon)
     #[must_use]
-    pub fn kinds(&self, layer: usize) -> Vec<u8> {
-        self.layers[layer].kinds().iter().map(|&kind| kind as u8).collect()
+    #[wasm_bindgen(js_name = geometryTypes)]
+    pub fn geometry_types(&self, layer: usize) -> Vec<u8> {
+        self.layers[layer]
+            .geometry_types()
+            .iter()
+            .map(|&geometry_type| geometry_type as u8)
+            .collect()
     }
 
     /// Every point of the layer, x then y, one feature's after the other
@@ -97,12 +102,12 @@ impl VectorTile {
 
     /// Per value, what it is: 0 a string, 1 a number, 2 a boolean
     #[must_use]
-    #[wasm_bindgen(js_name = valueKinds)]
-    pub fn value_kinds(&self, layer: usize) -> Vec<u8> {
+    #[wasm_bindgen(js_name = valueTypes)]
+    pub fn value_types(&self, layer: usize) -> Vec<u8> {
         self.layers[layer]
-            .value_kinds()
+            .value_types()
             .iter()
-            .map(|&kind| kind as u8)
+            .map(|&value_type| value_type as u8)
             .collect()
     }
 

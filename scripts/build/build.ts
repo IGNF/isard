@@ -37,9 +37,9 @@ const bindings = `${pkg}/src/wasm`;
  * The WebAssembly modules, built in this order: each a crate compiled for wasm32 with some features, its bindings
  * generated (wasm-bindgen) under its name in `bindings`, then made smaller and faster (wasm-opt). Some crates are built
  * more than once with other features, so each module is bound before the next is compiled (they share Cargo's output
- * file).
+ * file). `bindgen`: more options of wasm-bindgen for that module.
  */
-const MODULES: { name: string; crate: string; cargo: string[]; why: string }[] = [
+const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[]; why: string }[] = [
   { name: 'isard_webgpu', crate: 'isard_wgpu', cargo: ['-p', 'isard-wgpu'], why: 'the engine through WebGPU' },
   {
     name: 'isard_points',
@@ -82,9 +82,11 @@ const MODULES: { name: string; crate: string; cargo: string[]; why: string }[] =
     why: 'the 3D Tiles module with KTX2 images transcoded for the GPU, loaded with the first KTX2 image',
   },
   {
-    name: 'isard_tess',
+    name: 'isard_vector_tiles',
     crate: 'isard_core',
     cargo: ['-p', 'isard-core', '--features', 'module'],
+    // `__wbg_reset_state`: its instance made again with a fresh memory after a trap (`decoding/basemap/module.ts`)
+    bindgen: ['--experimental-reset-state-function'],
     why: 'the vector tiles read (isard-layers), and those of `vectors()` made ready for the GPU, in the basemap workers, with the first tile',
   },
   {
@@ -129,10 +131,10 @@ const strip = profile ? ['-g'] : ['--strip-debug', '--strip-producers'];
 const wasmOpt = join(root, 'node_modules/.bin/wasm-opt');
 const optimized: Promise<unknown>[] = [];
 
-for (const { name, crate, cargo, why } of MODULES) {
+for (const { name, crate, cargo, bindgen = [], why } of MODULES) {
   console.log(`── ${name}: ${why}`);
   await $`cargo build ${cargo} --target wasm32-unknown-unknown --release`;
-  await $`wasm-bindgen --target web --out-dir ${bindings} --out-name ${name} target/wasm32-unknown-unknown/release/${crate}.wasm`;
+  await $`wasm-bindgen --target web ${bindgen} --out-dir ${bindings} --out-name ${name} target/wasm32-unknown-unknown/release/${crate}.wasm`;
   // Its own file once bound: optimized while Cargo compiles the next
   optimized.push($`bun --bun ${wasmOpt} -O3 ${features} ${strip} ${wasmOf(name)} -o ${wasmOf(name)}`);
 }

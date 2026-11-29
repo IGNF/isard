@@ -1,4 +1,4 @@
-//! A Mapbox Vector Tile (MVT 2.1) read into columns: per layer, its features' kinds, ids, point lists and properties
+//! A Mapbox Vector Tile (MVT 2.1) read into columns: per layer, its features' geometry types, ids, point lists and properties
 //! in a few flat arrays rather than an object per feature. A city's tile holds some hundred thousand points in thirty
 //! thousand lists: as columns they take a few allocations and can be handed to JavaScript as typed arrays.
 //!
@@ -18,8 +18,13 @@ use std::fmt;
 pub enum Error {
     /// The protobuf under it is malformed
     Protobuf(protobuf::Error),
-    /// A feature's property names a key or a value its layer does not have, or has a key without a value
-    PropertyPastKeys {
+    /// A feature's property names a key or a value its layer does not have
+    PropertyOutOfRange {
+        /// The layer's name
+        layer: String,
+    },
+    /// A feature's properties end with a key without its value
+    KeyWithoutValue {
         /// The layer's name
         layer: String,
     },
@@ -37,7 +42,10 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::Protobuf(error) => write!(f, "mvt: {error}"),
-            Error::PropertyPastKeys { layer } => write!(f, "mvt: a property past the keys or values of layer {layer}"),
+            Error::PropertyOutOfRange { layer } => {
+                write!(f, "mvt: a property past the keys or values of layer {layer}")
+            }
+            Error::KeyWithoutValue { layer } => write!(f, "mvt: a property's key without its value in layer {layer}"),
             Error::CommandPastCoordinates => write!(f, "mvt: a geometry's command past its coordinates"),
             Error::Command(id) => write!(f, "mvt: geometry command {id}"),
             Error::NumberTooLarge => write!(f, "mvt: an extent or a property index past 32 bits"),
@@ -57,7 +65,7 @@ impl From<protobuf::Error> for Error {
 /// A feature's geometry type, numbered as MVT numbers them
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
-pub enum Kind {
+pub enum GeometryType {
     /// Not said
     Unknown = 0,
     /// Points
@@ -99,10 +107,10 @@ impl<'a> Value<'a> {
     }
 }
 
-/// What a value of a layer is, in its column `value_kinds`
+/// What a value of a layer is, in its column `value_types`
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
-pub enum ValueKind {
+pub enum ValueType {
     /// A string: its text in `text`, at `value_text`
     String = 0,
     /// A number, in `value_numbers`
@@ -116,12 +124,12 @@ pub enum ValueKind {
 /// properties are the (key, value) pairs `tags[feature_tag_start[f]..feature_tag_start[f + 1]]`, indices into the
 /// layer's keys and values, whose strings are ranges of `text`.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Layer {
+pub struct TileLayer {
     /// Its name
     pub name: String,
     /// Tile units across the tile
     pub extent: u32,
-    kinds: Vec<Kind>,
+    geometry_types: Vec<GeometryType>,
     ids: Vec<Option<u64>>,
     points: Vec<[i32; 2]>,
     point_list_start: Vec<u32>,
@@ -131,27 +139,27 @@ pub struct Layer {
     /// The keys' and the string values' text, one after the other
     text: String,
     key_text: Vec<[u32; 2]>,
-    value_kinds: Vec<ValueKind>,
+    value_types: Vec<ValueType>,
     value_numbers: Vec<f64>,
     value_text: Vec<[u32; 2]>,
 }
 
-impl Layer {
+impl TileLayer {
     /// Its number of features
     #[must_use]
     pub fn len(&self) -> usize {
-        self.kinds.len()
+        self.geometry_types.len()
     }
 
     /// Whether it has no feature
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.kinds.is_empty()
+        self.geometry_types.is_empty()
     }
 
     /// Its features, in the tile's order
-    pub fn features(&self) -> impl ExactSizeIterator<Item = Feature<'_>> {
-        (0..self.len()).map(|index| Feature { layer: self, index })
+    pub fn features(&self) -> impl ExactSizeIterator<Item = TileFeature<'_>> {
+        (0..self.len()).map(|index| TileFeature { layer: self, index })
     }
 
     /// Its key at `index`
@@ -165,10 +173,10 @@ impl Layer {
     pub fn value(&self, index: usize) -> Option<Value<'_>> {
         let number = *self.value_numbers.get(index)?;
 
-        Some(match self.value_kinds.get(index)? {
-            ValueKind::String => Value::String(self.text_at(*self.value_text.get(index)?)),
-            ValueKind::Number => Value::Number(number),
-            ValueKind::Bool => Value::Bool(number != 0.0),
+        Some(match self.value_types.get(index)? {
+            ValueType::String => Value::String(self.text_at(*self.value_text.get(index)?)),
+            ValueType::Number => Value::Number(number),
+            ValueType::Bool => Value::Bool(number != 0.0),
         })
     }
 
@@ -178,8 +186,8 @@ impl Layer {
 
     /// Per feature, its geometry type (the columns, for a boundary that hands them over as they are)
     #[must_use]
-    pub fn kinds(&self) -> &[Kind] {
-        &self.kinds
+    pub fn geometry_types(&self) -> &[GeometryType] {
+        &self.geometry_types
     }
 
     /// Every point of the layer, one feature's after the other
@@ -226,8 +234,8 @@ impl Layer {
 
     /// Per value, what it is
     #[must_use]
-    pub fn value_kinds(&self) -> &[ValueKind] {
-        &self.value_kinds
+    pub fn value_types(&self) -> &[ValueType] {
+        &self.value_types
     }
 
     /// Per value, its number (a boolean's 0 or 1, a string's 0)
@@ -245,16 +253,16 @@ impl Layer {
 
 /// A feature of a layer: its place in the layer's columns
 #[derive(Clone, Copy, Debug)]
-pub struct Feature<'a> {
-    layer: &'a Layer,
+pub struct TileFeature<'a> {
+    layer: &'a TileLayer,
     index: usize,
 }
 
-impl<'a> Feature<'a> {
+impl<'a> TileFeature<'a> {
     /// Its geometry type
     #[must_use]
-    pub fn kind(self) -> Kind {
-        self.layer.kinds[self.index]
+    pub fn geometry_type(self) -> GeometryType {
+        self.layer.geometry_types[self.index]
     }
 
     /// Its id, if it has one
@@ -295,7 +303,7 @@ impl<'a> Feature<'a> {
 /// # Errors
 ///
 /// The tile is malformed (`Error`)
-pub fn decode(bytes: &[u8], wanted: impl Fn(&str) -> bool) -> Result<Vec<Layer>, Error> {
+pub fn decode(bytes: &[u8], wanted: impl Fn(&str) -> bool) -> Result<Vec<TileLayer>, Error> {
     if u32::try_from(bytes.len()).is_err() {
         return Err(Error::TileTooLarge);
     }
@@ -327,12 +335,12 @@ fn layer_name(bytes: &[u8]) -> Result<String, Error> {
     Ok(String::new())
 }
 
-fn read_layer(bytes: &[u8]) -> Result<Layer, Error> {
+fn read_layer(bytes: &[u8]) -> Result<TileLayer, Error> {
     let mut reader = Reader::new(bytes);
-    let mut layer = Layer {
+    let mut layer = TileLayer {
         name: String::new(),
         extent: 4096,
-        kinds: Vec::new(),
+        geometry_types: Vec::new(),
         ids: Vec::new(),
         points: Vec::new(),
         point_list_start: Vec::new(),
@@ -341,7 +349,7 @@ fn read_layer(bytes: &[u8]) -> Result<Layer, Error> {
         feature_tag_start: Vec::new(),
         text: String::new(),
         key_text: Vec::new(),
-        value_kinds: Vec::new(),
+        value_types: Vec::new(),
         value_numbers: Vec::new(),
         value_text: Vec::new(),
     };
@@ -365,14 +373,14 @@ fn read_layer(bytes: &[u8]) -> Result<Layer, Error> {
     layer.feature_list_start.push((layer.point_list_start.len() - 1) as u32);
     layer.feature_tag_start.push(layer.tags.len() as u32);
 
-    let (keys, values) = (layer.key_text.len(), layer.value_kinds.len());
+    let (keys, values) = (layer.key_text.len(), layer.value_types.len());
 
     if !layer
         .tags
         .iter()
         .all(|&[k, v]| (k as usize) < keys && (v as usize) < values)
     {
-        return Err(Error::PropertyPastKeys { layer: layer.name });
+        return Err(Error::PropertyOutOfRange { layer: layer.name });
     }
 
     Ok(layer)
@@ -387,9 +395,9 @@ fn push_text(text: &mut String, bytes: &[u8]) -> [u32; 2] {
     [start, text.len() as u32]
 }
 
-fn read_feature(bytes: &[u8], layer: &mut Layer) -> Result<(), Error> {
+fn read_feature(bytes: &[u8], layer: &mut TileLayer) -> Result<(), Error> {
     let mut reader = Reader::new(bytes);
-    let (mut id, mut kind) = (None, Kind::Unknown);
+    let (mut id, mut geometry_type) = (None, GeometryType::Unknown);
 
     layer.feature_list_start.push(layer.point_list_start.len() as u32);
     layer.feature_tag_start.push(layer.tags.len() as u32);
@@ -398,18 +406,18 @@ fn read_feature(bytes: &[u8], layer: &mut Layer) -> Result<(), Error> {
             (1, Wire::Varint(value)) => id = Some(value),
             (2, Wire::Bytes(tags)) => read_tags(tags, &mut layer.tags, &layer.name)?,
             (3, Wire::Varint(value)) => {
-                kind = match value {
-                    1 => Kind::Point,
-                    2 => Kind::Line,
-                    3 => Kind::Polygon,
-                    _ => Kind::Unknown,
+                geometry_type = match value {
+                    1 => GeometryType::Point,
+                    2 => GeometryType::Line,
+                    3 => GeometryType::Polygon,
+                    _ => GeometryType::Unknown,
                 };
             }
             (4, Wire::Bytes(geometry)) => read_geometry(geometry, layer)?,
             _ => {}
         }
     }
-    layer.kinds.push(kind);
+    layer.geometry_types.push(geometry_type);
     layer.ids.push(id);
 
     Ok(())
@@ -421,7 +429,7 @@ fn read_tags(bytes: &[u8], tags: &mut Vec<[u32; 2]>, layer: &str) -> Result<(), 
     let mut varints = Varints::new(bytes);
 
     while let Some(key) = varints.next() {
-        let value = varints.next().ok_or_else(|| Error::PropertyPastKeys {
+        let value = varints.next().ok_or_else(|| Error::KeyWithoutValue {
             layer: layer.to_owned(),
         })?;
 
@@ -431,34 +439,34 @@ fn read_tags(bytes: &[u8], tags: &mut Vec<[u32; 2]>, layer: &str) -> Result<(), 
     Ok(())
 }
 
-fn read_value(bytes: &[u8], layer: &mut Layer) -> Result<(), Error> {
+fn read_value(bytes: &[u8], layer: &mut TileLayer) -> Result<(), Error> {
     let mut reader = Reader::new(bytes);
     // The last field read wins; a value with none is an empty string
-    let mut value = (ValueKind::String, 0.0, &[][..]);
+    let mut value = (ValueType::String, 0.0, &[][..]);
 
     while let Some((number, wire)) = reader.field()? {
         value = match (number, wire) {
-            (1, Wire::Bytes(s)) => (ValueKind::String, 0.0, s),
-            (2, Wire::Fixed32(b)) => (ValueKind::Number, f64::from(f32::from_le_bytes(b)), &[][..]),
-            (3, Wire::Fixed64(b)) => (ValueKind::Number, f64::from_le_bytes(b), &[][..]),
+            (1, Wire::Bytes(s)) => (ValueType::String, 0.0, s),
+            (2, Wire::Fixed32(b)) => (ValueType::Number, f64::from(f32::from_le_bytes(b)), &[][..]),
+            (3, Wire::Fixed64(b)) => (ValueType::Number, f64::from_le_bytes(b), &[][..]),
             // int64 in two's complement
-            (4, Wire::Varint(v)) => (ValueKind::Number, v.cast_signed() as f64, &[][..]),
-            (5, Wire::Varint(v)) => (ValueKind::Number, v as f64, &[][..]),
-            (6, Wire::Varint(v)) => (ValueKind::Number, zigzag(v) as f64, &[][..]),
-            (7, Wire::Varint(v)) => (ValueKind::Bool, f64::from(u8::from(v != 0)), &[][..]),
+            (4, Wire::Varint(v)) => (ValueType::Number, v.cast_signed() as f64, &[][..]),
+            (5, Wire::Varint(v)) => (ValueType::Number, v as f64, &[][..]),
+            (6, Wire::Varint(v)) => (ValueType::Number, zigzag(v) as f64, &[][..]),
+            (7, Wire::Varint(v)) => (ValueType::Bool, f64::from(u8::from(v != 0)), &[][..]),
             _ => continue,
         };
     }
 
-    let (kind, number, text) = value;
-    let range = if kind == ValueKind::String {
+    let (value_type, number, text) = value;
+    let range = if value_type == ValueType::String {
         push_text(&mut layer.text, text)
     } else {
         // Empty, where the text is: the ranges stay in ascending order
         [layer.text.len() as u32; 2]
     };
 
-    layer.value_kinds.push(kind);
+    layer.value_types.push(value_type);
     layer.value_numbers.push(number);
     layer.value_text.push(range);
 
@@ -467,7 +475,7 @@ fn read_value(bytes: &[u8], layer: &mut Layer) -> Result<(), Error> {
 
 /// A geometry's commands (`MoveTo` 1, `LineTo` 2, `ClosePath` 7) as point lists: each `MoveTo` starts one, a
 /// `LineTo` before any `MoveTo` is left out, a `ClosePath` repeats the list's first point
-fn read_geometry(bytes: &[u8], layer: &mut Layer) -> Result<(), Error> {
+fn read_geometry(bytes: &[u8], layer: &mut TileLayer) -> Result<(), Error> {
     let mut varints = Varints::new(bytes);
     let mut cursor = [0i64; 2];
     // The first point of the current list in `points`, none before a `MoveTo`
@@ -616,7 +624,10 @@ mod tests {
         let feature = building.features().next().expect("a feature");
 
         assert_eq!((building.name.as_str(), building.extent), ("building", 4096));
-        assert_eq!((feature.id(), feature.kind()), (Some(7), Kind::Polygon));
+        assert_eq!(
+            (feature.id(), feature.geometry_type()),
+            (Some(7), GeometryType::Polygon)
+        );
         // Closed: the first point again at the end
         assert_eq!(
             feature.geometry().collect::<Vec<_>>(),
@@ -665,7 +676,7 @@ mod tests {
 
         assert_eq!(
             decode(&bytes_field(3, &layer), |_| true),
-            Err(Error::PropertyPastKeys { layer: "l".into() })
+            Err(Error::PropertyOutOfRange { layer: "l".into() })
         );
 
         // A LineTo of 5 points with 2 coordinates

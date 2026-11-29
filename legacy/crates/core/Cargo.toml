@@ -25,7 +25,7 @@ wasm-bindgen = { workspace = true, optional = true }
 js-sys = { workspace = true, optional = true }
 
 [features]
-# The vector tiles module (isard_tess_bg.wasm): the vector tiles read (isard-layers) and made ready for the GPU in the
+# The vector tiles module (isard_vector_tiles_bg.wasm): the vector tiles read (isard-layers) and made ready for the GPU in the
 # basemap workers, built apart by scripts/build/build.ts
 module = ["dep:wasm-bindgen", "dep:js-sys", "dep:isard-layers"]
 

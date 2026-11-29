@@ -69,7 +69,7 @@ export type AssetFile =
   | 'isard_sog_bg.wasm'
   | 'isard_draco_bg.wasm'
   | 'isard_basis_bg.wasm'
-  | 'isard_tess_bg.wasm'
+  | 'isard_vector_tiles_bg.wasm'
   | 'isard_grid_bg.wasm'
   | 'decoder.worker.js'
   | 'basemap.worker.js';
@@ -115,8 +115,8 @@ export const assetUrl = (
       return new URL('./isard_draco_bg.wasm', import.meta.url);
     case 'isard_basis_bg.wasm':
       return new URL('./isard_basis_bg.wasm', import.meta.url);
-    case 'isard_tess_bg.wasm':
-      return new URL('./isard_tess_bg.wasm', import.meta.url);
+    case 'isard_vector_tiles_bg.wasm':
+      return new URL('./isard_vector_tiles_bg.wasm', import.meta.url);
     case 'isard_grid_bg.wasm':
       return new URL('./isard_grid_bg.wasm', import.meta.url);
     case 'decoder.worker.js':
@@ -226,11 +226,11 @@ export const tiles3dModuleUrl = (
   return base ? new URL(url, base).href : String(url);
 };
 
-/** Where the basemap workers load the vector tiles module from (`isard_tess_bg.wasm`: the vector tiles read, and those
+/** Where the basemap workers load the vector tiles module from (`isard_vector_tiles_bg.wasm`: the vector tiles read, and those
  * of `vectors()` made ready for the GPU off the main thread): the option, or next to the module; absolute, the workers
  * being elsewhere */
-export const tessUrl = (options: Pick<GeoMapOptions, 'tessWasmUrl' | 'assetsUrl'>): string => {
-  const url = assetUrl('isard_tess_bg.wasm', options.tessWasmUrl, options.assetsUrl);
+export const vectorTilesUrl = (options: Pick<GeoMapOptions, 'vectorTilesWasmUrl' | 'assetsUrl'>): string => {
+  const url = assetUrl('isard_vector_tiles_bg.wasm', options.vectorTilesWasmUrl, options.assetsUrl);
   const base = typeof document === 'undefined' ? undefined : document.baseURI;
 
   return base ? new URL(url, base).href : String(url);

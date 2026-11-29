@@ -13,7 +13,7 @@ use glam::DVec2;
 use isard_core::cartography::glyphs::{self, BUFFER, Glyph, Placed, TextLayout};
 use isard_core::cartography::symbols::text_style;
 use isard_core::cartography::vector_tiles::tiles_around;
-use isard_layers::vector_tiles::mvt::{self, Kind, Value};
+use isard_layers::vector_tiles::mvt::{self, GeometryType, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -404,28 +404,31 @@ fn places(http: &Shared, template: &str, (z, x, y): Tile) -> Vec<Place> {
         .flat_map(|layer| {
             let extent = f64::from(layer.extent);
 
-            layer.features().filter(|f| f.kind() == Kind::Point).flat_map(move |f| {
-                let text = |key| f.property(key).and_then(Value::string).filter(|s| !s.is_empty());
-                let name = match (text("name:latin"), text("name:nonlatin")) {
-                    (Some(latin), Some(other)) => Some(format!("{latin}\n{other}")),
-                    _ => text("name_en").or_else(|| text("name")).map(str::to_owned),
-                };
-                let capital = f.property("capital").and_then(Value::number) == Some(2.0);
-                let kind = text("class").and_then(|class| kind_of(class, capital));
+            layer
+                .features()
+                .filter(|f| f.geometry_type() == GeometryType::Point)
+                .flat_map(move |f| {
+                    let text = |key| f.property(key).and_then(Value::string).filter(|s| !s.is_empty());
+                    let name = match (text("name:latin"), text("name:nonlatin")) {
+                        (Some(latin), Some(other)) => Some(format!("{latin}\n{other}")),
+                        _ => text("name_en").or_else(|| text("name")).map(str::to_owned),
+                    };
+                    let capital = f.property("capital").and_then(Value::number) == Some(2.0);
+                    let kind = text("class").and_then(|class| kind_of(class, capital));
 
-                name.zip(kind).into_iter().flat_map(move |(name, kind)| {
-                    f.geometry().flatten().filter_map(move |&[px, py]| {
-                        let p = DVec2::new(f64::from(px), f64::from(py));
+                    name.zip(kind).into_iter().flat_map(move |(name, kind)| {
+                        f.geometry().flatten().filter_map(move |&[px, py]| {
+                            let p = DVec2::new(f64::from(px), f64::from(py));
 
-                        // A point on the tile's edge is the next tile's too: drawn once
-                        (p.x >= 0.0 && p.y >= 0.0 && p.x < extent && p.y < extent).then(|| Place {
-                            at: (corner + p / extent) / n,
-                            name: name.clone(),
-                            kind,
+                            // A point on the tile's edge is the next tile's too: drawn once
+                            (p.x >= 0.0 && p.y >= 0.0 && p.x < extent && p.y < extent).then(|| Place {
+                                at: (corner + p / extent) / n,
+                                name: name.clone(),
+                                kind,
+                            })
                         })
                     })
                 })
-            })
         })
         .collect()
 }

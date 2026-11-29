@@ -1,5 +1,5 @@
 //! The JavaScript API of the vector layers, and the tiles installed: as the page cuts them (made ready for the GPU
-//! here) or as the tessellation module made them ready
+//! here) or as the vector tiles module made them ready
 
 use super::VectorLayer;
 use crate::engine::Engine;
@@ -177,7 +177,7 @@ impl Engine {
     }
 
     /// Adds or replaces tile `key` of a vector tile layer ready for the GPU, as the basemap workers make it (the
-    /// tessellation module): its polygons as for `setVectorTile` (their prisms built here if drawn in relief while
+    /// vector tiles module): its polygons as for `setVectorTile` (their prisms built here if drawn in relief while
     /// `prism` is false), the vertices of its fills (`shapes::Vertex` as bytes, each with its feature), their
     /// triangles, per sublayer its top cap and the rest of its prism (`fill_ranges`: four numbers, first and end of
     /// each), its line pieces (`vector_tiles::TilePiece` as bytes), the line table (feature and length of each line),

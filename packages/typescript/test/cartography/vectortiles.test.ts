@@ -199,7 +199,7 @@ describe('vectors', () => {
       detach: () => {},
       dropVectorTiles: () => {},
       getCamera: () => ({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 }),
-      tessUrl: 'https://t/isard_tess_bg.wasm',
+      vectorTilesUrl: 'https://t/isard_vector_tiles_bg.wasm',
       hasRelief: true,
       // How far toward the horizon the tiles go (the map's quality)
       quality: { reach: Number.POSITIVE_INFINITY },
@@ -286,7 +286,7 @@ describe('vectors', () => {
 
     await flush();
     // Where the vector tiles module is, then the fill and line layers, in order; the line's dashes
-    expect(worker.messages[0]).toEqual({ type: 'tess', url: 'https://t/isard_tess_bg.wasm' });
+    expect(worker.messages[0]).toEqual({ type: 'vectorTilesModule', url: 'https://t/isard_vector_tiles_bg.wasm' });
     expect(worker.messages[1]).toMatchObject({ type: 'init', layers: [{ id: 'water' }, { id: 'roads' }] });
     expect(vector.layers.map((l) => [l.id, l.kind, l.dash])).toEqual([
       ['water', 'fill', [0, 0, 0, 0]],

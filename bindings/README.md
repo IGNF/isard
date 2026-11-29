@@ -30,5 +30,10 @@ size budget).
 The former base's modules (`legacy/crates/*`, their `module` feature) keep their own bindings until their notion is
 ported to `crates/`; its binding then moves here.
 
+One exception, temporary: the MVT reader of `isard-layers` is exported by the former base's vector tiles module
+(`legacy/crates/core/src/module.rs`, `readVectorTile`), beside the tessellation it feeds, so that a basemap worker
+downloads one module. The whole task, reading and tessellating a tile, moves here with the third step of the vector
+tiles slice.
+
 The rules for a crate's folder are those of every crate: Cargo's layout (`scripts/lint/crate-layout.ts`) and the unit
 tests inline (`scripts/lint/inline-tests.ts`).

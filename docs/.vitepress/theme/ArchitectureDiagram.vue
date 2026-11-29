@@ -132,7 +132,7 @@ const PARTS: Part[] = [
     y: 276,
     w: 210,
     h: 60,
-    info: "Fetches and decodes vector tiles (MVT, PMTiles), draws them with the MapLibre style into images (Canvas 2D) or cuts them into geometry made ready for the GPU (vectors(), the tessellation module; past the source's deepest level, cut again from its tiles), scatters the trees of their woods, and lists their labels; decodes the relief and reprojects rasters.",
+    info: "Fetches and decodes vector tiles (MVT, PMTiles), draws them with the MapLibre style into images (Canvas 2D) or cuts them into geometry made ready for the GPU (vectors(), the vector tiles module; past the source's deepest level, cut again from its tiles), scatters the trees of their woods, and lists their labels; decodes the relief and reprojects rasters.",
     files: [
       'packages/typescript/src/workers/basemap.worker.ts',
       'packages/typescript/src/decoding/basemap/',
@@ -535,7 +535,7 @@ const SCENARIOS: Record<string, { label: string; steps: Step[] }> = {
       {
         arrows: ['bworker-geomap'],
         parts: ['bworker', 'geomap'],
-        text: "It draws them with the MapLibre style into images (Canvas 2D) and lists their label candidates; for vectors(), it cuts their fills, lines and buildings to the tile (no wall along its edges), styles each feature at the tile's level and makes them ready for the GPU (the tessellation module).",
+        text: "It draws them with the MapLibre style into images (Canvas 2D) and lists their label candidates; for vectors(), it cuts their fills, lines and buildings to the tile (no wall along its edges), styles each feature at the tile's level and makes them ready for the GPU (the vector tiles module).",
       },
       {
         arrows: ['geomap-engine'],

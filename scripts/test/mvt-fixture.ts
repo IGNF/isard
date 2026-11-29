@@ -8,8 +8,8 @@
  * Its cases, each read by the TypeScript test (`packages/typescript/test/data/mvt.test.ts`) and by the Rust test
  * (`crates/domain/layers/tests/mvt.rs`):
  *
- * - `tiles`: tiles of `tests/fixtures/mvt/` (recorded by the visual tests, `tests/visual/fixtures/`, and the LiDAR HD
- *   index), per layer the summary of `mvt-fingerprint.ts`;
+ * - `tiles`: tiles recorded by the visual tests (`tests/visual/fixtures/`, read where they are) and the LiDAR HD
+ *   index (`legacy/crates/lidar/data/`), per layer the summary of `mvt-fingerprint.ts`;
  * - `cases`: small tiles written here, for the edges real tiles seldom have (every kind of value, a 10-byte varint,
  *   holes, several points, no geometry, no type, an empty tile);
  * - `malformed`: tiles the reference reads wrongly or not at all. They are isard's rule, not the reference's: an error
@@ -38,20 +38,49 @@ const root = join(import.meta.dir, '../..');
 const version = (name: string) =>
   (JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')) as { version: string }).version;
 
-/** The recorded tiles: their file in `tests/fixtures/mvt/` and where they were served */
+/** The recorded tiles: what each is, its file in the repository (a visual test's recording is the body gzipped) and
+ * where it was served */
 const TILES = [
-  ['paris-z14-openfreemap.pbf.gz', 'https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8298/5636.pbf'],
-  ['paris-z14-plan-ign.pbf.gz', 'https://data.geopf.fr/tms/1.0.0/PLAN.IGN/14/8298/5636.pbf'],
-  ['alps-z12-openfreemap.pbf.gz', 'https://tiles.openfreemap.org/planet/20261011_080001_pt/12/2123/1474.pbf'],
-  ['world-z1-openfreemap.pbf.gz', 'https://tiles.openfreemap.org/planet/20261011_080001_pt/1/0/0.pbf'],
-  ['countryside-z14-openfreemap.pbf.gz', 'https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8320/5945.pbf'],
-  ['nrw-z11-ogc-api.pbf.gz', 'https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles/AdV_25832/11/1072/658?f=mvt'],
-  ['lidar-hd-index-z12.pbf', 'legacy/crates/lidar/data/lidar_hd_12_2074_1409.pbf'],
+  [
+    'Paris z14, OpenFreeMap',
+    'tests/visual/fixtures/b2d19b54710781f19f62.gz',
+    'https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8298/5636.pbf',
+  ],
+  [
+    'Paris z14, PLAN IGN',
+    'tests/visual/fixtures/89b67950a7878321de96.gz',
+    'https://data.geopf.fr/tms/1.0.0/PLAN.IGN/14/8298/5636.pbf',
+  ],
+  [
+    'the Alps z12, OpenFreeMap',
+    'tests/visual/fixtures/e6f9d25cca85d76cdef3.gz',
+    'https://tiles.openfreemap.org/planet/20261011_080001_pt/12/2123/1474.pbf',
+  ],
+  [
+    'the world z1, OpenFreeMap',
+    'tests/visual/fixtures/1bd82b99cb537302d8b6.gz',
+    'https://tiles.openfreemap.org/planet/20261011_080001_pt/1/0/0.pbf',
+  ],
+  [
+    'countryside z14, OpenFreeMap',
+    'tests/visual/fixtures/061d47c20ed88a75358c.gz',
+    'https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8320/5945.pbf',
+  ],
+  [
+    'North Rhine-Westphalia z11, an OGC API',
+    'tests/visual/fixtures/16cf6ef39dd8373a5fee.gz',
+    'https://ogc-api.nrw.de/lika/v1/collections/nutzung/tiles/AdV_25832/11/1072/658?f=mvt',
+  ],
+  [
+    "LiDAR HD's index z12, IGN",
+    'legacy/crates/lidar/data/lidar_hd_12_2074_1409.pbf',
+    'https://data.geopf.fr/tms/1.0.0/IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit/12/2074/1409.pbf',
+  ],
 ] as const;
 
 /** A tile's bytes, ungzipped if its file is */
 const tileBytes = (file: string): Uint8Array => {
-  const raw = readFileSync(join(root, 'tests/fixtures/mvt', file));
+  const raw = readFileSync(join(root, file));
 
   return new Uint8Array(file.endsWith('.gz') ? gunzipSync(raw) : raw);
 };
@@ -276,8 +305,12 @@ const fixture = {
   $comment:
     'Made by `bun scripts/test/mvt-fixture.ts` from the reference reader; never edited by hand. What each summary holds: packages/typescript/test/data/mvt-fingerprint.ts',
   reference: `@mapbox/vector-tile ${version('@mapbox/vector-tile')} on pbf ${version('pbf')}`,
-  tolerance: 'none: every count, coordinate, value and fingerprint the same',
-  tiles: TILES.map(([file, url]) => ({ file: `tests/fixtures/mvt/${file}`, url, layers: reference(tileBytes(file)) })),
+  tolerance: {
+    relative: 1e-15,
+    $comment:
+      'The numbers of the first features, as JSON writes them, read back within a part in 10^15 (a reader of decimal numbers may miss the last bit); every count, coordinate and fingerprint exactly',
+  },
+  tiles: TILES.map(([name, file, url]) => ({ name, file, url, layers: reference(tileBytes(file)) })),
   cases: CASES.map(([name, data]) => ({ name, bytes: [...data], layers: reference(data) })),
   malformed: MALFORMED.map(([name, data]) => ({ name, bytes: [...data] })),
 };

@@ -348,6 +348,11 @@ Whether it stores into SQLite or into files with an index is measured when it is
   line which vertical slice will port it (for example: "a new raster format: ported with the `isard-layers::xyz`
   slice").
 
+One exception is written down: the MVT reader of `isard-layers` is exported to the workers by the former base's vector
+tiles module (`legacy/crates/core/src/module.rs`), not by a crate of `bindings/`, so that a worker downloads one module
+for reading and tessellating a tile. It is temporary: the whole task moves to `bindings/` with the third step of the
+vector tiles slice.
+
 This keeps the product moving without freezing features until the target is complete, and keeps a list, in the pull
 requests, of what each slice must carry over.
 

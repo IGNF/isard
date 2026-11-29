@@ -30,7 +30,7 @@ export interface LayerSummary {
   extent: number;
   features: number;
   /** Features per kind: unknown, point, line, polygon */
-  kinds: [number, number, number, number];
+  geometryTypes: [number, number, number, number];
   lists: number;
   points: number;
   geometry: string;
@@ -73,12 +73,12 @@ const utf8 = new TextEncoder();
 
 /** The summary of a layer read */
 export const summary = (name: string, extent: number, features: readonly ReadFeature[]): LayerSummary => {
-  const kinds: [number, number, number, number] = [0, 0, 0, 0];
+  const geometryTypes: [number, number, number, number] = [0, 0, 0, 0];
   let [lists, points, geometry, properties, ids] = [0, 0, OFFSET, OFFSET, OFFSET];
   let first: LayerSummary['first'];
 
   features.forEach((f) => {
-    kinds[f.type] = (kinds[f.type] ?? 0) + 1;
+    geometryTypes[f.type] = (geometryTypes[f.type] ?? 0) + 1;
     geometry = fnvWord(fnvWord(geometry, f.type), f.geometry.length);
     f.geometry.forEach((list) => {
       geometry = fnvWord(geometry, list.length / 2);
@@ -109,7 +109,7 @@ export const summary = (name: string, extent: number, features: readonly ReadFea
     name,
     extent,
     features: features.length,
-    kinds,
+    geometryTypes,
     lists,
     points,
     geometry: hex(geometry),
