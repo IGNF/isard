@@ -1,6 +1,59 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { decode, decodedBytes } from '../../src/data/mvt.ts';
+import { type LayerSummary, summary } from './mvt-fingerprint.ts';
 import { bytes, command, double, string, tag, tile, uint, varint, zigzag } from './mvt-writer.ts';
+
+/** The contract's fixture (`tests/fixtures/mvt.json`, made by `scripts/test/mvt-fixture.ts` from the reference) */
+interface Fixture {
+  reference: string;
+  tiles: { file: string; layers: LayerSummary[] }[];
+  cases: { name: string; bytes: number[]; layers: LayerSummary[] }[];
+  malformed: { name: string; bytes: number[] }[];
+}
+
+const root = join(import.meta.dir, '../../../..');
+const fixture = JSON.parse(readFileSync(join(root, 'tests/fixtures/mvt.json'), 'utf8')) as Fixture;
+const fileBytes = (file: string): Uint8Array => {
+  const raw = readFileSync(join(root, file));
+
+  return new Uint8Array(file.endsWith('.gz') ? gunzipSync(raw) : raw);
+};
+/** The summaries of a tile as isard reads it, without the ids (the SDK's features do not give them) */
+const read = (data: Uint8Array) =>
+  [...decode(data)].map(([name, layer]) => {
+    const { ids: _, ...rest } = summary(name, layer.extent, layer.features);
+
+    return rest;
+  });
+const expected = (layers: LayerSummary[]) => layers.map(({ ids: _, ...rest }) => rest);
+
+/** The cases the former reader reads otherwise than the reference, and why */
+const KNOWN: Record<string, string> = {
+  'a feature without geometry, one without type, a LineTo before any MoveTo (left out)':
+    'the former reader takes a feature without type for a point',
+};
+
+describe(`mvt: the contract with the reference (tests/fixtures/mvt.json, ${fixture.reference})`, () => {
+  test.each(fixture.tiles.map((t) => [t.file, t] as const))('%s', (_, t) => {
+    expect(read(fileBytes(t.file))).toEqual(expected(t.layers));
+  });
+  test.each(fixture.cases.filter((c) => !KNOWN[c.name]).map((c) => [c.name, c] as const))('%s', (_, c) => {
+    expect(read(Uint8Array.from(c.bytes))).toEqual(expected(c.layers));
+  });
+  test.each(fixture.cases.filter((c) => KNOWN[c.name]).map((c) => [c.name, c] as const))(
+    'known difference of the former reader: %s',
+    (_, c) => {
+      expect(read(Uint8Array.from(c.bytes))).not.toEqual(expected(c.layers));
+    },
+  );
+  // The former reader reads what it can of them, where the new one reads none
+  test.each(fixture.malformed.map((c) => [c.name, c] as const))('malformed, read without throwing: %s', (_, c) => {
+    expect(() => decode(Uint8Array.from(c.bytes))).not.toThrow();
+  });
+});
 
 describe('mvt', () => {
   test('values: strings, doubles, negative int64, sint64, uint64, booleans', () => {

@@ -33,6 +33,8 @@ workspace = true
 criterion.workspace = true
 # The projections' reference points (tests/fixtures/crs.json), read by the tests
 serde_json = "1"
+# The recorded tiles of the MVT contract test (tests/fixtures/mvt/*.pbf.gz), ungzipped
+flate2 = "1"
 
 [[bench]]
 name = "core"
