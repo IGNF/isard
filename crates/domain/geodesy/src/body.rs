@@ -185,6 +185,46 @@ mod tests {
     }
 
     #[test]
+    fn east_north_up_is_a_right_handed_orthonormal_frame_everywhere() {
+        // Paris, the southern hemisphere, both poles, both sides of the antimeridian, the equator on the prime meridian
+        for (lon, lat) in [
+            (2.35, 48.85),
+            (-70.6, -33.4),
+            (0.0, 90.0),
+            (45.0, -90.0),
+            (179.999, 10.0),
+            (-179.999, 10.0),
+            (180.0, -60.0),
+            (0.0, 0.0),
+        ] {
+            let [east, north, up] = enu(lon, lat);
+
+            for axis in [east, north, up] {
+                assert!(
+                    (axis.length() - 1.0).abs() < 1e-12,
+                    "({lon}, {lat}): {axis} is not a unit vector"
+                );
+            }
+            assert!(
+                east.dot(north).abs() < 1e-12,
+                "({lon}, {lat}): east and north not at right angles"
+            );
+            assert!(
+                east.dot(up).abs() < 1e-12,
+                "({lon}, {lat}): east and up not at right angles"
+            );
+            assert!(
+                north.dot(up).abs() < 1e-12,
+                "({lon}, {lat}): north and up not at right angles"
+            );
+            assert!(
+                (east.cross(north) - up).length() < 1e-12,
+                "({lon}, {lat}): east × north is not up"
+            );
+        }
+    }
+
+    #[test]
     fn the_earth_is_wgs84() {
         assert_eq!(Body::default(), Body::EARTH);
         assert_eq!(Body::EARTH.radius, 6_378_137.0);

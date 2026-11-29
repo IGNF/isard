@@ -4,7 +4,7 @@ Thank you for helping. Isard is a map engine in two halves, a Rust core compiled
 the [Architecture](https://ideal-adventure-zqn6y6p.pages.github.io/architecture) page shows how they work together,
 the [develop guide](https://ideal-adventure-zqn6y6p.pages.github.io/guide/develop) the layout, the commands and the
 release. New to the repository: [Joining isard](https://ideal-adventure-zqn6y6p.pages.github.io/contribute/)
-goes from the setup to a first pull request, editors and visual tests included, with exercises.
+goes from the setup to a first pull request, editors and visual tests included.
 
 ## Before you start
 

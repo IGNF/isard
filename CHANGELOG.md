@@ -135,6 +135,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Removed
 
+- The workshop's katas: the Exercises page of the contributor guide and the `katas` skill. Their gaps are closed in
+  the code instead: the geodesy one as a test of `enu` (east, north and up a right-handed orthonormal frame at the poles
+  and on both sides of the antimeridian), the style expressions with the MapLibre style's port.
 - The WebGL2 fallback: on the web, isard draws through WebGPU only. Where a browser gives no WebGPU adapter,
   `GeoMap.create` rejects once with `isard: WebGPU is not available…`, before the engine is downloaded. Gone with it:
   the `isard_webgl2_bg.wasm` module and its bindings (1704 KB gzipped, which a browser without WebGPU loaded), its

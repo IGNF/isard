@@ -10,7 +10,7 @@ PRs are squash-merged: `git branch --merged` does not see them, hence the check 
 
 ## What is never deleted
 
-- `main`, and the `kata/*` branches (workshop branches without a PR; skill `katas`);
+- `main`;
 - a branch without a PR that has commits outside main (`git rev-list --count main..<b>` > 0): undelivered work,
   report it to the user;
 - a worktree with uncommitted changes (`git -C <wt> status --porcelain` not empty): report it, do not
