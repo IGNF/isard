@@ -1769,7 +1769,8 @@ export class GeoMap extends GeoMapApi {
   /**
    * The grid of a projected CRS over the map (see `CrsGridOptions`): Lambert-93's kilometric grid by default, its lines
    * every round step fitted to the zoom, labelled with their coordinate along the view's west and south edges, made
-   * again as the camera stops. `grid.remove()` takes it away
+   * again as the camera stops, kept to the CRS's area of use (`extent`), that area's rectangle shaded under them on
+   * request (`footprint`). `grid.remove()` takes it away
    */
   addCrsGrid(options: CrsGridOptions = {}): CrsGrid {
     return addCrsGrid(this, options);

@@ -3,7 +3,8 @@
  * (2154_10cm_6_20), reprojected by the map's workers, over OpenFreeMap's basemap (or the same map in its Web Mercator
  * grid, to compare); the arrondissements of Paris from its WFS in EPSG:2154 (the collection names its CRS, the layers
  * reproject it); a GPX file: a boat trip down the Seine and its bridges. Lambert-93's kilometric grid over it, the
- * pointer's coordinates in Lambert-93, the compass facing its grid north.
+ * pointer's coordinates in Lambert-93, the compass facing its grid north. Web Mercator's grid beside it and
+ * Lambert-93's rectangle, shaded: the two grids part away from Paris, the rectangle bends.
  *
  * As a web component: `<isard-map>` in the page (index.html), its simple options as attributes, the others its
  * `options`, the map awaited from it (`ready`).
@@ -39,9 +40,10 @@ const plan = (matrixSet: keyof typeof GRIDS) => {
 };
 let raster: RasterLayer = plan('2154_10cm_6_20');
 
-// Working in Lambert-93: its kilometric grid, the pointer's coordinates in it (a click copies them), the compass
-// facing its north
-map.addCrsGrid({ crs: 'EPSG:2154' });
+// Working in Lambert-93: its kilometric grid kept to its area of use, the rectangle of that area shaded under it, the
+// pointer's coordinates in it (a click copies them), the compass facing its north; Web Mercator's grid to compare
+map.addCrsGrid({ crs: 'EPSG:3857', color: '#c2410c', opacity: 0.8, labels: false });
+map.addCrsGrid({ crs: 'EPSG:2154', footprint: { color: '#2563eb' } });
 map.addControl(new NavigationControl({ north: 'EPSG:2154' }), 'top-right');
 map.addControl(new CoordinatesControl({ crs: 'EPSG:2154' }), 'bottom-left');
 

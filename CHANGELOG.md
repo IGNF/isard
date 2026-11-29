@@ -18,6 +18,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   and placed by `map.addLines(options)`; a property is a pair of methods (`accessors = "methods"`, `getMaxPitch()` /
   `setMaxPitch(value)`).
 
+- `addCrsGrid`'s `extent`: the grid kept to an area, by default Lambert-93's area of use for Lambert-93, its lines no
+  longer drawn across the world on a wide view (`CrsGrid.area`, that area's box in the CRS); its `footprint`: that
+  rectangle shaded and edged under the lines, bent as the map draws it. The Lambert-93 example, in its five versions,
+  with Web Mercator's grid beside Lambert-93's and Lambert-93's rectangle shaded: the two grids part away from Paris,
+  the rectangle bends; in the TypeScript version, on the globe too.
+
 ### Changed
 
 - The former base's crates moved to `legacy/crates/` (`core`, `engine`, `scene`, `renderers/*`, `tiles3d`, `lidar`,

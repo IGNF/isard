@@ -6,9 +6,9 @@ import { typedCoordinates } from '../../src/ui/search.ts';
 
 /** A map over Paris, its view `bounds`, its layers recording their data */
 const host = (bounds: [number, number, number, number], perPixel: number) => {
-  const data: { lines: Feature[][]; labels: Feature[][] } = { lines: [], labels: [] };
+  const data: { lines: Feature[][]; labels: Feature[][]; fills: Feature[][] } = { lines: [], labels: [], fills: [] };
   const moves: (() => void)[] = [];
-  const layer = (kind: 'lines' | 'labels', first: Feature[]) => {
+  const layer = (kind: 'lines' | 'labels' | 'fills', first: Feature[]) => {
     data[kind].push(first);
 
     return {
@@ -21,6 +21,7 @@ const host = (bounds: [number, number, number, number], perPixel: number) => {
     metersPerPixel: () => perPixel,
     addLines: (o: { data: Feature[] }) => layer('lines', o.data),
     addSymbols: (o: { data: Feature[] }) => layer('labels', o.data),
+    addFills: (o: { data: Feature[] }) => layer('fills', o.data),
     on: (_type: string, listener: () => void) => {
       moves.push(listener);
 
@@ -68,6 +69,59 @@ describe('CRS grid', () => {
       move();
     });
     expect(wide.data.lines).toHaveLength(2);
+  });
+
+  test("kept to Lambert-93's area on a view of the world; Web Mercator's grid past its poles", () => {
+    const world = host([-180, -90, 180, 90], 50_000);
+    const grid = addCrsGrid(world.map, { labels: false });
+    const [xmin = 0, ymin = 0, xmax = 0, ymax = 0] = grid.area ?? [];
+    const l93 = getCrs('EPSG:2154');
+    const points = (world.data.lines[0] ?? []).flatMap((f) =>
+      f.geometry?.type === 'LineString' ? f.geometry.coordinates : [],
+    );
+
+    // Lambert-93's rectangle around mainland France, every point of the lines inside it
+    expect(xmin).toBeLessThan(100_000);
+    expect(xmax).toBeGreaterThan(1_200_000);
+    expect(ymin).toBeLessThan(6_050_000);
+    expect(ymax).toBeGreaterThan(7_100_000);
+    expect(points.length).toBeGreaterThan(0);
+    points.forEach(([lon = 0, lat = 0]) => {
+      const [x = 0, y = 0] = l93.forward([lon, lat]);
+
+      expect(x).toBeGreaterThanOrEqual(xmin - 1);
+      expect(x).toBeLessThanOrEqual(xmax + 1);
+      expect(y).toBeGreaterThanOrEqual(ymin - 1);
+      expect(y).toBeLessThanOrEqual(ymax + 1);
+    });
+
+    // Web Mercator: no area, the poles left out, its lines over the world
+    const mercator = host([-180, -90, 180, 90], 50_000);
+    const lines = addCrsGrid(mercator.map, { crs: 'EPSG:3857', labels: false });
+
+    expect(lines.area).toBeUndefined();
+    expect(mercator.data.lines[0]?.length).toBeGreaterThan(4);
+  });
+
+  test("the footprint: Lambert-93's rectangle shaded and edged under the lines, its edges straight in Lambert-93", () => {
+    const { map, data } = host([-5, 42, 8, 51], 2000);
+    const grid = addCrsGrid(map, { footprint: true, labels: false });
+    const [xmin = 0, ymin = 0, xmax = 0, ymax = 0] = grid.area ?? [];
+    const l93 = getCrs('EPSG:2154');
+    const shade = data.fills[0]?.[0]?.geometry;
+    const ring = shade?.type === 'Polygon' ? (shade.coordinates[0] ?? []) : [];
+
+    expect(grid.footprint).toBeDefined();
+    // Its edge first, then the grid's lines
+    expect(data.lines).toHaveLength(2);
+    expect(ring.length).toBe(4 * 64 + 1);
+    ring.forEach(([lon = 0, lat = 0]) => {
+      const [x = 0, y = 0] = l93.forward([lon, lat]);
+      const onEdge = Math.min(Math.abs(x - xmin), Math.abs(x - xmax), Math.abs(y - ymin), Math.abs(y - ymax));
+
+      expect(onEdge).toBeLessThan(1e-3);
+    });
+    expect(addCrsGrid(map, { crs: 'EPSG:3857', footprint: true }).footprint).toBeUndefined();
   });
 });
 

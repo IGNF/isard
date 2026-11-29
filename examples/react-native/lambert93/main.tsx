@@ -34,8 +34,10 @@ const App = () => {
 
     // Its opacity: the handle's `.setStyle({ opacity: 0.9 })`
     api.addRaster(plan);
-    // Working in Lambert-93: its kilometric grid, the pointer's coordinates in it, the compass facing its north
-    api.addCrsGrid({ crs: 'EPSG:2154' });
+    // Working in Lambert-93: its kilometric grid kept to its area of use, that area's rectangle shaded under it, the
+    // pointer's coordinates in it, the compass facing its north; Web Mercator's grid to compare
+    api.addCrsGrid({ crs: 'EPSG:3857', color: '#c2410c', opacity: 0.8, labels: false });
+    api.addCrsGrid({ crs: 'EPSG:2154', footprint: { color: '#2563eb' } });
     api.addControl(view.make('NavigationControl', { north: 'EPSG:2154' }), 'top-right');
     api.addControl(view.make('CoordinatesControl', { crs: 'EPSG:2154' }), 'bottom-left');
 

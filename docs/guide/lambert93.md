@@ -29,10 +29,13 @@ map.addControl(new SearchControl({ crs: 'EPSG:2154' })); // "652469 6862035" fli
 map.easeTo({ bearing: map.gridNorth('EPSG:2154') }); // Lambert-93's north up
 ```
 
-- `addCrsGrid({ crs, spacing, color, width, opacity, labels })`: the CRS's lines every round step (1, 2 or 5 times a
-  power of ten, some 150 CSS pixels apart; 40 lines at most an axis), straight in the CRS, curved on the map; their
-  coordinates along the view's west and south edges, in kilometres from a step of 1 km. Made again as the camera
-  stops. `grid.remove()`.
+- `addCrsGrid({ crs, spacing, color, width, opacity, labels, extent, footprint })`: the CRS's lines every round step
+  (1, 2 or 5 times a power of ten, some 150 CSS pixels apart; 40 lines at most an axis), straight in the CRS, curved
+  on the map; their coordinates along the view's west and south edges, in kilometres from a step of 1 km. Made again
+  as the camera stops. They stay in `extent` (longitudes and latitudes; Lambert-93's area of use by default for
+  Lambert-93, the whole view for another CRS), whose box in the CRS is `grid.area`; `footprint` shades that rectangle
+  and draws its edge, bent as the map draws it: with Web Mercator's grid beside it (`addCrsGrid({ crs: 'EPSG:3857'
+  })`), the two part away from the projection's centre, on the Mercator map and on the globe. `grid.remove()`.
 - `gridNorth(crs, lonLat)`: the meridian convergence there, the bearing that puts the CRS's north up: 0 on
   Lambert-93's 3° E meridian, some -5.4° at Brest and 3.4° at Strasbourg.
 - `CoordinatesControl({ crs, label, decimals })`: metres for a projected CRS, degrees for `'EPSG:4326'`.

@@ -71,6 +71,17 @@ pub fn epsg_code(name: &str) -> Option<u32> {
     })
 }
 
+/// The area of use of an EPSG code, as the EPSG registry gives it: `[west, south, east, north]` in degrees, where the
+/// CRS is meant to be used (a CRS grid stays in it). Lambert-93's (EPSG area 1096: mainland France and Corsica, onshore
+/// and offshore); None for another code
+#[must_use]
+pub fn area_of_use(code: u32) -> Option<[f64; 4]> {
+    match code {
+        2154 => Some([-9.86, 41.15, 10.38, 51.56]),
+        _ => None,
+    }
+}
+
 impl Crs {
     /// The CRS of an EPSG code; None if not built in
     #[must_use]
@@ -207,5 +218,15 @@ mod tests {
         assert!(Crs::from_name("EPSG:27572").is_none());
         assert!(Crs::from_name("CRS:84").unwrap().is_geographic());
         assert_eq!(Crs::Geographic.convergence(10.0, 45.0), 0.0);
+    }
+
+    #[test]
+    fn lambert_93_area_of_use_holds_paris_and_corsica() {
+        let [west, south, east, north] = area_of_use(2154).unwrap();
+
+        for (lon, lat) in [(2.35, 48.85), (9.45, 42.15), (-4.49, 48.39)] {
+            assert!(west < lon && lon < east && south < lat && lat < north, "{lon} {lat}");
+        }
+        assert_eq!(area_of_use(3857), None);
     }
 }
