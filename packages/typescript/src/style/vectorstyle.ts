@@ -254,6 +254,7 @@ const OPERATORS = new Set([
   'to-string',
   'to-boolean',
   'to-color',
+  'to-rgba',
   'number',
   'string',
   'boolean',
@@ -399,6 +400,11 @@ export const evaluate = (e: Json, ctx: Context): unknown => {
       }
 
       return args.length ? ev(args.length - 1) : null;
+    }
+    case 'to-rgba': {
+      const c = color(ev(0));
+
+      return c ? [c[0] * 255, c[1] * 255, c[2] * 255, c[3]] : null;
     }
     case 'typeof': {
       const v = ev(0);

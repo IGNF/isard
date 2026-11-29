@@ -17,6 +17,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`deps = "map: GeoMap"`, the type's module in `wasm-facade.toml`'s `[imports]`): `new LineLayer(map, options)`, made
   and placed by `map.addLines(options)`; a property is a pair of methods (`accessors = "methods"`, `getMaxPitch()` /
   `setMaxPitch(value)`).
+- The `to-rgba` style expression: a color's channels from 0 to 255 and its alpha from 0 to 1.
 
 ### Changed
 
