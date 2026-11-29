@@ -21,7 +21,6 @@ points are decided and which are proposed, and where a fix or a new feature goes
    **[The target architecture](./target)**: the crates the code is moving to, the shared notions, the transition rule.
 5. **[Visual tests](./visual-tests)**: how the examples are drawn and compared, reading a failure, updating a picture.
 6. **[A pull request](./pull-request)**: from a branch to `main`, the checks, the review.
-7. **[Exercises](./exercises)**: katas in the repository itself, each checked by a test, from an hour to a day.
 
 ## What to know first
 

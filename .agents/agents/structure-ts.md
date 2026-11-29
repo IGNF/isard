@@ -63,9 +63,6 @@ between main and the branch (after `bun run build`).
   from a source displayed continuously (the Géoplateforme's WMTS tiles are a source, its geocoding a service);
   a data format in its type's trade; a name that says its content. Until the target structure is
   confirmed, the rules of #526 above remain the code's rules; these criteria already apply to judgment.
-- **Katas**: a moved file that a `kata/*` branch touches (`git ls-remote origin 'refs/heads/kata/*'`, `git diff
-  main...origin/kata/<n> --stat`): report it with the old → new path, and check
-  `docs/contribute/exercises.md`.
 - **Style**: the repo's (const, arrow functions, array methods, type guards rather than
   `as`).
 

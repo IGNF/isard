@@ -9,7 +9,7 @@ From a clean machine to the examples running locally.
 | Rust | `rust-toolchain.toml` (with clippy, rustfmt and the `wasm32-unknown-unknown` target) | [rustup](https://rustup.rs): it reads the file and installs the rest on the first `cargo` command |
 | `wasm-bindgen-cli` | the version of the `wasm-bindgen` crate in `Cargo.lock` | `cargo install wasm-bindgen-cli --version <it>`: the build stops with this command when it is missing |
 | Bun | `packageManager` in `package.json` (1.4.2 today) | [bun.sh](https://bun.sh) |
-| GitHub CLI (`gh`) | any recent | [cli.github.com](https://cli.github.com): the katas' branches and issues, the pull requests |
+| GitHub CLI (`gh`) | any recent | [cli.github.com](https://cli.github.com): the issues and the pull requests |
 | Chrome | Google Chrome or Chromium, for perf and port; the visual tests download theirs (below) | [google.com/chrome](https://www.google.com/chrome/) |
 | uv | optional: the examples' Python versions | [astral.sh/uv](https://docs.astral.sh/uv/) |
 

@@ -79,9 +79,6 @@ git diff main...HEAD --stat -- crates/ legacy/crates/
   continuously); the data separate from its processing; the technical part receives values and never imports the trades; a
   name that says its content (no `utils`, `common`). Until the target structure is confirmed, the rules of #526
   above remain the code's rules; these criteria already apply to judgment.
-- **Katas**: a moved file that a `kata/*` branch touches (`git ls-remote origin 'refs/heads/kata/*'`, `git diff
-  main...origin/kata/<n> --stat`): report it with the old → new path, and check
-  `docs/contribute/exercises.md`.
 
 ## Report
 

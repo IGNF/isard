@@ -161,7 +161,6 @@ export default defineConfigWithTheme<ThemeConfig>({
             { text: 'The host contract (draft)', link: '/contribute/host-contract' },
             { text: 'Visual tests', link: '/contribute/visual-tests' },
             { text: 'A pull request', link: '/contribute/pull-request' },
-            { text: 'Exercises', link: '/contribute/exercises' },
           ],
         },
       ],
