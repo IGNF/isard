@@ -105,7 +105,8 @@ export type BasemapWork =
 export type BasemapRequest =
   /** The page's request rules (`setRequestHeaders`, `setAllowedOrigins`) */
   | { type: 'requests'; rules: RequestRules }
-  /** Where the tessellation module is (`isard_tess_bg.wasm`), loaded with the first `vectors` job */
+  /** Where the vector tiles module is (`isard_tess_bg.wasm`, which reads the tiles and tessellates them), loaded with
+   * the first tile */
   | { type: 'tess'; url: string }
   /** The page's geodesy module, compiled (the CRSs' projections: `geodesy/module.ts`), the worker's first message */
   | { type: 'geodesy'; module: WebAssembly.Module }

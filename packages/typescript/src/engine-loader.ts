@@ -226,9 +226,9 @@ export const tiles3dModuleUrl = (
   return base ? new URL(url, base).href : String(url);
 };
 
-/** Where the basemap workers load the tessellation module from (`isard_tess_bg.wasm`: the vector tiles of `vectors()`
- * made ready for the GPU off the main thread): the option, or next to the module; absolute, the workers being
- * elsewhere */
+/** Where the basemap workers load the vector tiles module from (`isard_tess_bg.wasm`: the vector tiles read, and those
+ * of `vectors()` made ready for the GPU off the main thread): the option, or next to the module; absolute, the workers
+ * being elsewhere */
 export const tessUrl = (options: Pick<GeoMapOptions, 'tessWasmUrl' | 'assetsUrl'>): string => {
   const url = assetUrl('isard_tess_bg.wasm', options.tessWasmUrl, options.assetsUrl);
   const base = typeof document === 'undefined' ? undefined : document.baseURI;

@@ -1,13 +1,167 @@
-//! The tessellation module (`isard_tess_bg.wasm`): what the basemap workers run on the geometry of a vector tile they
-//! cut (`vectorTiles().vectors()`), the code the engine would run on the main thread (`cartography::vector_tiles`), so that the
-//! main thread only uploads the result. Its arrays go to JavaScript as typed arrays copied once out of the module's
-//! memory. Loaded by the workers with the first tile of geometry; without it, the engine makes the tiles ready itself.
+//! The vector tiles module (`isard_tess_bg.wasm`): what the basemap workers run on the vector tiles. It reads them
+//! (`isard_layers::vector_tiles::mvt`, the one MVT reader of isard), and makes the geometry they cut for
+//! `vectorTiles().vectors()` ready for the GPU (`cartography::vector_tiles`, the code the engine would run on the main
+//! thread), so that the main thread only uploads the result. Its arrays go to JavaScript as typed arrays copied once
+//! out of the module's memory. The page tells the workers where it is when a `VectorTiles` starts; a worker loads it
+//! with its first tile.
 
 use crate::cartography::vector_tiles::{self, TileFills, TileLines};
 use crate::city::extrusion::Roofs;
 use crate::mesh::polylines::Polylines;
 use crate::mesh::shapes::Polygons;
+use isard_layers::vector_tiles::mvt;
 use wasm_bindgen::prelude::*;
+
+/// A vector tile read (`mvt::decode`), every layer of it: each layer's columns (`mvt::Layer`), copied once each into
+/// a typed array when asked for, its layer given by its index (below `layerCount`)
+#[wasm_bindgen]
+pub struct VectorTile {
+    layers: Vec<mvt::Layer>,
+}
+
+#[wasm_bindgen]
+impl VectorTile {
+    /// Its number of layers
+    #[must_use]
+    #[wasm_bindgen(js_name = layerCount)]
+    pub fn layer_count(&self) -> usize {
+        self.layers.len()
+    }
+
+    /// A layer's name
+    #[must_use]
+    pub fn name(&self, layer: usize) -> String {
+        self.layers[layer].name.clone()
+    }
+
+    /// A layer's tile units across the tile
+    #[must_use]
+    pub fn extent(&self, layer: usize) -> u32 {
+        self.layers[layer].extent
+    }
+
+    /// Per feature, its geometry type (0 not said, 1 point, 2 line, 3 polygon)
+    #[must_use]
+    pub fn kinds(&self, layer: usize) -> Vec<u8> {
+        self.layers[layer].kinds().iter().map(|&kind| kind as u8).collect()
+    }
+
+    /// Every point of the layer, x then y, one feature's after the other
+    #[must_use]
+    pub fn points(&self, layer: usize) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.layers[layer].points().as_flattened())
+    }
+
+    /// Per point list, its first point, and the end
+    #[must_use]
+    #[wasm_bindgen(js_name = pointListStart)]
+    pub fn point_list_start(&self, layer: usize) -> js_sys::Uint32Array {
+        js_sys::Uint32Array::from(self.layers[layer].point_list_start())
+    }
+
+    /// Per feature, its first point list, and the end
+    #[must_use]
+    #[wasm_bindgen(js_name = featureListStart)]
+    pub fn feature_list_start(&self, layer: usize) -> js_sys::Uint32Array {
+        js_sys::Uint32Array::from(self.layers[layer].feature_list_start())
+    }
+
+    /// The features' properties: a key's index then a value's, one feature's after the other
+    #[must_use]
+    pub fn tags(&self, layer: usize) -> js_sys::Uint32Array {
+        js_sys::Uint32Array::from(self.layers[layer].tags().as_flattened())
+    }
+
+    /// Per feature, its first property (a pair of `tags`), and the end
+    #[must_use]
+    #[wasm_bindgen(js_name = featureTagStart)]
+    pub fn feature_tag_start(&self, layer: usize) -> js_sys::Uint32Array {
+        js_sys::Uint32Array::from(self.layers[layer].feature_tag_start())
+    }
+
+    /// The keys' and the string values' text, UTF-8: decoded at once into one JavaScript string, a key or a value
+    /// is a slice of it (five times as fast as a decoding each)
+    #[must_use]
+    pub fn text(&self, layer: usize) -> js_sys::Uint8Array {
+        js_sys::Uint8Array::from(self.layers[layer].text().as_bytes())
+    }
+
+    /// Per key, the start and end of its text, in UTF-16 code units (the indices of the JavaScript string)
+    #[must_use]
+    #[wasm_bindgen(js_name = keyText)]
+    pub fn key_text(&self, layer: usize) -> js_sys::Uint32Array {
+        let layer = &self.layers[layer];
+
+        js_sys::Uint32Array::from(utf16_ranges(layer.text(), layer.key_text()).as_slice())
+    }
+
+    /// Per value, what it is: 0 a string, 1 a number, 2 a boolean
+    #[must_use]
+    #[wasm_bindgen(js_name = valueKinds)]
+    pub fn value_kinds(&self, layer: usize) -> Vec<u8> {
+        self.layers[layer]
+            .value_kinds()
+            .iter()
+            .map(|&kind| kind as u8)
+            .collect()
+    }
+
+    /// Per value, its number (a boolean's 0 or 1)
+    #[must_use]
+    #[wasm_bindgen(js_name = valueNumbers)]
+    pub fn value_numbers(&self, layer: usize) -> js_sys::Float64Array {
+        js_sys::Float64Array::from(self.layers[layer].value_numbers())
+    }
+
+    /// Per value, the start and end of a string's text, in UTF-16 code units (empty for a number or a boolean)
+    #[must_use]
+    #[wasm_bindgen(js_name = valueText)]
+    pub fn value_text(&self, layer: usize) -> js_sys::Uint32Array {
+        let layer = &self.layers[layer];
+
+        js_sys::Uint32Array::from(utf16_ranges(layer.text(), layer.value_text()).as_slice())
+    }
+}
+
+/// Ranges of `text` in bytes, in ascending order, as ranges in UTF-16 code units: the indices of the same text once
+/// JavaScript decodes it into a string. A character takes one code unit, two from four bytes of UTF-8 up
+fn utf16_ranges(text: &str, ranges: &[[u32; 2]]) -> Vec<u32> {
+    if text.is_ascii() {
+        return ranges.as_flattened().to_vec();
+    }
+
+    let bytes = text.as_bytes();
+    // The bytes read so far, and the code units they make
+    let (mut byte, mut unit) = (0, 0);
+
+    ranges
+        .as_flattened()
+        .iter()
+        .map(|&end| {
+            let read = bytes.get(byte..end as usize).unwrap_or_default();
+
+            unit += read
+                .iter()
+                .map(|&b| u32::from(b & 0xc0 != 0x80) + u32::from(b >= 0xf0))
+                .sum::<u32>();
+            byte = end as usize;
+
+            unit
+        })
+        .collect()
+}
+
+/// A vector tile read, every layer of it
+///
+/// # Errors
+///
+/// The tile is malformed (`mvt::Error`): none of it is read
+#[wasm_bindgen(js_name = readVectorTile)]
+pub fn read_vector_tile(bytes: &[u8]) -> Result<VectorTile, JsError> {
+    Ok(VectorTile {
+        layers: mvt::decode(bytes, |_| true)?,
+    })
+}
 
 /// A vector tile ready for the GPU (`cartography::vector_tiles::TileMesh`), as the engine's `setVectorTileMesh` takes it
 #[wasm_bindgen]

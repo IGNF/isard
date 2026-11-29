@@ -222,14 +222,19 @@ export const regriddedTile = (
         };
 
         layer.features.forEach((f, index) => {
+          const { type } = f;
+
+          // A feature whose geometry type is not said: nothing to cut it as
+          if (type === 0) return;
+
           const geometry = (cut[index] ?? [])
             .map(project)
             .filter((points) => points.every(Number.isFinite))
-            .flatMap((points) => cutToTile(f.type, points))
+            .flatMap((points) => cutToTile(type, points))
             .map((points) => Int32Array.from(points, Math.round));
 
           if (geometry.length === 0) return;
-          into.features.push({ type: f.type, properties: { ...f.properties }, geometry });
+          into.features.push({ type, properties: { ...f.properties }, geometry });
           into.points += geometry.reduce((sum, p) => sum + p.length / 2, 0);
         });
         out.set(name, into);

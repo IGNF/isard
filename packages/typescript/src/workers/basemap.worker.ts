@@ -30,7 +30,8 @@ import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
 import { decodeGrids } from '../weather/grid-module.ts';
 import { furniture } from '../city/worker/furniture.ts';
-import { polygons, tess, tessellate, tessellator, tileStyles, tileVectors } from '../decoding/basemap/geometry.ts';
+import { polygons, tessellate, tileStyles, tileVectors } from '../decoding/basemap/geometry.ts';
+import { loadVectorTilesModule, vectorTilesModule } from '../decoding/basemap/module.ts';
 import { labels } from '../cartography/worker/labels.ts';
 import { lamps } from '../city/worker/lamps.ts';
 import type {
@@ -150,9 +151,9 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
 
     if (!cut) return undefined;
 
-    // Made ready for the GPU here when the tessellation module loads (else by the engine, on the main thread)
+    // Made ready for the GPU here when the vector tiles module loads (else by the engine, on the main thread)
     const raised = Uint8Array.from(r.layers, (l) => (vectorKind(l) === 'extrusion' ? 1 : 0));
-    const mesh = (await tessellator()) ? tessellate(cut, raised, work.prism === true) : undefined;
+    const mesh = (await loadVectorTilesModule()) ? tessellate(cut, raised, work.prism === true) : undefined;
     const vectors = mesh ? { ...cut, mesh } : cut;
 
     return [{ vectors }, vectorBuffers(vectors)];
@@ -177,7 +178,9 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
     return;
   }
   if (data.type === 'tess') {
-    tess.url = data.url;
+    vectorTilesModule.url = data.url;
+    // Loaded now, while the style and the first tiles download, rather than once the first tile is in
+    void loadVectorTilesModule();
 
     return;
   }

@@ -61,6 +61,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `libm-sincos`, which the module turns on, keeps its sine and cosine computed together on WebAssembly. `bun run lint`
   checks `bindings/` as it checks `apps/`, and its crates never depend on `legacy/`.
 
+- Vector tiles are read by one MVT reader, in Rust, the first step of the target's vector tiles slice:
+  `isard-layers::vector_tiles::mvt` (a new crate, `crates/domain/layers`), into columns, on the protobuf reader of
+  `isard-graphic-engine::formats` (a new crate, `crates/technique/graphic-engine`). The basemap workers read their
+  tiles with it through the vector tiles module (`isard_tess_bg.wasm`, now loaded with the first vector tile of any
+  `vectorTiles()` layer, not only those of `vectors()`; the `tessWasmUrl` option names it as before), and so do the
+  native application and the LiDAR HD index; the TypeScript reader and the former base's (`data/mvt.rs`, `data/pbf.rs`)
+  are gone. A city's tile is read in about half the time in V8 (Chrome's engine) and a fifth less in JavaScriptCore
+  (Safari's), measured on a busy machine. A polygon's ring is
+  closed (its first point again at its end) and a feature without a geometry type stays one, natively as in the
+  browser, as `@mapbox/vector-tile` reads them, checked on recorded tiles by `tests/fixtures/mvt.json` (made by `bun
+  scripts/test/mvt-fixture.ts`). A malformed tile (a field cut short, a property past its layer's keys) is reported
+  once in the console and drawn as no tile there, where the TypeScript reader drew what it could read of it. The
+  module is 5.5 KB larger gzipped.
+
 ### Fixed
 
 - 3D Tiles, Gaussian splats and models drawn again in Firefox with WebGPU: the splats drawn off the frame left group

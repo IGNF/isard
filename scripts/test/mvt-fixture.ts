@@ -89,7 +89,7 @@ const tags = (indices: number[]) =>
 /** Small tiles for the edges, with what they test */
 const CASES: [string, Uint8Array][] = [
   [
-    'values: a string, a float, a double, a negative int64, a large one, a sint64, a uint64, booleans',
+    'values: a string (characters of 2, 3 and 4 bytes), a float, a double, a negative int64, a large one, a sint64, a uint64, booleans',
     tileOf(
       layer(
         'places',
@@ -102,7 +102,7 @@ const CASES: [string, Uint8Array][] = [
         ],
         ['name', 'f', 'd', 'neg', 'big', 'sint', 'uint', 'yes', 'no'],
         [
-          string(1, 'Paris – Île-de-France'),
+          string(1, 'Paris – Île-de-France 🗼'),
           [...tag(2, 5), ...new Uint8Array(Float32Array.of(0.1).buffer)],
           double(3, 1.5),
           uint(4, -1n),
@@ -276,6 +276,7 @@ const fixture = {
   $comment:
     'Made by `bun scripts/test/mvt-fixture.ts` from the reference reader; never edited by hand. What each summary holds: packages/typescript/test/data/mvt-fingerprint.ts',
   reference: `@mapbox/vector-tile ${version('@mapbox/vector-tile')} on pbf ${version('pbf')}`,
+  tolerance: 'none: every count, coordinate, value and fingerprint the same',
   tiles: TILES.map(([file, url]) => ({ file: `tests/fixtures/mvt/${file}`, url, layers: reference(tileBytes(file)) })),
   cases: CASES.map(([name, data]) => ({ name, bytes: [...data], layers: reference(data) })),
   malformed: MALFORMED.map(([name, data]) => ({ name, bytes: [...data] })),

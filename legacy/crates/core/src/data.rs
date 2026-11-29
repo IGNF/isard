@@ -1,7 +1,5 @@
-//! Data: the exchange formats read in Rust. The protobuf wire format (`pbf`), which the vector tiles and the glyph
-//! ranges are written in; the Mapbox Vector Tiles (`mvt`), read by a native application (the browser's workers read
-//! theirs in the SDK's `data/mvt.ts`); URLs resolved against their document's (`url`).
+//! Data: URLs resolved against their document's (`url`). The Mapbox Vector Tiles, which the native application and
+//! the SDK's workers read alike, are read by `isard-layers::vector_tiles::mvt`, on the protobuf reader of
+//! `isard-graphic-engine::formats`.
 
-pub mod mvt;
-pub(crate) mod pbf;
 pub mod url;

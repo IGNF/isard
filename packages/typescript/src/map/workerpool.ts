@@ -170,7 +170,7 @@ export class BasemapWorkers {
     return at(Math.max(0, k));
   }
 
-  /** Sends a message to every worker (a renderer, or its removal, or where the tessellation module is) */
+  /** Sends a message to every worker (a renderer, or its removal, or where the vector tiles module is) */
   broadcast(message: Extract<BasemapRequest, { type: 'init' } | { type: 'drop' } | { type: 'tess' }>): void {
     if (this.terminated) return;
 

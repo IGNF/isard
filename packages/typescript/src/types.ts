@@ -268,9 +268,9 @@ export interface GeoMapOptions extends Partial<Camera>, GeoMapSettings {
   /** Where the decoding workers load the 3D Tiles module from (`isard_tiles3d_bg.wasm`: a tile's content decoded for
    * the GPU), when a bundler does not resolve the default URL. Loaded with the first tile */
   tiles3dWasmUrl?: string | URL;
-  /** Where the basemap workers load the tessellation module from (`isard_tess_bg.wasm`: the vector tiles drawn as
-   * geometry, `vectorTiles().vectors()`, made ready for the GPU off the main thread), when a bundler does not resolve
-   * the default URL. Loaded with the first tile of geometry; without it, the main thread does that work */
+  /** Where the basemap workers load the vector tiles module from (`isard_tess_bg.wasm`: the vector tiles read, and
+   * those drawn as geometry, `vectorTiles().vectors()`, made ready for the GPU off the main thread), when a bundler
+   * does not resolve the default URL. Loaded with the first vector tile; without it, no vector tile is read */
   tessWasmUrl?: string | URL;
   /** Where the workers load the grid module from (`isard_grid_bg.wasm`: GRIB2 and NetCDF files read by
    * `map.readGrids`), when a bundler does not resolve the default URL. Loaded with the first file */

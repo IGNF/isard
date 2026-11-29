@@ -55,8 +55,8 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
   ([data prepared before the map](./guide/prepare)).
 - **A native window's side**: `apps/native`, the application `isard-native`. The engine driven without a browser
   through its native host's ports (below): a window and its gestures (winit), the requests and the image decoding on
-  threads of its own, OpenFreeMap's tiles read and cut there with the core's code (`isard_core::data::mvt`,
-  `cartography::vector_tiles`), as the page's workers do theirs. Drawn through wgpu or on Metal without it
+  threads of its own, OpenFreeMap's tiles read there by the one MVT reader (`isard_layers::vector_tiles::mvt`) and cut with the core's
+  code (`cartography::vector_tiles`), as the page's workers do theirs. Drawn through wgpu or on Metal without it
   (`--backend metal`), and on iOS on Metal (`bun run native:ios`) ([its README](https://github.com/IGNF/isard/tree/main/apps/native)).
 
 **The dependency rule**: dependencies point inwards. `crates/domain/geodesy` depends on none of the others, and the others
@@ -149,7 +149,7 @@ It ships as ten WebAssembly modules, each loaded only when needed (sizes near th
 | `isard_basis_bg.wasm`   | ~412 KB     | in the decoding workers, with the first KTX2 image: the 3D Tiles module with `basisu` (Basis Universal's transcoder ported), the native engine's too                                                                                                                              |
 | `isard_grid_bg.wasm`    | ~70 KB      | in the basemap workers, with the first GRIB2 or NetCDF file `map.readGrids` reads (its grids to the page) or the first `vectorTiles().streetWind` (the potential flow round the buildings)                                                                                        |
 | `isard_geodesy_bg.wasm` | ~31 KB      | with the package itself, embedded in it (base64) and compiled the first time a CRS needs it (a map without one never pays for it): the projections of the built-in CRSs (`crates/domain/geodesy`, `geodesy/crs.ts` a facade over it); the basemap workers get the page's compiled module |
-| `isard_tess_bg.wasm`    | ~51 KB      | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`isard_core::cartography::vector_tiles`), which then only uploads them                      |
+| `isard_tess_bg.wasm`    | ~56 KB      | in the basemap workers, with the first vector tile: the tiles read (`isard_layers::vector_tiles::mvt`, the one MVT reader), and those drawn as geometry (`vectors()`) made ready there, their fills triangulated and their lines cut, the code the engine would run on the main thread (`isard_core::cartography::vector_tiles`), which then only uploads them |
 
 The engine's network goes through its host: in a page it downloads the rasters and a 3D Tiles layer's tilesets
 itself, and says what else it wants (`wantedTiles`, the 3D Tiles and point cloud requests the workers fetch), then
@@ -398,9 +398,9 @@ A vector basemap drawn as geometry (`tiles.vectors()`), followed through the cod
 | 5 | On each move, the tiles in view are asked of the engine | `cartography/vectortiles/vectors.ts:308` (`update`) and `:323`, `legacy/crates/renderers/wgpu/src/engine.rs:389` (`vectorTilesInView`), `legacy/crates/engine/src/api.rs:179`, `legacy/crates/core/src/view/tiles.rs:168` (`select_lifted`) |
 | 6 | Each missing tile is asked of the worker that keeps its source tile | `cartography/vectortiles/vectors.ts:248` (`ask`), `cartography/vectortiles.ts:193` (`request`) |
 | 7 | The worker runs its `vectors` job | `workers/basemap.worker.ts:140` |
-| 8 | The tile is fetched once and decoded (MVT), kept for the tiles that share it | `decoding/basemap/tiles.ts:147` (`tile`), `data/mvt.ts:302` (`decode`) |
+| 8 | The tile is fetched once and read (MVT) by the vector tiles module into columns, kept for the tiles that share it | `decoding/basemap/tiles.ts:164` (`tile`), `data/mvt.ts:130` (`decode`), `legacy/crates/core/src/module.rs:127` (`readVectorTile`), `crates/domain/layers/src/vector_tiles/mvt.rs:298` (`decode`) |
 | 9 | Its features are cut to the tile and styled per feature, the style's expressions evaluated | `decoding/basemap/geometry.ts:588` (`cut`), `:313` (`styleSink`), `style/vectorstyle.ts:311` (`evaluate`) |
-| 10 | The cut tile is made ready for the GPU (triangles, line pieces) by the tessellation module, in the worker | `decoding/basemap/geometry.ts:752` (`tessellate`), `legacy/crates/core/src/module.rs:111` (`tessellateVectorTile`), `legacy/crates/core/src/cartography/vector_tiles.rs:317` (`tessellate`) |
+| 10 | The cut tile is made ready for the GPU (triangles, line pieces) by the same module, in the worker | `decoding/basemap/geometry.ts:752` (`tessellate`), `legacy/crates/core/src/module.rs:111` (`tessellateVectorTile`), `legacy/crates/core/src/cartography/vector_tiles.rs:317` (`tessellate`) |
 | 11 | Back on the page, the tile waits for its upload, a few milliseconds a frame, then goes into the engine's layer | `cartography/vectors.ts:160` (`setTile`), `:202` (`upload`), `legacy/crates/renderers/wgpu/src/render/layers/vectors/bindings.rs:197` (`setVectorTileMesh`), `legacy/crates/engine/src/api.rs:75`, `legacy/crates/scene/src/cartography/vectors.rs:727` (`install`) |
 | 12 | Each frame, the layer prepares its draw list and wgpu encodes it with the vector shaders | `legacy/crates/renderers/wgpu/src/render/layers/vectors.rs:455` (`prepare`), `legacy/crates/scene/src/cartography/vectors.rs:289` (`prepare`), `legacy/crates/renderers/wgpu/src/render/draw.rs:358` (`encode`), `legacy/crates/core/src/draw/shaders/layers/vectors/fills.wgsl` and `lines.wgsl` |
 
@@ -410,9 +410,10 @@ Two things a reader meets on this path:
   style's layers for the engine, follows the view and asks the workers for tiles. `cartography/vectors.ts` is the
   layer it returns, `VectorLayer`: the engine's layer of tiles, their uploads within a share of each frame, their
   sublayers and their styles.
-- **The MVT decoding exists twice.** The workers decode vector tiles in TypeScript (`data/mvt.ts`); the native app
-  decodes them in Rust (`legacy/crates/core/src/data/mvt.rs`, used by `apps/native`). Keeping only one is part of
-  [#536](https://github.com/IGNF/isard/issues/536) and of the `isard-layers::vector_tiles` slice of the target.
+- **One MVT reader, in the target's crates.** The workers, the native app and the LiDAR HD index read their vector
+  tiles with `isard-layers::vector_tiles::mvt` (on the protobuf reader of `isard-graphic-engine::formats`), the first
+  step of the `isard-layers::vector_tiles` slice; `data/mvt.ts` only shows its columns to the workers' jobs. The cut,
+  the style and the rest of the path are still the former base's and the SDK's.
 
 ## Directions
 

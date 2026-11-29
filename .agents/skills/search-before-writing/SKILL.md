@@ -8,8 +8,9 @@ description: What to search for in isard before writing a function, a type, a co
 Code generated without looking at what exists duplicates. In isard, the same notion often already exists in two or
 three versions. Tile selection has three: `select_lifted` (`legacy/crates/core/src/view/tiles.rs`, reached from the
 page through `vectorTilesInView`), `tilesAround` (`packages/typescript/src/cartography/vectortiles/tiles.ts`) and
-`tiles_around` (`legacy/crates/core/src/cartography/vector_tiles.rs`, used by the native app). MVT decoding has two
-(`packages/typescript/src/data/mvt.ts`, `legacy/crates/core/src/data/mvt.rs`), and `OVERZOOM_LEVEL` is in two files.
+`tiles_around` (`legacy/crates/core/src/cartography/vector_tiles.rs`, used by the native app). MVT decoding had two (a
+TypeScript reader and a Rust one, until `isard-layers::vector_tiles::mvt` replaced both), and `OVERZOOM_LEVEL` is in
+two files.
 Each new copy makes the problem worse.
 
 ## Where to search, in this order

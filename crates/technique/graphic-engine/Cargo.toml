@@ -1,0 +1,13 @@
+[package]
+name = "isard-graphic-engine"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "How isard draws and computes, without knowing what a map is: today the generic binary formats (protobuf), the rest of the engine as it is ported"
+
+[lints]
+workspace = true

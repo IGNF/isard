@@ -285,7 +285,7 @@ describe('vectors', () => {
     const { tiles, vector, flush, worker, asked, answer, calls, move } = harness();
 
     await flush();
-    // Where the tessellation module is, then the fill and line layers, in order; the line's dashes
+    // Where the vector tiles module is, then the fill and line layers, in order; the line's dashes
     expect(worker.messages[0]).toEqual({ type: 'tess', url: 'https://t/isard_tess_bg.wasm' });
     expect(worker.messages[1]).toMatchObject({ type: 'init', layers: [{ id: 'water' }, { id: 'roads' }] });
     expect(vector.layers.map((l) => [l.id, l.kind, l.dash])).toEqual([

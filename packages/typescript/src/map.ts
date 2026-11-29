@@ -194,7 +194,7 @@ export class GeoMap extends GeoMapApi {
   private readonly overlays: OverlayHost;
   /** @internal */
   protected readonly settings: Settings;
-  /** @internal Where the basemap workers load the tessellation module from (`isard_tess_bg.wasm`) */
+  /** @internal Where the basemap workers load the vector tiles module from (`isard_tess_bg.wasm`) */
   readonly tessUrl: string;
   /** @internal Where the workers load the grid module from (`isard_grid_bg.wasm`) */
   readonly gridUrl: string;

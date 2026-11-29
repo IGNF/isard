@@ -2,7 +2,7 @@
 //! `fill-extrusion` layer (here Liberty's `building-3d`: its color, `render_height` over `render_min_height`, from
 //! level 14, those with `hide_3d` left out). The tiles in view are the engine's (`vectorTilesInView`, as the SDK asks
 //! for them, past the source's deepest level cut again down to level 18); threads fetch each one, read it
-//! (`isard_core::data::mvt`), cut its polygons to the tile and make it ready for the GPU
+//! (`isard_layers::vector_tiles::mvt`), cut its polygons to the tile and make it ready for the GPU
 //! (`cartography::vector_tiles::tessellate`), as the browser's basemap workers do; the frame's thread only uploads it
 //! (`setVectorTileMesh`). A tile out of view is kept until the tiles over its ground are all drawn, then parked on the
 //! GPU, shown again as it is if the view comes back.
@@ -12,10 +12,10 @@ use super::target::MapTarget;
 use glam::DVec2;
 use isard_core::cartography::vector_tiles::{self, TileFills, TileLines, TileMesh, cut};
 use isard_core::city::extrusion::Roofs;
-use isard_core::data::mvt::{self, Kind};
 use isard_core::mesh::polylines::Polylines;
 use isard_core::mesh::shapes::Polygons;
 use isard_core::style::{COLOR as COLOR_AT, FLOATS, SECOND_COLOR, SIZE, SIZE2};
+use isard_layers::vector_tiles::mvt::{self, Kind};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -353,24 +353,18 @@ fn cut_tile(http: &Shared, template: &str, (z, x, y): Tile) -> Option<Ready> {
     for layer in &layers {
         let extent = f64::from(layer.extent);
 
-        for f in layer.features.iter().filter(|f| f.kind == Kind::Polygon) {
-            if layer.property(f, "hide_3d").is_some() {
+        for f in layer.features().filter(|f| f.kind() == Kind::Polygon) {
+            if f.property("hide_3d").is_some() {
                 continue;
             }
 
-            let polygons = cut::polygons(&f.geometry, extent, d, offset);
+            let polygons = cut::polygons(f.geometry(), extent, d, offset);
 
             if polygons.is_empty() {
                 continue;
             }
 
-            let number = |key| {
-                layer
-                    .property(f, key)
-                    .and_then(mvt::Value::number)
-                    .unwrap_or(0.0)
-                    .max(0.0)
-            };
+            let number = |key| f.property(key).and_then(mvt::Value::number).unwrap_or(0.0).max(0.0);
             let index = (styles.len() / FLOATS) as u32;
 
             for polygon in polygons {

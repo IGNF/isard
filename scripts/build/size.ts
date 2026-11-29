@@ -170,7 +170,8 @@ export const BUDGETS = {
   // 64.6  laz 0.14: a COPC chunk decoded 1.4 to 3 times as fast (native, 61.5 KB measured)               +4.6
   // 68.3 the files of LiDAR HD's tiles read from their vector tiles (`readLidarHdTile`): the engine carries no vector
   //      tile decoder                                                                                         +3.7
-  'isard_points_bg.wasm': 68.3,
+  // 72   that vector tile read by isard's one MVT reader (`isard-layers`): its columns, its errors named         +0.3
+  'isard_points_bg.wasm': 72,
   /** The Potree module (the point cloud module with Brotli and its dictionary: Potree 2.0's BROTLI nodes), loaded by the
    * decoding workers with the first BROTLI node only */
   // 141  set with Potree 2.0's BROTLI nodes: the point cloud module and Brotli (its dictionary 120 KB raw)
@@ -216,14 +217,16 @@ export const BUDGETS = {
   // 420.0 basisu trimmed to glTF's sources (ETC1S, UASTC LDR: `KHR_texture_basisu`) and the targets read: its HDR and
   //       XUASTC sources, its PVRTC, ATC and FXT1 targets behind features left off (vendor/basisu)       -213.9
   'isard_basis_bg.wasm': 420.0,
-  /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
-   * the main thread), loaded by the basemap workers with the first tile of geometry */
+  /** The vector tiles module (the vector tiles read, those of `vectors()` triangulated and their lines cut, as the
+   * engine would on the main thread), loaded by the basemap workers with the first tile */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5
   // 37  bends of the lines' pieces (for their joins and offset)                                   +0.6
   // 38  buildings' roofs                                                                          +5.7
   // 44  roofs over concave outlines                                                               +2.7
   // 51.5 earcut 0.4.12: its holes bridged through an index of chunks (faster on many holes), more code   +4.3
-  'isard_tess_bg.wasm': 51.5,
+  // 59   the vector tiles read there by isard's one MVT reader (`isard-layers`), into columns copied out to the
+  //      workers; the TypeScript reader gone from basemap.worker.js (-0.2)                                    +5.5
+  'isard_tess_bg.wasm': 59,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7

@@ -85,7 +85,7 @@ const MODULES: { name: string; crate: string; cargo: string[]; why: string }[] =
     name: 'isard_tess',
     crate: 'isard_core',
     cargo: ['-p', 'isard-core', '--features', 'module'],
-    why: 'the vector tiles made ready for the GPU in the basemap workers (`vectors()`), with the first tile of geometry',
+    why: 'the vector tiles read (isard-layers), and those of `vectors()` made ready for the GPU, in the basemap workers, with the first tile',
   },
   {
     name: 'isard_grid',

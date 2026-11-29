@@ -1,0 +1,27 @@
+[package]
+name = "isard-layers"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The data types the map displays and their sources: today the vector tiles' MVT read into columns, the other layers as they are ported"
+
+[dependencies]
+isard-graphic-engine = { path = "../../technique/graphic-engine" }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+# The recorded tiles of the contract test (tests/fixtures/mvt/*.pbf.gz), ungzipped
+flate2 = "1"
+# The contract test's fixture (tests/fixtures/mvt.json)
+serde_json.workspace = true
+
+[[bench]]
+name = "mvt"
+harness = false

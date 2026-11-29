@@ -1,6 +1,7 @@
 {
   "$comment": "Made by `bun scripts/test/mvt-fixture.ts` from the reference reader; never edited by hand. What each summary holds: packages/typescript/test/data/mvt-fingerprint.ts",
   "reference": "@mapbox/vector-tile 3.0.0 on pbf 5.2.1",
+  "tolerance": "none: every count, coordinate, value and fingerprint the same",
   "tiles": [
     {
       "file": "tests/fixtures/mvt/paris-z14-openfreemap.pbf.gz",
@@ -1904,15 +1905,15 @@
   ],
   "cases": [
     {
-      "name": "values: a string, a float, a double, a negative int64, a large one, a sint64, a uint64, booleans",
+      "name": "values: a string (characters of 2, 3 and 4 bytes), a float, a double, a negative int64, a large one, a sint64, a uint64, booleans",
       "bytes": [
-        26, 176, 1, 10, 6, 112, 108, 97, 99, 101, 115, 18, 27, 18, 18, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7,
+        26, 181, 1, 10, 6, 112, 108, 97, 99, 101, 115, 18, 27, 18, 18, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7,
         8, 8, 24, 1, 34, 3, 9, 20, 40, 26, 4, 110, 97, 109, 101, 26, 1, 102, 26, 1, 100, 26, 3, 110, 101, 103, 26, 3,
         98, 105, 103, 26, 4, 115, 105, 110, 116, 26, 4, 117, 105, 110, 116, 26, 3, 121, 101, 115, 26, 2, 110, 111, 34,
-        26, 10, 24, 80, 97, 114, 105, 115, 32, 226, 128, 147, 32, 195, 142, 108, 101, 45, 100, 101, 45, 70, 114, 97,
-        110, 99, 101, 34, 5, 21, 205, 204, 204, 61, 34, 9, 25, 0, 0, 0, 0, 0, 0, 248, 63, 34, 11, 32, 255, 255, 255,
-        255, 255, 255, 255, 255, 255, 1, 34, 11, 32, 235, 229, 144, 197, 255, 255, 255, 255, 255, 1, 34, 2, 48, 83, 34,
-        7, 40, 128, 128, 128, 128, 128, 32, 34, 2, 56, 1, 34, 2, 56, 0, 40, 128, 4
+        31, 10, 29, 80, 97, 114, 105, 115, 32, 226, 128, 147, 32, 195, 142, 108, 101, 45, 100, 101, 45, 70, 114, 97,
+        110, 99, 101, 32, 240, 159, 151, 188, 34, 5, 21, 205, 204, 204, 61, 34, 9, 25, 0, 0, 0, 0, 0, 0, 248, 63, 34,
+        11, 32, 255, 255, 255, 255, 255, 255, 255, 255, 255, 1, 34, 11, 32, 235, 229, 144, 197, 255, 255, 255, 255, 255,
+        1, 34, 2, 48, 83, 34, 7, 40, 128, 128, 128, 128, 128, 32, 34, 2, 56, 1, 34, 2, 56, 0, 40, 128, 4
       ],
       "layers": [
         {
@@ -1923,12 +1924,12 @@
           "lists": 1,
           "points": 1,
           "geometry": "cad91b0a",
-          "properties": "bf1848c0",
+          "properties": "41484cb4",
           "ids": "4b95f515",
           "first": {
             "type": 1,
             "properties": {
-              "name": "Paris – Île-de-France",
+              "name": "Paris – Île-de-France 🗼",
               "f": 0.10000000149011612,
               "d": 1.5,
               "neg": -1,

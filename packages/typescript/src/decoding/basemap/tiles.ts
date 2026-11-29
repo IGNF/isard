@@ -18,6 +18,7 @@ import { latitude, longitude, tileUrl } from '../../util/geo.ts';
 import { Lru } from '../../util/lru.ts';
 import { clamp } from '../../util/math.ts';
 import { allowedUrl, ruleHeaders } from '../../util/requests.ts';
+import { loadVectorTilesModule } from './module.ts';
 import type { Priority } from './protocol.ts';
 
 export interface Renderer {
@@ -145,6 +146,20 @@ const weighed = (url: string, layers: Map<string, TileLayer>): Map<string, TileL
   return layers;
 };
 
+/** A tile's bytes read, every layer of it (renderers of other subsets share the tile); a malformed tile is reported
+ * and read as no tile there (it would be malformed again if asked for again) */
+const read = async (url: string, bytes: Uint8Array): Promise<Map<string, TileLayer> | undefined> => {
+  if (!(await loadVectorTilesModule())) throw new Error(`isard: ${url}: no vector tiles module to read it`);
+
+  try {
+    return weighed(url, decode(bytes));
+  } catch (error) {
+    console.warn(`isard: the vector tile ${url} is malformed`, error);
+
+    return undefined;
+  }
+};
+
 /** A vector tile, decoded (shared by every renderer of its URL); the first request's priority fetches it */
 export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<string, TileLayer> | undefined> => {
   const hit = cache.get(url);
@@ -167,7 +182,7 @@ export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<stri
     if (archived) {
       const bytes = await archived;
 
-      return bytes && weighed(url, decode(bytes));
+      return bytes && read(url, bytes);
     }
     for (let attempt = 0; ; attempt += 1) {
       // The bytes, none for no tile there, the status of a failed answer
@@ -178,10 +193,7 @@ export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<stri
         return { bytes: new Uint8Array(await response.arrayBuffer()) };
       });
 
-      if ('bytes' in answer) {
-        // Every layer: renderers of other subsets share the tile
-        return answer.bytes && weighed(url, decode(answer.bytes));
-      }
+      if ('bytes' in answer) return answer.bytes && read(url, answer.bytes);
       if (attempt >= 2) throw httpError(url, answer.status);
       await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
     }

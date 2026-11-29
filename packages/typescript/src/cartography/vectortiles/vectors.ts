@@ -281,8 +281,6 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     );
   };
 
-  // The workers tessellate the tiles (the main thread only uploads them), once they know the module
-  context.broadcast({ type: 'tess', url: map.tessUrl });
   /** Asks the workers again for the styles of a tile held, under the current style; the tile's geometry stays as it
    * is */
   const restyleTile = async (renderer: { key: string; maxzoom: number }, k: string) => {

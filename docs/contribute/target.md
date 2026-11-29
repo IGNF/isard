@@ -229,8 +229,10 @@ the port, as MapLibre's `transformRequest` and `addProtocol`, Cesium's `Resource
 
 - **MVT** is read in `layers::vector_tiles`, straight into columns; a layer that no style uses is skipped without
   being decoded. There is one MVT reader, in Rust, shared by every task: during the transition, the TypeScript tasks
-  (labels, raster, trees, wind) read its columns through views on the WebAssembly memory instead of reading the tile
-  again.
+  (labels, raster, trees, wind) read its columns instead of reading the tile again. This is done
+  (`isard-layers::vector_tiles::mvt`, checked against `@mapbox/vector-tile` by `tests/fixtures/mvt.json`): the columns
+  are copied once out of the WebAssembly memory into typed arrays, not viewed in it, since a worker keeps its tiles
+  while it reads others and the memory then grows, which would leave the views empty.
 - **The MapLibre style** has its own module, `layers::maplibre_style`: the style model, expressions, filters and
   sprites. It translates the style into the rules and `Binding` of `isard-data::style`. `vector_tiles` and `labels`
   import it; the PBF glyphs stay in `labels`. Keeping it apart avoids a cycle between `vector_tiles` and `labels`,
