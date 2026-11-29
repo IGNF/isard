@@ -1,5 +1,5 @@
 /** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
-import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { clipLine, clipRing } from '../../src/cartography/clip.ts';
 import { roofsOf } from '../../src/cartography/worker/labels.ts';
 import { FURNITURE, PLACED_NUMBERS } from '../../src/city/placed.ts';
@@ -17,6 +17,7 @@ import { recoverFromTrap } from '../../src/decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork } from '../../src/decoding/basemap/protocol.ts';
 import { cacheShare } from '../../src/decoding/basemap/tiles.ts';
 import type { Json, StyleLayer } from '../../src/style/vectorstyle.ts';
+import { readVectorTile, vectorTilesMemory } from '../../src/wasm/isard_vector_tiles.js';
 import { setGlobals } from '../shared/fakes.ts';
 
 // ── A vector tile writer (protobuf) ──
@@ -857,10 +858,33 @@ describe('polygons', () => {
 
     const key = await renderer([{ id: 'a', type: 'fill', source: 'plan', 'source-layer': 'bati_surf' }]);
 
-    expect(recoverFromTrap(new WebAssembly.RuntimeError('unreachable'))).toBe(true);
+    const memory = vectorTilesMemory() as WebAssembly.Memory;
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+    // A real trap of the module, without an export made for it (each export takes any input without panicking): its
+    // memory overwritten, the allocator's state with it, as a bug writing past a buffer would, so that the next
+    // allocation, copying a tile in, reads addresses past the memory and the module stops there
+    new Uint8Array(memory.buffer).fill(0xff);
+
+    const trapped = (() => {
+      try {
+        readVectorTile(new Uint8Array(8));
+      } catch (error) {
+        return error;
+      }
+    })();
+
+    expect(trapped).toBeInstanceOf(WebAssembly.RuntimeError);
+    expect(recoverFromTrap(trapped)).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+    // The instance made again: a new memory
+    expect(vectorTilesMemory()).not.toBe(memory);
     // A malformed tile is not a trap: the caller's
     expect(recoverFromTrap(new Error('mvt: a field cut short'))).toBe(false);
-    expect(await ask({ type: 'polygons', key, z: 2, x: 3, y: 2 })).toHaveProperty('polygons');
+    // The next tile read by the new instance, through the worker
+    const answer = await ask({ type: 'polygons', key, z: 2, x: 3, y: 2 });
+
+    expect('polygons' in answer ? answer.polygons.properties : undefined).toEqual([{ hauteur: 1 }]);
   });
 });
 

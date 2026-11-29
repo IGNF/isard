@@ -1,7 +1,8 @@
 # Weekly updates, grouped (one pull request per ecosystem for minor and patch releases), checked by the Checks
 # workflow like any pull request. Left out on purpose:
 # - wasm-bindgen and its companions (js-sys, web-sys, wasm-bindgen-futures): pinned together, the bindings generator
-#   of the CI and of every machine must match (scripts/build/build.ts), raised by hand;
+#   of the CI and of every machine must match (scripts/build/build.ts), raised by hand, its experimental
+#   `--experimental-reset-state-function` read again each time (it may change between versions);
 # - puppeteer-core: it goes with the Chrome revision pinned in checks.yml and with the visual baselines;
 # - the Rust toolchain (rust-toolchain.toml), raised by hand;
 # - TypeScript's next major version, until TypeDoc supports it;
