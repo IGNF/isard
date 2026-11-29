@@ -1,13 +1,14 @@
 /**
  * The dependency rule (docs/architecture.md, "The pattern"), checked in `bun run lint`: the pure crates (the domain's,
  * the core, the formats') depend on no GPU and no browser. Neither wgpu, naga, web-sys, js-sys nor wasm-bindgen in their
- * dependencies, but optional ones behind the features that build their WebAssembly module (`module`, `js`); none of
- * the engine's or the command line's crates. Each pure crate's tree is read by `cargo tree` with every feature but
- * those, for every target. The backends besides wgpu (`isard-metal`) never reach wgpu: the second renderer proves the
- * scene stands without it (#529). And no crate of `crates/` (the target architecture) depends on one of `legacy/`
- * (the former base, frozen): the target is rebuilt from the decisions, not on the code it replaces, so that
- * `legacy/` can be deleted once ported (the reverse, `legacy/` on `crates/`, is allowed; `apps/` and `packages/` may
- * use both).
+ * dependencies, but optional ones behind the features that build the former base's WebAssembly modules (`module`,
+ * `js`; the target's crates have none, their module is a crate of `bindings/`); none of the engine's or the command
+ * line's crates. Each pure crate's tree is read by `cargo tree` with every feature but those, for every target. The
+ * backends besides wgpu (`isard-metal`) never reach wgpu: the second renderer proves the scene stands without it
+ * (#529). And no crate of `crates/` (the target architecture) nor of `bindings/` (its WebAssembly modules) depends on
+ * one of `legacy/` (the former base, frozen): the target is rebuilt from the decisions, not on the code it replaces,
+ * so that `legacy/` can be deleted once ported (the reverse, `legacy/` on `crates/`, is allowed; `apps/` and
+ * `packages/` may use both).
  *
  *   bun scripts/lint/dependency-rule.ts
  */
@@ -116,16 +117,19 @@ const gpuProblemsOf = async (name: string): Promise<string[]> => {
 /** Where a path lies from the root, `/`-separated */
 const fromRoot = (path: string) => relative(root, path).split('\\').join('/');
 
-/** The target's crates leaning on the former base: a dependency of any kind (dev and build ones too) by path */
+/**
+ * The target's crates leaning on the former base: a dependency of any kind (dev and build ones too) by path. The
+ * WebAssembly modules' crates of `bindings/` are the target's entry points: they too wrap only `crates/`
+ */
 const legacyProblems = metadata.packages
-  .filter((pkg) => fromRoot(pkg.manifest_path).startsWith('crates/'))
+  .filter((pkg) => ['crates/', 'bindings/'].some((top) => fromRoot(pkg.manifest_path).startsWith(top)))
   .flatMap((pkg) =>
     pkg.dependencies
       .filter((d) => d.path !== undefined && fromRoot(d.path).startsWith('legacy/'))
       .map(
         (d) =>
           `${pkg.name} (${fromRoot(pkg.manifest_path)}) depends on ${d.name} (${fromRoot(d.path ?? '')}): ` +
-          'a crate of crates/ never depends on legacy/, the former base it replaces (port the notion instead, ' +
+          'a crate of crates/ or bindings/ never depends on legacy/, the former base it replaces (port the notion instead, ' +
           'skill port-to-the-target)',
       ),
   );
@@ -185,5 +189,5 @@ if (found.length > 0) {
   process.exit(1);
 }
 console.log(
-  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${GPU_FREE.join(', ')} free of the GPU; ${BACKENDS.join(', ')} free of wgpu; crates/ free of legacy/, each level on those below it`,
+  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${GPU_FREE.join(', ')} free of the GPU; ${BACKENDS.join(', ')} free of wgpu; crates/ and bindings/ free of legacy/, each level on those below it`,
 );

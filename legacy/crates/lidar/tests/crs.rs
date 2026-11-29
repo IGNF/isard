@@ -1,7 +1,7 @@
-//! The CRS of the fixtures' LAS files read from their WKT (`isard_geodesy::wkt`): IGN's `LiDAR HD`, a compound CRS in
+//! The CRS of the fixtures' LAS files read from their WKT (`isard_geodesy::file_crs`): IGN's `LiDAR HD`, a compound CRS in
 //! feet
 
-use isard_geodesy::wkt::{FileCrs, geoid_by_default, read};
+use isard_geodesy::file_crs::{FileCrs, geoid_by_default, read};
 
 /// The WKT of a fixture's LAS header (from `start` to its NUL)
 fn wkt(header: &[u8], start: &str) -> String {

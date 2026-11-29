@@ -44,6 +44,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (what touches the outside). `bun run lint` fails on a crate of `crates/` outside these folders or depending on a
   level above its own (`scripts/lint/dependency-rule.ts`).
 
+- `isard_geodesy::wkt` renamed `isard_geodesy::file_crs`, after what it reads: the CRS a file says it is in (its WKT,
+  a proj4 definition or an EPSG name) and whether its altitudes are above the geoid. Its functions and `FileCrs` are
+  unchanged.
+
+- `isard-geodesy` is a pure library: no `module` feature, no `wasm-bindgen`, an `rlib` only. The geodesy module
+  (`isard_geodesy_bg.wasm`, the SDK's built-in CRSs) is built by a crate of its own, `isard-bindings-geodesy` in
+  `bindings/geodesy`, the first of the target's WebAssembly entry points (`bindings/README.md`: one crate per module,
+  the JavaScript boundary only). The file, its exports and the SDK are unchanged; `isard-geodesy`'s feature
+  `libm-sincos`, which the module turns on, keeps its sine and cosine computed together on WebAssembly. `bun run lint`
+  checks `bindings/` as it checks `apps/`, and its crates never depend on `legacy/`.
+
 ### Fixed
 
 - 3D Tiles, Gaussian splats and models drawn again in Firefox with WebGPU: the splats drawn off the frame left group

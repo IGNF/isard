@@ -83,8 +83,8 @@ The workshop of 26 November 2026 proposed to go from about twenty crates to ten,
 | Systems | `isard-system` (`system` and `system-web` merged) | `ports` (`Fetch`, `Clock`, `Tasks`, `ImageDecode`, `Cache`); `web` (a feature); `native` (a feature, optional, or left to `apps/native`: to settle) |
 | Systems | `isard-rhi` (the backends merged) | the interface of the graphics API; `wgpu`, `metal`, `vulkan` as features |
 
-The entry points stay outside these levels: `isard-bindings` (one `cdylib` per module loaded apart), the TypeScript
-SDK, `apps/native` and `tools`.
+The entry points stay outside these levels: `isard-bindings` (one `cdylib` per module loaded apart, in `bindings/`:
+`bindings/geodesy` today), the TypeScript SDK, `apps/native` and `tools`.
 
 ### Where each shared notion goes
 

@@ -22,9 +22,10 @@ description: "How a value crosses isard's Rust ↔ JavaScript boundary (wasm-bin
 - **No reading back from the engine for a parameter** (`readable-parameters`).
 - **An `unchecked_return_type` is not checked**: if the object's shape changes, TypeScript does not see it. Keep it
   for the rare case, and test it.
-- **The exports live in the binding crate** (today `isard-wgpu`, in the target `isard-bindings`). A pure crate
-  (core, geodesy, formats) never imports `wasm_bindgen`, `js_sys` or `web_sys`. The current exception, the
-  `isard_tess` module in `legacy/crates/core/src/module.rs`, is to be moved out in the target.
+- **The exports live in a binding crate**: in the target, `isard-bindings`, one crate per module in `bindings/`
+  (`bindings/geodesy` for the geodesy module); in the former base, `isard-wgpu` for the engine. A crate of `crates/`
+  (geodesy and the rest) never imports `wasm_bindgen`, `js_sys` or `web_sys`. The former base's `module` features
+  (the `isard_tess` module in `legacy/crates/core/src/module.rs`) keep their pattern until their notion is ported.
 - **The public API is declared in Rust** (`legacy/crates/engine/src/public`, wasm-facade). Do not write by hand in the SDK a
   signature that already exists in Rust.
 - **Too many positional arguments** (more than 6) is the sign of a missing struct: group the arrays of the same

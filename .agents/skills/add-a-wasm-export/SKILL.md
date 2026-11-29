@@ -11,7 +11,10 @@ The shape of the values (typed arrays, class, object, error) is in `wasm-boundar
 
 The paths below are those of `main`. In the target (workshop of 26/11), the logic goes in the module of its trade or of
 its engine (`isard-map`, `isard-layers::<module>`, `isard-graphic-engine::<module>`), and the exports in
-`isard-bindings`, which builds one `cdylib` per separately loaded module. The rest of the steps does not change.
+`isard-bindings`: one crate per separately loaded module in `bindings/` (`bindings/geodesy` today), never a `module`
+feature of a crate of `crates/` (`bindings/README.md`). The former base keeps its pattern (the `module` feature of
+`legacy/crates/*`, the engine's exports in `isard-wgpu`) until its notion is ported. The rest of the steps does not
+change.
 
 1. **The logic first, outside the export**: in `isard-engine` (`legacy/crates/engine/src/api.rs`, a method of `Map`), and the
    computation in `isard-core` or `isard-scene`. It is tested in Rust without a browser.

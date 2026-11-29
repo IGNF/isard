@@ -1,5 +1,5 @@
 //! A LAS, LAZ or COPC file as `isard-lidar` reads it: its header (`las::Header::parse`), its variable length records
-//! (`las::Header::vlrs`), its CRS from its WKT (`isard_geodesy::wkt::read`); a COPC file's info and the octree of its
+//! (`las::Header::vlrs`), its CRS from its WKT (`isard_geodesy::file_crs::read`); a COPC file's info and the octree of its
 //! hierarchy pages (`copc::Copc::parse`, `copc::parse_page`); and points decoded to the GPU's vertices as the map's
 //! decoding workers decode them (`decode::copc` for a COPC chunk, `decode::laz_file` for a whole file).
 //!
@@ -9,7 +9,7 @@
 use super::{read, size};
 use crate::Args;
 use glam::DVec3;
-use isard_geodesy::wkt;
+use isard_geodesy::file_crs;
 use isard_lidar::copc::{Copc, Entry, Head, parse_page};
 use isard_lidar::decode;
 use isard_lidar::frame::Grid;
@@ -100,7 +100,7 @@ fn vertices(out: &mut String, vertices: &[u8], origin: [f64; 3]) {
 
 /// The CRS of a WKT, as the map reads it: its EPSG code, its name, the metres of a unit of z
 fn crs(out: &mut String, text: &str) {
-    let file = wkt::read(text);
+    let file = file_crs::read(text);
     // The name: the first quoted string of the WKT (its outermost CRS's)
     let name = text.split('"').nth(1).unwrap_or("unnamed");
     let code = file
@@ -109,7 +109,7 @@ fn crs(out: &mut String, text: &str) {
     let vertical = file
         .vertical_scale
         .map_or(String::new(), |s| format!(", z in units of {s} m"));
-    let geoid = if wkt::geoid_by_default(file.code, Some(text)) {
+    let geoid = if file_crs::geoid_by_default(file.code, Some(text)) {
         ", altitudes on the geoid (raised to the ellipsoid by the map)"
     } else {
         ""
@@ -117,7 +117,7 @@ fn crs(out: &mut String, text: &str) {
 
     let _ = writeln!(
         out,
-        "CRS (isard_geodesy::wkt::read): {code}, \"{name}\"{vertical}{geoid}"
+        "CRS (isard_geodesy::file_crs::read): {code}, \"{name}\"{vertical}{geoid}"
     );
 }
 

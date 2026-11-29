@@ -1,6 +1,6 @@
-//! The domain computations of isard, pure: no GPU, no browser, no I/O, tested natively. The engine runs them in the
-//! map (`isard-core`'s camera and relief, the 3D Tiles and point clouds placed on the body), the command line
-//! (`isard-tools`) before it, on the data a team prepares: both give the same numbers.
+//! The domain computations of isard, pure: no GPU, no browser, no I/O, tested natively. The map runs them for its
+//! camera's flat views and its relief, and to place the 3D Tiles and point clouds on the body; the command line runs
+//! them before the map, on the data a team prepares. Both give the same numbers.
 //!
 //! - `body`: the bodies' ellipsoids (the Earth's WGS 84, the Moon, Mars), ECEF to longitude, latitude and height and
 //!   back, the east-north-up frames
@@ -8,18 +8,18 @@
 //! - `projection`: the projections built in (Lambert-93, the CC zones, the polar stereographic grids, the UTM zones and
 //!   the overseas territories' grids), forward and inverse, the meridians' convergence and the scale factor
 //! - `crs`: the CRSs built in by EPSG code or name, the projections with longitudes and latitudes and Web Mercator
-//! - `wkt`: the CRS a file says it is in (its WKT, a proj4 definition, an EPSG name), and whether its altitudes are
+//! - `file_crs`: the CRS a file says it is in (its WKT, a proj4 definition, an EPSG name), and whether its altitudes are
 //!   above the geoid by default
 //! - `orientation`: a vehicle's attitude, turned from a grid's north to the true north
-//! - `module` (feature `module`): the geodesy module, the SDK's CRSs on the crate (`data/crs.ts`)
+//!
+//! The SDK reaches these computations through the geodesy module (`isard_geodesy_bg.wasm`), whose JavaScript boundary
+//! lives in its own crate, `isard-bindings-geodesy` (`bindings/geodesy`).
 
 #![forbid(unsafe_code)]
 
 pub mod body;
 pub mod crs;
+pub mod file_crs;
 pub mod geoid;
-#[cfg(feature = "module")]
-mod module;
 pub mod orientation;
 pub mod projection;
-pub mod wkt;

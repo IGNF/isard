@@ -1,5 +1,5 @@
 [workspace]
-members = ["apps/native", "crates/domain/geodesy", "legacy/crates/core", "legacy/crates/engine", "legacy/crates/lidar", "legacy/crates/renderers/metal", "legacy/crates/renderers/scenes", "legacy/crates/renderers/wgpu", "legacy/crates/scene", "legacy/crates/tiles3d", "legacy/crates/tools", "legacy/crates/weather"]
+members = ["apps/native", "bindings/geodesy", "crates/domain/geodesy", "legacy/crates/core", "legacy/crates/engine", "legacy/crates/lidar", "legacy/crates/renderers/metal", "legacy/crates/renderers/scenes", "legacy/crates/renderers/wgpu", "legacy/crates/scene", "legacy/crates/tiles3d", "legacy/crates/tools", "legacy/crates/weather"]
 # The fuzz targets (cargo-fuzz, nightly) are a workspace of their own
 exclude = ["fuzz", "vendor/basisu"]
 resolver = "2"
@@ -19,6 +19,7 @@ repository = "https://github.com/IGNF/isard"
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 glam = "0.34"
 js-sys = "0.3.106"
+serde_json = "1"
 wasm-bindgen = "=0.2.129"
 
 [workspace.lints.rust]

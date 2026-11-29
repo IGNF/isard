@@ -826,6 +826,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-geodesy"
+version = "2.38.1"
+dependencies = [
+ "glam",
+ "isard-geodesy",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "isard-core"
 version = "2.38.1"
 dependencies = [
@@ -861,7 +870,6 @@ dependencies = [
  "glam",
  "libm",
  "serde_json",
- "wasm-bindgen",
 ]
 
 [[package]]

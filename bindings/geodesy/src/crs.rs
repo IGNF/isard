@@ -1,12 +1,12 @@
-//! The geodesy module (`isard_geodesy_bg.wasm`, feature `module`): the SDK's coordinate reference systems
-//! (`packages/typescript/src/data/crs.ts`) on this crate's projections, so that the page, its workers, the engine and
-//! the command line compute them once. Embedded in the package and compiled when it is imported, the calls then
+//! The geodesy module (`isard_geodesy_bg.wasm`): the SDK's coordinate reference systems
+//! (`packages/typescript/src/data/crs.ts`) on `isard-geodesy`'s projections, so that the page, its workers, the engine
+//! and the command line compute them once. Embedded in the package and compiled when it is imported, the calls then
 //! synchronous: a point at a time (its two numbers left in `out`, no allocation), or an array of points converted in
-//! place, one call for all of them.
+//! place, one call for all of them. Only the JavaScript boundary is here: every computation is `isard-geodesy`'s.
 
-use crate::crs::{Crs, epsg_code as code_of};
-use crate::projection::{Conic, Ellipsoid, Projection, Transverse};
 use glam::DVec2;
+use isard_geodesy::crs::{Crs, epsg_code as code_of};
+use isard_geodesy::projection::{Conic, Ellipsoid, Projection, Transverse};
 use std::sync::atomic::{AtomicU64, Ordering};
 use wasm_bindgen::prelude::*;
 
@@ -106,23 +106,13 @@ impl Converter {
     /// Longitudes and latitudes (pairs) to the CRS's coordinates, in place
     #[wasm_bindgen(js_name = forwardMany)]
     pub fn forward_many(&self, points: &mut [f64]) {
-        points.as_chunks_mut::<2>().0.iter_mut().for_each(|p| {
-            let q = self.crs.forward(p[0], p[1]);
-
-            p[0] = q.x;
-            p[1] = q.y;
-        });
+        self.crs.forward_many(points.as_chunks_mut::<2>().0);
     }
 
     /// The CRS's coordinates (pairs) to longitudes and latitudes, in place
     #[wasm_bindgen(js_name = inverseMany)]
     pub fn inverse_many(&self, points: &mut [f64]) {
-        points.as_chunks_mut::<2>().0.iter_mut().for_each(|p| {
-            let q = self.crs.inverse(DVec2::new(p[0], p[1]));
-
-            p[0] = q.x;
-            p[1] = q.y;
-        });
+        self.crs.inverse_many(points.as_chunks_mut::<2>().0);
     }
 
     /// The meridians' convergence at a longitude and latitude (degrees, the grid's north clockwise from the true
