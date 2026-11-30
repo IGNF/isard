@@ -1,5 +1,6 @@
 //! The vector tiles module (`isard_vector_tiles_bg.wasm`): what the basemap workers run on the vector tiles, the
-//! computations `isard-layers`'. It reads them (`vector_tiles::mvt`, the one MVT reader of isard: `readVectorTile`, for
+//! computations `isard-layers`'. It downloads them through the worker's `fetch` (`vector_tiles::download` over
+//! `isard-system::web`, with the page's request rules: `setRequestHeaders`, `setUrlCheck`). It reads them (`vector_tiles::mvt`, the one MVT reader of isard: `readVectorTile`, for
 //! the workers' jobs not ported yet), and prepares those of `vectorTiles().vectors()` for the engine in one call
 //! (`vector_tiles::prepare`: styled under a style compiled once, `VectorStyle`, cut to the tile and made ready for the
 //! GPU: `prepareVectorTile`), or styles them alone when the style's paint changed (`styleVectorTile`). Its results stay
@@ -9,7 +10,9 @@
 use isard_layers::city;
 use isard_layers::maplibre_style;
 use isard_layers::vector_tiles::prepare::{self, PreparedTile};
-use isard_layers::vector_tiles::{mvt, styles};
+use isard_layers::vector_tiles::{download, mvt, styles};
+use isard_system::web::{Browser, rules};
+use isard_system::{FetchError, Priority};
 use wasm_bindgen::prelude::*;
 
 /// A slice's pointer in the module's memory and its length in bytes (the module's addresses are 32-bit)
@@ -110,6 +113,81 @@ fn utf16_ranges(text: &str, ranges: &[[u32; 2]]) -> Vec<u32> {
             unit
         })
         .collect()
+}
+
+/// A request's Fetch Priority, as the page names it (`"high"`, `"low"`, `"auto"`)
+mod priority {
+    #![expect(
+        missing_docs,
+        reason = "wasm-bindgen's own items for a string enum: its `__Invalid` variant, its conversions"
+    )]
+
+    use wasm_bindgen::prelude::*;
+
+    /// A request's Fetch Priority
+    #[wasm_bindgen]
+    #[derive(Clone, Copy)]
+    pub enum FetchPriority {
+        /// Before the others
+        High = "high",
+        /// After the others
+        Low = "low",
+        /// As the browser chooses
+        Auto = "auto",
+    }
+}
+
+pub use priority::FetchPriority;
+
+impl From<FetchPriority> for Priority {
+    fn from(priority: FetchPriority) -> Self {
+        match priority {
+            FetchPriority::High => Self::High,
+            FetchPriority::Low => Self::Low,
+            // `__Invalid`: a name the page does not send
+            _ => Self::Auto,
+        }
+    }
+}
+
+/// The bytes of the vector tile at `url` (`download::download`: given up when its server hangs, an error status asked
+/// again twice), at `priority`, aborted with `signal`: the browser's, never copied into the module; undefined when
+/// there is no tile there or the page's rules refuse the URL
+///
+/// # Errors
+///
+/// `isard: <url>: HTTP <status>`, no answer, timed out, or aborted
+#[wasm_bindgen(js_name = downloadVectorTile, unchecked_return_type = "Uint8Array<ArrayBuffer> | undefined")]
+pub async fn download_vector_tile(
+    url: String,
+    priority: FetchPriority,
+    signal: web_sys::AbortSignal,
+) -> Result<JsValue, JsError> {
+    let browser = Browser::new(Some(signal));
+    let body = download::download(&browser, &browser, &url, priority.into()).await;
+
+    downloaded(&url, body)
+}
+
+/// A download's body as the browser holds it, undefined for none, its error `isard: <url>: …`
+fn downloaded(url: &str, body: Result<Option<js_sys::Uint8Array>, FetchError>) -> Result<JsValue, JsError> {
+    match body {
+        Ok(body) => Ok(body.map_or(JsValue::UNDEFINED, JsValue::from)),
+        Err(error) => Err(JsError::new(&format!("isard: {url}: {error}"))),
+    }
+}
+
+/// The headers the page adds to its requests by URL prefix (`setRequestHeaders`): `prefixes[i]` with `counts[i]` name
+/// and value pairs, in order, flattened into `pairs`
+#[wasm_bindgen(js_name = setRequestHeaders)]
+pub fn set_request_headers(prefixes: Vec<String>, counts: Vec<u32>, pairs: Vec<String>) {
+    rules::set_request_headers(prefixes, counts, pairs);
+}
+
+/// `check(url)`: false where a request may not go (`setAllowedOrigins`, reported by it); none for any
+#[wasm_bindgen(js_name = setUrlCheck)]
+pub fn set_url_check(check: Option<js_sys::Function>) {
+    rules::set_url_check(check);
 }
 
 /// A vector tile read, every layer of it

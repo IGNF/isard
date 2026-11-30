@@ -7,7 +7,7 @@ size budget).
 | Crate | Folder | Its file | What it exposes |
 |---|---|---|---|
 | `isard-bindings-geodesy` | [`geodesy/`](geodesy/) | `isard_geodesy_bg.wasm`, embedded in the package | the SDK's built-in CRSs (`packages/typescript/src/geodesy/module.ts`) on `isard-geodesy`'s projections |
-| `isard-bindings-vector-tiles` | [`vector-tiles/`](vector-tiles/) | `isard_vector_tiles_bg.wasm`, loaded by the basemap workers with their first tile | the vector tiles read (`readVectorTile`, for the workers' jobs not ported yet), those of `vectors()` prepared for the engine in one call (`prepareVectorTile`: `isard-layers::vector_tiles::prepare`) or restyled (`styleVectorTile`) |
+| `isard-bindings-vector-tiles` | [`vector-tiles/`](vector-tiles/) | `isard_vector_tiles_bg.wasm`, loaded by the basemap workers with their first tile | the vector tiles downloaded through the `Fetch` port of `isard-system::web` (`downloadVectorTile`, its bytes, aborted by the worker's `AbortSignal`; the page's request rules: `setRequestHeaders`, `setUrlCheck`), read (`readVectorTile`, for the workers' jobs not ported yet), those of `vectors()` prepared for the engine in one call (`prepareVectorTile`: `isard-layers::vector_tiles::prepare`) or restyled (`styleVectorTile`) |
 | `isard-bindings-geodesy-texts` | [`geodesy-texts/`](geodesy-texts/) | `isard_geodesy_texts_bg.wasm`, embedded in the package, compiled at its first call | UTM and MGRS and a `.prj`'s CRS (declared for `bun run api`, which writes `geodesy/geodesy.api.ts`), apart so that a CRS's first conversion compiles the projections alone |
 | `isard-bindings-coordinate-grids` | [`coordinate-grids/`](coordinate-grids/) | `isard_coordinate_grids_bg.wasm`, fetched by the page with the first grid | the MGRS grid's and a projected CRS's lines and labels for a view (`isard-layers::coordinate_grids`; `packages/typescript/src/cartography/coordinate-grids.ts`), so that a page converting coordinates does not load them |
 
@@ -28,7 +28,8 @@ size budget).
   result is in the wrong place.
 - A dependency on `legacy/`: a binding wraps the target's crates only (`scripts/lint/dependency-rule.ts`).
 - `wasm-bindgen` in a crate of `crates/`: the target's crates stay pure libraries, without a `module` feature or a
-  `cdylib` crate type.
+  `cdylib` crate type. The one exception is `isard-system`'s `web` feature, the browser's side of the ports, which a
+  binding turns on.
 
 The former base's modules (`legacy/crates/*`, their `module` feature) keep their own bindings until their notion is
 ported to `crates/`; its binding then moves here.

@@ -1,131 +1,32 @@
-//! The requests, made in-process: a pool of threads making blocking HTTPS requests (`ureq`: rustls, gzip, the proxy of
-//! `https_proxy`), a cache on disk standing for the browser's HTTP cache, the engine's raster requests answered through
-//! its native host's `Network` port. A request the engine aborts before a thread takes it is never made; each answer
-//! wakes the event loop.
+//! The engine's requests on a pool of threads, through isard's native network (`isard_system::native::Network`: HTTPS,
+//! a cache on disk), answered through the former engine's `Network` port: a request the engine aborts before a thread
+//! takes it is never made; each answer wakes the event loop. And the vector tiles' answers shared by the threads that
+//! ask for the same tile at once (`Shared`, a `Fetch` port).
 
-use isard_wgpu::host::native::{Abort, Answer as NetworkAnswer, LocalFuture, Network};
-use isard_wgpu::host::{Aborts, fnv1a};
+use isard_system::Answer;
+use isard_system::native::Network;
+use isard_system::{Fetch, FetchError, Request};
+use isard_wgpu::host::Aborts;
+use isard_wgpu::host::native::{Abort, LocalFuture, Network as EngineNetwork};
 use std::collections::VecDeque;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::task::Poll;
-use std::time::Duration;
 
 /// Threads making the engine's requests, a blocking request each: the orthophotos, the relief and the labels share
 /// them (the buildings have their own). 24, as many as a raster layer asks at once (`LoadingProfile::raster_requests`):
 /// after a fast flight over the orthophotos on the globe, everything in view loads in 1.1 to 1.3 s, 1.3 to 2.0 s with 8
 const THREADS: usize = 24;
-/// The largest body read (a tile is some kilobytes, a style or a TileJSON less)
-const BODY_LIMIT: u64 = 32 << 20;
-/// A request with no answer by then is a network error
-const TIMEOUT: Duration = Duration::from_secs(30);
 
-/// An answer: its status and body; None for a network error
-pub type Answer = Option<(u16, Vec<u8>)>;
+/// What the application says it is in its requests
+pub const USER_AGENT: &str = concat!("isard-native/", env!("CARGO_PKG_VERSION"));
 
 /// Wakes the event loop once an answer is in (an `EventLoopProxy`'s event)
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
 
-/// The client: its connections, the cache on disk, the threads answering the engine
-#[derive(Clone)]
-pub struct Http {
-    agent: ureq::Agent,
-    cache: Option<PathBuf>,
-}
-
-impl Http {
-    /// A client keeping its answers in `cache` (none: every request goes to the network)
-    pub fn new(cache: Option<PathBuf>) -> Self {
-        let agent = ureq::Agent::config_builder()
-            .timeout_global(Some(TIMEOUT))
-            .http_status_as_error(false)
-            .max_idle_connections_per_host(THREADS)
-            .user_agent(concat!("isard-native/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .new_agent();
-
-        if let Some(dir) = &cache {
-            let _ = std::fs::create_dir_all(dir);
-        }
-
-        Self { agent, cache }
-    }
-
-    /// The answer to a GET of `url`, on this thread; `range`: those bytes only (a range request); `reload`: past the
-    /// cache
-    pub fn get(&self, url: &str, range: Option<&std::ops::Range<u64>>, reload: bool) -> Answer {
-        self.answer(url, range, reload).map(|a| (a.status, a.body))
-    }
-
-    /// The same, with the seconds a 429 asks to wait (`Retry-After`), as the engine's network gives it
-    pub fn answer(&self, url: &str, range: Option<&std::ops::Range<u64>>, reload: bool) -> Option<NetworkAnswer> {
-        // A range kept apart from the file and the file's other ranges
-        let key = match range {
-            Some(range) => format!("{url}#bytes={}-{}", range.start, range.end),
-            None => url.to_owned(),
-        };
-        let cached = self
-            .cache
-            .as_ref()
-            .map(|dir| dir.join(format!("{:016x}", fnv1a(key.as_bytes()))));
-        // A range answered by the server (206) kept as it is, and given back as such
-        let kept = if range.is_some() { 206 } else { 200 };
-
-        if !reload && let Some(bytes) = cached.as_ref().and_then(|path| std::fs::read(path).ok()) {
-            return Some(NetworkAnswer::new(kept, bytes));
-        }
-
-        let request = self.agent.get(url);
-        let request = match range {
-            Some(range) => request.header(
-                "Range",
-                format!("bytes={}-{}", range.start, range.end.saturating_sub(1)),
-            ),
-            None => request,
-        };
-        let mut response = request.call().ok()?;
-        let status = response.status().as_u16();
-        let retry_after = response
-            .headers()
-            .get("retry-after")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.trim().parse::<f64>().ok());
-        let body = response.body_mut().with_config().limit(BODY_LIMIT).read_to_vec().ok()?;
-
-        // Only the tiles that are there: a missing one or an error asked again next time, as a browser's cache does
-        if status == kept
-            && let Some(path) = &cached
-        {
-            let _ = std::fs::write(path, &body);
-        }
-
-        Some(NetworkAnswer {
-            status,
-            body,
-            retry_after,
-        })
-    }
-}
-
-/// The cache's folder for this user (the platform's caches: `~/Library/Caches` on Apple's systems, the app's own on iOS, `$XDG_CACHE_HOME` or
-/// `~/.cache` on Linux, `%LOCALAPPDATA%` on Windows)
-pub fn cache_folder() -> Option<PathBuf> {
-    let var = |name| std::env::var_os(name).map(PathBuf::from);
-    let base = if cfg!(target_vendor = "apple") {
-        var("HOME").map(|home| home.join("Library/Caches"))
-    } else if cfg!(windows) {
-        var("LOCALAPPDATA")
-    } else {
-        var("XDG_CACHE_HOME").or_else(|| var("HOME").map(|home| home.join(".cache")))
-    };
-
-    base.map(|dir| dir.join("isard-native"))
-}
-
 /// What a thread delivers: the answer, or none (a network error)
-type Delivered = Option<NetworkAnswer>;
+type Delivered = Option<Answer>;
 
 /// An answer on its way from a thread
 #[derive(Default)]
@@ -150,17 +51,17 @@ pub struct Requests {
 }
 
 impl Requests {
-    /// The threads of `http`, `wake` called once each answer is in
-    pub fn new(http: &Http, wake: &Wake) -> Self {
+    /// The threads of `network`, `wake` called once each answer is in
+    pub fn new(network: &Network, wake: &Wake) -> Self {
         let (jobs, queue) = channel::<Job>();
         let queue = Arc::new(Mutex::new(queue));
 
         for n in 0..THREADS {
-            let (http, wake, queue) = (http.clone(), wake.clone(), queue.clone());
+            let (network, wake, queue) = (network.clone(), wake.clone(), queue.clone());
 
             std::thread::Builder::new()
                 .name(format!("isard requests {n}"))
-                .spawn(move || serve(&http, &wake, &queue))
+                .spawn(move || serve(&network, &wake, &queue))
                 .expect("a thread for the requests");
         }
 
@@ -169,7 +70,7 @@ impl Requests {
 }
 
 /// A thread's loop: the next request not dropped, its answer, the event loop woken
-fn serve(http: &Http, wake: &Wake, queue: &Mutex<Receiver<Job>>) {
+fn serve(network: &Network, wake: &Wake, queue: &Mutex<Receiver<Job>>) {
     loop {
         let Ok(job) = queue.lock().map_err(|_| ()).and_then(|q| q.recv().map_err(|_| ())) else {
             return;
@@ -179,7 +80,7 @@ fn serve(http: &Http, wake: &Wake, queue: &Mutex<Receiver<Job>>) {
             continue;
         }
 
-        let answer = http.answer(&job.url, job.range.as_ref(), job.reload);
+        let answer = network.answer(&job.url, job.range.as_ref(), job.reload);
 
         if let Ok(mut slot) = job.slot.answer.lock() {
             *slot = Some(answer);
@@ -197,14 +98,14 @@ impl Drop for Pending {
     }
 }
 
-impl Network for Requests {
+impl EngineNetwork for Requests {
     fn get(
         &self,
         url: &str,
         range: Option<std::ops::Range<u64>>,
         reload: bool,
         abort: &Abort,
-    ) -> LocalFuture<Option<NetworkAnswer>> {
+    ) -> LocalFuture<Option<Answer>> {
         let pending = Pending(Arc::default());
         let job = Job {
             url: url.to_owned(),
@@ -232,54 +133,75 @@ impl Network for Requests {
     }
 }
 
-/// Answers for a thread: the last `capacity` of them by URL, each fetched once however many ask for it at the same
-/// time (the vector tiles of a level past the source's deepest share their source tile)
+/// What a request got: its body, nothing there, or its error
+type Fetched = Result<Option<Vec<u8>>, FetchError>;
+
+/// The answers of `network` for the application's threads: the last `capacity` of them by URL, each fetched once
+/// however many ask for it at the same time (the vector tiles of a level past the source's deepest share their source
+/// tile). A request blocks the thread that asks
 pub struct Shared {
-    http: Http,
+    network: Network,
     capacity: usize,
-    entries: Mutex<VecDeque<(String, Arc<std::sync::OnceLock<Answer>>)>>,
+    entries: Mutex<VecDeque<(String, Arc<OnceLock<Fetched>>)>>,
 }
 
 impl Shared {
-    /// The last `capacity` answers of `http`
-    pub fn new(http: Http, capacity: usize) -> Self {
+    /// The last `capacity` answers of `network`
+    pub fn new(network: Network, capacity: usize) -> Self {
         Self {
-            http,
+            network,
             capacity,
             entries: Mutex::new(VecDeque::new()),
         }
     }
 
-    /// The answer to a GET of `url`, made once
-    pub fn get(&self, url: &str) -> Answer {
-        let entry = {
-            let Ok(mut entries) = self.entries.lock() else {
-                return self.http.get(url, None, false);
-            };
+    /// The body at `url`, fetched once; None when there is nothing there or it failed
+    pub fn get(&self, url: &str) -> Option<Vec<u8>> {
+        self.get_blocking(&Request::new(url)).ok().flatten()
+    }
 
-            if let Some((_, entry)) = entries.iter().find(|(u, _)| u == url) {
-                entry.clone()
-            } else {
-                let entry = Arc::new(std::sync::OnceLock::new());
+    /// The body of a GET of `request.url` on this thread, fetched once however many threads ask for it at once
+    pub fn get_blocking(&self, request: &Request) -> Fetched {
+        let url = &request.url;
+        let Ok(mut entries) = self.entries.lock() else {
+            return self.network.get_blocking(request);
+        };
+        let entry = if let Some((_, entry)) = entries.iter().find(|(u, _)| u == url) {
+            entry.clone()
+        } else {
+            let entry = Arc::new(OnceLock::new());
 
-                entries.push_back((url.to_owned(), entry.clone()));
-                if entries.len() > self.capacity {
-                    entries.pop_front();
-                }
-
-                entry
+            entries.push_back((url.clone(), entry.clone()));
+            if entries.len() > self.capacity {
+                entries.pop_front();
             }
+
+            entry
         };
 
-        let answer = entry.get_or_init(|| self.http.get(url, None, false)).clone();
+        drop(entries);
+
+        let fetched = entry.get_or_init(|| self.network.get_blocking(request)).clone();
 
         // A failure asked again next time
-        if !matches!(answer, Some((200, _)))
+        if !matches!(fetched, Ok(Some(_)))
             && let Ok(mut entries) = self.entries.lock()
         {
             entries.retain(|(_, e)| !Arc::ptr_eq(e, &entry));
         }
 
-        answer
+        fetched
+    }
+}
+
+impl Fetch for Shared {
+    type Body = Vec<u8>;
+
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "a native request blocks the thread that polls it, made when first polled"
+    )]
+    async fn fetch(&self, request: &Request) -> Fetched {
+        self.get_blocking(request)
     }
 }

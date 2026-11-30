@@ -1,11 +1,11 @@
 //! How the engine draws and loads: the background, the projection, the body and its sky, the headers of the requests.
 
 use super::Engine;
-#[cfg(target_arch = "wasm32")]
-use crate::host::web as js;
 use crate::layer::Loading;
 use crate::render::layers::raster::{RasterOptions, RasterSource, terrain_geoid, terrain_levels};
 use isard_scene::backdrop::{self, Atmosphere};
+#[cfg(target_arch = "wasm32")]
+use isard_system::web::rules;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -135,26 +135,13 @@ impl Engine {
     /// page): `prefixes[i]` with `counts[i]` name and value pairs, in order, flattened into `pairs`
     #[wasm_bindgen(js_name = setRequestHeaders)]
     pub fn set_request_headers(&self, prefixes: Vec<String>, counts: Vec<u32>, pairs: Vec<String>) {
-        let mut pairs = pairs.into_iter();
-        let rules = prefixes
-            .into_iter()
-            .zip(counts)
-            .map(|(prefix, count)| {
-                let headers = (0..count)
-                    .filter_map(|_| Some((pairs.next()?, pairs.next()?)))
-                    .collect();
-
-                (prefix, headers)
-            })
-            .collect();
-
-        js::set_request_headers(rules);
+        rules::set_request_headers(prefixes, counts, pairs);
     }
 
     /// `check(url)`: false where a request may not go (`setAllowedOrigins`); none for any
     #[wasm_bindgen(js_name = setUrlCheck)]
     pub fn set_url_check(&self, check: Option<js_sys::Function>) {
-        js::set_url_check(check);
+        rules::set_url_check(check);
     }
 }
 

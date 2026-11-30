@@ -13,7 +13,10 @@ use glam::DVec2;
 use isard_core::cartography::glyphs::{self, BUFFER, Glyph, Placed, TextLayout};
 use isard_core::cartography::symbols::text_style;
 use isard_core::cartography::vector_tiles::tiles_around;
+use isard_layers::vector_tiles::download::download;
 use isard_layers::vector_tiles::mvt::{self, GeometryType, Value};
+use isard_system::Priority;
+use isard_system::native::{Thread, block_on};
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -390,7 +393,7 @@ fn places(http: &Shared, template: &str, (z, x, y): Tile) -> Vec<Place> {
         .replace("{z}", &z.to_string())
         .replace("{x}", &x.to_string())
         .replace("{y}", &y.to_string());
-    let Some((200, body)) = http.get(&url) else {
+    let Ok(Some(body)) = block_on(download(http, &Thread, &url, Priority::Auto)) else {
         return Vec::new();
     };
     let Ok(layers) = mvt::decode(&body, |name| name == "place") else {
@@ -439,10 +442,9 @@ fn glyph_range(http: &Shared, font: Font, start: u32) -> Vec<Glyph> {
         .replace("{fontstack}", font.stack())
         .replace("{range}", &format!("{start}-{}", start + 255));
 
-    match http.get(&url) {
-        Some((200, body)) => glyphs::read(&body).unwrap_or_default(),
-        _ => Vec::new(),
-    }
+    http.get(&url)
+        .map(|body| glyphs::read(&body).unwrap_or_default())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

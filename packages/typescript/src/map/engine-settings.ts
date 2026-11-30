@@ -14,7 +14,7 @@ import {
   terrainSettings,
 } from '../settings.ts';
 import type { Collisions, GeoMapOptions, Projection } from '../types.ts';
-import { allowedUrl, type RequestRules, requestRules } from '../util/requests.ts';
+import { requestRules, sendRules } from '../util/requests.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { touchScreen } from './quality.ts';
 
@@ -109,15 +109,4 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
   engine.setImmediateLoading(loading === 'immediate');
   engine.setBackground(...background);
   engine.setGlobeColor(...globeColor);
-};
-
-/** The page's request rules to an engine (its own requests: raster tiles, tilesets, point clouds): the headers, the
- * origins allowed */
-export const sendRules = (engine: Engine, { headers, origins }: RequestRules): void => {
-  engine.setRequestHeaders(
-    headers.map(([prefix]) => prefix),
-    Uint32Array.from(headers, ([, set]) => Object.keys(set).length),
-    headers.flatMap(([, set]) => Object.entries(set).flat()),
-  );
-  engine.setUrlCheck(origins ? allowedUrl : undefined);
 };

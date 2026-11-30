@@ -16,7 +16,7 @@ export const polygons = async (r: Renderer, work: TileAt) => {
   const { z, x, y, id, priority } = work;
 
   const url = tileUrl(r.tiles, z, x, y);
-  const layers = await tile(url, priority);
+  const layers = await tile(url, priority, id);
   const out = {
     points: [] as number[],
     ringStart: [] as number[],

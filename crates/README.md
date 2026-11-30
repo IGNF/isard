@@ -12,7 +12,8 @@ architecture in the same repository:
   - [`technique/`](technique/): how to draw or compute, without knowing what a map is; today
     [`graphic-engine`](technique/graphic-engine/) (the protobuf reader, a vector tile's styles packed into texels) and
     [`data`](technique/data/) (the style of each feature, per primitive);
-  - [`systems/`](systems/): what touches the outside (network, files, clock, threads, GPU, browser).
+  - [`systems/`](systems/): what touches the outside (network, files, clock, threads, GPU, browser); today
+    [`system`](systems/system/) (the `Fetch` and `Clock` ports, the browser's and the native implementations).
 
   A level depends only on its own and on those below it, domain → technique → systems (`bun run lint`). Each notion
   arrives in its level's folder as it is ported.
@@ -24,7 +25,8 @@ A crate of `crates/` never depends on one of `legacy/` (`bun run lint`, `scripts
 target is rebuilt notion by notion, not on the code it replaces, so that `legacy/` can go once everything is ported.
 The reverse is allowed, and `apps/` and `packages/` use both.
 
-The target's crates are pure libraries: no `wasm-bindgen`, no `cdylib`. Their WebAssembly modules for the SDK are
+The target's crates are pure libraries: no `wasm-bindgen`, no `cdylib`, but `isard-system`'s `web` feature, the one
+place that calls the browser. Their WebAssembly modules for the SDK are
 built by the entry points of [`bindings/`](../bindings/README.md), one crate per module (`bindings/geodesy` for
 `isard-geodesy`), which hold the JavaScript boundary and no computation.
 

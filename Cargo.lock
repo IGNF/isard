@@ -859,7 +859,11 @@ name = "isard-bindings-vector-tiles"
 version = "2.38.1"
 dependencies = [
  "isard-layers",
+ "isard-system",
+ "js-sys",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
@@ -889,6 +893,7 @@ dependencies = [
  "isard-graphic-engine",
  "isard-layers",
  "isard-scene",
+ "isard-system",
  "isard-tiles3d",
  "js-sys",
  "wasm-bindgen",
@@ -927,6 +932,7 @@ dependencies = [
  "isard-data",
  "isard-geodesy",
  "isard-graphic-engine",
+ "isard-system",
  "serde_json",
 ]
 
@@ -982,13 +988,13 @@ dependencies = [
  "isard-layers",
  "isard-metal",
  "isard-scene",
+ "isard-system",
  "isard-wgpu",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
  "serde_json",
- "ureq",
  "winit",
 ]
 
@@ -1005,6 +1011,17 @@ dependencies = [
  "isard-lidar",
  "isard-tiles3d",
  "isard-weather",
+]
+
+[[package]]
+name = "isard-system"
+version = "2.38.1"
+dependencies = [
+ "js-sys",
+ "ureq",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
@@ -1079,6 +1096,7 @@ dependencies = [
  "isard-layers",
  "isard-lidar",
  "isard-scene",
+ "isard-system",
  "isard-test-scenes",
  "isard-tiles3d",
  "isard-weather",

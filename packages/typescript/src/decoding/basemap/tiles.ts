@@ -19,8 +19,8 @@ import { latitude, longitude, tileUrl } from '../../util/geo.ts';
 import { Lru } from '../../util/lru.ts';
 import { clamp } from '../../util/math.ts';
 import { allowedUrl, ruleHeaders } from '../../util/requests.ts';
-import type { VectorStyle } from '../../wasm/isard_vector_tiles.js';
-import { loadVectorTilesModule, recoverFromTrap } from './module.ts';
+import { downloadVectorTile, type VectorStyle } from '../../wasm/isard_vector_tiles.js';
+import { loadVectorTilesModule, moduleDownload, recoverFromTrap } from './module.ts';
 import type { Priority } from './protocol.ts';
 
 export interface Renderer {
@@ -66,17 +66,20 @@ export const cache = new Lru<string, Promise<Map<string, TileLayer> | undefined>
 /** The bytes of decoded tiles one worker of `workers` keeps, of the pool's `cached` megabytes */
 export const cacheShare = (workers: number, cached = CACHE_MB): number =>
   Math.max(MIN_SHARE_MB, Math.ceil(cached / Math.max(1, workers))) << 20;
-/** Longest wait for a tile's server to answer (ms): past it the connection is taken as hung, the request fails and the
- * tile is asked again, rather than every view of it waiting on it */
+/** Longest wait for an image's server to answer (ms): past it the connection is taken as hung, the request fails and
+ * the image is asked again, rather than every view of it waiting on it (the vector tiles': `isard-layers`'s
+ * `vector_tiles::download`) */
 const ANSWER_TIMEOUT_MS = 10_000;
-/** Longest a tile's body may take once its server answered (ms): a slow link (a mobile network) brings it slowly, not
- * never; given up before it, it would be asked again and again */
+/** Longest an image's body may take once its server answered (ms): a slow link (a mobile network) brings it slowly,
+ * not never; given up before it, it would be asked again and again */
 const BODY_TIMEOUT_MS = 120_000;
 
-/** A tile's request, its response used by `use`: given up when its server has not answered after `ANSWER_TIMEOUT_MS`
- * or its body is not in after `BODY_TIMEOUT_MS` */
+/** An image's request, its response used by `use`: given up when its server has not answered after
+ * `ANSWER_TIMEOUT_MS` or its body is not in after `BODY_TIMEOUT_MS`. Here until the `ImageDecode` port, whose
+ * browser side can hand the response itself to `createImageBitmap`: through the vector tiles module, a request cost
+ * 11 to 13 µs more */
 const timed = async <T>(url: string, priority: Priority, use: (response: Response) => Promise<T>): Promise<T> => {
-  // Refused (`setAllowedOrigins`, reported): no tile there, never asked again
+  // Refused (`setAllowedOrigins`, reported): no image there, never asked again
   if (!allowedUrl(url)) return use(new Response(null, { status: 204 }));
 
   const controller = new AbortController();
@@ -98,9 +101,23 @@ const timed = async <T>(url: string, priority: Priority, use: (response: Respons
   }
 };
 
+/** `RequestInit` with the fetch priority, which the TypeScript DOM library may not know yet */
+type PriorityInit = RequestInit & { priority?: Priority };
+
 /** Requests in progress, and those of them aborted (both forgotten once answered) */
 export const active = new Set<number>();
 export const aborted = new Set<number>();
+
+/** The vector tiles downloading, by URL: their abort, and the jobs waiting on them (`undefined`: a job that does not
+ * say which it is, never aborted) */
+const downloads = new Map<string, { controller: AbortController; jobs: Set<number | undefined> }>();
+
+/** A job aborted: the downloads it alone was waiting on aborted too (a tile another job waits on goes on) */
+export const abortDownloads = (job: number): void => {
+  downloads.forEach(({ controller, jobs }) => {
+    if (jobs.delete(job) && jobs.size === 0) controller.abort();
+  });
+};
 
 /** Images of the raster sources by URL. An image dropped is freed once settled, after the renders that awaited it have
  * drawn it (they draw without awaiting again) */
@@ -141,9 +158,6 @@ export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBi
   return pending;
 };
 
-/** `RequestInit` with the fetch priority, which the TypeScript DOM library may not know yet */
-type PriorityInit = RequestInit & { priority?: Priority };
-
 /** The bytes each decoded tile was read from: the vector tiles module prepares a tile from them (`geometry.ts`) */
 export const tileBytes = new WeakMap<Map<string, TileLayer>, Uint8Array>();
 
@@ -174,11 +188,20 @@ const read = async (url: string, bytes: Uint8Array): Promise<Map<string, TileLay
   }
 };
 
-/** A vector tile, decoded (shared by every renderer of its URL); the first request's priority fetches it */
-export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<string, TileLayer> | undefined> => {
+/** A vector tile, decoded (shared by every renderer of its URL); the first request's priority fetches it. `job`: the
+ * request asking for it, whose abort aborts the download when no other waits on it */
+export const tile = (
+  url: string,
+  priority: Priority = 'auto',
+  job?: number,
+): Promise<Map<string, TileLayer> | undefined> => {
   const hit = cache.get(url);
 
-  if (hit) return hit;
+  if (hit) {
+    downloads.get(url)?.jobs.add(job);
+
+    return hit;
+  }
 
   const pending = (async () => {
     // A tile of a source in another grid, made from its tiles, written as a tile of its own
@@ -198,18 +221,18 @@ export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<stri
 
       return bytes && read(url, bytes);
     }
-    for (let attempt = 0; ; attempt += 1) {
-      // The bytes, none for no tile there, the status of a failed answer
-      const answer = await timed(url, priority, async (response) => {
-        if (response.status === 404 || response.status === 204) return { bytes: undefined };
-        if (!response.ok) return { status: response.status };
 
-        return { bytes: new Uint8Array(await response.arrayBuffer()) };
-      });
+    // Downloaded by the vector tiles module: its timeouts and its retries (`isard-layers::vector_tiles::download`)
+    const controller = new AbortController();
 
-      if ('bytes' in answer) return answer.bytes && read(url, answer.bytes);
-      if (attempt >= 2) throw httpError(url, answer.status);
-      await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+    downloads.set(url, { controller, jobs: new Set([job]) });
+
+    try {
+      const bytes = await moduleDownload(url, controller, (signal) => downloadVectorTile(url, priority, signal));
+
+      return bytes && read(url, bytes);
+    } finally {
+      downloads.delete(url);
     }
   })();
 

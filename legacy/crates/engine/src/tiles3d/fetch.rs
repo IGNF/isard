@@ -1,6 +1,8 @@
 //! The downloads of a 3D Tiles layer: files fetched here, images decoded by the browser, tiles handed to the worker
 //! pool; reading the objects the workers deliver
 
+use crate::host::web::{REFUSED, priority as fetch_priority_of};
+use isard_system::web::rules;
 use tiles3d::decode::Mesh;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
@@ -111,16 +113,18 @@ pub async fn fetch_bytes(
     reload: bool,
     priority: &str,
 ) -> Result<Vec<u8>, JsValue> {
-    if !crate::host::web::allowed_url(url) {
-        return Err(JsValue::from_str(crate::host::web::REFUSED));
+    if !rules::allowed_url(url) {
+        return Err(JsValue::from_str(REFUSED));
     }
 
     let window = web_sys::window().ok_or("no window")?;
     let init = web_sys::RequestInit::new();
 
     init.set_signal(signal);
-    crate::host::web::fetch_priority(&init, priority);
-    crate::host::web::request_headers(&init, url, &[])?;
+    rules::fetch_priority(&init, fetch_priority_of(priority));
+    if let Some(headers) = rules::headers(url)? {
+        init.set_headers(&headers);
+    }
     if reload {
         init.set_cache(web_sys::RequestCache::Reload);
     }
@@ -147,8 +151,8 @@ pub async fn fetch_bytes(
 pub async fn fetch_range(url: &str, start: u64, length: u64, priority: &str) -> Result<Vec<u8>, String> {
     let error = |e: JsValue| format!("{e:?}");
 
-    if !crate::host::web::allowed_url(url) {
-        return Err(crate::host::web::REFUSED.to_owned());
+    if !rules::allowed_url(url) {
+        return Err(REFUSED.to_owned());
     }
 
     let window = web_sys::window().ok_or("no window")?;
@@ -156,11 +160,17 @@ pub async fn fetch_range(url: &str, start: u64, length: u64, priority: &str) -> 
     let init = web_sys::RequestInit::new();
 
     init.set_signal(Some(&controller.signal()));
-    crate::host::web::fetch_priority(&init, priority);
+    rules::fetch_priority(&init, fetch_priority_of(priority));
 
     let end = start.saturating_add(length.max(1) - 1);
 
-    crate::host::web::request_headers(&init, url, &[("Range", &format!("bytes={start}-{end}"))]).map_err(error)?;
+    let headers = match rules::headers(url).map_err(error)? {
+        Some(headers) => headers,
+        None => web_sys::Headers::new().map_err(error)?,
+    };
+
+    headers.set("Range", &format!("bytes={start}-{end}")).map_err(error)?;
+    init.set_headers(&headers);
 
     let response: web_sys::Response = JsFuture::from(window.fetch_with_str_and_init(url, &init))
         .await

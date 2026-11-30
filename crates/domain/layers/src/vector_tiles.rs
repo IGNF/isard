@@ -2,6 +2,7 @@
 //!
 //! - `mvt`: a Mapbox Vector Tile (MVT 2.1) read into columns, the one reader of isard: the SDK's workers through the
 //!   vector tiles module (`isard_vector_tiles_bg.wasm`), the native application and the `LiDAR` HD index alike
+//! - `download`: a tile's bytes through the `Fetch` port (`isard-system`), its timeouts and its retries
 //! - `source`: a tile past the source's deepest level, cut from its tile there (overzoom)
 //! - `styles`: the styles of a tile's features, style layer after style layer, as `vectors()` draws them
 //! - `cut`: the styled features cut to the tile, in Mercator
@@ -12,6 +13,7 @@
 //! `docs/contribute/target.md`.
 
 pub mod cut;
+pub mod download;
 pub mod mesh;
 pub mod mvt;
 pub mod prepare;
