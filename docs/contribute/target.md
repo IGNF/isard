@@ -74,8 +74,8 @@ struct SpatialTree<C> {
 
 The workshop of 26 November 2026 proposed to go from about twenty crates to ten, each cut into modules. This split is
 **Decided (30 November 2026)**, with the places of the shared notions and the rules below; the reasons are in
-[Decided 30 November 2026](#decided-30-november-2026). One point of it stays **Proposed (to confirm)**: whether
-`networks` and `defense` are analyses or layers ([below](#still-proposed-networks-and-defense)). The names
+[Decided 30 November 2026](#decided-30-november-2026), where `networks` and `defense` were moved from
+`isard-analysis` to `isard-layers`. The names
 `isard-layers` and `isard-graphic-engine` were decided on 29 November 2026 (question 8 below), and both crates exist
 since the vector tiles slice began; `isard-data` exists since its second step (the style of each feature,
 `isard-data::style`). Each other crate is created by the first slice that needs it.
@@ -84,10 +84,10 @@ since the vector tiles slice began; `isard-data` exists since its second step (t
 |---|---|---|
 | Domain | `isard-geodesy` | unchanged; a crate of its own because another team maintains it and it is used without the map |
 | Domain | `isard-map` | `map`: the layers, their order, the selection; defines the traits `Layer` and `Ground` that the domain modules implement. `camera` and `navigation`: the geographic camera, its moves, the eye kept above the ground. `time`: ISO and CF dates, the map's clock (play, speed, range), the features' dates, series of steps, the sun's position; it moves forward by the engine's delta |
-| Domain | `isard-layers` | `vector_tiles`: MVT read into columns (the layers no style uses skipped undecoded), the cut. `maplibre_style`: the MapLibre style model, its expressions, filters and sprites, translated into the rules and `Binding` of `isard-data::style`; `vector_tiles` and `labels` import it. `city`: extrusions, models, 3D Tiles (tileset.json, b3dm, i3dm, pnts, the adapter). `lidar`: LAS, LAZ, COPC, EPT, Potree, their adapters, the points' style. `fields`: a field and its meaning, vectors, ramps, GRIB2, NetCDF (not only weather). `imagery`: panoramas, projectors. `backdrop`: the body and its atmosphere. `labels`: what to label, the attributes' text, the rules along lines (the merge of line pieces included), priorities, PBF glyphs. `relief`: elevation tiles, the geoid applied. `feature_layers`: the features of `isard-data` placed on the map (anchor, altitude). `xyz`: the adapter and the tile matrix sets of rasters and terrain, the tile archives (PMTiles, MBTiles, GeoPackage tiles), the reprojection grid of sources not in Web Mercator |
+| Domain | `isard-layers` | `vector_tiles`: MVT read into columns (the layers no style uses skipped undecoded), the cut. `maplibre_style`: the MapLibre style model, its expressions, filters and sprites, translated into the rules and `Binding` of `isard-data::style`; `vector_tiles` and `labels` import it. `city`: extrusions, models, 3D Tiles (tileset.json, b3dm, i3dm, pnts, the adapter). `lidar`: LAS, LAZ, COPC, EPT, Potree, their adapters, the points' style. `fields`: a field and its meaning, vectors, ramps, GRIB2, NetCDF (not only weather). `imagery`: panoramas, projectors. `backdrop`: the body and its atmosphere. `labels`: what to label, the attributes' text, the rules along lines (the merge of line pieces included), priorities, PBF glyphs. `relief`: elevation tiles, the geoid applied. `feature_layers`: the features of `isard-data` placed on the map (anchor, altitude). `xyz`: the adapter and the tile matrix sets of rasters and terrain, the tile archives (PMTiles, MBTiles, GeoPackage tiles), the reprojection grid of sources not in Web Mercator. `networks`: a graph of edges coloured by a value per node that the application computes. `defense`: military symbols and tactical graphics (on `labels`, an edge in `trades.json`) |
 | Domain | `isard-widgets` (new) | the logic of the widgets, without DOM: compass (bearing, pitch, back to north), scale (a length at a latitude and in the CRS), coordinates (the position under the cursor, through geodesy), attribution (through the `Layer` trait), time slider (its range and steps from `map::time`), minimap, overlays (markers and popups placed after each frame), search (shows the suggestions of any `Geocoder`). The drawing stays in the SDK (DOM) and in `apps/native`; the gestures stay there too and drive `map::camera`. Imports `map`, `services` and `geodesy`; neither `map` nor `layers` imports it |
 | Domain | `isard-services` (new) | remote services, one question and one answer each: `geocoding` (`Geocoder`, `ReverseGeocoder`), `routing` (`Router`: routes, isochrones), `elevation` (heights at points without loading tiles), `catalog` (GetCapabilities, OGC API collections); `geoplateforme`, the default implementations. Asynchronous traits over the `Fetch` port; an application can plug its own. The sources of what the map displays (WMTS, WMS, 3D Tiles, LiDAR HD tiles, the Géoplateforme's included) stay in `isard-layers`. Imports `geodesy` and the ports; neither `map` nor `layers` imports it |
-| Domain | `isard-analysis` | `visibility` (viewsheds, lines of sight, clipping); street wind (from weather); `networks` and `defense` (on `layers::labels`, an edge in `trades.json`), their place still proposed |
+| Domain | `isard-analysis` | computations only: `visibility` (viewsheds, lines of sight, clipping); street wind (from weather) |
 | Technique | `isard-graphic-engine` | `spatial`: the `SpatialTree` alone. `streaming`: the traversal by screen-space error, state transitions, budgets, request limits, priorities and cancellation, LRU, the `Source` trait without implementation. `scene`: what to draw, without a GPU (lines, fills, circles, SDF text, particles), the clipping and simplification of lines and rings. `renderer`: the frame function, render preparation, uploads, the frame graph, generic passes (EDL, draping, atmosphere, sky), on-screen collisions and label placement, picking; GPU culling to evaluate. `shaders`: generic WGSL and the hook functions a domain module may fill. `formats`: generic binary decoders without map meaning (glTF, meshopt, Draco, KTX2, Basis, protobuf, SQLite). `time`: the frame's time read through the `Clock` port, the delta, the animations' clock; no date |
 | Technique | `isard-data` | `features`: lines, polygons, points and their attributes in isard's own columns, stable ids; GeoArrow accepted as input, read from the buffers of the table the application brings, without depending on Arrow or arrow-rs. `features::formats`: the feature exchange formats (GeoJSON, KML, GPX, Shapefile, GeoPackage, FlatGeobuf, CSV) read into those columns. `grids`: values on a grid, spatial interpolation (time steps are in `map::time`). `style`: rules and `Binding`; the per-feature layout of each primitive; imports `features` and `grids`, never the reverse. The only formats `isard-data` excludes are style formats (the MapLibre style is in `layers::maplibre_style`) |
 | Systems | `isard-system` (`system` and `system-web` merged) | `ports` (`Fetch`, `Clock`, `Tasks`, `ImageDecode`, `Cache`); `web` (a feature); `native` (a feature: the network and the disk cache isard provides by default natively, decided 28 November 2026) |
@@ -154,12 +154,7 @@ Answered at the workshop with the split, and decided on 30 November 2026 (the re
 | 5 | Where do `tileset.json` and COPC pages go? | Read in `layers::city` and `layers::lidar`, by each format's adapter; the traversal is in `streaming` |
 | 6 | Are the systems the outgoing adapters? | Yes; `isard-system` is merged into one crate |
 | 10 | Do compass, scale and attribution go in `isard-map`? | No: in `isard-widgets`, with the minimap and the search; only the logic, the drawing stays in the entry points |
-
-Still **Proposed (to confirm)**:
-
-| # | Question | Answer |
-|---|---|---|
-| 11 | Are networks and military symbols data to display rather than analyses? | Open: the split puts `networks` and `defense` in `isard-analysis`, the workshop's answer to this question made them data to display ([below](#still-proposed-networks-and-defense)) |
+| 11 | Are networks and military symbols data to display rather than analyses? | Yes: `networks` and `defense` are modules of `isard-layers`; `isard-analysis` keeps only computations |
 
 Decided on 28 November 2026 (the details in [the next section](#decided-28-november-2026)):
 
@@ -473,17 +468,15 @@ coordinates implementations,
 keeps it in its widgets package; iTowns' `Searchbar` takes a URL and a parser. isard keeps services apart from the
 widgets, as CesiumJS does, because routing, heights and the catalog have no widget.
 
-### Still proposed: networks and defense
+### Networks and defense
 
-**Proposed (to confirm).** The split of 26 November puts `networks` and `defense` in `isard-analysis`; the same
-workshop's answer to question 11 was that networks and military symbols are data to display, `isard-analysis`
-keeping only computations. The code agrees with the second reading: `addNetwork` draws a graph whose values the
-application computes ([networks](../layers/networks)), and `defense` draws symbols and tactical graphics; the skill
-`place-the-code` sends a data type displayed continuously to `isard-layers`. None of the
-engines read has a network module or military symbols (milsymbol is a library of its own), so the literature does not
-decide. The two options: `isard-analysis::{networks, defense}`, as the split says; or `isard-layers::{networks,
-defense}`, beside the other layers, with `isard-analysis` keeping visibility and street wind. Until it is decided,
-neither slice that ports them starts.
+`networks` and `defense` are modules of `isard-layers`; `isard-analysis` keeps the computations, visibility and street
+wind. The split of 26 November had put them in `isard-analysis`, but the same workshop's answer to question 11 is the
+specific decision and came after the table: networks and military symbols are data to display, and analysis keeps
+only computations. The code agrees: `addNetwork` draws a graph whose values the application computes
+([networks](../layers/networks)), and `defense` draws symbols and tactical graphics. The skill `place-the-code`
+agrees too: a data type displayed continuously goes to `isard-layers`. None of the engines read has a network module
+or military symbols (milsymbol is a library of its own), so the literature does not weigh here.
 
 ## The transition rule
 
