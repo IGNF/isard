@@ -11,7 +11,7 @@
 
 export type { TileGrid, TileMatrix } from './cartography/grid.ts';
 export { parseTileMatrixSet } from './cartography/tms.ts';
-export { parseWmtsGrid, wmtsGrid } from './cartography/wmts.ts';
+export { parseWmtsGrid, wmtsGrid, wmtsGridOf } from './cartography/wmts.ts';
 export {
   type Crs,
   type CrsLike,

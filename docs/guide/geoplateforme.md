@@ -96,16 +96,36 @@ latitudes, up to `count` (5000 by default): buildings, roads (`BDTOPO_V3:troncon
 `attributionControl: { customAttribution: IGN_ATTRIBUTION }` when no IGN basemap shows. With `srsName: 'EPSG:2154'`
 they come in Lambert-93 (the box stays in degrees), the collection naming its CRS: the layers reproject it.
 
-## Geocoding
+## Geocoding, routes and altitudes
 
 ```ts
 const places = await geoplateformeGeocode('place de la cathédrale strasbourg');
 map.flyTo({ center: places[0].lonLat, zoom: 17 });
+
+const here = await geoplateformeReverseGeocode([2.3522, 48.8566]);
+const route = await geoplateformeRoute([2.3522, 48.8566], [2.2945, 48.8584], { profile: 'pedestrian' });
+const area = await geoplateformeIsochrone([2.3522, 48.8566], 600);
+const heights = await geoplateformeElevations([6.8652, 45.8326, 2.3522, 48.8566]);
 ```
 
-`geoplateformeGeocode(text, { count, signal })` gives the places of France matching a text as it is typed (the
-Géoplateforme's completion service, addresses and place names, no key): their label, position and kind (`'address'`
-or `'place'`). The `SearchControl` uses it by default.
+The Géoplateforme's services, open and without a key, one question and one answer each:
+
+- `geoplateformeGeocode(text, { count, signal })`: the places of France matching a text as it is typed (its completion
+  service, addresses and place names): their label, position and kind (`'address'` or `'place'`). The
+  `SearchControl` uses it by default.
+- `geoplateformeReverseGeocode(lonLat, { count, signal })`: the addresses and points of interest at a position, the
+  nearest first.
+- `geoplateformeRoute(start, end, { profile, optimization, signal })`: a route on the BD TOPO, by car or on foot, the
+  fastest or the shortest: its line (`path`), length (metres), time (seconds) and box; undefined where no road joins
+  the places.
+- `geoplateformeIsochrone(point, value, { profile, cost, direction, signal })`: the area reached within `value`
+  seconds (or metres, `cost: 'distance'`), as polygons.
+- `geoplateformeElevations(lonLat, { signal })`: the ground's altitude at points (longitudes and latitudes
+  interleaved), from the RGE ALTI, without loading any tile; NaN where there is none.
+
+They run in the services module (`isard-services`, loaded the first time one is asked), through the page's request
+rules (`setRequestHeaders`, `setAllowedOrigins`). A WMTS's or an OGC API's catalog: `wmtsCapabilities(url)`,
+`ogcCollections(url)`.
 
 ## LiDAR HD
 

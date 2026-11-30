@@ -37,7 +37,7 @@ map.addCircles({ data: stops, color: '#e8590c', radius: 6 });`,
   defineIsardMap();
   const map = await document.querySelector('isard-map').ready;
   map.addCircles({ data: stops, color: '#e8590c', radius: 6 });
-<\/script>`,
+</script>`,
   },
   {
     name: 'Python',

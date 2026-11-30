@@ -61,6 +61,7 @@ import {
   gridUrl,
   loadEngine,
   requireWebGpu,
+  servicesUrl,
   vectorTilesUrl,
 } from './engine-loader.ts';
 import { type CrsLike, getCrs, gridNorth } from './geodesy/crs.ts';
@@ -98,6 +99,7 @@ import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/x
 import { GeoMapApi } from './map.api.ts';
 import { NetworkLayer } from './networks/network.ts';
 import { GroundLayer, type GroundOptions } from './relief/ground.ts';
+import { setServicesUrl } from './services/module.ts';
 import { atmosphereSettings, type Settings, terrainSettings } from './settings.ts';
 import type {
   AnimationOptions,
@@ -293,6 +295,8 @@ export class GeoMap extends GeoMapApi {
     this.vectorTilesUrl = vectorTilesUrl(options);
     this.gridUrl = gridUrl(options);
     this.coordinateGridsUrl = coordinateGridsUrl(options);
+    // The services' module in the map's assets too (`assetsUrl`): a service asked from this page loads it there
+    setServicesUrl(servicesUrl(options));
 
     this.workers = new MapWorkers(
       workerUrl,

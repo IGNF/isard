@@ -1,12 +1,10 @@
-/** `isard/geoplateforme`: the Géoplateforme's data (IGN, France), from the cartography trade */
+/** `isard/geoplateforme`: the Géoplateforme's data (IGN, France), from the cartography trade, and its services */
 export {
   BATIMENTS_3D_URL,
   type BdTopoBuilding,
   batiments3d,
   bdtopoBuildings,
   bdtopoRoofs,
-  type GeocodedPlace,
-  geoplateformeGeocode,
   geoplateformeWfs,
   geoplateformeWms,
   geoplateformeWmts,
@@ -18,3 +16,13 @@ export {
   lidarHd,
   lidarHdFiles,
 } from './cartography/geoplateforme.ts';
+export {
+  type GeocodedPlace,
+  geoplateformeElevations,
+  geoplateformeGeocode,
+  geoplateformeIsochrone,
+  geoplateformeReverseGeocode,
+  geoplateformeRoute,
+  type Isochrone,
+  type Route,
+} from './services/services.api.ts';

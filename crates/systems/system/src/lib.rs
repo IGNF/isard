@@ -5,11 +5,13 @@
 //!   their first user.
 //! - `web` (feature `web`): the browser's, from a page or a worker: `fetch` with the page's request rules, `setTimeout`.
 //! - `native` (feature `native`): HTTPS on the calling thread with a cache on disk, the thread's own sleep.
+//! - `url`: a URL resolved against the document holding it (a tileset's content, an OGC API's links).
 //!
 //! A crate that downloads takes an `impl Fetch`; the entry point (a WebAssembly module of `bindings/`, the native
 //! application) chooses the implementation. Only here do `web_sys`, `js_sys` and the network appear.
 
 pub mod ports;
+pub mod url;
 
 #[cfg(feature = "native")]
 pub mod native;

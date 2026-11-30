@@ -7,8 +7,9 @@ architecture in the same repository:
   crates, their modules, the shared notions and the rules that go with them, each marked decided or proposed. One
   folder per level, a crate's level being its folder:
   - [`domain/`](domain/): what to show and by which rules; today [`geodesy`](domain/geodesy/) (ellipsoids, geoid,
-    projections, ECEF and east-north-up frames) and [`layers`](domain/layers/) (the vector tiles' MVT read into
-    columns, their MapLibre style);
+    projections, ECEF and east-north-up frames), [`layers`](domain/layers/) (the vector tiles' MVT read into
+    columns, their MapLibre style) and [`services`](domain/services/) (geocoding, routes, altitudes, catalogs, the
+    Géoplateforme's by default);
   - [`technique/`](technique/): how to draw or compute, without knowing what a map is; today
     [`graphic-engine`](technique/graphic-engine/) (the protobuf reader, a vector tile's styles packed into texels) and
     [`data`](technique/data/) (the style of each feature, per primitive);
@@ -39,6 +40,7 @@ then, a fix goes to today's place, and a new feature follows [the transition rul
 | I want to… | Today (legacy, TypeScript) | Target |
 |---|---|---|
 | change a projection, the geoid, the convergence | `crates/domain/geodesy/src/projection/`, `crates/domain/geodesy/src/geoid.rs`, checked against PROJ (`cargo run -p isard-tools -- proj-check`) | the same: `isard-geodesy` is already the target |
+| add a remote service (geocoding, routing, altitudes, a catalog) or another provider | `crates/domain/services/src/` (a trait per service, `geoplateforme.rs` its default implementation), checked on recorded answers (`tests/fixtures/services.json`); the SDK's function declared in `bindings/services/src/services.rs` | the same: `isard-services` is the target |
 | add a raster format | `packages/typescript/src/cartography/` (`raster-source.ts`, `archives.ts`, a reader like `cog.ts`), its tests in `packages/typescript/test/cartography/` ([Rasters](../docs/contribute/domain.md#rasters)) | `isard-layers::xyz` |
 | change the vector tiles or their style | their reading: `crates/domain/layers/src/vector_tiles/mvt.rs`, checked against `@mapbox/vector-tile` (`tests/fixtures/mvt.json`); their features' styles: `crates/domain/layers/src/maplibre_style/` and `vector_tiles/styles.rs`, checked against MapLibre (`tests/fixtures/maplibre-style.json`), the values per primitive in `crates/technique/data/src/style.rs`; the rest: `packages/typescript/src/cartography/vectortiles/`, `packages/typescript/src/style/vectorstyle.ts` (the other jobs' styles), `legacy/crates/core/src/cartography/vector_tiles.rs`, `legacy/crates/scene/src/cartography/vectors.rs` | `isard-layers::vector_tiles`; the rules in `isard-data::style` |
 | change the labels | `packages/typescript/src/cartography/symbols.ts`, `legacy/crates/core/src/cartography/symbols/` | what to label in `isard-layers::labels`; SDF text and collisions in `isard-graphic-engine` |
