@@ -178,13 +178,11 @@ const geodesyFile = (api: Api): string => {
     ' */',
     '',
     ...Object.values(MODULES).map(({ glue, as }) => `import * as ${as} from '${glue}';`),
+    // The public LonLat from its own module, not `types.ts`: the workers import this file through `crs.ts`
+    "import type { LonLat } from './lon-lat.ts';",
     `import { ${Object.values(MODULES)
       .map(({ ready }) => ready)
       .join(', ')} } from './module.ts';`,
-    '',
-    "/** A longitude and a latitude (degrees), `types.ts`'s, written here: the workers import `geodesy/crs.ts`, which",
-    ' * imports this file, and `types.ts` would bring the map into their bundle */',
-    'type LonLat = [lon: number, lat: number];',
     '',
     ...records.flatMap((record) => [...recordFile(record), '']),
     ...functions.flatMap((fn) => [...functionFile(api, fn), '']),

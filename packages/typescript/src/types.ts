@@ -5,6 +5,7 @@ import type { RasterLayer } from './cartography/raster.ts';
 import type { VectorTiles } from './cartography/vectortiles.ts';
 import type { Feature, FeatureData, Geometry, Ramp, Size } from './data/features.ts';
 import type { CrsLike } from './geodesy/crs.ts';
+import type { LonLat } from './geodesy/lon-lat.ts';
 import type { Layer } from './layers/layers.ts';
 import type { Clock } from './map/clock.ts';
 import type { DescribedLayer } from './map/layer-spec.ts';
@@ -23,7 +24,7 @@ import type {
   Tiles3dStats,
 } from './wasm/isard_webgpu.js';
 
-export type LonLat = [lon: number, lat: number];
+export type { LonLat };
 export type Point = [x: number, y: number];
 
 /**
