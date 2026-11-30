@@ -136,9 +136,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the MGRS grid draws the zones and bands of the whole Earth, made once, instead of those in view at every move.
   MGRS and the `.prj` reading are a second embedded module (`isard_geodesy_texts`), compiled at their first call, so
   that a CRS's first conversion compiles the projections alone, as before; it is compiled at idle once a CRS is
-  used, and both while a Shapefile or a GeoPackage downloads, so that its `.prj` is read without waiting. `crsOfWkt` reads a `.prj` longitude first
-  unless `{ axisOrder: true }`: a GeoPackage's coordinates are x then y, but shapefiles keep the order their `.prj`'s
-  axes give (the IGN's ADMIN EXPRESS communes in EPSG:4326 are written latitude first).
+  used, and both while a Shapefile or a GeoPackage downloads, so that its `.prj` is read without waiting. A direct
+  `crsOfWkt` call on a page that has loaded no file and used no CRS yet compiles both, once: about 0.5 ms more than
+  before with `Uint8Array.fromBase64`, 1.2 ms more where base64 is decoded by `atob` (accepted). `crsOfWkt` reads a
+  `.prj` longitude first unless `{ axisOrder: true }`: a GeoPackage's coordinates are x then y, but shapefiles keep the
+  order their `.prj`'s axes give (the IGN's ADMIN EXPRESS communes in EPSG:4326 are written latitude first).
   Checked against PROJ, proj4js's `mgrs` and what the SDK drew before (`tests/fixtures/mgrs.json`, `wkt.json`,
   `coordinate-grids.json`, made by `scripts/test/*-fixture.ts`, read by the Rust and the TypeScript tests). The
   TypeScript `geodesy/mgrs.ts`, `geodesy/prj.ts`, `cartography/mgrs-grid.ts` and `cartography/crs-grid.ts` removed.
