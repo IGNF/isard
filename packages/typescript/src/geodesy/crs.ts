@@ -16,7 +16,8 @@
 
 import type { Feature, FeatureCollection, FeatureData, Geometry, Position } from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
-import { areaOfUse as moduleAreaOfUse, epsgCode as moduleEpsgCode } from '../wasm/isard_geodesy.js';
+import { areaOfUse as moduleAreaOfUse } from '../wasm/isard_geodesy.js';
+import { epsgCode, readWkt } from './geodesy.api.ts';
 import { Converter, geodesy, lastPoint } from './module.ts';
 
 /** A CRS: longitudes and latitudes (degrees) to its coordinates (x east, y north), and back. A converter of proj4
@@ -195,17 +196,6 @@ const registered = new Map<string, Crs>();
 const made = new Map<number, Crs | undefined>();
 
 /**
- * The EPSG code of a CRS name: `EPSG:2154`, `urn:ogc:def:crs:EPSG::2154`, `urn:ogc:def:crs:EPSG:6.3:2154`,
- * `http://www.opengis.net/def/crs/EPSG/0/2154`; `CRS:84`, `OGC:CRS84` and the IGN's `IGNF:WGS84G` are 4326, its
- * `IGNF:LAMB93` 2154, the old names of Web Mercator 3857. Undefined for another name
- */
-export const epsgCode = (name: string): number | undefined => {
-  geodesy();
-
-  return moduleEpsgCode(name);
-};
-
-/**
  * Where a built-in CRS is meant to be used, as the EPSG registry gives it: `[west, south, east, north]` in degrees
  * (Lambert-93's: mainland France and Corsica). Undefined for a CRS without one, a registered one, or an object
  */
@@ -290,6 +280,34 @@ export const getCrs = (crs: CrsLike): Crs => {
 
   if (c) return c;
   throw new Error(`isard: unknown CRS ${crs}: registerCrs('${crs}', proj4('${crs}')) names it`);
+};
+
+/** Longitudes and latitudes written latitude first */
+const LAT_LON: Crs = { forward: ([lon, lat]) => [lat, lon], inverse: ([lat, lon]) => [lon, lat] };
+
+/**
+ * The CRS of a WKT definition (a Shapefile's or a GeoPackage's `.prj`, OGC or ESRI flavour), read by the geodesy
+ * module (`isard_geodesy::file_crs`): its EPSG code when it names one, else a Lambert Conformal Conic or a Transverse
+ * Mercator made from its parameters, Web Mercator by its ESRI name, longitudes and latitudes for a geographic CRS on
+ * WGS 84's datum. Read longitude first whatever its axes say (a GeoPackage's coordinates are x then y); `axisOrder`
+ * honours them (a WFS's output in EPSG:4326, the IGN's shapefiles latitude first as their `.prj` says). Undefined for one it cannot place (`registerCrs` names it): a datum
+ * other than WGS 84's (ED50, OSGB36, the NTF), a unit other than the metre (US feet), another method
+ */
+export const crsOfWkt = (wkt: string, options: { axisOrder?: boolean } = {}): CrsLike | undefined => {
+  const read = readWkt(wkt);
+  const ellipsoid: [number, number] = [read.a, read.f];
+
+  if (options.axisOrder && read.latitudeFirst) return LAT_LON;
+  if (read.code !== undefined) return `EPSG:${read.code}`;
+  if (read.method === 'conic') {
+    const { lat0, lon0, lat1, lat2, x0, y0 } = read;
+
+    return lambertConformalConic({ ellipsoid, lat0, lon0, lat1, lat2, x0, y0 });
+  }
+
+  return read.method === 'transverse'
+    ? transverseMercator({ ellipsoid, lon0: read.lon0, k0: read.k0, x0: read.x0, y0: read.y0 })
+    : undefined;
 };
 
 /** The name in the legacy `crs` member of GeoJSON (`{ type: 'name', properties: { name } }`), if any */

@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type FeatureCollection, featuresOf, polygonGeometry, sourceOf } from '../../src/data/features.ts';
-import { type Crs, epsgCode, getCrs, gridNorth, isGeographic, registerCrs, reproject } from '../../src/geodesy/crs.ts';
+import { type Crs, getCrs, gridNorth, isGeographic, registerCrs, reproject } from '../../src/geodesy/crs.ts';
+import { epsgCode } from '../../src/geodesy/geodesy.api.ts';
 import { RAD } from '../../src/util/geo.ts';
 import { isRecord } from '../../src/util/guards.ts';
 

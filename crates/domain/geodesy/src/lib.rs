@@ -8,8 +8,10 @@
 //! - `projection`: the projections built in (Lambert-93, the CC zones, the polar stereographic grids, the UTM zones and
 //!   the overseas territories' grids), forward and inverse, the meridians' convergence and the scale factor
 //! - `crs`: the CRSs built in by EPSG code or name, the projections with longitudes and latitudes and Web Mercator
-//! - `file_crs`: the CRS a file says it is in (its WKT, a proj4 definition, an EPSG name), and whether its altitudes are
-//!   above the geoid by default
+//! - `mgrs`: UTM and MGRS, a position written and read as defence and civil security teams give it
+//! - `wkt`: a CRS's WKT text read into its tree
+//! - `file_crs`: the CRS a file says it is in (its WKT, a proj4 definition, an EPSG name), whether its altitudes are
+//!   above the geoid by default, and the CRS a `.prj` describes (built in, or made from its parameters)
 //! - `orientation`: a vehicle's attitude, turned from a grid's north to the true north
 //!
 //! The SDK reaches these computations through the geodesy module (`isard_geodesy_bg.wasm`), whose JavaScript boundary
@@ -21,5 +23,7 @@ pub mod body;
 pub mod crs;
 pub mod file_crs;
 pub mod geoid;
+pub mod mgrs;
 pub mod orientation;
 pub mod projection;
+pub mod wkt;

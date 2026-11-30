@@ -5,7 +5,7 @@
 
 import { type GeocodedPlace, geoplateformeGeocode } from '../cartography/geoplateforme.ts';
 import { type CrsLike, getCrs } from '../geodesy/crs.ts';
-import { fromMgrs } from '../geodesy/mgrs.ts';
+import { fromMgrs } from '../geodesy/geodesy.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { Control } from './controls.ts';
 

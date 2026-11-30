@@ -826,11 +826,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-coordinate-grids"
+version = "2.38.1"
+dependencies = [
+ "glam",
+ "isard-geodesy",
+ "isard-layers",
+ "js-sys",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "isard-bindings-geodesy"
 version = "2.38.1"
 dependencies = [
  "glam",
  "isard-geodesy",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "isard-bindings-geodesy-texts"
+version = "2.38.1"
+dependencies = [
+ "isard-geodesy",
+ "js-sys",
  "wasm-bindgen",
 ]
 

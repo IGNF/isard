@@ -53,8 +53,8 @@ packages/typescript/src/
   map.ts, settings.ts, types.ts                            GeoMap, its options and public types
   engine-loader.ts                                         the engines and workers loaded (assetsUrl), at the root:
                                                            their URLs are next to it in dist and in bundles
-  geodesy/      the CRSs (crs.ts: the built-in ones a facade over the geodesy module, module.ts; gridNorth), WKT
-                (prj.ts), MGRS
+  geodesy/      the CRSs (crs.ts: the built-in ones a facade over the geodesy module, module.ts; gridNorth; a WKT's
+                CRS, crsOfWkt), UTM and MGRS (geodesy.api.ts, generated from bindings/geodesy by `bun run api`)
   data/         the features and their layers (features.ts: fills, lines, circles), GeoJSON in columns and GeoArrow,
                 the formats: Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, XML, zip, SQLite; a WFS followed
   networks/     the network layers

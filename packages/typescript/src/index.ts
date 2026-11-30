@@ -21,7 +21,14 @@ export type {
   SightProfilePoint,
 } from './analysis/sight.ts';
 export { OPENFREEMAP_ATTRIBUTION, TERRAIN_TILES_ATTRIBUTION } from './cartography/basemaps.ts';
-export type { CrsGrid, CrsGridLabel, CrsGridOptions } from './cartography/crs-grid.ts';
+export type {
+  CrsGrid,
+  CrsGridLabel,
+  CrsGridOptions,
+  MgrsGrid,
+  MgrsGridLabel,
+  MgrsGridOptions,
+} from './cartography/coordinate-grids.ts';
 export {
   type GeoPackage,
   type GeoPackageContent,
@@ -53,7 +60,6 @@ export { DEFAULT_FONT, GLYPHS_URL } from './cartography/glyphs.ts';
 export type { TileGrid, TileMatrix } from './cartography/grid.ts';
 export type { ImageOptions, Pixels, SpriteIcon } from './cartography/icons.ts';
 export { type Mbtiles, mbtiles, mbtilesOf } from './cartography/mbtiles.ts';
-export type { MgrsGrid, MgrsGridLabel, MgrsGridOptions } from './cartography/mgrs-grid.ts';
 export {
   blockPixels,
   jpegBlock,
@@ -179,6 +185,7 @@ export { parseGeoPackageGeometry, parseWkb } from './data/wkb.ts';
 export {
   type Crs,
   type CrsLike,
+  crsOfWkt,
   getCrs,
   lambertConformalConic,
   polarStereographic,
@@ -196,8 +203,7 @@ export {
   toUtm,
   type Utm,
   utmZone,
-} from './geodesy/mgrs.ts';
-export { crsOfWkt } from './geodesy/prj.ts';
+} from './geodesy/geodesy.api.ts';
 export { type KlvFrame, klvCamera, klvCameraAt, parseKlv } from './imagery/klv.ts';
 export {
   type CalibratedPanoramaOptions,

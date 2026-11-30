@@ -1,8 +1,18 @@
-//! The CRS a file says it is in, from its WKT (WKT1 or WKT2: a LAS file's, a shapefile's `.prj`), a proj4 definition (a
-//! Potree's) or an EPSG name (an EPT's): its EPSG code (the projected CRS's first), the metres of a unit of z (its
-//! vertical CRS's unit, else the projected one's), and whether its altitudes are above the geoid by default (NGF-IGN69:
-//! Lambert 93 and the CC zones, or named so). The CRS itself, when built in, is `crs::Crs::from_epsg`'s. Read on bytes:
-//! the engines' modules carry no string searcher nor float parser of the standard library for it
+//! Domain · geodesy — the CRS a file says it is in; does not know the file's format (its reader hands the text).
+//!
+//! - `read`: from its WKT (WKT1 or WKT2: a LAS file's), a proj4 definition (a Potree's) or an EPSG name (an EPT's), its
+//!   EPSG code (the projected CRS's first) and the metres of a unit of z (its vertical CRS's unit, else the projected
+//!   one's); `geoid_by_default`: whether its altitudes are above the geoid by default (NGF-IGN69: Lambert 93 and the
+//!   CC zones, or named so).
+//! - `read_prj`: from a WKT (a shapefile's or a `GeoPackage`'s `.prj`, OGC or ESRI flavour), the CRS itself: its EPSG
+//!   code when it names one, else a Lambert Conformal Conic or a Transverse Mercator made from its parameters, Web
+//!   Mercator by its ESRI name, longitudes and latitudes for a geographic CRS, on WGS 84's datum and in metres only;
+//!   and whether its axes put the latitude first.
+//!
+//! Both read the WKT's tree (`wkt`). The CRS of a code, when built in, is `crs::Crs::from_epsg`'s.
+
+use crate::projection::{Conic, Ellipsoid, Projection, Transverse};
+use crate::wkt::{self, Node, Value};
 
 /// What a file says of its CRS (`read`)
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -13,8 +23,8 @@ pub struct FileCrs {
     pub vertical_scale: Option<f64>,
 }
 
-/// Where `needle` is first in `hay` from `from`, its case ignored when `fold`. On bytes, the WKT's names ASCII: the
-/// engines' modules carry no string searcher nor float parser of the standard library for it
+/// Where `needle` is first in `hay` from `from`, its case ignored when `fold`. On bytes: the engines' modules carry
+/// no string searcher of the standard library for it
 fn find(hay: &[u8], needle: &[u8], (from, fold): (usize, bool)) -> Option<usize> {
     hay.get(from..)?
         .windows(needle.len())
@@ -28,144 +38,17 @@ fn find(hay: &[u8], needle: &[u8], (from, fold): (usize, bool)) -> Option<usize>
         .map(|i| from + i)
 }
 
-/// Where `name` followed by its bracket (`NAME[`) is first in `hay` from `from`
-fn find_named(hay: &[u8], name: &[u8], from: usize) -> Option<usize> {
-    let mut at = from;
-
-    loop {
-        let i = find(hay, name, (at, false))?;
-
-        if hay.get(i + name.len()) == Some(&b'[') {
-            return Some(i);
-        }
-        at = i + 1;
-    }
-}
-
-/// The section of `wkt` opening with one of `keywords` (`PROJCS[…]`), from its keyword to its closing bracket
-fn section<'a>(wkt: &'a [u8], keywords: &[&[u8]]) -> Option<&'a [u8]> {
-    keywords.iter().find_map(|keyword| {
-        let start = find_named(wkt, keyword, 0)?;
-        let mut depth = 0usize;
-
-        for (i, &c) in wkt[start + keyword.len()..].iter().enumerate() {
-            match c {
-                b'[' => depth += 1,
-                b']' => {
-                    depth = depth.saturating_sub(1);
-                    if depth == 0 {
-                        return Some(&wkt[start..=start + keyword.len() + i]);
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        None
-    })
-}
-
-/// The values after each `NAME[` of `names` in `part`, in order: the bytes up to the closing bracket of that bracket
-fn bracketed<'a>(part: &'a [u8], names: &'a [&[u8]]) -> impl Iterator<Item = &'a [u8]> + 'a {
-    let mut at = 0;
-
-    std::iter::from_fn(move || {
-        loop {
-            let (found, name) = names
-                .iter()
-                .filter_map(|name| find_named(part, name, at).map(|i| (i, *name)))
-                .min_by_key(|(i, _)| *i)?;
-            // A name inside another's (`UNIT` in `LENGTHUNIT`): the longer one counts
-            let inner = found > 0 && part[found - 1].is_ascii_alphabetic();
-            let open = found + name.len() + 1;
-
-            at = open;
-            if inner {
-                continue;
-            }
-
-            let close = find(part, b"]", (open, false)).unwrap_or(part.len());
-
-            return Some(&part[open..close]);
-        }
-    })
-}
-
-/// The fields of a bracket's values, trimmed of their spaces and quotes
-fn fields(inside: &[u8]) -> impl Iterator<Item = &[u8]> {
-    inside
-        .split(|&b| b == b',')
-        .map(|f| {
-            f.trim_ascii()
-                .trim_ascii_start()
-                .strip_prefix(b"\"")
-                .unwrap_or(f.trim_ascii())
-        })
-        .map(|f| f.strip_suffix(b"\"").unwrap_or(f))
-}
-
-/// The unsigned integer of its leading digits; none without one
-fn digits(bytes: &[u8]) -> Option<u32> {
-    let end = bytes.iter().position(|b| !b.is_ascii_digit()).unwrap_or(bytes.len());
-
-    (end > 0).then(|| {
-        bytes[..end]
-            .iter()
-            .try_fold(0u32, |n, &b| n.checked_mul(10)?.checked_add(u32::from(b - b'0')))
-    })?
-}
-
-/// A unit's factor, a plain decimal number (`1`, `0.3048`, `0.304800609601219`): its digits an integer divided by a
-/// power of ten, rounded as a float parser rounds it while the integer is under 2^53 and the power 22 or less (a WKT's units
-/// are); none for another form. The engines' modules carry no float parser for it
-fn decimal(bytes: &[u8]) -> Option<f64> {
-    let (whole, fraction) = match bytes.iter().position(|&b| b == b'.') {
-        Some(dot) => (&bytes[..dot], &bytes[dot + 1..]),
-        None => (bytes, &[][..]),
-    };
-
-    if whole.is_empty() && fraction.is_empty() {
-        return None;
-    }
-    if !whole.iter().chain(fraction).all(u8::is_ascii_digit) || fraction.len() > 22 {
-        return None;
-    }
-
-    // Exact as a float below 2^53: divided by an exact power of ten, the quotient rounded once
-    let mantissa = whole
-        .iter()
-        .chain(fraction)
-        .try_fold(0u64, |n, &b| n.checked_mul(10)?.checked_add(u64::from(b - b'0')))
-        .filter(|&n| n < 1 << 53)?;
-
-    Some(mantissa as f64 / 10f64.powi(fraction.len() as i32))
-}
-
-/// The EPSG code a WKT section ends with (its own `AUTHORITY`, or `ID` in WKT2), the last of its nested ones
-fn last_code(part: &[u8]) -> Option<u32> {
-    bracketed(part, &[b"AUTHORITY", b"ID"])
-        .filter_map(|inside| {
-            let mut fields = fields(inside);
-
-            (fields.next()? == b"EPSG").then(|| digits(fields.next()?))?
-        })
-        .last()
-}
-
-/// The factor of the last `UNIT` (`LENGTHUNIT` in WKT2) of a WKT section
-fn last_unit(part: &[u8]) -> Option<f64> {
-    bracketed(part, &[b"UNIT", b"LENGTHUNIT"])
-        .filter_map(|inside| {
-            let factor = decimal(fields(inside).nth(1)?)?;
-
-            (factor.is_finite() && factor > 0.0).then_some(factor)
-        })
-        .last()
+/// The factor of the last `UNIT` (`LENGTHUNIT` in WKT2) of a WKT node, its own or a descendant's
+fn last_unit(node: &Node) -> Option<f64> {
+    node.all(&["UNIT", "LENGTHUNIT"])
+        .into_iter()
+        .filter_map(|unit| unit.values.get(1).and_then(Value::number))
+        .rfind(|&factor| factor > 0.0)
 }
 
 /// The EPSG code of a proj4 definition (a Potree's `projection`): `+init=epsg:N`, a UTM zone on WGS 84, Lambert 93
 fn proj4_code(proj4: &[u8]) -> Option<u32> {
-    let value = |key: &[u8]| find(proj4, key, (0, true)).and_then(|i| digits(&proj4[i + key.len()..]));
+    let value = |key: &[u8]| find(proj4, key, (0, true)).and_then(|i| wkt::digits(&proj4[i + key.len()..]));
 
     if let Some(code) = value(b"+init=epsg:") {
         return Some(code);
@@ -199,9 +82,14 @@ fn proj4_code(proj4: &[u8]) -> Option<u32> {
 #[must_use]
 pub fn read(wkt: &str) -> FileCrs {
     let text = wkt.as_bytes();
-    let projected = section(text, &[b"PROJCS", b"PROJCRS"]);
-    let geographic = section(text, &[b"GEOGCS", b"GEOGCRS"]);
-    let code = last_code(projected.or(geographic).unwrap_or_default())
+    let root = wkt::parse(wkt);
+    let section = |keywords: &[&str]| root.as_ref().and_then(|root| root.find(keywords));
+    let projected = section(&["PROJCS", "PROJCRS"]);
+    let geographic = section(&["GEOGCS", "GEOGCRS"]);
+    // The projected CRS's own code, else the geographic one's: never a code of their parts (a datum's, a method's)
+    let code = projected
+        .and_then(Node::epsg_code)
+        .or_else(|| geographic.and_then(Node::epsg_code))
         .or_else(|| {
             (find(text, b"lambert-93", (0, true)).is_some() || find(text, b"lambert 93", (0, true)).is_some())
                 .then_some(2154)
@@ -219,7 +107,7 @@ pub fn read(wkt: &str) -> FileCrs {
                 .filter(|_| find(text, b"+init=", (0, true)).is_some())
                 .or_else(|| crate::crs::epsg_code(wkt))
         });
-    let vertical = section(text, &[b"VERT_CS", b"VERTCRS"]);
+    let vertical = section(&["VERT_CS", "VERTCRS"]);
 
     FileCrs {
         code,
@@ -239,18 +127,271 @@ pub fn geoid_by_default(code: Option<u32>, wkt: Option<&str>) -> bool {
         })
 }
 
+/// The CRS a WKT describes (`Prj::crs`)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum WktCrs {
+    /// A CRS named by its EPSG code (built in or not: `crs::Crs::from_epsg` says)
+    Epsg(u32),
+    /// A projection of the WKT's parameters, in metres on a datum taken as WGS 84
+    Projection(ProjectionParameters),
+}
+
+/// The projection methods a `.prj` is made into
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Method {
+    /// Lambert Conformal Conic, one or two standard parallels (EPSG 9801, 9802)
+    Conic,
+    /// Transverse Mercator (EPSG 9807)
+    Transverse,
+}
+
+/// A projection as a `.prj` gives it: its method and parameters (angles in degrees, lengths in metres), so that the SDK
+/// makes it with the geodesy module's `Converter.lcc` or `tm` (`projection` here)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ProjectionParameters {
+    /// Conic or transverse Mercator
+    pub method: Method,
+    /// The ellipsoid's semi-major axis
+    pub a: f64,
+    /// Its flattening
+    pub f: f64,
+    /// The latitude of origin (a transverse Mercator's is 0)
+    pub lat0: f64,
+    /// The longitude of origin, the central meridian
+    pub lon0: f64,
+    /// A conic's first standard parallel
+    pub lat1: f64,
+    /// Its second
+    pub lat2: f64,
+    /// The scale on a transverse Mercator's central meridian
+    pub k0: f64,
+    /// The false easting
+    pub x0: f64,
+    /// The false northing
+    pub y0: f64,
+}
+
+impl ProjectionParameters {
+    /// The projection itself
+    #[must_use]
+    pub fn projection(&self) -> Projection {
+        let ellipsoid = Ellipsoid::new(self.a, self.f);
+
+        match self.method {
+            Method::Conic => Projection::Conic(Conic::new(
+                ellipsoid,
+                (self.lat0, self.lon0),
+                (self.lat1, self.lat2),
+                (self.x0, self.y0),
+            )),
+            Method::Transverse => {
+                Projection::Transverse(Transverse::new(ellipsoid, self.lon0, self.k0, (self.x0, self.y0)))
+            }
+        }
+    }
+}
+
+/// Whether a node is a geographic CRS
+fn is_geographic(node: &Node) -> bool {
+    node.keyword == "GEOGCS" || node.keyword == "GEOGCRS"
+}
+
+/// Whether a geographic CRS writes its latitude first (`AXIS["Geodetic latitude", NORTH]` first)
+fn latitude_first(root: &Node) -> bool {
+    is_geographic(root)
+        && root.child("AXIS").is_some_and(|axis| {
+            let words = axis.values.iter().take(2).filter_map(Value::text);
+
+            words
+                .map(str::as_bytes)
+                .any(|w| find(w, b"lat", (0, true)).is_some() || find(w, b"north", (0, true)).is_some())
+        })
+}
+
+/// A name lowered, its separators gone: `Lambert_Conformal_Conic_2SP`, `lambert conformal conic` alike
+fn key(name: &str) -> String {
+    name.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
+}
+
+/// Whether a name says Lambert-93 as the IGN and ESRI write it (`RGF93_Lambert_93`, `Lambert-93`, `Lambert93`)
+fn names_lambert_93(name: &str) -> bool {
+    // ASCII lowering: the Unicode case tables are kilobytes the geodesy module need not carry
+    let lower = name.to_ascii_lowercase();
+
+    // As /lambert.?93/i: "lambert", one character or none, "93"
+    lower.match_indices("lambert").any(|(at, word)| {
+        let after = &lower[at + word.len()..];
+        let skipped = after.chars().next().map_or("", |c| &after[c.len_utf8()..]);
+
+        after.starts_with("93") || skipped.starts_with("93")
+    })
+}
+
+/// Whether a geographic CRS's datum may be taken as WGS 84, as isard takes WGS 84, ETRS89 and RGF93 (within a metre):
+/// a shift to WGS 84 of zeros, else, without a shift, the WGS 84 or GRS 80 ellipsoid (or, without one, a datum named
+/// so). ED50, OSGB36, Tokyo, the NTF and the others are a hundred metres or more away: not placed
+fn on_wgs84(geographic: &Node) -> bool {
+    // WKT2 writes WGS 84 as an ensemble of datums
+    let Some(datum) = geographic.find(&["DATUM", "ENSEMBLE"]) else {
+        return false;
+    };
+
+    if let Some(shift) = datum.child("TOWGS84") {
+        return shift.values.iter().all(|v| v.number() == Some(0.0));
+    }
+
+    let ellipsoid = datum.find(&["SPHEROID", "ELLIPSOID"]).and_then(|e| {
+        let a = e.values.get(1)?.number()?;
+        let inverse = e.values.get(2)?.number()?;
+
+        Some((a, inverse))
+    });
+
+    if let Some((a, inverse)) = ellipsoid {
+        return (a - 6_378_137.0).abs() < 1e-3
+            && [298.257_223_563, 298.257_222_101]
+                .iter()
+                .any(|f| (inverse - f).abs() < 1e-6);
+    }
+
+    let name = datum.name().map(key).unwrap_or_default();
+
+    ["wgs84", "wgs1984", "rgf93", "rgf1993", "etrs89", "etrs1989"]
+        .iter()
+        .any(|known| name.contains(known))
+}
+
+/// What a `.prj` (any WKT CRS) says (`read_prj`)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Prj {
+    /// Its CRS, longitude first whatever its axes say; None for one isard cannot place (an application names it then):
+    /// a datum other than WGS 84's (ED50, OSGB36, Tokyo, the NTF), a prime meridian other than Greenwich's, a unit other
+    /// than the metre (US feet), a conic with a scale factor, a projection of another method
+    pub crs: Option<WktCrs>,
+    /// Whether its geographic CRS's axes put the latitude first: a WFS's output in EPSG:4326 does, and so do the IGN's
+    /// shapefiles in EPSG:4326; a `GeoPackage` stores x then y whatever they say
+    pub latitude_first: bool,
+}
+
+/// What a `.prj` (any WKT CRS) says: its CRS and the order of its axes, the text read once
+#[must_use]
+pub fn read_prj(text: &str) -> Prj {
+    let root = wkt::parse(text.trim());
+
+    Prj {
+        crs: root.as_ref().and_then(crs_of),
+        latitude_first: root.as_ref().is_some_and(latitude_first),
+    }
+}
+
+/// The CRS of a WKT's tree (`Prj::crs`)
+fn crs_of(root: &Node) -> Option<WktCrs> {
+    if let Some(code) = root.epsg_code() {
+        return Some(WktCrs::Epsg(code));
+    }
+
+    // A name as an EPSG one, or the IGN's and ESRI's names of Lambert-93
+    if let Some(name) = root.name() {
+        if let Some(code) = crate::crs::epsg_code(name) {
+            return Some(WktCrs::Epsg(code));
+        }
+        if names_lambert_93(name) {
+            return Some(WktCrs::Epsg(2154));
+        }
+    }
+    if is_geographic(root) {
+        return on_wgs84(root).then_some(WktCrs::Epsg(4326));
+    }
+    if root.keyword != "PROJCS" && root.keyword != "PROJCRS" {
+        return None;
+    }
+
+    projection_of(root)
+}
+
+/// The projection of a WKT1 `PROJCS` from its `PROJECTION` and `PARAMETER`s, in metres on WGS 84's datum
+fn projection_of(root: &Node) -> Option<WktCrs> {
+    let parameters: Vec<(String, f64)> = root
+        .children("PARAMETER")
+        .filter_map(|p| Some((key(p.name()?), p.values.get(1)?.number()?)))
+        .collect();
+    let parameter = |names: &[&str]| {
+        names.iter().find_map(|name| {
+            parameters
+                .iter()
+                .rev()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| *value)
+        })
+    };
+    let geographic = root.child("GEOGCS")?;
+    let spheroid = geographic.child("DATUM").and_then(|d| d.child("SPHEROID"));
+    let ellipsoid = spheroid.and_then(|s| {
+        let a = s.values.get(1)?.number()?;
+        let inverse = s.values.get(2)?.number()?;
+
+        (inverse > 0.0).then(|| (a, 1.0 / inverse))
+    });
+    let method = root
+        .child("PROJECTION")
+        .and_then(Node::name)
+        .map(key)
+        .unwrap_or_default();
+    let meridian = geographic.child("PRIMEM").and_then(|p| p.values.get(1));
+    // Metres a unit of the coordinates: the projected CRS's own UNIT, the metre without one
+    let unit = root
+        .child("UNIT")
+        .and_then(|u| u.values.get(1))
+        .map_or(Some(1.0), Value::number);
+
+    // A datum other than WGS 84's, a prime meridian other than Greenwich's (the NTF's Paris), a unit other than the
+    // metre (a State Plane's US feet): left to the application
+    if !on_wgs84(geographic) || meridian.is_some_and(|m| m.number() != Some(0.0)) || unit != Some(1.0) {
+        return None;
+    }
+
+    let x0 = parameter(&["falseeasting"]).unwrap_or(0.0);
+    let y0 = parameter(&["falsenorthing"]).unwrap_or(0.0);
+    let lon0 = parameter(&["centralmeridian", "longitudeofcenter", "longitudeoforigin"]).unwrap_or(0.0);
+    let lat0 = parameter(&["latitudeoforigin", "latitudeofcenter"]).unwrap_or(0.0);
+    let (a, f) = ellipsoid.unwrap_or((Ellipsoid::GRS80.a, 1.0 / 298.257_222_101));
+    let parameters = |method, lat1, lat2, k0| ProjectionParameters {
+        method,
+        a,
+        f,
+        lat0,
+        lon0,
+        lat1,
+        lat2,
+        k0,
+        x0,
+        y0,
+    };
+
+    if method.starts_with("lambertconformalconic")
+        && (parameter(&["scalefactor"]).unwrap_or(1.0) - 1.0).abs() < f64::EPSILON
+    {
+        let lat1 = parameter(&["standardparallel1"]).unwrap_or(lat0);
+        let lat2 = parameter(&["standardparallel2"]).unwrap_or(lat1);
+        return Some(WktCrs::Projection(parameters(Method::Conic, lat1, lat2, 1.0)));
+    }
+    if method == "transversemercator" && lat0 == 0.0 {
+        let k0 = parameter(&["scalefactor"]).unwrap_or(1.0);
+        return Some(WktCrs::Projection(parameters(Method::Transverse, 0.0, 0.0, k0)));
+    }
+    if method.starts_with("mercatorauxiliarysphere") || method.starts_with("popularvisualisation") {
+        return Some(WktCrs::Epsg(3857));
+    }
+
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_units_factor_as_a_float_parser_reads_it() {
-        for text in ["1", "0.3048", "0.304800609601219", "1200.0", "0.01", ".5"] {
-            assert_eq!(decimal(text.as_bytes()), text.parse::<f64>().ok(), "{text}");
-        }
-        assert_eq!(decimal(b"1e3"), None);
-        assert_eq!(decimal(b""), None);
-    }
 
     #[test]
     fn proj4_definitions_and_names() {
@@ -267,5 +408,14 @@ mod tests {
         assert_eq!(read("+init=epsg:3857").code, Some(3857));
         assert_eq!(read("EPSG:3857").code, Some(3857));
         assert_eq!(read("+proj=tmerc +lat_0=0").code, None);
+    }
+
+    #[test]
+    fn lambert_93_by_its_names() {
+        for name in ["RGF93_Lambert_93", "RGF93 / Lambert-93", "Lambert93", "LAMBERT 93"] {
+            assert!(names_lambert_93(name), "{name}");
+        }
+        assert!(names_lambert_93("Lambert\u{a0}93"));
+        assert!(!names_lambert_93("Lambert zone II"));
     }
 }

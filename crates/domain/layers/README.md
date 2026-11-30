@@ -19,6 +19,7 @@ cargo bench -p isard-layers     # what reading and styling a city's, a mountain'
 | `vector_tiles::prepare` | the task that prepares a tile for the engine in one call (read, styled, cut, made ready for the GPU): the basemap workers' and the native application's |
 | `maplibre_style` | a MapLibre style's layers, their expressions, legacy functions and filters compiled once and evaluated as MapLibre evaluates them, translated into the style of each feature's primitive (`isard-data::style`) |
 | `city` | which buildings are landmarks (a point of interest in them, and their parts), the roof OpenStreetMap's `roof:shape` says, the buildings extruded with their roofs (`city::extrusion`) |
+| `coordinate_grids` | the MGRS grid (`mgrs`) and a projected CRS's grid (`crs`): a view's lines and labels, made with `isard-geodesy`'s projections and squares; the SDK's `addMgrsGrid` and `addCrsGrid` through the geodesy module (`bindings/geodesy`), checked against `tests/fixtures/coordinate-grids.json` |
 
 The other modules of the target (`labels`, `lidar`, `fields`, `imagery`, `backdrop`, `relief`, `feature_layers`,
 `xyz`, the rest of `city`) come here as they are ported: see [the target architecture](../../../docs/contribute/target.md).

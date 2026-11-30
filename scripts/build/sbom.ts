@@ -29,6 +29,7 @@ const MODULES: [module: string, crate: string, features: string][] = [
   ['isard_basis_bg.wasm', 'isard-tiles3d', 'module,basis'],
   ['isard_vector_tiles_bg.wasm', 'isard-bindings-vector-tiles', ''],
   ['isard_grid_bg.wasm', 'isard-weather', 'module'],
+  ['isard_coordinate_grids_bg.wasm', 'isard-bindings-coordinate-grids', ''],
 ];
 
 interface Component {

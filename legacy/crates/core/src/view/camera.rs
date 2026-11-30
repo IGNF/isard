@@ -76,8 +76,8 @@ pub const GLOBE_NONE: f64 = 7.0;
 /// Levels the blend into the plane is put off by, at most, under a tilted camera: the sphere stays up to zoom 10 for a
 /// view along the horizon (the f32 positions of the sphere are still exact to a tenth of a pixel there)
 pub const GLOBE_TILT_LEVELS: f64 = 3.0;
-/// Mercator latitude limit
-pub const MAX_LAT: f64 = 85.051_128_779_806_59;
+/// Mercator latitude limit: Web Mercator's, `isard-geodesy`'s (the camera moves to `isard-map` with slice 7)
+pub const MAX_LAT: f64 = isard_geodesy::crs::WEB_MERCATOR_MAX_LATITUDE;
 
 /// The map camera as the page sets it (`MapLibre` conventions): where it looks, how close and how tilted, the
 /// viewport and the projection. `view` turns it into the matrices of a frame; `clamp` keeps it in its limits.

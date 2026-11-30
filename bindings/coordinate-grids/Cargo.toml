@@ -1,0 +1,26 @@
+[package]
+name = "isard-bindings-coordinate-grids"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The coordinate grids module (isard_coordinate_grids_bg.wasm): the MGRS grid's and a projected CRS's lines and labels for a view, isard-layers' coordinate grids exposed to JavaScript, fetched with the first grid"
+
+# One WebAssembly file, built by scripts/build/build.ts and fetched next to the bundles
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+glam.workspace = true
+# The UTM zones' lines go through the projections a point at a time: their sine and cosine together
+isard-geodesy = { path = "../../crates/domain/geodesy", features = ["libm-sincos"] }
+isard-layers = { path = "../../crates/domain/layers" }
+# A page's CRS called back with arrays of points
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

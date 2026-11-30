@@ -1,22 +1,28 @@
 import { describe, expect, test } from 'bun:test';
-import { addCrsGrid, type CrsGridHost } from '../../src/cartography/crs-grid.ts';
+import { addCrsGrid, type CrsGridHost } from '../../src/cartography/coordinate-grids.ts';
 import type { Feature } from '../../src/data/features.ts';
 import { getCrs } from '../../src/geodesy/crs.ts';
 import { typedCoordinates } from '../../src/ui/search.ts';
 
-/** A map over Paris, its view `bounds`, its layers recording their data */
+/** A map over Paris, its view `bounds`, its layers holding their data now (in the order they were added), and how
+ * many times each kind of layer had its data set */
 const host = (bounds: [number, number, number, number], perPixel: number) => {
   const data: { lines: Feature[][]; labels: Feature[][]; fills: Feature[][] } = { lines: [], labels: [], fills: [] };
+  const sets = { lines: 0, labels: 0, fills: 0 };
   const moves: (() => void)[] = [];
   const layer = (kind: 'lines' | 'labels' | 'fills', first: Feature[]) => {
-    data[kind].push(first);
+    const index = data[kind].push(first) - 1;
 
     return {
-      setData: (d: Feature[]) => data[kind].push(d),
+      setData: (d: Feature[]) => {
+        data[kind][index] = d;
+        sets[kind] += 1;
+      },
       remove: () => undefined,
     };
   };
   const map = {
+    coordinateGridsUrl: new URL('../../src/wasm/isard_coordinate_grids_bg.wasm', import.meta.url),
     getBounds: () => bounds,
     metersPerPixel: () => perPixel,
     addLines: (o: { data: Feature[] }) => layer('lines', o.data),
@@ -29,13 +35,15 @@ const host = (bounds: [number, number, number, number], perPixel: number) => {
     },
   } as unknown as CrsGridHost;
 
-  return { map, data, moves };
+  return { map, data, sets, moves };
 };
 
 describe('CRS grid', () => {
-  test("Lambert-93's lines every round step over the view, each straight in Lambert-93, labelled in kilometres", () => {
+  test("Lambert-93's lines every round step over the view, each straight in Lambert-93, labelled in kilometres", async () => {
     const { map, data } = host([2.3, 48.83, 2.4, 48.89], 10);
     const grid = addCrsGrid(map);
+
+    await grid.ready;
     const l93 = getCrs('EPSG:2154');
 
     // 10 m a pixel: lines every 1 km (150 px rounded)
@@ -52,28 +60,31 @@ describe('CRS grid', () => {
     expect(data.labels[0]?.[0]?.properties).toMatchObject({ text: expect.stringMatching(/^\d[\d\s ]* km$/) });
   });
 
-  test('a step of its own, metres under 1 km; the step grows past 40 lines; made again as the camera stops', () => {
+  test('a step of its own, metres under 1 km; the step grows past 40 lines; made again as the camera stops', async () => {
     const fine = host([2.34, 48.85, 2.345, 48.853], 1);
 
-    addCrsGrid(fine.map, { spacing: 100 });
+    await addCrsGrid(fine.map, { spacing: 100 }).ready;
     expect(fine.data.labels[0]?.[0]?.properties).toMatchObject({ text: expect.stringMatching(/ m$/) });
 
     // France at 10 m a pixel: tenfold steps until 40 lines at most
     const wide = host([-5, 42, 8, 51], 10);
     const grid = addCrsGrid(wide.map, { labels: false });
 
+    await grid.ready;
     expect(grid.spacing).toBeGreaterThanOrEqual(10_000);
     expect(wide.data.lines[0]?.length).toBeLessThanOrEqual(82);
     expect(wide.data.labels).toEqual([]);
     wide.moves.forEach((move) => {
       move();
     });
-    expect(wide.data.lines).toHaveLength(2);
+    expect(wide.sets.lines).toBe(2);
   });
 
-  test("kept to Lambert-93's area on a view of the world; Web Mercator's grid past its poles", () => {
+  test("kept to Lambert-93's area on a view of the world; Web Mercator's grid past its poles", async () => {
     const world = host([-180, -90, 180, 90], 50_000);
     const grid = addCrsGrid(world.map, { labels: false });
+
+    await grid.ready;
     const [xmin = 0, ymin = 0, xmax = 0, ymax = 0] = grid.area ?? [];
     const l93 = getCrs('EPSG:2154');
     const points = (world.data.lines[0] ?? []).flatMap((f) =>
@@ -99,13 +110,17 @@ describe('CRS grid', () => {
     const mercator = host([-180, -90, 180, 90], 50_000);
     const lines = addCrsGrid(mercator.map, { crs: 'EPSG:3857', labels: false });
 
+    await lines.ready;
+
     expect(lines.area).toBeUndefined();
     expect(mercator.data.lines[0]?.length).toBeGreaterThan(4);
   });
 
-  test("the footprint: Lambert-93's rectangle shaded and edged under the lines, its edges straight in Lambert-93", () => {
+  test("the footprint: Lambert-93's rectangle shaded and edged under the lines, its edges straight in Lambert-93", async () => {
     const { map, data } = host([-5, 42, 8, 51], 2000);
     const grid = addCrsGrid(map, { footprint: true, labels: false });
+
+    await grid.ready;
     const [xmin = 0, ymin = 0, xmax = 0, ymax = 0] = grid.area ?? [];
     const l93 = getCrs('EPSG:2154');
     const shade = data.fills[0]?.[0]?.geometry;

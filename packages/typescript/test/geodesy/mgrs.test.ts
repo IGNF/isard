@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { addMgrsGrid, type MgrsGridHost } from '../../src/cartography/mgrs-grid.ts';
+import { addMgrsGrid, type MgrsGridHost } from '../../src/cartography/coordinate-grids.ts';
 import type { Feature } from '../../src/data/features.ts';
-import { fromMgrs, fromUtm, latitudeBand, toMgrs, toUtm, utmZone } from '../../src/geodesy/mgrs.ts';
+import { fromMgrs, fromUtm, latitudeBand, toMgrs, toUtm, utmZone } from '../../src/geodesy/geodesy.api.ts';
 import type { LonLat } from '../../src/types.ts';
 import { typedCoordinates } from '../../src/ui/search.ts';
 
@@ -66,10 +66,11 @@ describe('UTM and MGRS', () => {
   });
 });
 
-/** A map over `bounds`, its layers recording their data */
+/** A map over `bounds`, its layers recording each data they are given */
 const host = (bounds: [number, number, number, number], perPixel: number) => {
   const data: { lines: Feature[][]; labels: Feature<{ text: string }>[][] } = { lines: [], labels: [] };
   const map = {
+    coordinateGridsUrl: new URL('../../src/wasm/isard_coordinate_grids_bg.wasm', import.meta.url),
     getBounds: () => bounds,
     metersPerPixel: () => perPixel,
     addLines: (o: { data: Feature[] }) => {
@@ -91,25 +92,31 @@ const host = (bounds: [number, number, number, number], perPixel: number) => {
 const texts = (features: Feature<{ text: string }>[] | undefined) => (features ?? []).map((f) => f.properties.text);
 
 describe('MGRS grid', () => {
-  test('far out, the zones and bands named', () => {
+  test('far out, the zones and bands named', async () => {
     const { map, data } = host([-5, 42, 8, 51], 5000);
+    const grid = addMgrsGrid(map);
 
-    expect(addMgrsGrid(map).spacing).toBe(0);
-    expect(texts(data.labels[0])).toEqual(expect.arrayContaining(['30T', '31U', '32T']));
+    await grid.ready;
+    expect(grid.spacing).toBe(0);
+    expect(texts(data.labels.at(-1))).toEqual(expect.arrayContaining(['30T', '31U', '32T']));
   });
 
-  test("the 100 km squares named, then the kilometre lines straight in the zone's projection", () => {
+  test("the 100 km squares named, then the kilometre lines straight in the zone's projection", async () => {
     const wide = host([1, 48, 4, 50], 500);
+    const wideGrid = addMgrsGrid(wide.map);
 
-    expect(addMgrsGrid(wide.map).spacing).toBe(100_000);
-    expect(texts(wide.data.labels[0])).toEqual(expect.arrayContaining(['DP', 'DQ', 'EQ']));
+    await wideGrid.ready;
+    expect(wideGrid.spacing).toBe(100_000);
+    expect(texts(wide.data.labels.at(-1))).toEqual(expect.arrayContaining(['DP', 'DQ', 'EQ']));
 
     const near = host([2.28, 48.85, 2.31, 48.87], 5);
+    const nearGrid = addMgrsGrid(near.map);
 
-    expect(addMgrsGrid(near.map).spacing).toBe(1000);
+    await nearGrid.ready;
+    expect(nearGrid.spacing).toBe(1000);
 
     // The first line: a line of easting, its points along it
-    const first = near.data.lines[0]?.[0]?.geometry;
+    const first = near.data.lines.at(-1)?.[0]?.geometry;
     const eastings =
       first?.type === 'LineString' ? first.coordinates.map(([lon = 0, lat = 0]) => toUtm([lon, lat], 31).easting) : [];
 
@@ -117,6 +124,6 @@ describe('MGRS grid', () => {
 
     expect(Math.max(...eastings) - Math.min(...eastings)).toBeLessThan(1e-3);
     expect(Math.round(eastings[0] ?? 0) % 1000).toBe(0);
-    expect(texts(near.data.labels[0])).toEqual(expect.arrayContaining(['48', '12']));
+    expect(texts(near.data.labels.at(-1))).toEqual(expect.arrayContaining(['48', '12']));
   });
 });

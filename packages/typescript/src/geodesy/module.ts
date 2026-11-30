@@ -5,9 +5,15 @@
  * that `getCrs`, `reproject` and the rest stay synchronous, without a URL to resolve, and a map without a CRS never
  * pays for them. A worker gets the page's compiled module in a message (`loadGeodesy`) instead, once the page has
  * compiled it (`onGeodesy`): the workers' bundles leave the bytes out.
+ *
+ * MGRS and the `.prj` reading are a second module (`bindings/geodesy-texts`, `wasm/isard_geodesy_texts_wasm.js`),
+ * embedded the same way and compiled at their first call (`geodesyTexts()`), so that a CRS's first conversion compiles
+ * the projections alone. The page alone uses it.
  */
 
 import { Converter, initSync, out } from '../wasm/isard_geodesy.js';
+import { fromMgrs, initSync as initTexts, readWkt, toMgrs } from '../wasm/isard_geodesy_texts.js';
+import embeddedTexts from '../wasm/isard_geodesy_texts_wasm.js';
 import embedded from '../wasm/isard_geodesy_wasm.js';
 
 export { Converter };
@@ -49,6 +55,74 @@ export const geodesy = (): void => {
   if (embedded === undefined)
     throw new Error('isard: the geodesy module is not loaded (a worker gets it from the page)');
   loadGeodesy(new WebAssembly.Module(decode(embedded)));
+  prepareTexts();
+};
+
+/** Whether the texts module is instantiated, or being compiled off the page's work */
+const texts: { ready: boolean; compiling?: Promise<void> } = { ready: false };
+
+/** Instantiates the texts module once compiled, unless a call already compiled it */
+const startTexts = (module: WebAssembly.Module): void => {
+  if (texts.ready) return;
+  initTexts({ module });
+  texts.ready = true;
+};
+
+/** A page that uses a CRS may well read MGRS or a `.prj` next: the texts module compiled when the page is idle
+ * (`requestIdleCallback`, else a task: Safari has none), off the work of a frame, so that their first call finds it
+ * ready. A page without a CRS never compiles it */
+const prepareTexts = (): void => {
+  const bytes = embeddedTexts;
+
+  if (bytes === undefined || texts.ready || texts.compiling) return;
+
+  const idle = (globalThis as { requestIdleCallback?: (f: () => void) => void }).requestIdleCallback;
+  const later = idle ?? ((f: () => void) => setTimeout(f, 0));
+  // Each function of a module is compiled by the engine at its first call (V8's lazy compilation): one call of each,
+  // there too, so that the page's first reading pays none of it
+  const warm = () => {
+    toMgrs(2.29, 48.86, 5);
+    fromMgrs('31U DQ 48 11');
+    readWkt('PROJCS["",GEOGCS["",DATUM["",SPHEROID["",6378137,298.257222101]]],PROJECTION["Transverse_Mercator"]]');
+  };
+  const compile = () => {
+    texts.compiling = WebAssembly.compile(decode(bytes)).then((module) => {
+      startTexts(module);
+      later(warm);
+    });
+  };
+
+  later(compile);
+};
+
+/** The texts module ready (MGRS, the `.prj` reading): compiled from the package's bytes at the first call when the
+ * page has not already compiled it at idle, on the page */
+export const geodesyTexts = (): void => {
+  if (texts.ready) return;
+  if (embeddedTexts === undefined) throw new Error("isard: MGRS and the .prj reading are the page's, not a worker's");
+  startTexts(new WebAssembly.Module(decode(embeddedTexts)));
+};
+
+/** The geodesy module being compiled ahead of its first call (`prepareGeodesy`) */
+const ahead: { geodesy?: Promise<void> } = {};
+
+/**
+ * Both modules compiled off the page's work, ahead of a reading that will need them: a file with its `.prj` (a
+ * Shapefile, a GeoPackage) starts this as its download starts, so that its parse finds them ready. A call that comes
+ * first compiles synchronously, as without it; a compilation that fails here is left to that call to report
+ */
+export const prepareGeodesy = (): Promise<void> => {
+  const bytes = embedded;
+  const textBytes = embeddedTexts;
+
+  if (bytes !== undefined && !state.module) {
+    ahead.geodesy ??= WebAssembly.compile(decode(bytes)).then(loadGeodesy, () => undefined);
+  }
+  if (textBytes !== undefined && !texts.ready) {
+    texts.compiling ??= WebAssembly.compile(decode(textBytes)).then(startTexts, () => undefined);
+  }
+
+  return Promise.all([ahead.geodesy, texts.compiling]).then(() => undefined);
 };
 
 /** Calls `f` with the compiled module, now if it is, else once a CRS has compiled it: what a worker is sent */

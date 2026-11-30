@@ -4,7 +4,8 @@
  */
 
 import { child, children, childText, parseXml } from '../data/xml.ts';
-import { epsgCode, isGeographic } from '../geodesy/crs.ts';
+import { isGeographic } from '../geodesy/crs.ts';
+import { epsgCode } from '../geodesy/geodesy.api.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { METRES_PER_DEGREE } from '../util/geo.ts';
 import type { TileGrid, TileMatrix } from './grid.ts';
