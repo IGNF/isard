@@ -8,6 +8,7 @@
  */
 
 import { type CrsLike, crsOfWkt, reproject } from '../geodesy/crs.ts';
+import { prepareGeodesy } from '../geodesy/module.ts';
 import { request } from '../util/fetch.ts';
 import type { Feature, FeatureCollection, Geometry, Position, Properties } from './features.ts';
 import { unzip } from './zip.ts';
@@ -314,7 +315,12 @@ export const loadShapefile = async <P = Properties>(
 
       return response?.ok ? new Uint8Array(await response.arrayBuffer()) : undefined;
     };
-    const parts = await Promise.all(['shp', 'dbf', 'prj', 'cpg'].map(sibling));
+    const downloads = Promise.all(['shp', 'dbf', 'prj', 'cpg'].map(sibling));
+
+    // Its .prj read by the geodesy modules: compiled while its parts download, once their requests are sent
+    void prepareGeodesy();
+
+    const parts = await downloads;
     const files = new Map(
       ['a.shp', 'a.dbf', 'a.prj', 'a.cpg'].flatMap((f, i) => {
         const bytes = parts[i];
@@ -331,7 +337,12 @@ export const loadShapefile = async <P = Properties>(
 
     return source instanceof Blob ? source.arrayBuffer() : source;
   };
-  const archive = await bytes();
+  const download = bytes();
+
+  // Its .prj read by the geodesy modules: compiled while it downloads, once its request is sent
+  void prepareGeodesy();
+
+  const archive = await download;
   const files = new Map(unzip(archive).map((entry) => [entry.name, entry.bytes] as const));
 
   return parseShapefile(await partsOf(files, name), parse);

@@ -103,6 +103,28 @@ export const geodesyTexts = (): void => {
   startTexts(new WebAssembly.Module(decode(embeddedTexts)));
 };
 
+/** The geodesy module being compiled ahead of its first call (`prepareGeodesy`) */
+const ahead: { geodesy?: Promise<void> } = {};
+
+/**
+ * Both modules compiled off the page's work, ahead of a reading that will need them: a file with its `.prj` (a
+ * Shapefile, a GeoPackage) starts this as its download starts, so that its parse finds them ready. A call that comes
+ * first compiles synchronously, as without it; a compilation that fails here is left to that call to report
+ */
+export const prepareGeodesy = (): Promise<void> => {
+  const bytes = embedded;
+  const textBytes = embeddedTexts;
+
+  if (bytes !== undefined && !state.module) {
+    ahead.geodesy ??= WebAssembly.compile(decode(bytes)).then(loadGeodesy, () => undefined);
+  }
+  if (textBytes !== undefined && !texts.ready) {
+    texts.compiling ??= WebAssembly.compile(decode(textBytes)).then(startTexts, () => undefined);
+  }
+
+  return Promise.all([ahead.geodesy, texts.compiling]).then(() => undefined);
+};
+
 /** Calls `f` with the compiled module, now if it is, else once a CRS has compiled it: what a worker is sent */
 export const onGeodesy = (f: (module: WebAssembly.Module) => void): void => {
   if (state.module) f(state.module);
