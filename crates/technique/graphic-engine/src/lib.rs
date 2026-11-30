@@ -4,11 +4,14 @@
 //! - `formats`: the generic binary formats, read without giving a map's meaning to what they hold (protobuf today)
 //! - `renderer`: what is done with the data before the GPU draws them (today the styles of a vector tile's features
 //!   packed into texels)
+//! - `scene`: what to draw, without a GPU: fills triangulated and lines cut into pieces, rings and lines cut to a tile,
+//!   lines simplified
 //!
-//! The other modules of the engine (`spatial`, `streaming`, `scene`, `shaders`, `time`) come here as they are ported:
+//! The other modules of the engine (`spatial`, `streaming`, `shaders`, `time`) come here as they are ported:
 //! see `docs/contribute/target.md`.
 
 #![forbid(unsafe_code)]
 
 pub mod formats;
 pub mod renderer;
+pub mod scene;

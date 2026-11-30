@@ -1,263 +1,22 @@
-/** A vector tile cut into geometry for the engine: the fills, lines and buildings of `vectors()` with their style per
- * feature (evaluated by the vector tiles module, `isard-layers::vector_tiles::styles`, which also says what each
- * feature is cut as), made ready for the GPU by the vector tiles module */
+/** A vector tile prepared for the engine by the vector tiles module, in one call (`isard-layers::vector_tiles::prepare`):
+ * the fills, lines and buildings of `vectors()` styled per feature, cut to the tile and made ready for the GPU, copied
+ * out of the module's memory into one buffer handed over to the page; or their styles alone, the style's paint changed */
 
-import { clipLine, clipRing } from '../../cartography/clip.ts';
-import { type RoofMode, roofHeightOf, roofNumber, roofShapeOf } from '../../city/roofs.ts';
+import type { RoofMode } from '../../city/roofs.ts';
 import type { Value } from '../../data/mvt.ts';
-import { metresAt, tileUrl } from '../../util/geo.ts';
-import { styleVectorTile, tessellateVectorTile, VectorStyle, VectorTileAt } from '../../wasm/isard_vector_tiles.js';
+import { tileUrl } from '../../util/geo.ts';
+import {
+  preparedVectorTileArrays,
+  prepareVectorTile,
+  RoofMode as Roofs,
+  styleVectorTile,
+  VectorStyle,
+  VectorTileAt,
+  vectorTilesMemory,
+} from '../../wasm/isard_vector_tiles.js';
 import { loadVectorTilesModule, recoverFromTrap, vectorTilesModule } from './module.ts';
-import type { TileMesh, TileStyles, TileVectors, WorkOf } from './protocol.ts';
+import type { TileStyles, TileVectors, WorkOf } from './protocol.ts';
 import { aborted, type Renderer, renderers, tile, tileBytes } from './tiles.ts';
-
-/** A building's roof for the engine: its shape's number (`roofShapeOf`; 0 none) and height (`roofHeightOf`) */
-export const roofOf = (properties: Record<string, Value>, mode: RoofMode): [number, number] => {
-  const shape = roofShapeOf(properties, mode);
-
-  return [shape === undefined ? 0 : (roofNumber(shape) ?? 0), roofHeightOf(properties)];
-};
-
-/** Tile units of a quarter pixel (a tile is drawn 512 pixels across at its zoom): what lines are simplified to */
-const SIMPLIFY_EXTENT_SHARE = 1 / 2048;
-
-/**
- * A line with the points dropped that lie within `tolerance` of the line through their neighbours kept (Douglas–
- * Peucker): a sequence of photos every few metres (Panoramax's) drawn as many pieces under a pixel, each as wide as the
- * line, covered a pixel ten times over
- */
-export const simplifyLine = (line: ArrayLike<number>, tolerance: number): number[] => {
-  const count = line.length / 2;
-
-  if (count <= 2) return Array.from(line);
-
-  const keep = new Uint8Array(count);
-  const stack: [number, number][] = [[0, count - 1]];
-  const square = tolerance * tolerance;
-
-  keep[0] = 1;
-  keep[count - 1] = 1;
-  while (stack.length > 0) {
-    const [a, b] = stack.pop() ?? [0, 0];
-    const [ax, ay, bx, by] = [line[a * 2] ?? 0, line[a * 2 + 1] ?? 0, line[b * 2] ?? 0, line[b * 2 + 1] ?? 0];
-    const [dx, dy] = [bx - ax, by - ay];
-    const length = dx * dx + dy * dy;
-    let [far, farthest] = [-1, square];
-
-    for (let i = a + 1; i < b; i += 1) {
-      const [px, py] = [(line[i * 2] ?? 0) - ax, (line[i * 2 + 1] ?? 0) - ay];
-      // Squared distance to the segment a–b (to a when it is a point)
-      const t = length > 0 ? Math.max(0, Math.min(1, (px * dx + py * dy) / length)) : 0;
-      const d = (px - t * dx) ** 2 + (py - t * dy) ** 2;
-
-      if (d > farthest) [far, farthest] = [i, d];
-    }
-    if (far >= 0) {
-      keep[far] = 1;
-      stack.push([a, far], [far, b]);
-    }
-  }
-
-  return Array.from(line).filter((_, i) => keep[i >> 1] === 1);
-};
-
-/**
- * The geometry of a feature of a tile of the source's level in the units of its tile `d` levels deeper at (`ox`, `oy`)
- * among the `2^d × 2^d` it holds (overzoom); undefined if none of it lies in that tile (its points' bounds outside
- * it or along its edge: nothing left once cut to it)
- */
-const overzoomed = (
-  geometry: readonly ArrayLike<number>[],
-  extent: number,
-  d: number,
-  ox: number,
-  oy: number,
-): number[][] | undefined => {
-  const scale = 2 ** d;
-  const [x0, y0] = [ox * extent, oy * extent];
-  const bounds = [
-    Number.POSITIVE_INFINITY,
-    Number.POSITIVE_INFINITY,
-    Number.NEGATIVE_INFINITY,
-    Number.NEGATIVE_INFINITY,
-  ];
-
-  geometry.forEach((part) => {
-    for (let i = 0; i + 1 < part.length; i += 2) {
-      const [px, py] = [(part[i] ?? 0) * scale - x0, (part[i + 1] ?? 0) * scale - y0];
-
-      bounds[0] = Math.min(bounds[0] ?? px, px);
-      bounds[1] = Math.min(bounds[1] ?? py, py);
-      bounds[2] = Math.max(bounds[2] ?? px, px);
-      bounds[3] = Math.max(bounds[3] ?? py, py);
-    }
-  });
-
-  const [minX = 0, minY = 0, maxX = 0, maxY = 0] = bounds;
-
-  if (maxX <= 0 || maxY <= 0 || minX >= extent || minY >= extent) return undefined;
-
-  return geometry.map((part) => Array.from(part, (v, i) => v * scale - (i % 2 === 0 ? x0 : y0)));
-};
-
-/** The fills, lines and circles of the tile (`x`, `y` of `n` across) cut for the engine, sublayer after sublayer */
-const geometrySink = (x: number, y: number, n: number) => {
-  const fills: Record<
-    'points' | 'ringStart' | 'polygonStart' | 'feature' | 'roofs' | 'roofHeights' | 'roofOutlines' | 'roofOutlineStart',
-    number[]
-  > = {
-    points: [],
-    ringStart: [],
-    polygonStart: [],
-    feature: [],
-    // Per polygon, its block's roof (`roofOf`; flat for a fill), and the whole outline of a building the tile cuts
-    // (its roof built over it: its ridges go on in the next tile)
-    roofs: [],
-    roofHeights: [],
-    roofOutlines: [],
-    roofOutlineStart: [],
-  };
-  const lines: Record<'points' | 'start' | 'feature', number[]> = { points: [], start: [], feature: [] };
-  /** The points of the circle sublayers (Mercator), each with its styled feature */
-  const circles: Record<'points' | 'feature', number[]> = { points: [], feature: [] };
-  /** The first polygon, line and circle of each sublayer */
-  const starts: Record<'fill' | 'line' | 'circle', number[]> = { fill: [], line: [], circle: [] };
-
-  /** A point of the tile in Mercator */
-  const mercator = (px: number, py: number, extent: number): [number, number] => [
-    (x + px / extent) / n,
-    (y + py / extent) / n,
-  ];
-
-  /** A polygon of styled feature `f` starts, with its roof */
-  const polygon = (f: number, roof: number, roofHeight: number) => {
-    fills.polygonStart.push(fills.ringStart.length);
-    fills.feature.push(f);
-    fills.roofs.push(roof);
-    fills.roofHeights.push(roofHeight);
-    fills.roofOutlineStart.push(fills.roofOutlines.length / 2);
-  };
-
-  /** Where each sublayer's polygons, lines and circles end so far (the next one's start) */
-  const mark = () => {
-    starts.fill.push(fills.polygonStart.length);
-    starts.line.push(lines.start.length);
-    starts.circle.push(circles.feature.length);
-  };
-
-  return {
-    /** The next sublayer starts */
-    sublayer: mark,
-    /** A background: the whole tile filled */
-    background: (f: number) => {
-      polygon(f, 0, Number.NaN);
-      fills.ringStart.push(fills.points.length / 2);
-      fills.points.push(x / n, y / n, (x + 1) / n, y / n, (x + 1) / n, (y + 1) / n, x / n, (y + 1) / n);
-    },
-    /** Each point inside the tile (one on its edge is the next tile's too: drawn once) */
-    circles: (geometry: readonly ArrayLike<number>[], f: number, extent: number) => {
-      geometry.forEach((part) => {
-        for (let i = 0; i + 1 < part.length; i += 2) {
-          const [px = 0, py = 0] = [part[i], part[i + 1]];
-
-          if (px < 0 || py < 0 || px >= extent || py >= extent) continue;
-          circles.points.push(...mercator(px, py, extent));
-          circles.feature.push(f);
-        }
-      });
-    },
-    /** The parts of a feature as lines of `f` cut to the tile (`closed`: a polygon's rings, each closed: its outline) */
-    lines: (geometry: readonly ArrayLike<number>[], closed: boolean, f: number, extent: number) => {
-      geometry.forEach((part) => {
-        const line = closed && part.length >= 2 ? [...Array.from(part), part[0] ?? 0, part[1] ?? 0] : part;
-
-        clipLine(line, extent).forEach((clipped) => {
-          const run = simplifyLine(clipped, extent * SIMPLIFY_EXTENT_SHARE);
-
-          lines.start.push(lines.points.length / 2);
-          lines.feature.push(f);
-          for (let i = 0; i + 1 < run.length; i += 2)
-            lines.points.push(...mercator(run[i] ?? 0, run[i + 1] ?? 0, extent));
-        });
-      });
-    },
-    /** A feature's polygons cut to the tile, with their roof (a building's: the whole outline of one the tile cuts) */
-    polygons: (
-      geometry: readonly ArrayLike<number>[],
-      f: number,
-      [roof, roofHeight]: [number, number],
-      extent: number,
-    ) => {
-      let outline = false;
-
-      geometry.forEach((ring) => {
-        // Twice the signed area: positive for a ring turning clockwise on screen, an outline (as `polygons`)
-        let area = 0;
-
-        for (let i = 0; i + 1 < ring.length; i += 2) {
-          const j = (i + 2) % ring.length;
-
-          area += (ring[i] ?? 0) * (ring[j + 1] ?? 0) - (ring[j] ?? 0) * (ring[i + 1] ?? 0);
-        }
-        if (area === 0) return;
-        // A hole of an outline cut away: dropped
-        if (area < 0 && !outline) return;
-
-        const clipped = clipRing(ring, extent);
-
-        if (area > 0) outline = clipped.length >= 6;
-        if (clipped.length < 6) return;
-        if (area > 0) {
-          polygon(f, roof, roofHeight);
-          // A building with a sloped roof the tile cuts: its whole outline (a flat one's as the tile cuts it)
-          if (roof > 1 && Array.from(ring).some((v) => v < 0 || v > extent)) {
-            for (let i = 0; i + 1 < ring.length; i += 2)
-              fills.roofOutlines.push(...mercator(ring[i] ?? 0, ring[i + 1] ?? 0, extent));
-          }
-        }
-        fills.ringStart.push(fills.points.length / 2);
-        for (let i = 0; i + 1 < clipped.length; i += 2)
-          fills.points.push(...mercator(clipped[i] ?? 0, clipped[i + 1] ?? 0, extent));
-      });
-    },
-    /** The geometry once every sublayer is in, as `TileVectors` takes it (the ends of the last ones closed) */
-    done: (): Pick<TileVectors, 'fills' | 'lines' | 'circles' | 'tile'> => {
-      mark();
-      fills.ringStart.push(fills.points.length / 2);
-      fills.polygonStart.push(fills.ringStart.length - 1);
-      fills.roofOutlineStart.push(fills.roofOutlines.length / 2);
-      lines.start.push(lines.points.length / 2);
-
-      return {
-        fills: {
-          points: Float64Array.from(fills.points),
-          ringStart: Uint32Array.from(fills.ringStart),
-          polygonStart: Uint32Array.from(fills.polygonStart),
-          feature: Uint32Array.from(fills.feature),
-          fillStart: Uint32Array.from(starts.fill),
-          roofs: Uint8Array.from(fills.roofs),
-          roofHeights: Float32Array.from(fills.roofHeights),
-          roofOutlines: Float64Array.from(fills.roofOutlines),
-          roofOutlineStart: Uint32Array.from(fills.roofOutlineStart),
-          // Metres per Mercator unit at the tile's middle (its latitude's)
-          roofMetres: metresAt((y + 0.5) / n),
-        },
-        lines: {
-          points: Float64Array.from(lines.points),
-          start: Uint32Array.from(lines.start),
-          feature: Uint32Array.from(lines.feature),
-          lineStart: Uint32Array.from(starts.line),
-        },
-        circles: {
-          points: Float64Array.from(circles.points),
-          feature: Uint32Array.from(circles.feature),
-          circleStart: Uint32Array.from(starts.circle),
-        },
-        tile: Float64Array.of(x / n, y / n, (x + 1) / n, (y + 1) / n),
-      };
-    },
-  };
-};
 
 /** Operators of the styles' expressions the module does not know, already reported */
 const unsupported = new Set<string>();
@@ -276,14 +35,10 @@ const compiledStyle = (r: Renderer): VectorStyle => {
       unsupported.add(op);
       console.warn(`isard: the style expression "${op}" is not supported`);
     });
-  r.style = { value, instance: vectorTilesModule.instance, raised: value.raised() };
+  r.style = { value, instance: vectorTilesModule.instance };
 
   return value;
 };
-
-/** Per layer of a renderer, 1 if its polygons are raised into buildings (`tessellateVectorTile`), as the module
- * compiled its style for the last tile */
-export const raisedLayers = (r: Renderer): Uint8Array => r.style?.raised ?? new Uint8Array(r.layers.length);
 
 /** A call of the vector tiles module; a trap of it (its instance made again) an error of the tile */
 const moduleCall = <T>(tileAt: string, call: () => T): T => {
@@ -291,172 +46,202 @@ const moduleCall = <T>(tileAt: string, call: () => T): T => {
     return call();
   } catch (error) {
     if (recoverFromTrap(error)) {
-      throw new Error(`isard: the vector tiles module trapped styling the vector tile ${tileAt}`, { cause: error });
+      throw new Error(`isard: the vector tiles module trapped on the vector tile ${tileAt}`, { cause: error });
     }
 
     throw error;
   }
 };
 
-/** What a styled feature is cut as, as `StyledVectorTile.features` numbers it */
-const CUT = { fill: 0, background: 1, line: 2, circle: 3, extrusion: 4, outline: 5 } as const;
+/** The module's `RoofMode` of the SDK's */
+const ROOF_MODES: Record<RoofMode, Roofs> = { data: Roofs.Data, generated: Roofs.Generated, flat: Roofs.Flat };
 
-/**
- * A tile's features in the renderer's layers as `vectors()` draws them, styled by the vector tiles module (from the
- * bytes of the tile of the source's deepest level past it: overzoom), and cut to the tile into `geometry` when given,
- * in the same order; undefined if the request was aborted
- */
-const styled = async (
-  r: Renderer,
-  work: WorkOf<'vectors'>,
-  geometry?: ReturnType<typeof geometrySink>,
-): Promise<(TileStyles & Pick<TileVectors, 'properties' | 'sublayer'>) | undefined> => {
-  const { z, x, y, id, priority, deepest = r.maxzoom, roofs: roofMode = 'data', covered = [] } = work;
-  // Past the source's deepest level: cut from its tile there
+/** A tile's source tile: its decoded layers (the properties of its features) and its bytes, from the tile of the
+ * source's deepest level past it (overzoom); undefined if the request was aborted */
+const sourceTile = async (r: Renderer, work: WorkOf<'vectors'>) => {
+  const { z, x, y, id, priority } = work;
   const d = Math.max(0, z - r.maxzoom);
-  const [vz, vx, vy] = [z - d, Math.floor(x / 2 ** d), Math.floor(y / 2 ** d)];
-  const [ox, oy] = [x - vx * 2 ** d, y - vy * 2 ** d];
-  const layers = await tile(tileUrl(r.tiles, vz, vx, vy), priority);
+  const layers = await tile(tileUrl(r.tiles, z - d, Math.floor(x / 2 ** d), Math.floor(y / 2 ** d)), priority);
 
   if (aborted.has(id)) return undefined;
   if (!(await loadVectorTilesModule()))
-    throw new Error(`isard: no vector tiles module to style the tile ${z}/${x}/${y}`);
-
-  const at = `${z}/${x}/${y}`;
-  // No tile there: its backgrounds alone
-  const bytes = (layers && tileBytes.get(layers)) ?? new Uint8Array();
+    throw new Error(`isard: no vector tiles module to prepare the tile ${z}/${x}/${y}`);
   // The renderer restyled or dropped while the tile was fetched: its style freed, the tile asked for again (a failed
   // request, not reported)
   if (renderers.get(work.key) !== r)
-    throw new Error(`isard: the style changed while the vector tile ${at} was fetched`);
+    throw new Error(`isard: the style changed while the vector tile ${z}/${x}/${y} was fetched`);
 
-  // Styled and read in a few calls, then freed (not after a trap: the objects went with the module's instance)
-  const out = moduleCall(at, () => {
-    const t = styleVectorTile(
-      compiledStyle(r),
-      bytes,
-      new VectorTileAt(z, x, y, r.maxzoom, deepest),
-      Float64Array.from(covered),
-    );
-
-    const read = {
-      styles: t.styles(),
-      patterns: t.patterns(),
-      features: geometry ? t.features() : new Uint32Array(),
-      names: geometry ? t.layerNames() : [],
-    };
-
-    t.free();
-
-    return read;
-  });
-  const properties: Record<string, Value>[] = [];
-  const sublayer: number[] = [];
-  let next = 0;
-
-  for (let f = 0; geometry && f * 4 < out.features.length; f += 1) {
-    const [s = 0, l = 0, index = 0, cut = 0] = out.features.subarray(f * 4, f * 4 + 4);
-
-    // The sublayers up to this feature's start
-    for (; next <= s; next += 1) geometry.sublayer();
-    sublayer.push(s);
-    if (cut === CUT.background) {
-      properties.push({});
-      geometry.background(f);
-      continue;
-    }
-
-    const data = layers?.get(out.names[l] ?? '');
-    const feature = data?.features[index];
-
-    properties.push(feature?.properties ?? {});
-    if (!data || !feature) continue;
-
-    // In the units of the tile asked for (the same as the source's but past its deepest level)
-    const parts = d > 0 ? overzoomed(feature.geometry, data.extent, d, ox, oy) : feature.geometry;
-
-    if (!parts) continue;
-    if (cut === CUT.circle) geometry.circles(parts, f, data.extent);
-    // A polygon's rings, closed: its outline (a fill's in a line of its sublayer)
-    else if (cut === CUT.line || cut === CUT.outline) {
-      geometry.lines(parts, cut === CUT.outline || feature.type === 3, f, data.extent);
-    } else {
-      const roof: [number, number] = cut === CUT.extrusion ? roofOf(feature.properties, roofMode) : [0, Number.NaN];
-
-      geometry.polygons(parts, f, roof, data.extent);
-    }
-  }
-  for (; geometry && next < r.layers.length; next += 1) geometry.sublayer();
-
-  return { styles: out.styles, patterns: out.patterns, properties, sublayer: Uint16Array.from(sublayer) };
+  // No tile there: its backgrounds alone
+  return { layers, bytes: (layers && tileBytes.get(layers)) ?? new Uint8Array() };
 };
 
 /** The styles alone of a tile's features in the renderer's layers, as `tileVectors` gives them (its paint changed:
  * the same features, in the same order) */
 export const tileStyles = async (r: Renderer, work: WorkOf<'vectors'>): Promise<TileStyles | undefined> => {
-  const out = await styled(r, work);
+  const source = await sourceTile(r, work);
 
-  return out && { styles: out.styles, patterns: out.patterns };
-};
+  if (!source) return undefined;
 
-/**
- * The fills, lines, circles and buildings of a tile's features in the renderer's layers, cut to the tile, in Mercator
- * [0, 1], each with its style (`isard_data::style`: its primitive's values at four zooms over the range the tile is
- * drawn at)
- */
-export const tileVectors = async (r: Renderer, work: WorkOf<'vectors'>): Promise<TileVectors | undefined> => {
-  const geometry = geometrySink(work.x, work.y, 2 ** work.z);
-  const out = await styled(r, work, geometry);
+  const { z, x, y, deepest = r.maxzoom, covered = [] } = work;
 
-  return out && { ...geometry.done(), ...out };
-};
-
-/** A cut tile made ready for the GPU by the vector tiles module (`raised`: per sublayer, whether its polygons are
- * extruded into blocks); undefined after a trap of the module (the engine then does it on the main thread) */
-export const tessellate = (out: TileVectors, raised: Uint8Array, prism: boolean): TileMesh | undefined => {
-  const { fills, lines } = out;
-
-  try {
-    const t = tessellateVectorTile(
-      fills.points,
-      fills.ringStart,
-      fills.polygonStart,
-      fills.feature,
-      fills.fillStart,
-      lines.points,
-      lines.start,
-      lines.feature,
-      lines.lineStart,
-      raised,
-      fills.roofs ?? new Uint8Array(),
-      fills.roofHeights ?? new Float32Array(),
-      fills.roofOutlines ?? new Float64Array(),
-      fills.roofOutlineStart ?? new Uint32Array(),
-      fills.roofMetres ?? 0,
-      prism,
-      out.tile ?? new Float64Array(),
+  return moduleCall(`${z}/${x}/${y}`, () => {
+    const t = styleVectorTile(
+      compiledStyle(r),
+      source.bytes,
+      new VectorTileAt(z, x, y, r.maxzoom, deepest),
+      Float64Array.from(covered),
     );
-    const mesh: TileMesh = {
-      vertices: t.vertices(),
-      indices: t.indices(),
-      fillRanges: t.fillRanges(),
-      prism: t.prism(),
-      pieces: t.pieces(),
-      lineTable: t.lineTable(),
-      lineRanges: t.lineRanges(),
-      blocks: t.blocks(),
-      blockIndices: t.blockIndices(),
-      blockRanges: t.blockRanges(),
-      bounds: t.bounds(),
-    };
+    const out = { styles: t.styles(), patterns: t.patterns() };
 
     t.free();
 
-    return mesh;
-  } catch (error) {
-    // A trap: the module made again for the next tiles, this one left to the main thread
-    if (recoverFromTrap(error)) return undefined;
+    return out;
+  });
+};
 
-    throw error;
+/** The arrays of a prepared tile by their names (`PREPARED_ARRAYS` of the vector tiles module), each with the type of
+ * its numbers */
+const ARRAYS = {
+  styles: 'f32',
+  /** Per styled feature, its layer among `layerNames` and its index in that layer (a background's layer past them) */
+  features: 'u32',
+  sublayer: 'u16',
+  fillPoints: 'f64',
+  ringStart: 'u32',
+  polygonStart: 'u32',
+  fillFeature: 'u32',
+  fillStart: 'u32',
+  circlePoints: 'f64',
+  circleFeature: 'u32',
+  circleStart: 'u32',
+  vertices: 'u8',
+  indices: 'u32',
+  fillRanges: 'u32',
+  pieces: 'u8',
+  lineTable: 'f32',
+  lineRanges: 'u32',
+  blocks: 'u8',
+  blockIndices: 'u32',
+  blockRanges: 'u32',
+  bounds: 'f64',
+} as const;
+
+type ArrayName = keyof typeof ARRAYS;
+/** The names of the arrays of numbers of type `T` */
+type NamesOf<T> = { [K in ArrayName]: (typeof ARRAYS)[K] extends T ? K : never }[ArrayName];
+
+/** A prepared tile's arrays copied out of the module's memory into one buffer, each at a multiple of 8 bytes, viewed by
+ * their names */
+class PreparedArrays {
+  private readonly buffer: ArrayBuffer;
+  /** Each array's offset and length in the buffer (bytes) */
+  private readonly places = new Map<string, [offset: number, length: number]>();
+
+  /** The arrays `layout` says where they are, in the order of `preparedVectorTileArrays` */
+  constructor(layout: Uint32Array) {
+    const memory = new Uint8Array(vectorTilesMemory().buffer);
+    const names = preparedVectorTileArrays();
+    const room = (k: number) => Math.ceil((layout[k * 2 + 1] ?? 0) / 8) * 8;
+    let offset = 0;
+
+    this.buffer = new ArrayBuffer(names.reduce((sum, _, k) => sum + room(k), 0));
+    names.forEach((name, k) => {
+      const [pointer = 0, length = 0] = [layout[k * 2], layout[k * 2 + 1]];
+
+      new Uint8Array(this.buffer).set(memory.subarray(pointer, pointer + length), offset);
+      this.places.set(name, [offset, length]);
+      offset += room(k);
+    });
   }
+
+  /** The array `name`, a view of the buffer */
+  view(name: NamesOf<'f32'>): Float32Array;
+  view(name: NamesOf<'f64'>): Float64Array;
+  view(name: NamesOf<'u8'>): Uint8Array;
+  view(name: NamesOf<'u16'>): Uint16Array;
+  view(name: NamesOf<'u32'>): Uint32Array;
+  view(name: ArrayName): Float32Array | Float64Array | Uint8Array | Uint16Array | Uint32Array {
+    const [at, length] = this.places.get(name) ?? [0, 0];
+
+    switch (ARRAYS[name]) {
+      case 'f32':
+        return new Float32Array(this.buffer, at, length / 4);
+      case 'f64':
+        return new Float64Array(this.buffer, at, length / 8);
+      case 'u8':
+        return new Uint8Array(this.buffer, at, length);
+      case 'u16':
+        return new Uint16Array(this.buffer, at, length / 2);
+      case 'u32':
+        return new Uint32Array(this.buffer, at, length / 4);
+    }
+  }
+}
+
+/**
+ * The fills, lines, circles and buildings of a tile's features in the renderer's layers, prepared by the vector tiles
+ * module (styled, cut to the tile in Mercator [0, 1] and made ready for the GPU), with each feature's properties;
+ * undefined if the request was aborted
+ */
+export const tileVectors = async (r: Renderer, work: WorkOf<'vectors'>): Promise<TileVectors | undefined> => {
+  const source = await sourceTile(r, work);
+
+  if (!source) return undefined;
+
+  const { z, x, y, deepest = r.maxzoom, roofs = 'data', covered = [], prism = false } = work;
+  const { arrays, patterns, names } = moduleCall(`${z}/${x}/${y}`, () => {
+    const t = prepareVectorTile(
+      compiledStyle(r),
+      source.bytes,
+      new VectorTileAt(z, x, y, r.maxzoom, deepest),
+      Float64Array.from(covered),
+      ROOF_MODES[roofs],
+      prism,
+    );
+    const read = { arrays: new PreparedArrays(t.layout()), patterns: t.patterns(), names: t.layerNames() };
+
+    t.free();
+
+    return read;
+  });
+  // Each feature's properties, read from the worker's decoded tile (a background's none)
+  const features = arrays.view('features');
+  const layers = names.map((name) => source.layers?.get(name));
+  const properties = Array.from({ length: features.length / 2 }, (_, f): Record<string, Value> => {
+    const layer = layers[features[f * 2] ?? -1];
+
+    return layer?.features[features[f * 2 + 1] ?? 0]?.properties ?? {};
+  });
+
+  return {
+    fills: {
+      points: arrays.view('fillPoints'),
+      ringStart: arrays.view('ringStart'),
+      polygonStart: arrays.view('polygonStart'),
+      feature: arrays.view('fillFeature'),
+      fillStart: arrays.view('fillStart'),
+    },
+    circles: {
+      points: arrays.view('circlePoints'),
+      feature: arrays.view('circleFeature'),
+      circleStart: arrays.view('circleStart'),
+    },
+    styles: arrays.view('styles'),
+    patterns,
+    properties,
+    sublayer: arrays.view('sublayer'),
+    mesh: {
+      vertices: arrays.view('vertices'),
+      indices: arrays.view('indices'),
+      fillRanges: arrays.view('fillRanges'),
+      prism,
+      pieces: arrays.view('pieces'),
+      lineTable: arrays.view('lineTable'),
+      lineRanges: arrays.view('lineRanges'),
+      blocks: arrays.view('blocks'),
+      blockIndices: arrays.view('blockIndices'),
+      blockRanges: arrays.view('blockRanges'),
+      bounds: arrays.view('bounds'),
+    },
+  };
 };

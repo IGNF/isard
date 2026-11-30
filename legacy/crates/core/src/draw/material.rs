@@ -7,8 +7,8 @@ use crate::draw::gpu::TargetFormat;
 use crate::draw::shaders::Shader;
 use crate::draw::{Blocks, Material, Pass};
 use crate::mesh::points::Point;
-use crate::mesh::shapes::Vertex;
 use crate::raster::{INSTANCE, STACK};
+use isard_graphic_engine::scene::shapes::Vertex;
 
 /// The format of a vertex attribute
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -136,7 +136,8 @@ describe('workers', () => {
 });
 
 describe('vectors', () => {
-  /** A cut tile of `count` styled features of sublayer 0 (no geometry; its styles as the engine takes them, opaque here) */
+  /** A prepared tile of `count` styled features of sublayer 0 (no geometry; its styles as the engine takes them, opaque
+   * here) */
   const cut = (count: number, styles = new Float32Array(count)): TileVectors => ({
     fills: {
       points: new Float64Array(),
@@ -145,11 +146,18 @@ describe('vectors', () => {
       feature: new Uint32Array(),
       fillStart: Uint32Array.of(0, 0, 0),
     },
-    lines: {
-      points: new Float64Array(),
-      start: Uint32Array.of(0),
-      feature: new Uint32Array(),
-      lineStart: Uint32Array.of(0, 0, 0),
+    mesh: {
+      vertices: new Uint8Array(),
+      indices: new Uint32Array(),
+      fillRanges: new Uint32Array(8),
+      prism: false,
+      pieces: new Uint8Array(),
+      lineTable: new Float32Array(),
+      lineRanges: new Uint32Array(4),
+      blocks: new Uint8Array(),
+      blockIndices: new Uint32Array(),
+      blockRanges: new Uint32Array(4),
+      bounds: new Float64Array(4),
     },
     styles,
     properties: Array.from({ length: count }, (_, i) => ({ i })),
@@ -384,6 +392,28 @@ describe('vectors', () => {
     tiles.remove();
   });
 
+  test('a tile the worker failed to prepare (a trap of its module): asked for again after a pause, without a move', async () => {
+    const { tiles, vector, flush, asked, answer } = harness();
+
+    await flush();
+
+    const [a] = asked();
+    const before = asked().length;
+
+    answer(a?.id ?? 0, { error: 'Error: isard: the vector tiles module trapped on the vector tile 2/1/1' });
+    await flush();
+    expect(vector.tileKeys).not.toContain('2/1/1');
+    // The backoff's first pause (`TileRequests`), then the layer's update asks for it again
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    await flush();
+    expect(
+      asked()
+        .slice(before)
+        .map((m) => [m.z, m.x, m.y]),
+    ).toContainEqual([a?.z ?? -1, a?.x ?? -1, a?.y ?? -1]);
+    tiles.remove();
+  });
+
   test('the layer removed: its tiles no longer asked for as the view moves, those coming dropped', async () => {
     const { vector, flush, asked, answer, calls, move } = harness();
 
@@ -399,7 +429,7 @@ describe('vectors', () => {
     move(3, 1, 1);
     await flush();
     expect(asked().length).toBe(before);
-    expect(calls.filter(([n]) => n === 'setVectorTile')).toEqual([]);
+    expect(calls.filter(([n]) => n === 'setVectorTileMesh')).toEqual([]);
   });
 
   test('a view left and come back to before its tiles are there: the tiles of the view come back to stay', async () => {
@@ -483,7 +513,6 @@ describe('vectors', () => {
     expect(sent?.[16]).toBe(mesh.blockRanges);
     // Its two features' sublayers
     expect(sent?.[18]).toEqual(Uint16Array.of(0, 0));
-    expect(calls.some(([n]) => n === 'setVectorTile')).toBe(false);
     // The geometry is the engine's now: only what picking needs kept with the tile
     expect(vector.featureAt(1)).toMatchObject({ properties: { i: 1 } });
     expect(
@@ -504,13 +533,13 @@ describe('vectors', () => {
     await flush();
     expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
 
-    const sent = calls.filter(([n]) => n === 'setVectorTile').length;
+    const sent = calls.filter(([n]) => n === 'setVectorTileMesh').length;
 
     // After a device loss: the layer created again, its tiles asked for again
     vector.attach(engine as never);
     await flush();
     expect(vector.tileKeys).toEqual([]);
-    expect(calls.filter(([n]) => n === 'setVectorTile').length).toBe(sent);
+    expect(calls.filter(([n]) => n === 'setVectorTileMesh').length).toBe(sent);
     expect(
       asked()
         .slice(2)
@@ -526,7 +555,7 @@ describe('vectors', () => {
     answer(d?.id ?? 0, { vectors: cut(1) });
     await flush();
     expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
-    expect(calls.filter(([n]) => n === 'setVectorTile').length).toBe(sent + 2);
+    expect(calls.filter(([n]) => n === 'setVectorTileMesh').length).toBe(sent + 2);
     tiles.remove();
   });
 

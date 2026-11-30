@@ -16,9 +16,10 @@ use crate::overlay::{self, Overlay};
 use glam::DVec2;
 use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Table, TableFormat};
 use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Passes, Resources, Span};
-use isard_core::mesh::pieces::{BUCKETS, Grid, PARTS_STRIDE, Piece, RELIEF_SEGMENTS, Visible, ranges_into};
-use isard_core::mesh::polylines::{Polylines, line_layer};
+use isard_core::mesh::pieces::{PARTS_STRIDE, RELIEF_SEGMENTS, Visible, ranges_into};
 use isard_core::style::Layout;
+use isard_graphic_engine::scene::pieces::{BUCKETS, Grid, Piece};
+use isard_graphic_engine::scene::polylines::{Polylines, line_layer};
 
 /// Caps of a line's ends (`lines.wgsl`): round
 const CAP_ROUND: f32 = 1.0;

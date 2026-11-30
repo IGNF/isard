@@ -9,8 +9,9 @@ const PARTS_ROW: u32 = 1024;
 /// The parts pass's target's format: a piece's parts a texel
 const PARTS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
 
-const _: () = assert!(isard_core::mesh::pieces::RELIEF_SEGMENTS == isard_core::mesh::pieces::BUCKETS[3]);
-const _: () = assert!(2 * (isard_core::mesh::pieces::BUCKETS[3] + 1) <= isard_core::mesh::pieces::PARTS_STRIDE);
+const _: () = assert!(isard_core::mesh::pieces::RELIEF_SEGMENTS == isard_graphic_engine::scene::pieces::BUCKETS[3]);
+const _: () =
+    assert!(2 * (isard_graphic_engine::scene::pieces::BUCKETS[3] + 1) <= isard_core::mesh::pieces::PARTS_STRIDE);
 
 /// The parts pass's pipeline, and the group 0 it binds (empty: the relief alone is read, group 1)
 pub struct PartsPipeline {

@@ -5,16 +5,20 @@
 
 ```sh
 cargo test -p isard-layers      # the unit tests, the MVT reader against @mapbox/vector-tile (tests/mvt.rs), the style
-                                # against MapLibre's (tests/maplibre_style.rs), a tile's styles (tests/vector_tile_styles.rs)
+                                # against MapLibre's (tests/maplibre_style.rs), a tile's styles (tests/vector_tile_styles.rs),
+                                # a tile's geometry (tests/vector_tile_geometry.rs)
 cargo bench -p isard-layers     # what reading and styling a city's, a mountain's and the world's tile costs
 ```
 
 | Module | |
 |---|---|
-| `vector_tiles::mvt` | a Mapbox Vector Tile (MVT 2.1) read into columns, the one reader of isard: the SDK's basemap workers through the vector tiles module (`isard_vector_tiles_bg.wasm`, `legacy/crates/core/src/module.rs`), the native application and the LiDAR HD index alike |
+| `vector_tiles::mvt` | a Mapbox Vector Tile (MVT 2.1) read into columns, the one reader of isard: the SDK's basemap workers through the vector tiles module (`isard_vector_tiles_bg.wasm`, `bindings/vector-tiles`), the native application and the LiDAR HD index alike |
 | `vector_tiles::styles` | the styles of a tile's features as `vectors()` draws them, style layer after style layer (its filter at the whole zooms the tile is drawn over, overzoom, the 3D buildings' places left out, the landmarks), for the workers and the native application alike |
+| `vector_tiles::cut` | a tile's styled features cut to the tile in Mercator: polygons ring by ring with their roofs, lines simplified, circles, backgrounds; past the source's deepest level from its tile there (overzoom, `vector_tiles::source`) |
+| `vector_tiles::mesh` | a cut tile made ready for the GPU: fills triangulated sublayer by sublayer, lines in pieces, buildings extruded (`city::extrusion`) |
+| `vector_tiles::prepare` | the task that prepares a tile for the engine in one call (read, styled, cut, made ready for the GPU): the basemap workers' and the native application's |
 | `maplibre_style` | a MapLibre style's layers, their expressions, legacy functions and filters compiled once and evaluated as MapLibre evaluates them, translated into the style of each feature's primitive (`isard-data::style`) |
-| `city` | which buildings are landmarks (a point of interest in them, and their parts) |
+| `city` | which buildings are landmarks (a point of interest in them, and their parts), the roof OpenStreetMap's `roof:shape` says, the buildings extruded with their roofs (`city::extrusion`) |
 
 The other modules of the target (`labels`, `lidar`, `fields`, `imagery`, `backdrop`, `relief`, `feature_layers`,
 `xyz`, the rest of `city`) come here as they are ported: see [the target architecture](../../../docs/contribute/target.md).
@@ -32,4 +36,8 @@ Positron, PLAN IGN) on features of recorded tiles. It is made by `bun scripts/te
 by `tests/maplibre_style.rs` and by the SDK's `packages/typescript/test/style/vectorstyle.test.ts` (the evaluation its
 other jobs still run, its differences listed). `tests/fixtures/vector-tile-styles.json` holds the texels the former
 TypeScript evaluation gave the features of recorded tiles: `tests/vector_tile_styles.rs` checks that the Rust one
-gives them again.
+gives them again. `tests/fixtures/vector-tile-geometry.json` holds what the former TypeScript cut and the tessellation
+gave the engine for recorded tiles (each array's length, a hash of its bytes, its sum), at their level and past it:
+`tests/vector_tile_geometry.rs` and the SDK's `packages/typescript/test/decoding/vector-tile-geometry.test.ts` check
+that the task gives them again, bit for bit but for one difference they state (the roofs' metres from
+`isard-geodesy`).

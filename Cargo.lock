@@ -835,19 +835,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-vector-tiles"
+version = "2.38.1"
+dependencies = [
+ "isard-layers",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "isard-core"
 version = "2.38.1"
 dependencies = [
  "bytemuck",
  "criterion",
- "earcut",
  "glam",
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",
- "js-sys",
  "serde_json",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -861,6 +866,8 @@ dependencies = [
  "glam",
  "isard-core",
  "isard-geodesy",
+ "isard-graphic-engine",
+ "isard-layers",
  "isard-scene",
  "isard-tiles3d",
  "js-sys",
@@ -882,6 +889,9 @@ dependencies = [
 name = "isard-graphic-engine"
 version = "2.38.1"
 dependencies = [
+ "bytemuck",
+ "earcut",
+ "glam",
  "isard-data",
 ]
 
@@ -889,7 +899,9 @@ dependencies = [
 name = "isard-layers"
 version = "2.38.1"
 dependencies = [
+ "bytemuck",
  "criterion",
+ "earcut",
  "flate2",
  "glam",
  "isard-data",
@@ -921,6 +933,7 @@ dependencies = [
  "isard-core",
  "isard-engine",
  "isard-graphic-engine",
+ "isard-layers",
  "isard-lidar",
  "isard-scene",
  "isard-test-scenes",
@@ -967,6 +980,8 @@ dependencies = [
  "glam",
  "isard-core",
  "isard-geodesy",
+ "isard-graphic-engine",
+ "isard-layers",
  "isard-lidar",
  "isard-tiles3d",
  "isard-weather",
@@ -1011,6 +1026,8 @@ dependencies = [
  "glam",
  "isard-core",
  "isard-geodesy",
+ "isard-graphic-engine",
+ "isard-layers",
  "isard-lidar",
  "isard-scene",
  "isard-tiles3d",
@@ -1039,6 +1056,7 @@ dependencies = [
  "isard-engine",
  "isard-geodesy",
  "isard-graphic-engine",
+ "isard-layers",
  "isard-lidar",
  "isard-scene",
  "isard-test-scenes",

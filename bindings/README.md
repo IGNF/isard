@@ -7,6 +7,7 @@ size budget).
 | Crate | Folder | Its file | What it exposes |
 |---|---|---|---|
 | `isard-bindings-geodesy` | [`geodesy/`](geodesy/) | `isard_geodesy_bg.wasm`, embedded in the package | the SDK's built-in CRSs (`packages/typescript/src/geodesy/module.ts`) on `isard-geodesy`'s projections |
+| `isard-bindings-vector-tiles` | [`vector-tiles/`](vector-tiles/) | `isard_vector_tiles_bg.wasm`, loaded by the basemap workers with their first tile | the vector tiles read (`readVectorTile`, for the workers' jobs not ported yet), those of `vectors()` prepared for the engine in one call (`prepareVectorTile`: `isard-layers::vector_tiles::prepare`) or restyled (`styleVectorTile`) |
 
 ## What goes here
 
@@ -29,11 +30,6 @@ size budget).
 
 The former base's modules (`legacy/crates/*`, their `module` feature) keep their own bindings until their notion is
 ported to `crates/`; its binding then moves here.
-
-One exception, temporary: the MVT reader of `isard-layers` is exported by the former base's vector tiles module
-(`legacy/crates/core/src/module.rs`, `readVectorTile`), beside the tessellation it feeds, so that a basemap worker
-downloads one module. The whole task, reading and tessellating a tile, moves here with the third step of the vector
-tiles slice.
 
 The rules for a crate's folder are those of every crate: Cargo's layout (`scripts/lint/crate-layout.ts`) and the unit
 tests inline (`scripts/lint/inline-tests.ts`).

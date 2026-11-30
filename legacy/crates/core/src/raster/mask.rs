@@ -4,10 +4,10 @@
 //! (even-odd: the polygon's holes left out) and the box it marks kept from that count: the polygons joined, their
 //! union kept. Their rings are clipped to the tile, in its clip space.
 
-use crate::mesh::shapes;
 use crate::view::camera::mercator;
 use crate::view::tiles::TileId;
 use glam::DVec2;
+use isard_graphic_engine::scene::shapes;
 
 /// How far past the tile the rings are clipped (clip space, whose tile spans -1 to 1): the edges along the cut stay
 /// outside the texels
@@ -183,7 +183,7 @@ fn part(polygon: &Polygon, to_clip: impl Fn(DVec2) -> DVec2) -> Part {
 fn clip(ring: impl Iterator<Item = DVec2>) -> Vec<DVec2> {
     let limit = 1.0 + MARGIN;
 
-    shapes::clip_to_box(ring, DVec2::splat(-limit), DVec2::splat(limit))
+    isard_graphic_engine::scene::clip::clip_ring(ring.collect(), DVec2::splat(-limit), DVec2::splat(limit))
 }
 
 /// The signed area of a ring (shoelace)

@@ -3,8 +3,8 @@
  * fills, lines and circles with a MapLibre style into images (Canvas 2D, off the main thread) for the raster pool,
  * with the style's raster layers under them, and lists the label candidates of the style's symbol layers (their texts
  * and icons) for the page to shape and place. Extrusions are drawn flat, as fills. Or it cuts the fills, lines and
- * buildings of a tile into geometry for the engine to draw as such (`vectors`), with their style per feature (a
- * building's color, height and base height). It also decodes the
+ * buildings of a tile into geometry for the engine to draw as such (`vectors`: prepared by the vector tiles module in
+ * one call, styled per feature, cut to the tile and made ready for the GPU). It also decodes the
  * altitudes of PNG relief tiles and draws the rasters reprojected from other grids (planned by the page), for the
  * map's other layers.
  *
@@ -14,7 +14,7 @@
  * This module answers the page's messages (typed in `../decoding/basemap/protocol.ts`), each work run by its job (`jobs`); the
  * jobs are in their trades' `worker/` folders: the images and the labels (`cartography/worker/`), the trees, lamps and
  * furniture (`city/worker/`), the streets' wind (`weather/worker/`); what they share in `decoding/basemap/`: their
- * messages (`protocol.ts`), their state (`tiles.ts`), a tile's geometry (`geometry.ts`), points along lines
+ * messages (`protocol.ts`), their state (`tiles.ts`), a tile prepared for the engine (`geometry.ts`), points along lines
  * (`lines.ts`).
  */
 
@@ -29,7 +29,7 @@ import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
 import { decodeGrids } from '../weather/grid-module.ts';
 import { furniture } from '../city/worker/furniture.ts';
-import { raisedLayers, tessellate, tileStyles, tileVectors } from '../decoding/basemap/geometry.ts';
+import { tileStyles, tileVectors } from '../decoding/basemap/geometry.ts';
 import { polygons } from '../decoding/basemap/polygons.ts';
 import { loadVectorTilesModule, vectorTilesModule } from '../decoding/basemap/module.ts';
 import { labels } from '../cartography/worker/labels.ts';
@@ -77,38 +77,8 @@ type Answer = [reply: BasemapReply, transfer: Transferable[]] | undefined;
 /** The works of a renderer's tiles (the others decode a file or a tile of another layer: `decodeTile`) */
 type TileWork = Exclude<BasemapWork, { type: 'heights' | 'reproject' | 'values' | 'grids' }>['type'];
 
-/** The buffers of a tile's geometry, and of its mesh (handed over, not copied) */
-const vectorBuffers = ({ fills, lines, circles, styles, sublayer, mesh }: TileVectors): Transferable[] =>
-  [
-    fills.points,
-    fills.ringStart,
-    fills.polygonStart,
-    fills.feature,
-    fills.fillStart,
-    fills.roofs,
-    fills.roofHeights,
-    fills.roofOutlines,
-    fills.roofOutlineStart,
-    lines.points,
-    lines.start,
-    lines.feature,
-    lines.lineStart,
-    circles?.points,
-    circles?.feature,
-    circles?.circleStart,
-    styles,
-    sublayer,
-    mesh?.vertices,
-    mesh?.indices,
-    mesh?.fillRanges,
-    mesh?.pieces,
-    mesh?.lineTable,
-    mesh?.lineRanges,
-    mesh?.blocks,
-    mesh?.blockIndices,
-    mesh?.blockRanges,
-    mesh?.bounds,
-  ].flatMap((a) => (a ? [a.buffer] : []));
+/** The buffer of a tile prepared for the engine, its arrays' one (handed over, not copied) */
+const vectorBuffers = ({ styles }: TileVectors): Transferable[] => [styles.buffer];
 
 /** The job of each work on a renderer's tiles: its answer */
 const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer> } = {
@@ -155,17 +125,9 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
       return styles && [styles, [styles.styles.buffer]];
     }
 
-    const cut = await tileVectors(r, work);
+    const vectors = await tileVectors(r, work);
 
-    if (!cut) return undefined;
-
-    // Made ready for the GPU here by the vector tiles module; without it, or after a trap (the module made again for
-    // the next tiles), by the engine on the main thread
-    const raised = raisedLayers(r);
-    const mesh = (await loadVectorTilesModule()) ? tessellate(cut, raised, work.prism === true) : undefined;
-    const vectors = mesh ? { ...cut, mesh } : cut;
-
-    return [{ vectors }, vectorBuffers(vectors)];
+    return vectors && [{ vectors }, vectorBuffers(vectors)];
   },
 };
 

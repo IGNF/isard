@@ -111,6 +111,21 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   as a tile of its own for the module (`data/mvt-writer.ts`). The vector tiles module is 90 KB larger gzipped (146.5
   KB), the engine 2.5 KB.
 
+- A tile of `vectorTiles().vectors()` is prepared in one call of the vector tiles module, the third step of the
+  target's vector tiles slice: read, styled, cut to the tile and made ready for the GPU
+  (`isard-layers::vector_tiles::prepare`), its arrays copied out of the module into one buffer handed over to the page.
+  The cut is in Rust (`isard-layers::vector_tiles::cut`: polygons ring by ring with their roofs, lines simplified,
+  circles, backgrounds, past the source's deepest level from its tile there), on the clip of rings and lines and the
+  simplification of lines of `isard-graphic-engine::scene`, with the triangulation and the lines' pieces that moved
+  there from the former base; the buildings' extrusion and roofs moved to `isard-layers::city`, the tile's mesh to
+  `isard-layers::vector_tiles::mesh`. The native application prepares its buildings by the same call, as the browser does: their roofs from their data (`roof:shape`, `roof:height`; it drew them all flat) and every styled feature of a tile kept, those with no polygon in it too (it dropped them). The module is
+  built from `bindings/vector-tiles` (`isard-bindings-vector-tiles`), no longer from the former base's `isard-core`
+  (its `module` feature is gone). The geometry given to the engine is the former cut's, bit for bit, checked on
+  recorded tiles by `tests/fixtures/vector-tile-geometry.json`, but for the generated roofs, built with the metres of
+  `isard-geodesy`'s equator (a relative 1e-11 from before, a few roofs on the other side of a threshold). A network's
+  levels are simplified by the same function, by their distance to the line as before. The vector tiles module is 14.9 KB larger gzipped (161.4 KB), the basemap worker 1.8 KB
+  lighter.
+
 ### Fixed
 
 - 3D Tiles, Gaussian splats and models drawn again in Firefox with WebGPU: the splats drawn off the frame left group
@@ -187,6 +202,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   translation, and the vendored `wgpu-hal` patch of the GL backend is gone (`wgpu-hal` 30.0.2 from crates.io). `bun run
   port`, `perf`, `perf:main`, `profile`, `bench` and `feature-colors` lose `--renderer=webgl2` and the WebGL2 runs. The
   engine's module 1.5 KB lighter (825.0 KB gzipped), the 3D Tiles module 1.4 KB, the decoding worker 0.6 KB.
+- The engine's `setVectorTile` (a vector tile's geometry made ready for the GPU on the main thread, when the vector
+  tiles module could not): a tile always comes ready from the workers (`setVectorTileMesh`), a trap of the module an
+  error of the tile, asked for again. Gone with it: the worker's TypeScript cut (`decoding/basemap/geometry.ts`'s
+  `overzoomed`, `simplifyLine`, `roofOf`), the module's `tessellateVectorTile` and `VectorStyle.raised`, and the
+  former base's cut of the native application (`isard_core::cartography::vector_tiles::cut`).
 
 ## [2.38.1] - 2026-11-23
 

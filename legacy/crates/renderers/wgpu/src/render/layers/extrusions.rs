@@ -5,11 +5,10 @@ use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use crate::render::draw::blocks;
 use crate::render::layers::network::NetworkLayer;
-use isard_core::city::extrusion;
 use isard_core::draw::DrawList;
-use isard_core::mesh::shapes::Polygons;
-use isard_core::view::anchor;
 use isard_engine::layer::SceneLayer;
+use isard_graphic_engine::scene::shapes::Polygons;
+use isard_layers::city::extrusion;
 pub use isard_scene::city::extrusions::ExtrusionLayer;
 use wasm_bindgen::prelude::*;
 
@@ -68,7 +67,7 @@ impl Engine {
         roof_heights: &[f32],
         metres: f64,
     ) -> Result<(), crate::host::Error> {
-        let points = anchor::points(points);
+        let points = isard_graphic_engine::scene::points(points);
         let polygons = Polygons {
             points: &points,
             ring_start,

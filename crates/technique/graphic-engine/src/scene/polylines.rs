@@ -1,9 +1,9 @@
 //! Polylines made ready for the GPU: cut into pieces sorted by square around an origin (`pieces`), the table of their
 //! lines (feature and length of each), the heights of the pieces' ends for lines in space. The geometry of a line layer
-//! (`line_layer`) and of a vector tile's lines (`cartography::vector_tiles`).
+//! (`line_layer`) and of a vector tile's lines (`isard_layers::vector_tiles::mesh`).
 
-use crate::mesh::pieces::{self, Lines, Piece};
-use crate::view::anchor::{bounds, points};
+use super::pieces::{self, Lines, Piece};
+use super::{bounds, points};
 use glam::DVec2;
 
 /// Polylines in Mercator: line `l` has the points `start[l] .. start[l + 1]` of `points` and belongs to `feature[l]`
@@ -36,7 +36,8 @@ fn line_points<'a>(geometry: &Polylines, points: &'a [DVec2], l: usize) -> (usiz
 }
 
 /// `build_lines`, and the bends of the pieces if `bent` (`pieces::build_bent`; empty otherwise)
-pub(crate) fn lines_of(
+#[must_use]
+pub fn lines_of(
     geometry: &Polylines,
     points: &[DVec2],
     origin: DVec2,
@@ -204,7 +205,7 @@ mod tests {
             start: &[0, 3],
             feature: &[0],
         };
-        let mercator = crate::view::anchor::points(&points);
+        let mercator = crate::scene::points(&points);
         let (built, _) = build_lines(&geometry, &mercator, DVec2::new(0.5001, 0.33));
         let heights = piece_heights(&geometry, &mercator, &built.pieces, &[60.0, 0.0, 0.0]);
 

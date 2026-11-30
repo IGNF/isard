@@ -35,7 +35,7 @@ export interface Renderer {
   patterns: Map<string, OffscreenCanvas | undefined>;
   /** Its layers compiled by the vector tiles module, made by the first tile styled (`geometry.ts`), with the
    * module's instance they belong to (`vectorTilesModule.instance`): made again after a trap */
-  style?: { value: VectorStyle; instance: number; raised: Uint8Array };
+  style?: { value: VectorStyle; instance: number };
 }
 
 /** A sprite of the style: its images by name (`id:name` but in the default sprite) and its sheet */
@@ -144,7 +144,7 @@ export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBi
 /** `RequestInit` with the fetch priority, which the TypeScript DOM library may not know yet */
 type PriorityInit = RequestInit & { priority?: Priority };
 
-/** The bytes each decoded tile was read from: the vector tiles module styles a tile from them (`geometry.ts`) */
+/** The bytes each decoded tile was read from: the vector tiles module prepares a tile from them (`geometry.ts`) */
 export const tileBytes = new WeakMap<Map<string, TileLayer>, Uint8Array>();
 
 /** A decoded tile and its bytes, its weight in the cache both */

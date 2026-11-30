@@ -1,9 +1,22 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { GENERATED_ROOF, roofNumber, roofShapeOf } from '../../src/city/roofs.ts';
-import { roofOf } from '../../src/decoding/basemap/geometry.ts';
 import { metresAt } from '../../src/util/geo.ts';
 
 describe('roofs', () => {
+  test("OpenStreetMap's shapes as the table the Rust holds too (tests/fixtures/roof-shapes.json)", () => {
+    const fixture = JSON.parse(
+      readFileSync(join(import.meta.dir, '../../../../tests/fixtures/roof-shapes.json'), 'utf8'),
+    ) as {
+      shapes: Record<string, number | null>;
+    };
+
+    Object.entries(fixture.shapes).forEach(([shape, number]) => {
+      expect({ [shape]: roofNumber(shape) ?? null }).toEqual({ [shape]: number });
+    });
+  });
+
   test("OpenStreetMap's shapes as the engine's, the others as the nearest, generated apart", () => {
     expect(['flat', 'hipped', 'gabled', 'pyramidal', 'mansard'].map(roofNumber)).toEqual([1, 2, 3, 4, 5]);
     expect(roofNumber('gambrel')).toBe(5);
@@ -11,15 +24,9 @@ describe('roofs', () => {
     expect(roofNumber('wave')).toBeUndefined();
   });
 
-  test('a building whose data says "generated" is not taken at its word', () => {
-    expect(roofOf({ 'roof:shape': 'generated' }, 'data')[0]).toBe(0);
-    expect(roofOf({ roof_shape: 'gabled', roof_height: 3 }, 'data')).toEqual([3, 3]);
-  });
-
   test('a shape the engine does not know: none from the data, generated in generated, as the extrusions read it', () => {
     expect(roofShapeOf({ 'roof:shape': 'wave' }, 'data')).toBeUndefined();
     expect(roofShapeOf({ 'roof:shape': 'wave' }, 'generated')).toBe('generated');
-    expect(roofOf({ 'roof:shape': 'wave' }, 'generated')[0]).toBe(GENERATED_ROOF);
     expect(roofShapeOf({ 'roof:shape': 'gabled' }, 'flat')).toBeUndefined();
     expect(roofShapeOf(undefined, 'generated')).toBe('generated');
   });

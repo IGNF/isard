@@ -6,11 +6,12 @@ use crate::features::Features;
 use crate::fills;
 use crate::overlay::Overlay;
 use glam::DVec2;
-use isard_core::cartography::vector_tiles;
 use isard_core::draw::gpu::{self, Buffer, BufferUse, Gpu, Table, TableFormat};
 use isard_core::draw::{Group, Handle, Slots as Store};
-use isard_core::mesh::pieces::Grid;
-use isard_core::mesh::shapes::{self, OwnedPolygons, Polygons};
+use isard_graphic_engine::scene::pieces::Grid;
+use isard_graphic_engine::scene::shapes;
+use isard_graphic_engine::scene::shapes::{OwnedPolygons, Polygons};
+use isard_layers::vector_tiles::mesh as vector_tiles;
 use std::ops::Range;
 
 /// A tile: its feature tables, its fills (triangles of each sublayer, the prism's once in relief), its lines (pieces
@@ -59,7 +60,7 @@ pub struct Tile {
     /// Per sublayer, its points
     pub(crate) circle_ranges: Vec<(u32, u32)>,
     /// Per sublayer: whether it is raised (its polygons are blocks, not fills)
-    pub raised: Vec<u8>,
+    pub raised: Vec<bool>,
     /// The ground's lowest and highest altitudes over the tile, and the relief's generation they were read at
     pub ground: Option<(u64, (f32, f32))>,
     /// Bottom and top of its prisms in relief (metres, exaggerated)
@@ -70,7 +71,7 @@ pub struct Tile {
     pub relief_fills: Vec<Option<ReliefFill>>,
     /// Its pieces sorted by their parts over the relief (`sort`): the relief's generation they were sorted at, each
     /// sublayer's buckets
-    pub sorted: Option<(u64, isard_core::cartography::vector_tiles::Buckets)>,
+    pub sorted: Option<(u64, isard_layers::vector_tiles::mesh::Buckets)>,
     /// Tells this tile from one cut again in its place (a sorting under way for the one before)
     pub serial: u64,
 }

@@ -7,7 +7,8 @@ import { clamp } from './math.ts';
 /** Radians in a degree */
 export const RAD = Math.PI / 180;
 
-/** The Earth's circumference at the equator, metres (Web Mercator's sphere: WGS 84's major axis) */
+/** The Earth's circumference at the equator, metres (Web Mercator's sphere: WGS 84's major axis), rounded to the
+ * millimetre: `isard-geodesy`'s `WEB_MERCATOR_WORLD` is the exact one, which the ported slices use */
 export const EARTH_METRES = 40_075_016.686;
 
 /** Metres in a degree of latitude (and of longitude at the equator), on that sphere */
@@ -49,7 +50,8 @@ export const fromMercator = ([x, y]: readonly [number, number]): [lon: number, l
 };
 
 /** Metres per Mercator unit at a Mercator y (towards the south, [0, 1]): the circumference at its latitude (a roof's
- * slopes, a tile's cells run in metres) */
+ * slopes, a tile's cells run in metres). The vector tiles' buildings use `isard-geodesy`'s `web_mercator_metres_at`;
+ * this copy serves the GeoJSON extrusions, the placed objects and the streets' wind until their slices */
 export const metresAt = (y: number): number => EARTH_METRES * Math.cos(Math.atan(Math.sinh(Math.PI * (1 - 2 * y))));
 
 /** Metres across a tile of level `z` and row `y` at its middle */

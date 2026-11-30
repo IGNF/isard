@@ -27,11 +27,13 @@ use crate::frame::Frame;
 use glam::DVec2;
 use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Image, Object, Table, TableFormat, TargetFormat};
 use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Pass, Passes, Resources, Span};
-use isard_core::mesh::pieces::{self, Grid, Visible};
+use isard_core::mesh::pieces::{self, Visible};
 use isard_core::mesh::shapes::prisms::prism_heights;
-use isard_core::mesh::shapes::{self, OwnedPolygons, Pick, Polygons, Vertex, picks_of, prism_range};
+use isard_core::mesh::shapes::{Pick, picks_of, prism_range};
 use isard_core::style::Layout;
 use isard_core::view::anchor::split;
+use isard_graphic_engine::scene::pieces::Grid;
+use isard_graphic_engine::scene::shapes::{self, OwnedPolygons, Polygons, Vertex};
 
 const _: () = assert!(size_of::<Vertex>() == 24);
 
@@ -160,7 +162,7 @@ impl FillLayer {
 
     /// Replaces the polygons; `feature`: the feature of each polygon
     pub fn set_geometry(&mut self, gpu: &dyn Gpu, polygons: &Polygons, feature: &[u32]) {
-        let (min, max) = isard_core::view::anchor::bounds(polygons.points).unwrap_or((DVec2::ZERO, DVec2::ZERO));
+        let (min, max) = isard_graphic_engine::scene::bounds(polygons.points).unwrap_or((DVec2::ZERO, DVec2::ZERO));
 
         self.square = shapes::square_for(min, max);
         self.polygons = OwnedPolygons::new(polygons);

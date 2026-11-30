@@ -15,9 +15,10 @@ use crate::overlay::{self, DRAPE_MARGIN, Overlay};
 use glam::DVec2;
 use isard_core::draw::gpu::{Buffer, BufferUse, Gpu};
 use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Passes, Resources, Span};
-use isard_core::mesh::pieces::{Grid, Visible};
+use isard_core::mesh::pieces::Visible;
 use isard_core::mesh::points::{Point, sort};
 use isard_core::style::Layout;
+use isard_graphic_engine::scene::pieces::Grid;
 
 /// Margin around the points when culling the layer, CSS pixels: the circles reach that far out of their centers
 const CULL_MARGIN: f64 = 128.0;

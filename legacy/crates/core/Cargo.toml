@@ -9,26 +9,16 @@ authors.workspace = true
 repository.workspace = true
 description = "Camera and its views (Web Mercator, the globe, the flat views of projected CRSs), tile selection, labels and geometry of isard"
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
 glam = { workspace = true, features = ["bytemuck"] }
-earcut = "0.4"
 isard-geodesy = { path = "../../../crates/domain/geodesy" }
-# The protobuf reader of the glyph ranges; the texels a vector tile's features are packed into
+# The protobuf reader of the glyph ranges; the geometry made ready for the GPU (`scene`: fills, lines, their clip and
+# simplification), re-exported by `mesh` for the former base's callers
 isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
-# The vector tiles: their overzoom (`cut`), their reader and the styles of their features, exported by the vector tiles
-# module (feature `module`)
+# The buildings' extrusion and the vector tiles' geometry made ready for the GPU, re-exported by `city::extrusion` and
+# `cartography::vector_tiles`
 isard-layers = { path = "../../../crates/domain/layers" }
-wasm-bindgen = { workspace = true, optional = true }
-js-sys = { workspace = true, optional = true }
-
-[features]
-# The vector tiles module (isard_vector_tiles_bg.wasm): the vector tiles read (isard-layers) and made ready for the GPU in the
-# basemap workers, built apart by scripts/build/build.ts
-module = ["dep:wasm-bindgen", "dep:js-sys"]
 
 [lints]
 workspace = true

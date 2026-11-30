@@ -105,8 +105,8 @@ export type BasemapWork =
 export type BasemapRequest =
   /** The page's request rules (`setRequestHeaders`, `setAllowedOrigins`) */
   | { type: 'requests'; rules: RequestRules }
-  /** Where the vector tiles module is (`isard_vector_tiles_bg.wasm`, which reads the tiles and tessellates them), loaded with
-   * the first tile */
+  /** Where the vector tiles module is (`isard_vector_tiles_bg.wasm`, which reads the tiles and prepares them for the
+   * engine), loaded with the first tile */
   | { type: 'vectorTilesModule'; url: string }
   /** The page's geodesy module, compiled (the CRSs' projections: `geodesy/module.ts`), the worker's first message */
   | { type: 'geodesy'; module: WebAssembly.Module }
@@ -161,10 +161,11 @@ export interface TilePolygons {
 }
 
 /**
- * The geometry of a vector tile for the engine (`setVectorTile`), in Mercator [0, 1], cut to the tile: a styled
- * feature is a feature of the tile in one of the renderer's layers (the sublayers, in their order), numbered layer
- * after layer. The polygons and lines of sublayer `s` are `fillStart[s] .. fillStart[s + 1]` and `lineStart[s] ..
- * lineStart[s + 1]` (one more entry than the renderer's layers)
+ * A vector tile prepared for the engine (`setVectorTileMesh`) by the vector tiles module, its arrays views of one
+ * buffer: a styled feature is a feature of the tile in one of the renderer's layers (the sublayers, in their order),
+ * numbered layer after layer. Its polygons in Mercator [0, 1], cut to the tile (those of sublayer `s` are
+ * `fillStart[s] .. fillStart[s + 1]`, one more entry than the renderer's layers), which the engine picks and draws over
+ * the relief, its circles' points, and its mesh
  */
 export interface TileVectors {
   fills: {
@@ -173,17 +174,7 @@ export interface TileVectors {
     polygonStart: Uint32Array;
     feature: Uint32Array;
     fillStart: Uint32Array;
-    /** Per polygon, its block's roof: its shape's number (`RoofShape::number`, 255 generated) and height (metres) */
-    roofs?: Uint8Array;
-    roofHeights?: Float32Array;
-    /** The whole outlines of the buildings the tile cuts (Mercator, interleaved), where each polygon's starts (and the
-     * end; an empty one: whole) */
-    roofOutlines?: Float64Array;
-    roofOutlineStart?: Uint32Array;
-    /** Metres per Mercator unit at the tile */
-    roofMetres?: number;
   };
-  lines: { points: Float64Array; start: Uint32Array; feature: Uint32Array; lineStart: Uint32Array };
   /** The points of the circle sublayers (Mercator), each with its styled feature, and the first of each sublayer (and
    * the end) */
   circles?: { points: Float64Array; feature: Uint32Array; circleStart: Uint32Array };
@@ -194,15 +185,11 @@ export interface TileVectors {
   patterns?: string[];
   /** Where the page placed them in the icon atlas, five numbers each (`patternPlaces`) */
   places?: Float32Array;
-  /** The tile's corners (west, north, east, south, Mercator): no wall of a building along its edges, where one cut
-   * there goes on in the next tile */
-  tile?: Float64Array;
   /** Its feature's properties (shared by the styled features of one feature) and its sublayer */
   properties: Record<string, Value>[];
   sublayer: Uint16Array;
-  /** The geometry made ready for the GPU by the vector tiles module (the engine's `setVectorTileMesh`); without it,
-   * the engine does that on the main thread */
-  mesh?: TileMesh;
+  /** Its fills, lines and buildings made ready for the GPU */
+  mesh: TileMesh;
 }
 
 /** The styles alone of a vector tile's features, restyled (as `TileVectors`'s) */
@@ -211,7 +198,7 @@ export interface TileStyles {
   patterns: string[];
 }
 
-/** A vector tile ready for the GPU, as the vector tiles module makes it (`TessellatedTile`) */
+/** A vector tile ready for the GPU, as the vector tiles module makes it (`isard-layers::vector_tiles::mesh`) */
 export interface TileMesh {
   /** Fill vertices, as bytes */
   vertices: Uint8Array;

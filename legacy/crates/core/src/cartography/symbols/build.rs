@@ -3,8 +3,8 @@
 
 use super::{LABEL_FLOATS, Label, QUAD_FLOATS, Quad, TEXELS, flag};
 use crate::style::stops_of;
-use crate::view::anchor;
 use glam::DVec2;
+use isard_graphic_engine::scene;
 use std::ops::Range;
 
 // Where each part of a label's style lies among its `LABEL_FLOATS`
@@ -86,7 +86,7 @@ fn paths_of(paths: &[f64], n: usize) -> Vec<(Vec<DVec2>, usize)> {
             // A count past the array's end is cut short (and none), not an overflow
             let start = at.saturating_add(2);
             let end = points.saturating_mul(2).saturating_add(start);
-            let line = paths.get(start..end).map(anchor::points);
+            let line = paths.get(start..end).map(scene::points);
 
             at = end;
             match line {
@@ -106,11 +106,11 @@ pub fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32], path
     let n = (anchors.len() / 2)
         .min(boxes.len() / 4)
         .min(styles.len() / LABEL_FLOATS);
-    let mut merc = anchor::points(anchors);
+    let mut merc = scene::points(anchors);
 
     merc.truncate(n);
 
-    let (min, max) = anchor::bounds(&merc).unwrap_or((DVec2::ZERO, DVec2::ZERO));
+    let (min, max) = scene::bounds(&merc).unwrap_or((DVec2::ZERO, DVec2::ZERO));
     let origin = (min + max) / 2.0;
     let mut lines = paths_of(paths, n);
     let styles = styles.as_chunks::<LABEL_FLOATS>().0;

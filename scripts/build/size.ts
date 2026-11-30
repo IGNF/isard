@@ -220,8 +220,8 @@ export const BUDGETS = {
   // 420.0 basisu trimmed to glTF's sources (ETC1S, UASTC LDR: `KHR_texture_basisu`) and the targets read: its HDR and
   //       XUASTC sources, its PVRTC, ATC and FXT1 targets behind features left off (vendor/basisu)       -213.9
   'isard_basis_bg.wasm': 420.0,
-  /** The vector tiles module (the vector tiles read, those of `vectors()` triangulated and their lines cut, as the
-   * engine would on the main thread), loaded by the basemap workers with the first tile */
+  /** The vector tiles module (bindings/vector-tiles: the vector tiles read, those of `vectors()` styled, cut to the tile
+   * and made ready for the GPU), loaded by the basemap workers with the first tile */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5
   // 37  bends of the lines' pieces (for their joins and offset)                                   +0.6
   // 38  buildings' roofs                                                                          +5.7
@@ -233,7 +233,10 @@ export const BUDGETS = {
   //       its expressions, legacy functions and filters compiled, colors, numbers written as JavaScript writes them,
   //       the standard library's case tables) and the styles of the tiles' features (`vector_tiles::styles`): 146.5 KB
   //       measured. The growth accepted by Kevin on 2026-11-30, for a tile's styles 2 to 5 times faster      +94.7
-  'isard_vector_tiles_bg.wasm': 153.8,
+  // 169.5 a tile prepared there in one call (`isard-layers::vector_tiles::prepare`): 161.4 KB measured. The growth
+  //       accepted by Kevin on 2026-11-30: the cut and tessellation moved from the worker's TypeScript into the module
+  //       (worker -1.8 KB), the vectors job up to 2.5 times faster                                          +15.7
+  'isard_vector_tiles_bg.wasm': 169.5,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7

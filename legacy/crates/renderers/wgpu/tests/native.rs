@@ -8,6 +8,10 @@
 //! test says so and passes.
 
 use glam::DVec2;
+use isard_graphic_engine::scene::polylines::Polylines;
+use isard_graphic_engine::scene::shapes::Polygons;
+use isard_layers::city::extrusion::Roofs;
+use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_test_scenes::*;
 use isard_wgpu::Engine;
 use isard_wgpu::host::Fetch;
@@ -1746,6 +1750,80 @@ fn frame_time() {
 /// blended once
 const LINE_SUBLAYERS: [u8; 3] = [0, 1, 1];
 
+/// A tile's polygons: points, ring starts, polygon starts, features, each sublayer's first polygon
+type TilePolygons<'a> = (&'a [f64], &'a [u32], &'a [u32], &'a [u32], &'a [u32]);
+
+/// Tile `key` of vector tile layer `id` installed as the basemap workers make it: its polygons (points, ring starts,
+/// polygon starts, features, each sublayer's first polygon) and its lines (points, line starts, features, each
+/// sublayer's first line) made ready for the GPU, flat (`vector_tiles::tessellate`, the polygons of the extrusion
+/// sublayers among `kinds` raised into blocks), then given to `setVectorTileMesh`
+fn set_vector_tile(
+    engine: &mut Engine,
+    (id, key): (u32, u32),
+    kinds: &[u8],
+    (points, ring_start, polygon_start, feature, fill_start): TilePolygons,
+    (line_points, line_first, line_feature, line_start): (&[f64], &[u32], &[u32], &[u32]),
+    feature_sublayer: &[u16],
+    roof_metres: f64,
+) {
+    let mercator = isard_graphic_engine::scene::points(points);
+    let raised: Vec<bool> = kinds.iter().map(|&k| k == 2).collect();
+    let fills = vector_tiles::TileFills {
+        polygons: Polygons {
+            points: &mercator,
+            ring_start,
+            polygon_start,
+        },
+        feature,
+        start: fill_start,
+        raised: &raised,
+        tile: None,
+        roofs: Roofs {
+            metres: roof_metres,
+            ..Roofs::default()
+        },
+    };
+    let lines = vector_tiles::TileLines {
+        lines: Polylines {
+            points: line_points,
+            start: line_first,
+            feature: line_feature,
+        },
+        start: line_start,
+    };
+    let mesh = vector_tiles::tessellate(&fills, &lines, false);
+    let pairs = |ranges: &[(u32, u32)]| ranges.iter().flat_map(|&(a, b)| [a, b]).collect::<Vec<_>>();
+    let fill_ranges: Vec<u32> = mesh
+        .fill_ranges
+        .iter()
+        .flat_map(|&[(a, b), (c, d)]| [a, b, c, d])
+        .collect();
+
+    engine
+        .set_vector_tile_mesh(
+            id,
+            key,
+            points,
+            ring_start,
+            polygon_start,
+            feature,
+            fill_start,
+            bytemuck::cast_slice(&mesh.vertices),
+            &mesh.indices,
+            &fill_ranges,
+            mesh.prism,
+            bytemuck::cast_slice(&mesh.pieces),
+            &mesh.line_table,
+            &pairs(&mesh.line_ranges),
+            bytemuck::cast_slice(&mesh.blocks),
+            &mesh.block_indices,
+            &pairs(&mesh.block_ranges),
+            &[mesh.min.x, mesh.min.y, mesh.max.x, mesh.max.y],
+            feature_sublayer,
+        )
+        .expect("a vector tile");
+}
+
 /// `vector_lines`' fill under the lines
 const LINES_GROUND: [Square; 1] = [((0.0, 0.0), 400.0, 0.0, [0.35, 0.5, 0.3, 1.0])];
 
@@ -1775,28 +1853,21 @@ fn add_vector_lines(engine: &mut Engine) -> u32 {
     );
 
     engine.set_vector_sublayers(id, &LINE_SUBLAYERS, &[], &[], &[], &[], &[], &[], &[], &[], &[]);
-    engine
-        .set_vector_tile(
-            id,
-            0,
+    set_vector_tile(
+        engine,
+        (id, 0),
+        &LINE_SUBLAYERS,
+        (
             &fill.points,
             &fill.ring_start,
             &fill.polygon_start,
             &fill.feature,
             &[0, 1, 1, 1],
-            &line_points,
-            &line_first,
-            &line_feature,
-            &[0, 0, 1, 2],
-            &feature_sublayer,
-            &[],
-            &[],
-            &[],
-            &[],
-            &[],
-            1.0 / fill.unit,
-        )
-        .expect("a vector tile");
+        ),
+        (&line_points, &line_first, &line_feature, &[0, 0, 1, 2]),
+        &feature_sublayer,
+        1.0 / fill.unit,
+    );
     engine.set_vector_tile_styles(id, 0, &styles.to_floats(), &[]);
 
     id
@@ -1858,28 +1929,21 @@ fn vector_fills_over_relief() {
     let fill = squares(mercator_center(), &shapes);
 
     engine.set_vector_sublayers(id, &[0], &[], &[], &[], &[], &[], &[], &[], &[], &[]);
-    engine
-        .set_vector_tile(
-            id,
-            0,
+    set_vector_tile(
+        &mut engine,
+        (id, 0),
+        &[0],
+        (
             &fill.points,
             &fill.ring_start,
             &fill.polygon_start,
             &fill.feature,
             &[0, 2],
-            &[],
-            &[0],
-            &[],
-            &[0, 0],
-            &[0, 0],
-            &[],
-            &[],
-            &[],
-            &[],
-            &[],
-            1.0 / fill.unit,
-        )
-        .expect("a vector tile");
+        ),
+        (&[], &[0], &[], &[0, 0]),
+        &[0, 0],
+        1.0 / fill.unit,
+    );
     engine.set_vector_tile_styles(
         id,
         0,
@@ -1924,28 +1988,15 @@ fn vector_line_under_the_camera() {
 
     // An opaque line sublayer, its one feature
     engine.set_vector_sublayers(id, &[1], &[], &[], &[], &[], &[], &[], &[], &[], &[]);
-    engine
-        .set_vector_tile(
-            id,
-            0,
-            &[],
-            &[0],
-            &[0],
-            &[],
-            &[0, 0],
-            &street,
-            &[0, 2],
-            &[0],
-            &[0, 1],
-            &[0],
-            &[],
-            &[],
-            &[],
-            &[],
-            &[],
-            1.0 / unit,
-        )
-        .expect("a vector tile");
+    set_vector_tile(
+        &mut engine,
+        (id, 0),
+        &[1],
+        (&[], &[0], &[0], &[], &[0, 0]),
+        (&street, &[0, 2], &[0], &[0, 1]),
+        &[0],
+        1.0 / unit,
+    );
     engine.set_vector_tile_styles(id, 0, &styles.to_floats(), &[]);
     engine.set_camera(CENTER.0, CENTER.1, 20.0, 60.0, 0.0);
     draw_loaded(&mut engine);
@@ -2103,28 +2154,21 @@ fn add_vector_tile(engine: &mut Engine, (id, key): (u32, u32), center: DVec2, ti
         .collect();
     let no_line = [0u32; VECTOR_SUBLAYERS.len() + 1];
 
-    engine
-        .set_vector_tile(
-            id,
-            key,
+    set_vector_tile(
+        engine,
+        (id, key),
+        &VECTOR_SUBLAYERS,
+        (
             &squares.points,
             &squares.ring_start,
             &squares.polygon_start,
             &squares.feature,
             &fill_start,
-            &[],
-            &[0],
-            &[],
-            &no_line,
-            &sublayer,
-            &[],
-            &[],
-            &[],
-            &[],
-            &[],
-            1.0 / squares.unit,
-        )
-        .expect("a vector tile");
+        ),
+        (&[], &[0], &[], &no_line),
+        &sublayer,
+        1.0 / squares.unit,
+    );
 
     // The fills of sublayer 0, the blocks of the others
     let styles = vector_tile_styles(tile.iter().map(|&(s, (_, _, height, color))| {

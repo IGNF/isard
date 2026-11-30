@@ -118,7 +118,8 @@ struct FeatureProperties<'a> {
     keys: &'a [Option<u32>],
 }
 
-fn value_of(v: mvt::Value<'_>) -> Value<'_> {
+/// A property's value as the style's expressions read it
+pub(crate) fn value_of(v: mvt::Value<'_>) -> Value<'_> {
     match v {
         mvt::Value::String(s) => Value::str(s),
         mvt::Value::Number(n) => Value::Number(n),

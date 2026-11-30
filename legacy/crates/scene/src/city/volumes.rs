@@ -13,9 +13,9 @@ use crate::overlay::Overlay;
 use glam::DVec2;
 use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Table, TableFormat};
 use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Passes, Resources};
-use isard_core::mesh::shapes::Polygons;
 use isard_core::mesh::volumes::{VolumeMesh, VolumeVertex, volume_mesh};
 use isard_core::style::Layout;
+use isard_graphic_engine::scene::shapes::Polygons;
 
 const _: () = assert!(size_of::<VolumeVertex>() == 24);
 

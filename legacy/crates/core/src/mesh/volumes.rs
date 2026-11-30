@@ -4,8 +4,8 @@
 //! the layers drawn over the ground read them; each vertex keeps its polygon's feature and its level (0 the floor, 1 the
 //! ceiling)
 
-use super::shapes::{Polygons, Vertex, polygon_rings, square_for, triangulate_in};
 use glam::DVec2;
+use isard_graphic_engine::scene::shapes::{Polygons, Vertex, polygon_rings, square_for, triangulate_in};
 
 /// Edges of a ring per side of a grid square at most: a wall over the relief follows it at that step
 const EDGES_PER_SQUARE: f64 = 4.0;

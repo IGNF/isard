@@ -7,9 +7,13 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "The data types the map displays and their sources: today the vector tiles' MVT read into columns and their MapLibre style, the other layers as they are ported"
+description = "The data types the map displays and their sources: today the vector tiles (their MVT read into columns, their MapLibre style, their cut and mesh) and the buildings extruded with their roofs, the other layers as they are ported"
 
 [dependencies]
+# The blocks of the buildings uploaded as bytes
+bytemuck = { version = "1", features = ["derive"] }
+# The buildings' roofs triangulated (`city::extrusion`)
+earcut = "0.4"
 glam.workspace = true
 isard-data = { path = "../../technique/data" }
 isard-geodesy = { path = "../geodesy" }

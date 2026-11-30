@@ -1,7 +1,7 @@
 //! The prisms a fill is drawn as over the relief (a shadow volume): how high they reach over the ground of a square,
 //! the fill layers' and the vector tiles' alike.
 
-use crate::mesh::shapes;
+use isard_graphic_engine::scene::shapes;
 
 /// Grid cells across a tile of the ground: the engines' tile mesh
 const GROUND_CELLS: f64 = 16.0;

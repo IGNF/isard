@@ -162,6 +162,12 @@ impl TileLayer {
         (0..self.len()).map(|index| TileFeature { layer: self, index })
     }
 
+    /// Its feature at `index`, if it has one
+    #[must_use]
+    pub fn feature(&self, index: usize) -> Option<TileFeature<'_>> {
+        (index < self.len()).then_some(TileFeature { layer: self, index })
+    }
+
     /// Its keys, by index
     pub fn keys(&self) -> impl ExactSizeIterator<Item = &str> {
         self.key_text.iter().map(|&range| self.text_at(range))

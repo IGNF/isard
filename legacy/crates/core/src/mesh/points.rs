@@ -1,9 +1,12 @@
 //! Points made ready for the GPU, for the circle layers: offsets from the middle of their bounds in two f32 parts (exact
 //! for a layer as large as the world), sorted by square of a grid over them so that only the squares in view are drawn
 
-use crate::mesh::pieces::{self, Grid};
+use isard_graphic_engine::scene::pieces;
+
 use crate::view::anchor;
 use glam::DVec2;
+use isard_graphic_engine::scene;
+use isard_graphic_engine::scene::pieces::Grid;
 
 /// Squares of the culling grid along the longer side of the layer
 const SQUARES_ACROSS: f64 = 32.0;
@@ -62,12 +65,12 @@ impl Sorted {
 /// square; the points that are not numbers left out (one at infinity would stretch the grid to nothing)
 #[must_use]
 pub fn sort(points: &[f64], feature: &[u32]) -> Sorted {
-    let (merc, feature): (Vec<DVec2>, Vec<u32>) = anchor::points(points)
+    let (merc, feature): (Vec<DVec2>, Vec<u32>) = scene::points(points)
         .into_iter()
         .zip(feature.iter().copied())
         .filter(|(p, _)| p.is_finite())
         .unzip();
-    let (min, max) = anchor::bounds(&merc).unwrap_or((DVec2::ZERO, DVec2::ZERO));
+    let (min, max) = scene::bounds(&merc).unwrap_or((DVec2::ZERO, DVec2::ZERO));
     let origin = (min + max) / 2.0;
     let extent = (max - min).max_element();
     let grid = Grid::over(min, max, (extent / SQUARES_ACROSS).max(MIN_SQUARE));

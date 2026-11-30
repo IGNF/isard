@@ -5,9 +5,10 @@ mod roofs;
 
 pub use roofs::RoofShape;
 
-use crate::mesh::pieces::{Grid, sort_by_square};
-use crate::mesh::shapes::{Polygons, area, polygon_rings};
 use glam::{DVec2, DVec3};
+use isard_geodesy::crs::WEB_MERCATOR_WORLD;
+use isard_graphic_engine::scene::pieces::{Grid, sort_by_square};
+use isard_graphic_engine::scene::shapes::{Polygons, area, polygon_rings};
 use roofs::{Roof, RoofFace};
 
 /// A vertex of an extruded polygon (40 bytes): its position and its polygon's centroid relative to the layer origin,
@@ -424,7 +425,7 @@ fn push_walls(
 /// Squares of the culling grid of extruded blocks along the longer side of their extent
 const BLOCK_SQUARES_ACROSS: f64 = 32.0;
 /// Smallest square of that grid, Mercator (about 100 m at the equator)
-const MIN_BLOCK_SQUARE: f64 = 100.0 / 40_075_016.686;
+const MIN_BLOCK_SQUARE: f64 = 100.0 / WEB_MERCATOR_WORLD;
 
 /// The blocks sorted by square of a grid over their centroids, as `chunk` does for fills: only the squares in view
 /// are drawn
@@ -577,8 +578,8 @@ mod tests {
 
     #[test]
     fn blocks_are_sorted_by_square_polygon_by_polygon() {
-        // A row of 40 small squares 50 m apart, from east to west
-        let step = 50.0 / 40_075_016.686;
+        // A row of 40 small squares 60 m apart, from east to west (none on a side of the 100 m squares)
+        let step = 60.0 / WEB_MERCATOR_WORLD;
         let (mut points, mut ring_start, mut polygon_start) = (Vec::new(), vec![0u32], vec![0u32]);
 
         for k in (0..40).rev() {

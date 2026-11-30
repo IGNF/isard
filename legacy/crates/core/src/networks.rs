@@ -3,9 +3,12 @@
 //! of the new engine's (`levels`): each line simplified to half a pixel at a few zooms, cut into pieces and sorted by
 //! square as the finest level, the coarsest still exact drawn at each zoom
 
-use crate::mesh::pieces::{self, Lines, Pieces};
+use isard_graphic_engine::scene::pieces;
+
 use crate::style::{RAMP_TEXELS, stops_of};
 use glam::DVec2;
+use isard_graphic_engine::scene::pieces::{Lines, Pieces};
+use isard_graphic_engine::scene::simplify::{Distance, Scratch, simplify_into};
 use std::borrow::Cow;
 
 /// Stored for a closed way: Infinity does not survive every driver's float textures (some read it back as 0); the
@@ -140,69 +143,6 @@ pub struct Level {
     pub max_zoom: f64,
 }
 
-/// A line's points kept within `tolerance` of it (Douglas-Peucker), its ends always
-#[must_use]
-pub fn simplify(points: &[DVec2], tolerance: f64) -> Vec<DVec2> {
-    let mut out = Vec::new();
-
-    simplify_into(points, tolerance, &mut out, &mut Scratch::default());
-
-    out
-}
-
-/// What `simplify_into` reuses from line to line (millions of short lines): whether each point is kept, the ranges
-/// still to split
-#[derive(Default)]
-struct Scratch {
-    keep: Vec<bool>,
-    stack: Vec<(usize, usize)>,
-}
-
-/// `simplify`, its points pushed onto `out`
-fn simplify_into(points: &[DVec2], tolerance: f64, out: &mut Vec<DVec2>, scratch: &mut Scratch) {
-    if points.len() <= 2 {
-        out.extend_from_slice(points);
-        return;
-    }
-
-    let Scratch { keep, stack } = scratch;
-
-    keep.clear();
-    keep.resize(points.len(), false);
-    keep[0] = true;
-    keep[points.len() - 1] = true;
-    stack.push((0, points.len() - 1));
-    while let Some((a, b)) = stack.pop() {
-        let pa = points[a];
-        let chord = points[b] - pa;
-        let length = chord.length();
-        // The point between them farthest from their chord (from `pa` if they are the same point)
-        let mut far = a;
-        let mut distance = 0.0;
-
-        for (i, &p) in points.iter().enumerate().take(b).skip(a + 1) {
-            let v = p - pa;
-            let off = if length > 0.0 {
-                (v.perp_dot(chord) / length).abs()
-            } else {
-                v.length()
-            };
-
-            if off > distance {
-                far = i;
-                distance = off;
-            }
-        }
-
-        if distance > tolerance {
-            keep[far] = true;
-            stack.push((a, far));
-            stack.push((far, b));
-        }
-    }
-    out.extend(points.iter().zip(keep.iter()).filter_map(|(p, &k)| k.then_some(*p)));
-}
-
 /// The levels of detail of a network, finest first: every point (up to any zoom), then its lines simplified to half
 /// a pixel at each of `LEVEL_ZOOMS` (512 px tiles), each from the one before (a little more then: a quarter of a pixel
 /// at the zoom before, and so on), a level left out where it does not halve the segments of the level kept before it.
@@ -236,7 +176,13 @@ pub fn levels(nodes: &[DVec2], edges: &[u32], lines: Option<&Lines>, origin: DVe
 
             start.push(points.len() as u32);
             if end >= first + 2 && end <= finer_points.len() {
-                simplify_into(&finer_points[first..end], tolerance, &mut points, &mut scratch);
+                simplify_into(
+                    &finer_points[first..end],
+                    tolerance,
+                    Distance::ToLine,
+                    &mut points,
+                    &mut scratch,
+                );
             }
         }
         start.push(points.len() as u32);
@@ -313,16 +259,52 @@ mod tests {
         assert_eq!(&r[1020..], &[232, 56, 79, 255]);
     }
 
-    #[test]
-    fn simplified_lines_keep_their_ends_and_their_corners() {
-        let line: Vec<DVec2> = [(0.0, 0.0), (1.0, 0.001), (2.0, 0.0), (2.0, 2.0)]
-            .iter()
-            .map(|&(x, y)| DVec2::new(x, y))
-            .collect();
+    /// A pseudo-random sequence in [0, 1), the same at every run
+    fn noise(count: usize) -> Vec<f64> {
+        let mut x: u64 = 0x2545_f491_4f6c_dd1d;
 
-        assert_eq!(simplify(&line, 0.01), vec![line[0], line[2], line[3]]);
-        assert_eq!(simplify(&line, 0.0001), line);
-        assert_eq!(simplify(&line[..2], 1.0), line[..2]);
+        (0..count)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                (x >> 11) as f64 / (1u64 << 53) as f64
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_levels_of_winding_tracks_keep_their_points_by_their_distance_to_the_line() {
+        // 200 tracks of 60 points each, some turning back on themselves
+        let (count, per) = (200, 60);
+        let r = noise(count * per * 2);
+        let (mut nodes, mut edges, mut start, mut points) = (Vec::new(), Vec::new(), vec![0u32], Vec::new());
+
+        for e in 0..count {
+            let mut p = DVec2::new(0.5 + (e % 200) as f64 * 1e-4, 0.3 + (e / 200) as f64 * 1e-4);
+
+            for i in 0..per {
+                let k = (e * per + i) * 2;
+
+                p += DVec2::new(r[k] - 0.3, r[k + 1] - 0.5) * 2e-6;
+                points.push(p);
+            }
+            nodes.extend([points[points.len() - per], points[points.len() - 1]]);
+            edges.extend([(e * 2) as u32, (e * 2 + 1) as u32]);
+            start.push(points.len() as u32);
+        }
+
+        let lines = Lines {
+            start: &start,
+            points: &points,
+        };
+        let all = levels(&nodes, &edges, Some(&lines), DVec2::new(0.5, 0.3));
+        let kept: Vec<(f64, usize)> = all.iter().map(|l| (l.max_zoom, l.pieces.pieces.len())).collect();
+
+        // The points simplified by their distance to the line through those kept around them (`Distance::ToLine`), as
+        // the networks always were: by their distance to the segment, as the vector tiles' lines, these levels would
+        // have 5,735 and 845 pieces
+        assert_eq!(kept, [(f64::INFINITY, 11_800), (11.0, 5_709), (9.0, 844)]);
     }
 
     #[test]

@@ -1,0 +1,22 @@
+{
+  "$comment": "OpenStreetMap's roof:shape values as the roofs isard draws them (RoofShape::number: 1 flat, 2 hipped, 3 gabled, 4 pyramidal, 5 mansard), the others not drawn (null). Read by crates/domain/layers/tests/roof_shapes.rs (city::roof_shape, the vector tiles' buildings) and by packages/typescript/test/city/roofs.test.ts (city/roofs.ts, the GeoJSON extrusions and extrusions() of a vector basemap, which keep their TypeScript table until the city and feature layers slices): one table, held by both",
+  "shapes": {
+    "flat": 1,
+    "skillion": 1,
+    "hipped": 2,
+    "half-hipped": 2,
+    "side_hipped": 2,
+    "dome": 2,
+    "onion": 2,
+    "round": 2,
+    "gabled": 3,
+    "saltbox": 3,
+    "pyramidal": 4,
+    "cone": 4,
+    "mansard": 5,
+    "gambrel": 5,
+    "wave": null,
+    "zinc": null,
+    "": null
+  }
+}

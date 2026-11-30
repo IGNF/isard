@@ -1,0 +1,2149 @@
+{
+  "$comment": "Recorded once on the former TypeScript cut and tessellation (main at 228724bc); the recorder's text is in the description of the pull request that ported the cut to Rust. A characterization, never edited by hand",
+  "sourceMaxZoom": 14,
+  "deepest": 18,
+  "cases": [
+    {
+      "name": "Liberty, Paris",
+      "style": "tests/visual/fixtures/1ccbbe201f3da17e3387.gz",
+      "tile": "tests/visual/fixtures/b2d19b54710781f19f62.gz",
+      "source": [14, 8298, 5636],
+      "at": [14, 8298, 5636],
+      "roofs": "data",
+      "covered": [],
+      "prism": false,
+      "geometry": {
+        "fills.points": {
+          "length": 221404,
+          "hash": "cc500aae",
+          "sum": 94155.42439671929
+        },
+        "fills.ringStart": {
+          "length": 12218,
+          "hash": "b303627d",
+          "sum": 705356207
+        },
+        "fills.polygonStart": {
+          "length": 10742,
+          "hash": "98d06068",
+          "sum": 65753797
+        },
+        "fills.feature": {
+          "length": 10741,
+          "hash": "663f3f5a",
+          "sum": 29437991
+        },
+        "fills.fillStart": {
+          "length": 86,
+          "hash": "dbb0c619",
+          "sum": 93348
+        },
+        "fills.roofs": {
+          "length": 10741,
+          "hash": "e0d7b64f",
+          "sum": 0
+        },
+        "fills.roofHeights": {
+          "length": 10741,
+          "hash": "5959ce78",
+          "sum": 0
+        },
+        "fills.roofOutlines": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "fills.roofOutlineStart": {
+          "length": 10742,
+          "hash": "8da187a5",
+          "sum": 0
+        },
+        "fills.roofMetres": 26366724.148489956,
+        "lines.points": {
+          "length": 111244,
+          "hash": "472bfcad",
+          "sum": 47308.21804771365
+        },
+        "lines.start": {
+          "length": 10016,
+          "hash": "f778f582",
+          "sum": 228482968
+        },
+        "lines.feature": {
+          "length": 10015,
+          "hash": "c7ec5acb",
+          "sum": 23425636
+        },
+        "lines.lineStart": {
+          "length": 86,
+          "hash": "82d483de",
+          "sum": 192181
+        },
+        "circles.points": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.feature": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.circleStart": {
+          "length": 86,
+          "hash": "495e75a5",
+          "sum": 0
+        },
+        "tile": [0.5064697265625, 0.343994140625, 0.50653076171875, 0.34405517578125],
+        "sublayer": {
+          "length": 3151,
+          "hash": "dd8ff8d8",
+          "sum": 145635
+        },
+        "styles": {
+          "length": 69326,
+          "hash": "6209f391",
+          "sum": 59941.41863596439
+        }
+      },
+      "mesh": {
+        "vertices": {
+          "length": 1331496,
+          "hash": "9b3b4d74",
+          "sum": 74712119
+        },
+        "indices": {
+          "length": 135810,
+          "hash": "a7aa7b25",
+          "sum": 3694937571
+        },
+        "fillRanges": {
+          "length": 340,
+          "hash": "c28d4227",
+          "sum": 8650302
+        },
+        "prism": false,
+        "pieces": {
+          "length": 1643328,
+          "hash": "006d65b5",
+          "sum": 136849692
+        },
+        "lineTable": {
+          "length": 20030,
+          "hash": "61622758",
+          "sum": 23425636.024381734
+        },
+        "lineRanges": {
+          "length": 170,
+          "hash": "73e39e6f",
+          "sum": 1024676
+        },
+        "blocks": {
+          "length": 8604000,
+          "hash": "6e9d3797",
+          "sum": 550610012
+        },
+        "blockIndices": {
+          "length": 361692,
+          "hash": "e11f01c1",
+          "sum": 38815380907
+        },
+        "blockRanges": {
+          "length": 170,
+          "hash": "44c13908",
+          "sum": 2531844
+        },
+        "bounds": [0.5064697265625, 0.343994140625, 0.50653076171875, 0.34405517578125]
+      }
+    },
+    {
+      "name": "Liberty, Paris, 1 deeper, its middle",
+      "style": "tests/visual/fixtures/1ccbbe201f3da17e3387.gz",
+      "tile": "tests/visual/fixtures/b2d19b54710781f19f62.gz",
+      "source": [14, 8298, 5636],
+      "at": [15, 16597, 11273],
+      "roofs": "data",
+      "covered": [],
+      "prism": false,
+      "geometry": {
+        "fills.points": {
+          "length": 64122,
+          "hash": "d9a5eb30",
+          "sum": 27269.739624937167
+        },
+        "fills.ringStart": {
+          "length": 3741,
+          "hash": "fdda56fd",
+          "sum": 63159675
+        },
+        "fills.polygonStart": {
+          "length": 3370,
+          "hash": "f503eeb0",
+          "sum": 6319845
+        },
+        "fills.feature": {
+          "length": 3369,
+          "hash": "6c133790",
+          "sum": 3482855
+        },
+        "fills.fillStart": {
+          "length": 86,
+          "hash": "9d754533",
+          "sum": 31531
+        },
+        "fills.roofs": {
+          "length": 3369,
+          "hash": "7bed197f",
+          "sum": 0
+        },
+        "fills.roofHeights": {
+          "length": 3369,
+          "hash": "662dfdd8",
+          "sum": 0
+        },
+        "fills.roofOutlines": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "fills.roofOutlineStart": {
+          "length": 3370,
+          "hash": "0f8171e5",
+          "sum": 0
+        },
+        "fills.roofMetres": 26368627.847547475,
+        "lines.points": {
+          "length": 36004,
+          "hash": "ee6291ab",
+          "sum": 15311.734220564522
+        },
+        "lines.start": {
+          "length": 3191,
+          "hash": "2c645125",
+          "sum": 23737308
+        },
+        "lines.feature": {
+          "length": 3190,
+          "hash": "13ff9276",
+          "sum": 2694678
+        },
+        "lines.lineStart": {
+          "length": 86,
+          "hash": "602f4e72",
+          "sum": 65086
+        },
+        "circles.points": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.feature": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.circleStart": {
+          "length": 86,
+          "hash": "495e75a5",
+          "sum": 0
+        },
+        "tile": [0.506500244140625, 0.344024658203125, 0.50653076171875, 0.34405517578125],
+        "sublayer": {
+          "length": 1249,
+          "hash": "a2dced68",
+          "sum": 61745
+        },
+        "styles": {
+          "length": 27482,
+          "hash": "05c5564a",
+          "sum": 32311.27182108164
+        }
+      },
+      "mesh": {
+        "vertices": {
+          "length": 391704,
+          "hash": "ce0fe764",
+          "sum": 21955749
+        },
+        "indices": {
+          "length": 38823,
+          "hash": "f0d316b7",
+          "sum": 308913102
+        },
+        "fillRanges": {
+          "length": 340,
+          "hash": "4e58686f",
+          "sum": 2737185
+        },
+        "prism": false,
+        "pieces": {
+          "length": 533232,
+          "hash": "bdf1e18b",
+          "sum": 39757262
+        },
+        "lineTable": {
+          "length": 6380,
+          "hash": "60a78e48",
+          "sum": 2694678.0066194325
+        },
+        "lineRanges": {
+          "length": 170,
+          "hash": "f703ab66",
+          "sum": 366946
+        },
+        "blocks": {
+          "length": 2403960,
+          "hash": "58662a68",
+          "sum": 139568643
+        },
+        "blockIndices": {
+          "length": 100077,
+          "hash": "6b27ea95",
+          "sum": 2996183633
+        },
+        "blockRanges": {
+          "length": 170,
+          "hash": "3e4c8e5b",
+          "sum": 700539
+        },
+        "bounds": [0.506500244140625, 0.344024658203125, 0.50653076171875, 0.34405517578125]
+      }
+    },
+    {
+      "name": "Liberty, Paris, 2 deeper, its middle",
+      "style": "tests/visual/fixtures/1ccbbe201f3da17e3387.gz",
+      "tile": "tests/visual/fixtures/b2d19b54710781f19f62.gz",
+      "source": [14, 8298, 5636],
+      "at": [16, 33194, 22546],
+      "roofs": "data",
+      "covered": [],
+      "prism": false,
+      "geometry": {
+        "fills.points": {
+          "length": 15028,
+          "hash": "be84ab71",
+          "sum": 6390.972997838313
+        },
+        "fills.ringStart": {
+          "length": 974,
+          "hash": "fbfff45c",
+          "sum": 4000630
+        },
+        "fills.polygonStart": {
+          "length": 877,
+          "hash": "0e216b2e",
+          "sum": 438035
+        },
+        "fills.feature": {
+          "length": 876,
+          "hash": "0e44f315",
+          "sum": 276198
+        },
+        "fills.fillStart": {
+          "length": 86,
+          "hash": "70e3534c",
+          "sum": 6426
+        },
+        "fills.roofs": {
+          "length": 876,
+          "hash": "d6017a35",
+          "sum": 0
+        },
+        "fills.roofHeights": {
+          "length": 876,
+          "hash": "822d8fa5",
+          "sum": 0
+        },
+        "fills.roofOutlines": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "fills.roofOutlineStart": {
+          "length": 877,
+          "hash": "2c2850d5",
+          "sum": 0
+        },
+        "fills.roofMetres": 26367675.99395355,
+        "lines.points": {
+          "length": 8450,
+          "hash": "cdb291c9",
+          "sum": 3593.5394699360354
+        },
+        "lines.start": {
+          "length": 779,
+          "hash": "428b2554",
+          "sum": 1440326
+        },
+        "lines.feature": {
+          "length": 778,
+          "hash": "b6193f5c",
+          "sum": 182473
+        },
+        "lines.lineStart": {
+          "length": 86,
+          "hash": "a87cee68",
+          "sum": 13132
+        },
+        "circles.points": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.feature": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.circleStart": {
+          "length": 86,
+          "hash": "495e75a5",
+          "sum": 0
+        },
+        "tile": [0.506500244140625, 0.344024658203125, 0.5065155029296875, 0.3440399169921875],
+        "sublayer": {
+          "length": 412,
+          "hash": "d668ec66",
+          "sum": 24025
+        },
+        "styles": {
+          "length": 9068,
+          "hash": "a90d5675",
+          "sum": 13945.915895164013
+        }
+      },
+      "mesh": {
+        "vertices": {
+          "length": 88944,
+          "hash": "c1983c2c",
+          "sum": 4915333
+        },
+        "indices": {
+          "length": 8547,
+          "hash": "855e95ae",
+          "sum": 14670163
+        },
+        "fillRanges": {
+          "length": 340,
+          "hash": "701c3571",
+          "sum": 557145
+        },
+        "prism": false,
+        "pieces": {
+          "length": 124092,
+          "hash": "8a7d06aa",
+          "sum": 9225427
+        },
+        "lineTable": {
+          "length": 1556,
+          "hash": "67b923bb",
+          "sum": 182473.00139305304
+        },
+        "lineRanges": {
+          "length": 170,
+          "hash": "ec413679",
+          "sum": 71465
+        },
+        "blocks": {
+          "length": 569680,
+          "hash": "82bf8175",
+          "sum": 32761732
+        },
+        "blockIndices": {
+          "length": 23457,
+          "hash": "9c42af13",
+          "sum": 162880439
+        },
+        "blockRanges": {
+          "length": 170,
+          "hash": "5bbef6ed",
+          "sum": 164199
+        },
+        "bounds": [0.506500244140625, 0.344024658203125, 0.5065155029296875, 0.3440399169921875]
+      }
+    },
+    {
+      "name": "Liberty, Paris, 3 deeper, its middle",
+      "style": "tests/visual/fixtures/1ccbbe201f3da17e3387.gz",
+      "tile": "tests/visual/fixtures/b2d19b54710781f19f62.gz",
+      "source": [14, 8298, 5636],
+      "at": [17, 66388, 45092],
+      "roofs": "data",
+      "covered": [],
+      "prism": false,
+      "geometry": {
+        "fills.points": {
+          "length": 2068,
+          "hash": "978c1377",
+          "sum": 879.4498302650077
+        },
+        "fills.ringStart": {
+          "length": 126,
+          "hash": "89126862",
+          "sum": 73510
+        },
+        "fills.polygonStart": {
+          "length": 115,
+          "hash": "1d1ad36f",
+          "sum": 7226
+        },
+        "fills.feature": {
+          "length": 114,
+          "hash": "be744c1e",
+          "sum": 18913
+        },
+        "fills.fillStart": {
+          "length": 86,
+          "hash": "e0232ae5",
+          "sum": 2312
+        },
+        "fills.roofs": {
+          "length": 114,
+          "hash": "ea82048d",
+          "sum": 0
+        },
+        "fills.roofHeights": {
+          "length": 114,
+          "hash": "211ee615",
+          "sum": 0
+        },
+        "fills.roofOutlines": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "fills.roofOutlineStart": {
+          "length": 115,
+          "hash": "381f0db5",
+          "sum": 0
+        },
+        "fills.roofMetres": 26367200.07020524,
+        "lines.points": {
+          "length": 1398,
+          "hash": "54ccf68a",
+          "sum": 594.5222775035559
+        },
+        "lines.start": {
+          "length": 198,
+          "hash": "57e60c02",
+          "sum": 59279
+        },
+        "lines.feature": {
+          "length": 197,
+          "hash": "877bf5da",
+          "sum": 24337
+        },
+        "lines.lineStart": {
+          "length": 86,
+          "hash": "433ce90b",
+          "sum": 5554
+        },
+        "circles.points": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.feature": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.circleStart": {
+          "length": 86,
+          "hash": "495e75a5",
+          "sum": 0
+        },
+        "tile": [0.506500244140625, 0.344024658203125, 0.5065078735351562, 0.34403228759765625],
+        "sublayer": {
+          "length": 265,
+          "hash": "27c4ed42",
+          "sum": 15395
+        },
+        "styles": {
+          "length": 5834,
+          "hash": "02488a00",
+          "sum": 8252.429050028324
+        }
+      },
+      "mesh": {
+        "vertices": {
+          "length": 16536,
+          "hash": "eda81157",
+          "sum": 829222
+        },
+        "indices": {
+          "length": 1626,
+          "hash": "4feda893",
+          "sum": 547008
+        },
+        "fillRanges": {
+          "length": 340,
+          "hash": "e368d799",
+          "sum": 250374
+        },
+        "prism": false,
+        "pieces": {
+          "length": 18072,
+          "hash": "3580e8f7",
+          "sum": 1192900
+        },
+        "lineTable": {
+          "length": 394,
+          "hash": "88efccbd",
+          "sum": 24337.000280092685
+        },
+        "lineRanges": {
+          "length": 170,
+          "hash": "a621afb4",
+          "sum": 21478
+        },
+        "blocks": {
+          "length": 46200,
+          "hash": "f2fae032",
+          "sum": 2451261
+        },
+        "blockIndices": {
+          "length": 1875,
+          "hash": "dad870b1",
+          "sum": 1082552
+        },
+        "blockRanges": {
+          "length": 170,
+          "hash": "c1df3d4b",
+          "sum": 13125
+        },
+        "bounds": [0.506500244140625, 0.344024658203125, 0.5065078735351562, 0.34403228759765625]
+      }
+    },
+    {
+      "name": "Liberty, Paris, 4 deeper, its middle",
+      "style": "tests/visual/fixtures/1ccbbe201f3da17e3387.gz",
+      "tile": "tests/visual/fixtures/b2d19b54710781f19f62.gz",
+      "source": [14, 8298, 5636],
+      "at": [18, 132776, 90184],
+      "roofs": "data",
+      "covered": [],
+      "prism": false,
+      "geometry": {
+        "fills.points": {
+          "length": 676,
+          "hash": "3c4c68cd",
+          "sum": 287.4785223974633
+        },
+        "fills.ringStart": {
+          "length": 35,
+          "hash": "6aea27ca",
+          "sum": 5896
+        },
+        "fills.polygonStart": {
+          "length": 32,
+          "hash": "7c3f6704",
+          "sum": 553
+        },
+        "fills.feature": {
+          "length": 31,
+          "hash": "ee88ec10",
+          "sum": 1259
+        },
+        "fills.fillStart": {
+          "length": 86,
+          "hash": "83734db3",
+          "sum": 1620
+        },
+        "fills.roofs": {
+          "length": 31,
+          "hash": "8aa689c7",
+          "sum": 0
+        },
+        "fills.roofHeights": {
+          "length": 31,
+          "hash": "b93e0de8",
+          "sum": 0
+        },
+        "fills.roofOutlines": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "fills.roofOutlineStart": {
+          "length": 32,
+          "hash": "a7b537c5",
+          "sum": 0
+        },
+        "fills.roofMetres": 26366962.109093446,
+        "lines.points": {
+          "length": 382,
+          "hash": "b57ee418",
+          "sum": 162.451126599494
+        },
+        "lines.start": {
+          "length": 77,
+          "hash": "a48238c3",
+          "sum": 7688
+        },
+        "lines.feature": {
+          "length": 76,
+          "hash": "d346c7a7",
+          "sum": 5936
+        },
+        "lines.lineStart": {
+          "length": 86,
+          "hash": "9b36c637",
+          "sum": 2544
+        },
+        "circles.points": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.feature": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.circleStart": {
+          "length": 86,
+          "hash": "495e75a5",
+          "sum": 0
+        },
+        "tile": [0.506500244140625, 0.344024658203125, 0.5065040588378906, 0.3440284729003906],
+        "sublayer": {
+          "length": 198,
+          "hash": "617561fc",
+          "sum": 11505
+        },
+        "styles": {
+          "length": 4360,
+          "hash": "e0600879",
+          "sum": 7411.053922891617
+        }
+      },
+      "mesh": {
+        "vertices": {
+          "length": 7488,
+          "hash": "cff676b3",
+          "sum": 330704
+        },
+        "indices": {
+          "length": 738,
+          "hash": "878cbb72",
+          "sum": 115437
+        },
+        "fillRanges": {
+          "length": 340,
+          "hash": "41ed990d",
+          "sum": 163758
+        },
+        "prism": false,
+        "pieces": {
+          "length": 4140,
+          "hash": "b8a89ac7",
+          "sum": 258438
+        },
+        "lineTable": {
+          "length": 152,
+          "hash": "c3fe6e64",
+          "sum": 5936.000047001983
+        },
+        "lineRanges": {
+          "length": 170,
+          "hash": "401924c6",
+          "sum": 7611
+        },
+        "blocks": {
+          "length": 1240,
+          "hash": "4259c645",
+          "sum": 59168
+        },
+        "blockIndices": {
+          "length": 45,
+          "hash": "f1e4a6d0",
+          "sum": 659
+        },
+        "blockRanges": {
+          "length": 170,
+          "hash": "6b350288",
+          "sum": 315
+        },
+        "bounds": [0.506500244140625, 0.344024658203125, 0.5065040588378906, 0.3440284729003906]
+      }
+    },
+    {
+      "name": "Liberty, Paris, 4 deeper, its north-west corner",
+      "style": "tests/visual/fixtures/1ccbbe201f3da17e3387.gz",
+      "tile": "tests/visual/fixtures/b2d19b54710781f19f62.gz",
+      "source": [14, 8298, 5636],
+      "at": [18, 132768, 90176],
+      "roofs": "data",
+      "covered": [],
+      "prism": false,
+      "geometry": {
+        "fills.points": {
+          "length": 240,
+          "hash": "f410d753",
+          "sum": 102.0560497535149
+        },
+        "fills.ringStart": {
+          "length": 19,
+          "hash": "e8455759",
+          "sum": 994
+        },
+        "fills.polygonStart": {
+          "length": 19,
+          "hash": "21df7fc6",
+          "sum": 171
+        },
+        "fills.feature": {
+          "length": 18,
+          "hash": "cc511128",
+          "sum": 493
+        },
+        "fills.fillStart": {
+          "length": 86,
+          "hash": "97cbacac",
+          "sum": 707
+        },
+        "fills.roofs": {
+          "length": 18,
+          "hash": "4211a50d",
+          "sum": 0
+        },
+        "fills.roofHeights": {
+          "length": 18,
+          "hash": "aa2d1f15",
+          "sum": 0
+        },
+        "fills.roofOutlines": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "fills.roofOutlineStart": {
+          "length": 19,
+          "hash": "eb049fb5",
+          "sum": 0
+        },
+        "fills.roofMetres": 26363154.800471846,
+        "lines.points": {
+          "length": 260,
+          "hash": "67dd77b2",
+          "sum": 110.56074137994057
+        },
+        "lines.start": {
+          "length": 48,
+          "hash": "e0602fc7",
+          "sum": 2830
+        },
+        "lines.feature": {
+          "length": 47,
+          "hash": "ed951946",
+          "sum": 1215
+        },
+        "lines.lineStart": {
+          "length": 86,
+          "hash": "4b113a55",
+          "sum": 1686
+        },
+        "circles.points": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.feature": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.circleStart": {
+          "length": 86,
+          "hash": "495e75a5",
+          "sum": 0
+        },
+        "tile": [0.5064697265625, 0.343994140625, 0.5064735412597656, 0.3439979553222656],
+        "sublayer": {
+          "length": 68,
+          "hash": "cbe063fc",
+          "sum": 3689
+        },
+        "styles": {
+          "length": 1500,
+          "hash": "71a85522",
+          "sum": 2368.19855928421
+        }
+      },
+      "mesh": {
+        "vertices": {
+          "length": 1992,
+          "hash": "ddfd40df",
+          "sum": 90796
+        },
+        "indices": {
+          "length": 159,
+          "hash": "3a85ebb6",
+          "sum": 7043
+        },
+        "fillRanges": {
+          "length": 340,
+          "hash": "cc9f3c3a",
+          "sum": 24045
+        },
+        "prism": false,
+        "pieces": {
+          "length": 2988,
+          "hash": "7935e0c3",
+          "sum": 199342
+        },
+        "lineTable": {
+          "length": 94,
+          "hash": "88b91e92",
+          "sum": 1215.0000854149146
+        },
+        "lineRanges": {
+          "length": 170,
+          "hash": "220b0d86",
+          "sum": 4839
+        },
+        "blocks": {
+          "length": 5200,
+          "hash": "bec0022a",
+          "sum": 336457
+        },
+        "blockIndices": {
+          "length": 216,
+          "hash": "24210022",
+          "sum": 13535
+        },
+        "blockRanges": {
+          "length": 170,
+          "hash": "5d8921bd",
+          "sum": 1512
+        },
+        "bounds": [0.5064697265625, 0.343994140625, 0.5064735412597656, 0.3439979553222656]
+      }
+    },
+    {
+      "name": "Liberty, Paris, 4 deeper, its south-east corner",
+      "style": "tests/visual/fixtures/1ccbbe201f3da17e3387.gz",
+      "tile": "tests/visual/fixtures/b2d19b54710781f19f62.gz",
+      "source": [14, 8298, 5636],
+      "at": [18, 132783, 90191],
+      "roofs": "data",
+      "covered": [],
+      "prism": false,
+      "geometry": {
+        "fills.points": {
+          "length": 2090,
+          "hash": "3063ae23",
+          "sum": 888.8584098374309
+        },
+        "fills.ringStart": {
+          "length": 140,
+          "hash": "b6bfc882",
+          "sum": 74219
+        },
+        "fills.polygonStart": {
+          "length": 134,
+          "hash": "4360f257",
+          "sum": 9300
+        },
+        "fills.feature": {
+          "length": 133,
+          "hash": "3c745c09",
+          "sum": 8638
+        },
+        "fills.fillStart": {
+          "length": 86,
+          "hash": "51fbc6db",
+          "sum": 1416
+        },
+        "fills.roofs": {
+          "length": 133,
+          "hash": "41041e0f",
+          "sum": 0
+        },
+        "fills.roofHeights": {
+          "length": 133,
+          "hash": "e19409f8",
+          "sum": 0
+        },
+        "fills.roofOutlines": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "fills.roofOutlineStart": {
+          "length": 134,
+          "hash": "69a37ca5",
+          "sum": 0
+        },
+        "fills.roofMetres": 26370293.61088994,
+        "lines.points": {
+          "length": 1018,
+          "hash": "7d264014",
+          "sum": 432.9463494602926
+        },
+        "lines.start": {
+          "length": 98,
+          "hash": "091996b2",
+          "sum": 24052
+        },
+        "lines.feature": {
+          "length": 97,
+          "hash": "a431cb5f",
+          "sum": 5574
+        },
+        "lines.lineStart": {
+          "length": 86,
+          "hash": "76363294",
+          "sum": 965
+        },
+        "circles.points": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.feature": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.circleStart": {
+          "length": 86,
+          "hash": "495e75a5",
+          "sum": 0
+        },
+        "tile": [0.5065269470214844, 0.3440513610839844, 0.50653076171875, 0.34405517578125],
+        "sublayer": {
+          "length": 89,
+          "hash": "73c54de5",
+          "sum": 5124
+        },
+        "styles": {
+          "length": 1962,
+          "hash": "1f47ae18",
+          "sum": 2795.1225638389587
+        }
+      },
+      "mesh": {
+        "vertices": {
+          "length": 12648,
+          "hash": "0c4512e8",
+          "sum": 753003
+        },
+        "indices": {
+          "length": 1134,
+          "hash": "0b7cd28f",
+          "sum": 294668
+        },
+        "fillRanges": {
+          "length": 340,
+          "hash": "3ec6e017",
+          "sum": 66606
+        },
+        "prism": false,
+        "pieces": {
+          "length": 14832,
+          "hash": "34b7f535",
+          "sum": 1063998
+        },
+        "lineTable": {
+          "length": 194,
+          "hash": "83ce8eee",
+          "sum": 5574.000137318024
+        },
+        "lineRanges": {
+          "length": 170,
+          "hash": "2d4b966e",
+          "sum": 5820
+        },
+        "blocks": {
+          "length": 77160,
+          "hash": "947828a8",
+          "sum": 4349913
+        },
+        "blockIndices": {
+          "length": 3165,
+          "hash": "2e760316",
+          "sum": 3028237
+        },
+        "blockRanges": {
+          "length": 170,
+          "hash": "3e87e37c",
+          "sum": 22155
+        },
+        "bounds": [0.5065269470214844, 0.3440513610839844, 0.50653076171875, 0.34405517578125]
+      }
+    },
+    {
+      "name": "Liberty, Paris, roofs generated, 3D buildings in its middle, with the prisms",
+      "style": "tests/visual/fixtures/1ccbbe201f3da17e3387.gz",
+      "tile": "tests/visual/fixtures/b2d19b54710781f19f62.gz",
+      "source": [14, 8298, 5636],
+      "at": [14, 8298, 5636],
+      "roofs": "generated",
+      "covered": [2.335, 48.855, 2.345, 48.862],
+      "prism": true,
+      "geometry": {
+        "fills.points": {
+          "length": 219036,
+          "hash": "c0f802e2",
+          "sum": 93148.38877063568
+        },
+        "fills.ringStart": {
+          "length": 12081,
+          "hash": "2a7bda17",
+          "sum": 690225477
+        },
+        "fills.polygonStart": {
+          "length": 10617,
+          "hash": "0eba8823",
+          "sum": 64234319
+        },
+        "fills.feature": {
+          "length": 10616,
+          "hash": "e184b285",
+          "sum": 29030758
+        },
+        "fills.fillStart": {
+          "length": 86,
+          "hash": "39385d81",
+          "sum": 92848
+        },
+        "fills.roofs": {
+          "length": 10616,
+          "hash": "f85ac6f2",
+          "sum": 1225785
+        },
+        "fills.roofHeights": {
+          "length": 10616,
+          "hash": "b1ebf785",
+          "sum": 0
+        },
+        "fills.roofOutlines": {
+          "length": 4974,
+          "hash": "369d58ac",
+          "sum": 2115.2612225413322
+        },
+        "fills.roofOutlineStart": {
+          "length": 10617,
+          "hash": "1d8aa263",
+          "sum": 6118333
+        },
+        "fills.roofMetres": 26366724.148489956,
+        "lines.points": {
+          "length": 111244,
+          "hash": "472bfcad",
+          "sum": 47308.21804771365
+        },
+        "lines.start": {
+          "length": 10016,
+          "hash": "f778f582",
+          "sum": 228482968
+        },
+        "lines.feature": {
+          "length": 10015,
+          "hash": "c7ec5acb",
+          "sum": 23425636
+        },
+        "lines.lineStart": {
+          "length": 86,
+          "hash": "82d483de",
+          "sum": 192181
+        },
+        "circles.points": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.feature": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.circleStart": {
+          "length": 86,
+          "hash": "495e75a5",
+          "sum": 0
+        },
+        "tile": [0.5064697265625, 0.343994140625, 0.50653076171875, 0.34405517578125],
+        "sublayer": {
+          "length": 3134,
+          "hash": "0cc34e09",
+          "sum": 144258
+        },
+        "styles": {
+          "length": 68952,
+          "hash": "306224c5",
+          "sum": 57579.650636434555
+        }
+      },
+      "mesh": {
+        "vertices": {
+          "length": 2662992,
+          "hash": "096619b4",
+          "sum": 138827749
+        },
+        "indices": {
+          "length": 604494,
+          "hash": "0c8ed770",
+          "sum": 33288717330
+        },
+        "fillRanges": {
+          "length": 340,
+          "hash": "7c86a8a1",
+          "sum": 36810282
+        },
+        "prism": true,
+        "pieces": {
+          "length": 1643328,
+          "hash": "006d65b5",
+          "sum": 136849692
+        },
+        "lineTable": {
+          "length": 20030,
+          "hash": "61622758",
+          "sum": 23425636.024381734
+        },
+        "lineRanges": {
+          "length": 170,
+          "hash": "73e39e6f",
+          "sum": 1024676
+        },
+        "blocks": {
+          "length": 11254320,
+          "hash": "cb010793",
+          "sum": 871312838
+        },
+        "blockIndices": {
+          "length": 435354,
+          "hash": "97d24d52",
+          "sum": 61046216278
+        },
+        "blockRanges": {
+          "length": 170,
+          "hash": "24118565",
+          "sum": 3047478
+        },
+        "bounds": [0.5064697265625, 0.343994140625, 0.50653076171875, 0.34405517578125]
+      }
+    },
+    {
+      "name": "PLAN IGN, Paris",
+      "style": "tests/visual/fixtures/ef7edac9aac7e5fdffd3.gz",
+      "tile": "tests/visual/fixtures/89b67950a7878321de96.gz",
+      "source": [14, 8298, 5636],
+      "at": [14, 8298, 5636],
+      "roofs": "data",
+      "covered": [],
+      "prism": false,
+      "geometry": {
+        "fills.points": {
+          "length": 195628,
+          "hash": "fb957655",
+          "sum": 83193.65379785001
+        },
+        "fills.ringStart": {
+          "length": 10434,
+          "hash": "c1a79a90",
+          "sum": 534493215
+        },
+        "fills.polygonStart": {
+          "length": 9318,
+          "hash": "84735ec5",
+          "sum": 49145269
+        },
+        "fills.feature": {
+          "length": 9317,
+          "hash": "021a4cdb",
+          "sum": 64495115
+        },
+        "fills.fillStart": {
+          "length": 275,
+          "hash": "16bb0393",
+          "sum": 1492472
+        },
+        "fills.roofs": {
+          "length": 9317,
+          "hash": "343d9a8f",
+          "sum": 0
+        },
+        "fills.roofHeights": {
+          "length": 9317,
+          "hash": "a79b4cf8",
+          "sum": 0
+        },
+        "fills.roofOutlines": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "fills.roofOutlineStart": {
+          "length": 9318,
+          "hash": "5e5062a5",
+          "sum": 0
+        },
+        "fills.roofMetres": 26366724.148489956,
+        "lines.points": {
+          "length": 103588,
+          "hash": "a7450d7e",
+          "sum": 44052.29423250258
+        },
+        "lines.start": {
+          "length": 8371,
+          "hash": "bec611c6",
+          "sum": 263626981
+        },
+        "lines.feature": {
+          "length": 8370,
+          "hash": "02ee93c2",
+          "sum": 98073833
+        },
+        "lines.lineStart": {
+          "length": 275,
+          "hash": "4454dbb3",
+          "sum": 1250001
+        },
+        "circles.points": {
+          "length": 10,
+          "hash": "f1962411",
+          "sum": 4.2526804357767105
+        },
+        "circles.feature": {
+          "length": 5,
+          "hash": "70fa957c",
+          "sum": 91910
+        },
+        "circles.circleStart": {
+          "length": 275,
+          "hash": "94c12fc0",
+          "sum": 25
+        },
+        "tile": [0.5064697265625, 0.343994140625, 0.50653076171875, 0.34405517578125],
+        "sublayer": {
+          "length": 18386,
+          "hash": "12b61ffb",
+          "sum": 2191046
+        },
+        "styles": {
+          "length": 404496,
+          "hash": "5d56295f",
+          "sum": 186429.11825542152
+        }
+      },
+      "mesh": {
+        "vertices": {
+          "length": 2102856,
+          "hash": "efa299d3",
+          "sum": 119910340
+        },
+        "indices": {
+          "length": 210039,
+          "hash": "67965be7",
+          "sum": 9034611271
+        },
+        "fillRanges": {
+          "length": 1096,
+          "hash": "ccb07c15",
+          "sum": 136834713
+        },
+        "prism": false,
+        "pieces": {
+          "length": 1563336,
+          "hash": "88f671b3",
+          "sum": 130743310
+        },
+        "lineTable": {
+          "length": 16740,
+          "hash": "eb0b6ea7",
+          "sum": 98073833.02105683
+        },
+        "lineRanges": {
+          "length": 548,
+          "hash": "0cea7f28",
+          "sum": 14133364
+        },
+        "blocks": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "blockIndices": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "blockRanges": {
+          "length": 548,
+          "hash": "962dd305",
+          "sum": 0
+        },
+        "bounds": [0.5064697265625, 0.343994140625, 0.50653076171875, 0.34405517578125]
+      }
+    },
+    {
+      "name": "PLAN IGN, Paris, 4 deeper, its middle, with the prisms",
+      "style": "tests/visual/fixtures/ef7edac9aac7e5fdffd3.gz",
+      "tile": "tests/visual/fixtures/89b67950a7878321de96.gz",
+      "source": [14, 8298, 5636],
+      "at": [18, 132776, 90184],
+      "prism": true,
+      "roofs": "data",
+      "covered": [],
+      "geometry": {
+        "fills.points": {
+          "length": 198,
+          "hash": "53fdb8b2",
+          "sum": 84.2023392067828
+        },
+        "fills.ringStart": {
+          "length": 14,
+          "hash": "4c07ffd8",
+          "sum": 767
+        },
+        "fills.polygonStart": {
+          "length": 14,
+          "hash": "6193d1d4",
+          "sum": 91
+        },
+        "fills.feature": {
+          "length": 13,
+          "hash": "dfa2db15",
+          "sum": 158
+        },
+        "fills.fillStart": {
+          "length": 275,
+          "hash": "8f3415a3",
+          "sum": 2908
+        },
+        "fills.roofs": {
+          "length": 13,
+          "hash": "da0f62ef",
+          "sum": 0
+        },
+        "fills.roofHeights": {
+          "length": 13,
+          "hash": "ecb9bb38",
+          "sum": 0
+        },
+        "fills.roofOutlines": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "fills.roofOutlineStart": {
+          "length": 14,
+          "hash": "9d4d4b25",
+          "sum": 0
+        },
+        "fills.roofMetres": 26366962.109093446,
+        "lines.points": {
+          "length": 390,
+          "hash": "d711ec60",
+          "sum": 165.85319810336023
+        },
+        "lines.start": {
+          "length": 56,
+          "hash": "96ff4d6d",
+          "sum": 6964
+        },
+        "lines.feature": {
+          "length": 55,
+          "hash": "d14c94bb",
+          "sum": 2220
+        },
+        "lines.lineStart": {
+          "length": 275,
+          "hash": "f644ebd6",
+          "sum": 7767
+        },
+        "circles.points": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.feature": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.circleStart": {
+          "length": 275,
+          "hash": "ea306fb5",
+          "sum": 0
+        },
+        "tile": [0.506500244140625, 0.344024658203125, 0.5065040588378906, 0.3440284729003906],
+        "sublayer": {
+          "length": 71,
+          "hash": "0e6a46b1",
+          "sum": 8344
+        },
+        "styles": {
+          "length": 1566,
+          "hash": "3d4c84f2",
+          "sum": 2907.4499638676643
+        }
+      },
+      "mesh": {
+        "vertices": {
+          "length": 4608,
+          "hash": "da3f4ed5",
+          "sum": 186944
+        },
+        "indices": {
+          "length": 972,
+          "hash": "20e291eb",
+          "sum": 90002
+        },
+        "fillRanges": {
+          "length": 1096,
+          "hash": "4ca92f40",
+          "sum": 928680
+        },
+        "prism": true,
+        "pieces": {
+          "length": 5040,
+          "hash": "405a56d3",
+          "sum": 340162
+        },
+        "lineTable": {
+          "length": 110,
+          "hash": "49cbe98c",
+          "sum": 2220.0000695746526
+        },
+        "lineRanges": {
+          "length": 548,
+          "hash": "45dc7ff9",
+          "sum": 51322
+        },
+        "blocks": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "blockIndices": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "blockRanges": {
+          "length": 548,
+          "hash": "962dd305",
+          "sum": 0
+        },
+        "bounds": [0.506500244140625, 0.344024658203125, 0.5065040588378906, 0.3440284729003906]
+      }
+    },
+    {
+      "name": "Liberty, the Alps",
+      "style": "tests/visual/fixtures/1ccbbe201f3da17e3387.gz",
+      "tile": "tests/visual/fixtures/e6f9d25cca85d76cdef3.gz",
+      "source": [12, 2123, 1474],
+      "at": [12, 2123, 1474],
+      "roofs": "data",
+      "covered": [],
+      "prism": false,
+      "geometry": {
+        "fills.points": {
+          "length": 6108,
+          "hash": "ab8fbcb5",
+          "sum": 2682.784019515312
+        },
+        "fills.ringStart": {
+          "length": 56,
+          "hash": "b849ea63",
+          "sum": 95630
+        },
+        "fills.polygonStart": {
+          "length": 53,
+          "hash": "b5f3f5a4",
+          "sum": 1507
+        },
+        "fills.feature": {
+          "length": 52,
+          "hash": "7d19d4cf",
+          "sum": 606
+        },
+        "fills.fillStart": {
+          "length": 86,
+          "hash": "456ce247",
+          "sum": 4176
+        },
+        "fills.roofs": {
+          "length": 52,
+          "hash": "d073b2d5",
+          "sum": 0
+        },
+        "fills.roofHeights": {
+          "length": 52,
+          "hash": "c3b9b7e5",
+          "sum": 0
+        },
+        "fills.roofOutlines": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "fills.roofOutlineStart": {
+          "length": 53,
+          "hash": "69467b55",
+          "sum": 0
+        },
+        "fills.roofMetres": 28370089.477766242,
+        "lines.points": {
+          "length": 8478,
+          "hash": "94792218",
+          "sum": 3723.732121876615
+        },
+        "lines.start": {
+          "length": 634,
+          "hash": "f5749668",
+          "sum": 1540683
+        },
+        "lines.feature": {
+          "length": 633,
+          "hash": "1b7ff8d1",
+          "sum": 99900
+        },
+        "lines.lineStart": {
+          "length": 86,
+          "hash": "9f0eabcc",
+          "sum": 23741
+        },
+        "circles.points": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.feature": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.circleStart": {
+          "length": 86,
+          "hash": "495e75a5",
+          "sum": 0
+        },
+        "tile": [0.518310546875, 0.35986328125, 0.5185546875, 0.360107421875],
+        "sublayer": {
+          "length": 302,
+          "hash": "58b6d3b4",
+          "sum": 12335
+        },
+        "styles": {
+          "length": 6648,
+          "hash": "154115ca",
+          "sum": 4716.655543148518
+        }
+      },
+      "mesh": {
+        "vertices": {
+          "length": 72312,
+          "hash": "25bf9f46",
+          "sum": 3131995
+        },
+        "indices": {
+          "length": 8679,
+          "hash": "3ea53398",
+          "sum": 12962278
+        },
+        "fillRanges": {
+          "length": 340,
+          "hash": "5d49daad",
+          "sum": 2797509
+        },
+        "prism": false,
+        "pieces": {
+          "length": 130032,
+          "hash": "2eff6746",
+          "sum": 11021545
+        },
+        "lineTable": {
+          "length": 1266,
+          "hash": "bf31789b",
+          "sum": 99900.00638778546
+        },
+        "lineRanges": {
+          "length": 170,
+          "hash": "d0e7cb7f",
+          "sum": 292824
+        },
+        "blocks": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "blockIndices": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "blockRanges": {
+          "length": 170,
+          "hash": "988c49e5",
+          "sum": 0
+        },
+        "bounds": [0.518310546875, 0.35986328125, 0.5185546875, 0.360107421875]
+      }
+    },
+    {
+      "name": "Positron, the world, x = 0",
+      "style": "tests/visual/fixtures/e313979dcb8dc34d5fa0.gz",
+      "tile": "tests/visual/fixtures/1bd82b99cb537302d8b6.gz",
+      "source": [1, 0, 0],
+      "at": [1, 0, 0],
+      "roofs": "data",
+      "covered": [],
+      "prism": false,
+      "geometry": {
+        "fills.points": {
+          "length": 4042,
+          "hash": "cd6b06e8",
+          "sum": 1156.4970845156495
+        },
+        "fills.ringStart": {
+          "length": 62,
+          "hash": "d0a8ca38",
+          "sum": 78531
+        },
+        "fills.polygonStart": {
+          "length": 17,
+          "hash": "fe03dbec",
+          "sum": 313
+        },
+        "fills.feature": {
+          "length": 16,
+          "hash": "93aab7c5",
+          "sum": 120
+        },
+        "fills.fillStart": {
+          "length": 37,
+          "hash": "32e21a75",
+          "sum": 540
+        },
+        "fills.roofs": {
+          "length": 16,
+          "hash": "69691905",
+          "sum": 0
+        },
+        "fills.roofHeights": {
+          "length": 16,
+          "hash": "a6580445",
+          "sum": 0
+        },
+        "fills.roofOutlines": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "fills.roofOutlineStart": {
+          "length": 17,
+          "hash": "83e79215",
+          "sum": 0
+        },
+        "fills.roofMetres": 15971369.524671145,
+        "lines.points": {
+          "length": 5164,
+          "hash": "29207a5b",
+          "sum": 1898.6048769709155
+        },
+        "lines.start": {
+          "length": 270,
+          "hash": "14645cc9",
+          "sum": 347669
+        },
+        "lines.feature": {
+          "length": 269,
+          "hash": "19bb7457",
+          "sum": 4344
+        },
+        "lines.lineStart": {
+          "length": 37,
+          "hash": "96102536",
+          "sum": 767
+        },
+        "circles.points": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.feature": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.circleStart": {
+          "length": 37,
+          "hash": "9d899e55",
+          "sum": 0
+        },
+        "tile": [0, 0, 0.5, 0.5],
+        "sublayer": {
+          "length": 19,
+          "hash": "d2cf0579",
+          "sum": 138
+        },
+        "styles": {
+          "length": 422,
+          "hash": "736051bc",
+          "sum": 149.0203931927681
+        }
+      },
+      "mesh": {
+        "vertices": {
+          "length": 679488,
+          "hash": "1b629640",
+          "sum": 30786089
+        },
+        "indices": {
+          "length": 103338,
+          "hash": "ffd205e1",
+          "sum": 1361562236
+        },
+        "fillRanges": {
+          "length": 144,
+          "hash": "db113987",
+          "sum": 14092782
+        },
+        "prism": false,
+        "pieces": {
+          "length": 161640,
+          "hash": "aadf5565",
+          "sum": 12744504
+        },
+        "lineTable": {
+          "length": 538,
+          "hash": "6635f22a",
+          "sum": 4348.659668948123
+        },
+        "lineRanges": {
+          "length": 72,
+          "hash": "1b8d6564",
+          "sum": 19308
+        },
+        "blocks": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "blockIndices": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "blockRanges": {
+          "length": 72,
+          "hash": "cb5a1845",
+          "sum": 0
+        },
+        "bounds": [0, 0, 0.5, 0.5]
+      }
+    },
+    {
+      "name": "Positron, the world, x = 2^z − 1",
+      "style": "tests/visual/fixtures/e313979dcb8dc34d5fa0.gz",
+      "tile": "tests/visual/fixtures/1bd82b99cb537302d8b6.gz",
+      "source": [1, 1, 0],
+      "at": [1, 1, 0],
+      "roofs": "data",
+      "covered": [],
+      "prism": false,
+      "geometry": {
+        "fills.points": {
+          "length": 4042,
+          "hash": "e0cf19b4",
+          "sum": 2166.9970845156495
+        },
+        "fills.ringStart": {
+          "length": 62,
+          "hash": "d0a8ca38",
+          "sum": 78531
+        },
+        "fills.polygonStart": {
+          "length": 17,
+          "hash": "fe03dbec",
+          "sum": 313
+        },
+        "fills.feature": {
+          "length": 16,
+          "hash": "93aab7c5",
+          "sum": 120
+        },
+        "fills.fillStart": {
+          "length": 37,
+          "hash": "32e21a75",
+          "sum": 540
+        },
+        "fills.roofs": {
+          "length": 16,
+          "hash": "69691905",
+          "sum": 0
+        },
+        "fills.roofHeights": {
+          "length": 16,
+          "hash": "a6580445",
+          "sum": 0
+        },
+        "fills.roofOutlines": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "fills.roofOutlineStart": {
+          "length": 17,
+          "hash": "83e79215",
+          "sum": 0
+        },
+        "fills.roofMetres": 15971369.524671145,
+        "lines.points": {
+          "length": 5164,
+          "hash": "df5ccd94",
+          "sum": 3189.6048769709155
+        },
+        "lines.start": {
+          "length": 270,
+          "hash": "14645cc9",
+          "sum": 347669
+        },
+        "lines.feature": {
+          "length": 269,
+          "hash": "19bb7457",
+          "sum": 4344
+        },
+        "lines.lineStart": {
+          "length": 37,
+          "hash": "96102536",
+          "sum": 767
+        },
+        "circles.points": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.feature": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.circleStart": {
+          "length": 37,
+          "hash": "9d899e55",
+          "sum": 0
+        },
+        "tile": [0.5, 0, 1, 0.5],
+        "sublayer": {
+          "length": 19,
+          "hash": "d2cf0579",
+          "sum": 138
+        },
+        "styles": {
+          "length": 422,
+          "hash": "736051bc",
+          "sum": 149.0203931927681
+        }
+      },
+      "mesh": {
+        "vertices": {
+          "length": 679344,
+          "hash": "b33d4d78",
+          "sum": 28580727
+        },
+        "indices": {
+          "length": 103341,
+          "hash": "8d9aea3f",
+          "sum": 1357854602
+        },
+        "fillRanges": {
+          "length": 144,
+          "hash": "7f8e7700",
+          "sum": 14093211
+        },
+        "prism": false,
+        "pieces": {
+          "length": 161640,
+          "hash": "aadf5565",
+          "sum": 12744504
+        },
+        "lineTable": {
+          "length": 538,
+          "hash": "6635f22a",
+          "sum": 4348.659668948123
+        },
+        "lineRanges": {
+          "length": 72,
+          "hash": "1b8d6564",
+          "sum": 19308
+        },
+        "blocks": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "blockIndices": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "blockRanges": {
+          "length": 72,
+          "hash": "cb5a1845",
+          "sum": 0
+        },
+        "bounds": [0.5, 0, 1, 0.5]
+      }
+    },
+    {
+      "name": "Positron, the sea, 2 deeper",
+      "style": "tests/visual/fixtures/e313979dcb8dc34d5fa0.gz",
+      "tile": "tests/visual/fixtures/061d47c20ed88a75358c.gz",
+      "source": [14, 8320, 5945],
+      "at": [16, 33281, 23782],
+      "roofs": "data",
+      "covered": [],
+      "prism": false,
+      "geometry": {
+        "fills.points": {
+          "length": 8,
+          "hash": "c4da01a5",
+          "sum": 3.48291015625
+        },
+        "fills.ringStart": {
+          "length": 2,
+          "hash": "5b307521",
+          "sum": 4
+        },
+        "fills.polygonStart": {
+          "length": 2,
+          "hash": "4bb53254",
+          "sum": 1
+        },
+        "fills.feature": {
+          "length": 1,
+          "hash": "4b95f515",
+          "sum": 0
+        },
+        "fills.fillStart": {
+          "length": 37,
+          "hash": "b91fbb35",
+          "sum": 36
+        },
+        "fills.roofs": {
+          "length": 1,
+          "hash": "050c5d1f",
+          "sum": 0
+        },
+        "fills.roofHeights": {
+          "length": 1,
+          "hash": "5ab97798",
+          "sum": 0
+        },
+        "fills.roofOutlines": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "fills.roofOutlineStart": {
+          "length": 2,
+          "hash": "9be17165",
+          "sum": 0
+        },
+        "fills.roofMetres": 28736000.545713443,
+        "lines.points": {
+          "length": 90,
+          "hash": "a4b5272a",
+          "sum": 39.18266081083757
+        },
+        "lines.start": {
+          "length": 6,
+          "hash": "ede327d1",
+          "sum": 100
+        },
+        "lines.feature": {
+          "length": 5,
+          "hash": "32455424",
+          "sum": 19
+        },
+        "lines.lineStart": {
+          "length": 37,
+          "hash": "9604e126",
+          "sum": 123
+        },
+        "circles.points": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.feature": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "circles.circleStart": {
+          "length": 37,
+          "hash": "9d899e55",
+          "sum": 0
+        },
+        "tile": [0.5078277587890625, 0.362884521484375, 0.507843017578125, 0.3628997802734375],
+        "sublayer": {
+          "length": 8,
+          "hash": "62887922",
+          "sum": 73
+        },
+        "styles": {
+          "length": 180,
+          "hash": "8c2317c9",
+          "sum": 177.11600065231323
+        }
+      },
+      "mesh": {
+        "vertices": {
+          "length": 96,
+          "hash": "1e52687d",
+          "sum": 2838
+        },
+        "indices": {
+          "length": 6,
+          "hash": "1c9c16e7",
+          "sum": 8
+        },
+        "fillRanges": {
+          "length": 144,
+          "hash": "5b2fe9c3",
+          "sum": 858
+        },
+        "prism": false,
+        "pieces": {
+          "length": 1440,
+          "hash": "fa87fdba",
+          "sum": 109089
+        },
+        "lineTable": {
+          "length": 10,
+          "hash": "50bf432b",
+          "sum": 19.00005012335515
+        },
+        "lineRanges": {
+          "length": 72,
+          "hash": "2fbd9e5d",
+          "sum": 1642
+        },
+        "blocks": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "blockIndices": {
+          "length": 0,
+          "hash": "811c9dc5",
+          "sum": 0
+        },
+        "blockRanges": {
+          "length": 72,
+          "hash": "cb5a1845",
+          "sum": 0
+        },
+        "bounds": [0.5078277587890625, 0.362884521484375, 0.507843017578125, 0.3628997802734375]
+      }
+    }
+  ]
+}
