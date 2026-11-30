@@ -5,8 +5,10 @@
 //! cut apart, in the same order (`StyledFeature`).
 
 use super::mvt::{self, GeometryType, TileLayer};
+use super::source::Deeper;
 use crate::city::landmark_buildings;
 use crate::maplibre_style::expression::{Context, Name, NoProperties, Properties};
+use crate::maplibre_style::paint::Part;
 use crate::maplibre_style::value::Value;
 use crate::maplibre_style::{Drawn, Style, StyleLayer};
 use glam::DVec2;
@@ -60,15 +62,17 @@ pub enum Source {
     Background,
 }
 
-/// A styled feature: its style layer (the sublayer it is drawn in), what it is, and whether it is a fill's outline
+/// A styled feature: its style layer (the sublayer it is drawn in), what it is, what it is drawn as and which part
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StyledFeature {
     /// Its style layer's index
     pub sublayer: u16,
     /// What it is
     pub source: Source,
-    /// It is a fill's outline (a line of its sublayer)
-    pub outline: bool,
+    /// What its style layer draws
+    pub drawn: Drawn,
+    /// Its body, or a fill's outline (a line of its sublayer)
+    pub part: Part,
 }
 
 /// A tile's features styled, in the order they are drawn
@@ -170,23 +174,6 @@ fn filter_zooms<'a>(layer: &'a StyleLayer, feature: &Context<'a>, z: f64, last: 
     ])
 }
 
-/// Whether a feature's geometry in the source tile's units has a part in its tile `d` levels deeper at (`ox`, `oy`):
-/// its points' bounds there not outside it nor along its edge
-fn in_deeper_tile(feature: mvt::TileFeature, extent: f64, d: u32, (ox, oy): (u32, u32)) -> bool {
-    let scale = f64::from(1u32 << d);
-    let (x0, y0) = (f64::from(ox) * extent, f64::from(oy) * extent);
-    let [min_x, min_y, max_x, max_y] = feature.geometry().flatten().fold(
-        [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY],
-        |[a, b, c, e], &[x, y]| {
-            let (px, py) = (f64::from(x) * scale - x0, f64::from(y) * scale - y0);
-
-            [a.min(px), b.min(py), c.max(px), e.max(py)]
-        },
-    );
-
-    !(max_x <= 0.0 || max_y <= 0.0 || min_x >= extent || min_y >= extent)
-}
-
 /// The landmarks' points of a tile: its points of interest of `LANDMARKS` (tile units)
 fn landmark_points(layers: &[TileLayer]) -> Vec<[f64; 2]> {
     layers
@@ -256,10 +243,9 @@ fn draws(drawn: Drawn, t: GeometryType) -> bool {
 struct Walk<'a> {
     layers: &'a [TileLayer],
     at: TileAt<'a>,
-    /// Levels past the source's deepest, the source tile, and the tile's column and row among those it holds there
-    d: u32,
+    /// The source tile, and where the tile is among those it holds (overzoom; its extent each layer's)
     source: (u8, u32, u32),
-    offset: (u32, u32),
+    deeper: Deeper,
     zoom: f64,
     zooms: [f64; 4],
     /// The last whole zoom the tile is drawn at
@@ -271,14 +257,15 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    /// The features of a style layer drawing `drawn` styled, after those of the layers before
+    /// The features of style layer `sublayer`, drawing `drawn`, styled after those of the layers before
     fn layer(
         &self,
-        (s, layer, drawn): (usize, &StyleLayer, Drawn),
+        sublayer: u16,
+        layer: &StyleLayer,
+        drawn: Drawn,
         landmarks: &mut [Option<Vec<bool>>],
         out: &mut StyledTile,
     ) {
-        let sublayer = s as u16;
         let paint = &layer.paint;
 
         if drawn == Drawn::Background {
@@ -288,13 +275,14 @@ impl Walk<'_> {
                 id: None,
                 properties: &NoProperties,
             };
-            let style = paint.feature_style(drawn, &ctx, self.zooms, [0.0, 0.0], false, &mut out.styles.patterns);
+            let style = paint.feature_style(Part::Body, &ctx, self.zooms, [0.0, 0.0], &mut out.styles.patterns);
 
             out.styles.features.push(style);
             out.features.push(StyledFeature {
                 sublayer,
                 source: Source::Background,
-                outline: false,
+                drawn,
+                part: Part::Body,
             });
 
             return;
@@ -305,6 +293,7 @@ impl Walk<'_> {
         };
         let data = &self.layers[l];
         let extent = f64::from(data.extent);
+        let deeper = Deeper { extent, ..self.deeper };
         // The style of every feature, when it reads none of them (its zoom range apart)
         let fixed = !paint.reads_feature();
         let mut same: [Option<FeatureStyle>; 2] = [None, None];
@@ -333,7 +322,7 @@ impl Walk<'_> {
                 continue;
             };
 
-            if self.d > 0 && !in_deeper_tile(feature, extent, self.d, self.offset) {
+            if deeper.levels > 0 && !deeper.holds(feature.geometry().flatten()) {
                 continue;
             }
 
@@ -341,19 +330,18 @@ impl Walk<'_> {
                 && !self.points.is_empty()
                 && landmarks[l].get_or_insert_with(|| landmarks_in(data, &self.points))[feature.index()];
 
-            for outline in [false, true] {
-                if outline && !paint.outlined {
+            for (k, part) in [Part::Body, Part::Outline].into_iter().enumerate() {
+                if part == Part::Outline && !paint.outlined {
                     break;
                 }
 
-                let mut styled = if let Some(style) = &same[usize::from(outline)] {
+                let mut styled = if let Some(style) = &same[k] {
                     FeatureStyle { zoom_range, ..*style }
                 } else {
-                    let style =
-                        paint.feature_style(drawn, &ctx, self.zooms, zoom_range, outline, &mut out.styles.patterns);
+                    let style = paint.feature_style(part, &ctx, self.zooms, zoom_range, &mut out.styles.patterns);
 
                     if fixed {
-                        same[usize::from(outline)] = Some(style);
+                        same[k] = Some(style);
                     }
 
                     style
@@ -369,7 +357,8 @@ impl Walk<'_> {
                         layer: l as u32,
                         feature: feature.index() as u32,
                     },
-                    outline,
+                    drawn,
+                    part,
                 });
             }
         }
@@ -403,9 +392,12 @@ pub fn style_tile(style: &Style, layers: &[TileLayer], at: TileAt) -> StyledTile
     let walk = Walk {
         layers,
         at,
-        d,
         source,
-        offset: (at.x - (source.1 << d), at.y - (source.2 << d)),
+        deeper: Deeper {
+            levels: d,
+            offset: (at.x - (source.1 << d), at.y - (source.2 << d)),
+            extent: 0.0,
+        },
         zoom,
         zooms: style_zooms(zoom, f64::from(deepest)),
         last: if at.z >= deepest { LAST_ZOOM } else { zoom },
@@ -424,7 +416,7 @@ pub fn style_tile(style: &Style, layers: &[TileLayer], at: TileAt) -> StyledTile
 
     for (s, layer) in style.layers.iter().enumerate() {
         if let Some(drawn) = layer.drawn {
-            walk.layer((s, layer, drawn), &mut landmarks, &mut out);
+            walk.layer(s as u16, layer, drawn, &mut landmarks, &mut out);
         }
     }
 
@@ -780,7 +772,7 @@ mod tests {
             styled
                 .features
                 .iter()
-                .map(|f| (f.sublayer, f.outline))
+                .map(|f| (f.sublayer, f.part == Part::Outline))
                 .collect::<Vec<_>>(),
             [(0, false), (0, true)]
         );

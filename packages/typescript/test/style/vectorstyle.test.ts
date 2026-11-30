@@ -338,6 +338,26 @@ const KNOWN_EXPRESSIONS = new Map<string, string>([
   ['interpolate of colors with alphas', 'an interpolated color rounded to 1/255'],
   ['legacy zoom function of colors', 'an interpolated color rounded to 1/255'],
   ['legacy identity property function', 'gives the number where MapLibre gives it, not its default'],
+  ...[
+    'legacy property function of texts without its type, on a color: interpolated, so a text is no value',
+    'legacy zoom function of images: the lower stop',
+    'legacy zoom function of numbers on a property that does not interpolate',
+  ].map(
+    (n) => [n, 'a legacy function without its type read without its property: categorical or interpolated'] as const,
+  ),
+  ...['< of a missing property and a number', "< of a number's text and a number", '>= of a number and a boolean'].map(
+    (n) => [n, 'values of two types compared as numbers, where MapLibre refuses them'] as const,
+  ),
+  ['to-number of null', 'null skipped, where MapLibre reads it as 0'],
+  ...['interpolate-hcl of colors', 'interpolate-hcl from a gray', 'interpolate-lab of colors'].map(
+    (n) => [n, 'colors interpolated in RGB whatever the space'] as const,
+  ),
+  ['interpolate cubic-bezier', 'cubic-bezier interpolated linearly'],
+]);
+/** Filters where the TypeScript evaluation differs from MapLibre's, known */
+const KNOWN_FILTERS = new Map<string, string>([
+  ['expression of a missing property', 'a missing property is undefined, never equal to null'],
+  ["legacy < of a number's text and a number", 'values of two types compared as numbers'],
 ]);
 /** A color interpolated by the TypeScript evaluation, written as CSS with its channels rounded to 1/255 */
 const ROUNDED = 0.5 / 255;
@@ -357,8 +377,7 @@ describe(`the contract with MapLibre (tests/fixtures/maplibre-style.json, ${fixt
   test.each(fixture.filters.map((c) => [c.name, c] as const))('filter: %s', (name, c) => {
     const holds = filter(c.filter, context(c.properties, fixture.context.zoom, c.geometryType));
 
-    // A missing property is undefined, never equal to null
-    expect(holds).toBe(name === 'expression of a missing property' ? !c.expected : c.expected);
+    expect(holds).toBe(KNOWN_FILTERS.has(name) ? !c.expected : c.expected);
   });
   test.each(fixture.styles.map((s) => [s.name, s] as const))("a style's values and filters: %s", (_, s) => {
     const style = JSON.parse(new TextDecoder().decode(gunzipped(s.style))) as { layers: StyleLayer[] };

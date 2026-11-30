@@ -1,0 +1,319 @@
+//! A style's JSON, read in one pass into values: the little of JSON a style needs, without a serialization framework
+//! (`serde_json` made the vector tiles module some 20 KB larger gzipped for this one read per style).
+
+/// A JSON value
+#[derive(Clone, Debug, PartialEq)]
+pub enum Json {
+    /// `null`
+    Null,
+    /// `true` or `false`
+    Bool(bool),
+    /// A number
+    Number(f64),
+    /// A text
+    String(String),
+    /// A list
+    Array(Vec<Json>),
+    /// An object: its keys and values, in their order
+    Object(Vec<(String, Json)>),
+}
+
+/// The text is not JSON: the byte where reading it stopped
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Malformed {
+    /// Its place in the text, in bytes
+    pub at: usize,
+}
+
+impl Json {
+    /// A JSON text read
+    ///
+    /// # Errors
+    ///
+    /// The text is not JSON, or has something past its value (`Malformed`)
+    pub fn parse(text: &str) -> Result<Self, Malformed> {
+        let mut reader = Reader {
+            bytes: text.as_bytes(),
+            at: 0,
+        };
+        let value = reader.value()?;
+
+        reader.blanks();
+        if reader.at < reader.bytes.len() {
+            return Err(reader.malformed());
+        }
+
+        Ok(value)
+    }
+
+    /// Its value at `key`, if it is an object that has one
+    #[must_use]
+    pub fn get(&self, key: &str) -> Option<&Json> {
+        match self {
+            Json::Object(entries) => entries.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+
+    /// Its text, if it is one
+    #[must_use]
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            Json::String(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    /// Its number, if it is one
+    #[must_use]
+    pub fn as_f64(&self) -> Option<f64> {
+        match self {
+            Json::Number(n) => Some(*n),
+            _ => None,
+        }
+    }
+
+    /// Its items, if it is a list
+    #[must_use]
+    pub fn as_array(&self) -> Option<&Vec<Json>> {
+        match self {
+            Json::Array(items) => Some(items),
+            _ => None,
+        }
+    }
+
+    /// Whether it is a list
+    #[must_use]
+    pub fn is_array(&self) -> bool {
+        matches!(self, Json::Array(_))
+    }
+
+    /// Whether it is an object
+    #[must_use]
+    pub fn is_object(&self) -> bool {
+        matches!(self, Json::Object(_))
+    }
+}
+
+/// Where the reading is in the text
+struct Reader<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl Reader<'_> {
+    fn malformed(&self) -> Malformed {
+        Malformed { at: self.at }
+    }
+
+    fn blanks(&mut self) {
+        while self.bytes.get(self.at).is_some_and(u8::is_ascii_whitespace) {
+            self.at += 1;
+        }
+    }
+
+    /// Takes `word` if the text goes on with it
+    fn word(&mut self, word: &[u8]) -> bool {
+        let found = self.bytes[self.at..].starts_with(word);
+
+        if found {
+            self.at += word.len();
+        }
+
+        found
+    }
+
+    fn value(&mut self) -> Result<Json, Malformed> {
+        self.blanks();
+
+        match self.bytes.get(self.at) {
+            Some(b'{') => self.object(),
+            Some(b'[') => self.array(),
+            Some(b'"') => self.string().map(Json::String),
+            Some(b't') if self.word(b"true") => Ok(Json::Bool(true)),
+            Some(b'f') if self.word(b"false") => Ok(Json::Bool(false)),
+            Some(b'n') if self.word(b"null") => Ok(Json::Null),
+            Some(b'-' | b'0'..=b'9') => self.number(),
+            _ => Err(self.malformed()),
+        }
+    }
+
+    /// Takes `byte` after blanks, or fails
+    fn expect(&mut self, byte: u8) -> Result<(), Malformed> {
+        self.blanks();
+        if self.bytes.get(self.at) != Some(&byte) {
+            return Err(self.malformed());
+        }
+        self.at += 1;
+
+        Ok(())
+    }
+
+    /// Whether the list or object goes on (a comma taken) or ends (`end` taken)
+    fn more(&mut self, end: u8) -> Result<bool, Malformed> {
+        self.blanks();
+        match self.bytes.get(self.at) {
+            Some(b',') => {
+                self.at += 1;
+
+                Ok(true)
+            }
+            Some(&b) if b == end => {
+                self.at += 1;
+
+                Ok(false)
+            }
+            _ => Err(self.malformed()),
+        }
+    }
+
+    fn array(&mut self) -> Result<Json, Malformed> {
+        let mut items = Vec::new();
+
+        self.at += 1;
+        self.blanks();
+        if self.bytes.get(self.at) == Some(&b']') {
+            self.at += 1;
+
+            return Ok(Json::Array(items));
+        }
+        loop {
+            items.push(self.value()?);
+            if !self.more(b']')? {
+                return Ok(Json::Array(items));
+            }
+        }
+    }
+
+    fn object(&mut self) -> Result<Json, Malformed> {
+        let mut entries = Vec::new();
+
+        self.at += 1;
+        self.blanks();
+        if self.bytes.get(self.at) == Some(&b'}') {
+            self.at += 1;
+
+            return Ok(Json::Object(entries));
+        }
+        loop {
+            self.blanks();
+            if self.bytes.get(self.at) != Some(&b'"') {
+                return Err(self.malformed());
+            }
+
+            let key = self.string()?;
+
+            self.expect(b':')?;
+            entries.push((key, self.value()?));
+            if !self.more(b'}')? {
+                return Ok(Json::Object(entries));
+            }
+        }
+    }
+
+    fn number(&mut self) -> Result<Json, Malformed> {
+        let start = self.at;
+
+        while self
+            .bytes
+            .get(self.at)
+            .is_some_and(|b| b.is_ascii_digit() || matches!(b, b'-' | b'+' | b'.' | b'e' | b'E'))
+        {
+            self.at += 1;
+        }
+
+        // The bytes taken are ASCII
+        let text = std::str::from_utf8(&self.bytes[start..self.at]).map_err(|_| self.malformed())?;
+
+        text.parse().map(Json::Number).map_err(|_| Malformed { at: start })
+    }
+
+    /// Four hexadecimal digits of a `\u` escape
+    fn hex4(&mut self) -> Result<u32, Malformed> {
+        let digits = self.bytes.get(self.at..self.at + 4).ok_or_else(|| self.malformed())?;
+        let value = digits
+            .iter()
+            .try_fold(0u32, |v, &d| char::from(d).to_digit(16).map(|d| v * 16 + d));
+
+        self.at += 4;
+        value.ok_or_else(|| self.malformed())
+    }
+
+    fn string(&mut self) -> Result<String, Malformed> {
+        let mut out = Vec::new();
+
+        self.at += 1;
+        loop {
+            let &b = self.bytes.get(self.at).ok_or_else(|| self.malformed())?;
+
+            self.at += 1;
+            match b {
+                b'"' => return String::from_utf8(out).map_err(|_| self.malformed()),
+                b'\\' => {
+                    let &e = self.bytes.get(self.at).ok_or_else(|| self.malformed())?;
+
+                    self.at += 1;
+
+                    let c = match e {
+                        b'"' => '"',
+                        b'\\' => '\\',
+                        b'/' => '/',
+                        b'b' => '\u{8}',
+                        b'f' => '\u{c}',
+                        b'n' => '\n',
+                        b'r' => '\r',
+                        b't' => '\t',
+                        b'u' => {
+                            let high = self.hex4()?;
+                            // A character past the first plane: its two halves (a lone half replaced)
+                            let code = if (0xd800..0xdc00).contains(&high) && self.word(b"\\u") {
+                                let low = self.hex4()?;
+
+                                0x10000 + ((high - 0xd800) << 10) + (low.wrapping_sub(0xdc00) & 0x3ff)
+                            } else {
+                                high
+                            };
+
+                            char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER)
+                        }
+                        _ => return Err(self.malformed()),
+                    };
+
+                    out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+                }
+                _ => out.push(b),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_style_s_json_is_read() {
+        let json = Json::parse(r#" { "a": [1, -2.5e1, true, null], "b": "x\"é🌊", "c": {} } "#).expect("JSON");
+
+        assert_eq!(
+            json.get("a"),
+            Some(&Json::Array(vec![
+                Json::Number(1.0),
+                Json::Number(-25.0),
+                Json::Bool(true),
+                Json::Null
+            ]))
+        );
+        assert_eq!(json.get("b").and_then(Json::as_str), Some("x\"é🌊"));
+        assert!(json.get("c").is_some_and(Json::is_object));
+        assert_eq!(json.get("d"), None);
+    }
+
+    #[test]
+    fn what_is_not_json_says_where() {
+        assert_eq!(Json::parse("[1, 2"), Err(Malformed { at: 5 }));
+        assert_eq!(Json::parse("{\"a\" 1}"), Err(Malformed { at: 5 }));
+        assert_eq!(Json::parse("[1] x"), Err(Malformed { at: 4 }));
+        assert!(Json::parse("tru").is_err());
+    }
+}

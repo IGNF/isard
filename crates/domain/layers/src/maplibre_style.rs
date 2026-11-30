@@ -5,6 +5,8 @@
 //!
 //! - `expression`: the expressions and legacy functions, compiled, evaluated for a feature at a zoom
 //! - `filter`: a layer's filter, legacy parts and expressions
+//! - `function`: the legacy functions, written as the expressions MapLibre converts them to
+//! - `json`: the style's JSON, read
 //! - `color`: CSS colors
 //! - `value`: the values expressions take and give
 //! - `paint`: a layer's paint values for a feature, as the engine's style of its primitive
@@ -14,12 +16,14 @@
 pub mod color;
 pub mod expression;
 pub mod filter;
+pub mod function;
+pub mod json;
 pub mod paint;
 pub mod value;
 
 use expression::{Compiler, Expression};
 use filter::Filter;
-use serde_json::Value as Json;
+use json::Json;
 use std::fmt;
 
 /// What a style layer draws, as the vector tiles draw it: a background as a fill, a `fill-extrusion` as buildings
@@ -68,8 +72,8 @@ pub struct Style {
 /// Why a style cannot be read
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// Its text is not JSON
-    Json(String),
+    /// Its text is not JSON: where reading it stopped
+    Json(json::Malformed),
     /// It has no list of layers
     NoLayers,
 }
@@ -77,7 +81,7 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Json(error) => write!(f, "maplibre style: not JSON: {error}"),
+            Error::Json(json::Malformed { at }) => write!(f, "maplibre style: not JSON, from byte {at}"),
             Error::NoLayers => write!(f, "maplibre style: no list of layers"),
         }
     }
@@ -92,10 +96,10 @@ impl Style {
     ///
     /// The text is not JSON, or holds no list of layers (`Error`)
     pub fn parse(text: &str) -> Result<Self, Error> {
-        let json: Json = serde_json::from_str(text).map_err(|e| Error::Json(e.to_string()))?;
+        let json = Json::parse(text).map_err(Error::Json)?;
         let layers = match &json {
             Json::Array(layers) => layers,
-            Json::Object(style) => style.get("layers").and_then(Json::as_array).ok_or(Error::NoLayers)?,
+            Json::Object(_) => json.get("layers").and_then(Json::as_array).ok_or(Error::NoLayers)?,
             _ => return Err(Error::NoLayers),
         };
         let mut compiler = Compiler::default();
@@ -126,7 +130,7 @@ impl StyleLayer {
         Self {
             id: text("id"),
             filter: Filter::compile(json.get("filter"), compiler),
-            paint: paint::Paint::compile(&kind, paint, compiler),
+            paint: paint::Paint::compile(&kind, drawn, paint, compiler),
             source_layer: text("source-layer"),
             kind,
             drawn,

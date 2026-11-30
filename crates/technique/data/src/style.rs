@@ -86,8 +86,8 @@ pub enum Primitive {
 /// A feature's style
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FeatureStyle {
-    /// The zooms it is drawn from (included) and to (excluded): its filter's; none if the second is not over the
-    /// first, and 0 to 99 when its filter does not read the zoom
+    /// The zooms it is drawn from (included) and to (excluded), its filter's (99: on past the deepest level); a range
+    /// whose end is not past its start (0 to 0, a filter that does not read the zoom) draws it at every zoom
     pub zoom_range: [f32; 2],
     /// What it is drawn as, with its values
     pub primitive: Primitive,

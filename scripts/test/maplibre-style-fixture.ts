@@ -67,14 +67,33 @@ const written = (value: unknown): Json => {
   return value as Json;
 };
 
+/** The value types whose properties do not interpolate (a legacy function without its type steps between its stops) */
+const STEPPED = new Set(['string', 'boolean', 'resolvedImage']);
+
 /** The property specification of a value type, for an expression of the fixture's own cases */
 const typed = (type: string): Record<string, unknown> => ({
   type,
   // A legacy function without its own default falls back to it: none
   default: null,
   'property-type': 'data-driven',
-  expression: { interpolated: true, parameters: ['zoom', 'feature'] },
+  expression: { interpolated: !STEPPED.has(type), parameters: ['zoom', 'feature'] },
 });
+
+/** Numbers as JavaScript writes them (`to-string`): the shortest digits that read back, ties to even, exponents */
+const WRITTEN_NUMBERS = [
+  0.1 + 0.2,
+  667082108456853.25,
+  -0.0000025349880959552825,
+  1.5e-7,
+  0.000001,
+  1.2345e22,
+  5e-324,
+  1.7976931348623157e308,
+  123.456,
+  -2.9582464636439276e262,
+  1 / 3,
+  2 ** 60,
+];
 
 /** A style value as MapLibre reads it: a list that is not an expression (`line-dasharray: [2, 1]`) is a literal */
 const literal = (value: unknown): unknown =>
@@ -290,6 +309,63 @@ const EXPRESSIONS: [string, string, Json, number?, Properties?][] = [
   ],
   ['legacy identity property function', 'number', { property: 'width', type: 'identity' }],
   [
+    'legacy property function of texts without its type, on a color: interpolated, so a text is no value',
+    'color',
+    {
+      property: 'class',
+      stops: [
+        ['lake', 'blue'],
+        ['river', 'red'],
+      ],
+    },
+  ],
+  [
+    'legacy zoom function of images: the lower stop',
+    'resolvedImage',
+    {
+      stops: [
+        [10, 'dots'],
+        [14, 'hatch'],
+      ],
+    },
+    13,
+  ],
+  [
+    'legacy zoom function of numbers on a property that does not interpolate',
+    'string',
+    {
+      stops: [
+        [10, 'a'],
+        [14, 'b'],
+      ],
+    },
+    13.9,
+  ],
+  // Comparisons of two types: false (MapLibre's)
+  ['< of a missing property and a number', 'boolean', ['<', ['get', 'nope'], 5]],
+  ["< of a number's text and a number", 'boolean', ['<', ['get', 'text'], 5], 12, { text: '3' }],
+  ['>= of a number and a boolean', 'boolean', ['>=', ['get', 'rank'], ['get', 'flag']]],
+  ['to-number of null', 'number', ['to-number', ['get', 'nope'], 5]],
+  ['to-number of a binary text', 'number', ['to-number', ['get', 'text'], 0], 12, { text: '0b101' }],
+  ['to-number of an octal text', 'number', ['to-number', ['get', 'text'], 0], 12, { text: '0o17' }],
+  ['to-number of INFINITY, then its fallback', 'number', ['to-number', ['get', 'text'], 7], 12, { text: 'INFINITY' }],
+  ['upcase of an accented text', 'string', ['upcase', 'Rhône']],
+  ['downcase of an accented text', 'string', ['downcase', 'ÉTÉ']],
+  ['interpolate-hcl of colors', 'color', ['interpolate-hcl', ['linear'], ['zoom'], 10, 'red', 14, 'blue']],
+  ['interpolate-hcl from a gray', 'color', ['interpolate-hcl', ['linear'], ['zoom'], 10, 'white', 14, 'blue']],
+  ['interpolate-lab of colors', 'color', ['interpolate-lab', ['linear'], ['zoom'], 10, 'red', 14, 'blue']],
+  [
+    'interpolate cubic-bezier',
+    'number',
+    ['interpolate', ['cubic-bezier', 0.42, 0, 0.58, 1], ['zoom'], 10, 0, 14, 100],
+    11,
+  ],
+  ...WRITTEN_NUMBERS.map((n, i): [string, string, Json] => [
+    `to-string of number ${i + 1}`,
+    'string',
+    ['to-string', n],
+  ]),
+  [
     'legacy exponential property function',
     'number',
     {
@@ -323,6 +399,8 @@ const FILTERS: [string, Json, Properties?, GeometryType?][] = [
   ['expression match', ['match', ['get', 'class'], ['river', 'canal'], true, false]],
   ['expression of a missing property', ['==', ['get', 'nope'], null]],
   ['a boolean', true],
+  ["legacy < of a number's text and a number", ['<', 'text', 5], { text: '3' }],
+  ['expression < of a missing property', ['<', ['get', 'nope'], 5]],
 ];
 
 // ── The styles ──
@@ -446,6 +524,7 @@ const fixture = {
     expression,
     zoom,
     ...(properties === CONTEXT ? {} : { properties }),
+    ...(STEPPED.has(type) ? { interpolated: false } : {}),
     expected: evaluate(expression, typed(type), zoom, { type: 2, properties }),
   })),
   filters: FILTERS.map(([name, filter, properties = CONTEXT, type = 2]) => ({

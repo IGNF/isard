@@ -19,15 +19,16 @@ earcut = "0.4"
 isard-geodesy = { path = "../../../crates/domain/geodesy" }
 # The protobuf reader of the glyph ranges; the texels a vector tile's features are packed into
 isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
-# The vector tiles' reader and the styles of their features, exported by the vector tiles module (feature `module`)
-isard-layers = { path = "../../../crates/domain/layers", optional = true }
+# The vector tiles: their overzoom (`cut`), their reader and the styles of their features, exported by the vector tiles
+# module (feature `module`)
+isard-layers = { path = "../../../crates/domain/layers" }
 wasm-bindgen = { workspace = true, optional = true }
 js-sys = { workspace = true, optional = true }
 
 [features]
 # The vector tiles module (isard_vector_tiles_bg.wasm): the vector tiles read (isard-layers) and made ready for the GPU in the
 # basemap workers, built apart by scripts/build/build.ts
-module = ["dep:wasm-bindgen", "dep:js-sys", "dep:isard-layers"]
+module = ["dep:wasm-bindgen", "dep:js-sys"]
 
 [lints]
 workspace = true

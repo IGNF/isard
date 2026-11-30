@@ -4,9 +4,10 @@
 //! feature, a property takes its default); the compiler lists them, for the style's reader to say so once.
 
 use super::color::Color;
+use super::function;
+use super::json::Json;
 use super::value::{Value, number_text};
 use crate::vector_tiles::mvt::GeometryType;
-use serde_json::Value as Json;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::f64::consts::{E, PI};
@@ -76,7 +77,7 @@ impl Constant {
     pub(super) fn of(json: &Json) -> Self {
         match json {
             Json::Bool(b) => Self::Bool(*b),
-            Json::Number(n) => Self::Number(n.as_f64().unwrap_or(f64::NAN)),
+            Json::Number(n) => Self::Number(*n),
             Json::String(s) => Self::String(s.clone()),
             Json::Array(a) => Self::Array(a.iter().map(Self::of).collect()),
             Json::Null | Json::Object(_) => Self::Null,
@@ -122,7 +123,7 @@ enum Arithmetic {
     Max,
 }
 
-/// What an assertion keeps: the first value of its type
+/// What an assertion keeps: the first value of its type, none if no value is
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Asserted {
     Number,
@@ -130,25 +131,21 @@ enum Asserted {
     Boolean,
 }
 
-/// How a legacy function reads its stops
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum LegacyKind {
-    Exponential,
-    Interval,
-    Categorical,
-    Identity,
+/// How an interpolation goes from one stop to the next
+#[derive(Clone, Copy, Debug)]
+enum Curve {
+    /// Linear (a base of 1) or exponential of its base
+    Exponential(f64),
+    /// A cubic Bézier curve of its two control points (x1, y1, x2, y2)
+    CubicBezier([f64; 4]),
 }
 
-/// A legacy function (`{ "stops": … }`): of the zoom, or of a property
-#[derive(Debug)]
-struct Legacy {
-    property: Option<Name>,
-    kind: LegacyKind,
-    /// Its stops' inputs (a zoom-and-property stop's zoom; NaN for a list) and their outputs; a categorical one its
-    /// inputs as they are
-    stops: Vec<(Constant, Constant)>,
-    base: f64,
-    default: Option<Constant>,
+/// Where colors are interpolated (`interpolate`, `interpolate-hcl`, `interpolate-lab`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Space {
+    Rgb,
+    Hcl,
+    Lab,
 }
 
 /// A compiled expression (or legacy function, or literal)
@@ -193,7 +190,7 @@ enum Node {
     Case(Vec<(Node, Node)>, Box<Node>),
     Match(Box<Node>, Vec<(Vec<Constant>, Node)>, Box<Node>),
     Step(Box<Node>, Box<Node>, Vec<(f64, Node)>),
-    Interpolate(f64, Box<Node>, Vec<(f64, Node)>),
+    Interpolate(Curve, Space, Box<Node>, Vec<(f64, Node)>),
     Rgb(Vec<Node>),
     Arithmetic(Arithmetic, Vec<Node>),
     Math(fn(f64) -> f64, Box<Node>),
@@ -204,7 +201,6 @@ enum Node {
     Let(Vec<Node>, Box<Node>),
     /// A name bound by a `let` around: its place among the values bound, from the outermost
     Var(usize),
-    Legacy(Legacy),
     /// An operator isard does not know: no value
     Unsupported,
 }
@@ -219,7 +215,7 @@ pub struct Compiler {
     scope: Vec<String>,
 }
 
-/// The operators `compile` knows
+/// The operators `compile` knows (each compiled to its own node: a test checks it)
 const OPERATORS: &[&str] = &[
     "literal",
     "zoom",
@@ -294,6 +290,32 @@ const OPERATORS: &[&str] = &[
     "var",
 ];
 
+/// MapLibre's operators isard does not know: a list headed by one is an expression that gives no value (reported), not
+/// a literal
+const MAPLIBRE_ONLY: &[&str] = &[
+    "array",
+    "object",
+    "collator",
+    "resolved-locale",
+    "is-supported-script",
+    "feature-state",
+    "global-state",
+    "accumulated",
+    "line-progress",
+    "heatmap-density",
+    "elevation",
+    "distance",
+    "within",
+    "split",
+    "join",
+    "interpolate-oklch",
+    "interpolate-oklab",
+    "to-padding",
+    "to-number-array",
+    "to-color-array",
+    "variable-anchor-offset-collection",
+];
+
 /// Whether a JSON value is an expression: a list whose first item is an operator isard knows (a literal list
 /// otherwise, as `["Noto Sans Regular"]`)
 #[must_use]
@@ -301,14 +323,12 @@ fn is_expression(json: &Json) -> bool {
     json.as_array()
         .and_then(|a| a.first())
         .and_then(Json::as_str)
-        .is_some_and(|op| OPERATORS.contains(&op))
+        .is_some_and(|op| OPERATORS.contains(&op) || MAPLIBRE_ONLY.contains(&op))
 }
 
 /// Whether a JSON value is a legacy function: an object with its stops, or an identity function
 fn is_legacy(json: &Json) -> bool {
-    json.as_object().is_some_and(|o| {
-        o.get("stops").is_some_and(Json::is_array) || o.get("type").and_then(Json::as_str) == Some("identity")
-    })
+    json.get("stops").is_some_and(Json::is_array) || json.get("type").and_then(Json::as_str) == Some("identity")
 }
 
 impl Compiler {
@@ -331,10 +351,18 @@ impl Compiler {
         }
     }
 
-    /// A style's value (a property's, a filter's part): a legacy function, an expression, or a literal (a list that is
-    /// not an expression, as `"line-dasharray": [2, 1]`)
+    /// A style's value of a property that interpolates (a color, a width), or a filter's part: a legacy function, an
+    /// expression, or a literal (a list that is not an expression, as `"line-dasharray": [2, 1]`)
     pub fn value(&mut self, json: &Json) -> Expression {
-        Expression(if json.is_array() && !is_expression(json) {
+        self.property(json, true)
+    }
+
+    /// A property's value, its legacy function stepping between its stops where the property does not interpolate (a
+    /// pattern's image), as MapLibre reads it
+    pub fn property(&mut self, json: &Json, interpolated: bool) -> Expression {
+        Expression(if is_legacy(json) {
+            self.compile(&function::converted(json, interpolated))
+        } else if json.is_array() && !is_expression(json) {
             Node::Literal(Constant::of(json))
         } else {
             self.compile(json)
@@ -345,7 +373,7 @@ impl Compiler {
     fn compile(&mut self, json: &Json) -> Node {
         let Some(list) = json.as_array() else {
             return if is_legacy(json) {
-                self.legacy(json)
+                self.compile(&function::converted(json, true))
             } else {
                 Node::Literal(Constant::of(json))
             };
@@ -366,10 +394,11 @@ impl Compiler {
     }
 
     /// The stops of a `step` or an `interpolate` from `args` (input, output pairs)
-    fn stops(&mut self, args: &[Json]) -> Vec<(f64, Node)> {
+    /// None if an input is not a number, as MapLibre refuses the expression
+    fn stops(&mut self, args: &[Json]) -> Option<Vec<(f64, Node)>> {
         args.chunks(2)
             .filter(|pair| pair.len() == 2)
-            .map(|pair| (Constant::of(&pair[0]).value().number(), self.compile(&pair[1])))
+            .map(|pair| Some((pair[0].as_f64()?, self.compile(&pair[1]))))
             .collect()
     }
 
@@ -408,8 +437,8 @@ impl Compiler {
                 let option = |key: &str| {
                     arg(1)
                         .and_then(|o| o.get(key))
-                        .and_then(Json::as_u64)
-                        .map(|n| n as usize)
+                        .and_then(Json::as_f64)
+                        .map(|n| n.max(0.0) as usize)
                 };
                 let (min, max) = (option("min-fraction-digits"), option("max-fraction-digits"));
 
@@ -470,16 +499,31 @@ impl Compiler {
                 let input = self.boxed(arg(0));
                 let first = self.boxed(arg(1));
 
-                E::Step(input, first, self.stops(args.get(2..).unwrap_or_default()))
+                match self.stops(args.get(2..).unwrap_or_default()) {
+                    Some(stops) => E::Step(input, first, stops),
+                    None => E::Literal(Constant::Null),
+                }
             }
             "interpolate" | "interpolate-hcl" | "interpolate-lab" => {
-                let base = match arg(0).and_then(Json::as_array).map(Vec::as_slice) {
-                    Some([Json::String(kind), base, ..]) if kind == "exponential" => base.as_f64().unwrap_or(1.0),
-                    _ => 1.0,
+                let number = |j: &Json| j.as_f64().unwrap_or(f64::NAN);
+                let curve = match arg(0).and_then(Json::as_array).map(Vec::as_slice) {
+                    Some([Json::String(kind), base, ..]) if kind == "exponential" => Curve::Exponential(number(base)),
+                    Some([Json::String(kind), x1, y1, x2, y2, ..]) if kind == "cubic-bezier" => {
+                        Curve::CubicBezier([number(x1), number(y1), number(x2), number(y2)])
+                    }
+                    _ => Curve::Exponential(1.0),
+                };
+                let space = match op {
+                    "interpolate-hcl" => Space::Hcl,
+                    "interpolate-lab" => Space::Lab,
+                    _ => Space::Rgb,
                 };
                 let input = self.boxed(arg(1));
 
-                E::Interpolate(base, input, self.stops(args.get(2..).unwrap_or_default()))
+                match self.stops(args.get(2..).unwrap_or_default()) {
+                    Some(stops) => E::Interpolate(curve, space, input, stops),
+                    None => E::Literal(Constant::Null),
+                }
             }
             "rgb" | "rgba" => E::Rgb(self.all(args)),
             "+" => E::Arithmetic(Arithmetic::Sum, self.all(args)),
@@ -557,44 +601,6 @@ impl Compiler {
 
         Node::Let(pairs.into_iter().map(|(_, value)| value).collect(), Box::new(body))
     }
-
-    /// A legacy function (`{ "stops": … }`, `{ "type": "identity" }`): of the zoom, or of its property
-    fn legacy(&mut self, json: &Json) -> Node {
-        let property = json.get("property").and_then(Json::as_str).map(|p| self.name(p));
-        let stops: Vec<(Constant, Constant)> = json
-            .get("stops")
-            .and_then(Json::as_array)
-            .map(|stops| {
-                stops
-                    .iter()
-                    .filter_map(|s| Some((s.get(0)?, s.get(1)?)))
-                    .map(|(input, output)| {
-                        // A zoom-and-property stop (`{ "zoom", "value" }`) is taken at its zoom
-                        let input = input.get("zoom").unwrap_or(input);
-
-                        (Constant::of(input), Constant::of(output))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let numeric = matches!(stops.first(), Some((Constant::Number(_), _)));
-        let kind = match json.get("type").and_then(Json::as_str) {
-            Some("identity") => LegacyKind::Identity,
-            Some("categorical") => LegacyKind::Categorical,
-            Some("interval") => LegacyKind::Interval,
-            Some("exponential") => LegacyKind::Exponential,
-            _ if property.is_none() || numeric => LegacyKind::Exponential,
-            _ => LegacyKind::Categorical,
-        };
-
-        Node::Legacy(Legacy {
-            property,
-            kind,
-            stops,
-            base: json.get("base").and_then(Json::as_f64).unwrap_or(1.0),
-            default: json.get("default").map(Constant::of),
-        })
-    }
 }
 
 fn comparison(op: &str) -> Comparison {
@@ -606,39 +612,108 @@ fn comparison(op: &str) -> Comparison {
     }
 }
 
-/// The factor between two stops: linear, or exponential of `base`
-fn factor(x: f64, x0: f64, x1: f64, base: f64) -> f64 {
-    let d = x1 - x0;
+/// The factor between two stops, as MapLibre's `interpolationFactor`
+fn factor(curve: Curve, x: f64, x0: f64, x1: f64) -> f64 {
+    let exponential = |base: f64| {
+        let d = x1 - x0;
 
-    if d == 0.0 {
+        if d == 0.0 {
+            return 0.0;
+        }
+
+        let t = x - x0;
+
+        #[expect(
+            clippy::float_cmp,
+            reason = "a linear interpolation is written with a base of exactly 1"
+        )]
+        let linear = base == 1.0;
+
+        if linear {
+            t / d
+        } else {
+            (base.powf(t) - 1.0) / (base.powf(d) - 1.0)
+        }
+    };
+
+    match curve {
+        Curve::Exponential(base) => exponential(base),
+        Curve::CubicBezier([x1, y1, x2, y2]) => unit_bezier(x1, y1, x2, y2, exponential(1.0)),
+    }
+}
+
+/// The height of the cubic Bézier curve from (0, 0) to (1, 1) of control points (`x1`, `y1`), (`x2`, `y2`) at `x`: its
+/// parameter found by Newton's method, by bisection if it does not converge (`@mapbox/unitbezier`, MapLibre's)
+fn unit_bezier(x1: f64, y1: f64, x2: f64, y2: f64, x: f64) -> f64 {
+    const EPSILON: f64 = 1e-6;
+
+    let (cx, cy) = (3.0 * x1, 3.0 * y1);
+    let (bx, by) = (3.0 * (x2 - x1) - cx, 3.0 * (y2 - y1) - cy);
+    let (ax, ay) = (1.0 - cx - bx, 1.0 - cy - by);
+    let curve_x = |t: f64| ((ax * t + bx) * t + cx) * t;
+    let curve_y = |t: f64| ((ay * t + by) * t + cy) * t;
+
+    if x <= 0.0 {
         return 0.0;
     }
-
-    let t = x - x0;
-
-    #[expect(
-        clippy::float_cmp,
-        reason = "a linear interpolation is written with a base of exactly 1"
-    )]
-    let linear = base == 1.0;
-
-    if linear {
-        t / d
-    } else {
-        (base.powf(t) - 1.0) / (base.powf(d) - 1.0)
+    if x >= 1.0 {
+        return 1.0;
     }
+
+    let mut t = x;
+
+    for _ in 0..8 {
+        let error = curve_x(t) - x;
+
+        if error.abs() < EPSILON {
+            return curve_y(t);
+        }
+
+        let slope = (3.0 * ax * t + 2.0 * bx) * t + cx;
+
+        if slope.abs() < EPSILON {
+            break;
+        }
+        t -= error / slope;
+    }
+
+    let (mut low, mut high) = (0.0, 1.0);
+
+    t = x;
+    for _ in 0..20 {
+        let at = curve_x(t);
+
+        if (at - x).abs() < EPSILON {
+            break;
+        }
+        if x > at {
+            low = t;
+        } else {
+            high = t;
+        }
+        t = f64::midpoint(low, high);
+    }
+
+    curve_y(t)
 }
 
 /// Two values `t` of the way from `a` to `b`: numbers, colors (or texts of colors), lists item by item; the nearer one
 /// otherwise
-fn mix<'a>(a: Value<'a>, b: Value<'a>, t: f64) -> Value<'a> {
+fn mix<'a>(a: Value<'a>, b: Value<'a>, t: f64, space: Space) -> Value<'a> {
     match (&a, &b) {
         (Value::Number(x), Value::Number(y)) => Value::Number(x + (y - x) * t),
-        (Value::Array(x), Value::Array(y)) => {
-            Value::Array(x.iter().zip(y).map(|(p, q)| mix(p.clone(), q.clone(), t)).collect())
-        }
+        (Value::Array(x), Value::Array(y)) => Value::Array(
+            x.iter()
+                .zip(y)
+                .map(|(p, q)| mix(p.clone(), q.clone(), t, space))
+                .collect(),
+        ),
         _ => match (a.color(), b.color()) {
-            (Some(x), Some(y)) => Value::Color(x.mix(y, t)),
+            (Some(x), Some(y)) => Value::Color(match space {
+                Space::Rgb => x.mix(y, t),
+                Space::Hcl => x.mix_hcl(y, t),
+                Space::Lab => x.mix_lab(y, t),
+            }),
             _ if t < 0.5 => a,
             _ => b,
         },
@@ -659,81 +734,28 @@ pub(super) fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// A comparison of two values: two texts in text order, anything else as numbers
+/// A comparison of two values: two numbers, or two texts in text order; none for values of two types (a missing
+/// property, a number's text), which MapLibre refuses
 #[must_use]
-pub(super) fn compare(op: Comparison, a: &Value, b: &Value) -> bool {
+pub(super) fn compare(op: Comparison, a: &Value, b: &Value) -> Option<bool> {
+    // NaN is in no order: false
     let ordering = match (a, b) {
         (Value::String(x), Value::String(y)) => Some(x.cmp(y)),
-        _ => a.number().partial_cmp(&b.number()),
+        (Value::Number(x), Value::Number(y)) => x.partial_cmp(y),
+        _ => return None,
     };
 
-    ordering.is_some_and(|o| match op {
+    Some(ordering.is_some_and(|o| match op {
         Comparison::Less => o.is_lt(),
         Comparison::LessOrEqual => o.is_le(),
         Comparison::Greater => o.is_gt(),
         Comparison::GreaterOrEqual => o.is_ge(),
-    })
+    }))
 }
 
 /// A constant as a value compared to a feature's (`match`, `in`)
 fn constant_is(c: &Constant, v: &Value) -> bool {
     same(&c.value(), v)
-}
-
-impl Legacy {
-    fn evaluate<'a>(&'a self, ctx: &Context<'a>) -> Value<'a> {
-        let input = match &self.property {
-            None => Value::Number(ctx.zoom),
-            Some(name) => ctx.properties.get(name).unwrap_or(Value::Null),
-        };
-        let default = || self.default.as_ref().map_or(Value::Null, Constant::value);
-
-        match self.kind {
-            LegacyKind::Identity => {
-                if input.is_null() {
-                    default()
-                } else {
-                    input
-                }
-            }
-            LegacyKind::Categorical => self
-                .stops
-                .iter()
-                .find(|(k, _)| constant_is(k, &input))
-                .map_or_else(default, |(_, v)| v.value()),
-            LegacyKind::Exponential | LegacyKind::Interval => {
-                let Value::Number(x) = input else {
-                    return self
-                        .default
-                        .as_ref()
-                        .or(self.stops.first().map(|(_, v)| v))
-                        .map_or(Value::Null, Constant::value);
-                };
-                let key = |k: &Constant| match k {
-                    Constant::Array(_) => f64::NAN,
-                    k => k.value().number(),
-                };
-                let Some((k0, v0)) = self.stops.first() else {
-                    return default();
-                };
-
-                if x <= key(k0) {
-                    return v0.value();
-                }
-
-                let Some(at) = (1..self.stops.len()).find(|&i| x < key(&self.stops[i].0)) else {
-                    return self.stops.last().map_or(Value::Null, |(_, v)| v.value());
-                };
-                let ((ka, va), (kb, vb)) = (&self.stops[at - 1], &self.stops[at]);
-
-                if self.kind == LegacyKind::Interval {
-                    return va.value();
-                }
-
-                mix(va.value(), vb.value(), factor(x, key(ka), key(kb), self.base))
-            }
-        }
-    }
 }
 
 /// The geometry types' names, as expressions read them
@@ -764,8 +786,7 @@ impl Expression {
     /// Whether it reads the zoom (a filter that does holds at some zooms only)
     #[must_use]
     pub fn reads_zoom(&self) -> bool {
-        self.0
-            .any(&|e| matches!(e, Node::Zoom | Node::Legacy(Legacy { property: None, .. })))
+        self.0.any(&|e| matches!(e, Node::Zoom))
     }
 
     /// Whether it reads the feature (else it is the same for every feature at a zoom)
@@ -781,7 +802,7 @@ impl Expression {
                     | Node::NotHas(_)
                     | Node::Id
                     | Node::GeometryType
-            ) || matches!(e, Node::Legacy(Legacy { property: Some(_), .. }))
+            )
         })
     }
 }
@@ -840,7 +861,8 @@ impl Node {
                     let v = v.evaluate(ctx, bound);
                     let n = v.number();
 
-                    if !v.is_null() && !n.is_nan() {
+                    // Null is 0, as JavaScript's `Number(null)`
+                    if !n.is_nan() {
                         return Value::Number(n);
                     }
                 }
@@ -853,9 +875,8 @@ impl Node {
                 .iter()
                 .find_map(|v| v.evaluate(ctx, bound).color())
                 .map_or(Value::Null, Value::Color),
+            // The first value of its type; none: no value (MapLibre's evaluation error)
             E::Assert(kind, values) => {
-                let mut last = Value::Null;
-
                 for v in values {
                     let v = v.evaluate(ctx, bound);
                     let typed = match kind {
@@ -867,10 +888,9 @@ impl Node {
                     if typed {
                         return v;
                     }
-                    last = v;
                 }
 
-                last
+                Value::Null
             }
             E::TypeOf(v) => Value::str(match v.evaluate(ctx, bound) {
                 Value::Null => "null",
@@ -918,7 +938,7 @@ impl Node {
             E::Compare(op, a, b) => {
                 let a = a.evaluate(ctx, bound);
 
-                Value::Bool(compare(*op, &a, &b.evaluate(ctx, bound)))
+                compare(*op, &a, &b.evaluate(ctx, bound)).map_or(Value::Null, Value::Bool)
             }
             E::In(needle, haystack) => {
                 let needle = needle.evaluate(ctx, bound);
@@ -957,7 +977,7 @@ impl Node {
                     None => first.evaluate(ctx, bound),
                 }
             }
-            E::Interpolate(base, input, stops) => {
+            E::Interpolate(curve, space, input, stops) => {
                 let x = input.evaluate(ctx, bound).number();
                 let Some((x0, first)) = stops.first() else {
                     return Value::Null;
@@ -973,7 +993,7 @@ impl Node {
                 let ((xa, va), (xb, vb)) = (&stops[at - 1], &stops[at]);
                 let a = va.evaluate(ctx, bound);
 
-                mix(a, vb.evaluate(ctx, bound), factor(x, *xa, *xb, *base))
+                mix(a, vb.evaluate(ctx, bound), factor(*curve, x, *xa, *xb), *space)
             }
             E::Rgb(channels) => {
                 let mut c = [0.0, 0.0, 0.0, 1.0];
@@ -1085,7 +1105,6 @@ impl Node {
                 out
             }
             E::Var(at) => bound.get(*at).cloned().unwrap_or(Value::Null),
-            E::Legacy(f) => f.evaluate(ctx),
             E::Unsupported => Value::Null,
         }
     }
@@ -1102,7 +1121,7 @@ impl Node {
             E::Literal(_) | E::Zoom | E::Get(_) | E::Has(_) | E::NotHas(_) | E::Id | E::GeometryType | E::Var(_) => {
                 Vec::new()
             }
-            E::Legacy(_) | E::Unsupported => Vec::new(),
+            E::Unsupported => Vec::new(),
             E::GetComputed(e)
             | E::HasComputed(e)
             | E::NumberFormat(e, _, _)
@@ -1136,11 +1155,40 @@ impl Node {
                 .into_iter()
                 .chain(stops.iter().map(|(_, v)| v))
                 .collect(),
-            E::Interpolate(_, input, stops) => [&**input].into_iter().chain(stops.iter().map(|(_, v)| v)).collect(),
+            E::Interpolate(_, _, input, stops) => [&**input].into_iter().chain(stops.iter().map(|(_, v)| v)).collect(),
             E::Slice(a, b, c) | E::IndexOf(a, b, c) => [&**a, &**b].into_iter().chain(c.as_deref()).collect(),
             E::Let(values, body) => values.iter().chain([&**body]).collect(),
         };
 
         parts.into_iter().any(|p| p.any(test))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_operator_listed_is_compiled_and_maplibre_s_others_are_reported() {
+        for op in OPERATORS {
+            let mut compiler = Compiler::default();
+            let expression = compiler.value(&Json::Array(vec![Json::String((*op).to_owned())]));
+
+            assert!(!matches!(expression.0, Node::Unsupported), "{op}");
+            assert!(compiler.unsupported.is_empty(), "{op}");
+        }
+
+        let mut compiler = Compiler::default();
+        let state = compiler.value(&Json::parse(r#"["feature-state", "hover"]"#).expect("JSON"));
+
+        assert!(matches!(state.0, Node::Unsupported));
+        assert_eq!(compiler.unsupported.iter().collect::<Vec<_>>(), ["feature-state"]);
+        // A list of texts that names no operator is a literal (`text-font`)
+        assert!(matches!(
+            compiler
+                .value(&Json::parse(r#"["Noto Sans Regular"]"#).expect("JSON"))
+                .0,
+            Node::Literal(_)
+        ));
     }
 }

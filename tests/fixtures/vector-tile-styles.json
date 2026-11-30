@@ -1,5 +1,5 @@
 {
-  "$comment": "Recorded once by scripts/test/vector-tile-styles-fixture.ts (commit 5f2469ca) from the former TypeScript evaluation (commit 66eff503), the script removed with it: a characterization, never edited by hand",
+  "$comment": "Recorded once by scripts/test/vector-tile-styles-fixture.ts (commit 0181f44e) from the former TypeScript evaluation (commit 66eff503), the script removed with it: a characterization, never edited by hand",
   "sourceMaxZoom": 14,
   "deepest": 18,
   "tolerance": 1e-6,

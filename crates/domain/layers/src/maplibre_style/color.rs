@@ -1,6 +1,8 @@
 //! CSS colors, as a style writes them: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()` and `rgba()`, `hsl()` and
 //! `hsla()` (comma or space syntax, `/` before the alpha, percentages), the CSS named colors and `transparent`.
 
+use super::value::number_text;
+
 /// Red, green, blue and alpha from 0 to 1, not premultiplied
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Color(pub [f64; 4]);
@@ -10,18 +12,145 @@ impl Color {
     #[must_use]
     pub fn css(self) -> String {
         let [r, g, b, a] = self.0;
-        let channel = |c: f64| (c * 255.0).round();
+        let channel = |c: f64| (c * 255.0).round() as u8;
 
-        format!("rgba({},{},{},{a})", channel(r), channel(g), channel(b))
+        format!("rgba({},{},{},{})", channel(r), channel(g), channel(b), number_text(a))
     }
 
     /// Mixed with `other`, `t` of the way to it (each channel, not premultiplied, as MapLibre interpolates in RGB)
     #[must_use]
     pub fn mix(self, other: Self, t: f64) -> Self {
-        let (a, b) = (self.0, other.0);
-
-        Self([0, 1, 2, 3].map(|i| a[i] + (b[i] - a[i]) * t))
+        Self(lerp4(self.0, other.0, t))
     }
+
+    /// Mixed with `other` in CIE Lab (`interpolate-lab`)
+    #[must_use]
+    pub fn mix_lab(self, other: Self, t: f64) -> Self {
+        Self(lab_to_rgb(lerp4(rgb_to_lab(self.0), rgb_to_lab(other.0), t))).clamped()
+    }
+
+    /// Mixed with `other` in HCL, its hue the shorter way round (`interpolate-hcl`); a gray's hue is the other color's
+    #[must_use]
+    #[expect(
+        clippy::float_cmp,
+        reason = "MapLibre's own test: a lightness of exactly 0 or 1, black or white"
+    )]
+    pub fn mix_hcl(self, other: Self, t: f64) -> Self {
+        let ([h0, c0, l0, a0], [h1, c1, l1, a1]) = (rgb_to_hcl(self.0), rgb_to_hcl(other.0));
+        let (hue, chroma) = match (h0.is_nan(), h1.is_nan()) {
+            (false, false) => {
+                let mut dh = h1 - h0;
+
+                if h1 > h0 && dh > 180.0 {
+                    dh -= 360.0;
+                } else if h1 < h0 && h0 - h1 > 180.0 {
+                    dh += 360.0;
+                }
+
+                (h0 + t * dh, None)
+            }
+            (false, true) => (h0, (l1 == 1.0 || l1 == 0.0).then_some(c0)),
+            (true, false) => (h1, (l0 == 1.0 || l0 == 0.0).then_some(c1)),
+            (true, true) => (f64::NAN, None),
+        };
+        let chroma = chroma.unwrap_or(c0 + (c1 - c0) * t);
+
+        Self(hcl_to_rgb([hue, chroma, l0 + (l1 - l0) * t, a0 + (a1 - a0) * t])).clamped()
+    }
+
+    /// Its channels within 0 and 1: a color mixed in Lab or HCL may fall outside sRGB
+    fn clamped(self) -> Self {
+        Self(self.0.map(|c| c.clamp(0.0, 1.0)))
+    }
+}
+
+fn lerp4(a: [f64; 4], b: [f64; 4], t: f64) -> [f64; 4] {
+    [0, 1, 2, 3].map(|i| a[i] + (b[i] - a[i]) * t)
+}
+
+// CIE Lab and HCL as MapLibre's `color_spaces.ts` computes them: sRGB through XYZ, white D50
+const XN: f64 = 0.96422;
+const YN: f64 = 1.0;
+const ZN: f64 = 0.82521;
+const T0: f64 = 4.0 / 29.0;
+const T1: f64 = 6.0 / 29.0;
+const T2: f64 = 3.0 * T1 * T1;
+const T3: f64 = T1 * T1 * T1;
+
+fn rgb_to_xyz(x: f64) -> f64 {
+    if x.abs() <= 0.04045 {
+        x / 12.92
+    } else {
+        x.signum() * ((x.abs() + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn xyz_to_lab(t: f64) -> f64 {
+    if t > T3 { t.powf(1.0 / 3.0) } else { t / T2 + T0 }
+}
+
+fn lab_to_xyz(t: f64) -> f64 {
+    if t > T1 { t * t * t } else { T2 * (t - T0) }
+}
+
+fn xyz_to_rgb(x: f64) -> f64 {
+    if x.abs() <= 0.00304 {
+        12.92 * x
+    } else {
+        x.signum() * (1.055 * x.abs().powf(1.0 / 2.4) - 0.055)
+    }
+}
+
+#[expect(
+    clippy::float_cmp,
+    reason = "MapLibre's own test: a gray, its three channels the same"
+)]
+fn rgb_to_lab([r, g, b, alpha]: [f64; 4]) -> [f64; 4] {
+    let (r, g, b) = (rgb_to_xyz(r), rgb_to_xyz(g), rgb_to_xyz(b));
+    let y = xyz_to_lab((0.222_504_5 * r + 0.716_878_6 * g + 0.060_616_9 * b) / YN);
+    let (x, z) = if r == g && g == b {
+        (y, y)
+    } else {
+        (
+            xyz_to_lab((0.436_074_7 * r + 0.385_064_9 * g + 0.143_080_4 * b) / XN),
+            xyz_to_lab((0.013_932_2 * r + 0.097_104_5 * g + 0.714_173_3 * b) / ZN),
+        )
+    };
+
+    [116.0 * y - 16.0, 500.0 * (x - y), 200.0 * (y - z), alpha]
+}
+
+fn lab_to_rgb([l, a, b, alpha]: [f64; 4]) -> [f64; 4] {
+    let y = (l + 16.0) / 116.0;
+    let x = if a.is_nan() { y } else { y + a / 500.0 };
+    let z = if b.is_nan() { y } else { y - b / 200.0 };
+    let (x, y, z) = (XN * lab_to_xyz(x), YN * lab_to_xyz(y), ZN * lab_to_xyz(z));
+
+    [
+        xyz_to_rgb(3.133_856_1 * x - 1.616_866_7 * y - 0.490_614_6 * z),
+        xyz_to_rgb(-0.978_768_4 * x + 1.916_141_5 * y + 0.033_454 * z),
+        xyz_to_rgb(0.071_945_3 * x - 0.228_991_4 * y + 1.405_242_7 * z),
+        alpha,
+    ]
+}
+
+/// Hue (degrees, NaN for a gray), chroma, lightness, alpha
+fn rgb_to_hcl(rgba: [f64; 4]) -> [f64; 4] {
+    let [l, a, b, alpha] = rgb_to_lab(rgba);
+    let c = a.hypot(b);
+    let hue = if (c * 1e4).round() == 0.0 {
+        f64::NAN
+    } else {
+        b.atan2(a).to_degrees().rem_euclid(360.0)
+    };
+
+    [hue, c, l, alpha]
+}
+
+fn hcl_to_rgb([h, c, l, alpha]: [f64; 4]) -> [f64; 4] {
+    let h = if h.is_nan() { 0.0 } else { h.to_radians() };
+
+    lab_to_rgb([l, h.cos() * c, h.sin() * c, alpha])
 }
 
 /// The CSS named colors, as name and `rrggbb` pairs

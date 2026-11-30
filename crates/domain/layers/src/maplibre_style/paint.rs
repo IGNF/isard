@@ -8,13 +8,24 @@
 use super::Drawn;
 use super::compiled;
 use super::expression::{Compiler, Context, Expression};
+use super::json::Json;
 use super::value::Value;
 use isard_data::style::{Circle, Extrusion, FeatureStyle, Fill, Line, Primitive, Rgba};
-use serde_json::Value as Json;
+
+/// What of a feature is painted: its body, or a fill's outline (a line of 1 pixel in its `fill-outline-color`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// The feature as its layer draws it
+    Body,
+    /// A fill's outline
+    Outline,
+}
 
 /// The paint values a layer's primitive reads, compiled (None: not set, the default)
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Paint {
+    /// What the layer draws (a fill for a layer that draws nothing as vectors: never painted)
+    drawn: Drawn,
     color: Option<Expression>,
     /// Its opacity, when it varies per feature (folded into the color)
     feature_opacity: Option<Expression>,
@@ -36,20 +47,25 @@ pub struct Paint {
 }
 
 impl Paint {
-    /// The values a layer of type `kind` paints with, from its `paint`
-    pub fn compile(kind: &str, paint: Option<&Json>, compiler: &mut Compiler) -> Self {
-        let mut value = |key: &str| compiled(paint, key, compiler);
+    /// The values a layer of type `kind` drawing `drawn` paints with, from its `paint`
+    pub fn compile(kind: &str, drawn: Option<Drawn>, paint: Option<&Json>, compiler: &mut Compiler) -> Self {
         let own = |key: &str| format!("{kind}-{key}");
+        // An image does not interpolate: a legacy function of it steps between its stops
+        let pattern = paint
+            .and_then(|p| p.get(&own("pattern")))
+            .map(|v| compiler.property(v, false));
+        let mut value = |key: &str| compiled(paint, key, compiler);
         let opacity = value(&own("opacity")).filter(Expression::reads_feature);
         let outlined = kind == "fill"
             && paint.and_then(|p| p.get("fill-outline-color")).is_some()
             && paint.and_then(|p| p.get("fill-antialias")) != Some(&Json::Bool(false));
 
         Self {
+            drawn: drawn.unwrap_or(Drawn::Fill),
             color: value(&own("color")),
             feature_opacity: opacity,
             outline_color: value("fill-outline-color"),
-            pattern: value(&own("pattern")),
+            pattern,
             width: value("line-width"),
             gap_width: value("line-gap-width"),
             offset: value("line-offset"),
@@ -88,19 +104,18 @@ impl Paint {
         .any(Expression::reads_feature)
     }
 
-    /// The style of a feature (its context's zoom unread) drawn as `drawn`, over a tile styled at `zooms`, shown over
-    /// `zoom_range` (its filter's); `outline`: the line of a fill's outline. A pattern's name is listed in `patterns`
-    /// if it is not yet
+    /// The style of a feature's `part` (its context's zoom unread), over a tile styled at `zooms`, shown over
+    /// `zoom_range` (its filter's). A pattern's name is listed in `patterns` if it is not yet
     #[must_use]
     pub fn feature_style<'a>(
         &'a self,
-        drawn: Drawn,
+        part: Part,
         feature: &Context<'a>,
         zooms: [f64; 4],
         zoom_range: [f32; 2],
-        outline: bool,
         patterns: &mut Vec<String>,
     ) -> FeatureStyle {
+        let outline = part == Part::Outline;
         let at = |e: &'a Option<Expression>, zoom: f64| -> Option<Value<'a>> {
             let e = e.as_ref()?;
             let v = e.evaluate(&Context { zoom, ..*feature });
@@ -156,7 +171,7 @@ impl Paint {
         };
         let each = |f: &dyn Fn(f64) -> f64| zooms.map(|z| f(z) as f32);
         let positive = |e: &'a Option<Expression>, fallback: f64| each(&|z| number(e, z, fallback).max(0.0));
-        let primitive = match drawn {
+        let primitive = match self.drawn {
             _ if outline => Primitive::Line(Line {
                 color: paint_at(zooms[0]),
                 end_color: paint_at(color_end),

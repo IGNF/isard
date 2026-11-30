@@ -38,7 +38,9 @@ fn stops(z: vec4<f32>, v: vec4<f32>) -> f32 {
 
 fn feature_visible(f: u32) -> bool {
   if (textureLoad(feature_mask, table_texel(f), 0).r <= 0.5) { return false; }
-  // A vector tile's feature: its zoom range (its filter at each zoom), none if empty
+  // A vector tile's feature (7: `isard_graphic_engine::renderer::FEATURE_TEXELS`): hidden out of its zoom range (its
+  // filter at each whole zoom); a range whose end is not past its start (0 to 0: a filter that does not read the zoom)
+  // shown at every zoom
   if (STYLE_TEXELS == 7u) {
     let range = style_texel(f, 5u);
 

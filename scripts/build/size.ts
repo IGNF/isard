@@ -229,10 +229,11 @@ export const BUDGETS = {
   // 51.5 earcut 0.4.12: its holes bridged through an index of chunks (faster on many holes), more code   +4.3
   // 59.1 the vector tiles read there by isard's one MVT reader (`isard-layers`), into columns copied out to the
   //      workers (56.3 KB measured)                                                                          +5.4
-  // 165.3 the MapLibre style evaluated there (`isard-layers::maplibre_style`: its JSON read by serde_json, its
-  //       expressions, legacy functions and filters compiled, colors, the standard library's formatting of numbers
-  //       and its case tables) and the styles of the tiles' features (`vector_tiles::styles`): 157.4 KB measured +106.2
-  'isard_vector_tiles_bg.wasm': 165.3,
+  // 153.8 the MapLibre style evaluated there (`isard-layers::maplibre_style`: its JSON read by a reader of its own,
+  //       its expressions, legacy functions and filters compiled, colors, numbers written as JavaScript writes them,
+  //       the standard library's case tables) and the styles of the tiles' features (`vector_tiles::styles`): 146.5 KB
+  //       measured. The growth accepted by Kevin on 2026-11-30, for a tile's styles 2 to 5 times faster      +94.7
+  'isard_vector_tiles_bg.wasm': 153.8,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7

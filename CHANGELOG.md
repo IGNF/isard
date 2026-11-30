@@ -25,7 +25,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the rectangle bends; in the TypeScript version, on the globe too.
 
 - The style expressions `sin`, `cos`, `tan`, `asin`, `acos` and `atan` (#461), `to-rgba` (#462), `slice` and
-  `index-of` on texts (by their characters) and lists, negative positions included (#463), and `let` and `var` (#464),
+  `index-of` on texts (by their characters) and lists, negative positions included (#463), `let` and `var` (#464), and
+  the interpolations `interpolate-hcl`, `interpolate-lab` and `cubic-bezier`,
   as MapLibre evaluates them, in the styles of `vectorTiles().vectors()` (the Rust evaluation below). The labels, the
   images of tiles and the page's own reading of a style (its TypeScript evaluation) do not have them yet.
 
@@ -95,9 +96,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   Liberty, Positron and PLAN IGN on recorded tiles; made by `bun scripts/test/maplibre-style-fixture.ts`), with no
   difference, and against the former one by `tests/fixtures/vector-tile-styles.json`. What differs from before: a
   color interpolated between two stops is no longer rounded to 1/255; `to-number` of an empty text is 0, as in
-  MapLibre; a missing property equals `null` in an expression (`["==", ["get", "name"], null]`); a legacy `identity`
+  MapLibre, and of `null` 0; a missing property equals `null` in an expression (`["==", ["get", "name"], null]`);
+  `<`, `<=`, `>`, `>=` of values of two types (a missing property, a number's text) are false, not compared as
+  numbers; `interpolate-hcl` and `interpolate-lab` mix in their color space and `cubic-bezier` follows its curve (both
+  were linear in RGB); a legacy function without its `type` steps between its stops where its property does not
+  interpolate (a pattern's image) and never matches texts as categories, as MapLibre converts it; a legacy `identity`
   function gives its property. A tile of a source in another grid (`ogcSource` in another tile matrix set) is written
-  as a tile of its own for the module (`data/mvt-writer.ts`). The vector tiles module is 101 KB larger gzipped (157.4
+  as a tile of its own for the module (`data/mvt-writer.ts`). The vector tiles module is 90 KB larger gzipped (146.5
   KB), the engine 2.5 KB.
 
 ### Fixed

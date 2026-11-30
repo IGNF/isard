@@ -5,24 +5,21 @@
 
 use crate::mesh::shapes;
 use glam::DVec2;
+use isard_layers::vector_tiles::source::Deeper;
 
 /// A part's points in the units of the tile `d` levels deeper at column and row `offset` among the `2^d × 2^d` the
 /// source tile holds; None if none of it lies in that tile (its points' bounds outside it or along its edge)
 #[must_use]
 pub fn overzoomed(part: &[[i32; 2]], extent: f64, d: u32, offset: (u32, u32)) -> Option<Vec<DVec2>> {
-    let scale = f64::from(1u32 << d.min(24));
-    let origin = DVec2::new(f64::from(offset.0), f64::from(offset.1)) * extent;
-    let points: Vec<DVec2> = part
-        .iter()
-        .map(|&[x, y]| DVec2::new(f64::from(x), f64::from(y)) * scale - origin)
-        .collect();
-    let (min, max) = points
-        .iter()
-        .fold((DVec2::INFINITY, DVec2::NEG_INFINITY), |(lo, hi), &p| {
-            (lo.min(p), hi.max(p))
-        });
+    let deeper = Deeper {
+        levels: d,
+        offset,
+        extent,
+    };
 
-    (max.x > 0.0 && max.y > 0.0 && min.x < extent && min.y < extent).then_some(points)
+    deeper
+        .holds(part)
+        .then(|| part.iter().map(|&p| deeper.point(p)).collect())
 }
 
 /// A feature's polygons cut to the tile `d` levels deeper at `offset` (`overzoomed`): each polygon its outline then

@@ -1,85 +1,15 @@
-/** A vector tile cut into geometry for the engine: the polygons of the extrusions, the fills, lines and buildings of
- * `vectors()` with their style per feature (evaluated by the vector tiles module, `isard-layers::vector_tiles::styles`),
- * made ready for the GPU by the vector tiles module */
+/** A vector tile cut into geometry for the engine: the fills, lines and buildings of `vectors()` with their style per
+ * feature (evaluated by the vector tiles module, `isard-layers::vector_tiles::styles`, which also says what each
+ * feature is cut as), made ready for the GPU by the vector tiles module */
 
 import { clipLine, clipRing } from '../../cartography/clip.ts';
 import { type RoofMode, roofHeightOf, roofNumber, roofShapeOf } from '../../city/roofs.ts';
-import type { TileFeature, Value } from '../../data/mvt.ts';
-import { context, filter, vectorKind } from '../../style/vectorstyle.ts';
+import type { Value } from '../../data/mvt.ts';
 import { metresAt, tileUrl } from '../../util/geo.ts';
-import { styleVectorTile, tessellateVectorTile, VectorStyle } from '../../wasm/isard_vector_tiles.js';
+import { styleVectorTile, tessellateVectorTile, VectorStyle, VectorTileAt } from '../../wasm/isard_vector_tiles.js';
 import { loadVectorTilesModule, recoverFromTrap, vectorTilesModule } from './module.ts';
-import type { TileAt, TileMesh, TilePolygons, TileStyles, TileVectors, WorkOf } from './protocol.ts';
+import type { TileMesh, TileStyles, TileVectors, WorkOf } from './protocol.ts';
 import { aborted, type Renderer, renderers, tile, tileBytes } from './tiles.ts';
-
-/**
- * The polygons of a tile's features in the renderer's fill layers (each feature once, whichever layers keep it), in
- * Mercator [0, 1]: a ring turning clockwise in tile units (y down) starts a polygon, the others are its holes (the
- * vector tile specification)
- */
-export const polygons = async (r: Renderer, work: TileAt) => {
-  const { z, x, y, id, priority } = work;
-
-  const url = tileUrl(r.tiles, z, x, y);
-  const layers = await tile(url, priority);
-  const out = {
-    points: [] as number[],
-    ringStart: [] as number[],
-    polygonStart: [] as number[],
-    feature: [] as number[],
-  };
-  const properties: Record<string, Value>[] = [];
-
-  if (!layers || aborted.has(id)) return undefined;
-
-  const seen = new Set<TileFeature>();
-  const n = 2 ** z;
-
-  r.layers.forEach((layer) => {
-    const data = layers.get(layer['source-layer'] ?? '');
-
-    if (!data) return;
-    data.features.forEach((f) => {
-      if (f.type !== 3 || seen.has(f) || !filter(layer.filter, context(f, z))) return;
-      seen.add(f);
-
-      const index = properties.length;
-
-      properties.push(f.properties);
-      f.geometry.forEach((ring) => {
-        // Twice the signed area: positive for a ring turning clockwise on screen, an outline
-        let area = 0;
-
-        for (let i = 0; i + 1 < ring.length; i += 2) {
-          const j = (i + 2) % ring.length;
-
-          area += (ring[i] ?? 0) * (ring[j + 1] ?? 0) - (ring[j] ?? 0) * (ring[i + 1] ?? 0);
-        }
-        if (area === 0) return;
-        if (area > 0 || out.polygonStart.length === 0 || out.feature.at(-1) !== index) {
-          out.polygonStart.push(out.ringStart.length);
-          out.feature.push(index);
-        }
-        out.ringStart.push(out.points.length / 2);
-        for (let i = 0; i + 1 < ring.length; i += 2) {
-          out.points.push((x + (ring[i] ?? 0) / data.extent) / n, (y + (ring[i + 1] ?? 0) / data.extent) / n);
-        }
-      });
-    });
-  });
-  out.ringStart.push(out.points.length / 2);
-  out.polygonStart.push(out.ringStart.length - 1);
-
-  return {
-    arrays: {
-      points: Float64Array.from(out.points),
-      ringStart: Uint32Array.from(out.ringStart),
-      polygonStart: Uint32Array.from(out.polygonStart),
-      feature: Uint32Array.from(out.feature),
-    },
-    properties,
-  } satisfies TilePolygons;
-};
 
 /** A building's roof for the engine: its shape's number (`roofShapeOf`; 0 none) and height (`roofHeightOf`) */
 export const roofOf = (properties: Record<string, Value>, mode: RoofMode): [number, number] => {
@@ -346,10 +276,14 @@ const compiledStyle = (r: Renderer): VectorStyle => {
       unsupported.add(op);
       console.warn(`isard: the style expression "${op}" is not supported`);
     });
-  r.style = { value, instance: vectorTilesModule.instance };
+  r.style = { value, instance: vectorTilesModule.instance, raised: value.raised() };
 
   return value;
 };
+
+/** Per layer of a renderer, 1 if its polygons are raised into buildings (`tessellateVectorTile`), as the module
+ * compiled its style for the last tile */
+export const raisedLayers = (r: Renderer): Uint8Array => r.style?.raised ?? new Uint8Array(r.layers.length);
 
 /** A call of the vector tiles module; a trap of it (its instance made again) an error of the tile */
 const moduleCall = <T>(tileAt: string, call: () => T): T => {
@@ -364,8 +298,8 @@ const moduleCall = <T>(tileAt: string, call: () => T): T => {
   }
 };
 
-/** A styled feature's source layer, written as `StyledVectorTile.features` writes a background's */
-const BACKGROUND = 0xffff_ffff;
+/** What a styled feature is cut as, as `StyledVectorTile.features` numbers it */
+const CUT = { fill: 0, background: 1, line: 2, circle: 3, extrusion: 4, outline: 5 } as const;
 
 /**
  * A tile's features in the renderer's layers as `vectors()` draws them, styled by the vector tiles module (from the
@@ -391,13 +325,20 @@ const styled = async (
   const at = `${z}/${x}/${y}`;
   // No tile there: its backgrounds alone
   const bytes = (layers && tileBytes.get(layers)) ?? new Uint8Array();
-  // The renderer restyled or dropped while the tile was fetched (its style freed): one compiled for this tile alone
-  const live = renderers.get(work.key) === r;
-  // Styled and read in a few calls, then freed (not after a trap: the objects went with the module's instance). Only a
-  // trap can fail here: the tile's bytes were read whole when they came
+  // The renderer restyled or dropped while the tile was fetched: its style freed, the tile asked for again (a failed
+  // request, not reported)
+  if (renderers.get(work.key) !== r)
+    throw new Error(`isard: the style changed while the vector tile ${at} was fetched`);
+
+  // Styled and read in a few calls, then freed (not after a trap: the objects went with the module's instance)
   const out = moduleCall(at, () => {
-    const style = live ? compiledStyle(r) : new VectorStyle(JSON.stringify(r.layers));
-    const t = styleVectorTile(style, bytes, z, x, y, r.maxzoom, deepest, Float64Array.from(covered));
+    const t = styleVectorTile(
+      compiledStyle(r),
+      bytes,
+      new VectorTileAt(z, x, y, r.maxzoom, deepest),
+      Float64Array.from(covered),
+    );
+
     const read = {
       styles: t.styles(),
       patterns: t.patterns(),
@@ -406,7 +347,6 @@ const styled = async (
     };
 
     t.free();
-    if (!live) style.free();
 
     return read;
   });
@@ -415,12 +355,12 @@ const styled = async (
   let next = 0;
 
   for (let f = 0; geometry && f * 4 < out.features.length; f += 1) {
-    const [s = 0, l = 0, index = 0, outline = 0] = out.features.subarray(f * 4, f * 4 + 4);
+    const [s = 0, l = 0, index = 0, cut = 0] = out.features.subarray(f * 4, f * 4 + 4);
 
     // The sublayers up to this feature's start
     for (; next <= s; next += 1) geometry.sublayer();
     sublayer.push(s);
-    if (l === BACKGROUND) {
+    if (cut === CUT.background) {
       properties.push({});
       geometry.background(f);
       continue;
@@ -434,15 +374,14 @@ const styled = async (
 
     // In the units of the tile asked for (the same as the source's but past its deepest level)
     const parts = d > 0 ? overzoomed(feature.geometry, data.extent, d, ox, oy) : feature.geometry;
-    const kind = vectorKind(r.layers[s] ?? { id: '', type: '' });
 
     if (!parts) continue;
-    if (kind === 'circle') geometry.circles(parts, f, data.extent);
+    if (cut === CUT.circle) geometry.circles(parts, f, data.extent);
     // A polygon's rings, closed: its outline (a fill's in a line of its sublayer)
-    else if (kind === 'line' || outline === 1)
-      geometry.lines(parts, outline === 1 || feature.type === 3, f, data.extent);
-    else {
-      const roof: [number, number] = kind === 'extrusion' ? roofOf(feature.properties, roofMode) : [0, Number.NaN];
+    else if (cut === CUT.line || cut === CUT.outline) {
+      geometry.lines(parts, cut === CUT.outline || feature.type === 3, f, data.extent);
+    } else {
+      const roof: [number, number] = cut === CUT.extrusion ? roofOf(feature.properties, roofMode) : [0, Number.NaN];
 
       geometry.polygons(parts, f, roof, data.extent);
     }

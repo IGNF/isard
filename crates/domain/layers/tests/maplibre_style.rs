@@ -5,6 +5,7 @@
 
 use isard_layers::maplibre_style::expression::{Compiler, Context, Name, Properties};
 use isard_layers::maplibre_style::filter::Filter;
+use isard_layers::maplibre_style::json::Json as StyleJson;
 use isard_layers::maplibre_style::value::Value;
 use isard_layers::vector_tiles::mvt::{self, GeometryType};
 use serde_json::{Map, Value as Json};
@@ -18,6 +19,11 @@ fn fixture() -> Json {
     let text = std::fs::read_to_string(format!("{}/tests/fixtures/maplibre-style.json", root())).expect("the fixture");
 
     serde_json::from_str(&text).expect("JSON")
+}
+
+/// A value of the fixture as the style's reader holds it
+fn ours(v: &Json) -> StyleJson {
+    StyleJson::parse(&v.to_string()).expect("JSON")
 }
 
 fn gunzipped(file: &str) -> Vec<u8> {
@@ -135,7 +141,8 @@ fn the_expressions_and_filters_evaluate_as_maplibre_s() {
             .as_object()
             .expect("properties");
         let mut compiler = Compiler::default();
-        let expression = compiler.value(&case["expression"]);
+        let interpolated = case.get("interpolated").and_then(Json::as_bool).unwrap_or(true);
+        let expression = compiler.property(&ours(&case["expression"]), interpolated);
         let props = JsonProperties(properties);
         let ctx = Context {
             zoom: case["zoom"].as_f64().unwrap_or(12.0),
@@ -157,7 +164,7 @@ fn the_expressions_and_filters_evaluate_as_maplibre_s() {
             .as_object()
             .expect("properties");
         let mut compiler = Compiler::default();
-        let filter = Filter::compile(Some(&case["filter"]), &mut compiler);
+        let filter = Filter::compile(Some(&ours(&case["filter"])), &mut compiler);
         let props = JsonProperties(properties);
         let ctx = Context {
             zoom: 12.0,
@@ -219,7 +226,7 @@ fn the_values_and_filters_of_recorded_styles_evaluate_as_maplibre_s() {
                 properties: p.as_ref().map_or(&none as &dyn Properties, |p| p as &dyn Properties),
             };
             let mut compiler = Compiler::default();
-            let value = compiler.value(&l[group][name]);
+            let value = compiler.value(&ours(&l[group][name]));
             let mut actual = value.evaluate(&ctx);
 
             // No value: the property's default, as the style's reader takes it
@@ -247,7 +254,7 @@ fn the_values_and_filters_of_recorded_styles_evaluate_as_maplibre_s() {
             };
             let p = TileProperties(f);
             let mut compiler = Compiler::default();
-            let filter = Filter::compile(l.get("filter"), &mut compiler);
+            let filter = Filter::compile(l.get("filter").map(ours).as_ref(), &mut compiler);
             let ctx = Context {
                 zoom,
                 geometry_type: f.geometry_type(),

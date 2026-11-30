@@ -16,8 +16,8 @@ use isard_data::style::{FeatureStyle, Primitive, TileStyles};
 /// 3. the tile's zooms again, those of its second values (a line's outline has none: a fill's pattern's pixel ratio in
 ///    x for a fill);
 /// 4. its second values (a line's offset, a circle's stroke width, a building's base);
-/// 5. its zoom range (x included to y excluded), a line's blur or 1 for a landmark building in z, a line's or a
-///    building's pattern's pixel ratio in w (0: none);
+/// 5. its zoom range (x included to y excluded, every zoom when y is not past x), a line's blur or 1 for a landmark
+///    building in z, a line's or a building's pattern's pixel ratio in w (0: none);
 /// 6. its second color (its color at the end of the tile's zooms, a circle's stroke's); a line's or a building's
 ///    pattern's place in the icon atlas instead.
 pub const FEATURE_TEXELS: usize = 7;

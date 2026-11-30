@@ -10,7 +10,7 @@ use crate::cartography::vector_tiles::{self, TileFills, TileLines};
 use crate::city::extrusion::Roofs;
 use crate::mesh::polylines::Polylines;
 use crate::mesh::shapes::Polygons;
-use isard_layers::maplibre_style;
+use isard_layers::maplibre_style::{self, paint::Part};
 use isard_layers::vector_tiles::{mvt, styles};
 use wasm_bindgen::prelude::*;
 
@@ -308,6 +308,44 @@ impl VectorStyle {
     pub fn unsupported(&self) -> Vec<String> {
         self.style.unsupported.clone()
     }
+
+    /// Per layer, 1 if its polygons are raised into buildings (`fill-extrusion`), else 0: what `tessellateVectorTile`
+    /// takes
+    #[must_use]
+    pub fn raised(&self) -> Vec<u8> {
+        self.style
+            .layers
+            .iter()
+            .map(|l| u8::from(l.drawn == Some(maplibre_style::Drawn::Extrusion)))
+            .collect()
+    }
+}
+
+/// Where a tile is, for `styleVectorTile`: its level, column and row, the source's deepest level (a tile past it is
+/// cut from its tile there) and the deepest the tiles are cut at
+#[wasm_bindgen]
+pub struct VectorTileAt {
+    z: u8,
+    x: u32,
+    y: u32,
+    source_max_zoom: u8,
+    deepest: u8,
+}
+
+#[wasm_bindgen]
+impl VectorTileAt {
+    /// Its level, column, row, the source's deepest level and the deepest cut
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new(z: u8, x: u32, y: u32, source_max_zoom: u8, deepest: u8) -> VectorTileAt {
+        Self {
+            z,
+            x,
+            y,
+            source_max_zoom,
+            deepest,
+        }
+    }
 }
 
 /// The styles of a tile's features (`styles::style_tile`), read by JavaScript in a few calls
@@ -317,9 +355,6 @@ pub struct StyledVectorTile {
     /// The names of the tile's layers read, which the features' sources number
     layer_names: Vec<String>,
 }
-
-/// The number a styled feature's source layer is written as for a background
-const BACKGROUND: u32 = u32::MAX;
 
 #[wasm_bindgen]
 impl StyledVectorTile {
@@ -335,20 +370,31 @@ impl StyledVectorTile {
         self.tile.styles.patterns.clone()
     }
 
-    /// Per styled feature, four numbers: its sublayer, its layer among `layerNames` (`u32::MAX` for a background), its
-    /// index in that layer, 1 for a fill's outline (else 0)
+    /// Per styled feature, five numbers: its sublayer; its layer among `layerNames` and its index in that layer (0
+    /// and 0 for a background); what it is cut as: 0 a fill's polygons, 1 a background (the whole tile), 2 lines, 3
+    /// circles, 4 buildings' polygons, 5 a fill's outline (its rings as lines)
     #[must_use]
     pub fn features(&self) -> Vec<u32> {
+        use maplibre_style::Drawn;
+
         self.tile
             .features
             .iter()
             .flat_map(|f| {
                 let (layer, feature) = match f.source {
                     styles::Source::Feature { layer, feature } => (layer, feature),
-                    styles::Source::Background => (BACKGROUND, 0),
+                    styles::Source::Background => (0, 0),
+                };
+                let cut = match (f.drawn, f.part) {
+                    (_, Part::Outline) => 5,
+                    (Drawn::Fill, _) => 0,
+                    (Drawn::Background, _) => 1,
+                    (Drawn::Line, _) => 2,
+                    (Drawn::Circle, _) => 3,
+                    (Drawn::Extrusion, _) => 4,
                 };
 
-                [u32::from(f.sublayer), layer, feature, u32::from(f.outline)]
+                [u32::from(f.sublayer), layer, feature, cut]
             })
             .collect()
     }
@@ -361,8 +407,8 @@ impl StyledVectorTile {
     }
 }
 
-/// The styles of a tile's features (tile `z`/`x`/`y`, read from `bytes`: its tile of the source's deepest level past
-/// it), as `vectors()` draws them under `style` (`styles::style_tile`); `covered`: where 3D buildings take the place of
+/// The styles of a tile's features (the tile `at`, read from `bytes`: its tile of the source's deepest level past it),
+/// as `vectors()` draws them under `style` (`styles::style_tile`); `covered`: where 3D buildings take the place of
 /// raised ones (west, south, east, north each, degrees)
 ///
 /// # Errors
@@ -370,25 +416,21 @@ impl StyledVectorTile {
 /// The tile is malformed (`mvt::Error`)
 #[wasm_bindgen(js_name = styleVectorTile)]
 #[expect(
-    clippy::too_many_arguments,
-    reason = "a wasm-bindgen export: its arguments are the JavaScript API"
+    clippy::needless_pass_by_value,
+    reason = "a wasm-bindgen export: JavaScript hands its tile over"
 )]
 pub fn style_vector_tile(
     style: &VectorStyle,
     bytes: &[u8],
-    z: u8,
-    x: u32,
-    y: u32,
-    source_max_zoom: u8,
-    deepest: u8,
+    at: VectorTileAt,
     covered: &[f64],
 ) -> Result<StyledVectorTile, JsError> {
     let at = styles::TileAt {
-        z,
-        x,
-        y,
-        source_max_zoom,
-        deepest,
+        z: at.z,
+        x: at.x,
+        y: at.y,
+        source_max_zoom: at.source_max_zoom,
+        deepest: at.deepest,
         covered: covered.as_chunks::<4>().0,
     };
     let wanted = styles::source_layers(&style.style);

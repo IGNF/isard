@@ -35,7 +35,7 @@ export interface Renderer {
   patterns: Map<string, OffscreenCanvas | undefined>;
   /** Its layers compiled by the vector tiles module, made by the first tile styled (`geometry.ts`), with the
    * module's instance they belong to (`vectorTilesModule.instance`): made again after a trap */
-  style?: { value: VectorStyle; instance: number };
+  style?: { value: VectorStyle; instance: number; raised: Uint8Array };
 }
 
 /** A sprite of the style: its images by name (`id:name` but in the default sprite) and its sheet */

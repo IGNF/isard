@@ -24,13 +24,13 @@ import { valuesResampler } from '../cartography/cog.ts';
 import { resampler } from '../cartography/resample.ts';
 import { loadGeodesy } from '../geodesy/module.ts';
 import { fetchHeights, type Surface } from '../relief/terrain.ts';
-import { vectorKind } from '../style/vectorstyle.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
 import { decodeGrids } from '../weather/grid-module.ts';
 import { furniture } from '../city/worker/furniture.ts';
-import { polygons, tessellate, tileStyles, tileVectors } from '../decoding/basemap/geometry.ts';
+import { raisedLayers, tessellate, tileStyles, tileVectors } from '../decoding/basemap/geometry.ts';
+import { polygons } from '../decoding/basemap/polygons.ts';
 import { loadVectorTilesModule, vectorTilesModule } from '../decoding/basemap/module.ts';
 import { labels } from '../cartography/worker/labels.ts';
 import { lamps } from '../city/worker/lamps.ts';
@@ -161,7 +161,7 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
 
     // Made ready for the GPU here by the vector tiles module; without it, or after a trap (the module made again for
     // the next tiles), by the engine on the main thread
-    const raised = Uint8Array.from(r.layers, (l) => (vectorKind(l) === 'extrusion' ? 1 : 0));
+    const raised = raisedLayers(r);
     const mesh = (await loadVectorTilesModule()) ? tessellate(cut, raised, work.prism === true) : undefined;
     const vectors = mesh ? { ...cut, mesh } : cut;
 

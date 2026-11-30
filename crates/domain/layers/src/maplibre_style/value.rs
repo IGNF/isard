@@ -88,28 +88,44 @@ impl<'a> Value<'a> {
     }
 }
 
-/// A text's number as JavaScript's `Number()` reads it: blanks around it ignored, empty 0, `0x` hexadecimal, NaN when it
-/// is not one
+/// A text's number as JavaScript's `Number()` reads it: blanks around it ignored, empty 0, `0x`, `0o` and `0b`
+/// prefixes, `Infinity` as it is written, NaN when it is not one
 fn text_number(s: &str) -> f64 {
     let t = s.trim();
 
     if t.is_empty() {
         return 0.0;
     }
-    if let Some(hex) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
-        return u64::from_str_radix(hex, 16).map_or(f64::NAN, |n| n as f64);
+
+    // `0x`, `0o`, `0b` and their digits (no sign before them)
+    let radix = match t.get(..2) {
+        Some("0x" | "0X") => 16,
+        Some("0o" | "0O") => 8,
+        Some("0b" | "0B") => 2,
+        _ => 10,
+    };
+
+    if radix != 10 {
+        return u64::from_str_radix(&t[2..], radix).map_or(f64::NAN, |n| n as f64);
     }
 
     match t {
         "Infinity" | "+Infinity" => f64::INFINITY,
         "-Infinity" => f64::NEG_INFINITY,
-        // Rust reads these, JavaScript does not
-        _ if t.eq_ignore_ascii_case("inf") || t.eq_ignore_ascii_case("nan") || t.contains("infinity") => f64::NAN,
+        // Only digits, a point, an exponent and signs: Rust reads `inf`, `NaN`, `INFINITY`, JavaScript does not
+        _ if !t
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'e' | b'E' | b'+' | b'-')) =>
+        {
+            f64::NAN
+        }
         _ => t.parse().unwrap_or(f64::NAN),
     }
 }
 
-/// A number as JavaScript writes it: the shortest text that reads back to it, an exponent past 1e21
+/// A number as JavaScript writes it: the fewest digits that read back to it, in an exponent from 1e21 up and under
+/// 1e-6. Written here rather than by the standard library's formatting of floats, which weighed some 6 KB gzipped in
+/// the vector tiles module
 #[must_use]
 pub fn number_text(n: f64) -> String {
     if n.is_nan() {
@@ -121,14 +137,147 @@ pub fn number_text(n: f64) -> String {
     if n == 0.0 {
         return "0".to_owned();
     }
-    if n.abs() >= 1e21 || n.abs() < 1e-6 {
-        // `1e21` as `1e+21`, as JavaScript
-        let e = format!("{n:e}");
 
-        return if e.contains("e-") { e } else { e.replace('e', "e+") };
+    let sign = if n < 0.0 { "-" } else { "" };
+    let x = n.abs();
+
+    // A whole number up to 2^53, where every whole number is a float: its digits as they are
+    if x.fract() == 0.0 && x <= 9_007_199_254_740_992.0 {
+        return format!("{sign}{}", x as u128);
     }
 
-    format!("{n}")
+    let (digits, exponent) = shortest_digits(x);
+
+    format!("{sign}{}", placed(&digits, exponent))
+}
+
+/// The fewest significant digits of a positive number that read back to it, and the power of ten of the first: its
+/// exact decimal value rounded to one digit, two… (half to even), the first that reads back, as JavaScript's
+/// `Number.prototype.toString` chooses them
+fn shortest_digits(x: f64) -> (String, i32) {
+    let (exact, exponent) = exact_decimal(x);
+
+    for precision in 1..exact.len() {
+        let (digits, exponent) = rounded(&exact, exponent, precision);
+
+        if placed(&digits, exponent).parse::<f64>() == Ok(x) {
+            return (digits, exponent);
+        }
+    }
+
+    (exact.trim_end_matches('0').to_owned(), exponent)
+}
+
+/// Every decimal digit of a positive float (it is `m × 2^e`: `m × 5^-e / 10^-e` when `e` is negative), and the power
+/// of ten of the first
+fn exact_decimal(x: f64) -> (String, i32) {
+    /// Limbs of a big number, base 10^9, the lowest first
+    const BASE: u64 = 1_000_000_000;
+
+    let bits = x.to_bits();
+    let (biased, fraction) = ((bits >> 52) & 0x7ff, bits & ((1 << 52) - 1));
+    let (mantissa, power_of_two) = if biased == 0 {
+        (fraction, -1074)
+    } else {
+        (fraction | 1 << 52, biased as i32 - 1075)
+    };
+    let mut limbs = vec![mantissa % BASE, mantissa / BASE % BASE, mantissa / BASE / BASE];
+    let (factor, times) = if power_of_two >= 0 {
+        (2, power_of_two)
+    } else {
+        (5, -power_of_two)
+    };
+
+    for _ in 0..times {
+        let mut carry = 0;
+
+        for limb in &mut limbs {
+            let v = *limb * factor + carry;
+
+            *limb = v % BASE;
+            carry = v / BASE;
+        }
+        if carry > 0 {
+            limbs.push(carry);
+        }
+    }
+    while limbs.len() > 1 && limbs.last() == Some(&0) {
+        limbs.pop();
+    }
+
+    let mut digits = limbs.last().map(u64::to_string).unwrap_or_default();
+
+    for limb in limbs.iter().rev().skip(1) {
+        let limb = limb.to_string();
+
+        digits.push_str(&"0".repeat(9 - limb.len()));
+        digits.push_str(&limb);
+    }
+
+    let exponent = digits.len() as i32 - 1 + power_of_two.min(0);
+
+    (digits, exponent)
+}
+
+/// Decimal digits (the first at 10^`exponent`) rounded to `precision`, half to even, trailing zeros left out; the power
+/// of ten of the first again (one more when the rounding carries past it)
+fn rounded(digits: &str, exponent: i32, precision: usize) -> (String, i32) {
+    let (kept, rest) = digits.as_bytes().split_at(precision);
+    let mut kept = kept.to_vec();
+    let up = match rest.first() {
+        Some(b'6'..=b'9') => true,
+        Some(b'5') => rest[1..].iter().any(|&d| d != b'0') || kept.last().is_some_and(|d| (d - b'0') % 2 == 1),
+        _ => false,
+    };
+    let mut exponent = exponent;
+
+    if up {
+        let mut at = kept.len();
+
+        loop {
+            if at == 0 {
+                kept.insert(0, b'1');
+                kept.pop();
+                exponent += 1;
+                break;
+            }
+            at -= 1;
+            if kept[at] == b'9' {
+                kept[at] = b'0';
+            } else {
+                kept[at] += 1;
+                break;
+            }
+        }
+    }
+
+    let text = String::from_utf8(kept).unwrap_or_default();
+
+    (text.trim_end_matches('0').to_owned(), exponent)
+}
+
+/// Significant digits (`d.ddd` × 10^`exponent`) as JavaScript places them: a decimal point from 1e-6 to under 1e21,
+/// an exponent otherwise (`1.5e-7`, `1e+21`)
+fn placed(digits: &str, exponent: i32) -> String {
+    let (first, rest) = digits.split_at(1);
+
+    if !(-7 < exponent && exponent < 21) {
+        let point = if rest.is_empty() { "" } else { "." };
+        let sign = if exponent < 0 { "-" } else { "+" };
+
+        return format!("{first}{point}{rest}e{sign}{}", exponent.unsigned_abs());
+    }
+    if exponent < 0 {
+        return format!("0.{}{digits}", "0".repeat(exponent.unsigned_abs() as usize - 1));
+    }
+
+    let whole = exponent as usize + 1;
+
+    if digits.len() <= whole {
+        format!("{digits}{}", "0".repeat(whole - digits.len()))
+    } else {
+        format!("{}.{}", &digits[..whole], &digits[whole..])
+    }
 }
 
 #[cfg(test)]
@@ -136,11 +285,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn numbers_are_written_with_the_fewest_digits_that_read_back() {
+        // Each reads back to its number (the digits are JavaScript's: `to-string` in tests/fixtures/maplibre-style.json)
+        let mut bits = 0x9e37_79b9_7f4a_7c15u64;
+
+        for _ in 0..20_000 {
+            bits = bits
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+
+            let x = f64::from_bits(bits);
+
+            if x.is_finite() {
+                assert_eq!(number_text(x).parse::<f64>(), Ok(x), "{x:e}");
+            }
+        }
+    }
+
+    #[test]
     fn values_read_as_javascript_reads_them() {
         assert_eq!(Value::str(" 12.5 ").number(), 12.5);
         assert_eq!(Value::str("").number(), 0.0);
         assert!(Value::str("abc").number().is_nan());
         assert!(Value::str("inf").number().is_nan());
+        assert!(Value::str("INFINITY").number().is_nan());
+        assert_eq!(Value::str("-Infinity").number(), f64::NEG_INFINITY);
+        assert_eq!(Value::str("0b101").number(), 5.0);
+        assert_eq!(Value::str("0o17").number(), 15.0);
+        assert_eq!(Value::str(" 0xff ").number(), 255.0);
+        assert!(Value::str("-0x1").number().is_nan());
         assert_eq!(Value::Bool(true).number(), 1.0);
         assert_eq!(Value::Null.number(), 0.0);
         assert!(!Value::str("").truthy() && Value::str("0").truthy() && !Value::Number(f64::NAN).truthy());
@@ -148,6 +321,15 @@ mod tests {
         assert_eq!(Value::Number(0.1 + 0.2).text(), "0.30000000000000004");
         assert_eq!(Value::Number(1e21).text(), "1e+21");
         assert_eq!(Value::Number(-0.0).text(), "0");
+        assert_eq!(Value::Number(123.456).text(), "123.456");
+        assert_eq!(Value::Number(-0.5).text(), "-0.5");
+        assert_eq!(Value::Number(0.000_001).text(), "0.000001");
+        assert_eq!(Value::Number(1.5e-7).text(), "1.5e-7");
+        assert_eq!(Value::Number(1.234_5e22).text(), "1.2345e+22");
+        assert_eq!(Value::Number(std::f64::consts::PI).text(), "3.141592653589793");
+        assert_eq!(Value::Number(5e-324).text(), "5e-324");
+        assert_eq!(Value::Number(f64::MAX).text(), "1.7976931348623157e+308");
+        assert_eq!(Value::Number(9_007_199_254_740_993.0).text(), "9007199254740992");
         assert_eq!(Value::Array(vec![Value::Number(1.0), Value::str("a")]).text(), "1,a");
     }
 }

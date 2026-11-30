@@ -1,11 +1,12 @@
 //! The styles of a vector tile's features against their characterization (`tests/fixtures/vector-tile-styles.json`,
-//! recorded once from the former TypeScript evaluation, which this one replaced: commit 5f2469ca holds its script):
+//! recorded once from the former TypeScript evaluation, which this one replaced: commit 0181f44e holds its script):
 //! the texels the engine draws them with (`isard_graphic_engine::renderer::feature_texels`), per sublayer, as sums
 //! over its features: per float, the sum, and the sum weighted by each feature's rank in the sublayer plus one (an
 //! order changed shows). The tolerances are the fixture's.
 
 use isard_graphic_engine::renderer::{FEATURE_TEXELS, PatternPlace, feature_texels};
 use isard_layers::maplibre_style::Style;
+use isard_layers::maplibre_style::paint::Part;
 use isard_layers::vector_tiles::mvt;
 use isard_layers::vector_tiles::styles::{TileAt, reads_geometry, source_layers, style_tile};
 use serde_json::Value as Json;
@@ -82,6 +83,25 @@ fn sublayer_sums(texels: &[[f32; 4]], features: &[(u16, bool)]) -> std::collecti
     out
 }
 
+/// Where a case's tile is, and the levels of the fixture
+fn tile_at<'a>(fixture: &Json, case: &Json) -> TileAt<'a> {
+    let at: Vec<u32> = case["at"]
+        .as_array()
+        .expect("where")
+        .iter()
+        .map(|v| v.as_u64().unwrap_or_default() as u32)
+        .collect();
+
+    TileAt {
+        z: at[0] as u8,
+        x: at[1],
+        y: at[2],
+        source_max_zoom: fixture["sourceMaxZoom"].as_u64().unwrap_or_default() as u8,
+        deepest: fixture["deepest"].as_u64().unwrap_or_default() as u8,
+        covered: &[],
+    }
+}
+
 #[test]
 fn a_tile_s_styles_give_the_texels_of_the_former_evaluation() {
     let text = std::fs::read_to_string(format!("{}/tests/fixtures/vector-tile-styles.json", root())).expect("fixture");
@@ -107,20 +127,7 @@ fn a_tile_s_styles_give_the_texels_of_the_former_evaluation() {
             .collect();
         let style = Style::parse(&serde_json::to_string(&drawn).expect("JSON")).expect("a style");
         let bytes = gunzipped(case["tile"].as_str().unwrap_or_default());
-        let at = case["at"]
-            .as_array()
-            .expect("where")
-            .iter()
-            .map(|v| v.as_u64().unwrap_or_default() as u32)
-            .collect::<Vec<_>>();
-        let at = TileAt {
-            z: at[0] as u8,
-            x: at[1],
-            y: at[2],
-            source_max_zoom: fixture["sourceMaxZoom"].as_u64().unwrap_or_default() as u8,
-            deepest: fixture["deepest"].as_u64().unwrap_or_default() as u8,
-            covered: &[],
-        };
+        let at = tile_at(&fixture, case);
         // As the vector tiles module reads it: its geometry only where the styles read it
         let layers = if reads_geometry(&style, &at) {
             mvt::decode(&bytes, source_layers(&style))
@@ -131,7 +138,11 @@ fn a_tile_s_styles_give_the_texels_of_the_former_evaluation() {
         let styled = style_tile(&style, &layers, at);
         let places: Vec<PatternPlace> = (0..styled.styles.patterns.len()).map(pattern_place).collect();
         let texels = feature_texels(&styled.styles, &places);
-        let features: Vec<(u16, bool)> = styled.features.iter().map(|f| (f.sublayer, f.outline)).collect();
+        let features: Vec<(u16, bool)> = styled
+            .features
+            .iter()
+            .map(|f| (f.sublayer, f.part == Part::Outline))
+            .collect();
         let sums = sublayer_sums(&texels, &features);
         let zooms = styled.styles.zooms;
         let expected_patterns: Vec<&str> = case["patterns"]

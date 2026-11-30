@@ -3,8 +3,8 @@
 //! both in one filter, which MapLibre refuses.
 
 use super::expression::{Comparison, Compiler, Constant, Context, Expression, Name, compare, same};
+use super::json::Json;
 use super::value::Value;
-use serde_json::Value as Json;
 
 /// A compiled filter
 #[derive(Debug)]
@@ -152,7 +152,7 @@ impl Part {
                     (LegacyTest::NotHas, v) => v.is_none(),
                     (LegacyTest::Equal, Some(v)) => same(&v, &first()),
                     (LegacyTest::NotEqual, Some(v)) => !same(&v, &first()),
-                    (LegacyTest::Compare(op), Some(v)) => compare(*op, &v, &first()),
+                    (LegacyTest::Compare(op), Some(v)) => compare(*op, &v, &first()).unwrap_or(false),
                     (LegacyTest::In, Some(v)) => listed(&v),
                     (LegacyTest::NotIn, Some(v)) => !listed(&v),
                     // A property missing: equal to nothing, in no list
