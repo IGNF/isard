@@ -68,7 +68,7 @@ An entry point of isard, its functions called in the page: `m.module("isard/geop
 Calls `callback` with each click: `point` (pixels), `lon_lat`, and `feature` (its layer's `layer` id and
 `properties`) when one of the layers is under it
 
-### `add_circles(data, color=unset, radius=unset, stroke_color=unset, stroke_width=unset, alignment=unset, opacity=unset, min_zoom=unset, max_zoom=unset, visible=unset, filter=unset, time=unset, ramp=unset, **more)`
+### `add_circles(data, color=unset, radius=unset, stroke_color=unset, stroke_width=unset, blur=unset, alignment=unset, opacity=unset, min_zoom=unset, max_zoom=unset, visible=unset, filter=unset, time=unset, ramp=unset, **more)`
 
 Discs from GeoJSON points, styled per feature
 
@@ -76,6 +76,8 @@ color: CSS color (default `#000`)
 radius: CSS pixels (default 5)
 stroke_color: The stroke's CSS color (default `#fff`)
 stroke_width: CSS pixels (default 0)
+blur: The share of the circle, its stroke included, its edge fades over, 0 to 1 (MapLibre's `circle-blur`): 0
+    sharp, 1 opaque at its center only, a glow; the fill fades into the stroke over the same width (default 0)
 alignment: `'viewport'` (default): discs facing the screen; `'map'`: lying on the ground (MapLibre's
     `circle-pitch-alignment`)
 opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)

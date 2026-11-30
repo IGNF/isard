@@ -18,6 +18,8 @@ place = {
         {"type": "Feature", "geometry": {"type": "Point", "coordinates": [2.294507, 48.858396]}, "properties": {}}
     ],
 }
+# A glow around it, fading from its center to its edge (`blur`: 1, MapLibre's `circle-blur`)
+m.js.add_circles(data=place, color="rgba(192, 57, 43, 0.45)", radius=22, blur=1)
 m.js.add_circles(data=place, color="#c0392b", radius=6, stroke_color="#fff", stroke_width=2)
 m.js.add_symbols(
     data=place,

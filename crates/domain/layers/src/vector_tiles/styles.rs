@@ -695,7 +695,7 @@ mod tests {
     }
 
     #[test]
-    fn a_circle_s_colors_radius_and_stroke() {
+    fn a_circle_s_colors_radius_stroke_and_blur() {
         let bytes = layer(
             "poi",
             &[Feature {
@@ -708,7 +708,8 @@ mod tests {
             r##"[{ "id": "dots", "type": "circle", "source-layer": "poi", "paint": {
                 "circle-color": "#ff0000", "circle-opacity": ["case", ["has", "missing"], 1, 0.5],
                 "circle-radius": ["interpolate", ["linear"], ["zoom"], 14, 4, 15, 8],
-                "circle-stroke-width": 2, "circle-stroke-color": "#0000ff" } }]"##,
+                "circle-stroke-width": 2, "circle-stroke-color": "#0000ff",
+                "circle-blur": ["case", ["has", "missing"], 1, ["interpolate", ["linear"], ["zoom"], 14, 0, 15, 0.4]] } }]"##,
             &bytes,
             (14, 8301, 5011),
             14,
@@ -722,6 +723,8 @@ mod tests {
                 stroke_color: [0.0, 0.0, 1.0, 1.0],
                 radius: [4.0, 8.0, 8.0, 8.0],
                 stroke_width: [2.0; 4],
+                // In the middle of the zooms its colors are taken over (13.5 to 15)
+                blur: 0.1,
             })]
         );
         // The source's deepest level: stretched past it

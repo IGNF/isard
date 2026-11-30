@@ -118,6 +118,10 @@ pub struct CircleStyle {
     /// CSS pixels (default 0)
     #[cfg_attr(isard_api, api(default = "0", slot = 3))]
     pub stroke_width: Styled<Size>,
+    /// The share of the circle, its stroke included, its edge fades over, 0 to 1 (MapLibre's `circle-blur`): 0 sharp,
+    /// 1 opaque at its center only, a glow; the fill fades into the stroke over the same width (default 0)
+    #[cfg_attr(isard_api, api(default = "0", engine = "setCircleBlur"))]
+    pub blur: f64,
     /// `'viewport'` (default): discs facing the screen; `'map'`: lying on the ground (MapLibre's
     /// `circle-pitch-alignment`)
     #[cfg_attr(

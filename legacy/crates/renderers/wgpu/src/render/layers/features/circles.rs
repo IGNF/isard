@@ -98,4 +98,13 @@ impl Engine {
             layer.on_ground = on_ground;
         }
     }
+
+    /// The share of a circle layer's circles, their stroke included, their edge fades over (`MapLibre`'s
+    /// `circle-blur`): 0 sharp, 1 opaque at their center only; negative, 0
+    #[wasm_bindgen(js_name = setCircleBlur)]
+    pub fn set_circle_blur(&mut self, id: u32, blur: f32) {
+        if let Some(layer) = self.layer_mut::<CircleLayer>(id) {
+            layer.blur = blur.max(0.0);
+        }
+    }
 }

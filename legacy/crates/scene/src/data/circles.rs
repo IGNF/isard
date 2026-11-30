@@ -1,6 +1,7 @@
 //! A circle layer without a GPU: points drawn as discs with a stroke, styled per feature (fill and stroke colors, radius
 //! and stroke width as zoom stops, a value through the layer's ramp): gauges, stations, marks. Each point an instance
-//! of a quad, the disc worked out per pixel (`Material::Circles`, `circles.wgsl`). Facing the screen (`MapLibre`'s
+//! of a quad, the disc worked out per pixel (`Material::Circles`, `circles.wgsl`), its edge fading over a share of it
+//! (`MapLibre`'s `circle-blur`). Facing the screen (`MapLibre`'s
 //! `circle-pitch-alignment: viewport`) or lying on the ground (`map`); in relief, standing on the ground, the hills
 //! hiding them; on the globe, hidden past its horizon.
 //!
@@ -36,6 +37,8 @@ pub struct CircleLayer {
     pub features: Features,
     /// Lying on the ground rather than facing the screen
     pub on_ground: bool,
+    /// The share of each circle, its stroke included, its edge fades over: 0 sharp, 1 opaque at its center only
+    pub blur: f32,
     overlay: Overlay,
     uniforms: Buffer,
     /// The points, sorted (none while it has none)
@@ -64,6 +67,7 @@ impl CircleLayer {
         let mut layer = Self {
             features: Features::new(gpu, feature_count, Layout::CIRCLE)?,
             on_ground: false,
+            blur: 0.0,
             overlay: Overlay::new(gpu),
             uniforms: gpu.uniforms(size_of::<CircleUniforms>() as u64),
             points: None,
@@ -139,7 +143,7 @@ impl CircleLayer {
             &self.uniforms,
             0,
             bytemuck::bytes_of(&CircleUniforms {
-                params: [if self.on_ground { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0],
+                params: [if self.on_ground { 1.0 } else { 0.0 }, 0.0, self.blur, 0.0],
             }),
         );
 

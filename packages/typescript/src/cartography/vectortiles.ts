@@ -386,7 +386,7 @@ export class VectorTiles {
    * pixel wide, the lines' ends as their `line-cap` says, their joins as their `line-join` says (and `line-miter-limit`),
    * offset by `line-offset`; the colors follow the camera's zoom; the fills', lines' and buildings' patterns from the
    * style's sprite (the fills' over the relief too; on the globe, their average color there), the circle layers' points
-   * as circles facing the screen, the lines' blur, the fills' and lines' translations. The buildings' roofs (`roofs`)
+   * as circles facing the screen, the lines' and circles' blur, the fills' and lines' translations. The buildings' roofs (`roofs`)
    * as their data says (`roof:shape`, `roof:height`; flat without, the default), generated from their outline where
    * they have none (`'generated'`), or all flat. `raster` stays the lighter path for heavy styles and small devices.
    * Over the relief at the `'medium'` and `'low'` qualities, its fills and lines are drawn into raster tiles draped on

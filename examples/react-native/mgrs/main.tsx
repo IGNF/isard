@@ -20,6 +20,8 @@ const App = () => {
     api.addMgrsGrid();
     api.addControl(view.make('SearchControl'), 'top-right');
     api.addControl(view.make('CoordinatesControl', { crs: 'MGRS' }), 'bottom-left');
+    // A glow around it, fading from its center to its edge (`blur`: 1, MapLibre's `circle-blur`)
+    api.addCircles({ data: PLACE, color: 'rgba(192, 57, 43, 0.45)', radius: 22, blur: 1 });
     api.addCircles({ data: PLACE, color: '#c0392b', radius: 6, strokeColor: '#fff', strokeWidth: 2 });
     api.addSymbols({
       data: PLACE,

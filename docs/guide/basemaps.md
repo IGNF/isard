@@ -150,7 +150,8 @@ MapLibre's: the fills' (`fill-pattern`, `background-pattern`) anchored to the wo
 under each pixel, on the globe as on the plane), and fading from one zoom's to the next's; the lines' (`line-pattern`) as tall as the line,
 repeated along it; the buildings' (`fill-extrusion-pattern`) on their roofs as the fills' and along their walls. The
 circle layers' points are drawn as circles facing the screen (`circle-color`, `circle-radius`, `circle-stroke-width`
-and `circle-stroke-color`, their opacities). The lines' edges fade over their `line-blur`, and the fills and lines move
+and `circle-stroke-color`, their opacities, their edges fading over their `circle-blur`, each feature's own). The lines'
+edges fade over their `line-blur`, and the fills and lines move
 by their `fill-translate` and `line-translate` along the ground, in the map's directions or the screen's
 (`*-translate-anchor`), as MapLibre moves them. The
 labels stay `labels()`'s. A filter reading the zoom holds as MapLibre evaluates it, at the whole zoom

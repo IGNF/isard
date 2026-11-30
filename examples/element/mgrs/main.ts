@@ -28,6 +28,8 @@ const position = {
   properties: {},
 };
 
+// A glow around it, fading from its center to its edge (`blur`: 1, MapLibre's `circle-blur`)
+map.addCircles({ data: [position], color: 'rgba(192, 57, 43, 0.45)', radius: 22, blur: 1 });
 map.addCircles({ data: [position], color: '#c0392b', radius: 6, strokeColor: '#fff', strokeWidth: 2 });
 map.addSymbols({
   data: [position],
