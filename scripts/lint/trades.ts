@@ -254,7 +254,7 @@ const tradeFolders = (table: Table, dir: string) => {
 
 /** A crate's sources cut by trade (`dir`): its trades' folders, the base's (`base`), the imports between them, its
  * own (`crate::`) and, for a crate over the core, the core's trades it imports (`isard_core::`): the base never uses a
- * trade. The crate's root (`lib.rs`, the core's module of the workers, `module.rs`) gathers them. */
+ * trade. The crate's root (`lib.rs`) gathers them. */
 const rustSources = (table: Table, dir: string, base: string[], core = false): Tree => {
   const src = join(root, dir);
   const { folderOf, tradeOfFolder } = tradeFolders(table, dir);

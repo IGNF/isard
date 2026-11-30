@@ -358,7 +358,7 @@ fn city_clip(view: &isard_core::view::camera::View) -> isard_core::draw::view::C
 /// (metres) and color; and its sublayer (0 the fill, 1 the solid blocks, 2 the translucent ones)
 type Square = (u16, ((f64, f64), f64, f64, [f32; 4]));
 
-/// Tile `key` installed in `layer` as the page API does it (`setVectorTile`, then `setFeatureStyle` with the key):
+/// Tile `key` installed in `layer` as the page API does it (made ready for the GPU, then styled with the key):
 /// its squares round `center`, tessellated flat, each its feature, styled
 fn add_vector_tile(
     layer: &mut VectorLayer,

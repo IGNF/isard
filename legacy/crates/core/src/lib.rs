@@ -25,9 +25,6 @@
 //! - `networks`: the network layers' style, costs and levels of detail
 //! - `analysis`: what can be seen from points (`viewshed`), lines of sight (`sight`)
 //! - `imagery`: images thrown onto the scene: a camera's (`projector`), a street-level panorama's (`panorama`)
-//!
-//! - `module` (feature `module`): the vector tiles module, the tiles' reader (`isard-layers`) and
-//!   `cartography::vector_tiles` exported to the basemap workers
 
 #![forbid(unsafe_code)]
 
@@ -39,8 +36,6 @@ pub mod draw;
 pub mod imagery;
 pub mod loading;
 pub mod mesh;
-#[cfg(feature = "module")]
-mod module;
 pub mod networks;
 pub mod pick;
 pub mod raster;

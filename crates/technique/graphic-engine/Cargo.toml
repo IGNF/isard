@@ -7,9 +7,14 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "How isard draws and computes, without knowing what a map is: today the generic binary formats (protobuf) and the packing of the features' styles into texels, the rest of the engine as it is ported"
+description = "How isard draws and computes, without knowing what a map is: today the generic binary formats (protobuf), the geometry made ready for the GPU (fills, lines, clipping, simplification) and the packing of the features' styles into texels, the rest of the engine as it is ported"
 
 [dependencies]
+# The vertices and pieces uploaded as bytes
+bytemuck = { version = "1", features = ["derive"] }
+# The polygons triangulated (`scene::shapes`)
+earcut = "0.4"
+glam.workspace = true
 isard-data = { path = "../data" }
 
 [lints]

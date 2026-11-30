@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 import { GENERATED_ROOF, roofNumber, roofShapeOf } from '../../src/city/roofs.ts';
-import { roofOf } from '../../src/decoding/basemap/geometry.ts';
 import { metresAt } from '../../src/util/geo.ts';
 
 describe('roofs', () => {
@@ -11,15 +10,9 @@ describe('roofs', () => {
     expect(roofNumber('wave')).toBeUndefined();
   });
 
-  test('a building whose data says "generated" is not taken at its word', () => {
-    expect(roofOf({ 'roof:shape': 'generated' }, 'data')[0]).toBe(0);
-    expect(roofOf({ roof_shape: 'gabled', roof_height: 3 }, 'data')).toEqual([3, 3]);
-  });
-
   test('a shape the engine does not know: none from the data, generated in generated, as the extrusions read it', () => {
     expect(roofShapeOf({ 'roof:shape': 'wave' }, 'data')).toBeUndefined();
     expect(roofShapeOf({ 'roof:shape': 'wave' }, 'generated')).toBe('generated');
-    expect(roofOf({ 'roof:shape': 'wave' }, 'generated')[0]).toBe(GENERATED_ROOF);
     expect(roofShapeOf({ 'roof:shape': 'gabled' }, 'flat')).toBeUndefined();
     expect(roofShapeOf(undefined, 'generated')).toBe('generated');
   });

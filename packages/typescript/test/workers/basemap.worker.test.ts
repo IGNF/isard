@@ -4,7 +4,6 @@ import { clipLine, clipRing } from '../../src/cartography/clip.ts';
 import { roofsOf } from '../../src/cartography/worker/labels.ts';
 import { FURNITURE, PLACED_NUMBERS } from '../../src/city/placed.ts';
 import { scatter } from '../../src/city/worker/trees.ts';
-import { simplifyLine } from '../../src/decoding/basemap/geometry.ts';
 import { besideLine, lineAnchors, lineBetween, mergeLines } from '../../src/decoding/basemap/lines.ts';
 import { recoverFromTrap } from '../../src/decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork } from '../../src/decoding/basemap/protocol.ts';
@@ -930,12 +929,11 @@ describe('vectors', () => {
     expect(tile?.properties).toEqual([{}, { hauteur: 12 }, { name: 'A1' }]);
     expect([...(tile?.sublayer ?? [])]).toEqual([0, 1, 3]);
     expect([...(tile?.fills.fillStart ?? [])]).toEqual([0, 1, 2, 2, 2]);
-    expect([...(tile?.lines.lineStart ?? [])]).toEqual([0, 0, 0, 0, 1]);
     // The background: the tile's square; the building cut at the tile's west edge (x 0.5)
     expect([...(tile?.fills.points ?? []).slice(0, 8)]).toEqual([0.5, 0, 1, 0, 1, 0.5, 0.5, 0.5]);
     expect(Math.min(...(tile?.fills.points ?? []).filter((_, i) => i % 2 === 0))).toBe(0.5);
-    // The road cut at the east edge (x 1)
-    expect([...(tile?.lines.points ?? [])]).toEqual([0.5, 0.125, 1, 0.125]);
+    // The road, the fourth sublayer's one line (feature 2), cut at the east edge (x 1): half the world long
+    expect([...(tile?.mesh.lineTable ?? [])]).toEqual([2, 0.5]);
 
     // Their styles evaluated by the vector tiles module (`isard-layers::vector_tiles::styles`, its tests say what
     // they hold)
@@ -970,8 +968,13 @@ describe('vectors', () => {
     // One square: its 4 vertices (24 bytes each) and 2 triangles, all of the building's feature
     expect(mesh?.vertices.length).toBe(4 * 24);
     expect([...(mesh?.fillRanges ?? [])]).toEqual([0, 6, 6, 6]);
+    // Its vertices' features (a view of the tile's one buffer)
+    const vertices = mesh?.vertices ?? new Uint8Array();
+
     expect(
-      new Uint32Array(mesh?.vertices.buffer ?? new ArrayBuffer(0)).filter((_, i) => i % 6 === 4).every((f) => f === 0),
+      new Uint32Array(vertices.buffer, vertices.byteOffset, vertices.byteLength / 4)
+        .filter((_, i) => i % 6 === 4)
+        .every((f) => f === 0),
     ).toBe(true);
     expect(mesh?.prism).toBe(false);
     // The extent of the tile's points (Mercator)
@@ -1107,13 +1110,13 @@ describe('vectors', () => {
     // Two styled features: the fill, then its outline (same properties, same sublayer)
     expect(tile?.properties.length).toBe(2);
     expect([...(tile?.sublayer ?? [])]).toEqual([0, 0]);
-    // Its lines in the fill's sublayer, the part past the tile's west edge cut away (no line along the edge)
-    expect([...(tile?.lines.lineStart ?? [])]).toEqual([0, tile?.lines.start.length ? tile.lines.start.length - 1 : 0]);
-    expect([...(tile?.lines.feature ?? [])].every((f) => f === 1)).toBe(true);
-    const xs = (tile?.lines.points ?? []).filter((_, i) => i % 2 === 0);
+    // Its lines in the fill's sublayer, each of the outline's feature, the part past the tile's west edge cut away
+    const table = [...(tile?.mesh.lineTable ?? [])];
 
-    expect(Math.min(...xs)).toBeGreaterThanOrEqual(4 / 8);
-    expect(xs.filter((x) => x === 4 / 8).length).toBeLessThanOrEqual(2);
+    expect(table.length).toBeGreaterThan(0);
+    expect(table.filter((_, i) => i % 2 === 0).every((f) => f === 1)).toBe(true);
+    expect(tile?.mesh.lineRanges[1]).toBe((tile?.mesh.pieces.length ?? 0) / 36);
+    expect(tile?.mesh.bounds[0]).toBeGreaterThanOrEqual(4 / 8);
   });
 
   test('a building of a fill-extrusion layer: its blocks made in the workers', async () => {
@@ -1147,9 +1150,8 @@ describe('vectors', () => {
 
     expect([...(mesh?.fillRanges ?? [])]).toEqual([0, 0, 0, 0]);
     expect([...(mesh?.blockRanges ?? [])]).toEqual([0, (2 + 4 * 2) * 3]);
-    expect(mesh?.blocks.length).toBe((4 + 4 * 4) * 40);
     // Flat: its roof the data does not give (the default)
-    expect([...(tile?.fills.roofs ?? [])]).toEqual([0]);
+    expect(mesh?.blocks.length).toBe((4 + 4 * 4) * 40);
   });
 
   test("a small building's roof generated from its outline: a hipped roof over its walls", async () => {
@@ -1183,11 +1185,9 @@ describe('vectors', () => {
     const answer = await ask({ type: 'vectors', key, z: 14, x: 8192, y: 5002, roofs: 'generated' });
     const tile = 'vectors' in answer ? answer.vectors : undefined;
 
-    expect([...(tile?.fills.roofs ?? [])]).toEqual([255, 255]);
-    expect(tile?.fills.roofMetres).toBeGreaterThan(20_000_000);
-    // The first whole, the second cut: its whole outline (its four corners and its closing point) for its roof
-    expect([...(tile?.fills.roofOutlineStart ?? [])]).toEqual([0, 0, 5]);
-    expect(tile?.fills.roofOutlines?.[0]).toBeLessThan(8192 / 2 ** 14);
+    // More triangles than two flat roofs over their walls (a roof and four walls each: `isard-layers`'s tests say how
+    // a roof is built, a cut building's over its whole outline)
+    expect(tile?.mesh.blockIndices.length).toBeGreaterThan(2 * (2 + 4 * 2) * 3);
   });
 
   test('a raised building where 3D buildings stand left out (`covered`), kept where they do not', async () => {
@@ -1477,18 +1477,6 @@ describe("the map's other layers", () => {
     const answer = await ask({ type: 'heights', url: 'https://dem/2/1/1.png', encoding: 'terrarium' });
 
     expect('error' in answer && answer.error).toContain('500');
-  });
-});
-
-describe('lines simplified', () => {
-  test('the points within a quarter pixel of the line through their neighbours dropped, the corners kept', () => {
-    // A photo every unit along a street, then a turn: its ends and its corner kept
-    const street = [0, 0, 1, 0, 2, 0.5, 3, 0, 4, 0, 4, 1, 4, 2, 4, 3];
-
-    expect(simplifyLine(street, 2)).toEqual([0, 0, 4, 0, 4, 3]);
-    // A bend wider than the tolerance stays
-    expect(simplifyLine([0, 0, 5, 5, 10, 0], 2)).toEqual([0, 0, 5, 5, 10, 0]);
-    expect(simplifyLine([0, 0, 10, 0], 2)).toEqual([0, 0, 10, 0]);
   });
 });
 

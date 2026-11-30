@@ -835,19 +835,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-vector-tiles"
+version = "2.38.1"
+dependencies = [
+ "isard-layers",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "isard-core"
 version = "2.38.1"
 dependencies = [
  "bytemuck",
  "criterion",
- "earcut",
  "glam",
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",
- "js-sys",
  "serde_json",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -882,6 +887,9 @@ dependencies = [
 name = "isard-graphic-engine"
 version = "2.38.1"
 dependencies = [
+ "bytemuck",
+ "earcut",
+ "glam",
  "isard-data",
 ]
 
@@ -889,7 +897,9 @@ dependencies = [
 name = "isard-layers"
 version = "2.38.1"
 dependencies = [
+ "bytemuck",
  "criterion",
+ "earcut",
  "flate2",
  "glam",
  "isard-data",

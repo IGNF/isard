@@ -1,0 +1,22 @@
+[package]
+name = "isard-bindings-vector-tiles"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The vector tiles module (isard_vector_tiles_bg.wasm): a vector tile read, styled, cut and made ready for the GPU in the basemap workers, the computations isard-layers'"
+
+# One WebAssembly file, built by scripts/build/build.ts and loaded by the basemap workers with their first tile
+[lib]
+crate-type = ["cdylib"]
+path = "src/vector_tiles.rs"
+
+[dependencies]
+isard-layers = { path = "../../crates/domain/layers" }
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

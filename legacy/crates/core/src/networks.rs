@@ -6,6 +6,7 @@
 use crate::mesh::pieces::{self, Lines, Pieces};
 use crate::style::{RAMP_TEXELS, stops_of};
 use glam::DVec2;
+use isard_graphic_engine::scene::simplify::{Scratch, simplify_into};
 use std::borrow::Cow;
 
 /// Stored for a closed way: Infinity does not survive every driver's float textures (some read it back as 0); the
@@ -140,69 +141,6 @@ pub struct Level {
     pub max_zoom: f64,
 }
 
-/// A line's points kept within `tolerance` of it (Douglas-Peucker), its ends always
-#[must_use]
-pub fn simplify(points: &[DVec2], tolerance: f64) -> Vec<DVec2> {
-    let mut out = Vec::new();
-
-    simplify_into(points, tolerance, &mut out, &mut Scratch::default());
-
-    out
-}
-
-/// What `simplify_into` reuses from line to line (millions of short lines): whether each point is kept, the ranges
-/// still to split
-#[derive(Default)]
-struct Scratch {
-    keep: Vec<bool>,
-    stack: Vec<(usize, usize)>,
-}
-
-/// `simplify`, its points pushed onto `out`
-fn simplify_into(points: &[DVec2], tolerance: f64, out: &mut Vec<DVec2>, scratch: &mut Scratch) {
-    if points.len() <= 2 {
-        out.extend_from_slice(points);
-        return;
-    }
-
-    let Scratch { keep, stack } = scratch;
-
-    keep.clear();
-    keep.resize(points.len(), false);
-    keep[0] = true;
-    keep[points.len() - 1] = true;
-    stack.push((0, points.len() - 1));
-    while let Some((a, b)) = stack.pop() {
-        let pa = points[a];
-        let chord = points[b] - pa;
-        let length = chord.length();
-        // The point between them farthest from their chord (from `pa` if they are the same point)
-        let mut far = a;
-        let mut distance = 0.0;
-
-        for (i, &p) in points.iter().enumerate().take(b).skip(a + 1) {
-            let v = p - pa;
-            let off = if length > 0.0 {
-                (v.perp_dot(chord) / length).abs()
-            } else {
-                v.length()
-            };
-
-            if off > distance {
-                far = i;
-                distance = off;
-            }
-        }
-
-        if distance > tolerance {
-            keep[far] = true;
-            stack.push((a, far));
-            stack.push((far, b));
-        }
-    }
-    out.extend(points.iter().zip(keep.iter()).filter_map(|(p, &k)| k.then_some(*p)));
-}
-
 /// The levels of detail of a network, finest first: every point (up to any zoom), then its lines simplified to half
 /// a pixel at each of `LEVEL_ZOOMS` (512 px tiles), each from the one before (a little more then: a quarter of a pixel
 /// at the zoom before, and so on), a level left out where it does not halve the segments of the level kept before it.
@@ -311,18 +249,6 @@ mod tests {
         assert_eq!(r.len(), 1024);
         assert_eq!(&r[..4], &[0, 168, 107, 255]);
         assert_eq!(&r[1020..], &[232, 56, 79, 255]);
-    }
-
-    #[test]
-    fn simplified_lines_keep_their_ends_and_their_corners() {
-        let line: Vec<DVec2> = [(0.0, 0.0), (1.0, 0.001), (2.0, 0.0), (2.0, 2.0)]
-            .iter()
-            .map(|&(x, y)| DVec2::new(x, y))
-            .collect();
-
-        assert_eq!(simplify(&line, 0.01), vec![line[0], line[2], line[3]]);
-        assert_eq!(simplify(&line, 0.0001), line);
-        assert_eq!(simplify(&line[..2], 1.0), line[..2]);
     }
 
     #[test]

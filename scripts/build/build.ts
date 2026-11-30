@@ -83,8 +83,8 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
   },
   {
     name: 'isard_vector_tiles',
-    crate: 'isard_core',
-    cargo: ['-p', 'isard-core', '--features', 'module'],
+    crate: 'isard_bindings_vector_tiles',
+    cargo: ['-p', 'isard-bindings-vector-tiles'],
     // `__wbg_reset_state`: its instance made again with a fresh memory after a trap (`decoding/basemap/module.ts`).
     // wasm-bindgen's own way to start a module again after a panic or a trap, the one Cloudflare's Rust Workers use in
     // production: https://blog.cloudflare.com/making-rust-workers-reliable and
@@ -93,7 +93,7 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     // https://github.com/wasm-bindgen/wasm-bindgen/pull/4909. "Experimental" means it may change between versions,
     // hence wasm-bindgen pinned (Cargo.toml): read its documentation again when raising it
     bindgen: ['--experimental-reset-state-function'],
-    why: 'the vector tiles read (isard-layers), and those of `vectors()` styled and made ready for the GPU, in the basemap workers, with the first tile',
+    why: 'the vector tiles read, and those of `vectors()` styled, cut and made ready for the GPU in one call (isard-layers, through bindings/vector-tiles), in the basemap workers, with the first tile',
   },
   {
     name: 'isard_grid',

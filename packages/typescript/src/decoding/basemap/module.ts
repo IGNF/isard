@@ -1,6 +1,7 @@
-/** The vector tiles module of the basemap workers (`isard_vector_tiles_bg.wasm`): where it is, as the page says
- * (`vectorTilesModule`), its loading, once, and its instance made again after a trap. It reads the vector tiles
- * (`data/mvt.ts`), styles their features and makes their geometry ready for the GPU (`geometry.ts`) */
+/** The vector tiles module of the basemap workers (`isard_vector_tiles_bg.wasm`, `bindings/vector-tiles`): where it is,
+ * as the page says (`vectorTilesModule`), its loading, once, and its instance made again after a trap. It reads the
+ * vector tiles (`data/mvt.ts`) and prepares those of `vectors()` for the engine: styled, cut and made ready for the GPU
+ * (`geometry.ts`) */
 
 import { request } from '../../util/fetch.ts';
 import initVectorTiles, { __wbg_reset_state } from '../../wasm/isard_vector_tiles.js';

@@ -7,29 +7,8 @@
 use crate::view::camera::View;
 use glam::DVec2;
 
-/// Mercator points of interleaved coordinates
-#[must_use]
-pub fn points(coordinates: &[f64]) -> Vec<DVec2> {
-    coordinates
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|&[x, y]| DVec2::new(x, y))
-        .collect()
-}
-
-/// Bounds of the points that are numbers, None for none
-#[must_use]
-pub fn bounds(points: &[DVec2]) -> Option<(DVec2, DVec2)> {
-    let (min, max) = points
-        .iter()
-        .filter(|p| p.is_finite())
-        .fold((DVec2::INFINITY, DVec2::NEG_INFINITY), |(a, b), &p| {
-            (a.min(p), b.max(p))
-        });
-
-    min.is_finite().then_some((min, max))
-}
+/// Mercator points of interleaved coordinates and their bounds, the target's (`isard_graphic_engine::scene`)
+pub use isard_graphic_engine::scene::{bounds, points};
 
 /// Whole worlds to add to x so that a layer at `origin` is drawn on the copy of the world nearest to the center
 #[must_use]
@@ -166,20 +145,5 @@ mod tests {
         let old = (origin - v.center).as_vec2() * v.world_size as f32 + offset.0 * v.world_size as f32;
 
         assert!((old.as_dvec2() - exact).length() > 1.0);
-    }
-
-    #[test]
-    fn points_and_bounds() {
-        let p = points(&[0.1, 0.2, 0.3, 0.05, 0.9]);
-
-        assert_eq!(p, [DVec2::new(0.1, 0.2), DVec2::new(0.3, 0.05)]);
-        assert_eq!(bounds(&p), Some((DVec2::new(0.1, 0.05), DVec2::new(0.3, 0.2))));
-        assert_eq!(bounds(&[]), None);
-
-        // Points not numbers are left out
-        let q = [DVec2::new(f64::INFINITY, 0.0), DVec2::new(0.2, 0.4), DVec2::NAN];
-
-        assert_eq!(bounds(&q), Some((DVec2::new(0.2, 0.4), DVec2::new(0.2, 0.4))));
-        assert_eq!(bounds(&q[2..]), None);
     }
 }

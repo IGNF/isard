@@ -203,7 +203,8 @@ export class VectorLayer extends Layer {
     const { properties, sublayer } = vectors;
 
     this.parked.delete(tile);
-    this.tiles.set(tile, { key, vectors: { properties, sublayer } });
+    // Its sublayers copied out of the tile's one buffer, which holds its mesh too: the engine's once uploaded
+    this.tiles.set(tile, { key, vectors: { properties, sublayer: sublayer.slice() } });
     this.sendTile(this.map.engine, this.id, key, vectors);
 
     return key;
@@ -374,54 +375,31 @@ export class VectorLayer extends Layer {
     );
   }
 
-  /** A tile to the engine: its mesh uploaded as it is, or without one its geometry, which the engine makes ready */
+  /** A tile to the engine: its mesh uploaded as the workers made it */
   private sendTile(engine: Engine, id: number, key: number, vectors: TileVectors): void {
-    const { fills, lines, circles, styles, places, sublayer, mesh } = vectors;
+    const { fills, circles, styles, places, sublayer, mesh } = vectors;
 
-    if (mesh) {
-      engine.setVectorTileMesh(
-        id,
-        key,
-        fills.points,
-        fills.ringStart,
-        fills.polygonStart,
-        fills.feature,
-        fills.fillStart,
-        mesh.vertices,
-        mesh.indices,
-        mesh.fillRanges,
-        mesh.prism,
-        mesh.pieces,
-        mesh.lineTable,
-        mesh.lineRanges,
-        mesh.blocks,
-        mesh.blockIndices,
-        mesh.blockRanges,
-        mesh.bounds,
-        sublayer,
-      );
-    } else {
-      engine.setVectorTile(
-        id,
-        key,
-        fills.points,
-        fills.ringStart,
-        fills.polygonStart,
-        fills.feature,
-        fills.fillStart,
-        lines.points,
-        lines.start,
-        lines.feature,
-        lines.lineStart,
-        sublayer,
-        vectors.tile ?? new Float64Array(),
-        fills.roofs ?? new Uint8Array(),
-        fills.roofHeights ?? new Float32Array(),
-        fills.roofOutlines ?? new Float64Array(),
-        fills.roofOutlineStart ?? new Uint32Array(),
-        fills.roofMetres ?? 0,
-      );
-    }
+    engine.setVectorTileMesh(
+      id,
+      key,
+      fills.points,
+      fills.ringStart,
+      fills.polygonStart,
+      fills.feature,
+      fills.fillStart,
+      mesh.vertices,
+      mesh.indices,
+      mesh.fillRanges,
+      mesh.prism,
+      mesh.pieces,
+      mesh.lineTable,
+      mesh.lineRanges,
+      mesh.blocks,
+      mesh.blockIndices,
+      mesh.blockRanges,
+      mesh.bounds,
+      sublayer,
+    );
     // The circles' points, once the tile is there
     if (circles) engine.setVectorTilePoints(id, key, circles.points, circles.feature, circles.circleStart);
     engine.setVectorTileStyles(id, key, styles, places ?? new Float32Array());

@@ -9,7 +9,7 @@
 
 use glam::{DVec2, DVec3};
 
-use crate::mesh::shapes::area;
+use isard_graphic_engine::scene::shapes::area;
 
 /// The shape of a roof (OpenStreetMap's `roof:shape`, those drawn: the page reads the others as the nearest of them)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

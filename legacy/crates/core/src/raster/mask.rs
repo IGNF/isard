@@ -183,7 +183,9 @@ fn part(polygon: &Polygon, to_clip: impl Fn(DVec2) -> DVec2) -> Part {
 fn clip(ring: impl Iterator<Item = DVec2>) -> Vec<DVec2> {
     let limit = 1.0 + MARGIN;
 
-    shapes::clip_to_box(ring, DVec2::splat(-limit), DVec2::splat(limit))
+    let ring: Vec<DVec2> = ring.collect();
+
+    isard_graphic_engine::scene::clip::clip_ring(&ring, DVec2::splat(-limit), DVec2::splat(limit))
 }
 
 /// The signed area of a ring (shoelace)

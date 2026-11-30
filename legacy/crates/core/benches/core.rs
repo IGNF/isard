@@ -132,7 +132,7 @@ fn pieces_build(c: &mut Criterion) {
     let view = camera.view();
 
     group.bench_function("visible", |b| {
-        b.iter(|| built.visible(black_box(&view), (0.0, 0.0), 0.0));
+        b.iter(|| pieces::visible(&built.grid, &built.start, black_box(&view), (0.0, 0.0), 0.0));
     });
     group.finish();
 }

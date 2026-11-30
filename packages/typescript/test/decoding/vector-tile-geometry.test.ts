@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { raisedLayers, tessellate, tileVectors } from '../../src/decoding/basemap/geometry.ts';
+import { tileVectors } from '../../src/decoding/basemap/geometry.ts';
 import { vectorTilesModule } from '../../src/decoding/basemap/module.ts';
 import { renderers } from '../../src/decoding/basemap/tiles.ts';
 import { vectorKind } from '../../src/style/vectorstyle.ts';
@@ -22,10 +22,19 @@ interface Fixture {
     roofs: string;
     covered: number[];
     prism: boolean;
-    geometry: Record<string, Fingerprint | number | number[]>;
+    /** Per array, its fingerprint (and the metres per Mercator unit and the corners, which the Rust test reads) */
+    geometry: Record<string, Fingerprint>;
     mesh: Record<string, Fingerprint | boolean | number[]>;
   }[];
 }
+
+/**
+ * The arrays allowed to differ a little in the case with generated roofs: the metres per Mercator unit the roofs are
+ * built with now come from `isard-geodesy` (2π × 6,378,137 m) where the former cut wrote 40,075,016.686 m, a relative
+ * 1.1e-11, and a few generated roofs fall the other side of a threshold. Compared by their length and sum within a
+ * thousandth (`crates/domain/layers/tests/vector_tile_geometry.rs`)
+ */
+const STATED = ['blocks', 'blockIndices', 'blockRanges'];
 
 const root = join(import.meta.dir, '../../../..');
 const fixture = JSON.parse(readFileSync(join(root, 'tests/fixtures/vector-tile-geometry.json'), 'utf8')) as Fixture;
@@ -62,19 +71,28 @@ describe('the geometry of a vector tile, characterized (tests/fixtures/vector-ti
 
     renderers.set('k', renderer as never);
     const [z, x, y] = c.at;
-    const work = { type: 'vectors', key: 'k', z, x, y, deepest: fixture.deepest, roofs: c.roofs, covered: c.covered };
+    const work = {
+      type: 'vectors',
+      key: 'k',
+      z,
+      x,
+      y,
+      deepest: fixture.deepest,
+      roofs: c.roofs,
+      covered: c.covered,
+      prism: c.prism,
+    };
+    // Prepared by the vector tiles module in one call, as the worker's `vectors` job does
     const tile = await tileVectors(renderer as never, { ...work, id: 1 } as never);
-    const mesh = tile && tessellate(tile, raisedLayers(renderer as never), c.prism);
 
     expect(tile).toBeDefined();
-    expect(mesh).toBeDefined();
-    if (!tile || !mesh) return;
+    if (!tile) return;
 
-    const { fills, circles } = tile;
+    const { fills, circles, mesh } = tile;
 
     // What the engine is given: the polygons (picked and drawn over the relief), the circles, the features' sublayers
     // and styles, the mesh
-    expect({
+    const geometry: Record<string, Fingerprint> = {
       'fills.points': fingerprint(fills.points),
       'fills.ringStart': fingerprint(fills.ringStart),
       'fills.polygonStart': fingerprint(fills.polygonStart),
@@ -85,19 +103,12 @@ describe('the geometry of a vector tile, characterized (tests/fixtures/vector-ti
       'circles.circleStart': fingerprint(circles?.circleStart ?? new Uint32Array()),
       sublayer: fingerprint(tile.sublayer),
       styles: fingerprint(tile.styles),
-    }).toEqual({
-      'fills.points': c.geometry['fills.points'],
-      'fills.ringStart': c.geometry['fills.ringStart'],
-      'fills.polygonStart': c.geometry['fills.polygonStart'],
-      'fills.feature': c.geometry['fills.feature'],
-      'fills.fillStart': c.geometry['fills.fillStart'],
-      'circles.points': c.geometry['circles.points'],
-      'circles.feature': c.geometry['circles.feature'],
-      'circles.circleStart': c.geometry['circles.circleStart'],
-      sublayer: c.geometry.sublayer,
-      styles: c.geometry.styles,
+    };
+
+    Object.entries(geometry).forEach(([key, value]) => {
+      expect({ [key]: c.geometry[key] }).toEqual({ [key]: value });
     });
-    expect({
+    const got: Record<string, Fingerprint | boolean | number[]> = {
       vertices: fingerprint(mesh.vertices),
       indices: fingerprint(mesh.indices),
       fillRanges: fingerprint(mesh.fillRanges),
@@ -109,6 +120,18 @@ describe('the geometry of a vector tile, characterized (tests/fixtures/vector-ti
       blockIndices: fingerprint(mesh.blockIndices),
       blockRanges: fingerprint(mesh.blockRanges),
       bounds: Array.from(mesh.bounds),
-    }).toEqual(c.mesh);
+    };
+
+    // The stated difference (the Rust test says it too): the generated roofs built with the geodesy's metres
+    if (c.roofs === 'generated') {
+      STATED.forEach((key) => {
+        const [a, b] = [got[key] as Fingerprint, c.mesh[key] as Fingerprint];
+
+        expect(Math.abs(a.length - b.length)).toBeLessThanOrEqual(1e-3 * b.length);
+        expect(Math.abs(a.sum - b.sum)).toBeLessThanOrEqual(1e-3 * Math.abs(b.sum));
+        got[key] = b;
+      });
+    }
+    expect(got).toEqual(c.mesh);
   });
 });

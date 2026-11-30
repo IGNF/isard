@@ -1,5 +1,47 @@
-//! The city: today which buildings are landmarks, drawn as monuments (no office windows, floodlit at night). The
-//! extrusions, models and 3D Tiles come here as they are ported (`docs/contribute/target.md`).
+//! The city: which buildings are landmarks, drawn as monuments (no office windows, floodlit at night), the roofs a
+//! building's data says (OpenStreetMap's `roof:shape`), and the buildings extruded with their roofs (`extrusion`). The
+//! models and 3D Tiles come here as they are ported (`docs/contribute/target.md`).
+
+pub mod extrusion;
+
+use extrusion::{GENERATED_ROOF, RoofShape};
+
+/// How the buildings' roofs are made: from their data (`roof:shape`, `roof:height`; flat without), generated where
+/// they have none, or all flat (the SDK's `RoofMode`)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RoofMode {
+    /// From their data, flat without
+    #[default]
+    Data,
+    /// From their data, generated from their outline without
+    Generated,
+    /// All flat
+    Flat,
+}
+
+/// OpenStreetMap's `roof:shape` as a roof drawn: those isard does not draw as the nearest of them
+#[must_use]
+pub fn roof_shape(shape: &str) -> Option<RoofShape> {
+    Some(match shape {
+        "flat" | "skillion" => RoofShape::Flat,
+        "hipped" | "half-hipped" | "side_hipped" | "dome" | "onion" | "round" => RoofShape::Hipped,
+        "gabled" | "saltbox" => RoofShape::Gabled,
+        "pyramidal" | "cone" => RoofShape::Pyramidal,
+        "mansard" | "gambrel" => RoofShape::Mansard,
+        _ => return None,
+    })
+}
+
+/// A building's roof by the `mode`, from its `roof:shape` (`shape`): the number of the shape drawn
+/// (`RoofShape::number`), `GENERATED_ROOF` where it has none known and the mode generates one, 0 for none (flat)
+#[must_use]
+pub fn roof_number(shape: Option<&str>, mode: RoofMode) -> u8 {
+    match (mode, shape.and_then(roof_shape)) {
+        (RoofMode::Data | RoofMode::Generated, Some(known)) => known.number(),
+        (RoofMode::Generated, None) => GENERATED_ROOF,
+        (RoofMode::Flat, _) | (RoofMode::Data, None) => 0,
+    }
+}
 
 /// A box: west, north, east, south (tile units, y down)
 type Box2 = [f64; 4];
@@ -105,6 +147,19 @@ mod tests {
 
     fn square(x0: i32, y0: i32, x1: i32, y1: i32) -> Vec<[i32; 2]> {
         vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+    }
+
+    #[test]
+    fn a_roof_is_its_data_s_shape_generated_or_flat_by_the_mode() {
+        assert_eq!(roof_number(Some("gabled"), RoofMode::Data), 3);
+        assert_eq!(roof_number(Some("dome"), RoofMode::Generated), 2);
+        // Unknown or missing: flat from the data, generated if asked
+        assert_eq!(roof_number(Some("flat-ish"), RoofMode::Data), 0);
+        assert_eq!(roof_number(None, RoofMode::Generated), GENERATED_ROOF);
+        assert_eq!(roof_number(Some("gabled"), RoofMode::Flat), 0);
+        // A building whose data says "generated" is not taken at its word
+        assert_eq!(roof_number(Some("generated"), RoofMode::Data), 0);
+        assert_eq!(roof_number(Some("wave"), RoofMode::Generated), GENERATED_ROOF);
     }
 
     #[test]
