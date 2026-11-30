@@ -17,10 +17,8 @@
 import type { Feature, FeatureCollection, FeatureData, Geometry, Position } from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
 import { areaOfUse as moduleAreaOfUse } from '../wasm/isard_geodesy.js';
-import { epsgCode } from './geodesy.api.ts';
+import { epsgCode, readWkt } from './geodesy.api.ts';
 import { Converter, geodesy, lastPoint } from './module.ts';
-
-export { epsgCode };
 
 /** A CRS: longitudes and latitudes (degrees) to its coordinates (x east, y north), and back. A converter of proj4
  * (`proj4('EPSG:2154')`) is one */
@@ -289,23 +287,21 @@ const LAT_LON: Crs = { forward: ([lon, lat]) => [lat, lon], inverse: ([lat, lon]
 
 /**
  * The CRS of a WKT definition (a Shapefile's or a GeoPackage's `.prj`, OGC or ESRI flavour), read by the geodesy
- * module (`isard_geodesy::file_crs::crs_of_wkt`): its EPSG code when it names one, else a Lambert Conformal Conic or a
- * Transverse Mercator made from its parameters, Web Mercator by its ESRI name, longitudes and latitudes for a
- * geographic CRS (latitude first when its axes say so). Undefined for one it cannot place (`registerCrs` names it)
+ * module (`isard_geodesy::file_crs`): its EPSG code when it names one, else a Lambert Conformal Conic or a Transverse
+ * Mercator made from its parameters, Web Mercator by its ESRI name, longitudes and latitudes for a geographic CRS on
+ * WGS 84's datum. Read longitude first whatever its axes say (a GeoPackage's coordinates are x then y); `axisOrder`
+ * honours them (a WFS's output in EPSG:4326, the IGN's shapefiles latitude first as their `.prj` says). Undefined for one it cannot place (`registerCrs` names it): a datum
+ * other than WGS 84's (ED50, OSGB36, the NTF), a unit other than the metre (US feet), another method
  */
-export const crsOfWkt = (wkt: string): CrsLike | undefined => {
-  geodesy();
+export const crsOfWkt = (wkt: string, options: { axisOrder?: boolean } = {}): CrsLike | undefined => {
+  const { code, projected, latitudeFirst } = readWkt(wkt);
 
-  const read = Converter.wkt(wkt);
+  if (options.axisOrder && latitudeFirst) return LAT_LON;
+  if (code !== undefined) return `EPSG:${code}`;
 
-  if (read === undefined) return undefined;
+  const projection = projected ? Converter.wkt(wkt) : undefined;
 
-  const { code, latitudeFirst } = read;
-
-  if (code === undefined && !latitudeFirst) return converted(read);
-  read.free();
-
-  return latitudeFirst ? LAT_LON : `EPSG:${code}`;
+  return projection && converted(projection);
 };
 
 /** The name in the legacy `crs` member of GeoJSON (`{ type: 'name', properties: { name } }`), if any */

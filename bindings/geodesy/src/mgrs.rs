@@ -1,7 +1,6 @@
 //! UTM and MGRS (`isard_geodesy::mgrs`) for the SDK: each function declared for `bun run api`, which writes the SDK's
 //! (`geodesy/geodesy.api.ts`), a position given as `[lon, lat]` there.
 
-use crate::text;
 use isard_geodesy::mgrs::{self, Hemisphere, Utm};
 use js_sys::Array;
 use wasm_bindgen::prelude::*;
@@ -49,7 +48,7 @@ pub fn utm_zone(lon: f64, lat: f64) -> u32 {
 }
 
 /// A position in UTM: its zone's, or another `zone`'s (a line drawn across a zone's edge). Throws out of 80° S to
-/// 84° N
+/// 84° N, and for a zone out of 1 to 60
 ///
 /// # Errors
 /// A latitude out of UTM's.
@@ -58,17 +57,19 @@ pub fn utm_zone(lon: f64, lat: f64) -> u32 {
 pub fn to_utm(lon: f64, lat: f64, zone: Option<u32>) -> Result<JsValue, JsError> {
     let utm = mgrs::to_utm(lon, lat, zone).map_err(|e| error(&e))?;
 
-    let hemisphere = text(if utm.hemisphere == Hemisphere::South { "S" } else { "N" });
+    let hemisphere = JsValue::from_str(if utm.hemisphere == Hemisphere::South { "S" } else { "N" });
 
     // A record crosses as its fields in their order, one array: the facade makes the object
     Ok(Array::of4(&utm.zone.into(), &hemisphere, &utm.easting.into(), &utm.northing.into()).into())
 }
 
-/// A UTM position's longitude and latitude
+/// A UTM position's longitude and latitude. Throws for a zone out of 1 to 60
+///
+/// # Errors
+/// A zone out of 1 to 60.
 #[cfg_attr(isard_api, api(function, module = "geodesy", takes = "Utm", returns = "LonLat"))]
 #[wasm_bindgen(js_name = fromUtm, unchecked_return_type = "LonLat")]
-#[must_use]
-pub fn from_utm(zone: u32, hemisphere: &str, easting: f64, northing: f64) -> JsValue {
+pub fn from_utm(zone: u32, hemisphere: &str, easting: f64, northing: f64) -> Result<JsValue, JsError> {
     let hemisphere = if hemisphere == "S" {
         Hemisphere::South
     } else {
@@ -79,9 +80,10 @@ pub fn from_utm(zone: u32, hemisphere: &str, easting: f64, northing: f64) -> JsV
         hemisphere,
         easting,
         northing,
-    });
+    })
+    .map_err(|e| error(&e))?;
 
-    lon_lat(p.x, p.y)
+    Ok(lon_lat(p.x, p.y))
 }
 
 /// The latitude band of a latitude: its letter, `C` (80° S) to `X` (84° N)

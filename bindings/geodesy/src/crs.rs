@@ -4,8 +4,9 @@
 
 use glam::DVec2;
 use isard_geodesy::crs::{Crs, area_of_use as area_of, epsg_code as code_of};
-use isard_geodesy::file_crs::{WktCrs, crs_of_wkt};
+use isard_geodesy::file_crs::{WktCrs, crs_of_wkt, latitude_first};
 use isard_geodesy::projection::{Conic, Ellipsoid, Projection, Transverse};
+use js_sys::Array;
 use std::sync::atomic::{AtomicU64, Ordering};
 use wasm_bindgen::prelude::*;
 
@@ -41,22 +42,46 @@ pub fn area_of_use(code: u32) -> Option<Vec<f64>> {
     area_of(code).map(Vec::from)
 }
 
+/// What a `.prj` (any WKT CRS) says (`isard_geodesy::file_crs`): the EPSG code it names, or that it is a projection
+/// made from its parameters (`Converter.wkt`), and whether its axes put the latitude first; none of them for a CRS
+/// isard cannot place
+#[cfg(isard_api)]
+#[api(record, module = "geodesy")]
+pub struct WktRead {
+    /// The EPSG code it names; undefined for a projection made from its parameters, or a CRS not placed
+    code: Option<u32>,
+    /// Whether it is a projection isard makes from its parameters (`Converter.wkt`)
+    projected: bool,
+    /// Whether its geographic CRS's axes put the latitude first (a WFS's output); a file's `.prj` is read longitude
+    /// first whatever they say
+    latitude_first: bool,
+}
+
+/// What a `.prj` (any WKT CRS) says (`WktRead`)
+#[cfg_attr(isard_api, api(function, module = "geodesy", returns = "WktRead"))]
+#[wasm_bindgen(js_name = readWkt, unchecked_return_type = "[number | undefined, boolean, boolean]")]
+#[must_use]
+pub fn read_wkt(text: &str) -> JsValue {
+    let read = crs_of_wkt(text);
+    let code = match read {
+        Some(WktCrs::Epsg(code)) => JsValue::from(code),
+        _ => JsValue::UNDEFINED,
+    };
+    let projected = matches!(read, Some(WktCrs::Projection(_)));
+
+    // A record crosses as its fields in their order, one array
+    Array::of3(&code, &projected.into(), &latitude_first(text).into()).into()
+}
+
 /// A CRS's conversions between longitudes and latitudes (degrees) and its coordinates
 #[wasm_bindgen]
 pub struct Converter {
     crs: Crs,
-    /// What a `.prj` named instead of a projection (`wkt`)
-    code: Option<u32>,
-    latitude_first: bool,
 }
 
 impl Converter {
     fn of(crs: Crs) -> Self {
-        Self {
-            crs,
-            code: None,
-            latitude_first: false,
-        }
+        Self { crs }
     }
 }
 
@@ -68,36 +93,14 @@ impl Converter {
         Crs::from_epsg(code).map(Self::of)
     }
 
-    /// The CRS a `.prj` (any WKT CRS) describes (`isard_geodesy::file_crs::crs_of_wkt`): a projection made from its
-    /// parameters, or longitudes and latitudes standing for what it names instead (`code`, `latitudeFirst`);
-    /// undefined for one it cannot place
+    /// The projection a `.prj` (any WKT CRS) makes from its parameters (`isard_geodesy::file_crs::crs_of_wkt`);
+    /// undefined for one that names its CRS instead, or one isard cannot place (`readWkt` says which)
     #[must_use]
     pub fn wkt(text: &str) -> Option<Self> {
-        Some(match crs_of_wkt(text)? {
-            WktCrs::Projection(projection) => Self::of(Crs::Projected(projection)),
-            WktCrs::Epsg(code) => Self {
-                code: Some(code),
-                ..Self::of(Crs::Geographic)
-            },
-            WktCrs::LatitudeFirst => Self {
-                latitude_first: true,
-                ..Self::of(Crs::Geographic)
-            },
-        })
-    }
-
-    /// The EPSG code a `.prj` named (`wkt`), undefined when it made a projection
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn code(&self) -> Option<u32> {
-        self.code
-    }
-
-    /// Whether a `.prj` (`wkt`) was longitudes and latitudes written latitude first
-    #[wasm_bindgen(getter, js_name = latitudeFirst)]
-    #[must_use]
-    pub fn latitude_first(&self) -> bool {
-        self.latitude_first
+        match crs_of_wkt(text)? {
+            WktCrs::Projection(projection) => Some(Self::of(Crs::Projected(projection))),
+            WktCrs::Epsg(_) => None,
+        }
     }
 
     /// Lambert Conformal Conic (EPSG 9802) on the ellipsoid of semi-major axis `a` and flattening `f`

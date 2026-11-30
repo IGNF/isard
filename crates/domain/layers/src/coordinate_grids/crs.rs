@@ -3,30 +3,57 @@
 //! to an area (the CRS's area of use: Lambert-93's mainland France), whose rectangle in the CRS may be shaded under
 //! them; does not know how lines and text are drawn.
 //!
-//! The CRS converts arrays of points (`Conversion`): a built-in one (`isard_geodesy::crs::Crs`), or one the
-//! application brings (a proj4 converter in the SDK), a few calls a view.
+//! The CRS converts arrays of points (`Conversion`): a built-in one (`isard_geodesy::crs::Crs`) itself, or one the
+//! application brings (a proj4 converter in the SDK), called back a few times a view.
 
-use super::{GridLines, LabelKind, STEPS, View, round_half_up, ticks};
+use super::{GridDrawing, GridView, LabelKind, STEPS, round_half_up, ticks};
 use glam::DVec2;
 use isard_geodesy::crs::{Crs, WEB_MERCATOR_MAX_LATITUDE};
 
 /// How a CRS converts its points, an array at a time: longitudes and latitudes (degrees) to its coordinates
-/// (`forward_many`) and back (`inverse_many`), in place; a point that does not convert becomes NaN or infinite
+/// (`forward_many`) and back (`inverse_many`), in place; a point that does not convert becomes NaN or infinite. A
+/// conversion that fails (an application's, called back) fails the grid: its points would be left in degrees
 pub trait Conversion {
+    /// Why a conversion failed
+    type Error;
+
     /// Longitudes and latitudes to the CRS's coordinates
-    fn forward_many(&self, points: &mut [[f64; 2]]);
+    ///
+    /// # Errors
+    /// The conversion's own.
+    fn forward_many(&self, points: &mut [[f64; 2]]) -> Result<(), Self::Error>;
+
     /// The CRS's coordinates to longitudes and latitudes
-    fn inverse_many(&self, points: &mut [[f64; 2]]);
+    ///
+    /// # Errors
+    /// The conversion's own.
+    fn inverse_many(&self, points: &mut [[f64; 2]]) -> Result<(), Self::Error>;
 }
 
+/// A built-in CRS converts its points itself, never failing
 impl Conversion for Crs {
-    fn forward_many(&self, points: &mut [[f64; 2]]) {
+    type Error = std::convert::Infallible;
+
+    fn forward_many(&self, points: &mut [[f64; 2]]) -> Result<(), Self::Error> {
         Crs::forward_many(self, points);
+
+        Ok(())
     }
 
-    fn inverse_many(&self, points: &mut [[f64; 2]]) {
+    fn inverse_many(&self, points: &mut [[f64; 2]]) -> Result<(), Self::Error> {
         Crs::inverse_many(self, points);
+
+        Ok(())
     }
+}
+
+/// Why a projected grid cannot be made or drawn
+#[derive(Clone, Debug, PartialEq)]
+pub enum GridError<E> {
+    /// A step that is not a positive number of the CRS's units
+    Spacing(f64),
+    /// The CRS's conversion failed
+    Conversion(E),
 }
 
 /// Lines at most along each axis: past them, the step grows tenfold
@@ -40,7 +67,9 @@ const DEFAULT_METRES_PER_PIXEL: f64 = 100.0;
 /// The labels a little inside the view's west and south edges, their text whole
 const LABEL_INSET: f64 = 0.01;
 
-/// A length rounded down to 1, 2 or 5 times a power of ten (the scale bar's lengths)
+/// A length rounded down to 1, 2 or 5 times a power of ten (the scale bar's lengths). Written twice until the
+/// widgets' slice: `packages/typescript/src/ui/scale.ts`'s `roundLength` (the scale bar) is the same rule, which goes
+/// to `isard-widgets` with it (slice 25 of the migration)
 #[must_use]
 pub fn round_length(metres: f64) -> f64 {
     let power = 10f64.powi(metres.log10().floor() as i32);
@@ -119,17 +148,17 @@ fn rectangle_ring([xmin, ymin, xmax, ymax]: [f64; 4]) -> Vec<[f64; 2]> {
 
 /// Longitudes and latitudes converted into the CRS, in place; a point that does not convert there (Web Mercator's
 /// poles) taken again at the edge of the Mercator map
-fn projected(conversion: &impl Conversion, points: &mut [[f64; 2]]) {
+fn projected<C: Conversion>(conversion: &C, points: &mut [[f64; 2]]) -> Result<(), C::Error> {
     let lon_lats = points.to_vec();
 
-    conversion.forward_many(points);
+    conversion.forward_many(points)?;
 
     let missed: Vec<usize> = (0..points.len())
         .filter(|&i| !(points[i][0].is_finite() && points[i][1].is_finite()))
         .collect();
 
     if missed.is_empty() {
-        return;
+        return Ok(());
     }
 
     let mut again: Vec<[f64; 2]> = missed
@@ -141,33 +170,48 @@ fn projected(conversion: &impl Conversion, points: &mut [[f64; 2]]) {
         })
         .collect();
 
-    conversion.forward_many(&mut again);
+    conversion.forward_many(&mut again)?;
     for (&i, point) in missed.iter().zip(again) {
         points[i] = point;
     }
+
+    Ok(())
 }
 
-/// A CRS's grid: the area its lines stay in and its step, the same for every view
+/// A projected CRS's grid: the area its lines stay in and its step, the same for every view
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CrsGrid {
+pub struct ProjectedGrid {
     area: Option<[f64; 4]>,
     spacing: Option<f64>,
 }
 
-impl CrsGrid {
+impl ProjectedGrid {
     /// A grid kept to `extent` (`[west, south, east, north]` in degrees: the CRS's area of use, or the application's;
     /// None for the whole view), its lines every `spacing` of the CRS's units (None: fitted to the zoom)
-    #[must_use]
-    pub fn new(conversion: &impl Conversion, extent: Option<[f64; 4]>, spacing: Option<f64>) -> Self {
-        let area = extent.map(|extent| {
-            let mut ring = rectangle_ring(extent);
+    ///
+    /// # Errors
+    /// `Spacing` for a step not positive and finite; `Conversion` when the CRS fails.
+    pub fn new<C: Conversion>(
+        conversion: &C,
+        extent: Option<[f64; 4]>,
+        spacing: Option<f64>,
+    ) -> Result<Self, GridError<C::Error>> {
+        if let Some(step) = spacing.filter(|step| !(step.is_finite() && *step > 0.0)) {
+            return Err(GridError::Spacing(step));
+        }
 
-            projected(conversion, &mut ring);
+        let area = match extent {
+            Some(extent) => {
+                let mut ring = rectangle_ring(extent);
 
-            box_of(&ring)
-        });
+                projected(conversion, &mut ring).map_err(GridError::Conversion)?;
 
-        Self { area, spacing }
+                Some(box_of(&ring))
+            }
+            None => None,
+        };
+
+        Ok(Self { area, spacing })
     }
 
     /// The box of the extent in the CRS, `[xmin, ymin, xmax, ymax]`, the lines kept inside it; None without an extent
@@ -176,20 +220,28 @@ impl CrsGrid {
         self.area
     }
 
-    /// The area's rectangle, straight in the CRS, as longitudes and latitudes: a closed ring, bent on the map
-    #[must_use]
-    pub fn footprint(&self, conversion: &impl Conversion) -> Option<Vec<DVec2>> {
-        let mut ring = rectangle_ring(self.area?);
+    /// The area's rectangle, straight in the CRS, as longitudes and latitudes: a closed ring, bent on the map; None
+    /// without an area
+    ///
+    /// # Errors
+    /// The CRS's conversion's.
+    pub fn footprint<C: Conversion>(&self, conversion: &C) -> Result<Option<Vec<DVec2>>, C::Error> {
+        let Some(area) = self.area else {
+            return Ok(None);
+        };
+        let mut ring = rectangle_ring(area);
 
-        conversion.inverse_many(&mut ring);
+        conversion.inverse_many(&mut ring)?;
 
-        Some(ring.into_iter().map(DVec2::from).collect())
+        Ok(Some(ring.into_iter().map(DVec2::from).collect()))
     }
 
     /// The grid's lines and labels over a view
-    #[must_use]
-    pub fn lines(&self, conversion: &impl Conversion, view: &View) -> GridLines {
-        let View {
+    ///
+    /// # Errors
+    /// The CRS's conversion's.
+    pub fn lines<C: Conversion>(&self, conversion: &C, view: &GridView) -> Result<GridDrawing, C::Error> {
+        let GridView {
             west,
             south,
             east,
@@ -207,7 +259,7 @@ impl CrsGrid {
             })
             .collect();
 
-        projected(conversion, &mut samples);
+        projected(conversion, &mut samples)?;
 
         let seen = box_of(&samples);
         let [xmin, ymin, xmax, ymax] = match self.area {
@@ -245,11 +297,11 @@ impl CrsGrid {
             .chain(horizontal.iter().map(|&y| [xmin + (xmax - xmin) * LABEL_INSET, y]))
             .collect();
 
-        conversion.inverse_many(&mut points);
+        conversion.inverse_many(&mut points)?;
 
-        let mut grid = GridLines {
+        let mut grid = GridDrawing {
             spacing,
-            ..GridLines::default()
+            ..GridDrawing::default()
         };
         let per_line = STEPS as usize + 1;
         let lines = vertical.len() + horizontal.len();
@@ -267,7 +319,7 @@ impl CrsGrid {
             grid.push_label(at, coordinate(y, spacing), LabelKind::Northing);
         }
 
-        grid
+        Ok(grid)
     }
 }
 

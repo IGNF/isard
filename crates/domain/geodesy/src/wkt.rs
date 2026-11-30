@@ -106,15 +106,6 @@ impl Node {
             .and_then(code_of)
     }
 
-    /// The last EPSG code in it, its own or a descendant's, in the text's order
-    #[must_use]
-    pub fn last_epsg_code(&self) -> Option<u32> {
-        self.all(&["AUTHORITY", "ID"])
-            .into_iter()
-            .filter_map(code_of)
-            .next_back()
-    }
-
     /// Its first value, when a text: its name
     #[must_use]
     pub fn name(&self) -> Option<&str> {

@@ -85,9 +85,10 @@ pub fn read(wkt: &str) -> FileCrs {
     let section = |keywords: &[&str]| root.as_ref().and_then(|root| root.find(keywords));
     let projected = section(&["PROJCS", "PROJCRS"]);
     let geographic = section(&["GEOGCS", "GEOGCRS"]);
+    // The projected CRS's own code, else the geographic one's: never a code of their parts (a datum's, a method's)
     let code = projected
-        .or(geographic)
-        .and_then(Node::last_epsg_code)
+        .and_then(Node::epsg_code)
+        .or_else(|| geographic.and_then(Node::epsg_code))
         .or_else(|| {
             (find(text, b"lambert-93", (0, true)).is_some() || find(text, b"lambert 93", (0, true)).is_some())
                 .then_some(2154)
@@ -130,9 +131,7 @@ pub fn geoid_by_default(code: Option<u32>, wkt: Option<&str>) -> bool {
 pub enum WktCrs {
     /// A CRS named by its EPSG code (built in or not: `crs::Crs::from_epsg` says)
     Epsg(u32),
-    /// Longitudes and latitudes written latitude first (a WFS's output in EPSG:4326, as its axes say)
-    LatitudeFirst,
-    /// A projection made from the WKT's parameters
+    /// A projection made from the WKT's parameters, in metres on a datum taken as WGS 84
     Projection(Projection),
 }
 
@@ -141,14 +140,20 @@ fn is_geographic(node: &Node) -> bool {
     node.keyword == "GEOGCS" || node.keyword == "GEOGCRS"
 }
 
-/// Whether a geographic CRS's first axis is its latitude (`AXIS["Geodetic latitude", NORTH]` first)
-fn latitude_first(node: &Node) -> bool {
-    node.child("AXIS").is_some_and(|axis| {
-        let words = axis.values.iter().take(2).filter_map(Value::text);
+/// Whether a WKT's geographic CRS writes its latitude first (`AXIS["Geodetic latitude", NORTH]` first): a WFS's
+/// output in EPSG:4326 does, as its axes say, and so do the IGN's shapefiles in EPSG:4326. `crs_of_wkt` reads longitude
+/// first whatever they say: a `GeoPackage` stores x then y
+#[must_use]
+pub fn latitude_first(text: &str) -> bool {
+    wkt::parse(text.trim()).is_some_and(|root| {
+        is_geographic(&root)
+            && root.child("AXIS").is_some_and(|axis| {
+                let words = axis.values.iter().take(2).filter_map(Value::text);
 
-        words
-            .map(str::as_bytes)
-            .any(|w| find(w, b"lat", (0, true)).is_some() || find(w, b"north", (0, true)).is_some())
+                words
+                    .map(str::as_bytes)
+                    .any(|w| find(w, b"lat", (0, true)).is_some() || find(w, b"north", (0, true)).is_some())
+            })
     })
 }
 
@@ -162,34 +167,62 @@ fn key(name: &str) -> String {
 
 /// Whether a name says Lambert-93 as the IGN and ESRI write it (`RGF93_Lambert_93`, `Lambert-93`, `Lambert93`)
 fn names_lambert_93(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    let mut from = 0;
+    // ASCII lowering: the Unicode case tables are kilobytes the geodesy module need not carry
+    let lower = name.to_ascii_lowercase();
 
     // As /lambert.?93/i: "lambert", one character or none, "93"
-    while let Some(at) = find(bytes, b"lambert", (from, true)) {
-        let after = &bytes[at + b"lambert".len()..];
+    lower.match_indices("lambert").any(|(at, word)| {
+        let after = &lower[at + word.len()..];
+        let skipped = after.chars().next().map_or("", |c| &after[c.len_utf8()..]);
 
-        if after.starts_with(b"93") || after.get(1..).is_some_and(|rest| rest.starts_with(b"93")) {
-            return true;
-        }
-        from = at + 1;
-    }
-
-    false
+        after.starts_with("93") || skipped.starts_with("93")
+    })
 }
 
-/// The CRS of a `.prj` or any WKT CRS; None for one it cannot place (an application names it then): a prime meridian
-/// other than Greenwich's (the NTF's Paris), a conic with a scale factor, a projection of another method
+/// Whether a geographic CRS's datum may be taken as WGS 84, as isard takes WGS 84, ETRS89 and RGF93 (within a metre):
+/// a shift to WGS 84 of zeros, else, without a shift, the WGS 84 or GRS 80 ellipsoid (or, without one, a datum named
+/// so). ED50, OSGB36, Tokyo, the NTF and the others are a hundred metres or more away: not placed
+fn on_wgs84(geographic: &Node) -> bool {
+    // WKT2 writes WGS 84 as an ensemble of datums
+    let Some(datum) = geographic.find(&["DATUM", "ENSEMBLE"]) else {
+        return false;
+    };
+
+    if let Some(shift) = datum.child("TOWGS84") {
+        return shift.values.iter().all(|v| v.number() == Some(0.0));
+    }
+
+    let ellipsoid = datum.find(&["SPHEROID", "ELLIPSOID"]).and_then(|e| {
+        let a = e.values.get(1)?.number()?;
+        let inverse = e.values.get(2)?.number()?;
+
+        Some((a, inverse))
+    });
+
+    if let Some((a, inverse)) = ellipsoid {
+        return (a - 6_378_137.0).abs() < 1e-3
+            && [298.257_223_563, 298.257_222_101]
+                .iter()
+                .any(|f| (inverse - f).abs() < 1e-6);
+    }
+
+    let name = datum.name().map(key).unwrap_or_default();
+
+    ["wgs84", "wgs1984", "rgf93", "rgf1993", "etrs89", "etrs1989"]
+        .iter()
+        .any(|known| name.contains(known))
+}
+
+/// The CRS of a file's `.prj` (any WKT CRS), longitude first whatever its axes say (`latitude_first` reads them); None
+/// for one isard cannot place (an application names it then): a datum other than WGS 84's (ED50, OSGB36, Tokyo, the
+/// NTF), a prime meridian other than Greenwich's, a unit other than the metre (US feet), a conic with a scale
+/// factor, a projection of another method
 #[must_use]
 pub fn crs_of_wkt(text: &str) -> Option<WktCrs> {
     let root = wkt::parse(text.trim())?;
 
     if let Some(code) = root.epsg_code() {
-        return Some(if is_geographic(&root) && latitude_first(&root) {
-            WktCrs::LatitudeFirst
-        } else {
-            WktCrs::Epsg(code)
-        });
+        return Some(WktCrs::Epsg(code));
     }
 
     // A name as an EPSG one, or the IGN's and ESRI's names of Lambert-93
@@ -202,11 +235,7 @@ pub fn crs_of_wkt(text: &str) -> Option<WktCrs> {
         }
     }
     if is_geographic(&root) {
-        return Some(if latitude_first(&root) {
-            WktCrs::LatitudeFirst
-        } else {
-            WktCrs::Epsg(4326)
-        });
+        return on_wgs84(&root).then_some(WktCrs::Epsg(4326));
     }
     if root.keyword != "PROJCS" && root.keyword != "PROJCRS" {
         return None;
@@ -215,7 +244,7 @@ pub fn crs_of_wkt(text: &str) -> Option<WktCrs> {
     projection_of(&root)
 }
 
-/// The projection of a WKT1 `PROJCS` from its `PROJECTION` and `PARAMETER`s
+/// The projection of a WKT1 `PROJCS` from its `PROJECTION` and `PARAMETER`s, in metres on WGS 84's datum
 fn projection_of(root: &Node) -> Option<WktCrs> {
     let parameters: Vec<(String, f64)> = root
         .children("PARAMETER")
@@ -230,10 +259,8 @@ fn projection_of(root: &Node) -> Option<WktCrs> {
                 .map(|(_, value)| *value)
         })
     };
-    let geographic = root.child("GEOGCS");
-    let spheroid = geographic
-        .and_then(|g| g.child("DATUM"))
-        .and_then(|d| d.child("SPHEROID"));
+    let geographic = root.child("GEOGCS")?;
+    let spheroid = geographic.child("DATUM").and_then(|d| d.child("SPHEROID"));
     let ellipsoid = spheroid.and_then(|s| {
         let a = s.values.get(1)?.number()?;
         let inverse = s.values.get(2)?.number()?;
@@ -245,10 +272,16 @@ fn projection_of(root: &Node) -> Option<WktCrs> {
         .and_then(Node::name)
         .map(key)
         .unwrap_or_default();
-    let meridian = geographic.and_then(|g| g.child("PRIMEM")).and_then(|p| p.values.get(1));
+    let meridian = geographic.child("PRIMEM").and_then(|p| p.values.get(1));
+    // Metres a unit of the coordinates: the projected CRS's own UNIT, the metre without one
+    let unit = root
+        .child("UNIT")
+        .and_then(|u| u.values.get(1))
+        .map_or(Some(1.0), Value::number);
 
-    // A prime meridian other than Greenwich's (the NTF's Paris): left to the application
-    if meridian.is_some_and(|m| m.number() != Some(0.0)) {
+    // A datum other than WGS 84's, a prime meridian other than Greenwich's (the NTF's Paris), a unit other than the
+    // metre (a State Plane's US feet): left to the application
+    if !on_wgs84(geographic) || meridian.is_some_and(|m| m.number() != Some(0.0)) || unit != Some(1.0) {
         return None;
     }
 
@@ -306,6 +339,7 @@ mod tests {
         for name in ["RGF93_Lambert_93", "RGF93 / Lambert-93", "Lambert93", "LAMBERT 93"] {
             assert!(names_lambert_93(name), "{name}");
         }
+        assert!(names_lambert_93("Lambert\u{a0}93"));
         assert!(!names_lambert_93("Lambert zone II"));
     }
 }

@@ -1,17 +1,27 @@
 /**
  * The coordinate grids over the map: the MGRS grid (`GeoMap.addMgrsGrid`, #263) and a projected CRS's grid
  * (`GeoMap.addCrsGrid`, Lambert-93's kilometric grid by default). Which lines and labels a view shows is computed by
- * the geodesy module (`isard-layers::coordinate_grids`, through `bindings/geodesy`), in one call a view; here only
- * their layers: a line layer and a symbol layer each, their data made again as the camera stops.
+ * the coordinate grids module (`isard-layers::coordinate_grids`, through `bindings/coordinate-grids`), fetched with the
+ * first grid, in one call a view; here only their layers: a line layer and a symbol layer each, their data made again
+ * as the camera stops.
  */
 
 import type { FillLayer, LineLayer } from '../data/features.api.ts';
 import type { Feature } from '../data/features.ts';
-import { areaOfUse, type CrsLike, forwardMany, getCrs, inverseMany } from '../geodesy/crs.ts';
-import { geodesy } from '../geodesy/module.ts';
+import { compileModule } from '../engine-loader.ts';
+import { areaOfUse, type CrsLike, forwardMany, getCrs, inverseMany, isBuiltInCrs } from '../geodesy/crs.ts';
+import { epsgCode } from '../geodesy/geodesy.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { LonLat } from '../types.ts';
-import { type GridLines, CrsGrid as GridOfCrs, mgrsGridLines } from '../wasm/isard_geodesy.js';
+import {
+  type GridDrawing,
+  GridLabelKind,
+  initSync,
+  mgrsGridLines,
+  mgrsGridSpacing,
+  mgrsGridZones,
+  ProjectedGrid,
+} from '../wasm/isard_coordinate_grids.js';
 import type { SymbolLayer } from './symbols.ts';
 
 export interface MgrsGridOptions {
@@ -31,6 +41,8 @@ export interface MgrsGrid {
   readonly labels: SymbolLayer<MgrsGridLabel> | undefined;
   /** The step drawn now: metres between lines, 0 for the zones alone */
   readonly spacing: number;
+  /** Settled once its first lines are drawn (the coordinate grids module fetched with the first grid) */
+  readonly ready: Promise<void>;
   remove(): void;
 }
 
@@ -41,8 +53,11 @@ export interface MgrsGridLabel {
 }
 
 /** What a grid needs of the map */
-export type MgrsGridHost = Pick<GeoMap, 'getBounds' | 'metersPerPixel' | 'addLines' | 'addSymbols' | 'on'>;
-export type CrsGridHost = Pick<GeoMap, 'getBounds' | 'metersPerPixel' | 'addLines' | 'addSymbols' | 'addFills' | 'on'>;
+export type MgrsGridHost = Pick<
+  GeoMap,
+  'getBounds' | 'metersPerPixel' | 'addLines' | 'addSymbols' | 'on' | 'coordinateGridsUrl'
+>;
+export type CrsGridHost = MgrsGridHost & Pick<GeoMap, 'addFills'>;
 
 export interface CrsGridOptions {
   /** The CRS (default `'EPSG:2154'`, Lambert-93) */
@@ -76,6 +91,9 @@ export interface CrsGrid {
   readonly area: readonly [xmin: number, ymin: number, xmax: number, ymax: number] | undefined;
   /** That box shaded and its edge, when `footprint` asked for them */
   readonly footprint: { readonly shade: FillLayer; readonly edge: LineLayer } | undefined;
+  /** Settled once its first lines are drawn (the coordinate grids module fetched with the first grid); `area` is known
+   * from then */
+  readonly ready: Promise<void>;
   remove(): void;
 }
 
@@ -84,10 +102,6 @@ export interface CrsGridLabel {
   text: string;
   anchor: 'bottom-left' | 'left';
 }
-
-/** What a label names (`isard_layers::coordinate_grids::LabelKind`, in its order) */
-const NAME = 0;
-const NORTHING = 3;
 
 /** Longitude and latitude pairs as positions, from pair `from` to pair `to` */
 const positions = (pairs: Float64Array, from = 0, to = pairs.length / 2): LonLat[] => {
@@ -101,7 +115,7 @@ const positions = (pairs: Float64Array, from = 0, to = pairs.length / 2): LonLat
 
 /** A view's lines and labels as features, the module's arrays freed */
 const featuresOf = <L>(
-  drawn: GridLines,
+  drawn: GridDrawing,
   label: (text: string, kind: number) => L,
 ): { lines: Feature[]; points: Feature<L>[]; spacing: number } => {
   const points = drawn.points();
@@ -129,6 +143,25 @@ const featuresOf = <L>(
   return { lines, points: labels, spacing };
 };
 
+/** The coordinate grids module, fetched and compiled once for the page */
+let loaded: Promise<void> | undefined;
+
+/** The coordinate grids module ready: fetched from `url` the first time (a failed fetch is tried again by the next
+ * grid) */
+const loadGrids = (url: string | URL): Promise<void> => {
+  loaded ??= compileModule(url, 'the coordinate grids module').then(
+    (module) => {
+      initSync({ module });
+    },
+    (error: unknown) => {
+      loaded = undefined;
+      throw error;
+    },
+  );
+
+  return loaded;
+};
+
 /** The view a grid is drawn for: its bounds and its metres a pixel (NaN when the map does not say) */
 const viewOf = (map: Pick<GeoMap, 'getBounds' | 'metersPerPixel'>) =>
   [...map.getBounds(), map.metersPerPixel() ?? Number.NaN] as const;
@@ -136,17 +169,10 @@ const viewOf = (map: Pick<GeoMap, 'getBounds' | 'metersPerPixel'>) =>
 /** Adds the MGRS grid to the map (see `GeoMap.addMgrsGrid`) */
 export const addMgrsGrid = (map: MgrsGridHost, options: MgrsGridOptions = {}): MgrsGrid => {
   const { color = '#7a2f2f', width = 1, opacity = 0.8, labels = true } = options;
-  const draw = () => {
-    geodesy();
-
-    return featuresOf(mgrsGridLines(...viewOf(map)), (text, kind): MgrsGridLabel => ({ text, name: kind === NAME }));
-  };
-  const first = draw();
-  const state = { spacing: first.spacing };
-  const lines = map.addLines({ data: first.lines, color, width, opacity });
+  const lines = map.addLines({ data: [], color, width, opacity });
   const labelLayer = labels
     ? map.addSymbols<MgrsGridLabel>({
-        data: first.points,
+        data: [],
         text: (p) => p.text,
         size: (p) => (p.name ? 18 : 12),
         color,
@@ -155,12 +181,30 @@ export const addMgrsGrid = (map: MgrsGridHost, options: MgrsGridOptions = {}): M
         overlap: 'allow',
       })
     : undefined;
-  const off = map.on('moveend', () => {
-    const next = draw();
+  const label = (text: string, kind: number): MgrsGridLabel => ({ text, name: kind === GridLabelKind.Name });
+  const state: { spacing: number; drawn: boolean; zones?: ReturnType<typeof featuresOf<MgrsGridLabel>> } = {
+    spacing: 0,
+    drawn: false,
+  };
+  /** The view's lines; far out the zones of the whole Earth, the same for every view: made once, and not set again
+   * while the view stays that far */
+  const draw = () => {
+    const spacing = mgrsGridSpacing(map.metersPerPixel() ?? Number.NaN);
+
+    if (spacing === 0 && state.drawn && state.spacing === 0) return;
+
+    if (spacing === 0) state.zones ??= featuresOf(mgrsGridZones(), label);
+
+    const next = spacing === 0 && state.zones ? state.zones : featuresOf(mgrsGridLines(...viewOf(map)), label);
 
     state.spacing = next.spacing;
+    state.drawn = true;
     lines.setData(next.lines);
     labelLayer?.setData(next.points);
+  };
+  const ready = loadGrids(map.coordinateGridsUrl).then(draw);
+  const off = map.on('moveend', () => {
+    if (state.drawn) draw();
   });
 
   return {
@@ -169,6 +213,7 @@ export const addMgrsGrid = (map: MgrsGridHost, options: MgrsGridOptions = {}): M
     get spacing() {
       return state.spacing;
     },
+    ready,
     remove() {
       off();
       lines.remove();
@@ -183,56 +228,20 @@ export const addCrsGrid = (map: CrsGridHost, options: CrsGridOptions = {}): CrsG
   const { crs: name = 'EPSG:2154' } = options;
   const crs = getCrs(name);
   const extent = options.extent ?? areaOfUse(name);
-
-  geodesy();
-
-  const grid = new GridOfCrs(
-    (points: Float64Array, inverse: boolean) => (inverse ? inverseMany(crs, points) : forwardMany(crs, points)),
-    extent && new Float64Array(extent),
-    options.spacing,
-  );
-  const [xmin, ymin, xmax, ymax] = grid.area() ?? [];
-  const area =
-    xmin === undefined || ymin === undefined || xmax === undefined || ymax === undefined
-      ? undefined
-      : ([xmin, ymin, xmax, ymax] as const);
-  const draw = () =>
-    featuresOf(
-      grid.lines(...viewOf(map)),
-      (text, kind): CrsGridLabel => ({ text, anchor: kind === NORTHING ? 'left' : 'bottom-left' }),
-    );
-
-  /** The area's rectangle shaded and edged under the lines: straight in the CRS, bent on the map */
-  const addFootprint = (ring: Float64Array, style: { color?: string; opacity?: number }) => {
-    const coordinates = positions(ring);
-    const footprintColor = style.color ?? color;
-
-    return {
-      shade: map.addFills({
-        data: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [coordinates] }, properties: {} }],
-        color: footprintColor,
-        opacity: style.opacity ?? 0.1,
-      }),
-      edge: map.addLines({
-        data: [{ type: 'Feature', geometry: { type: 'LineString', coordinates }, properties: {} }],
-        color: footprintColor,
-        width: width * 1.5,
-        opacity,
-      }),
-    };
-  };
-
-  // Under the lines: added before them
-  const ring = options.footprint ? grid.footprint() : undefined;
-  const footprint = ring
-    ? addFootprint(ring, typeof options.footprint === 'object' ? options.footprint : {})
-    : undefined;
-  const first = draw();
-  const state = { spacing: first.spacing };
-  const lines = map.addLines({ data: first.lines, color, width, opacity });
+  const style = typeof options.footprint === 'object' ? options.footprint : {};
+  // The area's rectangle shaded and edged under the lines (added before them), straight in the CRS, bent on the map:
+  // its data once the module has made it
+  const footprint =
+    extent && options.footprint
+      ? {
+          shade: map.addFills({ data: [], color: style.color ?? color, opacity: style.opacity ?? 0.1 }),
+          edge: map.addLines({ data: [], color: style.color ?? color, width: width * 1.5, opacity }),
+        }
+      : undefined;
+  const lines = map.addLines({ data: [], color, width, opacity });
   const labelLayer = labels
     ? map.addSymbols<CrsGridLabel>({
-        data: first.points,
+        data: [],
         text: (p) => p.text,
         size: 11,
         color,
@@ -242,12 +251,55 @@ export const addCrsGrid = (map: CrsGridHost, options: CrsGridOptions = {}): CrsG
         overlap: 'allow',
       })
     : undefined;
-  const off = map.on('moveend', () => {
-    const next = draw();
+  const state: {
+    spacing: number;
+    grid?: ProjectedGrid;
+    area?: readonly [xmin: number, ymin: number, xmax: number, ymax: number];
+    removed: boolean;
+  } = { spacing: 0, removed: false };
+  const draw = (grid: ProjectedGrid) => {
+    const next = featuresOf(
+      grid.lines(...viewOf(map)),
+      (text, kind): CrsGridLabel => ({ text, anchor: kind === GridLabelKind.Northing ? 'left' : 'bottom-left' }),
+    );
 
     state.spacing = next.spacing;
     lines.setData(next.lines);
     labelLayer?.setData(next.points);
+  };
+  const ready = loadGrids(map.coordinateGridsUrl).then(() => {
+    if (state.removed) return;
+
+    const bounds = extent && new Float64Array(extent);
+    const code = typeof name === 'string' && isBuiltInCrs(name) ? epsgCode(name) : undefined;
+    // A built-in CRS converted by the grids module itself; another (an application's) called back
+    const grid =
+      code === undefined
+        ? ProjectedGrid.ofPage(
+            (points: Float64Array, inverse: boolean) => (inverse ? inverseMany(crs, points) : forwardMany(crs, points)),
+            bounds,
+            options.spacing,
+          )
+        : ProjectedGrid.ofEpsg(code, bounds, options.spacing);
+    const [xmin, ymin, xmax, ymax] = grid.area() ?? [];
+    const ring = footprint && grid.footprint();
+
+    state.grid = grid;
+    if (xmin !== undefined && ymin !== undefined && xmax !== undefined && ymax !== undefined) {
+      state.area = [xmin, ymin, xmax, ymax];
+    }
+    if (footprint && ring) {
+      const coordinates = positions(ring);
+
+      footprint.shade.setData([
+        { type: 'Feature', geometry: { type: 'Polygon', coordinates: [coordinates] }, properties: {} },
+      ]);
+      footprint.edge.setData([{ type: 'Feature', geometry: { type: 'LineString', coordinates }, properties: {} }]);
+    }
+    draw(grid);
+  });
+  const off = map.on('moveend', () => {
+    if (state.grid) draw(state.grid);
   });
 
   return {
@@ -256,15 +308,19 @@ export const addCrsGrid = (map: CrsGridHost, options: CrsGridOptions = {}): CrsG
     get spacing() {
       return state.spacing;
     },
-    area,
+    get area() {
+      return state.area;
+    },
     footprint,
+    ready,
     remove() {
       off();
+      state.removed = true;
       lines.remove();
       labelLayer?.remove();
       footprint?.shade.remove();
       footprint?.edge.remove();
-      grid.free();
+      state.grid?.free();
     },
   };
 };

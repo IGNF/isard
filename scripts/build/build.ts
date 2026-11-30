@@ -102,6 +102,12 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     why: "GRIB2 and NetCDF files read into grids (a model's wind) by the decoding workers, with the first one",
   },
   {
+    name: 'isard_coordinate_grids',
+    crate: 'isard_bindings_coordinate_grids',
+    cargo: ['-p', 'isard-bindings-coordinate-grids'],
+    why: 'the MGRS grid and the CRS grids (`addMgrsGrid`, `addCrsGrid`) on crates/domain/layers, through bindings/coordinate-grids, fetched with the first grid',
+  },
+  {
     name: 'isard_geodesy',
     crate: 'isard_bindings_geodesy',
     cargo: ['-p', 'isard-bindings-geodesy'],

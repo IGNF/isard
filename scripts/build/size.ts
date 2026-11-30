@@ -243,14 +243,19 @@ export const BUDGETS = {
   // 66  GRIB2's CCSDS packing (AROME's, ECMWF's open data)                                        +2.4
   // 68.5 NetCDF's records and GRIB2's packings bounded by their data, NetCDF's longitudes going west    +1.5
   'isard_grid_bg.wasm': 70.5,
+  /** The coordinate grids module (bindings/coordinate-grids on `isard_layers::coordinate_grids`: the MGRS grid's and a
+   * CRS grid's lines and labels, `addMgrsGrid`, `addCrsGrid`), fetched by the page with the first grid */
+  // 36.3 set with the coordinate grids moved out of the geodesy module (slice 10): 34.6 KB measured, the built-in
+  //      projections included to convert the CRS grids' points itself
+  'isard_coordinate_grids_bg.wasm': 36.3,
   /** The geodesy module (bindings/geodesy on crates/domain/geodesy: the projections of the built-in CRSs,
    * `geodesy/crs.ts` on it), embedded in base64 in a module of the package and compiled at its import, with its bindings */
   // 32  set at the single implementation of the projections (#499): 30.4 KB measured (20 KB of WebAssembly, 27
   //     in base64, its bindings 3)
-  // 78.5 UTM and MGRS, a .prj's CRS and the coordinate grids computed there, the SDK's TypeScript of them removed
-  //      (`isard_geodesy::{mgrs, wkt, file_crs}`, `isard_layers::coordinate_grids`; slice 10 of the migration):
-  //      74.6 KB measured, the WebAssembly 119 KB raw (55 before)                                           +46.5
-  isard_geodesy: 78.5,
+  // 63.3 UTM and MGRS and a .prj's CRS computed there, the SDK's TypeScript of them removed (`isard_geodesy::{mgrs,
+  //      wkt, file_crs}`, slice 10 of the migration; the coordinate grids a module of their own): 60.3 KB
+  //      measured                                                                                         +31.3
+  isard_geodesy: 63.3,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */
@@ -303,7 +308,8 @@ export const BUDGETS = {
   //      measured)                                                                                            +0.2
   // 27.3 the vector tiles module's styles (`VectorStyle`, `styleVectorTile`, `StyledVectorTile`: 26.0 KB
   //      measured)                                                                                            +1.6
-  'other bindings': 27.3,
+  // 31.7 the coordinate grids module's (`GridDrawing`, `ProjectedGrid`: 30.2 KB measured)                  +4.4
+  'other bindings': 31.7,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
@@ -405,11 +411,13 @@ export const checkSizes = (): boolean => {
     'isard_basis_bg.wasm': ['isard_basis_bg.wasm'],
     'isard_vector_tiles_bg.wasm': ['isard_vector_tiles_bg.wasm'],
     'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
+    'isard_coordinate_grids_bg.wasm': ['isard_coordinate_grids_bg.wasm'],
     isard_geodesy: ['wasm/isard_geodesy_wasm.js', 'wasm/isard_geodesy.js'],
     modules,
     bindings: ['wasm/isard_webgpu.js', 'wasm/isard_points.js'],
     'other bindings': [
       'wasm/isard_grid.js',
+      'wasm/isard_coordinate_grids.js',
       'wasm/isard_tiles3d.js',
       'wasm/isard_sog.js',
       'wasm/isard_draco.js',

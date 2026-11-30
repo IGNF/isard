@@ -8,7 +8,8 @@
  */
 
 import type { Feature } from '../data/features.ts';
-import { type Crs, type CrsLike, epsgCode, getCrs, inverseMany, isKnownCrs } from '../geodesy/crs.ts';
+import { type Crs, type CrsLike, getCrs, inverseMany, isKnownCrs } from '../geodesy/crs.ts';
+import { epsgCode } from '../geodesy/geodesy.api.ts';
 import { Layer } from '../layers/layers.ts';
 import type { LayerHost, LonLat, Placement } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';

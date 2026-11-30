@@ -253,7 +253,8 @@ export const parseShapefile = <P = Properties>(
     at += 8 + length;
   }
 
-  const crs = options.crs ?? (parts.prj === undefined ? undefined : crsOfWkt(parts.prj));
+  // Its .prj's axes honoured: the IGN's ADMIN EXPRESS in EPSG:4326 writes its shapes latitude first, as they say
+  const crs = options.crs ?? (parts.prj === undefined ? undefined : crsOfWkt(parts.prj, { axisOrder: true }));
 
   if (crs === undefined && parts.prj !== undefined) {
     throw new Error("isard: a Shapefile's .prj names a CRS isard does not make: registerCrs it, then { crs }");

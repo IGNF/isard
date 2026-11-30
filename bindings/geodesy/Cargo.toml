@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "The geodesy module (isard_geodesy_bg.wasm): the SDK's built-in coordinate reference systems, UTM and MGRS, a .prj's CRS and the coordinate grids exposed to JavaScript, the computations isard-geodesy's and isard-layers'"
+description = "The geodesy module (isard_geodesy_bg.wasm): the SDK's built-in coordinate reference systems, UTM and MGRS and a .prj's CRS exposed to JavaScript, the computations isard-geodesy's"
 
 # One WebAssembly file, built by scripts/build/build.ts and embedded in the package
 [lib]
@@ -17,9 +17,7 @@ crate-type = ["cdylib"]
 glam.workspace = true
 # The SDK's points go through the projections one at a time: their sine and cosine together
 isard-geodesy = { path = "../../crates/domain/geodesy", features = ["libm-sincos"] }
-# The coordinate grids drawn with the projections (`isard_layers::coordinate_grids`)
-isard-layers = { path = "../../crates/domain/layers" }
-# UTM's and MGRS's small results as JavaScript objects, a page's CRS called back with arrays of points
+# UTM's and MGRS's small results as JavaScript arrays
 js-sys.workspace = true
 wasm-bindgen.workspace = true
 

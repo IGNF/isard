@@ -67,8 +67,14 @@ pub enum MgrsError {
     OutOfRange,
     /// A text that is not an MGRS position
     NotMgrs(String),
-    /// An MGRS position with an odd number of digits, or more than ten
+    /// An MGRS position with an odd number of digits, more than ten, or two groups of unequal lengths
     UnpairedDigits(String),
+    /// A UTM zone out of 1 to 60, or one MGRS does not have (32X, 34X, 36X: Svalbard's)
+    NoSuchZone(u32),
+    /// An MGRS position whose square lies outside the latitude band it names
+    OutOfBand(String),
+    /// An MGRS position of the polar caps (UPS, bands A, B, Y, Z), which isard does not read
+    Polar(String),
 }
 
 impl fmt::Display for MgrsError {
@@ -77,6 +83,9 @@ impl fmt::Display for MgrsError {
             Self::OutOfRange => write!(f, "isard: UTM covers 80° S to 84° N"),
             Self::NotMgrs(text) => write!(f, "isard: not an MGRS position: {text}"),
             Self::UnpairedDigits(text) => write!(f, "isard: MGRS digits come in pairs: {text}"),
+            Self::NoSuchZone(zone) => write!(f, "isard: no UTM zone {zone} in MGRS"),
+            Self::OutOfBand(text) => write!(f, "isard: an MGRS square outside its latitude band: {text}"),
+            Self::Polar(text) => write!(f, "isard: the polar caps' MGRS (UPS) is not read: {text}"),
         }
     }
 }
@@ -105,14 +114,21 @@ pub fn utm_zone(lon: f64, lat: f64) -> u32 {
 }
 
 /// The transverse Mercator of a UTM zone and hemisphere, on WGS 84 (EPSG:326zz or 327zz)
-fn zone_projection(zone: u32, hemisphere: Hemisphere) -> Transverse {
-    Transverse::utm(Ellipsoid::WGS84, zone, hemisphere == Hemisphere::South)
+///
+/// # Errors
+/// `NoSuchZone` for a zone out of 1 to 60.
+fn zone_projection(zone: u32, hemisphere: Hemisphere) -> Result<Transverse, MgrsError> {
+    if !(1..=60).contains(&zone) {
+        return Err(MgrsError::NoSuchZone(zone));
+    }
+
+    Ok(Transverse::utm(Ellipsoid::WGS84, zone, hemisphere == Hemisphere::South))
 }
 
 /// A position in UTM, in its zone's (`zone` None) or another zone's (a line drawn across a zone's edge)
 ///
 /// # Errors
-/// `OutOfRange` for a latitude out of 80° S to 84° N.
+/// `OutOfRange` for a latitude out of 80° S to 84° N, `NoSuchZone` for a zone out of 1 to 60.
 pub fn to_utm(lon: f64, lat: f64, zone: Option<u32>) -> Result<Utm, MgrsError> {
     if !(-80.0..=84.0).contains(&lat) {
         return Err(MgrsError::OutOfRange);
@@ -120,7 +136,7 @@ pub fn to_utm(lon: f64, lat: f64, zone: Option<u32>) -> Result<Utm, MgrsError> {
 
     let zone = zone.unwrap_or_else(|| utm_zone(lon, lat));
     let hemisphere = Hemisphere::of(lat);
-    let xy = zone_projection(zone, hemisphere).forward(lon, lat);
+    let xy = zone_projection(zone, hemisphere)?.forward(lon, lat);
 
     Ok(Utm {
         zone,
@@ -131,9 +147,11 @@ pub fn to_utm(lon: f64, lat: f64, zone: Option<u32>) -> Result<Utm, MgrsError> {
 }
 
 /// A UTM position's longitude and latitude (degrees)
-#[must_use]
-pub fn from_utm(utm: &Utm) -> DVec2 {
-    zone_projection(utm.zone, utm.hemisphere).inverse(DVec2::new(utm.easting, utm.northing))
+///
+/// # Errors
+/// `NoSuchZone` for a zone out of 1 to 60.
+pub fn from_utm(utm: &Utm) -> Result<DVec2, MgrsError> {
+    Ok(zone_projection(utm.zone, utm.hemisphere)?.inverse(DVec2::new(utm.easting, utm.northing)))
 }
 
 /// The latitude band of a latitude, its letter
@@ -171,7 +189,7 @@ pub fn square_id(zone: u32, easting: f64, northing: f64) -> String {
     let shift = if zone.is_multiple_of(2) { 5 } else { 0 };
     let row = ((northing / SQUARE).floor() as i64 + shift).rem_euclid(20) as usize;
 
-    format!("{column}{}", char::from(ROWS[row]))
+    [column, char::from(ROWS[row])].iter().collect()
 }
 
 /// A position in MGRS, `precision` digits each (5: a metre; 1: 10 km; 0: the square alone), as `31U DQ 52123 12345`
@@ -204,17 +222,22 @@ pub fn to_mgrs(lon: f64, lat: f64, precision: u32) -> Result<String, MgrsError> 
     Ok(text)
 }
 
-/// The parts of an MGRS text: zone, band, column and row letters, then its digits (both halves together)
+/// The parts of an MGRS text: zone, band, column and row letters, then its two groups of digits
 struct MgrsText {
     zone: u32,
     band: u8,
     column: u8,
     row: u8,
-    digits: String,
+    easting: String,
+    northing: String,
 }
 
+/// The polar caps' bands (UPS): their texts have no zone
+const POLAR_BANDS: &[u8; 4] = b"ABYZ";
+
 /// Reads the parts of an MGRS text (`31UDQ5212312345`, `31U DQ 52123 12345`, lower case too); None for a text that
-/// is none. Spaces may stand between the zone, the band, the letters and the two halves of the digits
+/// is none. Spaces may stand between the zone, the band, the letters and the two groups of digits; digits written
+/// together are cut in two halves
 fn parse(text: &str) -> Option<MgrsText> {
     let upper: Vec<char> = text.trim().chars().map(|c| c.to_ascii_uppercase()).collect();
     let mut at = 0;
@@ -231,14 +254,15 @@ fn parse(text: &str) -> Option<MgrsText> {
 
         Some(byte)
     };
+    let number = |digits: &[char]| digits.iter().try_fold(0u32, |n, c| Some(n * 10 + c.to_digit(10)?));
 
     // The zone: one or two digits
-    let zone_digits: String = upper.iter().take_while(|c| c.is_ascii_digit()).collect();
+    let zone_digits = upper.iter().take_while(|c| c.is_ascii_digit()).count();
 
-    if zone_digits.is_empty() || zone_digits.len() > 2 {
+    if zone_digits == 0 || zone_digits > 2 {
         return None;
     }
-    at += zone_digits.len();
+    at += zone_digits;
     skip_spaces(&mut at);
 
     let band = take(&mut at, BANDS)?;
@@ -247,24 +271,42 @@ fn parse(text: &str) -> Option<MgrsText> {
 
     let column = take(&mut at, b"ABCDEFGHJKLMNPQRSTUVWXYZ")?;
     let row = take(&mut at, ROWS)?;
-    let mut digits = String::new();
+    let mut groups: Vec<String> = Vec::new();
 
     // Two groups of digits at most, spaces around them
     for _ in 0..2 {
         skip_spaces(&mut at);
-        while let Some(&c) = upper.get(at).filter(|c| c.is_ascii_digit()) {
-            digits.push(c);
-            at += 1;
+
+        let group: String = upper[at..].iter().take_while(|c| c.is_ascii_digit()).collect();
+
+        at += group.len();
+        if !group.is_empty() {
+            groups.push(group);
         }
     }
     skip_spaces(&mut at);
+    if at != upper.len() {
+        return None;
+    }
 
-    (at == upper.len()).then_some(MgrsText {
-        zone: zone_digits.parse().ok()?,
+    let (easting, northing) = match groups.as_slice() {
+        [] => (String::new(), String::new()),
+        [together] => {
+            let (easting, northing) = together.split_at(together.len() / 2);
+
+            (easting.to_owned(), northing.to_owned())
+        }
+        [easting, northing] => (easting.clone(), northing.clone()),
+        _ => return None,
+    };
+
+    Some(MgrsText {
+        zone: number(&upper[..zone_digits])?,
         band,
         column,
         row,
-        digits,
+        easting,
+        northing,
     })
 }
 
@@ -272,21 +314,31 @@ fn parse(text: &str) -> Option<MgrsText> {
 /// names
 ///
 /// # Errors
-/// `NotMgrs` for a text that is none, `UnpairedDigits` for an odd number of digits or more than ten.
+/// `NotMgrs` for a text that is none; `UnpairedDigits` for digits that are not two halves of 0 to 5 each;
+/// `NoSuchZone` for a zone MGRS does not have; `OutOfBand` for a square outside the band it names; `Polar` for the
+/// polar caps' positions (UPS).
 pub fn from_mgrs(text: &str) -> Result<MgrsPosition, MgrsError> {
     let not_mgrs = || MgrsError::NotMgrs(text.to_owned());
+    let first = text.trim_start().bytes().next().map(|b| b.to_ascii_uppercase());
+
+    if first.is_some_and(|b| POLAR_BANDS.contains(&b)) {
+        return Err(MgrsError::Polar(text.to_owned()));
+    }
+
     let parts = parse(text).ok_or_else(not_mgrs)?;
 
-    if parts.digits.len() % 2 != 0 || parts.digits.len() > 10 {
+    if parts.easting.len() != parts.northing.len() || parts.easting.len() > 5 {
         return Err(MgrsError::UnpairedDigits(text.to_owned()));
-    }
-    if !(1..=60).contains(&parts.zone) {
-        return Err(not_mgrs());
     }
 
     let zone = parts.zone;
-    let half = parts.digits.len() / 2;
-    let precision = 10f64.powi(5 - half as i32);
+
+    // Svalbard's zones 31 X and 37 X are widened over 32 X, 34 X and 36 X, which do not exist
+    if !(1..=60).contains(&zone) || (parts.band == b'X' && matches!(zone, 32 | 34 | 36)) {
+        return Err(MgrsError::NoSuchZone(zone));
+    }
+
+    let precision = 10f64.powi(5 - parts.easting.len() as i32);
     // Five digits at most: read as an integer, without a float parser
     let offset = |part: &str| f64::from(part.bytes().fold(0u32, |n, b| n * 10 + u32::from(b - b'0'))) * precision;
     let column = COLUMNS[(zone as usize - 1) % 3]
@@ -296,10 +348,11 @@ pub fn from_mgrs(text: &str) -> Result<MgrsPosition, MgrsError> {
     let row = ROWS.iter().position(|&r| r == parts.row).ok_or_else(not_mgrs)?;
     let band = BANDS.iter().position(|&b| b == parts.band).ok_or_else(not_mgrs)?;
     let shift = if zone.is_multiple_of(2) { 5 } else { 0 };
-    let easting = (column + 1) as f64 * SQUARE + offset(&parts.digits[..half]) + precision / 2.0;
-    let row_northing = ((row + 20 - shift) % 20) as f64 * SQUARE + offset(&parts.digits[half..]) + precision / 2.0;
+    let easting = (column + 1) as f64 * SQUARE + offset(&parts.easting) + precision / 2.0;
+    let row_northing = ((row + 20 - shift) % 20) as f64 * SQUARE + offset(&parts.northing) + precision / 2.0;
     // The band's southern edge: the northing it starts at, the rows repeating every 2000 km
     let south = -80.0 + band as f64 * 8.0;
+    let north = if parts.band == b'X' { 84.0 } else { south + 8.0 };
     let band_northing = to_utm(f64::from(zone) * 6.0 - 183.0, south, Some(zone))?.northing;
     let northing = row_northing + ROW_CYCLE * ((band_northing - row_northing - SQUARE) / ROW_CYCLE).ceil();
     let utm = Utm {
@@ -308,11 +361,15 @@ pub fn from_mgrs(text: &str) -> Result<MgrsPosition, MgrsError> {
         easting,
         northing,
     };
+    let lon_lat = from_utm(&utm)?;
+    // The middle of the square named, within the band but for half the square (a degree of latitude, 111 km)
+    let slack = precision / 2.0 / 111_000.0 + 1e-9;
 
-    Ok(MgrsPosition {
-        lon_lat: from_utm(&utm),
-        precision,
-    })
+    if lon_lat.y < south - slack || lon_lat.y > north + slack {
+        return Err(MgrsError::OutOfBand(text.to_owned()));
+    }
+
+    Ok(MgrsPosition { lon_lat, precision })
 }
 
 #[cfg(test)]
@@ -335,6 +392,10 @@ mod tests {
         for text in [
             "Paris",
             "31U DQ 482 11",
+            "31U DQ 1 234",
+            "32X NA",
+            "ZAH 12345 12345",
+            "61U DQ 1 1",
             "61U DQ",
             "31I DQ",
             "031U DQ",

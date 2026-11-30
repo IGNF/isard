@@ -29,7 +29,7 @@ data that needs it (`isard_tiles3d_bg.wasm`, 99 KB, a 3D tile's content decoded 
 `isard_points_bg.wasm`, 68 KB, the LAZ decoder of point clouds, and `isard_potree_bg.wasm` for Potree's Brotli nodes;
 `isard_sog_bg.wasm` for SOG splats; `isard_vector_tiles_bg.wasm`, 56 KB, the vector tiles read and those drawn as geometry;
 `isard_grid_bg.wasm`, 70 KB, GRIB2 and NetCDF files, with the first file `map.readGrids` reads or the first streets'
-wind) and two workers: `decoder.worker.js` decodes 3D Tiles and point clouds, `basemap.worker.js` draws vector
+wind; `isard_coordinate_grids_bg.wasm`, the MGRS grid and the CRS grids, with the first `addMgrsGrid` or `addCrsGrid`) and two workers: `decoder.worker.js` decodes 3D Tiles and point clouds, `basemap.worker.js` draws vector
 basemaps. It draws through WebGPU, which every current browser gives on most computers
 ([WebGPU on the computers](./devices#webgpu-on-the-computers)).
 

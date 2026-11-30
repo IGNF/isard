@@ -727,6 +727,35 @@
     },
     {
       "api": {
+        "module": "geodesy",
+        "record": true
+      },
+      "doc": "What a `.prj` (any WKT CRS) says (`isard_geodesy::file_crs`): the EPSG code it names, or that it is a projection\nmade from its parameters (`Converter.wkt`), and whether its axes put the latitude first; none of them for a CRS\nisard cannot place",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The EPSG code it names; undefined for a projection made from its parameters, or a CRS not placed",
+          "name": "code",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "Whether it is a projection isard makes from its parameters (`Converter.wkt`)",
+          "name": "projected",
+          "type": "bool"
+        },
+        {
+          "api": {},
+          "doc": "Whether its geographic CRS's axes put the latitude first (a WFS's output); a file's `.prj` is read longitude\nfirst whatever they say",
+          "name": "latitude_first",
+          "type": "bool"
+        }
+      ],
+      "kind": "struct",
+      "name": "WktRead"
+    },
+    {
+      "api": {
         "function": true,
         "module": "geodesy"
       },
@@ -772,7 +801,7 @@
         "takes": "Utm"
       },
       "async": false,
-      "doc": "A UTM position's longitude and latitude",
+      "doc": "A UTM position's longitude and latitude. Throws for a zone out of 1 to 60\n\n# Errors\nA zone out of 1 to 60.",
       "export": "fromUtm",
       "flags": [],
       "kind": "function",
@@ -795,7 +824,7 @@
           "type": "f64"
         }
       ],
-      "returns": "JsValue"
+      "returns": "Result<JsValue, JsError>"
     },
     {
       "api": {
@@ -815,6 +844,26 @@
         }
       ],
       "returns": "String"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "geodesy",
+        "returns": "WktRead"
+      },
+      "async": false,
+      "doc": "What a `.prj` (any WKT CRS) says (`WktRead`)",
+      "export": "readWkt",
+      "flags": [],
+      "kind": "function",
+      "name": "read_wkt",
+      "params": [
+        {
+          "name": "text",
+          "type": "&str"
+        }
+      ],
+      "returns": "JsValue"
     },
     {
       "api": {
@@ -879,7 +928,7 @@
         "returns": "Utm"
       },
       "async": false,
-      "doc": "A position in UTM: its zone's, or another `zone`'s (a line drawn across a zone's edge). Throws out of 80° S to\n84° N\n\n# Errors\nA latitude out of UTM's.",
+      "doc": "A position in UTM: its zone's, or another `zone`'s (a line drawn across a zone's edge). Throws out of 80° S to\n84° N, and for a zone out of 1 to 60\n\n# Errors\nA latitude out of UTM's.",
       "export": "toUtm",
       "flags": [],
       "kind": "function",

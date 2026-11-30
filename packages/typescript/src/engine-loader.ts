@@ -71,6 +71,7 @@ export type AssetFile =
   | 'isard_basis_bg.wasm'
   | 'isard_vector_tiles_bg.wasm'
   | 'isard_grid_bg.wasm'
+  | 'isard_coordinate_grids_bg.wasm'
   | 'decoder.worker.js'
   | 'basemap.worker.js';
 
@@ -119,6 +120,8 @@ export const assetUrl = (
       return new URL('./isard_vector_tiles_bg.wasm', import.meta.url);
     case 'isard_grid_bg.wasm':
       return new URL('./isard_grid_bg.wasm', import.meta.url);
+    case 'isard_coordinate_grids_bg.wasm':
+      return new URL('./isard_coordinate_grids_bg.wasm', import.meta.url);
     case 'decoder.worker.js':
       return new URL('./decoder.worker.js', import.meta.url);
     default:
@@ -134,7 +137,7 @@ export const engineUrl = (options: Pick<GeoMapOptions, 'webgpuWasmUrl' | 'assets
 const compileEngine = (url: string | URL): Promise<WebAssembly.Module> => {
   if (compiled) return compiled;
 
-  const compiling = compile(url).catch((error: unknown) => {
+  const compiling = compileModule(url, 'the engine').catch((error: unknown) => {
     // A later call tries again (a network error, a wrong URL fixed)
     compiled = undefined;
     throw error;
@@ -166,11 +169,12 @@ export const loadEngine = (url: string | URL): Promise<Bindings> => {
   return loading;
 };
 
-const compile = async (url: string | URL): Promise<WebAssembly.Module> => {
+/** Downloads and compiles a WebAssembly module of isard (`what` names it in the error: the engine, a page fails there
+ * first) */
+export const compileModule = async (url: string | URL, what: string): Promise<WebAssembly.Module> => {
   const response = await request(url);
 
-  // The engine named: a page fails here first
-  if (!response.ok) throw new Error(`isard: failed to load the engine from ${url}: ${response.status}`);
+  if (!response.ok) throw new Error(`isard: failed to load ${what} from ${url}: ${response.status}`);
   try {
     return await WebAssembly.compileStreaming(response.clone());
   } catch {
@@ -244,6 +248,11 @@ export const gridUrl = (options: Pick<GeoMapOptions, 'gridWasmUrl' | 'assetsUrl'
 
   return base ? new URL(url, base).href : String(url);
 };
+
+/** Where the page loads the coordinate grids module from (`isard_coordinate_grids_bg.wasm`: the MGRS grid's and a
+ * CRS grid's lines and labels), with the first grid: in `assetsUrl`, or next to the module */
+export const coordinateGridsUrl = (options: Pick<GeoMapOptions, 'assetsUrl'>): string | URL =>
+  assetUrl('isard_coordinate_grids_bg.wasm', undefined, options.assetsUrl);
 
 /** The decoding workers of 3D Tiles and point clouds, unless turned off (`workers: false` or 0, or no workers in this
  * environment); without a count, as many as the map's starting quality allows */

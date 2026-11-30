@@ -54,6 +54,7 @@ import {
   followWfs,
 } from './data/follow-wfs.ts';
 import {
+  coordinateGridsUrl,
   destroyedEngine,
   type EngineClass,
   engineUrl,
@@ -204,6 +205,8 @@ export class GeoMap extends GeoMapApi {
   readonly vectorTilesUrl: string;
   /** @internal Where the workers load the grid module from (`isard_grid_bg.wasm`) */
   readonly gridUrl: string;
+  /** @internal Where the page loads the coordinate grids module from (`isard_coordinate_grids_bg.wasm`) */
+  readonly coordinateGridsUrl: string | URL;
   /** The GPU is lost (the WebGPU device): nothing is drawn until a new engine is there */
   private lost = false;
   private gone = false;
@@ -289,6 +292,7 @@ export class GeoMap extends GeoMapApi {
 
     this.vectorTilesUrl = vectorTilesUrl(options);
     this.gridUrl = gridUrl(options);
+    this.coordinateGridsUrl = coordinateGridsUrl(options);
 
     this.workers = new MapWorkers(
       workerUrl,

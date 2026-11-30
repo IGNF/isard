@@ -8,7 +8,9 @@ export interface ScaleOptions {
   maxWidth?: number;
 }
 
-/** The round length shown for at most `metres` (1, 2 or 5 times a power of ten) */
+/** The round length shown for at most `metres` (1, 2 or 5 times a power of ten). Written twice until the widgets'
+ * slice: `isard_layers::coordinate_grids::crs::round_length` is the same rule, for the CRS grids' steps; both go to
+ * `isard-widgets` (slice 25 of the migration), the scale not loading the grids' module for it */
 export const roundLength = (metres: number): number => {
   const power = 10 ** Math.floor(Math.log10(metres));
   const step = [5, 2, 1].find((s) => s * power <= metres) ?? 1;

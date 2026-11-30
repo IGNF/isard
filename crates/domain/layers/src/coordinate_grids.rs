@@ -10,9 +10,9 @@ pub mod mgrs;
 
 use glam::DVec2;
 
-/// What a grid draws over the view: lines of points and labels, in longitudes and latitudes (degrees)
+/// What a grid draws over a view: lines of points and labels, in longitudes and latitudes (degrees), and its step
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct GridLines {
+pub struct GridDrawing {
     /// Every line's points, one after the other
     pub points: Vec<DVec2>,
     /// Where each line starts in `points`; a line ends where the next starts
@@ -23,7 +23,7 @@ pub struct GridLines {
     pub spacing: f64,
 }
 
-impl GridLines {
+impl GridDrawing {
     /// Adds a line of points (two at least)
     fn push_line(&mut self, line: impl IntoIterator<Item = DVec2>) {
         self.starts.push(self.points.len() as u32);
@@ -73,7 +73,7 @@ pub enum LabelKind {
 
 /// The view a grid is drawn for
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct View {
+pub struct GridView {
     /// Its western edge, a longitude (degrees), as the map gives its bounds (`getBounds`)
     pub west: f64,
     /// Its southern edge, a latitude
