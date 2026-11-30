@@ -11,8 +11,11 @@ use super::network::{Shared, Wake};
 use super::target::MapTarget;
 use isard_layers::city::RoofMode;
 use isard_layers::maplibre_style::{Drawn, Style};
+use isard_layers::vector_tiles::download::download;
 use isard_layers::vector_tiles::prepare::{PreparedTile, prepare};
 use isard_layers::vector_tiles::styles::TileAt;
+use isard_system::Priority;
+use isard_system::native::{Thread, block_on};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -308,8 +311,7 @@ fn nested((za, xa, ya): Tile, (zb, xb, yb): Tile) -> bool {
 pub fn tile_template<'a>(http: &Shared, template: &'a OnceLock<Option<String>>) -> Option<&'a str> {
     template
         .get_or_init(|| {
-            let (status, body) = http.get(TILEJSON)?;
-            let json: serde_json::Value = serde_json::from_slice(&body).ok().filter(|_| status == 200)?;
+            let json: serde_json::Value = serde_json::from_slice(&http.get(TILEJSON)?).ok()?;
 
             json["tiles"][0].as_str().map(str::to_owned)
         })
@@ -320,8 +322,8 @@ pub fn tile_template<'a>(http: &Shared, template: &'a OnceLock<Option<String>>) 
 fn extrusion_layers<'a>(http: &Shared, style: &'a OnceLock<Option<Style>>) -> Option<&'a Style> {
     style
         .get_or_init(|| {
-            let (status, body) = http.get(STYLE)?;
-            let text = std::str::from_utf8(&body).ok().filter(|_| status == 200)?;
+            let body = http.get(STYLE)?;
+            let text = std::str::from_utf8(&body).ok()?;
             // A style it cannot read: no buildings, said once
             let mut style = Style::parse(text)
                 .inspect_err(|error| isard_wgpu::host::warn(&format!("buildings: {STYLE}: {error}")))
@@ -335,19 +337,14 @@ fn extrusion_layers<'a>(http: &Shared, style: &'a OnceLock<Option<Style>>) -> Op
 }
 
 /// A tile prepared from its source tile (that of the source's deepest level past it): its buildings styled, cut to it
-/// and made ready for the GPU; None if it could not be fetched or read
+/// and made ready for the GPU; None if it could not be downloaded (`vector_tiles::download`, as the workers do) or read
 fn prepare_tile(http: &Shared, template: &str, style: &Style, (z, x, y): Tile) -> Option<PreparedTile> {
     let d = z.saturating_sub(SOURCE_MAX_ZOOM);
     let url = template
         .replace("{z}", &(z - d).to_string())
         .replace("{x}", &(x >> d).to_string())
         .replace("{y}", &(y >> d).to_string());
-    let (status, body) = http.get(&url)?;
-
-    if status != 200 {
-        return None;
-    }
-
+    let body = block_on(download(http, &Thread, &url, Priority::Auto)).ok()??;
     let at = TileAt {
         z,
         x,

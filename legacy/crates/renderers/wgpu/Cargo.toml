@@ -35,6 +35,8 @@ tiles3d = { package = "isard-tiles3d", path = "../../tiles3d", default-features 
 # The browser: its host (`host::web`), and the layers whose tiles the page's decoding workers load (3D Tiles, models,
 # point clouds)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+# The page's request rules (`setRequestHeaders`, `setAllowedOrigins`)
+isard-system = { path = "../../../../crates/systems/system", features = ["web"] }
 js-sys.workspace = true
 # The browser's WebGPU
 wgpu = { version = "=30.0.2", default-features = false, features = ["webgpu", "wgsl"] }
@@ -73,6 +75,8 @@ isard-scene = { path = "../../scene", features = ["basis"] }
 lidar = { package = "isard-lidar", path = "../../lidar", features = ["brotli", "laz"] }
 
 [dev-dependencies]
+# A network's answer, as the native test's network gives it (`isard_system::Answer`)
+isard-system = { path = "../../../../crates/systems/system" }
 # The scenes both renderers' tests draw (`legacy/crates/renderers/scenes`)
 isard-test-scenes = { path = "../scenes" }
 # Every WGSL module validated as WebGPU takes it (`render/shaders.rs`'s tests): the version wgpu uses

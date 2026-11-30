@@ -29,6 +29,7 @@ use isard_scene::depth_copy::{DepthCopy, Due};
 use isard_scene::graph::{Scene, Targets, depth_node, walk};
 use isard_scene::ground::{Grid, Look};
 use isard_scene::shadows::{Shadows, Sun};
+use isard_system::native::{Network, cache_folder};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
@@ -447,7 +448,14 @@ impl Drawing {
         let mut backdrop = Backdrop::new(gpu, grid);
         let shadows = Shadows::new(gpu, sun(options.night));
         let view = &options.view;
-        let http = network::Http::new(if options.cache { network::cache_folder() } else { None });
+        let http = Network::new(
+            network::USER_AGENT,
+            if options.cache {
+                cache_folder("isard-native")
+            } else {
+                None
+            },
+        );
 
         set_network(Some(Rc::new(network::Requests::new(&http, wake))));
         set_decoder(Some(Rc::new(images::Images::new(super::available_threads() / 2, wake))));

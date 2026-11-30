@@ -236,7 +236,10 @@ export const BUDGETS = {
   // 169.5 a tile prepared there in one call (`isard-layers::vector_tiles::prepare`): 161.4 KB measured. The growth
   //       accepted by Kevin on 2026-11-30: the cut and tessellation moved from the worker's TypeScript into the module
   //       (worker -1.8 KB), the vectors job up to 2.5 times faster                                          +15.7
-  'isard_vector_tiles_bg.wasm': 169.5,
+  // 180.3 the vector tiles downloaded there, through the `Fetch` port (`isard-system::web`: the worker's `fetch`, its
+  //       timeouts, the page's request rules; wasm-bindgen's futures), the worker's TypeScript download gone:
+  //       171.8 KB measured                                                                                  +10.8
+  'isard_vector_tiles_bg.wasm': 180.3,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7
@@ -300,7 +303,9 @@ export const BUDGETS = {
   //      measured)                                                                                            +0.2
   // 27.3 the vector tiles module's styles (`VectorStyle`, `styleVectorTile`, `StyledVectorTile`: 26.0 KB
   //      measured)                                                                                            +1.6
-  'other bindings': 27.3,
+  // 29.8 the vector tiles module's downloads (`downloadVectorTile`: wasm-bindgen's promises, its
+  //      abort and timers; 28.4 KB measured)                                                                  +2.5
+  'other bindings': 29.8,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2

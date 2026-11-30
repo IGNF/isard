@@ -126,6 +126,23 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   levels are simplified by the same function, by their distance to the line as before. The vector tiles module is 14.9 KB larger gzipped (161.4 KB), the basemap worker 1.8 KB
   lighter.
 
+- The vector tiles are downloaded in Rust, through the `Fetch` port of the new `isard-system` crate
+  (`crates/systems/system`, the target's systems level: the ports `Fetch` and `Clock`, the browser's implementation
+  behind its `web` feature, the native one behind `native`). `isard-layers::vector_tiles::download` gives a tile's
+  bytes with today's rules (given up after 10 s without an answer or 120 s for the body, an error status asked again
+  after 400 then 800 ms), and runs in the basemap workers' vector tiles module (`downloadVectorTile`, with the page's
+  request headers and allowed origins) as in the native application's buildings and labels. A 410 is now no tile there, as for the engine's tiles (it was an error, asked again twice). A
+  download is aborted with the job that asked for it when no other job waits on the same tile, and with every download
+  of the module when it traps (the module started again, the tile asked again later). The worker's TypeScript download
+  of the vector tiles (its timeouts and retries) is gone; the images of a style's raster sources keep theirs, until
+  the `ImageDecode` port hands the browser's response to `createImageBitmap`; the worker's cache of decoded tiles stays, shared by the labels, trees and images of tiles. Natively, the buildings' and
+  labels' tiles wait 10 s for an answer (each step: name, connection, request, answer) and 120 s for the whole body, as
+  in the browser, where every request waited 30 s for everything; the application's requests say `isard-native/`
+  and its version. The native application's HTTP client and disk cache moved to `isard_system::native::Network`, and
+  the page's request rules of the engine's module to `isard_system::web::rules`. A tile's body is handed to
+  the worker as the browser gives it, never copied into the module's memory on the way. The vector tiles module is
+  10.4 KB larger gzipped (171.8 KB).
+
 ### Fixed
 
 - 3D Tiles, Gaussian splats and models drawn again in Firefox with WebGPU: the splats drawn off the frame left group

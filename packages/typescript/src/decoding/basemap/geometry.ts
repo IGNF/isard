@@ -61,7 +61,7 @@ const ROOF_MODES: Record<RoofMode, Roofs> = { data: Roofs.Data, generated: Roofs
 const sourceTile = async (r: Renderer, work: WorkOf<'vectors'>) => {
   const { z, x, y, id, priority } = work;
   const d = Math.max(0, z - r.maxzoom);
-  const layers = await tile(tileUrl(r.tiles, z - d, Math.floor(x / 2 ** d), Math.floor(y / 2 ** d)), priority);
+  const layers = await tile(tileUrl(r.tiles, z - d, Math.floor(x / 2 ** d), Math.floor(y / 2 ** d)), priority, id);
 
   if (aborted.has(id)) return undefined;
   if (!(await loadVectorTilesModule()))

@@ -31,7 +31,7 @@ import { decodeGrids } from '../weather/grid-module.ts';
 import { furniture } from '../city/worker/furniture.ts';
 import { tileStyles, tileVectors } from '../decoding/basemap/geometry.ts';
 import { polygons } from '../decoding/basemap/polygons.ts';
-import { loadVectorTilesModule, vectorTilesModule } from '../decoding/basemap/module.ts';
+import { loadVectorTilesModule, sendRulesToModule, vectorTilesModule } from '../decoding/basemap/module.ts';
 import { labels } from '../cartography/worker/labels.ts';
 import { lamps } from '../city/worker/lamps.ts';
 import type {
@@ -45,6 +45,7 @@ import type {
 import { render } from '../cartography/worker/raster.ts';
 import { streetFlowOf } from '../weather/worker/street.ts';
 import {
+  abortDownloads,
   aborted,
   active,
   cache,
@@ -140,6 +141,7 @@ postRequestTimings();
 self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   if (data.type === 'requests') {
     setRequestRules(data.rules);
+    sendRulesToModule();
 
     return;
   }
@@ -189,6 +191,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   if (data.type === 'abort') {
     // An abort that arrives after the answer is ignored
     if (active.has(data.id)) aborted.add(data.id);
+    abortDownloads(data.id);
     controllers.get(data.id)?.abort();
 
     return;

@@ -1,0 +1,28 @@
+//! What isard asks of the outside world, and how the browser and a native application give it.
+//!
+//! - `ports`: the traits the other crates call, without knowing where they run: `Fetch` (the bytes at a URL) and
+//!   `Clock` (a wait). The others decided in `docs/contribute/target.md` (`Tasks`, `ImageDecode`, `Cache`) come with
+//!   their first user.
+//! - `web` (feature `web`): the browser's, from a page or a worker: `fetch` with the page's request rules, `setTimeout`.
+//! - `native` (feature `native`): HTTPS on the calling thread with a cache on disk, the thread's own sleep.
+//!
+//! A crate that downloads takes an `impl Fetch`; the entry point (a WebAssembly module of `bindings/`, the native
+//! application) chooses the implementation. Only here do `web_sys`, `js_sys` and the network appear.
+
+pub mod ports;
+
+#[cfg(feature = "native")]
+pub mod native;
+#[cfg(feature = "web")]
+pub mod web;
+
+pub use ports::clock::Clock;
+pub use ports::fetch::{Answer, Fetch, FetchError, Priority, Request, Timeout};
+
+/// FNV-1a, 64 bits: the name of a cached answer's file natively, the fingerprint of a source's blank tiles
+#[must_use]
+pub fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
