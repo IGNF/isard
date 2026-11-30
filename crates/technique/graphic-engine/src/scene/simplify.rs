@@ -1,6 +1,7 @@
-//! Lines simplified (Douglas–Peucker): the points dropped that lie within a tolerance of the segment between the
-//! points kept around them. A sequence of photos every few metres drawn as many pieces under a pixel, each as wide as
-//! the line, would cover a pixel ten times over; a network's lines are drawn at each zoom with the points that show.
+//! Lines simplified (Douglas–Peucker): the points dropped that lie within a tolerance of the points kept around them,
+//! measured to the segment between them (a vector tile's lines) or to the line through them (a network's levels). A
+//! sequence of photos every few metres drawn as many pieces under a pixel, each as wide as the line, would cover a
+//! pixel ten times over; a network's lines are drawn at each zoom with the points that show.
 
 use glam::DVec2;
 
@@ -12,17 +13,76 @@ pub struct Scratch {
     stack: Vec<(usize, usize)>,
 }
 
-/// A line's points kept farther than `tolerance` from the segment between the points kept around them, its ends always,
+/// How far a point lies from the points kept around it
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Distance {
+    /// From the segment between them: a point past a segment's end, where a line turns back, is kept (the vector
+    /// tiles' lines, as the SDK's TypeScript cut measured them)
+    ToSegment,
+    /// From the line through them (a network's levels of detail)
+    ToLine,
+}
+
+/// A line's points kept farther than `tolerance` (`distance`) from the points kept around them, its ends always,
 /// pushed onto `out`
-pub fn simplify_into(points: &[DVec2], tolerance: f64, out: &mut Vec<DVec2>, scratch: &mut Scratch) {
+pub fn simplify_into(
+    points: &[DVec2],
+    tolerance: f64,
+    distance: Distance,
+    out: &mut Vec<DVec2>,
+    scratch: &mut Scratch,
+) {
+    match distance {
+        // Compared squared: no square root a point
+        Distance::ToSegment => simplify_by(points, tolerance * tolerance, out, scratch, |d| {
+            let length = d.x * d.x + d.y * d.y;
+
+            move |v: DVec2| {
+                // Where the point projects along the segment, held to it: `clamp`'s checks cost a network's levels
+                // 3 % more
+                #[expect(
+                    clippy::manual_clamp,
+                    reason = "the same numbers as clamp, without its checks, in the hot loop"
+                )]
+                let t = if length > 0.0 {
+                    ((v.x * d.x + v.y * d.y) / length).min(1.0).max(0.0)
+                } else {
+                    0.0
+                };
+                let (ox, oy) = (v.x - t * d.x, v.y - t * d.y);
+
+                ox * ox + oy * oy
+            }
+        }),
+        Distance::ToLine => simplify_by(points, tolerance, out, scratch, |chord| {
+            let length = chord.length();
+
+            move |v: DVec2| {
+                if length > 0.0 {
+                    (v.perp_dot(chord) / length).abs()
+                } else {
+                    v.length()
+                }
+            }
+        }),
+    }
+}
+
+/// `simplify_into`, a point kept when `measure` (made for the chord from a kept point to the next) gives more than
+/// `threshold` for it, the farthest first
+fn simplify_by<M: Fn(DVec2) -> f64>(
+    points: &[DVec2],
+    threshold: f64,
+    out: &mut Vec<DVec2>,
+    scratch: &mut Scratch,
+    measure: impl Fn(DVec2) -> M,
+) {
     if points.len() <= 2 {
         out.extend_from_slice(points);
         return;
     }
 
     let Scratch { keep, stack } = scratch;
-    // Distances compared squared: no square root a point
-    let square = tolerance * tolerance;
 
     keep.clear();
     keep.resize(points.len(), false);
@@ -31,27 +91,13 @@ pub fn simplify_into(points: &[DVec2], tolerance: f64, out: &mut Vec<DVec2>, scr
     stack.push((0, points.len() - 1));
     while let Some((a, b)) = stack.pop() {
         let pa = points[a];
-        let d = points[b] - pa;
-        let length = d.x * d.x + d.y * d.y;
-        // The point between them farthest from the segment a–b (from `pa` if they are the same point), if past the
-        // tolerance
+        let off = measure(points[b] - pa);
+        // The point between them farthest from the chord a–b, if past the threshold
         let mut far = None;
-        let mut farthest = square;
+        let mut farthest = threshold;
 
         for (i, &p) in points.iter().enumerate().take(b).skip(a + 1) {
-            let v = p - pa;
-            // Where the point projects along the segment, held to it: `clamp`'s checks cost a network's levels 3 % more
-            #[expect(
-                clippy::manual_clamp,
-                reason = "the same numbers as clamp, without its checks, in the hot loop"
-            )]
-            let t = if length > 0.0 {
-                ((v.x * d.x + v.y * d.y) / length).min(1.0).max(0.0)
-            } else {
-                0.0
-            };
-            let (ox, oy) = (v.x - t * d.x, v.y - t * d.y);
-            let distance = ox * ox + oy * oy;
+            let distance = off(p - pa);
 
             if distance > farthest {
                 far = Some(i);
@@ -74,7 +120,13 @@ mod tests {
     fn simplify(points: &[DVec2], tolerance: f64) -> Vec<DVec2> {
         let mut out = Vec::new();
 
-        simplify_into(points, tolerance, &mut out, &mut Scratch::default());
+        simplify_into(
+            points,
+            tolerance,
+            Distance::ToSegment,
+            &mut out,
+            &mut Scratch::default(),
+        );
 
         out
     }
@@ -114,5 +166,11 @@ mod tests {
         let line = [DVec2::new(0.0, 0.0), DVec2::new(10.0, 0.0), DVec2::new(5.0, 0.0)];
 
         assert_eq!(simplify(&line, 1.0), line);
+
+        // From the line through its ends: dropped (a network's levels)
+        let mut out = Vec::new();
+
+        simplify_into(&line, 1.0, Distance::ToLine, &mut out, &mut Scratch::default());
+        assert_eq!(out, [line[0], line[2]]);
     }
 }

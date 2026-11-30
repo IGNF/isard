@@ -18,7 +18,7 @@ use glam::DVec2;
 use isard_geodesy::crs::web_mercator_metres_at;
 use isard_graphic_engine::scene::clip::{clip_line, clip_ring};
 use isard_graphic_engine::scene::shapes;
-use isard_graphic_engine::scene::simplify::{Scratch, simplify_into};
+use isard_graphic_engine::scene::simplify::{Distance, Scratch, simplify_into};
 
 /// The share of a tile's extent a line is simplified to: a quarter of a pixel, a tile drawn 512 pixels across at its
 /// zoom
@@ -315,7 +315,13 @@ impl Sink {
             }
             clip_line(&line, min, max, |clipped| {
                 run.clear();
-                simplify_into(clipped, extent * SIMPLIFY_EXTENT_SHARE, &mut run, &mut self.scratch);
+                simplify_into(
+                    clipped,
+                    extent * SIMPLIFY_EXTENT_SHARE,
+                    Distance::ToSegment,
+                    &mut run,
+                    &mut self.scratch,
+                );
 
                 let lines = &mut self.out.lines;
 

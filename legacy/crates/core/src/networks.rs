@@ -8,7 +8,7 @@ use isard_graphic_engine::scene::pieces;
 use crate::style::{RAMP_TEXELS, stops_of};
 use glam::DVec2;
 use isard_graphic_engine::scene::pieces::{Lines, Pieces};
-use isard_graphic_engine::scene::simplify::{Scratch, simplify_into};
+use isard_graphic_engine::scene::simplify::{Distance, Scratch, simplify_into};
 use std::borrow::Cow;
 
 /// Stored for a closed way: Infinity does not survive every driver's float textures (some read it back as 0); the
@@ -176,7 +176,13 @@ pub fn levels(nodes: &[DVec2], edges: &[u32], lines: Option<&Lines>, origin: DVe
 
             start.push(points.len() as u32);
             if end >= first + 2 && end <= finer_points.len() {
-                simplify_into(&finer_points[first..end], tolerance, &mut points, &mut scratch);
+                simplify_into(
+                    &finer_points[first..end],
+                    tolerance,
+                    Distance::ToLine,
+                    &mut points,
+                    &mut scratch,
+                );
             }
         }
         start.push(points.len() as u32);
@@ -268,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    fn the_levels_of_winding_tracks_keep_their_points_by_their_distance_to_the_segment() {
+    fn the_levels_of_winding_tracks_keep_their_points_by_their_distance_to_the_line() {
         // 200 tracks of 60 points each, some turning back on themselves
         let (count, per) = (200, 60);
         let r = noise(count * per * 2);
@@ -295,11 +301,10 @@ mod tests {
         let all = levels(&nodes, &edges, Some(&lines), DVec2::new(0.5, 0.3));
         let kept: Vec<(f64, usize)> = all.iter().map(|l| (l.max_zoom, l.pieces.pieces.len())).collect();
 
-        // The points simplified by their distance to the segment between those kept around them
-        // (`isard_graphic_engine::scene::simplify`, the vector tiles' too): a point past a segment's end, where a track
-        // turns back, is kept. By their distance to the line through them, the former simplification of the networks,
-        // these levels had 5,709 and 844 pieces
-        assert_eq!(kept, [(f64::INFINITY, 11_800), (11.0, 5_735), (9.0, 845)]);
+        // The points simplified by their distance to the line through those kept around them (`Distance::ToLine`), as
+        // the networks always were: by their distance to the segment, as the vector tiles' lines, these levels would
+        // have 5,735 and 845 pieces
+        assert_eq!(kept, [(f64::INFINITY, 11_800), (11.0, 5_709), (9.0, 844)]);
     }
 
     #[test]

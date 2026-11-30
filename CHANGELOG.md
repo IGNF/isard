@@ -123,8 +123,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (its `module` feature is gone). The geometry given to the engine is the former cut's, bit for bit, checked on
   recorded tiles by `tests/fixtures/vector-tile-geometry.json`, but for the generated roofs, built with the metres of
   `isard-geodesy`'s equator (a relative 1e-11 from before, a few roofs on the other side of a threshold). A network's
-  lines are simplified by the same function, a point kept by its distance to the segment between its neighbours, not
-  to the line through them. The vector tiles module is 14.9 KB larger gzipped (161.4 KB), the basemap worker 1.8 KB
+  levels are simplified by the same function, by their distance to the line as before. The vector tiles module is 14.9 KB larger gzipped (161.4 KB), the basemap worker 1.8 KB
   lighter.
 
 ### Fixed
