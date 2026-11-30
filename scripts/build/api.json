@@ -665,7 +665,7 @@
     },
     {
       "api": {
-        "module": "geodesy",
+        "module": "geodesy-texts",
         "record": true
       },
       "doc": "What `fromMgrs` reads: the position at the middle of the square it names, and that square's size",
@@ -690,7 +690,7 @@
     },
     {
       "api": {
-        "module": "geodesy",
+        "module": "geodesy-texts",
         "record": true
       },
       "doc": "A position in UTM",
@@ -727,26 +727,82 @@
     },
     {
       "api": {
-        "module": "geodesy",
+        "module": "geodesy-texts",
         "record": true
       },
-      "doc": "What a `.prj` (any WKT CRS) says (`isard_geodesy::file_crs`): the EPSG code it names, or that it is a projection\nmade from its parameters (`Converter.wkt`), and whether its axes put the latitude first; none of them for a CRS\nisard cannot place",
+      "doc": "What a `.prj` (any WKT CRS) says: the EPSG code it names, or the projection of its parameters (a Lambert Conformal\nConic or a Transverse Mercator, angles in degrees, lengths in metres), and whether its axes put the latitude first;\nno code and no method for a CRS isard cannot place",
       "fields": [
         {
           "api": {},
-          "doc": "The EPSG code it names; undefined for a projection made from its parameters, or a CRS not placed",
+          "doc": "The EPSG code it names; undefined for a projection of its parameters, or a CRS not placed",
           "name": "code",
           "type": "Option<u32>"
         },
         {
-          "api": {},
-          "doc": "Whether it is a projection isard makes from its parameters (`Converter.wkt`)",
-          "name": "projected",
-          "type": "bool"
+          "api": {
+            "ts": "'none' | 'conic' | 'transverse'"
+          },
+          "doc": "Its projection's method: `conic` or `transverse`; `none` for a code, or a CRS not placed",
+          "name": "method",
+          "type": "String"
         },
         {
           "api": {},
-          "doc": "Whether its geographic CRS's axes put the latitude first (a WFS's output); a file's `.prj` is read longitude\nfirst whatever they say",
+          "doc": "The ellipsoid's semi-major axis (metres) and flattening",
+          "name": "a",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "f",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The latitude and longitude of origin",
+          "name": "lat0",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "lon0",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "A conic's standard parallels",
+          "name": "lat1",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "lat2",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The scale on a transverse Mercator's central meridian",
+          "name": "k0",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The false easting and northing",
+          "name": "x0",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "y0",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Whether its geographic CRS's axes put the latitude first (a WFS's output, the IGN's shapefiles in EPSG:4326)",
           "name": "latitude_first",
           "type": "bool"
         }
@@ -776,7 +832,7 @@
     {
       "api": {
         "function": true,
-        "module": "geodesy",
+        "module": "geodesy-texts",
         "returns": "MgrsPosition"
       },
       "async": false,
@@ -796,7 +852,7 @@
     {
       "api": {
         "function": true,
-        "module": "geodesy",
+        "module": "geodesy-texts",
         "returns": "LonLat",
         "takes": "Utm"
       },
@@ -829,7 +885,7 @@
     {
       "api": {
         "function": true,
-        "module": "geodesy"
+        "module": "geodesy-texts"
       },
       "async": false,
       "doc": "The latitude band of a latitude: its letter, `C` (80° S) to `X` (84° N)",
@@ -848,11 +904,11 @@
     {
       "api": {
         "function": true,
-        "module": "geodesy",
+        "module": "geodesy-texts",
         "returns": "WktRead"
       },
       "async": false,
-      "doc": "What a `.prj` (any WKT CRS) says (`WktRead`)",
+      "doc": "What a `.prj` (any WKT CRS) says (`WktRead`), its text read once",
       "export": "readWkt",
       "flags": [],
       "kind": "function",
@@ -868,7 +924,7 @@
     {
       "api": {
         "function": true,
-        "module": "geodesy",
+        "module": "geodesy-texts",
         "takes": "Utm"
       },
       "async": false,
@@ -897,7 +953,7 @@
       "api": {
         "default": "precision = 5",
         "function": true,
-        "module": "geodesy"
+        "module": "geodesy-texts"
       },
       "async": false,
       "doc": "A position in MGRS, `precision` digits each (5: a metre, the default; 1: 10 km; 0: the square alone), as\n`31U DQ 52123 12345`. Throws out of 80° S to 84° N\n\n# Errors\nA latitude out of UTM's.",
@@ -924,7 +980,7 @@
     {
       "api": {
         "function": true,
-        "module": "geodesy",
+        "module": "geodesy-texts",
         "returns": "Utm"
       },
       "async": false,
@@ -952,7 +1008,7 @@
     {
       "api": {
         "function": true,
-        "module": "geodesy"
+        "module": "geodesy-texts"
       },
       "async": false,
       "doc": "The UTM zone of a position, Norway's and Svalbard's exceptions included",

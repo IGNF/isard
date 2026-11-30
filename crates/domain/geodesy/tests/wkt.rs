@@ -22,9 +22,9 @@ fn each_wkt_read_and_its_projection_as_proj_places_it() {
             let ok = match (read, expected) {
                 (None, None) => true,
                 (Some(WktCrs::Epsg(code)), Some(name)) => name == format!("EPSG:{code}"),
-                (Some(WktCrs::Projection(projection)), Some("projection")) => {
+                (Some(WktCrs::Projection(parameters)), Some("projection")) => {
                     let number = |key: &str| c[key].as_f64().unwrap();
-                    let xy = projection.forward(number("lon"), number("lat"));
+                    let xy = parameters.projection().forward(number("lon"), number("lat"));
 
                     (xy.x - number("x")).hypot(xy.y - number("y")) < tolerance
                 }

@@ -1,10 +1,9 @@
 //! The SDK's coordinate reference systems (`packages/typescript/src/geodesy/crs.ts`) on `isard-geodesy`'s
 //! projections: a point at a time (its two numbers left in `out`, no allocation), or an array of points converted in
-//! place, one call for all of them; the CRS a `.prj` describes.
+//! place, one call for all of them.
 
 use glam::DVec2;
 use isard_geodesy::crs::{Crs, area_of_use as area_of, epsg_code as code_of};
-use isard_geodesy::file_crs::{WktCrs, read_prj};
 use isard_geodesy::projection::{Conic, Ellipsoid, Projection, Transverse};
 use std::sync::atomic::{AtomicU64, Ordering};
 use wasm_bindgen::prelude::*;
@@ -41,41 +40,6 @@ pub fn area_of_use(code: u32) -> Option<Vec<f64>> {
     area_of(code).map(Vec::from)
 }
 
-/// What a `.prj` (any WKT CRS) says (`isard_geodesy::file_crs`): the EPSG code it names, or that it is a projection
-/// made from its parameters (`Converter.wkt`), and whether its axes put the latitude first; none of them for a CRS
-/// isard cannot place
-#[cfg(isard_api)]
-#[api(record, module = "geodesy")]
-pub struct WktRead {
-    /// The EPSG code it names; undefined for a projection made from its parameters, or a CRS not placed
-    code: Option<u32>,
-    /// Whether it is a projection isard makes from its parameters (`Converter.wkt`)
-    projected: bool,
-    /// Whether its geographic CRS's axes put the latitude first (a WFS's output); a file's `.prj` is read longitude
-    /// first whatever they say
-    latitude_first: bool,
-}
-
-/// What a `.prj` (any WKT CRS) says (`WktRead`)
-#[cfg_attr(isard_api, api(function, module = "geodesy", returns = "WktRead"))]
-#[wasm_bindgen(js_name = readWkt)]
-#[must_use]
-pub fn read_wkt(text: &str) -> Vec<f64> {
-    let prj = read_prj(text);
-    let code = match prj.crs {
-        Some(WktCrs::Epsg(code)) => f64::from(code),
-        _ => f64::NAN,
-    };
-    let projected = matches!(prj.crs, Some(WktCrs::Projection(_)));
-
-    // A record crosses as the numbers of its fields, NaN for no code, 0 or 1 for a flag: the facade makes the object
-    vec![
-        code,
-        f64::from(u8::from(projected)),
-        f64::from(u8::from(prj.latitude_first)),
-    ]
-}
-
 /// A CRS's conversions between longitudes and latitudes (degrees) and its coordinates
 #[wasm_bindgen]
 pub struct Converter {
@@ -94,16 +58,6 @@ impl Converter {
     #[must_use]
     pub fn epsg(code: u32) -> Option<Self> {
         Crs::from_epsg(code).map(Self::of)
-    }
-
-    /// The projection a `.prj` (any WKT CRS) makes from its parameters (`isard_geodesy::file_crs::read_prj`);
-    /// undefined for one that names its CRS instead, or one isard cannot place (`readWkt` says which)
-    #[must_use]
-    pub fn wkt(text: &str) -> Option<Self> {
-        match read_prj(text).crs? {
-            WktCrs::Projection(projection) => Some(Self::of(Crs::Projected(projection))),
-            WktCrs::Epsg(_) => None,
-        }
     }
 
     /// Lambert Conformal Conic (EPSG 9802) on the ellipsoid of semi-major axis `a` and flattening `f`

@@ -251,6 +251,7 @@ export const METHODS = [
   'geoPackageTile',
   'geoPackageTileOf',
   'geodesy',
+  'geodesyTexts',
   'geoidHeight',
   'geojson',
   'geometries',

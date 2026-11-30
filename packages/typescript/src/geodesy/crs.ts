@@ -294,14 +294,20 @@ const LAT_LON: Crs = { forward: ([lon, lat]) => [lat, lon], inverse: ([lat, lon]
  * other than WGS 84's (ED50, OSGB36, the NTF), a unit other than the metre (US feet), another method
  */
 export const crsOfWkt = (wkt: string, options: { axisOrder?: boolean } = {}): CrsLike | undefined => {
-  const { code, projected, latitudeFirst } = readWkt(wkt);
+  const read = readWkt(wkt);
+  const ellipsoid: [number, number] = [read.a, read.f];
 
-  if (options.axisOrder && latitudeFirst) return LAT_LON;
-  if (code !== undefined) return `EPSG:${code}`;
+  if (options.axisOrder && read.latitudeFirst) return LAT_LON;
+  if (read.code !== undefined) return `EPSG:${read.code}`;
+  if (read.method === 'conic') {
+    const { lat0, lon0, lat1, lat2, x0, y0 } = read;
 
-  const projection = projected ? Converter.wkt(wkt) : undefined;
+    return lambertConformalConic({ ellipsoid, lat0, lon0, lat1, lat2, x0, y0 });
+  }
 
-  return projection && converted(projection);
+  return read.method === 'transverse'
+    ? transverseMercator({ ellipsoid, lon0: read.lon0, k0: read.k0, x0: read.x0, y0: read.y0 })
+    : undefined;
 };
 
 /** The name in the legacy `crs` member of GeoJSON (`{ type: 'name', properties: { name } }`), if any */

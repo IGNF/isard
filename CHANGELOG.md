@@ -134,7 +134,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `isard-layers::coordinate_grids`, a view's in one call, in a module of their own fetched with the first grid
   (`isard_coordinate_grids_bg.wasm`): their lines drawn once it is there (`MgrsGrid.ready`, `CrsGrid.ready`). Far out,
   the MGRS grid draws the zones and bands of the whole Earth, made once, instead of those in view at every move.
-  `crsOfWkt` reads a `.prj` longitude first unless `{ axisOrder: true }` (the shapefiles do, as their `.prj` says).
+  MGRS and the `.prj` reading are a second embedded module (`isard_geodesy_texts`), compiled at their first call, so
+  that a CRS's first conversion compiles the projections alone, as before. `crsOfWkt` reads a `.prj` longitude first
+  unless `{ axisOrder: true }`: a GeoPackage's coordinates are x then y, but shapefiles keep the order their `.prj`'s
+  axes give (the IGN's ADMIN EXPRESS communes in EPSG:4326 are written latitude first).
   Checked against PROJ, proj4js's `mgrs` and what the SDK drew before (`tests/fixtures/mgrs.json`, `wkt.json`,
   `coordinate-grids.json`, made by `scripts/test/*-fixture.ts`, read by the Rust and the TypeScript tests). The
   TypeScript `geodesy/mgrs.ts`, `geodesy/prj.ts`, `cartography/mgrs-grid.ts` and `cartography/crs-grid.ts` removed.

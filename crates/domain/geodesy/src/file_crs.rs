@@ -132,8 +132,63 @@ pub fn geoid_by_default(code: Option<u32>, wkt: Option<&str>) -> bool {
 pub enum WktCrs {
     /// A CRS named by its EPSG code (built in or not: `crs::Crs::from_epsg` says)
     Epsg(u32),
-    /// A projection made from the WKT's parameters, in metres on a datum taken as WGS 84
-    Projection(Projection),
+    /// A projection of the WKT's parameters, in metres on a datum taken as WGS 84
+    Projection(ProjectionParameters),
+}
+
+/// The projection methods a `.prj` is made into
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Method {
+    /// Lambert Conformal Conic, one or two standard parallels (EPSG 9801, 9802)
+    Conic,
+    /// Transverse Mercator (EPSG 9807)
+    Transverse,
+}
+
+/// A projection as a `.prj` gives it: its method and parameters (angles in degrees, lengths in metres), so that the SDK
+/// makes it with the geodesy module's `Converter.lcc` or `tm` (`projection` here)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ProjectionParameters {
+    /// Conic or transverse Mercator
+    pub method: Method,
+    /// The ellipsoid's semi-major axis
+    pub a: f64,
+    /// Its flattening
+    pub f: f64,
+    /// The latitude of origin (a transverse Mercator's is 0)
+    pub lat0: f64,
+    /// The longitude of origin, the central meridian
+    pub lon0: f64,
+    /// A conic's first standard parallel
+    pub lat1: f64,
+    /// Its second
+    pub lat2: f64,
+    /// The scale on a transverse Mercator's central meridian
+    pub k0: f64,
+    /// The false easting
+    pub x0: f64,
+    /// The false northing
+    pub y0: f64,
+}
+
+impl ProjectionParameters {
+    /// The projection itself
+    #[must_use]
+    pub fn projection(&self) -> Projection {
+        let ellipsoid = Ellipsoid::new(self.a, self.f);
+
+        match self.method {
+            Method::Conic => Projection::Conic(Conic::new(
+                ellipsoid,
+                (self.lat0, self.lon0),
+                (self.lat1, self.lat2),
+                (self.x0, self.y0),
+            )),
+            Method::Transverse => {
+                Projection::Transverse(Transverse::new(ellipsoid, self.lon0, self.k0, (self.x0, self.y0)))
+            }
+        }
+    }
 }
 
 /// Whether a node is a geographic CRS
@@ -278,7 +333,7 @@ fn projection_of(root: &Node) -> Option<WktCrs> {
         let a = s.values.get(1)?.number()?;
         let inverse = s.values.get(2)?.number()?;
 
-        (inverse > 0.0).then(|| Ellipsoid::new(a, 1.0 / inverse))
+        (inverse > 0.0).then(|| (a, 1.0 / inverse))
     });
     let method = root
         .child("PROJECTION")
@@ -302,22 +357,30 @@ fn projection_of(root: &Node) -> Option<WktCrs> {
     let y0 = parameter(&["falsenorthing"]).unwrap_or(0.0);
     let lon0 = parameter(&["centralmeridian", "longitudeofcenter", "longitudeoforigin"]).unwrap_or(0.0);
     let lat0 = parameter(&["latitudeoforigin", "latitudeofcenter"]).unwrap_or(0.0);
-    let ellipsoid = ellipsoid.unwrap_or(Ellipsoid::GRS80);
+    let (a, f) = ellipsoid.unwrap_or((Ellipsoid::GRS80.a, 1.0 / 298.257_222_101));
+    let parameters = |method, lat1, lat2, k0| ProjectionParameters {
+        method,
+        a,
+        f,
+        lat0,
+        lon0,
+        lat1,
+        lat2,
+        k0,
+        x0,
+        y0,
+    };
 
     if method.starts_with("lambertconformalconic")
         && (parameter(&["scalefactor"]).unwrap_or(1.0) - 1.0).abs() < f64::EPSILON
     {
         let lat1 = parameter(&["standardparallel1"]).unwrap_or(lat0);
         let lat2 = parameter(&["standardparallel2"]).unwrap_or(lat1);
-        let conic = Conic::new(ellipsoid, (lat0, lon0), (lat1, lat2), (x0, y0));
-
-        return Some(WktCrs::Projection(Projection::Conic(conic)));
+        return Some(WktCrs::Projection(parameters(Method::Conic, lat1, lat2, 1.0)));
     }
     if method == "transversemercator" && lat0 == 0.0 {
         let k0 = parameter(&["scalefactor"]).unwrap_or(1.0);
-        let transverse = Transverse::new(ellipsoid, lon0, k0, (x0, y0));
-
-        return Some(WktCrs::Projection(Projection::Transverse(transverse)));
+        return Some(WktCrs::Projection(parameters(Method::Transverse, 0.0, 0.0, k0)));
     }
     if method.starts_with("mercatorauxiliarysphere") || method.starts_with("popularvisualisation") {
         return Some(WktCrs::Epsg(3857));

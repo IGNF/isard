@@ -5,9 +5,15 @@
  * that `getCrs`, `reproject` and the rest stay synchronous, without a URL to resolve, and a map without a CRS never
  * pays for them. A worker gets the page's compiled module in a message (`loadGeodesy`) instead, once the page has
  * compiled it (`onGeodesy`): the workers' bundles leave the bytes out.
+ *
+ * MGRS and the `.prj` reading are a second module (`bindings/geodesy-texts`, `wasm/isard_geodesy_texts_wasm.js`),
+ * embedded the same way and compiled at their first call (`geodesyTexts()`), so that a CRS's first conversion compiles
+ * the projections alone. The page alone uses it.
  */
 
 import { Converter, initSync, out } from '../wasm/isard_geodesy.js';
+import { initSync as initTexts } from '../wasm/isard_geodesy_texts.js';
+import embeddedTexts from '../wasm/isard_geodesy_texts_wasm.js';
 import embedded from '../wasm/isard_geodesy_wasm.js';
 
 export { Converter };
@@ -49,6 +55,17 @@ export const geodesy = (): void => {
   if (embedded === undefined)
     throw new Error('isard: the geodesy module is not loaded (a worker gets it from the page)');
   loadGeodesy(new WebAssembly.Module(decode(embedded)));
+};
+
+/** Whether the texts module is compiled */
+const texts = { ready: false };
+
+/** The texts module ready (MGRS, the `.prj` reading): compiled from the package's bytes at the first call, on the page */
+export const geodesyTexts = (): void => {
+  if (texts.ready) return;
+  if (embeddedTexts === undefined) throw new Error("isard: MGRS and the .prj reading are the page's, not a worker's");
+  initTexts({ module: new WebAssembly.Module(decode(embeddedTexts)) });
+  texts.ready = true;
 };
 
 /** Calls `f` with the compiled module, now if it is, else once a CRS has compiled it: what a worker is sent */

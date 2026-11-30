@@ -1,0 +1,23 @@
+[package]
+name = "isard-bindings-geodesy-texts"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The geodesy texts module (isard_geodesy_texts_bg.wasm): MGRS positions written and read and a .prj's CRS, isard-geodesy's exposed to JavaScript, compiled at their first use"
+
+# One WebAssembly file, built by scripts/build/build.ts and embedded in the package
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+isard-geodesy = { path = "../../crates/domain/geodesy" }
+# A longitude and latitude given back as a JavaScript array
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

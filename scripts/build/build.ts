@@ -112,11 +112,18 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     crate: 'isard_bindings_geodesy',
     cargo: ['-p', 'isard-bindings-geodesy'],
     // Embedded in the package as base64 (below), not a file next to the bundles
-    why: "the built-in CRSs of the SDK (`geodesy/crs.ts`) on crates/domain/geodesy, through bindings/geodesy, compiled at the package's import",
+    why: "the built-in CRSs of the SDK (`geodesy/crs.ts`) on crates/domain/geodesy, through bindings/geodesy, compiled at the first CRS's conversion",
+  },
+  {
+    name: 'isard_geodesy_texts',
+    crate: 'isard_bindings_geodesy_texts',
+    cargo: ['-p', 'isard-bindings-geodesy-texts'],
+    // Embedded in the package as base64 (below), not a file next to the bundles
+    why: 'MGRS and the .prj reading of the SDK (`geodesy/geodesy.api.ts`) on crates/domain/geodesy, through bindings/geodesy-texts, compiled at their first call',
   },
 ];
-/** The module embedded in the package, never fetched: not copied next to the bundles */
-const EMBEDDED = 'isard_geodesy';
+/** The modules embedded in the package, never fetched: not copied next to the bundles */
+const EMBEDDED = new Set(['isard_geodesy', 'isard_geodesy_texts']);
 const wasmOf = (name: string) => `${bindings}/${name}_bg.wasm`;
 
 // The bindings generator must be the version of the wasm-bindgen crate (Cargo.lock), or the module does not load
@@ -151,21 +158,26 @@ for (const { name, crate, cargo, bindgen = [], why } of MODULES) {
   optimized.push($`bun --bun ${wasmOpt} -O3 ${features} ${strip} ${wasmOf(name)} -o ${wasmOf(name)}`);
 }
 await Promise.all(optimized);
-// The geodesy module's bytes as a module of the package (`geodesy/module.ts` imports it): no file to fetch at the import
-writeFileSync(
-  join(root, bindings, 'isard_geodesy_wasm.js'),
-  `/** The geodesy module (crates/domain/geodesy, isard_geodesy_bg.wasm) in base64, made by scripts/build/build.ts */\nexport default '${readFileSync(join(root, wasmOf(EMBEDDED))).toString('base64')}';\n`,
-);
-writeFileSync(
-  join(root, bindings, 'isard_geodesy_wasm.d.ts'),
-  "/** The geodesy module in base64; undefined in a worker, which gets the page's compiled module */\ndeclare const wasm: string | undefined;\nexport default wasm;\n",
-);
+// The geodesy modules' bytes as modules of the package (`geodesy/module.ts` imports them): no file to fetch
+EMBEDDED.forEach((name) => {
+  writeFileSync(
+    join(root, bindings, `${name}_wasm.js`),
+    `/** ${name}_bg.wasm (crates/domain/geodesy) in base64, made by scripts/build/build.ts */\nexport default '${readFileSync(join(root, wasmOf(name))).toString('base64')}';\n`,
+  );
+  writeFileSync(
+    join(root, bindings, `${name}_wasm.d.ts`),
+    `/** ${name}_bg.wasm in base64; undefined in a worker's bundle */\ndeclare const wasm: string | undefined;\nexport default wasm;\n`,
+  );
+});
 
 /** The workers' bundles without the geodesy module's bytes: the page sends them its compiled module (`loadGeodesy`) */
 const withoutGeodesyBytes: Bun.BunPlugin = {
   name: 'without-geodesy-bytes',
   setup: (build) => {
-    build.onResolve({ filter: /isard_geodesy_wasm\.js$/ }, () => ({ path: 'geodesy-bytes', namespace: 'stub' }));
+    build.onResolve({ filter: /isard_geodesy(_texts)?_wasm\.js$/ }, () => ({
+      path: 'geodesy-bytes',
+      namespace: 'stub',
+    }));
     build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export default undefined;', loader: 'js' }));
   },
 };
@@ -217,7 +229,7 @@ const bundle = async (entries: string[], outdir: string, options: { split?: bool
 
   if (failed) throw new AggregateError(failed.logs, `bundling ${entries.join(', ')} failed`);
   mkdirSync(join(root, outdir), { recursive: true });
-  MODULES.filter(({ name }) => name !== EMBEDDED).forEach(({ name }) => {
+  MODULES.filter(({ name }) => !EMBEDDED.has(name)).forEach(({ name }) => {
     copyFileSync(join(root, wasmOf(name)), join(root, outdir, `${name}_bg.wasm`));
   });
 };
@@ -266,7 +278,7 @@ const buildPackage = async (): Promise<void> => {
   rmSync(dist, { recursive: true, force: true });
   await $`bunx tsc -p ${pkg}/tsconfig.build.json`;
   mkdirSync(join(dist, 'wasm'), { recursive: true });
-  [...MODULES.map(({ name }) => name), `${EMBEDDED}_wasm`].forEach((name) => {
+  [...MODULES.map(({ name }) => name), ...[...EMBEDDED].map((name) => `${name}_wasm`)].forEach((name) => {
     copyFileSync(join(root, bindings, `${name}.js`), join(dist, `wasm/${name}.js`));
 
     // Without `Symbol.dispose` (ES2025 lib), which fails the type check of applications on an older lib

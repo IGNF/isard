@@ -252,10 +252,12 @@ export const BUDGETS = {
    * `geodesy/crs.ts` on it), embedded in base64 in a module of the package and compiled at its import, with its bindings */
   // 32  set at the single implementation of the projections (#499): 30.4 KB measured (20 KB of WebAssembly, 27
   //     in base64, its bindings 3)
-  // 63.3 UTM and MGRS and a .prj's CRS computed there, the SDK's TypeScript of them removed (`isard_geodesy::{mgrs,
-  //      wkt, file_crs}`, slice 10 of the migration; the coordinate grids a module of their own): 60.3 KB
-  //      measured                                                                                         +31.3
-  isard_geodesy: 63.3,
+  isard_geodesy: 32,
+  /** The geodesy texts module (bindings/geodesy-texts on crates/domain/geodesy: MGRS written and read, a .prj's CRS),
+   * embedded in base64 in a module of the package and compiled at the first MGRS or .prj call, with its bindings */
+  // 50.4 set when MGRS and the .prj reading moved there from the SDK's TypeScript (slice 10 of the migration): 48.0 KB
+  //      measured (its WebAssembly 75 KB raw)
+  isard_geodesy_texts: 50.4,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */
@@ -413,6 +415,7 @@ export const checkSizes = (): boolean => {
     'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
     'isard_coordinate_grids_bg.wasm': ['isard_coordinate_grids_bg.wasm'],
     isard_geodesy: ['wasm/isard_geodesy_wasm.js', 'wasm/isard_geodesy.js'],
+    isard_geodesy_texts: ['wasm/isard_geodesy_texts_wasm.js', 'wasm/isard_geodesy_texts.js'],
     modules,
     bindings: ['wasm/isard_webgpu.js', 'wasm/isard_points.js'],
     'other bindings': [

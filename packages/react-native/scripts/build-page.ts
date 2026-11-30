@@ -44,7 +44,11 @@ const names = new Set<string>(['at']);
 
 /** The bindings of the modules isard's own functions wrap (`geodesy.api.ts`, the grids' layers): their classes are
  * isard's insides, not its API */
-const INSIDES = new Set(['wasm/isard_geodesy.d.ts', 'wasm/isard_coordinate_grids.d.ts']);
+const INSIDES = new Set([
+  'wasm/isard_geodesy.d.ts',
+  'wasm/isard_geodesy_texts.d.ts',
+  'wasm/isard_coordinate_grids.d.ts',
+]);
 
 for (const file of [...new Bun.Glob('**/*.d.ts').scanSync(dist)].filter((path) => !INSIDES.has(path))) {
   readFileSync(join(dist, file), 'utf8')

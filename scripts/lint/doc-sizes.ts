@@ -15,9 +15,9 @@ const root = join(import.meta.dir, '../..');
 const TOLERANCE = 0.1;
 const budgets: Record<string, number> = BUDGETS;
 
-/** The budget a module's file is held to (the geodesy module's counts its bindings, under its own name) */
-const budgetOf = (module: string): number | undefined =>
-  budgets[module] ?? (module === 'isard_geodesy_bg.wasm' ? budgets.isard_geodesy : undefined);
+/** The budget a module's file is held to (an embedded module's counts its bindings, under its own name:
+ * `isard_geodesy`, `isard_geodesy_texts`) */
+const budgetOf = (module: string): number | undefined => budgets[module] ?? budgets[module.replace(/_bg\.wasm$/, '')];
 
 /** The `| \`module\` | ~N KB |` rows of a table: each module and its size */
 export const quotedSizes = (text: string): [string, number][] =>

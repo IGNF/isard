@@ -842,6 +842,14 @@ version = "2.38.1"
 dependencies = [
  "glam",
  "isard-geodesy",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "isard-bindings-geodesy-texts"
+version = "2.38.1"
+dependencies = [
+ "isard-geodesy",
  "js-sys",
  "wasm-bindgen",
 ]

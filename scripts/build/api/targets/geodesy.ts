@@ -1,7 +1,8 @@
 /**
  * The geodesy module's functions in the SDK (`geodesy/geodesy.api.ts`): each `#[wasm_bindgen]` function of
  * `bindings/geodesy` declared with `api(function, module = "geodesy")`, written as a function that makes the module
- * ready (`geodesy()`, compiled the first time) then calls it, and the records they take and give (`api(record)`).
+ * ready (`geodesy()`, compiled the first time) then calls it; those of `bindings/geodesy-texts` (`module =
+ * "geodesy-texts"`) the same way on their own module (`geodesyTexts()`), and the records they take and give (`api(record)`).
  *
  * isard's conventions, read from the declaration:
  * - two parameters `lon`, `lat` one after the other are one `lonLat: LonLat`;
@@ -14,7 +15,20 @@
 import type { Output, Param, Target } from 'wasm-facade';
 import { type Api, camel, type Declared, HEADER, joined, lowerFirst, text, tsDoc } from '../model.ts';
 
-const MODULE = 'geodesy';
+/** The embedded modules whose functions are declared (`module = "…"`): the glue wasm-bindgen writes, and what makes
+ * the module ready (`geodesy/module.ts`) */
+const MODULES: Record<string, { glue: string; as: string; ready: string }> = {
+  geodesy: { glue: '../wasm/isard_geodesy.js', as: 'projections', ready: 'geodesy' },
+  'geodesy-texts': { glue: '../wasm/isard_geodesy_texts.js', as: 'texts', ready: 'geodesyTexts' },
+};
+
+const moduleOf = (declared: Declared) => {
+  const found = MODULES[text(declared.api.module) ?? ''];
+
+  if (!found) throw new Error(`api: ${declared.name}'s module ${String(declared.api.module)} is not known`);
+
+  return found;
+};
 const OUT = 'packages/typescript/src/geodesy/geodesy.api.ts';
 
 /** A Rust type of the boundary as TypeScript says it */
@@ -135,13 +149,14 @@ const functionFile = (api: Api, fn: Declared): string[] => {
   const returns = text(fn.api.returns) ?? tsOf(fn.returns ?? '()');
   const exported = fn.export ?? camel(fn.name);
   const record = api.items.find((item) => item.kind === 'struct' && item.api.record && item.name === returns);
-  const call = `module.${exported}(${args.join(', ')})`;
+  const { as, ready } = moduleOf(fn);
+  const call = `${as}.${exported}(${args.join(', ')})`;
   const fields = fieldsOf(record);
 
   return [
     tsDoc(docOf(fn.doc)),
     `export const ${exported} = (${params.join(', ')}): ${returns} => {`,
-    '  geodesy();',
+    `  ${ready}();`,
     '',
     ...(record ? [`  const result = ${call};`, '', `  return { ${fields} };`] : [`  return ${call};`]),
     '};',
@@ -149,7 +164,7 @@ const functionFile = (api: Api, fn: Declared): string[] => {
 };
 
 const geodesyFile = (api: Api): string => {
-  const ours = api.items.filter((item) => item.api.module === MODULE);
+  const ours = api.items.filter((item) => (text(item.api.module) ?? '') in MODULES);
   const records = ours.filter((item) => item.kind === 'struct' && item.api.record);
   const functions = ours
     .filter((item) => item.kind === 'function' && item.api.function)
@@ -158,12 +173,14 @@ const geodesyFile = (api: Api): string => {
   return joined([
     `// ${HEADER}`,
     '/**',
-    " * The geodesy module's functions (bindings/geodesy on crates/domain/geodesy): each makes the module ready, compiled",
-    ' * from the package the first time (`geodesy/module.ts`), then calls it',
+    ' * The functions of the geodesy modules (bindings/geodesy, bindings/geodesy-texts on crates/domain/geodesy): each makes',
+    ' * its module ready, compiled from the package the first time (`geodesy/module.ts`), then calls it',
     ' */',
     '',
-    "import * as module from '../wasm/isard_geodesy.js';",
-    "import { geodesy } from './module.ts';",
+    ...Object.values(MODULES).map(({ glue, as }) => `import * as ${as} from '${glue}';`),
+    `import { ${Object.values(MODULES)
+      .map(({ ready }) => ready)
+      .join(', ')} } from './module.ts';`,
     '',
     "/** A longitude and a latitude (degrees), `types.ts`'s, written here: the workers import `geodesy/crs.ts`, which",
     ' * imports this file, and `types.ts` would bring the map into their bundle */',

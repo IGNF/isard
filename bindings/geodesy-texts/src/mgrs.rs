@@ -7,7 +7,7 @@ use wasm_bindgen::prelude::*;
 
 /// A position in UTM
 #[cfg(isard_api)]
-#[api(record, module = "geodesy")]
+#[api(record, module = "geodesy-texts")]
 pub struct Utm {
     /// 1 to 60
     zone: u32,
@@ -22,7 +22,7 @@ pub struct Utm {
 
 /// What `fromMgrs` reads: the position at the middle of the square it names, and that square's size
 #[cfg(isard_api)]
-#[api(record, module = "geodesy")]
+#[api(record, module = "geodesy-texts")]
 pub struct MgrsPosition {
     #[api(ts = "LonLat")]
     lon_lat: [f64; 2],
@@ -40,7 +40,7 @@ fn error(e: &mgrs::MgrsError) -> JsError {
 }
 
 /// The UTM zone of a position, Norway's and Svalbard's exceptions included
-#[cfg_attr(isard_api, api(function, module = "geodesy"))]
+#[cfg_attr(isard_api, api(function, module = "geodesy-texts"))]
 #[wasm_bindgen(js_name = utmZone)]
 #[must_use]
 pub fn utm_zone(lon: f64, lat: f64) -> u32 {
@@ -52,7 +52,7 @@ pub fn utm_zone(lon: f64, lat: f64) -> u32 {
 ///
 /// # Errors
 /// A latitude out of UTM's.
-#[cfg_attr(isard_api, api(function, module = "geodesy", returns = "Utm"))]
+#[cfg_attr(isard_api, api(function, module = "geodesy-texts", returns = "Utm"))]
 #[wasm_bindgen(js_name = toUtm)]
 pub fn to_utm(lon: f64, lat: f64, zone: Option<u32>) -> Result<Vec<f64>, JsError> {
     let utm = mgrs::to_utm(lon, lat, zone).map_err(|e| error(&e))?;
@@ -67,7 +67,10 @@ pub fn to_utm(lon: f64, lat: f64, zone: Option<u32>) -> Result<Vec<f64>, JsError
 ///
 /// # Errors
 /// A zone out of 1 to 60.
-#[cfg_attr(isard_api, api(function, module = "geodesy", takes = "Utm", returns = "LonLat"))]
+#[cfg_attr(
+    isard_api,
+    api(function, module = "geodesy-texts", takes = "Utm", returns = "LonLat")
+)]
 #[wasm_bindgen(js_name = fromUtm, unchecked_return_type = "LonLat")]
 pub fn from_utm(zone: u32, hemisphere: &str, easting: f64, northing: f64) -> Result<JsValue, JsError> {
     let hemisphere = if hemisphere == "S" {
@@ -87,7 +90,7 @@ pub fn from_utm(zone: u32, hemisphere: &str, easting: f64, northing: f64) -> Res
 }
 
 /// The latitude band of a latitude: its letter, `C` (80° S) to `X` (84° N)
-#[cfg_attr(isard_api, api(function, module = "geodesy"))]
+#[cfg_attr(isard_api, api(function, module = "geodesy-texts"))]
 #[wasm_bindgen(js_name = latitudeBand)]
 #[must_use]
 pub fn latitude_band(lat: f64) -> String {
@@ -95,7 +98,7 @@ pub fn latitude_band(lat: f64) -> String {
 }
 
 /// The two letters of the 100 km square of a UTM position
-#[cfg_attr(isard_api, api(function, module = "geodesy", takes = "Utm"))]
+#[cfg_attr(isard_api, api(function, module = "geodesy-texts", takes = "Utm"))]
 #[wasm_bindgen(js_name = squareId)]
 #[must_use]
 pub fn square_id(zone: u32, easting: f64, northing: f64) -> String {
@@ -107,7 +110,7 @@ pub fn square_id(zone: u32, easting: f64, northing: f64) -> String {
 ///
 /// # Errors
 /// A latitude out of UTM's.
-#[cfg_attr(isard_api, api(function, module = "geodesy", default = "precision = 5"))]
+#[cfg_attr(isard_api, api(function, module = "geodesy-texts", default = "precision = 5"))]
 #[wasm_bindgen(js_name = toMgrs)]
 pub fn to_mgrs(lon: f64, lat: f64, precision: f64) -> Result<String, JsError> {
     // A number of digits as the page may give it: rounded, from 0 to 5
@@ -121,7 +124,7 @@ pub fn to_mgrs(lon: f64, lat: f64, precision: f64) -> Result<String, JsError> {
 ///
 /// # Errors
 /// A text that is not an MGRS position.
-#[cfg_attr(isard_api, api(function, module = "geodesy", returns = "MgrsPosition"))]
+#[cfg_attr(isard_api, api(function, module = "geodesy-texts", returns = "MgrsPosition"))]
 #[wasm_bindgen(js_name = fromMgrs)]
 pub fn from_mgrs(text: &str) -> Result<Vec<f64>, JsError> {
     let position = mgrs::from_mgrs(text).map_err(|e| error(&e))?;
