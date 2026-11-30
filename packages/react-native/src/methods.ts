@@ -3,6 +3,7 @@
 export const METHODS = [
   'abort',
   'abortAll',
+  'abortDownloads',
   'aborted',
   'active',
   'add',

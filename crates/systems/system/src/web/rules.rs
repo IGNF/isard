@@ -2,6 +2,7 @@
 //! gives them to each module that downloads (the engine's, the vector tiles'): headers added by URL prefix, and the
 //! page's check of where a request may go.
 
+use crate::Priority;
 use std::cell::RefCell;
 use wasm_bindgen::JsValue;
 
@@ -39,15 +40,6 @@ pub fn set_url_check(check: Option<js_sys::Function>) {
     URL_CHECK.with(|c| *c.borrow_mut() = check);
 }
 
-/// The error of a request refused (`setAllowedOrigins`): final, never asked again
-pub const REFUSED: &str = "isard: outside the allowed origins";
-
-/// Whether a failure is a refusal: a module's (`REFUSED`), or a worker's (the page's `refusedError`, as its text)
-#[must_use]
-pub fn is_refused(error: &str) -> bool {
-    error.contains("outside the allowed origins")
-}
-
 /// Whether a request may go to `url` (`setAllowedOrigins`), the page reporting it when not. The check is called
 /// outside the borrow (the page's report may set the rules again), and a check that throws refuses
 #[must_use]
@@ -61,13 +53,13 @@ pub fn allowed_url(url: &str) -> bool {
     })
 }
 
-/// Sets on `init` the headers of the rules matching `url`, with `extra` (a range); nothing when none applies. The URL
-/// checked before (`allowed_url`)
+/// The headers of the rules matching `url`, in order (a longer prefix after, so that it wins); none when no rule
+/// applies. The URL checked before (`allowed_url`)
 ///
 /// # Errors
 ///
 /// The browser refused a header
-pub fn request_headers(init: &web_sys::RequestInit, url: &str, extra: &[(&str, &str)]) -> Result<(), JsValue> {
+pub fn headers(url: &str) -> Result<Option<web_sys::Headers>, JsValue> {
     let matching: Vec<(String, String)> = REQUEST_HEADERS.with(|r| {
         r.borrow()
             .iter()
@@ -76,28 +68,27 @@ pub fn request_headers(init: &web_sys::RequestInit, url: &str, extra: &[(&str, &
             .collect()
     });
 
-    if matching.is_empty() && extra.is_empty() {
-        return Ok(());
+    if matching.is_empty() {
+        return Ok(None);
     }
 
     let headers = web_sys::Headers::new()?;
 
-    for (name, value) in matching
-        .iter()
-        .map(|(n, v)| (n.as_str(), v.as_str()))
-        .chain(extra.iter().copied())
-    {
+    for (name, value) in &matching {
         headers.set(name, value)?;
     }
-    init.set_headers(&headers);
 
-    Ok(())
+    Ok(Some(headers))
 }
 
-/// Sets the Fetch Priority of a request (`"high"`, `"low"`, `"auto"`). Besides ordering, an explicit priority keeps
-/// Firefox from holding the request back: by default it throttles plain fetches for as long as another request of the
-/// page is pending, ~10 s per slow server response (`network.http.throttle.enable`)
-pub fn fetch_priority(init: &web_sys::RequestInit, priority: &str) {
+/// Sets the Fetch Priority of a request. Besides ordering, an explicit priority keeps Firefox from holding the request
+/// back: by default it throttles plain fetches for as long as another request of the page is pending, ~10 s per slow
+/// server response (`network.http.throttle.enable`)
+pub fn fetch_priority(init: &web_sys::RequestInit, priority: Priority) {
     // Setting a property on a plain options object cannot fail; browsers without Fetch Priority ignore it
-    let _ = js_sys::Reflect::set(init, &JsValue::from_str("priority"), &JsValue::from_str(priority));
+    let _ = js_sys::Reflect::set(
+        init,
+        &JsValue::from_str("priority"),
+        &JsValue::from_str(priority.name()),
+    );
 }

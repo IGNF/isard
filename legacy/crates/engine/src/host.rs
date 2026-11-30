@@ -189,15 +189,7 @@ pub fn may_be_blank(length: usize, blank: &[(u32, u64)]) -> bool {
 /// Whether a tile's body is one of a source's blank tiles (a few kilobytes, a uniform image)
 #[must_use]
 pub fn is_blank(bytes: &[u8], blank: &[(u32, u64)]) -> bool {
-    may_be_blank(bytes.len(), blank) && blank.contains(&(bytes.len() as u32, fnv1a(bytes)))
-}
-
-/// FNV-1a, 64 bits
-#[must_use]
-pub fn fnv1a(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
-    })
+    may_be_blank(bytes.len(), blank) && blank.contains(&(bytes.len() as u32, isard_system::fnv1a(bytes)))
 }
 
 /// A tile's response status sorted: missing (204, 404, 410: no tile there), throttled (429, 503), failed (another

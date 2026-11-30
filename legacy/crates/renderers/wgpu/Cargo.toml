@@ -75,6 +75,8 @@ isard-scene = { path = "../../scene", features = ["basis"] }
 lidar = { package = "isard-lidar", path = "../../lidar", features = ["brotli", "laz"] }
 
 [dev-dependencies]
+# A network's answer, as the native test's network gives it (`isard_system::Answer`)
+isard-system = { path = "../../../../crates/systems/system" }
 # The scenes both renderers' tests draw (`legacy/crates/renderers/scenes`)
 isard-test-scenes = { path = "../scenes" }
 # Every WGSL module validated as WebGPU takes it (`render/shaders.rs`'s tests): the version wgpu uses

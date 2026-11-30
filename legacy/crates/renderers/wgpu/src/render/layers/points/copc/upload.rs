@@ -36,7 +36,7 @@ impl PointCloudLayer {
                         Ok(vertices) => self.queue.push_back(((slot, node), vertices)),
                         // Refused (`setAllowedOrigins`): never asked again
                         #[cfg(target_arch = "wasm32")]
-                        Err(e) if isard_system::web::rules::is_refused(&e) => {
+                        Err(e) if crate::host::web::is_refused(&e) => {
                             source.states.replace(node, State::Empty);
                         }
                         Err(_) => {

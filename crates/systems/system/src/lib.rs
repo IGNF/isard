@@ -17,4 +17,12 @@ pub mod native;
 pub mod web;
 
 pub use ports::clock::Clock;
-pub use ports::fetch::{Body, Fetch, FetchError, Priority, Request, Timeout};
+pub use ports::fetch::{Answer, Fetch, FetchError, Priority, Request, Timeout};
+
+/// FNV-1a, 64 bits: the name of a cached answer's file natively, the fingerprint of a source's blank tiles
+#[must_use]
+pub fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}

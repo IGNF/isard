@@ -238,7 +238,7 @@ export const BUDGETS = {
   //       (worker -1.8 KB), the vectors job up to 2.5 times faster                                          +15.7
   // 179.3 the vector tiles downloaded there, through the `Fetch` port (`isard-system::web`: the worker's `fetch`, its
   //       timeouts, the page's request rules; wasm-bindgen's futures), the worker's TypeScript download gone:
-  //       170.5 KB measured                                                                                  +12.0
+  //       171.1 KB measured                                                                                  +12.0
   'isard_vector_tiles_bg.wasm': 179.3,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
@@ -304,7 +304,7 @@ export const BUDGETS = {
   // 27.3 the vector tiles module's styles (`VectorStyle`, `styleVectorTile`, `StyledVectorTile`: 26.0 KB
   //      measured)                                                                                            +1.6
   // 29.5 the vector tiles module's downloads (`downloadVectorTile`, `downloadImage`: wasm-bindgen's promises,
-  //      closures and timers; 28.0 KB measured)                                                               +2.2
+  //      closures and timers; 28.4 KB measured)                                                               +2.2
   'other bindings': 29.5,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4

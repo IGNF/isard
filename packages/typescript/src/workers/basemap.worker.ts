@@ -45,6 +45,7 @@ import type {
 import { render } from '../cartography/worker/raster.ts';
 import { streetFlowOf } from '../weather/worker/street.ts';
 import {
+  abortDownloads,
   aborted,
   active,
   cache,
@@ -190,6 +191,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   if (data.type === 'abort') {
     // An abort that arrives after the answer is ignored
     if (active.has(data.id)) aborted.add(data.id);
+    abortDownloads(data.id);
     controllers.get(data.id)?.abort();
 
     return;

@@ -448,11 +448,14 @@ impl Drawing {
         let mut backdrop = Backdrop::new(gpu, grid);
         let shadows = Shadows::new(gpu, sun(options.night));
         let view = &options.view;
-        let http = Network::new(if options.cache {
-            cache_folder("isard-native")
-        } else {
-            None
-        });
+        let http = Network::new(
+            network::USER_AGENT,
+            if options.cache {
+                cache_folder("isard-native")
+            } else {
+                None
+            },
+        );
 
         set_network(Some(Rc::new(network::Requests::new(&http, wake))));
         set_decoder(Some(Rc::new(images::Images::new(super::available_threads() / 2, wake))));

@@ -58,7 +58,7 @@ fn fetched(network: &Network, url: &str, timeout: Option<Timeout>) -> Result<Opt
 #[test]
 fn a_body_nothing_there_an_error_status_and_a_hung_server() {
     let server = serve(4);
-    let network = Network::new(None);
+    let network = Network::new("isard-test", None);
     let short = Some(Timeout {
         answer: Duration::from_millis(200),
         body: Duration::from_secs(1),
@@ -87,7 +87,11 @@ fn no_server_is_no_answer() {
         .expect("a free port");
 
     assert!(matches!(
-        fetched(&Network::new(None), &format!("http://{address}/tile"), None),
+        fetched(
+            &Network::new("isard-test", None),
+            &format!("http://{address}/tile"),
+            None
+        ),
         Err(FetchError::Network(_))
     ));
 }
@@ -96,7 +100,7 @@ fn no_server_is_no_answer() {
 fn the_cache_answers_once_the_server_is_gone() {
     let folder = std::env::temp_dir().join(format!("isard-system-cache-{}", std::process::id()));
     let server = serve(2);
-    let network = Network::new(Some(folder.clone()));
+    let network = Network::new("isard-test", Some(folder.clone()));
 
     assert_eq!(
         fetched(&network, &format!("{server}/tile"), None),

@@ -9,9 +9,10 @@ cargo test -p isard-system --features native
 
 | Module | |
 |---|---|
-| `ports` | the traits: `Fetch` (a GET of a URL, its priority and its timeouts; its body where the platform holds it, `Body`, copied into Rust's memory only when read, `None` for 204, 404, 410, or a `FetchError`: an error status, no answer, timed out, refused by the page's rules; cancelled by dropping its future) and `Clock` (a wait) |
-| `web` (feature `web`) | `Browser`: the page's or the worker's `fetch` and `setTimeout`, a request aborted when its future is dropped or past its timeout; `rules`: the page's request headers by URL prefix and its check of the allowed origins, as each WebAssembly module that downloads receives them (the engine's, the vector tiles') |
-| `native` (feature `native`) | `Network`: HTTPS on the calling thread (ureq: rustls, gzip, `https_proxy`) with a cache on disk standing for the browser's HTTP cache; `Thread`: the thread's own sleep; `block_on` |
+| `ports` | the traits: `Fetch` (a GET of a URL, its priority and its timeouts; its body where the platform holds it (the browser's `Uint8Array` or an image's `Blob`, a `Vec` natively), `None` for 204, 404, 410, or a `FetchError`: an error status, no answer, timed out, refused by the page's rules; cancelled by the caller's `AbortSignal` in the browser or by dropping its future) and `Clock` (a wait); `Answer`, a whole answer for the former engine's native network port |
+| `web` (feature `web`) | `Browser`: the page's or the worker's `fetch` and `setTimeout`, a request aborted by its caller's signal, past its timeout (the controller's own `abort`, bound: no Rust closure left with the browser) or when its future is dropped; `rules`: the page's request headers by URL prefix and its check of the allowed origins, as each WebAssembly module that downloads receives them (the engine's, the vector tiles') |
+| `native` (feature `native`) | `Network`: HTTPS on the calling thread (ureq: rustls, gzip, `https_proxy`), its user agent the application's, with a cache on disk standing for the browser's HTTP cache; `Thread`: the thread's own sleep; `block_on` |
+| (the crate) | `fnv1a`: the name of a cached answer's file, a blank tile's fingerprint (the former engine's too) |
 
 Who uses it: `isard-layers::vector_tiles::download` (a vector tile's bytes, its timeouts and retries) through the
 vector tiles module (`bindings/vector-tiles`, `web`) and the native application (`apps/native`, `native`); the former

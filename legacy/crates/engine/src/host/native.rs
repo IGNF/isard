@@ -6,6 +6,7 @@
 
 use super::{Aborts, DecodedImage, DrawsCaps, DrawsTiles, Fetch, HEIGHTS_BYTES, Host, TileRequest};
 pub use isard_core::view::tiles::TileId;
+use isard_system::Answer;
 use std::cell::{Cell, RefCell};
 use std::io::Write;
 use std::pin::Pin;
@@ -139,30 +140,8 @@ fn sized(image: Image, size: u32) -> Result<Image, Fetch> {
     }
 }
 
-/// The application network's answer to a request: its status, its body, and the seconds the server asks to wait
-/// before asking again (a 429's `Retry-After`), when it says
-pub struct Answer {
-    /// Its HTTP status
-    pub status: u16,
-    /// Its body
-    pub body: Vec<u8>,
-    /// Seconds to wait before asking again (`Retry-After`), when the server says
-    pub retry_after: Option<f64>,
-}
-
-impl Answer {
-    /// An answer of `status` and `body`, no `Retry-After`
-    #[must_use]
-    pub const fn new(status: u16, body: Vec<u8>) -> Self {
-        Self {
-            status,
-            body,
-            retry_after: None,
-        }
-    }
-}
-
-/// The network: what a request by URL gets
+/// The network: what a request by URL gets, a whole answer (`isard_system::Answer`: its status, its body, a 429's
+/// `Retry-After`)
 pub trait Network {
     /// The answer to a GET of `url`, its status and body; None for a network error. `range`: its bytes from the
     /// start to the end of the range only (an HTTP range request, 206 when the server takes it: a point cloud's head,

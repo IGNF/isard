@@ -3,10 +3,11 @@
 //! takes it is never made; each answer wakes the event loop. And the vector tiles' answers shared by the threads that
 //! ask for the same tile at once (`Shared`, a `Fetch` port).
 
-use isard_system::native::{Network, block_on};
+use isard_system::Answer;
+use isard_system::native::Network;
 use isard_system::{Fetch, FetchError, Request};
 use isard_wgpu::host::Aborts;
-use isard_wgpu::host::native::{Abort, Answer as NetworkAnswer, LocalFuture, Network as EngineNetwork};
+use isard_wgpu::host::native::{Abort, LocalFuture, Network as EngineNetwork};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -18,11 +19,14 @@ use std::task::Poll;
 /// after a fast flight over the orthophotos on the globe, everything in view loads in 1.1 to 1.3 s, 1.3 to 2.0 s with 8
 const THREADS: usize = 24;
 
+/// What the application says it is in its requests
+pub const USER_AGENT: &str = concat!("isard-native/", env!("CARGO_PKG_VERSION"));
+
 /// Wakes the event loop once an answer is in (an `EventLoopProxy`'s event)
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
 
 /// What a thread delivers: the answer, or none (a network error)
-type Delivered = Option<NetworkAnswer>;
+type Delivered = Option<Answer>;
 
 /// An answer on its way from a thread
 #[derive(Default)]
@@ -76,13 +80,7 @@ fn serve(network: &Network, wake: &Wake, queue: &Mutex<Receiver<Job>>) {
             continue;
         }
 
-        let answer = network
-            .answer(&job.url, job.range.as_ref(), job.reload)
-            .map(|a| NetworkAnswer {
-                status: a.status,
-                body: a.body,
-                retry_after: a.retry_after,
-            });
+        let answer = network.answer(&job.url, job.range.as_ref(), job.reload);
 
         if let Ok(mut slot) = job.slot.answer.lock() {
             *slot = Some(answer);
@@ -107,7 +105,7 @@ impl EngineNetwork for Requests {
         range: Option<std::ops::Range<u64>>,
         reload: bool,
         abort: &Abort,
-    ) -> LocalFuture<Option<NetworkAnswer>> {
+    ) -> LocalFuture<Option<Answer>> {
         let pending = Pending(Arc::default());
         let job = Job {
             url: url.to_owned(),
@@ -159,21 +157,14 @@ impl Shared {
 
     /// The body at `url`, fetched once; None when there is nothing there or it failed
     pub fn get(&self, url: &str) -> Option<Vec<u8>> {
-        block_on(self.fetch(&Request::new(url))).ok().flatten()
+        self.get_blocking(&Request::new(url)).ok().flatten()
     }
-}
 
-impl Fetch for Shared {
-    type Body = Vec<u8>;
-
-    #[expect(
-        clippy::unused_async_trait_impl,
-        reason = "a native request blocks the thread that polls it, made when first polled"
-    )]
-    async fn fetch(&self, request: &Request) -> Fetched {
+    /// The body of a GET of `request.url` on this thread, fetched once however many threads ask for it at once
+    pub fn get_blocking(&self, request: &Request) -> Fetched {
         let url = &request.url;
         let Ok(mut entries) = self.entries.lock() else {
-            return block_on(self.network.fetch(request));
+            return self.network.get_blocking(request);
         };
         let entry = if let Some((_, entry)) = entries.iter().find(|(u, _)| u == url) {
             entry.clone()
@@ -190,7 +181,7 @@ impl Fetch for Shared {
 
         drop(entries);
 
-        let fetched = entry.get_or_init(|| block_on(self.network.fetch(request))).clone();
+        let fetched = entry.get_or_init(|| self.network.get_blocking(request)).clone();
 
         // A failure asked again next time
         if !matches!(fetched, Ok(Some(_)))
@@ -200,5 +191,17 @@ impl Fetch for Shared {
         }
 
         fetched
+    }
+}
+
+impl Fetch for Shared {
+    type Body = Vec<u8>;
+
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "a native request blocks the thread that polls it, made when first polled"
+    )]
+    async fn fetch(&self, request: &Request) -> Fetched {
+        self.get_blocking(request)
     }
 }

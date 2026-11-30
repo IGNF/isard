@@ -3,8 +3,9 @@
 //! for a future on a thread. A request is made when its future is first polled, to its end: call it from a thread of
 //! its own, never the window's.
 
+use crate::fnv1a;
 use crate::ports::clock::Clock;
-use crate::ports::fetch::{Fetch, FetchError, Request, has_body};
+use crate::ports::fetch::{Answer, Fetch, FetchError, Request, Timeout, has_body};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -18,18 +19,6 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 /// Connections kept open per server: as many as the application's threads asking at once
 const IDLE_CONNECTIONS: usize = 24;
 
-/// An answer: its status, its body, and the seconds the server asks to wait before asking again (a 429's
-/// `Retry-After`), when it says
-#[derive(Clone, Debug, PartialEq)]
-pub struct Answer {
-    /// Its HTTP status
-    pub status: u16,
-    /// Its body
-    pub body: Vec<u8>,
-    /// Seconds to wait before asking again (`Retry-After`), when the server says
-    pub retry_after: Option<f64>,
-}
-
 /// The client: its connections and its cache on disk
 #[derive(Clone)]
 pub struct Network {
@@ -38,14 +27,15 @@ pub struct Network {
 }
 
 impl Network {
-    /// A client keeping its answers in the folder `cache` (none: every request goes to the network)
+    /// A client keeping its answers in the folder `cache` (none: every request goes to the network), its requests
+    /// saying `user_agent` (the application's name and version)
     #[must_use]
-    pub fn new(cache: Option<PathBuf>) -> Self {
+    pub fn new(user_agent: &str, cache: Option<PathBuf>) -> Self {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(TIMEOUT))
             .http_status_as_error(false)
             .max_idle_connections_per_host(IDLE_CONNECTIONS)
-            .user_agent(concat!("isard/", env!("CARGO_PKG_VERSION")))
+            .user_agent(user_agent)
             .build()
             .new_agent();
 
@@ -68,7 +58,7 @@ impl Network {
         url: &str,
         range: Option<&Range<u64>>,
         reload: bool,
-        timeout: Option<crate::Timeout>,
+        timeout: Option<Timeout>,
     ) -> Result<Answer, ureq::Error> {
         // A range kept apart from the file and the file's other ranges
         let key = match range {
@@ -83,11 +73,7 @@ impl Network {
         let kept = if range.is_some() { 206 } else { 200 };
 
         if !reload && let Some(body) = cached.as_ref().and_then(|path| std::fs::read(path).ok()) {
-            return Ok(Answer {
-                status: kept,
-                body,
-                retry_after: None,
-            });
+            return Ok(Answer::new(kept, body));
         }
 
         let request = self.agent.get(url);
@@ -98,11 +84,16 @@ impl Network {
             ),
             None => request,
         };
+        // Each step until the answer's head within `answer`, as a hung server is given up in the browser; the whole
+        // body within `body`
         let request = match timeout {
-            Some(timeout) => request
+            Some(Timeout { answer, body }) => request
                 .config()
-                .timeout_recv_response(Some(timeout.answer))
-                .timeout_global(Some(timeout.body))
+                .timeout_resolve(Some(answer))
+                .timeout_connect(Some(answer))
+                .timeout_send_request(Some(answer))
+                .timeout_recv_response(Some(answer))
+                .timeout_global(Some(body))
                 .build(),
             None => request,
         };
@@ -128,6 +119,22 @@ impl Network {
             retry_after,
         })
     }
+
+    /// The body of a GET of `request.url` on this thread, as `Fetch` gives it
+    ///
+    /// # Errors
+    ///
+    /// An error status, no answer, past `request.timeout`
+    pub fn get_blocking(&self, request: &Request) -> Result<Option<Vec<u8>>, FetchError> {
+        let answer = self
+            .get(&request.url, None, false, request.timeout)
+            .map_err(|error| match error {
+                ureq::Error::Timeout(_) => FetchError::TimedOut,
+                error => FetchError::Network(error.to_string()),
+            })?;
+
+        Ok(has_body(answer.status)?.then_some(answer.body))
+    }
 }
 
 impl Fetch for Network {
@@ -138,14 +145,7 @@ impl Fetch for Network {
         reason = "a native request blocks the thread that polls it, made when first polled"
     )]
     async fn fetch(&self, request: &Request) -> Result<Option<Vec<u8>>, FetchError> {
-        let answer = self
-            .get(&request.url, None, false, request.timeout)
-            .map_err(|error| match error {
-                ureq::Error::Timeout(_) => FetchError::TimedOut,
-                error => FetchError::Network(error.to_string()),
-            })?;
-
-        Ok(has_body(answer.status)?.then_some(answer.body))
+        self.get_blocking(request)
     }
 }
 
@@ -196,11 +196,4 @@ pub fn block_on<F: Future>(future: F) -> F::Output {
         }
         std::thread::park();
     }
-}
-
-/// FNV-1a, 64 bits: the name of a URL's file in the cache
-fn fnv1a(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
-    })
 }

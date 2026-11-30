@@ -416,11 +416,14 @@ fn available_threads() -> usize {
 
 /// The map of `options` on `engine`: its network and image decoder, its layers
 fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, String> {
-    let http = Network::new(if options.cache {
-        cache_folder("isard-native")
-    } else {
-        None
-    });
+    let http = Network::new(
+        network::USER_AGENT,
+        if options.cache {
+            cache_folder("isard-native")
+        } else {
+            None
+        },
+    );
 
     set_network(Some(Rc::new(network::Requests::new(&http, wake))));
     set_decoder(Some(Rc::new(images::Images::new(available_threads() / 2, wake))));

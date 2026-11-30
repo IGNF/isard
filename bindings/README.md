@@ -7,7 +7,7 @@ size budget).
 | Crate | Folder | Its file | What it exposes |
 |---|---|---|---|
 | `isard-bindings-geodesy` | [`geodesy/`](geodesy/) | `isard_geodesy_bg.wasm`, embedded in the package | the SDK's built-in CRSs (`packages/typescript/src/geodesy/module.ts`) on `isard-geodesy`'s projections |
-| `isard-bindings-vector-tiles` | [`vector-tiles/`](vector-tiles/) | `isard_vector_tiles_bg.wasm`, loaded by the basemap workers with their first tile | the vector tiles downloaded through the `Fetch` port of `isard-system::web` (`downloadVectorTile`, `downloadImage` for the style's raster images, the page's request rules: `setRequestHeaders`, `setUrlCheck`), read (`readVectorTile`, for the workers' jobs not ported yet), those of `vectors()` prepared for the engine in one call (`prepareVectorTile`: `isard-layers::vector_tiles::prepare`) or restyled (`styleVectorTile`) |
+| `isard-bindings-vector-tiles` | [`vector-tiles/`](vector-tiles/) | `isard_vector_tiles_bg.wasm`, loaded by the basemap workers with their first tile | the vector tiles downloaded through the `Fetch` port of `isard-system::web` (`downloadVectorTile`, its bytes, and `downloadImage`, the style's raster images as a `Blob`, both aborted by the worker's `AbortSignal`; the page's request rules: `setRequestHeaders`, `setUrlCheck`), read (`readVectorTile`, for the workers' jobs not ported yet), those of `vectors()` prepared for the engine in one call (`prepareVectorTile`: `isard-layers::vector_tiles::prepare`) or restyled (`styleVectorTile`) |
 
 ## What goes here
 

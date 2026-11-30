@@ -4,7 +4,8 @@
 
 use super::{Aborts, DecodedImage, DrawsCaps, DrawsTiles, Fetch, HEIGHTS_BYTES, Host, TileRequest};
 use isard_core::view::tiles::TileId;
-use isard_system::web::rules::{allowed_url, fetch_priority, request_headers};
+use isard_system::Priority;
+use isard_system::web::rules::{self, allowed_url, fetch_priority};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -254,8 +255,10 @@ async fn fetch_response(request: &TileRequest<'_>) -> Result<web_sys::Response, 
 
     init.set_signal(Some(&request.abort.signal()));
     // The tiles at the screen center first; always explicit (see `fetch_priority`)
-    fetch_priority(&init, if request.urgent { "high" } else { "low" });
-    request_headers(&init, request.url, &[])?;
+    fetch_priority(&init, if request.urgent { Priority::High } else { Priority::Low });
+    if let Some(headers) = rules::headers(request.url)? {
+        init.set_headers(&headers);
+    }
     // The Géoplateforme sends its error answers with a 21-day cache lifetime: a retry served from the cache would
     // read the same error for weeks; reloading also replaces the cached error
     if request.reload {
@@ -279,4 +282,23 @@ async fn decode(blob: &web_sys::Blob, size: u32) -> Result<web_sys::ImageBitmap,
     let bitmap = JsFuture::from(window.create_image_bitmap_with_blob_and_image_bitmap_options(blob, &options)?).await?;
 
     bitmap.dyn_into()
+}
+
+/// The error of a request refused (`setAllowedOrigins`): final, never asked again
+pub const REFUSED: &str = "isard: outside the allowed origins";
+
+/// Whether a failure is a refusal: the engine's (`REFUSED`), or a worker's (the page's `refusedError`, as its text)
+#[must_use]
+pub fn is_refused(error: &str) -> bool {
+    error.contains("outside the allowed origins")
+}
+
+/// A Fetch Priority by the name the page's loaders and the 3D Tiles' loading give it (`"high"`, `"low"`)
+#[must_use]
+pub fn priority(name: &str) -> Priority {
+    match name {
+        "high" => Priority::High,
+        "low" => Priority::Low,
+        _ => Priority::Auto,
+    }
 }

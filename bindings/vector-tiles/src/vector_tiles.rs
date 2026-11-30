@@ -12,7 +12,7 @@ use isard_layers::city;
 use isard_layers::maplibre_style;
 use isard_layers::vector_tiles::prepare::{self, PreparedTile};
 use isard_layers::vector_tiles::{download, mvt, styles};
-use isard_system::web::{Browser, rules};
+use isard_system::web::{Body, Browser, rules};
 use isard_system::{FetchError, Priority};
 use wasm_bindgen::prelude::*;
 
@@ -116,39 +116,82 @@ fn utf16_ranges(text: &str, ranges: &[[u32; 2]]) -> Vec<u32> {
         .collect()
 }
 
+/// A request's Fetch Priority, as the page names it (`"high"`, `"low"`, `"auto"`)
+mod priority {
+    #![expect(
+        missing_docs,
+        reason = "wasm-bindgen's own items for a string enum: its `__Invalid` variant, its conversions"
+    )]
+
+    use wasm_bindgen::prelude::*;
+
+    /// A request's Fetch Priority
+    #[wasm_bindgen]
+    #[derive(Clone, Copy)]
+    pub enum FetchPriority {
+        /// Before the others
+        High = "high",
+        /// After the others
+        Low = "low",
+        /// As the browser chooses
+        Auto = "auto",
+    }
+}
+
+pub use priority::FetchPriority;
+
+impl From<FetchPriority> for Priority {
+    fn from(priority: FetchPriority) -> Self {
+        match priority {
+            FetchPriority::High => Self::High,
+            FetchPriority::Low => Self::Low,
+            // `__Invalid`: a name the page does not send
+            _ => Self::Auto,
+        }
+    }
+}
+
 /// The bytes of the vector tile at `url` (`download::download`: given up when its server hangs, an error status asked
-/// again twice), `priority` its Fetch Priority (`"high"`, `"low"`, `"auto"`); undefined when there is no tile there or
-/// the page's rules refuse the URL
+/// again twice), at `priority`, aborted with `signal`: the browser's, never copied into the module; undefined when
+/// there is no tile there or the page's rules refuse the URL
 ///
 /// # Errors
 ///
-/// `isard: <url>: HTTP <status>`, no answer, or timed out
+/// `isard: <url>: HTTP <status>`, no answer, timed out, or aborted
 #[wasm_bindgen(js_name = downloadVectorTile, unchecked_return_type = "Uint8Array<ArrayBuffer> | undefined")]
-pub async fn download_vector_tile(url: String, priority: String) -> Result<JsValue, JsError> {
-    let bytes = download::download(&Browser, &Browser, &url, Priority::from_name(&priority)).await;
+pub async fn download_vector_tile(
+    url: String,
+    priority: FetchPriority,
+    signal: web_sys::AbortSignal,
+) -> Result<JsValue, JsError> {
+    let browser = Browser::new(Some(signal));
+    let body = download::download(&browser, &browser, &url, priority.into()).await;
 
-    downloaded(&url, bytes)
+    downloaded(&url, body)
 }
 
-/// The bytes of an image of the style's raster sources at `url` (`download::download_image`: asked once); undefined
-/// when there is none there or the page's rules refuse the URL
+/// The image of the style's raster sources at `url` (`download::download_image`: asked once), at `priority`, aborted
+/// with `signal`: the browser's `Blob`, for `createImageBitmap`; undefined when there is none there or the page's
+/// rules refuse the URL
 ///
 /// # Errors
 ///
-/// `isard: <url>: HTTP <status>`, no answer, or timed out
-#[wasm_bindgen(js_name = downloadImage, unchecked_return_type = "Uint8Array<ArrayBuffer> | undefined")]
-pub async fn download_image(url: String, priority: String) -> Result<JsValue, JsError> {
-    let bytes = download::download_image(&Browser, &url, Priority::from_name(&priority)).await;
+/// `isard: <url>: HTTP <status>`, no answer, timed out, or aborted
+#[wasm_bindgen(js_name = downloadImage, unchecked_return_type = "Blob | undefined")]
+pub async fn download_image(
+    url: String,
+    priority: FetchPriority,
+    signal: web_sys::AbortSignal,
+) -> Result<JsValue, JsError> {
+    let body = download::download_image(&Browser::new(Some(signal)), &url, priority.into()).await;
 
-    downloaded(&url, bytes)
+    downloaded(&url, body)
 }
 
-/// A download's bytes (the browser's, never copied into the module), undefined for none, its error
-/// `isard: <url>: …`
-fn downloaded(url: &str, bytes: Result<Option<js_sys::Uint8Array>, FetchError>) -> Result<JsValue, JsError> {
-    match bytes {
-        Ok(Some(bytes)) => Ok(bytes.into()),
-        Ok(None) => Ok(JsValue::UNDEFINED),
+/// A download's body as the browser holds it, undefined for none, its error `isard: <url>: …`
+fn downloaded(url: &str, body: Result<Option<Body>, FetchError>) -> Result<JsValue, JsError> {
+    match body {
+        Ok(body) => Ok(body.map_or(JsValue::UNDEFINED, JsValue::from)),
         Err(error) => Err(JsError::new(&format!("isard: {url}: {error}"))),
     }
 }

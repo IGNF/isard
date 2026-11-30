@@ -23,22 +23,14 @@ pub const RETRY_PAUSE: Duration = Duration::from_millis(400);
 ///
 /// # Errors
 ///
-/// The last error status, no answer, or past the timeouts
+/// The last error status, no answer, past the timeouts, or aborted by the caller
 pub async fn download<F: Fetch>(
     fetch: &F,
     clock: &impl Clock,
     url: &str,
     priority: Priority,
 ) -> Result<Option<F::Body>, FetchError> {
-    let request = Request {
-        url: url.to_owned(),
-        priority,
-        timeout: Some(Timeout {
-            answer: ANSWER_TIMEOUT,
-            body: BODY_TIMEOUT,
-        }),
-    };
-
+    let request = request(url, priority);
     let mut attempt = 1;
 
     loop {
@@ -54,13 +46,19 @@ pub async fn download<F: Fetch>(
 }
 
 /// The bytes of an image of the style's raster sources at `url` (drawn under its vectors in a tile's image), with the
-/// tiles' timeouts, asked once; None when there is none there or the page's rules refuse the URL
+/// tiles' timeouts, asked once, kept as the platform decodes it (`Request::image`: a `Blob` in the browser); None when
+/// there is none there or the page's rules refuse the URL
 ///
 /// # Errors
 ///
 /// An error status, no answer, or past the timeouts
 pub async fn download_image<F: Fetch>(fetch: &F, url: &str, priority: Priority) -> Result<Option<F::Body>, FetchError> {
-    match fetch.fetch(&request(url, priority)).await {
+    let request = Request {
+        image: true,
+        ..request(url, priority)
+    };
+
+    match fetch.fetch(&request).await {
         Err(FetchError::Refused) => Ok(None),
         answer => answer,
     }
@@ -75,6 +73,7 @@ fn request(url: &str, priority: Priority) -> Request {
             answer: ANSWER_TIMEOUT,
             body: BODY_TIMEOUT,
         }),
+        image: false,
     }
 }
 
@@ -166,5 +165,29 @@ mod tests {
         assert_eq!(result, Err(FetchError::Network("reset".into())));
         assert_eq!(downloaded(vec![Err(FetchError::Refused)]).0, Ok(None));
         assert_eq!(downloaded(vec![Ok(None)]).0, Ok(None));
+
+        let (result, requests, _) = downloaded(vec![Err(FetchError::Aborted)]);
+
+        assert_eq!((result, requests.len()), (Err(FetchError::Aborted), 1));
+    }
+
+    #[test]
+    fn an_image_is_asked_once_as_an_image_with_the_tiles_timeouts() {
+        let fetch = Answers(
+            RefCell::new(vec![Err(FetchError::Status(503)), Ok(Some(vec![1]))]),
+            RefCell::default(),
+        );
+        let Poll::Ready(result) = std::pin::pin!(download_image(&fetch, "https://t/a.png", Priority::Low))
+            .poll(&mut Context::from_waker(Waker::noop()))
+        else {
+            panic!("a download that waits on nothing is done at once");
+        };
+        let requests = fetch.1.take();
+
+        assert_eq!(result, Err(FetchError::Status(503)));
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].image);
+        assert_eq!(requests[0].priority, Priority::Low);
+        assert!(requests[0].timeout.is_some());
     }
 }

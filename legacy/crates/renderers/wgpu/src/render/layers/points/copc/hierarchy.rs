@@ -465,7 +465,7 @@ impl PointCloudLayer {
             // A refusal (`setAllowedOrigins`) is final, not the network's
             .map_err(|e| {
                 #[cfg(target_arch = "wasm32")]
-                let network = !isard_system::web::rules::is_refused(&e);
+                let network = !crate::host::web::is_refused(&e);
                 #[cfg(not(target_arch = "wasm32"))]
                 let network = true;
 

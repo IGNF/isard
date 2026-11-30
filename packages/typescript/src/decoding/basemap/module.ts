@@ -13,8 +13,8 @@ export const vectorTilesModule: { url?: string; ready?: Promise<boolean>; trappe
   instance: 0,
 };
 
-/** A promise rejected at the module's next trap, for the downloads that race it (not itself unhandled), and its
- * rejection */
+/** A promise rejected at the module's next trap, for the downloads that race it, and its rejection. Not reported
+ * itself: each download that races it fails with it, and its job reports that */
 const watchTrap = () => {
   let reject: (error: Error) => void = () => undefined;
   const promise = new Promise<never>((_, rejected) => {
@@ -28,6 +28,8 @@ const watchTrap = () => {
 
 /** Rejected at the module's next trap: its former instance never ends the downloads it was running */
 let nextTrap = watchTrap();
+/** The aborts of the downloads in progress: all aborted at a trap */
+const downloads = new Set<AbortController>();
 
 /** Where the module takes the page's request rules, for its downloads */
 const rulesTaker = { setRequestHeaders, setUrlCheck };
@@ -66,8 +68,9 @@ export const loadVectorTilesModule = (): Promise<boolean> => {
 
 /**
  * After an error of the module: a trap (`WebAssembly.RuntimeError`, a bug of the module, not of the tile) leaves its
- * memory in no known state, so its instance is made again with a fresh memory (the first trap reported, once); true if
- * it was one. Any other error (a malformed tile) is the caller's.
+ * memory in no known state, so its instance is made again with a fresh memory (the first trap reported, once), and the
+ * downloads it was running are aborted and fail; true if it was one. Any other error (a malformed tile) is the
+ * caller's.
  *
  * `__wbg_reset_state` comes from wasm-bindgen's `--experimental-reset-state-function` (`scripts/build/build.ts`), its
  * own way to start a module again after a trap, the one Cloudflare's Rust Workers use in production:
@@ -86,19 +89,49 @@ export const recoverFromTrap = (error: unknown): boolean => {
   vectorTilesModule.instance += 1;
   __wbg_reset_state();
   sendRules(rulesTaker, requestRules());
+  downloads.forEach((controller) => {
+    controller.abort();
+  });
   nextTrap.reject(new Error('isard: the vector tiles module trapped during the download'));
   nextTrap = watchTrap();
 
   return true;
 };
 
-/** A download of the module (`call`, of `url`): its bytes, undefined for none there; failed if the module traps
- * meanwhile (its former instance would never end it) */
-export const moduleDownload = async (
+/** wasm-bindgen's refusal to call back the instance a trap replaced */
+const FORMER_INSTANCE = 'Cannot invoke closure from previous WASM instance';
+
+// The promises the module awaited when it trapped (its downloads' answers, its pauses) settle later and call back its
+// former instance, which wasm-bindgen refuses: dropped here, their downloads already failed (`moduleDownload`). A
+// trap inside such a callback (in a download's continuation, after the call returned) is recovered from here
+if (typeof addEventListener === 'function') {
+  addEventListener('unhandledrejection', (event) => {
+    const reason: unknown = Reflect.get(event, 'reason');
+
+    if (recoverFromTrap(reason) || (reason instanceof Error && reason.message === FORMER_INSTANCE)) {
+      event.preventDefault();
+    }
+  });
+}
+
+/** A download of the module (`call`, of `url`, aborted by `controller`'s signal): its body, undefined for none there;
+ * failed if the module traps meanwhile (its downloads aborted, its former instance never ending them) */
+export const moduleDownload = async <T>(
   url: string,
-  call: () => Promise<Uint8Array<ArrayBuffer> | undefined>,
-): Promise<Uint8Array<ArrayBuffer> | undefined> => {
+  controller: AbortController,
+  call: (signal: AbortSignal) => Promise<T | undefined>,
+): Promise<T | undefined> => {
   if (!(await loadVectorTilesModule())) throw new Error(`isard: ${url}: no vector tiles module to download it`);
 
-  return Promise.race([call(), nextTrap.promise]);
+  downloads.add(controller);
+  try {
+    return await Promise.race([call(controller.signal), nextTrap.promise]);
+  } catch (error) {
+    if (recoverFromTrap(error))
+      throw new Error(`isard: the vector tiles module trapped downloading ${url}`, { cause: error });
+
+    throw error;
+  } finally {
+    downloads.delete(controller);
+  }
 };

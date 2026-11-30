@@ -69,6 +69,17 @@ export const cacheShare = (workers: number, cached = CACHE_MB): number =>
 export const active = new Set<number>();
 export const aborted = new Set<number>();
 
+/** The vector tiles downloading, by URL: their abort, and the jobs waiting on them (`undefined`: a job that does not
+ * say which it is, never aborted) */
+const downloads = new Map<string, { controller: AbortController; jobs: Set<number | undefined> }>();
+
+/** A job aborted: the downloads it alone was waiting on aborted too (a tile another job waits on goes on) */
+export const abortDownloads = (job: number): void => {
+  downloads.forEach(({ controller, jobs }) => {
+    if (jobs.delete(job) && jobs.size === 0) controller.abort();
+  });
+};
+
 /** Images of the raster sources by URL. An image dropped is freed once settled, after the renders that awaited it have
  * drawn it (they draw without awaiting again) */
 const images = new Lru<string, Promise<ImageBitmap | undefined>>(64, (evicted) =>
@@ -94,10 +105,11 @@ export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBi
       return bytes && createImageBitmap(new Blob([bytes]));
     }
 
-    // Downloaded by the vector tiles module, asked once (`isard-layers::vector_tiles::download`)
-    const bytes = await moduleDownload(url, () => downloadImage(url, priority));
+    // Downloaded by the vector tiles module, asked once (`isard-layers::vector_tiles::download`), its body the
+    // browser's Blob
+    const blob = await moduleDownload(url, new AbortController(), (signal) => downloadImage(url, priority, signal));
 
-    return bytes && createImageBitmap(new Blob([bytes]));
+    return blob && createImageBitmap(blob);
   })();
 
   pending.catch(() => images.delete(url));
@@ -136,11 +148,20 @@ const read = async (url: string, bytes: Uint8Array): Promise<Map<string, TileLay
   }
 };
 
-/** A vector tile, decoded (shared by every renderer of its URL); the first request's priority fetches it */
-export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<string, TileLayer> | undefined> => {
+/** A vector tile, decoded (shared by every renderer of its URL); the first request's priority fetches it. `job`: the
+ * request asking for it, whose abort aborts the download when no other waits on it */
+export const tile = (
+  url: string,
+  priority: Priority = 'auto',
+  job?: number,
+): Promise<Map<string, TileLayer> | undefined> => {
   const hit = cache.get(url);
 
-  if (hit) return hit;
+  if (hit) {
+    downloads.get(url)?.jobs.add(job);
+
+    return hit;
+  }
 
   const pending = (async () => {
     // A tile of a source in another grid, made from its tiles, written as a tile of its own
@@ -162,9 +183,17 @@ export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<stri
     }
 
     // Downloaded by the vector tiles module: its timeouts and its retries (`isard-layers::vector_tiles::download`)
-    const bytes = await moduleDownload(url, () => downloadVectorTile(url, priority));
+    const controller = new AbortController();
 
-    return bytes && read(url, bytes);
+    downloads.set(url, { controller, jobs: new Set([job]) });
+
+    try {
+      const bytes = await moduleDownload(url, controller, (signal) => downloadVectorTile(url, priority, signal));
+
+      return bytes && read(url, bytes);
+    } finally {
+      downloads.delete(url);
+    }
   })();
 
   pending.catch(() => cache.delete(url));

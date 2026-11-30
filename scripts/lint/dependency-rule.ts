@@ -182,9 +182,55 @@ const levelProblems = metadata.packages
       );
   });
 
+/**
+ * The browser in the target's crates: the crates of `crates/` are pure libraries, but `isard-system`, whose `web`
+ * feature is the browser's side of the ports (docs/contribute/target.md: `js_sys` and `web_sys` only in
+ * `isard-system::web`). Checked by folder, every crate of `crates/` with every feature, `isard-system` without `web`:
+ * wasm-bindgen, web-sys and js-sys nowhere in their trees, and declared by `isard-system` only optional, behind `web`
+ */
+const BROWSER = /^(web-sys|js-sys|wasm-bindgen(-.*)?)$/;
+const SYSTEM = { name: 'isard-system', feature: 'web' };
+
+const browserProblemsOf = async (pkg: Package): Promise<string[]> => {
+  const system = pkg.name === SYSTEM.name;
+  const declared = pkg.dependencies
+    .filter((d) => BROWSER.test(d.name))
+    .filter((d) => {
+      const key = d.rename ?? d.name;
+      const enabling = Object.entries(pkg.features)
+        .filter(([, list]) => list.some((f) => f === `dep:${key}` || f === key || f.startsWith(`${key}/`)))
+        .map(([feature]) => feature);
+
+      return !(system && d.optional && enabling.every((f) => f === SYSTEM.feature));
+    })
+    .map(
+      (d) =>
+        `${pkg.name} depends on ${d.name}: in crates/, the browser only in isard-system, optional, behind its ` +
+        `\`${SYSTEM.feature}\` feature`,
+    );
+  const features = Object.keys(pkg.features).filter((f) => !(system && f === SYSTEM.feature));
+  const featureArgs = features.length > 0 ? ['--features', features.join(',')] : [];
+  const tree = await $`cargo tree -q -p ${pkg.name} -e normal,build --target all --prefix none ${featureArgs}`
+    .cwd(root)
+    .quiet()
+    .text();
+  const reached = [...new Set(tree.split('\n').map((line) => line.split(' ')[0] ?? ''))]
+    .filter((dep) => BROWSER.test(dep))
+    .map((dep) => `${pkg.name} reaches ${dep} (\`cargo tree -p ${pkg.name} -i ${dep}\` says through what)`);
+
+  return [...declared, ...reached];
+};
+
+const browserProblems = (
+  await Promise.all(
+    metadata.packages.filter((pkg) => fromRoot(pkg.manifest_path).startsWith('crates/')).map(browserProblemsOf),
+  )
+).flat();
+
 const found = [
   ...legacyProblems,
   ...levelProblems,
+  ...browserProblems,
   ...(await Promise.all(PURE.map(problemsOf))).flat(),
   ...(await Promise.all(BACKENDS.map(backendProblemsOf))).flat(),
   ...(await Promise.all(GPU_FREE.map(gpuProblemsOf))).flat(),
@@ -198,5 +244,5 @@ if (found.length > 0) {
   process.exit(1);
 }
 console.log(
-  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${GPU_FREE.join(', ')} free of the GPU; ${BACKENDS.join(', ')} free of wgpu; crates/ and bindings/ free of legacy/, each level on those below it`,
+  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${GPU_FREE.join(', ')} free of the GPU; ${BACKENDS.join(', ')} free of wgpu; crates/ and bindings/ free of legacy/, each level on those below it; the browser in crates/ only behind isard-system's \`web\` feature`,
 );

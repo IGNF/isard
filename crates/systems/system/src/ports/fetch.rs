@@ -2,11 +2,12 @@
 //! (`native`), or an application's.
 //!
 //! A request ends in one of three ways (the skill `report-an-error`): its body (`Ok(Some)`), nothing there
-//! (`Ok(None)`: 204, 404, 410, a normal absence), or an error (`FetchError`). It is cancelled by dropping its future:
-//! the browser then aborts it; natively a request runs on the thread that polls it, to its end.
+//! (`Ok(None)`: 204, 404, 410, a normal absence), or an error (`FetchError`). In the browser it is cancelled by its
+//! caller's `AbortSignal` (`web::Browser::new`) or by dropping its future (`FetchError::Aborted`); natively a request
+//! runs on the thread that polls it, to its end.
 //!
-//! The body stays where the platform holds it (`Fetch::Body`: the browser's memory, a `Vec` natively) until Rust reads
-//! it (`Body::into_bytes`): a body handed on to JavaScript as it is never crosses the WebAssembly memory.
+//! The body stays where the platform holds it (`Fetch::Body`: the browser's `Uint8Array` or `Blob`, a `Vec` natively):
+//! a body handed on to JavaScript as it is never crosses the WebAssembly memory.
 
 use std::fmt;
 use std::time::Duration;
@@ -14,26 +15,14 @@ use std::time::Duration;
 /// Gets the bytes at a URL
 pub trait Fetch {
     /// A response's body, where the platform holds it
-    type Body: Body;
+    type Body;
 
     /// The body of a GET of `request.url`; None when there is nothing there (204, 404, 410)
     ///
     /// # Errors
     ///
-    /// An error status, no answer, past `request.timeout`, or a URL the page's rules refuse
+    /// An error status, no answer, past `request.timeout`, a URL the page's rules refuse, or cancelled
     fn fetch(&self, request: &Request) -> impl Future<Output = Result<Option<Self::Body>, FetchError>>;
-}
-
-/// A response's body
-pub trait Body {
-    /// Its bytes in Rust's memory (copied there from the browser's)
-    fn into_bytes(self) -> Vec<u8>;
-}
-
-impl Body for Vec<u8> {
-    fn into_bytes(self) -> Vec<u8> {
-        self
-    }
 }
 
 /// A GET of a URL
@@ -45,6 +34,8 @@ pub struct Request {
     pub priority: Priority,
     /// How long it may take; none: as long as the platform waits
     pub timeout: Option<Timeout>,
+    /// An image, which the platform decodes: the browser keeps its body as a `Blob`, for `createImageBitmap`
+    pub image: bool,
 }
 
 impl Request {
@@ -55,6 +46,7 @@ impl Request {
             url: url.into(),
             priority: Priority::Auto,
             timeout: None,
+            image: false,
         }
     }
 }
@@ -82,20 +74,11 @@ impl Priority {
             Self::Auto => "auto",
         }
     }
-
-    /// The priority of that name; `Auto` for any other
-    #[must_use]
-    pub fn from_name(name: &str) -> Self {
-        match name {
-            "high" => Self::High,
-            "low" => Self::Low,
-            _ => Self::Auto,
-        }
-    }
 }
 
-/// How long a request may take: past `answer` without its server answering, the connection is taken as hung; past
-/// `body` from the start, its body is too slow. Either way the request fails (`FetchError::TimedOut`)
+/// How long a request may take: past `answer` without its server answering (the connection, the request sent, the
+/// answer's head), the connection is taken as hung; past `body` from the start, its body is too slow. Either way the
+/// request fails (`FetchError::TimedOut`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Timeout {
     /// Until the server answers
@@ -115,6 +98,8 @@ pub enum FetchError {
     TimedOut,
     /// The page's rules do not let a request go there (`setAllowedOrigins`), reported by them: never asked again
     Refused,
+    /// Cancelled by its caller (the job that asked for it aborted, the module started again)
+    Aborted,
 }
 
 impl fmt::Display for FetchError {
@@ -124,6 +109,7 @@ impl fmt::Display for FetchError {
             Self::Network(message) => write!(f, "no answer ({message})"),
             Self::TimedOut => f.write_str("timed out"),
             Self::Refused => f.write_str("outside the allowed origins (setAllowedOrigins)"),
+            Self::Aborted => f.write_str("aborted"),
         }
     }
 }
@@ -144,6 +130,30 @@ pub fn has_body(status: u16) -> Result<bool, FetchError> {
     }
 }
 
+/// A whole HTTP answer, its status not sorted: for a client that sorts it itself (the former engine's `Network` port,
+/// natively, which reads a range's 206 and a 429's `Retry-After`)
+#[derive(Clone, Debug, PartialEq)]
+pub struct Answer {
+    /// Its HTTP status
+    pub status: u16,
+    /// Its body
+    pub body: Vec<u8>,
+    /// Seconds to wait before asking again (`Retry-After`), when the server says
+    pub retry_after: Option<f64>,
+}
+
+impl Answer {
+    /// An answer of `status` and `body`, no `Retry-After`
+    #[must_use]
+    pub const fn new(status: u16, body: Vec<u8>) -> Self {
+        Self {
+            status,
+            body,
+            retry_after: None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -157,13 +167,5 @@ mod tests {
         assert_eq!(has_body(410), Ok(false));
         assert_eq!(has_body(500), Err(FetchError::Status(500)));
         assert_eq!(has_body(429), Err(FetchError::Status(429)));
-    }
-
-    #[test]
-    fn a_priority_by_its_name() {
-        for priority in [Priority::High, Priority::Low, Priority::Auto] {
-            assert_eq!(Priority::from_name(priority.name()), priority);
-        }
-        assert_eq!(Priority::from_name("urgent"), Priority::Auto);
     }
 }

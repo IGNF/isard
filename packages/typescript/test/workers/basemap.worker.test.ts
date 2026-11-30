@@ -1,5 +1,5 @@
 /** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
-import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import { clipLine, clipRing } from '../../src/cartography/clip.ts';
 import { roofsOf } from '../../src/cartography/worker/labels.ts';
 import { FURNITURE, PLACED_NUMBERS } from '../../src/city/placed.ts';
@@ -7,7 +7,7 @@ import { scatter } from '../../src/city/worker/trees.ts';
 import { besideLine, lineAnchors, lineBetween, mergeLines } from '../../src/decoding/basemap/lines.ts';
 import { recoverFromTrap } from '../../src/decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork } from '../../src/decoding/basemap/protocol.ts';
-import { cacheShare } from '../../src/decoding/basemap/tiles.ts';
+import { cacheShare, image } from '../../src/decoding/basemap/tiles.ts';
 import type { StyleLayer } from '../../src/style/vectorstyle.ts';
 import { readVectorTile, vectorTilesMemory } from '../../src/wasm/isard_vector_tiles.js';
 import { setGlobals } from '../shared/fakes.ts';
@@ -122,12 +122,27 @@ class FakeCanvas {
   }
 }
 
-const tiles = new Map<string, Uint8Array<ArrayBuffer> | number>();
+/** A tile's bytes, a status, `hang`: a server that never answers, until the request is aborted, or `stall`: one that
+ * never answers at all */
+const tiles = new Map<string, Uint8Array<ArrayBuffer> | number | 'hang' | 'stall'>();
 const posted: BasemapResponse[] = [];
 const bitmaps: { source: unknown; options: unknown }[] = [];
-/** The server: a tile's bytes, or a status (none: 404); the requests it was sent, through the module's `fetch` too */
-const server = mock(async (url: string, _init?: RequestInit) => {
+/** The server: a tile's bytes, a status (none: 404), or no answer until aborted; the requests it was sent, through
+ * the module's `fetch` too */
+const server = mock(async (url: string, init?: RequestInit) => {
   const body = tiles.get(url);
+
+  // Never settled: the module's continuation on it never called
+  if (body === 'stall') return new Promise<Response>(() => undefined);
+  if (body === 'hang') {
+    return new Promise<Response>((_, reject) => {
+      const signal = init?.signal;
+
+      // As `fetch` does: a request aborted before it went out fails at once
+      if (signal?.aborted) reject(signal.reason);
+      signal?.addEventListener('abort', () => reject(signal.reason));
+    });
+  }
 
   if (body === undefined || typeof body === 'number')
     return new Response(null, { status: typeof body === 'number' ? body : 404 });
@@ -1447,8 +1462,22 @@ describe('downloads', () => {
     );
   const rules = async (headers: [string, Record<string, string>][], origins?: string[]) =>
     onmessage({ data: { type: 'requests', rules: { headers, origins, channel: undefined } } });
+  /** The promises waiting on the server or the module settled, without waiting on a timer */
+  const settle = async () => {
+    for (let i = 0; i < 50; i += 1) await Promise.resolve();
+  };
+  /** A job sent without waiting for its answer: its id, and its run */
+  const start = (work: BasemapWork) => {
+    const id = ++ids;
+
+    return { id, run: onmessage({ data: { ...work, id } as BasemapRequest }) };
+  };
+  const answerOf = (id: number) => posted.find((m) => m.id === id);
 
   afterAll(() => rules([]));
+  afterEach(() => {
+    jest.useRealTimers();
+  });
 
   test("a tile downloaded by the module through the worker's fetch: its priority, the rules' headers, abortable", async () => {
     tiles.set('https://t/3/1/1.pbf', square());
@@ -1467,29 +1496,140 @@ describe('downloads', () => {
   });
 
   test('an error status asked again twice, 400 then 800 ms apart; a tile there by then is read', async () => {
+    jest.useFakeTimers();
     tiles.set('https://t/3/1/2.pbf', 503);
-    setTimeout(() => tiles.set('https://t/3/1/2.pbf', square()), 1000);
 
     const key = await renderer(fill);
-    const start = performance.now();
+    const { id, run } = start({ type: 'polygons', key, z: 3, x: 1, y: 2 });
 
-    expect(await ask({ type: 'polygons', key, z: 3, x: 1, y: 2 })).toHaveProperty('polygons');
+    await settle();
+    expect(requestsOf('https://t/3/1/2.pbf')).toHaveLength(1);
+    jest.advanceTimersByTime(399);
+    await settle();
+    expect(requestsOf('https://t/3/1/2.pbf')).toHaveLength(1);
+    jest.advanceTimersByTime(1);
+    await settle();
+    expect(requestsOf('https://t/3/1/2.pbf')).toHaveLength(2);
+    tiles.set('https://t/3/1/2.pbf', square());
+    jest.advanceTimersByTime(800);
+    await run;
     expect(requestsOf('https://t/3/1/2.pbf')).toHaveLength(3);
-    expect(performance.now() - start).toBeGreaterThanOrEqual(1150);
+    expect(answerOf(id)).toHaveProperty('polygons');
   });
 
   test('an error status three times: the tile fails with it, and is asked again the next time', async () => {
+    jest.useFakeTimers();
     tiles.set('https://t/3/2/2.pbf', 500);
 
     const key = await renderer(fill);
+    const { id, run } = start({ type: 'polygons', key, z: 3, x: 2, y: 2 });
 
-    expect(await ask({ type: 'polygons', key, z: 3, x: 2, y: 2 })).toEqual({
-      id: expect.any(Number),
-      error: expect.stringContaining('https://t/3/2/2.pbf: HTTP 500'),
-    });
+    await settle();
+    jest.advanceTimersByTime(400);
+    await settle();
+    jest.advanceTimersByTime(800);
+    await run;
+    expect(answerOf(id)).toEqual({ id, error: expect.stringContaining('https://t/3/2/2.pbf: HTTP 500') });
     expect(requestsOf('https://t/3/2/2.pbf')).toHaveLength(3);
     tiles.set('https://t/3/2/2.pbf', square());
     expect(await ask({ type: 'polygons', key, z: 3, x: 2, y: 2 })).toHaveProperty('polygons');
+  });
+
+  test('a 410 is no tile there, as a 404, never asked again', async () => {
+    tiles.set('https://t/3/2/3.pbf', 410);
+
+    const key = await renderer(fill);
+
+    expect(await ask({ type: 'polygons', key, z: 3, x: 2, y: 3 })).toMatchObject({ missing: true });
+    expect(requestsOf('https://t/3/2/3.pbf')).toHaveLength(1);
+  });
+
+  test('a server that does not answer in 10 s: the tile fails as timed out, not asked again by the worker', async () => {
+    jest.useFakeTimers();
+    tiles.set('https://t/3/3/2.pbf', 'hang');
+
+    const key = await renderer(fill);
+    const { id, run } = start({ type: 'polygons', key, z: 3, x: 3, y: 2 });
+
+    await settle();
+    jest.advanceTimersByTime(9_999);
+    await settle();
+    expect(answerOf(id)).toBeUndefined();
+    jest.advanceTimersByTime(1);
+    await run;
+    expect(answerOf(id)).toEqual({ id, error: expect.stringContaining('https://t/3/3/2.pbf: timed out') });
+    expect(requestsOf('https://t/3/3/2.pbf')).toHaveLength(1);
+  });
+
+  test('a job aborted aborts its download, but not one another job still waits on', async () => {
+    tiles.set('https://t/9/1/1.pbf', 'hang');
+    tiles.set('https://t/9/1/2.pbf', 'hang');
+
+    const key = await renderer(fill);
+    const alone = start({ type: 'polygons', key, z: 9, x: 1, y: 1 });
+    const first = start({ type: 'polygons', key, z: 9, x: 1, y: 2 });
+    const second = start({ type: 'polygons', key, z: 9, x: 1, y: 2 });
+
+    await settle();
+    await onmessage({ data: { type: 'abort', id: alone.id } });
+    await onmessage({ data: { type: 'abort', id: first.id } });
+    await alone.run;
+    expect(requestsOf('https://t/9/1/1.pbf')[0]?.signal?.aborted).toBe(true);
+    expect(requestsOf('https://t/9/1/2.pbf')[0]?.signal?.aborted).toBe(false);
+    await onmessage({ data: { type: 'abort', id: second.id } });
+    await Promise.all([first.run, second.run]);
+    expect(requestsOf('https://t/9/1/2.pbf')[0]?.signal?.aborted).toBe(true);
+  });
+
+  test('a trap of the module during a download: the download aborted and failed, the other tiles read, the tile asked again', async () => {
+    // A server that stays silent once aborted: in a browser the aborted fetch rejects, and wasm-bindgen refuses to call
+    // the former instance back, an unhandled rejection the module's listener drops; Bun's tests fail on any
+    tiles.set('https://t/9/2/1.pbf', 'stall');
+    tiles.set('https://t/9/2/2.pbf', square());
+    tiles.set('https://t/9/2/3.pbf', square());
+
+    const key = await renderer(fill);
+
+    expect(await ask({ type: 'polygons', key, z: 9, x: 2, y: 3 })).toHaveProperty('polygons');
+
+    const pending = start({ type: 'polygons', key, z: 9, x: 2, y: 1 });
+
+    await settle();
+
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    // A real trap, as in `a trap of the module` above: the memory overwritten, the next allocation reading past it
+    new Uint8Array((vectorTilesMemory() as WebAssembly.Memory).buffer).fill(0xff);
+    try {
+      readVectorTile(new Uint8Array(8));
+    } catch (error) {
+      expect(recoverFromTrap(error)).toBe(true);
+    }
+    warn.mockRestore();
+    await pending.run;
+    expect(answerOf(pending.id)).toEqual({
+      id: pending.id,
+      error: expect.stringContaining('trapped during the download'),
+    });
+    // Its request aborted
+    expect(requestsOf('https://t/9/2/1.pbf')[0]?.signal?.aborted).toBe(true);
+    expect(await ask({ type: 'polygons', key, z: 9, x: 2, y: 2 })).toHaveProperty('polygons');
+    tiles.set('https://t/9/2/1.pbf', square());
+    expect(await ask({ type: 'polygons', key, z: 9, x: 2, y: 1 })).toHaveProperty('polygons');
+    expect(requestsOf('https://t/9/2/1.pbf')).toHaveLength(2);
+  });
+
+  test("an image of the style's raster sources: the browser's Blob, asked once, its error said", async () => {
+    tiles.set('https://r/1/0/0.png', Uint8Array.from([0x89, 0x50, 0x4e, 0x47]));
+    tiles.set('https://r/1/0/1.png', 500);
+
+    expect(await image('https://r/1/0/0.png', 'low')).toMatchObject({ width: 256 });
+    expect(bitmaps.at(-1)?.source).toBeInstanceOf(Blob);
+    expect(Reflect.get(requestsOf('https://r/1/0/0.png')[0] ?? {}, 'priority')).toBe('low');
+    expect(image('https://r/1/0/1.png')).rejects.toThrow('https://r/1/0/1.png: HTTP 500');
+    await settle();
+    expect(requestsOf('https://r/1/0/1.png')).toHaveLength(1);
+    expect(await image('https://r/1/0/2.png')).toBeUndefined();
   });
 
   test('outside the allowed origins: never asked, no tile there', async () => {
@@ -1498,10 +1638,8 @@ describe('downloads', () => {
 
     // The refusal reported by the rules, once
     const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
-
     const key = await renderer(fill);
     const answer = await ask({ type: 'polygons', key, z: 3, x: 3, y: 3 });
-
     const reported = warn.mock.calls.length;
 
     await rules([]);

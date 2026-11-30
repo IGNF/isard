@@ -17,6 +17,9 @@ isard-layers = { path = "../../../crates/domain/layers" }
 # The scene's layers, their state without a GPU
 isard-scene = { path = "../scene" }
 isard-geodesy = { path = "../../../crates/domain/geodesy" }
+# A network's answer (`isard_system::Answer`) natively, a blank tile's fingerprint (`fnv1a`); the page's request rules in
+# a browser (below)
+isard-system = { path = "../../../crates/systems/system" }
 glam.workspace = true
 wasm-bindgen.workspace = true
 # A 3D Tiles layer's tree, its tiles decoded (`tiles3d`)
