@@ -1242,8 +1242,10 @@ impl MapTarget for Drawing {
     }
 
     fn set_vector_tile_styles(&mut self, id: u32, key: u32, styles: &TileStyles) {
+        let texels = isard_graphic_engine::renderer::feature_texels(styles, &[]);
+
         self.map
-            .set_vector_tile_styles(self.renderer.memory(), (id, key), styles, &[]);
+            .set_vector_tile_texels(self.renderer.memory(), (id, key), &texels);
     }
 
     fn add_symbols(&mut self) -> Result<u32, String> {

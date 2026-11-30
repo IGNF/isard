@@ -148,15 +148,20 @@ impl Features {
             return;
         }
 
-        let colors = || texels.chunks_exact(per).map(|t| (t[0], t[per - 1]));
-        let first = colors().next().map(|(c, _)| c);
+        let first = texels.first().copied();
 
-        self.varied_colors = colors().any(|(c, _)| Some(c) != first);
-        self.translucent_style = colors().any(|(c, _)| c[3] < 1.0);
-        for (feature_translucent, (color, second)) in self.translucent.iter_mut().zip(colors()) {
-            *feature_translucent = color[3] < 1.0 || second[3] < 1.0;
-        }
-        for (key, (color, second)) in self.color_keys.iter_mut().zip(colors()) {
+        (self.varied_colors, self.translucent_style) = (false, false);
+        // Each feature's colors read once: whether they differ, are translucent, and their key
+        for ((feature, translucent), key) in texels
+            .chunks_exact(per)
+            .zip(self.translucent.iter_mut())
+            .zip(self.color_keys.iter_mut())
+        {
+            let (color, second) = (feature[0], feature[per - 1]);
+
+            self.varied_colors |= Some(color) != first;
+            self.translucent_style |= color[3] < 1.0;
+            *translucent = color[3] < 1.0 || second[3] < 1.0;
             *key = color
                 .iter()
                 .chain(&second)

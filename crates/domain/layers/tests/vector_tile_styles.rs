@@ -4,7 +4,7 @@
 //! over its features: per float, the sum, and the sum weighted by each feature's rank in the sublayer plus one (an
 //! order changed shows). The tolerances are the fixture's.
 
-use isard_graphic_engine::renderer::{FEATURE_TEXELS, PatternPlace, feature_texels};
+use isard_graphic_engine::renderer::{FEATURE_TEXELS, PatternPlace, feature_texels_of_floats};
 use isard_layers::maplibre_style::Style;
 use isard_layers::maplibre_style::paint::Part;
 use isard_layers::vector_tiles::mvt;
@@ -137,7 +137,8 @@ fn a_tile_s_styles_give_the_texels_of_the_former_evaluation() {
         .expect("a tile");
         let styled = style_tile(&style, &layers, at);
         let places: Vec<PatternPlace> = (0..styled.styles.patterns.len()).map(pattern_place).collect();
-        let texels = feature_texels(&styled.styles, &places);
+        // As the engine packs them on the web: from the floats the vector tiles module hands over
+        let texels = feature_texels_of_floats(&styled.styles.to_floats(), &places).expect("styles");
         let features: Vec<(u16, bool)> = styled
             .features
             .iter()

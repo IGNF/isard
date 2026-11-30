@@ -13,8 +13,6 @@ use isard_core::city::extrusion::Roofs;
 use isard_core::draw::gpu::Gpu;
 use isard_core::mesh::shapes::Polygons;
 use isard_core::view::tiles::{Previous, TileId, select_lifted};
-use isard_data::style::TileStyles;
-use isard_graphic_engine::renderer::{PatternPlace, feature_texels};
 use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
 use isard_scene::features::Features;
 
@@ -174,19 +172,10 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         self.with_features(id, key, |features| features.set_style(gpu, style));
     }
 
-    /// The styles of the features of tile `key` of vector tile layer `id`, packed into the texels its shader reads
-    /// (`renderer::feature_texels`), their patterns where the page placed them in the icon atlas (`places`, by the
-    /// patterns' index); ignored if they are not the tile's features
-    pub fn set_vector_tile_styles(
-        &mut self,
-        gpu: &dyn Gpu,
-        (id, key): (u32, u32),
-        styles: &TileStyles,
-        places: &[PatternPlace],
-    ) {
-        let texels = feature_texels(styles, places);
-
-        self.with_features(id, Some(key), |features| features.set_texels(gpu, &texels));
+    /// The texels of the features of tile `key` of vector tile layer `id`, as `isard_graphic_engine::renderer` packs
+    /// their styles; ignored if they are not the tile's features
+    pub fn set_vector_tile_texels(&mut self, gpu: &dyn Gpu, (id, key): (u32, u32), texels: &[[f32; 4]]) {
+        self.with_features(id, Some(key), |features| features.set_texels(gpu, texels));
     }
 
     /// The vector tiles from `min_z` to `max_z` the view of the last frame (or the camera's) wants, `reach` its

@@ -4,7 +4,7 @@
 //! renderer packs them into the texels its shaders read (`isard-graphic-engine::renderer`).
 //!
 //! A tile's styles cross from the task that evaluates them to the engine as floats (`TileStyles::to_floats`, read back
-//! by `TileStyles::from_floats`): the only place where a value has an offset.
+//! feature by feature by `EncodedStyles`): the only place where a value has an offset.
 
 /// A color, red, green, blue and alpha from 0 to 1, not premultiplied
 pub type Rgba = [f32; 4];
@@ -154,6 +154,11 @@ impl FeatureStyle {
         out[SECOND_VALUES..SECOND_VALUES + 4].copy_from_slice(&second_values);
     }
 
+    #[expect(
+        clippy::inline_always,
+        reason = "inlined where the engine packs a tile's features, once a feature"
+    )]
+    #[inline(always)]
     fn read(s: &[f32; FLOATS]) -> Option<Self> {
         let four = |at: usize| [s[at], s[at + 1], s[at + 2], s[at + 3]];
         let pattern = (s[PATTERN] >= 1.0).then(|| s[PATTERN] as u32 - 1);
@@ -210,22 +215,42 @@ impl TileStyles {
 
         out
     }
+}
 
-    /// Its zooms and features from `to_floats`'s (its pattern names given apart); None if they are not that
+/// A tile's styles as `TileStyles::to_floats` wrote them, read feature by feature where they are (the engine packs
+/// them so, without a list of them first)
+#[derive(Clone, Copy, Debug)]
+pub struct EncodedStyles<'a> {
+    /// The zooms the values are at
+    pub zooms: [f32; 4],
+    records: &'a [[f32; FLOATS]],
+}
+
+impl<'a> EncodedStyles<'a> {
+    /// The styles of `to_floats`'s floats; None if they are not that
     #[must_use]
-    pub fn from_floats(floats: &[f32], patterns: Vec<String>) -> Option<Self> {
+    pub fn of(floats: &'a [f32]) -> Option<Self> {
         let (zooms, features) = floats.split_first_chunk::<4>()?;
-        let (chunks, rest) = features.as_chunks::<FLOATS>();
+        let (records, rest) = features.as_chunks::<FLOATS>();
 
-        if !rest.is_empty() {
-            return None;
-        }
+        rest.is_empty().then_some(Self { zooms: *zooms, records })
+    }
 
-        Some(Self {
-            zooms: *zooms,
-            features: chunks.iter().map(FeatureStyle::read).collect::<Option<_>>()?,
-            patterns,
-        })
+    /// Its number of features
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.records.len()
+    }
+
+    /// Whether it has no feature
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.records.is_empty()
+    }
+
+    /// Each feature's style, None for floats that are not one
+    pub fn features(&self) -> impl ExactSizeIterator<Item = Option<FeatureStyle>> + 'a {
+        self.records.iter().map(FeatureStyle::read)
     }
 }
 
@@ -283,20 +308,26 @@ mod tests {
         let floats = styles.to_floats();
 
         assert_eq!(floats.len(), 4 + 4 * FLOATS);
-        assert_eq!(TileStyles::from_floats(&floats, styles.patterns.clone()), Some(styles));
+        let read = EncodedStyles::of(&floats).expect("styles");
+
+        assert_eq!(read.zooms, styles.zooms);
+        assert_eq!(read.features().collect::<Option<Vec<_>>>(), Some(styles.features));
     }
 
     #[test]
     fn floats_that_are_not_styles_are_none() {
-        assert_eq!(TileStyles::from_floats(&[0.0; 3], Vec::new()), None);
-        assert_eq!(TileStyles::from_floats(&[0.0; 4 + FLOATS + 1], Vec::new()), None);
+        assert!(EncodedStyles::of(&[0.0; 3]).is_none());
+        assert!(EncodedStyles::of(&[0.0; 4 + FLOATS + 1]).is_none());
 
         let mut unknown = vec![0.0; 4 + FLOATS];
 
         unknown[4] = 9.0;
-        assert_eq!(TileStyles::from_floats(&unknown, Vec::new()), None);
         assert_eq!(
-            TileStyles::from_floats(&[1.0, 2.0, 3.0, 4.0], Vec::new()).map(|s| s.zooms),
+            EncodedStyles::of(&unknown).map(|s| s.features().next()),
+            Some(Some(None))
+        );
+        assert_eq!(
+            EncodedStyles::of(&[1.0, 2.0, 3.0, 4.0]).map(|s| s.zooms),
             Some([1.0, 2.0, 3.0, 4.0])
         );
     }

@@ -8,6 +8,7 @@ use isard_core::cartography::vector_tiles::{self, TileFills, TileLines};
 use isard_core::city::extrusion::Roofs;
 use isard_core::mesh::polylines::Polylines;
 use isard_core::mesh::shapes::Polygons;
+use isard_graphic_engine::renderer::feature_texels_of_floats;
 use isard_scene::cartography::vectors::ReadyTile;
 use wasm_bindgen::prelude::*;
 
@@ -76,14 +77,13 @@ impl Engine {
     /// zeros for one the atlas lacks); ignored if they are not the tile's features
     #[wasm_bindgen(js_name = setVectorTileStyles)]
     pub fn set_vector_tile_styles(&mut self, id: u32, key: u32, styles: &[f32], places: &[f32]) {
-        let Some(styles) = isard_data::style::TileStyles::from_floats(styles, Vec::new()) else {
+        // Packed from the floats where they are: no list of the styles made first
+        let Some(texels) = feature_texels_of_floats(styles, places.as_chunks::<5>().0) else {
             return;
         };
         let shared = self.shared.clone();
-        let places: Vec<_> = places.as_chunks::<5>().0.to_vec();
 
-        self.map
-            .set_vector_tile_styles(&shared.memory, (id, key), &styles, &places);
+        self.map.set_vector_tile_texels(&shared.memory, (id, key), &texels);
     }
 
     /// Adds or replaces tile `key` of a vector tile layer: its polygons as for `addFills` (`fill_start`: the first
