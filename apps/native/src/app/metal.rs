@@ -536,7 +536,7 @@ impl Drawing {
             (f64::from(size.0) / ratio, f64::from(size.1) / ratio);
 
         let mut buildings = self.buildings.take();
-        let waiting = buildings.as_mut().is_some_and(|b| b.update(self, now));
+        let waiting = buildings.as_mut().is_some_and(|b| b.update(self));
         let mut labels = self.labels.take();
 
         if let Some(labels) = &mut labels {
@@ -578,6 +578,13 @@ impl Drawing {
             now,
             moving,
         };
+        // The vector tiles the view wants, those drawn while others load; a frame asked for when a request is due
+        if let Some(due) = map.stream_vector_tiles(&view, moving, now) {
+            let at = Instant::now() + std::time::Duration::from_secs_f64((due - now).max(0.0) / 1000.0);
+
+            self.wake_at = Some(self.wake_at.map_or(at, |w| w.min(at)));
+        }
+
         let (steps, loading) = map.prepare_slots(gpu, &ctx, (&[], Vec::new()), &mut hooks);
 
         // Within the map's budgets: the tiles least recently drawn past them given back
@@ -1190,16 +1197,20 @@ impl MapTarget for Drawing {
         camera
     }
 
-    fn vector_tiles_in_view(&self, min_z: u8, max_z: u8, reach: f64, previous: &[u32]) -> Vec<u32> {
-        self.map.vector_tiles_in_view((min_z, max_z), reach, previous)
+    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, deepest: u8, reach: f64) {
+        let source = isard_layers::vector_tiles::source::VectorTileSource { first_level, deepest };
+
+        self.map.set_vector_tile_loading(id, source, reach);
     }
 
-    fn restore_vector_tile(&mut self, id: u32, key: u32) -> bool {
-        self.map.restore_vector_tile(id, key)
+    fn take_vector_tile_work(&mut self, id: u32) -> isard_graphic_engine::streaming::Work {
+        self.map.take_vector_tile_work(id)
     }
 
-    fn remove_vector_tile(&mut self, id: u32, key: u32, keep: bool) {
-        self.map.remove_vector_tile(id, key, keep);
+    fn vector_tile_failed(&mut self, id: u32, key: u32) {
+        let now = self.started.elapsed().as_secs_f64() * 1000.0;
+
+        self.map.vector_tile_failed(id, key, now);
     }
 
     fn set_vector_tile_mesh(
@@ -1223,7 +1234,7 @@ impl MapTarget for Drawing {
         block_ranges: &[u32],
         bounds: &[f64],
         feature_sublayer: &[u16],
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         self.map.set_vector_tile_mesh(
             self.renderer.memory(),
             (id, key),

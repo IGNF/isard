@@ -9,6 +9,7 @@ import { geodesy } from '../../src/geodesy/module.ts';
 import { BasemapWorkers, type PoolWorker } from '../../src/map/workerpool.ts';
 import type { GeoMap } from '../../src/map.ts';
 import type { Style } from '../../src/style/vectorstyle.ts';
+import type { VectorTileLoader } from '../../src/wasm/isard_webgpu.js';
 import { setGlobals } from '../shared/fakes.ts';
 
 class FakeWorker {
@@ -182,17 +183,31 @@ describe('vectors', () => {
           (_, name: string) =>
           (...args: unknown[]) => {
             calls.push([name, args]);
-            if (name === 'vectorTilesInView') return state.view;
             if (name === 'addVectorTiles') return 7;
-            // A tile out of view kept on the GPU, shown again
-            if (name === 'restoreVectorTile') return true;
+            if (name === 'setVectorTileLoader') state.loader = args[1] as VectorTileLoader;
+            // Installed unless the engine's streaming no longer waits for it
+            if (name === 'setVectorTileMesh') {
+              const key = args[1] as number;
+
+              if (state.refused.has(key)) return false;
+              state.installed.add(key);
+
+              return true;
+            }
+            // The tiles it draws: those installed unless said otherwise
+            if (name === 'vectorTilesDrawn') return Uint32Array.from(state.drawn ?? [...state.installed].sort());
 
             return undefined;
           },
       },
     );
     const state = {
-      view: Uint32Array.of(2, 1, 1, 2, 2, 1),
+      /** The loader the engine's streaming calls (`setVectorTileLoader`) */
+      loader: undefined as VectorTileLoader | undefined,
+      /** The tiles installed, those it refuses, those it draws (all installed if undefined) */
+      installed: new Set<number>(),
+      refused: new Set<number>(),
+      drawn: undefined as number[] | undefined,
       listeners: new Map<string, () => void>(),
       quality: 'high' as 'high' | 'medium' | 'low',
       /** The raster layers made (`addRaster`): their options, their opacity, whether removed */
@@ -274,23 +289,16 @@ describe('vectors', () => {
     const answer = (id: number, data: object) =>
       worker.onmessage?.call(worker as unknown as Worker, { data: { id, ...data } } as MessageEvent);
 
-    /** The view moved: these tiles (z, x, y each) in view */
-    const move = (...tiles: number[]) => {
-      state.view = Uint32Array.from(tiles);
-      state.listeners.get('moveend')?.();
+    /** The engine's streaming asks for tile `z/x/y` under `key` */
+    const load = (key: number, z: number, x: number, y: number, urgent = true) => {
+      state.loader?.load(key, z, x, y, urgent);
     };
 
-    /** The camera moving (not stopped yet): these tiles in view */
-    const moving = (...tiles: number[]) => {
-      state.view = Uint32Array.from(tiles);
-      state.listeners.get('move')?.();
-    };
-
-    return { tiles, vector, flush, worker, asked, answer, calls, move, moving, engine, state, map };
+    return { tiles, vector, flush, worker, asked, answer, calls, load, engine, state, map };
   };
 
-  test('the tiles in view asked for, drawn, dropped once replaced; restyled without cutting them again', async () => {
-    const { tiles, vector, flush, worker, asked, answer, calls, move } = harness();
+  test('the tiles the engine asks for: cut by the workers, uploaded under its keys; restyled without cutting them again', async () => {
+    const { tiles, vector, flush, worker, asked, answer, calls, load, state } = harness();
 
     await flush();
     // Where the vector tiles module is, then the fill and line layers, in order; the line's dashes
@@ -329,9 +337,16 @@ describe('vectors', () => {
     expect([...((calls.filter(([n]) => n === 'setVectorSublayers').at(-1)?.[1][9] as Float32Array) ?? [])]).toEqual([
       0, 0, 0, 0, 0, 0,
     ]);
-    expect(asked().map((m) => [m.z, m.x, m.y])).toEqual([
-      [2, 1, 1],
-      [2, 2, 1],
+    // The engine streams the tiles: levels 0 to 18 (the source stops at 14), as far as the quality reaches
+    expect(calls.find(([n]) => n === 'setVectorTileLoading')?.[1]).toEqual([7, 0, 18, Number.POSITIVE_INFINITY]);
+
+    // The engine asks for two tiles, the first urgent
+    load(0, 2, 1, 1, true);
+    load(1, 2, 2, 1, false);
+    await flush();
+    expect(asked().map((m) => [m.z, m.x, m.y, m.priority])).toEqual([
+      [2, 1, 1, 'high'],
+      [2, 2, 1, 'auto'],
     ]);
 
     const [a, b] = asked();
@@ -339,36 +354,24 @@ describe('vectors', () => {
     answer(a?.id ?? 0, { vectors: cut(2) });
     answer(b?.id ?? 0, { vectors: cut(3) });
     await flush();
+    expect(calls.filter(([n]) => n === 'setVectorTileMesh').map(([, args]) => args[1])).toEqual([0, 1]);
     expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
-    // Picked indices run through the tiles in the order they came
+    // Picked indices run through the tiles the engine draws, in the order of their keys
     expect(vector.featureAt(3)).toMatchObject({ properties: { i: 1 }, layer: 'water', geometry: null });
 
-    // Zoomed in: the old tile over the new one stays until it is there; the other, out of the view, goes at once
-    move(3, 2, 2);
-    await flush();
-    expect(vector.tileKeys).toEqual(['2/1/1']);
-    answer(asked()[2]?.id ?? 0, { vectors: cut(1) });
-    await flush();
-    await flush();
-    expect(vector.tileKeys).toEqual(['3/2/2']);
-    // Kept by the engine out of view, not freed: shown again without an upload if the view comes back
-    expect(calls.filter(([n]) => n === 'removeVectorTile').map(([, args]) => [args[1], args[2]])).toEqual([
-      [1, true],
-      [0, true],
-    ]);
+    // The engine draws the second only, then lets the first go: picking follows
+    state.drawn = [1];
+    expect(vector.featureAt(0)).toMatchObject({ properties: { i: 0 } });
+    expect(vector.featureAt(3)).toBeUndefined();
+    state.loader?.unload(0);
+    state.drawn = undefined;
+    expect(vector.tileKeys).toEqual(['2/2/1']);
 
-    // A paint change: the workers' copy restyled, then the tiles' styles asked for (not the tiles)
+    // A paint change: the workers' copy restyled, those kept out of view let go, the drawn tiles' styles asked for
     vector.setPaintProperty('water', 'fill-color', '#123456');
     await flush();
     await flush();
-
-    // The tiles kept out of view freed: they hold the old style
-    expect(calls.filter(([n]) => n === 'removeVectorTile').map(([, args]) => [args[1], args[2]])).toEqual([
-      [1, true],
-      [0, true],
-      [1, false],
-      [0, false],
-    ]);
+    expect(calls.filter(([n]) => n === 'forgetVectorTiles').map(([, args]) => args)).toEqual([[7, false]]);
 
     const init = worker.messages.filter((m) => m.type === 'init').at(-1);
 
@@ -377,10 +380,10 @@ describe('vectors', () => {
 
     const restyle = asked().at(-1);
 
-    expect(restyle).toMatchObject({ z: 3, x: 2, y: 2, styles: true });
+    expect(restyle).toMatchObject({ z: 2, x: 2, y: 1, styles: true });
     answer(restyle?.id ?? 0, { styles: Float32Array.of(1, 2, 3), patterns: [] });
     await flush();
-    expect(calls.filter(([n]) => n === 'setVectorTileStyles').at(-1)?.[1][1]).toBe(2);
+    expect(calls.filter(([n]) => n === 'setVectorTileStyles').at(-1)?.[1][1]).toBe(1);
 
     // Visibility: the engine's alone
     const sent = worker.messages.length;
@@ -389,100 +392,84 @@ describe('vectors', () => {
     await flush();
     expect(worker.messages.length).toBe(sent);
     expect(vector.layers[1]?.visible).toBe(false);
+
+    // An outline added: the tiles cut again, the engine asking for them (those drawn stay until then)
+    vector.setPaintProperty('water', 'fill-outline-color', '#000');
+    await flush();
+    await flush();
+    expect(calls.filter(([n]) => n === 'forgetVectorTiles').at(-1)?.[1]).toEqual([7, true]);
     tiles.remove();
   });
 
-  test('a tile the worker failed to prepare (a trap of its module): asked for again after a pause, without a move', async () => {
-    const { tiles, vector, flush, asked, answer } = harness();
+  test('a tile the worker failed to prepare (a trap of its module): told to the engine, which asks for it again', async () => {
+    const { tiles, vector, flush, asked, answer, calls, load } = harness();
 
+    await flush();
+    load(4, 2, 1, 1);
     await flush();
 
     const [a] = asked();
-    const before = asked().length;
 
     answer(a?.id ?? 0, { error: 'Error: isard: the vector tiles module trapped on the vector tile 2/1/1' });
     await flush();
     expect(vector.tileKeys).not.toContain('2/1/1');
-    // The backoff's first pause (`TileRequests`), then the layer's update asks for it again
-    await new Promise((resolve) => setTimeout(resolve, 1100));
-    await flush();
-    expect(
-      asked()
-        .slice(before)
-        .map((m) => [m.z, m.x, m.y]),
-    ).toContainEqual([a?.z ?? -1, a?.x ?? -1, a?.y ?? -1]);
+    expect(calls.filter(([n]) => n === 'vectorTileFailed').map(([, args]) => args)).toEqual([[7, 4]]);
     tiles.remove();
   });
 
-  test('the layer removed: its tiles no longer asked for as the view moves, those coming dropped', async () => {
-    const { vector, flush, asked, answer, calls, move } = harness();
+  test('a tile the engine no longer wants: its request aborted, its cut neither uploaded nor told failed', async () => {
+    const { tiles, flush, asked, answer, calls, load, state, worker } = harness();
 
     await flush();
+    load(0, 2, 1, 1);
+    await flush();
 
-    const before = asked().length;
-    const first = asked()[0];
+    const [a] = asked();
+
+    state.loader?.cancel(0);
+    await flush();
+    expect(worker.messages.some((m) => m.type === 'abort')).toBe(true);
+    answer(a?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    expect(calls.filter(([n]) => n === 'setVectorTileMesh' || n === 'vectorTileFailed')).toEqual([]);
+    tiles.remove();
+  });
+
+  test('a cut the engine no longer waits for when it is uploaded: not kept for picking', async () => {
+    const { tiles, vector, flush, asked, answer, load, state } = harness();
+
+    await flush();
+    load(0, 2, 1, 1);
+    await flush();
+    state.refused.add(0);
+    answer(asked()[0]?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    expect(vector.tileKeys).toEqual([]);
+    tiles.remove();
+  });
+
+  test('the layer removed: its tiles coming dropped', async () => {
+    const { vector, flush, asked, answer, calls, load } = harness();
+
+    await flush();
+    load(0, 2, 1, 1);
+    await flush();
+
+    const [first] = asked();
 
     vector.remove();
     expect(vector.removed).toBe(true);
     // Its tile coming after: not uploaded (nor held, the map left waiting)
     if (first) answer(first.id, { vectors: cut(1) });
-    move(3, 1, 1);
     await flush();
-    expect(asked().length).toBe(before);
     expect(calls.filter(([n]) => n === 'setVectorTileMesh')).toEqual([]);
   });
 
-  test('a view left and come back to before its tiles are there: the tiles of the view come back to stay', async () => {
-    const { tiles, vector, flush, asked, answer, move } = harness();
-
-    await flush();
-
-    const [a, b] = asked();
-
-    answer(a?.id ?? 0, { vectors: cut(1) });
-    answer(b?.id ?? 0, { vectors: cut(1) });
-    await flush();
-    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
-
-    // Away (its tile still asked for), then back at once: nothing to ask for
-    move(3, 6, 6);
-    await flush();
-    move(2, 1, 1, 2, 2, 1);
-    await flush();
-    // The update of the view left ends: it no longer drops the tiles of the view
-    answer(asked()[2]?.id ?? 0, { vectors: cut(1) });
-    await flush();
-    await flush();
-    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
-    tiles.remove();
-  });
-
-  test('a long move: the tiles of the view it reaches asked for before it stops', async () => {
-    const { tiles, flush, asked, answer, moving } = harness();
-
-    await flush();
-
-    const [a, b] = asked();
-
-    answer(a?.id ?? 0, { vectors: cut(1) });
-    answer(b?.id ?? 0, { vectors: cut(1) });
-    await flush();
-    moving(3, 6, 6);
-    moving(3, 6, 7);
-    // One update for the moves of a quarter of a second, the view of the last
-    await new Promise((r) => setTimeout(r, 300));
-    await flush();
-    expect(
-      asked()
-        .slice(2)
-        .map((m) => [m.z, m.x, m.y]),
-    ).toEqual([[3, 6, 7]]);
-    tiles.remove();
-  });
-
   test('a tile made ready for the GPU in the workers: its mesh uploaded as it is, not kept; the prisms asked for', async () => {
-    const { tiles, vector, flush, asked, answer, calls } = harness();
+    const { tiles, vector, flush, asked, answer, calls, load } = harness();
 
+    await flush();
+    load(0, 2, 1, 1);
     await flush();
 
     const [a] = asked();
@@ -516,85 +503,70 @@ describe('vectors', () => {
     // The geometry is the engine's now: only what picking needs kept with the tile
     expect(vector.featureAt(1)).toMatchObject({ properties: { i: 1 } });
     expect(
-      Object.keys((vector as unknown as { tiles: Map<string, { vectors: object }> }).tiles.get('2/1/1')?.vectors ?? {}),
+      Object.keys((vector as unknown as { tiles: Map<number, { vectors: object }> }).tiles.get(0)?.vectors ?? {}),
     ).toEqual(['properties', 'sublayer']);
     tiles.remove();
   });
 
-  test('an engine made anew: the tiles cut again by the workers, none sent from a copy', async () => {
-    const { tiles, vector, flush, asked, answer, calls, engine } = harness();
+  test('an engine made anew: its streaming set again, no tile sent from a copy', async () => {
+    const { tiles, vector, flush, asked, answer, calls, engine, load, state } = harness();
 
     await flush();
-
-    const [a, b] = asked();
-
-    answer(a?.id ?? 0, { vectors: cut(1) });
-    answer(b?.id ?? 0, { vectors: cut(1) });
+    load(0, 2, 1, 1);
     await flush();
-    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
+    answer(asked()[0]?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    expect(vector.tileKeys).toEqual(['2/1/1']);
 
     const sent = calls.filter(([n]) => n === 'setVectorTileMesh').length;
+    const loader = state.loader;
 
-    // After a device loss: the layer created again, its tiles asked for again
+    // A tile in flight as the device is lost: aborted, the new engine numbering its tiles anew
+    load(1, 2, 2, 1);
+    await flush();
+
+    const late = asked().at(-1);
+
+    // After a device loss: the layer created again, its streaming and loader given to the new engine
+    state.loader = undefined;
     vector.attach(engine as never);
+    await flush();
+    answer(late?.id ?? 0, { vectors: cut(1) });
     await flush();
     expect(vector.tileKeys).toEqual([]);
     expect(calls.filter(([n]) => n === 'setVectorTileMesh').length).toBe(sent);
-    expect(
-      asked()
-        .slice(2)
-        .map((m) => [m.z, m.x, m.y]),
-    ).toEqual([
-      [2, 1, 1],
-      [2, 2, 1],
-    ]);
-
-    const [c, d] = asked().slice(2);
-
-    answer(c?.id ?? 0, { vectors: cut(1) });
-    answer(d?.id ?? 0, { vectors: cut(1) });
-    await flush();
-    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
-    expect(calls.filter(([n]) => n === 'setVectorTileMesh').length).toBe(sent + 2);
+    expect(state.loader === loader).toBe(true);
+    expect(calls.filter(([n]) => n === 'setVectorTileLoading')).toHaveLength(2);
     tiles.remove();
   });
 
-  test('a quality changed: the tiles in view asked for again, as far toward the horizon as it reaches, held to those before', async () => {
+  test('a quality changed: the tiles streamed as far toward the horizon as it reaches', async () => {
     const { tiles, vector, flush, calls, map } = harness();
 
     await flush();
     map.quality.reach = 3;
     vector.qualityChanged();
     await flush();
-    expect(calls.filter(([n]) => n === 'vectorTilesInView').at(-1)?.[1]).toEqual([
-      0,
-      18,
-      3,
-      Uint32Array.of(2, 1, 1, 2, 2, 1),
-    ]);
+    expect(calls.filter(([n]) => n === 'setVectorTileLoading').at(-1)?.[1]).toEqual([7, 0, 18, 3]);
     tiles.remove();
   });
 
-  test("past the source's deepest level: the tiles in view down to level 18, cut from those of the source", async () => {
-    const { tiles, flush, asked, calls, move } = harness();
+  test("past the source's deepest level: a tile cut from the source's tile by its worker", async () => {
+    const { tiles, flush, asked, load } = harness();
 
     await flush();
-    move(16, 32768, 21000);
+    load(9, 16, 32768, 21000);
     await flush();
-    // The view asked for down to level 18 (the source's tiles stop at 14)
-    expect(calls.filter(([n]) => n === 'vectorTilesInView').map(([, args]) => args)).toContainEqual([
-      0,
-      18,
-      Number.POSITIVE_INFINITY,
-      expect.any(Uint32Array),
-    ]);
     expect(asked().at(-1)).toMatchObject({ z: 16, x: 32768, y: 21000, deepest: 18 });
     tiles.remove();
   });
 
   test('a tile cut under the former style, there after a restyle: its styles asked for again', async () => {
-    const { tiles, vector, flush, asked, answer } = harness();
+    const { tiles, vector, flush, asked, answer, load } = harness();
 
+    await flush();
+    load(0, 2, 1, 1);
+    load(1, 2, 2, 1);
     await flush();
 
     const [a, b] = asked();
@@ -624,10 +596,12 @@ describe('vectors', () => {
   });
 
   test('a paint change as the style loads: the tiles cut under the former style restyled once there', async () => {
-    const { tiles, vector, flush, asked, answer } = harness();
+    const { tiles, vector, flush, asked, answer, load } = harness();
 
-    // Before the style is there (the map's first frames): the tiles are asked for under the former style, the paint
-    // change done before they come
+    // The tiles asked for under the former style, the paint change done before they come
+    await flush();
+    load(0, 2, 1, 1);
+    load(1, 2, 2, 1);
     vector.setPaintProperty('water', 'fill-color', '#123456');
     await flush();
     await flush();

@@ -1,0 +1,286 @@
+//! The `SpatialTree`: the one tree of every hierarchical source (vector tiles today; terrain, rasters, 3D Tiles and
+//! point clouds as they are ported). A quadtree or an octree, or a tree with any number of children per node, laid out
+//! as columns (a Structure of Arrays) with `u32` indices and no pointer, so that its columns can go to the GPU as
+//! storage buffers unchanged.
+//!
+//! The tree holds what each node is and where it sits: the key its source knows it by, its bounding sphere, its
+//! geometric error, its parent and its children. The children of a node are one contiguous block. Whether a node's
+//! content is loaded, and which nodes a view wants, are `streaming`'s.
+
+use glam::DVec3;
+use std::ops::Range;
+
+/// The index of no node: the parent of a root
+pub const NO_NODE: u32 = u32::MAX;
+
+/// The node's children are drawn with it, each adding to it (3D Tiles' `ADD`, a point cloud's levels); without this
+/// flag they replace it (3D Tiles' `REPLACE`, vector tiles, terrain)
+pub const REFINE_ADD: u32 = 1;
+/// The node has content to load (a tile of a source); without it, there is nothing to load or draw for it
+pub const HAS_CONTENT: u32 = 1 << 1;
+/// The node's children were not asked of its source yet. The tree sets it on every new node and clears it when the
+/// children are added (none, for a leaf)
+pub const CHILDREN_UNKNOWN: u32 = 1 << 2;
+/// The slot holds no node: it was removed, and waits on the free list
+const FREE: u32 = 1 << 31;
+
+/// A node as its source describes it
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Node {
+    /// The source's own name for the node (for a vector tile, its level, column and row packed): the tree never reads
+    /// it
+    pub key: u64,
+    /// Bounding sphere: center relative to the tree's origin, then radius
+    pub bounds: [f32; 4],
+    /// Geometric error (metres): how far the node's content may be from the full detail
+    pub error: f32,
+    /// `REFINE_ADD`, `HAS_CONTENT`
+    pub flags: u32,
+}
+
+/// A tree of nodes in columns, one entry per node in each. Removed nodes leave their slots on a free list, reused by
+/// the next block of children of the same size
+#[derive(Clone, Debug, Default)]
+pub struct SpatialTree {
+    /// The f64 anchor every bounding sphere is relative to (ECEF, or Mercator for a map's tiles)
+    pub origin: DVec3,
+    key: Vec<u64>,
+    bounds: Vec<[f32; 4]>,
+    error: Vec<f32>,
+    parent: Vec<u32>,
+    /// First child and count: the children of a node are `first..first + count`
+    children: Vec<[u32; 2]>,
+    flags: Vec<u32>,
+    /// The roots: the first slots, set once
+    roots: Range<u32>,
+    /// Blocks of slots given back (first and count), reused by a block of children of the same count
+    free: Vec<[u32; 2]>,
+    /// Nodes in the tree, the free slots apart
+    live: usize,
+}
+
+impl SpatialTree {
+    /// An empty tree anchored at `origin`
+    #[must_use]
+    pub fn new(origin: DVec3) -> Self {
+        Self {
+            origin,
+            ..Self::default()
+        }
+    }
+
+    /// Sets the roots of an empty tree; ignored once it has some
+    pub fn set_roots(&mut self, roots: &[Node]) {
+        if !self.key.is_empty() {
+            return;
+        }
+
+        self.roots = self.push(roots, NO_NODE);
+    }
+
+    /// The roots
+    #[must_use]
+    pub fn roots(&self) -> Range<u32> {
+        self.roots.clone()
+    }
+
+    /// Slots in the tree, the free ones included: every column is this long, a node's index below it
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.key.len()
+    }
+
+    /// Whether the tree has no node
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.live == 0
+    }
+
+    /// Nodes in the tree, the free slots apart
+    #[must_use]
+    pub fn live(&self) -> usize {
+        self.live
+    }
+
+    /// The source's key of `node`
+    #[must_use]
+    pub fn key(&self, node: u32) -> u64 {
+        self.key[node as usize]
+    }
+
+    /// The bounding sphere of `node`: center relative to `origin`, radius
+    #[must_use]
+    pub fn bounds(&self, node: u32) -> [f32; 4] {
+        self.bounds[node as usize]
+    }
+
+    /// The geometric error of `node` (metres)
+    #[must_use]
+    pub fn error(&self, node: u32) -> f32 {
+        self.error[node as usize]
+    }
+
+    /// The parent of `node`, `NO_NODE` for a root
+    #[must_use]
+    pub fn parent(&self, node: u32) -> u32 {
+        self.parent[node as usize]
+    }
+
+    /// The children of `node` (none for a leaf, or while `CHILDREN_UNKNOWN`)
+    #[must_use]
+    pub fn children(&self, node: u32) -> Range<u32> {
+        let [first, count] = self.children[node as usize];
+
+        first..first + count
+    }
+
+    /// Whether `node` has `flag` (`REFINE_ADD`, `HAS_CONTENT`, `CHILDREN_UNKNOWN`)
+    #[must_use]
+    pub fn has(&self, node: u32, flag: u32) -> bool {
+        self.flags[node as usize] & flag != 0
+    }
+
+    /// Whether slot `node` holds a node (not one removed, waiting on the free list)
+    #[must_use]
+    pub fn is_live(&self, node: u32) -> bool {
+        self.flags.get(node as usize).is_some_and(|f| f & FREE == 0)
+    }
+
+    /// The columns as they go to the GPU: every node's bounding sphere, then every node's geometric error (a free
+    /// slot's are those of the node it last held)
+    #[must_use]
+    pub fn columns(&self) -> (&[[f32; 4]], &[f32]) {
+        (&self.bounds, &self.error)
+    }
+
+    /// Adds the children of `parent`, as its source describes them (none: it is a leaf), and clears its
+    /// `CHILDREN_UNKNOWN`. Ignored if its children are known already
+    pub fn add_children(&mut self, parent: u32, children: &[Node]) {
+        if !self.has(parent, CHILDREN_UNKNOWN) {
+            return;
+        }
+
+        let block = self.push(children, parent);
+
+        self.children[parent as usize] = [block.start, block.end - block.start];
+        self.flags[parent as usize] &= !CHILDREN_UNKNOWN;
+    }
+
+    /// Removes the children of `parent` and all their descendants, giving their slots back, and sets its
+    /// `CHILDREN_UNKNOWN` again (its source is asked again when a traversal reaches it). `removed` is called with
+    /// each node removed, deepest first, so that what the caller keeps per node is let go
+    pub fn remove_children(&mut self, parent: u32, removed: &mut impl FnMut(u32)) {
+        let block = self.children(parent);
+
+        for child in block.clone() {
+            self.remove_children(child, removed);
+            self.flags[child as usize] = FREE;
+            removed(child);
+        }
+
+        if !block.is_empty() {
+            self.free.push([block.start, block.end - block.start]);
+            self.live -= block.len();
+        }
+
+        self.children[parent as usize] = [0, 0];
+        self.flags[parent as usize] |= CHILDREN_UNKNOWN;
+    }
+
+    /// Writes `nodes` into a block of slots (a free block of the same count, else new slots at the end), their
+    /// parent `parent`, their children unknown; the block
+    fn push(&mut self, nodes: &[Node], parent: u32) -> Range<u32> {
+        let count = nodes.len() as u32;
+        let first = if let Some(index) = self.free.iter().position(|&[_, c]| c == count) {
+            self.free.swap_remove(index)[0]
+        } else {
+            let first = self.key.len() as u32;
+            let end = self.key.len() + nodes.len();
+
+            self.key.resize(end, 0);
+            self.bounds.resize(end, [0.0; 4]);
+            self.error.resize(end, 0.0);
+            self.parent.resize(end, NO_NODE);
+            self.children.resize(end, [0, 0]);
+            self.flags.resize(end, 0);
+
+            first
+        };
+
+        for (slot, node) in (first as usize..).zip(nodes) {
+            self.key[slot] = node.key;
+            self.bounds[slot] = node.bounds;
+            self.error[slot] = node.error;
+            self.parent[slot] = parent;
+            self.children[slot] = [0, 0];
+            self.flags[slot] = (node.flags & (REFINE_ADD | HAS_CONTENT)) | CHILDREN_UNKNOWN;
+        }
+
+        self.live += nodes.len();
+
+        first..first + count
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn node(key: u64) -> Node {
+        Node {
+            key,
+            bounds: [0.0, 0.0, 0.0, 1.0],
+            error: 1.0,
+            flags: HAS_CONTENT,
+        }
+    }
+
+    #[test]
+    fn children_are_one_block_under_their_parent() {
+        let mut tree = SpatialTree::new(DVec3::ZERO);
+
+        tree.set_roots(&[node(0)]);
+        assert!(tree.has(0, CHILDREN_UNKNOWN));
+        tree.add_children(0, &[node(1), node(2), node(3), node(4)]);
+
+        assert!(!tree.has(0, CHILDREN_UNKNOWN));
+        assert_eq!(tree.children(0), 1..5);
+        assert_eq!(tree.children(0).map(|c| tree.key(c)).collect::<Vec<_>>(), [1, 2, 3, 4]);
+        assert!(
+            tree.children(0)
+                .all(|c| tree.parent(c) == 0 && tree.has(c, CHILDREN_UNKNOWN))
+        );
+        assert_eq!(tree.parent(0), NO_NODE);
+        assert_eq!(tree.live(), 5);
+
+        // A leaf: its children known, none
+        tree.add_children(1, &[]);
+        assert!(!tree.has(1, CHILDREN_UNKNOWN));
+        assert!(tree.children(1).is_empty());
+    }
+
+    #[test]
+    fn removed_children_give_their_slots_to_the_next_block_of_their_size() {
+        let mut tree = SpatialTree::new(DVec3::ZERO);
+
+        tree.set_roots(&[node(0)]);
+        tree.add_children(0, &[node(1), node(2), node(3), node(4)]);
+        tree.add_children(2, &[node(21), node(22), node(23), node(24)]);
+
+        let mut removed = Vec::new();
+
+        tree.remove_children(0, &mut |n| removed.push(n));
+
+        // The grandchildren before their parents, every one told
+        assert_eq!(removed.len(), 8);
+        assert!(removed.iter().position(|&n| n == 5) < removed.iter().position(|&n| n == 2));
+        assert!(tree.has(0, CHILDREN_UNKNOWN));
+        assert_eq!(tree.live(), 1);
+
+        // The slots reused, the tree no longer
+        tree.add_children(0, &[node(9), node(10), node(11), node(12)]);
+        assert_eq!(tree.len(), 9);
+        assert_eq!(tree.live(), 5);
+        assert!(tree.children(0).all(|c| tree.key(c) >= 9 && tree.parent(c) == 0));
+    }
+}

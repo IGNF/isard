@@ -108,7 +108,7 @@ Public data, no key:
 | the map's layers | `src/app/map.rs` |
 | requests: isard's native network (`isard_system::native::Network`: ureq, rustls, gzip, `https_proxy`, a cache on disk in `~/Library/Caches/isard-native`, `~/.cache`, `%LOCALAPPDATA%`; `--no-cache`); the engine's on a pool of threads through the host's `Network` port, the vector tiles through the `Fetch` port (`isard_layers::vector_tiles::download`, as the workers) | `src/app/network.rs` |
 | images: JPEG and PNG decoded on threads, through the host's `Decoder` port | `src/app/images.rs` |
-| buildings: the tiles in view (`vectorTilesInView`), read (`isard_layers::vector_tiles::mvt`), cut (`cartography::vector_tiles::cut`) and made ready for the GPU (`vector_tiles::tessellate`) on threads, uploaded (`setVectorTileMesh`) | `src/app/buildings.rs` |
+| buildings: the tiles the engine streams (`setVectorTileLoading`, `take_vector_tile_work`), read (`isard_layers::vector_tiles::mvt`), cut (`cartography::vector_tiles::cut`) and made ready for the GPU (`vector_tiles::tessellate`) on threads, uploaded (`setVectorTileMesh`) | `src/app/buildings.rs` |
 | labels: the place layer's tiles around the view (`vector_tiles::tiles_around`), the glyph ranges read and the names shaped (`cartography::glyphs`), styled (`symbols::text_style`) and given to the symbol layer (`setSymbols`) | `src/app/labels.rs` |
 | the profile | `src/app/profile.rs` |
 

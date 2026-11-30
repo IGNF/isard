@@ -295,6 +295,20 @@ impl Tiles {
         self.store.get_mut(self.keys[at].1)
     }
 
+    /// Whether it has tile `key`
+    #[must_use]
+    pub fn contains(&self, key: u32) -> bool {
+        self.keys.binary_search_by_key(&key, |&(k, _)| k).is_ok()
+    }
+
+    /// Tile `key`
+    #[must_use]
+    pub fn by_key(&self, key: u32) -> Option<&Tile> {
+        let at = self.keys.binary_search_by_key(&key, |&(k, _)| k).ok()?;
+
+        self.store.get(self.keys[at].1)
+    }
+
     /// Whether it has no tile
     #[must_use]
     pub fn is_empty(&self) -> bool {
