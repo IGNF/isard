@@ -86,6 +86,7 @@ map.addCircles({
   radius: [[10, 1.5], [15, 5]],
   strokeColor: (p) => p.color,
   strokeWidth: 2,
+  blur: 0,                      // the share of the circle its edge fades over
   alignment: 'viewport',        // or 'map': lying on the ground
 });
 ```
@@ -97,11 +98,18 @@ m.add_circles(
     radius=[[10, 1.5], [15, 5]],
     stroke_color=prop("color"),
     stroke_width=2,
+    blur=0,                      # the share of the circle its edge fades over
     alignment="viewport",        # or "map": lying on the ground
 )
 ```
 
 :::
+
+`blur` is MapLibre's `circle-blur`: the share of the circle, its stroke included, its edge fades over, from 0 (sharp,
+the default) to 1 (opaque at its center only, a glow). As MapLibre draws it, the fade ends at the stroke's outer edge,
+and the fill fades into the stroke over the same width, inside the radius. One for the layer, changed with
+`setStyle({ blur })`; a vector style's circle layers (`vectors()`) take each feature's `circle-blur`. See
+[Positions in MGRS](../examples/mgrs).
 
 ## Fills
 

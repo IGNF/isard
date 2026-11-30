@@ -185,6 +185,10 @@ const EXPRESSIONS: [string, string, Json, number?, Properties?][] = [
   ['an inner let hides the outer name', 'number', ['let', 'x', 2, ['let', 'x', ['*', ['var', 'x'], 10], ['var', 'x']]]],
   ['a let in a sum', 'number', ['let', 'x', 2, ['+', ['let', 'x', 5, ['var', 'x']], ['var', 'x']]]],
   ['let reading the zoom', 'number', ['let', 'z', ['zoom'], ['*', ['var', 'z'], 2]]],
+  // A circle's `circle-blur` (#465): per feature, following the zoom
+  ['circle-blur by a property', 'number', ['interpolate', ['linear'], ['get', 'rank'], 0, 0, 4, 1]],
+  ['circle-blur by the zoom', 'number', ['interpolate', ['linear'], ['zoom'], 10, 0, 14, 1], 13],
+  ['circle-blur by the zoom and a property', 'number', ['*', ['get', 'width'], ['/', ['zoom'], 100]], 12.5],
   // Strings and conversions
   ['concat', 'string', ['concat', ['get', 'name'], ' ', ['get', 'rank']]],
   ['upcase', 'string', ['upcase', ['get', 'name']]],

@@ -30,6 +30,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   as MapLibre evaluates them, in the styles of `vectorTiles().vectors()` (the Rust evaluation below). The labels, the
   images of tiles and the page's own reading of a style (its TypeScript evaluation) do not have them yet.
 
+- Blurred circles (#465): `addCircles`' `blur`, MapLibre's `circle-blur` (the share of the circle, its stroke
+  included, its edge fades over: 0 sharp, the default; 1 opaque at its center only, a glow), the fill fading into the
+  stroke over the same width, as MapLibre draws it; changed with `setStyle`. The circle layers of
+  `vectorTiles().vectors()` take each feature's `circle-blur`, through the same shader. The MGRS example's position
+  glows.
+
 ### Changed
 
 - The former base's crates moved to `legacy/crates/` (`core`, `engine`, `scene`, `renderers/*`, `tiles3d`, `lidar`,

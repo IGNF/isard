@@ -102,6 +102,19 @@
         }
       ]
     },
+    "setCircleBlur": {
+      "doc": "The share of a circle layer's circles, their stroke included, their edge fades over (`MapLibre`'s\n`circle-blur`): 0 sharp, 1 opaque at their center only; negative, 0",
+      "params": [
+        {
+          "name": "id",
+          "type": "u32"
+        },
+        {
+          "name": "blur",
+          "type": "f32"
+        }
+      ]
+    },
     "setCircles": {
       "doc": "New points for a circle layer (same features)",
       "params": [
@@ -339,6 +352,15 @@
           "doc": "CSS pixels (default 0)",
           "name": "stroke_width",
           "type": "Styled<Size>"
+        },
+        {
+          "api": {
+            "default": "0",
+            "engine": "setCircleBlur"
+          },
+          "doc": "The share of the circle, its stroke included, its edge fades over, 0 to 1 (MapLibre's `circle-blur`): 0 sharp,\n1 opaque at its center only, a glow; the fill fades into the stroke over the same width (default 0)",
+          "name": "blur",
+          "type": "f64"
         },
         {
           "api": {

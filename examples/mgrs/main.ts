@@ -2,7 +2,7 @@
  * Positions in MGRS, as defence and civil security teams give them: the MGRS grid over the map (`map.addMgrsGrid`),
  * its 100 km squares named far out, its 10 km and 1 km lines labelled with their kilometres closer in; the pointer's
  * position in MGRS (a click copies it); the search box reading one (`31U DQ 48252 11954`) as well as a place's name; a
- * position read with `fromMgrs` and written with `toMgrs`.
+ * position read with `fromMgrs` and written with `toMgrs`, a blurred circle glowing around it (`blur`).
  */
 import { CoordinatesControl, fromMgrs, GeoMap, SearchControl, toMgrs } from 'isard';
 import { CAMERA, POSITION } from '../shared/mgrs.ts';
@@ -26,6 +26,8 @@ const position = {
   properties: {},
 };
 
+// A glow around it, fading from its center to its edge (`blur`: 1, MapLibre's `circle-blur`)
+map.addCircles({ data: [position], color: 'rgba(192, 57, 43, 0.45)', radius: 22, blur: 1 });
 map.addCircles({ data: [position], color: '#c0392b', radius: 6, strokeColor: '#fff', strokeWidth: 2 });
 map.addSymbols({
   data: [position],

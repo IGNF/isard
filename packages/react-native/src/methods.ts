@@ -616,6 +616,7 @@ export const METHODS = [
   'setBounds',
   'setCamera',
   'setCircleAlignment',
+  'setCircleBlur',
   'setCircles',
   'setClipVolume',
   'setClock',

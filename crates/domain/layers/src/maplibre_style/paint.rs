@@ -34,6 +34,7 @@ pub struct Paint {
     width: Option<Expression>,
     gap_width: Option<Expression>,
     offset: Option<Expression>,
+    /// A line's `line-blur` (CSS pixels) or a circle's `circle-blur` (a share of the circle with its stroke)
     blur: Option<Expression>,
     radius: Option<Expression>,
     stroke_color: Option<Expression>,
@@ -69,7 +70,7 @@ impl Paint {
             width: value("line-width"),
             gap_width: value("line-gap-width"),
             offset: value("line-offset"),
-            blur: value("line-blur"),
+            blur: value(&own("blur")),
             radius: value("circle-radius"),
             stroke_color: value("circle-stroke-color"),
             stroke_opacity: value("circle-stroke-opacity"),
@@ -207,6 +208,8 @@ impl Paint {
                     stroke_color: [r, g, b, a * number(&self.stroke_opacity, middle, 1.0)].map(|c| c as f32),
                     radius: positive(&self.radius, 5.0),
                     stroke_width: positive(&self.stroke_width, 0.0),
+                    // Negative, sharp: MapLibre fades over the larger of its blur and a pixel
+                    blur: number(&self.blur, middle, 0.0).max(0.0) as f32,
                 })
             }
             Drawn::Extrusion => Primitive::Extrusion(Extrusion {

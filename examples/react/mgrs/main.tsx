@@ -37,6 +37,8 @@ const App = () => (
       <MgrsGrid />
       <Control control={SEARCH} position="top-right" />
       <Control control={COORDINATES} position="bottom-left" />
+      {/* A glow around it, fading from its center to its edge (`blur`: 1, MapLibre's `circle-blur`) */}
+      <Layer type="circles" data={PLACE} color="rgba(192, 57, 43, 0.45)" radius={22} blur={1} />
       <Layer type="circles" data={PLACE} color="#c0392b" radius={6} strokeColor="#fff" strokeWidth={2} />
       <Layer
         type="symbols"

@@ -51,6 +51,9 @@ pub struct Circle {
     pub radius: AtZooms,
     /// CSS pixels of its stroke
     pub stroke_width: AtZooms,
+    /// The share of the circle, its stroke included, its edge fades over (`MapLibre`'s `circle-blur`): 0 sharp, 1
+    /// opaque at its center only; at the middle of the zooms
+    pub blur: f32,
 }
 
 /// A building raised from its polygon
@@ -139,7 +142,10 @@ impl FeatureStyle {
                 out[PATTERN] = pattern(l.pattern);
                 (LINE, l.color, l.end_color, l.width, l.offset)
             }
-            Primitive::Circle(c) => (CIRCLE, c.color, c.stroke_color, c.radius, c.stroke_width),
+            Primitive::Circle(c) => {
+                out[BLUR] = c.blur;
+                (CIRCLE, c.color, c.stroke_color, c.radius, c.stroke_width)
+            }
             Primitive::Extrusion(e) => {
                 out[PATTERN] = pattern(e.pattern);
                 out[LANDMARK] = f32::from(u8::from(e.landmark));
@@ -182,6 +188,7 @@ impl FeatureStyle {
                 stroke_color: second,
                 radius: four(FIRST_VALUES),
                 stroke_width: four(SECOND_VALUES),
+                blur: s[BLUR],
             }),
             EXTRUSION => Primitive::Extrusion(Extrusion {
                 color,
@@ -289,6 +296,7 @@ mod tests {
                         stroke_color: [0.0; 4],
                         radius: [5.0; 4],
                         stroke_width: [1.0; 4],
+                        blur: 0.25,
                     }),
                 },
                 FeatureStyle {
