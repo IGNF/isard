@@ -22,6 +22,8 @@ isard-scene = { path = "../../scene" }
 isard-geodesy = { path = "../../../../crates/domain/geodesy" }
 # A vector tile's features' styles packed into texels, from the floats the vector tiles module gives
 isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }
+# The vector tiles' line pieces (`vector_tiles::mesh::TilePiece`) and the buildings' extrusion (`city::extrusion`)
+isard-layers = { path = "../../../../crates/domain/layers" }
 # The flow layers' particles (`isard_weather::flow`)
 isard-weather = { path = "../../weather" }
 glam = { workspace = true, features = ["bytemuck"] }

@@ -9,6 +9,16 @@ use std::f64::consts::PI;
 /// The sphere of Web Mercator (EPSG:3857): WGS 84's semi-major axis (metres)
 pub const WEB_MERCATOR_RADIUS: f64 = 6_378_137.0;
 
+/// The Web Mercator world's width (metres): its sphere's equator, 2π × `WEB_MERCATOR_RADIUS`
+pub const WEB_MERCATOR_WORLD: f64 = 2.0 * PI * WEB_MERCATOR_RADIUS;
+
+/// Metres on the ground per unit of Web Mercator in [0, 1] (the world's width 1, y towards the south) at the row `y`:
+/// the circumference of its latitude's parallel (a roof's slopes, a tile's cells run in metres)
+#[must_use]
+pub fn web_mercator_metres_at(y: f64) -> f64 {
+    WEB_MERCATOR_WORLD * (PI * (1.0 - 2.0 * y)).sinh().atan().cos()
+}
+
 /// A CRS built in
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Crs {
@@ -162,6 +172,15 @@ impl Crs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_metres_per_mercator_unit_are_the_equator_s_halved_at_60_degrees() {
+        assert!((web_mercator_metres_at(0.5) - 40_075_016.686).abs() < 1e-3);
+        // 60° north: y = (1 - ln(tan(π/4 + π/6)) / π) / 2
+        let y = (1.0 - (PI / 4.0 + PI / 6.0).tan().ln() / PI) / 2.0;
+
+        assert!((web_mercator_metres_at(y) / web_mercator_metres_at(0.5) - 0.5).abs() < 1e-9);
+    }
 
     #[test]
     fn names_to_codes() {

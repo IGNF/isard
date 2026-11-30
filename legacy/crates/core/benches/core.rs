@@ -6,9 +6,11 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use glam::DVec2;
 use isard_core::cartography::symbols::collision::Grid;
 use isard_core::cartography::symbols::{Labels, Scene, build, text_style};
-use isard_core::mesh::pieces::{self, Lines};
-use isard_core::mesh::shapes::{self, Polygons};
+use isard_core::mesh::pieces;
 use isard_core::view::camera::Camera;
+use isard_graphic_engine::scene::pieces::Lines;
+use isard_graphic_engine::scene::shapes;
+use isard_graphic_engine::scene::shapes::Polygons;
 use std::hint::black_box;
 
 fn camera(zoom: f64, pitch: f64, globe: bool) -> Camera {
@@ -118,10 +120,12 @@ fn pieces_build(c: &mut Criterion) {
 
     group.sample_size(20);
     group.bench_function("build 200k edges", |b| {
-        b.iter(|| pieces::build(black_box(&nodes), &edges, Some(&lines), DVec2::new(0.5, 0.3)));
+        b.iter(|| {
+            isard_graphic_engine::scene::pieces::build(black_box(&nodes), &edges, Some(&lines), DVec2::new(0.5, 0.3))
+        });
     });
 
-    let built = pieces::build(&nodes, &edges, Some(&lines), DVec2::new(0.5, 0.3));
+    let built = isard_graphic_engine::scene::pieces::build(&nodes, &edges, Some(&lines), DVec2::new(0.5, 0.3));
     let mut camera = Camera::new(0.0, 0.0, 17.0);
 
     camera.width = 1920.0;

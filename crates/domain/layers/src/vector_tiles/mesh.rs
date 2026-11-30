@@ -75,8 +75,8 @@ pub struct TileFills<'a> {
     pub feature: &'a [u32],
     /// First polygon of each sublayer, and the end
     pub start: &'a [u32],
-    /// Per sublayer: whether its polygons are raised into blocks (non-zero) rather than filled; missing: filled
-    pub raised: &'a [u8],
+    /// Per sublayer: whether its polygons are raised into blocks rather than filled; missing: filled
+    pub raised: &'a [bool],
     /// The tile's corners (Mercator) its polygons are cut to: no wall of a block along its edges
     pub tile: Option<[DVec2; 2]>,
     /// The roofs of its blocks, per polygon (`extrusion::Roofs`; none: flat)
@@ -217,7 +217,7 @@ pub fn fill_mesh(
     polygons: &Polygons,
     polygon_feature: &[u32],
     parts: &[Range<usize>],
-    raised: &[u8],
+    raised: &[bool],
     prism: bool,
 ) -> FillMesh {
     let mut vertices: Vec<Vertex> = Vec::new();
@@ -226,7 +226,7 @@ pub fn fill_mesh(
 
     for (s, part) in parts.iter().enumerate() {
         // A raised sublayer has blocks, not fills
-        if raised.get(s).is_some_and(|&r| r != 0) {
+        if raised.get(s) == Some(&true) {
             let at = indices.len() as u32;
 
             ranges.push([(at, at), (at, at)]);
@@ -260,7 +260,7 @@ pub fn block_mesh(
     polygons: &Polygons,
     polygon_feature: &[u32],
     parts: &[Range<usize>],
-    raised: &[u8],
+    raised: &[bool],
     origin: DVec2,
     tile: Option<[DVec2; 2]>,
     roofs: extrusion::Roofs,
@@ -273,7 +273,7 @@ pub fn block_mesh(
     for (s, part) in parts.iter().enumerate() {
         let first = out.indices.len() as u32;
 
-        if raised.get(s).is_some_and(|&r| r != 0) {
+        if raised.get(s) == Some(&true) {
             // The roofs of the sublayer's polygons
             let roofs = extrusion::Roofs {
                 shapes: roofs.shapes.get(part.clone()).unwrap_or_default(),
@@ -297,13 +297,10 @@ pub fn block_mesh(
     (out.vertices, out.indices, ranges)
 }
 
-/// A tile's corners as the page gives them (west, north, east, south, Mercator), None for anything else
+/// A tile's corners (west, north, east, south, Mercator) as its north-west and south-east points
 #[must_use]
-pub fn tile_corners(numbers: &[f64]) -> Option<[DVec2; 2]> {
-    match *numbers {
-        [w, n, e, s] => Some([DVec2::new(w, n), DVec2::new(e, s)]),
-        _ => None,
-    }
+pub fn tile_corners([west, north, east, south]: [f64; 4]) -> [DVec2; 2] {
+    [DVec2::new(west, north), DVec2::new(east, south)]
 }
 
 /// A tile made ready for the GPU (see the module): its fills triangulated, with their prisms if `prism`, its lines cut
@@ -523,7 +520,7 @@ mod tests {
             },
             feature: &[7, 9],
             start: &[0, 1, 2],
-            raised: &[0, 1],
+            raised: &[false, true],
             tile: None,
             roofs: extrusion::Roofs::default(),
         };
@@ -573,7 +570,7 @@ mod tests {
             },
             feature: &[7, 9, 11],
             start: &[0, 1, 3],
-            raised: &[1, 1],
+            raised: &[true, true],
             tile: None,
             roofs: extrusion::Roofs::default(),
         };

@@ -129,6 +129,7 @@ fn ring<'a>(polygons: &Polygons<'a>, index: usize, end: &mut usize) -> &'a [DVec
 
 /// Twice the signed area (positive: counterclockwise with x and y as drawn on paper, y up; clockwise on screen, y down)
 #[must_use]
+#[inline]
 pub fn area(points: &[DVec2]) -> f64 {
     let n = points.len();
 

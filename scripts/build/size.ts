@@ -233,10 +233,10 @@ export const BUDGETS = {
   //       its expressions, legacy functions and filters compiled, colors, numbers written as JavaScript writes them,
   //       the standard library's case tables) and the styles of the tiles' features (`vector_tiles::styles`): 146.5 KB
   //       measured. The growth accepted by Kevin on 2026-11-30, for a tile's styles 2 to 5 times faster      +94.7
-  // 167.3 a tile prepared there in one call (`isard-layers::vector_tiles::prepare`): its features cut to the tile
-  //       (`vector_tiles::cut`, `isard-graphic-engine::scene::clip` and `simplify`), the worker's TypeScript cut gone
-  //       (the basemap worker 2.1 KB lighter): 159.3 KB measured                                          +13.5
-  'isard_vector_tiles_bg.wasm': 167.3,
+  // 169.5 a tile prepared there in one call (`isard-layers::vector_tiles::prepare`): 161.4 KB measured. The growth
+  //       accepted by Kevin on 2026-11-30: the cut and tessellation moved from the worker's TypeScript into the module
+  //       (worker -1.8 KB), the vectors job up to 2.5 times faster                                          +15.7
+  'isard_vector_tiles_bg.wasm': 169.5,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7

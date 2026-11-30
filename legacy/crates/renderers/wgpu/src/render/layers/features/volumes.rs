@@ -8,8 +8,8 @@ use crate::render::Shared;
 use crate::render::draw::steps::Steps;
 use crate::render::shared::table;
 use isard_core::draw::{DrawList, Material};
-use isard_core::mesh::shapes::Polygons;
 use isard_engine::layer::SceneLayer;
+use isard_graphic_engine::scene::shapes::Polygons;
 pub use isard_scene::city::volumes::VolumeLayer as SceneVolumes;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -105,7 +105,7 @@ impl Engine {
         feature: &[u32],
         feature_count: usize,
     ) -> Result<u32, crate::host::Error> {
-        let points = isard_core::view::anchor::points(points);
+        let points = isard_graphic_engine::scene::points(points);
         let polygons = Polygons {
             points: &points,
             ring_start,
@@ -122,7 +122,7 @@ impl Engine {
     /// New polygons of a volume layer
     #[wasm_bindgen(js_name = setVolumes)]
     pub fn set_volumes(&mut self, id: u32, points: &[f64], ring_start: &[u32], polygon_start: &[u32], feature: &[u32]) {
-        let points = isard_core::view::anchor::points(points);
+        let points = isard_graphic_engine::scene::points(points);
         let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<VolumeLayer>(id) {

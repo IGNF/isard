@@ -1,5 +1,5 @@
 {
-  "$comment": "Recorded once by scripts/test/vector-tile-geometry-fixture.ts (commit a4a02144) from the former TypeScript cut and tessellation (commit 228724bc), the script removed with it: a characterization, never edited by hand",
+  "$comment": "Recorded once on the former TypeScript cut and tessellation (main at 228724bc); the recorder's text is in the description of the pull request that ported the cut to Rust. A characterization, never edited by hand",
   "sourceMaxZoom": 14,
   "deepest": 18,
   "cases": [

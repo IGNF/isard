@@ -392,6 +392,28 @@ describe('vectors', () => {
     tiles.remove();
   });
 
+  test('a tile the worker failed to prepare (a trap of its module): asked for again after a pause, without a move', async () => {
+    const { tiles, vector, flush, asked, answer } = harness();
+
+    await flush();
+
+    const [a] = asked();
+    const before = asked().length;
+
+    answer(a?.id ?? 0, { error: 'Error: isard: the vector tiles module trapped on the vector tile 2/1/1' });
+    await flush();
+    expect(vector.tileKeys).not.toContain('2/1/1');
+    // The backoff's first pause (`TileRequests`), then the layer's update asks for it again
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    await flush();
+    expect(
+      asked()
+        .slice(before)
+        .map((m) => [m.z, m.x, m.y]),
+    ).toContainEqual([a?.z ?? -1, a?.x ?? -1, a?.y ?? -1]);
+    tiles.remove();
+  });
+
   test('the layer removed: its tiles no longer asked for as the view moves, those coming dropped', async () => {
     const { vector, flush, asked, answer, calls, move } = harness();
 

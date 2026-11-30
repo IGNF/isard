@@ -3,9 +3,11 @@
 //! of the new engine's (`levels`): each line simplified to half a pixel at a few zooms, cut into pieces and sorted by
 //! square as the finest level, the coarsest still exact drawn at each zoom
 
-use crate::mesh::pieces::{self, Lines, Pieces};
+use isard_graphic_engine::scene::pieces;
+
 use crate::style::{RAMP_TEXELS, stops_of};
 use glam::DVec2;
+use isard_graphic_engine::scene::pieces::{Lines, Pieces};
 use isard_graphic_engine::scene::simplify::{Scratch, simplify_into};
 use std::borrow::Cow;
 
@@ -249,6 +251,55 @@ mod tests {
         assert_eq!(r.len(), 1024);
         assert_eq!(&r[..4], &[0, 168, 107, 255]);
         assert_eq!(&r[1020..], &[232, 56, 79, 255]);
+    }
+
+    /// A pseudo-random sequence in [0, 1), the same at every run
+    fn noise(count: usize) -> Vec<f64> {
+        let mut x: u64 = 0x2545_f491_4f6c_dd1d;
+
+        (0..count)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                (x >> 11) as f64 / (1u64 << 53) as f64
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_levels_of_winding_tracks_keep_their_points_by_their_distance_to_the_segment() {
+        // 200 tracks of 60 points each, some turning back on themselves
+        let (count, per) = (200, 60);
+        let r = noise(count * per * 2);
+        let (mut nodes, mut edges, mut start, mut points) = (Vec::new(), Vec::new(), vec![0u32], Vec::new());
+
+        for e in 0..count {
+            let mut p = DVec2::new(0.5 + (e % 200) as f64 * 1e-4, 0.3 + (e / 200) as f64 * 1e-4);
+
+            for i in 0..per {
+                let k = (e * per + i) * 2;
+
+                p += DVec2::new(r[k] - 0.3, r[k + 1] - 0.5) * 2e-6;
+                points.push(p);
+            }
+            nodes.extend([points[points.len() - per], points[points.len() - 1]]);
+            edges.extend([(e * 2) as u32, (e * 2 + 1) as u32]);
+            start.push(points.len() as u32);
+        }
+
+        let lines = Lines {
+            start: &start,
+            points: &points,
+        };
+        let all = levels(&nodes, &edges, Some(&lines), DVec2::new(0.5, 0.3));
+        let kept: Vec<(f64, usize)> = all.iter().map(|l| (l.max_zoom, l.pieces.pieces.len())).collect();
+
+        // The points simplified by their distance to the segment between those kept around them
+        // (`isard_graphic_engine::scene::simplify`, the vector tiles' too): a point past a segment's end, where a track
+        // turns back, is kept. By their distance to the line through them, the former simplification of the networks,
+        // these levels had 5,709 and 844 pieces
+        assert_eq!(kept, [(f64::INFINITY, 11_800), (11.0, 5_735), (9.0, 845)]);
     }
 
     #[test]

@@ -850,7 +850,7 @@ describe('polygons', () => {
 
     const key = await renderer([{ id: 'a', type: 'fill', source: 'plan', 'source-layer': 'bati_surf' }]);
 
-    const memory = vectorTilesMemory() as WebAssembly.Memory;
+    const memory = vectorTilesMemory();
     const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
     // A real trap of the module, without an export made for it (each export takes any input without panicking): its
     // memory overwritten, the allocator's state with it, as a bug writing past a buffer would, so that the next
@@ -877,6 +877,30 @@ describe('polygons', () => {
     const answer = await ask({ type: 'polygons', key, z: 2, x: 3, y: 2 });
 
     expect('polygons' in answer ? answer.polygons.properties : undefined).toEqual([{ hauteur: 1 }]);
+  });
+
+  test('a trap while a tile is prepared: an error of that tile, prepared again by the new instance when asked again', async () => {
+    const key = await renderer([{ id: 'a', type: 'fill', source: 'plan', 'source-layer': 'bati_surf' }]);
+    // Its bytes read and kept by the worker first
+    const first = await ask({ type: 'vectors', key, z: 2, x: 3, y: 2 });
+
+    expect('vectors' in first && first.vectors.sublayer.length).toBe(1);
+
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    // The module's memory overwritten, as in the test above: the next allocation, the tile's bytes copied in, traps
+    new Uint8Array(vectorTilesMemory().buffer).fill(0xff);
+
+    const failed = await ask({ type: 'vectors', key, z: 2, x: 3, y: 2 });
+
+    expect('error' in failed && failed.error).toContain('trapped');
+    expect('malformed' in failed).toBe(false);
+    warn.mockRestore();
+
+    // Asked again (the page's backoff, `TileRequests`): its style compiled again in the new instance, the tile there
+    const again = await ask({ type: 'vectors', key, z: 2, x: 3, y: 2 });
+
+    expect('vectors' in again && again.vectors.properties).toEqual([{ hauteur: 1 }]);
   });
 });
 

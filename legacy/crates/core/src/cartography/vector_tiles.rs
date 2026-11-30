@@ -1,13 +1,9 @@
 //! Cartography: the vector tiles' geometry made ready for the GPU moved to the target
-//! (`isard_layers::vector_tiles::mesh`, re-exported here for the former base's callers). What stays here: the tiles
+//! (`isard_layers::vector_tiles::mesh`). What stays here: the tiles
 //! around the view the native application labels (`tiles_around`), until the vector tiles' traversal is ported.
 
 use crate::view::camera::mercator;
 use glam::DVec2;
-
-/// Mercator points of interleaved coordinates, and the bounds of those that are numbers
-pub use isard_graphic_engine::scene::{bounds, points};
-pub use isard_layers::vector_tiles::mesh::*;
 
 /// The tiles of level `z` in view, within a window around `center` (Mercator; a tilted view's bounds reach far), the
 /// `max_tiles` nearest to the center first, as column and row (the SDK's `tilesAround`). `bounds` are the view's

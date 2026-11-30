@@ -2,8 +2,8 @@
 //! tiles' `pixels.wgsl`): a fill's top cap cut along a grid, its triangles sorted by square, each square's range of
 //! them. Made on the CPU, written into the GPU's memory as tables by the layers (a fill layer's, a vector tile's).
 
-use isard_core::mesh::pieces::Grid;
-use isard_core::mesh::shapes::{Mesh, Vertex};
+use isard_graphic_engine::scene::pieces::Grid;
+use isard_graphic_engine::scene::shapes::{Mesh, Vertex};
 
 /// Texels of a triangle in the triangles' table: its three corners, its feature
 const TRIANGLE_TEXELS: usize = 2;

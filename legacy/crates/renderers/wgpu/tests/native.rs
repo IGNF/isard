@@ -8,10 +8,10 @@
 //! test says so and passes.
 
 use glam::DVec2;
-use isard_core::cartography::vector_tiles;
-use isard_core::city::extrusion::Roofs;
-use isard_core::mesh::polylines::Polylines;
-use isard_core::mesh::shapes::Polygons;
+use isard_graphic_engine::scene::polylines::Polylines;
+use isard_graphic_engine::scene::shapes::Polygons;
+use isard_layers::city::extrusion::Roofs;
+use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_test_scenes::*;
 use isard_wgpu::Engine;
 use isard_wgpu::host::Fetch;
@@ -1766,8 +1766,8 @@ fn set_vector_tile(
     feature_sublayer: &[u16],
     roof_metres: f64,
 ) {
-    let mercator = vector_tiles::points(points);
-    let raised: Vec<u8> = kinds.iter().map(|&k| u8::from(k == 2)).collect();
+    let mercator = isard_graphic_engine::scene::points(points);
+    let raised: Vec<bool> = kinds.iter().map(|&k| k == 2).collect();
     let fills = vector_tiles::TileFills {
         polygons: Polygons {
             points: &mercator,

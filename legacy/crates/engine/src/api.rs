@@ -8,11 +8,11 @@ use crate::layer::LayerState;
 use crate::map::Map;
 use glam::DVec2;
 use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays, ranges};
-use isard_core::cartography::vector_tiles::{self, TileFills};
-use isard_core::city::extrusion::Roofs;
 use isard_core::draw::gpu::Gpu;
-use isard_core::mesh::shapes::Polygons;
 use isard_core::view::tiles::{Previous, TileId, select_lifted};
+use isard_graphic_engine::scene::shapes::Polygons;
+use isard_layers::city::extrusion::Roofs;
+use isard_layers::vector_tiles::mesh::TileFills;
 use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
 use isard_scene::features::Features;
 
@@ -78,7 +78,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         (id, key): (u32, u32),
         mesh: &TileMesh<'_>,
     ) -> Result<(), Error> {
-        let points = vector_tiles::points(mesh.points);
+        let points = isard_graphic_engine::scene::points(mesh.points);
         let corner = |k: usize| {
             DVec2::new(
                 mesh.bounds.get(k).copied().unwrap_or(0.0),

@@ -14,7 +14,7 @@ use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 /// Geometry of a line layer: polylines in Mercator, each with its feature
-pub use isard_core::mesh::polylines::Polylines;
+pub use isard_graphic_engine::scene::polylines::Polylines;
 
 /// Frames the relief's generation lasts before the pieces are sorted again for it
 const SETTLED_FRAMES: u32 = 10;
@@ -180,7 +180,8 @@ impl LineLayer {
     /// (`set_sorted`); whether it is still being read back
     fn take_sorting(&mut self, frame: &Frame) -> bool {
         use super::parts::Read;
-        use isard_core::mesh::pieces::{Piece, by_parts};
+        use isard_core::mesh::pieces::by_parts;
+        use isard_graphic_engine::scene::pieces::Piece;
 
         let Some(reading) = &self.sorting else {
             return false;
@@ -205,7 +206,7 @@ impl LineLayer {
     fn sort_pieces(&mut self, frame: &Frame) -> bool {
         use super::parts::PartsReading;
         use crate::render::draw::groups::Described;
-        use isard_core::mesh::pieces::Piece;
+        use isard_graphic_engine::scene::pieces::Piece;
 
         let Some((source, _)) = frame.relief.filter(|_| self.scene.sortable()) else {
             return false;

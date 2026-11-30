@@ -11,16 +11,16 @@
 
 use crate::Args;
 use glam::DVec2;
-use isard_core::city::extrusion::Roofs;
 use isard_core::draw::gpu::{
     ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, Gpu, Image, ImageLevel, Object, Read, Released, Table,
     TableFormat, TargetFormat, table_size,
 };
 use isard_core::draw::graph::Drawn;
 use isard_core::draw::{Bindings, DrawList, Group, Pass, Resources};
-use isard_core::mesh::shapes::Polygons;
 use isard_core::style::FLOATS;
 use isard_core::view::camera::{Camera, View, lon_lat};
+use isard_graphic_engine::scene::shapes::Polygons;
+use isard_layers::city::extrusion::Roofs;
 use isard_scene::city::extrusions::ExtrusionLayer;
 use isard_scene::data::circles::CircleLayer;
 use isard_scene::graph::{Scene, Targets, walk};

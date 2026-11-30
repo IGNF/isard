@@ -12,17 +12,8 @@ pub struct Scratch {
     stack: Vec<(usize, usize)>,
 }
 
-/// A line's points kept farther than `tolerance` from the segment between the points kept around them, its ends always
-#[must_use]
-pub fn simplify(points: &[DVec2], tolerance: f64) -> Vec<DVec2> {
-    let mut out = Vec::new();
-
-    simplify_into(points, tolerance, &mut out, &mut Scratch::default());
-
-    out
-}
-
-/// `simplify`, its points pushed onto `out`
+/// A line's points kept farther than `tolerance` from the segment between the points kept around them, its ends always,
+/// pushed onto `out`
 pub fn simplify_into(points: &[DVec2], tolerance: f64, out: &mut Vec<DVec2>, scratch: &mut Scratch) {
     if points.len() <= 2 {
         out.extend_from_slice(points);
@@ -49,8 +40,13 @@ pub fn simplify_into(points: &[DVec2], tolerance: f64, out: &mut Vec<DVec2>, scr
 
         for (i, &p) in points.iter().enumerate().take(b).skip(a + 1) {
             let v = p - pa;
+            // Where the point projects along the segment, held to it: `clamp`'s checks cost a network's levels 3 % more
+            #[expect(
+                clippy::manual_clamp,
+                reason = "the same numbers as clamp, without its checks, in the hot loop"
+            )]
             let t = if length > 0.0 {
-                ((v.x * d.x + v.y * d.y) / length).clamp(0.0, 1.0)
+                ((v.x * d.x + v.y * d.y) / length).min(1.0).max(0.0)
             } else {
                 0.0
             };
@@ -74,6 +70,14 @@ pub fn simplify_into(points: &[DVec2], tolerance: f64, out: &mut Vec<DVec2>, scr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn simplify(points: &[DVec2], tolerance: f64) -> Vec<DVec2> {
+        let mut out = Vec::new();
+
+        simplify_into(points, tolerance, &mut out, &mut Scratch::default());
+
+        out
+    }
 
     #[test]
     fn simplified_lines_keep_their_ends_and_their_corners() {

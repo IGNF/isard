@@ -6,7 +6,9 @@ import type { RoofMode } from '../../city/roofs.ts';
 import type { Value } from '../../data/mvt.ts';
 import { tileUrl } from '../../util/geo.ts';
 import {
+  preparedVectorTileArrays,
   prepareVectorTile,
+  RoofMode as Roofs,
   styleVectorTile,
   VectorStyle,
   VectorTileAt,
@@ -51,8 +53,8 @@ const moduleCall = <T>(tileAt: string, call: () => T): T => {
   }
 };
 
-/** How the module numbers a `RoofMode` */
-const ROOF_MODES: Record<RoofMode, number> = { data: 0, generated: 1, flat: 2 };
+/** The module's `RoofMode` of the SDK's */
+const ROOF_MODES: Record<RoofMode, Roofs> = { data: Roofs.Data, generated: Roofs.Generated, flat: Roofs.Flat };
 
 /** A tile's source tile: its decoded layers (the properties of its features) and its bytes, from the tile of the
  * source's deepest level past it (overzoom); undefined if the request was aborted */
@@ -97,51 +99,84 @@ export const tileStyles = async (r: Renderer, work: WorkOf<'vectors'>): Promise<
   });
 };
 
-/** Where `PreparedVectorTile.layout` puts each array, in its order: the typed array it is read as */
-const LAYOUT = [
-  Float32Array, // styles
-  Uint32Array, // features: layer and index each
-  Uint16Array, // sublayer
-  Float64Array, // fills.points
-  Uint32Array, // fills.ringStart
-  Uint32Array, // fills.polygonStart
-  Uint32Array, // fills.feature
-  Uint32Array, // fills.fillStart
-  Float64Array, // circles.points
-  Uint32Array, // circles.feature
-  Uint32Array, // circles.circleStart
-  Uint8Array, // mesh.vertices
-  Uint32Array, // mesh.indices
-  Uint32Array, // mesh.fillRanges
-  Uint8Array, // mesh.pieces
-  Float32Array, // mesh.lineTable
-  Uint32Array, // mesh.lineRanges
-  Uint8Array, // mesh.blocks
-  Uint32Array, // mesh.blockIndices
-  Uint32Array, // mesh.blockRanges
-  Float64Array, // mesh.bounds
-] as const;
+/** The arrays of a prepared tile by their names (`PREPARED_ARRAYS` of the vector tiles module), each with the type of
+ * its numbers */
+const ARRAYS = {
+  styles: 'f32',
+  /** Per styled feature, its layer among `layerNames` and its index in that layer (a background's layer past them) */
+  features: 'u32',
+  sublayer: 'u16',
+  fillPoints: 'f64',
+  ringStart: 'u32',
+  polygonStart: 'u32',
+  fillFeature: 'u32',
+  fillStart: 'u32',
+  circlePoints: 'f64',
+  circleFeature: 'u32',
+  circleStart: 'u32',
+  vertices: 'u8',
+  indices: 'u32',
+  fillRanges: 'u32',
+  pieces: 'u8',
+  lineTable: 'f32',
+  lineRanges: 'u32',
+  blocks: 'u8',
+  blockIndices: 'u32',
+  blockRanges: 'u32',
+  bounds: 'f64',
+} as const;
 
-/** The arrays `layout` says where they are, copied out of the module's memory into one buffer (each at a multiple of 8
- * bytes), viewed as their types */
-const copiedOut = (layout: Uint32Array) => {
-  const memory = new Uint8Array((vectorTilesMemory() as WebAssembly.Memory).buffer);
-  const offsets = LAYOUT.map((_, k) => layout[k * 2 + 1] ?? 0).reduce<number[]>(
-    (at, length, k) => [...at, (at[k] ?? 0) + Math.ceil(length / 8) * 8],
-    [0],
-  );
-  const buffer = new ArrayBuffer(offsets[LAYOUT.length] ?? 0);
-  const bytes = new Uint8Array(buffer);
+type ArrayName = keyof typeof ARRAYS;
+/** The names of the arrays of numbers of type `T` */
+type NamesOf<T> = { [K in ArrayName]: (typeof ARRAYS)[K] extends T ? K : never }[ArrayName];
 
-  return LAYOUT.map((Type, k) => {
-    const [pointer = 0, length = 0] = [layout[k * 2], layout[k * 2 + 1]];
-    const offset = offsets[k] ?? 0;
+/** A prepared tile's arrays copied out of the module's memory into one buffer, each at a multiple of 8 bytes, viewed by
+ * their names */
+class PreparedArrays {
+  private readonly buffer: ArrayBuffer;
+  /** Each array's offset and length in the buffer (bytes) */
+  private readonly places = new Map<string, [offset: number, length: number]>();
 
-    bytes.set(memory.subarray(pointer, pointer + length), offset);
+  /** The arrays `layout` says where they are, in the order of `preparedVectorTileArrays` */
+  constructor(layout: Uint32Array) {
+    const memory = new Uint8Array(vectorTilesMemory().buffer);
+    const names = preparedVectorTileArrays();
+    const room = (k: number) => Math.ceil((layout[k * 2 + 1] ?? 0) / 8) * 8;
+    let offset = 0;
 
-    return new Type(buffer, offset, length / Type.BYTES_PER_ELEMENT);
-  });
-};
+    this.buffer = new ArrayBuffer(names.reduce((sum, _, k) => sum + room(k), 0));
+    names.forEach((name, k) => {
+      const [pointer = 0, length = 0] = [layout[k * 2], layout[k * 2 + 1]];
+
+      new Uint8Array(this.buffer).set(memory.subarray(pointer, pointer + length), offset);
+      this.places.set(name, [offset, length]);
+      offset += room(k);
+    });
+  }
+
+  /** The array `name`, a view of the buffer */
+  view(name: NamesOf<'f32'>): Float32Array;
+  view(name: NamesOf<'f64'>): Float64Array;
+  view(name: NamesOf<'u8'>): Uint8Array;
+  view(name: NamesOf<'u16'>): Uint16Array;
+  view(name: NamesOf<'u32'>): Uint32Array;
+  view(name: ArrayName): Float32Array | Float64Array | Uint8Array | Uint16Array | Uint32Array {
+    const [at, length] = this.places.get(name) ?? [0, 0];
+
+    switch (ARRAYS[name]) {
+      case 'f32':
+        return new Float32Array(this.buffer, at, length / 4);
+      case 'f64':
+        return new Float64Array(this.buffer, at, length / 8);
+      case 'u8':
+        return new Uint8Array(this.buffer, at, length);
+      case 'u16':
+        return new Uint16Array(this.buffer, at, length / 2);
+      case 'u32':
+        return new Uint32Array(this.buffer, at, length / 4);
+    }
+  }
+}
 
 /**
  * The fills, lines, circles and buildings of a tile's features in the renderer's layers, prepared by the vector tiles
@@ -163,42 +198,50 @@ export const tileVectors = async (r: Renderer, work: WorkOf<'vectors'>): Promise
       ROOF_MODES[roofs],
       prism,
     );
-    const read = { arrays: copiedOut(t.layout()), patterns: t.patterns(), names: t.layerNames() };
+    const read = { arrays: new PreparedArrays(t.layout()), patterns: t.patterns(), names: t.layerNames() };
 
     t.free();
 
     return read;
   });
-  const [styles, features, sublayer, points, ringStart, polygonStart, feature, fillStart] = arrays;
-  const [circlePoints, circleFeature, circleStart, vertices, indices, fillRanges, pieces, lineTable] = arrays.slice(8);
-  const [lineRanges, blocks, blockIndices, blockRanges, bounds] = arrays.slice(16);
   // Each feature's properties, read from the worker's decoded tile (a background's none)
+  const features = arrays.view('features');
   const layers = names.map((name) => source.layers?.get(name));
-  const properties = Array.from({ length: (features?.length ?? 0) / 2 }, (_, f): Record<string, Value> => {
-    const layer = layers[features?.[f * 2] ?? -1];
+  const properties = Array.from({ length: features.length / 2 }, (_, f): Record<string, Value> => {
+    const layer = layers[features[f * 2] ?? -1];
 
-    return layer?.features[features?.[f * 2 + 1] ?? 0]?.properties ?? {};
+    return layer?.features[features[f * 2 + 1] ?? 0]?.properties ?? {};
   });
 
   return {
-    fills: { points, ringStart, polygonStart, feature, fillStart },
-    circles: { points: circlePoints, feature: circleFeature, circleStart },
-    styles,
+    fills: {
+      points: arrays.view('fillPoints'),
+      ringStart: arrays.view('ringStart'),
+      polygonStart: arrays.view('polygonStart'),
+      feature: arrays.view('fillFeature'),
+      fillStart: arrays.view('fillStart'),
+    },
+    circles: {
+      points: arrays.view('circlePoints'),
+      feature: arrays.view('circleFeature'),
+      circleStart: arrays.view('circleStart'),
+    },
+    styles: arrays.view('styles'),
     patterns,
     properties,
-    sublayer,
+    sublayer: arrays.view('sublayer'),
     mesh: {
-      vertices,
-      indices,
-      fillRanges,
+      vertices: arrays.view('vertices'),
+      indices: arrays.view('indices'),
+      fillRanges: arrays.view('fillRanges'),
       prism,
-      pieces,
-      lineTable,
-      lineRanges,
-      blocks,
-      blockIndices,
-      blockRanges,
-      bounds,
+      pieces: arrays.view('pieces'),
+      lineTable: arrays.view('lineTable'),
+      lineRanges: arrays.view('lineRanges'),
+      blocks: arrays.view('blocks'),
+      blockIndices: arrays.view('blockIndices'),
+      blockRanges: arrays.view('blockRanges'),
+      bounds: arrays.view('bounds'),
     },
-  } as TileVectors;
+  };
 };

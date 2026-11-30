@@ -11,16 +11,12 @@
 use glam::DVec2;
 use isard_core::cartography::symbols::{self as symbols_core, collision};
 use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays};
-use isard_core::cartography::vector_tiles::{self, TileFills, TileLines};
-use isard_core::city::extrusion::Roofs;
 use isard_core::city::models::Instance;
 use isard_core::draw::effect::EffectDraw;
 use isard_core::draw::gpu::ArrayFormat;
 use isard_core::draw::gpu::Gpu;
 use isard_core::draw::graph::Drawn;
 use isard_core::draw::{DrawList, Resources};
-use isard_core::mesh::polylines::Polylines;
-use isard_core::mesh::shapes::Polygons;
 use isard_core::networks::NetworkStyle;
 use isard_core::pick;
 use isard_core::raster::cache::Motion;
@@ -29,6 +25,11 @@ use isard_core::style::stops_of;
 use isard_core::view::camera::Camera;
 use isard_core::view::camera::ReliefTops;
 use isard_core::view::tiles::TileId;
+use isard_graphic_engine::scene::polylines::Polylines;
+use isard_graphic_engine::scene::shapes::Polygons;
+use isard_layers::city::extrusion::Roofs;
+use isard_layers::vector_tiles::mesh as vector_tiles;
+use isard_layers::vector_tiles::mesh::{TileFills, TileLines};
 use isard_metal::draw::Renderer;
 use isard_scene::Frame;
 use isard_scene::backdrop::{Backdrop, depth};
@@ -705,7 +706,7 @@ fn feature_fills() {
     let gpu = renderer.memory();
     let center = mercator_center();
     let (points, ring_start, polygon_start) = fill_geometry(center, unit_at(center), &FILL_POLYGONS);
-    let points = isard_core::view::anchor::points(&points);
+    let points = isard_graphic_engine::scene::points(&points);
     let polygons = Polygons {
         points: &points,
         ring_start: &ring_start,
@@ -760,7 +761,7 @@ fn fills_over_relief() {
     let list = ground.list(index, &view);
     let center = mercator_center();
     let (points, ring_start, polygon_start) = fill_geometry(center, unit_at(center) * 1000.0, &[&RELIEF_POLYGON]);
-    let points = isard_core::view::anchor::points(&points);
+    let points = isard_graphic_engine::scene::points(&points);
     let polygons = Polygons {
         points: &points,
         ring_start: &ring_start,
@@ -796,7 +797,7 @@ fn feature_volumes() {
     let gpu = renderer.memory();
     let center = mercator_center();
     let (points, ring_start, polygon_start) = fill_geometry(center, unit_at(center), &FILL_POLYGONS);
-    let points = isard_core::view::anchor::points(&points);
+    let points = isard_graphic_engine::scene::points(&points);
     let polygons = Polygons {
         points: &points,
         ring_start: &ring_start,
@@ -1000,7 +1001,7 @@ fn picking() {
     let center = mercator_center();
     let unit = unit_at(center);
     let (points, ring_start, polygon_start) = fill_geometry(center, unit, &FILL_POLYGONS);
-    let points = isard_core::view::anchor::points(&points);
+    let points = isard_graphic_engine::scene::points(&points);
     let polygons = Polygons {
         points: &points,
         ring_start: &ring_start,
@@ -1139,7 +1140,7 @@ fn effect_ids() {
     let center = mercator_center();
     let unit = unit_at(center);
     let (points, ring_start, polygon_start) = fill_geometry(center, unit, &FILL_POLYGONS);
-    let points = isard_core::view::anchor::points(&points);
+    let points = isard_graphic_engine::scene::points(&points);
     let polygons = Polygons {
         points: &points,
         ring_start: &ring_start,

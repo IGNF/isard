@@ -10,16 +10,15 @@
 
 use super::mvt::{GeometryType, TileFeature, TileLayer, Value};
 use super::source::Deeper;
-use super::styles::{Source, StyledFeature, value_of};
+use super::styles::{Source, StyledFeature, TileAt, value_of};
 use crate::city::{RoofMode, roof_number};
 use crate::maplibre_style::Drawn;
 use crate::maplibre_style::paint::Part;
 use glam::DVec2;
-use isard_geodesy::body::Body;
+use isard_geodesy::crs::web_mercator_metres_at;
 use isard_graphic_engine::scene::clip::{clip_line, clip_ring};
 use isard_graphic_engine::scene::shapes;
 use isard_graphic_engine::scene::simplify::{Scratch, simplify_into};
-use std::f64::consts::PI;
 
 /// The share of a tile's extent a line is simplified to: a quarter of a pixel, a tile drawn 512 pixels across at its
 /// zoom
@@ -92,28 +91,19 @@ pub struct CutTile {
     pub tile: [f64; 4],
 }
 
-/// Where the tile cut is: its level, column and row, and the source's deepest level (a tile past it is cut from its
-/// tile there)
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TileCut {
-    /// Its level
-    pub z: u8,
-    /// Its column, from the west
-    pub x: u32,
-    /// Its row, from the north
-    pub y: u32,
-    /// The source's deepest level
-    pub source_max_zoom: u8,
-    /// How its buildings' roofs are made
-    pub roofs: RoofMode,
-}
-
-/// The tile's styled features (`features`, as `styles::style_tile` lists them, of the tile's `layers`) cut to the
-/// tile, in `sublayers` style layers
+/// The tile `at`'s styled features (`features`, as `styles::style_tile` lists them, of the tile's `layers`) cut to the
+/// tile, in `sublayers` style layers, its buildings' roofs made by `roofs`
 #[must_use]
-pub fn cut_tile(features: &[StyledFeature], layers: &[TileLayer], at: TileCut, sublayers: usize) -> CutTile {
+pub fn cut_tile(
+    features: &[StyledFeature],
+    layers: &[TileLayer],
+    at: &TileAt,
+    roofs: RoofMode,
+    sublayers: usize,
+) -> CutTile {
     let d = u32::from(at.z.saturating_sub(at.source_max_zoom));
     let mut sink = Sink::new(at);
+    let mut parts = Parts::default();
     let mut next = 0;
 
     for (f, styled) in features.iter().enumerate() {
@@ -144,17 +134,14 @@ pub fn cut_tile(features: &[StyledFeature], layers: &[TileLayer], at: TileCut, s
             offset: (at.x - ((at.x >> d) << d), at.y - ((at.y >> d) << d)),
             extent,
         };
-        let parts: Vec<Vec<DVec2>> = feature
-            .geometry()
-            .map(|part| part.iter().map(|&p| deeper.point(p)).collect())
-            .collect();
+        parts.read(feature, &deeper);
 
         match (styled.drawn, styled.part) {
             (_, Part::Outline) => sink.lines(&parts, true, f, extent),
             (Drawn::Circle, _) => sink.circles(&parts, f, extent),
             // A polygon's rings in a line layer, closed: its outline
             (Drawn::Line, _) => sink.lines(&parts, feature.geometry_type() == GeometryType::Polygon, f, extent),
-            (Drawn::Extrusion, _) => sink.polygons(&parts, f, roof_of(feature, at.roofs), extent),
+            (Drawn::Extrusion, _) => sink.polygons(&parts, f, roof_of(feature, roofs), extent),
             (Drawn::Fill | Drawn::Background, _) => sink.polygons(&parts, f, (0, f32::NAN), extent),
         }
     }
@@ -180,6 +167,38 @@ fn roof_of(feature: TileFeature, mode: RoofMode) -> (u8, f32) {
 /// A roof's height (metres) from its value, read as JavaScript's `Number()` reads it; not a number without
 fn roof_height(value: Option<Value>) -> f32 {
     value.map_or(f64::NAN, |v| value_of(v).number()) as f32
+}
+
+/// A feature's point lists in the units of the tile cut, in one buffer read again for each feature
+#[derive(Default)]
+struct Parts {
+    points: Vec<DVec2>,
+    /// Where each list ends in `points`
+    ends: Vec<usize>,
+}
+
+impl Parts {
+    /// A feature's point lists, in the units of the tile `deeper` says (the source tile's own at its level)
+    fn read(&mut self, feature: TileFeature, deeper: &Deeper) {
+        self.points.clear();
+        self.ends.clear();
+        for part in feature.geometry() {
+            self.points.extend(part.iter().map(|&p| deeper.point(p)));
+            self.ends.push(self.points.len());
+        }
+    }
+
+    /// Its point lists
+    fn iter(&self) -> impl Iterator<Item = &[DVec2]> {
+        let mut start = 0;
+
+        self.ends.iter().map(move |&end| {
+            let list = &self.points[start..end];
+
+            start = end;
+            list
+        })
+    }
 }
 
 /// Where the tile is in Mercator: its column and row, and the tiles across the world at its level
@@ -210,14 +229,14 @@ struct Sink {
 }
 
 impl Sink {
-    fn new(at: TileCut) -> Self {
+    fn new(at: &TileAt) -> Self {
         let n = f64::from(1u32 << at.z.min(31));
         let (x, y) = (f64::from(at.x), f64::from(at.y));
 
         Self {
             out: CutTile {
                 fills: Fills {
-                    roof_metres: metres_at((y + 0.5) / n),
+                    roof_metres: web_mercator_metres_at((y + 0.5) / n),
                     ..Fills::default()
                 },
                 tile: [x / n, y / n, (x + 1.0) / n, (y + 1.0) / n],
@@ -267,8 +286,8 @@ impl Sink {
     }
 
     /// Each point inside the tile (one on its east or south edge is the next tile's: drawn once)
-    fn circles(&mut self, parts: &[Vec<DVec2>], f: u32, extent: f64) {
-        for &p in parts.iter().flatten() {
+    fn circles(&mut self, parts: &Parts, f: u32, extent: f64) {
+        for &p in &parts.points {
             if p.x < 0.0 || p.y < 0.0 || p.x >= extent || p.y >= extent {
                 continue;
             }
@@ -282,13 +301,13 @@ impl Sink {
 
     /// A feature's parts as lines of `f` cut to the tile, simplified (`closed`: a polygon's rings, each closed: its
     /// outline)
-    fn lines(&mut self, parts: &[Vec<DVec2>], closed: bool, f: u32, extent: f64) {
+    fn lines(&mut self, parts: &Parts, closed: bool, f: u32, extent: f64) {
         let (min, max) = (DVec2::ZERO, DVec2::splat(extent));
         let frame = self.frame;
         let mut line = std::mem::take(&mut self.line);
         let mut run = std::mem::take(&mut self.run);
 
-        for part in parts {
+        for part in parts.iter() {
             line.clear();
             line.extend_from_slice(part);
             if closed && let Some(&first) = part.first() {
@@ -312,10 +331,10 @@ impl Sink {
     /// A feature's polygons cut to the tile, each ring an outline when it turns clockwise on screen (a hole otherwise,
     /// dropped with an outline cut away), with their roof; a building with a sloped roof the tile cuts keeps its whole
     /// outline
-    fn polygons(&mut self, rings: &[Vec<DVec2>], f: u32, roof: (u8, f32), extent: f64) {
+    fn polygons(&mut self, rings: &Parts, f: u32, roof: (u8, f32), extent: f64) {
         let mut outline = false;
 
-        for ring in rings {
+        for ring in rings.iter() {
             // Twice the signed area: positive for a ring turning clockwise on screen, an outline
             let area = shapes::area(ring);
 
@@ -323,7 +342,7 @@ impl Sink {
                 continue;
             }
 
-            let clipped = clip_ring(ring, DVec2::ZERO, DVec2::splat(extent));
+            let clipped = clip_ring(ring.to_vec(), DVec2::ZERO, DVec2::splat(extent));
 
             if area > 0.0 {
                 outline = clipped.len() >= 3;
@@ -374,24 +393,34 @@ impl Sink {
     }
 }
 
-/// Metres per Mercator unit at the Mercator row `y` (0 north, 1 south)
-fn metres_at(y: f64) -> f64 {
-    Body::EARTH.circumference() * (PI * (1.0 - 2.0 * y)).sinh().atan().cos()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// A sink over tile 0/0/0
     fn sink() -> Sink {
-        Sink::new(TileCut {
+        Sink::new(&TileAt {
             z: 0,
             x: 0,
             y: 0,
             source_max_zoom: 14,
-            roofs: RoofMode::Data,
+            deepest: 18,
+            covered: &[],
         })
+    }
+
+    /// Point lists as a feature's
+    fn parts(lists: &[Vec<DVec2>]) -> Parts {
+        Parts {
+            points: lists.concat(),
+            ends: lists
+                .iter()
+                .scan(0, |end, list| {
+                    *end += list.len();
+                    Some(*end)
+                })
+                .collect(),
+        }
     }
 
     fn ring(points: &[[f64; 2]]) -> Vec<DVec2> {
@@ -426,7 +455,7 @@ mod tests {
             ]),
         ];
 
-        s.polygons(&rings, 7, (0, f32::NAN), 100.0);
+        s.polygons(&parts(&rings), 7, (0, f32::NAN), 100.0);
 
         let out = s.done();
 
@@ -440,8 +469,13 @@ mod tests {
     fn a_line_is_cut_to_the_tile_and_a_ring_outlined_closed() {
         let mut s = sink();
 
-        s.lines(&[ring(&[[50.0, 50.0], [150.0, 50.0]])], false, 1, 100.0);
-        s.lines(&[ring(&[[10.0, 10.0], [20.0, 10.0], [20.0, 20.0]])], true, 2, 100.0);
+        s.lines(&parts(&[ring(&[[50.0, 50.0], [150.0, 50.0]])]), false, 1, 100.0);
+        s.lines(
+            &parts(&[ring(&[[10.0, 10.0], [20.0, 10.0], [20.0, 20.0]])]),
+            true,
+            2,
+            100.0,
+        );
 
         let out = s.done();
 
@@ -457,7 +491,7 @@ mod tests {
         let mut s = sink();
 
         s.circles(
-            &[ring(&[[0.0, 0.0], [100.0, 50.0], [50.0, 100.0], [99.0, 99.0]])],
+            &parts(&[ring(&[[0.0, 0.0], [100.0, 50.0], [50.0, 100.0], [99.0, 99.0]])]),
             3,
             100.0,
         );
@@ -487,8 +521,8 @@ mod tests {
             [90.0, 10.0],
         ])];
 
-        s.polygons(&building, 0, (3, 8.0), 100.0);
-        s.polygons(&building, 1, (1, 8.0), 100.0);
+        s.polygons(&parts(&building), 0, (3, 8.0), 100.0);
+        s.polygons(&parts(&building), 1, (1, 8.0), 100.0);
 
         let out = s.done();
 

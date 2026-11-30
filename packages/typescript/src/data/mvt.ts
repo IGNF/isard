@@ -143,7 +143,7 @@ export const decode = (bytes: Uint8Array): Map<string, TileLayer> => {
     // Where the columns are in the module's memory (`VectorTile::columns`), read in their order: the number of layers,
     // then per layer its extent and each column as a pointer and a length
     const header = tile.columns();
-    const memory = (vectorTilesMemory() as WebAssembly.Memory).buffer;
+    const memory = vectorTilesMemory().buffer;
     let at = 1;
     const next = () => header[at++] ?? 0;
     const bytesAt = () => new Uint8Array(memory, next(), next());

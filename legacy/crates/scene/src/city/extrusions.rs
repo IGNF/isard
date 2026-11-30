@@ -22,15 +22,16 @@ use crate::Frame;
 use crate::features::Features;
 use crate::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use glam::DVec2;
-use isard_core::city::extrusion;
 use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Table, TableFormat};
 use isard_core::draw::{
     Bindings, Blocks, Draw, DrawList, Group, Handle, Material, Mesh, Passes, Resources, Slots as Store,
 };
-use isard_core::mesh::pieces::{Grid, Look, Visible};
-use isard_core::mesh::shapes::Polygons;
+use isard_core::mesh::pieces::{Look, Visible};
 use isard_core::style::{LayerStyle, Layout};
 use isard_core::view::anchor;
+use isard_graphic_engine::scene::pieces::Grid;
+use isard_graphic_engine::scene::shapes::Polygons;
+use isard_layers::city::extrusion;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -130,7 +131,7 @@ impl ExtrusionLayer {
         (polygons, feature, feature_count): (&Polygons, &[u32], usize),
         roofs: extrusion::Roofs,
     ) -> Result<(), String> {
-        let (min, max) = anchor::bounds(polygons.points).unwrap_or((DVec2::ZERO, DVec2::ZERO));
+        let (min, max) = isard_graphic_engine::scene::bounds(polygons.points).unwrap_or((DVec2::ZERO, DVec2::ZERO));
         let origin = (min + max) / 2.0;
         let mut blocks = extrusion::extrude_in(polygons, origin, None, roofs);
         let chunks = extrusion::chunk_blocks(&mut blocks);

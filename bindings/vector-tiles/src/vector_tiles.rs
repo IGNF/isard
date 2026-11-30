@@ -6,7 +6,7 @@
 //! in the module's memory until freed: `columns` and `layout` say where, and JavaScript copies them out at once. The
 //! page tells the workers where it is when a `VectorTiles` starts; a worker loads it with its first tile.
 
-use isard_layers::city::RoofMode;
+use isard_layers::city;
 use isard_layers::maplibre_style;
 use isard_layers::vector_tiles::prepare::{self, PreparedTile};
 use isard_layers::vector_tiles::{mvt, styles};
@@ -79,7 +79,7 @@ impl VectorTile {
 /// The module's memory, where `VectorTile::columns` and `PreparedVectorTile::layout` point (made anew when the module
 /// is, after a trap)
 #[must_use]
-#[wasm_bindgen(js_name = vectorTilesMemory)]
+#[wasm_bindgen(js_name = vectorTilesMemory, unchecked_return_type = "WebAssembly.Memory")]
 pub fn vector_tiles_memory() -> JsValue {
     wasm_bindgen::memory()
 }
@@ -255,6 +255,61 @@ pub fn style_vector_tile(
     })
 }
 
+/// How a tile's buildings' roofs are made (`city::RoofMode`; the SDK's `RoofMode`)
+#[wasm_bindgen]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoofMode {
+    /// From their data, flat without
+    Data,
+    /// From their data, generated from their outline without
+    Generated,
+    /// All flat
+    Flat,
+}
+
+impl From<RoofMode> for city::RoofMode {
+    fn from(mode: RoofMode) -> Self {
+        match mode {
+            RoofMode::Data => Self::Data,
+            RoofMode::Generated => Self::Generated,
+            RoofMode::Flat => Self::Flat,
+        }
+    }
+}
+
+/// The arrays of a prepared tile, by name, as `PreparedVectorTile::layout` gives them (the SDK views each by its name:
+/// `decoding/basemap/geometry.ts`)
+const PREPARED_ARRAYS: [&str; 21] = [
+    "styles",
+    "features",
+    "sublayer",
+    "fillPoints",
+    "ringStart",
+    "polygonStart",
+    "fillFeature",
+    "fillStart",
+    "circlePoints",
+    "circleFeature",
+    "circleStart",
+    "vertices",
+    "indices",
+    "fillRanges",
+    "pieces",
+    "lineTable",
+    "lineRanges",
+    "blocks",
+    "blockIndices",
+    "blockRanges",
+    "bounds",
+];
+
+/// The names of a prepared tile's arrays, in the order `PreparedVectorTile::layout` says where they are
+#[must_use]
+#[wasm_bindgen(js_name = preparedVectorTileArrays)]
+pub fn prepared_vector_tile_arrays() -> Vec<String> {
+    PREPARED_ARRAYS.map(str::to_owned).to_vec()
+}
+
 /// A vector tile prepared for the engine (`prepare::PreparedTile`), its arrays in the module's memory until freed:
 /// `layout` says where, and JavaScript copies them out at once (`decoding/basemap/geometry.ts`)
 #[wasm_bindgen]
@@ -273,53 +328,59 @@ pub struct PreparedVectorTile {
     bounds: [f64; 4],
 }
 
+impl PreparedVectorTile {
+    /// Where its array `name` (one of `PREPARED_ARRAYS`) is: a pointer and a length in bytes
+    fn array(&self, name: &str) -> [u32; 2] {
+        let PreparedTile { cut, mesh, .. } = &self.tile;
+
+        match name {
+            "styles" => bytes_at(&self.styles),
+            "features" => bytes_at(&self.features),
+            "sublayer" => bytes_at(&cut.sublayer),
+            "fillPoints" => bytes_at(&cut.fills.points),
+            "ringStart" => bytes_at(&cut.fills.ring_start),
+            "polygonStart" => bytes_at(&cut.fills.polygon_start),
+            "fillFeature" => bytes_at(&cut.fills.feature),
+            "fillStart" => bytes_at(&cut.fills.fill_start),
+            "circlePoints" => bytes_at(&cut.circles.points),
+            "circleFeature" => bytes_at(&cut.circles.feature),
+            "circleStart" => bytes_at(&cut.circles.circle_start),
+            "vertices" => bytes_at(&mesh.vertices),
+            "indices" => bytes_at(&mesh.indices),
+            "fillRanges" => bytes_at(&self.fill_ranges),
+            "pieces" => bytes_at(&mesh.pieces),
+            "lineTable" => bytes_at(&mesh.line_table),
+            "lineRanges" => bytes_at(&self.line_ranges),
+            "blocks" => bytes_at(&mesh.blocks),
+            "blockIndices" => bytes_at(&mesh.block_indices),
+            "blockRanges" => bytes_at(&self.block_ranges),
+            "bounds" => bytes_at(&self.bounds),
+            _ => [0, 0],
+        }
+    }
+}
+
 #[wasm_bindgen]
 impl PreparedVectorTile {
-    /// Where its arrays are in the module's memory (`vectorTilesMemory`), a pointer and a length in bytes each, in this
-    /// order:
+    /// Where its arrays are in the module's memory (`vectorTilesMemory`), a pointer and a length in bytes each, in the
+    /// order of their names (`preparedVectorTileArrays`):
     ///
-    /// - its styles (32-bit floats, `TileStyles::to_floats`), per styled feature its layer and index (32-bit integers,
-    ///   two each), per styled feature its sublayer (16-bit integers);
-    /// - its polygons (`cut::Fills`): their points (64-bit floats, Mercator, interleaved), where each ring starts, where
-    ///   each polygon starts, each polygon's styled feature, each sublayer's first polygon (32-bit integers);
-    /// - its circles (`cut::Circles`): their points (64-bit floats), each point's styled feature, each sublayer's first
-    ///   point (32-bit integers);
-    /// - its mesh (`mesh::TileMesh`): the fill vertices (24 bytes each), the fill triangles, per sublayer its top cap
-    ///   and the rest of its prism (first and end each), the line pieces (36 bytes each), the feature and length of
-    ///   each line (32-bit floats), per sublayer its pieces, the blocks (40 bytes each), their triangles, per sublayer
-    ///   its blocks' triangles (32-bit integers), the extent of its points (64-bit floats: min x, min y, max x, max y).
+    /// - `styles` (32-bit floats, `TileStyles::to_floats`), `features` (per styled feature its layer and index, 32-bit
+    ///   integers), `sublayer` (per styled feature, 16-bit integers);
+    /// - its polygons (`cut::Fills`): `fillPoints` (64-bit floats, Mercator, interleaved), `ringStart`,
+    ///   `polygonStart`, `fillFeature`, `fillStart` (32-bit integers);
+    /// - its circles (`cut::Circles`): `circlePoints` (64-bit floats), `circleFeature`, `circleStart` (32-bit
+    ///   integers);
+    /// - its mesh (`mesh::TileMesh`): `vertices` (24 bytes each), `indices`, `fillRanges` (per sublayer its top cap and
+    ///   the rest of its prism, first and end each), `pieces` (36 bytes each), `lineTable` (feature and length of each
+    ///   line, 32-bit floats), `lineRanges`, `blocks` (40 bytes each), `blockIndices`, `blockRanges` (32-bit integers),
+    ///   `bounds` (64-bit floats: min x, min y, max x, max y).
     ///
     /// The pointers hold while the tile lives and nothing else runs in the module
     #[must_use]
     pub fn layout(&self) -> Vec<u32> {
-        let PreparedTile { cut, mesh, .. } = &self.tile;
-
-        [
-            bytes_at(&self.styles),
-            bytes_at(&self.features),
-            bytes_at(&cut.sublayer),
-            bytes_at(&cut.fills.points),
-            bytes_at(&cut.fills.ring_start),
-            bytes_at(&cut.fills.polygon_start),
-            bytes_at(&cut.fills.feature),
-            bytes_at(&cut.fills.fill_start),
-            bytes_at(&cut.circles.points),
-            bytes_at(&cut.circles.feature),
-            bytes_at(&cut.circles.circle_start),
-            bytes_at(&mesh.vertices),
-            bytes_at(&mesh.indices),
-            bytes_at(&self.fill_ranges),
-            bytes_at(&mesh.pieces),
-            bytes_at(&mesh.line_table),
-            bytes_at(&self.line_ranges),
-            bytes_at(&mesh.blocks),
-            bytes_at(&mesh.block_indices),
-            bytes_at(&self.block_ranges),
-            bytes_at(&self.bounds),
-        ]
-        .concat()
+        PREPARED_ARRAYS.iter().flat_map(|name| self.array(name)).collect()
     }
-
     /// The names of the patterns its styles point at, by their index
     #[must_use]
     pub fn patterns(&self) -> Vec<String> {
@@ -337,8 +398,8 @@ impl PreparedVectorTile {
 /// A vector tile prepared for the engine in one call (`prepare::prepare`): the tile `at` read from `bytes` (its tile of
 /// the source's deepest level past it; empty: its backgrounds alone), its features styled under `style`, cut to the
 /// tile and made ready for the GPU; `covered`: where 3D buildings take the place of raised ones (west, south, east,
-/// north each, degrees); `roofs`: how its buildings' roofs are made (0 from their data, 1 generated where they have
-/// none, 2 all flat: the SDK's `RoofMode`); `prism`: with the prisms its fills need over the relief
+/// north each, degrees); `roofs`: how its buildings' roofs are made; `prism`: with the prisms its fills need over the
+/// relief
 ///
 /// # Errors
 ///
@@ -353,15 +414,10 @@ pub fn prepare_vector_tile(
     bytes: &[u8],
     at: VectorTileAt,
     covered: &[f64],
-    roofs: u8,
+    roofs: RoofMode,
     prism: bool,
 ) -> Result<PreparedVectorTile, JsError> {
-    let roofs = match roofs {
-        1 => RoofMode::Generated,
-        2 => RoofMode::Flat,
-        _ => RoofMode::Data,
-    };
-    let tile = prepare::prepare(&style.style, bytes, at.styled(covered), roofs, prism)?;
+    let tile = prepare::prepare(&style.style, bytes, at.styled(covered), roofs.into(), prism)?;
     let features = tile
         .styled
         .features

@@ -11,7 +11,7 @@ use glam::DVec2;
 /// Squares along the longer side of the network
 const SQUARES_ACROSS: f64 = 256.0;
 /// Smallest square, Mercator units (about 500 m at the equator, 330 m at 48°)
-const MIN_SQUARE: f64 = 500.0 / 40_075_016.686;
+const MIN_SQUARE: f64 = 1.247_660_116_819_545_7e-5;
 /// Most squares along a side of any grid: the squares grow past it (16 M squares at most)
 const MAX_SIDE: u32 = 4096;
 
@@ -392,7 +392,8 @@ mod tests {
     /// A grid of streets south-east of Paris, `n` × `n` nodes 100 m apart
     fn town(n: u32) -> (Vec<DVec2>, Vec<u32>) {
         let o = PARIS;
-        let step = 100.0 / 40_075_016.686 / 48.85f64.to_radians().cos();
+        // 100 m at 48.85° north, in Mercator units (the equator some 40,075 km)
+        let step = 2.495_320_233_639_091_5e-6 / 48.85f64.to_radians().cos();
         let nodes = (0..n * n)
             .map(|k| o + DVec2::new(f64::from(k % n), f64::from(k / n)) * step)
             .collect();

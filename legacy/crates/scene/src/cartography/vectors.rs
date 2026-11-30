@@ -23,19 +23,22 @@ use crate::features::{FeatureUniforms, Features};
 use crate::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use glam::DVec2;
 use isard_core::cartography::vector_layer::{Kind, Sublayer, clamp_range, feature_ranges, pattern_origin};
-use isard_core::cartography::vector_tiles::{self, TileFills, TilePiece};
-use isard_core::city::extrusion;
 use isard_core::draw::gpu::{BufferUse, Gpu, Object, TableFormat};
 use isard_core::draw::material::PIECE_BYTES;
 use isard_core::draw::{
     Bindings, Blocks, Draw, DrawList, Group, Handle, Material, Mesh, Pass, Passes, Resources, Span,
 };
-use isard_core::mesh::pieces::{self, Grid, PARTS_STRIDE, RELIEF_SEGMENTS};
+use isard_core::mesh::pieces::{self, PARTS_STRIDE, RELIEF_SEGMENTS};
 use isard_core::mesh::points::Point;
 use isard_core::mesh::shapes::prisms::prism_heights;
-use isard_core::mesh::shapes::{self, OwnedPolygons};
 use isard_core::style::Layout;
 use isard_core::view::anchor;
+use isard_graphic_engine::scene::pieces::Grid;
+use isard_graphic_engine::scene::shapes;
+use isard_graphic_engine::scene::shapes::OwnedPolygons;
+use isard_layers::city::extrusion;
+use isard_layers::vector_tiles::mesh as vector_tiles;
+use isard_layers::vector_tiles::mesh::{TileFills, TilePiece};
 use std::collections::HashMap;
 use std::ops::Range;
 use tile::{Tile, Tiles};
@@ -215,11 +218,8 @@ impl VectorLayer {
 
     /// Per sublayer, whether it is raised (its polygons extruded into blocks)
     #[must_use]
-    pub fn raised(&self) -> Vec<u8> {
-        self.sublayers
-            .iter()
-            .map(|s| u8::from(s.kind == Kind::Extrusion))
-            .collect()
+    pub fn raised(&self) -> Vec<bool> {
+        self.sublayers.iter().map(|s| s.kind == Kind::Extrusion).collect()
     }
 
     /// The feature tables of one tile, or of all
@@ -669,7 +669,7 @@ impl VectorLayer {
             .filter(|_| buckets.is_none())
             .map(|range| Span::instances(range, (0, 2 * (segments + 1))));
         let sorted = buckets.into_iter().flat_map(|buckets| {
-            isard_core::mesh::pieces::BUCKETS
+            isard_graphic_engine::scene::pieces::BUCKETS
                 .iter()
                 .zip(buckets)
                 .map(|(&parts, (start, count))| {
@@ -806,12 +806,12 @@ impl VectorLayer {
         let Some(tile) = self.tiles.get_mut(key) else {
             return;
         };
-        let mercator = vector_tiles::points(points);
+        let mercator = isard_graphic_engine::scene::points(points);
         let count = mercator.len().min(feature.len());
 
         // No fill nor line: its extent is nowhere yet
         if tile.grid.size <= EMPTY_SIZE
-            && let Some((min, max)) = vector_tiles::bounds(&mercator[..count])
+            && let Some((min, max)) = isard_graphic_engine::scene::bounds(&mercator[..count])
         {
             tile.origin = (min + max) / 2.0;
             tile.grid = tile_grid(min, max);

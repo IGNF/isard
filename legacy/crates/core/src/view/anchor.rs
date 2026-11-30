@@ -7,9 +7,6 @@
 use crate::view::camera::View;
 use glam::DVec2;
 
-/// Mercator points of interleaved coordinates and their bounds, the target's (`isard_graphic_engine::scene`)
-pub use isard_graphic_engine::scene::{bounds, points};
-
 /// Whole worlds to add to x so that a layer at `origin` is drawn on the copy of the world nearest to the center
 #[must_use]
 pub fn shift(origin: DVec2, view: &View) -> f64 {

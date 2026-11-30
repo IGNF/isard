@@ -1,6 +1,9 @@
 /**
  * The roofs of the buildings as the engine builds them (`RoofShape::number`): the shapes of OpenStreetMap's
- * `roof:shape`, those it does not draw as the nearest of them, or generated from a building's outline
+ * `roof:shape`, those it does not draw as the nearest of them, or generated from a building's outline. A copy of
+ * `isard-layers::city::roof_shape` (the vector tiles' buildings), both held to `tests/fixtures/roof-shapes.json`, for
+ * the GeoJSON extrusions (`city/extrusions.ts`, the feature layers slice) and `extrusions()` of a vector basemap
+ * (`cartography/vectortiles/extrusions.ts`, removed by the city slice); it goes with them
  */
 
 import { isRecord } from '../util/guards.ts';

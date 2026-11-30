@@ -9,7 +9,8 @@ import { vectorKind } from '../../src/style/vectorstyle.ts';
 import initVectorTiles from '../../src/wasm/isard_vector_tiles.js';
 import { type Fingerprint, fingerprint } from './vector-tile-geometry-fingerprint.ts';
 
-/** The characterization (`tests/fixtures/vector-tile-geometry.json`, `scripts/test/vector-tile-geometry-fixture.ts`) */
+/** The characterization (`tests/fixtures/vector-tile-geometry.json`, recorded on the former TypeScript cut at main
+ * 228724bc) */
 interface Fixture {
   sourceMaxZoom: number;
   deepest: number;

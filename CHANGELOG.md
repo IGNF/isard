@@ -118,13 +118,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   circles, backgrounds, past the source's deepest level from its tile there), on the clip of rings and lines and the
   simplification of lines of `isard-graphic-engine::scene`, with the triangulation and the lines' pieces that moved
   there from the former base; the buildings' extrusion and roofs moved to `isard-layers::city`, the tile's mesh to
-  `isard-layers::vector_tiles::mesh`. The native application prepares its buildings by the same call. The module is
+  `isard-layers::vector_tiles::mesh`. The native application prepares its buildings by the same call, as the browser does: their roofs from their data (`roof:shape`, `roof:height`; it drew them all flat) and every styled feature of a tile kept, those with no polygon in it too (it dropped them). The module is
   built from `bindings/vector-tiles` (`isard-bindings-vector-tiles`), no longer from the former base's `isard-core`
   (its `module` feature is gone). The geometry given to the engine is the former cut's, bit for bit, checked on
   recorded tiles by `tests/fixtures/vector-tile-geometry.json`, but for the generated roofs, built with the metres of
   `isard-geodesy`'s equator (a relative 1e-11 from before, a few roofs on the other side of a threshold). A network's
   lines are simplified by the same function, a point kept by its distance to the segment between its neighbours, not
-  to the line through them. The vector tiles module is 12.8 KB larger gzipped (159.3 KB), the basemap worker 2.1 KB
+  to the line through them. The vector tiles module is 14.9 KB larger gzipped (161.4 KB), the basemap worker 1.8 KB
   lighter.
 
 ### Fixed

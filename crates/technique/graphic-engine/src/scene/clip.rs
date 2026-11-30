@@ -1,5 +1,7 @@
-//! Rings and lines cut to a box: what of a polygon or a line lies in a tile, the one clip of isard's rings and lines
-//! (a vector tile's, a raster's mask).
+//! Rings and lines cut to a box: what of a polygon or a line lies in a tile (a vector tile's features, a raster's
+//! mask). The SDK keeps a TypeScript copy (`cartography/clip.ts`) for its jobs not ported yet: the vector tiles of a
+//! source in another grid (`cartography/regrid.ts`, the `layers::xyz` slice) and the labels along lines
+//! (`cartography/worker/labels.ts`, the labels slice); it goes with them.
 
 use glam::DVec2;
 
@@ -8,8 +10,8 @@ use glam::DVec2;
 /// empty when nothing of it is inside. A crossing lands exactly on its side, whatever the rounding. Each side keeps the
 /// ring's order from its first point: a point inside, then the crossing of the edge from it to the next
 #[must_use]
-pub fn clip_ring(ring: &[DVec2], min: DVec2, max: DVec2) -> Vec<DVec2> {
-    let mut points = ring.to_vec();
+pub fn clip_ring(ring: Vec<DVec2>, min: DVec2, max: DVec2) -> Vec<DVec2> {
+    let mut points = ring;
 
     for (axis, at, side) in [(0, min.x, -1.0), (0, max.x, 1.0), (1, min.y, -1.0), (1, max.y, 1.0)] {
         if points.is_empty() {
@@ -27,21 +29,32 @@ pub fn clip_ring(ring: &[DVec2], min: DVec2, max: DVec2) -> Vec<DVec2> {
 fn clip_side(points: &[DVec2], axis: usize, at: f64, side: f64) -> Vec<DVec2> {
     let other = 1 - axis;
     let inside = |p: DVec2| (at - p[axis]) * side >= 0.0;
+    let crossing = |a: DVec2, b: DVec2| {
+        let t = (at - a[axis]) / (b[axis] - a[axis]);
+        let mut p = DVec2::splat(at);
+
+        p[other] = a[other] + (b[other] - a[other]) * t;
+        p
+    };
+    let Some(&last) = points.last() else {
+        return Vec::new();
+    };
     let mut out = Vec::with_capacity(points.len() + 4);
+    let mut previous = last;
 
-    for (i, &a) in points.iter().enumerate() {
-        let b = points[(i + 1) % points.len()];
-
-        if inside(a) {
-            out.push(a);
+    for &p in points {
+        match (inside(previous), inside(p)) {
+            (true, true) => out.push(p),
+            (true, false) => out.push(crossing(previous, p)),
+            (false, true) => out.extend([crossing(previous, p), p]),
+            (false, false) => {}
         }
-        if inside(a) != inside(b) {
-            let t = (at - a[axis]) / (b[axis] - a[axis]);
-            let mut crossing = DVec2::splat(at);
-
-            crossing[other] = a[other] + (b[other] - a[other]) * t;
-            out.push(crossing);
-        }
+        previous = p;
+    }
+    // Begun with the crossing of the edge from the last point to the first, if it crosses: put last, the ring then
+    // starting from its first point
+    if points.first().is_some_and(|&first| inside(first) != inside(last)) {
+        out.rotate_left(1);
     }
 
     out
@@ -112,7 +125,7 @@ mod tests {
 
     #[test]
     fn a_ring_across_the_box_keeps_its_part_inside_from_its_first_point() {
-        let cut = clip_ring(&square(-10.0, 10.0), DVec2::ZERO, DVec2::splat(100.0));
+        let cut = clip_ring(square(-10.0, 10.0), DVec2::ZERO, DVec2::splat(100.0));
 
         // Its quarter inside, each side cut from the first point it was given
         assert_eq!(
@@ -129,14 +142,14 @@ mod tests {
     #[test]
     fn a_ring_outside_gives_nothing_and_one_inside_itself() {
         assert_eq!(
-            clip_ring(&square(200.0, 300.0), DVec2::ZERO, DVec2::splat(100.0)),
+            clip_ring(square(200.0, 300.0), DVec2::ZERO, DVec2::splat(100.0)),
             Vec::<DVec2>::new()
         );
         assert_eq!(
-            clip_ring(&square(10.0, 20.0), DVec2::ZERO, DVec2::splat(100.0)),
+            clip_ring(square(10.0, 20.0), DVec2::ZERO, DVec2::splat(100.0)),
             square(10.0, 20.0)
         );
-        assert_eq!(clip_ring(&[], DVec2::ZERO, DVec2::ONE), Vec::<DVec2>::new());
+        assert_eq!(clip_ring(Vec::new(), DVec2::ZERO, DVec2::ONE), Vec::<DVec2>::new());
     }
 
     /// The runs of a line cut to [0, 100]

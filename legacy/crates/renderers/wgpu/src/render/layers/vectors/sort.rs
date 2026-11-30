@@ -5,8 +5,8 @@
 use super::Tile;
 use crate::render::draw::memory::Memory;
 use crate::render::layers::features::parts::{PartsPipeline, PartsReading, Read};
-use isard_core::cartography::vector_tiles::{TilePiece, sorted_by_parts};
 use isard_core::draw::gpu::Gpu;
+use isard_layers::vector_tiles::mesh::{TilePiece, sorted_by_parts};
 
 /// A tile's sorting under way: the tile, its pieces' parts being read
 pub(super) struct Sorting {

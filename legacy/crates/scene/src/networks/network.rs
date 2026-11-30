@@ -25,9 +25,10 @@ use glam::DVec2;
 use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Image, Table, TableFormat, TargetFormat};
 use isard_core::draw::shaders::HEAT_SCALE;
 use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Pass, Passes, Resources, Span};
-use isard_core::mesh::pieces::{Grid, Lines, Piece, RELIEF_SEGMENTS, Visible};
+use isard_core::mesh::pieces::{RELIEF_SEGMENTS, Visible};
 use isard_core::networks::{self, NetworkStyle};
 use isard_core::style::{RAMP_TEXELS, stops};
+use isard_graphic_engine::scene::pieces::{Grid, Lines, Piece};
 use std::rc::Rc;
 
 const _: () = assert!(size_of::<Piece>() == 28);
@@ -172,7 +173,7 @@ impl NetworkLayer {
             start,
             points: bytemuck::cast_slice(&line[..line.len() / 2 * 2]),
         });
-        let origin = isard_core::view::anchor::bounds(positions).map_or(DVec2::ZERO, |(min, max)| (min + max) / 2.0);
+        let origin = isard_graphic_engine::scene::bounds(positions).map_or(DVec2::ZERO, |(min, max)| (min + max) / 2.0);
         let edge_table = gpu.table(TableFormat::Rg32Uint, edge_count)?;
 
         gpu.write_table(&edge_table, bytemuck::cast_slice(&edges[..edge_count * 2]));

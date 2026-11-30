@@ -16,6 +16,10 @@ workspace = true
 bytemuck = { version = "1", features = ["derive"] }
 glam = { workspace = true }
 isard-core = { path = "../core" }
+# The geometry made ready for the GPU (`scene`: fills, lines, their pieces and grids)
+isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
+# The buildings' extrusion (`city::extrusion`) and the vector tiles' mesh (`vector_tiles::mesh`)
+isard-layers = { path = "../../../crates/domain/layers" }
 # A 3D tile's up and height over the ellipsoid (`isard_scene::city::tiles3d`)
 isard-geodesy = { path = "../../../crates/domain/geodesy" }
 # The flow layers' particles (`isard_weather::flow`)

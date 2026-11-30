@@ -3,7 +3,7 @@
 //! (`mesh`). The basemap workers run it (`bindings/vector-tiles`), the native application on its threads: the frame's
 //! thread only uploads what comes out.
 
-use super::cut::{CutTile, TileCut, cut_tile};
+use super::cut::{CutTile, cut_tile};
 use super::mesh::{TileFills, TileLines, TileMesh, tessellate, tile_corners};
 use super::mvt;
 use super::styles::{self, StyledTile, TileAt};
@@ -27,14 +27,9 @@ pub struct PreparedTile {
     pub mesh: TileMesh,
 }
 
-/// Per layer of `style`, 1 if its polygons are raised into buildings (`fill-extrusion`), else 0
-#[must_use]
-pub fn raised(style: &Style) -> Vec<u8> {
-    style
-        .layers
-        .iter()
-        .map(|l| u8::from(l.drawn == Some(Drawn::Extrusion)))
-        .collect()
+/// Per layer of `style`, whether its polygons are raised into buildings (`fill-extrusion`)
+fn raised(style: &Style) -> Vec<bool> {
+    style.layers.iter().map(|l| l.drawn == Some(Drawn::Extrusion)).collect()
 }
 
 /// The tile `at` prepared from `bytes` (its tile of the source's deepest level past it; none: its backgrounds alone)
@@ -52,14 +47,7 @@ pub fn prepare(
 ) -> Result<PreparedTile, mvt::Error> {
     let layers = mvt::decode(bytes, styles::source_layers(style))?;
     let styled = styles::style_tile(style, &layers, at);
-    let place = TileCut {
-        z: at.z,
-        x: at.x,
-        y: at.y,
-        source_max_zoom: at.source_max_zoom,
-        roofs,
-    };
-    let cut = cut_tile(&styled.features, &layers, place, style.layers.len());
+    let cut = cut_tile(&styled.features, &layers, &at, roofs, style.layers.len());
     let mesh = mesh_of(&cut, &raised(style), prism);
 
     Ok(PreparedTile {
@@ -71,7 +59,7 @@ pub fn prepare(
 }
 
 /// A cut tile made ready for the GPU (`mesh::tessellate`): the polygons of the `raised` sublayers extruded
-fn mesh_of(cut: &CutTile, raised: &[u8], prism: bool) -> TileMesh {
+fn mesh_of(cut: &CutTile, raised: &[bool], prism: bool) -> TileMesh {
     let (fills, lines) = (&cut.fills, &cut.lines);
     let polygon_points = points(&fills.points);
     let outlines = points(&fills.roof_outlines);
@@ -84,7 +72,7 @@ fn mesh_of(cut: &CutTile, raised: &[u8], prism: bool) -> TileMesh {
         feature: &fills.feature,
         start: &fills.fill_start,
         raised,
-        tile: tile_corners(&cut.tile),
+        tile: Some(tile_corners(cut.tile)),
         roofs: Roofs {
             shapes: &fills.roofs,
             heights: &fills.roof_heights,

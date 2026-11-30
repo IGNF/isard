@@ -1,12 +1,11 @@
 //! The squares in view of lines cut into pieces: which of a network's or a vector tile's squares to draw each frame,
 //! and the pieces laid out by the parts they are drawn in over the relief. The pieces themselves are built in the
-//! target (`isard_graphic_engine::scene::pieces`, re-exported here for the former base's callers).
+//! target (`isard_graphic_engine::scene::pieces`).
 
 use crate::view::camera::View;
 use crate::view::tiles::{ALL_PLANES, NO_FAR_PLANE, planes_cover};
 use glam::{DVec2, DVec3};
-
-pub use isard_graphic_engine::scene::pieces::*;
+use isard_graphic_engine::scene::pieces::{BUCKETS, Grid};
 
 /// Ranges of pieces (`first..end`) in the squares of `grid` that may show in `view`, merged when consecutive; `start`:
 /// first piece of each square (and the end). `heights`: lowest and highest altitudes the network may stand at
@@ -352,6 +351,8 @@ fn visit(grid: &Grid, view: &View, bounds: Bounds, block: (u32, u32, u32, u32), 
 
 #[cfg(test)]
 mod tests {
+    use isard_graphic_engine::scene::pieces::{Piece, build, sort_by_square};
+
     #[test]
     fn items_by_square_are_laid_out_again_by_the_bucket_of_their_parts() {
         // Two squares: items 0 to 2, then 3 and 4

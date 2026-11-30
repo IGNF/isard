@@ -31,6 +31,8 @@ objc2-metal = { version = "0.3.2", default-features = false, features = ["std", 
 isard-test-scenes = { path = "../scenes" }
 # A vector tile's features' styles packed into their texels, as the engine does (`renderer::feature_texels`)
 isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }
+# A vector tile made ready for the GPU (`vector_tiles::mesh`) and the buildings' roofs, as the workers make them
+isard-layers = { path = "../../../../crates/domain/layers" }
 glam = { workspace = true }
 isard-scene = { path = "../../scene", features = ["basis"] }
 isard-weather = { path = "../../weather" }
