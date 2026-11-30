@@ -19,6 +19,10 @@ pub fn web_mercator_metres_at(y: f64) -> f64 {
     WEB_MERCATOR_WORLD * (PI * (1.0 - 2.0 * y)).sinh().atan().cos()
 }
 
+/// The latitude where Web Mercator's square map ends (degrees): atan(sinh(π)), its northing there as far as its easting
+/// at the antimeridian; past it the poles do not project
+pub const WEB_MERCATOR_MAX_LATITUDE: f64 = 85.051_128_779_806_59;
+
 /// A CRS built in
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Crs {
