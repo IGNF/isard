@@ -199,3 +199,22 @@ export const requestInit = (url: string | URL, init: RequestInit = {}): RequestI
 
   return ruleHeaders(url, init);
 };
+
+/** What takes the page's request rules for its own requests: an engine, the vector tiles module */
+export interface RulesTaker {
+  /** `prefixes[i]` with `counts[i]` name and value pairs, in order, flattened into `pairs` */
+  setRequestHeaders(prefixes: string[], counts: Uint32Array, pairs: string[]): void;
+  /** `check(url)`: false where a request may not go; none for any */
+  setUrlCheck(check?: ((url: string) => boolean) | null): void;
+}
+
+/** @internal The page's request rules to what makes requests of its own (an engine: raster tiles, tilesets, point
+ * clouds; the vector tiles module: the vector tiles and the style's raster images): the headers, the origins allowed */
+export const sendRules = (taker: RulesTaker, { headers, origins }: RequestRules): void => {
+  taker.setRequestHeaders(
+    headers.map(([prefix]) => prefix),
+    Uint32Array.from(headers, ([, set]) => Object.keys(set).length),
+    headers.flatMap(([, set]) => Object.entries(set).flat()),
+  );
+  taker.setUrlCheck(origins ? allowedUrl : undefined);
+};

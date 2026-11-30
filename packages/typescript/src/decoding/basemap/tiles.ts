@@ -14,13 +14,11 @@ import {
   type RasterSource,
   type StyleLayer,
 } from '../../style/vectorstyle.ts';
-import { httpError } from '../../util/fetch.ts';
 import { latitude, longitude, tileUrl } from '../../util/geo.ts';
 import { Lru } from '../../util/lru.ts';
 import { clamp } from '../../util/math.ts';
-import { allowedUrl, ruleHeaders } from '../../util/requests.ts';
-import type { VectorStyle } from '../../wasm/isard_vector_tiles.js';
-import { loadVectorTilesModule, recoverFromTrap } from './module.ts';
+import { downloadImage, downloadVectorTile, type VectorStyle } from '../../wasm/isard_vector_tiles.js';
+import { loadVectorTilesModule, moduleDownload, recoverFromTrap } from './module.ts';
 import type { Priority } from './protocol.ts';
 
 export interface Renderer {
@@ -66,37 +64,6 @@ export const cache = new Lru<string, Promise<Map<string, TileLayer> | undefined>
 /** The bytes of decoded tiles one worker of `workers` keeps, of the pool's `cached` megabytes */
 export const cacheShare = (workers: number, cached = CACHE_MB): number =>
   Math.max(MIN_SHARE_MB, Math.ceil(cached / Math.max(1, workers))) << 20;
-/** Longest wait for a tile's server to answer (ms): past it the connection is taken as hung, the request fails and the
- * tile is asked again, rather than every view of it waiting on it */
-const ANSWER_TIMEOUT_MS = 10_000;
-/** Longest a tile's body may take once its server answered (ms): a slow link (a mobile network) brings it slowly, not
- * never; given up before it, it would be asked again and again */
-const BODY_TIMEOUT_MS = 120_000;
-
-/** A tile's request, its response used by `use`: given up when its server has not answered after `ANSWER_TIMEOUT_MS`
- * or its body is not in after `BODY_TIMEOUT_MS` */
-const timed = async <T>(url: string, priority: Priority, use: (response: Response) => Promise<T>): Promise<T> => {
-  // Refused (`setAllowedOrigins`, reported): no tile there, never asked again
-  if (!allowedUrl(url)) return use(new Response(null, { status: 204 }));
-
-  const controller = new AbortController();
-  const giveUp = (reason: string) => () => controller.abort(new DOMException(reason, 'TimeoutError'));
-  const answer = setTimeout(giveUp(`${url}: no answer`), ANSWER_TIMEOUT_MS);
-  const body = setTimeout(giveUp(`${url}: too slow`), BODY_TIMEOUT_MS);
-
-  try {
-    const init: PriorityInit = { priority, signal: controller.signal };
-    // Checked above: the rules' headers only
-    const response = await fetch(url, ruleHeaders(url, init));
-
-    clearTimeout(answer);
-
-    return await use(response);
-  } finally {
-    clearTimeout(answer);
-    clearTimeout(body);
-  }
-};
 
 /** Requests in progress, and those of them aborted (both forgotten once answered) */
 export const active = new Set<number>();
@@ -127,12 +94,10 @@ export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBi
       return bytes && createImageBitmap(new Blob([bytes]));
     }
 
-    return timed(url, priority, async (response) => {
-      if (response.status === 404 || response.status === 204) return undefined;
-      if (!response.ok) throw httpError(url, response.status);
+    // Downloaded by the vector tiles module, asked once (`isard-layers::vector_tiles::download`)
+    const bytes = await moduleDownload(url, () => downloadImage(url, priority));
 
-      return createImageBitmap(await response.blob());
-    });
+    return bytes && createImageBitmap(new Blob([bytes]));
   })();
 
   pending.catch(() => images.delete(url));
@@ -140,9 +105,6 @@ export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBi
 
   return pending;
 };
-
-/** `RequestInit` with the fetch priority, which the TypeScript DOM library may not know yet */
-type PriorityInit = RequestInit & { priority?: Priority };
 
 /** The bytes each decoded tile was read from: the vector tiles module prepares a tile from them (`geometry.ts`) */
 export const tileBytes = new WeakMap<Map<string, TileLayer>, Uint8Array>();
@@ -198,19 +160,11 @@ export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<stri
 
       return bytes && read(url, bytes);
     }
-    for (let attempt = 0; ; attempt += 1) {
-      // The bytes, none for no tile there, the status of a failed answer
-      const answer = await timed(url, priority, async (response) => {
-        if (response.status === 404 || response.status === 204) return { bytes: undefined };
-        if (!response.ok) return { status: response.status };
 
-        return { bytes: new Uint8Array(await response.arrayBuffer()) };
-      });
+    // Downloaded by the vector tiles module: its timeouts and its retries (`isard-layers::vector_tiles::download`)
+    const bytes = await moduleDownload(url, () => downloadVectorTile(url, priority));
 
-      if ('bytes' in answer) return answer.bytes && read(url, answer.bytes);
-      if (attempt >= 2) throw httpError(url, answer.status);
-      await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
-    }
+    return bytes && read(url, bytes);
   })();
 
   pending.catch(() => cache.delete(url));

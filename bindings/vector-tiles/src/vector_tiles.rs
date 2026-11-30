@@ -1,5 +1,7 @@
 //! The vector tiles module (`isard_vector_tiles_bg.wasm`): what the basemap workers run on the vector tiles, the
-//! computations `isard-layers`'. It reads them (`vector_tiles::mvt`, the one MVT reader of isard: `readVectorTile`, for
+//! computations `isard-layers`'. It downloads them through the worker's `fetch` (`vector_tiles::download` over
+//! `isard-system::web`, with the page's request rules: `setRequestHeaders`, `setUrlCheck`), and the images of the
+//! style's raster sources (`downloadImage`). It reads them (`vector_tiles::mvt`, the one MVT reader of isard: `readVectorTile`, for
 //! the workers' jobs not ported yet), and prepares those of `vectorTiles().vectors()` for the engine in one call
 //! (`vector_tiles::prepare`: styled under a style compiled once, `VectorStyle`, cut to the tile and made ready for the
 //! GPU: `prepareVectorTile`), or styles them alone when the style's paint changed (`styleVectorTile`). Its results stay
@@ -9,7 +11,9 @@
 use isard_layers::city;
 use isard_layers::maplibre_style;
 use isard_layers::vector_tiles::prepare::{self, PreparedTile};
-use isard_layers::vector_tiles::{mvt, styles};
+use isard_layers::vector_tiles::{download, mvt, styles};
+use isard_system::web::{Browser, rules};
+use isard_system::{FetchError, Priority};
 use wasm_bindgen::prelude::*;
 
 /// A slice's pointer in the module's memory and its length in bytes (the module's addresses are 32-bit)
@@ -110,6 +114,56 @@ fn utf16_ranges(text: &str, ranges: &[[u32; 2]]) -> Vec<u32> {
             unit
         })
         .collect()
+}
+
+/// The bytes of the vector tile at `url` (`download::download`: given up when its server hangs, an error status asked
+/// again twice), `priority` its Fetch Priority (`"high"`, `"low"`, `"auto"`); undefined when there is no tile there or
+/// the page's rules refuse the URL
+///
+/// # Errors
+///
+/// `isard: <url>: HTTP <status>`, no answer, or timed out
+#[wasm_bindgen(js_name = downloadVectorTile, unchecked_return_type = "Uint8Array<ArrayBuffer> | undefined")]
+pub async fn download_vector_tile(url: String, priority: String) -> Result<JsValue, JsError> {
+    let bytes = download::download(&Browser, &Browser, &url, Priority::from_name(&priority)).await;
+
+    downloaded(&url, bytes)
+}
+
+/// The bytes of an image of the style's raster sources at `url` (`download::download_image`: asked once); undefined
+/// when there is none there or the page's rules refuse the URL
+///
+/// # Errors
+///
+/// `isard: <url>: HTTP <status>`, no answer, or timed out
+#[wasm_bindgen(js_name = downloadImage, unchecked_return_type = "Uint8Array<ArrayBuffer> | undefined")]
+pub async fn download_image(url: String, priority: String) -> Result<JsValue, JsError> {
+    let bytes = download::download_image(&Browser, &url, Priority::from_name(&priority)).await;
+
+    downloaded(&url, bytes)
+}
+
+/// A download's bytes (the browser's, never copied into the module), undefined for none, its error
+/// `isard: <url>: …`
+fn downloaded(url: &str, bytes: Result<Option<js_sys::Uint8Array>, FetchError>) -> Result<JsValue, JsError> {
+    match bytes {
+        Ok(Some(bytes)) => Ok(bytes.into()),
+        Ok(None) => Ok(JsValue::UNDEFINED),
+        Err(error) => Err(JsError::new(&format!("isard: {url}: {error}"))),
+    }
+}
+
+/// The headers the page adds to its requests by URL prefix (`setRequestHeaders`): `prefixes[i]` with `counts[i]` name
+/// and value pairs, in order, flattened into `pairs`
+#[wasm_bindgen(js_name = setRequestHeaders)]
+pub fn set_request_headers(prefixes: Vec<String>, counts: Vec<u32>, pairs: Vec<String>) {
+    rules::set_request_headers(prefixes, counts, pairs);
+}
+
+/// `check(url)`: false where a request may not go (`setAllowedOrigins`, reported by it); none for any
+#[wasm_bindgen(js_name = setUrlCheck)]
+pub fn set_url_check(check: Option<js_sys::Function>) {
+    rules::set_url_check(check);
 }
 
 /// A vector tile read, every layer of it

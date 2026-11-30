@@ -32,8 +32,8 @@ isard-wgpu = { path = "../../legacy/crates/renderers/wgpu" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 # OpenFreeMap's TileJSON, which names its tiles' current version
 serde_json = "1"
-# The requests: HTTPS through rustls, gzip
-ureq = "3"
+# The requests: isard's native network (HTTPS, a cache on disk) through the `Fetch` port
+isard-system = { path = "../../crates/systems/system", features = ["native"] }
 # The window, the mouse, the trackpad's gestures and the keys. Without its Wayland decorations drawn by the
 # application (sctk-adwaita: a font parser no longer maintained, RUSTSEC-2026-0192), the compositor's own on Linux
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }

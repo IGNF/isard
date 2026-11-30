@@ -484,7 +484,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
 
 /// A root tileset outside the allowed origins
 #[cfg(target_arch = "wasm32")]
-const REFUSED: &str = crate::host::web::REFUSED;
+const REFUSED: &str = isard_system::web::rules::REFUSED;
 /// A root tileset outside the allowed origins (natively, the application's network says)
 #[cfg(not(target_arch = "wasm32"))]
 const REFUSED: &str = "outside the allowed origins";
@@ -498,7 +498,7 @@ fn refused_or_failed(_error: &str) -> Arrival {
 /// A download's or a worker's failure: refused for good (`setAllowedOrigins`), or worth another attempt
 #[cfg(target_arch = "wasm32")]
 fn refused_or_failed(error: &wasm_bindgen::JsValue) -> Arrival {
-    if crate::host::web::is_refused(&format!("{error:?}")) {
+    if isard_system::web::rules::is_refused(&format!("{error:?}")) {
         Arrival::Refused
     } else {
         Arrival::Failed

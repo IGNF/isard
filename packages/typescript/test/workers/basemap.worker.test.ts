@@ -125,17 +125,19 @@ class FakeCanvas {
 const tiles = new Map<string, Uint8Array<ArrayBuffer> | number>();
 const posted: BasemapResponse[] = [];
 const bitmaps: { source: unknown; options: unknown }[] = [];
+/** The server: a tile's bytes, or a status (none: 404); the requests it was sent, through the module's `fetch` too */
+const server = mock(async (url: string, _init?: RequestInit) => {
+  const body = tiles.get(url);
+
+  if (body === undefined || typeof body === 'number')
+    return new Response(null, { status: typeof body === 'number' ? body : 404 });
+
+  // The vector tiles module as a server sends it
+  return new Response(body, url.endsWith('.wasm') ? { headers: { 'content-type': 'application/wasm' } } : {});
+});
 const restore = setGlobals({
   OffscreenCanvas: FakeCanvas,
-  fetch: mock(async (url: string) => {
-    const body = tiles.get(url);
-
-    if (body === undefined || typeof body === 'number')
-      return new Response(null, { status: typeof body === 'number' ? body : 404 });
-
-    // The vector tiles module as a server sends it
-    return new Response(body, url.endsWith('.wasm') ? { headers: { 'content-type': 'application/wasm' } } : {});
-  }),
+  fetch: server,
   createImageBitmap: async (source: unknown, options?: unknown) => {
     bitmaps.push({ source, options });
 
@@ -1422,6 +1424,91 @@ describe('trees', () => {
 
     expect(count).toBeGreaterThan(350);
     expect(count).toBeLessThan(650);
+  });
+});
+
+describe('downloads', () => {
+  /** The requests the server was sent for `url`: their options */
+  const requestsOf = (url: string) => server.mock.calls.filter(([u]) => u === url).map(([, init]) => init);
+  const fill = [{ id: 'a', type: 'fill', source: 'plan', 'source-layer': 'bati_surf' }] satisfies StyleLayer[];
+  const square = () =>
+    Uint8Array.from(
+      polygonLayer(
+        'bati_surf',
+        [
+          [
+            [0, 0],
+            [8, 0],
+            [8, 8],
+          ],
+        ],
+        1,
+      ),
+    );
+  const rules = async (headers: [string, Record<string, string>][], origins?: string[]) =>
+    onmessage({ data: { type: 'requests', rules: { headers, origins, channel: undefined } } });
+
+  afterAll(() => rules([]));
+
+  test("a tile downloaded by the module through the worker's fetch: its priority, the rules' headers, abortable", async () => {
+    tiles.set('https://t/3/1/1.pbf', square());
+    await rules([['https://t/', { Authorization: 'Bearer token' }]]);
+
+    const key = await renderer(fill);
+
+    expect(await ask({ type: 'polygons', key, z: 3, x: 1, y: 1, priority: 'high' })).toHaveProperty('polygons');
+
+    const [init] = requestsOf('https://t/3/1/1.pbf');
+
+    expect(requestsOf('https://t/3/1/1.pbf')).toHaveLength(1);
+    expect(Reflect.get(init ?? {}, 'priority')).toBe('high');
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer token');
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  test('an error status asked again twice, 400 then 800 ms apart; a tile there by then is read', async () => {
+    tiles.set('https://t/3/1/2.pbf', 503);
+    setTimeout(() => tiles.set('https://t/3/1/2.pbf', square()), 1000);
+
+    const key = await renderer(fill);
+    const start = performance.now();
+
+    expect(await ask({ type: 'polygons', key, z: 3, x: 1, y: 2 })).toHaveProperty('polygons');
+    expect(requestsOf('https://t/3/1/2.pbf')).toHaveLength(3);
+    expect(performance.now() - start).toBeGreaterThanOrEqual(1150);
+  });
+
+  test('an error status three times: the tile fails with it, and is asked again the next time', async () => {
+    tiles.set('https://t/3/2/2.pbf', 500);
+
+    const key = await renderer(fill);
+
+    expect(await ask({ type: 'polygons', key, z: 3, x: 2, y: 2 })).toEqual({
+      id: expect.any(Number),
+      error: expect.stringContaining('https://t/3/2/2.pbf: HTTP 500'),
+    });
+    expect(requestsOf('https://t/3/2/2.pbf')).toHaveLength(3);
+    tiles.set('https://t/3/2/2.pbf', square());
+    expect(await ask({ type: 'polygons', key, z: 3, x: 2, y: 2 })).toHaveProperty('polygons');
+  });
+
+  test('outside the allowed origins: never asked, no tile there', async () => {
+    tiles.set('https://t/3/3/3.pbf', square());
+    await rules([], ['https://elsewhere.example']);
+
+    // The refusal reported by the rules, once
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const key = await renderer(fill);
+    const answer = await ask({ type: 'polygons', key, z: 3, x: 3, y: 3 });
+
+    const reported = warn.mock.calls.length;
+
+    await rules([]);
+    warn.mockRestore();
+    expect(answer).toMatchObject({ missing: true });
+    expect(requestsOf('https://t/3/3/3.pbf')).toHaveLength(0);
+    expect(reported).toBe(1);
   });
 });
 

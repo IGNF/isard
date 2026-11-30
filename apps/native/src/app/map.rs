@@ -6,7 +6,8 @@
 
 use super::buildings::Buildings;
 use super::labels::Labels;
-use super::network::{Http, Shared, Wake};
+use super::network::{Shared, Wake};
+use isard_system::native::Network;
 use isard_wgpu::Engine;
 use std::sync::Arc;
 
@@ -90,7 +91,7 @@ impl Map {
         view: &View,
         basemap: Basemap,
         night: bool,
-        http: Http,
+        http: Network,
         wake: &Wake,
     ) -> Result<Self, String> {
         let (layer, format) = basemap.layer();
