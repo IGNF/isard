@@ -4,7 +4,7 @@ import { parseWmtsGrid, wmtsGrid } from '../../src/cartography/wmts.ts';
 import { setGlobals } from '../shared/fakes.ts';
 
 /** Two layers of the Géoplateforme's capabilities and their sets, as served */
-const CAPABILITIES = await Bun.file(new URL('./fixtures/geoplateforme-wmts.xml', import.meta.url)).text();
+const CAPABILITIES = await Bun.file(new URL('../../../../tests/fixtures/services/wmts-capabilities.xml', import.meta.url)).text();
 
 describe('parseWmtsGrid', () => {
   test("a Lambert-93 layer: its set's matrices (resolutions from the scale denominators), its limits, its extent", () => {

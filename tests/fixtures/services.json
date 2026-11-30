@@ -1,0 +1,319 @@
+{
+  "$comment": "The services' contract: each request isard makes and what it reads of the answer. The answers are the servers' own, recorded by `bun scripts/test/services-fixture.ts` into `services/` (`answers`, by URL; `missing`: answered 404). Read by `packages/typescript/test/services/services.test.ts` and `crates/domain/services/tests/answers.rs`. `geocode` was written by main's TypeScript before the port (`geoplateformeGeocode`), the others read from the answers by hand.",
+  "answers": {
+    "https://data.geopf.fr/geocodage/completion?text=rue%20de%20rivoli&type=StreetAddress,PositionOfInterest&maximumResponses=5": "completion-rivoli.json",
+    "https://data.geopf.fr/geocodage/completion?text=12%20rue%20de%20la%20Paix%2C%20Paris&type=StreetAddress,PositionOfInterest&maximumResponses=6": "completion-paix.json",
+    "https://data.geopf.fr/geocodage/completion?text=place%20de%20la%20cath%C3%A9drale%20strasbourg&type=StreetAddress,PositionOfInterest&maximumResponses=10": "completion-strasbourg.json",
+    "https://data.geopf.fr/geocodage/completion?text=mont%20blanc&type=StreetAddress,PositionOfInterest&maximumResponses=10": "completion-mont-blanc.json",
+    "https://data.geopf.fr/geocodage/reverse?lon=2.3522&lat=48.8566&index=address,poi&limit=3": "reverse-paris.json",
+    "https://data.geopf.fr/geocodage/reverse?lon=-3.5&lat=47&index=address,poi&limit=3": "reverse-sea.json",
+    "https://data.geopf.fr/navigation/itineraire?resource=bdtopo-osrm&profile=car&optimization=fastest&start=2.3522,48.8566&end=2.2945,48.8584&geometryFormat=geojson&getSteps=false&getBbox=true": "route-car.json",
+    "https://data.geopf.fr/navigation/itineraire?resource=bdtopo-osrm&profile=pedestrian&optimization=shortest&start=2.3522,48.8566&end=2.2945,48.8584&geometryFormat=geojson&getSteps=false&getBbox=true": "route-pedestrian.json",
+    "https://data.geopf.fr/navigation/isochrone?resource=bdtopo-valhalla&profile=car&costType=time&costValue=300&direction=departure&point=2.3522,48.8566&geometryFormat=geojson": "isochrone-car.json",
+    "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?resource=ign_rge_alti_wld&zonly=true&lon=6.8652%7C2.3522%7C-3.5&lat=45.8326%7C48.8566%7C47": "elevation.json",
+    "https://ogc-api.nrw.de/lika/v1/collections?f=json": "collections-nrw.json"
+  },
+  "missing": [
+    "https://data.geopf.fr/navigation/itineraire?resource=bdtopo-osrm&profile=car&optimization=fastest&start=2.3522,48.8566&end=-3.5,47&geometryFormat=geojson&getSteps=false&getBbox=true"
+  ],
+  "geocode": [
+    {
+      "text": "rue de rivoli",
+      "count": 5,
+      "places": [
+        {
+          "label": "Rue de Rivoli, 59800 Lille",
+          "lonLat": [3.092229, 50.635904],
+          "kind": "address"
+        },
+        {
+          "label": "Rue de Rivoli, 06000 Nice",
+          "lonLat": [7.258613, 43.696415],
+          "kind": "address"
+        },
+        {
+          "label": "Rue de Rivoli, 76600 Le Havre",
+          "lonLat": [0.148337, 49.49961],
+          "kind": "address"
+        },
+        {
+          "label": "Rue de Rivoli, 59200 Tourcoing",
+          "lonLat": [3.163248, 50.730168],
+          "kind": "address"
+        },
+        {
+          "label": "Rue de Rivoli, 37000 Tours",
+          "lonLat": [0.693356, 47.374684],
+          "kind": "address"
+        }
+      ],
+      "url": "https://data.geopf.fr/geocodage/completion?text=rue%20de%20rivoli&type=StreetAddress,PositionOfInterest&maximumResponses=5"
+    },
+    {
+      "text": "12 rue de la Paix, Paris",
+      "count": 6,
+      "places": [
+        {
+          "label": "12 Rue de la Paix, 75002 Paris",
+          "lonLat": [2.331303, 48.869141],
+          "kind": "address"
+        },
+        {
+          "label": "12 Rue de la Paix, 95240 Cormeilles-en-Parisis",
+          "lonLat": [2.188395, 48.975493],
+          "kind": "address"
+        },
+        {
+          "label": "12 Rue de la Paix, 62520 Le Touquet-Paris-Plage",
+          "lonLat": [1.581887, 50.521439],
+          "kind": "address"
+        },
+        {
+          "label": "Rue de la Paix, 38170 Seyssinet-Pariset",
+          "lonLat": [5.695663, 45.172618],
+          "kind": "address"
+        },
+        {
+          "label": "12 Impasse de la Paix, 95240 Cormeilles-en-Parisis",
+          "lonLat": [2.187002, 48.975979],
+          "kind": "address"
+        },
+        {
+          "label": "Avenue de la Paix, 62520 Le Touquet-Paris-Plage",
+          "lonLat": [1.589531, 50.520597],
+          "kind": "address"
+        }
+      ],
+      "url": "https://data.geopf.fr/geocodage/completion?text=12%20rue%20de%20la%20Paix%2C%20Paris&type=StreetAddress,PositionOfInterest&maximumResponses=6"
+    },
+    {
+      "text": "place de la cathédrale strasbourg",
+      "count": 10,
+      "places": [
+        {
+          "label": "Place de la Cathédrale, 67000 Strasbourg",
+          "lonLat": [7.750252, 48.581918],
+          "kind": "address"
+        },
+        {
+          "label": "Passage de la Cathédrale, 67000 Strasbourg",
+          "lonLat": [7.750118, 48.582178],
+          "kind": "address"
+        },
+        {
+          "label": "Cathédrale Notre-Dame, 67000 Strasbourg",
+          "lonLat": [7.751018, 48.581894],
+          "kind": "place"
+        },
+        {
+          "label": "Place de l'Étoile, 67000 Strasbourg",
+          "lonLat": [7.754234, 48.574237],
+          "kind": "place"
+        },
+        {
+          "label": "Place de la Porte de Strasbourg, 67600 Sélestat",
+          "lonLat": [7.45763, 48.259909],
+          "kind": "place"
+        },
+        {
+          "label": "Place d'Islande, 67000 Strasbourg",
+          "lonLat": [7.776716, 48.580504],
+          "kind": "place"
+        },
+        {
+          "label": "Place d'Islande, 67000 Strasbourg",
+          "lonLat": [7.776393, 48.58033],
+          "kind": "place"
+        },
+        {
+          "label": "Place de Strasbourg, 72650 La Chapelle-Saint-Aubin",
+          "lonLat": [0.159334, 48.032573],
+          "kind": "place"
+        },
+        {
+          "label": "Place de Kehl, 67000 Strasbourg",
+          "lonLat": [7.778533, 48.579604],
+          "kind": "place"
+        },
+        {
+          "label": "Place de Strasbourg, 29200 Brest",
+          "lonLat": [-4.467982, 48.402067],
+          "kind": "place"
+        }
+      ],
+      "url": "https://data.geopf.fr/geocodage/completion?text=place%20de%20la%20cath%C3%A9drale%20strasbourg&type=StreetAddress,PositionOfInterest&maximumResponses=10"
+    },
+    {
+      "text": "mont blanc",
+      "count": 10,
+      "places": [
+        {
+          "label": "Mont Blanc",
+          "lonLat": [2.026396, 50.364573],
+          "kind": "place"
+        },
+        {
+          "label": "Mont Blanc, 01240 Saint-Germain-sur-Renon",
+          "lonLat": [5.077, 46.09282],
+          "kind": "address"
+        },
+        {
+          "label": "Mont Blanc, 74400 Chamonix-Mont-Blanc",
+          "lonLat": [6.86463, 45.832667],
+          "kind": "place"
+        },
+        {
+          "label": "Mont Blanc, 34330 La Salvetat-sur-Agout",
+          "lonLat": [2.731469, 43.576058],
+          "kind": "place"
+        },
+        {
+          "label": "Mont Blanc Plage, 74190 Passy",
+          "lonLat": [6.654407, 45.924466],
+          "kind": "place"
+        },
+        {
+          "label": "Mont Blanc, 40240 Lagrange",
+          "lonLat": [-0.074283, 43.962355],
+          "kind": "place"
+        },
+        {
+          "label": "Mont Blanc, 77140 Saint-Pierre-lès-Nemours",
+          "lonLat": [2.666665, 48.26815],
+          "kind": "place"
+        },
+        {
+          "label": "Mont Blanc, 31410 Montaut",
+          "lonLat": [1.322526, 43.341475],
+          "kind": "place"
+        },
+        {
+          "label": "Mont Blanc, 73620 Hauteluce",
+          "lonLat": [6.582483, 45.75001],
+          "kind": "place"
+        },
+        {
+          "label": "Mont Blanc, 51110 Pomacle",
+          "lonLat": [4.17365, 49.337702],
+          "kind": "place"
+        }
+      ],
+      "url": "https://data.geopf.fr/geocodage/completion?text=mont%20blanc&type=StreetAddress,PositionOfInterest&maximumResponses=10"
+    },
+    {
+      "text": "ab",
+      "count": 10,
+      "places": [],
+      "url": null
+    }
+  ],
+  "reverse": [
+    {
+      "lonLat": [2.3522, 48.8566],
+      "count": 3,
+      "url": "https://data.geopf.fr/geocodage/reverse?lon=2.3522&lat=48.8566&index=address,poi&limit=3",
+      "places": [
+        {
+          "label": "Siège de la Ville de Paris, 75004 Paris 4e Arrondissement",
+          "lonLat": [2.352157, 48.856526],
+          "kind": "place"
+        },
+        {
+          "label": "8 Place de l'Hôtel de Ville-esplanade de la Libération 75004 Paris",
+          "lonLat": [2.352092, 48.856737],
+          "kind": "address"
+        },
+        {
+          "label": "Mairie de Paris, 75004 Paris 4e Arrondissement",
+          "lonLat": [2.352362, 48.856333],
+          "kind": "place"
+        }
+      ]
+    },
+    {
+      "lonLat": [-3.5, 47],
+      "count": 3,
+      "url": "https://data.geopf.fr/geocodage/reverse?lon=-3.5&lat=47&index=address,poi&limit=3",
+      "places": []
+    }
+  ],
+  "route": [
+    {
+      "start": [2.3522, 48.8566],
+      "end": [2.2945, 48.8584],
+      "profile": "car",
+      "optimization": "fastest",
+      "url": "https://data.geopf.fr/navigation/itineraire?resource=bdtopo-osrm&profile=car&optimization=fastest&start=2.3522,48.8566&end=2.2945,48.8584&geometryFormat=geojson&getSteps=false&getBbox=true",
+      "distance": 5399.4,
+      "duration": 1004,
+      "points": 176,
+      "first": [2.352566, 48.857266],
+      "last": [2.293485, 48.859041],
+      "bounds": [2.291053, 48.855662, 2.352566, 48.862898]
+    },
+    {
+      "start": [2.3522, 48.8566],
+      "end": [2.2945, 48.8584],
+      "profile": "pedestrian",
+      "optimization": "shortest",
+      "url": "https://data.geopf.fr/navigation/itineraire?resource=bdtopo-osrm&profile=pedestrian&optimization=shortest&start=2.3522,48.8566&end=2.2945,48.8584&geometryFormat=geojson&getSteps=false&getBbox=true",
+      "distance": 4754.1,
+      "duration": 4811.3,
+      "points": 151,
+      "first": [2.352542, 48.85721],
+      "last": [2.29463, 48.858486],
+      "bounds": [2.29463, 48.857181, 2.352542, 48.861261]
+    },
+    {
+      "start": [2.3522, 48.8566],
+      "end": [-3.5, 47],
+      "profile": "car",
+      "optimization": "fastest",
+      "url": "https://data.geopf.fr/navigation/itineraire?resource=bdtopo-osrm&profile=car&optimization=fastest&start=2.3522,48.8566&end=-3.5,47&geometryFormat=geojson&getSteps=false&getBbox=true",
+      "none": true
+    }
+  ],
+  "isochrone": [
+    {
+      "point": [2.3522, 48.8566],
+      "profile": "car",
+      "cost": "time",
+      "value": 300,
+      "direction": "departure",
+      "url": "https://data.geopf.fr/navigation/isochrone?resource=bdtopo-valhalla&profile=car&costType=time&costValue=300&direction=departure&point=2.3522,48.8566&geometryFormat=geojson",
+      "rings": [88],
+      "first": [2.3532, 48.86802]
+    }
+  ],
+  "elevation": [
+    {
+      "points": [[6.8652, 45.8326], [2.3522, 48.8566], [-3.5, 47]],
+      "url": "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?resource=ign_rge_alti_wld&zonly=true&lon=6.8652%7C2.3522%7C-3.5&lat=45.8326%7C48.8566%7C47",
+      "heights": [4757.1, 34.83, null]
+    }
+  ],
+  "collections": [
+    {
+      "url": "https://ogc-api.nrw.de/lika/v1",
+      "asked": "https://ogc-api.nrw.de/lika/v1/collections?f=json",
+      "ids": [
+        "flurstueck",
+        "flurstueck_punkt",
+        "gebaeude_bauwerk",
+        "katasterbezirk",
+        "nutzung",
+        "nutzung_flurstueck",
+        "verwaltungseinheit"
+      ],
+      "first": {
+        "id": "flurstueck",
+        "title": "Flurstück",
+        "itemType": "feature",
+        "bounds": [5.765111804547595, 50.31026146398869, 9.46876999828159, 52.53107596580295],
+        "storageCrs": "http://www.opengis.net/def/crs/EPSG/0/25832",
+        "crs": 10,
+        "tiles": "https://ogc-api.nrw.de/lika/v1/collections/flurstueck/tiles"
+      }
+    }
+  ]
+}
