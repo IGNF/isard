@@ -105,7 +105,7 @@ pub struct TileStyles {
 }
 
 /// Floats per feature in `TileStyles::to_floats`, after the four zooms
-pub const FLOATS: usize = 22;
+const FLOATS: usize = 22;
 
 // Where each value is among a feature's `FLOATS`; the numbers of the primitives
 const PRIMITIVE: usize = 0;

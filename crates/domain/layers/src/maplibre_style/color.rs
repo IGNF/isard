@@ -22,12 +22,6 @@ impl Color {
 
         Self([0, 1, 2, 3].map(|i| a[i] + (b[i] - a[i]) * t))
     }
-
-    /// As 32-bit floats
-    #[must_use]
-    pub fn rgba(self) -> [f32; 4] {
-        self.0.map(|c| c as f32)
-    }
 }
 
 /// The CSS named colors, as name and `rrggbb` pairs

@@ -338,7 +338,11 @@ fn extrusion_layers<'a>(http: &Shared, style: &'a OnceLock<Option<Style>>) -> Op
     style
         .get_or_init(|| {
             let (status, body) = http.get(STYLE)?;
-            let mut style = Style::parse(std::str::from_utf8(&body).ok().filter(|_| status == 200)?).ok()?;
+            let text = std::str::from_utf8(&body).ok().filter(|_| status == 200)?;
+            // A style it cannot read: no buildings, said once
+            let mut style = Style::parse(text)
+                .inspect_err(|error| isard_wgpu::host::warn(&format!("buildings: {STYLE}: {error}")))
+                .ok()?;
 
             style.layers.retain(|l| l.drawn == Some(Drawn::Extrusion));
 

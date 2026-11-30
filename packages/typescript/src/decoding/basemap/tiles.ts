@@ -59,8 +59,8 @@ export const renderers = new Map<string, Renderer>();
 const CACHE_MB = 192;
 /** The least a worker keeps (megabytes): a few tiles of a city, those its jobs share as they come */
 const MIN_SHARE_MB = 16;
-/** Decoded tiles by URL, each weighed by its bytes (`decodedBytes`) once decoded; this worker's share of them (bytes),
- * set by the renderers */
+/** Decoded tiles by URL, each weighed once decoded by the heap it takes (`decodedBytes`) and the bytes it was read from
+ * (`tileBytes`); this worker's share of them (bytes), set by the renderers */
 export const cache = new Lru<string, Promise<Map<string, TileLayer> | undefined>>(CACHE_MB << 20);
 
 /** The bytes of decoded tiles one worker of `workers` keeps, of the pool's `cached` megabytes */

@@ -57,7 +57,7 @@ impl Properties for NoProperties {
 
 /// A value written in the style: what a literal holds
 #[derive(Clone, Debug, PartialEq)]
-pub enum Constant {
+pub(super) enum Constant {
     /// `null`
     Null,
     /// `true` or `false`
@@ -73,7 +73,7 @@ pub enum Constant {
 impl Constant {
     /// From the style's JSON (an object, which no value is, as null)
     #[must_use]
-    pub fn of(json: &Json) -> Self {
+    pub(super) fn of(json: &Json) -> Self {
         match json {
             Json::Bool(b) => Self::Bool(*b),
             Json::Number(n) => Self::Number(n.as_f64().unwrap_or(f64::NAN)),
@@ -85,7 +85,7 @@ impl Constant {
 
     /// As a value, its texts borrowed
     #[must_use]
-    pub fn value(&self) -> Value<'_> {
+    pub(super) fn value(&self) -> Value<'_> {
         match self {
             Self::Null => Value::Null,
             Self::Bool(b) => Value::Bool(*b),
@@ -98,7 +98,7 @@ impl Constant {
 
 /// A comparison
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Comparison {
+pub(super) enum Comparison {
     /// `<`
     Less,
     /// `<=`
@@ -297,7 +297,7 @@ const OPERATORS: &[&str] = &[
 /// Whether a JSON value is an expression: a list whose first item is an operator isard knows (a literal list
 /// otherwise, as `["Noto Sans Regular"]`)
 #[must_use]
-pub fn is_expression(json: &Json) -> bool {
+fn is_expression(json: &Json) -> bool {
     json.as_array()
         .and_then(|a| a.first())
         .and_then(Json::as_str)
@@ -651,7 +651,7 @@ fn mix<'a>(a: Value<'a>, b: Value<'a>, t: f64) -> Value<'a> {
     clippy::float_cmp,
     reason = "as JavaScript's `===`: two numbers the same, bit for bit but 0 and -0"
 )]
-pub fn same(a: &Value, b: &Value) -> bool {
+pub(super) fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => x == y,
         (Value::Array(_), Value::Array(_)) => false,
@@ -661,7 +661,7 @@ pub fn same(a: &Value, b: &Value) -> bool {
 
 /// A comparison of two values: two texts in text order, anything else as numbers
 #[must_use]
-pub fn compare(op: Comparison, a: &Value, b: &Value) -> bool {
+pub(super) fn compare(op: Comparison, a: &Value, b: &Value) -> bool {
     let ordering = match (a, b) {
         (Value::String(x), Value::String(y)) => Some(x.cmp(y)),
         _ => a.number().partial_cmp(&b.number()),
