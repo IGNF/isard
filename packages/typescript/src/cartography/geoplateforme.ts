@@ -1,7 +1,8 @@
 /**
  * The Géoplateforme's data (IGN, France; open, no key): its WMTS and WMS rasters as raster layers, its WFS features as
  * GeoJSON. Its basemaps, hillshade, terrain model and vector styles are named options of the map (`'ign-plan'`,
- * `hillshade`, `terrain: 'ign'`, `PLAN_STYLES`); the rasters credit the IGN by themselves.
+ * `hillshade`, `terrain: 'ign'`, `PLAN_STYLES`); the rasters credit the IGN by themselves. Its services (geocoding,
+ * routes, altitudes) are those of the services module, declared in `bindings/services`.
  */
 
 import type { ExtrusionOptions } from '../city/extrusions.ts';
@@ -10,7 +11,6 @@ import type { PointCloudFilesSource, PointCloudOptions } from '../lidar/pointclo
 import type { Style } from '../style/vectorstyle.ts';
 import type { GeoMapOptions, RasterOptions, Tiles3dOptions } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
-import { isRecord } from '../util/guards.ts';
 import type { TileGrid, TileMatrix } from './grid.ts';
 
 /** Credits of the Géoplateforme's data: its basemaps, hillshade, terrain model, rasters and features */
@@ -327,43 +327,4 @@ export const bdtopoBuildings = async (
   const data = await geoplateformeWfs<BdTopoBuilding>('BDTOPO_V3:batiment', box, signal ? { signal } : {});
 
   return { data, ...bdtopoRoofs(defaultHeight), color: '#e4e1d8', ...style };
-};
-
-/** A place the Géoplateforme's geocoding found: its label, position and kind */
-export interface GeocodedPlace {
-  /** The full label (`10 Rue de Rivoli, 75004 Paris`) */
-  label: string;
-  lonLat: [lon: number, lat: number];
-  /** `'address'` (a street address), `'place'` (a place name: a town, a monument, a summit) or `'coordinates'` (typed
-   * in the search bar) */
-  kind: 'address' | 'place' | 'coordinates';
-}
-
-const GEOCODING_URL = 'https://data.geopf.fr/geocodage/completion';
-
-/** One result of the completion service: what is read of it, checked (JSON from elsewhere) */
-const isCompletion = (value: unknown): value is { fulltext: string; x: number; y: number; kind?: unknown } =>
-  isRecord(value) && typeof value.fulltext === 'string' && Number.isFinite(value.x) && Number.isFinite(value.y);
-
-/**
- * Places of France matching `text` as it is typed, from the Géoplateforme's completion service (addresses and place
- * names, no key), the best first; an empty list for a text under 3 characters
- */
-export const geoplateformeGeocode = async (
-  text: string,
-  options: { count?: number; signal?: AbortSignal } = {},
-): Promise<GeocodedPlace[]> => {
-  if (text.trim().length < 3) return [];
-
-  const url = `${GEOCODING_URL}?text=${encodeURIComponent(text)}&type=StreetAddress,PositionOfInterest&maximumResponses=${options.count ?? 10}`;
-  const response = await fetchOk(url, options.signal ? { signal: options.signal } : {});
-
-  const json: unknown = await response.json();
-  const results = isRecord(json) && Array.isArray(json.results) ? json.results : [];
-
-  return results.filter(isCompletion).map((r) => ({
-    label: r.fulltext,
-    lonLat: [r.x, r.y],
-    kind: r.kind === 'StreetAddress' || r.kind === 'housenumber' || r.kind === 'street' ? 'address' : 'place',
-  }));
 };

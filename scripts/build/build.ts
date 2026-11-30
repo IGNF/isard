@@ -121,6 +121,12 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     // Embedded in the package as base64 (below), not a file next to the bundles
     why: 'MGRS and the .prj reading of the SDK (`geodesy/geodesy.api.ts`) on crates/domain/geodesy, through bindings/geodesy-texts, compiled at their first call',
   },
+  {
+    name: 'isard_services',
+    crate: 'isard_bindings_services',
+    cargo: ['-p', 'isard-bindings-services'],
+    why: "the remote services' requests written and their answers read (geocoding, routes, altitudes, catalogs) on crates/domain/services, through bindings/services, fetched by the page with the first service asked or at idle beside a search box",
+  },
 ];
 /** The modules embedded in the package, never fetched: not copied next to the bundles */
 const EMBEDDED = new Set(['isard_geodesy', 'isard_geodesy_texts']);

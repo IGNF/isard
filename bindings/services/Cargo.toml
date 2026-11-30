@@ -1,0 +1,25 @@
+[package]
+name = "isard-bindings-services"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The services module (isard_services_bg.wasm): the requests of geocoding, routes, altitudes and catalogs written and their answers read for the page, the computations isard-services'"
+
+# One WebAssembly file, built by scripts/build/build.ts, loaded from its file when a service is first asked
+[lib]
+crate-type = ["cdylib"]
+path = "src/services.rs"
+
+[dependencies]
+isard-services = { path = "../../crates/domain/services" }
+# The nested answers (an isochrone, a catalog) written for JavaScript
+serde = "1"
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

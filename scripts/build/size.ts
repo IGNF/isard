@@ -251,6 +251,13 @@ export const BUDGETS = {
   // 36.3 set with the coordinate grids moved out of the geodesy module (slice 10): 34.6 KB measured, the built-in
   //      projections included to convert the CRS grids' points itself
   'isard_coordinate_grids_bg.wasm': 36.3,
+  /** The services module (bindings/services on crates/domain/services: the requests of geocoding, routes, isochrones,
+   * altitudes, WMTS capabilities and OGC API collections written, their answers read), fetched by the page with the
+   * first service asked, or at idle beside a search box */
+  // 110 set at the services' single implementation, its answers read from JSON and XML (serde_json, quick-xml):
+  //     107.0 KB measured, the growth accepted by Kevin on 2026-11-30 (main's TypeScript did geocoding and WMTS
+  //     capabilities in some 3 KB)
+  'isard_services_bg.wasm': 110,
   /** The geodesy module (bindings/geodesy on crates/domain/geodesy: the projections of the built-in CRSs,
    * `geodesy/crs.ts` on it), embedded in base64 in a module of the package and compiled at its import, with its bindings */
   // 32  set at the single implementation of the projections (#499): 30.4 KB measured (20 KB of WebAssembly, 27
@@ -317,7 +324,8 @@ export const BUDGETS = {
   //      abort and timers; 28.4 KB measured)                                                                  +2.5
   // 33.9 the coordinate grids module's (`GridDrawing`, `ProjectedGrid`: 32.3 KB measured with the vector tiles
   //      module's downloads)                                                                                  +4.1
-  'other bindings': 33.9,
+  // 37.5 the services module's (`isard_services.js`: its requests written, its answers read; 36.7 KB measured)    +3.6
+  'other bindings': 37.5,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
@@ -420,6 +428,7 @@ export const checkSizes = (): boolean => {
     'isard_vector_tiles_bg.wasm': ['isard_vector_tiles_bg.wasm'],
     'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
     'isard_coordinate_grids_bg.wasm': ['isard_coordinate_grids_bg.wasm'],
+    'isard_services_bg.wasm': ['isard_services_bg.wasm'],
     isard_geodesy: ['wasm/isard_geodesy_wasm.js', 'wasm/isard_geodesy.js'],
     isard_geodesy_texts: ['wasm/isard_geodesy_texts_wasm.js', 'wasm/isard_geodesy_texts.js'],
     modules,
@@ -427,6 +436,7 @@ export const checkSizes = (): boolean => {
     'other bindings': [
       'wasm/isard_grid.js',
       'wasm/isard_coordinate_grids.js',
+      'wasm/isard_services.js',
       'wasm/isard_tiles3d.js',
       'wasm/isard_sog.js',
       'wasm/isard_draco.js',

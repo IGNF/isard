@@ -19,7 +19,8 @@
       "!packages/python/.venv",
       "!examples/python/live/*/state.json",
       "!examples/shared/paris-8-streets.json",
-      "!scripts/build/api.json"
+      "!scripts/build/api.json",
+      "!tests/fixtures/services"
     ]
   },
   "formatter": {

@@ -27,10 +27,16 @@
       "rust": ["crates/domain/geodesy"],
       "uses": []
     },
+    "services": {
+      "about": "Remote services, one question and one answer each: geocoding, routes and isochrones, altitudes at points, catalogs (WMTS capabilities, OGC API collections); the Géoplateforme's by default",
+      "ts": "services",
+      "rust": ["crates/domain/services"],
+      "uses": []
+    },
     "data": {
       "about": "Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers",
       "ts": "data",
-      "rust": ["legacy/crates/core/src/data", "legacy/crates/scene/src/data"],
+      "rust": ["legacy/crates/core/src/data.rs", "legacy/crates/scene/src/data"],
       "uses": ["geodesy"]
     },
     "networks": {
@@ -67,7 +73,7 @@
       "about": "Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map",
       "ts": "cartography",
       "rust": ["legacy/crates/core/src/cartography", "legacy/crates/scene/src/cartography"],
-      "uses": ["city", "data", "geodesy", "lidar", "relief", "weather"]
+      "uses": ["city", "data", "geodesy", "lidar", "relief", "services", "weather"]
     },
     "imagery": {
       "about": "Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken",

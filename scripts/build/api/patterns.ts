@@ -7,9 +7,12 @@
  *   of its fields
  * - setting: a field of a struct with `settings` (the camera's limits, the background): a setter, a getter where the
  *   map keeps the value as given, the engine's call, the option the bindings take again
+ * - service: a `function` of the services module (`module = "services"`) reading an answer, the SDK's function `name`:
+ *   the module's function writing its requests (`ask`) and its parameters (those marked `option` in its options at
+ *   their `default`), how the answer crosses (`encoding`), the record it returns; and the records and unions those name
  */
 
-import type { Context, Output } from 'wasm-facade';
+import { type Context, type Flat, flatOf, moduleApi, type Output, optionParams } from 'wasm-facade';
 import {
   type Api,
   type Call,
@@ -17,6 +20,7 @@ import {
   type Declared,
   type Field,
   lowerFirst,
+  type Param,
   structOf,
   text,
   upperFirst,
@@ -64,10 +68,33 @@ export interface Setting {
   default: string | undefined;
 }
 
+/** A service of the SDK: the module's function writing its requests and the one reading each answer, declared with
+ * `module = "services"`. Its answer crosses flat (wasm-facade's `flat`: numbers, and texts, rebuilt into its records),
+ * as JSON (a record that nests), or as numbers (a `Float64Array`, the answers' joined) */
+export interface ModuleFunction {
+  /** The module's function reading an answer, its documentation the SDK function's */
+  declared: Declared;
+  /** The SDK function's name, and the module's functions it calls */
+  name: string;
+  read: string;
+  ask: string | undefined;
+  /** Whether the read takes the URL asked after the answer's bytes (an answer's links resolved against it) */
+  readsUrl: boolean;
+  positional: Param[];
+  /** The parameters marked `option`, in its options object at their `default` */
+  options: Param[];
+  flat: Flat | undefined;
+  /** What it resolves to (`GeocodedPlace[]`, `Route | undefined`, `Float64Array`) */
+  returns: string;
+}
+
 export interface Model {
   api: Api;
   featureLayers: FeatureLayer[];
   settings: Setting[];
+  /** The services, and the declarations of their module (`module = "services"`) */
+  moduleFunctions: ModuleFunction[];
+  services: Api;
 }
 
 const call = (api: Api, owner: Declared, key: string): Call & { name: string } => {
@@ -131,7 +158,41 @@ const settings = (api: Api): Setting[] =>
       };
     });
 
-export const modelOf = (api: Api): Model => ({ api, featureLayers: featureLayers(api), settings: settings(api) });
+const moduleFunctions = (services: Api): ModuleFunction[] =>
+  services.items
+    .filter((item) => item.kind === 'function' && item.api.function)
+    .map((declared) => {
+      const name = text(declared.api.name) ?? declared.export ?? camel(declared.name);
+      const ask = text(declared.api.ask);
+      const asking = ask ? services.items.find((item) => item.kind === 'function' && item.export === ask) : declared;
+      const returns = text(declared.api.returns);
+
+      if (!asking) throw new Error(`api: ${name} asks with ${ask}, not declared (\`api(asks, module = "services")\`)`);
+      if (!returns) throw new Error(`api: ${name} needs what it returns`);
+
+      return {
+        declared,
+        name,
+        read: declared.export ?? camel(declared.name),
+        ask,
+        readsUrl: ask !== undefined && (declared.params ?? []).length === 2,
+        ...optionParams(asking.params ?? []),
+        flat: flatOf(services, declared),
+        returns,
+      };
+    });
+
+export const modelOf = (api: Api): Model => {
+  const services = moduleApi(api, 'services');
+
+  return {
+    api,
+    featureLayers: featureLayers(api),
+    settings: settings(api),
+    moduleFunctions: moduleFunctions(services),
+    services,
+  };
+};
 
 /** A target's outputs from isard's model of the API */
 export const outputsOf =

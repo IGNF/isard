@@ -22,6 +22,7 @@ const root = join(import.meta.dir, '../..');
 const PURE = [
   'isard-geodesy',
   'isard-layers',
+  'isard-services',
   'isard-graphic-engine',
   'isard-core',
   'isard-scene',
