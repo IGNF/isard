@@ -6,7 +6,7 @@
 //! file the first time a service is asked, or earlier when the page is idle (`packages/typescript/src/services/module.ts`).
 //!
 //! The SDK's functions are generated from the declarations here (`bun run api`, `scripts/build/api/targets/services.ts`):
-//! a `read…` function declared `api(function, name = …, ask = …, encoding = …, returns = …)` is the SDK's function
+//! a `read…` function declared `api(function, module = "services", name = …, ask = …, returns = …)` (`flat` where it returns numbers rebuilt into records, wasm-facade's) is the SDK's function
 //! `name`, taking the parameters of its `ask` function (those marked `option` in its options, at their `default`).
 
 use isard_services::catalog::{ogc_api, wmts};
@@ -76,7 +76,7 @@ fn json(value: &impl serde::Serialize) -> String {
 }
 
 /// The request of a completion: none for a text under 3 characters
-#[cfg_attr(isard_api, api(asks))]
+#[cfg_attr(isard_api, api(asks, module = "services"))]
 #[wasm_bindgen(js_name = geoplateformeGeocodeUrls)]
 #[must_use]
 pub fn geoplateforme_geocode_urls(
@@ -100,7 +100,8 @@ pub fn geoplateforme_geocode_urls(
         module = "services",
         name = "geoplateformeGeocode",
         ask = "geoplateformeGeocodeUrls",
-        encoding = "records",
+        flat,
+        texts = "readTexts",
         returns = "GeocodedPlace[]"
     )
 )]
@@ -116,7 +117,7 @@ pub fn read_geocode(answer: &[u8]) -> Result<Vec<f64>, JsError> {
 /// # Errors
 ///
 /// Not a position
-#[cfg_attr(isard_api, api(asks))]
+#[cfg_attr(isard_api, api(asks, module = "services"))]
 #[wasm_bindgen(js_name = geoplateformeReverseGeocodeUrls)]
 pub fn geoplateforme_reverse_geocode_urls(
     #[cfg_attr(isard_api, api(ts = "[lon: number, lat: number]"))] lon_lat: &[f64],
@@ -138,7 +139,8 @@ pub fn geoplateforme_reverse_geocode_urls(
         module = "services",
         name = "geoplateformeReverseGeocode",
         ask = "geoplateformeReverseGeocodeUrls",
-        encoding = "records",
+        flat,
+        texts = "readTexts",
         returns = "GeocodedPlace[]"
     )
 )]
@@ -154,7 +156,7 @@ pub fn read_reverse_geocode(answer: &[u8]) -> Result<Vec<f64>, JsError> {
 /// # Errors
 ///
 /// Not a position, or an unknown profile or optimization
-#[cfg_attr(isard_api, api(asks))]
+#[cfg_attr(isard_api, api(asks, module = "services"))]
 #[wasm_bindgen(js_name = geoplateformeRouteUrls)]
 pub fn geoplateforme_route_urls(
     #[cfg_attr(isard_api, api(ts = "[lon: number, lat: number]"))] start: &[f64],
@@ -186,7 +188,7 @@ pub fn geoplateforme_route_urls(
         module = "services",
         name = "geoplateformeRoute",
         ask = "geoplateformeRouteUrls",
-        encoding = "record",
+        flat,
         returns = "Route | undefined"
     )
 )]
@@ -208,7 +210,7 @@ pub fn read_route(answer: &[u8]) -> Result<Vec<f64>, JsError> {
 /// # Errors
 ///
 /// Not a position, or an unknown profile, cost or direction
-#[cfg_attr(isard_api, api(asks))]
+#[cfg_attr(isard_api, api(asks, module = "services"))]
 #[wasm_bindgen(js_name = geoplateformeIsochroneUrls)]
 pub fn geoplateforme_isochrone_urls(
     #[cfg_attr(isard_api, api(ts = "[lon: number, lat: number]"))] point: &[f64],
@@ -243,7 +245,6 @@ pub fn geoplateforme_isochrone_urls(
         module = "services",
         name = "geoplateformeIsochrone",
         ask = "geoplateformeIsochroneUrls",
-        encoding = "json",
         returns = "Isochrone | undefined"
     )
 )]
@@ -255,7 +256,7 @@ pub fn read_isochrone(answer: &[u8]) -> Result<String, JsError> {
 }
 
 /// The requests of the altitudes at points, 150 points each
-#[cfg_attr(isard_api, api(asks))]
+#[cfg_attr(isard_api, api(asks, module = "services"))]
 #[wasm_bindgen(js_name = geoplateformeElevationsUrls)]
 #[must_use]
 pub fn geoplateforme_elevations_urls(
@@ -279,7 +280,6 @@ pub fn geoplateforme_elevations_urls(
         module = "services",
         name = "geoplateformeElevations",
         ask = "geoplateformeElevationsUrls",
-        encoding = "numbers",
         returns = "Float64Array"
     )
 )]
@@ -289,7 +289,7 @@ pub fn read_elevations(answer: &[u8]) -> Result<Vec<f64>, JsError> {
 }
 
 /// The request of a WMTS's capabilities: the URL given
-#[cfg_attr(isard_api, api(asks))]
+#[cfg_attr(isard_api, api(asks, module = "services"))]
 #[wasm_bindgen(js_name = wmtsCapabilitiesUrls)]
 #[must_use]
 pub fn wmts_capabilities_urls(url: &str) -> Vec<String> {
@@ -310,7 +310,6 @@ pub fn wmts_capabilities_urls(url: &str) -> Vec<String> {
         module = "services",
         name = "wmtsCapabilities",
         ask = "wmtsCapabilitiesUrls",
-        encoding = "json",
         returns = "WmtsCapabilities"
     )
 )]
@@ -332,7 +331,6 @@ pub fn read_wmts_capabilities(answer: &[u8]) -> Result<String, JsError> {
         function,
         module = "services",
         name = "parseWmtsCapabilities",
-        encoding = "json",
         returns = "WmtsCapabilities"
     )
 )]
@@ -342,7 +340,7 @@ pub fn parse_wmts_capabilities(xml: &str) -> Result<String, JsError> {
 }
 
 /// The request of an OGC API's collections: its landing page's `/collections`, in JSON
-#[cfg_attr(isard_api, api(asks))]
+#[cfg_attr(isard_api, api(asks, module = "services"))]
 #[wasm_bindgen(js_name = ogcCollectionsUrls)]
 #[must_use]
 pub fn ogc_collections_urls(url: &str) -> Vec<String> {
@@ -363,7 +361,6 @@ pub fn ogc_collections_urls(url: &str) -> Vec<String> {
         module = "services",
         name = "ogcCollections",
         ask = "ogcCollectionsUrls",
-        encoding = "json",
         returns = "OgcCollection[]"
     )
 )]

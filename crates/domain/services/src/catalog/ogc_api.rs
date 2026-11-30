@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 /// A collection of an OGC API service
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record))]
+#[cfg_attr(isard_api, api(record, module = "services"))]
 pub struct OgcCollection {
     /// Its id in the service's paths (`collections/<id>/items`)
     pub id: String,

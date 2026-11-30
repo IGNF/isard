@@ -8,7 +8,7 @@ use serde::Serialize;
 /// A place a geocoder found: its label, its position and its kind
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record))]
+#[cfg_attr(isard_api, api(record, module = "services"))]
 pub struct GeocodedPlace {
     /// The full label (`10 Rue de Rivoli, 75004 Paris`)
     pub label: String,
@@ -22,7 +22,7 @@ pub struct GeocodedPlace {
 /// What a place is
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-#[cfg_attr(isard_api, api(union, rename_all = "lowercase"))]
+#[cfg_attr(isard_api, api(union, rename_all = "lowercase", module = "services"))]
 pub enum PlaceKind {
     /// A street address, or a street
     Address,

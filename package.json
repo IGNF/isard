@@ -64,7 +64,7 @@
     "puppeteer-core": "24.10.0",
     "ts-json-schema-generator": "2.9.0",
     "typescript": "~6.0.2",
-    "wasm-facade": "0.3.0"
+    "wasm-facade": "0.4.0"
   },
   "overrides": {
     "3d-tiles-renderer": "0.5.3"

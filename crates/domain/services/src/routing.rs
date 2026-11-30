@@ -43,7 +43,7 @@ impl Named for IsochroneDirection {
 
 /// How one travels
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(isard_api, api(union, rename_all = "lowercase"))]
+#[cfg_attr(isard_api, api(union, rename_all = "lowercase", module = "services"))]
 pub enum TravelProfile {
     /// By car
     #[default]
@@ -54,7 +54,7 @@ pub enum TravelProfile {
 
 /// What a route makes the least of
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(isard_api, api(union, rename_all = "lowercase"))]
+#[cfg_attr(isard_api, api(union, rename_all = "lowercase", module = "services"))]
 pub enum RouteOptimization {
     /// The time
     #[default]
@@ -65,7 +65,7 @@ pub enum RouteOptimization {
 
 /// What bounds an isochrone
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(isard_api, api(union, rename_all = "lowercase"))]
+#[cfg_attr(isard_api, api(union, rename_all = "lowercase", module = "services"))]
 pub enum IsochroneCost {
     /// A time, seconds
     #[default]
@@ -76,7 +76,7 @@ pub enum IsochroneCost {
 
 /// Whether an isochrone is the area reached from its place or the area that reaches it
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(isard_api, api(union, rename_all = "lowercase"))]
+#[cfg_attr(isard_api, api(union, rename_all = "lowercase", module = "services"))]
 pub enum IsochroneDirection {
     /// Reached from the place
     #[default]
@@ -101,7 +101,7 @@ pub struct RouteQuery {
 /// A route found
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record))]
+#[cfg_attr(isard_api, api(record, module = "services"))]
 pub struct Route {
     /// Its line, longitudes and latitudes (degrees), from its start to its end
     #[cfg_attr(isard_api, api(ts = "[lon: number, lat: number][]"))]
@@ -133,7 +133,7 @@ pub struct IsochroneQuery {
 /// The area an isochrone found
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record))]
+#[cfg_attr(isard_api, api(record, module = "services"))]
 pub struct Isochrone {
     /// Its polygons, each its outer ring then its holes, longitudes and latitudes (degrees)
     #[cfg_attr(isard_api, api(ts = "[lon: number, lat: number][][][]"))]

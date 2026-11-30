@@ -13,7 +13,7 @@ use serde::Serialize;
 /// A WMTS's capabilities: its layers, and the tile matrix sets they are in
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record))]
+#[cfg_attr(isard_api, api(record, module = "services"))]
 pub struct WmtsCapabilities {
     /// Its layers, in the document's order
     pub layers: Vec<WmtsLayer>,
@@ -24,7 +24,7 @@ pub struct WmtsCapabilities {
 /// A layer of a WMTS
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record))]
+#[cfg_attr(isard_api, api(record, module = "services"))]
 pub struct WmtsLayer {
     /// Its name in the requests (`ORTHOIMAGERY.ORTHOPHOTOS`)
     pub identifier: String,
@@ -48,7 +48,7 @@ pub struct WmtsLayer {
 /// A layer's tile matrix set, and the tiles it has in it
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record))]
+#[cfg_attr(isard_api, api(record, module = "services"))]
 pub struct WmtsMatrixSetLink {
     /// The set's identifier
     pub matrix_set: String,
@@ -59,7 +59,7 @@ pub struct WmtsMatrixSetLink {
 /// The tiles a layer has in a matrix: columns and rows, inclusive
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record))]
+#[cfg_attr(isard_api, api(record, module = "services"))]
 pub struct WmtsMatrixLimits {
     /// The matrix's identifier
     pub matrix: String,
@@ -76,7 +76,7 @@ pub struct WmtsMatrixLimits {
 /// A tile matrix set: a pyramid of matrices in a CRS
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record))]
+#[cfg_attr(isard_api, api(record, module = "services"))]
 pub struct WmtsMatrixSet {
     /// Its name in the requests (`PM`, `2154_10cm_6_20`)
     pub identifier: String,
@@ -89,7 +89,7 @@ pub struct WmtsMatrixSet {
 /// A matrix of a tile matrix set
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record))]
+#[cfg_attr(isard_api, api(record, module = "services"))]
 pub struct WmtsMatrix {
     /// Its name in the requests (`{z}`)
     pub identifier: String,

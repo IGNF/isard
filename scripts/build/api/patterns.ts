@@ -12,7 +12,7 @@
  *   their `default`), how the answer crosses (`encoding`), the record it returns; and the records and unions those name
  */
 
-import type { Context, Output } from 'wasm-facade';
+import { type Context, type Flat, flatOf, moduleApi, type Output, optionParams } from 'wasm-facade';
 import {
   type Api,
   type Call,
@@ -68,12 +68,9 @@ export interface Setting {
   default: string | undefined;
 }
 
-/** How a service's answer crosses from the module: its records' numbers in one `Float64Array` and their texts joined
- * (`records`: a list of flat records; `record`: one record, its fixed fields then its one list of points), numbers
- * alone (`numbers`, the answers' joined), or JSON (`json`: a record that nests) */
-export type Encoding = 'records' | 'record' | 'numbers' | 'json';
-
-/** A service of the SDK: the module's function writing its requests and the one reading each answer */
+/** A service of the SDK: the module's function writing its requests and the one reading each answer, declared with
+ * `module = "services"`. Its answer crosses flat (wasm-facade's `flat`: numbers, and texts, rebuilt into its records),
+ * as JSON (a record that nests), or as numbers (a `Float64Array`, the answers' joined) */
 export interface ModuleFunction {
   /** The module's function reading an answer, its documentation the SDK function's */
   declared: Declared;
@@ -86,8 +83,8 @@ export interface ModuleFunction {
   positional: Param[];
   /** The parameters marked `option`, in its options object at their `default` */
   options: Param[];
-  encoding: Encoding;
-  /** What it resolves to (`GeocodedPlace[]`, `Route | undefined`) */
+  flat: Flat | undefined;
+  /** What it resolves to (`GeocodedPlace[]`, `Route | undefined`, `Float64Array`) */
   returns: string;
 }
 
@@ -95,10 +92,9 @@ export interface Model {
   api: Api;
   featureLayers: FeatureLayer[];
   settings: Setting[];
+  /** The services, and the declarations of their module (`module = "services"`) */
   moduleFunctions: ModuleFunction[];
-  /** The records and the unions the module functions name, the records' fields' too */
-  records: Declared[];
-  unions: Declared[];
+  services: Api;
 }
 
 const call = (api: Api, owner: Declared, key: string): Call & { name: string } => {
@@ -162,22 +158,17 @@ const settings = (api: Api): Setting[] =>
       };
     });
 
-const ENCODINGS: Encoding[] = ['records', 'record', 'numbers', 'json'];
-
-const moduleFunctions = (api: Api): ModuleFunction[] =>
-  api.items
-    .filter((item) => item.kind === 'function' && item.api.function && item.api.module === 'services')
+const moduleFunctions = (services: Api): ModuleFunction[] =>
+  services.items
+    .filter((item) => item.kind === 'function' && item.api.function)
     .map((declared) => {
       const name = text(declared.api.name) ?? declared.export ?? camel(declared.name);
       const ask = text(declared.api.ask);
-      const asking = ask ? api.items.find((item) => item.kind === 'function' && item.export === ask) : declared;
-      const encoding = ENCODINGS.find((e) => e === declared.api.encoding);
+      const asking = ask ? services.items.find((item) => item.kind === 'function' && item.export === ask) : declared;
       const returns = text(declared.api.returns);
 
-      if (!asking) throw new Error(`api: ${name} asks with ${ask}, not declared (\`api(asks)\`)`);
-      if (!encoding || !returns) throw new Error(`api: ${name} needs its encoding and what it returns`);
-
-      const params = asking.params ?? [];
+      if (!asking) throw new Error(`api: ${name} asks with ${ask}, not declared (\`api(asks, module = "services")\`)`);
+      if (!returns) throw new Error(`api: ${name} needs what it returns`);
 
       return {
         declared,
@@ -185,59 +176,21 @@ const moduleFunctions = (api: Api): ModuleFunction[] =>
         read: declared.export ?? camel(declared.name),
         ask,
         readsUrl: ask !== undefined && (declared.params ?? []).length === 2,
-        positional: params.filter((p) => !p.api?.option),
-        options: params.filter((p) => p.api?.option),
-        encoding,
+        ...optionParams(asking.params ?? []),
+        flat: flatOf(services, declared),
         returns,
       };
     });
 
-/** The declared types a text names (`Route | undefined`, `Vec<WmtsLayer>`), of `kind` */
-const named = (api: Api, type: string, kind: Declared['kind']): Declared[] =>
-  (type.match(/[A-Z]\w*/g) ?? []).flatMap((name) =>
-    api.items.filter((item) => item.kind === kind && item.name === name && (item.api.record || item.api.union)),
-  );
-
-/** The records the module functions return, and those their fields name, in the order they are met */
-const recordsOf = (api: Api, functions: ModuleFunction[]): Declared[] => {
-  const found = new Map<string, Declared>();
-  const visit = (record: Declared) => {
-    if (found.has(record.name)) return;
-    found.set(record.name, record);
-    record.fields?.forEach((f) => {
-      named(api, f.type, 'struct').forEach(visit);
-    });
-  };
-
-  functions.forEach((f) => {
-    named(api, f.returns, 'struct').forEach(visit);
-  });
-
-  return [...found.values()];
-};
-
-/** The unions the module functions' parameters and their records' fields name */
-const unionsOf = (api: Api, functions: ModuleFunction[], records: Declared[]): Declared[] => {
-  const types = [
-    ...functions.flatMap((f) => [...f.positional, ...f.options].map((p) => text(p.api?.ts) ?? p.type)),
-    ...records.flatMap((r) => (r.fields ?? []).map((f) => f.type)),
-  ];
-  const unions = types.flatMap((type) => named(api, type, 'enum'));
-
-  return [...new Map(unions.map((u) => [u.name, u])).values()];
-};
-
 export const modelOf = (api: Api): Model => {
-  const functions = moduleFunctions(api);
-  const records = recordsOf(api, functions);
+  const services = moduleApi(api, 'services');
 
   return {
     api,
     featureLayers: featureLayers(api),
     settings: settings(api),
-    moduleFunctions: functions,
-    records,
-    unions: unionsOf(api, functions, records),
+    moduleFunctions: moduleFunctions(services),
+    services,
   };
 };
 

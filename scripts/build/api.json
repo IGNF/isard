@@ -514,6 +514,7 @@
     },
     {
       "api": {
+        "module": "services",
         "record": true
       },
       "doc": "A place a geocoder found: its label, its position and its kind",
@@ -544,6 +545,7 @@
     },
     {
       "api": {
+        "module": "services",
         "record": true
       },
       "doc": "The area an isochrone found",
@@ -562,6 +564,7 @@
     },
     {
       "api": {
+        "module": "services",
         "rename_all": "lowercase",
         "union": true
       },
@@ -581,6 +584,7 @@
     },
     {
       "api": {
+        "module": "services",
         "rename_all": "lowercase",
         "union": true
       },
@@ -776,6 +780,7 @@
     },
     {
       "api": {
+        "module": "services",
         "record": true
       },
       "doc": "A collection of an OGC API service",
@@ -836,6 +841,7 @@
     },
     {
       "api": {
+        "module": "services",
         "rename_all": "lowercase",
         "union": true
       },
@@ -859,6 +865,7 @@
     },
     {
       "api": {
+        "module": "services",
         "record": true
       },
       "doc": "A route found",
@@ -897,6 +904,7 @@
     },
     {
       "api": {
+        "module": "services",
         "rename_all": "lowercase",
         "union": true
       },
@@ -916,6 +924,7 @@
     },
     {
       "api": {
+        "module": "services",
         "rename_all": "lowercase",
         "union": true
       },
@@ -1057,6 +1066,7 @@
     },
     {
       "api": {
+        "module": "services",
         "record": true
       },
       "doc": "A WMTS's capabilities: its layers, and the tile matrix sets they are in",
@@ -1079,6 +1089,7 @@
     },
     {
       "api": {
+        "module": "services",
         "record": true
       },
       "doc": "A layer of a WMTS",
@@ -1127,6 +1138,7 @@
     },
     {
       "api": {
+        "module": "services",
         "record": true
       },
       "doc": "A matrix of a tile matrix set",
@@ -1181,6 +1193,7 @@
     },
     {
       "api": {
+        "module": "services",
         "record": true
       },
       "doc": "The tiles a layer has in a matrix: columns and rows, inclusive",
@@ -1221,6 +1234,7 @@
     },
     {
       "api": {
+        "module": "services",
         "record": true
       },
       "doc": "A tile matrix set: a pyramid of matrices in a CRS",
@@ -1249,6 +1263,7 @@
     },
     {
       "api": {
+        "module": "services",
         "record": true
       },
       "doc": "A layer's tile matrix set, and the tiles it has in it",
@@ -1343,7 +1358,8 @@
     },
     {
       "api": {
-        "asks": true
+        "asks": true,
+        "module": "services"
       },
       "async": false,
       "doc": "The requests of the altitudes at points, 150 points each",
@@ -1364,7 +1380,8 @@
     },
     {
       "api": {
-        "asks": true
+        "asks": true,
+        "module": "services"
       },
       "async": false,
       "doc": "The request of a completion: none for a text under 3 characters",
@@ -1390,7 +1407,8 @@
     },
     {
       "api": {
-        "asks": true
+        "asks": true,
+        "module": "services"
       },
       "async": false,
       "doc": "The request of an isochrone\n\n# Errors\n\nNot a position, or an unknown profile, cost or direction",
@@ -1442,7 +1460,8 @@
     },
     {
       "api": {
-        "asks": true
+        "asks": true,
+        "module": "services"
       },
       "async": false,
       "doc": "The request of the places at a position\n\n# Errors\n\nNot a position",
@@ -1471,7 +1490,8 @@
     },
     {
       "api": {
-        "asks": true
+        "asks": true,
+        "module": "services"
       },
       "async": false,
       "doc": "The request of a route\n\n# Errors\n\nNot a position, or an unknown profile or optimization",
@@ -1536,7 +1556,8 @@
     },
     {
       "api": {
-        "asks": true
+        "asks": true,
+        "module": "services"
       },
       "async": false,
       "doc": "The request of an OGC API's collections: its landing page's `/collections`, in JSON",
@@ -1554,7 +1575,6 @@
     },
     {
       "api": {
-        "encoding": "json",
         "function": true,
         "module": "services",
         "name": "parseWmtsCapabilities",
@@ -1577,7 +1597,6 @@
     {
       "api": {
         "ask": "geoplateformeElevationsUrls",
-        "encoding": "numbers",
         "function": true,
         "module": "services",
         "name": "geoplateformeElevations",
@@ -1600,11 +1619,12 @@
     {
       "api": {
         "ask": "geoplateformeGeocodeUrls",
-        "encoding": "records",
+        "flat": true,
         "function": true,
         "module": "services",
         "name": "geoplateformeGeocode",
-        "returns": "GeocodedPlace[]"
+        "returns": "GeocodedPlace[]",
+        "texts": "readTexts"
       },
       "async": false,
       "doc": "Places of France matching `text` as it is typed, from the Géoplateforme's completion (addresses and place names,\nno key), the best first: `await geoplateformeGeocode('10 rue de rivoli')`. None for a text under 3 characters,\nnothing asked. `count`: at most this many\n\n# Errors\n\nThe answer is not the completion's",
@@ -1623,7 +1643,6 @@
     {
       "api": {
         "ask": "geoplateformeIsochroneUrls",
-        "encoding": "json",
         "function": true,
         "module": "services",
         "name": "geoplateformeIsochrone",
@@ -1646,7 +1665,6 @@
     {
       "api": {
         "ask": "ogcCollectionsUrls",
-        "encoding": "json",
         "function": true,
         "module": "services",
         "name": "ogcCollections",
@@ -1673,11 +1691,12 @@
     {
       "api": {
         "ask": "geoplateformeReverseGeocodeUrls",
-        "encoding": "records",
+        "flat": true,
         "function": true,
         "module": "services",
         "name": "geoplateformeReverseGeocode",
-        "returns": "GeocodedPlace[]"
+        "returns": "GeocodedPlace[]",
+        "texts": "readTexts"
       },
       "async": false,
       "doc": "The places at a position from the Géoplateforme's reverse geocoding (addresses and points of interest, no key), the\nnearest first: `await geoplateformeReverseGeocode([2.3522, 48.8566])`; none at sea. `count`: at most this many\n\n# Errors\n\nThe answer is not the reverse geocoding's",
@@ -1696,7 +1715,7 @@
     {
       "api": {
         "ask": "geoplateformeRouteUrls",
-        "encoding": "record",
+        "flat": true,
         "function": true,
         "module": "services",
         "name": "geoplateformeRoute",
@@ -1739,7 +1758,6 @@
     {
       "api": {
         "ask": "wmtsCapabilitiesUrls",
-        "encoding": "json",
         "function": true,
         "module": "services",
         "name": "wmtsCapabilities",
@@ -1868,7 +1886,8 @@
     },
     {
       "api": {
-        "asks": true
+        "asks": true,
+        "module": "services"
       },
       "async": false,
       "doc": "The request of a WMTS's capabilities: the URL given",
