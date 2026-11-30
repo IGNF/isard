@@ -6,7 +6,7 @@
 //! caller's `AbortSignal` (`web::Browser::new`) or by dropping its future (`FetchError::Aborted`); natively a request
 //! runs on the thread that polls it, to its end.
 //!
-//! The body stays where the platform holds it (`Fetch::Body`: the browser's `Uint8Array` or `Blob`, a `Vec` natively):
+//! The body stays where the platform holds it (`Fetch::Body`: the browser's `Uint8Array`, a `Vec` natively):
 //! a body handed on to JavaScript as it is never crosses the WebAssembly memory.
 
 use std::fmt;
@@ -34,8 +34,6 @@ pub struct Request {
     pub priority: Priority,
     /// How long it may take; none: as long as the platform waits
     pub timeout: Option<Timeout>,
-    /// An image, which the platform decodes: the browser keeps its body as a `Blob`, for `createImageBitmap`
-    pub image: bool,
 }
 
 impl Request {
@@ -46,7 +44,6 @@ impl Request {
             url: url.into(),
             priority: Priority::Auto,
             timeout: None,
-            image: false,
         }
     }
 }

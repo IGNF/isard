@@ -14,10 +14,12 @@ import {
   type RasterSource,
   type StyleLayer,
 } from '../../style/vectorstyle.ts';
+import { httpError } from '../../util/fetch.ts';
 import { latitude, longitude, tileUrl } from '../../util/geo.ts';
 import { Lru } from '../../util/lru.ts';
 import { clamp } from '../../util/math.ts';
-import { downloadImage, downloadVectorTile, type VectorStyle } from '../../wasm/isard_vector_tiles.js';
+import { allowedUrl, ruleHeaders } from '../../util/requests.ts';
+import { downloadVectorTile, type VectorStyle } from '../../wasm/isard_vector_tiles.js';
 import { loadVectorTilesModule, moduleDownload, recoverFromTrap } from './module.ts';
 import type { Priority } from './protocol.ts';
 
@@ -64,6 +66,43 @@ export const cache = new Lru<string, Promise<Map<string, TileLayer> | undefined>
 /** The bytes of decoded tiles one worker of `workers` keeps, of the pool's `cached` megabytes */
 export const cacheShare = (workers: number, cached = CACHE_MB): number =>
   Math.max(MIN_SHARE_MB, Math.ceil(cached / Math.max(1, workers))) << 20;
+/** Longest wait for an image's server to answer (ms): past it the connection is taken as hung, the request fails and
+ * the image is asked again, rather than every view of it waiting on it (the vector tiles': `isard-layers`'s
+ * `vector_tiles::download`) */
+const ANSWER_TIMEOUT_MS = 10_000;
+/** Longest an image's body may take once its server answered (ms): a slow link (a mobile network) brings it slowly,
+ * not never; given up before it, it would be asked again and again */
+const BODY_TIMEOUT_MS = 120_000;
+
+/** An image's request, its response used by `use`: given up when its server has not answered after
+ * `ANSWER_TIMEOUT_MS` or its body is not in after `BODY_TIMEOUT_MS`. Here until the `ImageDecode` port, whose
+ * browser side can hand the response itself to `createImageBitmap`: through the vector tiles module, a request cost
+ * 11 to 13 µs more */
+const timed = async <T>(url: string, priority: Priority, use: (response: Response) => Promise<T>): Promise<T> => {
+  // Refused (`setAllowedOrigins`, reported): no image there, never asked again
+  if (!allowedUrl(url)) return use(new Response(null, { status: 204 }));
+
+  const controller = new AbortController();
+  const giveUp = (reason: string) => () => controller.abort(new DOMException(reason, 'TimeoutError'));
+  const answer = setTimeout(giveUp(`${url}: no answer`), ANSWER_TIMEOUT_MS);
+  const body = setTimeout(giveUp(`${url}: too slow`), BODY_TIMEOUT_MS);
+
+  try {
+    const init: PriorityInit = { priority, signal: controller.signal };
+    // Checked above: the rules' headers only
+    const response = await fetch(url, ruleHeaders(url, init));
+
+    clearTimeout(answer);
+
+    return await use(response);
+  } finally {
+    clearTimeout(answer);
+    clearTimeout(body);
+  }
+};
+
+/** `RequestInit` with the fetch priority, which the TypeScript DOM library may not know yet */
+type PriorityInit = RequestInit & { priority?: Priority };
 
 /** Requests in progress, and those of them aborted (both forgotten once answered) */
 export const active = new Set<number>();
@@ -105,11 +144,12 @@ export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBi
       return bytes && createImageBitmap(new Blob([bytes]));
     }
 
-    // Downloaded by the vector tiles module, asked once (`isard-layers::vector_tiles::download`), its body the
-    // browser's Blob
-    const blob = await moduleDownload(url, new AbortController(), (signal) => downloadImage(url, priority, signal));
+    return timed(url, priority, async (response) => {
+      if (response.status === 404 || response.status === 204) return undefined;
+      if (!response.ok) throw httpError(url, response.status);
 
-    return blob && createImageBitmap(blob);
+      return createImageBitmap(await response.blob());
+    });
   })();
 
   pending.catch(() => images.delete(url));

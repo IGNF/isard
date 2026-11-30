@@ -44,28 +44,11 @@ impl Browser {
     }
 }
 
-/// A response's body as the browser holds it, outside the module's memory: its bytes, or an image's `Blob`
-/// (`Request::image`), for `createImageBitmap`
-pub enum Body {
-    /// The bytes
-    Bytes(js_sys::Uint8Array),
-    /// An image
-    Image(web_sys::Blob),
-}
-
-impl From<Body> for JsValue {
-    fn from(body: Body) -> Self {
-        match body {
-            Body::Bytes(bytes) => bytes.into(),
-            Body::Image(blob) => blob.into(),
-        }
-    }
-}
-
 impl Fetch for Browser {
-    type Body = Body;
+    /// The body as the browser gives it, outside the module's memory
+    type Body = js_sys::Uint8Array;
 
-    async fn fetch(&self, request: &Request) -> Result<Option<Body>, FetchError> {
+    async fn fetch(&self, request: &Request) -> Result<Option<js_sys::Uint8Array>, FetchError> {
         // Refused (`setAllowedOrigins`, reported by the page's check): never asked
         if !rules::allowed_url(&request.url) {
             return Err(FetchError::Refused);
@@ -106,24 +89,14 @@ impl Fetch for Browser {
             return Ok(None);
         }
 
-        let body = if request.image {
-            let blob = JsFuture::from(response.blob().map_err(no_answer)?)
-                .await
-                .map_err(failed)?;
-
-            Body::Image(blob.unchecked_into())
-        } else {
-            let buffer = JsFuture::from(response.array_buffer().map_err(no_answer)?)
-                .await
-                .map_err(failed)?;
-
-            Body::Bytes(js_sys::Uint8Array::new(&buffer))
-        };
+        let buffer = JsFuture::from(response.array_buffer().map_err(no_answer)?)
+            .await
+            .map_err(failed)?;
 
         drop(body_timer);
         abort.0 = None;
 
-        Ok(Some(body))
+        Ok(Some(js_sys::Uint8Array::new(&buffer)))
     }
 }
 

@@ -1,7 +1,6 @@
 //! The vector tiles module (`isard_vector_tiles_bg.wasm`): what the basemap workers run on the vector tiles, the
 //! computations `isard-layers`'. It downloads them through the worker's `fetch` (`vector_tiles::download` over
-//! `isard-system::web`, with the page's request rules: `setRequestHeaders`, `setUrlCheck`), and the images of the
-//! style's raster sources (`downloadImage`). It reads them (`vector_tiles::mvt`, the one MVT reader of isard: `readVectorTile`, for
+//! `isard-system::web`, with the page's request rules: `setRequestHeaders`, `setUrlCheck`). It reads them (`vector_tiles::mvt`, the one MVT reader of isard: `readVectorTile`, for
 //! the workers' jobs not ported yet), and prepares those of `vectorTiles().vectors()` for the engine in one call
 //! (`vector_tiles::prepare`: styled under a style compiled once, `VectorStyle`, cut to the tile and made ready for the
 //! GPU: `prepareVectorTile`), or styles them alone when the style's paint changed (`styleVectorTile`). Its results stay
@@ -12,7 +11,7 @@ use isard_layers::city;
 use isard_layers::maplibre_style;
 use isard_layers::vector_tiles::prepare::{self, PreparedTile};
 use isard_layers::vector_tiles::{download, mvt, styles};
-use isard_system::web::{Body, Browser, rules};
+use isard_system::web::{Browser, rules};
 use isard_system::{FetchError, Priority};
 use wasm_bindgen::prelude::*;
 
@@ -170,26 +169,8 @@ pub async fn download_vector_tile(
     downloaded(&url, body)
 }
 
-/// The image of the style's raster sources at `url` (`download::download_image`: asked once), at `priority`, aborted
-/// with `signal`: the browser's `Blob`, for `createImageBitmap`; undefined when there is none there or the page's
-/// rules refuse the URL
-///
-/// # Errors
-///
-/// `isard: <url>: HTTP <status>`, no answer, timed out, or aborted
-#[wasm_bindgen(js_name = downloadImage, unchecked_return_type = "Blob | undefined")]
-pub async fn download_image(
-    url: String,
-    priority: FetchPriority,
-    signal: web_sys::AbortSignal,
-) -> Result<JsValue, JsError> {
-    let body = download::download_image(&Browser::new(Some(signal)), &url, priority.into()).await;
-
-    downloaded(&url, body)
-}
-
 /// A download's body as the browser holds it, undefined for none, its error `isard: <url>: …`
-fn downloaded(url: &str, body: Result<Option<Body>, FetchError>) -> Result<JsValue, JsError> {
+fn downloaded(url: &str, body: Result<Option<js_sys::Uint8Array>, FetchError>) -> Result<JsValue, JsError> {
     match body {
         Ok(body) => Ok(body.map_or(JsValue::UNDEFINED, JsValue::from)),
         Err(error) => Err(JsError::new(&format!("isard: {url}: {error}"))),

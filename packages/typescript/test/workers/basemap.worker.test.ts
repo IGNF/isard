@@ -1619,7 +1619,7 @@ describe('downloads', () => {
     expect(requestsOf('https://t/9/2/1.pbf')).toHaveLength(2);
   });
 
-  test("an image of the style's raster sources: the browser's Blob, asked once, its error said", async () => {
+  test("an image of the style's raster sources: its response's Blob, asked once with its priority, its error said", async () => {
     tiles.set('https://r/1/0/0.png', Uint8Array.from([0x89, 0x50, 0x4e, 0x47]));
     tiles.set('https://r/1/0/1.png', 500);
 
