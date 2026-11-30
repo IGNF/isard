@@ -310,8 +310,9 @@ export const BUDGETS = {
   //      measured)                                                                                            +0.2
   // 27.3 the vector tiles module's styles (`VectorStyle`, `styleVectorTile`, `StyledVectorTile`: 26.0 KB
   //      measured)                                                                                            +1.6
-  // 31.7 the coordinate grids module's (`GridDrawing`, `ProjectedGrid`: 30.2 KB measured)                  +4.4
-  'other bindings': 31.7,
+  // 31.0 the coordinate grids module's (`GridDrawing`, `ProjectedGrid`: 29.5 KB measured with the vector tiles
+  //      module's of #637)                                                                                    +3.7
+  'other bindings': 31.0,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
