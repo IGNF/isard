@@ -66,17 +66,6 @@ pub fn polygons<'a>(
     polygons
 }
 
-/// The zooms a tile of level `z` is styled at (the SDK's `styleZooms`): the range it is drawn over, and deeper for the
-/// `deepest` level cut, which the map stretches past it
-#[must_use]
-pub fn style_zooms(z: f64, deepest: f64) -> [f64; 4] {
-    if z >= deepest {
-        [z - 0.5, z + 1.0, z + 3.0, z + 6.0]
-    } else {
-        [z - 0.5, z - 1.0 / 6.0, z + 1.0 / 6.0, z + 0.5]
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,14 +137,5 @@ mod tests {
 
         assert_eq!(points[0], DVec2::new(1904.0, 1904.0));
         assert!(overzoomed(&part, 4096.0, 1, (0, 0)).is_none());
-    }
-
-    #[test]
-    fn tiles_are_styled_over_their_zooms_and_the_deepest_past_it() {
-        assert_eq!(
-            style_zooms(15.0, 18.0),
-            [14.5, 15.0 - 1.0 / 6.0, 15.0 + 1.0 / 6.0, 15.5]
-        );
-        assert_eq!(style_zooms(18.0, 18.0), [17.5, 19.0, 21.0, 24.0]);
     }
 }

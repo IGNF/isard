@@ -1,6 +1,7 @@
 //! The vector tiles module (`isard_vector_tiles_bg.wasm`): what the basemap workers run on the vector tiles. It reads them
-//! (`isard_layers::vector_tiles::mvt`, the one MVT reader of isard), and makes the geometry they cut for
-//! `vectorTiles().vectors()` ready for the GPU (`cartography::vector_tiles`, the code the engine would run on the main
+//! (`isard_layers::vector_tiles::mvt`, the one MVT reader of isard), styles the features of `vectorTiles().vectors()`
+//! (`isard_layers::vector_tiles::styles`, a style compiled once: `VectorStyle`), and makes the geometry they cut ready
+//! for the GPU (`cartography::vector_tiles`, the code the engine would run on the main
 //! thread), so that the main thread only uploads the result. Its arrays go to JavaScript as typed arrays copied once
 //! out of the module's memory. The page tells the workers where it is when a `VectorTiles` starts; a worker loads it
 //! with its first tile.
@@ -9,7 +10,8 @@ use crate::cartography::vector_tiles::{self, TileFills, TileLines};
 use crate::city::extrusion::Roofs;
 use crate::mesh::polylines::Polylines;
 use crate::mesh::shapes::Polygons;
-use isard_layers::vector_tiles::mvt;
+use isard_layers::maplibre_style;
+use isard_layers::vector_tiles::{mvt, styles};
 use wasm_bindgen::prelude::*;
 
 /// A vector tile read (`mvt::decode`), every layer of it, its columns (`mvt::TileLayer`) left in the module's memory:
@@ -278,4 +280,126 @@ pub fn tessellate_vector_tile(
     TessellatedTile {
         mesh: vector_tiles::tessellate(&fills, &lines, prism),
     }
+}
+
+/// The layers of a style `vectors()` draws, compiled once (`maplibre_style::Style`), numbered as its sublayers; given
+/// to `styleVectorTile`
+#[wasm_bindgen]
+pub struct VectorStyle {
+    style: maplibre_style::Style,
+}
+
+#[wasm_bindgen]
+impl VectorStyle {
+    /// From the JSON of the style's layers
+    ///
+    /// # Errors
+    ///
+    /// The text is not JSON, or not a list of layers (`maplibre_style::Error`)
+    #[wasm_bindgen(constructor)]
+    pub fn new(layers: &str) -> Result<VectorStyle, JsError> {
+        Ok(Self {
+            style: maplibre_style::Style::parse(layers)?,
+        })
+    }
+
+    /// The operators of its expressions isard does not know (they give no value)
+    #[must_use]
+    pub fn unsupported(&self) -> Vec<String> {
+        self.style.unsupported.clone()
+    }
+}
+
+/// The styles of a tile's features (`styles::style_tile`), read by JavaScript in a few calls
+#[wasm_bindgen]
+pub struct StyledVectorTile {
+    tile: styles::StyledTile,
+    /// The names of the tile's layers read, which the features' sources number
+    layer_names: Vec<String>,
+}
+
+/// The number a styled feature's source layer is written as for a background
+const BACKGROUND: u32 = u32::MAX;
+
+#[wasm_bindgen]
+impl StyledVectorTile {
+    /// Its styles as the engine's `setVectorTileStyles` takes them (`isard_data::style::TileStyles::to_floats`)
+    #[must_use]
+    pub fn styles(&self) -> Vec<f32> {
+        self.tile.styles.to_floats()
+    }
+
+    /// The names of the patterns its styles point at, by their index
+    #[must_use]
+    pub fn patterns(&self) -> Vec<String> {
+        self.tile.styles.patterns.clone()
+    }
+
+    /// Per styled feature, four numbers: its sublayer, its layer among `layerNames` (`u32::MAX` for a background), its
+    /// index in that layer, 1 for a fill's outline (else 0)
+    #[must_use]
+    pub fn features(&self) -> Vec<u32> {
+        self.tile
+            .features
+            .iter()
+            .flat_map(|f| {
+                let (layer, feature) = match f.source {
+                    styles::Source::Feature { layer, feature } => (layer, feature),
+                    styles::Source::Background => (BACKGROUND, 0),
+                };
+
+                [u32::from(f.sublayer), layer, feature, u32::from(f.outline)]
+            })
+            .collect()
+    }
+
+    /// The names of the tile's layers read, in the order `features` numbers them
+    #[wasm_bindgen(js_name = layerNames)]
+    #[must_use]
+    pub fn layer_names(&self) -> Vec<String> {
+        self.layer_names.clone()
+    }
+}
+
+/// The styles of a tile's features (tile `z`/`x`/`y`, read from `bytes`: its tile of the source's deepest level past
+/// it), as `vectors()` draws them under `style` (`styles::style_tile`); `covered`: where 3D buildings take the place of
+/// raised ones (west, south, east, north each, degrees)
+///
+/// # Errors
+///
+/// The tile is malformed (`mvt::Error`)
+#[wasm_bindgen(js_name = styleVectorTile)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a wasm-bindgen export: its arguments are the JavaScript API"
+)]
+pub fn style_vector_tile(
+    style: &VectorStyle,
+    bytes: &[u8],
+    z: u8,
+    x: u32,
+    y: u32,
+    source_max_zoom: u8,
+    deepest: u8,
+    covered: &[f64],
+) -> Result<StyledVectorTile, JsError> {
+    let at = styles::TileAt {
+        z,
+        x,
+        y,
+        source_max_zoom,
+        deepest,
+        covered: covered.as_chunks::<4>().0,
+    };
+    let wanted = styles::source_layers(&style.style);
+    let layers = if styles::reads_geometry(&style.style, &at) {
+        mvt::decode(bytes, wanted)?
+    } else {
+        mvt::decode_without_geometry(bytes, wanted)?
+    };
+
+    Ok(StyledVectorTile {
+        tile: styles::style_tile(&style.style, &layers, at),
+        layer_names: layers.into_iter().map(|l| l.name).collect(),
+    })
 }

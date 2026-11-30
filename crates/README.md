@@ -8,9 +8,10 @@ architecture in the same repository:
   folder per level, a crate's level being its folder:
   - [`domain/`](domain/): what to show and by which rules; today [`geodesy`](domain/geodesy/) (ellipsoids, geoid,
     projections, ECEF and east-north-up frames) and [`layers`](domain/layers/) (the vector tiles' MVT read into
-    columns);
+    columns, their MapLibre style);
   - [`technique/`](technique/): how to draw or compute, without knowing what a map is; today
-    [`graphic-engine`](technique/graphic-engine/) (the protobuf reader);
+    [`graphic-engine`](technique/graphic-engine/) (the protobuf reader, a vector tile's styles packed into texels) and
+    [`data`](technique/data/) (the style of each feature, per primitive);
   - [`systems/`](systems/): what touches the outside (network, files, clock, threads, GPU, browser).
 
   A level depends only on its own and on those below it, domain → technique → systems (`bun run lint`). Each notion
@@ -37,7 +38,7 @@ then, a fix goes to today's place, and a new feature follows [the transition rul
 |---|---|---|
 | change a projection, the geoid, the convergence | `crates/domain/geodesy/src/projection/`, `crates/domain/geodesy/src/geoid.rs`, checked against PROJ (`cargo run -p isard-tools -- proj-check`) | the same: `isard-geodesy` is already the target |
 | add a raster format | `packages/typescript/src/cartography/` (`raster-source.ts`, `archives.ts`, a reader like `cog.ts`), its tests in `packages/typescript/test/cartography/` ([Rasters](../docs/contribute/domain.md#rasters)) | `isard-layers::xyz` |
-| change the vector tiles or their style | their reading: `crates/domain/layers/src/vector_tiles/mvt.rs`, checked against `@mapbox/vector-tile` (`tests/fixtures/mvt.json`); the rest: `packages/typescript/src/cartography/vectortiles/`, `packages/typescript/src/style/vectorstyle.ts`, `legacy/crates/core/src/cartography/vector_tiles.rs`, `legacy/crates/scene/src/cartography/vectors.rs` | `isard-layers::vector_tiles`; the rules in `isard-data::style` |
+| change the vector tiles or their style | their reading: `crates/domain/layers/src/vector_tiles/mvt.rs`, checked against `@mapbox/vector-tile` (`tests/fixtures/mvt.json`); their features' styles: `crates/domain/layers/src/maplibre_style/` and `vector_tiles/styles.rs`, checked against MapLibre (`tests/fixtures/maplibre-style.json`), the values per primitive in `crates/technique/data/src/style.rs`; the rest: `packages/typescript/src/cartography/vectortiles/`, `packages/typescript/src/style/vectorstyle.ts` (the other jobs' styles), `legacy/crates/core/src/cartography/vector_tiles.rs`, `legacy/crates/scene/src/cartography/vectors.rs` | `isard-layers::vector_tiles`; the rules in `isard-data::style` |
 | change the labels | `packages/typescript/src/cartography/symbols.ts`, `legacy/crates/core/src/cartography/symbols/` | what to label in `isard-layers::labels`; SDF text and collisions in `isard-graphic-engine` |
 | read a new 3D Tiles format or extension | `legacy/crates/tiles3d/src/decode/` (the content), `legacy/crates/tiles3d/src/tileset/` (the tree) | `isard-layers::city`; glTF, Draco, KTX2 in `isard-graphic-engine::formats` |
 | change point clouds | `legacy/crates/lidar/src/`, `packages/typescript/src/lidar/` | `isard-layers::lidar` |

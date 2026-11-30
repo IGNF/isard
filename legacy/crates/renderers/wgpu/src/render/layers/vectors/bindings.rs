@@ -70,11 +70,26 @@ impl Engine {
         );
     }
 
+    /// The styles of the features of tile `key` of a vector tile layer, as the vector tiles module evaluates them
+    /// (`styleVectorTile`'s `styles`: `isard_data::style::TileStyles::to_floats`), their patterns' places in the icon
+    /// atlas (five numbers per pattern of the tile, by its index: x, y, width, height in texels, pixels per CSS pixel;
+    /// zeros for one the atlas lacks); ignored if they are not the tile's features
+    #[wasm_bindgen(js_name = setVectorTileStyles)]
+    pub fn set_vector_tile_styles(&mut self, id: u32, key: u32, styles: &[f32], places: &[f32]) {
+        let Some(styles) = isard_data::style::TileStyles::from_floats(styles, Vec::new()) else {
+            return;
+        };
+        let shared = self.shared.clone();
+        let places: Vec<_> = places.as_chunks::<5>().0.to_vec();
+
+        self.map
+            .set_vector_tile_styles(&shared.memory, (id, key), &styles, &places);
+    }
+
     /// Adds or replaces tile `key` of a vector tile layer: its polygons as for `addFills` (`fill_start`: the first
     /// polygon of each sublayer, and the end; those of an extrusion sublayer raised into blocks), its lines as for
     /// `addLines` (`line_start`: the first line of each sublayer, and the end), its features' sublayers (one each, the
-    /// features of a sublayer after those of the one before), styled as an extrusion layer's (`setFeatureStyle` with
-    /// the key); `tile`: the corners of the tile they are cut to (west, north, east, south; empty: none), along whose
+    /// features of a sublayer after those of the one before), styled by `setVectorTileStyles`; `tile`: the corners of the tile they are cut to (west, north, east, south; empty: none), along whose
     /// edges no wall of a block rises; `roofs` and `roof_heights`: per polygon, the shape and height of its block's
     /// roof (`extrusion::Roofs`), the whole outlines of the buildings the tile cuts (`roof_outlines`, interleaved Mercator
     /// points, `roof_outline_start`: where each polygon's starts, and the end), `roof_metres` the metres per Mercator

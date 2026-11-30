@@ -1,11 +1,16 @@
 //! The data types the map displays and their sources, each in its module: what to show and by which rules. The
 //! engine (`isard-graphic-engine`) draws them; a module here sets its parameters and does not rewrite it.
 //!
-//! - `vector_tiles`: vector tiles, today their reading (MVT 2.1) into columns
+//! - `vector_tiles`: vector tiles, their reading (MVT 2.1) into columns and the styles of their features
+//! - `maplibre_style`: a MapLibre style, its expressions and filters, translated into the style of each feature the
+//!   engine draws (`isard-data::style`)
+//! - `city`: today which buildings are landmarks
 //!
-//! The other modules (`maplibre_style`, `labels`, `city`, `lidar`, `fields`, `imagery`, `backdrop`, `relief`,
-//! `feature_layers`, `xyz`) come here as they are ported: see `docs/contribute/target.md`.
+//! The other modules (`labels`, `lidar`, `fields`, `imagery`, `backdrop`, `relief`, `feature_layers`, `xyz`) and the
+//! rest of `city` come here as they are ported: see `docs/contribute/target.md`.
 
 #![forbid(unsafe_code)]
 
+pub mod city;
+pub mod maplibre_style;
 pub mod vector_tiles;

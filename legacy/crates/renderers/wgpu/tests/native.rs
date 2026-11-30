@@ -1767,16 +1767,12 @@ fn add_vector_lines(engine: &mut Engine) -> u32 {
         .collect();
     let line_feature: Vec<u32> = (1..=LINES.len() as u32).collect();
     let feature_sublayer: Vec<u16> = std::iter::once(0).chain(LINES.iter().map(|&(s, ..)| s)).collect();
-    let line_styles = LINES.iter().flat_map(|&(_, _, width, color)| {
-        let mut floats = [0.0; STYLE_FLOATS];
-
-        floats[..4].copy_from_slice(&color);
-        floats[4..8].copy_from_slice(&color);
-        floats[12..16].fill(width);
-
-        floats
-    });
-    let style: Vec<f32> = fill.style.iter().copied().chain(line_styles).collect();
+    let styles = vector_tile_styles(
+        LINES_GROUND
+            .iter()
+            .map(|&(.., color)| vector_fill(color))
+            .chain(LINES.iter().map(|&(_, _, width, color)| vector_line(color, width))),
+    );
 
     engine.set_vector_sublayers(id, &LINE_SUBLAYERS, &[], &[], &[], &[], &[], &[], &[], &[], &[]);
     engine
@@ -1801,7 +1797,7 @@ fn add_vector_lines(engine: &mut Engine) -> u32 {
             1.0 / fill.unit,
         )
         .expect("a vector tile");
-    engine.set_feature_style(id, &style, Some(0));
+    engine.set_vector_tile_styles(id, 0, &styles.to_floats(), &[]);
 
     id
 }
@@ -1855,13 +1851,11 @@ fn vector_fills_over_relief() {
     engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
 
     let id = engine.add_vector_tiles().expect("a vector tile layer");
-    let fill = squares(
-        mercator_center(),
-        &[
-            ((-3000.0, 2000.0), 16000.0, 0.0, [0.95, 0.6, 0.1, 1.0]),
-            ((5000.0, -4000.0), 14000.0, 0.0, [0.1, 0.4, 0.9, 1.0]),
-        ],
-    );
+    let shapes = [
+        ((-3000.0, 2000.0), 16000.0, 0.0, [0.95, 0.6, 0.1, 1.0]),
+        ((5000.0, -4000.0), 14000.0, 0.0, [0.1, 0.4, 0.9, 1.0]),
+    ];
+    let fill = squares(mercator_center(), &shapes);
 
     engine.set_vector_sublayers(id, &[0], &[], &[], &[], &[], &[], &[], &[], &[], &[]);
     engine
@@ -1886,7 +1880,12 @@ fn vector_fills_over_relief() {
             1.0 / fill.unit,
         )
         .expect("a vector tile");
-    engine.set_feature_style(id, &fill.style, Some(0));
+    engine.set_vector_tile_styles(
+        id,
+        0,
+        &vector_tile_styles(shapes.iter().map(|&(.., color)| vector_fill(color))).to_floats(),
+        &[],
+    );
     engine.set_camera(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
     draw_loaded(&mut engine);
 
@@ -1921,11 +1920,8 @@ fn vector_line_under_the_camera() {
     let center = mercator_center();
     let unit = squares(center, &[]).unit;
     let street = [center.x, center.y - 300.0 * unit, center.x, center.y + 300.0 * unit];
-    let mut style = [0.0; STYLE_FLOATS];
+    let styles = vector_tile_styles([vector_line([1.0, 0.0, 0.0, 1.0], 24.0)]);
 
-    style[..4].copy_from_slice(&[1.0, 0.0, 0.0, 1.0]);
-    style[4..8].copy_from_slice(&[1.0, 0.0, 0.0, 1.0]);
-    style[12..16].fill(24.0);
     // An opaque line sublayer, its one feature
     engine.set_vector_sublayers(id, &[1], &[], &[], &[], &[], &[], &[], &[], &[], &[]);
     engine
@@ -1950,7 +1946,7 @@ fn vector_line_under_the_camera() {
             1.0 / unit,
         )
         .expect("a vector tile");
-    engine.set_feature_style(id, &style, Some(0));
+    engine.set_vector_tile_styles(id, 0, &styles.to_floats(), &[]);
     engine.set_camera(CENTER.0, CENTER.1, 20.0, 60.0, 0.0);
     draw_loaded(&mut engine);
 
@@ -2129,7 +2125,17 @@ fn add_vector_tile(engine: &mut Engine, (id, key): (u32, u32), center: DVec2, ti
             1.0 / squares.unit,
         )
         .expect("a vector tile");
-    engine.set_feature_style(id, &squares.style, Some(key));
+
+    // The fills of sublayer 0, the blocks of the others
+    let styles = vector_tile_styles(tile.iter().map(|&(s, (_, _, height, color))| {
+        if s == 0 {
+            vector_fill(color)
+        } else {
+            vector_block(color, height as f32)
+        }
+    }));
+
+    engine.set_vector_tile_styles(id, key, &styles.to_floats(), &[]);
 }
 
 /// The blocks of `blocks_in_the_sun` alone: no ground, no sun. The picture `isard-metal` draws the same layer to (its

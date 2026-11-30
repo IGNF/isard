@@ -2,7 +2,7 @@
 import { afterAll, describe, expect, mock, test } from 'bun:test';
 import { Icons } from '../../src/cartography/icons.ts';
 import { VectorLayer } from '../../src/cartography/vectors.ts';
-import { placePatterns, translation } from '../../src/cartography/vectortiles/vectors.ts';
+import { patternPlaces, translation } from '../../src/cartography/vectortiles/vectors.ts';
 import { dashes, VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { BasemapRequest, BasemapWork, TileVectors } from '../../src/decoding/basemap/protocol.ts';
 import { geodesy } from '../../src/geodesy/module.ts';
@@ -136,8 +136,8 @@ describe('workers', () => {
 });
 
 describe('vectors', () => {
-  /** A cut tile of `count` styled features of sublayer 0 (no geometry) */
-  const cut = (count: number, styles = new Float32Array(count * 32)): TileVectors => ({
+  /** A cut tile of `count` styled features of sublayer 0 (no geometry; its styles as the engine takes them, opaque here) */
+  const cut = (count: number, styles = new Float32Array(count)): TileVectors => ({
     fills: {
       points: new Float64Array(),
       ringStart: Uint32Array.of(0),
@@ -370,9 +370,9 @@ describe('vectors', () => {
     const restyle = asked().at(-1);
 
     expect(restyle).toMatchObject({ z: 3, x: 2, y: 2, styles: true });
-    answer(restyle?.id ?? 0, { styles: Float32Array.of(...new Array(32).fill(1)) });
+    answer(restyle?.id ?? 0, { styles: Float32Array.of(1, 2, 3), patterns: [] });
     await flush();
-    expect(calls.filter(([n]) => n === 'setFeatureStyle').at(-1)?.[1][2]).toBe(2);
+    expect(calls.filter(([n]) => n === 'setVectorTileStyles').at(-1)?.[1][1]).toBe(2);
 
     // Visibility: the engine's alone
     const sent = worker.messages.length;
@@ -678,34 +678,26 @@ describe('vectors', () => {
   });
 });
 
-test("placePatterns: each fill's pattern, given by its name's index, placed in the icon atlas", () => {
+test("patternPlaces: each of a tile's patterns placed in the icon atlas, zeros for one it does not have", () => {
   const icons = new Icons();
 
   icons.add('p/dots', { width: 4, height: 2, data: new Uint8Array(4 * 2 * 4).fill(255) }, { pixelRatio: 2 });
 
-  // Three features: the pattern, one the atlas does not have, none
-  const styles = new Float32Array(3 * 32);
-
-  styles[28] = 1;
-  styles[32 + 28] = 2;
-  styles[64 + 16] = 7;
-  placePatterns(styles, ['dots', 'missing'], icons, 'p/');
-
   const dots = icons.get('p/dots');
 
-  expect([...styles.slice(12, 17)]).toEqual([dots?.x ?? -1, dots?.y ?? -1, 4, 2, 2]);
-  expect([...styles.slice(32 + 12, 32 + 17)]).toEqual([0, 0, 0, 0, 0]);
-  // Without a pattern: untouched (a line's second size, a circle's)
-  expect(styles[64 + 16]).toBe(7);
-
-  // A line's or a building's pattern: its place in its second color, its pixel ratio at 27
-  const line = new Float32Array(32);
-
-  line[29] = 1;
-  placePatterns(line, ['dots'], icons, 'p/');
-  expect([...line.slice(4, 8), line[27], line[16]]).toEqual([dots?.x ?? -1, dots?.y ?? -1, 4, 2, 2, 0]);
-  // No names: the styles as they are
-  expect(placePatterns(new Float32Array(32).fill(3), [], icons, 'p/')[16]).toBe(3);
+  expect([...patternPlaces(['dots', 'missing'], icons, 'p/')]).toEqual([
+    dots?.x ?? -1,
+    dots?.y ?? -1,
+    4,
+    2,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+  ]);
+  expect(patternPlaces(undefined, icons, 'p/').length).toBe(0);
 });
 
 test('translation: a fill-translate or line-translate at the camera zoom, none if it is not two numbers', () => {

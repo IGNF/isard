@@ -16,6 +16,7 @@ use isard_core::draw::Resources;
 use isard_core::draw::gpu::{Gpu, Image, TargetFormat};
 use isard_core::draw::graph::{Layering, Listed};
 use isard_core::view::camera::{ReliefTops, View as CameraView};
+use isard_data::style::TileStyles;
 use isard_engine::host::native::{run_tasks, set_decoder, set_network};
 use isard_engine::layer::SceneLayer;
 use isard_engine::map::{FrameHooks, Layers, Map, Slot, Step};
@@ -1240,8 +1241,9 @@ impl MapTarget for Drawing {
         )
     }
 
-    fn set_feature_style(&mut self, id: u32, style: &[f32], key: Option<u32>) {
-        self.map.set_feature_style(self.renderer.memory(), (id, key), style);
+    fn set_vector_tile_styles(&mut self, id: u32, key: u32, styles: &TileStyles) {
+        self.map
+            .set_vector_tile_styles(self.renderer.memory(), (id, key), styles, &[]);
     }
 
     fn add_symbols(&mut self) -> Result<u32, String> {

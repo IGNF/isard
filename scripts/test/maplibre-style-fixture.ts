@@ -19,7 +19,7 @@
  *   their index in it; `-1`: no feature, for a value that does not read one).
  *
  * A value is written as JSON: a number, a string (an image by its name), a boolean, `null`, a list; a color as `{ "rgba": [r, g, b, a] }`
- * (0-1, not premultiplied); `{ "error": … }` where the reference refuses the expression (isard gives no value there).
+ * (0-1, not premultiplied), NaN as `{ "nan": true }`; `{ "error": … }` where the reference refuses the expression (isard gives no value there).
  * The tolerance is the fixture's.
  */
 
@@ -51,6 +51,8 @@ const LAYOUT = new Set(['line-cap', 'line-join', 'line-miter-limit', 'visibility
 
 /** A value as the fixture writes it */
 const written = (value: unknown): Json => {
+  // Not a number, which JSON cannot write
+  if (typeof value === 'number' && Number.isNaN(value)) return { nan: true };
   if (value instanceof spec.Color) return { rgba: value.rgb.map((c) => Number(c.toFixed(9))) };
   if (value instanceof spec.Formatted) return value.toString();
   // A pattern's image: its name (whether the sprite has it is the map's)
@@ -85,7 +87,9 @@ const evaluate = (
   zoom: number,
   feature: { type: GeometryType; properties: Properties },
 ): Json => {
-  const input = spec.isFunction(expression) ? spec.convertFunction(expression, propertySpec) : literal(expression);
+  const input = spec.isFunction(expression)
+    ? spec.convertFunction(expression, propertySpec as never)
+    : literal(expression);
   const parsed = spec.expression.createExpression(input, 'fixture', propertySpec as never);
 
   if (parsed.result !== 'success') return { error: parsed.value.map((e) => e.message).join('; ') };
@@ -401,7 +405,7 @@ const styles = STYLES.map(([name, styleFile, tileFile]) => {
         defaults[`${group}.${key}`] = written(propertySpec.default ?? null);
 
         const parsed = spec.expression.createPropertyExpression(
-          spec.isFunction(value) ? spec.convertFunction(value, propertySpec) : literal(value),
+          spec.isFunction(value) ? spec.convertFunction(value, propertySpec as never) : literal(value),
           'fixture',
           propertySpec as never,
         );
@@ -418,7 +422,7 @@ const styles = STYLES.map(([name, styleFile, tileFile]) => {
       });
       if (layer.filter === undefined) return;
 
-      const test = spec.featureFilter(layer.filter, 'fixture');
+      const test = spec.featureFilter(layer.filter as never, 'fixture');
 
       ZOOMS.forEach((zoom) => {
         features.forEach((f) => {
@@ -449,7 +453,7 @@ const fixture = {
     filter,
     ...(properties === CONTEXT ? {} : { properties }),
     ...(type === 2 ? {} : { geometryType: type }),
-    expected: spec.featureFilter(filter, 'fixture').filter({ zoom: 12 }, { type, properties } as never),
+    expected: spec.featureFilter(filter as never, 'fixture').filter({ zoom: 12 }, { type, properties } as never),
   })),
   defaults,
   styles,

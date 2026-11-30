@@ -310,7 +310,7 @@ mod tests {
             (65, 10, 16, -1, 15, 12)
         );
         assert_eq!(glyphs[0].bitmap.len(), 16 * 22);
-        assert_eq!(glyphs[1].bitmap, []);
+        assert_eq!(glyphs[1].bitmap, [0u8; 0]);
     }
 
     #[test]

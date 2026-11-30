@@ -162,6 +162,11 @@ impl TileLayer {
         (0..self.len()).map(|index| TileFeature { layer: self, index })
     }
 
+    /// Its keys, by index
+    pub fn keys(&self) -> impl ExactSizeIterator<Item = &str> {
+        self.key_text.iter().map(|&range| self.text_at(range))
+    }
+
     /// Its key at `index`
     #[must_use]
     pub fn key(&self, index: usize) -> Option<&str> {
@@ -265,6 +270,20 @@ impl<'a> TileFeature<'a> {
         self.layer.geometry_types[self.index]
     }
 
+    /// Its place in its layer
+    #[must_use]
+    pub fn index(self) -> usize {
+        self.index
+    }
+
+    /// Its properties as indices of its layer's keys and values (`TileLayer::key`, `TileLayer::value`)
+    #[must_use]
+    pub fn tags(self) -> &'a [[u32; 2]] {
+        let layer = self.layer;
+
+        &layer.tags[layer.feature_tag_start[self.index] as usize..layer.feature_tag_start[self.index + 1] as usize]
+    }
+
     /// Its id, if it has one
     #[must_use]
     pub fn id(self) -> Option<u64> {
@@ -283,11 +302,10 @@ impl<'a> TileFeature<'a> {
     /// Its properties, keys and values, in the tile's order
     pub fn properties(self) -> impl Iterator<Item = (&'a str, Value<'a>)> {
         let layer = self.layer;
-        let tags =
-            &layer.tags[layer.feature_tag_start[self.index] as usize..layer.feature_tag_start[self.index + 1] as usize];
 
         // The indices were checked against the keys and values when the layer was read
-        tags.iter()
+        self.tags()
+            .iter()
             .filter_map(|&[key, value]| Some((layer.key(key as usize)?, layer.value(value as usize)?)))
     }
 
@@ -304,6 +322,20 @@ impl<'a> TileFeature<'a> {
 ///
 /// The tile is malformed (`Error`)
 pub fn decode(bytes: &[u8], wanted: impl Fn(&str) -> bool) -> Result<Vec<TileLayer>, Error> {
+    read_tile(bytes, wanted, true)
+}
+
+/// The layers of a tile whose names `wanted` takes, their features without their geometry (no point list): what a
+/// style reads of them, read in a fraction of the time
+///
+/// # Errors
+///
+/// The tile is malformed (`Error`), but for its geometry, not read
+pub fn decode_without_geometry(bytes: &[u8], wanted: impl Fn(&str) -> bool) -> Result<Vec<TileLayer>, Error> {
+    read_tile(bytes, wanted, false)
+}
+
+fn read_tile(bytes: &[u8], wanted: impl Fn(&str) -> bool, geometry: bool) -> Result<Vec<TileLayer>, Error> {
     if u32::try_from(bytes.len()).is_err() {
         return Err(Error::TileTooLarge);
     }
@@ -315,7 +347,7 @@ pub fn decode(bytes: &[u8], wanted: impl Fn(&str) -> bool) -> Result<Vec<TileLay
         if let (3, Wire::Bytes(layer)) = (number, value)
             && wanted(&layer_name(layer)?)
         {
-            layers.push(read_layer(layer)?);
+            layers.push(read_layer(layer, geometry)?);
         }
     }
 
@@ -335,7 +367,7 @@ fn layer_name(bytes: &[u8]) -> Result<String, Error> {
     Ok(String::new())
 }
 
-fn read_layer(bytes: &[u8]) -> Result<TileLayer, Error> {
+fn read_layer(bytes: &[u8], geometry: bool) -> Result<TileLayer, Error> {
     let mut reader = Reader::new(bytes);
     let mut layer = TileLayer {
         name: String::new(),
@@ -357,7 +389,7 @@ fn read_layer(bytes: &[u8]) -> Result<TileLayer, Error> {
     while let Some((number, value)) = reader.field()? {
         match (number, value) {
             (1, Wire::Bytes(name)) => layer.name = String::from_utf8_lossy(name).into_owned(),
-            (2, Wire::Bytes(feature)) => read_feature(feature, &mut layer)?,
+            (2, Wire::Bytes(feature)) => read_feature(feature, &mut layer, geometry)?,
             (3, Wire::Bytes(key)) => {
                 let range = push_text(&mut layer.text, key);
 
@@ -395,7 +427,7 @@ fn push_text(text: &mut String, bytes: &[u8]) -> [u32; 2] {
     [start, text.len() as u32]
 }
 
-fn read_feature(bytes: &[u8], layer: &mut TileLayer) -> Result<(), Error> {
+fn read_feature(bytes: &[u8], layer: &mut TileLayer, geometry: bool) -> Result<(), Error> {
     let mut reader = Reader::new(bytes);
     let (mut id, mut geometry_type) = (None, GeometryType::Unknown);
 
@@ -413,7 +445,7 @@ fn read_feature(bytes: &[u8], layer: &mut TileLayer) -> Result<(), Error> {
                     _ => GeometryType::Unknown,
                 };
             }
-            (4, Wire::Bytes(geometry)) => read_geometry(geometry, layer)?,
+            (4, Wire::Bytes(commands)) if geometry => read_geometry(commands, layer)?,
             _ => {}
         }
     }
@@ -648,6 +680,21 @@ mod tests {
         let layers = decode(&tile(), |name| name == "place").expect("a tile");
 
         assert_eq!(layers.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["place"]);
+    }
+
+    #[test]
+    fn without_their_geometry_the_features_keep_their_types_and_properties() {
+        let (whole, bare) = (
+            decode(&tile(), |_| true).expect("a tile"),
+            decode_without_geometry(&tile(), |_| true).expect("a tile"),
+        );
+
+        for (whole, bare) in whole.iter().zip(&bare) {
+            assert_eq!(bare.geometry_types(), whole.geometry_types());
+            assert_eq!(bare.tags(), whole.tags());
+            assert_eq!(bare.points(), [[0i32; 2]; 0]);
+            assert!(bare.features().all(|f| f.geometry().len() == 0));
+        }
     }
 
     #[test]

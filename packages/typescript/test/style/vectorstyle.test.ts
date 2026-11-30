@@ -14,7 +14,6 @@ import {
   labelFont,
   type StyleLayer,
   text,
-  usesZoom,
   zoomOnly,
   zoomStops,
 } from '../../src/style/vectorstyle.ts';
@@ -24,14 +23,6 @@ import initVectorTiles from '../../src/wasm/isard_vector_tiles.js';
 // The tiles' reader, in the vector tiles module (built by `bun run build`)
 await initVectorTiles({
   module_or_path: readFileSync(join(import.meta.dir, '../../src/wasm/isard_vector_tiles_bg.wasm')),
-});
-
-test('usesZoom: whether an expression reads the zoom, however deep', () => {
-  expect(usesZoom(['>=', ['zoom'], 14])).toBe(true);
-  expect(usesZoom(['all', ['==', ['get', 'class'], 'river'], ['<', ['zoom'], 10]])).toBe(true);
-  expect(usesZoom(['==', ['get', 'class'], 'river'])).toBe(false);
-  expect(usesZoom(['==', 'class', 'river'])).toBe(false);
-  expect(usesZoom(undefined)).toBe(false);
 });
 
 const ctx: Context = {
@@ -292,6 +283,7 @@ const matches = (actual: unknown, expected: Expected, colors = 0): boolean => {
     typeof a === 'number' && (Math.abs(a - b) <= fixture.tolerance + more || (Number.isNaN(a) && Number.isNaN(b)));
 
   if (expected === null || (isRecord(expected) && 'error' in expected)) return actual === null || actual === undefined;
+  if (isRecord(expected) && expected.nan === true) return Number.isNaN(actual);
   if (isRecord(expected) && Array.isArray(expected.rgba)) {
     const rgba = color(actual);
 
@@ -315,7 +307,9 @@ const matches = (actual: unknown, expected: Expected, colors = 0): boolean => {
  * held by the same fixture in `crates/domain/layers/tests/maplibre_style.rs`)
  */
 const KNOWN_EXPRESSIONS = new Map<string, string>([
-  ...['sin', 'cos', 'tan', 'asin', 'acos', 'atan of a property'].map((n) => [n, 'not supported (#461)'] as const),
+  ...['sin', 'cos', 'tan', 'asin', 'acos', 'atan of a property', 'asin past 1: not a number'].map(
+    (n) => [n, 'not supported (#461)'] as const,
+  ),
   ...['to-rgba of a hexadecimal color', 'to-rgba of rgba()', 'to-rgba: the alpha of transparent'].map(
     (n) => [n, 'not supported (#462)'] as const,
   ),

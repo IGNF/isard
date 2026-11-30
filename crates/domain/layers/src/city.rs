@@ -1,0 +1,136 @@
+//! The city: today which buildings are landmarks, drawn as monuments (no office windows, floodlit at night). The
+//! extrusions, models and 3D Tiles come here as they are ported (`docs/contribute/target.md`).
+
+/// A box: west, north, east, south (tile units, y down)
+type Box2 = [f64; 4];
+
+/// The bounding box of a ring
+fn box_of(ring: &[[i32; 2]]) -> Box2 {
+    ring.iter().fold(
+        [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY],
+        |[x0, y0, x1, y1], &[x, y]| {
+            let (x, y) = (f64::from(x), f64::from(y));
+
+            [x0.min(x), y0.min(y), x1.max(x), y1.max(y)]
+        },
+    )
+}
+
+/// The mean of a ring's corners (its last point left out when it is the first again)
+fn middle_of(ring: &[[i32; 2]]) -> [f64; 2] {
+    let closed = ring.len() > 1 && ring.first() == ring.last();
+    let corners = &ring[..ring.len() - usize::from(closed)];
+    let n = corners.len().max(1) as f64;
+    let [x, y] = corners
+        .iter()
+        .fold([0.0, 0.0], |[x, y], &[px, py]| [x + f64::from(px), y + f64::from(py)]);
+
+    [x / n, y / n]
+}
+
+/// Whether a point lies in rings, even-odd: the holes cut out
+#[must_use]
+pub fn in_rings<'a>(rings: impl IntoIterator<Item = &'a [[i32; 2]]>, [px, py]: [f64; 2]) -> bool {
+    rings.into_iter().fold(false, |inside, ring| {
+        let n = ring.len();
+        let mut crossings = 0;
+
+        for i in 0..n {
+            let j = (i + n - 1) % n;
+            let ([xi, yi], [xj, yj]) = (ring[i].map(f64::from), ring[j].map(f64::from));
+
+            if (yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi {
+                crossings += 1;
+            }
+        }
+
+        if crossings % 2 == 1 { !inside } else { inside }
+    })
+}
+
+/// Whether a building's rings hold one of the landmarks' points
+fn holds_landmark(rings: &[&[[i32; 2]]], points: &[[f64; 2]]) -> bool {
+    let Some(outer) = rings.first() else {
+        return false;
+    };
+    let [x0, y0, x1, y1] = box_of(outer);
+
+    points
+        .iter()
+        .any(|&[px, py]| px >= x0 && px <= x1 && py >= y0 && py <= y1 && in_rings(rings.iter().copied(), [px, py]))
+}
+
+/// The buildings that are landmarks, among `buildings` (each its rings, tile units): those holding a landmark's point,
+/// and the parts of those (a building whose middle is inside one of them, or that holds one's middle: the stage tower,
+/// the dome). Their walls along each other are drawn alike, not one floodlit fighting a dark one as the view moves; a
+/// neighbour against a landmark's wall, its middle outside, is none
+#[must_use]
+pub fn landmark_buildings(buildings: &[Vec<&[[i32; 2]]>], points: &[[f64; 2]]) -> Vec<bool> {
+    let mut found: Vec<bool> = buildings.iter().map(|rings| holds_landmark(rings, points)).collect();
+
+    if !found.contains(&true) {
+        return found;
+    }
+
+    // Each building's outline read once: its box and its middle
+    let outlines: Vec<(Box2, [f64; 2])> = buildings
+        .iter()
+        .map(|rings| {
+            rings
+                .first()
+                .map_or(([0.0; 4], [0.0; 2]), |outer| (box_of(outer), middle_of(outer)))
+        })
+        .collect();
+    let holding: Vec<usize> = (0..buildings.len()).filter(|&i| found[i]).collect();
+
+    for l in holding {
+        let ([lx0, ly0, lx1, ly1], l_middle) = outlines[l];
+
+        for (i, &([x0, y0, x1, y1], middle)) in outlines.iter().enumerate() {
+            if found[i] || x1 < lx0 || x0 > lx1 || y1 < ly0 || y0 > ly1 {
+                continue;
+            }
+            if in_rings(buildings[l].iter().copied(), middle) || in_rings(buildings[i].iter().copied(), l_middle) {
+                found[i] = true;
+            }
+        }
+    }
+
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn square(x0: i32, y0: i32, x1: i32, y1: i32) -> Vec<[i32; 2]> {
+        vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+    }
+
+    #[test]
+    fn the_buildings_holding_a_landmark_and_their_parts_not_their_neighbour() {
+        let points = [[150.0, 150.0], [600.0, 600.0]];
+        let held =
+            |rings: &[Vec<[i32; 2]>]| holds_landmark(&rings.iter().map(Vec::as_slice).collect::<Vec<_>>(), &points);
+
+        assert!(held(&[square(100, 100, 200, 200)]));
+        assert!(!held(&[square(300, 300, 400, 400)]));
+        // In a courtyard: not held
+        assert!(!held(&[square(500, 500, 700, 700), square(550, 550, 650, 650)]));
+
+        // Its stage tower inside it, a wing holding its middle; not its neighbour against its wall
+        let (hall, tower, wing, neighbour) = (
+            square(100, 100, 200, 200),
+            square(170, 100, 200, 130),
+            square(120, 120, 180, 400),
+            square(200, 100, 300, 200),
+        );
+        let buildings: Vec<Vec<&[[i32; 2]]>> = [&hall, &tower, &wing, &neighbour].map(|b| vec![b.as_slice()]).into();
+
+        assert_eq!(
+            landmark_buildings(&buildings, &[[110.0, 110.0]]),
+            [true, true, true, false]
+        );
+        assert_eq!(landmark_buildings(&buildings, &[]), [false; 4]);
+    }
+}

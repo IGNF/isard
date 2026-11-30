@@ -74,7 +74,8 @@ struct SpatialTree<C> {
 
 The workshop of 26 November 2026 proposed to go from about twenty crates to ten, each cut into modules. This split is
 **Proposed (to confirm)**. The names `isard-layers` and `isard-graphic-engine` are decided (29 November 2026,
-question 8 below), and both crates exist since the vector tiles slice began.
+question 8 below), and both crates exist since the vector tiles slice began; `isard-data` exists since its second
+step (the style of each feature, `isard-data::style`).
 
 | Level | Crate | Modules |
 |---|---|---|

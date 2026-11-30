@@ -99,7 +99,12 @@ impl Features {
             layer: LayerStyle::default(),
         };
 
-        features.set_style(gpu, &isard_core::style::default_style(count));
+        if layout == Layout::VECTOR {
+            // Opaque black until the tile's styles are given
+            features.set_texels(gpu, &vec![[0.0, 0.0, 0.0, 1.0]; count * layout.texels()]);
+        } else {
+            features.set_style(gpu, &isard_core::style::default_style(count));
+        }
         features.set_values(gpu, &vec![NO_VALUE; count]);
         features.set_mask(gpu, &vec![255u8; count]);
 
@@ -131,6 +136,34 @@ impl Features {
         }
 
         gpu.write_table(&self.styles, bytemuck::cast_slice(&self.layout.pack(given)));
+    }
+
+    /// The texels of every feature (a vector tile's, packed by `isard_graphic_engine::renderer::feature_texels` in its
+    /// layout), its color the first of a feature's, its second color the last; ignored if they are not those of its
+    /// features
+    pub fn set_texels(&mut self, gpu: &dyn Gpu, texels: &[[f32; 4]]) {
+        let per = self.layout.texels();
+
+        if texels.len() != self.count * per {
+            return;
+        }
+
+        let colors = || texels.chunks_exact(per).map(|t| (t[0], t[per - 1]));
+        let first = colors().next().map(|(c, _)| c);
+
+        self.varied_colors = colors().any(|(c, _)| Some(c) != first);
+        self.translucent_style = colors().any(|(c, _)| c[3] < 1.0);
+        for (feature_translucent, (color, second)) in self.translucent.iter_mut().zip(colors()) {
+            *feature_translucent = color[3] < 1.0 || second[3] < 1.0;
+        }
+        for (key, (color, second)) in self.color_keys.iter_mut().zip(colors()) {
+            *key = color
+                .iter()
+                .chain(&second)
+                .fold(0u64, |key, c| key.rotate_left(8) ^ u64::from(c.to_bits()));
+        }
+
+        gpu.write_table(&self.styles, bytemuck::cast_slice(texels));
     }
 
     /// One value per feature; from `NO_VALUE` up (or NaN), the feature keeps its own color

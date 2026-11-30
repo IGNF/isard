@@ -24,6 +24,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   with Web Mercator's grid beside Lambert-93's and Lambert-93's rectangle shaded: the two grids part away from Paris,
   the rectangle bends; in the TypeScript version, on the globe too.
 
+- The style expressions `sin`, `cos`, `tan`, `asin`, `acos` and `atan` (#461), `to-rgba` (#462), `slice` and
+  `index-of` on texts (by their characters) and lists, negative positions included (#463), and `let` and `var` (#464),
+  as MapLibre evaluates them, in the styles of `vectorTiles().vectors()` (the Rust evaluation below). The labels, the
+  images of tiles and the page's own reading of a style (its TypeScript evaluation) do not have them yet.
+
 ### Changed
 
 - The former base's crates moved to `legacy/crates/` (`core`, `engine`, `scene`, `renderers/*`, `tiles3d`, `lidar`,
@@ -74,6 +79,26 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   error, asked for again later, the first one reported in the console; the TypeScript reader drew what it could read
   of it. A trap of the module makes its instance again with a fresh memory, where the worker used to stop
   tessellating. The module is 5.4 KB larger gzipped.
+
+- The styles of `vectorTiles().vectors()` are evaluated in Rust, the second step of the target's vector tiles slice:
+  `isard-layers::maplibre_style` (a style's layers, their expressions, legacy functions and filters compiled once per
+  style) and `isard-layers::vector_tiles::styles` (a tile's features styled style layer after style layer, their
+  landmarks in `isard-layers::city`), into the style of each feature's primitive (fill, line, circle, extrusion) of
+  `isard-data::style` (a new crate, `crates/technique/data`), packed into the texels the vector tiles' shaders read by
+  `isard-graphic-engine::renderer`. The basemap workers style a tile in one call of the vector tiles module, from the
+  tile's bytes (kept in their cache and counted in it), and the native application styles its buildings by Liberty's
+  own `fill-extrusion` layers, read from the style, where it had a style of its own. The engine takes a vector tile's
+  styles by `setVectorTileStyles` (`setFeatureStyle` no longer for them), their patterns' places in the icon atlas
+  apart; the TypeScript evaluation of the `vectors` job and the 32 floats it wrote are gone (`style/floats.ts` keeps
+  the feature layers' floats). The evaluation is checked against MapLibre's by `tests/fixtures/maplibre-style.json`
+  (`@maplibre/maplibre-gl-style-spec` 26.8.0: expressions and filters at their edges, and the values and filters of
+  Liberty, Positron and PLAN IGN on recorded tiles; made by `bun scripts/test/maplibre-style-fixture.ts`), with no
+  difference, and against the former one by `tests/fixtures/vector-tile-styles.json`. What differs from before: a
+  color interpolated between two stops is no longer rounded to 1/255; `to-number` of an empty text is 0, as in
+  MapLibre; a missing property equals `null` in an expression (`["==", ["get", "name"], null]`); a legacy `identity`
+  function gives its property. A tile of a source in another grid (`ogcSource` in another tile matrix set) is written
+  as a tile of its own for the module (`data/mvt-writer.ts`). The vector tiles module is 101 KB larger gzipped (157.4
+  KB), the engine 2.5 KB.
 
 ### Fixed
 

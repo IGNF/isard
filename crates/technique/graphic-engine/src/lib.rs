@@ -2,10 +2,13 @@
 //! meaning, no MapLibre style. The domain crates set its parameters; it never imports them.
 //!
 //! - `formats`: the generic binary formats, read without giving a map's meaning to what they hold (protobuf today)
+//! - `renderer`: what is done with the data before the GPU draws them (today the styles of a vector tile's features
+//!   packed into texels)
 //!
-//! The other modules of the engine (`spatial`, `streaming`, `scene`, `renderer`, `shaders`, `time`) come here as they
-//! are ported: see `docs/contribute/target.md`.
+//! The other modules of the engine (`spatial`, `streaming`, `scene`, `shaders`, `time`) come here as they are ported:
+//! see `docs/contribute/target.md`.
 
 #![forbid(unsafe_code)]
 
 pub mod formats;
+pub mod renderer;

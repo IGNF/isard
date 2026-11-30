@@ -445,34 +445,26 @@ fn add_vector_tile(
         min: mesh.min,
         max: mesh.max,
     };
-    let style: Vec<f32> = squares
-        .iter()
-        .flat_map(|&(_, (_, _, height, color))| {
-            let mut floats = [0.0; STYLE_FLOATS];
-
-            // The same color at either end of a vector tile's zooms
-            floats[..4].copy_from_slice(&color);
-            floats[4..8].copy_from_slice(&color);
-            floats[12..16].fill(height as f32);
-
-            floats
-        })
-        .chain(lines.iter().flat_map(|&(_, _, width, color)| {
-            let mut floats = [0.0; STYLE_FLOATS];
-
-            floats[..4].copy_from_slice(&color);
-            floats[4..8].copy_from_slice(&color);
-            floats[12..16].fill(width);
-
-            floats
-        }))
-        .collect();
+    // The fills of sublayer 0, the blocks of the others, then the lines
+    let styles = vector_tile_styles(
+        squares
+            .iter()
+            .map(|&(s, (_, _, height, color))| {
+                if s == 0 {
+                    vector_fill(color)
+                } else {
+                    vector_block(color, height as f32)
+                }
+            })
+            .chain(lines.iter().map(|&(_, _, width, color)| vector_line(color, width))),
+    );
+    let texels = isard_graphic_engine::renderer::feature_texels(&styles, &[]);
 
     layer
         .install(gpu, key, &ready, (&fills, &sublayer))
         .expect("a vector tile");
     for features in layer.features(Some(key)) {
-        features.set_style(gpu, &style);
+        features.set_texels(gpu, &texels);
     }
 }
 

@@ -6,7 +6,6 @@
 import type { RoofMode } from '../../city/roofs.ts';
 import { tilesetCoverage } from '../../city/tileset.ts';
 import type { BasemapWork, Priority } from '../../decoding/basemap/protocol.ts';
-import { FLOATS, STYLE } from '../../style/floats.ts';
 import { evaluate, isExpression, type Json, type StyleLayer, vectorKind, zoomOnly } from '../../style/vectorstyle.ts';
 import type { Drape, Placement, Quality, Tiles3dOptions } from '../../types.ts';
 import { latitude, longitude } from '../../util/geo.ts';
@@ -75,37 +74,21 @@ const miterLimit = (value: Json | undefined, zoom: number): number => {
   return Number.isFinite(v) ? v : 2;
 };
 
-/** A tile's styles with their patterns placed: each feature's pattern, as its index past one into `names`
- * (`STYLE.fillPattern`, `STYLE.linePattern`), replaced by its image's place in the icon atlas (texels) and pixel
- * ratio; none if the atlas has no such image; the atlas uploaded */
-export const placePatterns = (
-  styles: Float32Array,
-  names: readonly string[] | undefined,
-  icons: Icons,
-  prefix: string,
-): Float32Array => {
-  if (!names?.length) return styles;
-  // Thousands of features a tile: a loop
-  for (let f = 0; f + FLOATS <= styles.length; f += FLOATS) {
-    const fill = styles[f + STYLE.fillPattern] ?? 0;
-    const line = styles[f + STYLE.linePattern] ?? 0;
-    const index = fill > 0 ? fill : line;
+/** Where a tile's patterns (`names`, its styles pointing at them by index) are in the icon atlas, as the engine's
+ * `setVectorTileStyles` takes them: five numbers each, x, y, width, height (texels) and pixel ratio, zeros for an image
+ * the atlas does not have; the atlas uploaded */
+export const patternPlaces = (names: readonly string[] | undefined, icons: Icons, prefix: string): Float32Array => {
+  const places = Float32Array.from(
+    (names ?? []).flatMap((name) => {
+      const icon = icons.get(prefix + name);
 
-    if (index <= 0) continue;
+      return icon ? [icon.x, icon.y, icon.width, icon.height, icon.pixelRatio ?? 0] : [0, 0, 0, 0, 0];
+    }),
+  );
 
-    const icon = icons.get(prefix + (names[index - 1] ?? ''));
-    const place = icon ? [icon.x, icon.y, icon.width, icon.height] : [0, 0, 0, 0];
-    const ratio = icon?.pixelRatio ?? 0;
+  if (names?.length) icons.flush();
 
-    if (fill > 0) styles.set([...place, ratio], f + STYLE.size + 4);
-    else {
-      styles.set(place, f + STYLE.second);
-      styles[f + STYLE.patternRatio] = ratio;
-    }
-  }
-  icons.flush();
-
-  return styles;
+  return places;
 };
 
 /** The paint properties of the patterns `vectors()` draws, whose images come from the style's sprite */
@@ -178,8 +161,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
         : undefined,
     )
     .catch(() => undefined);
-  const placed = (styles: Float32Array, names: readonly string[] | undefined) =>
-    placePatterns(styles, names, map.icons, context.iconPrefix);
+  const placed = (names: readonly string[] | undefined) => patternPlaces(names, map.icons, context.iconPrefix);
   context.layers.push(vector);
 
   const sublayers = (list: StyleLayer[]): VectorSublayer[] => {
@@ -286,7 +268,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
   const restyleTile = async (renderer: { key: string; maxzoom: number }, k: string) => {
     const r = await ask(renderer, parseTileKey(k), true, 'auto').catch(() => undefined);
 
-    if (r && 'styles' in r) vector.setTileStyles(k, placed(r.styles, r.patterns));
+    if (r && 'styles' in r) vector.setTileStyles(k, r.styles, placed(r.patterns));
   };
   /** The tiles drawn out of the last update's view (`generation`) whose ground its tiles now all cover: gone at once,
    * not once the whole view is there (two levels drawn over each other meanwhile, through a zoom) */
@@ -334,7 +316,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
           (signal) => ask({ key, maxzoom }, t, false, nearPriority(index, 'high', 'auto'), signal),
           async (r) => {
             if (!('vectors' in r)) return;
-            await vector.setTile(k, { ...r.vectors, styles: placed(r.vectors.styles, r.vectors.patterns) });
+            await vector.setTile(k, { ...r.vectors, places: placed(r.vectors.patterns) });
             release(generation);
             // Cut under a style changed since: its styles asked for again
             if (style !== state.style) await restyleTile(await state.renderer, k);

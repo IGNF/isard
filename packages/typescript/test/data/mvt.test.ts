@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { decode, decodedBytes } from '../../src/data/mvt.ts';
+import { bytes, command, string, tile, uint, varint, zigzag } from '../../src/data/mvt-writer.ts';
 import initVectorTiles from '../../src/wasm/isard_vector_tiles.js';
 import { type LayerSummary, summary } from './mvt-fingerprint.ts';
-import { bytes, command, string, tile, uint, varint, zigzag } from './mvt-writer.ts';
 
 // The reader, in the vector tiles module (built by `bun run build`)
 await initVectorTiles({

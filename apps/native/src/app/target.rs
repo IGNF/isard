@@ -3,6 +3,7 @@
 //! The same signatures as the engine's, so that the layers are written once
 
 use isard_core::view::camera::Camera;
+use isard_data::style::TileStyles;
 use isard_wgpu::Engine;
 
 /// The map the application's layers feed
@@ -68,8 +69,8 @@ pub trait MapTarget {
         feature_sublayer: &[u16],
     ) -> Result<(), String>;
 
-    /// The style of a feature layer's features (of tile `key` of a vector layer)
-    fn set_feature_style(&mut self, id: u32, style: &[f32], key: Option<u32>);
+    /// The styles of tile `key`'s features of vector tile layer `id`, without patterns
+    fn set_vector_tile_styles(&mut self, id: u32, key: u32, styles: &TileStyles);
 
     /// An empty symbol layer; its id
     fn add_symbols(&mut self) -> Result<u32, String>;
@@ -209,8 +210,8 @@ impl MapTarget for Engine {
         )
     }
 
-    fn set_feature_style(&mut self, id: u32, style: &[f32], key: Option<u32>) {
-        Engine::set_feature_style(self, id, style, key);
+    fn set_vector_tile_styles(&mut self, id: u32, key: u32, styles: &TileStyles) {
+        Engine::set_vector_tile_styles(self, id, key, &styles.to_floats(), &[]);
     }
 
     fn add_symbols(&mut self) -> Result<u32, String> {

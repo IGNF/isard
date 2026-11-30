@@ -93,7 +93,7 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     // https://github.com/wasm-bindgen/wasm-bindgen/pull/4909. "Experimental" means it may change between versions,
     // hence wasm-bindgen pinned (Cargo.toml): read its documentation again when raising it
     bindgen: ['--experimental-reset-state-function'],
-    why: 'the vector tiles read (isard-layers), and those of `vectors()` made ready for the GPU, in the basemap workers, with the first tile',
+    why: 'the vector tiles read (isard-layers), and those of `vectors()` styled and made ready for the GPU, in the basemap workers, with the first tile',
   },
   {
     name: 'isard_grid',

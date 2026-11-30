@@ -7,10 +7,15 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "The data types the map displays and their sources: today the vector tiles' MVT read into columns, the other layers as they are ported"
+description = "The data types the map displays and their sources: today the vector tiles' MVT read into columns and their MapLibre style, the other layers as they are ported"
 
 [dependencies]
+glam.workspace = true
+isard-data = { path = "../../technique/data" }
+isard-geodesy = { path = "../geodesy" }
 isard-graphic-engine = { path = "../../technique/graphic-engine" }
+# The MapLibre style's JSON, read once per style
+serde_json.workspace = true
 
 [lints]
 workspace = true
@@ -19,9 +24,13 @@ workspace = true
 criterion.workspace = true
 # The tiles the visual tests recorded (tests/visual/fixtures/*.gz), read by the contract test, ungzipped
 flate2 = "1"
-# The contract test's fixture (tests/fixtures/mvt.json)
+# The styles read by the benchmark, their layers drawn by `vectors()` kept
 serde_json.workspace = true
 
 [[bench]]
 name = "mvt"
+harness = false
+
+[[bench]]
+name = "styles"
 harness = false

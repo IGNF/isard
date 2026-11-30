@@ -29,6 +29,8 @@ objc2-metal = { version = "0.3.2", default-features = false, features = ["std", 
 [dev-dependencies]
 # The scenes both renderers' tests draw (`legacy/crates/renderers/scenes`)
 isard-test-scenes = { path = "../scenes" }
+# A vector tile's features' styles packed into their texels, as the engine does (`renderer::feature_texels`)
+isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }
 glam = { workspace = true }
 isard-scene = { path = "../../scene", features = ["basis"] }
 isard-weather = { path = "../../weather" }

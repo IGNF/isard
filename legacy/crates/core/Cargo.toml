@@ -17,9 +17,9 @@ bytemuck = { version = "1", features = ["derive"] }
 glam = { workspace = true, features = ["bytemuck"] }
 earcut = "0.4"
 isard-geodesy = { path = "../../../crates/domain/geodesy" }
-# The protobuf reader of the glyph ranges
+# The protobuf reader of the glyph ranges; the texels a vector tile's features are packed into
 isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
-# The vector tiles' reader, exported by the vector tiles module (feature `module`)
+# The vector tiles' reader and the styles of their features, exported by the vector tiles module (feature `module`)
 isard-layers = { path = "../../../crates/domain/layers", optional = true }
 wasm-bindgen = { workspace = true, optional = true }
 js-sys = { workspace = true, optional = true }

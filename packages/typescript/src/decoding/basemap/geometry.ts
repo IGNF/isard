@@ -1,26 +1,16 @@
 /** A vector tile cut into geometry for the engine: the polygons of the extrusions, the fills, lines and buildings of
- * `vectors()` with their style per feature, made ready for the GPU by the vector tiles module */
+ * `vectors()` with their style per feature (evaluated by the vector tiles module, `isard-layers::vector_tiles::styles`),
+ * made ready for the GPU by the vector tiles module */
 
 import { clipLine, clipRing } from '../../cartography/clip.ts';
 import { type RoofMode, roofHeightOf, roofNumber, roofShapeOf } from '../../city/roofs.ts';
 import type { TileFeature, Value } from '../../data/mvt.ts';
-import { FLOATS, STYLE } from '../../style/floats.ts';
-import {
-  type Context,
-  color,
-  context,
-  filter,
-  isFeatureDependent,
-  type StyleLayer,
-  usesZoom,
-  vectorKind,
-} from '../../style/vectorstyle.ts';
+import { context, filter, vectorKind } from '../../style/vectorstyle.ts';
 import { metresAt, tileUrl } from '../../util/geo.ts';
-import { tessellateVectorTile } from '../../wasm/isard_vector_tiles.js';
-import { inRings } from './lines.ts';
-import { recoverFromTrap } from './module.ts';
+import { styleVectorTile, tessellateVectorTile, VectorStyle } from '../../wasm/isard_vector_tiles.js';
+import { loadVectorTilesModule, recoverFromTrap, vectorTilesModule } from './module.ts';
 import type { TileAt, TileMesh, TilePolygons, TileStyles, TileVectors, WorkOf } from './protocol.ts';
-import { aborted, lonLat, type Renderer, tile, value } from './tiles.ts';
+import { aborted, type Renderer, renderers, tile, tileBytes } from './tiles.ts';
 
 /**
  * The polygons of a tile's features in the renderer's fill layers (each feature once, whichever layers keep it), in
@@ -91,134 +81,11 @@ export const polygons = async (r: Renderer, work: TileAt) => {
   } satisfies TilePolygons;
 };
 
-/** OpenMapTiles' classes of points of interest whose building is a landmark */
-const LANDMARKS = new Set(['theatre', 'museum', 'place_of_worship', 'castle', 'monument', 'attraction', 'town_hall']);
-
-/** The landmarks of a tile: its points of interest of `LANDMARKS` (x, y interleaved, tile units) */
-export const landmarksOf = (layers: Map<string, { features: TileFeature[] }> | undefined): number[] =>
-  (layers?.get('poi')?.features ?? [])
-    .filter((f) => f.type === 1 && LANDMARKS.has(String(f.properties.class)))
-    .flatMap((f) => f.geometry.flatMap((ring) => Array.from(ring)));
-
-/** The bounding box of a ring (x, y interleaved): west, north, east, south */
-const boxOf = (ring: ArrayLike<number>): [number, number, number, number] => {
-  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-
-  for (let i = 0; i + 1 < ring.length; i += 2) {
-    [x0, y0] = [Math.min(x0, ring[i] ?? 0), Math.min(y0, ring[i + 1] ?? 0)];
-    [x1, y1] = [Math.max(x1, ring[i] ?? 0), Math.max(y1, ring[i + 1] ?? 0)];
-  }
-
-  return [x0, y0, x1, y1];
-};
-
-/** Whether a building's rings (tile units) hold one of the landmarks' points */
-export const holdsLandmark = (rings: readonly ArrayLike<number>[], points: readonly number[]): boolean => {
-  if (points.length === 0) return false;
-
-  const [x0, y0, x1, y1] = boxOf(rings[0] ?? []);
-
-  for (let i = 0; i + 1 < points.length; i += 2) {
-    const [px, py] = [points[i] ?? 0, points[i + 1] ?? 0];
-
-    if (px >= x0 && px <= x1 && py >= y0 && py <= y1 && inRings(rings, px, py)) return true;
-  }
-
-  return false;
-};
-
-/** The mean of a ring's corners (its last point left out when it is the first again) */
-const middleOf = (ring: ArrayLike<number>): [number, number] => {
-  const closed = ring.length > 2 && ring[0] === ring[ring.length - 2] && ring[1] === ring[ring.length - 1];
-  const n = Math.max(1, ring.length / 2 - (closed ? 1 : 0));
-  let [x, y] = [0, 0];
-
-  for (let i = 0; i < n; i += 1) [x, y] = [x + (ring[i * 2] ?? 0), y + (ring[i * 2 + 1] ?? 0)];
-
-  return [x / n, y / n];
-};
-
-/**
- * The buildings of a layer that are landmarks: those holding a landmark's point (`holdsLandmark`), and the parts of
- * those (a building whose middle is inside one of them, or that holds one's middle: the stage tower, the dome). Their
- * walls along each other drawn alike, not one floodlit fighting a dark one as the view moves; a neighbour against a
- * landmark's wall, its middle outside, is none
- */
-export const landmarkBuildings = (features: readonly TileFeature[], points: readonly number[]): Set<TileFeature> => {
-  const polygons = features.filter((f) => f.type === 3);
-  const holding = polygons.filter((f) => holdsLandmark(f.geometry, points));
-  const found = new Set(holding);
-
-  if (holding.length === 0) return found;
-
-  // Each building's outline read once (its point lists are views made as they are read): its box and its middle
-  const outlines = polygons.map((f) => {
-    const outer = f.geometry[0] ?? [];
-
-    return { f, box: boxOf(outer), middle: middleOf(outer) };
-  });
-
-  outlines
-    .filter(({ f }) => found.has(f))
-    .forEach((l) => {
-      const [lx0, ly0, lx1, ly1] = l.box;
-      const rings = l.f.geometry;
-
-      outlines.forEach(({ f, box: [x0, y0, x1, y1], middle }) => {
-        if (found.has(f) || x1 < lx0 || x0 > lx1 || y1 < ly0 || y0 > ly1) return;
-        if (inRings(rings, ...middle) || inRings(f.geometry, ...l.middle)) found.add(f);
-      });
-    });
-
-  return found;
-};
-
-/** The features a kind of sublayer draws, by their type (1 point, 2 line, 3 polygon): lines from lines and polygons'
- * rings, circles from points, fills and blocks from polygons */
-const DRAWS: Record<NonNullable<ReturnType<typeof vectorKind>>, (type: number) => boolean> = {
-  line: (type) => type !== 1,
-  circle: (type) => type === 1,
-  fill: (type) => type === 3,
-  extrusion: (type) => type === 3,
-};
-
 /** A building's roof for the engine: its shape's number (`roofShapeOf`; 0 none) and height (`roofHeightOf`) */
 export const roofOf = (properties: Record<string, Value>, mode: RoofMode): [number, number] => {
   const shape = roofShapeOf(properties, mode);
 
   return [shape === undefined ? 0 : (roofNumber(shape) ?? 0), roofHeightOf(properties)];
-};
-
-/** The last zoom a tile of the deepest level is drawn at (stretched past it) */
-const LAST_ZOOM = 24;
-
-/**
- * The zooms a feature shows over by its layer's filter, as MapLibre evaluates a filter (at the whole zoom under the
- * camera's): its filter at each whole zoom of the range a tile of level `z` is drawn over (`z - 1` to `last`), from
- * the first where it holds to past the last (open at the ends of the range, `[0, 0]` for a filter that does not read
- * the zoom); undefined if it holds at none
- */
-export const filterZooms = (
-  layer: StyleLayer,
-  feature: TileFeature,
-  z: number,
-  last: number,
-): [number, number] | undefined => {
-  if (!usesZoom(layer.filter)) return filter(layer.filter, context(feature, z)) ? [0, 0] : undefined;
-
-  let from: number | undefined;
-  let to = 0;
-
-  for (let k = z - 1; k <= last; k += 1) {
-    if (filter(layer.filter, context(feature, k))) {
-      from ??= k;
-      to = k + 1;
-    } else if (from !== undefined) {
-      break;
-    }
-  }
-
-  return from === undefined ? undefined : [from <= z - 1 ? 0 : from, to > last ? 99 : to];
 };
 
 /** Tile units of a quarter pixel (a tile is drawn 512 pixels across at its zoom): what lines are simplified to */
@@ -264,12 +131,6 @@ export const simplifyLine = (line: ArrayLike<number>, tolerance: number): number
   return Array.from(line).filter((_, i) => keep[i >> 1] === 1);
 };
 
-/** The zooms a tile of level `z` is styled at: the range it is drawn over, and deeper for the deepest level, which
- * the map stretches past it */
-const styleZooms = (z: number, deepest: number): [number, number, number, number] => {
-  return z >= deepest ? [z - 0.5, z + 1, z + 3, z + 6] : [z - 0.5, z - 1 / 6, z + 1 / 6, z + 0.5];
-};
-
 /**
  * The geometry of a feature of a tile of the source's level in the units of its tile `d` levels deeper at (`ox`, `oy`)
  * among the `2^d × 2^d` it holds (overzoom); undefined if none of it lies in that tile (its points' bounds outside
@@ -307,118 +168,6 @@ const overzoomed = (
   if (maxX <= 0 || maxY <= 0 || minX >= extent || minY >= extent) return undefined;
 
   return geometry.map((part) => Array.from(part, (v, i) => v * scale - (i % 2 === 0 ? x0 : y0)));
-};
-
-/** The styles of a tile's styled features, as `TileStyles` gives them, with their properties and sublayers */
-const styleSink = (zooms: [number, number, number, number]) => {
-  const styles: number[] = [];
-  /** The names of the fills' patterns (`fill-pattern`), a styled feature giving its own as its index past one */
-  const patterns: string[] = [];
-  const properties: Record<string, Value>[] = [];
-  const sublayer: number[] = [];
-
-  /** A styled feature: its style, properties and sublayer (`outline`: a fill's outline, a line of 1 pixel in its
-   * `fill-outline-color`); its number */
-  const add = (
-    s: number,
-    layer: StyleLayer,
-    ctx: Context,
-    props: Record<string, Value>,
-    shown: [number, number],
-    outline = false,
-  ): number => {
-    const at = (key: string, fallback: unknown, zoom: number) => value(layer, 'paint', key, { ...ctx, zoom }, fallback);
-    // An opacity of the zoom only is the sublayer's, evaluated at the camera's zoom (the same across tiles of other
-    // levels); one of the features is folded into their color
-    const opacityKey = `${layer.type}-opacity`;
-    const ownOpacity = isFeatureDependent(layer.paint?.[opacityKey]);
-    /** The color at a zoom, its own opacity folded in */
-    const paintAt = (zoom: number): number[] => {
-      const [r, g, b, a] = color(at(outline ? 'fill-outline-color' : `${layer.type}-color`, '#000', zoom)) ?? [
-        0, 0, 0, 1,
-      ];
-
-      return [r, g, b, a * (ownOpacity ? Number(at(opacityKey, 1, zoom)) : 1)];
-    };
-    const out = new Array<number>(FLOATS).fill(0);
-
-    // The color at the first and at the last zoom of the range the tile is drawn over (at the second for a tile of the
-    // source's deepest level, styled over six levels past it: the engine mixes the two up to that zoom, see
-    // `u_zoom_colors`): a color interpolated by zoom changes smoothly across tiles of other levels
-    const colorEnd = zooms[3] - zooms[0] > 1.5 ? zooms[1] : zooms[3];
-
-    out.splice(STYLE.color, 8, ...paintAt(zooms[0]), ...paintAt(colorEnd));
-    out.splice(STYLE.range, 2, ...shown);
-    if (!outline && ['fill', 'background', 'line', 'fill-extrusion'].includes(layer.type)) {
-      // Its pattern in the middle of the tile's zooms: its name's index past one (the page puts its place in the icon
-      // atlas)
-      const name = at(`${layer.type}-pattern`, '', (zooms[0] + colorEnd) / 2);
-
-      if (typeof name === 'string' && name) {
-        const known = patterns.indexOf(name);
-
-        out[layer.type === 'fill' || layer.type === 'background' ? STYLE.fillPattern : STYLE.linePattern] =
-          (known >= 0 ? known : patterns.push(name) - 1) + 1;
-      }
-    }
-    if (layer.type === 'circle') {
-      // A circle's colors in the middle of the tile's zooms: its second color is its stroke's, not the color at the
-      // end of the range
-      const middle = (zooms[0] + colorEnd) / 2;
-      const [r, g, b, a] = color(at('circle-stroke-color', '#000', middle)) ?? [0, 0, 0, 1];
-
-      out.splice(STYLE.color, 8, ...paintAt(middle), r, g, b, a * Number(at('circle-stroke-opacity', 1, middle)));
-    }
-    zooms.forEach((zoom, k) => {
-      out[STYLE.size + k] = zoom;
-      // A fill's outline: one pixel wide, as MapLibre draws it
-      if (outline) {
-        out[STYLE.size + 4 + k] = 1;
-
-        return;
-      }
-      // A circle: its radius and stroke width
-      if (layer.type === 'circle') {
-        out[STYLE.size + 4 + k] = Math.max(0, Number(at('circle-radius', 5, zoom)) || 0);
-        out[STYLE.size2 + k] = zoom;
-        out[STYLE.size2 + 4 + k] = Math.max(0, Number(at('circle-stroke-width', 0, zoom)) || 0);
-
-        return;
-      }
-      // A building: its height and base height (metres) at the same zooms
-      if (layer.type === 'fill-extrusion') {
-        out[STYLE.size + 4 + k] = Math.max(0, Number(at('fill-extrusion-height', 0, zoom)) || 0);
-        out[STYLE.size2 + k] = zoom;
-        out[STYLE.size2 + 4 + k] = Math.max(0, Number(at('fill-extrusion-base', 0, zoom)) || 0);
-
-        return;
-      }
-      if (layer.type !== 'line') return;
-
-      // Its blur in the middle of the tile's zooms (CSS pixels)
-      if (k === 0) out[STYLE.blur] = Math.max(0, Number(at('line-blur', 0, (zooms[0] + colorEnd) / 2)) || 0);
-
-      const width = Number(at('line-width', 1, zoom));
-      const gap = Number(at('line-gap-width', 0, zoom));
-
-      out[STYLE.size + 4 + k] = Math.max(0, gap > 0 ? gap + 2 * width : width);
-      // Its offset to the right of the line (CSS pixels), the second size
-      out[STYLE.size2 + k] = zoom;
-      out[STYLE.size2 + 4 + k] = Number(at('line-offset', 0, zoom)) || 0;
-    });
-    styles.push(...out);
-    properties.push(props);
-    sublayer.push(s);
-
-    return properties.length - 1;
-  };
-
-  /** A styled feature's building marked a landmark (1: drawn as a monument, no office windows, floodlit at night) */
-  const landmark = (f: number) => {
-    styles[f * FLOATS + STYLE.landmark] = 1;
-  };
-
-  return { add, landmark, styles, patterns, properties, sublayer };
 };
 
 /** The fills, lines and circles of the tile (`x`, `y` of `n` across) cut for the engine, sublayer after sublayer */
@@ -580,16 +329,54 @@ const geometrySink = (x: number, y: number, n: number) => {
   };
 };
 
+/** Operators of the styles' expressions the module does not know, already reported */
+const unsupported = new Set<string>();
+
+/** A renderer's layers compiled by the vector tiles module: once, and again after a trap of the module (the objects of
+ * its former instance gone with it); an operator it does not know reported once */
+const compiledStyle = (r: Renderer): VectorStyle => {
+  if (r.style?.instance === vectorTilesModule.instance) return r.style.value;
+
+  const value = new VectorStyle(JSON.stringify(r.layers));
+
+  value
+    .unsupported()
+    .filter((op) => !unsupported.has(op))
+    .forEach((op) => {
+      unsupported.add(op);
+      console.warn(`isard: the style expression "${op}" is not supported`);
+    });
+  r.style = { value, instance: vectorTilesModule.instance };
+
+  return value;
+};
+
+/** A call of the vector tiles module; a trap of it (its instance made again) an error of the tile */
+const moduleCall = <T>(tileAt: string, call: () => T): T => {
+  try {
+    return call();
+  } catch (error) {
+    if (recoverFromTrap(error)) {
+      throw new Error(`isard: the vector tiles module trapped styling the vector tile ${tileAt}`, { cause: error });
+    }
+
+    throw error;
+  }
+};
+
+/** A styled feature's source layer, written as `StyledVectorTile.features` writes a background's */
+const BACKGROUND = 0xffff_ffff;
+
 /**
- * Goes through a tile's features in the renderer's layers as `vectors()` draws them: each one styled, and cut to the
- * tile into `geometry` when given. A tile past the source's deepest level is cut from its tile there (overzoom);
- * undefined if the request was aborted
+ * A tile's features in the renderer's layers as `vectors()` draws them, styled by the vector tiles module (from the
+ * bytes of the tile of the source's deepest level past it: overzoom), and cut to the tile into `geometry` when given,
+ * in the same order; undefined if the request was aborted
  */
-const cut = async (
+const styled = async (
   r: Renderer,
   work: WorkOf<'vectors'>,
   geometry?: ReturnType<typeof geometrySink>,
-): Promise<ReturnType<typeof styleSink> | undefined> => {
+): Promise<(TileStyles & Pick<TileVectors, 'properties' | 'sublayer'>) | undefined> => {
   const { z, x, y, id, priority, deepest = r.maxzoom, roofs: roofMode = 'data', covered = [] } = work;
   // Past the source's deepest level: cut from its tile there
   const d = Math.max(0, z - r.maxzoom);
@@ -598,130 +385,91 @@ const cut = async (
   const layers = await tile(tileUrl(r.tiles, vz, vx, vy), priority);
 
   if (aborted.has(id)) return undefined;
+  if (!(await loadVectorTilesModule()))
+    throw new Error(`isard: no vector tiles module to style the tile ${z}/${x}/${y}`);
 
-  const landmarks = landmarksOf(layers);
-  /** The landmarks' buildings by source layer, found once for the style layers drawing it */
-  const landmarkSets = new Map<readonly TileFeature[], Set<TileFeature>>();
-  const landmarksIn = (features: readonly TileFeature[]) => {
-    const found =
-      landmarkSets.get(features) ?? (landmarks.length > 0 ? landmarkBuildings(features, landmarks) : new Set());
+  const at = `${z}/${x}/${y}`;
+  // No tile there: its backgrounds alone
+  const bytes = (layers && tileBytes.get(layers)) ?? new Uint8Array();
+  // The renderer restyled or dropped while the tile was fetched (its style freed): one compiled for this tile alone
+  const live = renderers.get(work.key) === r;
+  // Styled and read in a few calls, then freed (not after a trap: the objects went with the module's instance). Only a
+  // trap can fail here: the tile's bytes were read whole when they came
+  const out = moduleCall(at, () => {
+    const style = live ? compiledStyle(r) : new VectorStyle(JSON.stringify(r.layers));
+    const t = styleVectorTile(style, bytes, z, x, y, r.maxzoom, deepest, Float64Array.from(covered));
+    const read = {
+      styles: t.styles(),
+      patterns: t.patterns(),
+      features: geometry ? t.features() : new Uint32Array(),
+      names: geometry ? t.layerNames() : [],
+    };
 
-    landmarkSets.set(features, found);
+    t.free();
+    if (!live) style.free();
 
-    return found;
-  };
-  /** Whether a raised building stands where 3D buildings take its place: its first point in a box of `covered` */
-  const replaced = (feature: TileFeature, extent: number) => {
-    if (covered.length === 0) return false;
+    return read;
+  });
+  const properties: Record<string, Value>[] = [];
+  const sublayer: number[] = [];
+  let next = 0;
 
-    const first = feature.geometry[0];
-    const [px, py] = [first?.[0] ?? 0, first?.[1] ?? 0];
-    const [lon, lat] = lonLat(vz, vx, vy, extent, px, py);
+  for (let f = 0; geometry && f * 4 < out.features.length; f += 1) {
+    const [s = 0, l = 0, index = 0, outline = 0] = out.features.subarray(f * 4, f * 4 + 4);
 
-    for (let i = 0; i + 3 < covered.length; i += 4) {
-      if (lon >= (covered[i] ?? 0) && lat >= (covered[i + 1] ?? 0) && lon <= (covered[i + 2] ?? 0)) {
-        if (lat <= (covered[i + 3] ?? 0)) return true;
-      }
+    // The sublayers up to this feature's start
+    for (; next <= s; next += 1) geometry.sublayer();
+    sublayer.push(s);
+    if (l === BACKGROUND) {
+      properties.push({});
+      geometry.background(f);
+      continue;
     }
 
-    return false;
-  };
-  const styled = styleSink(styleZooms(z, Math.max(deepest, r.maxzoom)));
-  // The last whole zoom the tile is drawn at: its own, or every one past the deepest level, where it is stretched
-  const last = z >= Math.max(deepest, r.maxzoom) ? LAST_ZOOM : z;
+    const data = layers?.get(out.names[l] ?? '');
+    const feature = data?.features[index];
 
-  r.layers.forEach((layer, s) => {
-    geometry?.sublayer();
+    properties.push(feature?.properties ?? {});
+    if (!data || !feature) continue;
 
-    const kind = vectorKind(layer);
-    // A fill's outline, drawn over it as lines of its sublayer (the rings as they come, past the tile's edge cut away:
-    // no line along the edge)
-    const outlined =
-      layer.type === 'fill' &&
-      layer.paint?.['fill-outline-color'] !== undefined &&
-      layer.paint?.['fill-antialias'] !== false;
+    // In the units of the tile asked for (the same as the source's but past its deepest level)
+    const parts = d > 0 ? overzoomed(feature.geometry, data.extent, d, ox, oy) : feature.geometry;
+    const kind = vectorKind(r.layers[s] ?? { id: '', type: '' });
 
-    if (!kind) return;
-    if (layer.type === 'background') {
-      // Styled even without geometry: the restyled styles number the same features
-      const f = styled.add(s, layer, { zoom: z, properties: {}, type: 'Unknown' }, {}, [0, 0]);
-
-      geometry?.background(f);
-
-      return;
-    }
-
-    const data = layers?.get(layer['source-layer'] ?? '');
-
-    data?.features.forEach((feature) => {
-      if (!DRAWS[kind](feature.type)) return;
-
-      if (kind === 'extrusion' && replaced(feature, data.extent)) return;
-
-      const ctx = context(feature, z);
-      const shown = filterZooms(layer, feature, z, last);
-
-      if (!shown) return;
-
-      // In the units of the tile asked for (the same as the source's but past its deepest level)
-      const parts = d > 0 ? overzoomed(feature.geometry, data.extent, d, ox, oy) : feature.geometry;
-
-      if (!parts) return;
-
-      const f = styled.add(s, layer, ctx, feature.properties, shown);
-      const o = outlined ? styled.add(s, layer, ctx, feature.properties, shown, true) : -1;
-
-      // A landmark's building or one of its parts (in the source tile's units, as the points)
-      if (kind === 'extrusion' && landmarksIn(data.features).has(feature)) styled.landmark(f);
-      if (!geometry) return;
-      if (kind === 'circle') {
-        geometry.circles(parts, f, data.extent);
-
-        return;
-      }
-      if (kind === 'line') {
-        // A polygon's rings, closed: its outline
-        geometry.lines(parts, feature.type === 3, f, data.extent);
-
-        return;
-      }
-      if (o >= 0) geometry.lines(parts, true, o, data.extent);
-
+    if (!parts) continue;
+    if (kind === 'circle') geometry.circles(parts, f, data.extent);
+    // A polygon's rings, closed: its outline (a fill's in a line of its sublayer)
+    else if (kind === 'line' || outline === 1)
+      geometry.lines(parts, outline === 1 || feature.type === 3, f, data.extent);
+    else {
       const roof: [number, number] = kind === 'extrusion' ? roofOf(feature.properties, roofMode) : [0, Number.NaN];
 
       geometry.polygons(parts, f, roof, data.extent);
-    });
-  });
+    }
+  }
+  for (; geometry && next < r.layers.length; next += 1) geometry.sublayer();
 
-  return styled;
+  return { styles: out.styles, patterns: out.patterns, properties, sublayer: Uint16Array.from(sublayer) };
 };
 
 /** The styles alone of a tile's features in the renderer's layers, as `tileVectors` gives them (its paint changed:
  * the same features, in the same order) */
 export const tileStyles = async (r: Renderer, work: WorkOf<'vectors'>): Promise<TileStyles | undefined> => {
-  const styled = await cut(r, work);
+  const out = await styled(r, work);
 
-  return styled && { styles: Float32Array.from(styled.styles), patterns: styled.patterns };
+  return out && { styles: out.styles, patterns: out.patterns };
 };
 
 /**
  * The fills, lines, circles and buildings of a tile's features in the renderer's layers, cut to the tile, in Mercator
- * [0, 1], each with its style (color, its opacity folded in; a line's width, its gap folded in as the casing drawn by
- * `draw`; at four zooms over the range the tile is drawn at)
+ * [0, 1], each with its style (`isard_data::style`: its primitive's values at four zooms over the range the tile is
+ * drawn at)
  */
 export const tileVectors = async (r: Renderer, work: WorkOf<'vectors'>): Promise<TileVectors | undefined> => {
   const geometry = geometrySink(work.x, work.y, 2 ** work.z);
-  const styled = await cut(r, work, geometry);
+  const out = await styled(r, work, geometry);
 
-  if (!styled) return undefined;
-
-  return {
-    ...geometry.done(),
-    styles: Float32Array.from(styled.styles),
-    patterns: styled.patterns,
-    properties: styled.properties,
-    sublayer: Uint16Array.from(styled.sublayer),
-  } satisfies TileVectors;
+  return out && { ...geometry.done(), ...out };
 };
 
 /** A cut tile made ready for the GPU by the vector tiles module (`raised`: per sublayer, whether its polygons are

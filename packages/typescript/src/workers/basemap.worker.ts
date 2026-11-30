@@ -194,7 +194,12 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
     return;
   }
   if (data.type === 'init') {
+    const restyled = renderers.get(data.key);
+
     if (data.workers !== undefined) cache.capacity = cacheShare(data.workers, data.cached);
+    // A renderer restyled (`again`): its former style in the vector tiles module freed (a tile on its way compiles its
+    // own, `geometry.ts`)
+    if (restyled?.style?.instance === vectorTilesModule.instance) restyled.style.value.free();
     renderers.set(data.key, {
       tiles: data.tiles,
       maxzoom: data.maxzoom,
@@ -208,10 +213,13 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
     return;
   }
   if (data.type === 'drop') {
-    // Its copy of the sprites
-    renderers.get(data.key)?.sprites.forEach((sprite) => {
+    const r = renderers.get(data.key);
+
+    // Its copy of the sprites, and its style in the vector tiles module (but one of an instance gone with a trap)
+    r?.sprites.forEach((sprite) => {
       sprite.image.close();
     });
+    if (r?.style?.instance === vectorTilesModule.instance) r.style.value.free();
     renderers.delete(data.key);
 
     return;

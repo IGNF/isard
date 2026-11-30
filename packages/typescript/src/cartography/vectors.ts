@@ -9,7 +9,6 @@ import type { Tiles3dLayer } from '../city/tiles3d.ts';
 import { type Feature, type Size, stops } from '../data/features.ts';
 import type { TileVectors } from '../decoding/basemap/protocol.ts';
 import { Layer, sendDrape } from '../layers/layers.ts';
-import { FLOATS } from '../style/floats.ts';
 import type { Drape, LayerHost } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { RasterLayer } from './raster.ts';
@@ -210,21 +209,23 @@ export class VectorLayer extends Layer {
     return key;
   }
 
-  /** @internal New styles of a tile's features, as the workers evaluated them (the same features) */
-  setTileStyles(tile: string, styles: Float32Array): void {
+  /** @internal New styles of a tile's features, as the workers evaluated them (the same features: the engine ignores
+   * others), their patterns' places in the icon atlas (`patternPlaces`) */
+  setTileStyles(tile: string, styles: Float32Array, places: Float32Array): void {
     const waiting = this.queue.get(tile);
 
     // Not uploaded yet: uploaded with them
     if (waiting) {
-      if (styles.length === waiting.vectors.properties.length * FLOATS) waiting.vectors.styles = styles;
+      waiting.vectors.styles = styles;
+      waiting.vectors.places = places;
 
       return;
     }
 
     const t = this.tiles.get(tile);
 
-    if (!t || styles.length !== t.vectors.properties.length * FLOATS) return;
-    this.map.engine.setFeatureStyle(this.id, styles, t.key);
+    if (!t) return;
+    this.map.engine.setVectorTileStyles(this.id, t.key, styles, places);
     this.map.requestRender();
   }
 
@@ -375,7 +376,7 @@ export class VectorLayer extends Layer {
 
   /** A tile to the engine: its mesh uploaded as it is, or without one its geometry, which the engine makes ready */
   private sendTile(engine: Engine, id: number, key: number, vectors: TileVectors): void {
-    const { fills, lines, circles, styles, sublayer, mesh } = vectors;
+    const { fills, lines, circles, styles, places, sublayer, mesh } = vectors;
 
     if (mesh) {
       engine.setVectorTileMesh(
@@ -423,7 +424,7 @@ export class VectorLayer extends Layer {
     }
     // The circles' points, once the tile is there
     if (circles) engine.setVectorTilePoints(id, key, circles.points, circles.feature, circles.circleStart);
-    engine.setFeatureStyle(id, styles, key);
+    engine.setVectorTileStyles(id, key, styles, places ?? new Float32Array());
   }
 
   /** @internal */

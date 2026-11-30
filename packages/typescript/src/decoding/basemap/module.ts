@@ -1,12 +1,15 @@
 /** The vector tiles module of the basemap workers (`isard_vector_tiles_bg.wasm`): where it is, as the page says
  * (`vectorTilesModule`), its loading, once, and its instance made again after a trap. It reads the vector tiles
- * (`data/mvt.ts`) and makes their geometry ready for the GPU (`geometry.ts`) */
+ * (`data/mvt.ts`), styles their features and makes their geometry ready for the GPU (`geometry.ts`) */
 
 import { request } from '../../util/fetch.ts';
 import initVectorTiles, { __wbg_reset_state } from '../../wasm/isard_vector_tiles.js';
 
-/** Where the module is, once loaded whether it works, and whether a trap was reported already */
-export const vectorTilesModule: { url?: string; ready?: Promise<boolean>; trapped?: boolean } = {};
+/** Where the module is, once loaded whether it works, whether a trap was reported already, and its instance (counted
+ * up at each trap: what an object of the module was made by, gone after the trap) */
+export const vectorTilesModule: { url?: string; ready?: Promise<boolean>; trapped?: boolean; instance: number } = {
+  instance: 0,
+};
 
 /** The module loaded, once; false without one or if it failed (reported here, once) */
 export const loadVectorTilesModule = (): Promise<boolean> => {
@@ -47,6 +50,7 @@ export const recoverFromTrap = (error: unknown): boolean => {
     console.warn('isard: the vector tiles module trapped, its instance made again (further traps not reported)', error);
   }
   vectorTilesModule.trapped = true;
+  vectorTilesModule.instance += 1;
   __wbg_reset_state();
 
   return true;
