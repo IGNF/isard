@@ -247,7 +247,10 @@ export const BUDGETS = {
    * `geodesy/crs.ts` on it), embedded in base64 in a module of the package and compiled at its import, with its bindings */
   // 32  set at the single implementation of the projections (#499): 30.4 KB measured (20 KB of WebAssembly, 27
   //     in base64, its bindings 3)
-  isard_geodesy: 32,
+  // 78.5 UTM and MGRS, a .prj's CRS and the coordinate grids computed there, the SDK's TypeScript of them removed
+  //      (`isard_geodesy::{mgrs, wkt, file_crs}`, `isard_layers::coordinate_grids`; slice 10 of the migration):
+  //      74.6 KB measured, the WebAssembly 119 KB raw (55 before)                                           +46.5
+  isard_geodesy: 78.5,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */

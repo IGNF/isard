@@ -19,12 +19,18 @@ import {
 import { applyViewshed, viewshedObservers } from './analysis/viewshed.ts';
 import { BasemapLayers } from './cartography/basemap-layers.ts';
 import { SEA } from './cartography/basemaps.ts';
-import { addCrsGrid, type CrsGrid, type CrsGridOptions } from './cartography/crs-grid.ts';
+import {
+  addCrsGrid,
+  addMgrsGrid,
+  type CrsGrid,
+  type CrsGridOptions,
+  type MgrsGrid,
+  type MgrsGridOptions,
+} from './cartography/coordinate-grids.ts';
 import { type GeoPackageOptions, geoPackageLayers } from './cartography/geopackage.ts';
 import { IGN_PRESETS } from './cartography/geoplateforme.ts';
 import type { Glyphs } from './cartography/glyphs.ts';
 import type { Icons, ImageOptions, Pixels } from './cartography/icons.ts';
-import { addMgrsGrid, type MgrsGrid, type MgrsGridOptions } from './cartography/mgrs-grid.ts';
 import { type NitfOptions, nitfLayers } from './cartography/nitflayer.ts';
 import { type MbtilesOptions, mbtilesLayer, type PmtilesOptions, pmtilesLayer } from './cartography/pmtileslayer.ts';
 import { RasterLayer } from './cartography/raster.ts';

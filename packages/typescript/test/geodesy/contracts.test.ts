@@ -6,12 +6,10 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { addCrsGrid } from '../../src/cartography/crs-grid.ts';
-import { addMgrsGrid } from '../../src/cartography/mgrs-grid.ts';
+import { addCrsGrid, addMgrsGrid } from '../../src/cartography/coordinate-grids.ts';
 import type { Feature } from '../../src/data/features.ts';
-import { getCrs } from '../../src/geodesy/crs.ts';
-import { fromMgrs, toMgrs, toUtm, utmZone } from '../../src/geodesy/mgrs.ts';
-import { crsOfWkt } from '../../src/geodesy/prj.ts';
+import { crsOfWkt, getCrs } from '../../src/geodesy/crs.ts';
+import { fromMgrs, toMgrs, toUtm, utmZone } from '../../src/geodesy/geodesy.api.ts';
 
 const read = <T>(name: string): T =>
   JSON.parse(readFileSync(join(import.meta.dir, '../../../../tests/fixtures', name), 'utf8')) as T;
@@ -118,7 +116,11 @@ interface GridFixture {
 
 /** A map over `bounds`, its layers recording their first data */
 const host = (bounds: Bounds, perPixel: number) => {
-  const drawn: { lines: Feature[][]; labels: Feature[][]; fills: Feature[][] } = { lines: [], labels: [], fills: [] };
+  const drawn: { lines: Feature[][]; labels: Feature<Partial<Label>>[][]; fills: Feature[][] } = {
+    lines: [],
+    labels: [],
+    fills: [],
+  };
   const layer = (kind: 'lines' | 'labels' | 'fills') => (o: { data: Feature[] }) => {
     drawn[kind].push(o.data);
 
@@ -146,7 +148,7 @@ const gap = (a: unknown, b: unknown): number => {
 
 const coordinates = (features: Feature[] | undefined) =>
   (features ?? []).map((f) => (f.geometry && 'coordinates' in f.geometry ? f.geometry.coordinates : []));
-const labelsOf = (features: Feature[] | undefined) =>
+const labelsOf = (features: Feature<Partial<Label>>[] | undefined) =>
   (features ?? []).map((f) => ({
     at: f.geometry && 'coordinates' in f.geometry ? f.geometry.coordinates : [],
     ...f.properties,

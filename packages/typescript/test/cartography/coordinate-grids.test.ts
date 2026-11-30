@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { addCrsGrid, type CrsGridHost } from '../../src/cartography/crs-grid.ts';
+import { addCrsGrid, type CrsGridHost } from '../../src/cartography/coordinate-grids.ts';
 import type { Feature } from '../../src/data/features.ts';
 import { getCrs } from '../../src/geodesy/crs.ts';
 import { typedCoordinates } from '../../src/ui/search.ts';

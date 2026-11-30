@@ -831,6 +831,8 @@ version = "2.38.1"
 dependencies = [
  "glam",
  "isard-geodesy",
+ "isard-layers",
+ "js-sys",
  "wasm-bindgen",
 ]
 

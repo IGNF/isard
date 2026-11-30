@@ -12,6 +12,8 @@ follows.
 | The ellipsoids, ECEF and east-north-up frames | `crates/domain/geodesy/src/body.rs` |
 | The projections (Lambert conformal conic, polar stereographic, transverse Mercator) on any ellipsoid, their meridians' convergence and scale factor | `crates/domain/geodesy/src/projection/` (`conic.rs`, `transverse.rs`, `ellipsoid.rs`) |
 | The CRSs built in, by EPSG code or name | `crates/domain/geodesy/src/crs.rs` |
+| UTM and MGRS: zones, latitude bands, 100 km squares, a position written and read | `crates/domain/geodesy/src/mgrs.rs` |
+| The CRS a file says it is in, and a `.prj`'s CRS (WKT read into a projection) | `crates/domain/geodesy/src/file_crs.rs`, `wkt.rs` |
 | The geoid grids | `crates/domain/geodesy/data/geoid/grids.json` (the manifest) and `<name>.bin` (the nodes), read by `geoid.rs` |
 | A vehicle's attitude turned to true north | `crates/domain/geodesy/src/orientation.rs` |
 
@@ -44,6 +46,14 @@ and compares, with the files and with isard:
 The same files are read by `cargo test` (the crate's acceptance tests, `crates/domain/geodesy/tests/proj.rs`, and the core's
 flat views, `legacy/crates/core/tests/proj.rs`) and by `bun test` (the SDK's CRSs and `gridNorth`): the checks of every pull
 request fail when a number moves past its tolerance.
+
+Two more files were made once with PROJ, when MGRS and the `.prj` reading moved from the SDK to the crate, and are read
+the same way (`crates/domain/geodesy/tests/mgrs.rs`, `crates/domain/geodesy/tests/wkt.rs`, the SDK's `test/geodesy/contracts.test.ts`):
+
+- `tests/fixtures/wkt.json`: each CRS's WKT as `projinfo` writes it (GDAL's WKT1, ESRI's, WKT2, with and without its
+  codes), what isard reads of it, and a point PROJ places with its projection: a projection isard makes from the WKT's
+  parameters must place it within **1 mm**.
+- `tests/fixtures/mgrs.json`: positions' UTM easting and northing from `proj` (isard within 1 mm) and their MGRS texts.
 
 ## Changing a projection
 

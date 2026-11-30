@@ -662,6 +662,266 @@
       ],
       "kind": "struct",
       "name": "MapSettings"
+    },
+    {
+      "api": {
+        "module": "geodesy",
+        "record": true
+      },
+      "doc": "What `fromMgrs` reads: the position at the middle of the square it names, and that square's size",
+      "fields": [
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "",
+          "name": "lon_lat",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Metres a side of the square the text names (1 for ten digits, 100 000 for none)",
+          "name": "precision",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "MgrsPosition"
+    },
+    {
+      "api": {
+        "module": "geodesy",
+        "record": true
+      },
+      "doc": "A position in UTM",
+      "fields": [
+        {
+          "api": {},
+          "doc": "1 to 60",
+          "name": "zone",
+          "type": "u32"
+        },
+        {
+          "api": {
+            "ts": "'N' | 'S'"
+          },
+          "doc": "North or south of the equator: which false northing its zone takes",
+          "name": "hemisphere",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Metres",
+          "name": "easting",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Metres",
+          "name": "northing",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "Utm"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "geodesy"
+      },
+      "async": false,
+      "doc": "The EPSG code of a CRS name: `EPSG:2154`, `urn:ogc:def:crs:EPSG::2154`, `urn:ogc:def:crs:EPSG:6.3:2154`,\n`http://www.opengis.net/def/crs/EPSG/0/2154`; `CRS:84`, `OGC:CRS84` and the IGN's `IGNF:WGS84G` are 4326, its\n`IGNF:LAMB93` 2154, the old names of Web Mercator 3857. Undefined for another name",
+      "export": "epsgCode",
+      "flags": [],
+      "kind": "function",
+      "name": "epsg_code",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "Option<u32>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "geodesy",
+        "returns": "MgrsPosition"
+      },
+      "async": false,
+      "doc": "Reads an MGRS position (`31UDQ5212312345`, `31U DQ 52123 12345`, lower case too): the middle of the square it\nnames. Throws on a text that is none\n\n# Errors\nA text that is not an MGRS position.",
+      "export": "fromMgrs",
+      "flags": [],
+      "kind": "function",
+      "name": "from_mgrs",
+      "params": [
+        {
+          "name": "text",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<JsValue, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "geodesy",
+        "returns": "LonLat",
+        "takes": "Utm"
+      },
+      "async": false,
+      "doc": "A UTM position's longitude and latitude",
+      "export": "fromUtm",
+      "flags": [],
+      "kind": "function",
+      "name": "from_utm",
+      "params": [
+        {
+          "name": "zone",
+          "type": "u32"
+        },
+        {
+          "name": "hemisphere",
+          "type": "&str"
+        },
+        {
+          "name": "easting",
+          "type": "f64"
+        },
+        {
+          "name": "northing",
+          "type": "f64"
+        }
+      ],
+      "returns": "JsValue"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "geodesy"
+      },
+      "async": false,
+      "doc": "The latitude band of a latitude: its letter, `C` (80° S) to `X` (84° N)",
+      "export": "latitudeBand",
+      "flags": [],
+      "kind": "function",
+      "name": "latitude_band",
+      "params": [
+        {
+          "name": "lat",
+          "type": "f64"
+        }
+      ],
+      "returns": "String"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "geodesy",
+        "takes": "Utm"
+      },
+      "async": false,
+      "doc": "The two letters of the 100 km square of a UTM position",
+      "export": "squareId",
+      "flags": [],
+      "kind": "function",
+      "name": "square_id",
+      "params": [
+        {
+          "name": "zone",
+          "type": "u32"
+        },
+        {
+          "name": "easting",
+          "type": "f64"
+        },
+        {
+          "name": "northing",
+          "type": "f64"
+        }
+      ],
+      "returns": "String"
+    },
+    {
+      "api": {
+        "default": "precision = 5",
+        "function": true,
+        "module": "geodesy"
+      },
+      "async": false,
+      "doc": "A position in MGRS, `precision` digits each (5: a metre, the default; 1: 10 km; 0: the square alone), as\n`31U DQ 52123 12345`. Throws out of 80° S to 84° N\n\n# Errors\nA latitude out of UTM's.",
+      "export": "toMgrs",
+      "flags": [],
+      "kind": "function",
+      "name": "to_mgrs",
+      "params": [
+        {
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "name": "lat",
+          "type": "f64"
+        },
+        {
+          "name": "precision",
+          "type": "f64"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "geodesy",
+        "returns": "Utm"
+      },
+      "async": false,
+      "doc": "A position in UTM: its zone's, or another `zone`'s (a line drawn across a zone's edge). Throws out of 80° S to\n84° N\n\n# Errors\nA latitude out of UTM's.",
+      "export": "toUtm",
+      "flags": [],
+      "kind": "function",
+      "name": "to_utm",
+      "params": [
+        {
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "name": "lat",
+          "type": "f64"
+        },
+        {
+          "name": "zone",
+          "type": "Option<u32>"
+        }
+      ],
+      "returns": "Result<JsValue, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "geodesy"
+      },
+      "async": false,
+      "doc": "The UTM zone of a position, Norway's and Svalbard's exceptions included",
+      "export": "utmZone",
+      "flags": [],
+      "kind": "function",
+      "name": "utm_zone",
+      "params": [
+        {
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "name": "lat",
+          "type": "f64"
+        }
+      ],
+      "returns": "u32"
     }
   ],
   "schema": 1

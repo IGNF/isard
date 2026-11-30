@@ -26,6 +26,10 @@ out = "scripts/build/api.json"
 [targets.isard-typescript]
 plugin = "scripts/build/api/targets/typescript.ts"
 
+# The geodesy module's functions, UTM and MGRS among them, and their records (geodesy/geodesy.api.ts)
+[targets.isard-geodesy]
+plugin = "scripts/build/api/targets/geodesy.ts"
+
 # A React component per feature layer (react/features.api.tsx)
 [targets.isard-react]
 plugin = "scripts/build/api/targets/react.ts"

@@ -10,8 +10,7 @@
 import type { Feature, FeatureCollection, Properties } from '../data/features.ts';
 import type { SqliteFile, SqlValue } from '../data/sqlite.ts';
 import { parseGeoPackageGeometry } from '../data/wkb.ts';
-import { type CrsLike, getCrs, reproject } from '../geodesy/crs.ts';
-import { crsOfWkt } from '../geodesy/prj.ts';
+import { type CrsLike, crsOfWkt, getCrs, reproject } from '../geodesy/crs.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import { geoPackageFile, geoPackageTileOf } from './geopackage-tiles.ts';

@@ -6,7 +6,7 @@ size budget).
 
 | Crate | Folder | Its file | What it exposes |
 |---|---|---|---|
-| `isard-bindings-geodesy` | [`geodesy/`](geodesy/) | `isard_geodesy_bg.wasm`, embedded in the package | the SDK's built-in CRSs (`packages/typescript/src/geodesy/module.ts`) on `isard-geodesy`'s projections |
+| `isard-bindings-geodesy` | [`geodesy/`](geodesy/) | `isard_geodesy_bg.wasm`, embedded in the package | the SDK's built-in CRSs (`packages/typescript/src/geodesy/module.ts`) on `isard-geodesy`'s projections, a `.prj`'s CRS, UTM and MGRS (declared for `bun run api`, which writes `geodesy/geodesy.api.ts`), and the coordinate grids drawn with them (`isard-layers::coordinate_grids`) |
 | `isard-bindings-vector-tiles` | [`vector-tiles/`](vector-tiles/) | `isard_vector_tiles_bg.wasm`, loaded by the basemap workers with their first tile | the vector tiles read (`readVectorTile`, for the workers' jobs not ported yet), those of `vectors()` prepared for the engine in one call (`prepareVectorTile`: `isard-layers::vector_tiles::prepare`) or restyled (`styleVectorTile`) |
 
 ## What goes here

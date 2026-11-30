@@ -7,8 +7,7 @@
  * ```
  */
 
-import { type CrsLike, reproject } from '../geodesy/crs.ts';
-import { crsOfWkt } from '../geodesy/prj.ts';
+import { type CrsLike, crsOfWkt, reproject } from '../geodesy/crs.ts';
 import { request } from '../util/fetch.ts';
 import type { Feature, FeatureCollection, Geometry, Position, Properties } from './features.ts';
 import { unzip } from './zip.ts';

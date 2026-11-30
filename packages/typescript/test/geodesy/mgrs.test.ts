@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { addMgrsGrid, type MgrsGridHost } from '../../src/cartography/mgrs-grid.ts';
+import { addMgrsGrid, type MgrsGridHost } from '../../src/cartography/coordinate-grids.ts';
 import type { Feature } from '../../src/data/features.ts';
-import { fromMgrs, fromUtm, latitudeBand, toMgrs, toUtm, utmZone } from '../../src/geodesy/mgrs.ts';
+import { fromMgrs, fromUtm, latitudeBand, toMgrs, toUtm, utmZone } from '../../src/geodesy/geodesy.api.ts';
 import type { LonLat } from '../../src/types.ts';
 import { typedCoordinates } from '../../src/ui/search.ts';
 
