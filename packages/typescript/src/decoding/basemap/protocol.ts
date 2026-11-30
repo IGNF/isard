@@ -187,10 +187,13 @@ export interface TileVectors {
   /** The points of the circle sublayers (Mercator), each with its styled feature, and the first of each sublayer (and
    * the end) */
   circles?: { points: Float64Array; feature: Uint32Array; circleStart: Uint32Array };
-  /** The style of each styled feature, `FLOATS` (32) each, as the engine's line layers take it */
+  /** The style of each styled feature as the vector tiles module evaluates it and the engine's `setVectorTileStyles`
+   * takes it (`isard_data::style::TileStyles::to_floats`) */
   styles: Float32Array;
-  /** The names of the fills' patterns its styles point at (`resolvePatterns`) */
+  /** The names of the patterns its styles point at, by their index */
   patterns?: string[];
+  /** Where the page placed them in the icon atlas, five numbers each (`patternPlaces`) */
+  places?: Float32Array;
   /** The tile's corners (west, north, east, south, Mercator): no wall of a building along its edges, where one cut
    * there goes on in the next tile */
   tile?: Float64Array;

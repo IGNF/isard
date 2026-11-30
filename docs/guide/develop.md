@@ -75,7 +75,8 @@ packages/typescript/src/
   map/          GeoMap's parts: the layers' order, overlays and controls, frame loop, hover picking, engines,
                 the basemap workers' pool, the canvas, credits, the description of a map, effects, immersive sessions
   layers/       the layers' base (layers.ts), custom and shader layers
-  style/        MapLibre's style expressions every layer evaluates (vectorstyle.ts), the style's floats
+  style/        MapLibre's style expressions the page and the workers' jobs evaluate (vectorstyle.ts; those of
+                vectors() in Rust, isard-layers::maplibre_style), the feature layers' style floats
   decoding/     the 3D Tiles decoding workers: their pool (the tile loader), their protocol, the Draco and KTX2 modules' loading; basemap/:
                 what the basemap workers' jobs share (their messages, protocol.ts; their state, the geometry)
   ui/           markers, popups, panels, controls, their CSS, the mouse, touch and keys

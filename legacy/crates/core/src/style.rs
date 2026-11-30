@@ -3,10 +3,8 @@
 //! The engines upload them to the GPU, where their shaders read them.
 
 /// Texels per feature in the style given to a layer: color, second color, size 0 (zooms, values), size 1 (zooms,
-/// values), then a vector tile's feature's: the zoom range it shows over (x included to y excluded; none if y is not
-/// over x), its line's blur (CSS pixels) or 1 for a landmark block in z, its line's or block's pattern's image pixels
-/// per CSS pixel in w (0: none); one unused. A vector tile's fill has its pattern's place in the atlas and its pixels
-/// per CSS pixel in its sizes' texels
+/// values); two unused. A vector tile's features are styled apart, per primitive (`isard_data::style`), and packed by
+/// the renderer (`isard_graphic_engine::renderer::feature_texels`)
 pub const TEXELS: usize = 8;
 /// Floats per feature in the style given to a layer
 pub const FLOATS: usize = TEXELS * 4;
@@ -24,8 +22,8 @@ pub const NO_VALUE: f32 = 1e29;
 pub const RAMP_TEXELS: usize = 256;
 
 /// The texels of the style a layer keeps per feature, in this order (the texel of the given style each one is): color,
-/// size 0 zooms and values, size 1 zooms and values. A layer keeps the first ones it needs, then its zoom range and its
-/// second color if it has them (`Layout::texel_order`)
+/// size 0 zooms and values, size 1 zooms and values. A layer keeps the first ones it needs, then its second color if it
+/// has one (`Layout::texel_order`)
 const ORDER: [usize; 5] = [0, 2, 3, 4, 5];
 
 /// How many texels of the style a layer keeps per feature (see `ORDER`)
@@ -41,9 +39,9 @@ impl Layout {
     pub const EXTRUSION: Self = Self(5);
     /// A circle's colors, radius and stroke width
     pub const CIRCLE: Self = Self(6);
-    /// A vector tile's feature: a circle's texels (a line's offset or a block's base height its second size) and the
-    /// zoom range it shows over, before its second color
-    pub const VECTOR: Self = Self(7);
+    /// A vector tile's feature: packed by the renderer (`isard_graphic_engine::renderer::feature_texels`), never from
+    /// `FLOATS`
+    pub const VECTOR: Self = Self(isard_graphic_engine::renderer::FEATURE_TEXELS);
 
     /// Texels per feature
     #[must_use]
@@ -51,21 +49,19 @@ impl Layout {
         self.0
     }
 
-    /// The texels of the given style this layout keeps, in order: the first of `ORDER`, then the zoom range (texel 6)
-    /// and the second color (texel 1, always the last) for the layouts that have them
+    /// The texels of the given style this layout keeps, in order: the first of `ORDER`, then the second color (texel 1,
+    /// always the last) for the layouts that have it
     fn texel_order(self) -> impl Iterator<Item = usize> {
         let own = self.0.min(ORDER.len());
 
-        ORDER[..own]
-            .iter()
-            .copied()
-            .chain((self.0 >= 7).then_some(6))
-            .chain((self.0 >= 6).then_some(1))
+        ORDER[..own].iter().copied().chain((self.0 >= 6).then_some(1))
     }
 
-    /// A style as given (`FLOATS` per feature) in this layout
+    /// A style as given (`FLOATS` per feature) in this layout; not a vector tile's (`VECTOR`)
     #[must_use]
     pub fn pack(self, style: &[f32]) -> Vec<f32> {
+        debug_assert_ne!(self, Self::VECTOR, "a vector tile's texels are packed by the renderer");
+
         let mut packed = Vec::with_capacity(style.len() / FLOATS * self.0 * 4);
 
         for s in style.as_chunks::<FLOATS>().0 {
@@ -264,11 +260,6 @@ mod tests {
             &Layout::EXTRUSION.pack(&style)[12..20],
             &[16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0]
         );
-        // A vector tile's feature: a circle's, its zoom range before its second color
-        let vector = Layout::VECTOR.pack(&style);
-
-        assert_eq!(vector.len(), 2 * 7 * 4);
-        assert_eq!(&vector[20..28], &[24.0, 25.0, 26.0, 27.0, 4.0, 5.0, 6.0, 7.0]);
     }
 
     #[test]
@@ -294,7 +285,7 @@ mod tests {
         let mut style = default_style(3);
 
         assert!(!style_translucent(&style, 3));
-        // The second color (a stroke, a vector tile's color at its last zoom) counts apart
+        // The second color (a stroke) counts apart
         style[FLOATS + 7] = 0.5;
         assert!(!style_translucent(&style, 3));
         assert!(style_translucent(&style, 7));

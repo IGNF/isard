@@ -5,24 +5,21 @@
 
 use crate::mesh::shapes;
 use glam::DVec2;
+use isard_layers::vector_tiles::source::Deeper;
 
 /// A part's points in the units of the tile `d` levels deeper at column and row `offset` among the `2^d × 2^d` the
 /// source tile holds; None if none of it lies in that tile (its points' bounds outside it or along its edge)
 #[must_use]
 pub fn overzoomed(part: &[[i32; 2]], extent: f64, d: u32, offset: (u32, u32)) -> Option<Vec<DVec2>> {
-    let scale = f64::from(1u32 << d.min(24));
-    let origin = DVec2::new(f64::from(offset.0), f64::from(offset.1)) * extent;
-    let points: Vec<DVec2> = part
-        .iter()
-        .map(|&[x, y]| DVec2::new(f64::from(x), f64::from(y)) * scale - origin)
-        .collect();
-    let (min, max) = points
-        .iter()
-        .fold((DVec2::INFINITY, DVec2::NEG_INFINITY), |(lo, hi), &p| {
-            (lo.min(p), hi.max(p))
-        });
+    let deeper = Deeper {
+        levels: d,
+        offset,
+        extent,
+    };
 
-    (max.x > 0.0 && max.y > 0.0 && min.x < extent && min.y < extent).then_some(points)
+    deeper
+        .holds(part)
+        .then(|| part.iter().map(|&p| deeper.point(p)).collect())
 }
 
 /// A feature's polygons cut to the tile `d` levels deeper at `offset` (`overzoomed`): each polygon its outline then
@@ -64,17 +61,6 @@ pub fn polygons<'a>(
     }
 
     polygons
-}
-
-/// The zooms a tile of level `z` is styled at (the SDK's `styleZooms`): the range it is drawn over, and deeper for the
-/// `deepest` level cut, which the map stretches past it
-#[must_use]
-pub fn style_zooms(z: f64, deepest: f64) -> [f64; 4] {
-    if z >= deepest {
-        [z - 0.5, z + 1.0, z + 3.0, z + 6.0]
-    } else {
-        [z - 0.5, z - 1.0 / 6.0, z + 1.0 / 6.0, z + 0.5]
-    }
 }
 
 #[cfg(test)]
@@ -148,14 +134,5 @@ mod tests {
 
         assert_eq!(points[0], DVec2::new(1904.0, 1904.0));
         assert!(overzoomed(&part, 4096.0, 1, (0, 0)).is_none());
-    }
-
-    #[test]
-    fn tiles_are_styled_over_their_zooms_and_the_deepest_past_it() {
-        assert_eq!(
-            style_zooms(15.0, 18.0),
-            [14.5, 15.0 - 1.0 / 6.0, 15.0 + 1.0 / 6.0, 15.5]
-        );
-        assert_eq!(style_zooms(18.0, 18.0), [17.5, 19.0, 21.0, 24.0]);
     }
 }

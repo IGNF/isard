@@ -20,6 +20,8 @@ isard-core = { path = "../../core" }
 isard-engine = { path = "../../engine" }
 isard-scene = { path = "../../scene" }
 isard-geodesy = { path = "../../../../crates/domain/geodesy" }
+# A vector tile's features' styles packed into texels, from the floats the vector tiles module gives
+isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }
 # The flow layers' particles (`isard_weather::flow`)
 isard-weather = { path = "../../weather" }
 glam = { workspace = true, features = ["bytemuck"] }

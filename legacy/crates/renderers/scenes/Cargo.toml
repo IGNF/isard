@@ -13,6 +13,8 @@ publish = false
 bytemuck = "1"
 glam = { workspace = true }
 isard-core = { path = "../../core" }
+# A vector tile's features' styles (`vector_tile_styles`), as the vector tiles module gives them
+isard-data = { path = "../../../../crates/technique/data" }
 # The 3D Tiles' tileset placed at the center (`tileset_json`: the ground's frame there)
 isard-geodesy = { path = "../../../../crates/domain/geodesy" }
 # The point cloud's root compressed (`copc_file`), as a COPC file holds it

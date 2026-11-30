@@ -1,0 +1,144 @@
+//! A MapLibre style, as isard reads it: its layers, their filters and their paint and layout values, expressions and
+//! legacy functions compiled once and evaluated as MapLibre evaluates them (`tests/fixtures/maplibre-style.json`, from
+//! `@maplibre/maplibre-gl-style-spec`), translated into the style of each feature the engine draws
+//! (`isard-data::style`). `vector_tiles` reads it; `labels` will.
+//!
+//! - `expression`: the expressions and legacy functions, compiled, evaluated for a feature at a zoom
+//! - `filter`: a layer's filter, legacy parts and expressions
+//! - `function`: the legacy functions, written as the expressions MapLibre converts them to
+//! - `json`: the style's JSON, read
+//! - `color`: CSS colors
+//! - `value`: the values expressions take and give
+//! - `paint`: a layer's paint values for a feature, as the engine's style of its primitive
+//!
+//! Its sprites, glyphs and sources stay in the SDK until their slices (`docs/contribute/target.md`).
+
+pub mod color;
+pub mod expression;
+pub mod filter;
+pub mod function;
+pub mod json;
+pub mod paint;
+pub mod value;
+
+use expression::{Compiler, Expression};
+use filter::Filter;
+use json::Json;
+use std::fmt;
+
+/// What a style layer draws, as the vector tiles draw it: a background as a fill, a `fill-extrusion` as buildings
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Drawn {
+    /// `fill`: polygons
+    Fill,
+    /// `background`: the whole tile
+    Background,
+    /// `line`: lines and polygons' rings
+    Line,
+    /// `circle`: points
+    Circle,
+    /// `fill-extrusion`: polygons raised into buildings
+    Extrusion,
+}
+
+/// A layer of a style
+#[derive(Debug)]
+pub struct StyleLayer {
+    /// Its id
+    pub id: String,
+    /// Its type, as the style writes it (`fill`, `symbol`…)
+    pub kind: String,
+    /// What it draws as vectors; None for the others (symbols, rasters)
+    pub drawn: Option<Drawn>,
+    /// The layer of its source it draws
+    pub source_layer: String,
+    /// The features it draws
+    pub filter: Filter,
+    /// Its paint values, compiled
+    pub paint: paint::Paint,
+}
+
+/// A style's layers, compiled
+#[derive(Debug)]
+pub struct Style {
+    /// Its layers, in drawing order
+    pub layers: Vec<StyleLayer>,
+    /// The names of the properties its expressions read, by number (`expression::Name::id`)
+    pub names: Vec<String>,
+    /// The operators of its expressions isard does not know (they give no value)
+    pub unsupported: Vec<String>,
+}
+
+/// Why a style cannot be read
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// Its text is not JSON: where reading it stopped
+    Json(json::Malformed),
+    /// It has no list of layers
+    NoLayers,
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Json(json::Malformed { at }) => write!(f, "maplibre style: not JSON, from byte {at}"),
+            Error::NoLayers => write!(f, "maplibre style: no list of layers"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl Style {
+    /// A style from its JSON text: a whole style, or its list of layers alone
+    ///
+    /// # Errors
+    ///
+    /// The text is not JSON, or holds no list of layers (`Error`)
+    pub fn parse(text: &str) -> Result<Self, Error> {
+        let json = Json::parse(text).map_err(Error::Json)?;
+        let layers = match &json {
+            Json::Array(layers) => layers,
+            Json::Object(_) => json.get("layers").and_then(Json::as_array).ok_or(Error::NoLayers)?,
+            _ => return Err(Error::NoLayers),
+        };
+        let mut compiler = Compiler::default();
+        let layers = layers.iter().map(|l| StyleLayer::compile(l, &mut compiler)).collect();
+
+        Ok(Self {
+            layers,
+            names: compiler.names().to_vec(),
+            unsupported: compiler.unsupported.into_iter().collect(),
+        })
+    }
+}
+
+impl StyleLayer {
+    fn compile(json: &Json, compiler: &mut Compiler) -> Self {
+        let text = |key: &str| json.get(key).and_then(Json::as_str).unwrap_or_default().to_owned();
+        let kind = text("type");
+        let drawn = match kind.as_str() {
+            "fill" => Some(Drawn::Fill),
+            "background" => Some(Drawn::Background),
+            "line" => Some(Drawn::Line),
+            "circle" => Some(Drawn::Circle),
+            "fill-extrusion" => Some(Drawn::Extrusion),
+            _ => None,
+        };
+        let paint = json.get("paint");
+
+        Self {
+            id: text("id"),
+            filter: Filter::compile(json.get("filter"), compiler),
+            paint: paint::Paint::compile(&kind, drawn, paint, compiler),
+            source_layer: text("source-layer"),
+            kind,
+            drawn,
+        }
+    }
+}
+
+/// A value of the style's JSON, compiled (None: not set)
+fn compiled(json: Option<&Json>, key: &str, compiler: &mut Compiler) -> Option<Expression> {
+    json.and_then(|j| j.get(key)).map(|v| compiler.value(v))
+}

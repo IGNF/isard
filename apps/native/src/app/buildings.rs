@@ -1,10 +1,10 @@
 //! The buildings of OpenFreeMap's vector tiles raised in 3D, as the SDK's `vectorTiles(…).vectors()` raises a style's
-//! `fill-extrusion` layer (here Liberty's `building-3d`: its color, `render_height` over `render_min_height`, from
-//! level 14, those with `hide_3d` left out). The tiles in view are the engine's (`vectorTilesInView`, as the SDK asks
-//! for them, past the source's deepest level cut again down to level 18); threads fetch each one, read it
-//! (`isard_layers::vector_tiles::mvt`), cut its polygons to the tile and make it ready for the GPU
+//! `fill-extrusion` layers (here Liberty's, its style read once and evaluated as the browser's workers evaluate it:
+//! `isard_layers::vector_tiles::styles`). The tiles in view are the engine's (`vectorTilesInView`, as the SDK asks for
+//! them, past the source's deepest level cut again down to level 18); threads fetch each one, read it
+//! (`isard_layers::vector_tiles::mvt`), style its features, cut its polygons to the tile and make it ready for the GPU
 //! (`cartography::vector_tiles::tessellate`), as the browser's basemap workers do; the frame's thread only uploads it
-//! (`setVectorTileMesh`). A tile out of view is kept until the tiles over its ground are all drawn, then parked on the
+//! (`setVectorTileMesh`, `setVectorTileStyles`). A tile out of view is kept until the tiles over its ground are all drawn, then parked on the
 //! GPU, shown again as it is if the view comes back.
 
 use super::network::{Shared, Wake};
@@ -14,8 +14,10 @@ use isard_core::cartography::vector_tiles::{self, TileFills, TileLines, TileMesh
 use isard_core::city::extrusion::Roofs;
 use isard_core::mesh::polylines::Polylines;
 use isard_core::mesh::shapes::Polygons;
-use isard_core::style::{COLOR as COLOR_AT, FLOATS, SECOND_COLOR, SIZE, SIZE2};
-use isard_layers::vector_tiles::mvt::{self, GeometryType};
+use isard_data::style::TileStyles;
+use isard_layers::maplibre_style::{Drawn, Style};
+use isard_layers::vector_tiles::mvt;
+use isard_layers::vector_tiles::styles::{self, Source, TileAt};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -23,15 +25,15 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 /// OpenFreeMap's planet: its TileJSON names the tiles of its current version
 const TILEJSON: &str = "https://tiles.openfreemap.org/planet";
+/// OpenFreeMap's Liberty style, whose `fill-extrusion` layers are drawn
+const STYLE: &str = "https://tiles.openfreemap.org/styles/liberty";
 /// The source's deepest level, and the deepest the tiles are cut at past it (the SDK's `OVERZOOM_LEVEL`)
 const SOURCE_MAX_ZOOM: u8 = 14;
 const OVERZOOM_LEVEL: u8 = 18;
-/// Liberty's `building-3d`: its source layer, first zoom and color (`hsl(35, 8%, 85%)`)
-const SOURCE_LAYER: &str = "building";
+/// Liberty's `building-3d`'s first zoom
 const MIN_ZOOM: f64 = 14.0;
 /// The source's first level with buildings (OpenMapTiles' schema): the tiles above it are not fetched
 const SOURCE_MIN_ZOOM: u8 = 13;
-const COLOR: [f32; 4] = [0.862, 0.852, 0.838, 1.0];
 /// The last zoom a tile of the deepest level is drawn at
 const LAST_ZOOM: f64 = 24.0;
 /// Milliseconds between two updates of the tiles while the camera moves (the SDK's `VECTOR_MOVE_REFRESH_MS`)
@@ -44,15 +46,17 @@ type Tile = (u8, u32, u32);
 
 /// The URL template of the source's tiles, read once from its TileJSON by the first thread that needs it
 pub type Template = Arc<OnceLock<Option<String>>>;
+/// The style's `fill-extrusion` layers, read once by the first thread that needs them
+type Extrusions = Arc<OnceLock<Option<Style>>>;
 
-/// A tile cut and made ready, as `setVectorTileMesh` and `setFeatureStyle` take it
+/// A tile cut and made ready, as `setVectorTileMesh` and `setVectorTileStyles` take it
 struct Ready {
     points: Vec<f64>,
     ring_start: Vec<u32>,
     polygon_start: Vec<u32>,
     feature: Vec<u32>,
     mesh: TileMesh,
-    styles: Vec<f32>,
+    styles: TileStyles,
 }
 
 /// A tile asked of the threads
@@ -88,6 +92,7 @@ impl Buildings {
         let (jobs, queue) = channel::<Job>();
         let (finished, done) = channel();
         let queue = Arc::new(Mutex::new(queue));
+        let extrusions = Extrusions::default();
 
         // One extrusion sublayer from its first zoom, solid, round caps and joins, nothing translated
         engine.set_vector_sublayers(
@@ -105,7 +110,7 @@ impl Buildings {
         );
         for n in 0..THREADS {
             let (queue, finished, wake) = (queue.clone(), finished.clone(), wake.clone());
-            let (http, template) = (http.clone(), template.clone());
+            let (http, template, extrusions) = (http.clone(), template.clone(), extrusions.clone());
 
             std::thread::Builder::new()
                 .name(format!("isard buildings {n}"))
@@ -115,7 +120,9 @@ impl Buildings {
                             continue;
                         }
 
-                        let ready = tile_template(&http, &template).and_then(|t| cut_tile(&http, t, job.tile));
+                        let ready = tile_template(&http, &template)
+                            .zip(extrusion_layers(&http, &extrusions))
+                            .and_then(|(t, style)| cut_tile(&http, t, style, job.tile));
 
                         if finished.send((job.tile, ready)).is_err() {
                             return;
@@ -268,7 +275,7 @@ impl Buildings {
         let line_ranges: Vec<u32> = mesh.line_ranges.iter().flat_map(|&(a, b)| [a, b]).collect();
         let block_ranges: Vec<u32> = mesh.block_ranges.iter().flat_map(|&(a, b)| [a, b]).collect();
         let fill_start = [0, ready.polygon_start.len().saturating_sub(1) as u32];
-        let sublayer = vec![0u16; ready.styles.len() / FLOATS];
+        let sublayer = vec![0u16; ready.styles.features.len()];
         let installed = engine.set_vector_tile_mesh(
             self.id,
             key,
@@ -292,7 +299,7 @@ impl Buildings {
         );
 
         match installed {
-            Ok(()) => engine.set_feature_style(self.id, &ready.styles, Some(key)),
+            Ok(()) => engine.set_vector_tile_styles(self.id, key, &ready.styles),
             Err(error) => isard_wgpu::host::warn(&format!("buildings: tile {tile:?}: {error}")),
         }
     }
@@ -326,9 +333,27 @@ pub fn tile_template<'a>(http: &Shared, template: &'a OnceLock<Option<String>>) 
         .as_deref()
 }
 
-/// A tile read from its source tile (that of the source's deepest level past it), its buildings cut to it and made
-/// ready for the GPU; None if it could not be fetched or read
-fn cut_tile(http: &Shared, template: &str, (z, x, y): Tile) -> Option<Ready> {
+/// The style's `fill-extrusion` layers (read once): the buildings' sublayer
+fn extrusion_layers<'a>(http: &Shared, style: &'a OnceLock<Option<Style>>) -> Option<&'a Style> {
+    style
+        .get_or_init(|| {
+            let (status, body) = http.get(STYLE)?;
+            let text = std::str::from_utf8(&body).ok().filter(|_| status == 200)?;
+            // A style it cannot read: no buildings, said once
+            let mut style = Style::parse(text)
+                .inspect_err(|error| isard_wgpu::host::warn(&format!("buildings: {STYLE}: {error}")))
+                .ok()?;
+
+            style.layers.retain(|l| l.drawn == Some(Drawn::Extrusion));
+
+            Some(style)
+        })
+        .as_ref()
+}
+
+/// A tile read from its source tile (that of the source's deepest level past it), its buildings styled, cut to it and
+/// made ready for the GPU; None if it could not be fetched or read
+fn cut_tile(http: &Shared, template: &str, style: &Style, (z, x, y): Tile) -> Option<Ready> {
     let d = u32::from(z.saturating_sub(SOURCE_MAX_ZOOM));
     let (sz, sx, sy) = (z - d as u8, x >> d, y >> d);
     let url = template
@@ -341,46 +366,56 @@ fn cut_tile(http: &Shared, template: &str, (z, x, y): Tile) -> Option<Ready> {
         return None;
     }
 
-    let layers = mvt::decode(&body, |name| name == SOURCE_LAYER).ok()?;
+    let layers = mvt::decode(&body, styles::source_layers(style)).ok()?;
+    let at = TileAt {
+        z,
+        x,
+        y,
+        source_max_zoom: SOURCE_MAX_ZOOM,
+        deepest: OVERZOOM_LEVEL,
+        covered: &[],
+    };
+    let styled = styles::style_tile(style, &layers, at);
     let n = f64::from(1u32 << z);
     let corner = DVec2::new(f64::from(x), f64::from(y));
     let offset = (x - (sx << d), y - (sy << d));
-    let zooms = cut::style_zooms(f64::from(z), f64::from(OVERZOOM_LEVEL));
     let mut points = Vec::new();
     let (mut ring_start, mut polygon_start, mut feature) = (Vec::new(), Vec::new(), Vec::new());
-    let mut styles = Vec::new();
+    let mut kept = TileStyles {
+        features: Vec::new(),
+        ..styled.styles.clone()
+    };
 
-    for layer in &layers {
+    for (f, style) in styled.features.iter().zip(&styled.styles.features) {
+        let Source::Feature { layer, feature: index } = f.source else {
+            continue;
+        };
+        let layer = &layers[layer as usize];
         let extent = f64::from(layer.extent);
+        let Some(source) = layer.features().nth(index as usize) else {
+            continue;
+        };
+        let polygons = cut::polygons(source.geometry(), extent, d, offset);
 
-        for f in layer.features().filter(|f| f.geometry_type() == GeometryType::Polygon) {
-            if f.property("hide_3d").is_some() {
-                continue;
-            }
-
-            let polygons = cut::polygons(f.geometry(), extent, d, offset);
-
-            if polygons.is_empty() {
-                continue;
-            }
-
-            let number = |key| f.property(key).and_then(mvt::Value::number).unwrap_or(0.0).max(0.0);
-            let index = (styles.len() / FLOATS) as u32;
-
-            for polygon in polygons {
-                polygon_start.push(ring_start.len() as u32);
-                feature.push(index);
-                for ring in polygon {
-                    ring_start.push((points.len() / 2) as u32);
-                    points.extend(ring.iter().flat_map(|p| {
-                        let m = (corner + *p / extent) / n;
-
-                        [m.x, m.y]
-                    }));
-                }
-            }
-            styles.extend(style(zooms, number("render_height"), number("render_min_height")));
+        if polygons.is_empty() {
+            continue;
         }
+
+        let styled_index = kept.features.len() as u32;
+
+        for polygon in polygons {
+            polygon_start.push(ring_start.len() as u32);
+            feature.push(styled_index);
+            for ring in polygon {
+                ring_start.push((points.len() / 2) as u32);
+                points.extend(ring.iter().flat_map(|p| {
+                    let m = (corner + *p / extent) / n;
+
+                    [m.x, m.y]
+                }));
+            }
+        }
+        kept.features.push(*style);
     }
     ring_start.push((points.len() / 2) as u32);
     polygon_start.push(ring_start.len() as u32 - 1);
@@ -415,24 +450,8 @@ fn cut_tile(http: &Shared, template: &str, (z, x, y): Tile) -> Option<Ready> {
         polygon_start,
         feature,
         mesh,
-        styles,
+        styles: kept,
     })
-}
-
-/// A building's style: its color at either end of the tile's zooms, its height and base at each of them
-fn style(zooms: [f64; 4], height: f64, base: f64) -> [f32; FLOATS] {
-    let mut out = [0.0; FLOATS];
-
-    out[COLOR_AT..COLOR_AT + 4].copy_from_slice(&COLOR);
-    out[SECOND_COLOR..SECOND_COLOR + 4].copy_from_slice(&COLOR);
-    for (k, zoom) in zooms.into_iter().enumerate() {
-        out[SIZE + k] = zoom as f32;
-        out[SIZE + 4 + k] = height as f32;
-        out[SIZE2 + k] = zoom as f32;
-        out[SIZE2 + 4 + k] = base as f32;
-    }
-
-    out
 }
 
 #[cfg(test)]
@@ -445,18 +464,5 @@ mod tests {
         assert!(nested((16, 32_001, 20_003), (14, 8000, 5000)));
         assert!(!nested((14, 8001, 5000), (16, 32_001, 20_003)));
         assert!(nested((15, 3, 4), (15, 3, 4)));
-    }
-
-    #[test]
-    fn a_building_is_styled_at_its_tile_s_zooms() {
-        let floats = style(cut::style_zooms(15.0, f64::from(OVERZOOM_LEVEL)), 21.0, 3.0);
-
-        assert_eq!(&floats[..4], &COLOR);
-        assert_eq!(
-            &floats[SIZE..SIZE + 4],
-            &[14.5, 15.0 - 1.0 / 6.0, 15.0 + 1.0 / 6.0, 15.5].map(|z: f64| z as f32)
-        );
-        assert_eq!(&floats[SIZE + 4..SIZE + 8], &[21.0; 4]);
-        assert_eq!(&floats[SIZE2 + 4..SIZE2 + 8], &[3.0; 4]);
     }
 }

@@ -1,0 +1,16 @@
+# isard-data
+
+> **The data the engine draws, with their style, without knowing where they come from.** No MapLibre style, no tile
+> format: the domain crates fill them, the engine draws them. Pure Rust: no GPU, no browser, no I/O.
+
+```sh
+cargo test -p isard-data
+```
+
+| Module | |
+|---|---|
+| `style` | the style of each feature as the engine draws it, a struct of named values per primitive (fill, line, circle, extrusion) at the four zooms of its tile: `isard-layers::maplibre_style` writes them, `isard-graphic-engine::renderer` packs them into texels; a tile's styles cross from the vector tiles module to the engine as floats (`TileStyles::to_floats`), the only place where a value has an offset |
+
+Its other modules (`features`: the features in isard's columns and their exchange formats; `grids`; the rest of
+`style`: its rules and `Binding`) come here as they are ported: see
+[the target architecture](../../../docs/contribute/target.md).

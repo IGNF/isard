@@ -4,6 +4,7 @@
 //! pictures are compared: each renderer makes its layers from them its own way, the same scene drawn twice.
 
 use glam::DVec2;
+use isard_data::style::{self, Extrusion, FeatureStyle, Fill, Primitive, TileStyles};
 
 /// A point picked (CSS pixels) and what is under it: the layer's place among those picked and the feature
 pub type Picked = ((u32, u32), Option<(u32, u32)>);
@@ -194,6 +195,58 @@ pub const SPACE_LINE: [(f64, f64, f64); 4] = [
 
 /// Floats of a feature's style (`setFeatureStyle`): its color, its second color, its two sizes as zoom stops
 pub const STYLE_FLOATS: usize = 32;
+
+/// A vector tile's features of these styles, each the same at every zoom (`setVectorTileStyles`)
+#[must_use]
+pub fn vector_tile_styles(primitives: impl IntoIterator<Item = Primitive>) -> TileStyles {
+    TileStyles {
+        zooms: [0.0; 4],
+        features: primitives
+            .into_iter()
+            .map(|primitive| FeatureStyle {
+                zoom_range: [0.0, 0.0],
+                primitive,
+            })
+            .collect(),
+        patterns: Vec::new(),
+    }
+}
+
+/// A vector tile's fill of a color
+#[must_use]
+pub fn vector_fill(color: [f32; 4]) -> Primitive {
+    Primitive::Fill(Fill {
+        color,
+        end_color: color,
+        pattern: None,
+    })
+}
+
+/// A vector tile's line of a color, `width` CSS pixels across
+#[must_use]
+pub fn vector_line(color: [f32; 4], width: f32) -> Primitive {
+    Primitive::Line(style::Line {
+        color,
+        end_color: color,
+        width: [width; 4],
+        offset: [0.0; 4],
+        blur: 0.0,
+        pattern: None,
+    })
+}
+
+/// A vector tile's building of a color, `height` metres high
+#[must_use]
+pub fn vector_block(color: [f32; 4], height: f32) -> Primitive {
+    Primitive::Extrusion(Extrusion {
+        color,
+        end_color: color,
+        height: [height; 4],
+        base: [0.0; 4],
+        pattern: None,
+        landmark: false,
+    })
+}
 
 /// `symbols`' layer style: its shaped size at every zoom, opaque, shown at every zoom, not hidden by buildings
 pub const SYMBOL_STOPS: [f32; 8] = [0.0, 10.0, 15.0, 22.0, 1.0, 1.0, 1.0, 1.0];

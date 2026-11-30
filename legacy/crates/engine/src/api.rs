@@ -172,6 +172,12 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         self.with_features(id, key, |features| features.set_style(gpu, style));
     }
 
+    /// The texels of the features of tile `key` of vector tile layer `id`, as `isard_graphic_engine::renderer` packs
+    /// their styles; ignored if they are not the tile's features
+    pub fn set_vector_tile_texels(&mut self, gpu: &dyn Gpu, (id, key): (u32, u32), texels: &[[f32; 4]]) {
+        self.with_features(id, Some(key), |features| features.set_texels(gpu, texels));
+    }
+
     /// The vector tiles from `min_z` to `max_z` the view of the last frame (or the camera's) wants, `reach` its
     /// distance in tiles (`select_lifted`), those of `previous` (z, x, y each) held while their children load: z, x, y
     /// each, the most urgent first

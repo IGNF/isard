@@ -1,0 +1,174 @@
+//! A style layer's filter: which features it draws. Its parts are legacy (`["==", "class", "river"]`, `["in", "class",
+//! "a", "b"]`, `["has", "name"]`, `$type` for the geometry) or expressions, under `all`, `any` and `none`; isard reads
+//! both in one filter, which MapLibre refuses.
+
+use super::expression::{Comparison, Compiler, Constant, Context, Expression, Name, compare, same};
+use super::json::Json;
+use super::value::Value;
+
+/// A compiled filter
+#[derive(Debug)]
+pub struct Filter(Part);
+
+/// A filter's part
+#[derive(Debug)]
+enum Part {
+    /// No filter, or a constant one
+    Constant(bool),
+    All(Vec<Part>),
+    Any(Vec<Part>),
+    None(Vec<Part>),
+    /// A legacy comparison of a property (`$type`: the geometry's) to values
+    Legacy(LegacyTest, Key, Vec<Constant>),
+    Expression(Expression),
+}
+
+/// What a legacy filter's part tests
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LegacyTest {
+    Equal,
+    NotEqual,
+    Compare(Comparison),
+    In,
+    NotIn,
+    Has,
+    NotHas,
+}
+
+/// The key of a legacy filter's part
+#[derive(Debug)]
+enum Key {
+    Property(Name),
+    GeometryType,
+}
+
+const COMPARISONS: [&str; 6] = ["==", "!=", "<", "<=", ">", ">="];
+
+/// Whether a filter's part (not `all`, `any`, `none`) is in the legacy form: a key and literal values, as MapLibre
+/// tells them from expressions
+fn is_legacy(f: &[Json]) -> bool {
+    let [Json::String(op), Json::String(_), rest @ ..] = f else {
+        return false;
+    };
+
+    if rest.iter().any(Json::is_array) {
+        return false;
+    }
+    if COMPARISONS.contains(&op.as_str()) {
+        return f.len() == 3;
+    }
+    if op == "in" {
+        return f.len() != 3 || !f[2].is_array();
+    }
+
+    matches!(op.as_str(), "!in" | "has" | "!has")
+}
+
+impl Filter {
+    /// A style layer's filter (None: every feature)
+    pub fn compile(json: Option<&Json>, compiler: &mut Compiler) -> Self {
+        Self(Part::compile(json, compiler))
+    }
+
+    /// Whether it holds for a feature at a zoom
+    #[must_use]
+    pub fn holds<'a>(&'a self, ctx: &Context<'a>) -> bool {
+        self.0.holds(ctx)
+    }
+
+    /// Whether it reads the zoom (it then holds at some zooms only)
+    #[must_use]
+    pub fn reads_zoom(&self) -> bool {
+        self.0.reads_zoom()
+    }
+}
+
+impl Part {
+    fn compile(json: Option<&Json>, compiler: &mut Compiler) -> Self {
+        match json {
+            None | Some(Json::Null) => Part::Constant(true),
+            Some(Json::Bool(b)) => Part::Constant(*b),
+            Some(Json::Array(f)) => Part::of_list(f, compiler),
+            Some(other) => Part::Expression(compiler.value(other)),
+        }
+    }
+
+    fn of_list(f: &[Json], compiler: &mut Compiler) -> Self {
+        let parts = |compiler: &mut Compiler| {
+            f[1..]
+                .iter()
+                .map(|p| Part::compile(Some(p), compiler))
+                .collect::<Vec<_>>()
+        };
+
+        match f.first().and_then(Json::as_str) {
+            Some("all") => return Part::All(parts(compiler)),
+            Some("any") => return Part::Any(parts(compiler)),
+            Some("none") => return Part::None(parts(compiler)),
+            _ => {}
+        }
+        if !is_legacy(f) {
+            return Part::Expression(compiler.value(&Json::Array(f.to_vec())));
+        }
+
+        let (op, key) = (f[0].as_str().unwrap_or_default(), f[1].as_str().unwrap_or_default());
+        let key = if key == "$type" {
+            Key::GeometryType
+        } else {
+            Key::Property(compiler.name(key))
+        };
+        let test = match op {
+            "==" => LegacyTest::Equal,
+            "!=" => LegacyTest::NotEqual,
+            "<" => LegacyTest::Compare(Comparison::Less),
+            "<=" => LegacyTest::Compare(Comparison::LessOrEqual),
+            ">" => LegacyTest::Compare(Comparison::Greater),
+            ">=" => LegacyTest::Compare(Comparison::GreaterOrEqual),
+            "in" => LegacyTest::In,
+            "!in" => LegacyTest::NotIn,
+            "has" => LegacyTest::Has,
+            _ => LegacyTest::NotHas,
+        };
+
+        Part::Legacy(test, key, f[2..].iter().map(Constant::of).collect())
+    }
+
+    fn holds<'a>(&'a self, ctx: &Context<'a>) -> bool {
+        match self {
+            Part::Constant(b) => *b,
+            Part::All(parts) => parts.iter().all(|p| p.holds(ctx)),
+            Part::Any(parts) => parts.iter().any(|p| p.holds(ctx)),
+            Part::None(parts) => !parts.iter().any(|p| p.holds(ctx)),
+            Part::Legacy(test, key, values) => {
+                let v = match key {
+                    Key::GeometryType => Some(Value::str(super::expression::geometry_name(ctx.geometry_type))),
+                    Key::Property(name) => ctx.properties.get(name),
+                };
+                let first = || values.first().map_or(Value::Null, Constant::value);
+                let listed = |v: &Value| values.iter().any(|c| same(&c.value(), v));
+
+                match (test, v) {
+                    (LegacyTest::Has, v) => v.is_some(),
+                    (LegacyTest::NotHas, v) => v.is_none(),
+                    (LegacyTest::Equal, Some(v)) => same(&v, &first()),
+                    (LegacyTest::NotEqual, Some(v)) => !same(&v, &first()),
+                    (LegacyTest::Compare(op), Some(v)) => compare(*op, &v, &first()).unwrap_or(false),
+                    (LegacyTest::In, Some(v)) => listed(&v),
+                    (LegacyTest::NotIn, Some(v)) => !listed(&v),
+                    // A property missing: equal to nothing, in no list
+                    (LegacyTest::NotEqual | LegacyTest::NotIn, None) => true,
+                    (LegacyTest::Equal | LegacyTest::Compare(_) | LegacyTest::In, None) => false,
+                }
+            }
+            Part::Expression(e) => e.evaluate(ctx).truthy(),
+        }
+    }
+
+    fn reads_zoom(&self) -> bool {
+        match self {
+            Part::Constant(_) | Part::Legacy(..) => false,
+            Part::All(parts) | Part::Any(parts) | Part::None(parts) => parts.iter().any(Part::reads_zoom),
+            Part::Expression(e) => e.reads_zoom(),
+        }
+    }
+}

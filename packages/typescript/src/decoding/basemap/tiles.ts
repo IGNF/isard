@@ -4,6 +4,7 @@
 import { archivedTile } from '../../cartography/archives.ts';
 import { regriddedTile } from '../../cartography/regrid.ts';
 import { decode, decodedBytes, type TileLayer } from '../../data/mvt.ts';
+import { encodeTile } from '../../data/mvt-writer.ts';
 import {
   type Context,
   color,
@@ -18,6 +19,7 @@ import { latitude, longitude, tileUrl } from '../../util/geo.ts';
 import { Lru } from '../../util/lru.ts';
 import { clamp } from '../../util/math.ts';
 import { allowedUrl, ruleHeaders } from '../../util/requests.ts';
+import type { VectorStyle } from '../../wasm/isard_vector_tiles.js';
 import { loadVectorTilesModule, recoverFromTrap } from './module.ts';
 import type { Priority } from './protocol.ts';
 
@@ -31,6 +33,9 @@ export interface Renderer {
   glyphs?: string;
   /** Fill patterns by icon name, cut from the sprites once */
   patterns: Map<string, OffscreenCanvas | undefined>;
+  /** Its layers compiled by the vector tiles module, made by the first tile styled (`geometry.ts`), with the
+   * module's instance they belong to (`vectorTilesModule.instance`): made again after a trap */
+  style?: { value: VectorStyle; instance: number; raised: Uint8Array };
 }
 
 /** A sprite of the style: its images by name (`id:name` but in the default sprite) and its sheet */
@@ -54,8 +59,8 @@ export const renderers = new Map<string, Renderer>();
 const CACHE_MB = 192;
 /** The least a worker keeps (megabytes): a few tiles of a city, those its jobs share as they come */
 const MIN_SHARE_MB = 16;
-/** Decoded tiles by URL, each weighed by its bytes (`decodedBytes`) once decoded; this worker's share of them (bytes),
- * set by the renderers */
+/** Decoded tiles by URL, each weighed once decoded by the heap it takes (`decodedBytes`) and the bytes it was read from
+ * (`tileBytes`); this worker's share of them (bytes), set by the renderers */
 export const cache = new Lru<string, Promise<Map<string, TileLayer> | undefined>>(CACHE_MB << 20);
 
 /** The bytes of decoded tiles one worker of `workers` keeps, of the pool's `cached` megabytes */
@@ -139,9 +144,13 @@ export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBi
 /** `RequestInit` with the fetch priority, which the TypeScript DOM library may not know yet */
 type PriorityInit = RequestInit & { priority?: Priority };
 
-/** A decoded tile, its weight in the cache its bytes */
-const weighed = (url: string, layers: Map<string, TileLayer>): Map<string, TileLayer> => {
-  cache.weigh(url, decodedBytes(layers));
+/** The bytes each decoded tile was read from: the vector tiles module styles a tile from them (`geometry.ts`) */
+export const tileBytes = new WeakMap<Map<string, TileLayer>, Uint8Array>();
+
+/** A decoded tile and its bytes, its weight in the cache both */
+const weighed = (url: string, layers: Map<string, TileLayer>, bytes: Uint8Array): Map<string, TileLayer> => {
+  tileBytes.set(layers, bytes);
+  cache.weigh(url, decodedBytes(layers) + bytes.byteLength);
 
   return layers;
 };
@@ -156,7 +165,7 @@ const read = async (url: string, bytes: Uint8Array): Promise<Map<string, TileLay
   if (!(await loadVectorTilesModule())) throw new Error(`isard: ${url}: no vector tiles module to read it`);
 
   try {
-    return weighed(url, decode(bytes));
+    return weighed(url, decode(bytes), bytes);
   } catch (error) {
     if (recoverFromTrap(error))
       throw new Error(`isard: the vector tiles module trapped reading ${url}`, { cause: error });
@@ -172,13 +181,13 @@ export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<stri
   if (hit) return hit;
 
   const pending = (async () => {
-    // A tile of a source in another grid, made from its tiles
+    // A tile of a source in another grid, made from its tiles, written as a tile of its own
     const regridded = regriddedTile(url, (u) => tile(u, priority));
 
     if (regridded) {
       const layers = await regridded;
 
-      return layers && weighed(url, layers);
+      return layers && read(url, encodeTile(layers));
     }
 
     // A tile of a file that holds them, ungzipped by its reader

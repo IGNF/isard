@@ -851,6 +851,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-data"
+version = "2.38.1"
+
+[[package]]
 name = "isard-engine"
 version = "2.38.1"
 dependencies = [
@@ -877,6 +881,9 @@ dependencies = [
 [[package]]
 name = "isard-graphic-engine"
 version = "2.38.1"
+dependencies = [
+ "isard-data",
+]
 
 [[package]]
 name = "isard-layers"
@@ -884,6 +891,9 @@ version = "2.38.1"
 dependencies = [
  "criterion",
  "flate2",
+ "glam",
+ "isard-data",
+ "isard-geodesy",
  "isard-graphic-engine",
  "serde_json",
 ]
@@ -910,6 +920,7 @@ dependencies = [
  "glam",
  "isard-core",
  "isard-engine",
+ "isard-graphic-engine",
  "isard-lidar",
  "isard-scene",
  "isard-test-scenes",
@@ -931,8 +942,10 @@ dependencies = [
  "glam",
  "image",
  "isard-core",
+ "isard-data",
  "isard-engine",
  "isard-geodesy",
+ "isard-graphic-engine",
  "isard-layers",
  "isard-metal",
  "isard-scene",
@@ -966,6 +979,7 @@ dependencies = [
  "bytemuck",
  "glam",
  "isard-core",
+ "isard-data",
  "isard-geodesy",
  "laz",
 ]
@@ -1024,6 +1038,7 @@ dependencies = [
  "isard-core",
  "isard-engine",
  "isard-geodesy",
+ "isard-graphic-engine",
  "isard-lidar",
  "isard-scene",
  "isard-test-scenes",

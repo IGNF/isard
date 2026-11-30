@@ -5,6 +5,11 @@
  * `interpolate`, `step`, `match`, `case`, `coalesce`, comparisons, `all`, `any`, `!`, `in`, `zoom`, arithmetic,
  * `format`, conversions and assertions, `upcase`, `downcase`, `literal`…; others give null, with a warning), colors
  * interpolated in RGBA, `{token}` text fields.
+ *
+ * The page and the workers' jobs other than `vectors()`'s (labels, images of tiles, trees) evaluate a style here until
+ * their slices; the features of `vectors()` are styled in Rust (`isard-layers::maplibre_style`), which knows more of
+ * MapLibre's expressions. Both are held by `tests/fixtures/maplibre-style.json`, this one's differences listed in its
+ * test.
  */
 
 import type { TileFeature } from '../data/mvt.ts';
@@ -645,9 +650,6 @@ export const filter = (f: Json | undefined, ctx: Context): boolean => {
 
   return compile(f)(ctx);
 };
-
-/** Whether an expression reads the zoom (a filter that does holds at some zooms only) */
-export const usesZoom = (e: Json | undefined): boolean => Array.isArray(e) && (e[0] === 'zoom' || e.some(usesZoom));
 
 /** The operators that read the feature */
 const FEATURE_OPERATORS: ReadonlySet<unknown> = new Set(['get', 'has', '!has', 'geometry-type', 'properties', 'id']);

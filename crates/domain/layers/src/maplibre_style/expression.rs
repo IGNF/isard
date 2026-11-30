@@ -1,0 +1,1194 @@
+//! A style's expressions (`["get", "class"]`, `["interpolate", …]`) and legacy functions (`{ "stops": … }`), compiled
+//! once from the style's JSON and evaluated for a feature at a zoom, as MapLibre evaluates them
+//! (`tests/fixtures/maplibre-style.json`). An operator isard does not know gives no value (a filter then drops the
+//! feature, a property takes its default); the compiler lists them, for the style's reader to say so once.
+
+use super::color::Color;
+use super::function;
+use super::json::Json;
+use super::value::{Value, number_text};
+use crate::vector_tiles::mvt::GeometryType;
+use std::borrow::Cow;
+use std::collections::BTreeSet;
+use std::f64::consts::{E, PI};
+
+/// A property's name, as an expression reads it: its text, and its number among the names the style reads (the
+/// features of a tile find their value by it without comparing texts)
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Name {
+    /// The property's key
+    pub text: String,
+    /// Its number among the style's names (`Compiler::names`)
+    pub id: u32,
+}
+
+/// A feature's properties, as the expressions read them
+pub trait Properties {
+    /// The value of the property `name`; None if the feature has none
+    fn get(&self, name: &Name) -> Option<Value<'_>>;
+    /// The value of a property named at evaluation (`["get", ["concat", …]]`)
+    fn get_text(&self, name: &str) -> Option<Value<'_>>;
+}
+
+/// What an expression reads of the feature it is evaluated for, and the zoom
+#[derive(Clone, Copy)]
+pub struct Context<'a> {
+    /// The zoom it is evaluated at (`["zoom"]`)
+    pub zoom: f64,
+    /// The feature's geometry type (`["geometry-type"]`, a legacy filter's `$type`)
+    pub geometry_type: GeometryType,
+    /// The feature's id (`["id"]`)
+    pub id: Option<u64>,
+    /// The feature's properties (`["get", …]`)
+    pub properties: &'a dyn Properties,
+}
+
+/// No properties: a value of the zoom only
+pub struct NoProperties;
+
+impl Properties for NoProperties {
+    fn get(&self, _: &Name) -> Option<Value<'_>> {
+        None
+    }
+
+    fn get_text(&self, _: &str) -> Option<Value<'_>> {
+        None
+    }
+}
+
+/// A value written in the style: what a literal holds
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Constant {
+    /// `null`
+    Null,
+    /// `true` or `false`
+    Bool(bool),
+    /// A number
+    Number(f64),
+    /// A text
+    String(String),
+    /// A list
+    Array(Vec<Constant>),
+}
+
+impl Constant {
+    /// From the style's JSON (an object, which no value is, as null)
+    #[must_use]
+    pub(super) fn of(json: &Json) -> Self {
+        match json {
+            Json::Bool(b) => Self::Bool(*b),
+            Json::Number(n) => Self::Number(*n),
+            Json::String(s) => Self::String(s.clone()),
+            Json::Array(a) => Self::Array(a.iter().map(Self::of).collect()),
+            Json::Null | Json::Object(_) => Self::Null,
+        }
+    }
+
+    /// As a value, its texts borrowed
+    #[must_use]
+    pub(super) fn value(&self) -> Value<'_> {
+        match self {
+            Self::Null => Value::Null,
+            Self::Bool(b) => Value::Bool(*b),
+            Self::Number(n) => Value::Number(*n),
+            Self::String(s) => Value::str(s),
+            Self::Array(a) => Value::Array(a.iter().map(Self::value).collect()),
+        }
+    }
+}
+
+/// A comparison
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Comparison {
+    /// `<`
+    Less,
+    /// `<=`
+    LessOrEqual,
+    /// `>`
+    Greater,
+    /// `>=`
+    GreaterOrEqual,
+}
+
+/// An operator of numbers
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Arithmetic {
+    Sum,
+    Product,
+    Minus,
+    Divide,
+    Remainder,
+    Power,
+    Min,
+    Max,
+}
+
+/// What an assertion keeps: the first value of its type, none if no value is
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Asserted {
+    Number,
+    String,
+    Boolean,
+}
+
+/// How an interpolation goes from one stop to the next
+#[derive(Clone, Copy, Debug)]
+enum Curve {
+    /// Linear (a base of 1) or exponential of its base
+    Exponential(f64),
+    /// A cubic Bézier curve of its two control points (x1, y1, x2, y2)
+    CubicBezier([f64; 4]),
+}
+
+/// Where colors are interpolated (`interpolate`, `interpolate-hcl`, `interpolate-lab`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Space {
+    Rgb,
+    Hcl,
+    Lab,
+}
+
+/// A compiled expression (or legacy function, or literal)
+#[derive(Debug)]
+pub struct Expression(Node);
+
+/// What an expression is, operator by operator
+#[derive(Debug)]
+enum Node {
+    Literal(Constant),
+    Zoom,
+    Get(Name),
+    GetComputed(Box<Node>),
+    Has(Name),
+    HasComputed(Box<Node>),
+    NotHas(Name),
+    Id,
+    GeometryType,
+    Concat(Vec<Node>),
+    /// `format`: its texts, its options left out
+    Format(Vec<Node>),
+    /// `number-format`: its number, its locale's grouping left out, its fraction digits at least and at most
+    NumberFormat(Box<Node>, Option<usize>, Option<usize>),
+    ToNumber(Vec<Node>),
+    ToString(Box<Node>),
+    ToBoolean(Box<Node>),
+    ToColor(Vec<Node>),
+    Assert(Asserted, Vec<Node>),
+    TypeOf(Box<Node>),
+    Length(Box<Node>),
+    At(Box<Node>, Box<Node>),
+    Upcase(Box<Node>),
+    Downcase(Box<Node>),
+    Coalesce(Vec<Node>),
+    Not(Box<Node>),
+    All(Vec<Node>),
+    Any(Vec<Node>),
+    Equal(Box<Node>, Box<Node>),
+    NotEqual(Box<Node>, Box<Node>),
+    Compare(Comparison, Box<Node>, Box<Node>),
+    In(Box<Node>, Box<Node>),
+    Case(Vec<(Node, Node)>, Box<Node>),
+    Match(Box<Node>, Vec<(Vec<Constant>, Node)>, Box<Node>),
+    Step(Box<Node>, Box<Node>, Vec<(f64, Node)>),
+    Interpolate(Curve, Space, Box<Node>, Vec<(f64, Node)>),
+    Rgb(Vec<Node>),
+    Arithmetic(Arithmetic, Vec<Node>),
+    Math(fn(f64) -> f64, Box<Node>),
+    ToRgba(Box<Node>),
+    Slice(Box<Node>, Box<Node>, Option<Box<Node>>),
+    IndexOf(Box<Node>, Box<Node>, Option<Box<Node>>),
+    /// `let`: its values, then its body, which reads them as the last names bound (`Var`)
+    Let(Vec<Node>, Box<Node>),
+    /// A name bound by a `let` around: its place among the values bound, from the outermost
+    Var(usize),
+    /// An operator isard does not know: no value
+    Unsupported,
+}
+
+/// Compiles the expressions of a style: the property names they read, the operators it does not know
+#[derive(Debug, Default)]
+pub struct Compiler {
+    names: Vec<String>,
+    /// The operators met that isard does not know
+    pub unsupported: BTreeSet<String>,
+    /// The names bound by the `let` being compiled, the innermost last
+    scope: Vec<String>,
+}
+
+/// The operators `compile` knows (each compiled to its own node: a test checks it)
+const OPERATORS: &[&str] = &[
+    "literal",
+    "zoom",
+    "get",
+    "has",
+    "!has",
+    "id",
+    "geometry-type",
+    "concat",
+    "format",
+    "image",
+    "number-format",
+    "to-number",
+    "to-string",
+    "to-boolean",
+    "to-color",
+    "number",
+    "string",
+    "boolean",
+    "typeof",
+    "length",
+    "at",
+    "upcase",
+    "downcase",
+    "coalesce",
+    "!",
+    "all",
+    "any",
+    "==",
+    "!=",
+    "<",
+    "<=",
+    ">",
+    ">=",
+    "in",
+    "case",
+    "match",
+    "step",
+    "interpolate",
+    "interpolate-hcl",
+    "interpolate-lab",
+    "rgb",
+    "rgba",
+    "+",
+    "-",
+    "*",
+    "/",
+    "%",
+    "^",
+    "min",
+    "max",
+    "abs",
+    "round",
+    "floor",
+    "ceil",
+    "sqrt",
+    "ln",
+    "log10",
+    "log2",
+    "pi",
+    "e",
+    "sin",
+    "cos",
+    "tan",
+    "asin",
+    "acos",
+    "atan",
+    "to-rgba",
+    "slice",
+    "index-of",
+    "let",
+    "var",
+];
+
+/// MapLibre's operators isard does not know: a list headed by one is an expression that gives no value (reported), not
+/// a literal
+const MAPLIBRE_ONLY: &[&str] = &[
+    "array",
+    "object",
+    "collator",
+    "resolved-locale",
+    "is-supported-script",
+    "feature-state",
+    "global-state",
+    "accumulated",
+    "line-progress",
+    "heatmap-density",
+    "elevation",
+    "distance",
+    "within",
+    "split",
+    "join",
+    "interpolate-oklch",
+    "interpolate-oklab",
+    "to-padding",
+    "to-number-array",
+    "to-color-array",
+    "variable-anchor-offset-collection",
+];
+
+/// Whether a JSON value is an expression: a list whose first item is an operator isard knows (a literal list
+/// otherwise, as `["Noto Sans Regular"]`)
+#[must_use]
+fn is_expression(json: &Json) -> bool {
+    json.as_array()
+        .and_then(|a| a.first())
+        .and_then(Json::as_str)
+        .is_some_and(|op| OPERATORS.contains(&op) || MAPLIBRE_ONLY.contains(&op))
+}
+
+/// Whether a JSON value is a legacy function: an object with its stops, or an identity function
+fn is_legacy(json: &Json) -> bool {
+    json.get("stops").is_some_and(Json::is_array) || json.get("type").and_then(Json::as_str) == Some("identity")
+}
+
+impl Compiler {
+    /// The names the compiled expressions read, by their number (`Name::id`)
+    #[must_use]
+    pub fn names(&self) -> &[String] {
+        &self.names
+    }
+
+    /// A property's name, numbered once
+    pub fn name(&mut self, text: &str) -> Name {
+        let id = self.names.iter().position(|n| n == text).unwrap_or_else(|| {
+            self.names.push(text.to_owned());
+            self.names.len() - 1
+        });
+
+        Name {
+            text: text.to_owned(),
+            id: id as u32,
+        }
+    }
+
+    /// A style's value of a property that interpolates (a color, a width), or a filter's part: a legacy function, an
+    /// expression, or a literal (a list that is not an expression, as `"line-dasharray": [2, 1]`)
+    pub fn value(&mut self, json: &Json) -> Expression {
+        self.property(json, true)
+    }
+
+    /// A property's value, its legacy function stepping between its stops where the property does not interpolate (a
+    /// pattern's image), as MapLibre reads it
+    pub fn property(&mut self, json: &Json, interpolated: bool) -> Expression {
+        Expression(if is_legacy(json) {
+            self.compile(&function::converted(json, interpolated))
+        } else if json.is_array() && !is_expression(json) {
+            Node::Literal(Constant::of(json))
+        } else {
+            self.compile(json)
+        })
+    }
+
+    /// An expression, inside another or at the top
+    fn compile(&mut self, json: &Json) -> Node {
+        let Some(list) = json.as_array() else {
+            return if is_legacy(json) {
+                self.compile(&function::converted(json, true))
+            } else {
+                Node::Literal(Constant::of(json))
+            };
+        };
+        let Some((Json::String(op), args)) = list.split_first() else {
+            return Node::Literal(Constant::of(json));
+        };
+
+        self.operator(op, args)
+    }
+
+    fn boxed(&mut self, json: Option<&Json>) -> Box<Node> {
+        Box::new(json.map_or(Node::Literal(Constant::Null), |j| self.compile(j)))
+    }
+
+    fn all(&mut self, args: &[Json]) -> Vec<Node> {
+        args.iter().map(|a| self.compile(a)).collect()
+    }
+
+    /// The stops of a `step` or an `interpolate` from `args` (input, output pairs)
+    /// None if an input is not a number, as MapLibre refuses the expression
+    fn stops(&mut self, args: &[Json]) -> Option<Vec<(f64, Node)>> {
+        args.chunks(2)
+            .filter(|pair| pair.len() == 2)
+            .map(|pair| Some((pair[0].as_f64()?, self.compile(&pair[1]))))
+            .collect()
+    }
+
+    #[expect(clippy::too_many_lines, reason = "an arm an operator, a line or a few each")]
+    fn operator(&mut self, op: &str, args: &[Json]) -> Node {
+        use Node as E;
+
+        let arg = |i: usize| args.get(i);
+
+        match op {
+            "literal" => E::Literal(arg(0).map_or(Constant::Null, Constant::of)),
+            "zoom" => E::Zoom,
+            "get" => match arg(0) {
+                Some(Json::String(key)) => E::Get(self.name(key)),
+                key => E::GetComputed(self.boxed(key)),
+            },
+            "has" => match arg(0) {
+                Some(Json::String(key)) => E::Has(self.name(key)),
+                key => E::HasComputed(self.boxed(key)),
+            },
+            "!has" => match arg(0) {
+                Some(Json::String(key)) => E::NotHas(self.name(key)),
+                key => E::Not(Box::new(E::HasComputed(self.boxed(key)))),
+            },
+            "id" => E::Id,
+            "geometry-type" => E::GeometryType,
+            "concat" => E::Concat(self.all(args)),
+            "format" => E::Format(
+                args.iter()
+                    .filter(|a| !a.is_object())
+                    .map(|a| self.compile(a))
+                    .collect(),
+            ),
+            "image" => *self.boxed(arg(0)),
+            "number-format" => {
+                let option = |key: &str| {
+                    arg(1)
+                        .and_then(|o| o.get(key))
+                        .and_then(Json::as_f64)
+                        .map(|n| n.max(0.0) as usize)
+                };
+                let (min, max) = (option("min-fraction-digits"), option("max-fraction-digits"));
+
+                E::NumberFormat(self.boxed(arg(0)), min, max)
+            }
+            "to-number" => E::ToNumber(self.all(args)),
+            "to-string" => E::ToString(self.boxed(arg(0))),
+            "to-boolean" => E::ToBoolean(self.boxed(arg(0))),
+            "to-color" => E::ToColor(self.all(args)),
+            "number" => E::Assert(Asserted::Number, self.all(args)),
+            "string" => E::Assert(Asserted::String, self.all(args)),
+            "boolean" => E::Assert(Asserted::Boolean, self.all(args)),
+            "typeof" => E::TypeOf(self.boxed(arg(0))),
+            "length" => E::Length(self.boxed(arg(0))),
+            "at" => E::At(self.boxed(arg(0)), self.boxed(arg(1))),
+            "upcase" => E::Upcase(self.boxed(arg(0))),
+            "downcase" => E::Downcase(self.boxed(arg(0))),
+            "coalesce" => E::Coalesce(self.all(args)),
+            "!" => E::Not(self.boxed(arg(0))),
+            "all" => E::All(self.all(args)),
+            "any" => E::Any(self.all(args)),
+            "==" => E::Equal(self.boxed(arg(0)), self.boxed(arg(1))),
+            "!=" => E::NotEqual(self.boxed(arg(0)), self.boxed(arg(1))),
+            "<" | "<=" | ">" | ">=" => E::Compare(comparison(op), self.boxed(arg(0)), self.boxed(arg(1))),
+            "in" => E::In(self.boxed(arg(0)), self.boxed(arg(1))),
+            "case" => {
+                let fallback = if args.len() % 2 == 1 { args.last() } else { None };
+                let branches = args
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|pair| (self.compile(&pair[0]), self.compile(&pair[1])))
+                    .collect();
+
+                E::Case(branches, self.boxed(fallback))
+            }
+            "match" => {
+                let input = self.boxed(arg(0));
+                let rest = args.get(1..).unwrap_or_default();
+                let fallback = if rest.len() % 2 == 1 { rest.last() } else { None };
+                let branches = rest
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|pair| {
+                        let labels = match &pair[0] {
+                            Json::Array(labels) => labels.iter().map(Constant::of).collect(),
+                            label => vec![Constant::of(label)],
+                        };
+
+                        (labels, self.compile(&pair[1]))
+                    })
+                    .collect();
+
+                E::Match(input, branches, self.boxed(fallback))
+            }
+            "step" => {
+                let input = self.boxed(arg(0));
+                let first = self.boxed(arg(1));
+
+                match self.stops(args.get(2..).unwrap_or_default()) {
+                    Some(stops) => E::Step(input, first, stops),
+                    None => E::Literal(Constant::Null),
+                }
+            }
+            "interpolate" | "interpolate-hcl" | "interpolate-lab" => {
+                let number = |j: &Json| j.as_f64().unwrap_or(f64::NAN);
+                let curve = match arg(0).and_then(Json::as_array).map(Vec::as_slice) {
+                    Some([Json::String(kind), base, ..]) if kind == "exponential" => Curve::Exponential(number(base)),
+                    Some([Json::String(kind), x1, y1, x2, y2, ..]) if kind == "cubic-bezier" => {
+                        Curve::CubicBezier([number(x1), number(y1), number(x2), number(y2)])
+                    }
+                    _ => Curve::Exponential(1.0),
+                };
+                let space = match op {
+                    "interpolate-hcl" => Space::Hcl,
+                    "interpolate-lab" => Space::Lab,
+                    _ => Space::Rgb,
+                };
+                let input = self.boxed(arg(1));
+
+                match self.stops(args.get(2..).unwrap_or_default()) {
+                    Some(stops) => E::Interpolate(curve, space, input, stops),
+                    None => E::Literal(Constant::Null),
+                }
+            }
+            "rgb" | "rgba" => E::Rgb(self.all(args)),
+            "+" => E::Arithmetic(Arithmetic::Sum, self.all(args)),
+            "*" => E::Arithmetic(Arithmetic::Product, self.all(args)),
+            "-" => E::Arithmetic(Arithmetic::Minus, self.all(args)),
+            "/" => E::Arithmetic(Arithmetic::Divide, self.all(args)),
+            "%" => E::Arithmetic(Arithmetic::Remainder, self.all(args)),
+            "^" => E::Arithmetic(Arithmetic::Power, self.all(args)),
+            "min" => E::Arithmetic(Arithmetic::Min, self.all(args)),
+            "max" => E::Arithmetic(Arithmetic::Max, self.all(args)),
+            "abs" => E::Math(f64::abs, self.boxed(arg(0))),
+            // Half away from zero, as MapLibre
+            "round" => E::Math(f64::round, self.boxed(arg(0))),
+            "floor" => E::Math(f64::floor, self.boxed(arg(0))),
+            "ceil" => E::Math(f64::ceil, self.boxed(arg(0))),
+            "sqrt" => E::Math(f64::sqrt, self.boxed(arg(0))),
+            "ln" => E::Math(f64::ln, self.boxed(arg(0))),
+            "log10" => E::Math(f64::log10, self.boxed(arg(0))),
+            "log2" => E::Math(f64::log2, self.boxed(arg(0))),
+            "sin" => E::Math(f64::sin, self.boxed(arg(0))),
+            "cos" => E::Math(f64::cos, self.boxed(arg(0))),
+            "tan" => E::Math(f64::tan, self.boxed(arg(0))),
+            "asin" => E::Math(f64::asin, self.boxed(arg(0))),
+            "acos" => E::Math(f64::acos, self.boxed(arg(0))),
+            "atan" => E::Math(f64::atan, self.boxed(arg(0))),
+            "pi" => E::Literal(Constant::Number(PI)),
+            "e" => E::Literal(Constant::Number(E)),
+            "to-rgba" => E::ToRgba(self.boxed(arg(0))),
+            "slice" => E::Slice(
+                self.boxed(arg(0)),
+                self.boxed(arg(1)),
+                arg(2).map(|a| Box::new(self.compile(a))),
+            ),
+            "index-of" => E::IndexOf(
+                self.boxed(arg(0)),
+                self.boxed(arg(1)),
+                arg(2).map(|a| Box::new(self.compile(a))),
+            ),
+            "let" => self.binding(args),
+            "var" => {
+                let name = arg(0).and_then(Json::as_str).unwrap_or_default();
+
+                // The innermost binding of the name; none: no value
+                self.scope
+                    .iter()
+                    .rposition(|n| n == name)
+                    .map_or(E::Literal(Constant::Null), E::Var)
+            }
+            _ => {
+                self.unsupported.insert(op.to_owned());
+                E::Unsupported
+            }
+        }
+    }
+
+    /// A `let`: its names and values, then its body; each value is compiled with the names bound around the `let`
+    /// only, the body with them too
+    fn binding(&mut self, args: &[Json]) -> Node {
+        let Some((body, pairs)) = args.split_last() else {
+            return Node::Literal(Constant::Null);
+        };
+        let pairs: Vec<(String, Node)> = pairs
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| (pair[0].as_str().unwrap_or_default().to_owned(), self.compile(&pair[1])))
+            .collect();
+        let outer = self.scope.len();
+
+        self.scope.extend(pairs.iter().map(|(name, _)| name.clone()));
+
+        let body = self.compile(body);
+
+        self.scope.truncate(outer);
+
+        Node::Let(pairs.into_iter().map(|(_, value)| value).collect(), Box::new(body))
+    }
+}
+
+fn comparison(op: &str) -> Comparison {
+    match op {
+        "<" => Comparison::Less,
+        "<=" => Comparison::LessOrEqual,
+        ">" => Comparison::Greater,
+        _ => Comparison::GreaterOrEqual,
+    }
+}
+
+/// The factor between two stops, as MapLibre's `interpolationFactor`
+fn factor(curve: Curve, x: f64, x0: f64, x1: f64) -> f64 {
+    let exponential = |base: f64| {
+        let d = x1 - x0;
+
+        if d == 0.0 {
+            return 0.0;
+        }
+
+        let t = x - x0;
+
+        #[expect(
+            clippy::float_cmp,
+            reason = "a linear interpolation is written with a base of exactly 1"
+        )]
+        let linear = base == 1.0;
+
+        if linear {
+            t / d
+        } else {
+            (base.powf(t) - 1.0) / (base.powf(d) - 1.0)
+        }
+    };
+
+    match curve {
+        Curve::Exponential(base) => exponential(base),
+        Curve::CubicBezier([x1, y1, x2, y2]) => unit_bezier(x1, y1, x2, y2, exponential(1.0)),
+    }
+}
+
+/// The height of the cubic Bézier curve from (0, 0) to (1, 1) of control points (`x1`, `y1`), (`x2`, `y2`) at `x`: its
+/// parameter found by Newton's method, by bisection if it does not converge (`@mapbox/unitbezier`, MapLibre's)
+fn unit_bezier(x1: f64, y1: f64, x2: f64, y2: f64, x: f64) -> f64 {
+    const EPSILON: f64 = 1e-6;
+
+    let (cx, cy) = (3.0 * x1, 3.0 * y1);
+    let (bx, by) = (3.0 * (x2 - x1) - cx, 3.0 * (y2 - y1) - cy);
+    let (ax, ay) = (1.0 - cx - bx, 1.0 - cy - by);
+    let curve_x = |t: f64| ((ax * t + bx) * t + cx) * t;
+    let curve_y = |t: f64| ((ay * t + by) * t + cy) * t;
+
+    if x <= 0.0 {
+        return 0.0;
+    }
+    if x >= 1.0 {
+        return 1.0;
+    }
+
+    let mut t = x;
+
+    for _ in 0..8 {
+        let error = curve_x(t) - x;
+
+        if error.abs() < EPSILON {
+            return curve_y(t);
+        }
+
+        let slope = (3.0 * ax * t + 2.0 * bx) * t + cx;
+
+        if slope.abs() < EPSILON {
+            break;
+        }
+        t -= error / slope;
+    }
+
+    let (mut low, mut high) = (0.0, 1.0);
+
+    t = x;
+    for _ in 0..20 {
+        let at = curve_x(t);
+
+        if (at - x).abs() < EPSILON {
+            break;
+        }
+        if x > at {
+            low = t;
+        } else {
+            high = t;
+        }
+        t = f64::midpoint(low, high);
+    }
+
+    curve_y(t)
+}
+
+/// Two values `t` of the way from `a` to `b`: numbers, colors (or texts of colors), lists item by item; the nearer one
+/// otherwise
+fn mix<'a>(a: Value<'a>, b: Value<'a>, t: f64, space: Space) -> Value<'a> {
+    match (&a, &b) {
+        (Value::Number(x), Value::Number(y)) => Value::Number(x + (y - x) * t),
+        (Value::Array(x), Value::Array(y)) => Value::Array(
+            x.iter()
+                .zip(y)
+                .map(|(p, q)| mix(p.clone(), q.clone(), t, space))
+                .collect(),
+        ),
+        _ => match (a.color(), b.color()) {
+            (Some(x), Some(y)) => Value::Color(match space {
+                Space::Rgb => x.mix(y, t),
+                Space::Hcl => x.mix_hcl(y, t),
+                Space::Lab => x.mix_lab(y, t),
+            }),
+            _ if t < 0.5 => a,
+            _ => b,
+        },
+    }
+}
+
+/// Whether two values are the same (a number and its text are not)
+#[must_use]
+#[expect(
+    clippy::float_cmp,
+    reason = "as JavaScript's `===`: two numbers the same, bit for bit but 0 and -0"
+)]
+pub(super) fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => x == y,
+        (Value::Array(_), Value::Array(_)) => false,
+        _ => a == b,
+    }
+}
+
+/// A comparison of two values: two numbers, or two texts in text order; none for values of two types (a missing
+/// property, a number's text), which MapLibre refuses
+#[must_use]
+pub(super) fn compare(op: Comparison, a: &Value, b: &Value) -> Option<bool> {
+    // NaN is in no order: false
+    let ordering = match (a, b) {
+        (Value::String(x), Value::String(y)) => Some(x.cmp(y)),
+        (Value::Number(x), Value::Number(y)) => x.partial_cmp(y),
+        _ => return None,
+    };
+
+    Some(ordering.is_some_and(|o| match op {
+        Comparison::Less => o.is_lt(),
+        Comparison::LessOrEqual => o.is_le(),
+        Comparison::Greater => o.is_gt(),
+        Comparison::GreaterOrEqual => o.is_ge(),
+    }))
+}
+
+/// A constant as a value compared to a feature's (`match`, `in`)
+fn constant_is(c: &Constant, v: &Value) -> bool {
+    same(&c.value(), v)
+}
+
+/// The geometry types' names, as expressions read them
+pub(super) fn geometry_name(t: GeometryType) -> &'static str {
+    match t {
+        GeometryType::Point => "Point",
+        GeometryType::Line => "LineString",
+        GeometryType::Polygon => "Polygon",
+        GeometryType::Unknown => "Unknown",
+    }
+}
+
+/// A position within a text of `length` characters or a list: from its end if negative, within its bounds
+fn position(i: f64, length: usize) -> usize {
+    let n = length as f64;
+    let at = if i < 0.0 { (n + i).max(0.0) } else { i.min(n) };
+
+    at as usize
+}
+
+impl Expression {
+    /// Its value for a feature at a zoom
+    #[must_use]
+    pub fn evaluate<'a>(&'a self, ctx: &Context<'a>) -> Value<'a> {
+        self.0.evaluate(ctx, &mut Vec::new())
+    }
+
+    /// Whether it reads the zoom (a filter that does holds at some zooms only)
+    #[must_use]
+    pub fn reads_zoom(&self) -> bool {
+        self.0.any(&|e| matches!(e, Node::Zoom))
+    }
+
+    /// Whether it reads the feature (else it is the same for every feature at a zoom)
+    #[must_use]
+    pub fn reads_feature(&self) -> bool {
+        self.0.any(&|e| {
+            matches!(
+                e,
+                Node::Get(_)
+                    | Node::GetComputed(_)
+                    | Node::Has(_)
+                    | Node::HasComputed(_)
+                    | Node::NotHas(_)
+                    | Node::Id
+                    | Node::GeometryType
+            )
+        })
+    }
+}
+
+impl Node {
+    /// Its value for a feature at a zoom; `bound`: the values of the `let`s around (empty at the top)
+    #[expect(clippy::too_many_lines, reason = "an arm an operator, a few lines each")]
+    fn evaluate<'a>(&'a self, ctx: &Context<'a>, bound: &mut Vec<Value<'a>>) -> Value<'a> {
+        use Node as E;
+
+        match self {
+            E::Literal(c) => c.value(),
+            E::Zoom => Value::Number(ctx.zoom),
+            E::Get(name) => ctx.properties.get(name).unwrap_or(Value::Null),
+            E::GetComputed(key) => match key.evaluate(ctx, bound) {
+                Value::String(k) if k == "$type" => Value::str(geometry_name(ctx.geometry_type)),
+                Value::String(k) => ctx.properties.get_text(&k).unwrap_or(Value::Null),
+                _ => Value::Null,
+            },
+            E::Has(name) => Value::Bool(ctx.properties.get(name).is_some()),
+            E::HasComputed(key) => Value::Bool(ctx.properties.get_text(&key.evaluate(ctx, bound).text()).is_some()),
+            E::NotHas(name) => Value::Bool(ctx.properties.get(name).is_none()),
+            E::Id => ctx.id.map_or(Value::Null, |id| Value::Number(id as f64)),
+            E::GeometryType => Value::str(geometry_name(ctx.geometry_type)),
+            E::Concat(parts) | E::Format(parts) => Value::String(Cow::Owned(
+                parts
+                    .iter()
+                    .map(|p| p.evaluate(ctx, bound).text().into_owned())
+                    .collect(),
+            )),
+            E::NumberFormat(n, min, max) => {
+                let n = n.evaluate(ctx, bound).number();
+
+                if !n.is_finite() {
+                    return Value::str("");
+                }
+
+                // Rounded to its most digits, then written with its fewest (JavaScript's `toLocaleString` without
+                // its grouping)
+                let (least, most) = (min.unwrap_or(0), max.unwrap_or(3).max(min.unwrap_or(0)));
+                let scale = 10f64.powi(most as i32);
+                let mut text = number_text((n * scale).round() / scale);
+                let digits = text.find('.').map_or(0, |dot| text.len() - dot - 1);
+
+                if digits < least {
+                    if digits == 0 {
+                        text.push('.');
+                    }
+                    text.extend(std::iter::repeat_n('0', least - digits));
+                }
+
+                Value::String(Cow::Owned(text))
+            }
+            E::ToNumber(values) => {
+                for v in values {
+                    let v = v.evaluate(ctx, bound);
+                    let n = v.number();
+
+                    // Null is 0, as JavaScript's `Number(null)`
+                    if !n.is_nan() {
+                        return Value::Number(n);
+                    }
+                }
+
+                Value::Null
+            }
+            E::ToString(v) => Value::String(v.evaluate(ctx, bound).text()),
+            E::ToBoolean(v) => Value::Bool(v.evaluate(ctx, bound).truthy()),
+            E::ToColor(values) => values
+                .iter()
+                .find_map(|v| v.evaluate(ctx, bound).color())
+                .map_or(Value::Null, Value::Color),
+            // The first value of its type; none: no value (MapLibre's evaluation error)
+            E::Assert(kind, values) => {
+                for v in values {
+                    let v = v.evaluate(ctx, bound);
+                    let typed = match kind {
+                        Asserted::Number => matches!(v, Value::Number(_)),
+                        Asserted::String => matches!(v, Value::String(_)),
+                        Asserted::Boolean => matches!(v, Value::Bool(_)),
+                    };
+
+                    if typed {
+                        return v;
+                    }
+                }
+
+                Value::Null
+            }
+            E::TypeOf(v) => Value::str(match v.evaluate(ctx, bound) {
+                Value::Null => "null",
+                Value::Bool(_) => "boolean",
+                Value::Number(_) => "number",
+                Value::String(_) => "string",
+                Value::Color(_) => "color",
+                Value::Array(_) => "array",
+            }),
+            E::Length(v) => match v.evaluate(ctx, bound) {
+                Value::String(s) => Value::Number(s.chars().count() as f64),
+                Value::Array(a) => Value::Number(a.len() as f64),
+                _ => Value::Null,
+            },
+            E::At(i, list) => {
+                let i = i.evaluate(ctx, bound).number();
+
+                match list.evaluate(ctx, bound) {
+                    Value::Array(a) if i >= 0.0 && i.fract() == 0.0 => {
+                        a.into_iter().nth(i as usize).unwrap_or(Value::Null)
+                    }
+                    _ => Value::Null,
+                }
+            }
+            E::Upcase(v) => Value::String(Cow::Owned(v.evaluate(ctx, bound).text().to_uppercase())),
+            E::Downcase(v) => Value::String(Cow::Owned(v.evaluate(ctx, bound).text().to_lowercase())),
+            E::Coalesce(values) => values
+                .iter()
+                .map(|v| v.evaluate(ctx, bound))
+                .find(|v| !v.is_null())
+                .unwrap_or(Value::Null),
+            E::Not(v) => Value::Bool(!v.evaluate(ctx, bound).truthy()),
+            E::All(values) => Value::Bool(values.iter().all(|v| v.evaluate(ctx, bound).truthy())),
+            E::Any(values) => Value::Bool(values.iter().any(|v| v.evaluate(ctx, bound).truthy())),
+            E::Equal(a, b) => {
+                let a = a.evaluate(ctx, bound);
+
+                Value::Bool(same(&a, &b.evaluate(ctx, bound)))
+            }
+            E::NotEqual(a, b) => {
+                let a = a.evaluate(ctx, bound);
+
+                Value::Bool(!same(&a, &b.evaluate(ctx, bound)))
+            }
+            E::Compare(op, a, b) => {
+                let a = a.evaluate(ctx, bound);
+
+                compare(*op, &a, &b.evaluate(ctx, bound)).map_or(Value::Null, Value::Bool)
+            }
+            E::In(needle, haystack) => {
+                let needle = needle.evaluate(ctx, bound);
+
+                Value::Bool(match haystack.evaluate(ctx, bound) {
+                    Value::String(s) => s.contains(needle.text().as_ref()),
+                    Value::Array(a) => a.iter().any(|v| same(v, &needle)),
+                    _ => false,
+                })
+            }
+            E::Case(branches, fallback) => {
+                for (test, value) in branches {
+                    if test.evaluate(ctx, bound).truthy() {
+                        return value.evaluate(ctx, bound);
+                    }
+                }
+
+                fallback.evaluate(ctx, bound)
+            }
+            E::Match(input, branches, fallback) => {
+                let input = input.evaluate(ctx, bound);
+
+                match branches
+                    .iter()
+                    .find(|(labels, _)| labels.iter().any(|l| constant_is(l, &input)))
+                {
+                    Some((_, value)) => value.evaluate(ctx, bound),
+                    None => fallback.evaluate(ctx, bound),
+                }
+            }
+            E::Step(input, first, stops) => {
+                let x = input.evaluate(ctx, bound).number();
+
+                match stops.iter().take_while(|(at, _)| x >= *at).last() {
+                    Some((_, value)) => value.evaluate(ctx, bound),
+                    None => first.evaluate(ctx, bound),
+                }
+            }
+            E::Interpolate(curve, space, input, stops) => {
+                let x = input.evaluate(ctx, bound).number();
+                let Some((x0, first)) = stops.first() else {
+                    return Value::Null;
+                };
+
+                if x <= *x0 {
+                    return first.evaluate(ctx, bound);
+                }
+
+                let Some(at) = stops.iter().position(|(at, _)| x < *at) else {
+                    return stops.last().map_or(Value::Null, |(_, v)| v.evaluate(ctx, bound));
+                };
+                let ((xa, va), (xb, vb)) = (&stops[at - 1], &stops[at]);
+                let a = va.evaluate(ctx, bound);
+
+                mix(a, vb.evaluate(ctx, bound), factor(*curve, x, *xa, *xb), *space)
+            }
+            E::Rgb(channels) => {
+                let mut c = [0.0, 0.0, 0.0, 1.0];
+
+                for (k, channel) in channels.iter().take(4).enumerate() {
+                    let v = channel.evaluate(ctx, bound).number();
+
+                    c[k] = if k < 3 { v / 255.0 } else { v };
+                }
+
+                Value::Color(Color(c.map(|v| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 })))
+            }
+            E::Arithmetic(op, values) => {
+                let mut numbers = values.iter().map(|v| v.evaluate(ctx, bound).number());
+                let mut first = || numbers.next().unwrap_or(f64::NAN);
+
+                Value::Number(match op {
+                    Arithmetic::Sum => values.iter().map(|v| v.evaluate(ctx, bound).number()).sum(),
+                    Arithmetic::Product => values.iter().map(|v| v.evaluate(ctx, bound).number()).product(),
+                    Arithmetic::Minus if values.len() == 1 => -first(),
+                    Arithmetic::Minus => first() - first(),
+                    Arithmetic::Divide => first() / first(),
+                    // As JavaScript's `%`: the sign of the dividend
+                    Arithmetic::Remainder => first() % first(),
+                    Arithmetic::Power => first().powf(first()),
+                    Arithmetic::Min => values
+                        .iter()
+                        .map(|v| v.evaluate(ctx, bound).number())
+                        .fold(f64::INFINITY, f64::min),
+                    Arithmetic::Max => values
+                        .iter()
+                        .map(|v| v.evaluate(ctx, bound).number())
+                        .fold(f64::NEG_INFINITY, f64::max),
+                })
+            }
+            E::Math(f, v) => Value::Number(f(v.evaluate(ctx, bound).number())),
+            E::ToRgba(v) => v
+                .evaluate(ctx, bound)
+                .color()
+                .map_or(Value::Null, |Color([r, g, b, a])| {
+                    Value::Array(vec![
+                        Value::Number(r * 255.0),
+                        Value::Number(g * 255.0),
+                        Value::Number(b * 255.0),
+                        Value::Number(a),
+                    ])
+                }),
+            E::Slice(input, start, end) => {
+                let input = input.evaluate(ctx, bound);
+                let start = start.evaluate(ctx, bound).number();
+                let end = end.as_ref().map(|e| e.evaluate(ctx, bound).number());
+
+                match input {
+                    Value::String(s) => {
+                        let chars: Vec<char> = s.chars().collect();
+                        let (from, to) = (
+                            position(start, chars.len()),
+                            end.map_or(chars.len(), |e| position(e, chars.len())),
+                        );
+
+                        Value::String(Cow::Owned(
+                            chars.get(from..to.max(from)).unwrap_or_default().iter().collect(),
+                        ))
+                    }
+                    Value::Array(a) => {
+                        let (from, to) = (position(start, a.len()), end.map_or(a.len(), |e| position(e, a.len())));
+
+                        Value::Array(a.get(from..to.max(from)).unwrap_or_default().to_vec())
+                    }
+                    _ => Value::Null,
+                }
+            }
+            E::IndexOf(needle, haystack, from) => {
+                let needle = needle.evaluate(ctx, bound);
+                let haystack = haystack.evaluate(ctx, bound);
+                // A negative start counts as 0, as JavaScript's `indexOf`
+                let from = from.as_ref().map_or(0.0, |f| f.evaluate(ctx, bound).number()).max(0.0) as usize;
+
+                match haystack {
+                    Value::String(s) => {
+                        let text = needle.text();
+                        let start = s.char_indices().nth(from).map_or(s.len(), |(i, _)| i);
+
+                        Value::Number(
+                            s[start..]
+                                .find(text.as_ref())
+                                .map_or(-1.0, |byte| (from + s[start..start + byte].chars().count()) as f64),
+                        )
+                    }
+                    Value::Array(a) => Value::Number(
+                        a.iter()
+                            .skip(from)
+                            .position(|v| same(v, &needle))
+                            .map_or(-1.0, |i| (from + i) as f64),
+                    ),
+                    _ => Value::Null,
+                }
+            }
+            E::Let(values, body) => {
+                let outer = bound.len();
+                let values: Vec<Value<'a>> = values.iter().map(|v| v.evaluate(ctx, bound)).collect();
+
+                bound.extend(values);
+
+                let out = body.evaluate(ctx, bound);
+
+                bound.truncate(outer);
+
+                out
+            }
+            E::Var(at) => bound.get(*at).cloned().unwrap_or(Value::Null),
+            E::Unsupported => Value::Null,
+        }
+    }
+
+    /// Whether it or one of its parts is one `test` takes
+    fn any(&self, test: &dyn Fn(&Node) -> bool) -> bool {
+        use Node as E;
+
+        if test(self) {
+            return true;
+        }
+
+        let parts: Vec<&Node> = match self {
+            E::Literal(_) | E::Zoom | E::Get(_) | E::Has(_) | E::NotHas(_) | E::Id | E::GeometryType | E::Var(_) => {
+                Vec::new()
+            }
+            E::Unsupported => Vec::new(),
+            E::GetComputed(e)
+            | E::HasComputed(e)
+            | E::NumberFormat(e, _, _)
+            | E::ToString(e)
+            | E::ToBoolean(e)
+            | E::TypeOf(e)
+            | E::Length(e)
+            | E::Upcase(e)
+            | E::Downcase(e)
+            | E::Not(e)
+            | E::Math(_, e)
+            | E::ToRgba(e) => vec![e],
+            E::Concat(v)
+            | E::Format(v)
+            | E::ToNumber(v)
+            | E::ToColor(v)
+            | E::Assert(_, v)
+            | E::Coalesce(v)
+            | E::All(v)
+            | E::Any(v)
+            | E::Rgb(v)
+            | E::Arithmetic(_, v) => v.iter().collect(),
+            E::At(a, b) | E::Equal(a, b) | E::NotEqual(a, b) | E::Compare(_, a, b) | E::In(a, b) => vec![a, b],
+            E::Case(branches, fallback) => branches.iter().flat_map(|(a, b)| [a, b]).chain([&**fallback]).collect(),
+            E::Match(input, branches, fallback) => [&**input]
+                .into_iter()
+                .chain(branches.iter().map(|(_, v)| v))
+                .chain([&**fallback])
+                .collect(),
+            E::Step(input, first, stops) => [&**input, &**first]
+                .into_iter()
+                .chain(stops.iter().map(|(_, v)| v))
+                .collect(),
+            E::Interpolate(_, _, input, stops) => [&**input].into_iter().chain(stops.iter().map(|(_, v)| v)).collect(),
+            E::Slice(a, b, c) | E::IndexOf(a, b, c) => [&**a, &**b].into_iter().chain(c.as_deref()).collect(),
+            E::Let(values, body) => values.iter().chain([&**body]).collect(),
+        };
+
+        parts.into_iter().any(|p| p.any(test))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_operator_listed_is_compiled_and_maplibre_s_others_are_reported() {
+        for op in OPERATORS {
+            let mut compiler = Compiler::default();
+            let expression = compiler.value(&Json::Array(vec![Json::String((*op).to_owned())]));
+
+            assert!(!matches!(expression.0, Node::Unsupported), "{op}");
+            assert!(compiler.unsupported.is_empty(), "{op}");
+        }
+
+        let mut compiler = Compiler::default();
+        let state = compiler.value(&Json::parse(r#"["feature-state", "hover"]"#).expect("JSON"));
+
+        assert!(matches!(state.0, Node::Unsupported));
+        assert_eq!(compiler.unsupported.iter().collect::<Vec<_>>(), ["feature-state"]);
+        // A list of texts that names no operator is a literal (`text-font`)
+        assert!(matches!(
+            compiler
+                .value(&Json::parse(r#"["Noto Sans Regular"]"#).expect("JSON"))
+                .0,
+            Node::Literal(_)
+        ));
+    }
+}

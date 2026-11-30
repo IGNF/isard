@@ -1,7 +1,7 @@
 /** The wind of a city's streets: the buildings of the vector tiles around a square, laid on its grid of cells, and
  * the flow round them for a wind towards the east and one towards the north (the grid module) */
 
-import { polygons } from '../../decoding/basemap/geometry.ts';
+import { polygons } from '../../decoding/basemap/polygons.ts';
 import type { Priority } from '../../decoding/basemap/protocol.ts';
 import { aborted, type Renderer } from '../../decoding/basemap/tiles.ts';
 import { type StreetFlows, streetFlows } from '../grid-module.ts';

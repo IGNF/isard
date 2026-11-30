@@ -161,7 +161,9 @@ export const BUDGETS = {
   //       the ground drawn), their width against the center at its altitude: the lines' shaders               +1.2
   // 828.8 a text along a line shown once within half its `symbol-spacing` of the same text shown, in the placement
   //       (`ShownTexts`: the screen anchors by text number), MapLibre's `anchorIsTooClose` on the labels shown  +1.2
-  'isard_webgpu_bg.wasm': 828.8,
+  // 872.9 a vector tile's features' styles read per primitive (`isard-data::style`) and packed into their texels by
+  //       the renderer (`isard-graphic-engine::renderer`, `setVectorTileStyles`): 831.3 KB measured          +44.1
+  'isard_webgpu_bg.wasm': 872.9,
   // isard_webgl2_bg.wasm's budget gone with the WebGL2 fallback: on the web, isard is WebGPU only (decided
   // 26/11/2026); the browsers without WebGPU get a clear error, no second engine
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
@@ -227,7 +229,11 @@ export const BUDGETS = {
   // 51.5 earcut 0.4.12: its holes bridged through an index of chunks (faster on many holes), more code   +4.3
   // 59.1 the vector tiles read there by isard's one MVT reader (`isard-layers`), into columns copied out to the
   //      workers (56.3 KB measured)                                                                          +5.4
-  'isard_vector_tiles_bg.wasm': 59.1,
+  // 153.8 the MapLibre style evaluated there (`isard-layers::maplibre_style`: its JSON read by a reader of its own,
+  //       its expressions, legacy functions and filters compiled, colors, numbers written as JavaScript writes them,
+  //       the standard library's case tables) and the styles of the tiles' features (`vector_tiles::styles`): 146.5 KB
+  //       measured. The growth accepted by Kevin on 2026-11-30, for a tile's styles 2 to 5 times faster      +94.7
+  'isard_vector_tiles_bg.wasm': 153.8,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7
@@ -280,7 +286,8 @@ export const BUDGETS = {
   // 41.4 `addRaster`'s blank tiles                                                                    +0.1
   // 42.0 a cloud cut in files: followPointCloudFiles, pointCloudFiles, the workers' loadLidarHdTile        +0.6
   // 42.2 `addTiles3d` throwing the browser's exception, its closure called through `Function.call`        +0.2
-  bindings: 42.2,
+  // 44.4 `setVectorTileStyles` (42.3 KB measured)                                                      +2.2
+  bindings: 44.4,
   /** The other modules' bindings in dist/wasm (wasm-bindgen): the grid module's, and those the workers bundle a copy of
    * (3D Tiles, SOG, Potree, vector tiles, Draco, KTX2) */
   // 56   set when the package's modules were all counted (#510): 53.3 KB measured, 35.9 of it the fallback's
@@ -288,7 +295,9 @@ export const BUDGETS = {
   // 24.5 lowered: the WebGL2 fallback's bindings gone with it (23.3 KB measured)                          -39.5
   // 26   the vector tiles module's: the MVT reader's columns, its instance made again after a trap (24.5 KB
   //      measured)                                                                                            +0.2
-  'other bindings': 25.7,
+  // 27.3 the vector tiles module's styles (`VectorStyle`, `styleVectorTile`, `StyledVectorTile`: 26.0 KB
+  //      measured)                                                                                            +1.6
+  'other bindings': 27.3,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2

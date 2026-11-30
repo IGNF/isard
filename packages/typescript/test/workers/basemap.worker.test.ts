@@ -4,19 +4,12 @@ import { clipLine, clipRing } from '../../src/cartography/clip.ts';
 import { roofsOf } from '../../src/cartography/worker/labels.ts';
 import { FURNITURE, PLACED_NUMBERS } from '../../src/city/placed.ts';
 import { scatter } from '../../src/city/worker/trees.ts';
-import type { TileFeature } from '../../src/data/mvt.ts';
-import {
-  filterZooms,
-  holdsLandmark,
-  landmarkBuildings,
-  landmarksOf,
-  simplifyLine,
-} from '../../src/decoding/basemap/geometry.ts';
+import { simplifyLine } from '../../src/decoding/basemap/geometry.ts';
 import { besideLine, lineAnchors, lineBetween, mergeLines } from '../../src/decoding/basemap/lines.ts';
 import { recoverFromTrap } from '../../src/decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork } from '../../src/decoding/basemap/protocol.ts';
 import { cacheShare } from '../../src/decoding/basemap/tiles.ts';
-import type { Json, StyleLayer } from '../../src/style/vectorstyle.ts';
+import type { StyleLayer } from '../../src/style/vectorstyle.ts';
 import { readVectorTile, vectorTilesMemory } from '../../src/wasm/isard_vector_tiles.js';
 import { setGlobals } from '../shared/fakes.ts';
 
@@ -944,21 +937,9 @@ describe('vectors', () => {
     // The road cut at the east edge (x 1)
     expect([...(tile?.lines.points ?? [])]).toEqual([0.5, 0.125, 1, 0.125]);
 
+    // Their styles evaluated by the vector tiles module (`isard-layers::vector_tiles::styles`, its tests say what
+    // they hold)
     const styles = tile?.styles ?? new Float32Array();
-
-    expect(styles.length).toBe(3 * 32);
-    // An opacity of the zoom only left to the sublayer (evaluated at the camera's zoom, the same across levels), one
-    // of the features folded into their color
-    expect([...styles.slice(0, 4)]).toEqual([1, 0, 0, 1]);
-    expect([...styles.slice(32, 36)]).toEqual([0, 1, 0, 0.5]);
-    // The road's width over the zooms tile 1 is drawn at, its gap folded in as a casing (gap + 2 widths)
-    expect([...styles.slice(64 + 8, 64 + 10)]).toEqual([0.5, 1 - 1 / 6].map(Math.fround));
-    expect(styles[64 + 12]).toBeCloseTo(1 + 2 * 2.5);
-    // Its offset, the second size, over the same zooms
-    expect([...styles.slice(64 + 16, 64 + 18)]).toEqual([0.5, 1 - 1 / 6].map(Math.fround));
-    expect(styles[64 + 20]).toBeCloseTo(-0.5);
-    // Its blur, the zoom range's third number
-    expect(styles[64 + 26]).toBe(3);
 
     // Restyled: the styles alone, of the same features
     const again = await ask({ type: 'vectors', key, z: 1, x: 1, y: 0, styles: true });
@@ -1032,24 +1013,15 @@ describe('vectors', () => {
 
     // The source's own tile, its deepest (stretched past it): kept, shown from zoom 15
     expect(polygonsOf(source)).toBe(1);
-    expect([...(source?.styles.slice(24, 26) ?? [])]).toEqual([15, 99]);
     expect(polygonsOf(child)).toBe(1);
     expect(polygonsOf(away)).toBe(0);
     const xs = [...(child?.fills.points ?? [])].filter((_, i) => i % 2 === 0);
 
     expect(Math.min(...xs)).toBeCloseTo(16600 / 2 ** 15, 12);
     expect(Math.max(...xs)).toBeCloseTo(16601 / 2 ** 15, 12);
-    // Styled over the zooms of level 15 (not stretched: 18 is the deepest asked for), then over six past 18
-    expect([...(child?.styles.slice(8, 12) ?? [])].map((v) => Number(v.toFixed(3)))).toEqual([
-      14.5, 14.833, 15.167, 15.5,
-    ]);
-    expect([...((await vectorsOf(18, 132800, 80160, 18))?.styles.slice(8, 12) ?? [])]).toEqual([17.5, 19, 21, 24]);
-    // Shown from zoom 15, as MapLibre's whole zooms: hidden while the camera is under 15 (a tile of level 15 drawn from
-    // 14.5)
-    expect([...(child?.styles.slice(24, 26) ?? [])]).toEqual([15, 99]);
   });
 
-  test("a circle layer's points, each with its colors, radius and stroke width", async () => {
+  test("a circle layer's points, each its styled feature", async () => {
     tiles.set('https://t/14/8301/5011.pbf', Uint8Array.from(layer('poi', 1, [[1024, 2048]])));
 
     const key = await renderer([
@@ -1074,18 +1046,9 @@ describe('vectors', () => {
     expect([...(tile?.circles?.points ?? [])]).toEqual([(8301 + 0.25) / 2 ** 14, (5011 + 0.5) / 2 ** 14]);
     expect([...(tile?.circles?.feature ?? [])]).toEqual([0]);
     expect([...(tile?.circles?.circleStart ?? [])]).toEqual([0, 1]);
-
-    const styles = [...(tile?.styles ?? [])];
-
-    // Its color with its opacity (of the feature), then its stroke's color
-    expect(styles.slice(0, 8)).toEqual([1, 0, 0, 0.5, 0, 0, 1, 1]);
-    // Its radius over the tile's zooms (13.5, then 15 to 20: the source's deepest level, stretched), its stroke width
-    expect(styles.slice(8, 12)).toEqual([13.5, 15, 17, 20]);
-    expect(styles.slice(12, 16)).toEqual([4, 8, 8, 8]);
-    expect(styles.slice(20, 24)).toEqual([2, 2, 2, 2]);
   });
 
-  test("a fill's pattern: its name listed with the tile, its index past one in its style", async () => {
+  test("a fill's pattern: its name listed with the tile, once", async () => {
     const square: [number, number][] = [
       [0, 0],
       [2048, 0],
@@ -1108,11 +1071,8 @@ describe('vectors', () => {
     ]);
     const answer = await ask({ type: 'vectors', key, z: 14, x: 8302, y: 5012 });
     const tile = 'vectors' in answer ? answer.vectors : undefined;
-    const styles = [...(tile?.styles ?? [])];
 
     expect(tile?.patterns).toEqual(['dots', 'bricks']);
-    // A fill's at 28, a building's at 29 (its place goes in its second color)
-    expect([styles[28], styles[32 + 28], styles[64 + 29]]).toEqual([0, 1, 2]);
 
     // Restyled: the styles and the names again
     const again = await ask({ type: 'vectors', key, z: 14, x: 8302, y: 5012, styles: true });
@@ -1120,25 +1080,7 @@ describe('vectors', () => {
     expect('patterns' in again && again.patterns).toEqual(['dots', 'bricks']);
   });
 
-  test('filterZooms: a filter at each whole zoom a tile is drawn over, as MapLibre evaluates it', () => {
-    const feature = { type: 3 as const, properties: { rank: 2 }, geometry: [] };
-    const layer = (filter: Json): StyleLayer => ({ id: 'l', type: 'fill', filter });
-
-    // Not reading the zoom: evaluated once, at every zoom or none
-    expect(filterZooms(layer(['==', ['get', 'rank'], 2]), feature, 14, 14)).toEqual([0, 0]);
-    expect(filterZooms(layer(['==', ['get', 'rank'], 3]), feature, 14, 14)).toBeUndefined();
-    // A tile of level 14 is drawn from 13.5 to 14.5: the filter at 13 and at 14
-    expect(filterZooms(layer(['>=', ['zoom'], 14]), feature, 14, 14)).toEqual([14, 99]);
-    expect(filterZooms(layer(['<', ['zoom'], 14]), feature, 14, 14)).toEqual([0, 14]);
-    expect(filterZooms(layer(['>=', ['zoom'], 15]), feature, 14, 14)).toBeUndefined();
-    expect(filterZooms(layer(['all', ['>=', ['zoom'], 13], ['==', ['get', 'rank'], 2]]), feature, 14, 14)).toEqual([
-      0, 99,
-    ]);
-    // The deepest level, stretched past it: every whole zoom up to the last
-    expect(filterZooms(layer(['<=', ['zoom'], 17]), feature, 16, 24)).toEqual([0, 18]);
-  });
-
-  test("a fill's outline as a line of its sublayer, one pixel wide; its color at both ends of the tile's zooms", async () => {
+  test("a fill's outline as a line of its sublayer", async () => {
     const square: [number, number][] = [
       [-200, 1024],
       [3072, 1024],
@@ -1162,17 +1104,9 @@ describe('vectors', () => {
     ]);
     const answer = await ask({ type: 'vectors', key, z: 3, x: 4, y: 2 });
     const tile = 'vectors' in answer ? answer.vectors : undefined;
-    const styles = tile?.styles ?? new Float32Array();
-
     // Two styled features: the fill, then its outline (same properties, same sublayer)
     expect(tile?.properties.length).toBe(2);
     expect([...(tile?.sublayer ?? [])]).toEqual([0, 0]);
-    // The fill's color at the first and the last zoom of the tile (2.5 and 3.5): 25 % and 35 % white
-    expect(styles[0]).toBeCloseTo(0.25, 2);
-    expect(styles[4]).toBeCloseTo(0.35, 2);
-    // The outline: red, one pixel
-    expect([...styles.slice(32, 36)]).toEqual([1, 0, 0, 1]);
-    expect([...styles.slice(44, 48)]).toEqual([1, 1, 1, 1]);
     // Its lines in the fill's sublayer, the part past the tile's west edge cut away (no line along the edge)
     expect([...(tile?.lines.lineStart ?? [])]).toEqual([0, tile?.lines.start.length ? tile.lines.start.length - 1 : 0]);
     expect([...(tile?.lines.feature ?? [])].every((f) => f === 1)).toBe(true);
@@ -1182,7 +1116,7 @@ describe('vectors', () => {
     expect(xs.filter((x) => x === 4 / 8).length).toBeLessThanOrEqual(2);
   });
 
-  test('a building of a fill-extrusion layer: its height and base per feature, its blocks made in the workers', async () => {
+  test('a building of a fill-extrusion layer: its blocks made in the workers', async () => {
     const square: [number, number][] = [
       [1024, 1024],
       [3072, 1024],
@@ -1208,16 +1142,6 @@ describe('vectors', () => {
 
     const answer = await ask({ type: 'vectors', key, z: 14, x: 8192, y: 5001 });
     const tile = 'vectors' in answer ? answer.vectors : undefined;
-    const styles = tile?.styles ?? new Float32Array();
-
-    // Its color at the first zoom, then at the second (the tile stretched past its level far up: its colors mixed
-    // over the zooms it is drawn for at first, not up to the last)
-    expect([...styles.slice(0, 4)]).toEqual([0, 0, 0, 1]);
-    expect(styles[4]).toBeCloseTo(0.5, 2);
-    // The height at the zooms the tile is drawn over (the source's deepest level: stretched past it), 12 m from zoom 15
-    expect([...styles.slice(8, 12)]).toEqual([13.5, 15, 17, 20]);
-    expect([...styles.slice(12, 16)]).toEqual([0, 12, 12, 12]);
-    expect([...styles.slice(20, 24)]).toEqual([2, 2, 2, 2]);
     // Raised, not filled: its fill ranges empty, its blocks a roof and four walls
     const mesh = tile?.mesh;
 
@@ -1295,7 +1219,9 @@ describe('vectors', () => {
     expect('vectors' in over ? over.vectors.properties.length : -1).toBe(0);
     expect('vectors' in beside ? beside.vectors.properties.length : -1).toBe(1);
     // Its styles alone left out the same way: they number the same features
-    expect('styles' in overStyles ? overStyles.styles.length : -1).toBe(0);
+    expect('styles' in overStyles ? overStyles.styles.length : -1).toBe(
+      'vectors' in over ? over.vectors.styles.length : -2,
+    );
   });
 
   test('a GRIB2 file read into grids by the grid module, as ecCodes reads it; a file it cannot read, its error', async () => {
@@ -1551,42 +1477,6 @@ describe("the map's other layers", () => {
     const answer = await ask({ type: 'heights', url: 'https://dem/2/1/1.png', encoding: 'terrarium' });
 
     expect('error' in answer && answer.error).toContain('500');
-  });
-});
-
-describe('landmarks', () => {
-  test('the points of interest of a monument, and the buildings holding one', () => {
-    const point = (x: number, y: number, cls: string) => ({
-      type: 1 as const,
-      properties: { class: cls },
-      geometry: [[x, y]],
-    });
-    const points = landmarksOf(
-      new Map([
-        ['poi', { features: [point(150, 150, 'theatre'), point(900, 900, 'cafe'), point(600, 600, 'museum')] }],
-      ]),
-    );
-    const square = (x0: number, y0: number, x1: number, y1: number) => [x0, y0, x1, y0, x1, y1, x0, y1];
-
-    // A café is no landmark
-    expect(points).toEqual([150, 150, 600, 600]);
-    expect(holdsLandmark([square(100, 100, 200, 200)], points)).toBe(true);
-    expect(holdsLandmark([square(300, 300, 400, 400)], points)).toBe(false);
-    // In a courtyard: not held
-    expect(holdsLandmark([square(500, 500, 700, 700), square(550, 550, 650, 650)], points)).toBe(false);
-    expect(holdsLandmark([square(0, 0, 50, 50)], [])).toBe(false);
-
-    // The parts of a landmark's building with it (its stage tower inside it, a wing holding its middle), not its
-    // neighbour against its wall
-    const building = (ring: number[]): TileFeature => ({ type: 3, properties: {}, geometry: [ring] });
-    const [hall, tower, wing, neighbour] = [
-      building(square(100, 100, 200, 200)),
-      building(square(170, 100, 200, 130)),
-      building(square(120, 120, 180, 400)),
-      building(square(200, 100, 300, 200)),
-    ];
-
-    expect(landmarkBuildings([hall, tower, wing, neighbour], [110, 110])).toEqual(new Set([hall, tower, wing]));
   });
 });
 
