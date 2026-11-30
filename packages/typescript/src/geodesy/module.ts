@@ -12,7 +12,7 @@
  */
 
 import { Converter, initSync, out } from '../wasm/isard_geodesy.js';
-import { initSync as initTexts } from '../wasm/isard_geodesy_texts.js';
+import { fromMgrs, initSync as initTexts, readWkt, toMgrs } from '../wasm/isard_geodesy_texts.js';
 import embeddedTexts from '../wasm/isard_geodesy_texts_wasm.js';
 import embedded from '../wasm/isard_geodesy_wasm.js';
 
@@ -55,17 +55,52 @@ export const geodesy = (): void => {
   if (embedded === undefined)
     throw new Error('isard: the geodesy module is not loaded (a worker gets it from the page)');
   loadGeodesy(new WebAssembly.Module(decode(embedded)));
+  prepareTexts();
 };
 
-/** Whether the texts module is compiled */
-const texts = { ready: false };
+/** Whether the texts module is instantiated, or being compiled off the page's work */
+const texts: { ready: boolean; compiling?: Promise<void> } = { ready: false };
 
-/** The texts module ready (MGRS, the `.prj` reading): compiled from the package's bytes at the first call, on the page */
+/** Instantiates the texts module once compiled, unless a call already compiled it */
+const startTexts = (module: WebAssembly.Module): void => {
+  if (texts.ready) return;
+  initTexts({ module });
+  texts.ready = true;
+};
+
+/** A page that uses a CRS may well read MGRS or a `.prj` next: the texts module compiled when the page is idle
+ * (`requestIdleCallback`, else a task: Safari has none), off the work of a frame, so that their first call finds it
+ * ready. A page without a CRS never compiles it */
+const prepareTexts = (): void => {
+  const bytes = embeddedTexts;
+
+  if (bytes === undefined || texts.ready || texts.compiling) return;
+
+  const idle = (globalThis as { requestIdleCallback?: (f: () => void) => void }).requestIdleCallback;
+  const later = idle ?? ((f: () => void) => setTimeout(f, 0));
+  // Each function of a module is compiled by the engine at its first call (V8's lazy compilation): one call of each,
+  // there too, so that the page's first reading pays none of it
+  const warm = () => {
+    toMgrs(2.29, 48.86, 5);
+    fromMgrs('31U DQ 48 11');
+    readWkt('PROJCS["",GEOGCS["",DATUM["",SPHEROID["",6378137,298.257222101]]],PROJECTION["Transverse_Mercator"]]');
+  };
+  const compile = () => {
+    texts.compiling = WebAssembly.compile(decode(bytes)).then((module) => {
+      startTexts(module);
+      later(warm);
+    });
+  };
+
+  later(compile);
+};
+
+/** The texts module ready (MGRS, the `.prj` reading): compiled from the package's bytes at the first call when the
+ * page has not already compiled it at idle, on the page */
 export const geodesyTexts = (): void => {
   if (texts.ready) return;
   if (embeddedTexts === undefined) throw new Error("isard: MGRS and the .prj reading are the page's, not a worker's");
-  initTexts({ module: new WebAssembly.Module(decode(embeddedTexts)) });
-  texts.ready = true;
+  startTexts(new WebAssembly.Module(decode(embeddedTexts)));
 };
 
 /** Calls `f` with the compiled module, now if it is, else once a CRS has compiled it: what a worker is sent */
