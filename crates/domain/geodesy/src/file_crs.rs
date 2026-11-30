@@ -4,9 +4,10 @@
 //!   EPSG code (the projected CRS's first) and the metres of a unit of z (its vertical CRS's unit, else the projected
 //!   one's); `geoid_by_default`: whether its altitudes are above the geoid by default (NGF-IGN69: Lambert 93 and the
 //!   CC zones, or named so).
-//! - `crs_of_wkt`: from a WKT (a shapefile's or a `GeoPackage`'s `.prj`, OGC or ESRI flavour), the CRS itself: its EPSG
+//! - `read_prj`: from a WKT (a shapefile's or a `GeoPackage`'s `.prj`, OGC or ESRI flavour), the CRS itself: its EPSG
 //!   code when it names one, else a Lambert Conformal Conic or a Transverse Mercator made from its parameters, Web
-//!   Mercator by its ESRI name, longitudes and latitudes for a geographic CRS (latitude first when its axes say so).
+//!   Mercator by its ESRI name, longitudes and latitudes for a geographic CRS, on WGS 84's datum and in metres only;
+//!   and whether its axes put the latitude first.
 //!
 //! Both read the WKT's tree (`wkt`). The CRS of a code, when built in, is `crs::Crs::from_epsg`'s.
 
@@ -126,7 +127,7 @@ pub fn geoid_by_default(code: Option<u32>, wkt: Option<&str>) -> bool {
         })
 }
 
-/// The CRS a WKT describes (`crs_of_wkt`)
+/// The CRS a WKT describes (`Prj::crs`)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum WktCrs {
     /// A CRS named by its EPSG code (built in or not: `crs::Crs::from_epsg` says)
@@ -140,21 +141,16 @@ fn is_geographic(node: &Node) -> bool {
     node.keyword == "GEOGCS" || node.keyword == "GEOGCRS"
 }
 
-/// Whether a WKT's geographic CRS writes its latitude first (`AXIS["Geodetic latitude", NORTH]` first): a WFS's
-/// output in EPSG:4326 does, as its axes say, and so do the IGN's shapefiles in EPSG:4326. `crs_of_wkt` reads longitude
-/// first whatever they say: a `GeoPackage` stores x then y
-#[must_use]
-pub fn latitude_first(text: &str) -> bool {
-    wkt::parse(text.trim()).is_some_and(|root| {
-        is_geographic(&root)
-            && root.child("AXIS").is_some_and(|axis| {
-                let words = axis.values.iter().take(2).filter_map(Value::text);
+/// Whether a geographic CRS writes its latitude first (`AXIS["Geodetic latitude", NORTH]` first)
+fn latitude_first(root: &Node) -> bool {
+    is_geographic(root)
+        && root.child("AXIS").is_some_and(|axis| {
+            let words = axis.values.iter().take(2).filter_map(Value::text);
 
-                words
-                    .map(str::as_bytes)
-                    .any(|w| find(w, b"lat", (0, true)).is_some() || find(w, b"north", (0, true)).is_some())
-            })
-    })
+            words
+                .map(str::as_bytes)
+                .any(|w| find(w, b"lat", (0, true)).is_some() || find(w, b"north", (0, true)).is_some())
+        })
 }
 
 /// A name lowered, its separators gone: `Lambert_Conformal_Conic_2SP`, `lambert conformal conic` alike
@@ -213,14 +209,31 @@ fn on_wgs84(geographic: &Node) -> bool {
         .any(|known| name.contains(known))
 }
 
-/// The CRS of a file's `.prj` (any WKT CRS), longitude first whatever its axes say (`latitude_first` reads them); None
-/// for one isard cannot place (an application names it then): a datum other than WGS 84's (ED50, OSGB36, Tokyo, the
-/// NTF), a prime meridian other than Greenwich's, a unit other than the metre (US feet), a conic with a scale
-/// factor, a projection of another method
-#[must_use]
-pub fn crs_of_wkt(text: &str) -> Option<WktCrs> {
-    let root = wkt::parse(text.trim())?;
+/// What a `.prj` (any WKT CRS) says (`read_prj`)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Prj {
+    /// Its CRS, longitude first whatever its axes say; None for one isard cannot place (an application names it then):
+    /// a datum other than WGS 84's (ED50, OSGB36, Tokyo, the NTF), a prime meridian other than Greenwich's, a unit other
+    /// than the metre (US feet), a conic with a scale factor, a projection of another method
+    pub crs: Option<WktCrs>,
+    /// Whether its geographic CRS's axes put the latitude first: a WFS's output in EPSG:4326 does, and so do the IGN's
+    /// shapefiles in EPSG:4326; a `GeoPackage` stores x then y whatever they say
+    pub latitude_first: bool,
+}
 
+/// What a `.prj` (any WKT CRS) says: its CRS and the order of its axes, the text read once
+#[must_use]
+pub fn read_prj(text: &str) -> Prj {
+    let root = wkt::parse(text.trim());
+
+    Prj {
+        crs: root.as_ref().and_then(crs_of),
+        latitude_first: root.as_ref().is_some_and(latitude_first),
+    }
+}
+
+/// The CRS of a WKT's tree (`Prj::crs`)
+fn crs_of(root: &Node) -> Option<WktCrs> {
     if let Some(code) = root.epsg_code() {
         return Some(WktCrs::Epsg(code));
     }
@@ -234,14 +247,14 @@ pub fn crs_of_wkt(text: &str) -> Option<WktCrs> {
             return Some(WktCrs::Epsg(2154));
         }
     }
-    if is_geographic(&root) {
-        return on_wgs84(&root).then_some(WktCrs::Epsg(4326));
+    if is_geographic(root) {
+        return on_wgs84(root).then_some(WktCrs::Epsg(4326));
     }
     if root.keyword != "PROJCS" && root.keyword != "PROJCRS" {
         return None;
     }
 
-    projection_of(&root)
+    projection_of(root)
 }
 
 /// The projection of a WKT1 `PROJCS` from its `PROJECTION` and `PARAMETER`s, in metres on WGS 84's datum

@@ -4,9 +4,8 @@
 
 use glam::DVec2;
 use isard_geodesy::crs::{Crs, area_of_use as area_of, epsg_code as code_of};
-use isard_geodesy::file_crs::{WktCrs, crs_of_wkt, latitude_first};
+use isard_geodesy::file_crs::{WktCrs, read_prj};
 use isard_geodesy::projection::{Conic, Ellipsoid, Projection, Transverse};
-use js_sys::Array;
 use std::sync::atomic::{AtomicU64, Ordering};
 use wasm_bindgen::prelude::*;
 
@@ -59,18 +58,22 @@ pub struct WktRead {
 
 /// What a `.prj` (any WKT CRS) says (`WktRead`)
 #[cfg_attr(isard_api, api(function, module = "geodesy", returns = "WktRead"))]
-#[wasm_bindgen(js_name = readWkt, unchecked_return_type = "[number | undefined, boolean, boolean]")]
+#[wasm_bindgen(js_name = readWkt)]
 #[must_use]
-pub fn read_wkt(text: &str) -> JsValue {
-    let read = crs_of_wkt(text);
-    let code = match read {
-        Some(WktCrs::Epsg(code)) => JsValue::from(code),
-        _ => JsValue::UNDEFINED,
+pub fn read_wkt(text: &str) -> Vec<f64> {
+    let prj = read_prj(text);
+    let code = match prj.crs {
+        Some(WktCrs::Epsg(code)) => f64::from(code),
+        _ => f64::NAN,
     };
-    let projected = matches!(read, Some(WktCrs::Projection(_)));
+    let projected = matches!(prj.crs, Some(WktCrs::Projection(_)));
 
-    // A record crosses as its fields in their order, one array
-    Array::of3(&code, &projected.into(), &latitude_first(text).into()).into()
+    // A record crosses as the numbers of its fields, NaN for no code, 0 or 1 for a flag: the facade makes the object
+    vec![
+        code,
+        f64::from(u8::from(projected)),
+        f64::from(u8::from(prj.latitude_first)),
+    ]
 }
 
 /// A CRS's conversions between longitudes and latitudes (degrees) and its coordinates
@@ -93,11 +96,11 @@ impl Converter {
         Crs::from_epsg(code).map(Self::of)
     }
 
-    /// The projection a `.prj` (any WKT CRS) makes from its parameters (`isard_geodesy::file_crs::crs_of_wkt`);
+    /// The projection a `.prj` (any WKT CRS) makes from its parameters (`isard_geodesy::file_crs::read_prj`);
     /// undefined for one that names its CRS instead, or one isard cannot place (`readWkt` says which)
     #[must_use]
     pub fn wkt(text: &str) -> Option<Self> {
-        match crs_of_wkt(text)? {
+        match read_prj(text).crs? {
             WktCrs::Projection(projection) => Some(Self::of(Crs::Projected(projection))),
             WktCrs::Epsg(_) => None,
         }

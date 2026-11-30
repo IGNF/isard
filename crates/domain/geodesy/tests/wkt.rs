@@ -3,7 +3,7 @@
 //! says, latitude first where its axes say so, and a projection made from its parameters placing its point where PROJ
 //! places it, within the fixture's tolerance.
 
-use isard_geodesy::file_crs::{WktCrs, crs_of_wkt, latitude_first};
+use isard_geodesy::file_crs::{WktCrs, read_prj};
 
 #[test]
 fn each_wkt_read_and_its_projection_as_proj_places_it() {
@@ -16,7 +16,8 @@ fn each_wkt_read_and_its_projection_as_proj_places_it() {
         .filter_map(|c| {
             let what = c["what"].as_str().unwrap();
             let text = c["wkt"].as_str().unwrap();
-            let read = crs_of_wkt(text);
+            let prj = read_prj(text);
+            let read = prj.crs;
             let expected = c["read"].as_str();
             let ok = match (read, expected) {
                 (None, None) => true,
@@ -29,7 +30,7 @@ fn each_wkt_read_and_its_projection_as_proj_places_it() {
                 }
                 _ => false,
             };
-            let axes = latitude_first(text) == c["latitudeFirst"].as_bool().unwrap();
+            let axes = prj.latitude_first == c["latitudeFirst"].as_bool().unwrap();
 
             (!ok || !axes).then(|| format!("{what}: {read:?}, {expected:?} expected"))
         })

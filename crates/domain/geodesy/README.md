@@ -26,7 +26,7 @@ cargo test -p isard-geodesy     # the unit tests, and PROJ's reference points (t
 | `crs` | the CRSs built in by EPSG code or name (`epsg_code`, as `data/crs.ts`'s `epsgCode`): longitudes and latitudes, Web Mercator and the projections; the EPSG area of use of those that have one (`area_of_use`, Lambert-93 so far) |
 | `mgrs` | UTM and MGRS: a position's zone, easting and northing, its MGRS text written and read (`to_mgrs`, `from_mgrs`), checked against `tests/fixtures/mgrs.json` (`tests/mgrs.rs`) |
 | `wkt` | a CRS's WKT read into its tree (WKT1 as GDAL and ESRI write it, WKT2), numbers read without a float parser |
-| `file_crs` | the CRS a file says it is in (its WKT, a proj4 definition, an EPSG name: `read`), whether its altitudes are above the geoid by default (`geoid_by_default`), and the CRS a `.prj` describes (`crs_of_wkt`: built in by its code, or a conic or transverse Mercator made from its parameters), checked against PROJ on `tests/fixtures/wkt.json` (`tests/wkt.rs`) |
+| `file_crs` | the CRS a file says it is in (its WKT, a proj4 definition, an EPSG name: `read`), whether its altitudes are above the geoid by default (`geoid_by_default`), and the CRS a `.prj` describes (`read_prj`: built in by its code, or a conic or transverse Mercator made from its parameters, and the order of its axes), checked against PROJ on `tests/fixtures/wkt.json` (`tests/wkt.rs`) |
 | `orientation` | a vehicle's attitude (heading, pitch, roll as iTowns reads them), turned from a grid's north to the true north |
 
 ## Checked against PROJ

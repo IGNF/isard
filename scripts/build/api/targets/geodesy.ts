@@ -7,9 +7,8 @@
  * - two parameters `lon`, `lat` one after the other are one `lonLat: LonLat`;
  * - `takes = "Utm"`: the parameters named as a record's fields are one object of it (a `Pick` of it for some fields);
  * - `default = "precision = 5"`: a parameter's default; an `Option` parameter last is optional;
- * - `returns = "Utm"`: the TypeScript type of a result the binding builds (its `unchecked_return_type`); a record
- *   crosses as one array of its fields in their order (one call, no property set from WebAssembly), made the object
- *   here.
+ * - `returns = "Utm"`: the TypeScript type of the result; a record crosses as the numbers of its fields in their order
+ *   (`fieldsOf`), made the object here.
  */
 
 import type { Output, Param, Target } from 'wasm-facade';
@@ -102,6 +101,34 @@ const signatureOf = (api: Api, fn: Declared): { params: string[]; args: string[]
   return { params, args };
 };
 
+/**
+ * A record's fields read from the numbers it crossed as (a `Float64Array`, one allocation and no object made in
+ * WebAssembly): each field's number in its order, a pair for `[f64; 2]`, a flag 0 or 1 for a `bool`, NaN for an
+ * `Option` left out, and for a union of texts (`ts = "'N' | 'S'"`) the index of its text
+ */
+const fieldsOf = (record: Declared | undefined): string => {
+  let at = 0;
+
+  return (record?.fields ?? [])
+    .map((field) => {
+      const name = camel(field.name);
+      const ts = text(field.api.ts);
+      const texts = ts?.split('|').map((t) => t.trim());
+      const i = at;
+
+      at += field.type === '[f64;2]' ? 2 : 1;
+      if (field.type === '[f64;2]') return `${name}: [result[${i}] ?? Number.NaN, result[${i + 1}] ?? Number.NaN]`;
+      if (field.type === 'bool') return `${name}: result[${i}] === 1`;
+      if (/^Option</.test(field.type)) return `${name}: Number.isNaN(result[${i}]) ? undefined : result[${i}]`;
+      if (texts && texts.length > 1 && texts.every((t) => /^'.*'$/.test(t))) {
+        return `${name}: ([${texts.join(', ')}] as const)[result[${i}] ?? 0] ?? ${texts[0]}`;
+      }
+
+      return `${name}: result[${i}] ?? Number.NaN`;
+    })
+    .join(', ');
+};
+
 /** A function: the module made ready, then its call */
 const functionFile = (api: Api, fn: Declared): string[] => {
   const { params, args } = signatureOf(api, fn);
@@ -109,14 +136,13 @@ const functionFile = (api: Api, fn: Declared): string[] => {
   const exported = fn.export ?? camel(fn.name);
   const record = api.items.find((item) => item.kind === 'struct' && item.api.record && item.name === returns);
   const call = `module.${exported}(${args.join(', ')})`;
-  const fields = (record?.fields ?? []).map((field, i) => `${camel(field.name)}: result[${i}]`).join(', ');
+  const fields = fieldsOf(record);
 
   return [
     tsDoc(docOf(fn.doc)),
     `export const ${exported} = (${params.join(', ')}): ${returns} => {`,
     '  geodesy();',
     '',
-    // A record crosses as its fields in their order, one array
     ...(record ? [`  const result = ${call};`, '', `  return { ${fields} };`] : [`  return ${call};`]),
     '};',
   ];

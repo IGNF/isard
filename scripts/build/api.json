@@ -791,7 +791,7 @@
           "type": "&str"
         }
       ],
-      "returns": "Result<JsValue, JsError>"
+      "returns": "Result<Vec<f64>, JsError>"
     },
     {
       "api": {
@@ -863,7 +863,7 @@
           "type": "&str"
         }
       ],
-      "returns": "JsValue"
+      "returns": "Vec<f64>"
     },
     {
       "api": {
@@ -947,7 +947,7 @@
           "type": "Option<u32>"
         }
       ],
-      "returns": "Result<JsValue, JsError>"
+      "returns": "Result<Vec<f64>, JsError>"
     },
     {
       "api": {

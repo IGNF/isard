@@ -53,14 +53,14 @@ pub fn utm_zone(lon: f64, lat: f64) -> u32 {
 /// # Errors
 /// A latitude out of UTM's.
 #[cfg_attr(isard_api, api(function, module = "geodesy", returns = "Utm"))]
-#[wasm_bindgen(js_name = toUtm, unchecked_return_type = "[number, 'N' | 'S', number, number]")]
-pub fn to_utm(lon: f64, lat: f64, zone: Option<u32>) -> Result<JsValue, JsError> {
+#[wasm_bindgen(js_name = toUtm)]
+pub fn to_utm(lon: f64, lat: f64, zone: Option<u32>) -> Result<Vec<f64>, JsError> {
     let utm = mgrs::to_utm(lon, lat, zone).map_err(|e| error(&e))?;
+    let south = f64::from(u8::from(utm.hemisphere == Hemisphere::South));
 
-    let hemisphere = JsValue::from_str(if utm.hemisphere == Hemisphere::South { "S" } else { "N" });
-
-    // A record crosses as its fields in their order, one array: the facade makes the object
-    Ok(Array::of4(&utm.zone.into(), &hemisphere, &utm.easting.into(), &utm.northing.into()).into())
+    // A record crosses as the numbers of its fields, the hemisphere the index of its letter ('N', 'S'): the facade
+    // makes the object
+    Ok(vec![f64::from(utm.zone), south, utm.easting, utm.northing])
 }
 
 /// A UTM position's longitude and latitude. Throws for a zone out of 1 to 60
@@ -122,11 +122,10 @@ pub fn to_mgrs(lon: f64, lat: f64, precision: f64) -> Result<String, JsError> {
 /// # Errors
 /// A text that is not an MGRS position.
 #[cfg_attr(isard_api, api(function, module = "geodesy", returns = "MgrsPosition"))]
-#[wasm_bindgen(js_name = fromMgrs, unchecked_return_type = "[[number, number], number]")]
-pub fn from_mgrs(text: &str) -> Result<JsValue, JsError> {
+#[wasm_bindgen(js_name = fromMgrs)]
+pub fn from_mgrs(text: &str) -> Result<Vec<f64>, JsError> {
     let position = mgrs::from_mgrs(text).map_err(|e| error(&e))?;
 
-    let lon_lat = lon_lat(position.lon_lat.x, position.lon_lat.y);
-
-    Ok(Array::of2(&lon_lat, &position.precision.into()).into())
+    // A record crosses as the numbers of its fields: the facade makes the object
+    Ok(vec![position.lon_lat.x, position.lon_lat.y, position.precision])
 }
