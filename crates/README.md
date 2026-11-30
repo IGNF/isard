@@ -31,7 +31,7 @@ built by the entry points of [`bindings/`](../bindings/README.md), one crate per
 ## Where to start
 
 Today, most code is in `legacy/crates/` and in the TypeScript package; the target column says where the same work
-goes once its crate exists (proposed, to confirm: [the target architecture](../docs/contribute/target.md)). Until
+goes once its crate exists (decided on 30 November 2026: [the target architecture](../docs/contribute/target.md)). Until
 then, a fix goes to today's place, and a new feature follows [the transition rule](../docs/contribute/target.md#the-transition-rule).
 
 | I want to… | Today (legacy, TypeScript) | Target |

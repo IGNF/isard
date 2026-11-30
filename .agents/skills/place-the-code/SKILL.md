@@ -23,7 +23,7 @@ Answer each one before moving to the next; the first one that decides gives the 
    format) → **technique**. Otherwise → **domain**.
 3. **In the domain, what kind?**
 
-   Target crates as proposed in `docs/contribute/target.md` (to confirm):
+   Target crates as decided in `docs/contribute/target.md` (30 November 2026; networks and defense are layers):
 
    | The notion is… | Target crate |
    |---|---|

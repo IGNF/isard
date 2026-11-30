@@ -273,7 +273,7 @@ A new raster format, today: its reader in `packages/typescript/src/cartography/<
 tiles gets its URL scheme in `archives.ts`, a raster on its own grid (as a COG) its branch in `raster-source.ts` and
 its decoding in the basemap workers (skill `add-a-worker-message`); its test and a small fixture in
 `packages/typescript/test/cartography/`; its section in [rasters](../layers/rasters). In the target, rasters and
-terrain in tiles go to `isard-layers::xyz` (**Proposed (to confirm)**, [the target architecture](./target)); a new
+terrain in tiles go to `isard-layers::xyz` (**Decided**, [the target architecture](./target)); a new
 format added now follows [the transition rule](./target#the-transition-rule).
 
 ### Geometry
