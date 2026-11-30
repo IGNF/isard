@@ -70,12 +70,15 @@ struct SpatialTree<C> {
   indirect draws, load requests read back one or two frames late) is to be evaluated: it does not exist today, and it
   is adopted only if it measures faster than the CPU traversal at isard's sizes (a few thousand nodes loaded).
 
-## Proposed (to confirm): ten crates
+## The ten crates
 
 The workshop of 26 November 2026 proposed to go from about twenty crates to ten, each cut into modules. This split is
-**Proposed (to confirm)**. The names `isard-layers` and `isard-graphic-engine` are decided (29 November 2026,
-question 8 below), and both crates exist since the vector tiles slice began; `isard-data` exists since its second
-step (the style of each feature, `isard-data::style`).
+**Decided (30 November 2026)**, with the places of the shared notions and the rules below; the reasons are in
+[Decided 30 November 2026](#decided-30-november-2026). One point of it stays **Proposed (to confirm)**: whether
+`networks` and `defense` are analyses or layers ([below](#still-proposed-networks-and-defense)). The names
+`isard-layers` and `isard-graphic-engine` were decided on 29 November 2026 (question 8 below), and both crates exist
+since the vector tiles slice began; `isard-data` exists since its second step (the style of each feature,
+`isard-data::style`). Each other crate is created by the first slice that needs it.
 
 | Level | Crate | Modules |
 |---|---|---|
@@ -84,24 +87,24 @@ step (the style of each feature, `isard-data::style`).
 | Domain | `isard-layers` | `vector_tiles`: MVT read into columns (the layers no style uses skipped undecoded), the cut. `maplibre_style`: the MapLibre style model, its expressions, filters and sprites, translated into the rules and `Binding` of `isard-data::style`; `vector_tiles` and `labels` import it. `city`: extrusions, models, 3D Tiles (tileset.json, b3dm, i3dm, pnts, the adapter). `lidar`: LAS, LAZ, COPC, EPT, Potree, their adapters, the points' style. `fields`: a field and its meaning, vectors, ramps, GRIB2, NetCDF (not only weather). `imagery`: panoramas, projectors. `backdrop`: the body and its atmosphere. `labels`: what to label, the attributes' text, the rules along lines (the merge of line pieces included), priorities, PBF glyphs. `relief`: elevation tiles, the geoid applied. `feature_layers`: the features of `isard-data` placed on the map (anchor, altitude). `xyz`: the adapter and the tile matrix sets of rasters and terrain, the tile archives (PMTiles, MBTiles, GeoPackage tiles), the reprojection grid of sources not in Web Mercator |
 | Domain | `isard-widgets` (new) | the logic of the widgets, without DOM: compass (bearing, pitch, back to north), scale (a length at a latitude and in the CRS), coordinates (the position under the cursor, through geodesy), attribution (through the `Layer` trait), time slider (its range and steps from `map::time`), minimap, overlays (markers and popups placed after each frame), search (shows the suggestions of any `Geocoder`). The drawing stays in the SDK (DOM) and in `apps/native`; the gestures stay there too and drive `map::camera`. Imports `map`, `services` and `geodesy`; neither `map` nor `layers` imports it |
 | Domain | `isard-services` (new) | remote services, one question and one answer each: `geocoding` (`Geocoder`, `ReverseGeocoder`), `routing` (`Router`: routes, isochrones), `elevation` (heights at points without loading tiles), `catalog` (GetCapabilities, OGC API collections); `geoplateforme`, the default implementations. Asynchronous traits over the `Fetch` port; an application can plug its own. The sources of what the map displays (WMTS, WMS, 3D Tiles, LiDAR HD tiles, the Géoplateforme's included) stay in `isard-layers`. Imports `geodesy` and the ports; neither `map` nor `layers` imports it |
-| Domain | `isard-analysis` | `visibility` (viewsheds, lines of sight, clipping); `networks`; `defense` (on `layers::labels`, an edge in `trades.json`); street wind (from weather) |
+| Domain | `isard-analysis` | `visibility` (viewsheds, lines of sight, clipping); street wind (from weather); `networks` and `defense` (on `layers::labels`, an edge in `trades.json`), their place still proposed |
 | Technique | `isard-graphic-engine` | `spatial`: the `SpatialTree` alone. `streaming`: the traversal by screen-space error, state transitions, budgets, request limits, priorities and cancellation, LRU, the `Source` trait without implementation. `scene`: what to draw, without a GPU (lines, fills, circles, SDF text, particles), the clipping and simplification of lines and rings. `renderer`: the frame function, render preparation, uploads, the frame graph, generic passes (EDL, draping, atmosphere, sky), on-screen collisions and label placement, picking; GPU culling to evaluate. `shaders`: generic WGSL and the hook functions a domain module may fill. `formats`: generic binary decoders without map meaning (glTF, meshopt, Draco, KTX2, Basis, protobuf, SQLite). `time`: the frame's time read through the `Clock` port, the delta, the animations' clock; no date |
 | Technique | `isard-data` | `features`: lines, polygons, points and their attributes in isard's own columns, stable ids; GeoArrow accepted as input, read from the buffers of the table the application brings, without depending on Arrow or arrow-rs. `features::formats`: the feature exchange formats (GeoJSON, KML, GPX, Shapefile, GeoPackage, FlatGeobuf, CSV) read into those columns. `grids`: values on a grid, spatial interpolation (time steps are in `map::time`). `style`: rules and `Binding`; the per-feature layout of each primitive; imports `features` and `grids`, never the reverse. The only formats `isard-data` excludes are style formats (the MapLibre style is in `layers::maplibre_style`) |
 | Systems | `isard-system` (`system` and `system-web` merged) | `ports` (`Fetch`, `Clock`, `Tasks`, `ImageDecode`, `Cache`); `web` (a feature); `native` (a feature: the network and the disk cache isard provides by default natively, decided 28 November 2026) |
-| Systems | `isard-rhi` (the backends merged) | the interface of the graphics API; `wgpu`, `metal`, `vulkan` as features |
+| Systems | `isard-rhi` (the backends merged) | the interface of the graphics API: the GPU's memory (buffers, tables, images, targets) and the description of pipelines and passes (vertex layouts, topology, depth, stencil, blending), without any layer's material; the backends `wgpu` and `metal` as features (Vulkan goes through `wgpu`) |
 
 The entry points stay outside these levels: `isard-bindings` (one `cdylib` per module loaded apart, in `bindings/`:
 `bindings/geodesy` today), the TypeScript SDK, `apps/native` and `tools`.
 
 ### Where each shared notion goes
 
-So that a notion with a "what" and a "how" is not written twice, each half has one place. **Proposed (to confirm)**,
-with the split.
+So that a notion with a "what" and a "how" is not written twice, each half has one place. **Decided (30 November
+2026)**, with the split.
 
 | Notion | Domain (what, rules) | Technique (how) |
 |---|---|---|
 | Text | `layers::labels`: what to label, rules, priorities, PBF glyphs | `scene` and `renderer`: SDF, shaping, atlas, on-screen collisions |
-| Relief | `layers::relief`: altitudes, the geoid | `renderer`: the draping pass and its composed pages |
+| Relief | `layers::relief`: altitudes, the geoid, which pages hold altitudes | `renderer`: the draping pass and its composed pages, the page cache and its page tables |
 | MapLibre style | `layers::maplibre_style`: the style read, its expressions, filters, sprites | `data::style`: rules, `Binding`, the per-feature layout; `renderer`: packing into texels |
 | Backdrop | `layers::backdrop`: the body, its atmosphere | `renderer`: the atmosphere and sky passes |
 | Fields | `layers::fields`: the field and its meaning; `data::grids`: the values | `scene`: the particles |
@@ -112,16 +115,19 @@ with the split.
 | Collisions | `map::camera`: the eye above the ground | `renderer`: the labels' collisions on screen |
 | Formats | in the module of their data type (MVT, COPC, tileset.json, GRIB2); tile archives in `layers::xyz` | `formats`: glTF, meshopt, Draco, KTX2, Basis, protobuf, SQLite; feature exchange formats in `data::features::formats` |
 
-One correction is also proposed: the relief's page table of altitudes belongs to the renderer's page cache, like
-every page table; `layers::relief` only says which pages hold altitudes. Otherwise the notion would be in two places.
+The workshop had put a "page table of altitudes" in `layers::relief`. It belongs to the renderer's page cache, like
+every page table; `layers::relief` only says which pages hold altitudes. Otherwise the notion would be in two places
+(decided 30 November 2026).
 
 ### The rules that go with them
 
-**Proposed (to confirm)**, with the split.
+**Decided (30 November 2026)**, with the split.
 
-- **Loaded apart is a build target, not a crate.** The rule "a separate crate for what is loaded apart" (rule 2 of
-  [the domain page](./domain)) is revised: a module loaded apart is a `cdylib` target with Cargo features, not a
-  library crate. `scripts/build/size.ts` checks the base bundle.
+- **Loaded apart is a binding crate, not a library crate.** The rule "a separate crate for what is loaded apart"
+  (rule 2 of [the domain page](./domain)) is revised: a module loaded apart is a `cdylib` crate of `bindings/`, one per
+  WebAssembly file, which only converts and calls (`bindings/README.md`). The notion itself stays a module of its
+  library crate, behind a Cargo feature when it is heavy: `tiles3d`, `lidar` and `weather` become modules of
+  `isard-layers`, not crates. `scripts/build/size.ts` holds each module's size budget.
 - **Isolation by lint inside a crate**, since the compiler only checks crates:
   - in the engine: `formats` and `shaders` import nothing; `streaming` imports `spatial` and `formats`; `scene`
     imports neither `renderer` nor the RHI; `renderer` may import all of them;
@@ -138,16 +144,22 @@ every page table; `layers::relief` only says which pages hold altitudes. Otherwi
 
 ### Questions of the workshop
 
-Answered at the workshop, with the split (**Proposed (to confirm)**):
+Answered at the workshop with the split, and decided on 30 November 2026 (the reasons in
+[their section](#decided-30-november-2026)):
 
 | # | Question | Answer |
 |---|---|---|
-| 2 | How do `map` and the domain modules depend on each other? | `map` defines the traits; `relief` and the other modules of `isard-layers` implement them; `isard-bindings` assembles them. No cycle |
+| 2 | How do `map` and the domain modules depend on each other? | `map` defines the traits; `relief` and the other modules of `isard-layers` implement them; `isard-bindings` and `apps/native` assemble them. No cycle |
 | 3 | Where do Eye-Dome Lighting and draping go? | Generic passes of the renderer; the domain turns them on and sets them |
-| 5 | Where do `tileset.json` and COPC pages go? | `layers::city` and `layers::lidar` |
+| 5 | Where do `tileset.json` and COPC pages go? | Read in `layers::city` and `layers::lidar`, by each format's adapter; the traversal is in `streaming` |
 | 6 | Are the systems the outgoing adapters? | Yes; `isard-system` is merged into one crate |
-| 10 | Do compass, scale and attribution go in `isard-map`? | No: in `isard-widgets`, with the minimap and the search (settled by the split) |
-| 11 | Are networks and military symbols data to display rather than analyses? | Settled by the split: `networks` and `defense` are modules of `isard-analysis` |
+| 10 | Do compass, scale and attribution go in `isard-map`? | No: in `isard-widgets`, with the minimap and the search; only the logic, the drawing stays in the entry points |
+
+Still **Proposed (to confirm)**:
+
+| # | Question | Answer |
+|---|---|---|
+| 11 | Are networks and military symbols data to display rather than analyses? | Open: the split puts `networks` and `defense` in `isard-analysis`, the workshop's answer to this question made them data to display ([below](#still-proposed-networks-and-defense)) |
 
 Decided on 28 November 2026 (the details in [the next section](#decided-28-november-2026)):
 
@@ -168,8 +180,8 @@ Decided on 29 November 2026:
 
 The maintainer decided these points on 28 November 2026, after reading how other engines do the same thing
 (MapLibre, Cesium, OpenLayers, deck.gl, loaders.gl, mbgl-native, among others), judged on how readable the code is
-for a person and on how fast it runs. They are written in the modules of the proposed split above; if the split
-changes, each point moves with its module. The points marked *(29 November 2026)* were decided the next day, with the
+for a person and on how fast it runs. They are written in the modules of the split above, decided on 30 November.
+The points marked *(29 November 2026)* were decided the next day, with the
 table of the vector tiles slice, on the same grounds.
 
 ### The frame
@@ -338,6 +350,140 @@ application gives the cache's folder (without one, the cache stays in memory) an
 with its own. The cache wraps the network: it has a budget in bytes, evicts the least recently used entries, follows
 HTTP `Cache-Control` and `no-store`, revalidates with `ETag`, and serves a stale entry while it revalidates it.
 Whether it stores into SQLite or into files with an index is measured when it is ported.
+
+## Decided 30 November 2026
+
+The maintainer settled on 30 November 2026 the points the workshop of 26 November had left to confirm, from the notes
+of the workshops of 25 and 26 November and from the code of other engines, read in their repositories that day,
+judged as before on how readable the code is for a person and on how fast it runs.
+
+### The split into ten crates
+
+The workshop's split is kept as written above: three levels, ten crates, one module per notion. Each crate holds one
+kind of code, so that a reader can follow the engine without the map and the widgets without the engine. The other
+engines split the same way: deck.gl keeps its engine apart from its layers and its widgets
+([`modules/`](https://github.com/visgl/deck.gl/tree/HEAD/modules): `core`, `layers`, `geo-layers`, `widgets`),
+CesiumJS publishes its engine and its widgets as two packages
+([its packages](https://github.com/CesiumGS/cesium/tree/HEAD/packages) `engine` and `widgets`), iTowns has
+[four packages](https://github.com/iTowns/itowns/tree/HEAD/packages), `Main`, `Geographic`, `Widgets` and `Debug`. A
+crate is created by the first slice that needs it (skill `port-to-the-target`), not ahead of it.
+
+### The RHI
+
+`isard-rhi` is one crate with its backends as features, `wgpu` and `metal`. Its interface is today's port of the GPU's
+memory (`Gpu`, in `legacy/crates/core/src/draw/gpu.rs`) and the description of a material by its interface (vertex
+layout, topology, depth, stencil, blending, in `legacy/crates/core/src/draw/material.rs`). The list of the layers'
+materials (points, Eye-Dome Lighting, fills…) does not go there: it goes to `graphic-engine::renderer`, with the frame
+graph, or the RHI would know the layers. `metal` stays: it is the proof that the renderer can be replaced (#529), and
+its images are already compared with wgpu's. There is no `vulkan` feature: Vulkan goes through wgpu, and a backend
+written with ash comes only on the measurement decided on 28 November.
+Others do the same: maplibre-native has one library, its graphics interface in
+[`include/mln/gfx`](https://github.com/maplibre/maplibre-native/tree/HEAD/include/mln/gfx) (context, command
+encoder, drawable, texture, uniform buffer) and its backends in `src/mln/gl`, `mtl`, `vulkan` and `webgpu`, chosen
+when building (`MLN_WITH_OPENGL`, `MLN_WITH_METAL`, `MLN_WITH_VULKAN`, `MLN_WITH_WEBGPU` in its
+[`CMakeLists.txt`](https://github.com/maplibre/maplibre-native/blob/HEAD/CMakeLists.txt)); luma.gl's `Device` and its
+`webgl` and `webgpu` backends are in one package, `@luma.gl/core`
+([`modules/core/src`](https://github.com/visgl/luma.gl/tree/HEAD/modules/core/src), exported as `./webgl` and
+`./webgpu`); wgpu itself is one crate whose `metal`, `vulkan`, `dx12`, `gles` and `webgpu` are Cargo features
+([`wgpu/Cargo.toml`](https://github.com/gfx-rs/wgpu/blob/HEAD/wgpu/Cargo.toml)). A backend left out of a build
+costs nothing in it: the web module carries no Metal code.
+
+### Modules loaded apart
+
+A module loaded apart is a crate of `bindings/`, built as a `cdylib`, one per WebAssembly file, which converts and
+calls and computes nothing; the notion stays a module of its library crate, behind a feature when it is heavy (the
+rule above). This is the form of `bindings/geodesy` already. CesiumJS also keeps one engine package and runs its heavy
+decoders apart, in workers it loads when needed
+([`decodeDraco.js`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Workers/decodeDraco.js),
+[`transcodeKTX2.js`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Workers/transcodeKTX2.js)). A
+page pays only for the modules it uses, as today.
+
+### The `Layer` and `Ground` traits
+
+`isard-map` defines the traits `Layer` and `Ground`; the modules of `isard-layers` implement them; `isard-bindings`
+and `apps/native` assemble them. `map` never imports `isard-layers`, so there is no cycle, and a reader finds the
+contract of a layer in one place. deck.gl defines `Layer` in its engine
+([`modules/core/src/lib/layer.ts`](https://github.com/visgl/deck.gl/blob/HEAD/modules/core/src/lib/layer.ts)) and its
+layers extend it in the other packages; CesiumJS's `Globe` holds a `terrainProvider`, an interface
+([`TerrainProvider.js`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Core/TerrainProvider.js))
+that each terrain implements; iTowns has its base `Layer` in
+[`Layer.js`](https://github.com/iTowns/itowns/blob/HEAD/packages/Main/src/Layer/Layer.js) of its `Main` package. A
+call through the trait happens once per layer and frame, not per feature or per node.
+
+### Eye-Dome Lighting
+
+Eye-Dome Lighting is a generic pass of `graphic-engine::renderer`: it reads the depth of what was drawn into it and
+darkens the edges. `layers::lidar` turns it on and sets its strength and radius. All the engines read keep it a
+screen pass after the points are drawn, apart from their loading: Potree's
+[`EDLRenderer`](https://github.com/potree/potree/blob/HEAD/src/viewer/EDLRenderer.js) is a renderer of the viewer that
+draws the point clouds into its own target, then composes; CesiumJS's
+[`PointCloudEyeDomeLighting`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Scene/PointCloudEyeDomeLighting.js)
+redirects the points' draw commands into its own framebuffer and composes it with a screen quad, set per tileset by
+`PointCloudShading`. iTowns' current sources have no Eye-Dome Lighting; its engine holds a generic effect composer
+([`c3DEngine.js`](https://github.com/iTowns/itowns/blob/HEAD/packages/Main/src/Renderer/c3DEngine.js)).
+
+### `tileset.json` and COPC pages
+
+Each format's reading and adapter are in its domain module: `layers::city` reads `tileset.json`, b3dm, i3dm and pnts,
+`layers::lidar` reads COPC's hierarchy pages; the traversal is the one of `streaming`, which knows only the `Source`
+trait. cesium-native has one traversal
+([`Tileset.cpp`](https://github.com/CesiumGS/cesium-native/blob/HEAD/Cesium3DTilesSelection/src/Tileset.cpp)) and
+one loader per format behind an interface (`TilesetContentLoader`, implemented by `TilesetJsonLoader`,
+`ImplicitOctreeLoader`, `LayerJsonTerrainLoader`); 3DTilesRendererJS also separates its traversal
+([`traverseFunctions.js`](https://github.com/NASA-AMMOS/3DTilesRendererJS/blob/HEAD/src/core/renderer/tiles/traverseFunctions.js))
+from its readers (`src/core/renderer/loaders`: b3dm, i3dm, pnts, cmpt); loaders.gl keeps its readers of 3D Tiles,
+COPC and Potree together, apart from any rendering
+([`modules/tiles-3d/src`](https://github.com/visgl/loaders.gl/tree/HEAD/modules/tiles-3d/src)).
+
+### The page table of altitudes
+
+`layers::relief` says which pages hold altitudes; the page tables, those of altitudes included, are the renderer's,
+in the page cache where draping composes its pages (decided 28 November). Today's page table is already generic: a
+tile pool's table, which the draped layers and the 3D Tiles read for altitudes
+(`legacy/crates/core/src/raster/page.rs`). A second table in `relief` would write the notion twice. This is the
+correction the draping study of 26 November proposed, and a condition of the draping slice.
+
+### Widgets
+
+`isard-widgets` holds only the logic that computes: the bearing and the way back to north, a scale's length at a
+latitude and in the CRS, the coordinates under the cursor through `isard-geodesy`, the attributions through the
+`Layer` trait, the time slider's range and steps, the minimap's view, where markers and popups go after each frame,
+the search's suggestions from any `Geocoder`. The drawing and the gestures stay in the entry points (the DOM in the
+SDK, `apps/native`), so the logic is shared by the web, the native application and the generated packages. The
+workshop's first idea, these widgets in `isard-map`, is set aside: the search needs `isard-services`, which `map`
+never imports. The others also keep widgets apart from their engine: deck.gl in `@deck.gl/widgets`
+([`modules/widgets/src`](https://github.com/visgl/deck.gl/tree/HEAD/modules/widgets/src): scale, compass, geocoder,
+timeline; its scale widget computes the metres per pixel and a round length beside its drawing), CesiumJS in
+[its `widgets` package](https://github.com/CesiumGS/cesium/tree/HEAD/packages/widgets) (`Geocoder`, `Timeline`, `Animation`),
+iTowns in [its `Widgets` package](https://github.com/iTowns/itowns/tree/HEAD/packages/Widgets/src) (`Scale`, `Minimap`,
+`Navigation`, `Searchbar`), MapLibre in its controls
+([`src/ui/control`](https://github.com/maplibre/maplibre-gl-js/tree/HEAD/src/ui/control), whose `scale_control.ts`
+computes the distance it shows). A widget's logic runs once after a frame whose camera changed.
+
+### Services
+
+`isard-services` holds the remote services, one question and one answer each, as asynchronous traits over the
+`Fetch` port: `Geocoder` and `ReverseGeocoder`, `Router`, heights at points, a catalog. The Géoplateforme's are the
+default implementations; an application plugs its own. This is CesiumJS's form: an interface,
+[`GeocoderService`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Core/GeocoderService.js),
+in its engine, implemented for Bing, Google, Ion, OpenCage, Pelias and plain coordinates, and the `Geocoder` widget
+apart, in its `widgets` package. deck.gl has the same contract (a `Geocoder` type with Google, Mapbox, OpenCage and
+coordinates implementations,
+[`modules/widgets/src/lib/geocode`](https://github.com/visgl/deck.gl/tree/HEAD/modules/widgets/src/lib/geocode)) but
+keeps it in its widgets package; iTowns' `Searchbar` takes a URL and a parser. isard keeps services apart from the
+widgets, as CesiumJS does, because routing, heights and the catalog have no widget.
+
+### Still proposed: networks and defense
+
+**Proposed (to confirm).** The split of 26 November puts `networks` and `defense` in `isard-analysis`; the same
+workshop's answer to question 11 was that networks and military symbols are data to display, `isard-analysis`
+keeping only computations. The code agrees with the second reading: `addNetwork` draws a graph whose values the
+application computes ([networks](../layers/networks)), and `defense` draws symbols and tactical graphics; the skill
+`place-the-code` sends a data type displayed continuously to `isard-layers`. None of the
+engines read has a network module or military symbols (milsymbol is a library of its own), so the literature does not
+decide. The two options: `isard-analysis::{networks, defense}`, as the split says; or `isard-layers::{networks,
+defense}`, beside the other layers, with `isard-analysis` keeping visibility and street wind. Until it is decided,
+neither slice that ports them starts.
 
 ## The transition rule
 

@@ -13,7 +13,7 @@ uses; **performance above everything**.
 ## 0. Target or legacy?
 
 The code is moving to a target architecture (`docs/contribute/target.md`), and the transition rule there decides
-where new work goes (proposed, to confirm): a fix goes to the legacy code (or the TypeScript package) where the bug
+where new work goes (decided 26 November 2026): a fix goes to the legacy code (or the TypeScript package) where the bug
 is; a new feature goes to the target when its crate and module exist in `crates/`, otherwise to the legacy code or
 the TypeScript package, by the steps below, with one line in its pull request saying which slice will port it (for
 example: "a new raster format: ported with the `isard-layers::xyz` slice"). The target's place for each data type is
