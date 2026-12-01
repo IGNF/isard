@@ -162,7 +162,7 @@ const PARTS: Part[] = [
     info: 'The map without a GPU (legacy/crates/engine: the camera and its moves, the layers and their loading within budgets, its host behind ports) and its scene (legacy/crates/scene: each layer’s state and draw lists, the frame’s graph), drawn by the renderer on wgpu, exported to JavaScript. Built through WebGPU for a page. The same engine runs natively, drawn by wgpu or by Metal without it (legacy/crates/renderers/metal).',
     files: [
       'legacy/crates/engine/src/map.rs',
-      'legacy/crates/scene/src/graph.rs',
+      'crates/technique/graphic-engine/src/renderer/frame.rs',
       'legacy/crates/renderers/wgpu/src/engine.rs',
       'legacy/crates/renderers/metal/src/',
     ],

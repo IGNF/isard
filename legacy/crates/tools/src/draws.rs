@@ -14,6 +14,7 @@ use glam::DVec2;
 use isard_core::style::FLOATS;
 use isard_core::view::camera::{Camera, View, lon_lat};
 use isard_graphic_engine::renderer::draw::{Bindings, DrawList, Pass, Resources};
+use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
@@ -24,7 +25,6 @@ use isard_rhi::memory::{
 };
 use isard_scene::city::extrusions::ExtrusionLayer;
 use isard_scene::data::circles::CircleLayer;
-use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
 use isard_scene::{Frame, Images};
 use std::cell::RefCell;
 use std::fmt::Write;
