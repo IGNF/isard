@@ -76,7 +76,10 @@ impl<P: Pipelines> MaterialPipelines<P> {
                     offscreen.depth,
                 )
             }
-            Pass::Depth => (vec![ColorFormat::Target(TargetFormat::Packed)], Some(TargetFormat::Depth)),
+            Pass::Depth => (
+                vec![ColorFormat::Target(TargetFormat::Packed)],
+                Some(TargetFormat::Depth),
+            ),
             Pass::Pick => (vec![ColorFormat::Pick], Some(TargetFormat::Depth)),
             Pass::Color | Pass::Lights => (vec![ColorFormat::Frame], Some(TargetFormat::Depth)),
         };
