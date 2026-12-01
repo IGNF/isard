@@ -1193,17 +1193,12 @@ impl Engine {
         mut parts: Option<&mut timing::FrameParts>,
         (drawn, from_sun): (&isard_graphic_engine::renderer::graph::Drawn<'_, View>, bool),
     ) {
-        let Some((colour, depth)) = drawn
-            .target
-            .as_ref()
-            .and_then(|target| Some((*target.colors.first()?, target.depth?)))
-        else {
+        let Some(target) = &drawn.target else {
             return;
         };
-        let into = scene::SceneDepth::of(&self.shared.memory, (colour, depth));
-        let writes = parts.as_mut().and_then(|p| p.next(Part::Shadows));
-        // The sun's map read compared by its depth, its color not kept; the camera's color read by the frame
-        let mut pass = into.pass(encoder, !from_sun, writes);
+        let mut commands = WgpuCommands::new(encoder, (&self.shared.memory, &self.shared.backend));
+
+        commands.time_next(parts.as_mut().and_then(|p| p.next(Part::Shadows)));
         let encode = match (from_sun, &self.scene) {
             (true, Some(scene)) => Encode {
                 view: drawn.view,
@@ -1213,26 +1208,29 @@ impl Engine {
             },
             _ => *encode,
         };
-        let mut stencil = StencilUse::default();
+        // A target freed this frame: nothing drawn into it
+        let _drawn = commands.pass(&target.pass(), |pass| {
+            let mut stencil = StencilUse::default();
 
-        for part in &drawn.parts {
-            for &isard_graphic_engine::renderer::graph::Listed { list, resources, .. } in &part.lists {
-                if let Some(i) = resources.backend() {
-                    if let Some((_, Slot::Layer(layer))) = self.map.layers.get(i as usize) {
-                        layer.encode_depth(&mut pass, &encode);
+            for part in &drawn.parts {
+                for &isard_graphic_engine::renderer::graph::Listed { list, resources, .. } in &part.lists {
+                    if let Some(i) = resources.backend() {
+                        if let Some((_, Slot::Layer(layer))) = self.map.layers.get(i as usize) {
+                            layer.encode_depth(pass.raw(), &encode);
+                        }
+                    } else {
+                        let into = crate::render::draw::Encoder {
+                            pass: pass.raw(),
+                            stencil: &mut stencil,
+                            clear: None,
+                            size: encode.size,
+                        };
+
+                        crate::render::draw::encode(into, (list, resources), part.pass, &encode);
                     }
-                } else {
-                    let into = crate::render::draw::Encoder {
-                        pass: &mut pass,
-                        stencil: &mut stencil,
-                        clear: None,
-                        size: encode.size,
-                    };
-
-                    crate::render::draw::encode(into, (list, resources), part.pass, &encode);
                 }
             }
-        }
+        });
     }
 
     /// Records the solid scene's depth seen with `encode`'s view into a scene's depth (the sun's map, the camera's, a

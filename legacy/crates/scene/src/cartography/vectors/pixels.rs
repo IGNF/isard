@@ -97,6 +97,7 @@ impl ReliefPixels {
                 depth: Some(&self.depth),
                 layer: 0,
                 load_colors: false,
+                keep_colors: true,
                 depth_ops: DepthOps {
                     load: false,
                     keep: true,
@@ -111,6 +112,7 @@ impl ReliefPixels {
             depth: Some(&self.depth),
             layer: layer as u32,
             load_colors: false,
+            keep_colors: true,
             depth_ops: DepthOps { load: true, keep: true },
         })
     }

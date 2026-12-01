@@ -465,7 +465,7 @@ pub fn frame_pass(
 /// read after packed in its colors), its stencil cleared
 #[must_use]
 pub fn target_pass(
-    (colors, layer, load): (&[&ProtocolObject<dyn MTLTexture>], u32, bool),
+    (colors, layer, (load, keep)): (&[&ProtocolObject<dyn MTLTexture>], u32, (bool, bool)),
     depth: Option<(&ProtocolObject<dyn MTLTexture>, crate::encode::DepthOps)>,
 ) -> Retained<MTLRenderPassDescriptor> {
     let pass = MTLRenderPassDescriptor::new();
@@ -483,7 +483,12 @@ pub fn target_pass(
         } else {
             MTLLoadAction::Clear
         });
-        attachment.setStoreAction(MTLStoreAction::Store);
+        // Kept for a pass after, else let go (no store to memory on a tiled GPU)
+        attachment.setStoreAction(if keep {
+            MTLStoreAction::Store
+        } else {
+            MTLStoreAction::DontCare
+        });
         attachment.setClearColor(MTLClearColor {
             red: 0.0,
             green: 0.0,
@@ -568,7 +573,7 @@ impl Commands<MetalPipelines> for MetalCommands<'_> {
             .copied()
             .or(depth.map(|(depth, _)| depth))
             .map_or((1, 1), |texture| (texture.width() as u32, texture.height() as u32));
-        let pass = target_pass((&colors, into.layer, into.load), depth);
+        let pass = target_pass((&colors, into.layer, (into.load, into.keep_colors)), depth);
         let mut encoder = MetalPass::new(self.commands, pass, (self.objects, self.defaults), size)?;
         let drawn = draw(&mut encoder);
 

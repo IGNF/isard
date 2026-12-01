@@ -32,7 +32,7 @@ pub struct DepthOps {
 }
 
 /// Where a pass into targets of the memory draws: a layer of each of its colors (an array's), kept from the pass
-/// before (`load`: a raster mask's pool) or cleared, then kept; its depth (and stencil) as `DepthOps` say
+/// before (`load`: a raster mask's pool) or cleared, kept after it or let go (`keep_colors`); its depth (and stencil) as `DepthOps` say
 #[derive(Clone, Copy, Debug)]
 pub struct PassInto<'a> {
     /// Its colors, a layer of each
@@ -41,6 +41,8 @@ pub struct PassInto<'a> {
     pub layer: u32,
     /// The colors kept from the pass before, else cleared transparent
     pub load: bool,
+    /// The colors kept after the pass, else let go (what no pass after reads)
+    pub keep_colors: bool,
     /// Its depth and stencil, and what the pass does with them
     pub depth: Option<(&'a Image, DepthOps)>,
 }

@@ -493,7 +493,7 @@ impl Renderer {
         let depth = texture(metal, (DEPTH, MTLTextureType::Type2D, usage), size, 1);
         let commands = self.queue.commandBuffer().ok_or("a command buffer")?;
         let pass = isard_rhi::metal::encode::target_pass(
-            (&[&color], 0, false),
+            (&[&color], 0, (false, true)),
             Some((
                 &depth,
                 isard_rhi::encode::DepthOps {

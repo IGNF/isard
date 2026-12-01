@@ -488,6 +488,13 @@ impl<'a, 'p> WgpuPass<'a, 'p> {
             bound: Default::default(),
         }
     }
+
+    /// The wgpu pass under it, for the engine's layers that still draw through wgpu themselves (as Bevy's
+    /// `TrackedRenderPass::wgpu_pass`); what it had bound forgotten, as they may bind other groups
+    pub fn raw(&mut self) -> &mut wgpu::RenderPass<'p> {
+        self.bound = Default::default();
+        self.pass
+    }
 }
 
 impl RenderPass<WgpuPipelines> for WgpuPass<'_, '_> {
@@ -607,11 +614,11 @@ impl RenderPass<WgpuPipelines> for WgpuPass<'_, '_> {
 }
 
 /// A pass into a target of the memory: its `colors` kept from before when `load` (a raster mask's pool), else cleared
-/// transparent, and kept; its depth (and stencil, when its format has one) as `ops` say, cleared to 1 (the stencil to
+/// transparent, kept after it when `keep`, else let go; its depth (and stencil, when its format has one) as `ops` say, cleared to 1 (the stencil to
 /// 0 and let go); timed by `timestamps` when the frame is
-pub fn target_pass<'e>(
+fn target_pass<'e>(
     encoder: &'e mut wgpu::CommandEncoder,
-    (colors, load): (&[wgpu::TextureView], bool),
+    (colors, (load, keep)): (&[wgpu::TextureView], (bool, bool)),
     depth: Option<(&wgpu::TextureView, bool, crate::encode::DepthOps)>,
     timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
 ) -> wgpu::RenderPass<'e> {
@@ -628,7 +635,11 @@ pub fn target_pass<'e>(
                     } else {
                         wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
                     },
-                    store: wgpu::StoreOp::Store,
+                    store: if keep {
+                        wgpu::StoreOp::Store
+                    } else {
+                        wgpu::StoreOp::Discard
+                    },
                 },
             })
         })
@@ -723,7 +734,7 @@ impl Commands<WgpuPipelines> for WgpuCommands<'_> {
         });
         let mut render = target_pass(
             self.encoder,
-            (&colors, into.load),
+            (&colors, (into.load, into.keep_colors)),
             depth.as_ref().map(|(view, stencil, ops)| (view, *stencil, *ops)),
             self.timestamps.take(),
         )
