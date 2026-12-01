@@ -39,6 +39,13 @@ pub type Clip = [[f32; 4]; 14];
 /// No clipping volume: nothing cut
 pub const NO_CLIP: Clip = [[0.0; 4]; 14];
 
+/// Whether `clip` cuts anything (a volume's mode in its first slot: `NO_CLIP` none): the materials reading it are then
+/// drawn with their pipelines cut (`Material::clipped`)
+#[must_use]
+pub fn cuts(clip: &Clip) -> bool {
+    clip[0][3] != 0.0
+}
+
 /// A 4 × 4 matrix as it is (`f32`): the inverse of the view as the backdrop reads it
 #[must_use]
 pub fn matrix(m: &glam::DMat4) -> [f32; 16] {
@@ -68,6 +75,16 @@ pub fn axis(v: glam::DVec3, w: f64) -> [f32; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_is_cut_without_a_volume() {
+        assert!(!cuts(&NO_CLIP));
+
+        let mut clip = NO_CLIP;
+
+        clip[0][3] = 1.0;
+        assert!(cuts(&clip));
+    }
 
     #[test]
     fn the_uniforms_are_as_view_wgsl_lays_them() {

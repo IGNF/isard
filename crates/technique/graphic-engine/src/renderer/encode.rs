@@ -1,0 +1,392 @@
+//! A layer's draw list encoded into a render pass, on any backend of `isard-rhi` (`encode::RenderPass`): each run of
+//! one material with its pipelines in the pass (`MaterialPipelines`, made from the material's description: its WGSL,
+//! its vertices, its steps), the stencil prepared for each step (`StencilUse`), each draw with its view, its groups,
+//! its vertex buffers and its spans.
+//!
+//! Technique level: it knows the materials and the lists, not the layers nor a GPU API; the backend turns the
+//! commands into its own (`isard_rhi::metal::encode`).
+
+use super::draw::{Draw, DrawList, Material, Mesh, Pass, Resources};
+use super::{custom, draw};
+use isard_rhi::encode::{Attachments, ColorFormat, Pipelines, RenderPass};
+use isard_rhi::memory::{Buffer, Group};
+use isard_rhi::pipeline::Stencil;
+
+/// A material's module and its pipelines in a pass, into attachments of `samples` a pixel, cut or not
+struct Made<P: Pipelines> {
+    material: Material,
+    pass: Pass,
+    samples: u32,
+    clipped: bool,
+    module: P::Module,
+    /// A pipeline per step, in turn
+    pipelines: Vec<(Stencil, P::Pipeline)>,
+}
+
+/// The pipelines of the materials drawn so far, each made the first time it is drawn in a pass
+pub struct MaterialPipelines<P: Pipelines> {
+    made: Vec<Made<P>>,
+}
+
+impl<P: Pipelines> Default for MaterialPipelines<P> {
+    fn default() -> Self {
+        Self { made: Vec::new() }
+    }
+}
+
+impl<P: Pipelines> MaterialPipelines<P> {
+    /// `material`'s pipelines in `pass`, into attachments of `samples` a pixel, cut by the clipping volume when `clip`
+    /// and its module reads it, made on `backend` unless made before
+    ///
+    /// # Errors
+    ///
+    /// A module the backend does not take, or a pipeline it does not make
+    pub fn make(
+        &mut self,
+        backend: &P,
+        (material, pass): (Material, Pass),
+        (samples, clip): (u32, bool),
+    ) -> Result<(), String> {
+        let clipped = clip && material.clipped();
+
+        if self.find(material, pass, (samples, clipped)).is_some() {
+            return Ok(());
+        }
+
+        let constants: Vec<(&str, f64)> = material
+            .constants()
+            .iter()
+            .copied()
+            .chain(
+                material
+                    .clipped()
+                    .then_some(("CLIPPED", if clipped { 1.0 } else { 0.0 })),
+            )
+            .collect();
+        let module = backend.module(&material.shader().source(), &constants)?;
+        // A layer's targets off the frame: its colors and its depth or none (`Material::offscreen`); the frame's and
+        // the others' one color and a depth
+        let (colors, depth): (Vec<ColorFormat>, bool) = if pass == Pass::Offscreen {
+            let offscreen = material.offscreen();
+
+            (
+                offscreen.colors.iter().map(|&f| ColorFormat::Target(f)).collect(),
+                offscreen.depth.is_some(),
+            )
+        } else {
+            (vec![ColorFormat::Frame], true)
+        };
+        let attachments = Attachments {
+            colors: &colors,
+            depth,
+            samples,
+        };
+        let pipelines = material
+            .steps(pass)
+            .iter()
+            .map(|step| {
+                Ok((
+                    step.stencil,
+                    backend.pipeline(&module, material.vertices(), attachments, step)?,
+                ))
+            })
+            .collect::<Result<_, String>>()?;
+
+        self.made.push(Made {
+            material,
+            pass,
+            samples,
+            clipped,
+            module,
+            pipelines,
+        });
+
+        Ok(())
+    }
+
+    /// Lets go the pipelines of the custom materials no layer holds any more (`custom::in_use`), made again if one
+    /// comes back
+    pub fn sweep_custom(&mut self) {
+        self.made.retain(|made| match made.material {
+            Material::Custom(id) => custom::in_use(id),
+            _ => true,
+        });
+    }
+
+    fn find(&self, material: Material, pass: Pass, (samples, clipped): (u32, bool)) -> Option<&Made<P>> {
+        self.made
+            .iter()
+            .find(|m| m.material == material && m.pass == pass && m.samples == samples && m.clipped == clipped)
+    }
+}
+
+/// What a pass has done with its stencil: whether references marked it (`Stencil::Once`), and the last given
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StencilUse {
+    marked: bool,
+    reference: u32,
+}
+
+impl StencilUse {
+    /// The stencil prepared for a run of `stencil`'s step: cleared before a count once references marked it, a
+    /// reference of its own for `Stencil::Once` (cleared again after 255)
+    fn prepare<P: Pipelines>(&mut self, pass: &mut impl RenderPass<P>, stencil: Stencil) -> Result<(), String> {
+        match stencil {
+            Stencil::Count if self.marked => self.clear(pass)?,
+            Stencil::Once => {
+                if self.reference == 255 {
+                    self.clear(pass)?;
+                }
+                self.reference += 1;
+                self.marked = true;
+                pass.stencil_reference(self.reference);
+            }
+            Stencil::None | Stencil::Count | Stencil::Counted => pass.stencil_reference(0),
+            // Each draw's reference (`Draw::reference`), the stencil the layer's own (`own`) or its pass's
+            Stencil::Level
+            | Stencil::Leveled
+            | Stencil::Mark
+            | Stencil::Marked
+            | Stencil::MaskCount
+            | Stencil::MaskJoin
+            | Stencil::MaskCleared => {}
+        }
+
+        Ok(())
+    }
+
+    /// A clear stencil for a layer leaving its own values in it (`Stencil::Level`: the finest level of 3D Tiles drawn
+    /// at each pixel): the next layer asking for the stencil gets it cleared
+    fn own<P: Pipelines>(&mut self, pass: &mut impl RenderPass<P>) -> Result<(), String> {
+        if self.marked {
+            self.clear(pass)?;
+        }
+        self.marked = true;
+        // The next `Stencil::Once` clears it again
+        self.reference = 255;
+
+        Ok(())
+    }
+
+    fn clear<P: Pipelines>(&mut self, pass: &mut impl RenderPass<P>) -> Result<(), String> {
+        pass.clear_stencil()?;
+        self.marked = false;
+        self.reference = 0;
+
+        Ok(())
+    }
+}
+
+/// What a list is encoded with: the pipelines made, the pass's samples and whether its view's volume cuts, its view's
+/// uniforms (group 0 of the materials reading a view)
+pub struct Encoding<'a, P: Pipelines> {
+    /// The materials' pipelines, made for the pass beforehand (`MaterialPipelines::make`)
+    pub pipelines: &'a MaterialPipelines<P>,
+    /// Samples a pixel of the pass's attachments
+    pub samples: u32,
+    /// The view's clipping volume cuts something (`view::cuts`)
+    pub clipped: bool,
+    /// The view's uniforms
+    pub view: &'a Buffer,
+}
+
+/// `list`'s draws in `at`, into `pass`: each run with its material's steps (the stencil prepared for each), each draw
+/// with its mesh, groups and spans (of indices, or of instances bound from the first). A material whose pipelines
+/// were not made for the pass is left out. Returns nothing; the backend counts its draws
+///
+/// # Errors
+///
+/// A pass the backend cannot begin again when the stencil is cleared
+pub fn encode_list<P: Pipelines>(
+    pass: &mut impl RenderPass<P>,
+    stencil: &mut StencilUse,
+    (list, resources): (&DrawList, &dyn Resources),
+    (at, encoding): (Pass, &Encoding<'_, P>),
+) -> Result<(), String> {
+    if !list.draws_in(at) {
+        return Ok(());
+    }
+
+    let leveled = |stencil| matches!(stencil, Stencil::Level | Stencil::Leveled);
+    // Each draw its reference: the levels', and the marks'
+    let referenced = |stencil| {
+        matches!(
+            stencil,
+            Stencil::Level
+                | Stencil::Leveled
+                | Stencil::Mark
+                | Stencil::Marked
+                | Stencil::MaskJoin
+                | Stencil::MaskCleared
+        )
+    };
+
+    if list
+        .runs()
+        .any(|(material, _)| material.steps(at).iter().any(|step| leveled(step.stencil)))
+    {
+        stencil.own(pass)?;
+    }
+    for (material, draws) in list.runs() {
+        let clipped = encoding.clipped && material.clipped();
+        let Some(made) = encoding.pipelines.find(material, at, (encoding.samples, clipped)) else {
+            continue;
+        };
+
+        for (step_stencil, pipeline) in &made.pipelines {
+            stencil.prepare(pass, *step_stencil)?;
+            pass.set_pipeline(pipeline);
+            for draw in draws {
+                let (Some(mesh), Some(bindings)) = (resources.mesh(draw), resources.bindings(draw)) else {
+                    continue;
+                };
+
+                encode_draw(
+                    pass,
+                    (&made.module, material, encoding.view),
+                    (list, draw, &mesh, &bindings),
+                    referenced(*step_stencil),
+                );
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// One draw: its view at group 0 when its material reads one and its groups after, its instances, its stencil's
+/// reference when `referenced`, then each span with its vertex buffers
+fn encode_draw<P: Pipelines>(
+    pass: &mut impl RenderPass<P>,
+    (module, material, view): (&P::Module, Material, &Buffer),
+    (list, draw, mesh, bindings): (&DrawList, &Draw, &Mesh<'_>, &draw::Bindings<'_>),
+    referenced: bool,
+) {
+    let buffers = material.vertices().buffers;
+    let stride = |k: usize| buffers.get(k).map_or(0, |b| u64::from(b.stride));
+    let first = u32::from(material.view());
+
+    if material.view() {
+        pass.bind(module, 0, &Group::new(view, &[]));
+    }
+    for (index, group) in (first..).zip(&bindings.groups()) {
+        pass.bind(module, index, group);
+    }
+    // Over indices, a second buffer's instances bound from the draw's first, drawn from 0; else the draw's own
+    let instances = match mesh.instances.filter(|_| mesh.indices.is_some()) {
+        Some(instances) => {
+            pass.vertex_buffer(1, instances, u64::from(draw.instances.0) * stride(1));
+            (0, draw.instances.1 - draw.instances.0)
+        }
+        None => (draw.instances.0, draw.instances.1 - draw.instances.0),
+    };
+
+    if referenced {
+        pass.stencil_reference(u32::from(draw.reference));
+    }
+    // The last buffer whole (a model's features or skin, a 3D tile's features)
+    if let Some(more) = mesh.more {
+        let slot = u32::try_from(buffers.len().saturating_sub(1)).unwrap_or(0);
+
+        pass.vertex_buffer(slot, more, 0);
+    }
+    for span in list.spans(draw) {
+        if let Some(indices) = mesh.indices {
+            if let Some(vertices) = mesh.vertices {
+                pass.vertex_buffer(0, vertices, 0);
+            }
+            pass.draw_indexed((indices, mesh.short), (span.first, span.end), instances);
+        } else {
+            // Instances alone from the span's first, a second buffer's too (a line's pieces in space, their
+            // heights); none for a triangle over the screen
+            let first = u64::from(span.first);
+
+            if let Some(vertices) = mesh.vertices {
+                pass.vertex_buffer(0, vertices, first * stride(0));
+            }
+            if let Some(second) = mesh.instances {
+                pass.vertex_buffer(1, second, first * stride(1));
+            }
+            pass.draw(span.vertices, span.end - span.first);
+        }
+    }
+}
+
+/// Whether `list` draws colors in `pass` (in a picking pass: a layer's features, not the relief's depth alone): such a
+/// list takes the next ordinal of the picking pass's views
+#[must_use]
+pub fn draws_colors(list: &DrawList, pass: Pass) -> bool {
+    list.runs()
+        .any(|(material, _)| material.steps(pass).iter().any(|step| step.colors))
+}
+
+/// The views' uniforms a node is drawn from: its view's, in a picking pass each layer's of its ordinal (from 1), the
+/// copies of the world its repeating lists are drawn again from
+#[derive(Clone, Copy)]
+pub struct NodeViews<'a> {
+    /// Its view's
+    pub view: &'a Buffer,
+    /// A picking pass's, a layer drawing colors each, in turn; the relief's depth drawn with the first's
+    pub picks: &'a [Buffer],
+    /// The copies of the world's (`Part::copies`)
+    pub copies: &'a [Buffer],
+}
+
+/// `node`'s parts encoded into `pass`, each of its lists in turn: in its columns of the swipe on the frame, from its
+/// view then again from each copy of the world when it repeats, in a picking pass from its ordinal's view
+///
+/// # Errors
+///
+/// A picking pass with more layers than views, or a pass the backend cannot begin again
+pub fn encode_node<P: Pipelines, View>(
+    pass: &mut impl RenderPass<P>,
+    node: &super::graph::Drawn<'_, View>,
+    views: NodeViews<'_>,
+    (pipelines, samples): (&MaterialPipelines<P>, u32),
+) -> Result<(), String> {
+    let mut stencil = StencilUse::default();
+
+    for part in &node.parts {
+        // In a picking pass, each layer drawing colors its view of its ordinal, the relief's depth the first's
+        let mut ordinal = 0;
+
+        for listed in &part.lists {
+            let view = if part.pass == Pass::Pick {
+                let at = ordinal;
+
+                if draws_colors(listed.list, Pass::Pick) {
+                    ordinal += 1;
+                }
+                views.picks.get(at).ok_or("a picking pass's views")?
+            } else {
+                views.view
+            };
+            let columns = listed.layering.columns.filter(|_| node.target.is_none());
+            let copies = if listed.layering.repeats { part.copies.len() } else { 0 };
+
+            if columns.is_some() {
+                pass.scissor(columns);
+            }
+            for view in std::iter::once(view).chain(views.copies.iter().take(copies)) {
+                let encoding = Encoding {
+                    pipelines,
+                    samples,
+                    clipped: super::view::cuts(&node.clip),
+                    view,
+                };
+
+                encode_list(
+                    pass,
+                    &mut stencil,
+                    (listed.list, listed.resources),
+                    (part.pass, &encoding),
+                )?;
+            }
+            if columns.is_some() {
+                pass.scissor(None);
+            }
+        }
+    }
+
+    Ok(())
+}

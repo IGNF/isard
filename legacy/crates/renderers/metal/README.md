@@ -17,7 +17,7 @@ cargo test -p isard-metal     # the blocks, a vector style's tiles and the groun
 
 | Module | |
 |---|---|
-| `draw` | the draw lists on Metal (`Renderer`), a frame's passes in turn as the scene walks them (`isard_graphic_engine::renderer::graph::Drawn`: its view, its parts in one render pass, its target or the frame; `draw_nodes`: the shadows over the frame, the lights added on its depth, then the page's effects): each material's pipelines made from its description (`isard_rhi::metal::pipeline`), each draw's mesh and groups (`renderer::draw::Bindings`) bound at its module's slots (`isard_rhi::metal::shaders`), an empty texture of the binding's kind where the scene leaves one empty; the frame's colors drawn 4 samples a pixel into a texture read back |
+| `draw` | a frame on Metal (`Renderer`): its textures (4 samples a pixel, read back or copied into a window's drawable), the views' uniforms of its nodes, each node's pass begun (`isard_rhi::metal::encode::MetalPass`) and its lists encoded by the renderer (`isard_graphic_engine::renderer::encode`: the same walk as any backend's), then the page's effects, the compute kernels' dispatches, the picking pass, the GPU's timing |
 | `raster` | the Metal memory as the raster sources write it (`HostImages`): a host's decoded image written into a pool's slot |
 
 What leaves this crate next: the walk of the frame's graph goes to the frame function of

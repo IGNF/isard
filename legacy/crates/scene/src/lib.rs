@@ -29,4 +29,3 @@ pub mod shadows;
 pub mod weather;
 
 pub use frame::{Frame, Images};
-

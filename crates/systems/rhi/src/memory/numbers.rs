@@ -51,11 +51,7 @@ impl Gpu for Numbers {
         Ok(Image::new(self.next(), self.released.clone()))
     }
 
-    fn compressed(
-        &self,
-        _format: super::BlockFormat,
-        _levels: &[super::ImageLevel<'_>],
-    ) -> Result<Image, String> {
+    fn compressed(&self, _format: super::BlockFormat, _levels: &[super::ImageLevel<'_>]) -> Result<Image, String> {
         Ok(Image::new(self.next(), self.released.clone()))
     }
 

@@ -12,7 +12,8 @@ use objc2_metal::{
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {}
 
-/// A Metal device
+/// A Metal device (a clone names the same device)
+#[derive(Clone)]
 pub struct Device {
     device: Retained<ProtocolObject<dyn MTLDevice>>,
 }

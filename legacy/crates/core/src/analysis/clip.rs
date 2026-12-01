@@ -157,12 +157,6 @@ impl ClipVolume {
     }
 }
 
-/// Whether `clip` cuts anything (a volume's mode in its first slot: `NO_CLIP` none)
-#[must_use]
-pub fn cuts(clip: &Clip) -> bool {
-    clip[0][3] != 0.0
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,15 +195,5 @@ mod tests {
         assert_eq!(kept.len(), POLYGON);
         assert_eq!(kept[1], DVec2::new(2.0, 3.0));
         assert_eq!(polygon.heading, 0.0);
-    }
-
-    #[test]
-    fn nothing_is_cut_without_a_volume() {
-        assert!(!cuts(&NO_CLIP));
-
-        let mut clip = NO_CLIP;
-
-        clip[0][3] = 1.0;
-        assert!(cuts(&clip));
     }
 }

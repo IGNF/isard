@@ -759,6 +759,74 @@ pub enum Bindings<'a> {
     },
 }
 
+impl<'a> Bindings<'a> {
+    /// The groups it binds after the view's, in turn (the view's at 0 when its material reads one: `Material::view`)
+    #[must_use]
+    pub fn groups(&self) -> Vec<Group<'a>> {
+        match *self {
+            Bindings::Blocks {
+                overlay,
+                features,
+                batch,
+            } => vec![overlay, features, batch],
+            Bindings::Tiles {
+                overlay,
+                features,
+                sublayer,
+            } => vec![overlay, features, sublayer],
+            Bindings::Fills { fills, features } => vec![fills, features],
+            Bindings::Network { overlay, network } => vec![overlay, network],
+            Bindings::Flow { overlay, flow } => vec![overlay, flow],
+            Bindings::Symbols {
+                overlay,
+                symbols,
+                scene,
+            } => vec![overlay, symbols, scene],
+            Bindings::Models {
+                overlay,
+                primitive,
+                image,
+            } => vec![overlay, primitive, image],
+            Bindings::Tiles3d { layer, tile, image } => vec![layer, tile, image],
+            Bindings::Splats { layer, tile, data } => vec![layer, tile, data],
+            Bindings::SplatsAlone { layer, depth } => vec![layer, Group::tables(&[]), depth],
+            // One group: the splats laid, a heat map's, a custom material's (the engine's uniforms and the layer's own,
+            // `isard_graphic_engine::renderer::custom`)
+            Bindings::SplatsCompose { laid: group }
+            | Bindings::Heat { heat: group }
+            | Bindings::DepthCopy { copy: group }
+            | Bindings::Custom { group, .. } => {
+                vec![group]
+            }
+            Bindings::VectorPixels {
+                overlay,
+                features,
+                pixels,
+            } => vec![overlay, features, pixels],
+            Bindings::Points { points } | Bindings::VectorGround { points } => vec![points],
+            Bindings::Edl { edl } => vec![edl],
+            Bindings::Volumes {
+                overlay,
+                features,
+                heights,
+            } => vec![overlay, features, heights],
+            Bindings::Lines {
+                overlay,
+                features,
+                lines,
+            } => vec![overlay, features, lines],
+            Bindings::Circles {
+                overlay,
+                features,
+                circles,
+            } => vec![overlay, features, circles],
+            Bindings::Ground { ground } => vec![ground],
+            Bindings::Own { group } | Bindings::Shade { shade: group } => vec![group],
+            Bindings::None => Vec::new(),
+        }
+    }
+}
+
 /// What a layer holds for the handles of its list: the meshes and the bindings its draws name, in the GPU's memory
 /// (`gpu`). A backend draws the list from them alone
 pub trait Resources {

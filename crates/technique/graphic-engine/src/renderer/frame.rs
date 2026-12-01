@@ -432,10 +432,10 @@ mod tests {
     /// A camera's view, never read by the walk
     #[derive(Clone, Copy)]
     struct View;
-    use isard_rhi::memory::Numbers;
-    use crate::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Span};
     use crate::renderer::draw::Resources;
+    use crate::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Span};
     use isard_rhi::memory::Handle;
+    use isard_rhi::memory::Numbers;
 
     /// A layer of one draw of `material`, in `passes`, its targets off the frame `target` if any
     struct Layer<'a> {
@@ -487,7 +487,7 @@ mod tests {
         // Lit points without targets (a canvas past the GPU's largest texture): no node of theirs
         let without = Layer::new(Material::Points { lit: true }, None);
         let plain = Layer::new(Material::Points { lit: false }, None);
-        
+
         let view = View;
         let scene = Scene {
             view: &view,
@@ -534,7 +534,7 @@ mod tests {
         // The relief's ground in the depth's passes, a layer in none: only the first drawn into the camera's depth
         let ground = Placeholder::new(7, Passes::NONE.with(Pass::Depth));
         let idle = Placeholder::new(8, Passes::NONE);
-        
+
         let view = View;
         let scene = Scene {
             view: &view,
@@ -565,7 +565,7 @@ mod tests {
 
         let plain = Layer::new(Material::Points { lit: false }, None);
         let label = Layer::new(Material::Points { lit: false }, None);
-        
+
         let view = View;
         let copies = [View];
         let laid = |layer: &'static str| Layering {
