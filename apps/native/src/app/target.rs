@@ -31,16 +31,17 @@ pub trait MapTarget {
     /// The camera as set or moved
     fn camera_as_moved(&self) -> Camera;
 
-    /// The vector tiles the view wants (`Engine::vector_tiles_in_view`)
-    fn vector_tiles_in_view(&self, min_z: u8, max_z: u8, reach: f64, previous: &[u32]) -> Vec<u32>;
+    /// Streams the tiles of vector tile layer `id` (`Engine::set_vector_tile_loading`)
+    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, deepest: u8, reach: f64);
 
-    /// Shows again a tile kept on the GPU; false if it is not kept
-    fn restore_vector_tile(&mut self, id: u32, key: u32) -> bool;
+    /// What the frames since the last call ask for the tiles of vector tile layer `id`: tiles to load, cancel, let go
+    fn take_vector_tile_work(&mut self, id: u32) -> isard_graphic_engine::streaming::Work;
 
-    /// Removes a tile, kept on the GPU if `keep`
-    fn remove_vector_tile(&mut self, id: u32, key: u32, keep: bool);
+    /// A tile asked for failed to come: asked again later (`Engine::vector_tile_failed`)
+    fn vector_tile_failed(&mut self, id: u32, key: u32);
 
-    /// Installs a tile made ready (`Engine::set_vector_tile_mesh`)
+    /// Installs a tile made ready (`Engine::set_vector_tile_mesh`); false, nothing installed, if it is no longer
+    /// wanted
     ///
     /// # Errors
     ///
@@ -67,7 +68,7 @@ pub trait MapTarget {
         block_ranges: &[u32],
         bounds: &[f64],
         feature_sublayer: &[u16],
-    ) -> Result<(), String>;
+    ) -> Result<bool, String>;
 
     /// The styles of tile `key`'s features of vector tile layer `id`, without patterns
     fn set_vector_tile_styles(&mut self, id: u32, key: u32, styles: &TileStyles);
@@ -152,16 +153,16 @@ impl MapTarget for Engine {
         Engine::camera_as_moved(self)
     }
 
-    fn vector_tiles_in_view(&self, min_z: u8, max_z: u8, reach: f64, previous: &[u32]) -> Vec<u32> {
-        Engine::vector_tiles_in_view(self, min_z, max_z, reach, previous)
+    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, deepest: u8, reach: f64) {
+        Engine::set_vector_tile_loading(self, id, first_level, deepest, reach);
     }
 
-    fn restore_vector_tile(&mut self, id: u32, key: u32) -> bool {
-        Engine::restore_vector_tile(self, id, key)
+    fn take_vector_tile_work(&mut self, id: u32) -> isard_graphic_engine::streaming::Work {
+        Engine::take_vector_tile_work(self, id)
     }
 
-    fn remove_vector_tile(&mut self, id: u32, key: u32, keep: bool) {
-        Engine::remove_vector_tile(self, id, key, keep);
+    fn vector_tile_failed(&mut self, id: u32, key: u32) {
+        Engine::vector_tile_failed(self, id, key);
     }
 
     fn set_vector_tile_mesh(
@@ -185,7 +186,7 @@ impl MapTarget for Engine {
         block_ranges: &[u32],
         bounds: &[f64],
         feature_sublayer: &[u16],
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         Engine::set_vector_tile_mesh(
             self,
             id,

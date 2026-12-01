@@ -56,8 +56,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
-- `bun run perf:main` holds one core busy (`yes`) during every run of both sides, to keep the CPU clock of Apple Silicon
-  constant: an idle machine clocked down and read more main-thread ms/frame for a branch that removed background work.
 - The former base's crates moved to `legacy/crates/` (`core`, `engine`, `scene`, `renderers/*`, `tiles3d`, `lidar`,
   `weather`, `tools`), frozen (fixes only), while the target architecture is built in `crates/`, where `geodesy`
   stays. `bun run lint` fails when a crate of `crates/` depends on one of `legacy/` (`scripts/lint/dependency-rule.ts`);
@@ -182,10 +180,26 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the worker as the browser gives it, never copied into the module's memory on the way. The vector tiles module is
   10.4 KB larger gzipped (171.8 KB).
 
+- The tiles of `vectorTiles().vectors()` are chosen by the engine at each frame where the view or the tree changed,
+  no longer every 250 ms by the page: a `SpatialTree` of the source's tiles (`isard-graphic-engine::spatial`, columns
+  ready for the GPU) traversed by error on screen (`isard-graphic-engine::streaming`, generic over its source and its
+  view, the 3D Tiles and point clouds to come), the same tiles in the same order as the former selection on the
+  recorded views (`tests/fixtures/vector-tiles-in-view.json`). The engine asks the page's workers (natively the
+  application's threads) for each tile once the moving view has wanted it 200 ms (at once at a still view), cancels a
+  request unwanted for 250 ms, asks a tile that failed again after 1 s doubled up to 30 s, per tile, draws a loaded
+  ancestor or the finer tiles drawn before while a tile loads, and keeps 256 MB of tiles out of view on the GPU, the
+  least recently drawn let go first, in place of the 256 tiles of the page. A tile shown again from the GPU is no
+  longer cut again at the next update. The engine's `removeVectorTile`, `restoreVectorTile` are replaced by
+  `setVectorTileLoading`, `setVectorTileLoader`, `vectorTileFailed`, `forgetVectorTiles` and `vectorTilesDrawn`;
+  `setVectorTileMesh` says whether it took the tile.
+
 - `geoplateformeGeocode` runs in the services module (`isard-services`), its places the same as before (checked on the
   recorded answers). `parseWmtsGrid(xml, layer, matrixSet)` returns a promise:
   the WMTS capabilities are read once, by the services module, for `wmtsGrid` and `parseWmtsGrid` alike;
   `wmtsGridOf(capabilities, layer, matrixSet)` makes the grid of capabilities already read (`wmtsCapabilities`).
+
+- `bun run perf:main` holds one core busy (`yes`) during every run of both sides, to keep the CPU clock of Apple Silicon
+  constant: an idle machine clocked down and read more main-thread ms/frame for a branch that removed background work.
 
 ### Fixed
 

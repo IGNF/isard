@@ -2,15 +2,14 @@
 //!
 //! - `mvt`: a Mapbox Vector Tile (MVT 2.1) read into columns, the one reader of isard: the SDK's workers through the
 //!   vector tiles module (`isard_vector_tiles_bg.wasm`), the native application and the `LiDAR` HD index alike
-//! - `download`: a tile's bytes through the `Fetch` port (`isard-system`), its timeouts and its retries
-//! - `source`: a tile past the source's deepest level, cut from its tile there (overzoom)
+//! - `download`: a tile's bytes through the `Fetch` port (`isard-system`), its timeouts and its retries; a tile that
+//!   failed is asked again later by `graphic_engine::streaming`
+//! - `source`: the source's tiles as the quadtree the engine streams (`graphic_engine::streaming`), and a tile past
+//!   the source's deepest level, cut from its tile there (overzoom)
 //! - `styles`: the styles of a tile's features, style layer after style layer, as `vectors()` draws them
 //! - `cut`: the styled features cut to the tile, in Mercator
 //! - `mesh`: the cut tile made ready for the GPU (fills triangulated, lines in pieces, buildings extruded)
 //! - `prepare`: the task that prepares a tile for the engine in one call: read, styled, cut, made ready for the GPU
-//!
-//! The rest of the slice (the tree of the tiles and its traversal) comes here as it is ported: see
-//! `docs/contribute/target.md`.
 
 pub mod cut;
 pub mod download;

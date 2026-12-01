@@ -6,12 +6,17 @@
 //!   packed into texels)
 //! - `scene`: what to draw, without a GPU: fills triangulated and lines cut into pieces, rings and lines cut to a tile,
 //!   lines simplified
+//! - `spatial`: the `SpatialTree`, the one tree of every hierarchical source, in columns
+//! - `streaming`: the traversal of a `SpatialTree` by error on screen, the nodes drawn while others load, the requests,
+//!   their cancellation and retries, the contents kept within a budget; the `Source` and `View` traits a source's
+//!   adapter and a camera implement
 //!
-//! The other modules of the engine (`spatial`, `streaming`, `shaders`, `time`) come here as they are ported:
-//! see `docs/contribute/target.md`.
+//! The other modules of the engine (`shaders`, `time`) come here as they are ported: see `docs/contribute/target.md`.
 
 #![forbid(unsafe_code)]
 
 pub mod formats;
 pub mod renderer;
 pub mod scene;
+pub mod spatial;
+pub mod streaming;

@@ -136,7 +136,7 @@ impl Map {
 
     /// Before a frame: the buildings' tiles
     pub fn update(&mut self, engine: &mut Engine, now: f64) {
-        self.buildings.update(engine, now);
+        self.buildings.update(engine);
         self.labels.update(engine, now);
     }
 

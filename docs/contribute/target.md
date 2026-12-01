@@ -207,6 +207,16 @@ refined once it covers more than `2 × TILE_PX` = 724 CSS pixels) inside the com
 constant of `streaming`, and any difference from today's selection is written in its characterization test *(29
 November 2026)*.
 
+Done for the vector tiles (30 November 2026): `graphic-engine::spatial` and `graphic-engine::streaming`, the adapter
+`layers::vector_tiles::source`, the traversal run in the frame of both renderers
+(`legacy/crates/engine/src/vector_tiles.rs`, the camera's measure of a tile still the former one until `map::camera`), the same tiles in the same
+order as the former selection on the recorded views (`tests/fixtures/vector-tiles-in-view.json`) and the same requests
+over a sequence of views (`tests/fixtures/vector-tiles-streaming.json`, one difference stated). The thresholds:
+a request once wanted 200 ms while the view moves (Cesium's foveated delay), cancelled once unwanted 250 ms, 64 in
+flight, a retry after 1 s doubled up to 30 s per node, 256 MB of content kept out of view. The other followers of the
+view (extrusions, trees, street wind, labels) keep the page's 250 ms until their slices; the worker's two quick
+retries of a download stay while its cache of decoded tiles is shared with them.
+
 **Budgets.** Uploads take `UPLOAD_MS`, 4 ms a frame, and always at least one tile so that loading never stops. It
 is one total for the frame, shared by every layer, not a budget per layer: today each vector layer has 4 ms and each
 raster or 3D Tiles layer 8 or 3 ms, so three layers can take 12 to 24 ms. Cesium also gives its whole load queue one
