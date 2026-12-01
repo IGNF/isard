@@ -346,8 +346,15 @@ Defaults until the team says otherwise:
 
 A domain module may bring WGSL in two ways: by filling hook functions that `shaders` publishes with fixed signatures
 (for example `filter_color`), and by adding passes that declare what they read and what they produce. The WGSL is
-given as values; the engine validates it with naga when it is registered, caches the compiled shader per (shader,
-hooks), and never creates it through wgpu's unchecked `trusted` variant. A viewshed, for example, is a generic pass
+given as values with the resources it reads declared beside it (its uniforms, its textures and their formats), as a
+custom material is (`renderer::custom::reflected`): the groups' layouts come from that declaration, never from parsing
+the WGSL at run time, so the web's engine ships no shader parser. The backend's own compilation checks the WGSL when
+it is registered (WebGPU's compilation messages in a browser, wgpu's validation natively), the engine caches the
+compiled shader per (shader, hooks), and never creates it through wgpu's unchecked `trusted` variant. A contract test
+checks each declaration against naga's reading of the module (`crates/technique/graphic-engine/tests/shaders.rs`). **Decided (1 December 2026)**, as
+the engines do: Cesium's `CustomShader` declares its uniforms and varyings in JavaScript beside the GLSL, Bevy's
+`AsBindGroup` its bindings in Rust, MapLibre native its uniform blocks in C++, three.js's TSL makes the WGSL from nodes
+whose resources it knows; none parses a shader in the page to find what it binds. A viewshed, for example, is a generic pass
 that renders depth from a point, plus a `filter_color` hook that colours what that point sees.
 
 ### Vulkan
