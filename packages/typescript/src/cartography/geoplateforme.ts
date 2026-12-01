@@ -36,15 +36,6 @@ export const lambert93Grid = (name: string, min: number, max: number): TileGrid 
   return { crs: 'EPSG:2154', matrices, bounds: FRANCE, name };
 };
 
-/** The Géoplateforme's WMTS answers 200 with a white image (not a 404) where a layer has no data inside its extent:
- * the Swiss side of the Jura at level 13 and over in the orthophotos, the sea round Corsica… Those images, one per
- * format, count as no tile: the coarser tile (the worldwide imagery under level 13) stands in. A uniform sea tile has
- * the same length as the white JPEG, not its bytes */
-const GEOPLATEFORME_BLANK_TILES = [
-  { bytes: 1651, fnv1a: '941c1842db20164b' },
-  { bytes: 755, fnv1a: '098b3fa2ebc9f180' },
-];
-
 /**
  * A layer of the Géoplateforme's WMTS as raster options for `addRaster`, crediting the IGN:
  * `geoplateformeWmts('ORTHOIMAGERY.ORTHOPHOTOS', { format: 'image/jpeg' })`. The layer names are those of its
@@ -71,7 +62,6 @@ export const geoplateformeWmts = (
   return {
     ...(raster.grid === undefined ? { maxZoom: Number(mercator?.[2] ?? 19) } : {}),
     attribution: IGN_ATTRIBUTION,
-    blankTiles: GEOPLATEFORME_BLANK_TILES,
     ...raster,
     url:
       `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=${encodeURIComponent(style)}` +

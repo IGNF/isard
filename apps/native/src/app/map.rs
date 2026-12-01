@@ -20,8 +20,6 @@ pub(super) const TERRAIN: &str = "https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VE
 &LAYERS=ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES&STYLES=&CRS=EPSG:3857&BBOX={bbox}&WIDTH=256&HEIGHT=256\
 &FORMAT=image/x-bil;bits=32";
 pub(super) const TERRAIN_MAX_ZOOM: u8 = 15;
-/// The white images the WMTS answers where a layer has no data (byte length, FNV-1a 64 as two words): no tile
-pub(super) const BLANK_TILES: [u32; 6] = [1651, 0x941c_1842, 0xdb20_164b, 755, 0x098b_3fa2, 0xebc9_f180];
 /// The source tiles kept in memory for the levels cut from them
 const SOURCE_TILES: usize = 64;
 /// The sun of a summer evening (azimuth, altitude, degrees) and the shadows' opacity (the SDK's default)
@@ -115,7 +113,8 @@ impl Map {
             None,
             None,
             None,
-            Some(Box::new(BLANK_TILES)),
+            // Its blank tiles, known to the engine (`isard_engine::raster`)
+            None,
         );
         engine.set_camera(view.center[0], view.center[1], view.zoom, view.pitch, view.bearing);
 

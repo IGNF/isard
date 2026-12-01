@@ -58,6 +58,10 @@ impl DecodedImage for Image {
     }
 
     fn close(&self) {}
+
+    fn rgba(&self) -> Option<&[u8]> {
+        Some(&self.pixels)
+    }
 }
 
 /// The abort of a request: its future checks it (`Aborts::aborted`)

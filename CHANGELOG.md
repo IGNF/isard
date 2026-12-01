@@ -189,6 +189,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- The orthophotos past France's border (Mont Blanc's Italian side) drawn as the coarser imagery rather than white
+  areas in the native application: the Géoplateforme's WMTS pads the tiles its coverage's edge crosses with white, and
+  such a tile (a run of 32 white pixels along an edge, from level 13, read from the pixels decoded off the frame's
+  thread) now counts as no tile, its ancestor standing in. The Géoplateforme's blank tiles are known to the engine,
+  one list for the web and native, whatever builds the WMTS URL (`geoplateformeWmts` no longer sets `blankTiles`).
+  In a browser, which never reads its images back on the page's main thread, the white part of those tiles stays.
 - 3D Tiles, Gaussian splats and models drawn again in Firefox with WebGPU: the splats drawn off the frame left group
   2 of their pipeline layout empty, which Firefox refuses (Chrome accepts it); an empty group takes its place. A
   WebGPU call that throws while `addTiles3d` makes the 3D Tiles' pipelines is now an error of that call: the engine

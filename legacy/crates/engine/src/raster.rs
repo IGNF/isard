@@ -15,9 +15,11 @@
 //!   the altitudes made ready for the pool
 //! - `isard_core::raster::mask`: what a layer's mask leaves of a tile (pure, shared)
 //! - `fetch`: the downloads
+//! - `blank`: a server's answers for no data (white images past an orthophoto's coverage), counted as no tile
 //! - `mask`: the masks applied in the pools
 //! - `pass`: the GPU pass, its shader `ground.wgsl`
 
+pub mod blank;
 mod fetch;
 
 pub use fetch::Pixels;
@@ -25,6 +27,7 @@ pub use isard_core::relief::{terrain_geoid, terrain_levels};
 
 use crate::host::{Abort, Aborts, Fetch, TileLoader};
 use crate::loading::LoadingProfile as Loading;
+use blank::Blank;
 use glam::DVec2;
 use isard_core::draw::gpu::Gpu;
 use isard_core::draw::gpu::Image;
@@ -123,7 +126,8 @@ pub struct RasterOptions {
     /// tile here; a rejection: an error worth a retry)
     pub loader: Option<TileLoader>,
     /// The server's blank tiles (a 200 for a place without data: white images past an orthophoto's border), each
-    /// its byte length and the FNV-1a 64 of its bytes: such an answer counts as no tile, its ancestor standing in
+    /// its byte length and the FNV-1a 64 of its bytes: such an answer counts as no tile, its ancestor standing in. The
+    /// Géoplateforme's are known (`blank`)
     pub blank: Rc<[(u32, u64)]>,
 }
 
@@ -226,6 +230,8 @@ pub struct RasterSource<C = ()> {
     mask: Option<Mask>,
     /// What the backend draws with it besides its tiles (wgpu: its polar caps, `isard-wgpu`'s `raster::caps`)
     pub caps: Option<C>,
+    /// Its server's blank tiles, the page's and those known of its URL (`Blank::of`)
+    blank: Rc<Blank>,
 }
 
 impl<C> RasterSource<C> {
@@ -255,6 +261,7 @@ impl<C> RasterSource<C> {
             .unwrap_or_else(|e| unreachable!("a pool within the GPU's arrays: {e}"));
 
         Self {
+            blank: Rc::new(Blank::of(&options.url, &options.blank)),
             options,
             tiles,
             in_flight: HashMap::new(),
@@ -438,7 +445,7 @@ impl<C> RasterSource<C> {
             .then(|| (self.options.geoid, relief::no_data(&self.options.body)));
         let size = self.options.size as u32;
         let loader = self.options.loader.clone();
-        let blank = Rc::clone(&self.options.blank);
+        let blank = Rc::clone(&self.blank);
         // A tile that failed before is fetched past the HTTP cache (it may hold the error)
         let retried = self.tiles.cache().failed_before(tile);
 
@@ -637,6 +644,7 @@ impl<C> RasterSource<C> {
     /// Loads its tiles from another URL template or loader (another time of a series): the tiles of the pool drawn
     /// until each one's new image replaces it, the requests of the old source given up
     pub fn set_source(&mut self, url: String, loader: Option<TileLoader>) {
+        self.blank = Rc::new(Blank::of(&url, &self.options.blank));
         self.options.url = url;
         self.options.loader = loader;
         self.abort_requests();

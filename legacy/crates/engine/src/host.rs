@@ -110,6 +110,10 @@ pub trait DecodedImage {
 
     /// Frees it once its copies are submitted: the browser's images live outside the wasm heap
     fn close(&self);
+
+    /// Its pixels (RGBA8, rows from the top) where the host has them off the page's main thread: natively; None in a
+    /// browser, its pixels the GPU's
+    fn rgba(&self) -> Option<&[u8]>;
 }
 
 /// The abort of a host's request

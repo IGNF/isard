@@ -899,6 +899,7 @@ name = "isard-engine"
 version = "2.38.1"
 dependencies = [
  "glam",
+ "image",
  "isard-core",
  "isard-geodesy",
  "isard-graphic-engine",

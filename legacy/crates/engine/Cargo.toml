@@ -50,6 +50,10 @@ web-sys = { version = "0.3.106", features = [
   "console",
 ] }
 
+[dev-dependencies]
+# The recorded orthophoto tiles decoded as the native application decodes them (`raster::blank`'s tests)
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+
 [lints]
 workspace = true
 

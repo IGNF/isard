@@ -1043,7 +1043,8 @@ fn terrain(gpu: &isard_metal::memory::Memory, map: &MetalMap) -> RasterSource<()
     )
 }
 
-/// The Géoplateforme's basemap (orthophotos or PLAN IGN) from its WMTS, its blank tiles counted as none
+/// The Géoplateforme's basemap (orthophotos or PLAN IGN) from its WMTS, its blank tiles (known to the engine) counted
+/// as none
 fn basemap(gpu: &isard_metal::memory::Memory, map: &MetalMap, basemap: Basemap) -> RasterSource<()> {
     let (layer, format) = basemap.layer();
 
@@ -1059,12 +1060,7 @@ fn basemap(gpu: &isard_metal::memory::Memory, map: &MetalMap, basemap: Basemap) 
             geoid: false,
             size: 256,
             loader: None,
-            blank: super::map::BLANK_TILES
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .map(|&[bytes, high, low]| (bytes, u64::from(high) << 32 | u64::from(low)))
-                .collect(),
+            blank: std::rc::Rc::from([]),
         },
         Look {
             opacity: 1.0,

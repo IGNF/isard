@@ -119,6 +119,10 @@ impl DecodedImage for web_sys::ImageBitmap {
     fn close(&self) {
         web_sys::ImageBitmap::close(self);
     }
+
+    fn rgba(&self) -> Option<&[u8]> {
+        None
+    }
 }
 
 impl Aborts for web_sys::AbortController {
