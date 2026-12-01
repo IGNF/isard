@@ -16,7 +16,7 @@ let closedImages = 0;
 
 /** A canvas holding the pixels of the image last drawn into it */
 class FakeCanvas {
-  pixels = new Uint8ClampedArray();
+  pixels: Uint8ClampedArray<ArrayBufferLike> = new Uint8ClampedArray();
 
   constructor(
     readonly width: number,
