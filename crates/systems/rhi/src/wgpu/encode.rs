@@ -512,11 +512,15 @@ impl RenderPass<WgpuPipelines> for WgpuPass<'_, '_> {
         let Some(layout) = groups.get(index as usize) else {
             return;
         };
-        // Kept by its uniforms, else by its first object; one of samplers and empty textures alone, by its layout
-        let owner = group
-            .uniforms
-            .map(Buffer::object)
-            .or_else(|| group.objects.iter().flatten().next().copied());
+        // Kept by its own uniforms; by its first object when its uniforms are a slot of a buffer many groups share (a
+        // vector layer's tiles, each binding its tables: kept by one buffer, they would push each other out of the few
+        // it keeps every frame); one of samplers and empty textures alone, by its layout
+        let first = group.objects.iter().flatten().next().copied();
+        let owner = match (group.uniforms, group.offset) {
+            (Some(_), Some(_)) if first.is_some() => first,
+            (Some(uniforms), _) => Some(uniforms.object()),
+            (None, _) => first,
+        };
         let made = match owner {
             Some(owner) => {
                 let key = GroupKey {

@@ -36,9 +36,20 @@ Not run: clippy, `bun run lint`, `isard draws` diff vs main, `bun run build` + T
 - native 49/49, workspace clippy clean (5 legacy findings fixed, `cargo fmt`).
 
 - `bun run lint` clean; visual tests vector, vector-geometry, vector-3d, vector-night, vector-relief, buildings: 18/18
-  alike. Web wasm 872.9 → 1187 KB gzip (+36 %, naga): budget raised to 1246 (bytes accepted), README/architecture
-  sizes updated. To check: wasm compile time vs main (naga parse + validation at startup); if slower, reflect
-  the layouts at build time instead of shipping naga.
+  alike. Then naga out of the web's engine: `isard_rhi::reflect` (neutral `Reflected`, naga
+  only under feature `reflect`), `Pipelines::module(wgsl, &Reflected, constants)`; the core's modules in the generated
+  versioned `graphic-engine/src/shaders/reflected.rs` (`ISARD_UPDATE=1 cargo test -p isard-graphic-engine --test
+  shaders`, checked by it); a custom material's from its description (`custom::reflected`, contract test vs naga;
+  engine entry points' reads in `LAYER_ENTRIES`; `u` left out without uniforms). wasm 851.2 KB gzip (main 872.9),
+  budget 894. Lint clean, native 49/49, visual 30/30 (vector set, buildings, shader-layer, effects, 3d-tiles,
+  models, point-cloud).
+
+## Perf 2026-12-01 (perf:main, both sides under the same load ~3.3-4.9): SLOWER, not shippable
+main-thread ms/frame main -> branch: vector-3d 1.5 -> 2.5, vector-night 3.3 -> 5.6, react/vector-3d 1.5 -> 2.6,
+wind 0.9 -> 0.9 (within noise), wind-streets 1.4 -> 2.4; heap vector-night 112 -> 142 MB; fps 60 and draws/frame equal.
+`isard draws` same as main. Next: agent perf-regression (suspect first: bind groups made every frame, the group
+cache `KEPT` = 4 per owner thrashing with reflected layouts; then per-frame allocations in WgpuPass / encode).
+Full output: .claude/notes/perf-slice-5-2026-12-01.txt: rerun `bun run perf:main` after the fix.
 
 ## Remaining, in order
 1. (lint, visual done) `isard draws` vs main, then the old item: (trades.json lists deleted modules?), `isard draws` text vs main, `bun run build` + visual tests
