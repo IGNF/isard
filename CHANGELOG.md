@@ -198,6 +198,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the WMTS capabilities are read once, by the services module, for `wmtsGrid` and `parseWmtsGrid` alike;
   `wmtsGridOf(capabilities, layer, matrixSet)` makes the grid of capabilities already read (`wmtsCapabilities`).
 
+- `bun run perf:main` holds one core busy (`yes`) during every run of both sides, to keep the CPU clock of Apple Silicon
+  constant: an idle machine clocked down and read more main-thread ms/frame for a branch that removed background work.
+
 ### Fixed
 
 - 3D Tiles, Gaussian splats and models drawn again in Firefox with WebGPU: the splats drawn off the frame left group

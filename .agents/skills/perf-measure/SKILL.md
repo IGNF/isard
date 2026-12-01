@@ -64,6 +64,7 @@ Read the profile to know where the limit is: many draws and state changes, milli
   `PROFILE=1 bun run build`, which keeps the names.
 - **Main thread held by uploads**: a `queue.write_buffer` of several MB goes through the GPU process's transfer
   buffer (`CommandBufferProxyImpl::WaitForToken` in a trace); prefer `create_buffer_init`.
+- **CPU clock on Apple Silicon**: a branch that removes background work can read more main-thread ms/frame for identical code; `perf:main` holds the clock with a constant one-core load; check with the same load on both sides or by comparing the compiled wasm.
 
 ## 4. Report
 

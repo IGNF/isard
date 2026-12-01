@@ -44,6 +44,7 @@ each command.
 - **Sorted structure**: a `BTreeMap` walked every frame versus a sorted `Vec` (~0.1 ms on vector-night, #525).
 - **Uploads**: a `queue.write_buffer` of several MB holds the main thread; `create_buffer_init`.
 - **Allocation per frame**: a `Vec` recreated instead of being cleared and reused.
+- **CPU clock on Apple Silicon**: a branch that removes background work can read more main-thread ms/frame for identical code; `perf:main` holds the clock with a constant one-core load; check with the same load on both sides or by comparing the compiled wasm.
 
 ## Report
 
