@@ -345,7 +345,7 @@ buffer, mapped asynchronously (`map_async`) and read a frame or two later, so th
                  ├─ labels placed, the top layer first, in one collision grid (isard_core::cartography::symbols::collision)
                  ├─ the layers prepared (legacy/crates/scene): each its draw list in the core's types, its memory by handle;
                  │  the dispatches run (a 3D tile's splats sorted and projected)
-                 ├─ the frame's graph walked (isard_scene::graph::walk over isard_graphic_engine::renderer::graph::FRAME),
+                 ├─ the frame's graph walked (isard_graphic_engine::renderer::frame::walk over isard_graphic_engine::renderer::graph::FRAME),
                  │  each node encoded by the backend, wgpu or Metal alike, in its order:
                  │    the depths first: the relief's, the sun's map, the scene's, the layers' off-frame targets
                  │      (a point cloud's lit points), the viewsheds' cubes and the projectors'
@@ -455,7 +455,7 @@ it is today, where it goes, and why.
   (`isard_rhi::memory`): buffers, tables and images made and written from the bytes the layer already has, held
   by owned handles that go back to the backend when dropped (freed at the next frame, once no list names them), the
   groups binding them made and kept by the backend (`render::draw::memory`). The frame's passes, what each reads and
-  writes, are described in `isard_graphic_engine::renderer::graph` (`FRAME`) and walked by the scene (`isard_scene::graph::walk`)
+  writes, are described in `isard_graphic_engine::renderer::graph` (`FRAME`) and walked by the scene (`isard_graphic_engine::renderer::frame::walk`)
   into the nodes each backend encodes in order. What the scene does not describe yet stays wgpu's, with its own
   pipelines, at its place in the graph: parts of the ground's and the backdrop's passes, the effects, the viewsheds,
   the panoramas and projectors, the immersive sessions, the page's custom layers.

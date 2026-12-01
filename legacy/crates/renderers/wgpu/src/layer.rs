@@ -142,7 +142,7 @@ pub struct Encode<'a> {
 /// it takes part in (`render::draw::encode`, the defaults of `encode`, `encode_depth`, `encode_lights`, `encode_pick`)
 pub trait Layer: Any + LayerState {
     /// Its draw list of the frame and its resources as the core describes them, when it draws from them alone (none of
-    /// its hooks its own): the scene's list the frame graph walks (`isard_scene::graph::walk`), as any backend draws
+    /// its hooks its own): the scene's list the frame graph walks (`isard_graphic_engine::renderer::frame::walk`), as any backend draws
     /// it; None: the backend's part, a placeholder in its place (`Engine::placeholders`)
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         None

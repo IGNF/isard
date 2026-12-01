@@ -250,6 +250,12 @@ impl Backdrop {
         &self.list
     }
 
+    /// Its list and what its handles name, as the frame's walk takes them
+    #[must_use]
+    pub fn listed(&self) -> isard_graphic_engine::renderer::graph::Listed<'_> {
+        (&self.list, self as &dyn Resources).into()
+    }
+
     /// Whether the globe's sphere is drawn this frame: its caps go over it
     #[must_use]
     pub fn sphere(&self) -> bool {

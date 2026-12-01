@@ -44,7 +44,7 @@ use isard_scene::data::circles::CircleLayer;
 use isard_scene::data::fills::FillLayer;
 use isard_scene::data::lines::LineLayer;
 use isard_scene::effects::Effects;
-use isard_scene::graph::{Scene, Targets, walk};
+use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
 use isard_scene::ground::{Clock, Grid, Ground, Look};
 use isard_scene::networks::network::NetworkLayer;
 use isard_scene::raster::{Kind, RasterTiles};
@@ -288,7 +288,7 @@ fn compare_sunlit(
             .map(Into::into)
             .collect(),
         copies: &[],
-        shadows: Some((&shadows, &sun_view)),
+        shadows: Some(shadows.drawn(&sun_view)),
         depth_copy: None,
         clip: isard_graphic_engine::renderer::view::NO_CLIP,
     };
@@ -625,7 +625,7 @@ fn frame_time() {
                     (&layer.list, &layer as &dyn Resources).into(),
                 ],
                 copies: &[],
-                shadows: Some((&shadows, &sun_view)),
+                shadows: Some(shadows.drawn(&sun_view)),
                 depth_copy: None,
                 clip: isard_graphic_engine::renderer::view::NO_CLIP,
             };
@@ -2371,7 +2371,7 @@ fn depth_copy() {
         layers: vec![(layer.list(), &layer as &dyn Resources).into()],
         copies: &[],
         shadows: None,
-        depth_copy: Some(&copy),
+        depth_copy: Some(copy.listed()),
         clip: isard_graphic_engine::renderer::view::NO_CLIP,
     };
 
@@ -2392,7 +2392,7 @@ fn depth_copy() {
 
 /// A probe drawn by Metal (`isard_engine::probe`): `surface_at` asks for it, `Probe::next` gives the view looking down
 /// at the point, Metal draws the solid triangle of `custom_layer` (10 m over the ground) into the probe's target off the
-/// frame (`graph::depth_node`, `Renderer::draw_off_frame`), its block read back answers: the triangle's top, 10 m
+/// frame (`frame::depth_node`, `Renderer::draw_off_frame`), its block read back answers: the triangle's top, 10 m
 #[test]
 fn probe_top() {
     use isard_engine::probe::{Look, Probe, SIDE};
@@ -2439,7 +2439,7 @@ fn probe_top() {
     let look = probe
         .next((&view, camera.center), &Flat, 0.0)
         .expect("the probe asked for");
-    let node = isard_scene::graph::depth_node(
+    let node = isard_graphic_engine::renderer::frame::depth_node(
         &look.view,
         (&target.0, &target.1),
         vec![(layer.list(), &layer as &dyn Resources).into()],

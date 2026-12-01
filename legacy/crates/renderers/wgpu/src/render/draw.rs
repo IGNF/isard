@@ -48,7 +48,7 @@ pub struct Custom {
     pub layout: Rc<wgpu::BindGroupLayout>,
 }
 
-/// A list's resources of the frame graph's (`isard_scene::graph::walk`), behind the core's trait
+/// A list's resources of the frame graph's (`isard_graphic_engine::renderer::frame::walk`), behind the core's trait
 pub struct Walked<'a>(pub &'a dyn draw::Resources);
 
 impl Resources for Walked<'_> {

@@ -623,17 +623,17 @@ impl Engine {
             .iter()
             .position(|&id| id == Id::Frame)
             .unwrap_or_else(|| unreachable!("the frame is a node of its graph"));
-        // The frame walked by the scene (`isard_scene::graph::walk`) for the nodes it describes: each of its lists the
+        // The frame walked by the scene (`isard_graphic_engine::renderer::frame::walk`) for the nodes it describes: each of its lists the
         // backend's part in its place for now (`Placeholder`: the relief, then each layer, its hooks drawing it)
         let placeholders = self.placeholders(steps, view);
         // The view, then the copies of the world it reaches besides (`View::copies`): the ground and the layers drawn
         // again a world over, but those laying over the frame what they drew off it (`Layering::repeats`)
         let worlds: Vec<View> = view.copies().into_iter().map(|k| view.copy(k)).collect();
         let depth_copy = self.depth_copy.borrow();
-        let walked = isard_scene::graph::walk(
-            &isard_scene::graph::Scene {
+        let walked = isard_graphic_engine::renderer::frame::walk(
+            &isard_graphic_engine::renderer::frame::Scene {
                 view,
-                backdrop: Some(&*self.backdrop),
+                backdrop: Some(self.backdrop.listed()),
                 layers: self.scene_lists(&placeholders),
                 copies: &worlds,
                 // The relief's ground: its stacks' lists
@@ -654,8 +654,9 @@ impl Engine {
                     .scene
                     .as_ref()
                     .map(scene::Scene::shadows)
-                    .zip(self.sun_view.as_ref()),
-                depth_copy: depth_copy.as_ref(),
+                    .zip(self.sun_view.as_ref())
+                    .map(|(shadows, sun)| shadows.drawn(sun)),
+                depth_copy: depth_copy.as_ref().map(isard_scene::depth_copy::DepthCopy::listed),
                 clip: isard_graphic_engine::renderer::view::NO_CLIP,
             },
             &self.targets,
@@ -1036,7 +1037,7 @@ impl Engine {
         pass.render().set_scissor_rect(0, 0, width, height);
     }
 
-    /// The frame graph's targets at the canvas's `size` (`isard_scene::graph::Targets`): the sun's map with a sun, the
+    /// The frame graph's targets at the canvas's `size` (`isard_graphic_engine::renderer::frame::Targets`): the sun's map with a sun, the
     /// camera's depth when `camera` (its readers: the shadows, the layers hidden behind the buildings, the analyses)
     fn prepare_targets(&mut self, size: (u32, u32), (camera, ground): (bool, bool)) {
         self.targets
@@ -1077,7 +1078,7 @@ impl Engine {
 
     /// The scene's lists of `walked` (`placeholders`): a placeholder's, the ground's, or a layer's own
     /// (`Layer::scene_draws`) after its stages off the frame (`Layer::scene_stages`)
-    fn scene_lists<'a>(&'a self, walked: &'a [Walked]) -> isard_scene::graph::Lists<'a> {
+    fn scene_lists<'a>(&'a self, walked: &'a [Walked]) -> isard_graphic_engine::renderer::frame::Lists<'a> {
         use isard_graphic_engine::renderer::graph::{Layering, Listed};
 
         // How a layer is laid in the frame: on the copies of the world, above the shadows, in its columns of the swipe
@@ -1184,7 +1185,7 @@ impl Engine {
         }
     }
 
-    /// An off-frame node of the frame graph (`isard_scene::graph::walk`): a layer's own list drawn into its targets
+    /// An off-frame node of the frame graph (`isard_graphic_engine::renderer::frame::walk`): a layer's own list drawn into its targets
     /// (`Resources::offscreen`: a point cloud's lit points), cleared, kept for the frame's pass to lay over
     fn encode_off_frame_node(
         &self,
@@ -1284,7 +1285,7 @@ impl Engine {
         }
     }
 
-    /// A depth node of the frame graph (`isard_scene::graph::walk`: the sun's map when `from_sun`, the camera's
+    /// A depth node of the frame graph (`isard_graphic_engine::renderer::frame::walk`: the sun's map when `from_sun`, the camera's
     /// depth) drawn into its targets: each of its lists a placeholder of the backend's (the relief's ground, a layer's
     /// solid surfaces: `Layer::encode_depth`), or a list of the scene's drawn from its draws
     fn encode_depth_node(

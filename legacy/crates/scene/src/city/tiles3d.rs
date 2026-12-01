@@ -690,7 +690,7 @@ impl TileDraws {
 mod tests {
     use super::*;
     use crate::city::meshes::PrimitiveBytes;
-    use crate::testing::Numbers;
+    use isard_rhi::memory::Numbers;
     use isard_graphic_engine::renderer::draw::Pass;
 
     /// A tile of `counts` primitives (indices each, none: an empty one), with features or not, and `points`

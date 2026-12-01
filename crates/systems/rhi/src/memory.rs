@@ -15,8 +15,10 @@
 //! thread natively), the threads of a native host making only bytes (decoded tiles, meshes) that it then gives the
 //! scene.
 
+mod numbers;
 mod slots;
 
+pub use numbers::Numbers;
 pub use slots::Slots;
 
 use std::cell::RefCell;

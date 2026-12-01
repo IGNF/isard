@@ -149,9 +149,9 @@ pub struct Engine {
     /// The sun's shadows and the night (`setSun`), and the sun's view of the frame
     scene: Option<scene::Scene>,
     sun_view: Option<View>,
-    /// The frame graph's targets (`isard_scene::graph::Targets`): the sun's map with a sun, the camera's depth for
+    /// The frame graph's targets (`isard_graphic_engine::renderer::frame::Targets`): the sun's map with a sun, the camera's depth for
     /// its readers
-    targets: isard_scene::graph::Targets,
+    targets: isard_graphic_engine::renderer::frame::Targets,
     /// The solid scene's depth from the camera (the views on `targets`'), drawn before the frame's pass for the shadows
     /// and for the layers asking for it (`Layer::wants_scene_depth`)
     scene_depth: Option<scene::SceneDepth>,
@@ -296,7 +296,7 @@ impl Engine {
             picking: picking::pick::Picking::default(),
             scene: None,
             sun_view: None,
-            targets: isard_scene::graph::Targets::default(),
+            targets: isard_graphic_engine::renderer::frame::Targets::default(),
             scene_depth: None,
             ground_depth: None,
             swipe: None,

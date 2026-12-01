@@ -3,7 +3,7 @@
 //! camera's frame as any backend has them prepared, into a GPU's memory that is only a ledger here (`Ledger`, the port
 //! `isard_rhi::memory::Gpu`: each object a number); then what a backend gets of them: each layer's draw list
 //! (`isard_graphic_engine::renderer::draw::DrawList`: each draw's material, the passes it takes part in, its spans, its mesh and bindings
-//! by the objects' numbers) and the frame walked from its graph (`isard_scene::graph::walk` over
+//! by the objects' numbers) and the frame walked from its graph (`isard_graphic_engine::renderer::frame::walk` over
 //! `isard_graphic_engine::renderer::graph::FRAME`: each pass, its target, its parts and their lists). wgpu, Metal or another API draws
 //! the frame from this alone.
 //!
@@ -24,7 +24,7 @@ use isard_rhi::memory::{
 };
 use isard_scene::city::extrusions::ExtrusionLayer;
 use isard_scene::data::circles::CircleLayer;
-use isard_scene::graph::{Scene, Targets, walk};
+use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
 use isard_scene::{Frame, Images};
 use std::cell::RefCell;
 use std::fmt::Write;
@@ -375,7 +375,7 @@ fn list(out: &mut String, ledger: &Ledger, (name, list, resources): (&str, &Draw
 fn frame(out: &mut String, nodes: &[Drawn<View>], names: &[(&DrawList, &str)]) {
     let _ = writeln!(
         out,
-        "frame (isard_scene::graph::walk over isard_graphic_engine::renderer::graph::FRAME): {} passes",
+        "frame (isard_graphic_engine::renderer::frame::walk over isard_graphic_engine::renderer::graph::FRAME): {} passes",
         nodes.len()
     );
 

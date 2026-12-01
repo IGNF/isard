@@ -179,6 +179,16 @@ impl Shadows {
     pub fn list(&self) -> &DrawList {
         &self.list
     }
+
+    /// As the frame's walk draws them: their list, the night, from the `sun`'s view
+    #[must_use]
+    pub fn drawn<'a, View>(&'a self, sun: &'a View) -> isard_graphic_engine::renderer::frame::Shadows<'a, View> {
+        isard_graphic_engine::renderer::frame::Shadows {
+            list: (&self.list, self as &dyn Resources).into(),
+            night: self.night(),
+            sun,
+        }
+    }
 }
 
 /// The pass's triangle over the screen and its group: its uniforms, the camera's depth (its sampler the backend's), the

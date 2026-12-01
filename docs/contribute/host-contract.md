@@ -103,7 +103,7 @@ does not describe yet stays the backend's at its place (`Resources::backend`).
 1. The host's ports answer (`isard_engine::host`: the clock, the tasks, the network, the decoded images).
 2. The map prepares (`isard_engine::map::Map::prepare_slots`): the camera, the rasters' tiles, each layer's lists,
    within the GPU's and the CPU cache's budgets (`keep_to_budgets`).
-3. The backend runs the dispatches, walks the graph (`isard_scene::graph::walk`) and encodes each node.
+3. The backend runs the dispatches, walks the graph (`isard_graphic_engine::renderer::frame::walk`) and encodes each node.
 4. After the frame: the probes and the depth copy read back (`Gpu::read`), the handles released.
 
 `apps/native`'s Metal mode is this loop end to end in some 1,300 lines (`apps/native/src/app/metal.rs`): the

@@ -25,7 +25,7 @@ pub(super) struct SceneDepth {
     /// Its color in the memory, as the groups bind it
     pub(super) image: Object,
     /// Its images when its own (a probe's, the relief's ground); none when the frame graph's targets
-    /// (`isard_scene::graph::Targets`: the camera's depth, the sun's map)
+    /// (`isard_graphic_engine::renderer::frame::Targets`: the camera's depth, the sun's map)
     own: Option<(Image, Image)>,
 }
 
@@ -89,7 +89,7 @@ impl SceneDepth {
         self.own.as_ref().map(|(color, _)| color)
     }
 
-    /// The views on targets the frame graph keeps (`isard_scene::graph::Targets`)
+    /// The views on targets the frame graph keeps (`isard_graphic_engine::renderer::frame::Targets`)
     pub(super) fn of(memory: &Memory, (image, depth_image): (&Image, &Image)) -> Self {
         let objects = memory.objects();
         let (Some(color), Some(depth)) = (objects.attachment(image), objects.attachment(depth_image)) else {
@@ -212,7 +212,7 @@ impl Scene {
         &self.sun_view.1
     }
 
-    /// Its shadows, as the frame graph walks them (`isard_scene::graph::Scene::shadows`)
+    /// Its shadows, as the frame graph walks them (`isard_graphic_engine::renderer::frame::Scene::shadows`)
     pub(super) fn shadows(&self) -> &Shadows {
         &self.shadows
     }
