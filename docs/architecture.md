@@ -47,7 +47,7 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
   implements.
 - **The GPU's adapters**: `legacy/crates/renderers/wgpu` (the browser's WebGPU, and Vulkan, DirectX 12 or Metal
   natively) and `legacy/crates/renderers/metal` (Metal without wgpu), on the backends of `isard-rhi`
-  (`crates/systems/rhi`: each API's device, memory and pipelines). Each turns the draw lists and the frame's graph
+  (`crates/systems/rhi`: each API's device, memory, pipelines and render pass's commands, `encode`). Each turns the draw lists and the frame's graph
   into its API's buffers, textures, pipelines and passes, from the same WGSL; they alone hold GPU objects, and draw the
   same frame (the native scenes compared image by image).
 - **The browser's and the developer's side**: `packages/typescript`. The API an application calls, the canvas and its
@@ -199,7 +199,10 @@ refresh, as a page's.
 Every WGSL module is assembled in one place, the engine (`isard_graphic_engine::shaders`: a `Shader` each, one source
 for every renderer, validated with naga without a GPU as WebGPU takes them and translated to MSL by its tests), made by
 wgpu's renderer in one place (`render::shaders`) and translated by the Metal backend with naga
-(`isard_rhi::metal::shaders`). The view's uniforms are the renderer's too (`isard_graphic_engine::renderer::view`).
+(`isard_rhi::metal::shaders`). What each module declares (its groups, their bindings, which entry point reads each) is
+read by naga when the code is written, into `isard_graphic_engine::shaders::reflected` (a generated file the tests
+check; a custom material's from its description), and the backends make the groups' layouts from it: the web's engine
+ships no shader parser. The view's uniforms are the renderer's too (`isard_graphic_engine::renderer::view`).
 
 ## The SDK
 

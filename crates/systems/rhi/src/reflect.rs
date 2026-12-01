@@ -80,6 +80,7 @@ pub struct Reflected {
 
 impl Reflected {
     /// The Rust expression that makes it again, as the versioned file of the core's modules writes it
+    #[cfg(feature = "reflect")]
     #[must_use]
     pub fn to_rust(&self) -> String {
         let resources: Vec<String> = self
@@ -102,6 +103,7 @@ impl Reflected {
 }
 
 /// `binding` as a Rust expression, its enums' paths short (`Binding::`, `Sample::`, `Dimension::`, `Sampling::`)
+#[cfg(feature = "reflect")]
 fn binding_to_rust(binding: Binding) -> String {
     match binding {
         Binding::Uniforms(size) => format!("Binding::Uniforms({size})"),

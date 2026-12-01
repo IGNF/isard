@@ -56,6 +56,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- One renderer walk for every backend: the draw lists are encoded on wgpu through `isard-rhi`'s `encode`, as on
+  Metal; a pipeline's groups and their layouts are made from what its WGSL declares instead of being written by hand
+  for each layer. What a module declares is read when the code is written, into
+  `crates/technique/graphic-engine/src/shaders/reflected.rs` (`ISARD_UPDATE=1 cargo test -p isard-graphic-engine
+  --test shaders` writes it, the same test checks it), a custom material's from its description: no shader parser in
+  the web's engine, `isard_webgpu_bg.wasm` 851 KB gzipped (873 before). The relief's depth and its picking are drawn
+  from the ground's draw list. Frames as fast as before (`bun run perf:main`).
+
 - The GPU interface in its own crate, `isard-rhi` (`crates/systems/rhi`): the GPU's memory port (`memory::Gpu`, its
   handles, `Slots`, `Group`) and a pipeline's description (`pipeline`: vertices, steps, depth, stencil, blending),
   with the backends as features, `wgpu` (its device and frame target, the memory port, a description as wgpu's states)

@@ -163,7 +163,7 @@ export const BUDGETS = {
   //       (`ShownTexts`: the screen anchors by text number), MapLibre's `anchorIsTooClose` on the labels shown  +1.2
   // 872.9 a vector tile's features' styles read per primitive (`isard-data::style`) and packed into their texels by
   //       the renderer (`isard-graphic-engine::renderer`, `setVectorTileStyles`): 831.3 KB measured          +44.1
-  // 894   lowered: one renderer walk for every backend (`isard-rhi`'s encode), the groups' layouts made from what
+  // 894   one renderer walk for every backend (`isard-rhi`'s encode), the groups' layouts made from what
   //       the modules declare, read when the code is written (`shaders/reflected.rs`, no naga shipped), the
   //       hand-written layouts and wgpu's own walk deleted: 851.2 KB measured                              +19.9
   'isard_webgpu_bg.wasm': 894,

@@ -80,7 +80,7 @@ impl<P: Pipelines> MaterialPipelines<P> {
                 vec![ColorFormat::Target(TargetFormat::Packed)],
                 Some(TargetFormat::Depth),
             ),
-            Pass::Pick => (vec![ColorFormat::Pick], Some(TargetFormat::Depth)),
+            Pass::Pick => (vec![ColorFormat::Rgba8], Some(TargetFormat::Depth)),
             Pass::Color | Pass::Lights => (vec![ColorFormat::Frame], Some(TargetFormat::Depth)),
         };
         let attachments = Attachments {
@@ -396,4 +396,185 @@ pub fn encode_node<P: Pipelines, View>(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::renderer::draw::{Bindings, Draw, Mesh, Resources};
+    use isard_rhi::memory::{BufferUse, Gpu, Handle, Numbers};
+    use isard_rhi::reflect::Reflected;
+
+    /// Pipelines that are their step's entry points, made of nothing
+    struct Named;
+
+    impl Pipelines for Named {
+        type Module = ();
+        type Pipeline = String;
+
+        fn module(&self, _: &str, _: &Reflected, _: &[(&str, f64)]) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn pipeline(
+            &self,
+            (): &(),
+            _: isard_rhi::pipeline::Vertices,
+            _: Attachments<'_>,
+            step: &isard_rhi::pipeline::Step,
+        ) -> Result<String, String> {
+            Ok(format!("{}/{}", step.vertex, step.fragment))
+        }
+    }
+
+    /// A pass that writes down its commands
+    #[derive(Default)]
+    struct Written(Vec<String>);
+
+    impl RenderPass<Named> for Written {
+        fn set_pipeline(&mut self, pipeline: &String) {
+            self.0.push(format!("pipeline {pipeline}"));
+        }
+
+        fn bind(&mut self, (): &(), index: u32, _: &Group<'_>) {
+            self.0.push(format!("bind {index}"));
+        }
+
+        fn vertex_buffer(&mut self, slot: u32, _: &Buffer, offset: u64) {
+            self.0.push(format!("buffer {slot} at {offset}"));
+        }
+
+        fn draw_indexed(&mut self, _: (&Buffer, bool), (first, end): (u32, u32), (base, count): (u32, u32)) {
+            self.0.push(format!("indices {first}..{end}, instances {base}+{count}"));
+        }
+
+        fn draw(&mut self, (first, end): (u32, u32), count: u32) {
+            self.0.push(format!("vertices {first}..{end} x{count}"));
+        }
+
+        fn stencil_reference(&mut self, reference: u32) {
+            self.0.push(format!("reference {reference}"));
+        }
+
+        fn clear_stencil(&mut self) -> Result<(), String> {
+            self.0.push("clear stencil".to_owned());
+            Ok(())
+        }
+
+        fn scissor(&mut self, _: Option<[f32; 2]>) {}
+    }
+
+    /// The ground's tiles over a grid: vertices, indices, instances and the ground's uniforms
+    struct Ground {
+        buffers: [Buffer; 4],
+    }
+
+    impl Resources for Ground {
+        fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
+            Some(Mesh {
+                vertices: Some(&self.buffers[0]),
+                indices: Some(&self.buffers[1]),
+                instances: Some(&self.buffers[2]),
+                more: None,
+                short: false,
+            })
+        }
+
+        fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {
+            Some(Bindings::Ground {
+                ground: Group::new(&self.buffers[3], &[]),
+            })
+        }
+    }
+
+    fn ground(gpu: &Numbers) -> Ground {
+        Ground {
+            buffers: [
+                gpu.buffer(BufferUse::Vertices, &[0; 16]),
+                gpu.buffer(BufferUse::Indices, &[0; 16]),
+                gpu.buffer(BufferUse::Instances, &[0; 16]),
+                gpu.uniforms(16),
+            ],
+        }
+    }
+
+    #[test]
+    fn a_draw_binds_its_view_and_groups_then_its_instances_from_its_first() {
+        let gpu = Numbers::default();
+        let resources = ground(&gpu);
+        let view = gpu.uniforms(16);
+        let material = Material::Ground { lifted: true };
+        let mut list = DrawList::default();
+        let mut pipelines = MaterialPipelines::default();
+
+        list.clear(material.passes());
+        list.push_instanced(material, (Handle(0), Handle(0)), (0, 6), (3, 5));
+        pipelines
+            .make(&Named, (material, Pass::Depth), (1, false))
+            .expect("its pipelines");
+
+        let mut pass = Written::default();
+        let encoding = Encoding {
+            pipelines: &pipelines,
+            samples: 1,
+            clipped: false,
+            view: &view,
+        };
+
+        encode_list(
+            &mut pass,
+            &mut StencilUse::default(),
+            (&list, &resources),
+            (Pass::Depth, &encoding),
+        )
+        .expect("encoded");
+
+        let stride = u64::from(material.vertices().buffers[1].stride);
+        let step = &material.steps(Pass::Depth)[0];
+
+        // The step's stencil prepared (no stencil: reference 0), its pipeline, then the draw
+        assert_eq!(
+            pass.0,
+            [
+                "reference 0".to_owned(),
+                format!("pipeline {}/{}", step.vertex, step.fragment),
+                "bind 0".to_owned(),
+                "bind 1".to_owned(),
+                format!("buffer 1 at {}", 3 * stride),
+                "buffer 0 at 0".to_owned(),
+                "indices 0..6, instances 0+2".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_material_whose_pipelines_were_not_made_is_left_out() {
+        let gpu = Numbers::default();
+        let resources = ground(&gpu);
+        let view = gpu.uniforms(16);
+        let material = Material::Ground { lifted: true };
+        let mut list = DrawList::default();
+        let pipelines = MaterialPipelines::<Named>::default();
+
+        list.clear(material.passes());
+        list.push_instanced(material, (Handle(0), Handle(0)), (0, 6), (3, 5));
+
+        let mut pass = Written::default();
+        let encoding = Encoding {
+            pipelines: &pipelines,
+            samples: 1,
+            clipped: false,
+            view: &view,
+        };
+
+        encode_list(
+            &mut pass,
+            &mut StencilUse::default(),
+            (&list, &resources),
+            (Pass::Depth, &encoding),
+        )
+        .expect("encoded");
+
+        assert_eq!(pass.0, Vec::<String>::new());
+    }
 }

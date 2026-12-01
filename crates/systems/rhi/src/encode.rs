@@ -1,7 +1,8 @@
 //! A render pass as the renderer records it, on any backend: the pipelines a module's steps make (`Pipelines`), and the
 //! commands of a pass (`RenderPass`): a pipeline set, a group bound, vertex buffers, draws, the stencil's reference and
-//! its clearing, the scissor of a layer's columns. The renderer (`isard-graphic-engine::renderer::frame`) walks the
-//! lists and calls these; each backend (`metal::encode`, and wgpu's next) turns them into its API's commands.
+//! its clearing, the scissor of a layer's columns. The renderer (`isard-graphic-engine::renderer::encode`: `encode_list`,
+//! `encode_node`) walks the lists and calls these; each backend (`wgpu::encode`, `metal::encode`) turns them into its
+//! API's commands.
 //!
 //! Systems level: it knows no layer, no material and no frame of the map, only modules (WGSL), descriptions of
 //! pipelines (`pipeline`) and the GPU's memory by handle (`memory`).
@@ -14,8 +15,9 @@ use crate::pipeline::{Step, Vertices};
 pub enum ColorFormat {
     /// The frame's colors (a canvas's, a window's)
     Frame,
-    /// The picking pass's: a feature's number and its layer's ordinal, RGBA8
-    Pick,
+    /// Four channels of 8 bits, normalized (the renderer's picking pass writes a feature's number and its layer's
+    /// ordinal in them)
+    Rgba8,
     /// A target's (`Gpu::target`)
     Target(TargetFormat),
 }

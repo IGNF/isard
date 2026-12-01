@@ -70,7 +70,7 @@ impl Pipelines for MetalPipelines {
             .iter()
             .map(|color| match *color {
                 ColorFormat::Frame => self.frame,
-                ColorFormat::Pick => COLOR,
+                ColorFormat::Rgba8 => COLOR,
                 ColorFormat::Target(format) => pixel_format(format),
             })
             .collect();

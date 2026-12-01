@@ -83,7 +83,7 @@ flowchart TB
     the frame's passes, what each reads and writes, in `isard_graphic_engine::renderer::graph`, the frame
     walked from its order (`graph::ORDER`, `engine::frame::encode`: a node at a time). The nodes the scene describes
     come from its walk (`isard_graphic_engine::renderer::frame::walk`, as `isard-metal` draws them): the sun's map and the camera's depth
-    into the graph's targets (`graph::Targets`), the frame's lists in their order, the night's lights. What the scene
+    into the graph's targets (`isard_graphic_engine::renderer::frame::Targets`), the frame's lists in their order, the night's lights. What the scene
     does not describe yet stands in its place as the backend's part (`isard_graphic_engine::renderer::draw::Placeholder`: the relief's
     ground, a stack of rasters, a layer drawing through its hooks), the walk giving its place and its passes.
   - The GPU's memory port on wgpu is `isard-rhi`'s (`isard_rhi::wgpu::memory::Memory`, in `Shared`): the buffers and
@@ -91,13 +91,11 @@ flowchart TB
     `GroupKey`. What the layers gave back is freed at the start of a frame (`Engine::begin_frame`), by every way a
     frame is drawn (`render`, an immersive session's eyes): a way of drawing that skips it would keep every object
     given back. The device and the frame's target are `isard_rhi::wgpu::device::Device`.
-  - `render/draw/groups.rs`: the groups of a draw made from their description (`isard_rhi::memory::Group`: its own
-    uniforms, its slots' objects by number), as a layer on the renderer's `draw::Resources` gives them (`Bindings`, by
-    material: the extrusions', the vector tiles', the ground's). The layer holds no wgpu group: another backend makes its
-    own from the same description.
-  - `render/draw/steps.rs`: a material's pipelines made from its description alone (`isard_graphic_engine::renderer::material`:
-    its vertex buffers, faces, steps per pass, depth, stencil, blending, as wgpu takes them: `isard_rhi::wgpu::pipeline`),
-    as `isard-metal` makes its own: the blocks', the vector tiles' and the ground's.
+  - `render/draw.rs`: a draw list encoded into a pass through the renderer's walk (`isard_graphic_engine::renderer::encode`),
+    the one Metal takes: each material's pipelines made from its description and its module's declared resources
+    (`isard_rhi::wgpu::encode::WgpuPipelines`), the groups of a draw made from their description
+    (`isard_rhi::memory::Group`) with layouts read from the WGSL (`isard_graphic_engine::shaders::reflected`). The layer
+    holds no wgpu group or pipeline: another backend makes its own from the same description.
 - The sun's shadows and the night (the scene's, `isard_scene::shadows`, drawn by `engine/scene.rs` with its targets;
   `scene.wgsl`): the solid scene's depth from the sun (a depth
   map read by comparison) and from the camera (its depth packed in a color, `view.wgsl`'s `fragment_depth`) before the

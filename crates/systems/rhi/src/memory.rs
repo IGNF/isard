@@ -15,9 +15,11 @@
 //! thread natively), the threads of a native host making only bytes (decoded tiles, meshes) that it then gives the
 //! scene.
 
+#[cfg(feature = "testing")]
 mod numbers;
 mod slots;
 
+#[cfg(feature = "testing")]
 pub use numbers::Numbers;
 pub use slots::Slots;
 

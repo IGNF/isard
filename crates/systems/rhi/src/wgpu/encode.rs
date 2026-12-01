@@ -17,8 +17,8 @@ use crate::reflect::{Binding, Dimension, Reflected, Sample, Sampling};
 use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
-/// The format of the picking pass's target: a feature's number and its layer's ordinal (`ColorFormat::Pick`)
-pub const PICK_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// The format of `ColorFormat::Rgba8`
+pub const RGBA8: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// A group's layout, as one or more modules declare it: its number among the layouts made, its bindings
 pub struct GroupLayout {
@@ -85,14 +85,6 @@ impl WgpuPipelines {
         layouts.push((entries, layout.clone()));
 
         layout
-    }
-}
-
-impl Pipeline {
-    /// wgpu's pipeline, for a pass written by hand (the relief's depth, until the ground is drawn from its list)
-    #[must_use]
-    pub const fn render(&self) -> &wgpu::RenderPipeline {
-        &self.pipeline
     }
 }
 
@@ -194,7 +186,7 @@ impl Pipelines for WgpuPipelines {
                 Some(wgpu::ColorTargetState {
                     format: match *color {
                         ColorFormat::Frame => self.frame,
-                        ColorFormat::Pick => PICK_FORMAT,
+                        ColorFormat::Rgba8 => RGBA8,
                         ColorFormat::Target(format) => target_format(format),
                     },
                     blend: blend(step.blend),
