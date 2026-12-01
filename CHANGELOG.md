@@ -56,6 +56,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- `bun run perf:main` holds one core busy (`yes`) during every run of both sides, to keep the CPU clock of Apple Silicon
+  constant: an idle machine clocked down and read more main-thread ms/frame for a branch that removed background work.
 - The former base's crates moved to `legacy/crates/` (`core`, `engine`, `scene`, `renderers/*`, `tiles3d`, `lidar`,
   `weather`, `tools`), frozen (fixes only), while the target architecture is built in `crates/`, where `geodesy`
   stays. `bun run lint` fails when a crate of `crates/` depends on one of `legacy/` (`scripts/lint/dependency-rule.ts`);

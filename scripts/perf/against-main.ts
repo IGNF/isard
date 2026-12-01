@@ -71,8 +71,9 @@ export interface Metric {
  * The floors: what repeated runs of one build differ by on a quiet Mac, a frame's worth for the worst frame (16.7 ms
  * at 60 Hz), a tile arriving late for the frames drawn left alone. Set from main against itself (2026-11-20, four runs
  * a side, WebGPU, Apple M5): p95 within 0.1 ms, draws within 6 a frame, frames left alone 0 (180 a playing flow),
- * the main thread within 0.4 ms, the heap alive after a collection within 26 MB (vector-night; vector-3d's the
- * same). Raise one when the same build's runs keep differing more.
+ * the main thread within 0.4 ms (measured before perf:main held the CPU clock with a constant one-core load), the
+ * heap alive after a collection within 26 MB (vector-night; vector-3d's the same). Raise one when the same build's
+ * runs keep differing more.
  */
 export const METRICS: Metric[] = [
   { name: 'fps', unit: '', better: 'higher', floor: 3, digits: 0 },
@@ -357,7 +358,21 @@ const takeLock = async (said = false): Promise<void> => {
   }
 };
 
+/** The constant one-core load of the runs (see `holdClock`), killed on every way out */
+let spinner: ReturnType<typeof Bun.spawn> | undefined;
+
+/**
+ * One core kept busy by `yes` writing to /dev/null, from the first measured run to the end. An idle Apple Silicon
+ * clocks down, so a branch that removes background work reads more main-thread ms/frame than main for the same compiled
+ * code; with the same load on both sides the clock holds. `yes` is in neither `BUILDS` nor `GAMES`. The busy check
+ * that reads the load average runs before it starts (only "Before building" has a load limit), so it never counts it.
+ */
+const holdClock = () => {
+  spinner = Bun.spawn(['yes'], { stdout: 'ignore', stderr: 'ignore', stdin: 'ignore' });
+};
+
 process.on('exit', () => {
+  spinner?.kill();
   if (locked) rmSync(LOCK, { recursive: true, force: true });
 });
 process.on('SIGINT', () => process.exit(130));
@@ -514,7 +529,9 @@ const main = async () => {
     order(run).flatMap((side) => commands(side).map((command) => ({ run, side, command }))),
   );
 
-  // One after the other, the machine checked before each
+  // One after the other, the machine checked before each; one core held busy meanwhile, the same on both sides
+  console.log('\nThe runs are taken with a constant one-core load, to hold the CPU clock');
+  holdClock();
   await plan.reduce(async (previous, { run, side, command }) => {
     await previous;
     // The load not checked again: the previous measure holds it up
@@ -522,6 +539,9 @@ const main = async () => {
     console.log(`\n── run ${run}/${runs}: ${side}`);
     outputs.push({ run, side, command: command.join(' '), output: await measure(command, root) });
   }, Promise.resolve());
+
+  spinner?.kill();
+  spinner = undefined;
 
   const samples = (side: keyof typeof sides) =>
     outputs
@@ -544,6 +564,7 @@ const main = async () => {
       `- main: ${commit.slice(0, 10)}`,
       `- ${runs} run${runs > 1 ? 's' : ''} a side, alternated${profile ? '; PROFILE=1 builds' : ''}${force ? '; forced on a busy machine' : ''}`,
       `- ${machine}`,
+      '- runs taken with a constant one-core load, to hold the CPU clock (the same on both sides)',
       '',
       markdownTable(rows),
       '',
