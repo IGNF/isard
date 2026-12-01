@@ -287,6 +287,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   south of it by their square's kilometres (48, not -52); far out, band X named once.
 - A CRS grid whose `spacing` is not a positive number throws instead of looping; a CRS an application converts that
   throws fails the grid (`ready` rejects) instead of drawing its points in degrees as metres.
+- The orthophotos past France's border (Mont Blanc's Italian side) drawn as the coarser imagery rather than white
+  areas: the Géoplateforme's WMTS pads the tiles its coverage's edge crosses with white, and such a tile (a run of 32
+  white pixels along an edge, from level 13) now counts as no tile, its ancestor standing in. Its edges are read off
+  the page's main thread, natively from the decoded image and in a browser by the decoding workers, which decode those
+  tiles (`decodeImage` of the pool `setTileLoader` takes); the rule is the engine's, one for both. The Géoplateforme's
+  blank tiles are known to the engine, one list for the web and native, whatever builds the WMTS URL
+  (`geoplateformeWmts` no longer sets `blankTiles`).
 
 ### Removed
 

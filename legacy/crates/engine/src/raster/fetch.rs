@@ -1,7 +1,8 @@
 //! The downloads of a raster source, through its host (`host::Host`): images fetched and decoded, altitudes as raw
 //! floats, tiles and altitudes drawn by the application's loader
 
-use crate::host::{self, Abort, DecodedImage, DrawsTiles, Fetch, Host, TileLoader, TileRequest};
+use super::blank::Blank;
+use crate::host::{self, Abort, DecodedImage, Decoders, DrawsTiles, Fetch, Host, TileLoader, TileRequest};
 use isard_core::relief::{apply_mask, mark_no_data, to_ellipsoid};
 use isard_core::view::tiles::TileId;
 use std::cell::Cell;
@@ -33,8 +34,10 @@ pub struct Attempt<'a> {
     pub loader: Option<&'a TileLoader>,
     /// Altitudes rather than an image: raised by the geoid height or not, and the no-data under which they are none
     pub elevation: Option<(bool, f32)>,
-    /// Side of an image (pixels) and the source's blank tiles (`RasterOptions::blank`)
-    pub image: (u32, &'a [(u32, u64)]),
+    /// Side of an image (pixels) and the source's blank tiles
+    pub image: (u32, &'a Blank),
+    /// What reads an image's edges off the page's main thread, for a source padded with white (`Blank::reads_edges`)
+    pub decoders: &'a Decoders,
     pub abort: &'a Abort,
     /// Set once its server answered (the application's loader: at once)
     pub responded: &'a Cell<bool>,
@@ -72,9 +75,19 @@ pub async fn attempt(attempt: &Attempt<'_>) -> Result<Pixels, Fetch> {
                 relief,
             )))
         }
-        (None, None) => host::Platform::fetch_image(&request(), size, blank)
-            .await
-            .map(Pixels::Image),
+        (None, None) => {
+            let z = attempt.tile.z;
+            let edges = blank.reads_edges(z).then_some(attempt.decoders);
+            let (image, edges) = host::Platform::fetch_image(&request(), size, &blank.tiles, edges).await?;
+
+            // Partly blank (an orthophoto's border crosses it): its ancestor stands in for all of it
+            if edges.is_some_and(|edges| blank.padded(z, &edges, size as usize)) {
+                image.close();
+                return Err(Fetch::Missing);
+            }
+
+            Ok(Pixels::Image(image))
+        }
     }
 }
 

@@ -4,6 +4,13 @@ import type { RequestRules } from '../util/requests.ts';
 import type { DecodedTile, TextureFormats } from '../wasm/isard_tiles3d.js';
 import type { DecoderModules } from './decoders.ts';
 
+/** A raster tile's image and its four edges' pixels: the top and bottom rows from the left, the left and right columns
+ * from the top, `size` RGBA8 pixels each (`raster::blank::edges`) */
+export interface DecodedImage {
+  bitmap: ImageBitmap;
+  edges: Uint8Array<ArrayBuffer>;
+}
+
 export type WorkerRequest =
   /** The page's request rules (`setRequestHeaders`, `setAllowedOrigins`) */
   | { type: 'requests'; rules: RequestRules }
@@ -74,9 +81,17 @@ export type WorkerRequest =
       count: number;
       priority?: 'high' | 'low';
     }
+  | {
+      /** A raster tile's image decoded at `size` × `size`, its four edges' pixels read (`TileLoaderLike.decodeImage`) */
+      type: 'image';
+      id: number;
+      blob: Blob;
+      size: number;
+    }
   | { type: 'abort'; id: number };
 
 export type WorkerReply =
   | { type: 'tile'; id: number; tile: DecodedTile }
   | { type: 'points'; id: number; vertices: Uint8Array<ArrayBuffer> }
+  | { type: 'image'; id: number; image: DecodedImage }
   | { type: 'error'; id: number; error: string; aborted: boolean };

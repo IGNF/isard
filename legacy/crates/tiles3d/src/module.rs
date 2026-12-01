@@ -166,6 +166,17 @@ export interface TileLoaderLike {
     count: number,
     priority?: 'high' | 'low',
   ): Promise<Uint8Array<ArrayBuffer>>;
+  /**
+   * A raster tile's image decoded at `size` × `size`, with its four edges' pixels (`size` RGBA8 pixels each: the top
+   * and bottom rows from the left, the left and right columns from the top), which the engine reads for the
+   * orthophotos padded with white (`raster::blank`); null when the pool cannot (no worker left): the engine decodes it
+   * then. Rejects when decoding fails or `signal` aborts
+   */
+  decodeImage?(
+    blob: Blob,
+    size: number,
+    signal: AbortSignal,
+  ): Promise<{ bitmap: ImageBitmap; edges: Uint8Array<ArrayBuffer> } | null>;
 }
 "#;
 

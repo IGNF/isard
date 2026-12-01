@@ -31,6 +31,8 @@ pub type Abort = <Platform as Host>::Abort;
 pub type TileLoader = <Platform as Host>::TileLoader;
 /// The polar caps an application draws itself
 pub type CapLoader = <Platform as Host>::CapLoader;
+/// What reads a decoded image's edges off the page's main thread
+pub type Decoders = <Platform as Host>::Decoders;
 
 /// An export's error: a JavaScript value in a browser, thrown to the page; a message natively
 #[cfg(target_arch = "wasm32")]
@@ -73,6 +75,9 @@ pub trait Host {
     type TileLoader: DrawsTiles<Self::Image, Self::Abort>;
     /// Draws an application's polar caps (`addRaster`'s `caps`)
     type CapLoader: DrawsCaps<Self::Image, Self::Abort>;
+    /// What reads a decoded image's edges off the page's main thread: the page's decoding workers in a browser
+    /// (`setTileLoader`'s pool, none without workers); nothing natively, the decoded pixels at hand
+    type Decoders: Clone + Default + 'static;
 
     /// Milliseconds on a monotonic, sub-millisecond clock: for time budgets within a frame, the tiles' ages, the fades
     fn now() -> f64;
@@ -90,12 +95,15 @@ pub trait Host {
     fn error(message: &str);
 
     /// A raster tile's image, decoded off the frame's thread where the host can, at `size` × `size` (another size
-    /// resized). An answer of one of the source's `blank` tiles (byte length, FNV-1a 64: `is_blank`) is no tile
+    /// resized). An answer of one of the source's `blank` tiles (byte length, FNV-1a 64: `is_blank`) is no tile.
+    /// `edges`: its four edges' pixels read too, through these decoders (`raster::blank::edges`); None where they
+    /// cannot (a browser without decoding workers)
     fn fetch_image(
         request: &TileRequest,
         size: u32,
         blank: &[(u32, u64)],
-    ) -> impl Future<Output = Result<Self::Image, Fetch>>;
+        edges: Option<&Self::Decoders>,
+    ) -> impl Future<Output = Result<(Self::Image, Option<Vec<u8>>), Fetch>>;
 
     /// A raster tile's altitudes: 256 × 256 little-endian f32, rows from the north, and the validity mask an `ArcGIS`
     /// image service may send after them (1 bit a pixel). A server error may come as a 200 with an XML exception:

@@ -368,6 +368,7 @@ impl Host for Native {
     type Abort = Abort;
     type TileLoader = TileLoader;
     type CapLoader = CapLoader;
+    type Decoders = ();
 
     fn now() -> f64 {
         thread_local! {
@@ -401,7 +402,12 @@ impl Host for Native {
         let _ = writeln!(std::io::stderr(), "error: {message}");
     }
 
-    async fn fetch_image(request: &TileRequest<'_>, size: u32, blank: &[(u32, u64)]) -> Result<Image, Fetch> {
+    async fn fetch_image(
+        request: &TileRequest<'_>,
+        size: u32,
+        blank: &[(u32, u64)],
+        edges: Option<&()>,
+    ) -> Result<(Image, Option<Vec<u8>>), Fetch> {
         let body = get(request).await?;
 
         if super::is_blank(&body, blank) {
@@ -409,8 +415,10 @@ impl Host for Native {
         }
 
         let decoder = DECODER.with(|d| d.borrow().clone()).ok_or(Fetch::Missing)?;
+        let image = sized(decoder.decode(body, Some(size)).await.ok_or(Fetch::Transient)?, size)?;
+        let edges = edges.map(|()| crate::raster::blank::edges(&image.pixels, size as usize));
 
-        sized(decoder.decode(body, Some(size)).await.ok_or(Fetch::Transient)?, size)
+        Ok((image, edges))
     }
 
     async fn fetch_heights(request: &TileRequest<'_>) -> Result<(Vec<f32>, Option<Vec<u8>>), Fetch> {

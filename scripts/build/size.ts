@@ -343,7 +343,8 @@ export const BUDGETS = {
   // 8.2 a tile's opaque images compressed for the GPU (`compressImage`, #427)                           +0.2
   // 8.7 the Draco and KTX2 modules loaded (their bindings), Emscripten's loaders gone                     +0.5
   // 8.2 lowered: the WebGL2 fallback's splats no longer sorted here (`sortSplats`, `forgetSplats` gone)   -0.5
-  'decoder.worker.js': 8.2,
+  // 8.7 the orthophotos' raster tiles decoded here with their four edges read (`decodeImage`, `raster::blank`)  +0.1
+  'decoder.worker.js': 8.7,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3

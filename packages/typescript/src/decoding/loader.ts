@@ -1,15 +1,16 @@
 /**
- * Pool of decoding workers for 3D Tiles content and point clouds. The engine calls `load`, `loadPoints`,
- * `loadPointsFile`, `loadPotree` and `abort` (`TileLoaderLike`); the main thread then only uploads the decoded arrays to the GPU.
+ * Pool of decoding workers for 3D Tiles content and point clouds, and the raster tiles whose edges are read. The engine
+ * calls `load`, `loadPoints`, `loadPointsFile`, `loadPotree`, `decodeImage` and `abort` (`TileLoaderLike`); the main
+ * thread then only uploads the decoded arrays to the GPU.
  */
 
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
 import type { DecodedTile, TextureFormats, TileLoaderLike } from '../wasm/isard_tiles3d.js';
 import type { DecoderModules } from './decoders.ts';
-import type { WorkerReply, WorkerRequest } from './protocol.ts';
+import type { DecodedImage, WorkerReply, WorkerRequest } from './protocol.ts';
 
 interface Pending {
-  resolve: (result: DecodedTile | Uint8Array<ArrayBuffer>) => void;
+  resolve: (result: DecodedTile | Uint8Array<ArrayBuffer> | DecodedImage) => void;
   reject: (error: Error) => void;
   worker: Worker;
 }
@@ -21,6 +22,10 @@ export class TileLoader implements TileLoaderLike {
   private readonly pending = new Map<number, Pending>();
   /** Every worker failed: why */
   private failed: Error | undefined;
+  /** The failure was said for the raster tiles, decoded in the page since */
+  private failureSaid = false;
+  /** The next id of a raster tile's image: negative, apart from the engine's ids (its tiles and points) */
+  private nextImage = -1;
   /** The page's request rules, sent to the workers as they change */
   private readonly unfollow = onRequestRules((rules) => {
     this.workers.forEach((worker) => {
@@ -164,6 +169,32 @@ export class TileLoader implements TileLoaderLike {
     });
   }
 
+  /**
+   * Called by the engine: a raster tile's image decoded at `size` × `size` off the main thread, with its four edges'
+   * pixels (the orthophotos padded with white, `raster::blank`); null once every worker failed, the engine decoding
+   * it in the page then
+   */
+  decodeImage(blob: Blob, size: number, signal: AbortSignal): Promise<DecodedImage | null> {
+    if (this.failed) {
+      if (!this.failureSaid) console.warn(`${this.failed.message}: raster tiles decoded in the page`);
+      this.failureSaid = true;
+
+      return Promise.resolve(null);
+    }
+    if (signal.aborted) return Promise.reject(new DOMException('image aborted', 'AbortError'));
+
+    const id = this.nextImage--;
+    const worker = this.leastBusy();
+
+    this.busy.set(worker, (this.busy.get(worker) ?? 0) + 1);
+
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, worker });
+      signal.addEventListener('abort', () => this.abort(id), { once: true });
+      this.send(worker, { type: 'image', id, blob, size });
+    });
+  }
+
   abort(id: number): void {
     const pending = this.pending.get(id);
 
@@ -183,7 +214,7 @@ export class TileLoader implements TileLoaderLike {
     this.pending.clear();
   }
 
-  /** Workers start with the first tile: a map without 3D Tiles costs nothing */
+  /** Workers start with the first tile or image: a map without 3D Tiles nor orthophotos padded with white costs nothing */
   private leastBusy(): Worker {
     if (this.workers.length === 0) {
       Array.from({ length: this.size }).forEach(() => {
@@ -228,6 +259,7 @@ export class TileLoader implements TileLoaderLike {
     this.pending.delete(reply.id);
     if (reply.type === 'tile') pending.resolve(reply.tile);
     else if (reply.type === 'points') pending.resolve(reply.vertices);
+    else if (reply.type === 'image') pending.resolve(reply.image);
     else if (reply.aborted) pending.reject(new DOMException(`tile ${reply.id} aborted`, 'AbortError'));
     else pending.reject(new Error(reply.error));
   }

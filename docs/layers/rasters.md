@@ -250,11 +250,18 @@ the example [Cloud-Optimized GeoTIFF](../examples/cog).
 
 ## Blank tiles
 
-Some servers answer a tile without data with an image rather than a 404: the Géoplateforme's WMTS sends a white one
-past the edge of a layer's data inside its extent (the Swiss side of the Jura at level 13 and over in the
-orthophotos). `blankTiles` lists such images, each its byte length and the FNV-1a (64 bits) of its bytes: a tile
-answered with one counts as no tile, the coarser tile standing in. Only a body of one of these lengths is hashed; a
-uniform tile of the same length (the sea) has other bytes. `geoplateformeWmts` sets the Géoplateforme's.
+Some servers answer a tile without data with an image rather than a 404. `blankTiles` lists such images, each its
+byte length and the FNV-1a (64 bits) of its bytes: a tile answered with one counts as no tile, the coarser tile
+standing in. Only a body of one of these lengths is hashed; a uniform tile of the same length (the sea) has other
+bytes.
+
+The Géoplateforme's WMTS (`data.geopf.fr/wmts`) is known to the map, whatever builds its URL: it sends a white image
+past the edge of a layer's data inside its extent (Switzerland and Italy at level 13 and over in the orthophotos, the
+sea round Corsica), and pads with the same white the orthophotos' tiles its edge crosses. Such a partly white tile (a
+run of 32 white pixels along one of its edges, from level 13) is no tile either: the coarser tile stands in for all of
+it. Its edges are read off the page's main thread: in a browser, the map's decoding workers decode those tiles and read
+their edges (the other tiles are decoded as before, at no cost); natively, from the decoded image. A map without
+workers (`workers: false`) draws them as they come, white part included.
 
 ```ts
 map.addRaster({ url: 'https://…/{z}/{x}/{y}.jpg', blankTiles: [{ bytes: 1651, fnv1a: '941c1842db20164b' }] });

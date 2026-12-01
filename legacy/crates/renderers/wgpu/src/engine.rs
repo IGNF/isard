@@ -639,6 +639,9 @@ impl Engine {
         );
 
         layer.set_caps(&self.gpu.device, caps);
+        // The orthophotos' edges read by the decoding workers (`raster::blank`)
+        #[cfg(target_arch = "wasm32")]
+        layer.set_decoders(self.loader.clone());
         self.push(Slot::Raster(Box::new(layer)))
     }
 
