@@ -65,25 +65,25 @@ flowchart TB
       `isard_rhi::memory::Image`, kept by `isard_rhi::wgpu::memory`, made by `Gpu::array` and written by
       `Gpu::write_array`, the host's images copied in by the engine: `raster::HostImages`), `draped`, `grid`, `inputs` (the ground layers' textures; their uniforms laid out by
       `isard_graphic_engine::shaders::inputs`).
-  - `render::Shared` (`engine.shared`): the groups' layouts, the empty textures, the pipelines of each kind of layer,
-    made once with its first layer.
+  - `render::Shared` (`engine.shared`): the groups' layouts of the passes written by hand, the empty textures, the
+    draw lists' pipelines (`backend`, `pipelines`).
   - `layer.rs`: `Layer::place` (labels), `Layer::prepare` (load, write buffers), `Layer::offscreen` (its own targets,
     before the frame's pass: the network's heat map) then `Layer::encode` (into the frame's pass); `Layer::forget` (a
     layer removed: the links to it). The frame is one pass, multisampled (4 samples, `antialias`), its samples and
-    depth not kept past it. The stencil (`engine::FramePass`): a layer drawing each pixel once (translucent lines)
-    takes a reference of its own (`stencil_reference`: no clear needed), a shadow volume asks for a clear stencil
-    (`clear_stencil`: 0 drawn over the screen, `render::stencil_clear`, only if a reference was used since).
-  - `render/draw.rs`: the draw lists' backend. A layer whose `prepare` makes a draw list (`isard_graphic_engine::renderer::draw::DrawList`:
+    depth not kept past it. The stencil (`engine::FramePass`) is kept between its layers as the renderer prepares it
+    (`isard_graphic_engine::renderer::encode::StencilUse`); cleared by 0 drawn over the screen
+    (`render::stencil_clear`), the pass not begun again.
+  - `render/draw.rs`: the draw lists on wgpu. A layer whose `prepare` makes a draw list (`isard_graphic_engine::renderer::draw::DrawList`:
     draws of a material, their mesh and bindings by handle, their ranges, the passes it takes part in; `Layer::draws`)
     encodes nothing itself: `render::draw::encode` encodes its list in each pass (the defaults of `Layer::encode`,
-    `encode_depth`, `encode_lights`, `encode_pick`), each material with its pipelines (`render::draw::Materials`,
-    `draw/blocks.rs`), each handle resolved by the layer (`render::draw::Resources`, kept in a `Store`). The
-    extrusions and the vector tiles' blocks are drawn so (#501): a vector layer encodes the part of its list of one
-    sublayer at a time (`render::draw::encode_part`), between its fills and lines, its tiles' groups bound at the
-    sublayer's dynamic offsets; the frame's passes, what each reads and writes, in `isard_graphic_engine::renderer::graph`, the frame
+    `encode_depth`, `encode_lights`, `encode_pick`) through the renderer (`isard_graphic_engine::renderer::encode`, as
+    `isard-metal`), each material's pipelines made on wgpu the first time it is drawn in a pass
+    (`isard_rhi::wgpu::encode::WgpuPipelines`, its groups' layouts read from its WGSL), each group made from its
+    description (`isard_rhi::memory::Group`), its uniforms at the draw's dynamic offset (a vector style's sublayers);
+    the frame's passes, what each reads and writes, in `isard_graphic_engine::renderer::graph`, the frame
     walked from its order (`graph::ORDER`, `engine::frame::encode`: a node at a time). The nodes the scene describes
-    come from its walk (`isard_scene::graph::walk`, as `isard-metal` draws them): the sun's map and the camera's depth
-    into the graph's targets (`graph::Targets`), the frame's lists in their order, the night's lights. What the scene
+    come from its walk (`isard_graphic_engine::renderer::frame::walk`, as `isard-metal` draws them): the sun's map and the camera's depth
+    into the graph's targets (`isard_graphic_engine::renderer::frame::Targets`), the frame's lists in their order, the night's lights. What the scene
     does not describe yet stands in its place as the backend's part (`isard_graphic_engine::renderer::draw::Placeholder`: the relief's
     ground, a stack of rasters, a layer drawing through its hooks), the walk giving its place and its passes.
   - The GPU's memory port on wgpu is `isard-rhi`'s (`isard_rhi::wgpu::memory::Memory`, in `Shared`): the buffers and
@@ -91,13 +91,11 @@ flowchart TB
     `GroupKey`. What the layers gave back is freed at the start of a frame (`Engine::begin_frame`), by every way a
     frame is drawn (`render`, an immersive session's eyes): a way of drawing that skips it would keep every object
     given back. The device and the frame's target are `isard_rhi::wgpu::device::Device`.
-  - `render/draw/groups.rs`: the groups of a draw made from their description (`isard_rhi::memory::Group`: its own
-    uniforms, its slots' objects by number), as a layer on the renderer's `draw::Resources` gives them (`Bindings`, by
-    material: the extrusions', the vector tiles', the ground's). The layer holds no wgpu group: another backend makes its
-    own from the same description.
-  - `render/draw/steps.rs`: a material's pipelines made from its description alone (`isard_graphic_engine::renderer::material`:
-    its vertex buffers, faces, steps per pass, depth, stencil, blending, as wgpu takes them: `isard_rhi::wgpu::pipeline`),
-    as `isard-metal` makes its own: the blocks', the vector tiles' and the ground's.
+  - `render/draw.rs`: a draw list encoded into a pass through the renderer's walk (`isard_graphic_engine::renderer::encode`),
+    the one Metal takes: each material's pipelines made from its description and its module's declared resources
+    (`isard_rhi::wgpu::encode::WgpuPipelines`), the groups of a draw made from their description
+    (`isard_rhi::memory::Group`) with layouts read from the WGSL (`isard_graphic_engine::shaders::reflected`). The layer
+    holds no wgpu group or pipeline: another backend makes its own from the same description.
 - The sun's shadows and the night (the scene's, `isard_scene::shadows`, drawn by `engine/scene.rs` with its targets;
   `scene.wgsl`): the solid scene's depth from the sun (a depth
   map read by comparison) and from the camera (its depth packed in a color, `view.wgsl`'s `fragment_depth`) before the

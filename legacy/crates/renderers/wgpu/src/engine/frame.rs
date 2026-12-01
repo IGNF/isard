@@ -9,8 +9,10 @@ use crate::host::DecodedImage;
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::layers::raster::SourceCaps;
 use crate::render::layers::raster::{DrawContext, RasterSource, UNCLIPPED};
+use crate::render::shared::view::write_as;
 use isard_core::cartography::symbols::FADE_MS;
 use isard_engine::loading::Memory;
+use isard_graphic_engine::renderer::encode::StencilUse;
 use isard_graphic_engine::renderer::graph::{Id, ORDER};
 
 /// An entry of the frame's scene (`Engine::placeholders`): the backend's part in its place, a layer drawing from its
@@ -128,7 +130,7 @@ impl Engine {
         };
 
         self.map.nav.drawn = Some(view.clone());
-        self.sun_view = self.scene.as_ref().map(|scene| scene.sun_view(view));
+        self.sun_view = self.scene.as_ref().map(|scene| scene.sun_camera(view));
 
         // With the shadows, for the labels hidden behind the buildings, and for what is under a screen point
         // (`surface`) once something solid stands on the ground
@@ -161,8 +163,8 @@ impl Engine {
         let clip = self.clip_in(view);
 
         self.view_binding.write(&self.gpu.queue, view, &clip);
-        for ((buffer, _), copy) in self.copy_views.iter().zip(view.copies()) {
-            crate::render::shared::view::write_as(&self.gpu.queue, buffer, &view.copy(copy), (0, false), &clip);
+        for (copy_view, copy) in self.copy_views.iter().zip(view.copies()) {
+            write_as(&self.gpu.queue, &copy_view.buffer, &view.copy(copy), (0, false), &clip);
         }
 
         // The vector tiles the view wants, those drawn while others load (an immersive session's second eye draws
@@ -460,18 +462,6 @@ impl Engine {
     /// The raster layers' masks of the frame drawn into their pools (`isard_scene::raster::mask`), a slot at a time,
     /// before anything reads them
     fn encode_masks(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode) {
-        const MATERIALS: [isard_graphic_engine::renderer::draw::Material; 3] = [
-            isard_graphic_engine::renderer::draw::Material::RasterMask {
-                part: isard_graphic_engine::renderer::material::MaskPart::Rings,
-            },
-            isard_graphic_engine::renderer::draw::Material::RasterMask {
-                part: isard_graphic_engine::renderer::material::MaskPart::Box,
-            },
-            isard_graphic_engine::renderer::draw::Material::RasterMask {
-                part: isard_graphic_engine::renderer::material::MaskPart::Cover,
-            },
-        ];
-
         for (_, slot) in &self.map.layers {
             let Slot::Raster(source) = slot else {
                 continue;
@@ -479,18 +469,6 @@ impl Engine {
             let masking = source.masking();
 
             for list in masking.jobs.stages() {
-                // Their pipelines made with the first mask: no group
-                self.shared.materials.raster_mask.get_or_init(|| {
-                    let device = self.shared.memory.device();
-                    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                        label: Some("raster mask"),
-                        bind_group_layouts: &[],
-                        immediate_size: 0,
-                    });
-
-                    crate::render::draw::steps::Steps::new(device, &self.shared, layout, ("raster mask", &MATERIALS))
-                });
-
                 let Some(target) = isard_graphic_engine::renderer::draw::Resources::offscreen(&masking, list) else {
                     continue;
                 };
@@ -608,7 +586,9 @@ impl Engine {
         };
         let encode = Encode {
             view,
-            view_group: &self.view_binding.group,
+            view_group: &self.view_binding.view.group,
+            view_uniforms: &self.view_binding.view.uniforms,
+            size: self.gpu.size(),
             ground: &self.raster_pass,
             ground_drawn: &self.map.ground,
             grid: &self.grid,
@@ -623,17 +603,17 @@ impl Engine {
             .iter()
             .position(|&id| id == Id::Frame)
             .unwrap_or_else(|| unreachable!("the frame is a node of its graph"));
-        // The frame walked by the scene (`isard_scene::graph::walk`) for the nodes it describes: each of its lists the
+        // The frame walked by the scene (`isard_graphic_engine::renderer::frame::walk`) for the nodes it describes: each of its lists the
         // backend's part in its place for now (`Placeholder`: the relief, then each layer, its hooks drawing it)
         let placeholders = self.placeholders(steps, view);
         // The view, then the copies of the world it reaches besides (`View::copies`): the ground and the layers drawn
         // again a world over, but those laying over the frame what they drew off it (`Layering::repeats`)
         let worlds: Vec<View> = view.copies().into_iter().map(|k| view.copy(k)).collect();
         let depth_copy = self.depth_copy.borrow();
-        let walked = isard_scene::graph::walk(
-            &isard_scene::graph::Scene {
+        let walked = isard_graphic_engine::renderer::frame::walk(
+            &isard_graphic_engine::renderer::frame::Scene {
                 view,
-                backdrop: Some(&*self.backdrop),
+                backdrop: Some(self.backdrop.listed()),
                 layers: self.scene_lists(&placeholders),
                 copies: &worlds,
                 // The relief's ground: its stacks' lists
@@ -654,9 +634,10 @@ impl Engine {
                     .scene
                     .as_ref()
                     .map(scene::Scene::shadows)
-                    .zip(self.sun_view.as_ref()),
-                depth_copy: depth_copy.as_ref(),
-                clip: isard_graphic_engine::renderer::view::NO_CLIP,
+                    .zip(self.sun_view.as_ref())
+                    .map(|(shadows, sun)| shadows.drawn(sun)),
+                depth_copy: depth_copy.as_ref().map(isard_scene::depth_copy::DepthCopy::listed),
+                clip: self.clip_in(view),
             },
             &self.targets,
         );
@@ -752,17 +733,17 @@ impl Engine {
             first: true,
             parts,
             clear: &self.stencil_clear,
-            dirty: false,
-            next: 1,
+            stencil: StencilUse::default(),
         };
-        let views = std::iter::once((view, &self.view_binding.group))
-            .chain(worlds.iter().zip(self.copy_views.iter().map(|(_, group)| group)))
+        let views = std::iter::once((view, &self.view_binding.view))
+            .chain(worlds.iter().zip(&self.copy_views))
             .collect::<Vec<_>>();
         let per_world = views
             .iter()
-            .map(|&(view, view_group)| Encode {
+            .map(|&(view, group)| Encode {
                 view,
-                view_group,
+                view_group: &group.group,
+                view_uniforms: &group.uniforms,
                 ..encode
             })
             .collect::<Vec<_>>();
@@ -814,14 +795,7 @@ impl Engine {
                             .find(|l| std::ptr::eq(l.list, self.backdrop.list()));
 
                         if let Some(&isard_graphic_engine::renderer::graph::Listed { list, resources, .. }) = backdrop {
-                            let walked = crate::render::draw::Walked(resources);
-
-                            crate::render::draw::encode(
-                                pass.render(),
-                                (list, &walked),
-                                isard_graphic_engine::renderer::draw::Pass::Color,
-                                &encode,
-                            );
+                            crate::layer::encode_list(&mut pass, (list, resources), &encode);
                         }
                     }
                     self.backdrop.draw_caps(
@@ -844,15 +818,8 @@ impl Engine {
                                     let Some(list) = ground_list(&placeholders, *draw) else {
                                         continue;
                                     };
-                                    let ground = crate::render::draw::Walked(&self.map.ground);
-
                                     pass.part(Part::Ground);
-                                    crate::render::draw::encode(
-                                        pass.render(),
-                                        (list, &ground),
-                                        isard_graphic_engine::renderer::draw::Pass::Color,
-                                        encode,
-                                    );
+                                    crate::layer::encode_list(&mut pass, (list, &self.map.ground), encode);
                                 }
                                 Step::Layer(i) => {
                                     let Some((id, Slot::Layer(layer))) = self.map.layers.get(*i) else {
@@ -872,12 +839,7 @@ impl Engine {
                         let shadows = scene.shadows();
 
                         pass.part(Part::Shadows);
-                        crate::render::draw::encode(
-                            pass.render(),
-                            (shadows.list(), &crate::render::draw::Walked(shadows)),
-                            isard_graphic_engine::renderer::draw::Pass::Color,
-                            &encode,
-                        );
+                        crate::layer::encode_list(&mut pass, (shadows.list(), shadows), &encode);
                     }
                 }
                 // Each in its columns of the swipe, as the layer itself
@@ -959,7 +921,7 @@ impl Engine {
                             &self.shared.memory,
                             encoder,
                             canvas,
-                            (view, &self.view_binding.group),
+                            (view, &self.view_binding.view.group),
                             self.scene_depth
                                 .as_ref()
                                 .zip(self.targets.camera())
@@ -1036,7 +998,7 @@ impl Engine {
         pass.render().set_scissor_rect(0, 0, width, height);
     }
 
-    /// The frame graph's targets at the canvas's `size` (`isard_scene::graph::Targets`): the sun's map with a sun, the
+    /// The frame graph's targets at the canvas's `size` (`isard_graphic_engine::renderer::frame::Targets`): the sun's map with a sun, the
     /// camera's depth when `camera` (its readers: the shadows, the layers hidden behind the buildings, the analyses)
     fn prepare_targets(&mut self, size: (u32, u32), (camera, ground): (bool, bool)) {
         self.targets
@@ -1077,7 +1039,7 @@ impl Engine {
 
     /// The scene's lists of `walked` (`placeholders`): a placeholder's, the ground's, or a layer's own
     /// (`Layer::scene_draws`) after its stages off the frame (`Layer::scene_stages`)
-    fn scene_lists<'a>(&'a self, walked: &'a [Walked]) -> isard_scene::graph::Lists<'a> {
+    fn scene_lists<'a>(&'a self, walked: &'a [Walked]) -> isard_graphic_engine::renderer::frame::Lists<'a> {
         use isard_graphic_engine::renderer::graph::{Layering, Listed};
 
         // How a layer is laid in the frame: on the copies of the world, above the shadows, in its columns of the swipe
@@ -1184,7 +1146,7 @@ impl Engine {
         }
     }
 
-    /// An off-frame node of the frame graph (`isard_scene::graph::walk`): a layer's own list drawn into its targets
+    /// An off-frame node of the frame graph (`isard_graphic_engine::renderer::frame::walk`): a layer's own list drawn into its targets
     /// (`Resources::offscreen`: a point cloud's lit points), cleared, kept for the frame's pass to lay over
     fn encode_off_frame_node(
         &self,
@@ -1206,6 +1168,11 @@ impl Engine {
         let Some(colors) = views else {
             return;
         };
+        let target_size = colors.first().map_or((1, 1), |view| {
+            let size = view.texture().size();
+
+            (size.width, size.height)
+        });
         // Its depth, and its stencil when it has one (cleared: a vector layer's boxes mark it again)
         let depth = match target.depth {
             Some(image) => match (objects.attachment(image), objects.array(image)) {
@@ -1275,16 +1242,22 @@ impl Engine {
             ..Default::default()
         });
 
-        for part in &drawn.parts {
-            for &isard_graphic_engine::renderer::graph::Listed { list, resources, .. } in &part.lists {
-                let walked = crate::render::draw::Walked(resources);
+        let into = crate::render::draw::Encoder {
+            pass: &mut pass,
+            stencil: &mut StencilUse::default(),
+            clear: None,
+            size: target_size,
+        };
+        let views = isard_graphic_engine::renderer::encode::NodeViews {
+            view: encode.view_uniforms,
+            picks: &[],
+            copies: &[],
+        };
 
-                crate::render::draw::encode(&mut pass, (list, &walked), part.pass, encode);
-            }
-        }
+        crate::render::draw::encode_node(into, drawn, views, &self.shared);
     }
 
-    /// A depth node of the frame graph (`isard_scene::graph::walk`: the sun's map when `from_sun`, the camera's
+    /// A depth node of the frame graph (`isard_graphic_engine::renderer::frame::walk`: the sun's map when `from_sun`, the camera's
     /// depth) drawn into its targets: each of its lists a placeholder of the backend's (the relief's ground, a layer's
     /// solid surfaces: `Layer::encode_depth`), or a list of the scene's drawn from its draws
     fn encode_depth_node(
@@ -1305,15 +1278,16 @@ impl Engine {
         let writes = parts.as_mut().and_then(|p| p.next(Part::Shadows));
         // The sun's map read compared by its depth, its color not kept; the camera's color read by the frame
         let mut pass = into.pass(encoder, !from_sun, writes);
-        let (view, view_group) = match (from_sun, &self.scene) {
-            (true, Some(scene)) => (drawn.view, scene.sun_group()),
-            _ => (encode.view, encode.view_group),
+        let encode = match (from_sun, &self.scene) {
+            (true, Some(scene)) => Encode {
+                view: drawn.view,
+                view_group: &scene.sun_view().group,
+                view_uniforms: &scene.sun_view().uniforms,
+                ..*encode
+            },
+            _ => *encode,
         };
-        let encode = Encode {
-            view,
-            view_group,
-            ..*encode
-        };
+        let mut stencil = StencilUse::default();
 
         for part in &drawn.parts {
             for &isard_graphic_engine::renderer::graph::Listed { list, resources, .. } in &part.lists {
@@ -1322,9 +1296,14 @@ impl Engine {
                         layer.encode_depth(&mut pass, &encode);
                     }
                 } else {
-                    let walked = crate::render::draw::Walked(resources);
+                    let into = crate::render::draw::Encoder {
+                        pass: &mut pass,
+                        stencil: &mut stencil,
+                        clear: None,
+                        size: encode.size,
+                    };
 
-                    crate::render::draw::encode(&mut pass, (list, &walked), part.pass, &encode);
+                    crate::render::draw::encode(into, (list, resources), part.pass, &encode);
                 }
             }
         }
@@ -1337,13 +1316,25 @@ impl Engine {
         if !matches!(solid, Solid::Floor | Solid::Layers) && self.map.terrain.is_some() {
             let around = matches!(solid, Solid::Relief | Solid::Observed);
 
-            self.raster_pass.encode_depth(
-                &self.map.ground,
-                pass,
-                encode.view,
-                encode.view_group,
-                &self.grid,
-                around,
+            // The ground is not cut by a clipping volume (it cuts the 3D layers): its depth neither, a hill seen hiding what
+            // lies behind it
+            let uncut = Encode {
+                clipped: false,
+                ..*encode
+            };
+            let relief = self.map.ground.relief_list(encode.view, around);
+            let into = crate::render::draw::Encoder {
+                pass: &mut *pass,
+                stencil: &mut isard_graphic_engine::renderer::encode::StencilUse::default(),
+                clear: None,
+                size: encode.size,
+            };
+
+            crate::render::draw::encode(
+                into,
+                (&relief, &self.map.ground),
+                isard_graphic_engine::renderer::draw::Pass::Depth,
+                &uncut,
             );
         }
         for (_, slot) in &self.map.layers {
@@ -1363,10 +1354,9 @@ impl Engine {
 /// What of the solid scene a depth is drawn of (`Engine::encode_solid_depth`): the engine's
 pub(super) use isard_engine::probe::Solid;
 
-/// The frame's render pass. A layer drawing each pixel once through the stencil (a translucent line) takes a reference
-/// of its own (`stencil_reference`: no clear needed between such layers), a layer counting in the stencil (a shadow
-/// volume) asks for it clear (`clear_stencil`): it is cleared by a triangle over the screen if a layer before left
-/// values there (the pass is not begun again: its samples are not kept)
+/// The frame's render pass and what its layers did with its stencil (`StencilUse`, kept between them). A layer
+/// counting in the stencil (a shadow volume) gets it cleared by a triangle over the screen (`clear`) if a layer before
+/// left values there: the pass is not begun again, its samples are not kept
 pub struct FramePass<'a> {
     /// The pass under way; None before the first or between two timed parts
     pass: Option<wgpu::RenderPass<'static>>,
@@ -1382,10 +1372,7 @@ pub struct FramePass<'a> {
     parts: Option<timing::FrameParts<'a>>,
     /// Draws 0 into the stencil over the screen (`render::stencil_clear`)
     clear: &'a wgpu::RenderPipeline,
-    /// The stencil holds a reference a layer left
-    dirty: bool,
-    /// The next reference handed out (1 to 255)
-    next: u32,
+    stencil: StencilUse,
 }
 
 impl<'a> FramePass<'a> {
@@ -1403,8 +1390,7 @@ impl<'a> FramePass<'a> {
         };
 
         self.pass = None;
-        self.dirty = false;
-        self.next = 1;
+        self.stencil = StencilUse::default();
 
         let first = std::mem::replace(&mut self.first, false);
 
@@ -1428,43 +1414,19 @@ impl<'a> FramePass<'a> {
         self.parts.take().map(|p| p.parts)
     }
 
-    /// A stencil reference no layer used since the stencil was last cleared, for a layer drawing each pixel once
-    /// (`NotEqual` to it, then `Replace`d by it); the stencil cleared once the 255 are used
-    pub fn stencil_reference(&mut self) -> u32 {
-        if self.next > 255 {
-            self.clear();
-        }
-        self.dirty = true;
-        self.next += 1;
-
-        self.next - 1
-    }
-
-    /// A clear stencil, for a layer counting in it and leaving it clear (a shadow volume)
-    pub fn clear_stencil(&mut self) {
-        if self.dirty {
-            self.clear();
-        }
-    }
-
-    /// A clear stencil for a layer leaving its own values in it (the finest level of 3D Tiles drawn at each pixel): the
-    /// next layer asking for the stencil gets it cleared
-    pub fn own_stencil(&mut self) {
-        self.clear_stencil();
-        self.dirty = true;
-        self.next = 256;
-    }
-
-    /// Clears the stencil by drawing 0 over the screen
-    fn clear(&mut self) {
+    /// The pass to record a layer's list into, the frame's stencil and the pipeline clearing it
+    pub fn parts(
+        &mut self,
+    ) -> (
+        &mut wgpu::RenderPass<'static>,
+        &mut StencilUse,
+        &'a wgpu::RenderPipeline,
+    ) {
         let clear = self.clear;
-        let pass = self.render();
+        let first = std::mem::replace(&mut self.first, false);
+        let pass = self.pass.get_or_insert_with(|| (self.begin)(self.encoder, first, None));
 
-        pass.set_pipeline(clear);
-        pass.set_stencil_reference(0);
-        pass.draw(0..3, 0..1);
-        self.dirty = false;
-        self.next = 1;
+        (pass, &mut self.stencil, clear)
     }
 }
 
@@ -1570,9 +1532,6 @@ impl Engine {
             (view, self.pixel_ratio),
             (now, moving),
         ) {
-            Ok(Due::Copy) => {
-                crate::render::passes::depth_copy::Pipelines::of(&self.gpu.device, &self.shared);
-            }
             Ok(Due::Later(ms)) => {
                 let redraw = self.redraw.clone();
 
@@ -1581,7 +1540,8 @@ impl Engine {
                     redraw();
                 });
             }
-            Ok(Due::No) | Err(_) => {}
+            // A copy's pipelines made as it is first drawn (`render::draw`)
+            Ok(Due::Copy | Due::No) | Err(_) => {}
         }
     }
 }

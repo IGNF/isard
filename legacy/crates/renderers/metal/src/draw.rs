@@ -1,216 +1,48 @@
-//! The draw lists on Metal: a scene's lists (`isard_graphic_engine::renderer::draw::DrawList`) encoded into a frame's pass, each material
-//! with the pipelines its description makes (`isard_rhi::metal::pipeline`: its vertices, its steps), each draw with its
-//! mesh and its groups (`draw::Bindings`) bound at the slots its module's translation gave (`isard_rhi::metal::shaders`).
-//! The same lists, the same WGSL and the same descriptions as `isard-wgpu`'s `render::draw`: nothing of wgpu.
-//!
-//! So far the frame's colors (`Pass::Color`) into a texture read back (`Renderer::draw`): what the native scenes are
-//! compared by.
+//! A frame on Metal: its textures, the views' uniforms of its nodes, each node's pass begun on Metal
+//! (`isard_rhi::metal::encode::MetalPass`) and its lists encoded by the renderer's walk, the one every backend takes
+//! (`isard_graphic_engine::renderer::encode`); then the page's effects, the compute kernels' dispatches, the picking
+//! pass and the GPU's timing, which still live here until the renderer's frame function drives them (slice 5 of the
+//! migration, `docs/contribute/target.md`). Nothing of wgpu.
 
-use isard_core::analysis::clip::cuts;
 use isard_core::draw::{effect, effect::EffectDraw};
 use isard_core::pick::Block;
 use isard_core::view::camera::View;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched, Kernel, WORKGROUP};
-use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Resources};
+use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
+use isard_graphic_engine::renderer::encode::{self, Encoding, MaterialPipelines, NodeViews, StencilUse, encode_list};
 use isard_graphic_engine::renderer::graph::{Drawn, Listed as FrameList, Part};
-use isard_graphic_engine::renderer::view::{Clip, NO_CLIP, ViewUniforms};
+use isard_graphic_engine::renderer::view::{Clip, NO_CLIP, ViewUniforms, cuts};
 use isard_graphic_engine::shaders::Shader;
 use isard_rhi::memory::{Buffer, Gpu, Group, Image, Object, TargetFormat};
 use isard_rhi::metal::device::Device;
-use isard_rhi::metal::memory::{Memory, MetalTexture, Objects, pixel_format};
+use isard_rhi::metal::encode::{COLOR, Defaults, MetalPass, MetalPipelines, bind, texture};
+use isard_rhi::metal::memory::{Memory, MetalTexture, Objects};
 use isard_rhi::metal::pipeline::{DEPTH, Pipeline, pipeline};
-use isard_rhi::metal::shaders::{Slot, TextureKind, Translated, translate, vertex_buffer};
-use isard_rhi::pipeline::{Stencil, Topology, Vertices, Winding};
+use isard_rhi::metal::shaders::{Slot, Translated, translate};
+use isard_rhi::pipeline::{Topology, Vertices, Winding};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_foundation::NSString;
 use objc2_metal::{
     MTLBlitCommandEncoder, MTLBuffer, MTLClearColor, MTLCommandBuffer, MTLCommandBufferStatus, MTLCommandEncoder,
-    MTLCommandQueue, MTLCompareFunction, MTLComputeCommandEncoder, MTLComputePipelineState, MTLCullMode, MTLDevice,
-    MTLDrawable, MTLIndexType, MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat, MTLRenderCommandEncoder,
-    MTLRenderPassDescriptor, MTLResourceOptions, MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter,
-    MTLSamplerState, MTLScissorRect, MTLSize, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
-    MTLTextureType, MTLTextureUsage, MTLWinding,
+    MTLCommandQueue, MTLComputeCommandEncoder, MTLComputePipelineState, MTLDevice, MTLDrawable, MTLLibrary,
+    MTLLoadAction, MTLOrigin, MTLPixelFormat, MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLResourceOptions,
+    MTLSize, MTLStoreAction, MTLTexture, MTLTextureType, MTLTextureUsage,
 };
 use std::cell::RefCell;
 
-/// The frame's color, as `isard-wgpu` draws a headless frame
-const COLOR: MTLPixelFormat = MTLPixelFormat::RGBA8Unorm;
 /// Samples a pixel of the frame (`isard-wgpu`'s antialiased frame)
-const SAMPLES: usize = 4;
+const SAMPLES: u32 = 4;
 
 /// The frame's copy into a window's drawable (`Renderer::present`): the copy translated, its pipeline, the view's and the
 /// effect's uniforms it binds
 type Presenting = (Translated, Pipeline, (Buffer, Buffer));
 
-/// The frame's pass as it is encoded: its commands, its attachments, the encoder drawing into them; whether the
-/// stencil holds references (`Stencil::Once`), and the last given
-struct Frame {
-    commands: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
-    pass: Retained<MTLRenderPassDescriptor>,
-    encoder: Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>,
-    marked: bool,
-    reference: u32,
-    /// Samples a pixel of its attachments: the pipelines drawing into them are of as many
-    samples: usize,
-    /// Its view's clipping volume cuts something: the pipelines of the materials reading it cut
-    clipped: bool,
-}
-
-impl Frame {
-    /// The encoder, begun on `pass` as it is set
-    fn begin(
-        commands: &ProtocolObject<dyn MTLCommandBuffer>,
-        pass: &MTLRenderPassDescriptor,
-    ) -> Result<Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>, String> {
-        let encoder = commands
-            .renderCommandEncoderWithDescriptor(pass)
-            .ok_or("a render encoder")?;
-
-        // wgpu's: the counter-clockwise faces in front, none culled
-        encoder.setFrontFacingWinding(MTLWinding::CounterClockwise);
-        encoder.setCullMode(MTLCullMode::None);
-
-        Ok(encoder)
-    }
-
-    /// The stencil prepared for a run of `stencil`'s step: cleared before a count once references marked it (Metal
-    /// clears an attachment as a pass begins only: the pass ends, another begins on the colors and depth drawn), a
-    /// reference of its own for `Stencil::Once`
-    fn stencil(&mut self, stencil: Stencil) -> Result<(), String> {
-        match stencil {
-            Stencil::Count if self.marked => self.clear_stencil()?,
-            Stencil::Once => {
-                // A reference never given since the stencil was cleared (255 runs: cleared again)
-                if self.reference == 255 {
-                    self.marked = true;
-                    self.stencil(Stencil::Count)?;
-                }
-                self.reference += 1;
-                self.marked = true;
-                self.encoder.setStencilReferenceValue(self.reference);
-            }
-            Stencil::None | Stencil::Count | Stencil::Counted => self.encoder.setStencilReferenceValue(0),
-            // Each draw's reference (`Draw::reference`), the stencil the layer's own (`own_stencil`) or its pass's
-            Stencil::Level
-            | Stencil::Leveled
-            | Stencil::Mark
-            | Stencil::Marked
-            | Stencil::MaskCount
-            | Stencil::MaskJoin
-            | Stencil::MaskCleared => {}
-        }
-
-        Ok(())
-    }
-
-    /// The stencil cleared: the pass ends, another begins on the colors and depth drawn, its stencil cleared
-    fn clear_stencil(&mut self) -> Result<(), String> {
-        self.encoder.endEncoding();
-
-        // SAFETY: attachment 0, which the pass has
-        let color = unsafe { self.pass.colorAttachments().objectAtIndexedSubscript(0) };
-
-        color.setLoadAction(MTLLoadAction::Load);
-        self.pass.depthAttachment().setLoadAction(MTLLoadAction::Load);
-        self.pass.stencilAttachment().setLoadAction(MTLLoadAction::Clear);
-        self.encoder = Self::begin(&self.commands, &self.pass)?;
-        self.marked = false;
-        self.reference = 0;
-
-        Ok(())
-    }
-
-    /// A clear stencil for a layer leaving its own values in it (`Stencil::Level`: the finest level of 3D Tiles drawn
-    /// at each pixel), as wgpu's `FramePass::own_stencil`: the next layer asking for the stencil gets it cleared
-    fn own_stencil(&mut self) -> Result<(), String> {
-        if self.marked {
-            self.clear_stencil()?;
-        }
-        self.marked = true;
-        // The next `Stencil::Once` clears it again
-        self.reference = 255;
-
-        Ok(())
-    }
-}
-
-/// Whether `list` draws colors in `pass` (in a picking pass: a layer's features, not the relief's depth alone)
-fn draws_colors(list: &DrawList, pass: Pass) -> bool {
-    list.runs()
-        .any(|(material, _)| material.steps(pass).iter().any(|step| step.colors))
-}
-
-/// The groups a draw's bindings bind after the view's, in turn
-fn groups_of<'a>(bindings: &Bindings<'a>) -> Vec<Group<'a>> {
-    match *bindings {
-        Bindings::Blocks {
-            overlay,
-            features,
-            batch,
-        } => vec![overlay, features, batch],
-        Bindings::Tiles {
-            overlay,
-            features,
-            sublayer,
-        } => vec![overlay, features, sublayer],
-        Bindings::Fills { fills, features } => vec![fills, features],
-        Bindings::Network { overlay, network } => vec![overlay, network],
-        Bindings::Flow { overlay, flow } => vec![overlay, flow],
-        Bindings::Symbols {
-            overlay,
-            symbols,
-            scene,
-        } => vec![overlay, symbols, scene],
-        Bindings::Models {
-            overlay,
-            primitive,
-            image,
-        } => vec![overlay, primitive, image],
-        Bindings::Tiles3d { layer, tile, image } => vec![layer, tile, image],
-        Bindings::Splats { layer, tile, data } => vec![layer, tile, data],
-        Bindings::SplatsAlone { layer, depth } => vec![layer, Group::tables(&[]), depth],
-        // One group: the splats laid, a heat map's, a custom material's (the engine's uniforms and the layer's own,
-        // `isard_graphic_engine::renderer::custom`)
-        Bindings::SplatsCompose { laid: group }
-        | Bindings::Heat { heat: group }
-        | Bindings::DepthCopy { copy: group }
-        | Bindings::Custom { group, .. } => {
-            vec![group]
-        }
-        Bindings::VectorPixels {
-            overlay,
-            features,
-            pixels,
-        } => vec![overlay, features, pixels],
-        Bindings::Points { points } | Bindings::VectorGround { points } => vec![points],
-        Bindings::Edl { edl } => vec![edl],
-        Bindings::Volumes {
-            overlay,
-            features,
-            heights,
-        } => vec![overlay, features, heights],
-        Bindings::Lines {
-            overlay,
-            features,
-            lines,
-        } => vec![overlay, features, lines],
-        Bindings::Circles {
-            overlay,
-            features,
-            circles,
-        } => vec![overlay, features, circles],
-        Bindings::Ground { ground } => vec![ground],
-        Bindings::Own { group } | Bindings::Shade { shade: group } => vec![group],
-        Bindings::None => Vec::new(),
-    }
-}
-
 /// A list and what its handles name, as a pass draws them
 type Listed<'a> = (&'a DrawList, &'a dyn Resources);
 
 /// Samples a pixel of a pass's attachments: its target's one, the frame's `SAMPLES`
-const fn samples(drawn: &Drawn<'_, View>) -> usize {
+const fn samples(drawn: &Drawn<'_, View>) -> u32 {
     if drawn.target.is_some() { 1 } else { SAMPLES }
 }
 
@@ -290,78 +122,6 @@ fn read_back(
 
     // SAFETY: the buffer holds `bytes` bytes, shared with the CPU, the GPU done with it
     Ok(unsafe { std::slice::from_raw_parts(read.contents().cast::<u8>().as_ptr(), bytes) }.to_vec())
-}
-
-/// Binds a span's vertex buffers: its mesh's vertices whole over indices, else its instances from the span's `first`
-/// (`stride` a step of the first buffer; none for a triangle over the screen), and of instances alone a second
-/// buffer's from it too (a line's pieces in space, their heights)
-fn bind_span(
-    encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
-    objects: &Objects,
-    (material, mesh): (Material, &Mesh<'_>),
-    (first, stride): (u32, usize),
-) {
-    let offset = if mesh.indices.is_some() {
-        0
-    } else {
-        first as usize * stride
-    };
-
-    if let Some(vertices) = mesh.vertices {
-        // SAFETY: the mesh's vertices at the slot the pipeline reads them from, the offset within them (the list's
-        // spans are the mesh's own)
-        unsafe {
-            encoder.setVertexBuffer_offset_atIndex(Some(objects.buffer(vertices)), offset, vertex_buffer(0) as usize);
-        }
-    }
-    // The last buffer whole (a model's features or skin, a 3D tile's features)
-    if let Some(more) = mesh.more {
-        let slot = material.vertices().buffers.len().saturating_sub(1) as u8;
-
-        // SAFETY: the material's last buffer at its slot, whole
-        unsafe {
-            encoder.setVertexBuffer_offset_atIndex(Some(objects.buffer(more)), 0, vertex_buffer(slot) as usize);
-        }
-    }
-    if let (None, Some(second)) = (mesh.indices, mesh.instances) {
-        let second_stride = material.vertices().buffers.get(1).map_or(0, |b| b.stride as usize);
-
-        // SAFETY: the second buffer at its slot, the span's offset within it (as many as the first's)
-        unsafe {
-            encoder.setVertexBuffer_offset_atIndex(
-                Some(objects.buffer(second)),
-                first as usize * second_stride,
-                vertex_buffer(1) as usize,
-            );
-        }
-    }
-}
-
-/// The instances of `draw`: a second buffer's bound from the draw's first at its slot (as wgpu's backend), drawn from
-/// 0; else the draw's own (first, count)
-fn instances(
-    encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
-    objects: &Objects,
-    (material, draw, mesh): (Material, &Draw, &Mesh<'_>),
-) -> (u32, u32) {
-    // Over indices only: of instances alone, the second buffer is bound per span (`encode`)
-    match mesh.instances.filter(|_| mesh.indices.is_some()) {
-        Some(instances) => {
-            let stride = material.vertices().buffers[1].stride as usize;
-
-            // SAFETY: the instances at the slot the pipeline reads its second buffer from, the offset within them (the
-            // draw's own)
-            unsafe {
-                encoder.setVertexBuffer_offset_atIndex(
-                    Some(objects.buffer(instances)),
-                    draw.instances.0 as usize * stride,
-                    vertex_buffer(1) as usize,
-                );
-            }
-            (0, draw.instances.1 - draw.instances.0)
-        }
-        None => (draw.instances.0, draw.instances.1 - draw.instances.0),
-    }
 }
 
 /// The pass of a node drawing into `target`: its layer, what it does with its depth (`offscreen`)
@@ -446,24 +206,6 @@ fn offscreen(
     }
 
     pass
-}
-
-/// A material's module and its steps in a pass, into attachments of `samples` a pixel
-struct Steps {
-    material: Material,
-    pass: Pass,
-    samples: usize,
-    /// Cut by the clipping volume (`Material::clipped`, its `CLIPPED` override 1)
-    clipped: bool,
-    translated: Translated,
-    pipelines: Vec<Pipeline>,
-}
-
-/// The empty textures bound where a scene leaves a slot empty, by kind
-struct Empties {
-    float: MetalTexture,
-    uint: MetalTexture,
-    float_array: MetalTexture,
 }
 
 /// The textures of a frame of a size, kept from one to the next: its samples, its resolved colors and its depth, then
@@ -568,12 +310,12 @@ pub struct Renderer {
     /// The frames presented timed (`set_timing`): their number, the last one's commands until the GPU is done with
     /// them, the last time measured (its number, ms)
     timing: Timing,
-    empties: Empties,
-    /// The samplers: linear, compared (a depth map's, `Slot::Comparison`) and of the nearest texel (`Slot::Nearest`)
-    linear: Retained<ProtocolObject<dyn MTLSamplerState>>,
-    compare: Retained<ProtocolObject<dyn MTLSamplerState>>,
-    nearest: Retained<ProtocolObject<dyn MTLSamplerState>>,
-    steps: RefCell<Vec<Steps>>,
+    /// The samplers and the empty textures a group leaving a binding empty takes
+    defaults: Defaults,
+    /// The pipelines' maker on the device, the frame's colors `COLOR`
+    backend: MetalPipelines,
+    /// The materials' pipelines made so far
+    pipelines: RefCell<MaterialPipelines<MetalPipelines>>,
     /// The compute kernels' module (the 3D Tiles' splats': one for every kernel), plain and cut by the clipping volume
     /// (`CLIPPED` 1: `Kernel::clipped`), each made with the first kernel of it, and the pipelines of the kernels
     /// dispatched so far, plain or cut
@@ -583,85 +325,18 @@ pub struct Renderer {
     compute_view: RefCell<Option<Buffer>>,
 }
 
-/// A texture of `size` (one of an array's layers), `samples` a pixel
-fn texture(
-    device: &ProtocolObject<dyn MTLDevice>,
-    (format, kind, usage): (MTLPixelFormat, MTLTextureType, MTLTextureUsage),
-    (width, height): (u32, u32),
-    samples: usize,
-) -> MetalTexture {
-    let descriptor = MTLTextureDescriptor::new();
-
-    descriptor.setTextureType(kind);
-    descriptor.setPixelFormat(format);
-    // SAFETY: a size and a sample count every Apple GPU takes (the frame's, 1 × 1, 1 or 4 samples)
-    unsafe {
-        descriptor.setWidth(width as usize);
-        descriptor.setHeight(height as usize);
-        descriptor.setSampleCount(samples);
-    }
-    descriptor.setUsage(usage);
-    descriptor.setStorageMode(MTLStorageMode::Private);
-    device
-        .newTextureWithDescriptor(&descriptor)
-        .unwrap_or_else(|| panic!("a texture of {width} × {height}"))
-}
-
 impl Renderer {
-    /// The sampler of a sampler's slot: compared, of the nearest texel, else linear
-    fn sampler(&self, slot: Slot) -> &ProtocolObject<dyn MTLSamplerState> {
-        match slot {
-            Slot::Comparison(_) => &self.compare,
-            Slot::Nearest(_) => &self.nearest,
-            _ => &self.linear,
-        }
-    }
-
     /// A renderer on the system's device; none without Metal
     #[must_use]
     pub fn new() -> Option<Self> {
         let device = Device::new()?;
         let queue = device.queue();
         let memory = Memory::new(&device, &queue);
-        let metal = device.metal();
-        let read = MTLTextureUsage::ShaderRead;
-        let empties = Empties {
-            float: texture(metal, (COLOR, MTLTextureType::Type2D, read), (1, 1), 1),
-            uint: texture(
-                metal,
-                (MTLPixelFormat::RGBA8Uint, MTLTextureType::Type2D, read),
-                (1, 1),
-                1,
-            ),
-            float_array: texture(
-                metal,
-                (MTLPixelFormat::R32Float, MTLTextureType::Type2DArray, read),
-                (1, 1),
-                1,
-            ),
+        let defaults = Defaults::new(device.metal())?;
+        let backend = MetalPipelines {
+            device: device.clone(),
+            frame: COLOR,
         };
-        let sampler = MTLSamplerDescriptor::new();
-
-        sampler.setMinFilter(MTLSamplerMinMagFilter::Linear);
-        sampler.setMagFilter(MTLSamplerMinMagFilter::Linear);
-        // Between the mipmaps of an image that has some (a model's), as wgpu's models' sampler; one of a single level
-        // read as before
-        sampler.setMipFilter(MTLSamplerMipFilter::Linear);
-
-        let linear = metal.newSamplerStateWithDescriptor(&sampler)?;
-
-        sampler.setMipFilter(MTLSamplerMipFilter::NotMipmapped);
-
-        // The sun's map read as wgpu's backend compares it: linear, nearer or as near
-        sampler.setCompareFunction(MTLCompareFunction::LessEqual);
-
-        let compare = metal.newSamplerStateWithDescriptor(&sampler)?;
-        let nearest_sampler = MTLSamplerDescriptor::new();
-
-        nearest_sampler.setMinFilter(MTLSamplerMinMagFilter::Nearest);
-        nearest_sampler.setMagFilter(MTLSamplerMinMagFilter::Nearest);
-
-        let nearest = metal.newSamplerStateWithDescriptor(&nearest_sampler)?;
 
         Some(Self {
             device,
@@ -675,11 +350,9 @@ impl Renderer {
             frame: RefCell::default(),
             counts: std::cell::Cell::default(),
             timing: Timing::default(),
-            empties,
-            linear,
-            compare,
-            nearest,
-            steps: RefCell::default(),
+            defaults,
+            backend,
+            pipelines: RefCell::default(),
             kernel_modules: RefCell::default(),
             kernels: RefCell::default(),
             compute_view: RefCell::default(),
@@ -836,8 +509,20 @@ impl Renderer {
             .ok_or("the copy's encoder")?;
 
         encoder.setRenderPipelineState(&pipeline.state);
-        self.bind(&encoder, translated, 0, &Group::new(view, &[]));
-        self.bind(&encoder, translated, 1, &Group::new(uniforms, &[Some(frame)]));
+        let objects = self.memory.objects();
+
+        bind(
+            &encoder,
+            (&objects, &self.defaults),
+            (translated, 0),
+            &Group::new(view, &[]),
+        );
+        bind(
+            &encoder,
+            (&objects, &self.defaults),
+            (translated, 1),
+            &Group::new(uniforms, &[Some(frame)]),
+        );
         // SAFETY: a triangle over the screen, its corners from their number
         unsafe {
             encoder.drawPrimitives_vertexStart_vertexCount(pipeline.primitive, 0, 3);
@@ -917,7 +602,9 @@ impl Renderer {
         self.write_pick_views((view, &NO_CLIP), layers.len())?;
         for (list, _) in ground.iter().chain(layers) {
             for (material, _) in list.runs() {
-                self.make(material, Pass::Pick, (1, false))?;
+                self.pipelines
+                    .borrow_mut()
+                    .make(&self.backend, (material, Pass::Pick), (1, false))?;
             }
         }
         self.memory.flush();
@@ -937,25 +624,29 @@ impl Renderer {
                 },
             )),
         );
-        let encoder = Frame::begin(&commands, &pass)?;
-        let mut frame = Frame {
-            commands: commands.clone(),
-            pass,
-            encoder,
-            marked: false,
-            reference: 0,
-            samples: 1,
-            clipped: false,
-        };
+        let objects = self.memory.objects();
+        let mut encoder = MetalPass::new(&commands, pass, (&objects, &self.defaults), size)?;
+        let mut stencil = StencilUse::default();
         let views = self.pick_views.borrow();
+        let pipelines = self.pipelines.borrow();
+        // The relief's depth drawn with the first layer's view, each layer with its own
+        let drawn = ground
+            .iter()
+            .map(|ground| (ground, &views[0]))
+            .chain(layers.iter().zip(views.iter()));
 
-        if let Some((list, resources)) = ground {
-            self.encode(&mut frame, (list, resources), (Pass::Pick, &views[0]))?;
+        for ((list, resources), view) in drawn {
+            let encoding = Encoding {
+                pipelines: &pipelines,
+                samples: 1,
+                clipped: false,
+                view,
+            };
+
+            encode_list(&mut encoder, &mut stencil, (list, *resources), (Pass::Pick, &encoding))?;
         }
-        for ((list, resources), view) in layers.iter().zip(views.iter()) {
-            self.encode(&mut frame, (list, *resources), (Pass::Pick, view))?;
-        }
-        frame.encoder.endEncoding();
+        encoder.end();
+        drop(objects);
 
         let pixels = read_back(metal, &commands, (&color, size))?;
         let row = size.0 as usize * 4;
@@ -1046,7 +737,11 @@ impl Renderer {
         self.write_copy_views(node);
         // A picking pass's layers each with its ordinal (the features' ids the effects read)
         for part in node.parts.iter().filter(|p| p.pass == Pass::Pick) {
-            let layers = part.lists.iter().filter(|l| draws_colors(l.list, Pass::Pick)).count();
+            let layers = part
+                .lists
+                .iter()
+                .filter(|l| encode::draws_colors(l.list, Pass::Pick))
+                .count();
 
             self.write_pick_views((node.view, &node.clip), layers)?;
         }
@@ -1054,7 +749,11 @@ impl Renderer {
         for part in &node.parts {
             for FrameList { list, .. } in &part.lists {
                 for (material, _) in list.runs() {
-                    self.make(material, part.pass, (samples(node), cuts(&node.clip)))?;
+                    self.pipelines.borrow_mut().make(
+                        &self.backend,
+                        (material, part.pass),
+                        (samples(node), cuts(&node.clip)),
+                    )?;
                 }
             }
         }
@@ -1074,7 +773,7 @@ impl Renderer {
     ) -> Result<Encoded, String> {
         self.frame_textures((width, height))?;
         self.counts.set((0, 0));
-        self.sweep_custom();
+        self.pipelines.borrow_mut().sweep_custom();
 
         let (color, resolved, depth, frame_image, effect_images) = {
             let kept = self.frame.borrow();
@@ -1119,58 +818,16 @@ impl Renderer {
                 Some(target) => node_pass(&objects, target)?,
                 None => frame_pass.take().ok_or("the frame drawn by one node")?,
             };
-            let encoder = Frame::begin(&commands, &pass)?;
-
-            self.count(1, 0);
-
-            let mut frame = Frame {
-                commands: commands.clone(),
-                pass,
-                encoder,
-                marked: false,
-                reference: 0,
-                samples: samples(node),
-                clipped: cuts(&node.clip),
+            let mut encoder = MetalPass::new(&commands, pass, (&objects, &self.defaults), (width, height))?;
+            let views = NodeViews {
+                view,
+                picks: &self.pick_views.borrow(),
+                copies: &self.copy_views.borrow(),
             };
 
-            let pick_views = self.pick_views.borrow();
-            let copy_views = self.copy_views.borrow();
-
-            for part in &node.parts {
-                // In a picking pass, each layer drawing colors its view of its ordinal, the relief's depth the first's
-                let mut ordinal = 0;
-
-                for &FrameList {
-                    list,
-                    resources,
-                    layering,
-                } in &part.lists
-                {
-                    let view = if part.pass == Pass::Pick {
-                        let at = ordinal;
-
-                        if draws_colors(list, Pass::Pick) {
-                            ordinal += 1;
-                        }
-                        pick_views.get(at).ok_or("a picking pass's views")?
-                    } else {
-                        view
-                    };
-
-                    // In its columns of the swipe, on the frame; on each copy of the world after its view, repeating
-                    let columns = layering.columns.filter(|_| node.target.is_none());
-                    let copies = if layering.repeats { part.copies.len() } else { 0 };
-                    let views = std::iter::once(view).chain(copy_views.iter().take(copies));
-
-                    self.encode_laid(
-                        &mut frame,
-                        (list, resources),
-                        (part.pass, views),
-                        (columns, (width, height)),
-                    )?;
-                }
-            }
-            frame.encoder.endEncoding();
+            encode::encode_node(&mut encoder, node, views, (&self.pipelines.borrow(), samples(node)))?;
+            self.count(1, encoder.draws);
+            encoder.end();
         }
         drop(objects);
 
@@ -1181,28 +838,6 @@ impl Renderer {
         self.memory.encode_reads(&commands);
 
         Ok((commands, resolved, output))
-    }
-
-    /// `list` encoded from each of `views` (its view, the copies of the world), in `columns` of the frame of `size` if
-    /// any (a layer of the swipe)
-    fn encode_laid<'v>(
-        &self,
-        frame: &mut Frame,
-        list: (&DrawList, &dyn Resources),
-        (pass, views): (Pass, impl Iterator<Item = &'v Buffer>),
-        (columns, size): (Option<[f32; 2]>, (u32, u32)),
-    ) -> Result<(), String> {
-        if columns.is_some() {
-            frame.encoder.setScissorRect(scissor(columns, size));
-        }
-        for view in views {
-            self.encode(frame, list, (pass, view))?;
-        }
-        if columns.is_some() {
-            frame.encoder.setScissorRect(scissor(None, size));
-        }
-
-        Ok(())
     }
 
     /// The views' uniforms of the copies of the world `node`'s parts draw again on (the frame's), written
@@ -1226,15 +861,6 @@ impl Renderer {
                 )),
             );
         }
-    }
-
-    /// Lets go the pipelines of the custom materials no layer holds any more (`custom::in_use`): their modules and
-    /// pipelines freed, made again if one comes back
-    fn sweep_custom(&self) {
-        self.steps.borrow_mut().retain(|steps| match steps.material {
-            Material::Custom(id) => isard_graphic_engine::renderer::custom::in_use(id),
-            _ => true,
-        });
     }
 
     /// Counts `passes` render passes and `draws` draw calls more into the frame encoded
@@ -1318,8 +944,18 @@ impl Renderer {
                 .ok_or("an effect's encoder")?;
 
             encoder.setRenderPipelineState(&pipeline.state);
-            self.bind(&encoder, translated, 0, &Group::new(view, &[]));
-            self.bind(&encoder, translated, 1, &effect.group(input));
+            bind(
+                &encoder,
+                (&objects, &self.defaults),
+                (translated, 0),
+                &Group::new(view, &[]),
+            );
+            bind(
+                &encoder,
+                (&objects, &self.defaults),
+                (translated, 1),
+                &effect.group(input),
+            );
             // SAFETY: a triangle over the screen, its corners from their number
             unsafe {
                 encoder.drawPrimitives_vertexStart_vertexCount(pipeline.primitive, 0, 3);
@@ -1451,186 +1087,6 @@ impl Renderer {
         Ok(())
     }
 
-    /// The pipelines of `material`'s steps in `pass` into attachments of `samples` a pixel, made the first time; `clip`,
-    /// cut by the clipping volume when it reads it (`Material::clipped`)
-    fn make(&self, material: Material, pass: Pass, (samples, clip): (usize, bool)) -> Result<(), String> {
-        let clipped = clip && material.clipped();
-
-        if self
-            .steps
-            .borrow()
-            .iter()
-            .any(|s| s.material == material && s.pass == pass && s.samples == samples && s.clipped == clipped)
-        {
-            return Ok(());
-        }
-
-        let constants: Vec<(&str, f64)> = material
-            .constants()
-            .iter()
-            .copied()
-            .chain(
-                material
-                    .clipped()
-                    .then_some(("CLIPPED", if clipped { 1.0 } else { 0.0 })),
-            )
-            .collect();
-        let translated = translate(&material.shader().source(), &constants)?;
-        let library = self.device.library(&translated.source)?;
-        // A layer's targets off the frame: its colors and its depth or none (`Material::offscreen`), the frame's and the
-        // others' one color and a depth
-        let (colors, depth): (Vec<MTLPixelFormat>, bool) = if pass == Pass::Offscreen {
-            let offscreen = material.offscreen();
-
-            (
-                offscreen.colors.iter().map(|&format| pixel_format(format)).collect(),
-                offscreen.depth.is_some(),
-            )
-        } else {
-            (vec![COLOR], true)
-        };
-        let pipelines = material
-            .steps(pass)
-            .iter()
-            .map(|step| {
-                pipeline(
-                    &self.device,
-                    &library,
-                    &translated,
-                    (material.vertices(), (samples, &colors), depth),
-                    step,
-                )
-            })
-            .collect::<Result<_, _>>()?;
-
-        self.steps.borrow_mut().push(Steps {
-            material,
-            pass,
-            samples,
-            clipped,
-            translated,
-            pipelines,
-        });
-
-        Ok(())
-    }
-
-    /// `list`'s draws in `pass`: each run with its material's steps (the stencil prepared for each: `Frame::stencil`),
-    /// each draw with its mesh, groups and spans (of indices, or of instances bound from the first, as wgpu's backend)
-    fn encode(
-        &self,
-        frame: &mut Frame,
-        (list, resources): (&DrawList, &dyn Resources),
-        (pass, view): (Pass, &Buffer),
-    ) -> Result<(), String> {
-        if !list.draws_in(pass) {
-            return Ok(());
-        }
-
-        let objects = self.memory.objects();
-        let steps = self.steps.borrow();
-        let leveled = |stencil| matches!(stencil, Stencil::Level | Stencil::Leveled);
-        // Each draw its reference: the levels', and the marks'
-        let referenced = |stencil| {
-            matches!(
-                stencil,
-                Stencil::Level
-                    | Stencil::Leveled
-                    | Stencil::Mark
-                    | Stencil::Marked
-                    | Stencil::MaskJoin
-                    | Stencil::MaskCleared
-            )
-        };
-
-        if list
-            .runs()
-            .any(|(material, _)| material.steps(pass).iter().any(|step| leveled(step.stencil)))
-        {
-            frame.own_stencil()?;
-        }
-        for (material, draws) in list.runs() {
-            let Some(steps) = steps.iter().find(|s| {
-                s.material == material
-                    && s.pass == pass
-                    && s.samples == frame.samples
-                    && s.clipped == (frame.clipped && material.clipped())
-            }) else {
-                continue;
-            };
-
-            // A step of the first buffer; none for a triangle over the screen
-            let stride = material.vertices().buffers.first().map_or(0, |b| b.stride as usize);
-
-            for pipeline in &steps.pipelines {
-                frame.stencil(pipeline.stencil)?;
-
-                let encoder = &*frame.encoder;
-
-                encoder.setRenderPipelineState(&pipeline.state);
-                encoder.setDepthStencilState(Some(&pipeline.depth));
-                encoder.setFrontFacingWinding(pipeline.winding);
-                encoder.setCullMode(pipeline.cull);
-                for draw in draws {
-                    let (Some(mesh), Some(bindings)) = (resources.mesh(draw), resources.bindings(draw)) else {
-                        continue;
-                    };
-                    let groups = groups_of(&bindings);
-                    // The view at group 0, the bindings after it; else the bindings from 0 (`Material::view`)
-                    let first = u32::from(material.view());
-
-                    if material.view() {
-                        self.bind(encoder, &steps.translated, 0, &Group::new(view, &[]));
-                    }
-                    for (group, bound) in (first..).zip(&groups) {
-                        self.bind(encoder, &steps.translated, group, bound);
-                    }
-
-                    let (base, count) = instances(encoder, &objects, (material, draw, &mesh));
-
-                    if referenced(pipeline.stencil) {
-                        encoder.setStencilReferenceValue(u32::from(draw.reference));
-                    }
-
-                    for span in list.spans(draw) {
-                        bind_span(encoder, &objects, (material, &mesh), (span.first, stride));
-                        self.count(0, 1);
-                        match mesh.indices {
-                            // SAFETY: indices within the mesh's, instances as given
-                            Some(indices) => unsafe {
-                                encoder.drawIndexedPrimitives_indexCount_indexType_indexBuffer_indexBufferOffset_instanceCount_baseVertex_baseInstance(
-                                    pipeline.primitive,
-                                    (span.end - span.first) as usize,
-                                    if mesh.short {
-                                        MTLIndexType::UInt16
-                                    } else {
-                                        MTLIndexType::UInt32
-                                    },
-                                    objects.buffer(indices),
-                                    span.first as usize * if mesh.short { 2 } else { 4 },
-                                    count as usize,
-                                    0,
-                                    base as usize,
-                                );
-                            },
-                            // SAFETY: the instances bound above, each the span's vertices
-                            None => unsafe {
-                                encoder.drawPrimitives_vertexStart_vertexCount_instanceCount(
-                                    pipeline.primitive,
-                                    span.vertices.0 as usize,
-                                    (span.vertices.1 - span.vertices.0) as usize,
-                                    (span.end - span.first) as usize,
-                                );
-                            },
-                        }
-                    }
-                }
-            }
-        }
-
-        Ok(())
-    }
-
     /// A group of the module bound at its slots for a kernel, as `bind` binds it for a draw
     fn bind_compute(
         &self,
@@ -1673,13 +1129,9 @@ impl Renderer {
                     let object: Option<Object> = (binding as usize)
                         .checked_sub(1)
                         .and_then(|i| bound.objects.get(i).copied().flatten());
-                    let texture = object.and_then(|o| objects.texture(o)).unwrap_or_else(|| {
-                        match translated.textures.get(&(group, binding)) {
-                            Some(TextureKind::Uint) => &self.empties.uint,
-                            Some(TextureKind::FloatArray) => &self.empties.float_array,
-                            _ => &self.empties.float,
-                        }
-                    });
+                    let texture = object
+                        .and_then(|o| objects.texture(o))
+                        .unwrap_or_else(|| self.defaults.texture(translated.textures.get(&(group, binding))));
 
                     // SAFETY: a texture of the kind the binding reads
                     unsafe {
@@ -1687,7 +1139,7 @@ impl Renderer {
                     }
                 }
                 Slot::Sampler(at) | Slot::Comparison(at) | Slot::Nearest(at) => {
-                    let sampler = self.sampler(slot);
+                    let sampler = self.defaults.sampler(slot);
 
                     // SAFETY: a sampler at a sampler slot
                     unsafe {
@@ -1733,97 +1185,5 @@ impl Renderer {
                 usize::from(translated.sizes),
             );
         }
-    }
-
-    /// A group of the module bound at its slots, for both stages: its uniforms (binding 0), its objects (bindings 1
-    /// on, an empty texture of the binding's kind where it has none), the linear sampler at its samplers
-    fn bind(
-        &self,
-        encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
-        translated: &Translated,
-        group: u32,
-        bound: &Group,
-    ) {
-        let objects = self.memory.objects();
-
-        for (&(_, binding), &slot) in translated.slots.range((group, 0)..(group + 1, 0)) {
-            match slot {
-                Slot::Buffer(at) => {
-                    // Its uniforms at binding 0, another buffer of the group by its number after (an effect's layers)
-                    let (buffer, offset): (&ProtocolObject<dyn MTLBuffer>, usize) = if binding == 0 {
-                        let Some(uniforms) = bound.uniforms else {
-                            continue;
-                        };
-
-                        (objects.buffer(uniforms), bound.offset.unwrap_or(0) as usize)
-                    } else {
-                        let Some(buffer) = bound
-                            .objects
-                            .get(binding as usize - 1)
-                            .copied()
-                            .flatten()
-                            .and_then(|o| objects.buffer_of(o))
-                        else {
-                            continue;
-                        };
-
-                        (buffer, 0)
-                    };
-
-                    // SAFETY: the group's uniforms (its slot at `offset`), as large as the module reads them (the
-                    // scene made them so)
-                    unsafe {
-                        encoder.setVertexBuffer_offset_atIndex(Some(buffer), offset, usize::from(at));
-                        encoder.setFragmentBuffer_offset_atIndex(Some(buffer), offset, usize::from(at));
-                    }
-                }
-                Slot::Texture(at) => {
-                    // The object of binding `i + 1` at `i` (`Group::objects`); a texture at binding 0 the group does not
-                    // bind (the 3D tiles' splats' data, declared beside their meshes' image): an empty one
-                    let object: Option<Object> = (binding as usize)
-                        .checked_sub(1)
-                        .and_then(|i| bound.objects.get(i).copied().flatten());
-                    let texture = object.and_then(|o| objects.texture(o)).unwrap_or_else(|| {
-                        match translated.textures.get(&(group, binding)) {
-                            Some(TextureKind::Uint) => &self.empties.uint,
-                            Some(TextureKind::FloatArray) => &self.empties.float_array,
-                            _ => &self.empties.float,
-                        }
-                    });
-
-                    // SAFETY: a texture of the kind the binding reads
-                    unsafe {
-                        encoder.setVertexTexture_atIndex(Some(texture), usize::from(at));
-                        encoder.setFragmentTexture_atIndex(Some(texture), usize::from(at));
-                    }
-                }
-                Slot::Sampler(at) | Slot::Comparison(at) | Slot::Nearest(at) => {
-                    let sampler = self.sampler(slot);
-
-                    // SAFETY: a sampler at a sampler slot, compared where the module compares
-                    unsafe {
-                        encoder.setVertexSamplerState_atIndex(Some(sampler), usize::from(at));
-                        encoder.setFragmentSamplerState_atIndex(Some(sampler), usize::from(at));
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// The scissor of the columns of a frame of `size` (device pixels from the left, from and to), the whole frame without
-/// them
-fn scissor(columns: Option<[f32; 2]>, (width, height): (u32, u32)) -> MTLScissorRect {
-    let [from, to] = columns.map_or([0, width], |[from, to]| {
-        let from = (from.max(0.0) as u32).min(width);
-
-        [from, (to.max(0.0) as u32).clamp(from, width)]
-    });
-
-    MTLScissorRect {
-        x: from as usize,
-        y: 0,
-        width: (to - from) as usize,
-        height: height as usize,
     }
 }

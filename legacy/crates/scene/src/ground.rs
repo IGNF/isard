@@ -215,6 +215,40 @@ impl Ground {
         list
     }
 
+    /// The relief of the frame's draws as one list, for its depth alone (a scene's depth, the picking pass): each
+    /// draw in relief, its tiles as instances; with `around`, the relief round a viewshed's observers too, where the
+    /// frame's leaves it out, and of the frame's only the tiles kept there (`draw_around`)
+    #[must_use]
+    pub fn relief_list(&self, view: &View, around: bool) -> DrawList {
+        let material = Material::Ground { lifted: true };
+        let indices = indices(true, view);
+        let mut list = DrawList::default();
+
+        list.clear(material.passes());
+        for (k, draw) in self.draws.iter().enumerate() {
+            if !draw.lifted || (draw.around && !around) {
+                continue;
+            }
+
+            let all = 0..draw.count;
+            let drawn = match &draw.kept {
+                Some(kept) if around => kept.as_slice(),
+                _ => std::slice::from_ref(&all),
+            };
+
+            for run in drawn {
+                list.push_instanced(
+                    material,
+                    (Handle(k as u32), Handle(k as u32)),
+                    (indices.start, indices.end),
+                    (draw.first + run.start, draw.first + run.end),
+                );
+            }
+        }
+
+        list
+    }
+
     /// A new frame: no draw recorded
     pub fn begin_frame(&mut self) {
         self.data.clear();

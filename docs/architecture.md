@@ -47,7 +47,7 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
   implements.
 - **The GPU's adapters**: `legacy/crates/renderers/wgpu` (the browser's WebGPU, and Vulkan, DirectX 12 or Metal
   natively) and `legacy/crates/renderers/metal` (Metal without wgpu), on the backends of `isard-rhi`
-  (`crates/systems/rhi`: each API's device, memory and pipelines). Each turns the draw lists and the frame's graph
+  (`crates/systems/rhi`: each API's device, memory, pipelines and render pass's commands, `encode`). Each turns the draw lists and the frame's graph
   into its API's buffers, textures, pipelines and passes, from the same WGSL; they alone hold GPU objects, and draw the
   same frame (the native scenes compared image by image).
 - **The browser's and the developer's side**: `packages/typescript`. The API an application calls, the canvas and its
@@ -142,7 +142,7 @@ It ships as ten WebAssembly modules, each loaded only when needed (sizes near th
 
 | Module                  | Size (gzip) | Loaded                                                                                                                                                                                                                                                                            |
 | ----------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `isard_webgpu_bg.wasm`  | ~827 KB     | by every map: the engine, 3D Tiles included                                                                                                                                                                                                                                       |
+| `isard_webgpu_bg.wasm`  | ~851 KB     | by every map: the engine, 3D Tiles included                                                                                                                                                                                                                                       |
 | `isard_points_bg.wasm`  | ~68 KB      | in the decoding workers, with the first point cloud node: the LAZ decoder (COPC, EPT), Potree's DEFAULT nodes                                                                                                                                                                     |
 | `isard_potree_bg.wasm`  | ~155 KB     | in the decoding workers, with the first BROTLI Potree node: the same with Brotli and its dictionary                                                                                                                                                                               |
 | `isard_tiles3d_bg.wasm` | ~99 KB      | in the decoding workers, with the first tile of a 3D Tiles layer or a model: its content decoded for the GPU (b3dm, glb, pnts, meshopt), the engine then only uploading it                                                                                                        |
@@ -199,7 +199,10 @@ refresh, as a page's.
 Every WGSL module is assembled in one place, the engine (`isard_graphic_engine::shaders`: a `Shader` each, one source
 for every renderer, validated with naga without a GPU as WebGPU takes them and translated to MSL by its tests), made by
 wgpu's renderer in one place (`render::shaders`) and translated by the Metal backend with naga
-(`isard_rhi::metal::shaders`). The view's uniforms are the renderer's too (`isard_graphic_engine::renderer::view`).
+(`isard_rhi::metal::shaders`). What each module declares (its groups, their bindings, which entry point reads each) is
+read by naga when the code is written, into `isard_graphic_engine::shaders::reflected` (a generated file the tests
+check; a custom material's from its description), and the backends make the groups' layouts from it: the web's engine
+ships no shader parser. The view's uniforms are the renderer's too (`isard_graphic_engine::renderer::view`).
 
 ## The SDK
 
@@ -345,7 +348,7 @@ buffer, mapped asynchronously (`map_async`) and read a frame or two later, so th
                  ├─ labels placed, the top layer first, in one collision grid (isard_core::cartography::symbols::collision)
                  ├─ the layers prepared (legacy/crates/scene): each its draw list in the core's types, its memory by handle;
                  │  the dispatches run (a 3D tile's splats sorted and projected)
-                 ├─ the frame's graph walked (isard_scene::graph::walk over isard_graphic_engine::renderer::graph::FRAME),
+                 ├─ the frame's graph walked (isard_graphic_engine::renderer::frame::walk over isard_graphic_engine::renderer::graph::FRAME),
                  │  each node encoded by the backend, wgpu or Metal alike, in its order:
                  │    the depths first: the relief's, the sun's map, the scene's, the layers' off-frame targets
                  │      (a point cloud's lit points), the viewsheds' cubes and the projectors'
@@ -455,7 +458,7 @@ it is today, where it goes, and why.
   (`isard_rhi::memory`): buffers, tables and images made and written from the bytes the layer already has, held
   by owned handles that go back to the backend when dropped (freed at the next frame, once no list names them), the
   groups binding them made and kept by the backend (`render::draw::memory`). The frame's passes, what each reads and
-  writes, are described in `isard_graphic_engine::renderer::graph` (`FRAME`) and walked by the scene (`isard_scene::graph::walk`)
+  writes, are described in `isard_graphic_engine::renderer::graph` (`FRAME`) and walked by the scene (`isard_graphic_engine::renderer::frame::walk`)
   into the nodes each backend encodes in order. What the scene does not describe yet stays wgpu's, with its own
   pipelines, at its place in the graph: parts of the ground's and the backdrop's passes, the effects, the viewsheds,
   the panoramas and projectors, the immersive sessions, the page's custom layers.

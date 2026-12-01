@@ -153,6 +153,12 @@ impl DepthCopy {
         &self.list
     }
 
+    /// Its list and what its handles name, as the frame's walk takes them
+    #[must_use]
+    pub fn listed(&self) -> isard_graphic_engine::renderer::graph::Listed<'_> {
+        (&self.list, self as &dyn Resources).into()
+    }
+
     /// The last copy's depth (0 to 1) under a device pixel, and the view it was drawn with; None where nothing was
     /// drawn
     #[must_use]

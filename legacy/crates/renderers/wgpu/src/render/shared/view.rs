@@ -2,47 +2,74 @@
 
 use isard_graphic_engine::renderer::view::ViewUniforms;
 pub use isard_graphic_engine::renderer::view::{Clip, NO_CLIP};
+use isard_rhi::memory::Buffer;
+use isard_rhi::wgpu::memory::Memory;
 
-/// The view's uniform buffer and its bind group
-pub struct ViewBinding {
-    buffer: wgpu::Buffer,
-    /// Its layout, group 0 of the pipelines that read it
-    pub layout: wgpu::BindGroupLayout,
+/// A view's uniform buffer, kept by the memory too (the draw lists' groups bind it by handle), and its bind group
+pub struct ViewGroup {
+    pub buffer: wgpu::Buffer,
+    pub uniforms: Buffer,
     pub group: wgpu::BindGroup,
 }
 
-impl ViewBinding {
-    pub fn new(device: &wgpu::Device) -> Self {
-        let (buffer, layout, group) = crate::render::uniforms(device, "view", size_of::<ViewUniforms>() as u64);
-
-        Self { buffer, layout, group }
-    }
-
-    /// Writes the frame's view, cut by `clip`
-    pub fn write(&self, queue: &wgpu::Queue, view: &isard_core::view::camera::View, clip: &Clip) {
-        write_as(queue, &self.buffer, view, (0, false), clip);
-    }
-
-    /// A group of the view with its own buffer (`write_as`): for the layer of `ordinal` (1 to 255) in a picking pass
-    /// (`pick_color`), a copy of the world (`View::copy`)
-    pub fn separate_group(&self, device: &wgpu::Device) -> (wgpu::Buffer, wgpu::BindGroup) {
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("view, separate"),
+impl ViewGroup {
+    /// A view's buffer and its group of `layout`, its buffer kept by `memory`
+    pub fn new(memory: &Memory, layout: &wgpu::BindGroupLayout, label: &str) -> Self {
+        let buffer = memory.device().create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
             size: size_of::<ViewUniforms>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("view, separate"),
-            layout: &self.layout,
+        let group = memory.device().create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some(label),
+            layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: buffer.as_entire_binding(),
             }],
         });
 
-        (buffer, group)
+        Self {
+            uniforms: memory.keep_buffer(buffer.clone()),
+            buffer,
+            group,
+        }
     }
+}
+
+/// The frame's view and the layout of a view's group, group 0 of the pipelines that read it
+pub struct ViewBinding {
+    pub layout: wgpu::BindGroupLayout,
+    pub view: ViewGroup,
+}
+
+impl ViewBinding {
+    /// The frame's view, kept by `memory`
+    pub fn new(memory: &Memory) -> Self {
+        let layout = view_layout(memory.device());
+
+        Self {
+            view: ViewGroup::new(memory, &layout, "view"),
+            layout,
+        }
+    }
+
+    /// Writes the frame's view, cut by `clip`
+    pub fn write(&self, queue: &wgpu::Queue, view: &isard_core::view::camera::View, clip: &Clip) {
+        write_as(queue, &self.view.buffer, view, (0, false), clip);
+    }
+
+    /// A view with its own buffer (`write_as`): for the layer of `ordinal` (1 to 255) in a picking pass
+    /// (`pick_color`), a copy of the world (`View::copy`), the sun's, a viewshed's face
+    pub fn separate_group(&self, memory: &Memory) -> ViewGroup {
+        ViewGroup::new(memory, &self.layout, "view, separate")
+    }
+}
+
+/// The layout of a view's group
+pub fn view_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    crate::render::uniform_layout(device, "view", Some(size_of::<ViewUniforms>() as u64))
 }
 
 /// Writes a view into `buffer`, `ordinal` the layer's in a picking pass (0: the frame), `off_camera`: another view than

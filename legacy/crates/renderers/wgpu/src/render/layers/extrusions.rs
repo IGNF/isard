@@ -1,9 +1,8 @@
 //! The extrusion layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the scene's
-//! (`isard_scene::city::extrusions`), drawn from its list by `render::draw` (its blocks' pipelines, `draw::blocks`).
+//! (`isard_scene::city::extrusions`), drawn from its list by `render::draw` through the renderer's `encode`.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use crate::render::draw::blocks;
 use crate::render::layers::network::NetworkLayer;
 use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::DrawList;
@@ -17,7 +16,7 @@ impl Layer for ExtrusionLayer {
         SceneLayer::prepare(self, &frame.scene())
     }
 
-    fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
+    fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         Some((SceneLayer::list(self).0, self))
     }
 
@@ -35,9 +34,6 @@ impl Engine {
     /// Never in practice: the layer starts empty
     #[wasm_bindgen(js_name = addExtrusions)]
     pub fn add_extrusions(&mut self) -> Result<u32, crate::host::Error> {
-        // The blocks' pipelines made with the first layer drawing them
-        blocks::Pipelines::of(&self.gpu.device, &self.shared);
-
         let layer = ExtrusionLayer::new(&self.shared.memory);
 
         Ok(self.add_layer(Box::new(layer)))

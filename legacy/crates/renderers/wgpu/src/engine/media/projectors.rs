@@ -43,7 +43,7 @@ struct Slot {
     opacity: f32,
     depth: wgpu::TextureView,
     image: Option<(wgpu::Texture, wgpu::TextureView)>,
-    view: (wgpu::Buffer, wgpu::BindGroup),
+    view: crate::render::shared::view::ViewGroup,
     uniforms: wgpu::Buffer,
     group: Option<(wgpu::TextureView, wgpu::BindGroup)>,
     from: Option<View>,
@@ -219,7 +219,7 @@ impl Engine {
 
             crate::render::shared::view::write_as(
                 &self.gpu.queue,
-                &slot.view.0,
+                &slot.view.buffer,
                 &from,
                 (0, true),
                 &crate::render::shared::view::NO_CLIP,
@@ -284,7 +284,8 @@ impl Engine {
             });
             let encode = Encode {
                 view,
-                view_group: &slot.view.1,
+                view_group: &slot.view.group,
+                view_uniforms: &slot.view.uniforms,
                 // The scene as it stands (`NO_CLIP`)
                 clipped: false,
                 ..*encode
@@ -328,7 +329,7 @@ impl Engine {
             opacity: opacity.clamp(0.0, 1.0),
             depth: side_texture(device, "projector depth", isard_rhi::wgpu::memory::SCENE_DEPTH_FORMAT),
             image: None,
-            view: self.view_binding.separate_group(device),
+            view: self.view_binding.separate_group(&self.shared.memory),
             uniforms: device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("projector"),
                 size: size_of::<ProjectUniforms>() as u64,

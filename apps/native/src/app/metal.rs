@@ -1,6 +1,6 @@
 //! The map drawn on Metal without wgpu (`--backend metal`, #528): the engine without a GPU (`isard_engine::map::Map`:
 //! its camera, its raster layers over the relief, its frame prepared) drawn by `isard-metal` from the frame's graph
-//! (`isard_scene::graph::walk`) into the window's `CAMetalLayer`. What it shows so far: the basemap over the relief,
+//! (`isard_graphic_engine::renderer::frame::walk`) into the window's `CAMetalLayer`. What it shows so far: the basemap over the relief,
 //! the sky and the globe, the buildings raised from OpenFreeMap's tiles (`buildings`, the same as on wgpu: they feed
 //! the map through `MapTarget`), moved with the mouse (a drag pans, the wheel zooms round the cursor, a right drag
 //! turns and tilts), lit by the sun of a summer evening with its shadows (`isard_scene::shadows`), with the labels of
@@ -21,13 +21,13 @@ use isard_engine::navigation::Ground;
 use isard_engine::probe::{CameraProbes, Probe, SIDE, Solid};
 use isard_engine::raster::{DrawContext, RasterOptions, RasterSource, terrain_geoid, terrain_levels};
 use isard_graphic_engine::renderer::draw::Resources;
+use isard_graphic_engine::renderer::frame::{Scene, Targets, depth_node, walk};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_metal::draw::Renderer;
 use isard_metal::raster::HostImages;
 use isard_rhi::memory::{Gpu, Image, TargetFormat};
 use isard_scene::backdrop::Backdrop;
 use isard_scene::depth_copy::{DepthCopy, Due};
-use isard_scene::graph::{Scene, Targets, depth_node, walk};
 use isard_scene::ground::{Grid, Look};
 use isard_scene::shadows::{Shadows, Sun};
 use isard_system::native::{Network, cache_folder};
@@ -620,12 +620,12 @@ impl Drawing {
         let depth_copy = self.depth_copy.borrow();
         let scene = Scene {
             view: &view,
-            backdrop: Some(&self.backdrop),
+            backdrop: Some(self.backdrop.listed()),
             layers,
             copies: &[],
             ground: Vec::new(),
-            shadows: Some((&self.shadows, &sun_view)),
-            depth_copy: depth_copy.as_ref(),
+            shadows: Some(self.shadows.drawn(&sun_view)),
+            depth_copy: depth_copy.as_ref().map(DepthCopy::listed),
             clip: isard_graphic_engine::renderer::view::NO_CLIP,
         };
         let nodes = walk(&scene, &self.targets);

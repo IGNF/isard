@@ -24,8 +24,7 @@ pub struct Shared {
     pub view_layout: wgpu::BindGroupLayout,
     /// The overlays' group (1, `overlay`)
     pub overlay_layout: wgpu::BindGroupLayout,
-    /// The features' group (2, `features`), and a vector tile's (its uniforms a sublayer's, its line table)
-    pub features_layout: wgpu::BindGroupLayout,
+    /// A vector tile's features' group (2: its uniforms a sublayer's, its line table), of its fills' ids
     pub tile_features_layout: wgpu::BindGroupLayout,
     /// Linear, clamped: the ramps, the atlases
     pub linear: wgpu::Sampler,
@@ -34,11 +33,13 @@ pub struct Shared {
     pub empty_heights: wgpu::TextureView,
     /// An empty pool of a raster's tiles: bound without a raster draped (`draped`)
     pub empty_pool: wgpu::TextureView,
-    /// Empty glyph and icon atlases: bound before the page gives its own
-    pub empty_glyphs: wgpu::TextureView,
+    /// An empty icon atlas: bound before the page gives its own
     pub empty_icons: wgpu::TextureView,
-    /// The pipelines of the draw lists' materials (`draw`)
-    pub materials: draw::Materials,
+    /// The pipelines of the draw lists' materials on wgpu, each made the first time it is drawn in a pass (`draw`)
+    pub backend: isard_rhi::wgpu::encode::WgpuPipelines,
+    pub pipelines: std::cell::RefCell<
+        isard_graphic_engine::renderer::encode::MaterialPipelines<isard_rhi::wgpu::encode::WgpuPipelines>,
+    >,
     pub vectors: OnceCell<Rc<layers::vectors::Pipelines>>,
     pub tiles3d: OnceCell<Rc<layers::tiles3d::draw::Pipelines>>,
     /// The mipmaps of the still images thrown or laid in the scene (`engine::images::copy_image`), and the sampler
@@ -63,7 +64,6 @@ impl Shared {
             float_targets,
             view_layout: view_layout.clone(),
             overlay_layout: shared::overlay::bind_group_layout(device),
-            features_layout: layers::features::bind_group_layout(device, false),
             tile_features_layout: layers::features::bind_group_layout(device, true),
             linear: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("linear"),
@@ -74,9 +74,9 @@ impl Shared {
             empty_page: empty_texel(device, "empty page", wgpu::TextureFormat::Rgba8Uint),
             empty_heights: layers::raster::empty(device, wgpu::TextureFormat::R32Float),
             empty_pool: layers::raster::empty(device, wgpu::TextureFormat::Rgba8Unorm),
-            empty_glyphs: layers::raster::empty(device, wgpu::TextureFormat::R8Unorm),
             empty_icons: empty_texel(device, "empty icons", wgpu::TextureFormat::Rgba8Unorm),
-            materials: draw::Materials::default(),
+            backend: isard_rhi::wgpu::encode::WgpuPipelines::new(device, format),
+            pipelines: std::cell::RefCell::default(),
             vectors: OnceCell::new(),
             tiles3d: OnceCell::new(),
             #[cfg(target_arch = "wasm32")]
@@ -97,77 +97,18 @@ impl Shared {
         (self.format, self.samples)
     }
 
-    /// The color target of a pipeline drawing into the frame (blended as `ALPHA`), or into the picking pass
-    /// (`PICK_FORMAT`, not blended)
-    pub fn color_target(&self, pick: bool) -> wgpu::ColorTargetState {
-        wgpu::ColorTargetState {
-            format: if pick { PICK_FORMAT } else { self.format },
-            blend: (!pick).then_some(ALPHA),
-            write_mask: wgpu::ColorWrites::ALL,
-        }
-    }
-
     /// The samples a pixel of a pipeline drawing into the frame, or into the picking pass (1)
     pub fn multisample(&self, pick: bool) -> wgpu::MultisampleState {
         multisample(if pick { 1 } else { self.samples })
     }
 
-    /// A pipeline layout of these groups, after the view's
-    /// The pipelines of custom material `id` in `pass` (`clipped`: cut by the clipping volume), its module and steps made
-    /// when first asked; clones (a pipeline is a handle): the cache lets them go once no layer holds the material
-    pub fn custom_steps(
-        &self,
-        id: isard_graphic_engine::renderer::custom::CustomId,
-        pass: isard_graphic_engine::renderer::draw::Pass,
-        clipped: bool,
-    ) -> Vec<wgpu::RenderPipeline> {
-        let steps = self.materials.custom.borrow().get(&id).map(|c| c.steps.clone());
-        let steps = steps.unwrap_or_else(|| {
-            let device = self.memory.device();
-            let layout = Rc::new(custom_layout(
-                device,
-                isard_graphic_engine::renderer::custom::described(id),
-            ));
-            let pipeline_layout = self.pipeline_layout(device, "custom", &[&layout]);
-            // A family of one: its material named once, for as long as the program runs (an id is a few bytes)
-            let materials: &'static [isard_graphic_engine::renderer::draw::Material] =
-                Box::leak(Box::new([isard_graphic_engine::renderer::draw::Material::Custom(id)]));
-            let steps = Rc::new(draw::steps::Steps::new(
-                device,
-                self,
-                pipeline_layout,
-                ("custom", materials),
-            ));
-
-            self.materials.custom_samplers.get_or_init(|| custom_samplers(device));
-            self.materials.custom.borrow_mut().insert(
-                id,
-                draw::Custom {
-                    steps: steps.clone(),
-                    layout,
-                },
-            );
-            steps
-        });
-
-        steps
-            .get(
-                isard_graphic_engine::renderer::draw::Material::Custom(id),
-                pass,
-                clipped,
-            )
-            .to_vec()
-    }
-
     /// Lets go the pipelines of the custom materials no layer holds any more (`custom::in_use`): their modules and
     /// pipelines freed, made again if one comes back
     pub fn sweep_custom(&self) {
-        self.materials
-            .custom
-            .borrow_mut()
-            .retain(|&id, _| isard_graphic_engine::renderer::custom::in_use(id));
+        self.pipelines.borrow_mut().sweep_custom();
     }
 
+    /// A pipeline layout of these groups, after the view's
     pub fn pipeline_layout(
         &self,
         device: &wgpu::Device,
@@ -360,69 +301,6 @@ pub fn clip_constant(clipped: bool) -> (&'static str, f64) {
     ("CLIPPED", if clipped { 1.0 } else { 0.0 })
 }
 
-/// A pipeline drawing the depth of solid surfaces alone into a scene's depth (`engine::scene`: the sun's map, the
-/// camera's): `vertex` of `module` with its `buffers`, the depth in a color too by `fragment` (`fragment_depth`, after
-/// `view.wgsl`; a layer the clipping volume cuts, its own, `clipped` its variant cut by it), single sampled, depth
-/// tested and written; `stencil` for the 3D Tiles' stand-ins
-pub fn depth_pipeline(
-    device: &wgpu::Device,
-    layout: &wgpu::PipelineLayout,
-    (module, vertex, fragment, clipped): (&wgpu::ShaderModule, &str, &str, bool),
-    buffers: &[Option<wgpu::VertexBufferLayout>],
-    primitive: wgpu::PrimitiveState,
-    stencil: wgpu::StencilState,
-) -> wgpu::RenderPipeline {
-    depth_writing(
-        device,
-        layout,
-        (module, vertex, fragment, clipped),
-        buffers,
-        (primitive, stencil),
-        isard_rhi::wgpu::memory::SCENE_DEPTH_FORMAT.into(),
-    )
-}
-
-/// A pipeline writing the depth of solid surfaces, single sampled, into `target` too (`fragment_depth`)
-fn depth_writing(
-    device: &wgpu::Device,
-    layout: &wgpu::PipelineLayout,
-    (module, vertex, fragment, clipped): (&wgpu::ShaderModule, &str, &str, bool),
-    buffers: &[Option<wgpu::VertexBufferLayout>],
-    (primitive, stencil): (wgpu::PrimitiveState, wgpu::StencilState),
-    target: wgpu::ColorTargetState,
-) -> wgpu::RenderPipeline {
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("depth"),
-        layout: Some(layout),
-        vertex: wgpu::VertexState {
-            module,
-            entry_point: Some(vertex),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers,
-        },
-        fragment: Some(wgpu::FragmentState {
-            module,
-            entry_point: Some(fragment),
-            compilation_options: wgpu::PipelineCompilationOptions {
-                constants: &[clip_constant(clipped)],
-                ..Default::default()
-            },
-            targets: &[Some(target)],
-        }),
-        primitive,
-        depth_stencil: Some(wgpu::DepthStencilState {
-            format: isard_rhi::wgpu::device::DEPTH,
-            depth_write_enabled: Some(true),
-            depth_compare: Some(wgpu::CompareFunction::LessEqual),
-            stencil,
-            bias: wgpu::DepthBiasState::default(),
-        }),
-        multisample: wgpu::MultisampleState::default(),
-        multiview_mask: None,
-        cache: None,
-    })
-}
-
 pub use isard_graphic_engine::renderer::draw::PICK_ID_MAX;
 
 /// The format of the picking pass's target (`engine::pick`): a feature's number and the layer's ordinal
@@ -456,31 +334,6 @@ pub fn uniform_layout(device: &wgpu::Device, label: &str, size: Option<u64>) -> 
             count: None,
         }],
     })
-}
-
-/// A uniform buffer of `size` bytes, its bind group layout (`uniform_layout`) and its bind group
-pub fn uniforms(
-    device: &wgpu::Device,
-    label: &str,
-    size: u64,
-) -> (wgpu::Buffer, wgpu::BindGroupLayout, wgpu::BindGroup) {
-    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some(label),
-        size,
-        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let layout = uniform_layout(device, label, Some(size));
-    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some(label),
-        layout: &layout,
-        entries: &[wgpu::BindGroupEntry {
-            binding: 0,
-            resource: buffer.as_entire_binding(),
-        }],
-    });
-
-    (buffer, layout, group)
 }
 
 /// The depth of a pipeline drawn over the ground, hidden by the hills and what was drawn solid before (`LessEqual`),
@@ -542,82 +395,4 @@ pub(crate) fn catching<T>(make: impl FnOnce() -> T) -> Result<T, crate::host::Er
 )]
 pub(crate) fn catching<T>(make: impl FnOnce() -> T) -> Result<T, crate::host::Error> {
     Ok(make())
-}
-
-/// The layout of a custom material's group (1): the engine's uniforms (`isard`), the layer's own, the samplers (linear,
-/// nearest), its textures by their formats (filtered or not, integers, 2D or arrays)
-fn custom_layout(
-    device: &wgpu::Device,
-    material: &isard_graphic_engine::renderer::custom::CustomMaterial,
-) -> wgpu::BindGroupLayout {
-    use isard_graphic_engine::renderer::custom::SAMPLERS;
-
-    let visibility = wgpu::ShaderStages::VERTEX_FRAGMENT;
-    let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility,
-        ty,
-        count: None,
-    };
-    let uniform = wgpu::BindingType::Buffer {
-        ty: wgpu::BufferBindingType::Uniform,
-        has_dynamic_offset: false,
-        min_binding_size: None,
-    };
-    let textures = material.textures.iter().zip(2..).map(|(t, binding)| {
-        let sample_type = match t.format.sample() {
-            "u32" => wgpu::TextureSampleType::Uint,
-            "i32" => wgpu::TextureSampleType::Sint,
-            _ => wgpu::TextureSampleType::Float {
-                filterable: t.format.filterable(),
-            },
-        };
-
-        entry(
-            binding,
-            wgpu::BindingType::Texture {
-                sample_type,
-                view_dimension: if t.array {
-                    wgpu::TextureViewDimension::D2Array
-                } else {
-                    wgpu::TextureViewDimension::D2
-                },
-                multisampled: false,
-            },
-        )
-    });
-    let entries: Vec<wgpu::BindGroupLayoutEntry> = [
-        entry(0, uniform),
-        entry(1, uniform),
-        entry(
-            SAMPLERS.0,
-            wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-        ),
-        entry(
-            SAMPLERS.1,
-            wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
-        ),
-    ]
-    .into_iter()
-    .chain(textures)
-    .collect();
-
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("custom"),
-        entries: &entries,
-    })
-}
-
-/// The custom materials' samplers: linear (`isard_linear`) and nearest (`isard_nearest`)
-fn custom_samplers(device: &wgpu::Device) -> (wgpu::Sampler, wgpu::Sampler) {
-    let sampler = |filter| {
-        device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("custom"),
-            mag_filter: filter,
-            min_filter: filter,
-            ..Default::default()
-        })
-    };
-
-    (sampler(wgpu::FilterMode::Linear), sampler(wgpu::FilterMode::Nearest))
 }

@@ -37,7 +37,7 @@ impl Engine {
 /// group the probe looks with
 pub(in crate::engine) struct ProbeTarget {
     target: scene::SceneDepth,
-    view: (wgpu::Buffer, wgpu::BindGroup),
+    view: crate::render::shared::view::ViewGroup,
 }
 
 impl Engine {
@@ -82,13 +82,13 @@ impl Engine {
         // Taken out while the scene draws into it, put back after
         let target = self.probe_target.take().unwrap_or_else(|| ProbeTarget {
             target: scene::SceneDepth::new(&self.shared.memory, (SIDE, SIDE)),
-            view: self.view_binding.separate_group(&self.gpu.device),
+            view: self.view_binding.separate_group(&self.shared.memory),
         });
         let (device, queue) = (&self.gpu.device, &self.gpu.queue);
 
         crate::render::shared::view::write_as(
             queue,
-            &target.view.0,
+            &target.view.buffer,
             &look.view,
             (0, true),
             &crate::render::shared::view::NO_CLIP,
@@ -99,7 +99,9 @@ impl Engine {
         });
         let encode = Encode {
             view: &look.view,
-            view_group: &target.view.1,
+            view_group: &target.view.group,
+            view_uniforms: &target.view.uniforms,
+            size: (SIDE, SIDE),
             ground: &self.raster_pass,
             ground_drawn: &self.map.ground,
             grid: &self.grid,

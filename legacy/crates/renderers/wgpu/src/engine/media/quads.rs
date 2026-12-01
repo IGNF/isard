@@ -155,7 +155,7 @@ impl Engine {
         };
 
         pass.set_pipeline(&quads.pipeline);
-        pass.set_bind_group(0, &self.view_binding.group, &[]);
+        pass.set_bind_group(0, &self.view_binding.view.group, &[]);
         for group in quads.slots.iter().filter_map(|s| s.group.as_ref()) {
             pass.set_bind_group(1, group, &[]);
             pass.draw(0..4, 0..1);

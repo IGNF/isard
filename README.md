@@ -55,7 +55,7 @@ General-purpose map libraries spend their time on things these maps do not need.
   relief), a survey of many files as one (a VPC, LiDAR HD over France), 3D Tiles points; colored by RGB, class, altitude or intensity, Eye-Dome Lighting, a point budget, picked.
 - 🧊 **Your own 3D.** glTF models at positions, instanced and picked; custom layers for your WebGPU or WebGL code or a three.js
   scene, in the map's frame and depth, with camera-relative matrices exact at any zoom.
-- 🦀 **Exact, and loaded as needed.** The engine in one WebAssembly module (some 830 KB gzipped through WebGPU, 3D Tiles included), each format's decoder loaded apart with its first layer, f64 on the CPU and f32 relative to the camera on the GPU
+- 🦀 **Exact, and loaded as needed.** The engine in one WebAssembly module (some 850 KB gzipped through WebGPU, 3D Tiles included), each format's decoder loaded apart with its first layer, f64 on the CPU and f32 relative to the camera on the GPU
   (centimetres at any zoom), frames on demand only, strict TypeScript types end to end.
 
 ## Quick start

@@ -7,6 +7,7 @@
 //! circumference, are given), and no backend; the tables' WGSL is the GPU memory's (`isard_rhi::memory::TABLE_WGSL`).
 
 pub mod inputs;
+pub mod reflected;
 
 use isard_rhi::memory::TABLE_WGSL;
 
@@ -26,6 +27,7 @@ pub const SHADOW_MAP: u32 = 2048;
 pub const HEAT_SCALE: f64 = 0.25;
 
 /// A WGSL module
+#[derive(Debug)]
 pub enum Shader<'a> {
     /// The frame's stencil cleared
     StencilClear,

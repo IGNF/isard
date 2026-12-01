@@ -1188,6 +1188,17 @@ const POINT_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
 }];
 
 impl Material {
+    /// What its module declares (`isard_rhi::reflect`): the core's read when the code was written
+    /// (`shaders::reflected`), a custom material's from its description (`custom::reflected`)
+    #[must_use]
+    pub fn reflected(self) -> isard_rhi::reflect::Reflected {
+        match self {
+            Self::Custom(id) => super::custom::reflected(id),
+            _ => crate::shaders::reflected::reflected(&self.shader())
+                .unwrap_or_else(|| unreachable!("a core material's module is in shaders/reflected.rs")),
+        }
+    }
+
     /// Its module (`shaders::Shader`)
     #[must_use]
     pub fn shader(self) -> Shader<'static> {

@@ -8,9 +8,11 @@
 //! description itself (some kilobytes of text) stays interned, bounded by the shaders an application writes.
 
 use super::draw::Pass;
+use crate::shaders::reflected::{LAYER_ENTRIES, LAYER_UNIFORMS, VIEW_UNIFORMS};
 use isard_rhi::pipeline::{
     Attribute, Blend, Compare, Format, Rate, Stencil, Step, Topology, VertexBuffer, Vertices, Winding,
 };
+use isard_rhi::reflect::{Binding, Dimension, Reflected, Sample, Sampling};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -265,6 +267,64 @@ impl CustomTopology {
             Self::Points => Topology::Points,
         }
     }
+}
+
+/// What the module of custom material `id` declares (`isard_rhi::reflect`), from its description rather than read from
+/// its WGSL (naga is not in the web's engine): the view (group 0, as every module reads it), the layer's own uniforms (binding 0 of group 1), its
+/// uniforms (`u`, binding 1), its textures (2 and up), the samplers (`SAMPLERS`), each read by the page's entry points, the engine's reading what they read (`LAYER_ENTRIES`). Its
+/// resources are those naga reads of its module (`tests/shaders.rs`)
+pub(crate) fn reflected(id: CustomId) -> Reflected {
+    let interned = get(id);
+    let textures = interned.material.textures.iter().enumerate().map(|(k, t)| {
+        let sample = match t.format.sample() {
+            "u32" => Sample::Uint,
+            "i32" => Sample::Sint,
+            _ => Sample::Float {
+                filterable: t.format.filterable(),
+            },
+        };
+        let dimension = if t.array { Dimension::D2Array } else { Dimension::D2 };
+
+        (1, 2 + k as u32, Binding::Texture(sample, dimension))
+    });
+    let resources: Vec<(u32, u32, Binding)> = [
+        (0, 0, Binding::Uniforms(VIEW_UNIFORMS)),
+        (1, 0, Binding::Uniforms(LAYER_UNIFORMS)),
+    ]
+    .into_iter()
+    // Its uniforms when it declares some: else `u` is a placeholder no code reads, and its draws bind no buffer there
+    .chain((!interned.material.uniforms.is_empty()).then_some((1, 1, Binding::Uniform)))
+    .chain(textures)
+    .chain([
+        (1, SAMPLERS.0, Binding::Sampler(Sampling::Linear)),
+        (1, SAMPLERS.1, Binding::Sampler(Sampling::Nearest)),
+    ])
+    .collect();
+    let mut names: Vec<&str> = [interned.color, interned.depth, interned.pick]
+        .iter()
+        .flat_map(|steps| steps.iter().flat_map(|step| [step.vertex, step.fragment]))
+        .collect();
+
+    names.sort_unstable();
+    names.dedup();
+
+    // The engine's entry points read what they read in every custom module; the page's code is not read: all of it
+    let uses = names
+        .into_iter()
+        .map(|name| {
+            let used = match LAYER_ENTRIES.iter().find(|(entry, _)| *entry == name) {
+                Some((_, read)) => resources
+                    .iter()
+                    .map(|(group, at, _)| read.contains(&(*group, *at)))
+                    .collect(),
+                None => vec![true; resources.len()],
+            };
+
+            (name.to_owned(), used)
+        })
+        .collect();
+
+    Reflected { uses, resources }
 }
 
 /// Whether an attribute can be named so: a WGSL name, not the engine's (`isard…`) nor `Vertex`'s own

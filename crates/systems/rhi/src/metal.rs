@@ -6,6 +6,8 @@
 #[cfg(target_vendor = "apple")]
 pub mod device;
 #[cfg(target_vendor = "apple")]
+pub mod encode;
+#[cfg(target_vendor = "apple")]
 pub mod memory;
 #[cfg(target_vendor = "apple")]
 pub mod pipeline;

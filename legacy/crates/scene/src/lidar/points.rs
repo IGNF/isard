@@ -373,8 +373,8 @@ impl PointDraws {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::Numbers;
     use isard_core::view::camera::Camera;
+    use isard_rhi::memory::Numbers;
 
     /// A node of `count` points at the camera's center
     fn node(view: &isard_core::view::camera::View, count: u32) -> Draw {

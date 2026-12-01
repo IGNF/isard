@@ -1,53 +1,13 @@
 //! The volume layer on wgpu: its page API. The layer itself, without a GPU, is the scene's
-//! (`isard_scene::city::volumes`), drawn from its list by `render::draw` (`Material::Volumes`, its pipelines made from
-//! its description: `Pipelines`).
+//! (`isard_scene::city::volumes`), drawn from its list by `render::draw` through the renderer's `encode`.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use crate::render::Shared;
-use crate::render::draw::steps::Steps;
 use isard_engine::layer::SceneLayer;
-use isard_graphic_engine::renderer::draw::{DrawList, Material};
+use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::scene::shapes::Polygons;
-use isard_rhi::wgpu::table;
 pub use isard_scene::city::volumes::VolumeLayer as SceneVolumes;
-use std::rc::Rc;
 use wasm_bindgen::prelude::*;
-
-/// The pipelines of the volume layers, made with the first
-pub struct Pipelines {
-    /// Group 3: the heights' table (binding 1, no uniforms)
-    pub layout: wgpu::BindGroupLayout,
-    pub(crate) steps: Steps,
-}
-
-impl Pipelines {
-    fn new(device: &wgpu::Device, shared: &Shared) -> Self {
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("volumes"),
-            entries: &[table::layout_entry(1)],
-        });
-        let pipeline_layout = shared.pipeline_layout(
-            device,
-            "volumes",
-            &[&shared.overlay_layout, &shared.features_layout, &layout],
-        );
-
-        Self {
-            steps: Steps::new(device, shared, pipeline_layout, ("volumes", &[Material::Volumes])),
-            layout,
-        }
-    }
-
-    /// The pipelines of the engine's volume layers, made with the first
-    fn of(device: &wgpu::Device, shared: &Shared) -> Rc<Self> {
-        shared
-            .materials
-            .volumes
-            .get_or_init(|| Rc::new(Self::new(device, shared)))
-            .clone()
-    }
-}
 
 /// The scene's volume layer, drawn from its list
 pub struct VolumeLayer(SceneVolumes);
@@ -73,7 +33,7 @@ impl Layer for VolumeLayer {
         SceneLayer::prepare(&mut self.0, &frame.scene())
     }
 
-    fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
+    fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         Some((SceneLayer::list(&self.0).0, &self.0))
     }
 
@@ -111,9 +71,6 @@ impl Engine {
             ring_start,
             polygon_start,
         };
-        // The volumes' pipelines made with the first layer drawing them
-        Pipelines::of(&self.gpu.device, &self.shared);
-
         let layer = SceneVolumes::new(&self.shared.memory, &polygons, feature, feature_count)?;
 
         Ok(self.add_layer(Box::new(VolumeLayer(layer))))

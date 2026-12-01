@@ -58,7 +58,7 @@ impl Layer for CustomLayer {
         &self,
     ) -> Option<(
         &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn crate::render::draw::Resources,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
     )> {
         Some((isard_engine::layer::SceneLayer::list(self).0, self))
     }

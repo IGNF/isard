@@ -3,36 +3,24 @@
 //! pixel's ground point, then each tile's triangles of the varied sublayers, `offscreen`), the sorting of its lines by
 //! their parts over the relief (`sort`, through WebGPU only), its fills into the features' ids the effects read.
 //!
-//! The pipelines are the engine's (`Pipelines`), shared by the layers: the tiles' draws are materials of the draw
-//! lists (`Materials::tiles`), these the passes of their own. The JavaScript API is in `bindings`.
+//! The pipelines are the engine's (`Pipelines`), shared by the layers: the tiles' draws are drawn from the scene's lists
+//! by `render::draw` through the renderer's `encode`, these are the passes of their own. The JavaScript API is in
+//! `bindings`.
 
 pub(crate) mod bindings;
 mod sort;
 
 use crate::layer::{Encode, Frame, Layer};
-use crate::render::draw::groups::{self, Described};
-use crate::render::draw::steps::Steps;
-use crate::render::draw::{self, Resources};
 use crate::render::shaders;
+use crate::render::shared::overlay;
 use crate::render::{PipelineParts, Shared};
 use isard_core::cartography::vector_layer::Kind;
-use isard_graphic_engine::renderer::draw::{Blocks, DrawList, Material, Pass};
-use isard_graphic_engine::renderer::material::PixelPart;
+use isard_graphic_engine::renderer::draw::{DrawList, Material, Resources};
 use isard_graphic_engine::shaders::Shader;
 use isard_rhi::memory::Group;
-use isard_scene::cartography::vectors::{SLOT, TILE_BLOCKS, tile::Tile};
+use isard_rhi::wgpu::memory::{GroupKey, Objects};
+use isard_scene::cartography::vectors::{SLOT, tile::Tile};
 use std::rc::Rc;
-
-/// The pixels' colors over the relief drawn off the frame, from the scene's stages (`Material::VectorGround`,
-/// `Material::VectorPixels`): their materials
-const PIXEL_MATERIALS: [Material; 3] = [
-    Material::VectorPixels { part: PixelPart::Mark },
-    Material::VectorPixels { part: PixelPart::Color },
-    Material::VectorPixels {
-        part: PixelPart::Inside,
-    },
-];
-const GROUND_MATERIALS: [Material; 1] = [Material::VectorGround];
 
 /// The layout of a vector tile layer's group (3): a sublayer's uniforms (dynamic offset), the icon atlas, the relief's
 /// ground depth (`Frame::ground_depth`)
@@ -84,82 +72,15 @@ fn sublayer_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     })
 }
 
-/// The layout of a tile's group (3) in the pass of its pixels' colors: its uniforms, the ground points, its triangles
-/// and each square's range of them
-fn pixels_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    let texture = |binding, sample_type| wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Texture {
-            sample_type,
-            view_dimension: wgpu::TextureViewDimension::D2,
-            multisampled: false,
-        },
-        count: None,
-    };
-
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("vector fill pixels"),
-        entries: &[
-            wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            },
-            texture(1, wgpu::TextureSampleType::Uint),
-            texture(2, wgpu::TextureSampleType::Uint),
-            texture(3, wgpu::TextureSampleType::Uint),
-        ],
-    })
-}
-
-/// The layout of the ground points' group (1): their uniforms, the relief's depth
-fn points_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("vector ground points"),
-        entries: &[
-            wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            },
-            wgpu::BindGroupLayoutEntry {
-                binding: 1,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            },
-        ],
-    })
-}
-
-/// The pipelines of the vector tile layers, made with the first: their draws' are materials of the draw lists
-/// (`Materials::tiles`, made with them: blocks, fills, lines, glow, circles), these the passes of their own
+/// The pipelines of the vector tile layers, made with the first: the passes of their own (the fills' ids, the lines'
+/// sorting)
 pub struct Pipelines {
     /// Group 3: a sublayer's uniforms (dynamic offset), the icon atlas, the relief's ground depth
     layout: wgpu::BindGroupLayout,
     /// The fills on flat ground into the features' ids the effects read (`Layer::encode_ids`)
     fill_ids: wgpu::RenderPipeline,
-    /// A tile's group (3) in the pass of the pixels' colors over the relief (`Material::VectorPixels`); the array bound
-    /// while none is drawn
-    pixels_layout: wgpu::BindGroupLayout,
+    /// The array of the pixels' colors bound while none is drawn
     no_pixels: wgpu::TextureView,
-    /// The group (1) of the ground point under each pixel (`Material::VectorGround`)
-    points_layout: wgpu::BindGroupLayout,
     /// The parts of a tile's pieces over the relief, to sort them by (`sort`)
     parts: crate::render::layers::features::parts::PartsPipeline,
 }
@@ -194,46 +115,10 @@ impl Pipelines {
             },
         );
 
-        let pixels_layout = pixels_layout(device);
-        let points_layout = points_layout(device);
-
-        // The pixels' colors over the relief and the ground points: materials of the scene's stages
-        shared.materials.vector_pixels.get_or_init(|| {
-            Steps::new(
-                device,
-                shared,
-                shared.pipeline_layout(
-                    device,
-                    "vector fill pixels",
-                    &[&shared.overlay_layout, &shared.tile_features_layout, &pixels_layout],
-                ),
-                ("vector fill pixels", &PIXEL_MATERIALS),
-            )
-        });
-        shared.materials.vector_ground.get_or_init(|| {
-            Steps::new(
-                device,
-                shared,
-                shared.pipeline_layout(device, "vector ground points", &[&points_layout]),
-                ("vector ground points", &GROUND_MATERIALS),
-            )
-        });
-        // The tiles' draws: materials of the draw lists, binding these groups
-        shared.materials.tiles.get_or_init(|| {
-            Steps::new(
-                device,
-                shared,
-                pipeline_layout.clone(),
-                ("vector tiles", &TILE_MATERIALS),
-            )
-        });
-
         Self {
             fill_ids,
             layout,
-            pixels_layout,
             no_pixels: no_pixels(device),
-            points_layout,
             parts: crate::render::layers::features::parts::PartsPipeline::new(
                 device,
                 &shaders::module(device, &Shader::VectorLines),
@@ -244,21 +129,6 @@ impl Pipelines {
                 &shared.overlay_layout,
             ),
         }
-    }
-
-    /// Its group (3)'s layout and the empty pixels' colors it binds without (`groups::vector_sublayers`)
-    pub fn sublayers(&self) -> (&wgpu::BindGroupLayout, &wgpu::TextureView) {
-        (&self.layout, &self.no_pixels)
-    }
-
-    /// The layout of a tile's group (3) in the pass of the pixels' colors (`groups::vector_pixels`)
-    pub fn pixels_layout(&self) -> &wgpu::BindGroupLayout {
-        &self.pixels_layout
-    }
-
-    /// The layout of the ground points' group (1) (`groups::vector_points`)
-    pub fn points_layout(&self) -> &wgpu::BindGroupLayout {
-        &self.points_layout
     }
 
     /// The pipelines of the engine's vector tile layers, made with the first
@@ -293,7 +163,7 @@ fn no_pixels(device: &wgpu::Device) -> wgpu::TextureView {
         })
 }
 
-/// A layer of vector tiles drawn as geometry/// A layer of vector tiles drawn as geometry: the scene's (its tiles, sublayers and list: read and changed through it,
+/// A layer of vector tiles drawn as geometry: the scene's (its tiles, sublayers and list: read and changed through it,
 /// `Deref`), and the passes of its own on wgpu
 pub struct VectorLayer {
     /// The scene's layer
@@ -333,9 +203,22 @@ impl VectorLayer {
         }
     }
 
-    /// The wgpu group of `group` (`sublayer_bindings`), made by the memory (its pipelines made: the layer's)
+    /// The wgpu group (3) of `group` (`sublayer_bindings`), made by the memory: a sublayer's slot of the layer's
+    /// uniforms (`SLOT` bytes, read at the group's offset), the icon atlas, the relief's ground depth, the pixels' colors
+    /// of its fill sublayers over the relief (an empty array without)
     fn sublayer_group(&self, group: &Group) -> wgpu::BindGroup {
-        groups::vector_sublayers(&self.shared, group).unwrap_or_else(|| unreachable!("the layer made its pipelines"))
+        let shared = &self.shared;
+
+        shared.memory.group(key("vector sublayers", group), |objects| {
+            let entries = [
+                uniforms(objects, group, SLOT),
+                texture(1, view(objects, group, 0, &shared.empty_icons)),
+                texture(2, view(objects, group, 1, &shared.empty_icons)),
+                texture(3, view(objects, group, 2, &self.pipelines.no_pixels)),
+            ];
+
+            create(shared, "vector sublayers", &self.pipelines.layout, &entries)
+        })
     }
 
     /// Over the relief, sorts a tile's pieces by their parts (`sort`): the sorting under way taken in once read back,
@@ -366,7 +249,7 @@ impl VectorLayer {
             sort::Sorting::start(
                 ((frame.device, frame.queue), &self.shared.memory),
                 &self.pipelines.parts,
-                (key, tile, &tile.overlay.group(&self.shared)),
+                (key, tile, &overlay::group(&self.shared, &tile.overlay)),
                 generation,
             )
         });
@@ -389,7 +272,7 @@ impl VectorLayer {
         pass.set_bind_group(0, view, &[]);
         pass.set_bind_group(3, &self.sublayer_group(&own), &[own.offset.unwrap_or(0)]);
         for tile in self.scene.tiles.values().filter(|t| wants(t)) {
-            pass.set_bind_group(1, &tile.overlay.group(&self.shared), &[]);
+            pass.set_bind_group(1, &overlay::group(&self.shared, &tile.overlay), &[]);
             pass.set_bind_group(2, &self.features_group(tile, s), &[feature_offset]);
             draw(pass, tile);
         }
@@ -415,37 +298,113 @@ impl VectorLayer {
         );
     }
 
-    /// The wgpu group (2) of `tile`'s features, at sublayer `s`'s slot, made from its description
+    /// The wgpu group (2) of `tile`'s features, at sublayer `s`'s slot, made from its description: its sublayer's slot
+    /// of the layer's feature uniforms, its styles, values, visibility and ramp, the ramp's sampler, its line table
     fn features_group(&self, tile: &Tile, s: usize) -> wgpu::BindGroup {
-        groups::tile_features(&self.shared, &self.scene.features_group(tile, s))
-    }
+        let shared = &self.shared;
+        let group = self.scene.features_group(tile, s);
+        let first = group.objects[0].unwrap_or_else(|| unreachable!("a described group's tables are alive"));
+        let key = GroupKey {
+            owner: first,
+            ..key("tile features", &group)
+        };
 
-    /// Encodes sublayer `s`'s draws into `pass`, one of the frame's passes taking part in `at` other than its colors
-    /// (the lights, the picking): no stencil
-    fn encode_in(&self, pass: &mut wgpu::RenderPass<'_>, s: usize, at: Pass, encode: &Encode) {
-        if let Some([own, second]) = self.scene.parts.get(s) {
-            draw::encode_part(pass, (&self.scene.list, &self.scene), own.start..second.end, at, encode);
-        }
+        shared.memory.group(key, |objects| {
+            let slot = size_of::<isard_scene::features::FeatureUniforms>() as u64;
+            let entries = [
+                uniforms(objects, &group, slot),
+                texture(1, table(objects, &group, 0)),
+                texture(2, table(objects, &group, 1)),
+                texture(3, table(objects, &group, 2)),
+                texture(4, table(objects, &group, 3)),
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::Sampler(&shared.linear),
+                },
+                texture(6, table(objects, &group, 5)),
+            ];
+
+            create(shared, "tile features", &shared.tile_features_layout, &entries)
+        })
     }
+}
+
+/// A slot's texture view, or `empty` when the slot is empty or its object freed
+fn view<'a>(objects: &'a Objects, group: &Group, slot: usize, empty: &'a wgpu::TextureView) -> &'a wgpu::TextureView {
+    group.objects[slot]
+        .and_then(|object| objects.view(object))
+        .unwrap_or(empty)
+}
+
+/// A slot's texture view, which a described group never leaves empty (it borrows the handles of what it binds: they
+/// live)
+fn table<'a>(objects: &'a Objects, group: &Group, slot: usize) -> &'a wgpu::TextureView {
+    group.objects[slot]
+        .and_then(|object| objects.view(object))
+        .unwrap_or_else(|| unreachable!("a described group's tables are alive"))
+}
+
+/// A texture of a group
+fn texture(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
+    wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::TextureView(view),
+    }
+}
+
+/// The key a group is kept by: its kind, its uniforms, its other objects
+fn key(kind: &'static str, group: &Group) -> GroupKey {
+    let uniforms = group
+        .uniforms
+        .unwrap_or_else(|| unreachable!("a vector layer's group is described with its uniforms"));
+
+    GroupKey {
+        kind,
+        layout: 0,
+        own: uniforms.id(),
+        owner: uniforms.object(),
+        binds: group.objects,
+    }
+}
+
+/// A group's uniforms (its binding 0): whole, or a window of `slot` bytes when it reads a slot of them (its offset
+/// given per draw)
+fn uniforms<'a>(objects: &'a Objects, group: &Group, slot: u64) -> wgpu::BindGroupEntry<'a> {
+    let buffer = objects.buffer(
+        group
+            .uniforms
+            .unwrap_or_else(|| unreachable!("a group binding uniforms is described with them")),
+    );
+
+    wgpu::BindGroupEntry {
+        binding: 0,
+        resource: match group.offset {
+            Some(_) => wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                buffer,
+                offset: 0,
+                size: wgpu::BufferSize::new(slot),
+            }),
+            None => buffer.as_entire_binding(),
+        },
+    }
+}
+
+/// A group of `layout` binding `entries`
+fn create(
+    shared: &Shared,
+    kind: &'static str,
+    layout: &wgpu::BindGroupLayout,
+    entries: &[wgpu::BindGroupEntry],
+) -> wgpu::BindGroup {
+    shared.memory.device().create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some(kind),
+        layout,
+        entries,
+    })
 }
 
 /// A vector style's lines, as their parts are sorted by over the relief (`sort`: through WebGPU only)
 const LINES: Material = Material::TileLines { translucent: false };
-
-/// The vector tiles' materials (`Materials::tiles`), their groups the tiles' (anchor, features, sublayer)
-const TILE_MATERIALS: [Material; 8] = [
-    TILE_BLOCKS,
-    Material::Blocks {
-        translucent: true,
-        source: Blocks::Tiles,
-    },
-    Material::TileFills { volume: false },
-    Material::TileFills { volume: true },
-    Material::TileLines { translucent: false },
-    Material::TileLines { translucent: true },
-    Material::TileGlow,
-    Material::TileCircles,
-];
 
 isard_engine::delegate_state!(VectorLayer, scene);
 
@@ -492,8 +451,7 @@ impl Layer for VectorLayer {
         Some((&self.scene.list, &self.scene))
     }
 
-    /// Its blocks: their depth drawn from the list as is (`Layer::encode_depth`), their colors, lights and ids between
-    /// its other sublayers
+    /// Its list, drawn by `render::draw` in the frame's passes (the depth, the colors, the lights, the ids)
     fn draws(&self) -> Option<(&DrawList, &dyn Resources)> {
         Some((&self.scene.list, &self.scene))
     }
@@ -513,16 +471,5 @@ impl Layer for VectorLayer {
             }
         }
         self.encode_pick(pass, encode);
-    }
-
-    /// Its lines (a fill sublayer's outlines), circles and blocks; its fills are picked on the CPU (`pick_ground`)
-    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        if !self.scene.draw {
-            return;
-        }
-
-        for s in 0..self.scene.parts.len() {
-            self.encode_in(pass, s, Pass::Pick, encode);
-        }
     }
 }
