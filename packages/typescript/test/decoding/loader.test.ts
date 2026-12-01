@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { TileLoader } from '../../src/decoding/loader.ts';
 import type { WorkerReply, WorkerRequest } from '../../src/decoding/protocol.ts';
 import type { DecodedTile } from '../../src/wasm/isard_tiles3d.js';
@@ -295,5 +295,54 @@ describe('destroy', () => {
     expect(FakeWorker.all.every((w) => w.terminated)).toBe(true);
     // An answer arriving after is ignored
     worker(0).reply({ type: 'tile', id: 1, tile });
+  });
+});
+
+describe("raster tiles' images", () => {
+  const blob = new Blob([new Uint8Array([1])]);
+
+  test("go to a worker under ids apart from the engine's, and resolve with the image and its edges", async () => {
+    const l = loader(1);
+    const first = l.decodeImage(blob, 256, new AbortController().signal);
+    const second = l.decodeImage(blob, 256, new AbortController().signal);
+    const image = { bitmap: {} as ImageBitmap, edges: new Uint8Array(256 * 16) };
+
+    expect(worker(0).messages.slice(1)).toEqual([
+      { type: 'image', id: -1, blob, size: 256 },
+      { type: 'image', id: -2, blob, size: 256 },
+    ]);
+    worker(0).reply({ type: 'image', id: -2, image });
+    worker(0).reply({ type: 'error', id: -1, error: 'InvalidStateError', aborted: false });
+    expect(await second).toBe(image);
+    await expect(first).rejects.toThrow('InvalidStateError');
+    l.destroy();
+  });
+
+  test("their signal aborts the worker's job; one aborted already is not sent", async () => {
+    const l = loader(1);
+    const controller = new AbortController();
+
+    quiet(l.decodeImage(blob, 256, controller.signal));
+    controller.abort();
+    expect(worker(0).messages.at(-1)).toEqual({ type: 'abort', id: -1 });
+
+    const error = await l.decodeImage(blob, 256, controller.signal).catch((e: unknown) => e);
+
+    expect((error as DOMException).name).toBe('AbortError');
+    expect(worker(0).messages.filter((m) => m.type === 'image').length).toBe(1);
+    l.destroy();
+  });
+
+  test('with every worker failed: null, the engine decoding them in the page, the failure said once', async () => {
+    const l = loader(1);
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+
+    quiet(l.load(1, 'a.glb', transform, true, false));
+    worker(0).crash('404');
+    expect(await l.decodeImage(blob, 256, new AbortController().signal)).toBeNull();
+    expect(await l.decodeImage(blob, 256, new AbortController().signal)).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain('raster tiles decoded in the page');
+    warn.mockRestore();
   });
 });

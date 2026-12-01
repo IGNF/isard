@@ -3,7 +3,8 @@
  * Draco geometry and KTX2 textures with isard's Draco and KTX2 modules (loaded on first use), its
  * other images with createImageBitmap (an opaque one then compressed for the GPU, BC1 or ETC1, where it has the
  * format), then transfers GPU-ready arrays back. The chunks of COPC point clouds are
- * fetched by range requests and decoded by the point cloud module (the LAZ decoder), loaded with the first one.
+ * fetched by range requests and decoded by the point cloud module (the LAZ decoder), loaded with the first one. The
+ * raster tiles whose edges the engine reads (the orthophotos padded with white) are decoded here with those edges.
  */
 import { type DecoderModules, decodeWithDraco, transcodeKtx2 } from '../decoding/decoders.ts';
 import type { WorkerReply, WorkerRequest } from '../decoding/protocol.ts';
@@ -90,6 +91,9 @@ addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
       break;
     case 'potree':
       void loadPotree(message);
+      break;
+    case 'image':
+      void decodeImage(message.id, message.blob, message.size);
       break;
     case 'abort':
       controllers.get(message.id)?.abort();
@@ -233,6 +237,69 @@ const load = async (
     if (tile.rig) transfer.add(tile.rig.buffer);
     if (tile.quantization) transfer.add(tile.quantization.buffer);
     reply({ type: 'tile', id, tile: decodedTile }, [...transfer]);
+  } catch (error) {
+    reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
+  } finally {
+    controllers.delete(id);
+  }
+};
+
+/** The canvas the raster tiles' edges are read from, of the last tiles' side */
+let edgesCanvas: OffscreenCanvasRenderingContext2D | undefined;
+
+/** An image's four edges, `size` RGBA8 pixels each: the top and bottom rows from the left, the left and right columns
+ * from the top (`raster::blank::edges`, which the engine reads) */
+const imageEdges = (bitmap: ImageBitmap, size: number): Uint8Array<ArrayBuffer> => {
+  if (edgesCanvas?.canvas.width !== size) {
+    edgesCanvas = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true }) ?? undefined;
+  }
+  if (!edgesCanvas) throw new Error('isard: no 2D context');
+
+  const g = edgesCanvas;
+  const last = size - 1;
+  const edges = new Uint8Array(size * 16);
+
+  // The former tile's pixels replaced, transparent ones included
+  g.globalCompositeOperation = 'copy';
+  g.drawImage(bitmap, 0, 0);
+  const rows = [
+    g.getImageData(0, 0, size, 1),
+    g.getImageData(0, last, size, 1),
+    g.getImageData(0, 0, 1, size),
+    g.getImageData(last, 0, 1, size),
+  ];
+
+  rows.forEach((edge, i) => {
+    edges.set(edge.data, i * size * 4);
+  });
+
+  return edges;
+};
+
+/** A raster tile's image decoded at `size` × `size` as the engine decodes it in the page, and its four edges' pixels,
+ * read here rather than on the page's main thread */
+const decodeImage = async (id: number, blob: Blob, size: number): Promise<void> => {
+  const controller = new AbortController();
+
+  controllers.set(id, controller);
+  try {
+    const bitmap = await createImageBitmap(blob, {
+      premultiplyAlpha: 'none',
+      colorSpaceConversion: 'none',
+      resizeWidth: size,
+      resizeHeight: size,
+    });
+
+    try {
+      if (controller.signal.aborted) throw new DOMException('image aborted', 'AbortError');
+
+      const edges = imageEdges(bitmap, size);
+
+      reply({ type: 'image', id, image: { bitmap, edges } }, [bitmap, edges.buffer]);
+    } catch (error) {
+      bitmap.close();
+      throw error;
+    }
   } catch (error) {
     reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
   } finally {

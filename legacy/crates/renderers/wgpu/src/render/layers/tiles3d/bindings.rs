@@ -15,7 +15,8 @@ use wasm_bindgen::prelude::*;
 impl Engine {
     /// Pool of workers that fetch and decode 3D Tiles content off the main thread: an object with
     /// `load(id, url, transform, yUp, reload, priority) → Promise<{ anchor, primitives }>` and `abort(id)`. Without
-    /// it, tiles are decoded on the main thread. Set it before adding 3D Tiles layers.
+    /// it, tiles are decoded on the main thread. Set it before adding 3D Tiles layers. Its `decodeImage` also decodes
+    /// the raster tiles whose edges are read (the orthophotos padded with white, `raster::blank`)
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setTileLoader)]
     pub fn set_tile_loader(
@@ -23,6 +24,13 @@ impl Engine {
         #[wasm_bindgen(unchecked_param_type = "import('./isard_tiles3d.js').TileLoaderLike | null")] loader: JsValue,
     ) {
         self.loader = (!loader.is_null() && !loader.is_undefined()).then_some(loader);
+
+        // The raster layers already added: their orthophotos' edges read by these workers
+        for (_, slot) in &mut self.map.layers {
+            if let isard_engine::map::Slot::Raster(layer) = slot {
+                layer.set_decoders(self.loader.clone());
+            }
+        }
     }
 
     /// Compressed texture formats of the GPU, for the KTX2 transcoding

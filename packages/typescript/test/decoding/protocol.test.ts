@@ -10,6 +10,42 @@ const replies: { message: WorkerReply; transfer: Transferable[] }[] = [];
 const fetches: FetchCall[] = [];
 /** What the next fetch does with its call */
 let respond: (call: FetchCall) => Promise<Response> = async () => new Response(new Uint8Array([1, 2, 3]));
+/** The pixels of the next images decoded (RGBA8, rows from the top), and how many were closed */
+let decodedPixels = new Uint8ClampedArray();
+let closedImages = 0;
+
+/** A canvas holding the pixels of the image last drawn into it */
+class FakeCanvas {
+  pixels: Uint8ClampedArray<ArrayBufferLike> = new Uint8ClampedArray();
+
+  constructor(
+    readonly width: number,
+    readonly height: number,
+  ) {}
+
+  getContext() {
+    const canvas = this;
+
+    return {
+      canvas,
+      globalCompositeOperation: 'source-over',
+      drawImage(image: { pixels: Uint8ClampedArray }) {
+        canvas.pixels = image.pixels;
+      },
+      getImageData(x: number, y: number, w: number, h: number) {
+        const data = new Uint8ClampedArray(w * h * 4);
+
+        Array.from({ length: h }).forEach((_, row) => {
+          const from = ((y + row) * canvas.width + x) * 4;
+
+          data.set(canvas.pixels.subarray(from, from + w * 4), row * w * 4);
+        });
+
+        return { data };
+      },
+    };
+  }
+}
 
 const restore = setGlobals({
   addEventListener: (type: string, h: typeof handler) => {
@@ -23,7 +59,13 @@ const restore = setGlobals({
 
     return respond(call);
   },
-  createImageBitmap: async () => ({ close() {} }),
+  createImageBitmap: async () => ({
+    pixels: decodedPixels,
+    close() {
+      closedImages += 1;
+    },
+  }),
+  OffscreenCanvas: FakeCanvas,
 });
 afterAll(restore);
 
@@ -366,5 +408,35 @@ describe('Potree nodes', () => {
     expect(potreeWasm.init).toHaveBeenCalledWith({ module_or_path: expect.any(Promise) });
     expect(fetches.map(({ url }) => url)).toContain('https://example.org/isard_potree_bg.wasm');
     expect(potreeWasm.decodePotree.mock.calls.at(-1)?.[3]).toBe(3);
+  });
+});
+
+describe("a raster tile's image", () => {
+  // 3 × 3, each pixel's red its index
+  const threeByThree = () => new Uint8ClampedArray(Array.from({ length: 9 }).flatMap((_, i) => [i, 0, 0, 255]));
+
+  test('is answered with its four edges as the engine reads them, the bitmap and edges transferred', async () => {
+    decodedPixels = threeByThree();
+    send({ type: 'image', id: -1, blob: new Blob([new Uint8Array([1])]), size: 3 });
+
+    const [answer] = await answered(1);
+    const message = answer?.message as Extract<WorkerReply, { type: 'image' }>;
+    const reds = Array.from({ length: 12 }).map((_, i) => message.image.edges[i * 4]);
+
+    // As `raster::blank::edges` (legacy/crates/engine/tests/blank.rs): top and bottom rows, left and right columns
+    expect(reds).toEqual([0, 1, 2, 6, 7, 8, 0, 3, 6, 2, 5, 8]);
+    expect(answer?.transfer).toEqual([message.image.bitmap, message.image.edges.buffer]);
+  });
+
+  test('aborted while it decodes: answered as aborted, its bitmap closed', async () => {
+    decodedPixels = threeByThree();
+    closedImages = 0;
+    send({ type: 'image', id: -2, blob: new Blob([new Uint8Array([1])]), size: 3 });
+    send({ type: 'abort', id: -2 });
+
+    const [answer] = await answered(1);
+
+    expect(answer?.message).toMatchObject({ type: 'error', id: -2, aborted: true });
+    expect(closedImages).toBe(1);
   });
 });
