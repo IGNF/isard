@@ -1,5 +1,6 @@
 /**
- * The requests of a layer whose tiles follow the view (`VectorTiles`' extrusions, streets' wind, trees, vectors): the
+ * The requests of a layer whose tiles follow the view (`VectorTiles`' extrusions, streets' wind, trees;
+ * the vectors' are the engine's streaming): the
  * tiles held or asked for, by key, each with the controller that aborts its request.
  */
 

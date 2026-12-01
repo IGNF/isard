@@ -136,6 +136,12 @@ pub struct Engine {
     /// Pool of decoding workers for 3D Tiles (`load`, `abort`), set by the JavaScript side
     #[cfg(target_arch = "wasm32")]
     pub(crate) loader: Option<JsValue>,
+    /// What loads the tiles of each vector tile layer, by layer id: the page's workers (`setVectorTileLoader`)
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) vector_loaders:
+        std::collections::HashMap<u32, crate::render::layers::vectors::bindings::VectorTileLoader>,
+    /// When the frame the vector tiles' streaming asked for is due (ms, the host's clock; infinite: none asked)
+    pub(crate) vector_wake: Rc<std::cell::Cell<f64>>,
     /// The picking pass's target, its requests (`pick`)
     picking: picking::pick::Picking,
     /// The GPU time of the frame's parts, when profiling (`setGpuTiming`)
@@ -278,6 +284,9 @@ impl Engine {
             redraw,
             #[cfg(target_arch = "wasm32")]
             loader: None,
+            #[cfg(target_arch = "wasm32")]
+            vector_loaders: std::collections::HashMap::new(),
+            vector_wake: Rc::new(std::cell::Cell::new(f64::INFINITY)),
             picking: picking::pick::Picking::default(),
             scene: None,
             sun_view: None,

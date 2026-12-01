@@ -1,0 +1,351 @@
+//! The tiles of a map's vector tile layers, streamed (`isard_graphic_engine::streaming`) over the tree of their source
+//! (`isard_layers::vector_tiles::source`): at each frame, the tiles the view wants, those drawn while others load (the
+//! scene's layer draws those and keeps the others on the GPU, `parked`), the tiles to download, to cancel and to let
+//! go. The host takes that work after the frame (`take_vector_tile_work`: the page's workers, the native application's
+//! threads) and gives each tile back (`set_vector_tile_mesh`) or says it failed (`vector_tile_failed`).
+//!
+//! The camera's measure of a tile is still the former selection's (`isard_core::view::tiles::TileMeasure`), until the
+//! camera is ported (`isard-map::camera`).
+
+use crate::layer::LayerState;
+use crate::map::Map;
+use glam::DMat4;
+use isard_core::view::camera::{ReliefTops, View};
+use isard_core::view::tiles::{GLOBE_MIN_Z, TileId, TileMeasure};
+use isard_graphic_engine::spatial::{HAS_CONTENT, SpatialTree};
+use isard_graphic_engine::streaming::{self, Measure, Streaming, Work};
+use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource, key_tile};
+use isard_scene::cartography::vectors::VectorLayer;
+
+/// Memory of the vector tiles kept on the GPU out of view per layer (bytes): a pan back or a zoom out and in again
+/// shows them without a download. The former limit was 256 tiles (`PARKED_TILES`); the mesh of a Liberty tile of
+/// Paris (`tests/fixtures/vector-tile-geometry.json`) is 13.6 MB at level 14, 3.9 MB at 15, 0.9 MB at 16, 0.1 MB at
+/// 17 and under 0.13 MB at 18: 256 MB keeps some 256 tiles of a city's levels 16 to 18, where `vector-3d` draws
+pub const KEPT_BYTES: usize = 256 << 20;
+
+/// How a view sees the tiles of a vector source: the former selection's measure, a tile refined once it covers more
+/// than `REFINE_PIXELS` (its geometric error past one CSS pixel), the globe's first levels always split
+pub struct TileView<'a>(pub TileMeasure<'a>);
+
+impl streaming::View for TileView<'_> {
+    fn measure(&self, tree: &SpatialTree, node: u32) -> Option<Measure> {
+        let (z, x, y) = key_tile(tree.key(node));
+        let seen = self.0.measure(TileId::new(z, x, y))?;
+        let error = if self.0.on_globe() && z < GLOBE_MIN_Z {
+            f64::INFINITY
+        } else {
+            seen.size / REFINE_PIXELS
+        };
+
+        Some(Measure {
+            error,
+            priority: seen.priority,
+        })
+    }
+}
+
+/// A vector tile layer's streaming: its source, how far its tiles reach, the tree and what is left to do
+pub struct VectorTileStream {
+    source: VectorTileSource,
+    /// How far toward the horizon its tiles go, in the screen center's distances (the map's quality)
+    reach: f64,
+    streaming: Streaming,
+    /// The view and the relief's tops the last traversal saw: the next one runs only if either changed
+    seen: Option<(DMat4, ReliefTops)>,
+    /// The work not taken by the host yet
+    work: Work,
+    /// The tiles the scene's layer kept out of view after the last update: fewer at the next one, the map's memory
+    /// budget let some go
+    parked: usize,
+}
+
+impl VectorTileStream {
+    /// The streaming of `source`'s tiles, `reach` center distances deep
+    #[must_use]
+    pub fn new(source: VectorTileSource, reach: f64) -> Self {
+        Self {
+            source,
+            reach,
+            streaming: Streaming::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES),
+            seen: None,
+            work: Work::default(),
+            parked: 0,
+        }
+    }
+
+    /// The streaming itself: its tree, the tiles wanted and drawn
+    #[must_use]
+    pub fn streaming(&self) -> &Streaming {
+        &self.streaming
+    }
+
+    /// Brings its tiles to `view` at `now` (ms) in `frame`, while the camera `moving` or not, its scene layer drawing
+    /// the tiles chosen; the time of the next update needed though nothing changes
+    fn update(
+        &mut self,
+        layer: &mut VectorLayer,
+        (view, tops): (&View, &ReliefTops),
+        (frame, moving, now): (u64, bool, f64),
+    ) -> Option<f64> {
+        // The tiles the map's memory budget unloaded from the GPU by itself: the host lets go of them too
+        if layer.parked.len() < self.parked {
+            for node in self.held_but_gone(layer) {
+                self.streaming.unloaded(node);
+                self.work.unload.push(node);
+            }
+        }
+
+        let changed = self
+            .seen
+            .as_ref()
+            .is_none_or(|(matrix, seen)| *matrix != view.view_proj || !seen.is_same(tops));
+
+        if changed {
+            self.seen = Some((view.view_proj, tops.clone()));
+        }
+
+        let measure = TileView(TileMeasure::new(view, tops, self.reach));
+        let wake = self.streaming.update(&self.source, &measure, (changed, moving), now);
+        let work = self.streaming.take_work();
+
+        for &node in &work.unload {
+            layer.remove(node, false, 0);
+        }
+        self.show_drawn(layer, frame);
+        self.parked = layer.parked.len();
+        self.work.load.extend(work.load);
+        self.work.cancel.extend(work.cancel);
+        self.work.unload.extend(work.unload);
+
+        wake
+    }
+
+    /// The tiles the scene's layer draws are those the streaming draws, the others kept on the GPU (`parked`)
+    fn show_drawn(&self, layer: &mut VectorLayer, frame: u64) {
+        let mut drawn = self.streaming.drawn().to_vec();
+
+        drawn.sort_unstable();
+
+        let hidden: Vec<u32> = layer
+            .tiles
+            .iter()
+            .map(|(key, _, _)| key)
+            .filter(|key| drawn.binary_search(key).is_err())
+            .collect();
+
+        for key in hidden {
+            layer.remove(key, true, frame);
+        }
+        for node in drawn {
+            layer.restore(node);
+        }
+    }
+
+    /// The tiles held for the streaming that the scene's layer no longer has (the map's memory budget unloaded them)
+    fn held_but_gone(&self, layer: &VectorLayer) -> Vec<u32> {
+        (0..self.streaming.tree().len() as u32)
+            .filter(|&node| {
+                self.streaming.holds(node)
+                    && self.streaming.tree().has(node, HAS_CONTENT)
+                    && !layer.tiles.contains(node)
+                    && !layer.parked.contains_key(&node)
+            })
+            .collect()
+    }
+}
+
+impl<L: LayerState + ?Sized, C> Map<L, C> {
+    /// Streams the tiles of vector tile layer `id` from `source`, `reach` center distances deep toward the horizon;
+    /// called again, its source or reach changed (a quality), its tiles kept
+    pub fn set_vector_tile_loading(&mut self, id: u32, source: VectorTileSource, reach: f64) {
+        let stream = self
+            .vector_tiles
+            .entry(id)
+            .or_insert_with(|| VectorTileStream::new(source, reach));
+
+        // Another source: another tree, whose nodes would take the former tiles for theirs
+        if stream.source != source {
+            stream.streaming.release_all();
+
+            let work = stream.streaming.take_work();
+            let unloads = [std::mem::take(&mut stream.work.unload), work.unload.clone()].concat();
+            let cancels = [std::mem::take(&mut stream.work.cancel), work.cancel].concat();
+
+            if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+                for &node in &unloads {
+                    layer.remove(node, false, 0);
+                }
+            }
+            *stream = VectorTileStream::new(source, reach);
+            stream.work.cancel = cancels;
+            stream.work.unload = unloads;
+        }
+        stream.reach = reach;
+        stream.seen = None;
+    }
+
+    /// Brings every vector tile layer's tiles to `view` (the frame's) at `now` (ms), the camera `moving` or not; the
+    /// time of the next frame needed though nothing changes (a request waiting for its turn, a retry), None if none
+    pub fn stream_vector_tiles(&mut self, view: &View, moving: bool, now: f64) -> Option<f64> {
+        let mut wake: Option<f64> = None;
+        let tops = self.nav.relief_tops.clone();
+        let frame = self.frame;
+        let mut streams = std::mem::take(&mut self.vector_tiles);
+
+        // Those of the layers removed go with them
+        streams.retain(|&id, stream| {
+            let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) else {
+                return false;
+            };
+
+            if let Some(due) = stream.update(layer, (view, &tops), (frame, moving, now)) {
+                wake = Some(wake.map_or(due, |w| w.min(due)));
+            }
+
+            true
+        });
+        self.vector_tiles = streams;
+
+        wake
+    }
+
+    /// What the host is asked to do for vector tile layer `id` since the last time: tiles to download (the most
+    /// wanted first), requests to cancel, tiles let go (by node, the key of `set_vector_tile_mesh`)
+    pub fn take_vector_tile_work(&mut self, id: u32) -> Work {
+        self.vector_tiles
+            .get_mut(&id)
+            .map(|stream| std::mem::take(&mut stream.work))
+            .unwrap_or_default()
+    }
+
+    /// The tile `node` of vector tile layer `id` failed to come at `now` (ms): asked again after a pause
+    pub fn vector_tile_failed(&mut self, id: u32, node: u32, now: f64) {
+        if let Some(stream) = self.vector_tiles.get_mut(&id) {
+            stream.streaming.failed(node, now);
+        }
+    }
+
+    /// Whether tile `node` of vector tile layer `id` is awaited: its content is then installed (`set_vector_tile_mesh`),
+    /// else dropped (cancelled meanwhile). A layer without streaming takes every tile
+    #[must_use]
+    pub fn awaits_vector_tile(&self, id: u32, node: u32) -> bool {
+        self.vector_tiles
+            .get(&id)
+            .is_none_or(|stream| stream.streaming.awaits(node))
+    }
+
+    /// Tile `node` of vector tile layer `id` installed, holding `bytes` on the GPU
+    pub fn vector_tile_arrived(&mut self, id: u32, node: u32, bytes: usize) {
+        if let Some(stream) = self.vector_tiles.get_mut(&id) {
+            stream.streaming.loaded(node, bytes);
+        }
+    }
+
+    /// The tiles of vector tile layer `id` are out of date: all of them (`all`: cut again; those drawn stay until
+    /// their new cut is there), or those kept out of view only (restyled: they would come back with the old style)
+    pub fn forget_vector_tiles(&mut self, id: u32, all: bool) {
+        if let Some(stream) = self.vector_tiles.get_mut(&id) {
+            if all {
+                stream.streaming.invalidate();
+            } else {
+                stream.streaming.unload_kept();
+            }
+
+            let work = stream.streaming.take_work();
+
+            if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+                for &node in &work.unload {
+                    layer.remove(node, false, 0);
+                }
+            }
+            stream.work.cancel.extend(work.cancel);
+            stream.work.unload.extend(work.unload);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use isard_core::view::camera::Camera;
+    use serde_json::Value as Json;
+    use std::collections::HashMap;
+
+    /// The camera of a recorded view (as `legacy/crates/core/tests/vector_tiles_in_view.rs` makes it)
+    fn camera(view: &Json) -> Camera {
+        let c = &view["camera"];
+        let number = |key: &str| c[key].as_f64().unwrap_or(0.0);
+        let mut camera = Camera::new(number("lon"), number("lat"), number("zoom"));
+
+        camera.width = 1280.0;
+        camera.height = 800.0;
+        camera.pitch = number("pitch");
+        camera.bearing = number("bearing");
+        camera.globe = c["globe"].as_bool().unwrap_or(false);
+        camera.elevation = number("elevation");
+
+        camera
+    }
+
+    fn tops(view: &Json) -> ReliefTops {
+        let tops: HashMap<TileId, f32> = view["tops"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|t| {
+                let n = |i: usize| t[i].as_f64().unwrap_or(0.0);
+
+                (TileId::new(n(0) as u8, n(1) as u32, n(2) as u32), n(3) as f32)
+            })
+            .collect();
+
+        ReliefTops::new(tops)
+    }
+
+    /// T6: the streaming traversal wants the tiles the former selection wanted for the recorded views
+    /// (`tests/fixtures/vector-tiles-in-view.json`), in the same order; a view `held` follows the one before in the
+    /// same tree (its hysteresis), the others start a tree of their own
+    #[test]
+    fn the_traversal_wants_the_tiles_the_former_selection_wanted() {
+        let path = format!(
+            "{}/../../../tests/fixtures/vector-tiles-in-view.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let fixture: Json = serde_json::from_str(&std::fs::read_to_string(path).expect("the fixture")).expect("JSON");
+        let source = VectorTileSource {
+            first_level: 0,
+            deepest: 18,
+        };
+        let mut streaming = Streaming::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES);
+
+        for view in fixture["views"].as_array().expect("views") {
+            if view["held"].as_bool() != Some(true) {
+                streaming = Streaming::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES);
+            }
+
+            let tops = tops(view);
+            let reach = view["reach"].as_f64().unwrap_or(f64::INFINITY);
+            let frame = camera(view).view();
+
+            streaming.update(
+                &source,
+                &TileView(TileMeasure::new(&frame, &tops, reach)),
+                (true, false),
+                0.0,
+            );
+
+            let wanted: Vec<[u32; 3]> = streaming
+                .wanted()
+                .iter()
+                .map(|&node| {
+                    let (z, x, y) = key_tile(streaming.tree().key(node));
+
+                    [u32::from(z), x, y]
+                })
+                .collect();
+            let recorded: Vec<[u32; 3]> = serde_json::from_value(view["tiles"].clone()).expect("tiles");
+
+            assert_eq!(wanted, recorded, "{}", view["name"]);
+        }
+    }
+}

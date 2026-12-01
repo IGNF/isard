@@ -53,6 +53,12 @@ impl ReliefTops {
         self.0.is_empty()
     }
 
+    /// Whether `other` is these very tops (a copy of them), not tops made again since
+    #[must_use]
+    pub fn is_same(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
+    }
+
     /// The highest ground under `tile` known: its own, else its nearest ancestor's; None without relief there
     #[must_use]
     pub fn top(&self, tile: crate::view::tiles::TileId) -> Option<f64> {

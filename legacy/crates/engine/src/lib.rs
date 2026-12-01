@@ -2,7 +2,7 @@
 //! (#538). For now its host: the clock, the tasks, the warnings, the network and the decoded images, in a browser
 //! (`host::web`) and natively (`host::native`), a renderer copying an image into its textures its own way; a layer's
 //! state without a GPU (`layer::LayerState`), the renderer's hooks over it; the loading state of the tiles of the
-//! layers loaded by tree (`loading`).
+//! layers loaded by tree (`loading`); the vector tiles streamed over the tree of their source (`vector_tiles`).
 
 pub mod api;
 pub mod host;
@@ -15,3 +15,4 @@ pub mod public;
 pub mod raster;
 pub mod symbols;
 pub mod tiles3d;
+pub mod vector_tiles;

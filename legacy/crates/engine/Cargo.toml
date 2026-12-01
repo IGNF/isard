@@ -63,3 +63,13 @@ tiles3d = { package = "isard-tiles3d", path = "../tiles3d", default-features = f
 # A tile's KTX2 images transcoded here (`isard_scene::city::images::ktx2`)
 isard-scene = { path = "../scene", features = ["basis"] }
 
+
+[dev-dependencies]
+# The recorded views of the vector tiles' traversal (tests/fixtures/vector-tiles-in-view.json)
+serde_json = "1"
+# The vector tiles' traversal against the former selection (benches/vector_tiles.rs)
+criterion.workspace = true
+
+[[bench]]
+name = "vector_tiles"
+harness = false

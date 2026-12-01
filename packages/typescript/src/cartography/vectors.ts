@@ -10,7 +10,7 @@ import { type Feature, type Size, stops } from '../data/features.ts';
 import type { TileVectors } from '../decoding/basemap/protocol.ts';
 import { Layer, sendDrape } from '../layers/layers.ts';
 import type { Drape, LayerHost } from '../types.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
+import type { Engine, VectorTileLoader } from '../wasm/isard_webgpu.js';
 import type { RasterLayer } from './raster.ts';
 
 /** A style layer as the engine draws it: its kind, zoom range, visibility and dashes (dash, gap, dash, gap, in line
@@ -52,29 +52,42 @@ export type VectorFeature = Feature<Record<string, unknown>> & { layer: string; 
  * frames, not all in the one (copying a tile's buffers to the GPU takes milliseconds) */
 const UPLOAD_MS = 4;
 
+/** A tile the engine holds, by its key there */
 interface Tile {
-  /** Its number in the engine: tiles are numbered for picking in this order */
-  key: number;
+  /** Its level, column and row */
+  tile: [z: number, x: number, y: number];
   /** What picking needs (its geometry and styles are the engine's only: an engine made anew asks the tiles again) */
   vectors: Pick<TileVectors, 'properties' | 'sublayer'>;
+}
+
+/** How the engine streams the layer's tiles (`setVectorTileLoading`): the levels with content from `firstLevel`, the
+ * deepest drawn, how far toward the horizon (the quality's reach), what downloads and prepares them, and what aborts
+ * every download in flight (an engine made anew numbers its tiles anew: an answer for a former number would be taken
+ * for another tile) */
+export interface VectorTileLoading {
+  firstLevel: number;
+  deepest: number;
+  reach: number;
+  loader: VectorTileLoader;
+  abortAll: () => void;
 }
 
 /** The sublayers drawn on the ground, which a raster layer can drape (`VectorLayer.setDraped`) */
 const FLAT: ReadonlySet<VectorSublayer['kind']> = new Set(['fill', 'line']);
 
-/** Tiles out of view kept on the GPU at most, past the map's memory budget (a zoom out and in again, a pan back) */
-const PARKED_TILES = 256;
-
 export class VectorLayer extends Layer {
-  private readonly tiles = new Map<string, Tile>();
-  /** The tiles out of view the engine keeps on the GPU (`removeTile`), the oldest first: shown again without being cut
-   * nor uploaded if the view comes back to them (`restoreTile`); the engine unloads them past the map's memory budget */
-  private readonly parked = new Map<string, Tile>();
-  /** The tiles waiting for their upload (`UPLOAD_MS` a frame), each with what resolves its `setTile` */
-  private readonly queue = new Map<string, { vectors: TileVectors; uploaded: () => void }>();
+  /** The tiles the engine holds, drawn or kept out of view, by their key there; told when it lets one go
+   * (`forgetTile`) */
+  private readonly tiles = new Map<number, Tile>();
+  /** The tiles waiting for their upload (`UPLOAD_MS` a frame), by key, each with what resolves its `setTile` */
+  private readonly queue = new Map<
+    number,
+    { tile: Tile['tile']; vectors: TileVectors; uploaded: (installed: boolean) => void }
+  >();
+  /** How the engine streams its tiles, sent again to an engine made anew */
+  private loading: VectorTileLoading | undefined;
   private flushing = false;
   private sublayers: VectorSublayer[] = [];
-  private nextKey = 0;
   /** The whole layer shown (`setVisible`), over each style layer's visibility */
   private shown = true;
   /** Its buildings' walls show their windows (`setFacades`) */
@@ -85,9 +98,7 @@ export class VectorLayer extends Layer {
   styled: Promise<void> = Promise.resolve();
   /** @internal Changes a property of a style layer drawn (set by its `VectorTiles`) */
   restyle: ((layer: string, group: 'paint' | 'layout', name: string, value: unknown) => void) | undefined;
-  /** @internal Asks the workers for the tiles in view again (set by its `VectorTiles`): an engine made anew has none */
-  recut: (() => void) | undefined;
-  /** @internal Asks for the tiles in view (set by its `VectorTiles`): those of a new quality */
+  /** @internal Its fills and lines draped or not, its tiles as far as the quality reaches (set by its `VectorTiles`) */
   refresh: (() => void) | undefined;
   /** The 3D buildings drawn in place of its raised ones (`vectors({ buildings3d })`), for `map.pickFeature` */
   buildings3d: Tiles3dLayer | undefined;
@@ -142,9 +153,51 @@ export class VectorLayer extends Layer {
     return this.sublayers;
   }
 
-  /** Keys of the tiles held (`z/x/y`) */
+  /** Keys of the tiles drawn (`z/x/y`) */
   get tileKeys(): string[] {
-    return [...this.tiles.keys()];
+    return this.drawnTiles().map(([, { tile }]) => tile.join('/'));
+  }
+
+  /** @internal The tiles the engine draws, by key, in its order (that of the picking's numbers) */
+  drawnTiles(): [number, Tile][] {
+    if (this.id < 0) return [];
+
+    return [...this.map.engine.vectorTilesDrawn(this.id)].flatMap((key) => {
+      const tile = this.tiles.get(key);
+
+      return tile ? [[key, tile]] : [];
+    });
+  }
+
+  /** @internal Streams its tiles from now on, as `loading` says (called again: a new reach, its tiles kept) */
+  setLoading(loading: VectorTileLoading): void {
+    this.loading = loading;
+    if (this.id >= 0) this.sendLoading(this.map.engine, this.id);
+  }
+
+  private sendLoading(engine: Engine, id: number): void {
+    if (!this.loading) return;
+
+    const { firstLevel, deepest, reach, loader } = this.loading;
+
+    engine.setVectorTileLoader(id, loader);
+    engine.setVectorTileLoading(id, firstLevel, deepest, reach);
+  }
+
+  /** @internal Its tiles cut again (a style that changes what they hold): those drawn stay until their new cut is
+   * there */
+  recutTiles(): void {
+    if (this.id >= 0) this.map.engine.forgetVectorTiles(this.id, true);
+  }
+
+  /** @internal Its tiles kept out of view let go (restyled, they would come back with the former style) */
+  forgetKeptTiles(): void {
+    if (this.id >= 0) this.map.engine.forgetVectorTiles(this.id, false);
+  }
+
+  /** @internal Tile `key` failed to come: the engine asks for it again after a pause */
+  tileFailed(key: number): void {
+    if (this.id >= 0) this.map.engine.vectorTileFailed(this.id, key);
   }
 
   /** @internal Sets the style layers drawn, in order (the tiles' sublayers) */
@@ -154,19 +207,32 @@ export class VectorLayer extends Layer {
     this.map.requestRender();
   }
 
-  /** @internal Adds or replaces a tile, cut by the workers (and made ready for the GPU there, with its mesh): uploaded
-   * on a coming frame, within its share of the frame (`UPLOAD_MS`); resolves once it is (or once dropped meanwhile) */
-  setTile(tile: string, vectors: TileVectors): Promise<void> {
-    if (this.removed) return Promise.resolve();
+  /** @internal Adds or replaces tile `key` (`tile` its level, column and row), cut by the workers (and made ready for
+   * the GPU there, with its mesh): uploaded on a coming frame, within its share of the frame (`UPLOAD_MS`); resolves
+   * once it is (true), or once dropped meanwhile or no longer wanted by the engine (false) */
+  setTile(key: number, tile: Tile['tile'], vectors: TileVectors): Promise<boolean> {
+    if (this.removed) return Promise.resolve(false);
     // The map not idle until it is uploaded
     return this.map.track(
       new Promise((uploaded) => {
         // A newer cut of a tile still waiting takes its place
-        this.queue.get(tile)?.uploaded();
-        this.queue.set(tile, { vectors, uploaded });
+        this.queue.get(key)?.uploaded(false);
+        this.queue.set(key, { tile, vectors, uploaded });
         this.flushSoon();
       }),
     );
+  }
+
+  /** @internal Tile `key` no longer wanted: dropped if it waits for its upload */
+  cancelTile(key: number): void {
+    this.queue.get(key)?.uploaded(false);
+    this.queue.delete(key);
+  }
+
+  /** @internal The engine let go of tile `key`: what picking kept of it goes too */
+  forgetTile(key: number): void {
+    this.cancelTile(key);
+    this.tiles.delete(key);
   }
 
   /** Uploads the waiting tiles on the next frame */
@@ -187,46 +253,45 @@ export class VectorLayer extends Layer {
 
     const start = performance.now();
 
-    for (const [tile, waiting] of this.queue) {
-      this.upload(tile, waiting.vectors);
-      this.queue.delete(tile);
-      waiting.uploaded();
+    for (const [key, waiting] of this.queue) {
+      this.queue.delete(key);
+      waiting.uploaded(this.upload(key, waiting.tile, waiting.vectors));
       if (performance.now() - start > UPLOAD_MS) break;
     }
     if (this.queue.size > 0) this.flushSoon();
     this.map.requestRender();
   }
 
-  /** Sends a tile to the engine (its blocks whole, mapped at their buffer's creation); its key */
-  private upload(tile: string, vectors: TileVectors): number {
-    const key = this.tiles.get(tile)?.key ?? this.parked.get(tile)?.key ?? this.nextKey++;
+  /** Sends a tile to the engine (its blocks whole, mapped at their buffer's creation); whether the engine took it
+   * (not if it no longer wants it) */
+  private upload(key: number, tile: Tile['tile'], vectors: TileVectors): boolean {
+    if (!this.sendTile(this.map.engine, this.id, key, vectors)) return false;
+
     const { properties, sublayer } = vectors;
 
-    this.parked.delete(tile);
     // Its sublayers copied out of the tile's one buffer, which holds its mesh too: the engine's once uploaded
-    this.tiles.set(tile, { key, vectors: { properties, sublayer: sublayer.slice() } });
-    this.sendTile(this.map.engine, this.id, key, vectors);
+    this.tiles.set(key, { tile, vectors: { properties, sublayer: sublayer.slice() } });
 
-    return key;
+    return true;
   }
 
   /** @internal New styles of a tile's features, as the workers evaluated them (the same features: the engine ignores
    * others), their patterns' places in the icon atlas (`patternPlaces`) */
-  setTileStyles(tile: string, styles: Float32Array, places: Float32Array): void {
-    const waiting = this.queue.get(tile);
+  setTileStyles(key: number, tile: Tile['tile'], styles: Float32Array, places: Float32Array): void {
+    const same = (other: Tile['tile'] | undefined) => other?.every((n, i) => n === tile[i]) === true;
+    const waiting = this.queue.get(key);
 
-    // Not uploaded yet: uploaded with them
+    // Not uploaded yet: uploaded with them (the key may have gone to another tile meanwhile)
     if (waiting) {
+      if (!same(waiting.tile)) return;
       waiting.vectors.styles = styles;
       waiting.vectors.places = places;
 
       return;
     }
 
-    const t = this.tiles.get(tile);
-
-    if (!t) return;
-    this.map.engine.setVectorTileStyles(this.id, t.key, styles, places);
+    if (!same(this.tiles.get(key)?.tile)) return;
+    this.map.engine.setVectorTileStyles(this.id, key, styles, places);
     this.map.requestRender();
   }
 
@@ -238,64 +303,16 @@ export class VectorLayer extends Layer {
   /** @internal The tiles waiting resolved (dropped), none held */
   override dispose(): void {
     this.queue.forEach((waiting) => {
-      waiting.uploaded();
+      waiting.uploaded(false);
     });
     this.queue.clear();
     this.tiles.clear();
-    this.parked.clear();
   }
 
-  /** @internal */
-  removeTile(tile: string): void {
-    this.queue.get(tile)?.uploaded();
-    this.queue.delete(tile);
-
-    const t = this.tiles.get(tile);
-
-    if (!t) return;
-    this.tiles.delete(tile);
-    // Kept by the engine, not drawn; the oldest freed past `PARKED_TILES`
-    this.parked.set(tile, t);
-    this.map.engine.removeVectorTile(this.id, t.key, true);
-    if (this.parked.size > PARKED_TILES) {
-      const [oldest] = this.parked;
-
-      if (oldest) this.forget(...oldest);
-    }
-    this.map.requestRender();
-  }
-
-  /** @internal Shows again a tile out of view the engine kept (`removeTile`): false if it is not kept (never, or
-   * unloaded since), the tile to be cut and uploaded */
-  restoreTile(tile: string): boolean {
-    const t = this.parked.get(tile);
-
-    if (!t) return false;
-    this.parked.delete(tile);
-    if (!this.map.engine.restoreVectorTile(this.id, t.key)) return false;
-    this.tiles.set(tile, t);
-    this.map.requestRender();
-
-    return true;
-  }
-
-  /** @internal The tiles kept out of view freed: cut under another style, they would come back with its old one */
-  forgetParked(): void {
-    [...this.parked].forEach(([tile, t]) => {
-      this.forget(tile, t);
-    });
-  }
-
-  /** A tile kept out of view freed */
-  private forget(tile: string, t: Tile): void {
-    this.parked.delete(tile);
-    this.map.engine.removeVectorTile(this.id, t.key, false);
-  }
-
-  /** The feature of a picked index (no geometry: the tiles hold it cut), its properties and style layer. Tiles are
-   * numbered one after the other, in the order they were first added */
+  /** The feature of a picked index (no geometry: the tiles hold it cut), its properties and style layer. The engine
+   * numbers the features of the tiles it draws one tile after the other, in the order of their keys */
   featureAt(index: number): VectorFeature | undefined {
-    const tiles = [...this.tiles.values()].sort((a, b) => a.key - b.key);
+    const tiles = this.drawnTiles().map(([, tile]) => tile);
     // The tile holding the index, and the index among its features (one pass, the features of the tiles before
     // taken off)
     const { tile, rest } = tiles.reduce<{ tile?: Tile; rest: number }>(
@@ -375,11 +392,10 @@ export class VectorLayer extends Layer {
     );
   }
 
-  /** A tile to the engine: its mesh uploaded as the workers made it */
-  private sendTile(engine: Engine, id: number, key: number, vectors: TileVectors): void {
+  /** A tile to the engine: its mesh uploaded as the workers made it; whether the engine took it */
+  private sendTile(engine: Engine, id: number, key: number, vectors: TileVectors): boolean {
     const { fills, circles, styles, places, sublayer, mesh } = vectors;
-
-    engine.setVectorTileMesh(
+    const installed = engine.setVectorTileMesh(
       id,
       key,
       fills.points,
@@ -400,9 +416,12 @@ export class VectorLayer extends Layer {
       mesh.bounds,
       sublayer,
     );
+    if (!installed) return false;
     // The circles' points, once the tile is there
     if (circles) engine.setVectorTilePoints(id, key, circles.points, circles.feature, circles.circleStart);
     engine.setVectorTileStyles(id, key, styles, places ?? new Float32Array());
+
+    return true;
   }
 
   /** @internal */
@@ -413,10 +432,11 @@ export class VectorLayer extends Layer {
     engine.setFacades(id, this.facades);
     // A raster created before (on a new engine, the map relinks once every layer is there)
     sendDrape(engine, id, this.drape);
-    // An engine made anew (after a device loss): its tiles cut again by the workers, once
-    // the layer has its id there. Keeping their geometry here would double the memory they take
+    // An engine made anew (after a device loss): its tiles streamed again, cut again by the workers. Keeping their
+    // geometry here would double the memory they take
     this.dispose();
-    queueMicrotask(() => this.recut?.());
+    this.loading?.abortAll();
+    this.sendLoading(engine, id);
 
     return id;
   }

@@ -134,9 +134,9 @@ pub struct VectorLayer {
     pub sublayers: Vec<Sublayer>,
     /// The tiles, by key
     pub tiles: Tiles,
-    /// Tiles out of view kept on the GPU (`removeVectorTile` keeping them), with the frame they left in: shown again at
-    /// once if the view comes back to them (a zoom out and in again), unloaded the least recent first past the map's
-    /// memory budget
+    /// Tiles out of view kept on the GPU (the streaming does not draw them: `isard_engine::vector_tiles`), with the
+    /// frame they left in: shown again at once if the view comes back to them (a zoom out and in again), let go past
+    /// the streaming's budget or, the least recent first, past the map's memory budget
     pub parked: HashMap<u32, (Tile, u64)>,
     /// Its buildings' walls show their windows (`setFacades`)
     pub facades: bool,
@@ -264,6 +264,12 @@ impl VectorLayer {
             .chain(self.parked.values().map(|(tile, _)| tile))
             .map(Tile::bytes)
             .sum()
+    }
+
+    /// GPU memory of tile `key` (bytes), 0 if it has none
+    #[must_use]
+    pub fn tile_bytes(&self, key: u32) -> usize {
+        self.tiles.by_key(key).map_or(0, Tile::bytes)
     }
 
     /// Whether it has blocks (it stands in the scene's depth)
