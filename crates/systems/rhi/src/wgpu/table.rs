@@ -1,7 +1,7 @@
 //! The tables the shaders read with `textureLoad`, an entry per texel, row after row `TABLE_WIDTH` wide: the styles of
 //! the features, their values and visibility, the lines of a line layer. Their width, WGSL, size and the cut of their
-//! writes are the core's (`isard_core::draw::gpu`); these are the tables not yet on its handles (the layers still drawn
-//! by wgpu alone)
+//! writes are `memory`'s; the textures here are wgpu's, the memory's tables and the tables of the layers still drawn by
+//! wgpu alone (`isard-wgpu`) alike
 
 /// A table texture of `format` for `entries`: as wide as they are up to `TABLE_WIDTH`, as many rows as they need
 ///
@@ -15,7 +15,7 @@ pub fn texture(
     format: wgpu::TextureFormat,
     entries: usize,
 ) -> Result<wgpu::Texture, String> {
-    let (width, rows) = isard_core::draw::gpu::table_size(entries);
+    let (width, rows) = crate::memory::table_size(entries);
     let most = device.limits().max_texture_dimension_2d;
 
     if rows > most {
@@ -41,7 +41,7 @@ pub fn texture(
 }
 
 /// Writes a table's entries from the start of row `row` on (`bytes`, whole entries of its format; no more than the
-/// rows after it hold): their whole rows, then what starts the next (`isard_core::draw::gpu::rows_of`)
+/// rows after it hold): their whole rows, then what starts the next (`crate::memory::rows_of`)
 #[inline(never)]
 pub fn write_from(queue: &wgpu::Queue, texture: &wgpu::Texture, row: u32, bytes: &[u8]) {
     let Some(texel) = texture.format().block_copy_size(None) else {
@@ -49,10 +49,10 @@ pub fn write_from(queue: &wgpu::Queue, texture: &wgpu::Texture, row: u32, bytes:
     };
     let size = (texture.width(), texture.height().saturating_sub(row));
 
-    for write in isard_core::draw::gpu::rows_of(size, texel as usize, bytes)
+    for write in crate::memory::rows_of(size, texel as usize, bytes)
         .into_iter()
         .flatten()
-        .map(|write| isard_core::draw::gpu::TableWrite {
+        .map(|write| crate::memory::TableWrite {
             row: write.row + row,
             ..write
         })
@@ -84,6 +84,7 @@ pub fn write_from(queue: &wgpu::Queue, texture: &wgpu::Texture, row: u32, bytes:
 }
 
 /// The layout entry of a table at `binding`, read by the vertex shader (and the fragment's)
+#[must_use]
 pub const fn layout_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,

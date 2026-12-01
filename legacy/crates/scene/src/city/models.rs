@@ -15,15 +15,16 @@ use crate::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use glam::{DVec2, DVec3};
 use isard_core::city::models::paths::Path;
 use isard_core::city::models::{INSTANCE_FLOATS, Instance, footprint, instance_data, origin_of, visible};
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu};
-use isard_core::draw::material::{ModelPart, ModelVertices};
-use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh as DrawMesh, Passes, Resources};
 use isard_core::view::camera::View;
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh as DrawMesh, Passes, Resources};
+use isard_graphic_engine::renderer::material::{ModelPart, ModelVertices};
+use isard_rhi::memory::{Buffer, BufferUse, Gpu};
+use isard_rhi::memory::{Group, Handle};
 use std::collections::{HashMap, HashSet};
 use tiles3d::decode::{MAX_JOINTS, Rig};
 
 /// Bytes between the slots of the primitives' uniforms (WebGPU's offset alignment)
-pub const SLOT: u32 = isard_core::draw::gpu::UNIFORM_SLOT;
+pub const SLOT: u32 = isard_rhi::memory::UNIFORM_SLOT;
 /// Bytes of an instance in the buffer
 const INSTANCE_BYTES: u64 = (INSTANCE_FLOATS * 4) as u64;
 /// Bytes of the palette (`models.wgsl`'s `palette`: three rows of four floats an entry)
@@ -379,7 +380,7 @@ impl ModelLayer {
         // Half the height of each target, device pixels: the canvas's, the sun's shadow map's
         let halves = [
             frame.camera.height * frame.pixel_ratio / 2.0,
-            f64::from(isard_core::draw::shaders::SHADOW_MAP) / 2.0,
+            f64::from(isard_graphic_engine::shaders::SHADOW_MAP) / 2.0,
         ];
         let data = &self.data;
         let altitude = |i: usize| data.get(i * INSTANCE_FLOATS + 2).map_or(0.0, |&a| f64::from(a));
@@ -490,12 +491,12 @@ impl ModelLayer {
         let opaque = mesh.primitives.iter().enumerate().filter(|(_, p)| !glass(p));
         let translucent = mesh.primitives.iter().enumerate().filter(|(_, p)| glass(p));
         let mut passes = Passes::NONE
-            .with(isard_core::draw::Pass::Color)
-            .with(isard_core::draw::Pass::Pick);
+            .with(isard_graphic_engine::renderer::draw::Pass::Color)
+            .with(isard_graphic_engine::renderer::draw::Pass::Pick);
 
-        passes = passes.with(isard_core::draw::Pass::Depth);
+        passes = passes.with(isard_graphic_engine::renderer::draw::Pass::Depth);
         if self.glow.is_some() {
-            passes = passes.with(isard_core::draw::Pass::Lights);
+            passes = passes.with(isard_graphic_engine::renderer::draw::Pass::Lights);
         }
         self.list.clear(passes);
         for (k, primitive) in opaque.chain(translucent) {
@@ -580,7 +581,7 @@ impl Resources for ModelLayer {
         let image = primitive
             .texture
             .and_then(|t| mesh.textures.get(t))
-            .map(isard_core::draw::gpu::Image::object);
+            .map(isard_rhi::memory::Image::object);
 
         Some(Bindings::Models {
             overlay: self.overlay.bindings(),

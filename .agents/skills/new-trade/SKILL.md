@@ -39,7 +39,7 @@ separately** (a wasm module downloaded only when the map uses it, like `lidar`, 
 ## 3. The code
 
 - **Rust**: computation and decoding in a pure crate (without wgpu or the browser: `scripts/lint/dependency-rule.ts`); the
-  drawing in the engine, through the draw list (`isard_core::draw`, #501), the shaders built in
+  drawing in the engine, through the draw list (`isard_graphic_engine::renderer::draw`, #501), the shaders built in
   `render/shaders.rs`. Unit tests inline at the end of the module (`#[cfg(test)] mod tests { use super::*; … }`), integration in `<crate>/tests/`, the crate's own data and
   fixtures in `<crate>/data/`.
 - **TypeScript**: `packages/typescript/src/<trade>/` (the trade's source, decoder, layer, style); the public export

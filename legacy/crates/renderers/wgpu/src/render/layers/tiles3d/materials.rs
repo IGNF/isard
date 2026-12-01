@@ -5,8 +5,8 @@
 
 use crate::render::Shared;
 use crate::render::draw::steps::Steps;
-use isard_core::draw::Material;
-use isard_core::draw::material::ModelPart;
+use isard_graphic_engine::renderer::draw::Material;
+use isard_graphic_engine::renderer::material::ModelPart;
 use isard_scene::city::tiles3d::TILE_UNIFORMS;
 use std::sync::LazyLock;
 

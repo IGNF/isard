@@ -11,13 +11,14 @@ use super::splats::{BINS, SplatPiece};
 use crate::frame::Frame;
 use crate::overlay::{Drape, DrapeStyle};
 use glam::DVec3;
-use isard_core::draw::compute::{Dispatch, DispatchList, KERNEL_GROUPS, Kernel, workgroups_of};
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Image, Object, Table, TableFormat, TargetFormat};
-use isard_core::draw::material::ModelPart;
-use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Pass, Passes};
+use isard_graphic_engine::renderer::compute::{Dispatch, DispatchList, KERNEL_GROUPS, Kernel, workgroups_of};
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Pass, Passes};
+use isard_graphic_engine::renderer::material::ModelPart;
+use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image, Object, Table, TableFormat, TargetFormat};
+use isard_rhi::memory::{Group, Handle};
 
 /// Bytes between the slots of the tiles' uniforms (WebGPU's offset alignment)
-pub const SLOT: usize = isard_core::draw::gpu::UNIFORM_SLOT as usize;
+pub const SLOT: usize = isard_rhi::memory::UNIFORM_SLOT as usize;
 /// The stencil reference of the finest tiles drawn; a stand-in parent's is its depth + 1, at most `BACKFILL_MAX`
 pub const FINEST: u8 = 255;
 /// The highest level of a stand-in
@@ -261,8 +262,10 @@ impl TileDraws {
             // Its handles in the picking pass: one a feature, one at least (the tile as a whole)
             let handles = mesh.feature_count.max(1);
             let uniforms = TileUniforms {
-                matrix: isard_core::draw::view::clip_matrix(&(view.view_proj * view.ecef_matrix(mesh.anchor))),
-                local: isard_core::draw::view::matrix(&view.ecef_matrix(mesh.anchor)),
+                matrix: isard_graphic_engine::renderer::view::clip_matrix(
+                    &(view.view_proj * view.ecef_matrix(mesh.anchor)),
+                ),
+                local: isard_graphic_engine::renderer::view::matrix(&view.ecef_matrix(mesh.anchor)),
                 frame: tile_frame(mesh.anchor, ordered.tile, ordered.table),
                 own: [
                     if by_feature { 1.0 } else { 0.0 },
@@ -273,7 +276,7 @@ impl TileDraws {
                 quantized: quantized(mesh.quantization.as_ref()),
             };
 
-            if base.saturating_add(handles) < isard_core::draw::PICK_ID_MAX {
+            if base.saturating_add(handles) < isard_graphic_engine::renderer::draw::PICK_ID_MAX {
                 self.picked.push((base, ordered.tile));
                 base += handles;
             }
@@ -320,13 +323,13 @@ impl TileDraws {
 
     /// The mesh of `draw`, of `tile`'s content
     #[must_use]
-    pub fn mesh_of<'a>(&self, draw: &Draw, tile: &'a Tile) -> Option<isard_core::draw::Mesh<'a>> {
+    pub fn mesh_of<'a>(&self, draw: &Draw, tile: &'a Tile) -> Option<isard_graphic_engine::renderer::draw::Mesh<'a>> {
         let part = draw.bindings.0 as usize;
 
         if matches!(draw.material, Material::Splats | Material::SplatsAlone) {
             let piece = tile.splats.get(part)?;
 
-            return Some(isard_core::draw::Mesh {
+            return Some(isard_graphic_engine::renderer::draw::Mesh {
                 vertices: Some(piece.projected.as_ref()?),
                 indices: None,
                 instances: None,
@@ -335,7 +338,7 @@ impl TileDraws {
             });
         }
         if draw.material == Material::TilePoints {
-            return Some(isard_core::draw::Mesh {
+            return Some(isard_graphic_engine::renderer::draw::Mesh {
                 vertices: Some(&tile.mesh.points.get(part)?.buffer),
                 indices: None,
                 instances: None,
@@ -346,7 +349,7 @@ impl TileDraws {
 
         let primitive = tile.mesh.primitives.get(part)?;
 
-        Some(isard_core::draw::Mesh {
+        Some(isard_graphic_engine::renderer::draw::Mesh {
             vertices: Some(&primitive.vertices),
             indices: Some(&primitive.indices),
             instances: None,
@@ -366,7 +369,7 @@ impl TileDraws {
                 .get(draw.bindings.0 as usize)?
                 .texture
                 .and_then(|t| tile.mesh.textures.get(t))
-                .map(isard_core::draw::gpu::Image::object),
+                .map(isard_rhi::memory::Image::object),
             _ => None,
         };
 
@@ -397,14 +400,16 @@ impl TileDraws {
     /// The splats' own target off the frame, while they are drawn alone (`SplatsInto::Alone`): what the frame graph's
     /// off-frame node draws into (`Resources::offscreen`)
     #[must_use]
-    pub fn target(&self) -> Option<isard_core::draw::graph::Target<'_>> {
-        self.alone.as_ref().map(|(color, _)| isard_core::draw::graph::Target {
-            colors: vec![color],
-            depth: None,
-            layer: 0,
-            load_colors: false,
-            depth_ops: isard_core::draw::graph::DepthOps::default(),
-        })
+    pub fn target(&self) -> Option<isard_graphic_engine::renderer::graph::Target<'_>> {
+        self.alone
+            .as_ref()
+            .map(|(color, _)| isard_graphic_engine::renderer::graph::Target {
+                colors: vec![color],
+                depth: None,
+                layer: 0,
+                load_colors: false,
+                depth_ops: isard_graphic_engine::renderer::graph::DepthOps::default(),
+            })
     }
 
     /// The mesh of a draw of the list, `content` giving the tiles by their index in the tree: of its tile's content
@@ -414,9 +419,9 @@ impl TileDraws {
         &self,
         draw: &Draw,
         content: impl Fn(usize) -> Option<&'a Tile>,
-    ) -> Option<isard_core::draw::Mesh<'a>> {
+    ) -> Option<isard_graphic_engine::renderer::draw::Mesh<'a>> {
         if draw.material == Material::SplatsCompose {
-            return Some(isard_core::draw::Mesh {
+            return Some(isard_graphic_engine::renderer::draw::Mesh {
                 vertices: None,
                 indices: None,
                 instances: None,
@@ -510,7 +515,10 @@ impl TileDraws {
                 self.list.push_spans(
                     material,
                     handles,
-                    [isard_core::draw::Span::instances((0, piece.count), (0, 4))],
+                    [isard_graphic_engine::renderer::draw::Span::instances(
+                        (0, piece.count),
+                        (0, 4),
+                    )],
                 );
             }
         }
@@ -520,7 +528,7 @@ impl TileDraws {
             self.list.push_spans(
                 Material::SplatsCompose,
                 (LAID, LAID),
-                [isard_core::draw::Span::instances((0, 1), (0, 3))],
+                [isard_graphic_engine::renderer::draw::Span::instances((0, 1), (0, 3))],
             );
         }
     }
@@ -668,7 +676,10 @@ impl TileDraws {
                 self.list.push_spans(
                     Material::TilePoints,
                     (Handle(k as u32), Handle(p as u32)),
-                    [isard_core::draw::Span::instances((0, points.count), (0, 4))],
+                    [isard_graphic_engine::renderer::draw::Span::instances(
+                        (0, points.count),
+                        (0, 4),
+                    )],
                 );
             }
         }
@@ -680,7 +691,7 @@ mod tests {
     use super::*;
     use crate::city::meshes::PrimitiveBytes;
     use crate::testing::Numbers;
-    use isard_core::draw::Pass;
+    use isard_graphic_engine::renderer::draw::Pass;
 
     /// A tile of `counts` primitives (indices each, none: an empty one), with features or not, and `points`
     fn tile(gpu: &Numbers, counts: &[u32], featured: bool, points: usize) -> Tile {

@@ -22,19 +22,20 @@
 use crate::frame::Frame;
 use crate::overlay::{self, Overlay};
 use glam::DVec2;
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Image, Table, TableFormat, TargetFormat};
-use isard_core::draw::shaders::HEAT_SCALE;
-use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_core::mesh::pieces::{RELIEF_SEGMENTS, Visible};
 use isard_core::networks::{self, NetworkStyle};
 use isard_core::style::{RAMP_TEXELS, stops};
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::scene::pieces::{Grid, Lines, Piece};
+use isard_graphic_engine::shaders::HEAT_SCALE;
+use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image, Table, TableFormat, TargetFormat};
+use isard_rhi::memory::{Group, Handle};
 use std::rc::Rc;
 
 const _: () = assert!(size_of::<Piece>() == 28);
 
 /// Bytes between the uniforms of the lines and the halo's (WebGPU's offset alignment)
-pub const SLOT: u32 = isard_core::draw::gpu::UNIFORM_SLOT;
+pub const SLOT: u32 = isard_rhi::memory::UNIFORM_SLOT;
 
 /// The uniforms of a pass, as `network.wgsl` reads them
 #[repr(C)]
@@ -361,7 +362,7 @@ impl NetworkLayer {
         let mut passes = lines.passes();
 
         if self.halo == Halo::Direct {
-            passes = passes.with(isard_core::draw::Pass::Color);
+            passes = passes.with(isard_graphic_engine::renderer::draw::Pass::Color);
         }
         self.list.clear(passes);
         if self.halo == Halo::Direct {
@@ -508,7 +509,7 @@ impl Resources for NetworkLayer {
         })
     }
 
-    fn offscreen(&self, list: &DrawList) -> Option<isard_core::draw::graph::Target<'_>> {
+    fn offscreen(&self, list: &DrawList) -> Option<isard_graphic_engine::renderer::graph::Target<'_>> {
         let heat = self.heat.as_ref()?;
         // The lines into the first map, the blur across into the second, down back into the first
         let map = if std::ptr::eq(list, &raw const heat.across) {
@@ -519,12 +520,12 @@ impl Resources for NetworkLayer {
             return None;
         };
 
-        Some(isard_core::draw::graph::Target {
+        Some(isard_graphic_engine::renderer::graph::Target {
             colors: vec![map],
             depth: None,
             layer: 0,
             load_colors: false,
-            depth_ops: isard_core::draw::graph::DepthOps::default(),
+            depth_ops: isard_graphic_engine::renderer::graph::DepthOps::default(),
         })
     }
 

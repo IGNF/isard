@@ -1,4 +1,4 @@
-//! The frame walked from its graph (`isard_core::draw::graph::FRAME`), without a GPU: each node the scene draws, in the
+//! The frame walked from its graph (`isard_graphic_engine::renderer::graph::FRAME`), without a GPU: each node the scene draws, in the
 //! graph's order, as a backend draws it (`Drawn`: its view, its target, its parts). The sun's map and the camera's
 //! depth are targets of the GPU's memory (`Targets`, `Gpu::target`); the frame's nodes (the frame, the shadows, the
 //! lights) one render pass, the backend's; the features' ids the effects read a target too, drawn in the picking pass.
@@ -9,12 +9,12 @@
 use crate::backdrop::Backdrop;
 use crate::depth_copy::DepthCopy;
 use crate::shadows::Shadows;
-use isard_core::draw::gpu::{Gpu, Image, Object, TargetFormat};
-use isard_core::draw::graph::{Drawn, FRAME, Id, Listed, Part, Target};
-use isard_core::draw::shaders::SHADOW_MAP;
-use isard_core::draw::view::Clip;
-use isard_core::draw::{Pass, Resources};
 use isard_core::view::camera::View;
+use isard_graphic_engine::renderer::draw::{Pass, Resources};
+use isard_graphic_engine::renderer::graph::{Drawn, FRAME, Id, Listed, Part, Target};
+use isard_graphic_engine::renderer::view::Clip;
+use isard_graphic_engine::shaders::SHADOW_MAP;
+use isard_rhi::memory::{Gpu, Image, Object, TargetFormat};
 
 /// The lists of a frame: each list, what its handles name and how it is laid in the frame (`Layering`)
 pub type Lists<'a> = Vec<Listed<'a>>;
@@ -154,7 +154,7 @@ impl Targets {
 
 /// The nodes of `scene`'s frame, in the graph's order, drawn into `targets` (`Targets::prepare`)
 #[must_use]
-pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
+pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a, View>> {
     let drawn_in = |pass: Pass| -> Lists<'a> {
         scene
             .layers
@@ -166,7 +166,7 @@ pub fn walk<'a>(scene: &Scene<'a>, targets: &'a Targets) -> Vec<Drawn<'a>> {
     };
     let solid = drawn_in(Pass::Depth);
     let pair = |(color, depth): &'a (Image, Image)| Some(depth_target((color, depth)));
-    let mut nodes: Vec<Drawn<'a>> = Vec::new();
+    let mut nodes: Vec<Drawn<'a, View>> = Vec::new();
 
     for node in FRAME {
         let part = |pass, lists| Part {
@@ -261,7 +261,7 @@ fn depth_target<'a>((color, depth): (&'a Image, &'a Image)) -> Target<'a> {
         depth: Some(depth),
         layer: 0,
         load_colors: false,
-        depth_ops: isard_core::draw::graph::DepthOps {
+        depth_ops: isard_graphic_engine::renderer::graph::DepthOps {
             load: false,
             keep: true,
         },
@@ -277,11 +277,11 @@ pub fn depth_node<'a>(
     target: (&'a Image, &'a Image),
     lists: Lists<'a>,
     name: &'static str,
-) -> Drawn<'a> {
+) -> Drawn<'a, View> {
     Drawn {
         view,
         off_camera: true,
-        clip: isard_core::draw::view::NO_CLIP,
+        clip: isard_graphic_engine::renderer::view::NO_CLIP,
         target: Some(depth_target(target)),
         parts: vec![Part {
             node: name,
@@ -293,7 +293,7 @@ pub fn depth_node<'a>(
 }
 
 /// The camera's depth copied small (`depth_copy`), while a frame copies it; `name` the graph's node's
-fn depth_copy<'a>(scene: &Scene<'a>, name: &'static str) -> Option<Drawn<'a>> {
+fn depth_copy<'a>(scene: &Scene<'a>, name: &'static str) -> Option<Drawn<'a, View>> {
     let copy = scene.depth_copy?;
 
     Some(Drawn {
@@ -312,7 +312,7 @@ fn depth_copy<'a>(scene: &Scene<'a>, name: &'static str) -> Option<Drawn<'a>> {
 
 /// The frame's node: its backdrop, then the ground's and the layers' lists in their order, drawn again on the copies
 /// of the world; with a sun, the labels apart (`above_shadows`); `name` the graph's node's
-fn frame_node<'a>(scene: &Scene<'a>, name: &'static str) -> Drawn<'a> {
+fn frame_node<'a>(scene: &Scene<'a>, name: &'static str) -> Drawn<'a, View> {
     let backdrop = scene
         .backdrop
         .map(|b| Listed::from((b.list(), b as &dyn Resources)))
@@ -340,7 +340,7 @@ fn frame_node<'a>(scene: &Scene<'a>, name: &'static str) -> Drawn<'a> {
 
 /// With a sun, the part of the frame's pass drawing the labels over the shadows and the night (`Layering::above_shadows`),
 /// in their order; none without a sun or a label; `name` the graph's node's
-fn above_shadows<'a>(scene: &Scene<'a>, name: &'static str) -> Option<Part<'a>> {
+fn above_shadows<'a>(scene: &Scene<'a>, name: &'static str) -> Option<Part<'a, View>> {
     let above: Lists<'a> = scene
         .layers
         .iter()
@@ -358,7 +358,7 @@ fn above_shadows<'a>(scene: &Scene<'a>, name: &'static str) -> Option<Part<'a>> 
 
 /// The node of the relief's ground alone from the camera (`Targets::ground`), its lists in relief drawn into its
 /// depth; none without the target or the relief; `name` the graph's node's
-fn ground_node<'a>(scene: &Scene<'a>, targets: &'a Targets, name: &'static str) -> Option<Drawn<'a>> {
+fn ground_node<'a>(scene: &Scene<'a>, targets: &'a Targets, name: &'static str) -> Option<Drawn<'a, View>> {
     let ((color, depth), _) = targets.ground.as_ref()?;
     let relief: Lists<'a> = scene
         .ground
@@ -376,7 +376,7 @@ fn ground_node<'a>(scene: &Scene<'a>, targets: &'a Targets, name: &'static str) 
             depth: Some(depth),
             layer: 0,
             load_colors: false,
-            depth_ops: isard_core::draw::graph::DepthOps {
+            depth_ops: isard_graphic_engine::renderer::graph::DepthOps {
                 load: false,
                 keep: true,
             },
@@ -392,7 +392,7 @@ fn ground_node<'a>(scene: &Scene<'a>, targets: &'a Targets, name: &'static str) 
 
 /// The nodes of the layers drawing off the frame (`Pass::Offscreen`), each into its own targets (`Resources::offscreen`:
 /// a point cloud's lit points), from the camera; `name` the graph's node's
-fn off_frame<'a>(scene: &Scene<'a>, name: &'static str) -> Vec<Drawn<'a>> {
+fn off_frame<'a>(scene: &Scene<'a>, name: &'static str) -> Vec<Drawn<'a, View>> {
     scene
         .layers
         .iter()
@@ -422,8 +422,9 @@ fn off_frame<'a>(scene: &Scene<'a>, name: &'static str) -> Vec<Drawn<'a>> {
 mod tests {
     use super::*;
     use crate::testing::Numbers;
-    use isard_core::draw::{Bindings, Draw, DrawList, Handle, Material, Mesh, Span};
     use isard_core::view::camera::Camera;
+    use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Span};
+    use isard_rhi::memory::Handle;
 
     /// A layer of one draw of `material`, in `passes`, its targets off the frame `target` if any
     struct Layer<'a> {
@@ -451,13 +452,13 @@ mod tests {
             None
         }
 
-        fn offscreen(&self, _: &isard_core::draw::DrawList) -> Option<Target<'_>> {
+        fn offscreen(&self, _: &isard_graphic_engine::renderer::draw::DrawList) -> Option<Target<'_>> {
             self.target.map(|(color, depth_packed, depth)| Target {
                 colors: vec![color, depth_packed],
                 depth: Some(depth),
                 layer: 0,
                 load_colors: false,
-                depth_ops: isard_core::draw::graph::DepthOps::default(),
+                depth_ops: isard_graphic_engine::renderer::graph::DepthOps::default(),
             })
         }
     }
@@ -489,11 +490,11 @@ mod tests {
             ],
             shadows: None,
             depth_copy: None,
-            clip: isard_core::draw::view::NO_CLIP,
+            clip: isard_graphic_engine::renderer::view::NO_CLIP,
         };
         let targets_of_frame = Targets::default();
         let nodes = walk(&scene, &targets_of_frame);
-        let off: Vec<&Drawn> = nodes
+        let off: Vec<&Drawn<View>> = nodes
             .iter()
             .filter(|n| n.parts.iter().any(|p| p.pass == Pass::Offscreen))
             .collect();
@@ -510,7 +511,7 @@ mod tests {
 
     #[test]
     fn a_backends_part_in_its_place_in_the_passes_it_declares() {
-        use isard_core::draw::{Passes, Placeholder};
+        use isard_graphic_engine::renderer::draw::{Passes, Placeholder};
 
         let gpu = Numbers::default();
         let mut targets = Targets::default();
@@ -535,7 +536,7 @@ mod tests {
             ],
             shadows: None,
             depth_copy: None,
-            clip: isard_core::draw::view::NO_CLIP,
+            clip: isard_graphic_engine::renderer::view::NO_CLIP,
         };
         let nodes = walk(&scene, &targets);
         let depth = nodes
@@ -549,7 +550,7 @@ mod tests {
 
     #[test]
     fn the_frame_draws_its_lists_on_the_copies_and_the_labels_in_their_place_without_a_sun() {
-        use isard_core::draw::graph::Layering;
+        use isard_graphic_engine::renderer::graph::Layering;
 
         let plain = Layer::new(Material::Points { lit: false }, None);
         let label = Layer::new(Material::Points { lit: false }, None);
@@ -578,7 +579,7 @@ mod tests {
             ],
             shadows: None,
             depth_copy: None,
-            clip: isard_core::draw::view::NO_CLIP,
+            clip: isard_graphic_engine::renderer::view::NO_CLIP,
         };
         let targets = Targets::default();
         let nodes = walk(&scene, &targets);

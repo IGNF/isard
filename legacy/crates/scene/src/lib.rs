@@ -34,9 +34,7 @@ pub use frame::{Frame, Images};
 /// What the scene's tests share: a memory without a GPU (`Numbers`)
 #[cfg(test)]
 pub(crate) mod testing {
-    use isard_core::draw::gpu::{
-        ArrayFormat, Buffer, BufferUse, Gpu, Image, Released, Table, TableFormat, TargetFormat,
-    };
+    use isard_rhi::memory::{ArrayFormat, Buffer, BufferUse, Gpu, Image, Released, Table, TableFormat, TargetFormat};
     use std::cell::Cell;
 
     /// A memory without a GPU: each object a new number
@@ -65,7 +63,7 @@ pub(crate) mod testing {
         fn write(&self, _buffer: &Buffer, _offset: u64, _bytes: &[u8]) {}
 
         fn table(&self, format: TableFormat, entries: usize) -> Result<Table, String> {
-            let size = isard_core::draw::gpu::table_size(entries);
+            let size = isard_rhi::memory::table_size(entries);
 
             Ok(Table::new(self.next(), format, size, self.released.clone()))
         }
@@ -88,14 +86,14 @@ pub(crate) mod testing {
 
         fn compressed(
             &self,
-            _format: isard_core::draw::gpu::BlockFormat,
-            _levels: &[isard_core::draw::gpu::ImageLevel<'_>],
+            _format: isard_rhi::memory::BlockFormat,
+            _levels: &[isard_rhi::memory::ImageLevel<'_>],
         ) -> Result<Image, String> {
             Ok(Image::new(self.next(), self.released.clone()))
         }
 
-        fn block_formats(&self) -> isard_core::draw::gpu::BlockFormats {
-            isard_core::draw::gpu::BlockFormats::default()
+        fn block_formats(&self) -> isard_rhi::memory::BlockFormats {
+            isard_rhi::memory::BlockFormats::default()
         }
 
         fn write_array(&self, _array: &Image, _layer: u32, _bytes: &[u8]) {}
@@ -108,11 +106,11 @@ pub(crate) mod testing {
             Ok(Image::new(self.next(), self.released.clone()))
         }
 
-        fn read(&self, _image: &Image, _region: (u32, u32, u32, u32)) -> isard_core::draw::gpu::Read {
-            isard_core::draw::gpu::Read::new(self.next(), self.released.clone())
+        fn read(&self, _image: &Image, _region: (u32, u32, u32, u32)) -> isard_rhi::memory::Read {
+            isard_rhi::memory::Read::new(self.next(), self.released.clone())
         }
 
-        fn take(&self, _read: &isard_core::draw::gpu::Read) -> Option<Result<Vec<u8>, String>> {
+        fn take(&self, _read: &isard_rhi::memory::Read) -> Option<Result<Vec<u8>, String>> {
             None
         }
 

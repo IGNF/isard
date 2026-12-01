@@ -9,10 +9,11 @@ use crate::engine::Engine;
 use crate::engine::analysis::viewshed::{texture_entry, uniform_entry};
 use crate::host::DecodedImage;
 use crate::render::copy::CopyImage;
-use crate::render::shaders::{self, Shader};
+use crate::render::shaders;
 use glam::DVec3;
 use isard_core::imagery::panorama::{CAMERAS, REACH_FROM_ABOVE, Settings};
 use isard_core::view::camera::View;
+use isard_graphic_engine::shaders::Shader;
 use wasm_bindgen::prelude::*;
 
 /// The pass's uniforms (`panorama.wgsl`'s `Panorama`)
@@ -303,7 +304,7 @@ impl Engine {
                 size: wgpu::Extent3d {
                     width: width.max(1),
                     height: height.max(1),
-                    depth_or_array_layers: crate::render::array_layers(panorama.loaded.len() as u32),
+                    depth_or_array_layers: isard_rhi::wgpu::memory::array_layers(panorama.loaded.len() as u32),
                 },
                 mip_level_count: 1,
                 sample_count: 1,

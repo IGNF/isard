@@ -20,7 +20,6 @@ pub use frame::FramePass;
 pub use picking::pick::PickAnswer;
 pub use timing::PassTimes;
 
-use crate::gpu::Gpu;
 use crate::layer::Layer;
 use crate::render::Shared;
 use crate::render::layers::raster::SourceCaps;
@@ -31,6 +30,7 @@ use crate::render::shared::view::ViewBinding;
 use glam::DVec2;
 use isard_core::raster::mask::Mask;
 use isard_core::view::camera::View;
+use isard_rhi::wgpu::device::Device;
 use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -85,7 +85,7 @@ type Slot = isard_engine::map::Slot<dyn Layer, crate::render::layers::raster::ca
 struct EngineGround<'a> {
     terrain: &'a Option<(RasterSource, f32)>,
     depth_copy: &'a RefCell<Option<isard_scene::depth_copy::DepthCopy>>,
-    memory: &'a crate::render::draw::memory::Memory,
+    memory: &'a isard_rhi::wgpu::memory::Memory,
     pixel_ratio: f64,
 }
 
@@ -129,7 +129,7 @@ impl isard_engine::navigation::Ground for EngineGround<'_> {
 pub struct Engine {
     /// The map without a GPU (`isard_engine::map::Map`): its camera, its layers, its relief, its budgets
     pub(crate) map: isard_engine::map::Map<dyn Layer, crate::render::layers::raster::caps::Caps>,
-    pub(crate) gpu: Gpu,
+    pub(crate) gpu: Device,
     pixel_ratio: f64,
     /// Asks the page for a new frame (the `redraw` callback of `create`)
     pub(crate) redraw: Rc<dyn Fn()>,
@@ -234,9 +234,15 @@ impl Engine {
             .map_err(crate::js::thrown)?;
         // WebGPU's storage buffers and compute too (the projection of the 3D Tiles' splats)
         let limits = wgpu::Limits::downlevel_defaults();
-        let gpu = Gpu::new(&instance, Some(surface), size, (antialias.unwrap_or(true), limits))
-            .await
-            .map_err(|e| crate::js::thrown(format!("no device: {e}")))?;
+        let gpu = Device::new(
+            &instance,
+            Some(surface),
+            size,
+            (antialias.unwrap_or(true), limits),
+            crate::host::error,
+        )
+        .await
+        .map_err(|e| crate::js::thrown(format!("no device: {e}")))?;
 
         Ok(Self::with_gpu(
             gpu,
@@ -249,7 +255,7 @@ impl Engine {
 
 impl Engine {
     /// The engine of a device, `redraw` called when it needs a new frame: its pipelines made, nothing on the map
-    pub(crate) fn with_gpu(gpu: Gpu, redraw: Rc<dyn Fn()>) -> Self {
+    pub(crate) fn with_gpu(gpu: Device, redraw: Rc<dyn Fn()>) -> Self {
         let target = (gpu.config.format, gpu.samples);
         let view_binding = ViewBinding::new(&gpu.device);
         let shared = Rc::new(Shared::new(
@@ -537,51 +543,6 @@ impl Engine {
     fn ground_view(&self) -> EngineGround<'_> {
         ground!(self)
     }
-}
-
-/// Whether a buffer mapped to be read is (`map_to_read`): None until the GPU answers, then whether it could be. Shared
-/// with the callback of the mapping, which a native backend may call from another thread
-#[derive(Clone, Default)]
-pub(crate) struct Mapped(std::sync::Arc<std::sync::atomic::AtomicU8>);
-
-impl Mapped {
-    /// Not mapped yet, mapped, or failed; and asked to be mapped, not answered yet
-    const STATES: [Option<bool>; 3] = [None, Some(true), Some(false)];
-    const ASKED: u8 = 3;
-
-    /// Whether it was asked to be mapped and the GPU has not answered
-    pub fn asked(&self) -> bool {
-        self.0.load(std::sync::atomic::Ordering::Acquire) == Self::ASKED
-    }
-
-    /// Marks it asked to be mapped
-    pub fn ask(&self) {
-        self.0.store(Self::ASKED, std::sync::atomic::Ordering::Release);
-    }
-
-    /// None until the GPU answers, then whether the buffer could be mapped
-    pub fn get(&self) -> Option<bool> {
-        Self::STATES
-            .get(usize::from(self.0.load(std::sync::atomic::Ordering::Acquire)))
-            .copied()
-            .flatten()
-    }
-
-    /// Sets the answer (None: not mapped yet)
-    pub fn set(&self, mapped: Option<bool>) {
-        let state = Self::STATES.iter().position(|&s| s == mapped).unwrap_or(0);
-
-        self.0.store(state as u8, std::sync::atomic::Ordering::Release);
-    }
-}
-
-/// Maps `buffer` to be read, `mapped` set once done (to whether it could be)
-pub(crate) fn map_to_read(buffer: &wgpu::Buffer, mapped: &Mapped) {
-    let mapped = mapped.clone();
-
-    buffer
-        .slice(..)
-        .map_async(wgpu::MapMode::Read, move |result| mapped.set(Some(result.is_ok())));
 }
 
 /// The web adapter's exports returning JavaScript objects

@@ -6,15 +6,16 @@
 //! into the canvas.
 //!
 //! An effect defines `fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32>`, the color of the device pixel `p`
-//! (`uv` from 0 to 1 over the canvas), with `effects.wgsl`'s helpers before it (`isard_core::draw::shaders`) (`color_at`, `color`, `depth_at`,
+//! (`uv` from 0 to 1 over the canvas), with `effects.wgsl`'s helpers before it (`isard_graphic_engine::shaders`) (`color_at`, `color`, `depth_at`,
 //! `position_at`, `layer_at`, `feature_at`, `fx.values`). One that asks for the features' ids has the picking pass
 //! drawn over the whole canvas each frame (`engine::pick`), each pixel's layer and feature read from it. One is drawn once its WGSL compiled; one that does not is reported in the console and
 //! left out.
 
-use crate::render::draw::memory::Memory;
-use crate::render::shaders::{self, Shader};
-use isard_core::draw::effect::{EffectDraw, LAYERS, STEP};
-use isard_core::draw::gpu::Image;
+use crate::render::shaders;
+use isard_core::draw::{effect::EffectDraw, effect::LAYERS, effect::STEP};
+use isard_graphic_engine::shaders::Shader;
+use isard_rhi::memory::Image;
+use isard_rhi::wgpu::memory::Memory;
 use isard_scene::effects;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -277,7 +278,7 @@ impl Effects {
 
                 (
                     color.clone(),
-                    view("effect ids depth", crate::gpu::DEPTH),
+                    view("effect ids depth", isard_rhi::wgpu::device::DEPTH),
                     memory.keep_view(color),
                 )
             }),

@@ -4,9 +4,9 @@
 //! frame (`prepare`), as a backend draws it (`isard_core::draw::effect`). One is drawn once its backend compiled its
 //! module (`set_compiled`): one that does not is reported and left out.
 
-use isard_core::draw::effect::{EffectDraw, EffectUniforms, LAYERS, VALUES};
-use isard_core::draw::gpu::{Buffer, Gpu, Object};
+use isard_core::draw::{effect::EffectDraw, effect::EffectUniforms, effect::LAYERS, effect::VALUES};
 use isard_core::view::camera::View;
+use isard_rhi::memory::{Buffer, Gpu, Object};
 
 /// One effect
 struct Effect {

@@ -76,7 +76,7 @@ pub struct PartsReading {
     count: u32,
     parts: wgpu::Buffer,
     pieces: wgpu::Buffer,
-    mapped: [crate::engine::Mapped; 2],
+    mapped: [isard_rhi::wgpu::memory::Mapped; 2],
 }
 
 impl PartsReading {
@@ -163,10 +163,13 @@ impl PartsReading {
         encoder.copy_buffer_to_buffer(pieces_buffer, 0, &pieces, 0, pieces_buffer.size());
         queue.submit([encoder.finish()]);
 
-        let mapped = [crate::engine::Mapped::default(), crate::engine::Mapped::default()];
+        let mapped = [
+            isard_rhi::wgpu::memory::Mapped::default(),
+            isard_rhi::wgpu::memory::Mapped::default(),
+        ];
 
-        crate::engine::map_to_read(&parts, &mapped[0]);
-        crate::engine::map_to_read(&pieces, &mapped[1]);
+        isard_rhi::wgpu::memory::map_to_read(&parts, &mapped[0]);
+        isard_rhi::wgpu::memory::map_to_read(&pieces, &mapped[1]);
 
         Some(Self {
             serial,

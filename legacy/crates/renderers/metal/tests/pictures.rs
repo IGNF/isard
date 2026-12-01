@@ -13,24 +13,24 @@ use isard_core::cartography::symbols::{self as symbols_core, collision};
 use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays};
 use isard_core::city::models::Instance;
 use isard_core::draw::effect::EffectDraw;
-use isard_core::draw::gpu::ArrayFormat;
-use isard_core::draw::gpu::Gpu;
-use isard_core::draw::graph::Drawn;
-use isard_core::draw::{DrawList, Resources};
 use isard_core::networks::NetworkStyle;
 use isard_core::pick;
 use isard_core::raster::cache::Motion;
 use isard_core::relief::terrain_levels;
 use isard_core::style::stops_of;
-use isard_core::view::camera::Camera;
 use isard_core::view::camera::ReliefTops;
+use isard_core::view::camera::{Camera, View};
 use isard_core::view::tiles::TileId;
+use isard_graphic_engine::renderer::draw::{DrawList, Resources};
+use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_layers::vector_tiles::mesh::{TileFills, TileLines};
 use isard_metal::draw::Renderer;
+use isard_rhi::memory::ArrayFormat;
+use isard_rhi::memory::Gpu;
 use isard_scene::Frame;
 use isard_scene::backdrop::{Backdrop, depth};
 use isard_scene::cartography::symbols::SymbolLayer;
@@ -220,13 +220,21 @@ fn compare(
     lists: &[(&DrawList, &dyn Resources)],
     name: &str,
 ) {
-    compare_cut(renderer, (view, &isard_core::draw::view::NO_CLIP), lists, name);
+    compare_cut(
+        renderer,
+        (view, &isard_graphic_engine::renderer::view::NO_CLIP),
+        lists,
+        name,
+    );
 }
 
 /// The same, cut by `clip` (the clipping volume in the view's local frame)
 fn compare_cut(
     renderer: &Renderer,
-    (view, clip): (&isard_core::view::camera::View, &isard_core::draw::view::Clip),
+    (view, clip): (
+        &isard_core::view::camera::View,
+        &isard_graphic_engine::renderer::view::Clip,
+    ),
     lists: &[(&DrawList, &dyn Resources)],
     name: &str,
 ) {
@@ -282,7 +290,7 @@ fn compare_sunlit(
         copies: &[],
         shadows: Some((&shadows, &sun_view)),
         depth_copy: None,
-        clip: isard_core::draw::view::NO_CLIP,
+        clip: isard_graphic_engine::renderer::view::NO_CLIP,
     };
 
     compare_nodes(renderer, &walk(&scene, &targets), name);
@@ -290,12 +298,12 @@ fn compare_sunlit(
 
 /// The frame's `nodes` drawn by `renderer` in turn, written to the test's folder as `metal-<name>.png`, compared with
 /// wgpu's picture `name`
-fn compare_nodes(renderer: &Renderer, nodes: &[Drawn<'_>], name: &str) {
+fn compare_nodes(renderer: &Renderer, nodes: &[Drawn<'_, View>], name: &str) {
     compare_with_effects(renderer, (nodes, &[]), name);
 }
 
 /// The same, the page's `effects` drawn over the frame
-fn compare_with_effects(renderer: &Renderer, (nodes, effects): (&[Drawn<'_>], &[EffectDraw<'_>]), name: &str) {
+fn compare_with_effects(renderer: &Renderer, (nodes, effects): (&[Drawn<'_, View>], &[EffectDraw<'_>]), name: &str) {
     let drawn = renderer
         .draw_nodes(nodes, effects, CLEAR, (WIDTH, HEIGHT))
         .unwrap_or_else(|e| panic!("drawn on {}: {e}", renderer.name()));
@@ -350,9 +358,11 @@ fn blocks() {
 }
 
 /// `CITY_CLIP` in `view`'s local frame
-fn city_clip(view: &isard_core::view::camera::View) -> isard_core::draw::view::Clip {
+fn city_clip(view: &isard_core::view::camera::View) -> isard_graphic_engine::renderer::view::Clip {
     isard_core::analysis::clip::ClipVolume::from_page(&CITY_CLIP, &[], &TILESET_SECTION)
-        .map_or(isard_core::draw::view::NO_CLIP, |volume| volume.in_view(view, 0.0))
+        .map_or(isard_graphic_engine::renderer::view::NO_CLIP, |volume| {
+            volume.in_view(view, 0.0)
+        })
 }
 
 /// A square of `vector_blocks_alone`'s tiles: its place east and north of the center, its side (metres), its height
@@ -617,7 +627,7 @@ fn frame_time() {
                 copies: &[],
                 shadows: Some((&shadows, &sun_view)),
                 depth_copy: None,
-                clip: isard_core::draw::view::NO_CLIP,
+                clip: isard_graphic_engine::renderer::view::NO_CLIP,
             };
             let prepared = start.elapsed().as_secs_f64() * 1000.0;
             let nodes = walk(&scene, &targets);
@@ -1206,7 +1216,7 @@ fn effect_ids() {
         copies: &[],
         shadows: None,
         depth_copy: None,
-        clip: isard_core::draw::view::NO_CLIP,
+        clip: isard_graphic_engine::renderer::view::NO_CLIP,
     };
 
     compare_with_effects(&renderer, (&walk(&scene, &targets), &effects.draws(read)), "effect-ids");
@@ -1338,9 +1348,11 @@ fn tileset_picture(name: &str, clip: bool) {
 
     let cut = if clip {
         isard_core::analysis::clip::ClipVolume::from_page(&TILESET_CLIP, &[], &TILESET_SECTION)
-            .map_or(isard_core::draw::view::NO_CLIP, |volume| volume.in_view(&view, 0.0))
+            .map_or(isard_graphic_engine::renderer::view::NO_CLIP, |volume| {
+                volume.in_view(&view, 0.0)
+            })
     } else {
-        isard_core::draw::view::NO_CLIP
+        isard_graphic_engine::renderer::view::NO_CLIP
     };
 
     compare_cut(&renderer, (&view, &cut), &[(draws.list(), &one)], name);
@@ -1569,7 +1581,9 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
 
     let cut = clip
         .and_then(|numbers| isard_core::analysis::clip::ClipVolume::from_page(numbers, &[], &[]))
-        .map_or(isard_core::draw::view::NO_CLIP, |volume| volume.in_view(&view, 0.0));
+        .map_or(isard_graphic_engine::renderer::view::NO_CLIP, |volume| {
+            volume.in_view(&view, 0.0)
+        });
 
     renderer
         .dispatch((&view, &cut), &[(draws.dispatches(), &one)])
@@ -1593,11 +1607,14 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
 /// A point cloud's draws (`isard_scene::lidar::points`) and its nodes' points, as the renderer reads them
 struct Cloud<'a> {
     draws: &'a isard_scene::lidar::points::PointDraws,
-    nodes: &'a [(isard_core::draw::gpu::Buffer, u32)],
+    nodes: &'a [(isard_rhi::memory::Buffer, u32)],
 }
 
 impl Resources for Cloud<'_> {
-    fn mesh(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Mesh<'_>> {
+    fn mesh(
+        &self,
+        draw: &isard_graphic_engine::renderer::draw::Draw,
+    ) -> Option<isard_graphic_engine::renderer::draw::Mesh<'_>> {
         // The EDL over the screen: no vertices
         let vertices = if draw.bindings == isard_scene::lidar::points::EDL {
             None
@@ -1605,7 +1622,7 @@ impl Resources for Cloud<'_> {
             Some(&self.nodes.get(draw.bindings.0 as usize)?.0)
         };
 
-        Some(isard_core::draw::Mesh {
+        Some(isard_graphic_engine::renderer::draw::Mesh {
             vertices,
             indices: None,
             instances: None,
@@ -1614,19 +1631,25 @@ impl Resources for Cloud<'_> {
         })
     }
 
-    fn bindings(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Bindings<'_>> {
+    fn bindings(
+        &self,
+        draw: &isard_graphic_engine::renderer::draw::Draw,
+    ) -> Option<isard_graphic_engine::renderer::draw::Bindings<'_>> {
         if draw.bindings == isard_scene::lidar::points::EDL {
-            return Some(isard_core::draw::Bindings::Edl {
+            return Some(isard_graphic_engine::renderer::draw::Bindings::Edl {
                 edl: self.draws.edl_group()?,
             });
         }
 
-        Some(isard_core::draw::Bindings::Points {
+        Some(isard_graphic_engine::renderer::draw::Bindings::Points {
             points: self.draws.group(draw.bindings.0 as usize)?,
         })
     }
 
-    fn offscreen(&self, _: &isard_core::draw::DrawList) -> Option<isard_core::draw::graph::Target<'_>> {
+    fn offscreen(
+        &self,
+        _: &isard_graphic_engine::renderer::draw::DrawList,
+    ) -> Option<isard_graphic_engine::renderer::graph::Target<'_>> {
         self.draws.target()
     }
 }
@@ -1719,10 +1742,7 @@ fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
     };
     let chunk = copc_range(&file, offset..offset + u64::from(size));
     let vertices = lidar::decode::copc(&chunk, &copc.laz, &layout, &grid, count).expect("the root decoded");
-    let nodes = [(
-        gpu.buffer(isard_core::draw::gpu::BufferUse::Instances, &vertices),
-        count,
-    )];
+    let nodes = [(gpu.buffer(isard_rhi::memory::BufferUse::Instances, &vertices), count)];
     let (lon, lat, zoom, pitch, bearing) = COPC_VIEW;
     let mut camera = camera();
 
@@ -1753,7 +1773,9 @@ fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
 
     let cut = clip
         .and_then(|numbers| isard_core::analysis::clip::ClipVolume::from_page(numbers, &[], &[]))
-        .map_or(isard_core::draw::view::NO_CLIP, |volume| volume.in_view(&view, 0.0));
+        .map_or(isard_graphic_engine::renderer::view::NO_CLIP, |volume| {
+            volume.in_view(&view, 0.0)
+        });
 
     compare_cut(
         &renderer,
@@ -1775,25 +1797,34 @@ struct OneTile<'a> {
     tile: &'a Tile,
 }
 
-impl isard_core::draw::compute::Dispatched for OneTile<'_> {
+impl isard_graphic_engine::renderer::compute::Dispatched for OneTile<'_> {
     fn groups(
         &self,
-        dispatch: &isard_core::draw::compute::Dispatch,
-    ) -> Option<[isard_core::draw::Group<'_>; isard_core::draw::compute::KERNEL_GROUPS]> {
+        dispatch: &isard_graphic_engine::renderer::compute::Dispatch,
+    ) -> Option<[isard_rhi::memory::Group<'_>; isard_graphic_engine::renderer::compute::KERNEL_GROUPS]> {
         self.draws.dispatch_groups(dispatch, self.tile)
     }
 }
 
 impl Resources for OneTile<'_> {
-    fn mesh(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Mesh<'_>> {
+    fn mesh(
+        &self,
+        draw: &isard_graphic_engine::renderer::draw::Draw,
+    ) -> Option<isard_graphic_engine::renderer::draw::Mesh<'_>> {
         self.draws.mesh(draw, |_| Some(self.tile))
     }
 
-    fn bindings(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Bindings<'_>> {
+    fn bindings(
+        &self,
+        draw: &isard_graphic_engine::renderer::draw::Draw,
+    ) -> Option<isard_graphic_engine::renderer::draw::Bindings<'_>> {
         self.draws.bindings(draw, |_| Some(self.tile))
     }
 
-    fn offscreen(&self, _: &isard_core::draw::DrawList) -> Option<isard_core::draw::graph::Target<'_>> {
+    fn offscreen(
+        &self,
+        _: &isard_graphic_engine::renderer::draw::DrawList,
+    ) -> Option<isard_graphic_engine::renderer::graph::Target<'_>> {
         self.draws.target()
     }
 }
@@ -2191,10 +2222,10 @@ fn blocks_with_effects() {
             .map(|l| {
                 let (list, resources) = l.list();
 
-                isard_core::draw::graph::Listed {
+                isard_graphic_engine::renderer::graph::Listed {
                     list,
                     resources,
-                    layering: isard_core::draw::graph::Layering {
+                    layering: isard_graphic_engine::renderer::graph::Layering {
                         repeats: l.repeats(),
                         above_shadows: l.above_shadows(),
                         columns: None,
@@ -2205,7 +2236,7 @@ fn blocks_with_effects() {
         copies: &[],
         shadows: None,
         depth_copy: None,
-        clip: isard_core::draw::view::NO_CLIP,
+        clip: isard_graphic_engine::renderer::view::NO_CLIP,
     };
 
     compare_with_effects(
@@ -2239,7 +2270,7 @@ fn globe_alone() {
     compare(&renderer, &view, &[(backdrop.list(), &backdrop)], "globe-alone");
 }
 
-/// `isard-wgpu`'s `custom_layer`: a custom layer (`isard_core::draw::custom`: an application's own WGSL, a native host's
+/// `isard-wgpu`'s `custom_layer`: a custom layer (`isard_graphic_engine::renderer::custom`: an application's own WGSL, a native host's
 /// shader layer), a red triangle over the flat ground, its material interned and its pipelines made by Metal
 #[test]
 fn custom_layer() {
@@ -2283,7 +2314,7 @@ fn custom_layer_inputs() {
         .set_texture(
             gpu,
             "checker",
-            isard_core::draw::gpu::ArrayFormat::Rgba8,
+            isard_rhi::memory::ArrayFormat::Rgba8,
             (2, 2, 0),
             Some(&CUSTOM_CHECKER),
         )
@@ -2341,7 +2372,7 @@ fn depth_copy() {
         copies: &[],
         shadows: None,
         depth_copy: Some(&copy),
-        clip: isard_core::draw::view::NO_CLIP,
+        clip: isard_graphic_engine::renderer::view::NO_CLIP,
     };
 
     renderer
@@ -2391,9 +2422,9 @@ fn probe_top() {
     let camera = camera();
     let view = camera.view();
     let target = (
-        gpu.target(isard_core::draw::gpu::TargetFormat::Packed, (SIDE, SIDE))
+        gpu.target(isard_rhi::memory::TargetFormat::Packed, (SIDE, SIDE))
             .expect("the probe's color"),
-        gpu.target(isard_core::draw::gpu::TargetFormat::Depth, (SIDE, SIDE))
+        gpu.target(isard_rhi::memory::TargetFormat::Depth, (SIDE, SIDE))
             .expect("the probe's depth"),
     );
     let mut probe = Probe::default();

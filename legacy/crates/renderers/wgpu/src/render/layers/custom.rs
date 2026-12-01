@@ -15,8 +15,9 @@
 use crate::engine::Engine;
 use crate::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
-use crate::render::shaders::{self, Shader};
+use crate::render::shaders;
 use isard_core::view::camera::View;
+use isard_graphic_engine::shaders::Shader;
 use std::cell::{Cell, RefCell};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -118,7 +119,7 @@ fn pick_pipeline(engine: &Engine, layout: &wgpu::BindGroupLayout, fragment: &str
         },
         (
             Some(wgpu::DepthStencilState {
-                format: crate::gpu::DEPTH,
+                format: isard_rhi::wgpu::device::DEPTH,
                 depth_write_enabled: Some(true),
                 depth_compare: Some(wgpu::CompareFunction::LessEqual),
                 stencil: wgpu::StencilState::default(),

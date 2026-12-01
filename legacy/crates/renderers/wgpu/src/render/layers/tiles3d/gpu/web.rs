@@ -4,8 +4,8 @@
 
 use super::super::fetch::{get_array, js_get};
 use super::{GpuMesh, Upload, view};
-use crate::render::shared::mips::Mips;
 use glam::DVec3;
+use isard_rhi::wgpu::mips::Mips;
 use isard_scene::city::meshes::{Mesh as SceneMesh, PrimitiveBytes};
 use tiles3d::vertices::Quantization;
 use wasm_bindgen::{JsCast, JsValue};
@@ -16,7 +16,7 @@ use wasm_bindgen::{JsCast, JsValue};
     clippy::unnecessary_wraps,
     reason = "as natively, where an image the GPU cannot make is none"
 )]
-pub(super) fn texture(up: &mut Upload, bitmap: web_sys::ImageBitmap) -> Option<(isard_core::draw::gpu::Image, usize)> {
+pub(super) fn texture(up: &mut Upload, bitmap: web_sys::ImageBitmap) -> Option<(isard_rhi::memory::Image, usize)> {
     let (texture, bytes) = bitmap_texture(up, bitmap);
 
     Some((up.memory.keep_view(view(&texture)), bytes))

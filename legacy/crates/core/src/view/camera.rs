@@ -51,12 +51,11 @@ pub use transverse::TransverseFrame;
 use glam::{DMat4, DVec2, DVec3};
 use isard_geodesy::body::Body;
 use isard_geodesy::projection::Projection;
+use isard_graphic_engine::renderer::view::FOV;
 use std::f64::consts::PI;
 
 /// Size of the world in CSS pixels at zoom 0 (`MapLibre` convention)
 pub const TILE_SIZE: f64 = 512.0;
-/// Vertical field of view (`MapLibre` default: 0.6435 rad, about 36.87°)
-pub const FOV: f64 = 0.643_501_108_793_284_4;
 /// Default pitch limit; `Camera::max_pitch` can raise it up to `PITCH_LIMIT`
 pub const MAX_PITCH: f64 = 70.0;
 /// Highest pitch a camera accepts: above, the view is almost all horizon

@@ -6,10 +6,10 @@ use crate::render::draw::{self, Resources};
 use crate::render::layers::raster::{RasterPass, RasterSource};
 use crate::render::layers::symbols::{GlyphAtlas, IconAtlas};
 use crate::render::shared::grid::Grid;
-use isard_core::draw::{DrawList, Pass};
 use isard_core::view::camera::{Camera, View};
 pub use isard_engine::layer::LayerState;
 use isard_engine::loading::Memory;
+use isard_graphic_engine::renderer::draw::{DrawList, Pass};
 use std::any::Any;
 
 /// What a layer says of a feature picked (`Layer::describe_pick`): a JavaScript value for the page
@@ -79,9 +79,9 @@ pub struct Frame<'a> {
     /// (`Layer::wants_ground_depth`)
     pub ground_depth: Option<&'a wgpu::TextureView>,
     /// The same, as a described group binds it (`gpu::Image`)
-    pub ground_image: Option<isard_core::draw::gpu::Object>,
+    pub ground_image: Option<isard_rhi::memory::Object>,
     /// The solid scene's depth, as a described group binds it
-    pub scene_image: Option<isard_core::draw::gpu::Object>,
+    pub scene_image: Option<isard_rhi::memory::Object>,
     /// The canvas (device pixels)
     pub canvas: (u32, u32),
     /// An effect reads the features' ids this frame (`Layer::encode_ids`)
@@ -144,23 +144,23 @@ pub trait Layer: Any + LayerState {
     /// Its draw list of the frame and its resources as the core describes them, when it draws from them alone (none of
     /// its hooks its own): the scene's list the frame graph walks (`isard_scene::graph::walk`), as any backend draws
     /// it; None: the backend's part, a placeholder in its place (`Engine::placeholders`)
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
+    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         None
     }
 
     /// Its lists drawn off the frame before its own (`scene_draws`), in order, each into its target
     /// (`Resources::offscreen`): a network's heat map, its lines then its blur
-    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_core::draw::Resources)> {
+    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         Vec::new()
     }
 
-    /// Its dispatches of the frame and what their handles name (`isard_core::draw::compute`), run in one compute pass
+    /// Its dispatches of the frame and what their handles name (`isard_graphic_engine::renderer::compute`), run in one compute pass
     /// before anything is drawn off the frame: a 3D Tiles layer's splats sorted and projected
     fn scene_dispatches(
         &self,
     ) -> Option<(
-        &isard_core::draw::compute::DispatchList,
-        &dyn isard_core::draw::compute::Dispatched,
+        &isard_graphic_engine::renderer::compute::DispatchList,
+        &dyn isard_graphic_engine::renderer::compute::Dispatched,
     )> {
         None
     }
@@ -264,7 +264,7 @@ pub trait Layer: Any + LayerState {
 /// for each pixel drawn once (`Stencil::Once`: a translucent line's joins), a clear one to count in
 /// (`Stencil::Count`), a clear one left with its values (`Stencil::Level`: the 3D tiles' levels, each draw its own)
 pub fn encode_list(pass: &mut FramePass<'_>, (list, resources): (&DrawList, &dyn Resources), encode: &Encode) {
-    use isard_core::draw::material::Stencil;
+    use isard_rhi::pipeline::Stencil;
 
     // A layer leaving its levels in the stencil (the 3D Tiles): the stencil its own
     if list.runs().any(|(material, _)| {

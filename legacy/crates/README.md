@@ -62,7 +62,7 @@ flowchart TB
 | [`renderers/wgpu`](renderers/wgpu/)     | `isard-wgpu`        | the engine exported to JavaScript, on wgpu (WebGPU): the ground, the layers, the passes, picking                                                                                                                                                                                      | yes                |
 | [`engine`](engine/)                     | `isard-engine`      | the map without a GPU, which every renderer drives: its camera and how it moves, its layers and their loading within the GPU's and the cache's budgets, the frame prepared in its order, its host behind ports (clock, tasks, network, images; a browser's or a native app's)                 | through wgpu       |
 | [`scene`](scene/)                       | `isard-scene`       | the scene without a GPU (#529): the layers' state and what they prepare each frame, their draw lists, the frame walked from its graph                                                                                                                                                 | no                 |
-| [`renderers/metal`](renderers/metal/)   | `isard-metal`       | the second renderer, Metal without wgpu (#529): the scene's lists drawn from the same WGSL and material descriptions, compared with wgpu's pictures                                                                                                                                   | no (native, Apple) |
+| [`renderers/metal`](renderers/metal/)   | `isard-metal`       | the second renderer, Metal without wgpu (#529): the frame's graph walked on `isard-rhi`'s Metal backend, the scene's lists drawn from the same WGSL and material descriptions, compared with wgpu's pictures | no (native, Apple) |
 | [`renderers/scenes`](renderers/scenes/) | `isard-test-scenes` | the scenes the renderers' tests draw alike (their data, how two pictures are compared): a dev-dependency of the renderers                                                                                                                                                             | no (tests)         |
 | [`tools`](tools/)                       | `isard-tools`       | the command line `isard`: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ                                                                                                          | no (native)        |
 
@@ -76,7 +76,9 @@ a layer), which opens the map in a window. Three classes, checked by `bun run li
 - **without a GPU**: `engine`, whose host may be a browser (`host::web`, web-sys and js-sys on wasm32) or a native
   app (`host::native`);
 - **the renderers**: `renderers/wgpu`, and `renderers/metal`, which never depends on wgpu, so that what it draws proves
-  the scene needs nothing of it.
+  the scene needs nothing of it. Their GPU memory, pipelines and devices are the target's `isard-rhi` backends
+  (`crates/systems/rhi`), their materials, draw lists and WGSL `isard-graphic-engine`'s; what stays here walks a
+  frame's graph on each API.
 
 `tools` is the pure crates' I/O for a machine, files in and out.
 
@@ -150,7 +152,7 @@ loads, not where it is built from.
 
 | I want to…                                        | Look in                                                                                                                                                                                                                                                                            |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| draw a new layer over the ground                  | its state and draw lists in `scene/src/<trade>/` (as `scene/src/data/circles.rs`), its material described in `core/src/draw/material.rs` and its WGSL in `core/src/draw/shaders/`, both renderers drawing it from them; its page API in `renderers/wgpu/src/render/layers/` (the `#[wasm_bindgen]` methods); its pure geometry in `core` (as `isard_core::mesh::shapes` for fills, `isard_core::mesh::pieces` for lines) |
+| draw a new layer over the ground                  | its state and draw lists in `scene/src/<trade>/` (as `scene/src/data/circles.rs`), its material described in `graphic-engine/src/renderer/material.rs` and its WGSL in `graphic-engine/src/shaders/`, both renderers drawing it from them; its page API in `renderers/wgpu/src/render/layers/` (the `#[wasm_bindgen]` methods); its pure geometry in `core` (as `isard_core::mesh::shapes` for fills, `isard_core::mesh::pieces` for lines) |
 | change a projection, the geoid, the convergence   | `../../crates/domain/geodesy/src/projection/`, `../../crates/domain/geodesy/src/geoid.rs`; checked against PROJ by `tests/fixtures/crs.json` (`cargo run -p isard-tools -- proj-check`)                                                                                                                                    |
 | change the camera, a flat view, the tiles in view | `core/src/view/camera.rs`, `core/src/view/camera/plane.rs`, `core/src/view/tiles.rs`                                                                                                                                                                                               |
 | work on one trade                                 | its folder in `core/src/<trade>/`, its layer in `renderers/wgpu/src/render/layers/`, its folder in the SDK: [the trades](../../docs/contribute/domain.md)                                                                                                                             |
@@ -171,8 +173,8 @@ loads, not where it is built from.
   fixtures. No data file in `src/`.
 - In `renderers/wgpu`, a render module's JavaScript bindings (its `#[wasm_bindgen] impl Engine` block) go in its own
   `bindings.rs` once the module is a folder (`render/layers/vectors/`, `render/layers/tiles3d/`…); the shaders are the
-  core's, one source for every renderer (`core/src/draw/shaders/`, the shared WGSL such as `view.wgsl` prepended by
-  `draw::shaders`), the uniforms a `#[repr(C)]` struct written whole. `Engine`'s own methods are grouped by concern in `engine/` (`camera`, `settings`, `frame`, `pick`, `scene`…),
+  engine's, one source for every renderer (`crates/technique/graphic-engine/src/shaders/`, the shared WGSL such as
+  `view.wgsl` prepended by `isard_graphic_engine::shaders`), the uniforms a `#[repr(C)]` struct written whole. `Engine`'s own methods are grouped by concern in `engine/` (`camera`, `settings`, `frame`, `pick`, `scene`…),
   `engine.rs` keeping the struct, its constructor and its layers. A module is `foo.rs` next to its `foo/` folder, never a `mod.rs`.
 - Visibility says who reads an item: `pub(super)` its parent module only (the parts of a folder), `pub(crate)` the
   rest of the crate, `pub` what leaves it (the API exported to JavaScript, the library crates' items).

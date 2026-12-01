@@ -12,11 +12,11 @@
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
-use crate::render::draw::steps;
-use crate::render::shaders::{self, Shader};
+use crate::render::shaders;
 use crate::render::shared::inputs::{Inputs, Region};
 use glam::DVec2;
-use isard_core::draw::Material;
+use isard_graphic_engine::renderer::draw::Material;
+use isard_graphic_engine::shaders::Shader;
 use std::ops::Range;
 use wasm_bindgen::prelude::*;
 
@@ -164,12 +164,16 @@ fn pipeline(
 ) -> wgpu::RenderPipeline {
     // The ground's vertices: its grid, then its tiles
     let vertices = Material::Ground { lifted }.vertices();
-    let attributes: Vec<Vec<wgpu::VertexAttribute>> = vertices.buffers.iter().map(steps::attributes).collect();
+    let attributes: Vec<Vec<wgpu::VertexAttribute>> = vertices
+        .buffers
+        .iter()
+        .map(isard_rhi::wgpu::pipeline::attributes)
+        .collect();
     let buffers: Vec<Option<wgpu::VertexBufferLayout>> = vertices
         .buffers
         .iter()
         .zip(&attributes)
-        .map(|(b, a)| Some(steps::buffer(b, a)))
+        .map(|(b, a)| Some(isard_rhi::wgpu::pipeline::buffer(b, a)))
         .collect();
 
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -191,10 +195,10 @@ fn pipeline(
                 write_mask: wgpu::ColorWrites::ALL,
             })],
         }),
-        primitive: steps::primitive(&vertices),
+        primitive: isard_rhi::wgpu::pipeline::primitive(&vertices),
         depth_stencil: Some(if lifted {
             wgpu::DepthStencilState {
-                format: crate::gpu::DEPTH,
+                format: isard_rhi::wgpu::device::DEPTH,
                 depth_write_enabled: Some(false),
                 depth_compare: Some(wgpu::CompareFunction::LessEqual),
                 stencil: wgpu::StencilState::default(),

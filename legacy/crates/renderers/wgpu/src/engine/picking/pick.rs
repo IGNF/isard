@@ -9,11 +9,12 @@
 //! in flight (the hover's and a click's). A feature whose data lies on the GPU alone (a point cloud's point:
 //! `Layer::pick_bytes`) is read back too before the answer, which `pointCloudPoint` then gives at once.
 
-use crate::engine::{Engine, Slot, map_to_read};
+use crate::engine::{Engine, Slot};
 use crate::layer::{Encode, PickDetail};
 use crate::render::shared::view;
 use isard_core::pick::Block;
 use isard_core::view::camera;
+use isard_rhi::wgpu::memory::map_to_read;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -44,7 +45,7 @@ const IN_FLIGHT: usize = 8;
 struct Drawn {
     layers: Vec<u32>,
     block: Block,
-    read: isard_core::draw::gpu::Read,
+    read: isard_rhi::memory::Read,
 }
 
 /// A picking request: its pixels on the way back, what it needs to answer
@@ -64,7 +65,7 @@ struct Pending {
     /// (`Layer::pick_bytes`)
     read: bool,
     hit: Option<(u32, u32)>,
-    detail: Option<(wgpu::Buffer, crate::engine::Mapped)>,
+    detail: Option<(wgpu::Buffer, isard_rhi::wgpu::memory::Mapped)>,
 }
 
 /// Details of the features picked kept at most (`pointCloudPoint`)
@@ -73,7 +74,7 @@ const DETAILS: usize = 64;
 /// The picking pass's target (color and depth, the canvas's size), the view's groups for the ordinals, the requests
 #[derive(Default)]
 pub(in crate::engine) struct Picking {
-    target: Option<(isard_core::draw::gpu::Image, isard_core::draw::gpu::Image, (u32, u32))>,
+    target: Option<(isard_rhi::memory::Image, isard_rhi::memory::Image, (u32, u32))>,
     views: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
     pending: Vec<Pending>,
     next: u32,
@@ -211,7 +212,7 @@ impl Engine {
         if pending.pixels.is_none() {
             pending.pixels = match &pending.drawn {
                 Some(drawn) => {
-                    Some(isard_core::draw::gpu::Gpu::take(&self.shared.memory, &drawn.read)?.unwrap_or_default())
+                    Some(isard_rhi::memory::Gpu::take(&self.shared.memory, &drawn.read)?.unwrap_or_default())
                 }
                 None => Some(Vec::new()),
             };
@@ -283,7 +284,7 @@ impl Engine {
                 encoder.copy_buffer_to_buffer(&source, offset, &buffer, 0, size);
                 self.gpu.queue.submit([encoder.finish()]);
 
-                let mapped = crate::engine::Mapped::default();
+                let mapped = isard_rhi::wgpu::memory::Mapped::default();
 
                 map_to_read(&buffer, &mapped);
                 pending.detail = Some((buffer, mapped));
@@ -453,7 +454,7 @@ impl Engine {
         }
 
         // Its block read back through the GPU's memory, copied after the pass
-        let read = isard_core::draw::gpu::Gpu::read(
+        let read = isard_rhi::memory::Gpu::read(
             &self.shared.memory,
             color_image,
             (
@@ -543,8 +544,8 @@ impl Engine {
 impl Picking {
     /// The target made again at the canvas's `size` when it changed, by the GPU's memory (its colors read back
     /// through it: `Gpu::read`)
-    fn target_of(&mut self, memory: &crate::render::draw::memory::Memory, size: (u32, u32)) {
-        use isard_core::draw::gpu::{Gpu, TargetFormat};
+    fn target_of(&mut self, memory: &isard_rhi::wgpu::memory::Memory, size: (u32, u32)) {
+        use isard_rhi::memory::{Gpu, TargetFormat};
 
         if self.target.as_ref().is_none_or(|(_, _, at)| *at != size) {
             self.target = memory

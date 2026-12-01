@@ -10,17 +10,17 @@ use crate::layer::{Encode, Frame, Layer};
 use crate::render::layers::raster::SourceCaps;
 use crate::render::layers::raster::{DrawContext, RasterSource, UNCLIPPED};
 use isard_core::cartography::symbols::FADE_MS;
-use isard_core::draw::graph::{Id, ORDER};
 use isard_engine::loading::Memory;
+use isard_graphic_engine::renderer::graph::{Id, ORDER};
 
 /// An entry of the frame's scene (`Engine::placeholders`): the backend's part in its place, a layer drawing from its
 /// own list (`Layer::scene_draws`) by its index, or the ground's list
 enum Walked {
-    Part(isard_core::draw::Placeholder),
+    Part(isard_graphic_engine::renderer::draw::Placeholder),
     Layer(usize),
     /// A stack of rasters (or the relief's ground alone), its draw in the raster pass and its list (`Ground::list`):
     /// in the frame, its relief in the depths
-    Ground(usize, isard_core::draw::DrawList),
+    Ground(usize, isard_graphic_engine::renderer::draw::DrawList),
 }
 use isard_core::view::camera::View;
 use wasm_bindgen::prelude::*;
@@ -259,7 +259,7 @@ impl Engine {
     /// What every way of drawing a frame does first (the page's `render`, an immersive session's eyes): the objects
     /// the layers gave back since the last frame freed, as no list names them once the layers make their lists again
     pub(super) fn begin_frame(&self) {
-        isard_core::draw::gpu::Gpu::release(&self.shared.memory);
+        isard_rhi::memory::Gpu::release(&self.shared.memory);
         // The custom materials no layer holds any more: their pipelines let go
         self.shared.sweep_custom();
     }
@@ -274,7 +274,7 @@ impl Engine {
         // Out of the engine while it prepares: the hooks read it as given (`isard_engine::map::FrameHooks`)
         let mut map = std::mem::take(&mut self.map);
         let prepared = map.prepare_slots(
-            &shared.memory,
+            &crate::render::layers::raster::HostImages(&shared.memory),
             ctx,
             (&around, heights),
             &mut Hooks {
@@ -460,15 +460,15 @@ impl Engine {
     /// The raster layers' masks of the frame drawn into their pools (`isard_scene::raster::mask`), a slot at a time,
     /// before anything reads them
     fn encode_masks(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode) {
-        const MATERIALS: [isard_core::draw::Material; 3] = [
-            isard_core::draw::Material::RasterMask {
-                part: isard_core::draw::material::MaskPart::Rings,
+        const MATERIALS: [isard_graphic_engine::renderer::draw::Material; 3] = [
+            isard_graphic_engine::renderer::draw::Material::RasterMask {
+                part: isard_graphic_engine::renderer::material::MaskPart::Rings,
             },
-            isard_core::draw::Material::RasterMask {
-                part: isard_core::draw::material::MaskPart::Box,
+            isard_graphic_engine::renderer::draw::Material::RasterMask {
+                part: isard_graphic_engine::renderer::material::MaskPart::Box,
             },
-            isard_core::draw::Material::RasterMask {
-                part: isard_core::draw::material::MaskPart::Cover,
+            isard_graphic_engine::renderer::draw::Material::RasterMask {
+                part: isard_graphic_engine::renderer::material::MaskPart::Cover,
             },
         ];
 
@@ -491,18 +491,18 @@ impl Engine {
                     crate::render::draw::steps::Steps::new(device, &self.shared, layout, ("raster mask", &MATERIALS))
                 });
 
-                let Some(target) = isard_core::draw::Resources::offscreen(&masking, list) else {
+                let Some(target) = isard_graphic_engine::renderer::draw::Resources::offscreen(&masking, list) else {
                     continue;
                 };
-                let drawn = isard_core::draw::graph::Drawn {
+                let drawn = isard_graphic_engine::renderer::graph::Drawn {
                     view: encode.view,
                     off_camera: false,
-                    clip: isard_core::draw::view::NO_CLIP,
+                    clip: isard_graphic_engine::renderer::view::NO_CLIP,
                     target: Some(target),
-                    parts: vec![isard_core::draw::graph::Part {
+                    parts: vec![isard_graphic_engine::renderer::graph::Part {
                         node: "raster mask",
-                        pass: isard_core::draw::Pass::Offscreen,
-                        lists: vec![(list, &masking as &dyn isard_core::draw::Resources).into()],
+                        pass: isard_graphic_engine::renderer::draw::Pass::Offscreen,
+                        lists: vec![(list, &masking as &dyn isard_graphic_engine::renderer::draw::Resources).into()],
                         copies: &[],
                     }],
                 };
@@ -616,7 +616,7 @@ impl Engine {
             shared: &self.shared,
         };
 
-        // The frame walked from its graph (`isard_core::draw::graph::FRAME`): the nodes before the frame's pass on the
+        // The frame walked from its graph (`isard_graphic_engine::renderer::graph::FRAME`): the nodes before the frame's pass on the
         // encoder, then those of the frame's pass (the frame, the shadows, the lights, the labels above them, the
         // overlays) and after it (the effects, which draw the ids they read)
         let at = ORDER
@@ -640,9 +640,13 @@ impl Engine {
                 ground: placeholders
                     .iter()
                     .filter_map(|w| match w {
-                        Walked::Ground(_, list) => {
-                            Some((list, &self.map.ground as &dyn isard_core::draw::Resources).into())
-                        }
+                        Walked::Ground(_, list) => Some(
+                            (
+                                list,
+                                &self.map.ground as &dyn isard_graphic_engine::renderer::draw::Resources,
+                            )
+                                .into(),
+                        ),
                         _ => None,
                     })
                     .collect(),
@@ -652,7 +656,7 @@ impl Engine {
                     .map(scene::Scene::shadows)
                     .zip(self.sun_view.as_ref()),
                 depth_copy: depth_copy.as_ref(),
-                clip: isard_core::draw::view::NO_CLIP,
+                clip: isard_graphic_engine::renderer::view::NO_CLIP,
             },
             &self.targets,
         );
@@ -695,7 +699,8 @@ impl Engine {
                     let off_frame = walked.iter().filter(|drawn| {
                         drawn.target.is_some()
                             && drawn.parts.iter().any(|part| {
-                                part.pass == isard_core::draw::Pass::Offscreen && Some(part.node) == offscreen
+                                part.pass == isard_graphic_engine::renderer::draw::Pass::Offscreen
+                                    && Some(part.node) == offscreen
                             })
                     });
 
@@ -765,15 +770,17 @@ impl Engine {
         // The steps of the frame's pass's part `id` in the walk's order (the steps': `placeholders`), each laid as the
         // walk says (its copies, its columns); a layer once, whatever its lists (its stages off the frame before its
         // own: `Layer::scene_stages`)
-        let steps_in = |id: Id| -> Vec<(Step, isard_core::draw::graph::Layering)> {
-            let name = isard_core::draw::graph::FRAME
+        let steps_in = |id: Id| -> Vec<(Step, isard_graphic_engine::renderer::graph::Layering)> {
+            let name = isard_graphic_engine::renderer::graph::FRAME
                 .iter()
                 .find(|node| node.id == id)
                 .map(|node| node.name);
             let mut steps: Vec<_> = walked
                 .iter()
                 .flat_map(|drawn| &drawn.parts)
-                .filter(|part| Some(part.node) == name && part.pass == isard_core::draw::Pass::Color)
+                .filter(|part| {
+                    Some(part.node) == name && part.pass == isard_graphic_engine::renderer::draw::Pass::Color
+                })
                 .flat_map(|part| &part.lists)
                 .filter_map(|l| {
                     let step = match l.resources.backend() {
@@ -806,13 +813,13 @@ impl Engine {
                             .flat_map(|part| &part.lists)
                             .find(|l| std::ptr::eq(l.list, self.backdrop.list()));
 
-                        if let Some(&isard_core::draw::graph::Listed { list, resources, .. }) = backdrop {
+                        if let Some(&isard_graphic_engine::renderer::graph::Listed { list, resources, .. }) = backdrop {
                             let walked = crate::render::draw::Walked(resources);
 
                             crate::render::draw::encode(
                                 pass.render(),
                                 (list, &walked),
-                                isard_core::draw::Pass::Color,
+                                isard_graphic_engine::renderer::draw::Pass::Color,
                                 &encode,
                             );
                         }
@@ -843,7 +850,7 @@ impl Engine {
                                     crate::render::draw::encode(
                                         pass.render(),
                                         (list, &ground),
-                                        isard_core::draw::Pass::Color,
+                                        isard_graphic_engine::renderer::draw::Pass::Color,
                                         encode,
                                     );
                                 }
@@ -868,7 +875,7 @@ impl Engine {
                         crate::render::draw::encode(
                             pass.render(),
                             (shadows.list(), &crate::render::draw::Walked(shadows)),
-                            isard_core::draw::Pass::Color,
+                            isard_graphic_engine::renderer::draw::Pass::Color,
                             &encode,
                         );
                     }
@@ -879,7 +886,7 @@ impl Engine {
                     let lights = node(Id::Lights)
                         .into_iter()
                         .flat_map(|drawn| &drawn.parts)
-                        .filter(|part| part.pass == isard_core::draw::Pass::Lights)
+                        .filter(|part| part.pass == isard_graphic_engine::renderer::draw::Pass::Lights)
                         .flat_map(|part| &part.lists);
 
                     if let Some(scene) = self.scene.as_ref().filter(|scene| scene.night() > 0.0) {
@@ -1051,7 +1058,7 @@ impl Engine {
     /// (`Placeholder`), its hooks drawing it (its solid surfaces' depth, the frame, its lights at night); a layer
     /// drawing from its scene list alone (`Layer::scene_draws`) has its list there instead (`Walked::Layer`)
     fn placeholders(&self, steps: &[Step], view: &View) -> Vec<Walked> {
-        use isard_core::draw::{Pass, Passes, Placeholder};
+        use isard_graphic_engine::renderer::draw::{Pass, Passes, Placeholder};
 
         let layer = Passes::NONE.with(Pass::Depth).with(Pass::Color).with(Pass::Lights);
 
@@ -1071,7 +1078,7 @@ impl Engine {
     /// The scene's lists of `walked` (`placeholders`): a placeholder's, the ground's, or a layer's own
     /// (`Layer::scene_draws`) after its stages off the frame (`Layer::scene_stages`)
     fn scene_lists<'a>(&'a self, walked: &'a [Walked]) -> isard_scene::graph::Lists<'a> {
-        use isard_core::draw::graph::{Layering, Listed};
+        use isard_graphic_engine::renderer::graph::{Layering, Listed};
 
         // How a layer is laid in the frame: on the copies of the world, above the shadows, in its columns of the swipe
         let layering = |i: usize| match self.map.layers.get(i) {
@@ -1082,7 +1089,11 @@ impl Engine {
             },
             _ => Layering::PLAIN,
         };
-        let laid = |lists: Vec<(&'a isard_core::draw::DrawList, &'a dyn isard_core::draw::Resources)>, i: usize| {
+        let laid = |lists: Vec<(
+            &'a isard_graphic_engine::renderer::draw::DrawList,
+            &'a dyn isard_graphic_engine::renderer::draw::Resources,
+        )>,
+                    i: usize| {
             let layering = layering(i);
 
             lists
@@ -1101,16 +1112,23 @@ impl Engine {
                 // A layer drawing with hooks of its own: its stages off the frame first (a vector layer's pixels over
                 // the relief)
                 Walked::Part(p) => {
-                    let i = isard_core::draw::Resources::backend(p).map_or(usize::MAX, |i| i as usize);
+                    let i =
+                        isard_graphic_engine::renderer::draw::Resources::backend(p).map_or(usize::MAX, |i| i as usize);
                     let mut lists = match self.map.layers.get(i) {
                         Some((_, Slot::Layer(layer))) => layer.scene_stages(),
                         _ => Vec::new(),
                     };
 
-                    lists.push((&p.list, p as &dyn isard_core::draw::Resources));
+                    lists.push((&p.list, p as &dyn isard_graphic_engine::renderer::draw::Resources));
                     laid(lists, i)
                 }
-                Walked::Ground(_, list) => vec![(list, &self.map.ground as &dyn isard_core::draw::Resources).into()],
+                Walked::Ground(_, list) => vec![
+                    (
+                        list,
+                        &self.map.ground as &dyn isard_graphic_engine::renderer::draw::Resources,
+                    )
+                        .into(),
+                ],
                 Walked::Layer(i) => match self.map.layers.get(*i) {
                     Some((_, Slot::Layer(layer))) => {
                         let mut lists = layer.scene_stages();
@@ -1125,7 +1143,7 @@ impl Engine {
     }
 
     /// The layer whose own list `list` is (`Layer::scene_draws`), by its index
-    fn layer_of_list(&self, list: &isard_core::draw::DrawList) -> Option<usize> {
+    fn layer_of_list(&self, list: &isard_graphic_engine::renderer::draw::DrawList) -> Option<usize> {
         self.map.layers.iter().position(|(_, slot)| match slot {
             Slot::Layer(layer) => {
                 layer.scene_draws().is_some_and(|(own, _)| std::ptr::eq(own, list))
@@ -1173,7 +1191,7 @@ impl Engine {
         encoder: &mut wgpu::CommandEncoder,
         encode: &Encode,
         parts: Option<&mut timing::FrameParts>,
-        drawn: &isard_core::draw::graph::Drawn<'_>,
+        drawn: &isard_graphic_engine::renderer::graph::Drawn<'_, View>,
     ) {
         let Some(target) = &drawn.target else {
             return;
@@ -1258,7 +1276,7 @@ impl Engine {
         });
 
         for part in &drawn.parts {
-            for &isard_core::draw::graph::Listed { list, resources, .. } in &part.lists {
+            for &isard_graphic_engine::renderer::graph::Listed { list, resources, .. } in &part.lists {
                 let walked = crate::render::draw::Walked(resources);
 
                 crate::render::draw::encode(&mut pass, (list, &walked), part.pass, encode);
@@ -1274,7 +1292,7 @@ impl Engine {
         encoder: &mut wgpu::CommandEncoder,
         encode: &Encode,
         mut parts: Option<&mut timing::FrameParts>,
-        (drawn, from_sun): (&isard_core::draw::graph::Drawn<'_>, bool),
+        (drawn, from_sun): (&isard_graphic_engine::renderer::graph::Drawn<'_, View>, bool),
     ) {
         let Some((colour, depth)) = drawn
             .target
@@ -1298,7 +1316,7 @@ impl Engine {
         };
 
         for part in &drawn.parts {
-            for &isard_core::draw::graph::Listed { list, resources, .. } in &part.lists {
+            for &isard_graphic_engine::renderer::graph::Listed { list, resources, .. } in &part.lists {
                 if let Some(i) = resources.backend() {
                     if let Some((_, Slot::Layer(layer))) = self.map.layers.get(i as usize) {
                         layer.encode_depth(&mut pass, &encode);
@@ -1467,7 +1485,7 @@ fn swipe_columns(swipe: Option<&super::Swipe>, id: u32, pixel_ratio: f64) -> Opt
 }
 
 /// The draw in the raster pass whose list `list` is, among the walked (`Walked::Ground`)
-fn ground_of_list(walked: &[Walked], list: &isard_core::draw::DrawList) -> Option<usize> {
+fn ground_of_list(walked: &[Walked], list: &isard_graphic_engine::renderer::draw::DrawList) -> Option<usize> {
     walked.iter().find_map(|w| match w {
         Walked::Ground(draw, own) if std::ptr::eq(own, list) => Some(*draw),
         _ => None,
@@ -1475,7 +1493,7 @@ fn ground_of_list(walked: &[Walked], list: &isard_core::draw::DrawList) -> Optio
 }
 
 /// The list of draw `draw` in the raster pass, among the walked
-fn ground_list(walked: &[Walked], draw: usize) -> Option<&isard_core::draw::DrawList> {
+fn ground_list(walked: &[Walked], draw: usize) -> Option<&isard_graphic_engine::renderer::draw::DrawList> {
     walked.iter().find_map(|w| match w {
         Walked::Ground(k, list) if *k == draw => Some(list),
         _ => None,
@@ -1522,9 +1540,9 @@ impl isard_engine::map::FrameHooks<dyn Layer, crate::render::layers::raster::cap
     }
 }
 
-/// The name of the frame graph's node `id` (`isard_core::draw::graph::FRAME`), as its parts carry it
+/// The name of the frame graph's node `id` (`isard_graphic_engine::renderer::graph::FRAME`), as its parts carry it
 fn node_name(id: Id) -> Option<&'static str> {
-    isard_core::draw::graph::FRAME
+    isard_graphic_engine::renderer::graph::FRAME
         .iter()
         .find(|node| node.id == id)
         .map(|node| node.name)

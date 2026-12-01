@@ -40,7 +40,7 @@ impl PointCloudLayer {
 
     /// Its style, the colors of the 256 classes (RGBA, alpha 0 hides a class) and the ramp of the altitudes (256 RGBA
     /// texels)
-    fn set_style(&mut self, gpu: &dyn isard_core::draw::gpu::Gpu, (style, palette, ramp): (Style, &[u8], &[u8])) {
+    fn set_style(&mut self, gpu: &dyn isard_rhi::memory::Gpu, (style, palette, ramp): (Style, &[u8], &[u8])) {
         self.style = style;
         self.draws.set_palette(gpu, palette);
         self.draws.set_ramp(gpu, ramp);

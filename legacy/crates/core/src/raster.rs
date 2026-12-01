@@ -11,11 +11,6 @@ pub mod page;
 
 /// Side of a raster tile, pixels
 pub const TILE: i32 = 256;
-/// Raster layers composited in one draw of the ground (its instance's attributes: 3 a layer and 4 more, of WebGL2's 16)
-pub const STACK: usize = 4;
-/// Floats of an instance of the ground (a tile): its rect on the plane (4) and in Mercator (4), then a layer's
-/// (`cache::Sample::write`: 11 each), then its heights: offset (2), scale (1) and slot (1) in the elevation pool
-pub const INSTANCE: usize = 8 + STACK * 11 + 4;
 /// Levels searched below a missing tile for stand-ins
 pub const DESCENDANT_LEVELS: u8 = 3;
 /// After its last retry, a tile that kept failing is asked again after this delay (ms), doubled at each new failure

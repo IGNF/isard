@@ -1,8 +1,9 @@
 # isard-scene
 
 > **The scene without a GPU ([#529](https://github.com/IGNF/isard/issues/529)).** The layers' state and what they
-> prepare each frame: their draws said in the core's draw lists (`isard_core::draw`), what they keep on the GPU held by
-> handle through its memory port (`draw::gpu`), their groups described (`draw::Bindings`). A backend draws them:
+> prepare each frame: their draws said in the renderer's draw lists (`isard_graphic_engine::renderer::draw`), what they
+> keep on the GPU held by handle through its memory port (`isard_rhi::memory`), their groups described
+> (`renderer::draw::Bindings`). A backend draws them:
 > `isard-wgpu` on WebGPU, `isard-metal` on Metal, another one (Vulkan, DirectX 12, a host's engine, #538) from the
 > same lists. Nothing here names a graphics API, and the lint keeps it so
 > (`scripts/lint/dependency-rule.ts`): it imports the core, never wgpu, the browser or a renderer. Three trades' folders
@@ -46,9 +47,9 @@ the base at the root, which uses no trade.
 | `backdrop`             | what is drawn behind and under the tiles: space behind the globe (its stars, the halo), the plane's sky and fog (`Atmosphere`), the globe's sphere; its uniforms and a frame's draw list (`Material::Space`, `Atmosphere`, `Globe`)                                                                                                 |
 | `shadows`              | the sun's shadows and the night: the sun the page set (`Sun`), its view over the ground round the view's center, the darkening pass over the screen (`Material::Shade`: its uniforms, the depths it reads, the backend's targets)                                                                                                   |
 | `effects`              | the page's effects over the frame: their WGSL, order, numbers, what they read, their uniforms (`isard_core::draw::effect`), drawn by the backend from one image into the next                                                                                                                                                       |
-| `custom`               | the application's own WGSL drawn as a layer (the page's shader layers, a native app's): its attributes and textures given one by one, its uniforms by name, its material the core's (`isard_core::draw::custom`), interned again when its description grows; in the base, as no trade owns it |
+| `custom`               | the application's own WGSL drawn as a layer (the page's shader layers, a native app's): its attributes and textures given one by one, its uniforms by name, its material the core's (`isard_graphic_engine::renderer::custom`), interned again when its description grows; in the base, as no trade owns it |
 | `depth_copy`           | the camera's depth copied small and read back (`Material::DepthCopy`, the graph's `Id::DepthCopy`): what is under a screen point at once, the camera's pivot and grab on the buildings as on the relief; when it copies (still, every half second while tiles arrive, once when the camera stops) |
-| `graph`                | the frame walked from its graph (`isard_core::draw::graph::FRAME`): each node the scene draws as a backend draws it (`Drawn`: its view, its target, its parts), the sun's map and the camera's depth targets of the GPU's memory (`Targets`); what the scene has no part in yet the backend's, in its place (`Placeholder`); `isard-metal` and `isard-wgpu` draw from it |
+| `graph`                | the frame walked from its graph (`isard_graphic_engine::renderer::graph::FRAME`): each node the scene draws as a backend draws it (`Drawn`: its view, its target, its parts), the sun's map and the camera's depth targets of the GPU's memory (`Targets`); what the scene has no part in yet the backend's, in its place (`Placeholder`); `isard-metal` and `isard-wgpu` draw from it |
 | `raster`               | a raster source's tiles without a network: its pool, its cache and plan, the tiles its view wants, the changes of its pool, its look, an elevation tile's altitudes written; as the relief, its altitude under a point and its tops; the requests and image copies the backend's (`RasterTiles`)                                    |
 | `ground`               | the ground's draws of a frame: the tiles of a raster stack's finest source or of the relief alone, an instance of the grid each (what each layer has there, the relief's heights), their uniforms and groups (`Material::Ground`); the sources' loading stays the backend's (`GroundSource`)                                        |
 

@@ -1,7 +1,5 @@
 //! Mipmaps made on the GPU (WebGPU has no `generateMipmap`): each level drawn from the one above it, a linear read
-//! of its four texels
-
-use crate::render::shaders::{self, Shader};
+//! of its four texels. The memory's own (`Gpu::image` mipmapped), its WGSL beside it (`mips.wgsl`)
 
 /// The pipeline drawing the levels, its group's layout and its sampler
 pub struct Mips {
@@ -14,6 +12,8 @@ impl Mips {
     /// The format of the textures it mipmaps
     pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
+    /// Its pipeline, layout and sampler on `device`
+    #[must_use]
     pub fn new(device: &wgpu::Device) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("mips"),
@@ -36,7 +36,10 @@ impl Mips {
                 },
             ],
         });
-        let module = shaders::module(device, &Shader::Mips);
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("mips"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("mips.wgsl").into()),
+        });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("mips"),
             bind_group_layouts: &[Some(&layout)],

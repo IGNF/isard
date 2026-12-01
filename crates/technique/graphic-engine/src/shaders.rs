@@ -1,10 +1,23 @@
 //! Every WGSL module a backend makes: each a `Shader`, its source assembled here (`Shader::source`) from the `.wgsl`
 //! files beside this module and the snippets below. One source for every backend: wgpu takes the WGSL as it is, Metal
-//! its translation by naga. A new module is a new variant, which the backends' tests validate (with naga, as WebGPU
-//! takes them), without a GPU.
+//! its translation by naga (`isard-rhi`). A new module is a new variant, which `tests/shaders.rs` validates (with naga,
+//! as WebGPU takes them) and translates to Metal, without a GPU.
+//!
+//! Technique level: it knows no map (a page's WGSL and the values a module needs, a field of view, a body's
+//! circumference, are given), and no backend; the tables' WGSL is the GPU memory's (`isard_rhi::memory::TABLE_WGSL`).
 
-use crate::draw::gpu::TABLE_WGSL;
-use crate::style::Layout;
+pub mod inputs;
+
+use isard_rhi::memory::TABLE_WGSL;
+
+/// Texels per feature in the styles' table of a fill layer's module (`features.wgsl`'s `STYLE_TEXELS`): its color
+pub const FILL_TEXELS: usize = 1;
+/// The same of a line layer's: its color and width
+pub const LINE_TEXELS: usize = 3;
+/// The same of an extrusion layer's: its color, height and base height
+pub const EXTRUSION_TEXELS: usize = 5;
+/// The same of a circle or a volume layer's: its colors, radius and stroke width
+pub const CIRCLE_TEXELS: usize = 6;
 
 /// The side of the sun's shadow map (texels), which `scene.wgsl` samples
 pub const SHADOW_MAP: u32 = 2048;
@@ -25,7 +38,10 @@ pub enum Shader<'a> {
     /// The space behind the globe
     Space,
     /// The sky and the fog over the plane
-    Atmosphere,
+    Atmosphere {
+        /// The camera's vertical field of view (radians)
+        field_of_view: f64,
+    },
     /// A page's effect over the frame: its WGSL (`fn effect`)
     Effect(&'a str),
     /// A line layer
@@ -115,8 +131,6 @@ pub enum Shader<'a> {
     CustomPick,
     /// An eye laid into an immersive session's layer
     XrEye,
-    /// Mipmaps made
-    Mips,
     /// A material an application described, its module already whole (`custom::intern`)
     Interned(&'a str),
 }
@@ -132,7 +146,7 @@ impl Shader<'_> {
             Self::RasterMask => "raster mask",
             Self::Globe => "globe",
             Self::Space => "space",
-            Self::Atmosphere => "atmosphere",
+            Self::Atmosphere { .. } => "atmosphere",
             Self::Effect(_) => "effect",
             Self::Lines => "lines",
             Self::Circles => "circles",
@@ -167,7 +181,6 @@ impl Shader<'_> {
             Self::Custom => "custom layer",
             Self::CustomPick => "custom layer picking",
             Self::XrEye => "xr eye",
-            Self::Mips => "mips",
         }
     }
 
@@ -193,39 +206,39 @@ impl Shader<'_> {
                 "{common}\n{SKY_SCREEN}\n{}",
                 include_str!("shaders/passes/backdrop/space.wgsl")
             ),
-            Self::Atmosphere => format!(
+            Self::Atmosphere { field_of_view } => format!(
                 "{common}\n{SKY_SCREEN}\nconst FOV: f32 = {:?};\nconst HALF_FOV: f32 = {:?};\n{}",
-                crate::view::camera::FOV,
-                crate::view::camera::FOV / 2.0,
+                field_of_view,
+                field_of_view / 2.0,
                 include_str!("shaders/passes/backdrop/atmosphere.wgsl")
             ),
             Self::Effect(code) => format!("{view}{EFFECT_PRELUDE}{code}"),
             Self::Lines => format!(
                 "{view}\n{}\n{}\n{LINE_DECLARATIONS}{LINES}",
                 overlay(),
-                features(Layout::LINE)
+                features(LINE_TEXELS)
             ),
             Self::Circles => format!(
                 "{view}\n{}\n{}\n{}",
                 overlay(),
-                features(Layout::CIRCLE),
+                features(CIRCLE_TEXELS),
                 include_str!("shaders/layers/features/circles.wgsl")
             ),
             Self::Fills => format!(
                 "{view}\n{}\n{}",
-                features(Layout::FILL),
+                features(FILL_TEXELS),
                 include_str!("shaders/layers/features/fills.wgsl")
             ),
             Self::Volumes => format!(
                 "{view}\n{}\n{}\n{VOLUME_DECLARATIONS}{}",
                 overlay(),
-                features(Layout::CIRCLE),
+                features(CIRCLE_TEXELS),
                 include_str!("shaders/layers/features/volumes.wgsl")
             ),
             Self::Extrusions => format!(
                 "{common}\n{view}\n{}\n{}\n{LINKED}{EXTRUSIONS}",
                 overlay(),
-                features(Layout::EXTRUSION)
+                features(EXTRUSION_TEXELS)
             ),
             Self::VectorFills => vector(include_str!("shaders/layers/vectors/fills.wgsl")),
             Self::VectorLines => vector(&format!(
@@ -307,7 +320,6 @@ impl Shader<'_> {
             Self::Custom => format!("{common}\n{}", include_str!("shaders/layers/custom.wgsl")),
             Self::CustomPick => format!("{common}\n{view}{}", include_str!("shaders/layers/custom_pick.wgsl")),
             Self::XrEye => format!("{common}\n{}", include_str!("shaders/xr.wgsl")),
-            Self::Mips => include_str!("shaders/shared/mips.wgsl").to_owned(),
         }
     }
 }
@@ -494,13 +506,12 @@ fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
 }
 ";
 
-/// WGSL of the feature styles for a layout (after `VIEW`): `table_texel`, `feature_visible`, `feature_color` (the
+/// WGSL of the feature styles of `texels` texels per feature (after `VIEW`): `table_texel`, `feature_visible`, `feature_color` (the
 /// second color only if the layout keeps it), `feature_size` (sizes 0 and 1, as given), `ramp_color`, `style_texel`,
 /// `layer_opacity`, `zoom` and `pixel_ratio`
-fn features(layout: Layout) -> String {
+fn features(texels: usize) -> String {
     format!(
-        "const STYLE_TEXELS: u32 = {}u;\n{TABLE_WGSL}{}",
-        layout.texels(),
+        "const STYLE_TEXELS: u32 = {texels}u;\n{TABLE_WGSL}{}",
         include_str!("shaders/layers/features/features.wgsl")
     )
 }
@@ -524,9 +535,13 @@ fn draped(page: &str, pool: &str, sampler: &str) -> String {
         .replace("DRAPED_SAMPLER", sampler)
 }
 
-/// A vector tiles layer's sublayer: the features' table of `Layout::VECTOR`, then `own`
+/// A vector tiles layer's sublayer: the features' table of `crate::renderer::FEATURE_TEXELS`, then `own`
 fn vector(own: &str) -> String {
-    format!("{COMMON}\n{VIEW}\n{}\n{}\n{own}", overlay(), features(Layout::VECTOR))
+    format!(
+        "{COMMON}\n{VIEW}\n{}\n{}\n{own}",
+        overlay(),
+        features(crate::renderer::FEATURE_TEXELS)
+    )
 }
 
 /// A pass over the screen of the analyses and the projectors (after `viewshed/screen.wgsl`)

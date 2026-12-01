@@ -56,6 +56,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The GPU interface in its own crate, `isard-rhi` (`crates/systems/rhi`): the GPU's memory port (`memory::Gpu`, its
+  handles, `Slots`, `Group`) and a pipeline's description (`pipeline`: vertices, steps, depth, stencil, blending),
+  with the backends as features, `wgpu` (its device and frame target, the memory port, a description as wgpu's states)
+  and `metal` (the WGSL translated by naga, the device, the memory port, a description as Metal's states). The
+  renderer's draw lists, materials, frame graph, compute kernels, custom materials and view uniforms are
+  `isard-graphic-engine::renderer`'s, every WGSL module `isard-graphic-engine::shaders`', validated as WebGPU takes it
+  and translated to Metal by one test. `isard-core`'s `draw` keeps what comes from its camera and tiles; `isard-metal`
+  keeps the walk of a frame's graph on Metal. Nothing drawn changes: wgpu's and Metal's pictures of the native scenes
+  are the same, and `isard draws` prints the same lists (two module names in its headers).
+
 - The former base's crates moved to `legacy/crates/` (`core`, `engine`, `scene`, `renderers/*`, `tiles3d`, `lidar`,
   `weather`, `tools`), frozen (fixes only), while the target architecture is built in `crates/`, where `geodesy`
   stays. `bun run lint` fails when a crate of `crates/` depends on one of `legacy/` (`scripts/lint/dependency-rule.ts`);
@@ -180,6 +190,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the worker as the browser gives it, never copied into the module's memory on the way. The vector tiles module is
   10.4 KB larger gzipped (171.8 KB).
 
+- `geoplateformeGeocode` runs in the services module (`isard-services`), its places the same as before (checked on the
+  recorded answers). `parseWmtsGrid(xml, layer, matrixSet)` returns a promise:
+  the WMTS capabilities are read once, by the services module, for `wmtsGrid` and `parseWmtsGrid` alike;
+  `wmtsGridOf(capabilities, layer, matrixSet)` makes the grid of capabilities already read (`wmtsCapabilities`).
+
 - The tiles of `vectorTiles().vectors()` are chosen by the engine at each frame where the view or the tree changed,
   no longer every 250 ms by the page: a `SpatialTree` of the source's tiles (`isard-graphic-engine::spatial`, columns
   ready for the GPU) traversed by error on screen (`isard-graphic-engine::streaming`, generic over its source and its
@@ -192,11 +207,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   longer cut again at the next update. The engine's `removeVectorTile`, `restoreVectorTile` are replaced by
   `setVectorTileLoading`, `setVectorTileLoader`, `vectorTileFailed`, `forgetVectorTiles` and `vectorTilesDrawn`;
   `setVectorTileMesh` says whether it took the tile.
-
-- `geoplateformeGeocode` runs in the services module (`isard-services`), its places the same as before (checked on the
-  recorded answers). `parseWmtsGrid(xml, layer, matrixSet)` returns a promise:
-  the WMTS capabilities are read once, by the services module, for `wmtsGrid` and `parseWmtsGrid` alike;
-  `wmtsGridOf(capabilities, layer, matrixSet)` makes the grid of capabilities already read (`wmtsCapabilities`).
 
 - `bun run perf:main` holds one core busy (`yes`) during every run of both sides, to keep the CPU clock of Apple Silicon
   constant: an idle machine clocked down and read more main-thread ms/frame for a branch that removed background work.

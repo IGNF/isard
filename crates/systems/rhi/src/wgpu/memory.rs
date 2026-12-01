@@ -1,25 +1,36 @@
-//! The GPU's memory port (`isard_core::draw::gpu::Gpu`) on wgpu: the buffers and tables the layers hold by handle,
+//! The GPU's memory port (`memory::Gpu`) on wgpu: the buffers and tables the layers hold by handle,
 //! made and written here, looked up when a pass is encoded (`objects`), freed once given back and the lists made again
 //! (`release`, at the start of a frame). The groups binding them are made here too, kept by the object each holds as
 //! its own (`group`: an index, no hashing a draw) and dropped with the first object they bind freed.
 
-use crate::render::layers::features::lines::buffer;
-use crate::render::shared::table;
-use isard_core::draw::gpu::{
-    ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, Gpu, Image, ImageLevel, Object, Released, Table,
-    TableFormat, TargetFormat,
+use super::device::DEPTH;
+use super::mips::Mips;
+use super::table;
+use crate::memory::{
+    ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, GROUP_OBJECTS, Gpu, Handle, Image, ImageLevel, Object,
+    Read, Released, Slots, Table, TableFormat, TargetFormat,
 };
-use isard_core::draw::{Handle, Slots};
 use std::cell::{Ref, RefCell};
 
-/// The depth of a layer's targets off the frame (`TargetFormat::DepthAlone`, `isard_core::draw::OFFSCREEN`)
+/// The depth of a layer's targets off the frame (`TargetFormat::DepthAlone`)
 pub const OFFSCREEN_DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
-/// The texture format of a target of `format` drawn into off the frame (`Material::offscreen`)
+/// The format of a depth packed in a color (`TargetFormat::Packed`: a scene's depth, `view.wgsl`'s `fragment_depth`)
+pub const SCENE_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+/// The layers of a texture array of `n`: two at least, a texture of one layer being viewed as a 2D texture, which an
+/// array's binding refuses
+#[must_use]
+pub const fn array_layers(n: u32) -> u32 {
+    if n < 2 { 2 } else { n }
+}
+
+/// The texture format of a target of `format` drawn into off the frame
+#[must_use]
 pub const fn target_format(format: TargetFormat) -> wgpu::TextureFormat {
     match format {
-        TargetFormat::Packed => crate::render::SCENE_DEPTH_FORMAT,
-        TargetFormat::Depth => crate::gpu::DEPTH,
+        TargetFormat::Packed => SCENE_DEPTH_FORMAT,
+        TargetFormat::Depth => DEPTH,
         TargetFormat::DepthAlone => OFFSCREEN_DEPTH,
         TargetFormat::Ids => wgpu::TextureFormat::R32Uint,
         TargetFormat::Heat => wgpu::TextureFormat::Rgba16Float,
@@ -119,8 +130,8 @@ pub struct GroupKey {
     /// What it is kept by, an object no other group holds as its own: its uniforms, else its first table or image (a
     /// group without uniforms: the scene's depth the labels read)
     pub owner: Object,
-    /// The other objects it binds (`isard_core::draw::Group`'s)
-    pub binds: [Option<Object>; isard_core::draw::GROUP_OBJECTS],
+    /// The other objects it binds (`memory::Group`'s)
+    pub binds: [Option<Object>; GROUP_OBJECTS],
 }
 
 /// Groups by the number of what they are kept by, a few each
@@ -139,7 +150,7 @@ pub struct Memory {
     /// By the number of what they are kept by, a buffer's then a table's
     groups: RefCell<[Kept; 3]>,
     /// The mipmaps' pipeline (`Gpu::image`), made with the first image mipmapped
-    mips: std::cell::OnceCell<crate::render::shared::mips::Mips>,
+    mips: std::cell::OnceCell<Mips>,
     /// The reads asked (`Gpu::read`), on their way back (`encode_reads`, `map_reads`)
     reads: RefCell<Slots<Reading>>,
 }
@@ -148,7 +159,7 @@ pub struct Memory {
 /// size), the buffer mapped (once the GPU answers), or done
 enum Reading {
     Asked(Object, (u32, u32, u32, u32)),
-    Copied(wgpu::Buffer, u32, (u32, u32), crate::engine::Mapped),
+    Copied(wgpu::Buffer, u32, (u32, u32), Mapped),
     Failed,
 }
 
@@ -219,7 +230,7 @@ impl Memory {
                     depth_or_array_layers: 1,
                 },
             );
-            *reading = Reading::Copied(buffer, row, (width, height), crate::engine::Mapped::default());
+            *reading = Reading::Copied(buffer, row, (width, height), Mapped::default());
         }
     }
 
@@ -231,7 +242,7 @@ impl Memory {
                 && !mapped.asked()
             {
                 mapped.ask();
-                crate::engine::map_to_read(buffer, mapped);
+                map_to_read(buffer, mapped);
             }
         }
     }
@@ -330,16 +341,12 @@ impl Memory {
         let (format, usage, aspect) = match target_format {
             // A probe's block copied out (`engine::surface`)
             TargetFormat::Packed => (
-                crate::render::SCENE_DEPTH_FORMAT,
+                SCENE_DEPTH_FORMAT,
                 wgpu::TextureUsages::COPY_SRC,
                 wgpu::TextureAspect::All,
             ),
             // Its depth read (compared), its stencil the 3D Tiles' stand-ins'
-            TargetFormat::Depth => (
-                crate::gpu::DEPTH,
-                wgpu::TextureUsages::empty(),
-                wgpu::TextureAspect::DepthOnly,
-            ),
+            TargetFormat::Depth => (DEPTH, wgpu::TextureUsages::empty(), wgpu::TextureAspect::DepthOnly),
             // A layer's own depth off the frame, not read
             TargetFormat::DepthAlone => (
                 OFFSCREEN_DEPTH,
@@ -349,7 +356,7 @@ impl Memory {
             // A fill layer's feature under each pixel, a network's heat map, a vector layer's ground under each pixel
             // and its pixels' colors
             TargetFormat::Ids | TargetFormat::Heat | TargetFormat::GroundPoints | TargetFormat::Colors => (
-                crate::render::draw::memory::target_format(target_format),
+                self::target_format(target_format),
                 wgpu::TextureUsages::empty(),
                 wgpu::TextureAspect::All,
             ),
@@ -359,7 +366,7 @@ impl Memory {
             size: wgpu::Extent3d {
                 width: width.max(1),
                 height: height.max(1),
-                depth_or_array_layers: layers.map_or(1, crate::render::array_layers),
+                depth_or_array_layers: layers.map_or(1, array_layers),
             },
             mip_level_count: 1,
             sample_count: 1,
@@ -381,14 +388,14 @@ impl Memory {
 }
 
 impl Gpu for Memory {
-    fn read(&self, image: &Image, region: (u32, u32, u32, u32)) -> isard_core::draw::gpu::Read {
+    fn read(&self, image: &Image, region: (u32, u32, u32, u32)) -> Read {
         let Handle(id) = self.reads.borrow_mut().insert(Reading::Asked(image.object(), region));
 
-        isard_core::draw::gpu::Read::new(id, self.released.clone())
+        Read::new(id, self.released.clone())
     }
 
     /// Once its buffer is mapped (the frame that copied it submitted, the GPU's answer polled): its rows unpadded
-    fn take(&self, read: &isard_core::draw::gpu::Read) -> Option<Result<Vec<u8>, String>> {
+    fn take(&self, read: &Read) -> Option<Result<Vec<u8>, String>> {
         let mut reads = self.reads.borrow_mut();
         let reading = reads.get_mut(Handle(read.id()))?;
 
@@ -519,7 +526,7 @@ impl Gpu for Memory {
                 width,
                 height,
                 // Viewed as an array, not as a 2D texture (`array_layers`)
-                depth_or_array_layers: layers.map_or(1, crate::render::array_layers),
+                depth_or_array_layers: layers.map_or(1, array_layers),
             },
             mip_level_count: 1,
             sample_count: 1,
@@ -602,7 +609,7 @@ impl Gpu for Memory {
             },
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: crate::render::shared::mips::Mips::FORMAT,
+            format: Mips::FORMAT,
             // Drawn into: its mipmaps, each level from the one above it
             usage: wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_DST
@@ -621,9 +628,7 @@ impl Gpu for Memory {
             size,
         );
         if mipmapped {
-            let mips = self
-                .mips
-                .get_or_init(|| crate::render::shared::mips::Mips::new(&self.device));
+            let mips = self.mips.get_or_init(|| Mips::new(&self.device));
             let mut encoder = self
                 .device
                 .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("mips") });
@@ -808,6 +813,65 @@ pub const fn texture_format(format: ArrayFormat) -> wgpu::TextureFormat {
     }
 }
 
+/// A buffer of `usage` holding `bytes` (at least 4: a buffer is never empty)
+#[inline(never)]
+fn buffer(device: &wgpu::Device, usage: wgpu::BufferUsages, bytes: &[u8]) -> wgpu::Buffer {
+    use wgpu::util::DeviceExt as _;
+
+    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("features"),
+        contents: if bytes.len() < 4 { &[0; 4] } else { bytes },
+        usage,
+    })
+}
+
+/// Whether a buffer mapped to be read is (`map_to_read`): None until the GPU answers, then whether it could be. Shared
+/// with the callback of the mapping, which a native backend may call from another thread
+#[derive(Clone, Default)]
+pub struct Mapped(std::sync::Arc<std::sync::atomic::AtomicU8>);
+
+impl Mapped {
+    /// Not mapped yet, mapped, or failed; and asked to be mapped, not answered yet
+    const STATES: [Option<bool>; 3] = [None, Some(true), Some(false)];
+    const ASKED: u8 = 3;
+
+    /// Whether it was asked to be mapped and the GPU has not answered
+    #[must_use]
+    pub fn asked(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::Acquire) == Self::ASKED
+    }
+
+    /// Marks it asked to be mapped
+    pub fn ask(&self) {
+        self.0.store(Self::ASKED, std::sync::atomic::Ordering::Release);
+    }
+
+    /// None until the GPU answers, then whether the buffer could be mapped
+    #[must_use]
+    pub fn get(&self) -> Option<bool> {
+        Self::STATES
+            .get(usize::from(self.0.load(std::sync::atomic::Ordering::Acquire)))
+            .copied()
+            .flatten()
+    }
+
+    /// Sets the answer (None: not mapped yet)
+    pub fn set(&self, mapped: Option<bool>) {
+        let state = Self::STATES.iter().position(|&s| s == mapped).unwrap_or(0);
+
+        self.0.store(state as u8, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// Maps `buffer` to be read, `mapped` set once done (to whether it could be)
+pub fn map_to_read(buffer: &wgpu::Buffer, mapped: &Mapped) {
+    let mapped = mapped.clone();
+
+    buffer
+        .slice(..)
+        .map_async(wgpu::MapMode::Read, move |result| mapped.set(Some(result.is_ok())));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -819,7 +883,7 @@ mod tests {
             own: 1,
             owner: Object::Buffer(1),
             binds: {
-                let mut binds = [None; isard_core::draw::GROUP_OBJECTS];
+                let mut binds = [None; GROUP_OBJECTS];
 
                 binds[..2].copy_from_slice(&[Some(Object::Table(1)), Some(Object::Table(2))]);
                 binds

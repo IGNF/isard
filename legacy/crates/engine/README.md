@@ -9,7 +9,7 @@
 > milliseconds. The engine is what makes things arrive: its host behind ports (`host`: the clock, the tasks, the
 > warnings, the network, the decoded images), implemented by a browser (`host::web`, web-sys and js-sys on wasm32) and
 > by a native app (`host::native`). It never touches a GPU: what it keeps there goes through the core's memory port
-> (`isard_core::draw::gpu`). `scripts/lint/dependency-rule.ts` holds it to that (`GPU_FREE`).
+> (`isard_rhi::memory`). `scripts/lint/dependency-rule.ts` holds it to that (`GPU_FREE`).
 
 ```sh
 cargo test -p isard-engine

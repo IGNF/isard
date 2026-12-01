@@ -14,12 +14,13 @@ use crate::engine::analysis::sights::Sights;
 use crate::engine::media::projectors::Projectors;
 use crate::engine::timing::{FrameParts, Part};
 use crate::layer::Encode;
-use crate::render::shaders::{self, Shader};
+use crate::render::shaders;
 use glam::DVec3;
 use isard_core::analysis::viewshed::{Eye, OBSERVERS, Reach, Settings, relief_tiles};
 use isard_core::view::camera::View;
 use isard_core::view::cube::face_view;
 use isard_core::view::tiles::TileId;
+use isard_graphic_engine::shaders::Shader;
 use wasm_bindgen::prelude::*;
 
 /// Pixels of a side of a face of the cube
@@ -185,8 +186,8 @@ fn cube(device: &wgpu::Device) -> Cube {
     };
     let colors = texture(
         "viewshed cube",
-        crate::render::SCENE_DEPTH_FORMAT,
-        crate::render::array_layers(6),
+        isard_rhi::wgpu::memory::SCENE_DEPTH_FORMAT,
+        isard_rhi::wgpu::memory::array_layers(6),
         wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
     );
     let layers = (0..6)
@@ -205,7 +206,7 @@ fn cube(device: &wgpu::Device) -> Cube {
     });
     let depth = texture(
         "viewshed cube depth",
-        crate::gpu::DEPTH,
+        isard_rhi::wgpu::device::DEPTH,
         1,
         wgpu::TextureUsages::RENDER_ATTACHMENT,
     )
@@ -284,7 +285,7 @@ pub(in crate::engine) fn outline_pipelines(
             primitive: wgpu::PrimitiveState::default(),
             // Behind the scene, faint; then where nothing hides it, solid
             depth_stencil: Some(wgpu::DepthStencilState {
-                format: crate::gpu::DEPTH,
+                format: isard_rhi::wgpu::device::DEPTH,
                 depth_write_enabled: Some(false),
                 depth_compare: Some(if faint {
                     wgpu::CompareFunction::Greater
@@ -329,7 +330,7 @@ impl Viewshed {
         );
         let frame_target = wgpu::ColorTargetState {
             format: engine.gpu.config.format,
-            blend: Some(crate::render::MULTIPLY),
+            blend: Some(isard_rhi::wgpu::pipeline::MULTIPLY),
             write_mask: wgpu::ColorWrites::ALL,
         };
         let frame_samples = crate::render::multisample(engine.gpu.samples);

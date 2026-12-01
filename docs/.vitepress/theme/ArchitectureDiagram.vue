@@ -208,7 +208,7 @@ const PARTS: Part[] = [
     info: 'Everything drawn over the ground, in its order: lines, circles, fills, extrusions, networks, vector tiles drawn as geometry, models, custom layers; then the viewsheds and the swipe.',
     files: [
       'legacy/crates/scene/src/',
-      'legacy/crates/core/src/draw/material.rs',
+      'crates/technique/graphic-engine/src/renderer/material.rs',
       'legacy/crates/renderers/wgpu/src/render/layers/',
     ],
   },
@@ -248,7 +248,7 @@ const PARTS: Part[] = [
     h: 50,
     info: 'In a page, the canvas the engine draws into through wgpu: WebGPU. Natively, a window drawn through wgpu (Metal, Vulkan, DirectX 12) or on Metal without wgpu (isard-metal), the same frame from the same WGSL. Nothing is drawn while nothing changes.',
     files: [
-      'legacy/crates/renderers/wgpu/src/gpu.rs',
+      'crates/systems/rhi/src/wgpu/device.rs',
       'legacy/crates/renderers/metal/src/draw.rs',
       'apps/native/src/app/metal.rs',
     ],

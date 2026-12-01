@@ -8,10 +8,11 @@
 
 use super::tile::Tiles;
 use crate::frame::Frame;
-use isard_core::draw::gpu::{Buffer, Gpu, Image, Object, TargetFormat};
-use isard_core::draw::graph::{DepthOps, Target};
-use isard_core::draw::material::PixelPart;
-use isard_core::draw::{DrawList, Group, Handle, Material, Pass, Passes, Span};
+use isard_graphic_engine::renderer::draw::{DrawList, Material, Pass, Passes, Span};
+use isard_graphic_engine::renderer::graph::{DepthOps, Target};
+use isard_graphic_engine::renderer::material::PixelPart;
+use isard_rhi::memory::{Buffer, Gpu, Image, Object, TargetFormat};
+use isard_rhi::memory::{Group, Handle};
 
 /// The uniforms of the pass of the ground points (`vectors/ground.wgsl`)
 #[repr(C)]
@@ -148,7 +149,7 @@ pub(super) fn prepare(
         bytemuck::bytes_of(&PointUniforms {
             center_hi: [xh, yh],
             center_lo: [xl, yl],
-            inverse: isard_core::draw::view::matrix(&frame.view.inverse),
+            inverse: isard_graphic_engine::renderer::view::matrix(&frame.view.inverse),
             screen: [frame.canvas.0 as f32, frame.canvas.1 as f32, 0.0, 0.0],
         }),
     );

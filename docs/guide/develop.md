@@ -152,7 +152,7 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
    their TypeScript types (`packages/typescript/src/wasm/isard_webgpu.d.ts`).
 3. **The engine**: the layer itself, its state and draw list without a GPU (`CircleLayer` in
    `legacy/crates/scene/src/data/circles.rs`, re-exported by `render/layers/features/circles.rs`), drawn each frame among the
-   others (`engine/frame.rs`) by wgpu or Metal, its WGSL in the core, one source for every renderer (`legacy/crates/core/src/draw/shaders/layers/features/circles.wgsl`). What does not need the GPU (geometry,
+   others (`engine/frame.rs`) by wgpu or Metal, its WGSL in the core, one source for every renderer (`crates/technique/graphic-engine/src/shaders/layers/features/circles.wgsl`). What does not need the GPU (geometry,
    tile selection, label placement) lives in `legacy/crates/core`, the domain computations (projections, the geoid, the
    convergence) in `crates/domain/geodesy`, tested natively (`cargo test`).
 4. **The example and the docs**: the example in its five versions, its page in `docs/` and its entry in

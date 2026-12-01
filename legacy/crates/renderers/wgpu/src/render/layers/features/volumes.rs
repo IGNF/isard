@@ -6,10 +6,10 @@ use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use crate::render::Shared;
 use crate::render::draw::steps::Steps;
-use crate::render::shared::table;
-use isard_core::draw::{DrawList, Material};
 use isard_engine::layer::SceneLayer;
+use isard_graphic_engine::renderer::draw::{DrawList, Material};
 use isard_graphic_engine::scene::shapes::Polygons;
+use isard_rhi::wgpu::table;
 pub use isard_scene::city::volumes::VolumeLayer as SceneVolumes;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -77,11 +77,11 @@ impl Layer for VolumeLayer {
         Some((SceneLayer::list(&self.0).0, &self.0))
     }
 
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
+    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         Some(SceneLayer::list(&self.0))
     }
 
-    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_core::draw::Resources)> {
+    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         SceneLayer::stages(&self.0)
     }
 }

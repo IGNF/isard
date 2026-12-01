@@ -5,10 +5,11 @@
 //! the grid is an affine function of where it stands on the view's plane: a tile is a square there, drawn without
 //! being reprojected.
 
-use crate::view::camera::{FOV, PlaneFrame, ReliefTops, View, lon_lat, mercator};
+use crate::view::camera::{PlaneFrame, ReliefTops, View, lon_lat, mercator};
 use crate::view::tiles::{FAR_COARSENING, FOVEA, MAX_TILES, MAX_Z, Previous, Selected, TileId, in_frustum};
 use glam::{DVec2, DVec3};
 use isard_geodesy::projection::Projection;
+use isard_graphic_engine::renderer::view::FOV;
 
 /// Earth's circumference at the equator (metres, WGS 84): a Mercator tile of level `z` spans it over `2^z`, times the
 /// cosine of its latitude on the ground

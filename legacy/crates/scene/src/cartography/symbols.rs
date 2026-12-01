@@ -14,9 +14,10 @@ use crate::frame::Frame;
 use crate::overlay::{DRAPE_MARGIN, Overlay};
 use glam::DVec2;
 use isard_core::cartography::symbols::{Built, Labels, Quad, TEXELS, build};
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Object, TABLE_WIDTH, Table, TableFormat};
-use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Passes, Resources, Span};
 use isard_core::style::stops;
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
+use isard_rhi::memory::{Buffer, BufferUse, Gpu, Object, TABLE_WIDTH, Table, TableFormat};
+use isard_rhi::memory::{Group, Handle};
 
 const _: () = assert!(size_of::<Quad>() == 44);
 

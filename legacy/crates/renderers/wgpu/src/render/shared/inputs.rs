@@ -3,8 +3,8 @@
 //! `isard_linear` or `isard_nearest` (or read with `textureLoad`). They take bindings 1 and up of the layer's group;
 //! binding 0 is the layer's own (`isard`).
 
-use isard_core::draw::gpu::ArrayFormat;
-pub(crate) use isard_core::draw::inputs::{UniformLayout, declarations, is_wgsl_name};
+use isard_graphic_engine::shaders::inputs::{UniformLayout, declarations, is_wgsl_name};
+use isard_rhi::memory::ArrayFormat;
 use std::collections::BTreeMap;
 
 /// Textures a layer of the page's WGSL takes at most (with the raster pass's five, within the sixteen of WebGL2)
@@ -190,7 +190,7 @@ impl Inputs {
         }
 
         let layers = if depth > 0 {
-            crate::render::array_layers(depth)
+            isard_rhi::wgpu::memory::array_layers(depth)
         } else {
             1
         };
@@ -204,7 +204,7 @@ impl Inputs {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: crate::render::draw::memory::texture_format(format),
+            format: isard_rhi::wgpu::memory::texture_format(format),
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });

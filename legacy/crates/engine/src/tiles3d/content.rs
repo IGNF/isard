@@ -6,7 +6,7 @@
 
 use super::Images;
 use crate::loading::Resident;
-use isard_core::draw::gpu::Gpu;
+use isard_rhi::memory::Gpu;
 use isard_scene::city::meshes::Mesh as SceneMesh;
 use isard_scene::city::splats::SplatPiece;
 use isard_scene::city::tiles3d::Tile;
@@ -143,7 +143,7 @@ impl TileImage {
 /// KTX2 image transcoded to the best format the GPU reads, an opaque one compressed in BC1 or ETC1 when `compress`
 /// (a 3D Tiles layer's, `setTiles3dCompressTextures`), else RGBA8 mipmapped; and its bytes there
 #[cfg(not(target_arch = "wasm32"))]
-pub fn tile_image(gpu: &dyn Gpu, image: &TileImage, compress: bool) -> Option<(isard_core::draw::gpu::Image, usize)> {
+pub fn tile_image(gpu: &dyn Gpu, image: &TileImage, compress: bool) -> Option<(isard_rhi::memory::Image, usize)> {
     let made = match image {
         TileImage::Ktx2(bytes) => isard_scene::city::images::ktx2(gpu, bytes),
         TileImage::Decoded(image) => {

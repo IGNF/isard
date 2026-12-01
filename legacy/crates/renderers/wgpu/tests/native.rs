@@ -2572,7 +2572,7 @@ fn potree1() {
     compare("copc", &frame);
 }
 
-/// A custom layer (`isard_core::draw::custom`: an application's own WGSL, a native host's shader layer): a red
+/// A custom layer (`isard_graphic_engine::renderer::custom`: an application's own WGSL, a native host's shader layer): a red
 /// triangle standing over the hill, solid: the picture `isard-metal` draws the same layer to (its test
 /// `custom_layer`)
 #[test]
@@ -2600,7 +2600,7 @@ fn custom_layer() {
 }
 
 /// A custom layer reading its inputs: a uniform (`tint`) and a texture sampled nearest (`checker`), the core's
-/// declarations (`isard_core::draw::inputs`) and wgpu's group of the material
+/// declarations (`isard_graphic_engine::shaders::inputs`) and wgpu's group of the material
 #[test]
 fn custom_layer_inputs() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -2622,7 +2622,7 @@ fn custom_layer_inputs() {
         .set_texture(
             gpu,
             "checker",
-            isard_core::draw::gpu::ArrayFormat::Rgba8,
+            isard_rhi::memory::ArrayFormat::Rgba8,
             (2, 2, 0),
             Some(&CUSTOM_CHECKER),
         )

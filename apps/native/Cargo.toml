@@ -27,6 +27,8 @@ isard-layers = { path = "../../crates/domain/layers" }
 isard-data = { path = "../../crates/technique/data" }
 # A vector tile's styles packed into texels natively, as the engine does on the web
 isard-graphic-engine = { path = "../../crates/technique/graphic-engine" }
+# The GPU: the memory port, and the backends wgpu and Metal
+isard-rhi = { path = "../../crates/systems/rhi", features = ["metal", "wgpu"] }
 isard-wgpu = { path = "../../legacy/crates/renderers/wgpu" }
 # The raster tiles decoded: the Géoplateforme's JPEG and PNG
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

@@ -2,9 +2,10 @@
 //! group, and their pipelines in each pass, solid or translucent (`steps`). A vector style's blocks are among the
 //! vector tiles' materials (`vectors::Pipelines` making them)
 
+use crate::render::Shared;
 use crate::render::draw::steps::Steps;
-use crate::render::{Shared, shared::table};
-use isard_core::draw::{Blocks, Material};
+use isard_graphic_engine::renderer::draw::{Blocks, Material};
+use isard_rhi::wgpu::table;
 use std::rc::Rc;
 
 /// The materials of an extrusion layer: its blocks, solid and translucent

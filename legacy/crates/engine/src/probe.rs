@@ -10,9 +10,9 @@
 
 use crate::navigation::{Arm, EyeTop, Ground};
 use glam::{DVec2, DVec3, DVec4};
-use isard_core::draw::gpu::{Gpu, Read};
 use isard_core::view::camera::{self, Camera, View};
 use isard_core::view::cube::{DOWN, face_view};
+use isard_rhi::memory::{Gpu, Read};
 use std::collections::HashMap;
 
 /// A probe looks down from this high over the ground (metres)
@@ -727,7 +727,7 @@ mod tests {
             ask,
             views: (look, view),
             line: None,
-            read: isard_core::draw::gpu::Read::new(0, std::rc::Rc::default()),
+            read: isard_rhi::memory::Read::new(0, std::rc::Rc::default()),
         };
 
         probe.answer(&pending, depths, 0.0)

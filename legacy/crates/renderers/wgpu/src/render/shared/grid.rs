@@ -1,6 +1,6 @@
 //! The tile mesh shared by the ground and the globe base (`isard_scene::ground::Grid`), as the engine's passes bind it
 
-use crate::render::draw::memory::Memory;
+use isard_rhi::wgpu::memory::Memory;
 use isard_scene::ground;
 use std::rc::Rc;
 

@@ -1,7 +1,7 @@
 //! The view of the frame as the pipelines read it (group 0 of the ground and the layers): written once a frame
 
-use isard_core::draw::view::ViewUniforms;
-pub use isard_core::draw::view::{Clip, NO_CLIP};
+use isard_graphic_engine::renderer::view::ViewUniforms;
+pub use isard_graphic_engine::renderer::view::{Clip, NO_CLIP};
 
 /// The view's uniform buffer and its bind group
 pub struct ViewBinding {
@@ -58,6 +58,10 @@ pub fn write_as(
     queue.write_buffer(
         buffer,
         0,
-        bytemuck::bytes_of(&ViewUniforms::new(view, (ordinal, off_camera), clip)),
+        bytemuck::bytes_of(&isard_core::draw::view::view_uniforms(
+            view,
+            (ordinal, off_camera),
+            clip,
+        )),
     );
 }
