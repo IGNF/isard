@@ -1,15 +1,13 @@
 //! The ground on wgpu: the scene's draws of a frame (`isard_scene::ground`), their instances and uniforms uploaded
 //! together into the GPU's memory (`upload`), their groups made from their description. The frame draws their lists
-//! (`Ground::list`) through the renderer's `encode`; here the relief's depth round a viewshed's observers and into the picking pass (`encode_depth`, `encode_pick_depth`), and the ground
-//! drawn again under the ground layers (`encode_ground`)
+//! (`Ground::list`) through the renderer's `encode`; the relief's depth too (`Ground::relief_list`);
+//! here the ground drawn again under the ground layers (`encode_ground`)
 
 use crate::render::Shared;
 use crate::render::shared::grid::Grid;
 use isard_core::view::camera::View;
-use isard_graphic_engine::renderer::draw::{Material, Pass};
 use isard_graphic_engine::renderer::material::INSTANCE;
-use isard_rhi::encode::{Attachments, ColorFormat, Pipelines};
-use isard_rhi::memory::{Group, TargetFormat};
+use isard_rhi::memory::Group;
 use isard_rhi::wgpu::memory::GroupKey;
 use isard_scene::ground::{GROUND_UNIFORMS, Ground, indices};
 use std::ops::Range;
@@ -18,14 +16,10 @@ use std::ops::Range;
 const INSTANCE_STRIDE: u64 = (INSTANCE * 4) as u64;
 
 /// Draws the map's ground (`Ground`, the map's: `isard_engine::map::Map::ground`) where the frame's lists do not: its
-/// groups made from its draws, the relief's depth, the ground under the ground layers
+/// groups made from its draws, the ground under the ground layers
 pub struct RasterPass {
     /// The layout of a draw's group (1)
     layout: wgpu::BindGroupLayout,
-    /// The relief's pipelines (`Material::Ground`, lifted): its depth alone into a scene's depth, and into the picking
-    /// pass
-    depth: wgpu::RenderPipeline,
-    pick: wgpu::RenderPipeline,
     /// The scene's instances (`Ground::upload`) as the passes bind them
     instance_buffer: Option<wgpu::Buffer>,
     /// The groups of the frame's draws, by index, and the offsets of their uniforms' slots (`upload`)
@@ -37,8 +31,6 @@ impl RasterPass {
     pub fn new(shared: &Shared) -> Self {
         Self {
             layout: bind_group_layout(shared.memory.device()),
-            depth: relief_pipeline(shared, Pass::Depth),
-            pick: relief_pipeline(shared, Pass::Pick),
             instance_buffer: None,
             groups: Vec::new(),
         }
@@ -68,10 +60,7 @@ impl RasterPass {
             .map(|k| {
                 let group = ground.group(k, uniforms);
 
-                (
-                    ground_group(shared, &self.layout, &group),
-                    group.offset.unwrap_or(0),
-                )
+                (ground_group(shared, &self.layout, &group), group.offset.unwrap_or(0))
             })
             .collect();
     }
@@ -98,66 +87,6 @@ impl RasterPass {
         }
     }
 
-    /// The relief of the frame's draws, its depth alone, seen with the view of `view_group`; `around`: the relief
-    /// round a viewshed's observers too, where the frame's leaves it out (`Ground::draw_around`)
-    pub fn encode_depth(
-        &self,
-        ground: &Ground,
-        pass: &mut wgpu::RenderPass<'_>,
-        view: &View,
-        view_group: &wgpu::BindGroup,
-        grid: &Grid,
-        around: bool,
-    ) {
-        pass.set_pipeline(&self.depth);
-        self.record_relief(ground, pass, view, view_group, grid, around);
-    }
-
-    /// Records the relief's depth into the picking pass, its color left: the hills hide what lies behind them
-    pub fn encode_pick_depth(
-        &self,
-        ground: &Ground,
-        pass: &mut wgpu::RenderPass<'_>,
-        view: &View,
-        view_group: &wgpu::BindGroup,
-        grid: &Grid,
-    ) {
-        pass.set_pipeline(&self.pick);
-        self.record_relief(ground, pass, view, view_group, grid, false);
-    }
-
-    /// Records the relief's tiles, the pipeline set: the frame's, and those round a viewshed's observers (`around`)
-    fn record_relief(
-        &self,
-        ground: &Ground,
-        pass: &mut wgpu::RenderPass<'_>,
-        view: &View,
-        view_group: &wgpu::BindGroup,
-        grid: &Grid,
-        around: bool,
-    ) {
-        pass.set_bind_group(0, view_group, &[]);
-        grid.bind(pass);
-
-        for (draw, (group, offset)) in ground.draws().iter().zip(&self.groups) {
-            if !draw.lifted || (draw.around && !around) {
-                continue;
-            }
-
-            let all = 0..draw.count;
-            let drawn = match &draw.kept {
-                Some(kept) if around => kept.as_slice(),
-                _ => std::slice::from_ref(&all),
-            };
-
-            pass.set_bind_group(1, group, &[*offset]);
-            for run in drawn {
-                pass.set_vertex_buffer(1, self.instances_of(draw.first + run.start, draw.first + run.end));
-                pass.draw_indexed(indices(true, view), 0, 0..run.end - run.start);
-            }
-        }
-    }
-
     /// The frame's instances from `first` to `end` (excluded); uploaded before any draw is encoded (`upload`)
     fn instances_of(&self, first: u32, end: u32) -> wgpu::BufferSlice<'_> {
         self.instance_buffer
@@ -165,41 +94,6 @@ impl RasterPass {
             .unwrap_or_else(|| unreachable!("a draw encoded after its upload"))
             .slice(u64::from(first) * INSTANCE_STRIDE..u64::from(end) * INSTANCE_STRIDE)
     }
-}
-
-/// The pipeline of the relief's depth in `pass` (`Pass::Depth` or `Pass::Pick`), its one step, uncut by the clipping
-/// volume
-fn relief_pipeline(shared: &Shared, pass: Pass) -> wgpu::RenderPipeline {
-    let material = Material::Ground { lifted: true };
-    let constants: Vec<(&str, f64)> = material
-        .constants()
-        .iter()
-        .copied()
-        .chain(material.clipped().then_some(("CLIPPED", 0.0)))
-        .collect();
-    let backend = &shared.backend;
-    let module = backend
-        .module(&material.shader().source(), &constants)
-        .unwrap_or_else(|e| panic!("the ground's module refused: {e}"));
-    let colors = [match pass {
-        Pass::Pick => ColorFormat::Pick,
-        _ => ColorFormat::Target(TargetFormat::Packed),
-    }];
-    let attachments = Attachments {
-        colors: &colors,
-        depth: Some(TargetFormat::Depth),
-        samples: 1,
-    };
-    let step = material
-        .steps(pass)
-        .first()
-        .unwrap_or_else(|| unreachable!("the ground draws in its depth and picking passes"));
-
-    backend
-        .pipeline(&module, material.vertices(), attachments, step)
-        .unwrap_or_else(|e| panic!("the ground's pipeline refused: {e}"))
-        .render()
-        .clone()
 }
 
 /// The ground's group (1) of a draw of the raster pass: its slot of the pass's uniforms (`GROUND_UNIFORMS` bytes, read

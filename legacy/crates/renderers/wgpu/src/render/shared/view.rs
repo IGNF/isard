@@ -1,9 +1,9 @@
 //! The view of the frame as the pipelines read it (group 0 of the ground and the layers): written once a frame
 
 use isard_graphic_engine::renderer::view::ViewUniforms;
+pub use isard_graphic_engine::renderer::view::{Clip, NO_CLIP};
 use isard_rhi::memory::Buffer;
 use isard_rhi::wgpu::memory::Memory;
-pub use isard_graphic_engine::renderer::view::{Clip, NO_CLIP};
 
 /// A view's uniform buffer, kept by the memory too (the draw lists' groups bind it by handle), and its bind group
 pub struct ViewGroup {

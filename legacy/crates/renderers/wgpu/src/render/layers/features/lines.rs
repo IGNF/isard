@@ -137,7 +137,7 @@ impl LineLayer {
                 (
                     &buffer,
                     size_of::<Piece>() as u64,
-                    &crate::render::shared::overlay::group(frame.shared, &self.scene.overlay()),
+                    &crate::render::shared::overlay::group(frame.shared, self.scene.overlay()),
                 ),
                 (serial, generation),
             );

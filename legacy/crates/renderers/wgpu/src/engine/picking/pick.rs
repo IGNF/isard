@@ -327,7 +327,9 @@ impl Engine {
     pub(in crate::engine) fn write_pick_views(&mut self, views: &[camera::View], layers: usize, size: (u32, u32)) {
         self.picking.target_of(&self.shared.memory, size);
         while self.picking.views.len() < layers * views.len() {
-            self.picking.views.push(self.view_binding.separate_group(&self.shared.memory));
+            self.picking
+                .views
+                .push(self.view_binding.separate_group(&self.shared.memory));
         }
         for (v, view) in views.iter().enumerate() {
             let clip = self.clip_in(view);
@@ -508,27 +510,44 @@ impl Engine {
                 continue;
             };
 
-            if self.map.terrain.is_some()
-                && let Some(group) = groups.first()
-            {
-                self.raster_pass
-                    .encode_pick_depth(&self.map.ground, pass, view, &group.group, &self.grid);
+            // The layer `g`'s view in the pass (its ordinal in its group)
+            let encode_with = |g: usize| Encode {
+                view,
+                view_group: &groups[g].group,
+                view_uniforms: &groups[g].uniforms,
+                size: self.gpu.size(),
+                ground: &self.raster_pass,
+                ground_drawn: &self.map.ground,
+                grid: &self.grid,
+                clipped: self.clip_volume.is_some(),
+                shared: &self.shared,
+            };
+
+            if self.map.terrain.is_some() && !groups.is_empty() {
+                // Uncut, as the ground is drawn (`encode_solid_depth`)
+                let relief = self.map.ground.relief_list(view, false);
+                let into = crate::render::draw::Encoder {
+                    pass: &mut *pass,
+                    stencil: &mut isard_graphic_engine::renderer::encode::StencilUse::default(),
+                    clear: None,
+                    size: self.gpu.size(),
+                };
+
+                crate::render::draw::encode(
+                    into,
+                    (&relief, &self.map.ground),
+                    isard_graphic_engine::renderer::draw::Pass::Pick,
+                    &Encode {
+                        clipped: false,
+                        ..encode_with(0)
+                    },
+                );
             }
-            for ((_, slot), group) in slots.iter().zip(groups) {
+            for (g, (_, slot)) in slots.iter().enumerate() {
                 if let Some((_, Slot::Layer(layer))) = self.map.layers.get(*slot)
                     && (v == 0 || layer.repeats())
                 {
-                    let encode = Encode {
-                        view,
-                        view_group: &group.group,
-                        view_uniforms: &group.uniforms,
-                        size: self.gpu.size(),
-                        ground: &self.raster_pass,
-                        ground_drawn: &self.map.ground,
-                        grid: &self.grid,
-                        clipped: self.clip_volume.is_some(),
-                        shared: &self.shared,
-                    };
+                    let encode = encode_with(g);
 
                     if ids {
                         layer.encode_ids(pass, &encode);

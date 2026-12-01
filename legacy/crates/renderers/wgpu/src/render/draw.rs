@@ -36,7 +36,12 @@ pub fn encode(into: Encoder<'_, '_>, (list, resources): (&DrawList, &dyn Resourc
 ///
 /// As `encode`
 pub fn encode_from(
-    into: Encoder<'_, '_>,
+    Encoder {
+        pass: render,
+        stencil,
+        clear,
+        size,
+    }: Encoder<'_, '_>,
     (list, resources): (&DrawList, &dyn Resources),
     (at, view): (Pass, &Buffer),
     encode: &Encode,
@@ -50,7 +55,7 @@ pub fn encode_from(
     make(shared, list, (at, samples), encode.clipped);
 
     let pipelines = shared.pipelines.borrow();
-    let mut pass = WgpuPass::new(into.pass, into.clear, (&shared.memory, &shared.backend), into.size);
+    let mut pass = WgpuPass::new(render, clear, (&shared.memory, &shared.backend), size);
     let encoding = Encoding {
         pipelines: &pipelines,
         samples,
@@ -58,7 +63,7 @@ pub fn encode_from(
         view,
     };
 
-    encode_list(&mut pass, into.stencil, (list, resources), (at, &encoding))
+    encode_list(&mut pass, stencil, (list, resources), (at, &encoding))
         .unwrap_or_else(|e| panic!("{material:?}: {e}", material = list.runs().next().map(|(m, _)| m)));
 }
 
@@ -68,7 +73,17 @@ pub fn encode_from(
 /// # Panics
 ///
 /// As `encode`, or when a picking pass has more layers than views
-pub fn encode_node<View>(into: Encoder<'_, '_>, node: &Drawn<'_, View>, views: NodeViews<'_>, shared: &Shared) {
+pub fn encode_node<View>(
+    Encoder {
+        pass: render,
+        clear,
+        size,
+        ..
+    }: Encoder<'_, '_>,
+    node: &Drawn<'_, View>,
+    views: NodeViews<'_>,
+    shared: &Shared,
+) {
     let clipped = isard_graphic_engine::renderer::view::cuts(&node.clip);
     // One samples a pixel for the node: its passes are all on the frame or all off it
     let samples = node.parts.first().map_or(1, |part| samples(shared, part.pass));
@@ -80,7 +95,7 @@ pub fn encode_node<View>(into: Encoder<'_, '_>, node: &Drawn<'_, View>, views: N
     }
 
     let pipelines = shared.pipelines.borrow();
-    let mut pass = WgpuPass::new(into.pass, into.clear, (&shared.memory, &shared.backend), into.size);
+    let mut pass = WgpuPass::new(render, clear, (&shared.memory, &shared.backend), size);
 
     isard_graphic_engine::renderer::encode::encode_node(&mut pass, node, views, (&pipelines, samples))
         .unwrap_or_else(|e| panic!("a node of the frame: {e}"));

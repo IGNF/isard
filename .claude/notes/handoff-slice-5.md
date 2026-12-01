@@ -26,10 +26,17 @@ Branch `vector-tiles-renderer`, worktree `agent-a21f496c6a4f0f0d8`, on origin/ma
 - `copc_edl_clipped`: the LiDAR HD files answer 404 (external data); check on main before blaming the branch.
 Not run: clippy, `bun run lint`, `isard draws` diff vs main, `bun run build` + T7 images, profile.
 
+## Done 2026-12-01 (commit after 3b6ad7bb)
+- `picking_over_relief`: the relief's depth and pick drawn from `Ground::relief_list` (scene) through
+  `render::draw::encode`, uncut (`clipped: false`: the ground is not cut in color, so neither its depth nor its pick;
+  Cesium/three.js make depth/pick follow the color pass); `relief_pipeline`, `record_relief`, `encode_depth`,
+  `encode_pick_depth` deleted.
+- `copc_edl_clipped` was the branch, not the 404s: the frame walk got `clip: NO_CLIP`, so off-frame nodes (EDL)
+  never took their clipped variants; now `clip: self.clip_in(view)`.
+- native 49/49, workspace clippy clean (5 legacy findings fixed, `cargo fmt`).
+
 ## Remaining, in order
-1. Fix `picking_over_relief` as above; rerun native; then workspace clippy (`--all-targets --all-features -D
-   warnings`, watch dead code left in `layers/features` `bind_group_layout(_, false)`, `uniform_layout` users),
-   `bun run lint` (trades.json lists deleted modules?), `isard draws` text vs main, `bun run build` + visual tests
+1. `bun run lint` (trades.json lists deleted modules?), `isard draws` text vs main, `bun run build` + visual tests
    vector, vector-geometry, vector-3d, vector-night, vector-relief, buildings. Web risk: R32Float/uint tables read
    with textureLoad must reflect unfilterable; a module with two entry-point groups not bound by a draw.
 2. Perf: group cache `KEPT` = 4 per owner; with reflected layouts a uniform owner may need more keys (thrash =

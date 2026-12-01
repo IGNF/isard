@@ -9,6 +9,7 @@ use crate::host::DecodedImage;
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::layers::raster::SourceCaps;
 use crate::render::layers::raster::{DrawContext, RasterSource, UNCLIPPED};
+use crate::render::shared::view::write_as;
 use isard_core::cartography::symbols::FADE_MS;
 use isard_engine::loading::Memory;
 use isard_graphic_engine::renderer::encode::StencilUse;
@@ -163,7 +164,7 @@ impl Engine {
 
         self.view_binding.write(&self.gpu.queue, view, &clip);
         for (copy_view, copy) in self.copy_views.iter().zip(view.copies()) {
-            crate::render::shared::view::write_as(&self.gpu.queue, &copy_view.buffer, &view.copy(copy), (0, false), &clip);
+            write_as(&self.gpu.queue, &copy_view.buffer, &view.copy(copy), (0, false), &clip);
         }
 
         // The vector tiles the view wants, those drawn while others load (an immersive session's second eye draws
@@ -636,7 +637,7 @@ impl Engine {
                     .zip(self.sun_view.as_ref())
                     .map(|(shadows, sun)| shadows.drawn(sun)),
                 depth_copy: depth_copy.as_ref().map(isard_scene::depth_copy::DepthCopy::listed),
-                clip: isard_graphic_engine::renderer::view::NO_CLIP,
+                clip: self.clip_in(view),
             },
             &self.targets,
         );
@@ -1315,13 +1316,25 @@ impl Engine {
         if !matches!(solid, Solid::Floor | Solid::Layers) && self.map.terrain.is_some() {
             let around = matches!(solid, Solid::Relief | Solid::Observed);
 
-            self.raster_pass.encode_depth(
-                &self.map.ground,
-                pass,
-                encode.view,
-                encode.view_group,
-                &self.grid,
-                around,
+            // The ground is not cut by a clipping volume (it cuts the 3D layers): its depth neither, a hill seen hiding what
+            // lies behind it
+            let uncut = Encode {
+                clipped: false,
+                ..*encode
+            };
+            let relief = self.map.ground.relief_list(encode.view, around);
+            let into = crate::render::draw::Encoder {
+                pass: &mut *pass,
+                stencil: &mut isard_graphic_engine::renderer::encode::StencilUse::default(),
+                clear: None,
+                size: encode.size,
+            };
+
+            crate::render::draw::encode(
+                into,
+                (&relief, &self.map.ground),
+                isard_graphic_engine::renderer::draw::Pass::Depth,
+                &uncut,
             );
         }
         for (_, slot) in &self.map.layers {
@@ -1402,7 +1415,13 @@ impl<'a> FramePass<'a> {
     }
 
     /// The pass to record a layer's list into, the frame's stencil and the pipeline clearing it
-    pub fn parts(&mut self) -> (&mut wgpu::RenderPass<'static>, &mut StencilUse, &'a wgpu::RenderPipeline) {
+    pub fn parts(
+        &mut self,
+    ) -> (
+        &mut wgpu::RenderPass<'static>,
+        &mut StencilUse,
+        &'a wgpu::RenderPipeline,
+    ) {
         let clear = self.clear;
         let first = std::mem::replace(&mut self.first, false);
         let pass = self.pass.get_or_insert_with(|| (self.begin)(self.encoder, first, None));
@@ -1513,8 +1532,6 @@ impl Engine {
             (view, self.pixel_ratio),
             (now, moving),
         ) {
-            // Its pipelines made as it is first drawn (`render::draw`)
-            Ok(Due::Copy) => {}
             Ok(Due::Later(ms)) => {
                 let redraw = self.redraw.clone();
 
@@ -1523,7 +1540,8 @@ impl Engine {
                     redraw();
                 });
             }
-            Ok(Due::No) | Err(_) => {}
+            // A copy's pipelines made as it is first drawn (`render::draw`)
+            Ok(Due::Copy | Due::No) | Err(_) => {}
         }
     }
 }

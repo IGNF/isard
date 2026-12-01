@@ -97,7 +97,6 @@ impl Shared {
         (self.format, self.samples)
     }
 
-
     /// The samples a pixel of a pipeline drawing into the frame, or into the picking pass (1)
     pub fn multisample(&self, pick: bool) -> wgpu::MultisampleState {
         multisample(if pick { 1 } else { self.samples })
@@ -302,8 +301,6 @@ pub fn clip_constant(clipped: bool) -> (&'static str, f64) {
     ("CLIPPED", if clipped { 1.0 } else { 0.0 })
 }
 
-
-
 pub use isard_graphic_engine::renderer::draw::PICK_ID_MAX;
 
 /// The format of the picking pass's target (`engine::pick`): a feature's number and the layer's ordinal
@@ -338,7 +335,6 @@ pub fn uniform_layout(device: &wgpu::Device, label: &str, size: Option<u64>) -> 
         }],
     })
 }
-
 
 /// The depth of a pipeline drawn over the ground, hidden by the hills and what was drawn solid before (`LessEqual`),
 /// writing none; `stencil` as it says
@@ -400,4 +396,3 @@ pub(crate) fn catching<T>(make: impl FnOnce() -> T) -> Result<T, crate::host::Er
 pub(crate) fn catching<T>(make: impl FnOnce() -> T) -> Result<T, crate::host::Error> {
     Ok(make())
 }
-

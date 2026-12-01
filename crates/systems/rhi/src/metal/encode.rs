@@ -73,7 +73,11 @@ impl Pipelines for MetalPipelines {
             &self.device,
             &module.library,
             &module.translated,
-            (vertices, (attachments.samples as usize, &colors), attachments.depth.is_some()),
+            (
+                vertices,
+                (attachments.samples as usize, &colors),
+                attachments.depth.is_some(),
+            ),
             step,
         )
     }
