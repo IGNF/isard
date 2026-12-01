@@ -16,10 +16,10 @@ use crate::pipeline::{Step, Vertices};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{
-    MTLBuffer, MTLCommandBuffer, MTLCommandEncoder, MTLCompareFunction, MTLCullMode, MTLDevice, MTLIndexType,
-    MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLSamplerDescriptor,
-    MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerState, MTLScissorRect, MTLStorageMode, MTLTexture,
-    MTLTextureDescriptor, MTLTextureType, MTLTextureUsage, MTLWinding,
+    MTLBuffer, MTLClearColor, MTLCommandBuffer, MTLCommandEncoder, MTLCompareFunction, MTLCullMode, MTLDevice,
+    MTLIndexType, MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
+    MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerState, MTLScissorRect, MTLStorageMode,
+    MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureType, MTLTextureUsage, MTLWinding,
 };
 
 /// The frame's color, as wgpu's backend draws a headless frame
@@ -418,4 +418,103 @@ pub fn scissor(columns: Option<[f32; 2]>, (width, height): (u32, u32)) -> MTLSci
         width: (to - from) as usize,
         height: height as usize,
     }
+}
+
+/// The frame's pass: its samples resolved into `resolved`, cleared to `clear` (RGBA 0 to 1), its depth to 1 and
+/// kept (a stencil cleared mid-frame begins another pass on them, `Frame::stencil`), its stencil cleared
+#[must_use]
+pub fn frame_pass(
+    (color, resolved, depth): (&MetalTexture, &MetalTexture, &MetalTexture),
+    clear: [f64; 4],
+) -> Retained<MTLRenderPassDescriptor> {
+    let pass = MTLRenderPassDescriptor::new();
+    // SAFETY: attachment 0, which every render pass has
+    let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
+
+    attachment.setTexture(Some(color));
+    attachment.setResolveTexture(Some(resolved));
+    attachment.setLoadAction(MTLLoadAction::Clear);
+    // Kept: a stencil cleared mid-frame begins another pass on them (`Frame::stencil`)
+    attachment.setStoreAction(MTLStoreAction::StoreAndMultisampleResolve);
+    attachment.setClearColor(MTLClearColor {
+        red: clear[0],
+        green: clear[1],
+        blue: clear[2],
+        alpha: clear[3],
+    });
+
+    let depth_attachment = pass.depthAttachment();
+
+    depth_attachment.setTexture(Some(depth));
+    depth_attachment.setLoadAction(MTLLoadAction::Clear);
+    depth_attachment.setClearDepth(1.0);
+    depth_attachment.setStoreAction(MTLStoreAction::Store);
+
+    let stencil_attachment = pass.stencilAttachment();
+
+    stencil_attachment.setTexture(Some(depth));
+    stencil_attachment.setLoadAction(MTLLoadAction::Clear);
+    stencil_attachment.setClearStencil(0);
+    stencil_attachment.setStoreAction(MTLStoreAction::DontCare);
+
+    pass
+}
+
+/// A pass into a target of the memory: its colors cleared transparent and its depth (if any) to 1, kept for a later
+/// pass to read (its depth not when `depth_kept` is false: a layer's off the frame, tested in the pass alone, what is
+/// read after packed in its colors), its stencil cleared
+#[must_use]
+pub fn target_pass(
+    (colors, layer, load): (&[&ProtocolObject<dyn MTLTexture>], u32, bool),
+    depth: Option<(&ProtocolObject<dyn MTLTexture>, crate::encode::DepthOps)>,
+) -> Retained<MTLRenderPassDescriptor> {
+    let pass = MTLRenderPassDescriptor::new();
+
+    for (index, color) in colors.iter().enumerate() {
+        // SAFETY: an attachment within the eight every render pass has (two at most in a target of the memory)
+        let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(index) };
+
+        attachment.setTexture(Some(color));
+        // Its layer, an array's (`Gpu::target_layers`)
+        attachment.setSlice(layer as usize);
+        // Kept from before (a raster mask's pool), else cleared
+        attachment.setLoadAction(if load {
+            MTLLoadAction::Load
+        } else {
+            MTLLoadAction::Clear
+        });
+        attachment.setStoreAction(MTLStoreAction::Store);
+        attachment.setClearColor(MTLClearColor {
+            red: 0.0,
+            green: 0.0,
+            blue: 0.0,
+            alpha: 0.0,
+        });
+    }
+
+    if let Some((depth, ops)) = depth {
+        let depth_attachment = pass.depthAttachment();
+
+        depth_attachment.setTexture(Some(depth));
+        depth_attachment.setLoadAction(if ops.load {
+            MTLLoadAction::Load
+        } else {
+            MTLLoadAction::Clear
+        });
+        depth_attachment.setClearDepth(1.0);
+        depth_attachment.setStoreAction(if ops.keep {
+            MTLStoreAction::Store
+        } else {
+            MTLStoreAction::DontCare
+        });
+
+        let stencil_attachment = pass.stencilAttachment();
+
+        stencil_attachment.setTexture(Some(depth));
+        stencil_attachment.setLoadAction(MTLLoadAction::Clear);
+        stencil_attachment.setClearStencil(0);
+        stencil_attachment.setStoreAction(MTLStoreAction::DontCare);
+    }
+
+    pass
 }
