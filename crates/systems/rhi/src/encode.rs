@@ -22,6 +22,15 @@ pub enum ColorFormat {
     Target(TargetFormat),
 }
 
+/// What a pass does with its depth (and stencil): kept from the pass before or cleared, kept after it or let go
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DepthOps {
+    /// Kept from the pass before (a vector layer's ground points, then each of its sublayers), else cleared
+    pub load: bool,
+    /// Kept after its pass, for a pass after to read or load
+    pub keep: bool,
+}
+
 /// What a pipeline draws into: its colors in order, a depth (and stencil) or none, the samples of a pixel
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Attachments<'a> {

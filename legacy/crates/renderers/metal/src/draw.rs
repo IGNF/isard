@@ -152,10 +152,7 @@ fn node_pass(
 /// read after packed in its colors), its stencil cleared
 fn offscreen(
     (colors, layer, load): (&[&ProtocolObject<dyn MTLTexture>], u32, bool),
-    depth: Option<(
-        &ProtocolObject<dyn MTLTexture>,
-        isard_graphic_engine::renderer::graph::DepthOps,
-    )>,
+    depth: Option<(&ProtocolObject<dyn MTLTexture>, isard_rhi::encode::DepthOps)>,
 ) -> Retained<MTLRenderPassDescriptor> {
     let pass = MTLRenderPassDescriptor::new();
 
@@ -618,7 +615,7 @@ impl Renderer {
             (&[&color], 0, false),
             Some((
                 &depth,
-                isard_graphic_engine::renderer::graph::DepthOps {
+                isard_rhi::encode::DepthOps {
                     load: false,
                     keep: true,
                 },

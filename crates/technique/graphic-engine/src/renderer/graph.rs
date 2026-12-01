@@ -319,7 +319,7 @@ pub struct Target<'a> {
     /// Its colors kept from before its pass (a raster mask cutting a tile in its pool), else cleared
     pub load_colors: bool,
     /// What its pass does with its depth
-    pub depth_ops: DepthOps,
+    pub depth_ops: isard_rhi::encode::DepthOps,
 }
 
 impl<'a> Target<'a> {
@@ -331,18 +331,9 @@ impl<'a> Target<'a> {
             depth,
             layer: 0,
             load_colors: false,
-            depth_ops: DepthOps::default(),
+            depth_ops: isard_rhi::encode::DepthOps::default(),
         }
     }
-}
-
-/// What a pass does with its depth (and stencil): its colors always cleared and kept
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DepthOps {
-    /// Kept from the pass before (a vector layer's ground points, then each of its sublayers), else cleared
-    pub load: bool,
-    /// Kept after its pass, for a pass after to read or load
-    pub keep: bool,
 }
 
 /// The first pass reading what no pass before it wrote, and that resource: None when the order holds

@@ -525,7 +525,7 @@ impl Resources for NetworkLayer {
             depth: None,
             layer: 0,
             load_colors: false,
-            depth_ops: isard_graphic_engine::renderer::graph::DepthOps::default(),
+            depth_ops: isard_rhi::encode::DepthOps::default(),
         })
     }
 
