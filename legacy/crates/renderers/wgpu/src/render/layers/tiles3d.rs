@@ -3,7 +3,7 @@
 //!
 //! - `backend`: wgpu's part in the loading (the browser's bitmaps); `gpu`: the browser's uploads
 //! - `draw`: the frame's draws, listed by the scene (`isard_scene::city::tiles3d`); `kernels`: the splats' sort and
-//!   projection; `materials`: the meshes' and points' pipelines; `tiles3d.wgsl`: their shaders
+//!   projection; `tiles3d.wgsl`: their shaders
 //! - `bindings`: the JavaScript API
 
 mod backend;
@@ -11,7 +11,6 @@ mod bindings;
 pub mod draw;
 pub(crate) mod gpu;
 pub mod kernels;
-pub mod materials;
 
 use crate::layer::{Frame, Layer};
 use backend::WgpuTiles;
@@ -58,7 +57,7 @@ impl Tiles3dLayer {
         #[cfg(target_arch = "wasm32")] loader: Option<JsValue>,
         redraw: &Rc<dyn Fn()>,
     ) -> Self {
-        let backend = WgpuTiles::new(device, queue, Pipelines::of(device, queue, shared));
+        let backend = WgpuTiles::new(device, queue, Pipelines::of(device, shared));
 
         Self {
             tiles: Tiles::new(
@@ -116,7 +115,7 @@ impl Layer for Tiles3dLayer {
         &self,
     ) -> Option<(
         &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn crate::render::draw::Resources,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
     )> {
         Some(self.listed())
     }

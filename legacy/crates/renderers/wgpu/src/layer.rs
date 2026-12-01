@@ -2,14 +2,15 @@
 
 pub use crate::engine::{FramePass, PassTimes};
 use crate::render::Shared;
-use crate::render::draw::{self, Resources};
+use crate::render::draw::{self, Encoder};
 use crate::render::layers::raster::{RasterPass, RasterSource};
 use crate::render::layers::symbols::{GlyphAtlas, IconAtlas};
 use crate::render::shared::grid::Grid;
 use isard_core::view::camera::{Camera, View};
 pub use isard_engine::layer::LayerState;
 use isard_engine::loading::Memory;
-use isard_graphic_engine::renderer::draw::{DrawList, Pass};
+use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
+use isard_graphic_engine::renderer::encode::StencilUse;
 use std::any::Any;
 
 /// What a layer says of a feature picked (`Layer::describe_pick`): a JavaScript value for the page
@@ -120,10 +121,14 @@ impl Frame<'_> {
 }
 
 /// What a layer gets to encode its draws into the frame's pass
+#[derive(Clone, Copy)]
 pub struct Encode<'a> {
     pub view: &'a View,
-    /// The view's group (0)
+    /// The view's group (0), and its uniforms as the draw lists' groups bind them
     pub view_group: &'a wgpu::BindGroup,
+    pub view_uniforms: &'a isard_rhi::memory::Buffer,
+    /// The size of the pass's target (device pixels): its scissor's whole
+    pub size: (u32, u32),
     /// The ground of the frame, to draw again
     pub ground: &'a RasterPass,
     /// The map's ground recorded so far this frame (`isard_engine::map::Map::ground`)
@@ -202,6 +207,20 @@ pub trait Layer: Any + LayerState {
         None
     }
 
+    /// Encodes its list into `pass` (a pass of its own, its stencil never cleared) in `at`
+    fn encode_in(&self, pass: &mut wgpu::RenderPass<'_>, at: Pass, encode: &Encode) {
+        if let Some(draws) = self.draws() {
+            let into = Encoder {
+                pass,
+                stencil: &mut StencilUse::default(),
+                clear: None,
+                size: encode.size,
+            };
+
+            draw::encode(into, draws, at, encode);
+        }
+    }
+
     /// Records its draws into the frame's pass, the stencil prepared for its materials' steps: a reference of its own
     /// for each pixel drawn once (`Stencil::Once`: a translucent line's joins), a clear one to count in
     /// (`Stencil::Count`), a clear one left with its values (`Stencil::Level`: the 3D tiles' levels)
@@ -216,9 +235,7 @@ pub trait Layer: Any + LayerState {
     /// local frame (`off_camera()` in WGSL), what is drawn is what the frame selected. The pass has no color, its depth
     /// the frame's format, single sampled (`render::depth_pipeline`)
     fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        if let Some(draws) = self.draws() {
-            draw::encode(pass, draws, Pass::Depth, encode);
-        }
+        self.encode_in(pass, Pass::Depth, encode);
     }
 
     /// The page draws it, into targets of its own, with the frame's `view` (the engine's work so far submitted, the
@@ -228,18 +245,14 @@ pub trait Layer: Any + LayerState {
     /// Its lights at night (`night`: how dark, 0 to 1), added to the frame once the night has darkened it, before the
     /// labels: lit windows, glowing streets; depth tested against the frame, blended additively
     fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
-        if let Some(draws) = self.draws() {
-            draw::encode(pass, draws, Pass::Lights, encode);
-        }
+        self.encode_in(pass, Pass::Lights, encode);
     }
 
     /// Records its draws into a picking pass: each feature in `pick_color` of its number (`view.wgsl`; the view's
     /// group of `encode` carries the layer's ordinal). The pass's target is `render::PICK_FORMAT`, single sampled, its
     /// depth the frame's format
     fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        if let Some(draws) = self.draws() {
-            draw::encode(pass, draws, Pass::Pick, encode);
-        }
+        self.encode_in(pass, Pass::Pick, encode);
     }
 
     /// Records its draws into the features' ids the effects read: a picking pass over the whole canvas. Its picking
@@ -260,43 +273,16 @@ pub trait Layer: Any + LayerState {
     }
 }
 
-/// Records a layer's list into the frame's pass, the stencil prepared for its materials' steps: a reference of its own
-/// for each pixel drawn once (`Stencil::Once`: a translucent line's joins), a clear one to count in
-/// (`Stencil::Count`), a clear one left with its values (`Stencil::Level`: the 3D tiles' levels, each draw its own)
-pub fn encode_list(pass: &mut FramePass<'_>, (list, resources): (&DrawList, &dyn Resources), encode: &Encode) {
-    use isard_rhi::pipeline::Stencil;
+/// Records a layer's list into the frame's pass, the stencil prepared for its materials' steps (the frame's, kept
+/// between its layers: `isard_graphic_engine::renderer::encode::StencilUse`)
+pub fn encode_list(pass: &mut FramePass<'_>, draws: (&DrawList, &dyn Resources), encode: &Encode) {
+    let (render, stencil, clear) = pass.parts();
+    let into = Encoder {
+        pass: render,
+        stencil,
+        clear: Some(clear),
+        size: encode.size,
+    };
 
-    // A layer leaving its levels in the stencil (the 3D Tiles): the stencil its own
-    if list.runs().any(|(material, _)| {
-        material
-            .steps(Pass::Color)
-            .iter()
-            .any(|step| matches!(step.stencil, Stencil::Level | Stencil::Leveled))
-    }) {
-        pass.own_stencil();
-    }
-
-    let mut start = 0;
-
-    // Each run its stencil prepared (as Metal's): a count from a clear stencil, each pixel blended once with a
-    // reference of its own
-    for (material, draws) in list.runs() {
-        let end = start + draws.len();
-        let steps = material.steps(Pass::Color);
-
-        if steps.iter().any(|step| step.stencil == Stencil::Count) {
-            pass.clear_stencil();
-        }
-
-        let reference = if steps.iter().any(|step| step.stencil == Stencil::Once) {
-            pass.stencil_reference()
-        } else {
-            0
-        };
-        let render = pass.render();
-
-        render.set_stencil_reference(reference);
-        draw::encode_part(render, (list, resources), start..end, Pass::Color, encode);
-        start = end;
-    }
+    draw::encode(into, draws, Pass::Color, encode);
 }

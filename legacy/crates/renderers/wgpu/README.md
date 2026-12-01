@@ -65,22 +65,22 @@ flowchart TB
       `isard_rhi::memory::Image`, kept by `isard_rhi::wgpu::memory`, made by `Gpu::array` and written by
       `Gpu::write_array`, the host's images copied in by the engine: `raster::HostImages`), `draped`, `grid`, `inputs` (the ground layers' textures; their uniforms laid out by
       `isard_graphic_engine::shaders::inputs`).
-  - `render::Shared` (`engine.shared`): the groups' layouts, the empty textures, the pipelines of each kind of layer,
-    made once with its first layer.
+  - `render::Shared` (`engine.shared`): the groups' layouts of the passes written by hand, the empty textures, the
+    draw lists' pipelines (`backend`, `pipelines`).
   - `layer.rs`: `Layer::place` (labels), `Layer::prepare` (load, write buffers), `Layer::offscreen` (its own targets,
     before the frame's pass: the network's heat map) then `Layer::encode` (into the frame's pass); `Layer::forget` (a
     layer removed: the links to it). The frame is one pass, multisampled (4 samples, `antialias`), its samples and
-    depth not kept past it. The stencil (`engine::FramePass`): a layer drawing each pixel once (translucent lines)
-    takes a reference of its own (`stencil_reference`: no clear needed), a shadow volume asks for a clear stencil
-    (`clear_stencil`: 0 drawn over the screen, `render::stencil_clear`, only if a reference was used since).
-  - `render/draw.rs`: the draw lists' backend. A layer whose `prepare` makes a draw list (`isard_graphic_engine::renderer::draw::DrawList`:
+    depth not kept past it. The stencil (`engine::FramePass`) is kept between its layers as the renderer prepares it
+    (`isard_graphic_engine::renderer::encode::StencilUse`); cleared by 0 drawn over the screen
+    (`render::stencil_clear`), the pass not begun again.
+  - `render/draw.rs`: the draw lists on wgpu. A layer whose `prepare` makes a draw list (`isard_graphic_engine::renderer::draw::DrawList`:
     draws of a material, their mesh and bindings by handle, their ranges, the passes it takes part in; `Layer::draws`)
     encodes nothing itself: `render::draw::encode` encodes its list in each pass (the defaults of `Layer::encode`,
-    `encode_depth`, `encode_lights`, `encode_pick`), each material with its pipelines (`render::draw::Materials`,
-    `draw/blocks.rs`), each handle resolved by the layer (`render::draw::Resources`, kept in a `Store`). The
-    extrusions and the vector tiles' blocks are drawn so (#501): a vector layer encodes the part of its list of one
-    sublayer at a time (`render::draw::encode_part`), between its fills and lines, its tiles' groups bound at the
-    sublayer's dynamic offsets; the frame's passes, what each reads and writes, in `isard_graphic_engine::renderer::graph`, the frame
+    `encode_depth`, `encode_lights`, `encode_pick`) through the renderer (`isard_graphic_engine::renderer::encode`, as
+    `isard-metal`), each material's pipelines made on wgpu the first time it is drawn in a pass
+    (`isard_rhi::wgpu::encode::WgpuPipelines`, its groups' layouts read from its WGSL), each group made from its
+    description (`isard_rhi::memory::Group`), its uniforms at the draw's dynamic offset (a vector style's sublayers);
+    the frame's passes, what each reads and writes, in `isard_graphic_engine::renderer::graph`, the frame
     walked from its order (`graph::ORDER`, `engine::frame::encode`: a node at a time). The nodes the scene describes
     come from its walk (`isard_graphic_engine::renderer::frame::walk`, as `isard-metal` draws them): the sun's map and the camera's depth
     into the graph's targets (`graph::Targets`), the frame's lists in their order, the night's lights. What the scene

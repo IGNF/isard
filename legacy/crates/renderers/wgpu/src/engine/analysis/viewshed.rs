@@ -81,7 +81,7 @@ pub(in crate::engine) struct Viewshed {
     cube: Cube,
     uniforms: (wgpu::Buffer, wgpu::Buffer, wgpu::Buffer),
     /// The faces' views' groups, six an observer
-    views: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
+    views: Vec<crate::render::shared::view::ViewGroup>,
     /// This frame: the observers' faces' views
     faces: Vec<[View; 6]>,
     /// The accumulation at the canvas's size, and the tint's group reading it
@@ -462,7 +462,7 @@ impl Viewshed {
     /// and its bands
     fn write(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), view: &View, eyes: &[Eye], frame: Frame) {
         while self.views.len() < 6 * eyes.len() {
-            self.views.push(frame.views.separate_group(device));
+            self.views.push(frame.views.separate_group(frame.memory));
         }
         self.faces.clear();
 
@@ -478,10 +478,10 @@ impl Viewshed {
             let cone = [cone[0], cone[1], cone[2], if self.settings.volume { 1.0 } else { 0.0 }];
             let at = eye.eye;
 
-            for (face, (buffer, _)) in faces.iter().zip(&self.views[6 * index..6 * index + 6]) {
+            for (face, group) in faces.iter().zip(&self.views[6 * index..6 * index + 6]) {
                 crate::render::shared::view::write_as(
                     queue,
-                    buffer,
+                    &group.buffer,
                     face,
                     (0, true),
                     &crate::render::shared::view::NO_CLIP,
@@ -610,6 +610,8 @@ struct Frame<'a> {
     /// The relief's exaggeration (1 without relief): a coverage's altitude raised as the relief is
     exaggeration: f64,
     views: &'a crate::render::shared::view::ViewBinding,
+    /// The memory the faces' views are kept by
+    memory: &'a isard_rhi::wgpu::memory::Memory,
 }
 
 /// The vertices of the outline's bands: per segment two triangles, each vertex its segment's ends and its corner
@@ -692,6 +694,7 @@ impl Engine {
             flat: self.map.terrain.is_none() && view.globe.factor <= 0.0,
             exaggeration: self.map.terrain.as_ref().map_or(1.0, |(_, e)| f64::from(*e)),
             views: &self.view_binding,
+            memory: &self.shared.memory,
         };
 
         viewshed.targets(&self.gpu.device, size, depth);
@@ -743,7 +746,8 @@ impl Engine {
                 });
                 let encode = Encode {
                     view,
-                    view_group: &viewshed.views[6 * observer + face].1,
+                    view_group: &viewshed.views[6 * observer + face].group,
+                    view_uniforms: &viewshed.views[6 * observer + face].uniforms,
                     // The scene as it stands (`NO_CLIP`)
                     clipped: false,
                     ..*encode

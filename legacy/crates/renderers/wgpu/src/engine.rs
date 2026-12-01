@@ -193,7 +193,7 @@ pub struct Engine {
     /// The pickable layers whose ids the effects read this frame (`pick_slots`)
     effect_slots: Vec<(u32, usize)>,
     /// The views of the copies of the world the frame draws besides (`View::copies`): their buffers and groups
-    copy_views: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
+    copy_views: Vec<crate::render::shared::view::ViewGroup>,
     /// What the layers over the ground share: their groups' layouts, their pipelines
     pub(crate) shared: Rc<Shared>,
     /// The collision grid the symbol layers share, kept from frame to frame, and when the labels were last placed in
@@ -257,12 +257,12 @@ impl Engine {
     /// The engine of a device, `redraw` called when it needs a new frame: its pipelines made, nothing on the map
     pub(crate) fn with_gpu(gpu: Device, redraw: Rc<dyn Fn()>) -> Self {
         let target = (gpu.config.format, gpu.samples);
-        let view_binding = ViewBinding::new(&gpu.device);
         let shared = Rc::new(Shared::new(
             (&gpu.device, &gpu.queue),
             (target, gpu.float_targets),
-            &view_binding.layout,
+            &crate::render::shared::view::view_layout(&gpu.device),
         ));
+        let view_binding = ViewBinding::new(&shared.memory);
 
         let grid = Grid::new(&shared.memory);
 
@@ -277,11 +277,11 @@ impl Engine {
             stencil_clear: crate::render::stencil_clear(&gpu.device, target),
             effects: crate::render::passes::effects::Effects::new(&shared.memory),
             effect_slots: Vec::new(),
+            copy_views: (0..4).map(|_| view_binding.separate_group(&shared.memory)).collect(),
             shared,
             label_grid: None,
             placed_at: f64::NEG_INFINITY,
             stepping: None,
-            copy_views: (0..4).map(|_| view_binding.separate_group(&gpu.device)).collect(),
             view_binding,
             #[cfg(target_arch = "wasm32")]
             xr: None,

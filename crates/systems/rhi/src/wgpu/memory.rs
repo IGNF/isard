@@ -125,6 +125,8 @@ impl Objects {
 pub struct GroupKey {
     /// Whose group it is (its layout's)
     pub kind: &'static str,
+    /// Its layout's number among those read from the modules (`encode`), 0 for a layout named by `kind` alone
+    pub layout: u32,
     /// The number of its uniforms buffer
     pub own: u32,
     /// What it is kept by, an object no other group holds as its own: its uniforms, else its first table or image (a
@@ -266,6 +268,14 @@ impl Memory {
         Image::new(id, self.released.clone())
     }
 
+    /// A buffer of the engine's kept by handle, which groups described bind (`memory::Group`): a view's uniforms
+    pub fn keep_buffer(&self, buffer: wgpu::Buffer) -> Buffer {
+        let size = buffer.size();
+        let Handle(id) = self.objects.borrow_mut().buffers.insert(buffer);
+
+        Buffer::new(id, size, self.released.clone())
+    }
+
     /// A table's texture kept, its handle given
     fn keep(&self, texture: wgpu::Texture, table_format: TableFormat) -> Table {
         let size = (texture.width(), texture.height());
@@ -277,6 +287,16 @@ impl Memory {
 
     /// The group binding what `key` says, made by `make` the first time
     pub fn group(&self, key: GroupKey, make: impl FnOnce(&Objects) -> wgpu::BindGroup) -> wgpu::BindGroup {
+        self.try_group(key, |objects| Some(make(objects)))
+            .unwrap_or_else(|| unreachable!("made above"))
+    }
+
+    /// The same, none when `make` cannot make it (an object it binds gone)
+    pub fn try_group(
+        &self,
+        key: GroupKey,
+        make: impl FnOnce(&Objects) -> Option<wgpu::BindGroup>,
+    ) -> Option<wgpu::BindGroup> {
         let (kind, at) = match key.owner {
             Object::Buffer(id) => (0, id as usize),
             Object::Table(id) => (1, id as usize),
@@ -288,10 +308,10 @@ impl Memory {
             .get(at)
             .and_then(|kept| kept.iter().find(|(kept, _)| *kept == key))
         {
-            return group.clone();
+            return Some(group.clone());
         }
 
-        let group = make(&self.objects());
+        let group = make(&self.objects())?;
         let groups = &mut self.groups.borrow_mut()[kind];
 
         if groups.len() <= at {
@@ -305,7 +325,7 @@ impl Memory {
         }
         kept.push((key, group.clone()));
 
-        group
+        Some(group)
     }
 }
 
@@ -879,6 +899,7 @@ mod tests {
     #[test]
     fn a_group_goes_with_the_first_object_it_binds_freed() {
         let key = GroupKey {
+            layout: 0,
             kind: "features",
             own: 1,
             owner: Object::Buffer(1),

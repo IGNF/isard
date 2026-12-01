@@ -1,60 +1,13 @@
 //! The flow layer on wgpu: its page API. The layer itself, without a GPU, is the scene's
-//! (`isard_scene::weather::flow`), drawn from its list by `render::draw` (`Material::Flow`, its pipeline made from its
-//! description: `Pipelines`).
+//! (`isard_scene::weather::flow`), drawn from its list by `render::draw` through the renderer's `encode`.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use crate::render::Shared;
-use crate::render::draw::steps::Steps;
 use isard_engine::layer::SceneLayer;
-use isard_graphic_engine::renderer::draw::{DrawList, Material};
-use isard_rhi::wgpu::table;
+use isard_graphic_engine::renderer::draw::DrawList;
 pub use isard_scene::weather::flow::FlowLayer as SceneFlow;
 use isard_weather::flow::Spawn;
-use std::rc::Rc;
 use wasm_bindgen::prelude::*;
-
-/// The pipeline of the flow layers, made with the first, and the layout of their group (2: the uniforms, the ring)
-pub struct Pipelines {
-    pub layout: wgpu::BindGroupLayout,
-    pub(crate) steps: Steps,
-}
-
-impl Pipelines {
-    fn new(device: &wgpu::Device, shared: &Shared) -> Self {
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("flow"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                table::layout_entry(1),
-            ],
-        });
-        let pipeline_layout = shared.pipeline_layout(device, "flow", &[&shared.overlay_layout, &layout]);
-
-        Self {
-            steps: Steps::new(device, shared, pipeline_layout, ("flow", &[Material::Flow])),
-            layout,
-        }
-    }
-
-    /// The pipeline of the engine's flow layers, made with the first
-    fn of(device: &wgpu::Device, shared: &Shared) -> Rc<Self> {
-        shared
-            .materials
-            .flow
-            .get_or_init(|| Rc::new(Self::new(device, shared)))
-            .clone()
-    }
-}
 
 /// The scene's flow layer, drawn from its list
 pub struct FlowLayer(SceneFlow);
@@ -80,7 +33,7 @@ impl Layer for FlowLayer {
         SceneLayer::prepare(&mut self.0, &frame.scene())
     }
 
-    fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
+    fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         Some((SceneLayer::list(&self.0).0, &self.0))
     }
 
@@ -103,9 +56,6 @@ impl Engine {
     /// Throws (to JavaScript) when the trails need a table past the GPU's largest texture
     #[wasm_bindgen(js_name = addFlow)]
     pub fn add_flow(&mut self, particles: usize, trail: usize) -> Result<u32, crate::host::Error> {
-        // The flows' pipeline made with the first layer drawing them
-        Pipelines::of(&self.gpu.device, &self.shared);
-
         let layer = SceneFlow::new(&self.shared.memory, particles, trail)?;
 
         Ok(self.add_layer(Box::new(FlowLayer(layer))))

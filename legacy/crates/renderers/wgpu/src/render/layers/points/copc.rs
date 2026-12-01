@@ -30,7 +30,6 @@ mod selection;
 mod source;
 mod upload;
 
-use super::Pipelines;
 use crate::layer::{Frame, Layer};
 use crate::render::layers::points::GpuPoints;
 use glam::DVec3;
@@ -172,15 +171,12 @@ impl PointCloudLayer {
     /// The files of `urls`, the first opened first; `resolve` gives the page's CRS for a file's WKT, `loader` the
     /// decoding workers if any (natively, the decoding threads), `redraw` is called when something arrives
     pub fn new(
-        (device, _, shared): (&wgpu::Device, &wgpu::Queue, &crate::render::Shared),
+        (_, _, shared): (&wgpu::Device, &wgpu::Queue, &crate::render::Shared),
         urls: Vec<String>,
         (resolve, crs_options): (Resolve, PointCloudCrs),
         #[cfg(target_arch = "wasm32")] loader: Option<JsValue>,
         redraw: &Rc<dyn Fn()>,
     ) -> Self {
-        // The engine's pipelines of the point clouds, made with the first (kept by the materials)
-        Pipelines::of(device, shared);
-
         let mut layer = Self {
             resolve,
             crs_options,
@@ -416,7 +412,7 @@ impl Layer for PointCloudLayer {
         self.prepare_cloud(frame)
     }
 
-    fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
+    fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         Some((self.draws.list(), self))
     }
 

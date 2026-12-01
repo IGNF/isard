@@ -64,6 +64,7 @@ impl Pipelines for MetalPipelines {
             .iter()
             .map(|color| match *color {
                 ColorFormat::Frame => self.frame,
+                ColorFormat::Pick => COLOR,
                 ColorFormat::Target(format) => pixel_format(format),
             })
             .collect();
@@ -72,7 +73,7 @@ impl Pipelines for MetalPipelines {
             &self.device,
             &module.library,
             &module.translated,
-            (vertices, (attachments.samples as usize, &colors), attachments.depth),
+            (vertices, (attachments.samples as usize, &colors), attachments.depth.is_some()),
             step,
         )
     }

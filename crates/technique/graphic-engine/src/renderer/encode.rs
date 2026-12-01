@@ -9,7 +9,7 @@
 use super::draw::{Draw, DrawList, Material, Mesh, Pass, Resources};
 use super::{custom, draw};
 use isard_rhi::encode::{Attachments, ColorFormat, Pipelines, RenderPass};
-use isard_rhi::memory::{Buffer, Group};
+use isard_rhi::memory::{Buffer, Group, TargetFormat};
 use isard_rhi::pipeline::Stencil;
 
 /// A material's module and its pipelines in a pass, into attachments of `samples` a pixel, cut or not
@@ -64,17 +64,21 @@ impl<P: Pipelines> MaterialPipelines<P> {
             )
             .collect();
         let module = backend.module(&material.shader().source(), &constants)?;
-        // A layer's targets off the frame: its colors and its depth or none (`Material::offscreen`); the frame's and
-        // the others' one color and a depth
-        let (colors, depth): (Vec<ColorFormat>, bool) = if pass == Pass::Offscreen {
-            let offscreen = material.offscreen();
+        // A layer's targets off the frame: its colors and its depth or none (`Material::offscreen`); a scene's depth its
+        // depth packed in a color (`view.wgsl`'s `fragment_depth`), the picking pass its features' numbers, the frame
+        // its colors; each over a depth and its stencil
+        let (colors, depth): (Vec<ColorFormat>, Option<TargetFormat>) = match pass {
+            Pass::Offscreen => {
+                let offscreen = material.offscreen();
 
-            (
-                offscreen.colors.iter().map(|&f| ColorFormat::Target(f)).collect(),
-                offscreen.depth.is_some(),
-            )
-        } else {
-            (vec![ColorFormat::Frame], true)
+                (
+                    offscreen.colors.iter().map(|&f| ColorFormat::Target(f)).collect(),
+                    offscreen.depth,
+                )
+            }
+            Pass::Depth => (vec![ColorFormat::Target(TargetFormat::Packed)], Some(TargetFormat::Depth)),
+            Pass::Pick => (vec![ColorFormat::Pick], Some(TargetFormat::Depth)),
+            Pass::Color | Pass::Lights => (vec![ColorFormat::Frame], Some(TargetFormat::Depth)),
         };
         let attachments = Attachments {
             colors: &colors,

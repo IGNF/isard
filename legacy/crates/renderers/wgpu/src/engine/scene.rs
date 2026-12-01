@@ -1,18 +1,14 @@
 //! The sun's shadows and the night on wgpu: the scene's (`isard_scene::shadows`: the sun, its view, the darkening
 //! pass's uniforms and draw), drawn here with the targets they read: the sun's map and the camera's depth (both depth
-//! buffers with their depth packed in a color, `SceneDepth`), the pass's pipeline made from its material's description
-//! (`Material::Shade`), its group from its own (`groups::shade`).
+//! buffers with their depth packed in a color, `SceneDepth`); the darkening pass is drawn from its list by `render::draw`
+//! through the renderer's `encode`.
 
 use super::Engine;
-use super::analysis::viewshed::{texture_entry, uniform_entry};
-use crate::render::draw::steps::Steps;
-use crate::render::shared::view;
+use crate::render::shared::view::{self, ViewGroup};
 use isard_core::view::camera::View;
-use isard_graphic_engine::renderer::draw::Material;
 use isard_rhi::memory::{Gpu, Image, Object, TargetFormat};
 use isard_rhi::wgpu::memory::Memory;
 use isard_scene::shadows::{Shadows, Sun};
-use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 /// A scene's depth: its depth buffer, and its depth in a color (`render::SCENE_DEPTH_FORMAT`), which the camera's is
@@ -109,76 +105,16 @@ impl SceneDepth {
 pub(super) struct Scene {
     shadows: Shadows,
     /// The view of the sun, as the layers read it (group 0)
-    sun_view: (wgpu::Buffer, wgpu::BindGroup),
-}
-
-/// The darkening pass's pipeline (`Material::Shade`, `Materials::shade`), its group's layout and samplers (the nearest
-/// texel, compared)
-pub struct ShadePipelines {
-    pub(crate) steps: Steps,
-    pub layout: wgpu::BindGroupLayout,
-    pub samplers: (wgpu::Sampler, wgpu::Sampler),
-}
-
-/// The layout of the darkening pass's group: its uniforms, the camera's depth and its sampler, the sun's map and its
-/// comparison sampler
-fn shade_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    let d2 = wgpu::TextureViewDimension::D2;
-    let sampler = |binding, kind| wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Sampler(kind),
-        count: None,
-    };
-
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("shade"),
-        entries: &[
-            uniform_entry(0, wgpu::ShaderStages::FRAGMENT, false),
-            texture_entry(1, wgpu::TextureSampleType::Float { filterable: false }, d2),
-            sampler(2, wgpu::SamplerBindingType::NonFiltering),
-            texture_entry(3, wgpu::TextureSampleType::Depth, d2),
-            sampler(4, wgpu::SamplerBindingType::Comparison),
-        ],
-    })
+    sun_view: ViewGroup,
 }
 
 impl Scene {
     fn new(engine: &Engine, sun: Sun) -> Self {
         let shared = &engine.shared;
-        let device = shared.memory.device();
-
-        // The shadows' pipeline among the materials', made with the first sun
-        shared.materials.shade.get_or_init(|| {
-            let layout = shade_layout(device);
-            let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("shade"),
-                bind_group_layouts: &[Some(&layout)],
-                immediate_size: 0,
-            });
-
-            Rc::new(ShadePipelines {
-                steps: Steps::new(device, shared, pipeline_layout, ("shade", &[Material::Shade])),
-                layout,
-                samplers: (
-                    device.create_sampler(&wgpu::SamplerDescriptor {
-                        label: Some("scene depth"),
-                        ..Default::default()
-                    }),
-                    device.create_sampler(&wgpu::SamplerDescriptor {
-                        label: Some("sun map"),
-                        mag_filter: wgpu::FilterMode::Linear,
-                        min_filter: wgpu::FilterMode::Linear,
-                        compare: Some(wgpu::CompareFunction::LessEqual),
-                        ..Default::default()
-                    }),
-                ),
-            })
-        });
 
         Self {
             shadows: Shadows::new(&shared.memory, sun),
-            sun_view: engine.view_binding.separate_group(device),
+            sun_view: engine.view_binding.separate_group(&shared.memory),
         }
     }
 
@@ -188,7 +124,7 @@ impl Scene {
     }
 
     /// The view of the sun over the ground around `view`'s center (from straight above without its shadows)
-    pub(super) fn sun_view(&self, view: &View) -> View {
+    pub(super) fn sun_camera(&self, view: &View) -> View {
         self.shadows.sun_view(view)
     }
 
@@ -203,13 +139,13 @@ impl Scene {
         flat: bool,
     ) {
         // The sun's view shares the camera's local frame: the box in it cuts the shadows as the layers
-        view::write_as(queue, &self.sun_view.0, sun, (0, true), clip);
+        view::write_as(queue, &self.sun_view.buffer, sun, (0, true), clip);
         self.shadows.prepare(memory, (view, sun), (size, flat), (camera, map));
     }
 
-    /// The group of the sun's view, as the layers read it (group 0) in the sun's map
-    pub(super) fn sun_group(&self) -> &wgpu::BindGroup {
-        &self.sun_view.1
+    /// The sun's view, as the layers read it (group 0) in the sun's map
+    pub(super) fn sun_view(&self) -> &ViewGroup {
+        &self.sun_view
     }
 
     /// Its shadows, as the frame graph walks them (`isard_graphic_engine::renderer::frame::Scene::shadows`)

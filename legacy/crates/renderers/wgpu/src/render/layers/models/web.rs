@@ -114,7 +114,7 @@ impl Drop for ModelLayer {
 /// `make` run with what the uploads need (the 3D Tiles' mipmaps, an encoder submitted after, the bitmaps
 /// closed then)
 fn with_upload<T>(frame: &Frame, fill: impl FnOnce(&mut Upload) -> T) -> T {
-    let tiles3d = crate::render::layers::tiles3d::draw::Pipelines::of(frame.device, frame.queue, frame.shared);
+    let tiles3d = crate::render::layers::tiles3d::draw::Pipelines::of(frame.device, frame.shared);
     let mut encoder = frame
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("models") });

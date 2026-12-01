@@ -1,22 +1,17 @@
 //! The symbol layer on wgpu: its page API, the engine's glyph and icon atlases (images of the GPU's memory, written by
 //! regions), and the placement of its labels over the frame's relief. The layer itself, without a GPU, is the scene's
-//! (`isard_scene::cartography::symbols`), drawn from its list by `render::draw` (`Material::Symbols`, its pipelines
-//! made from its description: `Pipelines`).
+//! (`isard_scene::cartography::symbols`), drawn from its list by `render::draw` through the renderer's
+//! `encode`.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use crate::render::Shared;
-use crate::render::draw::steps::Steps;
 use isard_core::cartography::symbols::{Scene, collision};
 use isard_engine::layer::SceneLayer;
 pub use isard_engine::symbols::{GlyphAtlas, IconAtlas};
-use isard_graphic_engine::renderer::draw::{DrawList, Material};
+use isard_graphic_engine::renderer::draw::DrawList;
 pub use isard_scene::cartography::symbols::SymbolLayer as SceneSymbols;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
-
-/// The symbols' materials: over everything, tested against the depth
-const MATERIALS: [Material; 2] = [Material::Symbols { tested: false }, Material::Symbols { tested: true }];
 
 fn with_scene<T>(
     frame: &Frame,
@@ -28,99 +23,6 @@ fn with_scene<T>(
         .map(|(source, exaggeration)| (source as &dyn isard_core::draw::overlay::TilePool, exaggeration));
 
     isard_engine::symbols::with_scene(at, relief, place)
-}
-
-/// The pipelines of the symbol layers, made with the first: over the ground, or tested against its depth (in relief)
-pub struct Pipelines {
-    /// Group 2: the uniforms, the tables, the atlases
-    pub layout: wgpu::BindGroupLayout,
-    /// Group 3: the solid scene's depth from the camera (binding 1), and the group of an empty image without it
-    pub scene_layout: wgpu::BindGroupLayout,
-    pub no_scene: wgpu::BindGroup,
-    pub(crate) steps: Steps,
-}
-
-impl Pipelines {
-    fn new(device: &wgpu::Device, shared: &Shared) -> Self {
-        let texture = |binding, filterable, view_dimension| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable },
-                view_dimension,
-                multisampled: false,
-            },
-            count: None,
-        };
-        let d2 = wgpu::TextureViewDimension::D2;
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("symbols"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                texture(1, false, d2),
-                texture(2, false, d2),
-                texture(3, false, d2),
-                texture(4, false, d2),
-                texture(5, true, wgpu::TextureViewDimension::D2Array),
-                texture(6, true, d2),
-                wgpu::BindGroupLayoutEntry {
-                    binding: 7,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-            ],
-        });
-        let scene_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("symbols scene depth"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 1,
-                visibility: wgpu::ShaderStages::VERTEX,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                    view_dimension: d2,
-                    multisampled: false,
-                },
-                count: None,
-            }],
-        });
-        let pipeline_layout =
-            shared.pipeline_layout(device, "symbols", &[&shared.overlay_layout, &layout, &scene_layout]);
-
-        let no_scene = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("symbols, no scene depth"),
-            layout: &scene_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(&shared.empty_icons),
-            }],
-        });
-
-        Self {
-            steps: Steps::new(device, shared, pipeline_layout, ("symbols", &MATERIALS)),
-            layout,
-            scene_layout,
-            no_scene,
-        }
-    }
-
-    /// The pipelines of the engine's symbol layers, made with the first
-    fn of(device: &wgpu::Device, shared: &Shared) -> Rc<Self> {
-        shared
-            .materials
-            .symbols
-            .get_or_init(|| Rc::new(Self::new(device, shared)))
-            .clone()
-    }
 }
 
 /// The scene's symbol layer (which it derefs to), its fading asking for frames
@@ -155,7 +57,7 @@ impl Layer for SymbolLayer {
         false
     }
 
-    fn draws(&self) -> Option<(&DrawList, &dyn crate::render::draw::Resources)> {
+    fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         Some((SceneLayer::list(&self.scene).0, &self.scene))
     }
 
@@ -197,9 +99,6 @@ impl Engine {
     /// Never in practice: its tables start empty
     #[wasm_bindgen(js_name = addSymbols)]
     pub fn add_symbols(&mut self) -> Result<u32, crate::host::Error> {
-        // The symbols' pipelines made with the first layer drawing them
-        Pipelines::of(&self.gpu.device, &self.shared);
-
         let layer = SymbolLayer {
             scene: SceneSymbols::new(&self.shared.memory)?,
             redraw: self.redraw.clone(),

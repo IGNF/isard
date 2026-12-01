@@ -12,8 +12,10 @@ use crate::pipeline::{Step, Vertices};
 /// A color attachment's format: the frame's (the backend's own: a canvas's, a window's), or a target's of the memory
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ColorFormat {
-    /// The frame's colors, or the picking pass's (the same format)
+    /// The frame's colors (a canvas's, a window's)
     Frame,
+    /// The picking pass's: a feature's number and its layer's ordinal, RGBA8
+    Pick,
     /// A target's (`Gpu::target`)
     Target(TargetFormat),
 }
@@ -23,8 +25,9 @@ pub enum ColorFormat {
 pub struct Attachments<'a> {
     /// The formats of its color attachments, in order
     pub colors: &'a [ColorFormat],
-    /// A depth attachment: the frame's format (`Depth32Float` and its stencil), the targets' too
-    pub depth: bool,
+    /// Its depth attachment's format, if any: the frame's and the scenes' depths `TargetFormat::Depth` (a depth and its
+    /// stencil), a layer's own off the frame its own (`TargetFormat::DepthAlone`)
+    pub depth: Option<TargetFormat>,
     /// Samples a pixel: the frame's (4), a target's (1)
     pub samples: u32,
 }
