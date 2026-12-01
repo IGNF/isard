@@ -269,3 +269,246 @@ fn every_module_compiles_on_metal() {
 
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
+
+/// The pattern of `shader` in `shaders/reflected.rs`'s match; none for a module of a page's code (read at run time
+/// from its description, or not through the draw lists)
+fn pattern(shader: &Shader) -> Option<String> {
+    let name = format!("{shader:?}");
+    let variant: String = name.chars().take_while(char::is_ascii_alphanumeric).collect();
+
+    match shader {
+        Shader::Effect(_) | Shader::Ground { .. } | Shader::PageGeometry { .. } | Shader::Interned(_) => None,
+        Shader::Tiles3d { projected } => Some(format!("Shader::Tiles3d {{ projected: {projected} }}")),
+        Shader::Atmosphere { .. } | Shader::Panorama { .. } => Some(format!("Shader::{variant} {{ .. }}")),
+        _ => Some(format!("Shader::{variant}")),
+    }
+}
+
+/// `shaders/reflected.rs` as the modules declare their resources today
+fn reflected_file() -> String {
+    let modules = every("");
+    let view = isard_rhi::reflect::reflect(&Shader::Lines.source()).expect("the lines' module read");
+    let view_uniforms = view
+        .resources
+        .iter()
+        .find_map(|&(group, at, binding)| match (group, at, binding) {
+            (0, 0, isard_rhi::reflect::Binding::Uniforms(size)) => Some(size),
+            _ => None,
+        })
+        .expect("the view at group 0, binding 0");
+    let layer = isard_rhi::reflect::reflect(
+        &Shader::PageGeometry {
+            vertex: SHADER_VERTEX,
+            inputs: &inputs(),
+            code: SHADER_LAYER,
+        }
+        .source(),
+    )
+    .expect("the shader layer's module read");
+    let layer_uniforms = layer
+        .resources
+        .iter()
+        .find_map(|&(group, at, binding)| match (group, at, binding) {
+            (1, 0, isard_rhi::reflect::Binding::Uniforms(size)) => Some(size),
+            _ => None,
+        })
+        .expect("a shader layer's own uniforms at group 1, binding 0");
+    // The engine's entry points in a shader layer's module (the page's code names `vertex` and `fragment`), and the
+    // resources each reads
+    let layer_entries: Vec<String> = layer
+        .uses
+        .iter()
+        .filter(|(name, _)| name != "vertex" && name != "fragment")
+        .map(|(name, used)| {
+            let read: Vec<String> = layer
+                .resources
+                .iter()
+                .zip(used)
+                .filter(|(_, used)| **used)
+                .map(|((group, at, _), _)| format!("({group}, {at})"))
+                .collect();
+
+            format!("({name:?}, &[{}])", read.join(", "))
+        })
+        .collect();
+    // Modules declaring the same resources share an arm (`Pattern | Pattern`)
+    let mut arms: Vec<(Vec<String>, String)> = Vec::new();
+
+    for shader in &modules {
+        let Some(pattern) = pattern(shader) else {
+            continue;
+        };
+        let reflected = isard_rhi::reflect::reflect(&shader.source())
+            .unwrap_or_else(|e| panic!("{} not read: {e}", shader.label()))
+            .to_rust();
+
+        match arms.iter_mut().find(|(_, made)| *made == reflected) {
+            Some((patterns, _)) => patterns.push(pattern),
+            None => arms.push((vec![pattern], reflected)),
+        }
+    }
+
+    let arms: Vec<String> = arms
+        .into_iter()
+        .map(|(patterns, reflected)| format!("        {} => {reflected},", patterns.join(" | ")))
+        .collect();
+
+    format!(
+        "//! What the core's modules declare (`isard_rhi::reflect`), read by naga when the code was written: the web's engine
+//! ships no naga. Written by `ISARD_UPDATE=1 cargo test -p isard-graphic-engine --test shaders`, checked by the same
+//! test without the variable; not edited by hand.
+
+use super::Shader;
+use isard_rhi::reflect::{{Binding, Dimension, Reflected, Sample, Sampling}};
+
+/// The bytes of the view's uniforms (`shared/view.wgsl`), group 0 binding 0 of every module reading the view
+pub const VIEW_UNIFORMS: u64 = {view_uniforms};
+
+/// The bytes of a shader layer's own uniforms (its frame's, `layers/shader/isard.wgsl`), group 1 binding 0 of a custom
+/// material's module
+pub const LAYER_UNIFORMS: u64 = {layer_uniforms};
+
+/// The engine's entry points in a custom material's module (its page's code names `vertex` and `fragment`), each with
+/// the resources it reads (group, binding)
+pub const LAYER_ENTRIES: &[(&str, &[(u32, u32)])] = &[{}];
+
+/// What `shader` declares; none for a module of a page's code (an effect, a ground or shader layer, a custom material)
+#[must_use]
+#[expect(clippy::too_many_lines, reason = \"every module, one after the other\")]
+pub fn reflected(shader: &Shader) -> Option<Reflected> {{
+    Some(match shader {{
+{}
+        Shader::Effect(_) | Shader::Ground {{ .. }} | Shader::PageGeometry {{ .. }} | Shader::Interned(_) => return None,
+    }})
+}}
+",
+        layer_entries.join(", "),
+        arms.join("\n")
+    )
+}
+
+/// `rust` as `cargo fmt` writes it (the workspace's `rustfmt.toml`)
+fn formatted(rust: &str) -> String {
+    use std::io::Write;
+
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let mut rustfmt = std::process::Command::new("rustfmt")
+        .args(["--edition", "2024", "--emit", "stdout", "--config-path"])
+        .arg(&root)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("rustfmt run");
+
+    rustfmt
+        .stdin
+        .take()
+        .expect("rustfmt's input")
+        .write_all(rust.as_bytes())
+        .expect("the file given to rustfmt");
+
+    let out = rustfmt.wait_with_output().expect("rustfmt's output");
+
+    assert!(out.status.success(), "rustfmt refused shaders/reflected.rs");
+    String::from_utf8(out.stdout).expect("rustfmt's output in UTF-8")
+}
+
+#[test]
+fn the_modules_resources_are_as_shaders_reflected_rs_says() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/shaders/reflected.rs");
+    let file = formatted(&reflected_file());
+
+    if std::env::var_os("ISARD_UPDATE").is_some() {
+        std::fs::write(&path, &file).expect("shaders/reflected.rs written");
+    } else {
+        let written = std::fs::read_to_string(&path).expect("shaders/reflected.rs read");
+
+        assert!(
+            written == file,
+            "shaders/reflected.rs is not the modules' resources: ISARD_UPDATE=1 cargo test -p isard-graphic-engine --test shaders"
+        );
+    }
+}
+
+#[test]
+fn a_custom_material_declares_what_naga_reads_of_its_module() {
+    use isard_graphic_engine::renderer::custom::{
+        CustomAttribute, CustomBlend, CustomMaterial, CustomTexture, CustomTopology, intern,
+    };
+
+    let attribute = |name: &str, size, instanced| CustomAttribute {
+        name: name.to_owned(),
+        size,
+        instanced,
+    };
+    let texture = |name: &str, format, array| CustomTexture {
+        name: name.to_owned(),
+        format,
+        array,
+    };
+    let custom = intern(CustomMaterial {
+        code: SHADER_LAYER.to_owned(),
+        uniforms: vec![
+            ("cursor".to_owned(), "vec2f".to_owned()),
+            ("radius".to_owned(), "f32".to_owned()),
+            ("tallest".to_owned(), "f32".to_owned()),
+        ],
+        textures: vec![
+            texture("rings", isard_rhi::memory::ArrayFormat::Rgba8, false),
+            texture("ids", isard_rhi::memory::ArrayFormat::R32Uint, true),
+        ],
+        attributes: vec![attribute("corner", 3, false), attribute("height", 1, true)],
+        topology: CustomTopology::Triangles,
+        blend: CustomBlend::Opaque,
+        solid: true,
+        cull: true,
+        pickable: true,
+    })
+    .expect("the shader layer's material");
+    let material = custom.material();
+    let declared = material.reflected();
+    let read = isard_rhi::reflect::reflect(&material.shader().source()).expect("its module read");
+    // Filterable as its format says, naga only where a linear sampler samples it: the same but for that
+    let unfiltered = |reflected: &isard_rhi::reflect::Reflected| {
+        let mut resources = reflected.resources.clone();
+
+        resources.sort_by_key(|&(group, at, _)| (group, at));
+        resources
+            .into_iter()
+            .map(|(group, at, binding)| match binding {
+                isard_rhi::reflect::Binding::Texture(isard_rhi::reflect::Sample::Float { .. }, d) => (
+                    group,
+                    at,
+                    isard_rhi::reflect::Binding::Texture(isard_rhi::reflect::Sample::Float { filterable: false }, d),
+                ),
+                other => (group, at, other),
+            })
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(unfiltered(&declared), unfiltered(&read));
+    // Each entry point its steps name, read where naga reads it
+    for (name, used) in &declared.uses {
+        let (_, read_used) = read
+            .uses
+            .iter()
+            .find(|(n, _)| n == name)
+            .unwrap_or_else(|| panic!("entry point {name} not in the module"));
+        let by_binding = |reflected: &isard_rhi::reflect::Reflected, used: &[bool]| {
+            reflected
+                .resources
+                .iter()
+                .zip(used)
+                .filter(|(_, used)| **used)
+                .map(|((group, at, _), _)| (*group, *at))
+                .collect::<Vec<_>>()
+        };
+
+        assert!(
+            by_binding(&read, read_used)
+                .iter()
+                .all(|resource| by_binding(&declared, used).contains(resource)),
+            "{name} reads a resource its declaration says it does not"
+        );
+    }
+}

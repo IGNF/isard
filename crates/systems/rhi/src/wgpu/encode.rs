@@ -1,5 +1,5 @@
 //! The render pass's commands (`encode::RenderPass`) and the pipelines (`encode::Pipelines`) on wgpu. A module's groups'
-//! layouts are read from its WGSL by naga (`reflect`), as Metal's backend reads its slots: its uniforms at binding 0 read
+//! layouts are made from what its WGSL declares (`crate::reflect`, read when the code is written), as Metal's backend reads its slots: its uniforms at binding 0 read
 //! at the draw's offset (dynamic, as large as the module's structure), its other buffers, its textures of the kind it
 //! declares (filterable when a linear sampler samples them), its samplers by their kind and name (compared, the nearest
 //! texel for `isard_nearest`, else linear). Modules declaring the same group share its layout, so a group made once
@@ -13,35 +13,12 @@ use super::pipeline::{attributes, blend, buffer, compare, primitive, stencil};
 use crate::encode::{Attachments, ColorFormat, Pipelines, RenderPass};
 use crate::memory::{Buffer, Group};
 use crate::pipeline::{Step, Vertices};
+use crate::reflect::{Binding, Dimension, Reflected, Sample, Sampling};
 use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
 /// The format of the picking pass's target: a feature's number and its layer's ordinal (`ColorFormat::Pick`)
 pub const PICK_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-
-/// The kind of a sampler, by what the module declares
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Sampling {
-    /// Linear, between the mipmaps of an image that has some
-    Linear,
-    /// Of the nearest texel (`isard_nearest`)
-    Nearest,
-    /// Compared, nearer or as near (`sampler_comparison`: a depth map's)
-    Comparison,
-}
-
-/// What a group's binding holds, as the group is made from its description (`memory::Group`)
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Binding {
-    /// The group's uniforms (binding 0), `size` bytes read from the draw's offset
-    Uniforms(u64),
-    /// Another buffer of `kind`: the group's object of the binding, its uniforms at binding 0
-    Buffer(wgpu::BufferBindingType),
-    /// A texture of the binding's kind, the group's object or an empty one
-    Texture(wgpu::TextureSampleType, wgpu::TextureViewDimension),
-    /// A sampler of the backend's
-    Sampler(Sampling),
-}
 
 /// A group's layout, as one or more modules declare it: its number among the layouts made, its bindings
 pub struct GroupLayout {
@@ -58,13 +35,6 @@ pub struct Module {
     /// Its overrides' values
     constants: Vec<(String, f64)>,
     reflected: Reflected,
-}
-
-/// A module's resources: each with its group, its binding and what it holds; which each entry point reads
-struct Reflected {
-    resources: Vec<(u32, u32, Binding)>,
-    /// By entry point's name, whether it reads each resource
-    uses: Vec<(String, Vec<bool>)>,
 }
 
 /// A step's pipeline and the layouts of the groups its entry points read, by group
@@ -145,13 +115,7 @@ impl WgpuPipelines {
         for (k, &(group, at, binding)) in reflected.resources.iter().enumerate() {
             let visibility = match (vertex[k], fragment[k]) {
                 (false, false) => continue,
-                _ if matches!(
-                    binding,
-                    Binding::Buffer(wgpu::BufferBindingType::Storage { read_only: false })
-                ) =>
-                {
-                    wgpu::ShaderStages::FRAGMENT
-                }
+                _ if binding == (Binding::Storage { read_only: false }) => wgpu::ShaderStages::FRAGMENT,
                 _ => wgpu::ShaderStages::VERTEX_FRAGMENT,
             };
             let group = group as usize;
@@ -188,9 +152,9 @@ impl Pipelines for WgpuPipelines {
     type Module = Module;
     type Pipeline = Pipeline;
 
-    fn module(&self, wgsl: &str, constants: &[(&str, f64)]) -> Result<Module, String> {
+    fn module(&self, wgsl: &str, reflected: &Reflected, constants: &[(&str, f64)]) -> Result<Module, String> {
         Ok(Module {
-            reflected: reflect(wgsl)?,
+            reflected: reflected.clone(),
             shader: self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: None,
                 source: wgpu::ShaderSource::Wgsl(wgsl.into()),
@@ -287,109 +251,25 @@ impl Pipelines for WgpuPipelines {
     }
 }
 
-/// The resources of `wgsl` and which each entry point reads
-///
-/// # Errors
-///
-/// A module naga does not parse, or a binding of a kind no group binds (a storage texture)
-fn reflect(wgsl: &str) -> Result<Reflected, String> {
-    let module = naga::front::wgsl::parse_str(wgsl).map_err(|e| e.emit_to_string(wgsl))?;
-    // Which textures a sampler samples: its filtering asks them filterable
-    let info = naga::valid::Validator::new(naga::valid::ValidationFlags::empty(), naga::valid::Capabilities::all())
-        .validate(&module)
-        .map_err(|e| e.emit_to_string(wgsl))?;
-    let sampled: Vec<(naga::Handle<naga::GlobalVariable>, naga::Handle<naga::GlobalVariable>)> =
-        (0..module.entry_points.len())
-            .flat_map(|i| {
-                info.get_entry_point(i)
-                    .sampling_set
-                    .iter()
-                    .map(|key| (key.image, key.sampler))
-            })
-            .collect();
-    let sampling = |name: Option<&str>, comparison: bool| match (comparison, name) {
-        (true, _) => Sampling::Comparison,
-        (false, Some("isard_nearest")) => Sampling::Nearest,
-        (false, _) => Sampling::Linear,
-    };
-    let mut resources = Vec::new();
-    let mut handles = Vec::new();
-
-    for (handle, global) in module.global_variables.iter() {
-        let Some(at) = global.binding else {
-            continue;
-        };
-        let binding = match (&module.types[global.ty].inner, global.space) {
-            (naga::TypeInner::Sampler { comparison }, _) => {
-                Binding::Sampler(sampling(global.name.as_deref(), *comparison))
-            }
-            (naga::TypeInner::Image { dim, arrayed, class }, _) => {
-                let filtered = sampled.iter().any(|&(image, sampler)| {
-                    let sampler_variable = &module.global_variables[sampler];
-
-                    image == handle
-                        && matches!(
-                            module.types[sampler_variable.ty].inner,
-                            naga::TypeInner::Sampler { comparison: false }
-                        )
-                        && sampling(sampler_variable.name.as_deref(), false) == Sampling::Linear
-                });
-
-                Binding::Texture(sample_type(*class, filtered)?, dimension(*dim, *arrayed))
-            }
-            (inner, naga::AddressSpace::Uniform) if at.binding == 0 => {
-                Binding::Uniforms(u64::from(inner.size(module.to_ctx())))
-            }
-            (_, naga::AddressSpace::Storage { access }) => Binding::Buffer(wgpu::BufferBindingType::Storage {
-                read_only: !access.contains(naga::StorageAccess::STORE),
-            }),
-            _ => Binding::Buffer(wgpu::BufferBindingType::Uniform),
-        };
-        resources.push((at.group, at.binding, binding));
-        handles.push(handle);
+/// wgpu's sample type of `sample`
+const fn sample_type(sample: Sample) -> wgpu::TextureSampleType {
+    match sample {
+        Sample::Float { filterable } => wgpu::TextureSampleType::Float { filterable },
+        Sample::Uint => wgpu::TextureSampleType::Uint,
+        Sample::Sint => wgpu::TextureSampleType::Sint,
+        Sample::Depth => wgpu::TextureSampleType::Depth,
     }
-
-    let uses = module
-        .entry_points
-        .iter()
-        .enumerate()
-        .map(|(i, entry)| {
-            let info = info.get_entry_point(i);
-
-            (
-                entry.name.clone(),
-                handles.iter().map(|&handle| !info[handle].is_empty()).collect(),
-            )
-        })
-        .collect();
-
-    Ok(Reflected { resources, uses })
 }
 
-/// The sample type of a texture of `class`, filterable when `filtered`
-fn sample_type(class: naga::ImageClass, filtered: bool) -> Result<wgpu::TextureSampleType, String> {
-    Ok(match class {
-        naga::ImageClass::Sampled { kind, .. } => match kind {
-            naga::ScalarKind::Uint => wgpu::TextureSampleType::Uint,
-            naga::ScalarKind::Sint => wgpu::TextureSampleType::Sint,
-            _ => wgpu::TextureSampleType::Float { filterable: filtered },
-        },
-        naga::ImageClass::Depth { .. } => wgpu::TextureSampleType::Depth,
-        naga::ImageClass::Storage { .. } | naga::ImageClass::External => {
-            return Err("a storage or external texture in a render module".to_owned());
-        }
-    })
-}
-
-/// The view dimension of a texture of `dim`, an array of them when `arrayed`
-const fn dimension(dim: naga::ImageDimension, arrayed: bool) -> wgpu::TextureViewDimension {
-    match (dim, arrayed) {
-        (naga::ImageDimension::D1, _) => wgpu::TextureViewDimension::D1,
-        (naga::ImageDimension::D2, false) => wgpu::TextureViewDimension::D2,
-        (naga::ImageDimension::D2, true) => wgpu::TextureViewDimension::D2Array,
-        (naga::ImageDimension::D3, _) => wgpu::TextureViewDimension::D3,
-        (naga::ImageDimension::Cube, false) => wgpu::TextureViewDimension::Cube,
-        (naga::ImageDimension::Cube, true) => wgpu::TextureViewDimension::CubeArray,
+/// wgpu's view dimension of `dimension`
+const fn view_dimension(dimension: Dimension) -> wgpu::TextureViewDimension {
+    match dimension {
+        Dimension::D1 => wgpu::TextureViewDimension::D1,
+        Dimension::D2 => wgpu::TextureViewDimension::D2,
+        Dimension::D2Array => wgpu::TextureViewDimension::D2Array,
+        Dimension::D3 => wgpu::TextureViewDimension::D3,
+        Dimension::Cube => wgpu::TextureViewDimension::Cube,
+        Dimension::CubeArray => wgpu::TextureViewDimension::CubeArray,
     }
 }
 
@@ -401,14 +281,19 @@ fn entry(at: u32, binding: Binding) -> wgpu::BindGroupLayoutEntry {
             has_dynamic_offset: true,
             min_binding_size: wgpu::BufferSize::new(size),
         },
-        Binding::Buffer(ty) => wgpu::BindingType::Buffer {
-            ty,
+        Binding::Uniform => wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Uniform,
             has_dynamic_offset: false,
             min_binding_size: None,
         },
-        Binding::Texture(sample_type, view_dimension) => wgpu::BindingType::Texture {
-            sample_type,
-            view_dimension,
+        Binding::Storage { read_only } => wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Storage { read_only },
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        Binding::Texture(sample, dimension) => wgpu::BindingType::Texture {
+            sample_type: sample_type(sample),
+            view_dimension: view_dimension(dimension),
             multisampled: false,
         },
         Binding::Sampler(Sampling::Linear) => wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
@@ -537,11 +422,13 @@ fn make_group(
         .bindings
         .iter()
         .map(|&(at, binding)| match binding {
-            Binding::Texture(kind, dimension) => Some(
-                object(at)
-                    .and_then(|o| objects.view(o).cloned())
-                    .unwrap_or_else(|| pipelines.defaults.texture(&pipelines.device, (kind, dimension))),
-            ),
+            Binding::Texture(kind, dimension) => {
+                Some(object(at).and_then(|o| objects.view(o).cloned()).unwrap_or_else(|| {
+                    pipelines
+                        .defaults
+                        .texture(&pipelines.device, (sample_type(kind), view_dimension(dimension)))
+                }))
+            }
             _ => None,
         })
         .collect();
@@ -556,8 +443,10 @@ fn make_group(
                     offset: 0,
                     size: wgpu::BufferSize::new(size),
                 }),
-                Binding::Buffer(_) if at == 0 => objects.buffer(group.uniforms?).as_entire_binding(),
-                Binding::Buffer(_) => objects.buffer_of(object(at)?)?.as_entire_binding(),
+                Binding::Uniform | Binding::Storage { .. } if at == 0 => {
+                    objects.buffer(group.uniforms?).as_entire_binding()
+                }
+                Binding::Uniform | Binding::Storage { .. } => objects.buffer_of(object(at)?)?.as_entire_binding(),
                 Binding::Texture(..) => wgpu::BindingResource::TextureView(texture.as_ref()?),
                 Binding::Sampler(sampling) => wgpu::BindingResource::Sampler(pipelines.defaults.sampler(sampling)),
             };
@@ -718,56 +607,5 @@ impl RenderPass<WgpuPipelines> for WgpuPass<'_, '_> {
         });
 
         self.pass.set_scissor_rect(from, 0, to - from, height);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_module_s_groups_are_read_from_its_wgsl() {
-        let reflected = reflect(
-            "struct View { m: mat4x4<f32>, k: vec4<f32> }
-            @group(0) @binding(0) var<uniform> view: View;
-            @group(1) @binding(1) var pool: texture_2d_array<f32>;
-            @group(1) @binding(2) var table: texture_2d<u32>;
-            @group(1) @binding(3) var heights: texture_2d<f32>;
-            @group(1) @binding(4) var linear: sampler;
-            @group(2) @binding(1) var isard_nearest: sampler;
-            @vertex fn vertex() -> @builtin(position) vec4<f32> {
-                return view.k + vec4<f32>(textureLoad(heights, vec2<u32>(0u), 0).x + f32(textureLoad(table, vec2<u32>(0u), 0).x));
-            }
-            @fragment fn fragment() -> @location(0) vec4<f32> {
-                return textureSample(pool, linear, vec2<f32>(0.5), 0);
-            }",
-        )
-        .unwrap();
-        let float = |filterable| wgpu::TextureSampleType::Float { filterable };
-
-        assert_eq!(
-            reflected.resources,
-            [
-                (0, 0, Binding::Uniforms(80)),
-                (1, 1, Binding::Texture(float(true), wgpu::TextureViewDimension::D2Array)),
-                (
-                    1,
-                    2,
-                    Binding::Texture(wgpu::TextureSampleType::Uint, wgpu::TextureViewDimension::D2)
-                ),
-                (1, 3, Binding::Texture(float(false), wgpu::TextureViewDimension::D2)),
-                (1, 4, Binding::Sampler(Sampling::Linear)),
-                (2, 1, Binding::Sampler(Sampling::Nearest)),
-            ]
-        );
-        // The vertex reads the view and two tables, the fragment the pool and its sampler; none the nearest sampler
-        assert_eq!(
-            reflected.uses[0],
-            ("vertex".to_owned(), vec![true, false, true, true, false, false])
-        );
-        assert_eq!(
-            reflected.uses[1],
-            ("fragment".to_owned(), vec![false, true, false, false, true, false])
-        );
     }
 }

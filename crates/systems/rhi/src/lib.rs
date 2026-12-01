@@ -11,6 +11,7 @@
 pub mod encode;
 pub mod memory;
 pub mod pipeline;
+pub mod reflect;
 
 #[cfg(feature = "metal")]
 pub mod metal;

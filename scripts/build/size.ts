@@ -163,9 +163,10 @@ export const BUDGETS = {
   //       (`ShownTexts`: the screen anchors by text number), MapLibre's `anchorIsTooClose` on the labels shown  +1.2
   // 872.9 a vector tile's features' styles read per primitive (`isard-data::style`) and packed into their texels by
   //       the renderer (`isard-graphic-engine::renderer`, `setVectorTileStyles`): 831.3 KB measured          +44.1
-  // 1246  the pipelines' groups and layouts reflected from their WGSL by naga in `isard-rhi`'s `wgpu` encode (one
-  //       renderer walk for every backend, the hand-written layouts deleted): 1187.0 KB measured           +373.1
-  'isard_webgpu_bg.wasm': 1246,
+  // 894   lowered: one renderer walk for every backend (`isard-rhi`'s encode), the groups' layouts made from what
+  //       the modules declare, read when the code is written (`shaders/reflected.rs`, no naga shipped), the
+  //       hand-written layouts and wgpu's own walk deleted: 851.2 KB measured                              +19.9
+  'isard_webgpu_bg.wasm': 894,
   // isard_webgl2_bg.wasm's budget gone with the WebGL2 fallback: on the web, isard is WebGPU only (decided
   // 26/11/2026); the browsers without WebGPU get a clear error, no second engine
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */

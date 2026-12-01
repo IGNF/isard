@@ -39,12 +39,18 @@ pub trait Pipelines {
     /// A step's pipeline: its state, depth and stencil
     type Pipeline;
 
-    /// The module of `wgsl`, its overrides set to `constants`
+    /// The module of `wgsl`, its resources `reflected` (what its WGSL declares, `crate::reflect`), its overrides set to
+    /// `constants`
     ///
     /// # Errors
     ///
     /// A module the backend does not take
-    fn module(&self, wgsl: &str, constants: &[(&str, f64)]) -> Result<Self::Module, String>;
+    fn module(
+        &self,
+        wgsl: &str,
+        reflected: &crate::reflect::Reflected,
+        constants: &[(&str, f64)],
+    ) -> Result<Self::Module, String>;
 
     /// The pipeline of `step` from `module`, its `vertices`, into `attachments`
     ///

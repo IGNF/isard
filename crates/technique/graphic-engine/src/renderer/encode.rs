@@ -63,7 +63,7 @@ impl<P: Pipelines> MaterialPipelines<P> {
                     .then_some(("CLIPPED", if clipped { 1.0 } else { 0.0 })),
             )
             .collect();
-        let module = backend.module(&material.shader().source(), &constants)?;
+        let module = backend.module(&material.shader().source(), &material.reflected(), &constants)?;
         // A layer's targets off the frame: its colors and its depth or none (`Material::offscreen`); a scene's depth its
         // depth packed in a color (`view.wgsl`'s `fragment_depth`), the picking pass its features' numbers, the frame
         // its colors; each over a depth and its stencil

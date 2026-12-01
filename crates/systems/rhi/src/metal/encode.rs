@@ -45,7 +45,13 @@ impl Pipelines for MetalPipelines {
     type Module = Module;
     type Pipeline = Pipeline;
 
-    fn module(&self, wgsl: &str, constants: &[(&str, f64)]) -> Result<Module, String> {
+    // Metal reads its slots from its own translation of the module
+    fn module(
+        &self,
+        wgsl: &str,
+        _reflected: &crate::reflect::Reflected,
+        constants: &[(&str, f64)],
+    ) -> Result<Module, String> {
         let translated = translate(wgsl, constants)?;
         let library = self.device.library(&translated.source)?;
 

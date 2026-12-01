@@ -35,8 +35,13 @@ Not run: clippy, `bun run lint`, `isard draws` diff vs main, `bun run build` + T
   never took their clipped variants; now `clip: self.clip_in(view)`.
 - native 49/49, workspace clippy clean (5 legacy findings fixed, `cargo fmt`).
 
+- `bun run lint` clean; visual tests vector, vector-geometry, vector-3d, vector-night, vector-relief, buildings: 18/18
+  alike. Web wasm 872.9 → 1187 KB gzip (+36 %, naga): budget raised to 1246 (bytes accepted), README/architecture
+  sizes updated. To check: wasm compile time vs main (naga parse + validation at startup); if slower, reflect
+  the layouts at build time instead of shipping naga.
+
 ## Remaining, in order
-1. `bun run lint` (trades.json lists deleted modules?), `isard draws` text vs main, `bun run build` + visual tests
+1. (lint, visual done) `isard draws` vs main, then the old item: (trades.json lists deleted modules?), `isard draws` text vs main, `bun run build` + visual tests
    vector, vector-geometry, vector-3d, vector-night, vector-relief, buildings. Web risk: R32Float/uint tables read
    with textureLoad must reflect unfilterable; a module with two entry-point groups not bound by a draw.
 2. Perf: group cache `KEPT` = 4 per owner; with reflected layouts a uniform owner may need more keys (thrash =
