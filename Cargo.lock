@@ -855,6 +855,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-services"
+version = "2.38.1"
+dependencies = [
+ "isard-services",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "isard-bindings-vector-tiles"
 version = "2.38.1"
 dependencies = [
@@ -876,6 +886,7 @@ dependencies = [
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",
+ "isard-system",
  "serde_json",
 ]
 
@@ -1013,6 +1024,17 @@ dependencies = [
  "isard-lidar",
  "isard-tiles3d",
  "isard-weather",
+]
+
+[[package]]
+name = "isard-services"
+version = "2.38.1"
+dependencies = [
+ "criterion",
+ "isard-system",
+ "quick-xml",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

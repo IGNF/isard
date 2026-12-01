@@ -192,13 +192,14 @@ the trade when it has one there.
 | Trade | What it holds | TypeScript | Rust | Uses |
 |---|---|---|---|---|
 | **geodesy** | Reference systems, projections and their convergence, the geoid, MGRS | `src/geodesy/` | `crates/domain/geodesy` | — |
-| **data** | Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers | `src/data/` | `legacy/crates/core/src/data`, `legacy/crates/scene/src/data` | geodesy |
+| **services** | Remote services, one question and one answer each: geocoding, routes and isochrones, altitudes at points, catalogs (WMTS capabilities, OGC API collections); the Géoplateforme's by default | `src/services/` | `crates/domain/services` | — |
+| **data** | Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers | `src/data/` | `legacy/crates/core/src/data.rs`, `legacy/crates/scene/src/data` | geodesy |
 | **networks** | Networks and their flows of traffic | `src/networks/` | `legacy/crates/core/src/networks.rs`, `legacy/crates/scene/src/networks` | data |
 | **relief** | Elevation models, DTED, the relief composed of several sources, ground shaders | `src/relief/` | `legacy/crates/core/src/relief.rs` | data |
 | **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `legacy/crates/weather`, `legacy/crates/scene/src/weather` | — |
 | **lidar** | Point clouds (COPC, LAZ, EPT, Potree) and Gaussian splats | `src/lidar/` | `legacy/crates/lidar`, `legacy/crates/scene/src/lidar` | data, geodesy |
 | **city** | Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes | `src/city/` | `legacy/crates/core/src/city`, `legacy/crates/scene/src/city`, `legacy/crates/tiles3d` | data, geodesy, lidar, networks |
-| **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `legacy/crates/core/src/cartography`, `legacy/crates/scene/src/cartography` | city, data, geodesy, lidar, relief, weather |
+| **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `legacy/crates/core/src/cartography`, `legacy/crates/scene/src/cartography` | city, data, geodesy, lidar, relief, services, weather |
 | **imagery** | Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken | `src/imagery/` | `legacy/crates/core/src/imagery` | analysis, city, geodesy |
 | **defense** | Military symbols and tactical graphics (isard/military) | `src/defense/` | — | cartography, data |
 | **analysis** | Lines of sight, viewsheds, clipping volumes | `src/analysis/` | `legacy/crates/core/src/analysis` | — |

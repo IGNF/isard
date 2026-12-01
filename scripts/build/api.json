@@ -514,6 +514,96 @@
     },
     {
       "api": {
+        "module": "services",
+        "record": true
+      },
+      "doc": "A place a geocoder found: its label, its position and its kind",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The full label (`10 Rue de Rivoli, 75004 Paris`)",
+          "name": "label",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "[lon: number, lat: number]"
+          },
+          "doc": "Its longitude and latitude, degrees",
+          "name": "lon_lat",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "A street address, a place name (a town, a monument, a summit), or coordinates typed in the search bar",
+          "name": "kind",
+          "type": "PlaceKind"
+        }
+      ],
+      "kind": "struct",
+      "name": "GeocodedPlace"
+    },
+    {
+      "api": {
+        "module": "services",
+        "record": true
+      },
+      "doc": "The area an isochrone found",
+      "fields": [
+        {
+          "api": {
+            "ts": "[lon: number, lat: number][][][]"
+          },
+          "doc": "Its polygons, each its outer ring then its holes, longitudes and latitudes (degrees)",
+          "name": "polygons",
+          "type": "Vec<Vec<Vec<[f64;2]>>>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Isochrone"
+    },
+    {
+      "api": {
+        "module": "services",
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "What bounds an isochrone",
+      "kind": "enum",
+      "name": "IsochroneCost",
+      "variants": [
+        {
+          "doc": "A time, seconds",
+          "name": "Time"
+        },
+        {
+          "doc": "A distance, metres",
+          "name": "Distance"
+        }
+      ]
+    },
+    {
+      "api": {
+        "module": "services",
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "Whether an isochrone is the area reached from its place or the area that reaches it",
+      "kind": "enum",
+      "name": "IsochroneDirection",
+      "variants": [
+        {
+          "doc": "Reached from the place",
+          "name": "Departure"
+        },
+        {
+          "doc": "From where the place is reached",
+          "name": "Arrival"
+        }
+      ]
+    },
+    {
+      "api": {
         "class": true,
         "deps": "map: GeoMap",
         "engine_add": "addLines",
@@ -690,6 +780,170 @@
     },
     {
       "api": {
+        "module": "services",
+        "record": true
+      },
+      "doc": "A collection of an OGC API service",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its id in the service's paths (`collections/<id>/items`)",
+          "name": "id",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its title, for people (its id when it has none)",
+          "name": "title",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "What it says of itself",
+          "name": "description",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "What its items are (`feature`, `record`), when it says",
+          "name": "item_type",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number] | undefined"
+          },
+          "doc": "Its extent: west, south, east, north (degrees, CRS84), when it says",
+          "name": "bounds",
+          "type": "Option<[f64;4]>"
+        },
+        {
+          "api": {},
+          "doc": "The CRS its data is stored in (a URI), when it says",
+          "name": "storage_crs",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "The CRSs its features can be asked in (URIs; the service's list where it refers to it)",
+          "name": "crs",
+          "type": "Vec<String>"
+        },
+        {
+          "api": {},
+          "doc": "Its tilesets' URL (vector or map tiles), for `ogcTiles`, when it has some",
+          "name": "tiles",
+          "type": "Option<String>"
+        }
+      ],
+      "kind": "struct",
+      "name": "OgcCollection"
+    },
+    {
+      "api": {
+        "module": "services",
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "What a place is",
+      "kind": "enum",
+      "name": "PlaceKind",
+      "variants": [
+        {
+          "doc": "A street address, or a street",
+          "name": "Address"
+        },
+        {
+          "doc": "A place name: a town, a monument, a summit",
+          "name": "Place"
+        },
+        {
+          "doc": "Coordinates typed in the search bar",
+          "name": "Coordinates"
+        }
+      ]
+    },
+    {
+      "api": {
+        "module": "services",
+        "record": true
+      },
+      "doc": "A route found",
+      "fields": [
+        {
+          "api": {
+            "ts": "[lon: number, lat: number][]"
+          },
+          "doc": "Its line, longitudes and latitudes (degrees), from its start to its end",
+          "name": "path",
+          "type": "Vec<[f64;2]>"
+        },
+        {
+          "api": {},
+          "doc": "Its length, metres",
+          "name": "distance",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Its time, seconds",
+          "name": "duration",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "doc": "The box of its line: west, south, east, north (degrees)",
+          "name": "bounds",
+          "type": "[f64;4]"
+        }
+      ],
+      "kind": "struct",
+      "name": "Route"
+    },
+    {
+      "api": {
+        "module": "services",
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "What a route makes the least of",
+      "kind": "enum",
+      "name": "RouteOptimization",
+      "variants": [
+        {
+          "doc": "The time",
+          "name": "Fastest"
+        },
+        {
+          "doc": "The distance",
+          "name": "Shortest"
+        }
+      ]
+    },
+    {
+      "api": {
+        "module": "services",
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "How one travels",
+      "kind": "enum",
+      "name": "TravelProfile",
+      "variants": [
+        {
+          "doc": "By car",
+          "name": "Car"
+        },
+        {
+          "doc": "On foot",
+          "name": "Pedestrian"
+        }
+      ]
+    },
+    {
+      "api": {
         "module": "geodesy-texts",
         "record": true
       },
@@ -812,6 +1066,226 @@
     },
     {
       "api": {
+        "module": "services",
+        "record": true
+      },
+      "doc": "A WMTS's capabilities: its layers, and the tile matrix sets they are in",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its layers, in the document's order",
+          "name": "layers",
+          "type": "Vec<WmtsLayer>"
+        },
+        {
+          "api": {},
+          "doc": "Its tile matrix sets, in the document's order",
+          "name": "matrix_sets",
+          "type": "Vec<WmtsMatrixSet>"
+        }
+      ],
+      "kind": "struct",
+      "name": "WmtsCapabilities"
+    },
+    {
+      "api": {
+        "module": "services",
+        "record": true
+      },
+      "doc": "A layer of a WMTS",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its name in the requests (`ORTHOIMAGERY.ORTHOPHOTOS`)",
+          "name": "identifier",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its title, for people",
+          "name": "title",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "The image formats it is served in (`image/jpeg`)",
+          "name": "formats",
+          "type": "Vec<String>"
+        },
+        {
+          "api": {},
+          "doc": "Its styles' identifiers (`normal`)",
+          "name": "styles",
+          "type": "Vec<String>"
+        },
+        {
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number] | undefined"
+          },
+          "doc": "Its extent: west, south, east, north (degrees), when it says",
+          "name": "bounds",
+          "type": "Option<[f64;4]>"
+        },
+        {
+          "api": {},
+          "doc": "The tile matrix sets it is served in, with its limits in each",
+          "name": "links",
+          "type": "Vec<WmtsMatrixSetLink>"
+        }
+      ],
+      "kind": "struct",
+      "name": "WmtsLayer"
+    },
+    {
+      "api": {
+        "module": "services",
+        "record": true
+      },
+      "doc": "A matrix of a tile matrix set",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its name in the requests (`{z}`)",
+          "name": "identifier",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its scale denominator, at the standard pixel of 0.28 mm",
+          "name": "scale_denominator",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "ts": "[number, number]"
+          },
+          "doc": "Its top left corner, in the CRS's axis order (EPSG:4326's latitude first)",
+          "name": "top_left",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Its tiles' width and height, pixels, when it says",
+          "name": "tile_width",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Its tiles' height, pixels, when it says",
+          "name": "tile_height",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Its columns, when it says",
+          "name": "matrix_width",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Its rows, when it says",
+          "name": "matrix_height",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "WmtsMatrix"
+    },
+    {
+      "api": {
+        "module": "services",
+        "record": true
+      },
+      "doc": "The tiles a layer has in a matrix: columns and rows, inclusive",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The matrix's identifier",
+          "name": "matrix",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its first column",
+          "name": "min_col",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Its first row",
+          "name": "min_row",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Its last column",
+          "name": "max_col",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Its last row",
+          "name": "max_row",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "WmtsMatrixLimits"
+    },
+    {
+      "api": {
+        "module": "services",
+        "record": true
+      },
+      "doc": "A tile matrix set: a pyramid of matrices in a CRS",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its name in the requests (`PM`, `2154_10cm_6_20`)",
+          "name": "identifier",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its CRS as the document names it (`EPSG:2154`, `urn:ogc:def:crs:EPSG::3857`)",
+          "name": "crs",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its matrices, the coarsest first",
+          "name": "matrices",
+          "type": "Vec<WmtsMatrix>"
+        }
+      ],
+      "kind": "struct",
+      "name": "WmtsMatrixSet"
+    },
+    {
+      "api": {
+        "module": "services",
+        "record": true
+      },
+      "doc": "A layer's tile matrix set, and the tiles it has in it",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The set's identifier",
+          "name": "matrix_set",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "The tiles it has, matrix by matrix; none: every tile of every matrix",
+          "name": "limits",
+          "type": "Vec<WmtsMatrixLimits>"
+        }
+      ],
+      "kind": "struct",
+      "name": "WmtsMatrixSetLink"
+    },
+    {
+      "api": {
         "function": true,
         "module": "geodesy"
       },
@@ -884,6 +1358,185 @@
     },
     {
       "api": {
+        "asks": true,
+        "module": "services"
+      },
+      "async": false,
+      "doc": "The requests of the altitudes at points, 150 points each",
+      "export": "geoplateformeElevationsUrls",
+      "flags": [],
+      "kind": "function",
+      "name": "geoplateforme_elevations_urls",
+      "params": [
+        {
+          "api": {
+            "ts": "ArrayLike<number>"
+          },
+          "name": "lon_lat",
+          "type": "&[f64]"
+        }
+      ],
+      "returns": "Vec<String>"
+    },
+    {
+      "api": {
+        "asks": true,
+        "module": "services"
+      },
+      "async": false,
+      "doc": "The request of a completion: none for a text under 3 characters",
+      "export": "geoplateformeGeocodeUrls",
+      "flags": [],
+      "kind": "function",
+      "name": "geoplateforme_geocode_urls",
+      "params": [
+        {
+          "name": "text",
+          "type": "&str"
+        },
+        {
+          "api": {
+            "default": "10",
+            "option": true
+          },
+          "name": "count",
+          "type": "u32"
+        }
+      ],
+      "returns": "Vec<String>"
+    },
+    {
+      "api": {
+        "asks": true,
+        "module": "services"
+      },
+      "async": false,
+      "doc": "The request of an isochrone\n\n# Errors\n\nNot a position, or an unknown profile, cost or direction",
+      "export": "geoplateformeIsochroneUrls",
+      "flags": [],
+      "kind": "function",
+      "name": "geoplateforme_isochrone_urls",
+      "params": [
+        {
+          "api": {
+            "ts": "[lon: number, lat: number]"
+          },
+          "name": "point",
+          "type": "&[f64]"
+        },
+        {
+          "name": "value",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "default": "'car'",
+            "option": true,
+            "ts": "TravelProfile"
+          },
+          "name": "profile",
+          "type": "&str"
+        },
+        {
+          "api": {
+            "default": "'time'",
+            "option": true,
+            "ts": "IsochroneCost"
+          },
+          "name": "cost",
+          "type": "&str"
+        },
+        {
+          "api": {
+            "default": "'departure'",
+            "option": true,
+            "ts": "IsochroneDirection"
+          },
+          "name": "direction",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<Vec<String>, JsError>"
+    },
+    {
+      "api": {
+        "asks": true,
+        "module": "services"
+      },
+      "async": false,
+      "doc": "The request of the places at a position\n\n# Errors\n\nNot a position",
+      "export": "geoplateformeReverseGeocodeUrls",
+      "flags": [],
+      "kind": "function",
+      "name": "geoplateforme_reverse_geocode_urls",
+      "params": [
+        {
+          "api": {
+            "ts": "[lon: number, lat: number]"
+          },
+          "name": "lon_lat",
+          "type": "&[f64]"
+        },
+        {
+          "api": {
+            "default": "5",
+            "option": true
+          },
+          "name": "count",
+          "type": "u32"
+        }
+      ],
+      "returns": "Result<Vec<String>, JsError>"
+    },
+    {
+      "api": {
+        "asks": true,
+        "module": "services"
+      },
+      "async": false,
+      "doc": "The request of a route\n\n# Errors\n\nNot a position, or an unknown profile or optimization",
+      "export": "geoplateformeRouteUrls",
+      "flags": [],
+      "kind": "function",
+      "name": "geoplateforme_route_urls",
+      "params": [
+        {
+          "api": {
+            "ts": "[lon: number, lat: number]"
+          },
+          "name": "start",
+          "type": "&[f64]"
+        },
+        {
+          "api": {
+            "ts": "[lon: number, lat: number]"
+          },
+          "name": "end",
+          "type": "&[f64]"
+        },
+        {
+          "api": {
+            "default": "'car'",
+            "option": true,
+            "ts": "TravelProfile"
+          },
+          "name": "profile",
+          "type": "&str"
+        },
+        {
+          "api": {
+            "default": "'fastest'",
+            "option": true,
+            "ts": "RouteOptimization"
+          },
+          "name": "optimization",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<Vec<String>, JsError>"
+    },
+    {
+      "api": {
         "function": true,
         "module": "geodesy-texts"
       },
@@ -900,6 +1553,187 @@
         }
       ],
       "returns": "String"
+    },
+    {
+      "api": {
+        "asks": true,
+        "module": "services"
+      },
+      "async": false,
+      "doc": "The request of an OGC API's collections: its landing page's `/collections`, in JSON",
+      "export": "ogcCollectionsUrls",
+      "flags": [],
+      "kind": "function",
+      "name": "ogc_collections_urls",
+      "params": [
+        {
+          "name": "url",
+          "type": "&str"
+        }
+      ],
+      "returns": "Vec<String>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "services",
+        "name": "parseWmtsCapabilities",
+        "returns": "WmtsCapabilities"
+      },
+      "async": false,
+      "doc": "A WMTS's capabilities from their document, read as `wmtsCapabilities` reads them\n\n# Errors\n\nThe document is not XML",
+      "export": "parseWmtsCapabilities",
+      "flags": [],
+      "kind": "function",
+      "name": "parse_wmts_capabilities",
+      "params": [
+        {
+          "name": "xml",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "ask": "geoplateformeElevationsUrls",
+        "function": true,
+        "module": "services",
+        "name": "geoplateformeElevations",
+        "returns": "Float64Array"
+      },
+      "async": false,
+      "doc": "The ground's altitudes (metres) at points, from the Géoplateforme (the RGE ALTI over France, a world model\nbeyond; no key), without loading any tile: `await geoplateformeElevations([6.8652, 45.8326, 2.3522, 48.8566])`.\n`lonLat`: longitudes and latitudes interleaved; one altitude per point, NaN where there is none (the sea); 150\npoints a request\n\n# Errors\n\nThe answer is not a list of altitudes",
+      "export": "readElevations",
+      "flags": [],
+      "kind": "function",
+      "name": "read_elevations",
+      "params": [
+        {
+          "name": "answer",
+          "type": "&[u8]"
+        }
+      ],
+      "returns": "Result<Vec<f64>, JsError>"
+    },
+    {
+      "api": {
+        "ask": "geoplateformeGeocodeUrls",
+        "flat": true,
+        "function": true,
+        "module": "services",
+        "name": "geoplateformeGeocode",
+        "returns": "GeocodedPlace[]",
+        "texts": "readTexts"
+      },
+      "async": false,
+      "doc": "Places of France matching `text` as it is typed, from the Géoplateforme's completion (addresses and place names,\nno key), the best first: `await geoplateformeGeocode('10 rue de rivoli')`. None for a text under 3 characters,\nnothing asked. `count`: at most this many\n\n# Errors\n\nThe answer is not the completion's",
+      "export": "readGeocode",
+      "flags": [],
+      "kind": "function",
+      "name": "read_geocode",
+      "params": [
+        {
+          "name": "answer",
+          "type": "&[u8]"
+        }
+      ],
+      "returns": "Result<Vec<f64>, JsError>"
+    },
+    {
+      "api": {
+        "ask": "geoplateformeIsochroneUrls",
+        "function": true,
+        "module": "services",
+        "name": "geoplateformeIsochrone",
+        "returns": "Isochrone | undefined"
+      },
+      "async": false,
+      "doc": "The area of France reached from a place within a time or a distance on the BD TOPO, from the Géoplateforme (no\nkey): `await geoplateformeIsochrone([2.35, 48.86], 600)`: within 10 minutes by car; undefined far from any road.\n`value`: seconds, or metres with `cost: 'distance'`; `direction: 'arrival'`: the area from where the place is\nreached\n\n# Errors\n\nThe answer is not an area",
+      "export": "readIsochrone",
+      "flags": [],
+      "kind": "function",
+      "name": "read_isochrone",
+      "params": [
+        {
+          "name": "answer",
+          "type": "&[u8]"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "ask": "ogcCollectionsUrls",
+        "function": true,
+        "module": "services",
+        "name": "ogcCollections",
+        "returns": "OgcCollection[]"
+      },
+      "async": false,
+      "doc": "The collections of an OGC API service (`url` its landing page): their ids, titles, extents, CRSs and their tilesets'\nURL: `await ogcCollections('https://ogc-api.nrw.de/lika/v1')`; a collection's features are `ogcFeatures(url, id)`,\nits tiles `ogcTiles(tiles)`\n\n# Errors\n\nThe answer is not a list of collections",
+      "export": "readOgcCollections",
+      "flags": [],
+      "kind": "function",
+      "name": "read_ogc_collections",
+      "params": [
+        {
+          "name": "answer",
+          "type": "&[u8]"
+        },
+        {
+          "name": "asked",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "ask": "geoplateformeReverseGeocodeUrls",
+        "flat": true,
+        "function": true,
+        "module": "services",
+        "name": "geoplateformeReverseGeocode",
+        "returns": "GeocodedPlace[]",
+        "texts": "readTexts"
+      },
+      "async": false,
+      "doc": "The places at a position from the Géoplateforme's reverse geocoding (addresses and points of interest, no key), the\nnearest first: `await geoplateformeReverseGeocode([2.3522, 48.8566])`; none at sea. `count`: at most this many\n\n# Errors\n\nThe answer is not the reverse geocoding's",
+      "export": "readReverseGeocode",
+      "flags": [],
+      "kind": "function",
+      "name": "read_reverse_geocode",
+      "params": [
+        {
+          "name": "answer",
+          "type": "&[u8]"
+        }
+      ],
+      "returns": "Result<Vec<f64>, JsError>"
+    },
+    {
+      "api": {
+        "ask": "geoplateformeRouteUrls",
+        "flat": true,
+        "function": true,
+        "module": "services",
+        "name": "geoplateformeRoute",
+        "returns": "Route | undefined"
+      },
+      "async": false,
+      "doc": "A route of France on the BD TOPO, from the Géoplateforme (no key): `await geoplateformeRoute([2.35, 48.86],\n[2.29, 48.86], { profile: 'pedestrian' })`, its line, length (metres), time (seconds) and box; undefined where no\nroad joins them. `profile`: by car or on foot; `optimization`: the fastest or the shortest\n\n# Errors\n\nThe answer is not a route",
+      "export": "readRoute",
+      "flags": [],
+      "kind": "function",
+      "name": "read_route",
+      "params": [
+        {
+          "name": "answer",
+          "type": "&[u8]"
+        }
+      ],
+      "returns": "Result<Vec<f64>, JsError>"
     },
     {
       "api": {
@@ -920,6 +1754,28 @@
         }
       ],
       "returns": "Vec<f64>"
+    },
+    {
+      "api": {
+        "ask": "wmtsCapabilitiesUrls",
+        "function": true,
+        "module": "services",
+        "name": "wmtsCapabilities",
+        "returns": "WmtsCapabilities"
+      },
+      "async": false,
+      "doc": "A WMTS's capabilities from their URL (its `GetCapabilities` request): its layers, their formats, styles, extent and\ntile matrix sets with their limits, and those sets' matrices, as the document says them:\n`await wmtsCapabilities('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetCapabilities')`\n\n# Errors\n\nThe document is not XML",
+      "export": "readWmtsCapabilities",
+      "flags": [],
+      "kind": "function",
+      "name": "read_wmts_capabilities",
+      "params": [
+        {
+          "name": "answer",
+          "type": "&[u8]"
+        }
+      ],
+      "returns": "Result<String, JsError>"
     },
     {
       "api": {
@@ -1027,6 +1883,25 @@
         }
       ],
       "returns": "u32"
+    },
+    {
+      "api": {
+        "asks": true,
+        "module": "services"
+      },
+      "async": false,
+      "doc": "The request of a WMTS's capabilities: the URL given",
+      "export": "wmtsCapabilitiesUrls",
+      "flags": [],
+      "kind": "function",
+      "name": "wmts_capabilities_urls",
+      "params": [
+        {
+          "name": "url",
+          "type": "&str"
+        }
+      ],
+      "returns": "Vec<String>"
     }
   ],
   "schema": 1

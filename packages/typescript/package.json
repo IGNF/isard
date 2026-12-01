@@ -86,6 +86,7 @@
     "./isard_vector_tiles_bg.wasm": "./dist/isard_vector_tiles_bg.wasm",
     "./isard_grid_bg.wasm": "./dist/isard_grid_bg.wasm",
     "./isard_coordinate_grids_bg.wasm": "./dist/isard_coordinate_grids_bg.wasm",
+    "./isard_services_bg.wasm": "./dist/isard_services_bg.wasm",
     "./package.json": "./package.json"
   },
   "files": [

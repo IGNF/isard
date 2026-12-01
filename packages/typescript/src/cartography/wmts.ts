@@ -1,86 +1,68 @@
 /**
- * The tile grid of a WMTS layer, read from the service's capabilities: its tile matrix set (CRS, levels, origin, tile
- * sizes), the layer's limits in it and its extent, for `addRaster({ url, grid })`.
+ * The tile grid of a WMTS layer, from the service's capabilities read by the services module (`wmtsCapabilities`,
+ * `isard-services::catalog::wmts`): its tile matrix set (CRS, levels, origin, tile sizes), the layer's limits in it and
+ * its extent, for `addRaster({ url, grid })`.
  */
 
-import { child, children, childText, parseXml } from '../data/xml.ts';
 import { isGeographic } from '../geodesy/crs.ts';
 import { epsgCode } from '../geodesy/geodesy.api.ts';
-import { fetchOk } from '../util/fetch.ts';
+import { parseWmtsCapabilities, type WmtsCapabilities, wmtsCapabilities } from '../services/services.api.ts';
 import { METRES_PER_DEGREE } from '../util/geo.ts';
 import type { TileGrid, TileMatrix } from './grid.ts';
 
 /** The size of a pixel by which WMTS turns scale denominators into resolutions, metres */
 const PIXEL = 0.00028;
 
-const numbers = (text: string | undefined) => (text ?? '').trim().split(/\s+/).map(Number);
-
 /**
- * The tile grid of `layer` in the capabilities document `xml`: its tile matrix set `matrixSet` (default the layer's
- * first), with the layer's tile limits and longitude-latitude extent. Throws if the layer or the set is missing
+ * The tile grid of `layer` in a WMTS's capabilities: its tile matrix set `matrixSet` (default the layer's first), with
+ * the layer's tile limits and longitude-latitude extent. Throws if the layer or the set is missing
  */
-export const parseWmtsGrid = (xml: string, layer: string, matrixSet?: string): TileGrid => {
-  const contents = child(parseXml(xml), 'Contents');
-  const entry = children(contents, 'Layer').find((l) => childText(l, 'Identifier') === layer);
+export const wmtsGridOf = (capabilities: WmtsCapabilities, layer: string, matrixSet?: string): TileGrid => {
+  const entry = capabilities.layers.find((l) => l.identifier === layer);
 
   if (!entry) throw new Error(`isard: no WMTS layer ${layer}`);
 
-  const links = children(entry, 'TileMatrixSetLink');
-  const link = matrixSet === undefined ? links[0] : links.find((l) => childText(l, 'TileMatrixSet') === matrixSet);
-  const name = childText(link, 'TileMatrixSet');
-  const set = children(contents, 'TileMatrixSet').find((s) => childText(s, 'Identifier') === name);
+  const link = matrixSet === undefined ? entry.links[0] : entry.links.find((l) => l.matrixSet === matrixSet);
+  const set = link && capabilities.matrixSets.find((s) => s.identifier === link.matrixSet);
 
-  if (!name || !set) throw new Error(`isard: no tile matrix set ${matrixSet ?? ''} for the WMTS layer ${layer}`);
+  if (!link || !set) throw new Error(`isard: no tile matrix set ${matrixSet ?? ''} for the WMTS layer ${layer}`);
 
-  const crs = childText(set, 'SupportedCRS') ?? '';
-  const geographic = isGeographic(crs);
+  const geographic = isGeographic(set.crs);
   // EPSG's geographic CRSs have their latitude first (CRS:84 and the IGN's WGS84G do not)
-  const latFirst = geographic && epsgCode(crs) === 4326 && /EPSG/i.test(crs);
+  const latFirst = geographic && epsgCode(set.crs) === 4326 && /EPSG/i.test(set.crs);
   // Metres per degree, as WMTS counts the scale of a grid in degrees (OGC 07-057r7, 6.1)
   const unit = geographic ? METRES_PER_DEGREE : 1;
-  const limits = new Map<string, TileMatrix['limits']>();
-
-  children(child(link, 'TileMatrixSetLimits'), 'TileMatrixLimits').forEach((l) => {
-    const limit = (k: string) => Number(childText(l, k));
-
-    limits.set(childText(l, 'TileMatrix') ?? '', [
-      limit('MinTileCol'),
-      limit('MinTileRow'),
-      limit('MaxTileCol'),
-      limit('MaxTileRow'),
-    ]);
-  });
-
-  const matrices = children(set, 'TileMatrix').map((m): TileMatrix => {
-    const id = childText(m, 'Identifier') ?? '';
-    const [a = 0, b = 0] = numbers(childText(m, 'TopLeftCorner'));
-    const limit = limits.get(id);
+  const limits = new Map(
+    link.limits.map((l): [string, TileMatrix['limits']] => [l.matrix, [l.minCol, l.minRow, l.maxCol, l.maxRow]]),
+  );
+  const matrices = set.matrices.map((m): TileMatrix => {
+    const [a, b] = m.topLeft;
+    const limit = limits.get(m.identifier);
 
     return {
-      id,
-      resolution: (Number(childText(m, 'ScaleDenominator')) * PIXEL) / unit,
+      id: m.identifier,
+      resolution: (m.scaleDenominator * PIXEL) / unit,
       origin: latFirst ? [b, a] : [a, b],
-      tileWidth: Number(childText(m, 'TileWidth') ?? 256),
-      tileHeight: Number(childText(m, 'TileHeight') ?? 256),
-      matrixWidth: Number(childText(m, 'MatrixWidth') ?? Infinity),
-      matrixHeight: Number(childText(m, 'MatrixHeight') ?? Infinity),
+      tileWidth: m.tileWidth ?? 256,
+      tileHeight: m.tileHeight ?? 256,
+      matrixWidth: m.matrixWidth ?? Infinity,
+      matrixHeight: m.matrixHeight ?? Infinity,
       ...(limit ? { limits: limit } : {}),
     };
   });
-  // A layer's limits leave out the matrices it does not have
-  const served = limits.size > 0 ? matrices.filter((m) => limits.has(String(m.id))) : matrices;
-  const box = child(entry, 'WGS84BoundingBox');
-  const [west = Number.NaN, south = Number.NaN] = numbers(childText(box, 'LowerCorner'));
-  const [east = Number.NaN, north = Number.NaN] = numbers(childText(box, 'UpperCorner'));
-  const bounds: [number, number, number, number] = [west, south, east, north];
 
   return {
-    crs,
-    matrices: served,
-    name,
-    ...(bounds.every(Number.isFinite) ? { bounds } : {}),
+    crs: set.crs,
+    // A layer's limits leave out the matrices it does not have
+    matrices: limits.size > 0 ? matrices.filter((m) => limits.has(String(m.id))) : matrices,
+    name: set.identifier,
+    ...(entry.bounds ? { bounds: entry.bounds } : {}),
   };
 };
+
+/** The tile grid of `layer` in the capabilities document `xml`, read as `wmtsGrid` reads them */
+export const parseWmtsGrid = async (xml: string, layer: string, matrixSet?: string): Promise<TileGrid> =>
+  wmtsGridOf(await parseWmtsCapabilities(xml), layer, matrixSet);
 
 /**
  * The tile grid of a WMTS layer, from the service's capabilities at `capabilities` (fetched with CORS), for
@@ -92,8 +74,4 @@ export const wmtsGrid = async (
   layer: string,
   matrixSet?: string,
   options: { signal?: AbortSignal } = {},
-): Promise<TileGrid> => {
-  const response = await fetchOk(capabilities, options.signal ? { signal: options.signal } : {});
-
-  return parseWmtsGrid(await response.text(), layer, matrixSet);
-};
+): Promise<TileGrid> => wmtsGridOf(await wmtsCapabilities(String(capabilities), options), layer, matrixSet);

@@ -7,5 +7,8 @@ systems; it does not rewrite what the engine does, it sets its parameters.
 - [`geodesy`](geodesy/) (`isard-geodesy`): ellipsoids, the geoid, the projections, ECEF and east-north-up frames.
 - [`layers`](layers/) (`isard-layers`): the data types the map displays and their sources; today the vector tiles'
   MVT read into columns (`vector_tiles::mvt`).
+- [`services`](services/) (`isard-services`): remote services, one question and one answer each, over the `Fetch`
+  port: geocoding, routes and isochrones, altitudes at points, catalogs (WMTS capabilities, OGC API collections); the
+  Géoplateforme's by default.
 
 The crates still to come here, and what each holds: [the target architecture](../../docs/contribute/target.md).

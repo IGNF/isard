@@ -486,6 +486,12 @@ coordinates implementations,
 keeps it in its widgets package; iTowns' `Searchbar` takes a URL and a parser. isard keeps services apart from the
 widgets, as CesiumJS does, because routing, heights and the catalog have no widget.
 
+The catalog has no trait: a function per standard (`catalog::wmts`, `catalog::ogc_api`). A trait like
+`GeocoderService` stands for a question each provider answers its own way (Bing, Google and Pelias each have their
+requests and their answers), so that an application can plug another. A WMTS's capabilities and an OGC API's
+collections are the answer of an OGC standard, the same document whoever serves it: there is no provider to swap, only
+a URL to give, and a trait would have a single implementation *(decided 30 November 2026)*.
+
 ### Networks and defense
 
 `networks` and `defense` are modules of `isard-layers`; `isard-analysis` keeps the computations, visibility and street

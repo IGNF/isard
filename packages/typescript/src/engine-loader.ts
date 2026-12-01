@@ -72,6 +72,7 @@ export type AssetFile =
   | 'isard_vector_tiles_bg.wasm'
   | 'isard_grid_bg.wasm'
   | 'isard_coordinate_grids_bg.wasm'
+  | 'isard_services_bg.wasm'
   | 'decoder.worker.js'
   | 'basemap.worker.js';
 
@@ -122,6 +123,8 @@ export const assetUrl = (
       return new URL('./isard_grid_bg.wasm', import.meta.url);
     case 'isard_coordinate_grids_bg.wasm':
       return new URL('./isard_coordinate_grids_bg.wasm', import.meta.url);
+    case 'isard_services_bg.wasm':
+      return new URL('./isard_services_bg.wasm', import.meta.url);
     case 'decoder.worker.js':
       return new URL('./decoder.worker.js', import.meta.url);
     default:
@@ -253,6 +256,12 @@ export const gridUrl = (options: Pick<GeoMapOptions, 'gridWasmUrl' | 'assetsUrl'
  * CRS grid's lines and labels), with the first grid: in `assetsUrl`, or next to the module */
 export const coordinateGridsUrl = (options: Pick<GeoMapOptions, 'assetsUrl'>): string | URL =>
   assetUrl('isard_coordinate_grids_bg.wasm', undefined, options.assetsUrl);
+
+/** Where the page loads the services module from (`isard_services_bg.wasm`: the requests of geocoding, routes,
+ * altitudes and catalogs written, their answers read), with the first service asked: in `assetsUrl`, or next to the
+ * module */
+export const servicesUrl = (options: Pick<GeoMapOptions, 'assetsUrl'>): string | URL =>
+  assetUrl('isard_services_bg.wasm', undefined, options.assetsUrl);
 
 /** The decoding workers of 3D Tiles and point clouds, unless turned off (`workers: false` or 0, or no workers in this
  * environment); without a count, as many as the map's starting quality allows */

@@ -36,6 +36,24 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `vectorTiles().vectors()` take each feature's `circle-blur`, through the same shader. The MGRS example's position
   glows.
 
+- The Géoplateforme's services beyond geocoding, open and without a key: `geoplateformeReverseGeocode(lonLat)` (the
+  addresses and points of interest at a position), `geoplateformeRoute(start, end, { profile, optimization })` (a
+  route on the BD TOPO by car or on foot: its line, length, time and box; undefined where no road joins the places),
+  `geoplateformeIsochrone(point, value, { profile, cost, direction })` (the area reached within a time or a distance)
+  and `geoplateformeElevations(lonLat)` (the ground's altitudes at points, without loading any tile, NaN where there is
+  none). Catalogs: `wmtsCapabilities(url)` and `parseWmtsCapabilities(xml)` (a WMTS's layers and tile matrix sets, as
+  the document says them), `ogcCollections(url)` (an OGC API's collections: their ids, titles, extents, CRSs and
+  tilesets). All in Rust, in a new crate `isard-services` (`crates/domain/services`: the traits `Geocoder`,
+  `ReverseGeocoder`, `Router` and `Elevation` over the `Fetch` port, an application plugging its own; the
+  Géoplateforme's their default implementations). In the page, the services module (`bindings/services`,
+  `isard_services_bg.wasm` beside the other assets, `assetsUrl`) writes the requests and reads their answers, the page
+  downloading them with its own `fetch` and request rules; it is fetched the first time a service is asked, or before
+  by a search box (at idle once its map has drawn, or as it is focused). What it reads crosses as one `Float64Array`
+  and one string, rebuilt into records by the SDK's functions, generated from the binding's declarations
+  (`services/services.api.ts`, wasm-facade): a geocoding no slower than main's TypeScript. Their contract: the
+  Géoplateforme's and an OGC API's real answers recorded (`tests/fixtures/services.json`, `bun
+  scripts/test/services-fixture.ts`), read by the TypeScript and the Rust tests alike, no network in CI.
+
 ### Changed
 
 - The former base's crates moved to `legacy/crates/` (`core`, `engine`, `scene`, `renderers/*`, `tiles3d`, `lidar`,
@@ -174,6 +192,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   longer cut again at the next update. The engine's `removeVectorTile`, `restoreVectorTile` are replaced by
   `setVectorTileLoading`, `setVectorTileLoader`, `vectorTileFailed`, `forgetVectorTiles` and `vectorTilesDrawn`;
   `setVectorTileMesh` says whether it took the tile.
+
+- `geoplateformeGeocode` runs in the services module (`isard-services`), its places the same as before (checked on the
+  recorded answers). `parseWmtsGrid(xml, layer, matrixSet)` returns a promise:
+  the WMTS capabilities are read once, by the services module, for `wmtsGrid` and `parseWmtsGrid` alike;
+  `wmtsGridOf(capabilities, layer, matrixSet)` makes the grid of capabilities already read (`wmtsCapabilities`).
 
 ### Fixed
 

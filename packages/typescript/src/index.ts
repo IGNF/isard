@@ -42,8 +42,6 @@ export {
   batiments3d,
   bdtopoBuildings,
   bdtopoRoofs,
-  type GeocodedPlace,
-  geoplateformeGeocode,
   geoplateformeWfs,
   geoplateformeWms,
   geoplateformeWmts,
@@ -104,7 +102,7 @@ export type { TreesOptions } from './cartography/vectortiles/trees.ts';
 export { isStreet, type VectorsOptions } from './cartography/vectortiles/vectors.ts';
 export type { VectorRasterOptions, VectorTilesOptions } from './cartography/vectortiles.ts';
 export { OPENFREEMAP_STYLES, PLAN_STYLES, VectorTiles } from './cartography/vectortiles.ts';
-export { parseWmtsGrid, wmtsGrid } from './cartography/wmts.ts';
+export { parseWmtsGrid, wmtsGrid, wmtsGridOf } from './cartography/wmts.ts';
 export { type ColladaImages, colladaImages, loadCollada, parseCollada } from './city/collada.ts';
 export type { ExtrusionOptions, ExtrusionStyle, PolygonArrays, TileKey } from './city/extrusions.ts';
 export { ExtrusionLayer } from './city/extrusions.ts';
@@ -268,6 +266,31 @@ export { NetworkLayer } from './networks/network.ts';
 export type { GroundOptions, GroundTexture, GroundUniform } from './relief/ground.ts';
 export { GroundLayer } from './relief/ground.ts';
 export type { PngEncoding } from './relief/terrain.ts';
+export {
+  type GeocodedPlace,
+  geoplateformeElevations,
+  geoplateformeGeocode,
+  geoplateformeIsochrone,
+  geoplateformeReverseGeocode,
+  geoplateformeRoute,
+  type Isochrone,
+  type IsochroneCost,
+  type IsochroneDirection,
+  type OgcCollection,
+  ogcCollections,
+  type PlaceKind,
+  parseWmtsCapabilities,
+  type Route,
+  type RouteOptimization,
+  type TravelProfile,
+  type WmtsCapabilities,
+  type WmtsLayer,
+  type WmtsMatrix,
+  type WmtsMatrixLimits,
+  type WmtsMatrixSet,
+  type WmtsMatrixSetLink,
+  wmtsCapabilities,
+} from './services/services.api.ts';
 export type {
   CandidateIcon,
   CandidateOverlap,

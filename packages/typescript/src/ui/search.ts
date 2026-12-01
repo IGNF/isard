@@ -3,10 +3,11 @@
  * flying to the one picked. A combobox for screen readers: arrows move in the list, Enter picks, Escape closes.
  */
 
-import { type GeocodedPlace, geoplateformeGeocode } from '../cartography/geoplateforme.ts';
 import { type CrsLike, getCrs } from '../geodesy/crs.ts';
 import { fromMgrs } from '../geodesy/geodesy.api.ts';
 import type { GeoMap } from '../map.ts';
+import { prepareServices } from '../services/module.ts';
+import { type GeocodedPlace, geoplateformeGeocode } from '../services/services.api.ts';
 import type { Control } from './controls.ts';
 
 export interface SearchOptions {
@@ -158,6 +159,13 @@ export class SearchControl implements Control {
       );
     };
 
+    // The services module loaded before the first text is looked up, so that its first suggestion never waits for it:
+    // at idle once the map has drawn, or as the box is focused if that comes first. A failed load fails the first
+    // lookup too, reported there (`search`'s warning)
+    if (!geocode) {
+      map.whenIdle().then(prepareServices, () => undefined);
+      input.addEventListener('focus', prepareServices, { once: true });
+    }
     input.addEventListener('input', () => {
       clearTimeout(state.timer);
       state.timer = setTimeout(search, DEBOUNCE_MS);

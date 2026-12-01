@@ -1,5 +1,5 @@
 //! URLs: a reference resolved against the URL of the document holding it (a tileset's content, a Virtual Point
-//! Cloud's files), every format's alike
+//! Cloud's files, an OGC API's links), every format's and service's alike
 
 /// `uri` resolved against `base`, the URL of the document holding it: as it is when absolute (a scheme, or `data:`),
 /// against `base`'s origin when it starts with `/`, else against its directory; `base`'s query left out

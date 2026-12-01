@@ -27,6 +27,7 @@ const FILES = [
   'isard_vector_tiles_bg.wasm',
   'isard_grid_bg.wasm',
   'isard_coordinate_grids_bg.wasm',
+  'isard_services_bg.wasm',
   'decoder.worker.js',
   'basemap.worker.js',
 ];

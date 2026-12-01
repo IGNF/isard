@@ -1,0 +1,29 @@
+[package]
+name = "isard-services"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Remote services, one question and one answer each: geocoding, routing, heights at points, catalogs (WMTS capabilities, OGC API collections); the Géoplateforme's by default, through the Fetch port"
+
+[dependencies]
+# The requests through the `Fetch` port, wherever it runs
+isard-system = { path = "../../systems/system" }
+# The WMTS capabilities read as they stream, no tree built
+quick-xml = { version = "0.41", default-features = false }
+# The services' JSON answers read into the shapes below, and the answers written for JavaScript by the binding
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "answers"
+harness = false
+
+[lints]
+workspace = true
