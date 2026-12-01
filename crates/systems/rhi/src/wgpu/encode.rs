@@ -605,3 +605,59 @@ impl RenderPass<WgpuPipelines> for WgpuPass<'_, '_> {
         self.pass.set_scissor_rect(from, 0, to - from, height);
     }
 }
+
+/// A pass into a target of the memory: its `colors` kept from before when `load` (a raster mask's pool), else cleared
+/// transparent, and kept; its depth (and stencil, when its format has one) as `ops` say, cleared to 1 (the stencil to
+/// 0 and let go); timed by `timestamps` when the frame is
+pub fn target_pass<'e>(
+    encoder: &'e mut wgpu::CommandEncoder,
+    (colors, load): (&[wgpu::TextureView], bool),
+    depth: Option<(&wgpu::TextureView, bool, crate::encode::DepthOps)>,
+    timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
+) -> wgpu::RenderPass<'e> {
+    let attachments: Vec<Option<wgpu::RenderPassColorAttachment>> = colors
+        .iter()
+        .map(|view| {
+            Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: if load {
+                        wgpu::LoadOp::Load
+                    } else {
+                        wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+                    },
+                    store: wgpu::StoreOp::Store,
+                },
+            })
+        })
+        .collect();
+
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("offscreen"),
+        color_attachments: &attachments,
+        depth_stencil_attachment: depth.map(|(view, stencil, ops)| wgpu::RenderPassDepthStencilAttachment {
+            view,
+            // Tested in the pass alone (what a later pass reads is in the colors), or kept for the next to load
+            depth_ops: Some(wgpu::Operations {
+                load: if ops.load {
+                    wgpu::LoadOp::Load
+                } else {
+                    wgpu::LoadOp::Clear(1.0)
+                },
+                store: if ops.keep {
+                    wgpu::StoreOp::Store
+                } else {
+                    wgpu::StoreOp::Discard
+                },
+            }),
+            stencil_ops: stencil.then_some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(0),
+                store: wgpu::StoreOp::Discard,
+            }),
+        }),
+        timestamp_writes: timestamps,
+        ..Default::default()
+    })
+}

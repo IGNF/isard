@@ -1185,25 +1185,6 @@ impl Engine {
 
         drop(objects);
 
-        let attachments: Vec<Option<wgpu::RenderPassColorAttachment>> = colors
-            .iter()
-            .map(|view| {
-                Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        // Kept from before (a raster mask's pool), else cleared
-                        load: if target.load_colors {
-                            wgpu::LoadOp::Load
-                        } else {
-                            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
-                        },
-                        store: wgpu::StoreOp::Store,
-                    },
-                })
-            })
-            .collect();
         // Timed as its layer's part
         let id = drawn
             .parts
@@ -1213,34 +1194,12 @@ impl Engine {
             .and_then(|i| self.map.layers.get(i))
             .map(|(id, _)| *id);
         let mut times = timing::PassTimes::new(parts, id.unwrap_or(u32::MAX));
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("offscreen"),
-            color_attachments: &attachments,
-            depth_stencil_attachment: depth
-                .as_ref()
-                .map(|(view, stencil)| wgpu::RenderPassDepthStencilAttachment {
-                    view,
-                    // Tested in the pass alone (what a later pass reads is in the colors), or kept for the next to load
-                    depth_ops: Some(wgpu::Operations {
-                        load: if ops.load {
-                            wgpu::LoadOp::Load
-                        } else {
-                            wgpu::LoadOp::Clear(1.0)
-                        },
-                        store: if ops.keep {
-                            wgpu::StoreOp::Store
-                        } else {
-                            wgpu::StoreOp::Discard
-                        },
-                    }),
-                    stencil_ops: stencil.then_some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                }),
-            timestamp_writes: times.render(),
-            ..Default::default()
-        });
+        let mut pass = isard_rhi::wgpu::encode::target_pass(
+            encoder,
+            (&colors, target.load_colors),
+            depth.as_ref().map(|(view, stencil)| (view, *stencil, ops)),
+            times.render(),
+        );
 
         let into = crate::render::draw::Encoder {
             pass: &mut pass,
