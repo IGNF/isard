@@ -1,7 +1,9 @@
 //! A vector tile's bytes, downloaded through the `Fetch` port (`isard-system`): the browser's in the basemap workers,
 //! isard's own client natively, the module never knowing which. A tile's request is given up when its server hangs or
 //! its body crawls, and an error status is asked again twice before the tile fails. The tiles' own backoff (the next
-//! request of a tile that failed) is the page's, and goes to `graphic-engine::streaming` with the tree of the tiles.
+//! request of a tile that failed) is `graphic-engine::streaming`'s, per node of the tree of the tiles. These quick
+//! retries stay while the worker's cache of decoded tiles, which every job of the worker reads through, is shared with
+//! the jobs not on the tree yet (labels, trees, extrusions).
 
 use isard_system::{Clock, Fetch, FetchError, Priority, Request, Timeout};
 use std::time::Duration;

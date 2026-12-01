@@ -89,7 +89,7 @@ const HYSTERESIS: f64 = 1.15;
 /// Finest level a selection reaches
 pub(crate) const MAX_Z: u8 = 30;
 /// On the globe, tiles coarser than this are always split (they would be too curved for their mesh)
-const GLOBE_MIN_Z: u8 = 2;
+pub const GLOBE_MIN_Z: u8 = 2;
 
 /// Half-angle of the foveated cone around the view axis (radians): tiles inside it load even while the camera moves
 /// (Cesium's foveated loading)
@@ -177,27 +177,20 @@ pub fn select_lifted(
     let globe = view.globe.factor > 0.0;
     let mut out = Vec::new();
     let mut stack = vec![TileId::new(0, 0, 0)];
-    let copies = view.copies();
-    let axis = Axis::new(view);
+    let measure = TileMeasure::new(view, tops, reach);
 
     while let Some(tile) = stack.pop() {
-        let Some((apparent, distance, angle)) = measure(view, tile, (&copies, &axis), tops) else {
+        let Some(seen) = measure.measure(tile) else {
             continue;
         };
-        let far = distance / view.center_distance;
-
-        if far > reach {
-            continue;
-        }
-
-        let fine_enough = apparent <= tile_px * far.clamp(1.0, FAR_COARSENING) * previous.margin(tile);
+        let fine_enough = seen.size <= tile_px * previous.margin(tile);
         let refine = if tile.z < min_z {
             // Below the layer's first level: go down only if that level would be about the right size, as this tile
             // measures it, or at the view center, where a tile of that level has its size on the plane (large tiles of
             // the globe seen from a pitched camera have their samples far away, and measure too small)
             let first = 2f64.powi(i32::from(min_z - tile.z));
 
-            apparent / first > tile_px / 2.0
+            seen.apparent / first > tile_px / 2.0
                 || (contains(tile, view.center) && view.world_size / 2f64.powi(i32::from(min_z)) > tile_px / 2.0)
         } else {
             tile.z < max_z && (!fine_enough || (globe && tile.z < GLOBE_MIN_Z))
@@ -206,18 +199,80 @@ pub fn select_lifted(
         if refine && out.len() + stack.len() < MAX_TILES {
             stack.extend(tile.children());
         } else if tile.z >= min_z {
-            let priority = distance * (1.0 + 3.0 * angle / (isard_graphic_engine::renderer::view::FOV / 2.0));
-
             out.push(Selected {
                 tile,
-                priority,
-                central: angle <= FOVEA,
+                priority: seen.priority,
+                central: seen.central,
             });
         }
     }
     out.sort_by(|p, q| p.priority.total_cmp(&q.priority));
 
     out
+}
+
+/// How a view sees one tile (`TileMeasure::measure`)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SeenTile {
+    /// Its size on screen (CSS pixels, its longest side between its samples)
+    pub apparent: f64,
+    /// That size as the selection weighs it: past the screen center's distance, divided by its distance over the
+    /// center's, up to `FAR_COARSENING` (the far tiles stay coarser)
+    pub size: f64,
+    /// The order it loads in, the lowest first: its distance to the camera, raised away from the screen center
+    pub priority: f64,
+    /// Inside the foveated cone
+    pub central: bool,
+}
+
+/// What a view measures every tile with: the copies of the world it draws, its axis, the relief's tops, its reach.
+/// Made once per view, for the tile selection (`select_lifted`) and the vector tiles' streaming traversal
+/// (`isard_engine::vector_tiles`)
+pub struct TileMeasure<'a> {
+    view: &'a View,
+    copies: Vec<f64>,
+    axis: Axis,
+    tops: &'a ReliefTops,
+    reach: f64,
+}
+
+impl<'a> TileMeasure<'a> {
+    /// The measure of `view`, its tiles lifted to the relief's `tops`, none farther toward the horizon than `reach`
+    /// times the screen center's distance
+    #[must_use]
+    pub fn new(view: &'a View, tops: &'a ReliefTops, reach: f64) -> Self {
+        Self {
+            view,
+            copies: view.copies(),
+            axis: Axis::new(view),
+            tops,
+            reach,
+        }
+    }
+
+    /// How the view sees `tile`; None out of view or past the reach
+    #[must_use]
+    pub fn measure(&self, tile: TileId) -> Option<SeenTile> {
+        let (apparent, distance, angle) = measure(self.view, tile, (&self.copies, &self.axis), self.tops)?;
+        let far = distance / self.view.center_distance;
+
+        if far > self.reach {
+            return None;
+        }
+
+        Some(SeenTile {
+            apparent,
+            size: apparent / far.clamp(1.0, FAR_COARSENING),
+            priority: distance * (1.0 + 3.0 * angle / (isard_graphic_engine::renderer::view::FOV / 2.0)),
+            central: angle <= FOVEA,
+        })
+    }
+
+    /// Whether the view is the globe's, whose tiles above `GLOBE_MIN_Z` are always split
+    #[must_use]
+    pub fn on_globe(&self) -> bool {
+        self.view.globe.factor > 0.0
+    }
 }
 
 /// The view's axis, through the middle of the screen: its direction and the Mercator point where it meets the ground.

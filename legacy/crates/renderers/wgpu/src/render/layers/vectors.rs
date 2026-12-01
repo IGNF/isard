@@ -6,7 +6,7 @@
 //! The pipelines are the engine's (`Pipelines`), shared by the layers: the tiles' draws are materials of the draw
 //! lists (`Materials::tiles`), these the passes of their own. The JavaScript API is in `bindings`.
 
-mod bindings;
+pub(crate) mod bindings;
 mod sort;
 
 use crate::layer::{Encode, Frame, Layer};

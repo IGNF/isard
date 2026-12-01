@@ -47,6 +47,8 @@ pub struct Map<L: ?Sized, C> {
     pub glyphs: Option<crate::symbols::GlyphAtlas>,
     /// The icon atlas its symbol layers read (`set_icon_atlas`)
     pub icons: Option<crate::symbols::IconAtlas>,
+    /// The streaming of its vector tile layers' tiles, by layer id (`set_vector_tile_loading`)
+    pub vector_tiles: std::collections::BTreeMap<u32, crate::vector_tiles::VectorTileStream>,
 }
 
 impl<L: ?Sized, C> Default for Map<L, C> {
@@ -66,6 +68,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             tiles_loading: false,
             glyphs: None,
             icons: None,
+            vector_tiles: std::collections::BTreeMap::new(),
         }
     }
 }

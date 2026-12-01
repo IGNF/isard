@@ -67,7 +67,8 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         }
     }
 
-    /// Installs tile `key` of vector tile layer `id` as `mesh` made it ready, its buffers written into `gpu`'s memory
+    /// Installs tile `key` of vector tile layer `id` as `mesh` made it ready, its buffers written into `gpu`'s memory;
+    /// false, nothing installed, when the layer's streaming no longer waits for it (cancelled meanwhile)
     ///
     /// # Errors
     ///
@@ -77,7 +78,11 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         gpu: &dyn Gpu,
         (id, key): (u32, u32),
         mesh: &TileMesh<'_>,
-    ) -> Result<(), Error> {
+    ) -> Result<bool, Error> {
+        if !self.awaits_vector_tile(id, key) {
+            return Ok(false);
+        }
+
         let points = isard_graphic_engine::scene::points(mesh.points);
         let corner = |k: usize| {
             DVec2::new(
@@ -113,29 +118,17 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             roofs: Roofs::default(),
         };
 
-        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
-            layer.install(gpu, key, &ready, (&fills, mesh.feature_sublayer))?;
-        }
+        let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) else {
+            return Ok(false);
+        };
 
-        Ok(())
-    }
+        layer.install(gpu, key, &ready, (&fills, mesh.feature_sublayer))?;
 
-    /// Removes tile `key` of vector tile layer `id` (nothing if there is none); `keep`: kept on the GPU, not drawn,
-    /// until `restore_vector_tile` shows it again or the map's memory budget unloads it (else freed, a kept one too)
-    pub fn remove_vector_tile(&mut self, id: u32, key: u32, keep: bool) {
-        let frame = self.frame;
+        let bytes = layer.tile_bytes(key);
 
-        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
-            layer.remove(key, keep, frame);
-        }
-    }
+        self.vector_tile_arrived(id, key, bytes);
 
-    /// Shows again tile `key` of vector tile layer `id`, kept by `remove_vector_tile`: false if it is not kept (never,
-    /// or unloaded since)
-    pub fn restore_vector_tile(&mut self, id: u32, key: u32) -> bool {
-        self.layers
-            .scene_layer_mut::<VectorLayer>(id)
-            .is_some_and(|layer| layer.restore(key))
+        Ok(true)
     }
 
     /// Runs `f` on the features of feature layer `id` (lines, circles, fills, volumes: theirs; extrusions and vector
@@ -178,9 +171,9 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         self.with_features(id, Some(key), |features| features.set_texels(gpu, texels));
     }
 
-    /// The vector tiles from `min_z` to `max_z` the view of the last frame (or the camera's) wants, `reach` its
-    /// distance in tiles (`select_lifted`), those of `previous` (z, x, y each) held while their children load: z, x, y
-    /// each, the most urgent first
+    /// The tiles from `min_z` to `max_z` the view of the last frame (or the camera's) wants, `reach` its distance in
+    /// tiles (`select_lifted`), those of `previous` (z, x, y each) held while their children load: z, x, y each, the most
+    /// urgent first. A WFS's tiles (`followWfs`); the vector tiles are streamed (`vector_tiles`)
     #[must_use]
     pub fn vector_tiles_in_view(&self, (min_z, max_z): (u8, u8), reach: f64, previous: &[u32]) -> Vec<u32> {
         let view = self.nav.drawn.clone().unwrap_or_else(|| self.nav.camera.view());

@@ -899,6 +899,7 @@ version = "2.38.1"
 name = "isard-engine"
 version = "2.38.1"
 dependencies = [
+ "criterion",
  "glam",
  "isard-core",
  "isard-geodesy",
@@ -909,6 +910,7 @@ dependencies = [
  "isard-system",
  "isard-tiles3d",
  "js-sys",
+ "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

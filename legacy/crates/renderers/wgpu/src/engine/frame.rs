@@ -165,6 +165,14 @@ impl Engine {
             crate::render::shared::view::write_as(&self.gpu.queue, buffer, &view.copy(copy), (0, false), &clip);
         }
 
+        // The vector tiles the view wants, those drawn while others load (an immersive session's second eye draws
+        // what the first chose)
+        if placing != Placing::Kept {
+            let wake = self.map.stream_vector_tiles(view, moving, now);
+
+            self.wake_at(wake);
+        }
+
         let (steps, loading) = self.prepare_slots(&ctx, placing);
 
         self.apply_masks();
@@ -216,12 +224,38 @@ impl Engine {
         if let Some((terrain, _)) = &mut self.map.terrain {
             terrain.release_all();
         }
+        // After the draw, the vector tiles' requests sent (as Cesium sends its own)
+        #[cfg(target_arch = "wasm32")]
+        self.send_vector_tile_work();
 
         loading
     }
 }
 
 impl Engine {
+    /// Asks for a frame at `wake` (ms, the host's clock) unless one is asked for by then: a request of the vector
+    /// tiles waiting for its turn, a retry, a cancel, due though nothing moves
+    fn wake_at(&self, wake: Option<f64>) {
+        let Some(at) = wake else {
+            return;
+        };
+
+        if at >= self.vector_wake.get() {
+            return;
+        }
+
+        let (cell, redraw) = (self.vector_wake.clone(), self.redraw.clone());
+
+        cell.set(at);
+        crate::host::spawn(async move {
+            crate::host::sleep(at - crate::host::now()).await;
+            if cell.get() <= at {
+                cell.set(f64::INFINITY);
+            }
+            redraw();
+        });
+    }
+
     /// What every way of drawing a frame does first (the page's `render`, an immersive session's eyes): the objects
     /// the layers gave back since the last frame freed, as no list names them once the layers make their lists again
     pub(super) fn begin_frame(&self) {

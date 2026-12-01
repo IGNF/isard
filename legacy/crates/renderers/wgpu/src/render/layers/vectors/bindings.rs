@@ -100,7 +100,8 @@ impl Engine {
     /// each), its line pieces (`vector_tiles::TilePiece` as bytes), the line table (feature and length of each line),
     /// per sublayer its pieces (`line_ranges`: first, end), the blocks of its extrusion sublayers (`extrusion::Block` as
     /// bytes), their triangles, per sublayer its blocks' triangles (`block_ranges`: first, end), the extent of its
-    /// points (`bounds`: min x, min y, max x, max y), its features' sublayers (one each, the features of a sublayer after those of the one before)
+    /// points (`bounds`: min x, min y, max x, max y), its features' sublayers (one each, the features of a sublayer after those of the one before).
+    /// False, nothing installed, if the layer's streaming no longer wants it (cancelled meanwhile)
     ///
     /// # Errors
     ///
@@ -132,7 +133,7 @@ impl Engine {
         block_ranges: &[u32],
         bounds: &[f64],
         feature_sublayer: &[u16],
-    ) -> Result<(), crate::host::Error> {
+    ) -> Result<bool, crate::host::Error> {
         let shared = self.shared.clone();
 
         self.map.set_vector_tile_mesh(
@@ -160,17 +161,120 @@ impl Engine {
         )
     }
 
-    /// Removes tile `key` of a vector tile layer (nothing if there is none); `keep`: kept on the GPU, not drawn, until
-    /// `restoreVectorTile` shows it again or the map's memory budget unloads it (else freed, a kept one too)
-    #[wasm_bindgen(js_name = removeVectorTile)]
-    pub fn remove_vector_tile(&mut self, id: u32, key: u32, keep: bool) {
-        self.map.remove_vector_tile(id, key, keep);
+    /// Streams the tiles of a vector tile layer from now on: those of levels `first_level` (the source's first with
+    /// content) to `deepest` (past the source's deepest level, cut from its tiles), as far toward the horizon as
+    /// `reach` times the screen center's distance. Called again (a new quality's reach), its tiles are kept. Each frame
+    /// then says which tiles to download (`setVectorTileLoader`'s loader; natively `takeVectorTileWork`)
+    #[wasm_bindgen(js_name = setVectorTileLoading)]
+    pub fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, deepest: u8, reach: f64) {
+        let source = isard_layers::vector_tiles::source::VectorTileSource { first_level, deepest };
+
+        self.map.set_vector_tile_loading(id, source, reach);
+        (self.redraw)();
     }
 
-    /// Shows again tile `key` of a vector tile layer, kept by `removeVectorTile`: false if it is not kept (never, or
-    /// unloaded since)
-    #[wasm_bindgen(js_name = restoreVectorTile)]
-    pub fn restore_vector_tile(&mut self, id: u32, key: u32) -> bool {
-        self.map.restore_vector_tile(id, key)
+    /// The tile `key` of a vector tile layer, asked for by its loader, failed to come (a download, a trap of the
+    /// worker's module): asked again after a pause, its parent drawn meanwhile
+    #[wasm_bindgen(js_name = vectorTileFailed)]
+    pub fn vector_tile_failed(&mut self, id: u32, key: u32) {
+        self.map.vector_tile_failed(id, key, crate::host::now());
+        (self.redraw)();
+    }
+
+    /// The tiles of a vector tile layer are out of date: all of them (`all`: cut again, those drawn staying until
+    /// their new cut is there), or only those kept out of view (restyled: they would come back with the former style)
+    #[wasm_bindgen(js_name = forgetVectorTiles)]
+    pub fn forget_vector_tiles(&mut self, id: u32, all: bool) {
+        self.map.forget_vector_tiles(id, all);
+        (self.redraw)();
+    }
+
+    /// The keys of the tiles a vector tile layer draws, in their order (the picking numbers their features so)
+    #[wasm_bindgen(js_name = vectorTilesDrawn)]
+    #[must_use]
+    pub fn vector_tiles_drawn(&self, id: u32) -> Vec<u32> {
+        self.layer::<VectorLayer>(id)
+            .map(|layer| layer.tiles.iter().map(|(key, _, _)| key).collect())
+            .unwrap_or_default()
+    }
+}
+
+/// What the engine asks of the page for the tiles of a vector tile layer (`setVectorTileLoader`)
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+extern "C" {
+    /// The page's loader of a vector tile layer's tiles
+    #[wasm_bindgen(typescript_type = "VectorTileLoader")]
+    pub type VectorTileLoader;
+
+    /// Downloads and prepares tile `z/x/y`, given back under `key` (`setVectorTileMesh`, `vectorTileFailed`);
+    /// `urgent`: among the first the view wants
+    #[wasm_bindgen(method)]
+    fn load(this: &VectorTileLoader, key: u32, z: u8, x: u32, y: u32, urgent: bool);
+
+    /// The tile `key` is no longer wanted: its request aborted
+    #[wasm_bindgen(method)]
+    fn cancel(this: &VectorTileLoader, key: u32);
+
+    /// The tile `key` was let go by the engine: what the page kept of it goes too
+    #[wasm_bindgen(method)]
+    fn unload(this: &VectorTileLoader, key: u32);
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(typescript_custom_section)]
+const VECTOR_TILE_LOADER: &str = r#"
+/** What loads the tiles of a vector tile layer (`setVectorTileLoader`) */
+export interface VectorTileLoader {
+  /** Downloads and prepares tile `z/x/y`, given back under `key` (`setVectorTileMesh`, `vectorTileFailed`) */
+  load(key: number, z: number, x: number, y: number, urgent: boolean): void;
+  /** The tile `key` is no longer wanted: its request aborted */
+  cancel(key: number): void;
+  /** The tile `key` was let go by the engine: what the page kept of it goes too */
+  unload(key: number): void;
+}
+"#;
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl Engine {
+    /// What downloads and prepares the tiles of a vector tile layer (the page's basemap workers): asked after each
+    /// frame for the tiles to load, cancel and let go
+    #[wasm_bindgen(js_name = setVectorTileLoader)]
+    pub fn set_vector_tile_loader(&mut self, id: u32, loader: VectorTileLoader) {
+        self.vector_loaders.insert(id, loader);
+    }
+
+    /// Hands each vector tile layer's loader what the last frames asked (`take_vector_tile_work`); the loaders of the
+    /// layers removed let go
+    pub(crate) fn send_vector_tile_work(&mut self) {
+        let map = &mut self.map;
+
+        self.vector_loaders.retain(|&id, _| map.vector_tiles.contains_key(&id));
+        for (&id, loader) in &self.vector_loaders {
+            let work = map.take_vector_tile_work(id);
+
+            for key in work.cancel {
+                loader.cancel(key);
+            }
+            for key in work.unload {
+                loader.unload(key);
+            }
+            for load in work.load {
+                let (z, x, y) = isard_layers::vector_tiles::source::key_tile(load.key);
+
+                loader.load(load.node, z, x, y, load.urgent);
+            }
+        }
+    }
+}
+
+/// Natively, the application loads the tiles itself
+#[cfg(not(target_arch = "wasm32"))]
+impl Engine {
+    /// What the frames since the last call ask of the application for the tiles of vector tile layer `id`
+    #[must_use]
+    pub fn take_vector_tile_work(&mut self, id: u32) -> isard_graphic_engine::streaming::Work {
+        self.map.take_vector_tile_work(id)
     }
 }
