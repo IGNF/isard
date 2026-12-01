@@ -71,8 +71,9 @@ export interface Metric {
  * The floors: what repeated runs of one build differ by on a quiet Mac, a frame's worth for the worst frame (16.7 ms
  * at 60 Hz), a tile arriving late for the frames drawn left alone. Set from main against itself (2026-11-20, four runs
  * a side, WebGPU, Apple M5): p95 within 0.1 ms, draws within 6 a frame, frames left alone 0 (180 a playing flow),
- * the main thread within 0.4 ms (measured before perf:main held the CPU clock with a constant one-core load), the heap alive after a collection within 26 MB (vector-night; vector-3d's the
- * same). Raise one when the same build's runs keep differing more.
+ * the main thread within 0.4 ms (measured before perf:main held the CPU clock with a constant one-core load), the
+ * heap alive after a collection within 26 MB (vector-night; vector-3d's the same). Raise one when the same build's
+ * runs keep differing more.
  */
 export const METRICS: Metric[] = [
   { name: 'fps', unit: '', better: 'higher', floor: 3, digits: 0 },
