@@ -1,15 +1,13 @@
 //! The engine's second renderer: Metal without wgpu (#529). It draws the draw lists the layers make
-//! (`isard_core::draw`), through the GPU's memory port (`draw::gpu`), from the same WGSL as `isard-wgpu`
-//! (`draw::shaders`) translated to the Metal Shading Language by naga, on objc2-metal. Its proof: the native scenes
-//! drawn by both renderers and compared image by image.
+//! (`isard_graphic_engine::renderer::draw`) on the Metal backend of `isard-rhi` (its device, its GPU memory, the WGSL
+//! translated to the Metal Shading Language by naga, the pipelines made from their descriptions). Its proof: the
+//! native scenes drawn by both renderers and compared image by image.
 //!
-//! So far: the modules translated, each resource given its slot (`shaders`), compiled on the system's device
-//! (`device`), and the GPU's memory port on it (`memory`); the last two on Apple's systems only.
+//! What stays here walks a frame's graph on Metal (`draw`) and gives the raster sources their images (`raster`); it
+//! goes with the frame function of `isard-graphic-engine::renderer` (slice 5 of the migration,
+//! `docs/contribute/target.md`); Apple's systems only.
 
-#[cfg(target_vendor = "apple")]
-pub mod device;
 #[cfg(target_vendor = "apple")]
 pub mod draw;
 #[cfg(target_vendor = "apple")]
-pub mod memory;
-pub mod shaders;
+pub mod raster;

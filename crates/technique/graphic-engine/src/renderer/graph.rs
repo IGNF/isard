@@ -4,10 +4,9 @@
 //! only what a pass before it wrote (`unwritten`), so that its order can be checked, and a pass whose writes nothing
 //! reads can be left out.
 
-use super::gpu::Image;
+use super::draw::{DrawList, Pass, Resources};
 use super::view::Clip;
-use super::{DrawList, Pass, Resources};
-use crate::view::camera::View;
+use isard_rhi::memory::Image;
 
 /// What a pass reads or writes
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -275,24 +274,26 @@ impl<'a> From<(&'a DrawList, &'a dyn Resources)> for Listed<'a> {
     }
 }
 
-/// A part of a pass drawn: lists in one of the layers' passes, as the node of the graph it draws (`Node::name`) says
+/// A part of a pass drawn: lists in one of the layers' passes, as the node of the graph it draws (`Node::name`) says.
+/// `View` is the camera's view the backend makes the view's uniforms from (`view::ViewUniforms`): the renderer does not
+/// know the camera
 #[derive(Clone)]
-pub struct Part<'a> {
+pub struct Part<'a, View> {
     /// The node it draws
     pub node: &'static str,
     /// The layers' pass its lists are drawn in
     pub pass: Pass,
     /// Its lists, in turn
     pub lists: Vec<Listed<'a>>,
-    /// The copies of the world besides its view (`View::copies`) its repeating lists are drawn again on, each list on
+    /// The copies of the world besides its view its repeating lists are drawn again on, each list on
     /// every copy before the next (the ground of a copy under the layers of the others); empty, its view alone
     pub copies: &'a [View],
 }
 
 /// A pass of a frame as a backend draws it: from its view, into its target or the frame, its parts in turn in one
-/// render pass (the frame, the shadows over it, the lights added on its depth)
+/// render pass (the frame, the shadows over it, the lights added on its depth). `View`: the camera's view (`Part`)
 #[derive(Clone)]
-pub struct Drawn<'a> {
+pub struct Drawn<'a, View> {
     /// What it is drawn from
     pub view: &'a View,
     /// The view is not the camera's (the sun's: `ViewUniforms`' flag)
@@ -302,7 +303,7 @@ pub struct Drawn<'a> {
     /// Drawn into these, single sampled, cleared (`Gpu::target`); None, the frame
     pub target: Option<Target<'a>>,
     /// What is drawn in it, in turn
-    pub parts: Vec<Part<'a>>,
+    pub parts: Vec<Part<'a, View>>,
 }
 
 /// The targets of a pass off the frame: its colors (a depth packed in a color: the sun's map, the camera's depth; a
@@ -411,8 +412,11 @@ mod tests {
     #[test]
     fn the_blocks_are_drawn_in_the_depths_the_frame_the_lights_and_the_ids() {
         // An extrusion layer's and a vector style's alike
-        for source in [crate::draw::Blocks::Batches, crate::draw::Blocks::Tiles] {
-            let passes = crate::draw::Material::Blocks {
+        for source in [
+            crate::renderer::draw::Blocks::Batches,
+            crate::renderer::draw::Blocks::Tiles,
+        ] {
+            let passes = crate::renderer::draw::Material::Blocks {
                 translucent: false,
                 source,
             }

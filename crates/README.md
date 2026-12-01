@@ -11,10 +11,14 @@ architecture in the same repository:
     columns, their MapLibre style) and [`services`](domain/services/) (geocoding, routes, altitudes, catalogs, the
     Géoplateforme's by default);
   - [`technique/`](technique/): how to draw or compute, without knowing what a map is; today
-    [`graphic-engine`](technique/graphic-engine/) (the protobuf reader, a vector tile's styles packed into texels) and
+    [`graphic-engine`](technique/graphic-engine/) (the protobuf reader, the geometry made ready for the GPU, the
+    renderer's draw lists, materials and frame graph, the WGSL of every module, a vector tile's styles packed into
+    texels) and
     [`data`](technique/data/) (the style of each feature, per primitive);
   - [`systems/`](systems/): what touches the outside (network, files, clock, threads, GPU, browser); today
-    [`system`](systems/system/) (the `Fetch` and `Clock` ports, the browser's and the native implementations).
+    [`system`](systems/system/) (the `Fetch` and `Clock` ports, the browser's and the native implementations) and
+    [`rhi`](systems/rhi/) (the GPU's memory port and the description of pipelines, its backends `wgpu` and `metal` as
+    features).
 
   A level depends only on its own and on those below it, domain → technique → systems (`bun run lint`). Each notion
   arrives in its level's folder as it is ported.
@@ -47,7 +51,7 @@ then, a fix goes to today's place, and a new feature follows [the transition rul
 | read a new 3D Tiles format or extension | `legacy/crates/tiles3d/src/decode/` (the content), `legacy/crates/tiles3d/src/tileset/` (the tree) | `isard-layers::city`; glTF, Draco, KTX2 in `isard-graphic-engine::formats` |
 | change point clouds | `legacy/crates/lidar/src/`, `packages/typescript/src/lidar/` | `isard-layers::lidar` |
 | change the camera, a flat view, the tiles in view | `legacy/crates/core/src/view/camera.rs`, `legacy/crates/core/src/view/tiles.rs` | `isard-map::camera`; the tiles in view in the `SpatialTree` (`isard-graphic-engine::spatial`, `streaming`) |
-| draw a new layer over the ground | its state and draw lists in `legacy/crates/scene/src/<trade>/`, its WGSL in `legacy/crates/core/src/draw/shaders/`, its page API in `legacy/crates/renderers/wgpu/src/render/layers/` | its data type in `isard-layers`; its drawing in `isard-graphic-engine::scene` and `renderer` |
+| draw a new layer over the ground | its state and draw lists in `legacy/crates/scene/src/<trade>/`, its material in `crates/technique/graphic-engine/src/renderer/material.rs`, its WGSL in `crates/technique/graphic-engine/src/shaders/`, its page API in `legacy/crates/renderers/wgpu/src/render/layers/` | its data type in `isard-layers`; its drawing in `isard-graphic-engine::scene` and `renderer` |
 | add a public option, setter or getter | declared in Rust and generated (`bun run api`; the skill `generated-api`) | the same |
 | move work off the main thread | a basemap worker's job (`packages/typescript/src/workers/`, the skill `add-a-worker-message`) or a module behind a `module` feature | the `Tasks` port of `isard-system` |
 

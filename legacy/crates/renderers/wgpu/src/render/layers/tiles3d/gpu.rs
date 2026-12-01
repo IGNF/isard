@@ -7,9 +7,9 @@
 #[cfg(target_arch = "wasm32")]
 use super::Images;
 #[cfg(target_arch = "wasm32")]
-use crate::render::draw::memory::Memory;
+use isard_rhi::wgpu::memory::Memory;
 #[cfg(target_arch = "wasm32")]
-use crate::render::shared::mips::Mips;
+use isard_rhi::wgpu::mips::Mips;
 #[cfg(target_arch = "wasm32")]
 use isard_scene::city::meshes::Mesh as SceneMesh;
 #[cfg(target_arch = "wasm32")]

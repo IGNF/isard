@@ -32,13 +32,13 @@ pub struct Layout(usize);
 
 impl Layout {
     /// A fill's color
-    pub const FILL: Self = Self(1);
+    pub const FILL: Self = Self(isard_graphic_engine::shaders::FILL_TEXELS);
     /// A line's color and width
-    pub const LINE: Self = Self(3);
+    pub const LINE: Self = Self(isard_graphic_engine::shaders::LINE_TEXELS);
     /// A block's color, height and base height
-    pub const EXTRUSION: Self = Self(5);
+    pub const EXTRUSION: Self = Self(isard_graphic_engine::shaders::EXTRUSION_TEXELS);
     /// A circle's colors, radius and stroke width
-    pub const CIRCLE: Self = Self(6);
+    pub const CIRCLE: Self = Self(isard_graphic_engine::shaders::CIRCLE_TEXELS);
     /// A vector tile's feature: packed by the renderer (`isard_graphic_engine::renderer::feature_texels`), never from
     /// `FLOATS`
     pub const VECTOR: Self = Self(isard_graphic_engine::renderer::FEATURE_TEXELS);

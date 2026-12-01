@@ -1,5 +1,7 @@
-//! The GPU of a map: the device, its queue, the frame's target and its configuration: a canvas (WebGPU), a window, or a
-//! texture of its own (headless)
+//! A wgpu device and what it draws into: its queue, the frame's target and its configuration (a canvas in WebGPU, a
+//! window, or a texture of its own, headless), the frame's depth and its samples.
+//!
+//! Systems level, wgpu's side: it knows no layer and no frame of the map.
 
 /// What the frame is drawn into
 pub enum Target {
@@ -11,6 +13,7 @@ pub enum Target {
 
 /// The frame's color in the target: presented once drawn when it is a surface's
 pub struct FrameTexture {
+    /// Its view, drawn into
     pub view: wgpu::TextureView,
     surface: Option<wgpu::SurfaceTexture>,
 }
@@ -25,9 +28,12 @@ impl FrameTexture {
 }
 
 /// A device and what it draws into
-pub struct Gpu {
+pub struct Device {
+    /// The device: what makes the GPU's objects
     pub device: wgpu::Device,
+    /// Its queue: what writes them and sends the frames
     pub queue: wgpu::Queue,
+    /// What the frame is drawn into
     pub target: Target,
     /// The target's format and size
     pub config: wgpu::SurfaceConfiguration,
@@ -41,15 +47,17 @@ pub struct Gpu {
     pub float_targets: bool,
     /// Samples a pixel of the frame (4 multisampled, 1 not), and the multisampled color resolved into the target
     pub samples: u32,
+    /// The frame's multisampled color, resolved into the target (none single sampled)
     pub msaa: Option<wgpu::TextureView>,
 }
 
 /// The format of a headless target: its pixels read back as they are
 pub const HEADLESS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-impl Gpu {
+impl Device {
     /// The device of `instance` drawing into `surface` (a canvas, a window), or headless into a texture of its own,
-    /// `size` device pixels; `limits`: those it asks for
+    /// `size` device pixels; `limits`: those it asks for; `report`: what is told of an error the GPU finds later (a
+    /// page's shader that does not compile, a misuse), never a panic
     ///
     /// # Errors
     ///
@@ -59,6 +67,7 @@ impl Gpu {
         surface: Option<wgpu::Surface<'static>>,
         (width, height): (u32, u32),
         (antialias, limits): (bool, wgpu::Limits),
+        report: fn(&str),
     ) -> Result<Self, String> {
         let (width, height) = (width.max(1), height.max(1));
         let adapter = instance
@@ -92,10 +101,7 @@ impl Gpu {
             })
             .await
             .map_err(|e| e.to_string())?;
-        // An error of the GPU (a page's shader that does not compile, a misuse) reported, never a panic
-        device.on_uncaptured_error(std::sync::Arc::new(|error| {
-            crate::host::error(&format!("isard: {error}"));
-        }));
+        device.on_uncaptured_error(std::sync::Arc::new(move |error| report(&format!("isard: {error}"))));
 
         let (target, format, alpha_mode) = match surface {
             Some(surface) => {
@@ -212,44 +218,6 @@ impl Gpu {
             }),
         }
     }
-}
-
-/// Runs `make`, which creates GPU objects, and returns the exception the browser's WebGPU threw instead of letting it
-/// through.
-///
-/// A WebGPU call throws at once when the browser cannot read its descriptor (a `TypeError`: Firefox 146 refused a
-/// missing group in a pipeline layout). wgpu does not catch it, and with `panic = "abort"` a JavaScript exception
-/// crosses Rust without running destructors: the export that made the call never releases its borrow of `Engine`, and
-/// every later call fails with "recursive use of an object". `Function::call0` catches, so the exception comes back
-/// as an `Err` that the export returns once its borrow is released. What `make` held when the exception was thrown
-/// is leaked; a `OnceCell` whose initialization was interrupted stays empty and is tried again.
-///
-/// Errors the GPU finds later (validation, out of memory) do not throw: they go to `on_uncaptured_error`.
-#[cfg(target_arch = "wasm32")]
-pub(crate) fn catching<T>(make: impl FnOnce() -> T) -> Result<T, crate::host::Error> {
-    use wasm_bindgen::JsCast;
-
-    let mut make = Some(make);
-    let mut value = None;
-    let mut run = || value = make.take().map(|make| make());
-    let call = wasm_bindgen::closure::ScopedClosure::<dyn FnMut()>::borrow_mut_aborting(&mut run);
-
-    call.as_ref()
-        .unchecked_ref::<js_sys::Function>()
-        .call0(&wasm_bindgen::JsValue::NULL)?;
-    drop(call);
-
-    Ok(value.expect("call0 returned normally, so the closure ran to its end"))
-}
-
-/// Runs `make`: natively, wgpu reports its errors without throwing
-#[cfg(not(target_arch = "wasm32"))]
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "the same call as the browser's, which may throw"
-)]
-pub(crate) fn catching<T>(make: impl FnOnce() -> T) -> Result<T, crate::host::Error> {
-    Ok(make())
 }
 
 /// A headless target at a size: drawn into, its pixels copied out

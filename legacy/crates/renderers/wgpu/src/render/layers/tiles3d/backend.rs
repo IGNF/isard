@@ -4,7 +4,7 @@
 
 use super::draw::Pipelines;
 use super::gpu::GpuMesh;
-use crate::render::draw::memory::Memory;
+use isard_rhi::wgpu::memory::Memory;
 use std::rc::Rc;
 use tiles3d::decode::Mesh;
 #[cfg(target_arch = "wasm32")]

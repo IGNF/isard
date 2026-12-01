@@ -198,6 +198,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   longer cut again at the next update. The engine's `removeVectorTile`, `restoreVectorTile` are replaced by
   `setVectorTileLoading`, `setVectorTileLoader`, `vectorTileFailed`, `forgetVectorTiles` and `vectorTilesDrawn`;
   `setVectorTileMesh` says whether it took the tile.
+- The GPU interface in its own crate, `isard-rhi` (`crates/systems/rhi`): the GPU's memory port (`memory::Gpu`, its
+  handles, `Slots`, `Group`) and a pipeline's description (`pipeline`: vertices, steps, depth, stencil, blending),
+  with the backends as features, `wgpu` (its device and frame target, the memory port, a description as wgpu's states)
+  and `metal` (the WGSL translated by naga, the device, the memory port, a description as Metal's states). The
+  renderer's draw lists, materials, frame graph, compute kernels, custom materials and view uniforms are
+  `isard-graphic-engine::renderer`'s, every WGSL module `isard-graphic-engine::shaders`', validated as WebGPU takes it
+  and translated to Metal by one test. `isard-core`'s `draw` keeps what comes from its camera and tiles; `isard-metal`
+  keeps the walk of a frame's graph on Metal. Nothing drawn changes: wgpu's and Metal's pictures of the native scenes
+  are the same, and `isard draws` prints the same lists (two module names in its headers).
 
 ### Fixed
 

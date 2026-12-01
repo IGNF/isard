@@ -28,11 +28,12 @@ impl Engine {
 
         let instance = wgpu::Instance::new(descriptor);
         let surface = instance.create_surface(window).map_err(|e| e.to_string())?;
-        let gpu = block_on(crate::gpu::Gpu::new(
+        let gpu = block_on(isard_rhi::wgpu::device::Device::new(
             &instance,
             Some(surface),
             (width, height),
             (antialias, wgpu::Limits::downlevel_defaults()),
+            crate::host::error,
         ))?;
 
         Ok(Self::with_gpu(gpu, redraw))
@@ -56,11 +57,12 @@ impl Engine {
         descriptor.backends = wgpu::Backends::PRIMARY;
 
         let instance = wgpu::Instance::new(descriptor);
-        let gpu = block_on(crate::gpu::Gpu::new(
+        let gpu = block_on(isard_rhi::wgpu::device::Device::new(
             &instance,
             None,
             (width, height),
             (antialias, wgpu::Limits::downlevel_defaults()),
+            crate::host::error,
         ))?;
         let mut engine = Self::with_gpu(gpu, redraw);
 
@@ -77,7 +79,7 @@ impl Engine {
     /// The last frame drawn: RGBA8, rows from the top; None but headless
     #[must_use]
     pub fn read_frame(&self) -> Option<Image> {
-        let crate::gpu::Target::Texture(texture) = &self.gpu.target else {
+        let isard_rhi::wgpu::device::Target::Texture(texture) = &self.gpu.target else {
             return None;
         };
         let (device, queue) = (&self.gpu.device, &self.gpu.queue);
@@ -107,9 +109,9 @@ impl Engine {
         );
         queue.submit([encoder.finish()]);
 
-        let mapped = crate::engine::Mapped::default();
+        let mapped = isard_rhi::wgpu::memory::Mapped::default();
 
-        crate::engine::map_to_read(&buffer, &mapped);
+        isard_rhi::wgpu::memory::map_to_read(&buffer, &mapped);
         device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
         if mapped.get() != Some(true) {
             return None;

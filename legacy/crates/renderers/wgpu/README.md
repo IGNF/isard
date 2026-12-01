@@ -36,7 +36,7 @@ flowchart TB
     the native one (`native`, with `Engine::headless`); `js.rs` the JavaScript values the web adapter returns. The
     exports taking or returning JavaScript values are in `#[cfg(target_arch = "wasm32")]` blocks, the others plain
     methods natively.
-  - `render/shaders.rs`: every WGSL module made there alone, from the core's sources (`isard_core::draw::shaders`,
+  - `render/shaders.rs`: every WGSL module made there alone, from the core's sources (`isard_graphic_engine::shaders`,
     one source for every renderer), validated by naga in its tests as WebGPU takes them.
   - `engine.rs` and `engine/`: the engine, the camera, the settings, the frame loop, the sun's shadows (`scene`), the
     GPU timings; grouped by role: `picking` (`pick`, `surface`), `analysis` (`viewshed`, `sights`, `clip`), `media`
@@ -54,18 +54,17 @@ flowchart TB
       the splats' sort and projection from the scene's dispatches; the stand-in parents sorted by the stencil, `Stencil::Level`, `FramePass::own_stencil`), `models`
       (glTF models instanced, their textures uploaded by `tiles3d::gpu`), `points` (point clouds: quads, the Eye-Dome Lighting
       drawn off the frame then laid over it; `points/copc` the COPC layer), `shader` (the page's API over the scene's
-      custom layer, `isard_scene::custom`, its material the core's `draw::custom`: the same layer natively), `custom` (the page's own drawing).
+      custom layer, `isard_scene::custom`, its material the renderer's `isard_graphic_engine::renderer::custom`: the same layer natively), `custom` (the page's own drawing).
     - `passes/`, what is drawn once a frame around the layers: `backdrop` (the scene's, `isard_scene::backdrop`:
       space, the plane's sky, the globe's sphere, from their materials; the raster layers' polar caps over it),
       `effects` (post-processing), `depth_copy` (the pipeline of the camera's depth copied, `isard_scene::depth_copy`).
-    - `shared/`, what the layers share: `view` (the view's uniforms, `isard_core::draw::view`, bound as group 0 of
+    - `shared/`, what the layers share: `view` (the view's uniforms, `isard_graphic_engine::renderer::view`, bound as group 0 of
       every pipeline), `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the
       depth bias, the relief through a page table; its uniforms and page tables on the memory port, the tables
       `Gpu::grid`s sized by the extent; a raster source read through the core's `TilePool`, its pool bound by handle,
-      `draw::gpu::Image`, kept by `render::draw::memory`, made by `Gpu::array` and written by `Gpu::write_array`, the
-      host's images copied in by the engine), `draped`, `table` (the tables read with `textureLoad`), `grid`,
-      `mips` (mipmaps drawn on the GPU), `inputs` (the ground layers' textures; their uniforms laid out by
-      `isard_core::draw::inputs`).
+      `isard_rhi::memory::Image`, kept by `isard_rhi::wgpu::memory`, made by `Gpu::array` and written by
+      `Gpu::write_array`, the host's images copied in by the engine: `raster::HostImages`), `draped`, `grid`, `inputs` (the ground layers' textures; their uniforms laid out by
+      `isard_graphic_engine::shaders::inputs`).
   - `render::Shared` (`engine.shared`): the groups' layouts, the empty textures, the pipelines of each kind of layer,
     made once with its first layer.
   - `layer.rs`: `Layer::place` (labels), `Layer::prepare` (load, write buffers), `Layer::offscreen` (its own targets,
@@ -74,33 +73,31 @@ flowchart TB
     depth not kept past it. The stencil (`engine::FramePass`): a layer drawing each pixel once (translucent lines)
     takes a reference of its own (`stencil_reference`: no clear needed), a shadow volume asks for a clear stencil
     (`clear_stencil`: 0 drawn over the screen, `render::stencil_clear`, only if a reference was used since).
-  - `render/draw.rs`: the draw lists' backend. A layer whose `prepare` makes a draw list (`isard_core::draw::DrawList`:
+  - `render/draw.rs`: the draw lists' backend. A layer whose `prepare` makes a draw list (`isard_graphic_engine::renderer::draw::DrawList`:
     draws of a material, their mesh and bindings by handle, their ranges, the passes it takes part in; `Layer::draws`)
     encodes nothing itself: `render::draw::encode` encodes its list in each pass (the defaults of `Layer::encode`,
     `encode_depth`, `encode_lights`, `encode_pick`), each material with its pipelines (`render::draw::Materials`,
     `draw/blocks.rs`), each handle resolved by the layer (`render::draw::Resources`, kept in a `Store`). The
     extrusions and the vector tiles' blocks are drawn so (#501): a vector layer encodes the part of its list of one
     sublayer at a time (`render::draw::encode_part`), between its fills and lines, its tiles' groups bound at the
-    sublayer's dynamic offsets; the frame's passes, what each reads and writes, in `isard_core::draw::graph`, the frame
+    sublayer's dynamic offsets; the frame's passes, what each reads and writes, in `isard_graphic_engine::renderer::graph`, the frame
     walked from its order (`graph::ORDER`, `engine::frame::encode`: a node at a time). The nodes the scene describes
     come from its walk (`isard_scene::graph::walk`, as `isard-metal` draws them): the sun's map and the camera's depth
     into the graph's targets (`graph::Targets`), the frame's lists in their order, the night's lights. What the scene
-    does not describe yet stands in its place as the backend's part (`isard_core::draw::Placeholder`: the relief's
+    does not describe yet stands in its place as the backend's part (`isard_graphic_engine::renderer::draw::Placeholder`: the relief's
     ground, a stack of rasters, a layer drawing through its hooks), the walk giving its place and its passes.
-  - `render/draw/memory.rs`: the GPU's memory port (`isard_core::draw::gpu::Gpu`) on wgpu, in `Shared`: the buffers and
-    tables the layers hold by handle (the feature tables, the extrusions' meshes, uniforms and anchors, a network's
-    node values, the vector tiles' meshes, the ground's instances, a raster source's pool), looked
-    up while a pass is encoded (nothing is made then: `Memory::objects` is borrowed), the groups binding them made and
-    kept by `GroupKey`. What the layers gave back is freed at the start of a frame (`Engine::begin_frame`), by every
-    way a frame is drawn (`render`, an immersive session's eyes): a way of drawing that skips it would keep every
-    object given back.
-  - `render/draw/groups.rs`: the groups of a draw made from their description (`isard_core::draw::Group`: its own
-    uniforms, its slots' objects by number), as a layer on the core's `draw::Resources` gives them (`Bindings`, by
+  - The GPU's memory port on wgpu is `isard-rhi`'s (`isard_rhi::wgpu::memory::Memory`, in `Shared`): the buffers and
+    tables the layers hold by handle, looked up while a pass is encoded, the groups binding them made and kept by
+    `GroupKey`. What the layers gave back is freed at the start of a frame (`Engine::begin_frame`), by every way a
+    frame is drawn (`render`, an immersive session's eyes): a way of drawing that skips it would keep every object
+    given back. The device and the frame's target are `isard_rhi::wgpu::device::Device`.
+  - `render/draw/groups.rs`: the groups of a draw made from their description (`isard_rhi::memory::Group`: its own
+    uniforms, its slots' objects by number), as a layer on the renderer's `draw::Resources` gives them (`Bindings`, by
     material: the extrusions', the vector tiles', the ground's). The layer holds no wgpu group: another backend makes its
     own from the same description.
-  - `render/draw/steps.rs`: a material's pipelines made from its description alone (`isard_core::draw::material`: its
-    vertex buffers, faces, steps per pass, depth, stencil, blending), as `isard-metal` makes its own: the blocks', the
-    vector tiles' and the ground's.
+  - `render/draw/steps.rs`: a material's pipelines made from its description alone (`isard_graphic_engine::renderer::material`:
+    its vertex buffers, faces, steps per pass, depth, stencil, blending, as wgpu takes them: `isard_rhi::wgpu::pipeline`),
+    as `isard-metal` makes its own: the blocks', the vector tiles' and the ground's.
 - The sun's shadows and the night (the scene's, `isard_scene::shadows`, drawn by `engine/scene.rs` with its targets;
   `scene.wgsl`): the solid scene's depth from the sun (a depth
   map read by comparison) and from the camera (its depth packed in a color, `view.wgsl`'s `fragment_depth`) before the

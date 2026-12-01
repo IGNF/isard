@@ -3,7 +3,7 @@
 //! drawn into the scene's depth too: it casts the sun's shadows and hides the labels behind it. A custom layer draws
 //! with the page's own `GPUDevice`; this one hands the engine the shader and the buffers instead.
 //!
-//! The layer is the scene's (`isard_scene::custom::CustomLayer`), its material the core's (`isard_core::draw::custom`),
+//! The layer is the scene's (`isard_scene::custom::CustomLayer`), its material the core's (`isard_graphic_engine::renderer::custom`),
 //! as a native host's: the same WGSL drawn by any backend. This module is its page's API.
 //!
 //! The page's WGSL defines `@vertex fn vertex(v: Vertex) -> …` and `@fragment fn fragment(…) -> @location(0) vec4f`.
@@ -12,13 +12,13 @@
 //! the layer's anchor, in metres east, north, up, to the view's local frame, made in f64 relative to the camera; the
 //! canvas, the time, the pixel ratio, the zoom), `isard_clip(p)` (through the view drawn: the camera's, the sun's, a
 //! probe's), `isard_color(color, feature)` (the color, or in the picking pass the feature's), and the page's uniforms
-//! and textures (`isard_core::draw::inputs`).
+//! and textures (`isard_graphic_engine::shaders::inputs`).
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use glam::DVec3;
-use isard_core::draw::custom::{CustomBlend, CustomMaterial, CustomTopology};
-use isard_core::draw::gpu::{ArrayFormat, Gpu};
+use isard_graphic_engine::renderer::custom::{CustomBlend, CustomMaterial, CustomTopology};
+use isard_rhi::memory::{ArrayFormat, Gpu};
 use isard_scene::custom::CustomLayer;
 use wasm_bindgen::prelude::*;
 
@@ -54,11 +54,21 @@ impl Layer for CustomLayer {
         isard_engine::layer::SceneLayer::prepare(self, &frame.scene())
     }
 
-    fn draws(&self) -> Option<(&isard_core::draw::DrawList, &dyn crate::render::draw::Resources)> {
+    fn draws(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn crate::render::draw::Resources,
+    )> {
         Some((isard_engine::layer::SceneLayer::list(self).0, self))
     }
 
-    fn scene_draws(&self) -> Option<(&isard_core::draw::DrawList, &dyn isard_core::draw::Resources)> {
+    fn scene_draws(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
         Some(isard_engine::layer::SceneLayer::list(self))
     }
 }
@@ -263,7 +273,7 @@ impl Engine {
 }
 
 /// The custom layers of a host in Rust (a native app): an application's own WGSL drawn as any layer
-/// (`isard_core::draw::custom`), the page's shader layers the same
+/// (`isard_graphic_engine::renderer::custom`), the page's shader layers the same
 impl Engine {
     /// A custom layer of `material` at `anchor` (longitude, latitude in degrees, altitude in metres above the
     /// ellipsoid); its id. Its attributes, indices and uniforms given through `wgsl_layer_mut`

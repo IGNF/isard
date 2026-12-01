@@ -6,8 +6,9 @@
 
 use crate::frame::Frame;
 use crate::overlay::Overlay;
-use isard_core::draw::gpu::{Buffer, Gpu, Table, TableFormat};
-use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Passes, Resources, Span};
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
+use isard_rhi::memory::{Buffer, Gpu, Table, TableFormat};
+use isard_rhi::memory::{Group, Handle};
 use isard_weather::flow::{Flow, Spawn};
 
 /// Most speeds (and their colors) a style holds: as many as `flow.wgsl` reads

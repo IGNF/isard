@@ -1,5 +1,5 @@
-//! The GPU's memory port (`isard_core::draw::gpu::Gpu`) on Metal, as `isard-wgpu`'s `render::draw::memory` on wgpu:
-//! the buffers and tables the layers hold by handle, kept here in the core's slots, looked up when a pass is encoded
+//! The GPU's memory port (`memory::Gpu`) on Metal, as `wgpu::memory` on wgpu: the buffers and tables the layers hold
+//! by handle, kept here in slots (`memory::Slots`), looked up when a pass is encoded
 //! (`objects`), freed once given back (`release`, at the start of a frame).
 //!
 //! A buffer made with its bytes is shared with the CPU and never written again; the uniforms and the tables live in the
@@ -8,12 +8,11 @@
 //! flight never sees the next one's writes (what wgpu's `queue.write_buffer` and `write_texture` do). Metal's command
 //! buffers keep what they use alive: an object freed here while a frame still reads it lives until that frame ends.
 
-use crate::device::Device;
-use isard_core::draw::gpu::{
-    self, ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, Gpu, Image, ImageLevel, Object, Released,
-    TABLE_WIDTH, Table, TableFormat, TargetFormat, table_size,
+use super::device::Device;
+use crate::memory::{
+    self, ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, Gpu, Handle, Image, ImageLevel, Object, Released,
+    Slots, TABLE_WIDTH, Table, TableFormat, TargetFormat, table_size,
 };
-use isard_core::draw::{Handle, Slots};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{
@@ -39,7 +38,7 @@ const MAX_LAYERS: u32 = 2048;
 pub struct Objects {
     buffers: Slots<MetalBuffer>,
     tables: Slots<MetalTexture>,
-    /// The textures the backend made itself, kept by handle (`gpu::Image`): the arrays of the raster sources' tiles
+    /// The textures the backend made itself, kept by handle (`memory::Image`): the arrays of the raster sources' tiles
     images: Slots<MetalTexture>,
     /// The reads asked (`Gpu::read`): the image and its region, then the copy on its way back
     reads: Slots<Reading>,
@@ -376,7 +375,7 @@ impl Gpu for Memory {
         let objects = self.objects();
         let texture = objects.table(table);
 
-        for write in gpu::table_writes_from(table, row, bytes).into_iter().flatten() {
+        for write in memory::table_writes_from(table, row, bytes).into_iter().flatten() {
             self.copy(write.bytes, |encoder, staging| {
                 // SAFETY: the staging buffer holds `rows` rows of `width` entries, within the table (`table_writes`
                 // cuts them to its size); Metal's command buffer keeps both alive
@@ -713,19 +712,19 @@ impl Gpu for Memory {
         });
     }
 
-    fn read(&self, image: &Image, region: (u32, u32, u32, u32)) -> isard_core::draw::gpu::Read {
+    fn read(&self, image: &Image, region: (u32, u32, u32, u32)) -> memory::Read {
         let Handle(id) = self
             .objects
             .borrow_mut()
             .reads
             .insert(Reading::Asked(image.object(), region));
 
-        isard_core::draw::gpu::Read::new(id, self.released.clone())
+        memory::Read::new(id, self.released.clone())
     }
 
     /// Once the commands that copied it are done (`encode_reads`), its bytes; None before, without waiting. A read no
     /// commands have copied yet is copied by commands of its own, sent now: taken once they are done
-    fn take(&self, read: &isard_core::draw::gpu::Read) -> Option<Result<Vec<u8>, String>> {
+    fn take(&self, read: &memory::Read) -> Option<Result<Vec<u8>, String>> {
         let id = Handle(read.id());
         let asked = matches!(self.objects.borrow().reads.get(id)?, Reading::Asked(..));
 
@@ -781,7 +780,8 @@ impl Gpu for Memory {
 }
 
 /// The pixel format of a target of `format`
-pub(crate) const fn pixel_format(format: TargetFormat) -> MTLPixelFormat {
+#[must_use]
+pub const fn pixel_format(format: TargetFormat) -> MTLPixelFormat {
     match format {
         TargetFormat::Packed | TargetFormat::Colors => MTLPixelFormat::RGBA8Unorm,
         // A layer's own depth off the frame: the pipelines' one depth format (its stencil unused)
@@ -789,13 +789,6 @@ pub(crate) const fn pixel_format(format: TargetFormat) -> MTLPixelFormat {
         TargetFormat::Ids => MTLPixelFormat::R32Uint,
         TargetFormat::Heat => MTLPixelFormat::RGBA16Float,
         TargetFormat::GroundPoints => MTLPixelFormat::RG32Uint,
-    }
-}
-
-/// A host's decoded image (RGBA8, straight alpha) written into a raster pool's slot (`isard_engine::raster`)
-impl isard_engine::raster::Uploads for Memory {
-    fn copy_image(&self, image: &isard_engine::host::Image, (pool, slot): (&Image, u32), _size: u32) {
-        self.write_array(pool, slot, image.pixels());
     }
 }
 

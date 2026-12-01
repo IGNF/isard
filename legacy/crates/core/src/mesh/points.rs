@@ -25,6 +25,11 @@ pub struct Point {
     pub feature: u32,
 }
 
+const _: () = assert!(
+    size_of::<Point>() == isard_graphic_engine::renderer::material::POINT_BYTES as usize,
+    "a vector tile's circle as the renderer's material reads it"
+);
+
 impl Point {
     /// A point at `offset` from the origin
     #[must_use]

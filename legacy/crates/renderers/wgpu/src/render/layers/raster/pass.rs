@@ -8,9 +8,9 @@ use crate::render::Shared;
 use crate::render::draw::groups;
 use crate::render::draw::steps::Steps;
 use crate::render::shared::grid::Grid;
-use isard_core::draw::{Material, Pass};
-use isard_core::raster::INSTANCE;
 use isard_core::view::camera::View;
+use isard_graphic_engine::renderer::draw::{Material, Pass};
+use isard_graphic_engine::renderer::material::INSTANCE;
 use isard_scene::ground::{Ground, indices};
 use std::ops::Range;
 use std::rc::Rc;
@@ -248,7 +248,7 @@ pub(crate) fn empty(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu:
             size: wgpu::Extent3d {
                 width: 1,
                 height: 1,
-                depth_or_array_layers: crate::render::array_layers(1),
+                depth_or_array_layers: isard_rhi::wgpu::memory::array_layers(1),
             },
             mip_level_count: 1,
             sample_count: 1,

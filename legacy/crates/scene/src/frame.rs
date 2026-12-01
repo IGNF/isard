@@ -2,9 +2,9 @@
 //! it, the night, the images the backend makes for the frame, and the GPU's memory to write into. Made by the backend each frame (and for each layer: its drape);
 //! no GPU object in it but the memory's port.
 
-use isard_core::draw::gpu::{Gpu, Object};
 use isard_core::draw::overlay::TilePool;
 use isard_core::view::camera::{Camera, View};
+use isard_rhi::memory::{Gpu, Object};
 
 /// A frame, as the scene's layers prepare it
 #[derive(Clone, Copy)]

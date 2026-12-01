@@ -2,8 +2,8 @@
 //! ground, laid on the ground…), its loading (the tiles held, unloaded, cached) and what picking asks it on the CPU.
 //! A renderer's layer adds its hooks over it (`isard-wgpu`'s `Layer: LayerState`): its preparation, its draws, its
 //! passes
-use isard_core::draw::{DrawList, Pass, Resources};
 use isard_core::loading::Unloadable;
+use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
 
 /// A host's layer wrapping a scene's layer (`$field`: its field holding it) with what its host adds (a renderer's
 /// sorting, a page's callback, a loading): its state the scene layer's, every method of `LayerState` forwarded
@@ -396,8 +396,8 @@ pub trait SceneLayer: LayerState {
     fn dispatches(
         &self,
     ) -> Option<(
-        &isard_core::draw::compute::DispatchList,
-        &dyn isard_core::draw::compute::Dispatched,
+        &isard_graphic_engine::renderer::compute::DispatchList,
+        &dyn isard_graphic_engine::renderer::compute::Dispatched,
     )> {
         None
     }

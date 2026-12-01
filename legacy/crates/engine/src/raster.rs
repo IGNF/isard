@@ -29,8 +29,6 @@ use crate::host::{Abort, Aborts, Fetch, TileLoader};
 use crate::loading::LoadingProfile as Loading;
 use blank::Blank;
 use glam::DVec2;
-use isard_core::draw::gpu::Gpu;
-use isard_core::draw::gpu::Image;
 use isard_core::draw::overlay::TilePool;
 use isard_core::raster::cache::{Motion, Sample};
 use isard_core::raster::mask::{Cover, Mask};
@@ -38,6 +36,8 @@ use isard_core::raster::{DESCENDANT_LEVELS, TILE, data};
 use isard_core::relief;
 use isard_core::view::camera::View;
 use isard_core::view::tiles::{self, TileId};
+use isard_rhi::memory::Gpu;
+use isard_rhi::memory::Image;
 use isard_scene::ground::{Clock, GroundSource, Look};
 use isard_scene::raster::mask::Job;
 use isard_scene::raster::{Kind, RasterTiles};
@@ -188,7 +188,10 @@ pub const UNCLIPPED: [f32; 2] = [-1e9, 1e9];
 
 /// The backend's memory as a raster source writes it: the GPU's (`Gpu`), and a host's decoded image copied into a slot
 /// of a pool (a browser's image bitmap, a native app's pixels)
-pub trait Uploads: Gpu {
+pub trait Uploads {
+    /// The GPU's memory the source's altitudes are written into
+    fn gpu(&self) -> &dyn Gpu;
+
     /// Copies `image` into slot `slot` of the array `pool`, `size` pixels square, straight alpha
     fn copy_image(&self, image: &crate::host::Image, slot: (&Image, u32), size: u32);
 }
@@ -372,7 +375,7 @@ impl<C> RasterSource<C> {
             // Where the relief's coverage stops, its coarser tile goes on
             Pixels::Heights(heights) => {
                 relief::fill_no_data(heights, tile, self.tiles.cache().ancestor_heights(tile));
-                self.tiles.install_heights(memory, tile, heights, (frame, now));
+                self.tiles.install_heights(memory.gpu(), tile, heights, (frame, now));
                 return;
             }
             // Already there, or every slot held by this frame: the tile is let go (the plan asks for it again once
@@ -666,7 +669,7 @@ impl<C> RasterSource<C> {
 
     /// The slots the mask changed since the last frame, cleared or cut after their copies: the scene's lists of the
     /// frame (`isard_scene::raster::mask`), drawn into the pool before anything reads it (`Engine::encode_masks`)
-    pub fn prepare_mask(&mut self, gpu: &dyn isard_core::draw::gpu::Gpu) {
+    pub fn prepare_mask(&mut self, gpu: &dyn isard_rhi::memory::Gpu) {
         let side = self.options.size as u32;
 
         self.tiles.masks_mut().prepare(gpu, side);

@@ -7,8 +7,8 @@ use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use crate::render::Shared;
 use crate::render::draw::steps::Steps;
-use isard_core::draw::{DrawList, Material};
 use isard_engine::layer::SceneLayer;
+use isard_graphic_engine::renderer::draw::{DrawList, Material};
 pub use isard_scene::data::lines::LineLayer as SceneLines;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -63,7 +63,7 @@ impl Pipelines {
                     },
                     count: None,
                 },
-                crate::render::shared::table::layout_entry(1),
+                isard_rhi::wgpu::table::layout_entry(1),
             ],
         });
         let pipeline_layout = shared.pipeline_layout(
@@ -77,9 +77,9 @@ impl Pipelines {
             super::parts::PartsPipeline::new(
                 device,
                 &crate::render::shaders::module(device, &MATERIALS[0].shader()),
-                &[Some(crate::render::draw::steps::buffer(
+                &[Some(isard_rhi::wgpu::pipeline::buffer(
                     &pieces,
-                    &crate::render::draw::steps::attributes(&pieces),
+                    &isard_rhi::wgpu::pipeline::attributes(&pieces),
                 ))],
                 &shared.overlay_layout,
             )
@@ -127,18 +127,6 @@ impl std::ops::DerefMut for LineLayer {
     }
 }
 
-/// A buffer of `usage` holding `bytes` (at least 4: a buffer is never empty)
-#[inline(never)]
-pub(crate) fn buffer(device: &wgpu::Device, usage: wgpu::BufferUsages, bytes: &[u8]) -> wgpu::Buffer {
-    use wgpu::util::DeviceExt as _;
-
-    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-        label: Some("features"),
-        contents: if bytes.len() < 4 { &[0; 4] } else { bytes },
-        usage,
-    })
-}
-
 isard_engine::delegate_state!(LineLayer, scene);
 
 impl Layer for LineLayer {
@@ -166,11 +154,11 @@ impl Layer for LineLayer {
         Some((SceneLayer::list(&self.scene).0, &self.scene))
     }
 
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
+    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         Some(SceneLayer::list(&self.scene))
     }
 
-    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_core::draw::Resources)> {
+    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         SceneLayer::stages(&self.scene)
     }
 }

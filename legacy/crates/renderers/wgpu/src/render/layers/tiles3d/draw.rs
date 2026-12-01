@@ -5,9 +5,10 @@
 
 use super::Tiles3dLayer;
 use crate::render::Shared;
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Resources};
+use isard_rhi::memory::Group;
 #[cfg(target_arch = "wasm32")]
-use crate::render::shared::mips::Mips;
-use isard_core::draw::{Bindings, Draw, DrawList, Group, Resources};
+use isard_rhi::wgpu::mips::Mips;
 use isard_scene::city::tiles3d::Tile;
 use std::rc::Rc;
 
@@ -51,11 +52,11 @@ impl Tiles3dLayer {
 }
 
 /// The groups of the scene's dispatches: its splats' sort and projection (`kernels::encode`)
-impl isard_core::draw::compute::Dispatched for Tiles3dLayer {
+impl isard_graphic_engine::renderer::compute::Dispatched for Tiles3dLayer {
     fn groups(
         &self,
-        dispatch: &isard_core::draw::compute::Dispatch,
-    ) -> Option<[Group<'_>; isard_core::draw::compute::KERNEL_GROUPS]> {
+        dispatch: &isard_graphic_engine::renderer::compute::Dispatch,
+    ) -> Option<[Group<'_>; isard_graphic_engine::renderer::compute::KERNEL_GROUPS]> {
         let scene = &self.draws.scene;
 
         scene.dispatch_groups(dispatch, self.tile(scene.dispatch_tile(dispatch)?)?)
@@ -63,7 +64,7 @@ impl isard_core::draw::compute::Dispatched for Tiles3dLayer {
 }
 
 impl Resources for Tiles3dLayer {
-    fn mesh(&self, draw: &Draw) -> Option<isard_core::draw::Mesh<'_>> {
+    fn mesh(&self, draw: &Draw) -> Option<isard_graphic_engine::renderer::draw::Mesh<'_>> {
         self.draws.scene.mesh(draw, |tile| self.tile(tile))
     }
 
@@ -71,7 +72,10 @@ impl Resources for Tiles3dLayer {
         self.draws.scene.bindings(draw, |tile| self.tile(tile))
     }
 
-    fn offscreen(&self, _: &isard_core::draw::DrawList) -> Option<isard_core::draw::graph::Target<'_>> {
+    fn offscreen(
+        &self,
+        _: &isard_graphic_engine::renderer::draw::DrawList,
+    ) -> Option<isard_graphic_engine::renderer::graph::Target<'_>> {
         self.draws.scene.target()
     }
 }

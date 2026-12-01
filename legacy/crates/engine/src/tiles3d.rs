@@ -380,7 +380,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     /// the raster's tiles come (`Drape::update`); the tables of the tiles no longer drawn dropped, all of them without
     /// a drape. A table a tile: one over the layer's view would take a coarser level past its cells, the finest tiles
     /// of an ortho left out
-    fn update_drapes(&mut self, gpu: &dyn isard_core::draw::gpu::Gpu, source: Option<&dyn TilePool>) {
+    fn update_drapes(&mut self, gpu: &dyn isard_rhi::memory::Gpu, source: Option<&dyn TilePool>) {
         let drawn: HashSet<usize> = source
             .map(|_| {
                 self.selection
@@ -426,7 +426,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     /// page's function with the tile's properties (one call a tile), uploaded as the tile's table. The tiles never
     /// colored all; the others at most `recolored` (`COLORS_PER_FRAME` a frame, counted down: a city's colors changed
     /// at once, the old ones kept meanwhile): whether some are left for the next frames
-    fn color_features(&mut self, gpu: &dyn isard_core::draw::gpu::Gpu, tiles: &[usize], recolored: &mut usize) -> bool {
+    fn color_features(&mut self, gpu: &dyn isard_rhi::memory::Gpu, tiles: &[usize], recolored: &mut usize) -> bool {
         let Some(colors) = &self.feature_colors else {
             return false;
         };
@@ -896,30 +896,39 @@ impl Tiles3dFrame<'_> {
 }
 
 /// Its draws as the scene lists them, its tiles' content by their index in the tree
-impl<B: TileBackend> isard_core::draw::Resources for Tiles3dLayer<B> {
-    fn mesh(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Mesh<'_>> {
+impl<B: TileBackend> isard_graphic_engine::renderer::draw::Resources for Tiles3dLayer<B> {
+    fn mesh(
+        &self,
+        draw: &isard_graphic_engine::renderer::draw::Draw,
+    ) -> Option<isard_graphic_engine::renderer::draw::Mesh<'_>> {
         self.draws
             .scene
             .mesh(draw, |tile| self.content(tile).map(|content| &content.tile))
     }
 
-    fn bindings(&self, draw: &isard_core::draw::Draw) -> Option<isard_core::draw::Bindings<'_>> {
+    fn bindings(
+        &self,
+        draw: &isard_graphic_engine::renderer::draw::Draw,
+    ) -> Option<isard_graphic_engine::renderer::draw::Bindings<'_>> {
         self.draws
             .scene
             .bindings(draw, |tile| self.content(tile).map(|content| &content.tile))
     }
 
-    fn offscreen(&self, _: &isard_core::draw::DrawList) -> Option<isard_core::draw::graph::Target<'_>> {
+    fn offscreen(
+        &self,
+        _: &isard_graphic_engine::renderer::draw::DrawList,
+    ) -> Option<isard_graphic_engine::renderer::graph::Target<'_>> {
         self.draws.scene.target()
     }
 }
 
 /// The groups of the scene's dispatches: its splats' sort and projection
-impl<B: TileBackend> isard_core::draw::compute::Dispatched for Tiles3dLayer<B> {
+impl<B: TileBackend> isard_graphic_engine::renderer::compute::Dispatched for Tiles3dLayer<B> {
     fn groups(
         &self,
-        dispatch: &isard_core::draw::compute::Dispatch,
-    ) -> Option<[isard_core::draw::Group<'_>; isard_core::draw::compute::KERNEL_GROUPS]> {
+        dispatch: &isard_graphic_engine::renderer::compute::Dispatch,
+    ) -> Option<[isard_rhi::memory::Group<'_>; isard_graphic_engine::renderer::compute::KERNEL_GROUPS]> {
         let scene = &self.draws.scene;
 
         scene.dispatch_groups(dispatch, &self.content(scene.dispatch_tile(dispatch)?)?.tile)
@@ -953,15 +962,20 @@ impl crate::layer::SceneLayer for Tiles3dLayer<MemoryBackend> {
         Tiles3dLayer::prepare(self, &tiles, frame.gpu)
     }
 
-    fn list(&self) -> (&isard_core::draw::DrawList, &dyn isard_core::draw::Resources) {
+    fn list(
+        &self,
+    ) -> (
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    ) {
         (self.draws.scene.list(), self)
     }
 
     fn dispatches(
         &self,
     ) -> Option<(
-        &isard_core::draw::compute::DispatchList,
-        &dyn isard_core::draw::compute::Dispatched,
+        &isard_graphic_engine::renderer::compute::DispatchList,
+        &dyn isard_graphic_engine::renderer::compute::Dispatched,
     )> {
         Some((self.draws.scene.dispatches(), self))
     }

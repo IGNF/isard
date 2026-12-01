@@ -3,8 +3,8 @@
 //! (after the view's, group 0) and its workgroups. A backend encodes the list with the pipelines of its kernels, made
 //! from the same WGSL (`Kernel::shader`, `Kernel::entry`).
 
-use super::shaders::Shader;
-use super::{Group, Handle};
+use crate::shaders::Shader;
+use isard_rhi::memory::{Group, Handle};
 
 /// The invocations of a kernel's workgroup (`@workgroup_size` of every kernel here)
 pub const WORKGROUP: u32 = 256;

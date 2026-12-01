@@ -6,10 +6,12 @@
 //! bit leaves out (`Material::RasterMask`). Done once a tile, before the frame's passes read the pool: a list a slot
 //! (`MaskJobs::stages`), each into its slot (`Masking`).
 
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Image, TargetFormat};
-use isard_core::draw::graph::Target;
-use isard_core::draw::material::{MASK_KEPT, MaskPart};
-use isard_core::draw::{Bindings, Draw, DrawList, Handle, Material, Mesh, Pass, Passes, Resources, Span};
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
+use isard_graphic_engine::renderer::graph::Target;
+use isard_graphic_engine::renderer::material::MaskPart;
+use isard_rhi::memory::Handle;
+use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image, TargetFormat};
+use isard_rhi::pipeline::MASK_KEPT;
 
 /// What a slot of a pool is made, once its image is copied in
 pub enum Job {

@@ -4,8 +4,9 @@
  * dependencies, but optional ones behind the features that build the former base's WebAssembly modules (`module`,
  * `js`; the target's crates have none, their module is a crate of `bindings/`); none of the engine's or the command
  * line's crates. Each pure crate's tree is read by `cargo tree` with every feature but those, for every target. The
- * backends besides wgpu (`isard-metal`) never reach wgpu: the second renderer proves the scene stands without it
- * (#529). And no crate of `crates/` (the target architecture) nor of `bindings/` (its WebAssembly modules) depends on
+ * backends besides wgpu (`isard-metal`, and `isard-rhi`'s `metal` feature) never reach wgpu: the second renderer proves
+ * the scene stands without it (#529); `isard-rhi` without a backend's feature is the interface alone, no GPU API in its
+ * tree. And no crate of `crates/` (the target architecture) nor of `bindings/` (its WebAssembly modules) depends on
  * one of `legacy/` (the former base, frozen): the target is rebuilt from the decisions, not on the code it replaces,
  * so that `legacy/` can be deleted once ported (the reverse, `legacy/` on `crates/`, is allowed; `apps/` and
  * `packages/` may use both).
@@ -38,6 +39,9 @@ const FORBIDDEN =
  * backend, so that what they draw proves the scene needs nothing of them
  */
 const BACKENDS = ['isard-metal'];
+/** The GPU interface: without a feature, no GPU API in its tree; with `metal` alone, no wgpu (`OTHER_BACKENDS`) */
+const RHI = 'isard-rhi';
+const GPU_API = /^(wgpu(-.*)?|naga|objc2(-.*)?|web-sys|js-sys|wasm-bindgen(-.*)?)$/;
 const OTHER_BACKENDS = /^(wgpu(-.*)?|isard-wgpu)$/;
 /** The engine both renderers drive: no GPU (its host may be a browser's: `host::web`) */
 const GPU_FREE = ['isard-engine'];
@@ -74,9 +78,10 @@ const problemsOf = async (name: string): Promise<string[]> => {
   if (!pkg) return [`${name}: not in the workspace`];
 
   const moduleOnly = leadingToModule(pkg);
-  // Its own dependencies: a forbidden one optional, enabled by a module's features only
+  // Its own dependencies: a forbidden one optional, enabled by a module's features only; its tests' may be any (the
+  // WGSL validated as WebGPU and Metal take it), as its tree below
   const declared = pkg.dependencies
-    .filter((d) => FORBIDDEN.test(d.name))
+    .filter((d) => d.kind !== 'dev' && FORBIDDEN.test(d.name))
     .flatMap((d) => {
       const key = d.rename ?? d.name;
       const outside = Object.entries(pkg.features)
@@ -111,6 +116,27 @@ const backendProblemsOf = async (name: string): Promise<string[]> => {
   return [...new Set(tree.split('\n').map((line) => line.split(' ')[0] ?? ''))]
     .filter((dep) => OTHER_BACKENDS.test(dep))
     .map((dep) => `${name} reaches ${dep}: a backend stands on its own API (\`cargo tree -p ${name} -i ${dep}\`)`);
+};
+
+/** What is wrong with the GPU interface: a GPU API without a backend's feature, wgpu with Metal's alone */
+const rhiProblems = async (): Promise<string[]> => {
+  const reached = async (features: string[]) => {
+    const featureArgs = features.length > 0 ? ['--features', features.join(',')] : [];
+    const tree = await $`cargo tree -q -p ${RHI} -e normal,build --target all --prefix none ${featureArgs}`
+      .cwd(root)
+      .quiet()
+      .text();
+
+    return [...new Set(tree.split('\n').map((line) => line.split(' ')[0] ?? ''))];
+  };
+  const bare = (await reached([]))
+    .filter((dep) => GPU_API.test(dep))
+    .map((dep) => `${RHI} without a backend's feature reaches ${dep}: the interface alone uses no GPU API`);
+  const metal = (await reached(['metal']))
+    .filter((dep) => OTHER_BACKENDS.test(dep))
+    .map((dep) => `${RHI} with \`metal\` reaches ${dep}: the Metal backend stands on its own API`);
+
+  return [...bare, ...metal];
 };
 
 /** What is wrong with a crate without GPU: a GPU or a renderer in its tree */
@@ -185,12 +211,14 @@ const levelProblems = metadata.packages
 
 /**
  * The browser in the target's crates: the crates of `crates/` are pure libraries, but `isard-system`, whose `web`
- * feature is the browser's side of the ports (docs/contribute/target.md: `js_sys` and `web_sys` only in
- * `isard-system::web`). Checked by folder, every crate of `crates/` with every feature, `isard-system` without `web`:
- * wasm-bindgen, web-sys and js-sys nowhere in their trees, and declared by `isard-system` only optional, behind `web`
+ * feature is the browser's side of the ports, and `isard-rhi`, whose `wgpu` feature is WebGPU in the browser
+ * (docs/contribute/target.md: `js_sys` and `web_sys` only in `isard-system::web` and the RHI's backends). Checked by
+ * folder, every crate of `crates/` with every feature, those two without that feature: wasm-bindgen, web-sys and js-sys
+ * nowhere in their trees, and declared by `isard-system` only optional, behind `web`
  */
 const BROWSER = /^(web-sys|js-sys|wasm-bindgen(-.*)?)$/;
 const SYSTEM = { name: 'isard-system', feature: 'web' };
+const BROWSER_FEATURES: Record<string, string> = { [SYSTEM.name]: SYSTEM.feature, [RHI]: 'wgpu' };
 
 const browserProblemsOf = async (pkg: Package): Promise<string[]> => {
   const system = pkg.name === SYSTEM.name;
@@ -209,7 +237,7 @@ const browserProblemsOf = async (pkg: Package): Promise<string[]> => {
         `${pkg.name} depends on ${d.name}: in crates/, the browser only in isard-system, optional, behind its ` +
         `\`${SYSTEM.feature}\` feature`,
     );
-  const features = Object.keys(pkg.features).filter((f) => !(system && f === SYSTEM.feature));
+  const features = Object.keys(pkg.features).filter((f) => f !== BROWSER_FEATURES[pkg.name]);
   const featureArgs = features.length > 0 ? ['--features', features.join(',')] : [];
   const tree = await $`cargo tree -q -p ${pkg.name} -e normal,build --target all --prefix none ${featureArgs}`
     .cwd(root)
@@ -234,6 +262,7 @@ const found = [
   ...browserProblems,
   ...(await Promise.all(PURE.map(problemsOf))).flat(),
   ...(await Promise.all(BACKENDS.map(backendProblemsOf))).flat(),
+  ...(await rhiProblems()),
   ...(await Promise.all(GPU_FREE.map(gpuProblemsOf))).flat(),
 ];
 
@@ -245,5 +274,5 @@ if (found.length > 0) {
   process.exit(1);
 }
 console.log(
-  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${GPU_FREE.join(', ')} free of the GPU; ${BACKENDS.join(', ')} free of wgpu; crates/ and bindings/ free of legacy/, each level on those below it; the browser in crates/ only behind isard-system's \`web\` feature`,
+  `dependency rule: ${PURE.join(', ')} free of the GPU and the browser (but their modules' features); ${GPU_FREE.join(', ')} free of the GPU; ${BACKENDS.join(', ')} and ${RHI}'s \`metal\` free of wgpu, ${RHI} alone free of any GPU API; crates/ and bindings/ free of legacy/, each level on those below it; the browser in crates/ only behind isard-system's \`web\` and ${RHI}'s \`wgpu\` features`,
 );

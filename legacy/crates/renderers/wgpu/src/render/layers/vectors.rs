@@ -11,13 +11,15 @@ mod sort;
 
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::draw::groups::{self, Described};
-use crate::render::draw::steps::{self, Steps};
+use crate::render::draw::steps::Steps;
 use crate::render::draw::{self, Resources};
-use crate::render::shaders::{self, Shader};
+use crate::render::shaders;
 use crate::render::{PipelineParts, Shared};
 use isard_core::cartography::vector_layer::Kind;
-use isard_core::draw::material::PixelPart;
-use isard_core::draw::{Blocks, DrawList, Group, Material, Pass};
+use isard_graphic_engine::renderer::draw::{Blocks, DrawList, Material, Pass};
+use isard_graphic_engine::renderer::material::PixelPart;
+use isard_graphic_engine::shaders::Shader;
+use isard_rhi::memory::Group;
 use isard_scene::cartography::vectors::{SLOT, TILE_BLOCKS, tile::Tile};
 use std::rc::Rc;
 
@@ -170,7 +172,8 @@ impl Pipelines {
             "vector tiles",
             &[&shared.overlay_layout, &shared.tile_features_layout, &layout],
         );
-        let fill_attributes = steps::attributes(&Material::TileFills { volume: false }.vertices().buffers[0]);
+        let fill_attributes =
+            isard_rhi::wgpu::pipeline::attributes(&Material::TileFills { volume: false }.vertices().buffers[0]);
         let fill_ids = crate::render::pipeline(
             device,
             &pipeline_layout,
@@ -179,7 +182,7 @@ impl Pipelines {
             PipelineParts {
                 label: "vector fill ids",
                 vertex: "vertex",
-                buffers: &[Some(steps::buffer(
+                buffers: &[Some(isard_rhi::wgpu::pipeline::buffer(
                     &Material::TileFills { volume: false }.vertices().buffers[0],
                     &fill_attributes,
                 ))],
@@ -234,9 +237,9 @@ impl Pipelines {
             parts: crate::render::layers::features::parts::PartsPipeline::new(
                 device,
                 &shaders::module(device, &Shader::VectorLines),
-                &[Some(steps::buffer(
+                &[Some(isard_rhi::wgpu::pipeline::buffer(
                     &LINES.vertices().buffers[0],
-                    &steps::attributes(&LINES.vertices().buffers[0]),
+                    &isard_rhi::wgpu::pipeline::attributes(&LINES.vertices().buffers[0]),
                 ))],
                 &shared.overlay_layout,
             ),
@@ -275,7 +278,7 @@ fn no_pixels(device: &wgpu::Device) -> wgpu::TextureView {
             size: wgpu::Extent3d {
                 width: 1,
                 height: 1,
-                depth_or_array_layers: crate::render::array_layers(2),
+                depth_or_array_layers: isard_rhi::wgpu::memory::array_layers(2),
             },
             mip_level_count: 1,
             sample_count: 1,
@@ -470,17 +473,22 @@ impl Layer for VectorLayer {
     }
 
     /// Its pixels' colors over the relief, off the frame before its own draws
-    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_core::draw::Resources)> {
+    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         self.scene
             .stages()
             .into_iter()
-            .map(|list| (list, &self.scene as &dyn isard_core::draw::Resources))
+            .map(|list| {
+                (
+                    list,
+                    &self.scene as &dyn isard_graphic_engine::renderer::draw::Resources,
+                )
+            })
             .collect()
     }
 
     /// Its list in the frame graph, its stencil prepared per sublayer's part (`DrawList::split`); its pixels' colors
     /// over the relief off the frame before it (`scene_stages`)
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
+    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         Some((&self.scene.list, &self.scene))
     }
 

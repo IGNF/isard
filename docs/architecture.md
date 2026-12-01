@@ -39,13 +39,15 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
   the geometry the GPU gets; `crates/domain/geodesy` holds the domain computations
   they place things by (the bodies' ellipsoids, the geoid, the projections, the meridians' convergence). Tested
   natively (`cargo test`).
-- **The engine without a GPU**: `legacy/crates/scene` and `legacy/crates/engine`. The layers' draw lists, the frame's graph and its
-  walk (`legacy/crates/scene`); the map itself (`legacy/crates/engine`): its camera and how it moves, its layers and their loading
+- **The engine without a GPU**: `legacy/crates/scene` and `legacy/crates/engine`. The layers' draw lists and the
+  frame's walk (`legacy/crates/scene`, on the renderer's draw lists, materials and graph:
+  `isard_graphic_engine::renderer`); the map itself (`legacy/crates/engine`): its camera and how it moves, its layers and their loading
   within its budgets, the frame prepared in its order, the API a host feeds it with (vector tiles, styles, labels).
-  What it asks of a GPU goes through a port (`isard_core::draw::gpu`: buffers, images, read back) any renderer
+  What it asks of a GPU goes through a port (`isard_rhi::memory`: buffers, images, read back) any renderer
   implements.
 - **The GPU's adapters**: `legacy/crates/renderers/wgpu` (the browser's WebGPU, and Vulkan, DirectX 12 or Metal
-  natively) and `legacy/crates/renderers/metal` (Metal without wgpu). Each turns the draw lists and the frame's graph
+  natively) and `legacy/crates/renderers/metal` (Metal without wgpu), on the backends of `isard-rhi`
+  (`crates/systems/rhi`: each API's device, memory and pipelines). Each turns the draw lists and the frame's graph
   into its API's buffers, textures, pipelines and passes, from the same WGSL; they alone hold GPU objects, and draw the
   same frame (the native scenes compared image by image).
 - **The browser's and the developer's side**: `packages/typescript`. The API an application calls, the canvas and its
@@ -78,8 +80,8 @@ and `legacy/crates/core` for the vector tiles module), typed in the generated de
   the decoded images) goes through `isard_engine::host`, one trait each, implemented by `host::web` and `host::native`
   ([the engine's host](#the-engine-s-host) below; [#500](https://github.com/IGNF/isard/issues/500), done): the rasters
   fetched by `legacy/crates/engine/src/raster/fetch.rs`, the same engine built for the web and natively;
-- **its GPU**: the layers' draws in the core's lists, their memory by handle through the core's port
-  (`isard_core::draw::gpu`), drawn by wgpu and by Metal alike ([the host contract](./contribute/host-contract));
+- **its GPU**: the layers' draws in the renderer's lists (`isard_graphic_engine::renderer::draw`), their memory by
+  handle through the GPU interface's port (`isard_rhi::memory`), drawn by wgpu and by Metal alike ([the host contract](./contribute/host-contract));
   some layers still keep their own wgpu pipelines behind the `Layer` trait (`legacy/crates/renderers/wgpu/src/layer.rs`), a
   part of the frame the scene places but does not describe yet ([#501](https://github.com/IGNF/isard/issues/501)).
 
@@ -194,10 +196,10 @@ wgpu's pictures. `apps/native` opens a map in a window (`Engine::windowed`, or o
 each answer waking the event loop, which runs the engine's tasks and asks for a frame; one frame at most per display
 refresh, as a page's.
 
-Every WGSL module is assembled in one place, the core (`isard_core::draw::shaders`: a `Shader` each, one source for
-every renderer), and made by wgpu's renderer in one place (`render::shaders`), whose tests validate them with naga
-without a GPU, as WebGPU takes them; `isard-metal` translates the same modules to MSL with naga (`shaders`). The view's
-uniforms are the core's too (`draw::view`).
+Every WGSL module is assembled in one place, the engine (`isard_graphic_engine::shaders`: a `Shader` each, one source
+for every renderer, validated with naga without a GPU as WebGPU takes them and translated to MSL by its tests), made by
+wgpu's renderer in one place (`render::shaders`) and translated by the Metal backend with naga
+(`isard_rhi::metal::shaders`). The view's uniforms are the renderer's too (`isard_graphic_engine::renderer::view`).
 
 ## The SDK
 
@@ -314,7 +316,7 @@ of work.
 (`legacy/crates/renderers/wgpu/src/engine/frame.rs`); the custom layers split it in two, the page submitting its own work
 between, and some uploads (a 3D Tiles tile's, a model's) submit an encoder of their own. On Metal, `isard-metal` does
 the same with command buffers: the memory's copies committed first, then the frame's commands
-(`legacy/crates/renderers/metal/src/memory.rs`, `draw.rs`). Nothing is read back within the frame: a readback is copied into a
+(`crates/systems/rhi/src/metal/memory.rs`, `legacy/crates/renderers/metal/src/draw.rs`). Nothing is read back within the frame: a readback is copied into a
 buffer, mapped asynchronously (`map_async`) and read a frame or two later, so the CPU never waits for the GPU.
 
 **A 3D Tiles tile through all of them.**
@@ -343,7 +345,7 @@ buffer, mapped asynchronously (`map_async`) and read a frame or two later, so th
                  ├─ labels placed, the top layer first, in one collision grid (isard_core::cartography::symbols::collision)
                  ├─ the layers prepared (legacy/crates/scene): each its draw list in the core's types, its memory by handle;
                  │  the dispatches run (a 3D tile's splats sorted and projected)
-                 ├─ the frame's graph walked (isard_scene::graph::walk over isard_core::draw::graph::FRAME),
+                 ├─ the frame's graph walked (isard_scene::graph::walk over isard_graphic_engine::renderer::graph::FRAME),
                  │  each node encoded by the backend, wgpu or Metal alike, in its order:
                  │    the depths first: the relief's, the sun's map, the scene's, the layers' off-frame targets
                  │      (a point cloud's lit points), the viewsheds' cubes and the projectors'
@@ -403,8 +405,8 @@ A vector basemap drawn as geometry (`tiles.vectors()`), followed through the cod
 | 8 | The tile is downloaded once by the vector tiles module through the `Fetch` port (the worker's `fetch`, its timeouts and its retries in Rust) and read (MVT) into columns, kept for the tiles that share it | `decoding/basemap/tiles.ts` (`tile`: the cache shared by the worker's jobs), `bindings/vector-tiles/src/vector_tiles.rs` (`downloadVectorTile`), `crates/domain/layers/src/vector_tiles/download.rs` (`download`), `crates/systems/system/src/web.rs` (`Browser`), `data/mvt.ts:130` (`decode`), `bindings/vector-tiles/src/vector_tiles.rs` (`readVectorTile`), `crates/domain/layers/src/vector_tiles/mvt.rs` (`decode`) |
 | 9 | In one call of the vector tiles module, its features are styled per feature (the style's expressions and filters compiled once and evaluated as MapLibre evaluates them), cut to the tile in the same order and made ready for the GPU (triangles, line pieces, blocks), copied out into one buffer handed over to the page | `decoding/basemap/geometry.ts` (`tileVectors`, `compiledStyle`), `bindings/vector-tiles/src/vector_tiles.rs` (`prepareVectorTile`), `crates/domain/layers/src/vector_tiles/prepare.rs` (`prepare`), `styles.rs` (`style_tile`), `cut.rs` (`cut_tile`), `mesh.rs` (`tessellate`), `crates/domain/layers/src/maplibre_style/paint.rs` (`feature_style`), `crates/technique/graphic-engine/src/scene/` (clip, simplification, triangulation, pieces) |
 | 10 | Restyled (`setPaintProperty`), its styles alone, of the same features | `decoding/basemap/geometry.ts` (`tileStyles`), `bindings/vector-tiles/src/vector_tiles.rs` (`styleVectorTile`) |
-| 11 | Back on the page, the tile waits for its upload, a few milliseconds a frame, then goes into the engine's layer | `cartography/vectors.ts:160` (`setTile`), `:202` (`upload`), `legacy/crates/renderers/wgpu/src/render/layers/vectors/bindings.rs:197` (`setVectorTileMesh`), `legacy/crates/engine/src/api.rs:75`, `legacy/crates/scene/src/cartography/vectors.rs:727` (`install`), its styles packed into the texels its shaders read: `legacy/crates/renderers/wgpu/src/render/layers/vectors/bindings.rs:78` (`setVectorTileStyles`), `crates/technique/graphic-engine/src/renderer.rs:32` (`feature_texels`) |
-| 12 | Each frame, the layer prepares its draw list and wgpu encodes it with the vector shaders | `legacy/crates/renderers/wgpu/src/render/layers/vectors.rs:455` (`prepare`), `legacy/crates/scene/src/cartography/vectors.rs:289` (`prepare`), `legacy/crates/renderers/wgpu/src/render/draw.rs:358` (`encode`), `legacy/crates/core/src/draw/shaders/layers/vectors/fills.wgsl` and `lines.wgsl` |
+| 11 | Back on the page, the tile waits for its upload, a few milliseconds a frame, then goes into the engine's layer | `cartography/vectors.ts:160` (`setTile`), `:202` (`upload`), `legacy/crates/renderers/wgpu/src/render/layers/vectors/bindings.rs:197` (`setVectorTileMesh`), `legacy/crates/engine/src/api.rs:75`, `legacy/crates/scene/src/cartography/vectors.rs:728` (`install`), its styles packed into the texels its shaders read: `legacy/crates/renderers/wgpu/src/render/layers/vectors/bindings.rs:78` (`setVectorTileStyles`), `crates/technique/graphic-engine/src/renderer.rs:42` (`feature_texels`) |
+| 12 | Each frame, the layer prepares its draw list and wgpu encodes it with the vector shaders | `legacy/crates/renderers/wgpu/src/render/layers/vectors.rs:455` (`prepare`), `legacy/crates/scene/src/cartography/vectors.rs:290` (`prepare`), `legacy/crates/renderers/wgpu/src/render/draw.rs:346` (`encode`), `crates/technique/graphic-engine/src/shaders/layers/vectors/fills.wgsl` and `lines.wgsl` |
 
 Two things a reader meets on this path:
 
@@ -450,10 +452,10 @@ it is today, where it goes, and why.
   or per tile, in view, its material, its mesh and bindings by handle, its ranges of indices, the passes it takes part
   in), which each backend encodes (`render::draw` on wgpu: the material's pipelines, the handles resolved by the
   layer), at no cost measured. What a layer keeps on the GPU goes through a port of the core
-  (`isard_core::draw::gpu`): buffers, tables and images made and written from the bytes the layer already has, held
+  (`isard_rhi::memory`): buffers, tables and images made and written from the bytes the layer already has, held
   by owned handles that go back to the backend when dropped (freed at the next frame, once no list names them), the
   groups binding them made and kept by the backend (`render::draw::memory`). The frame's passes, what each reads and
-  writes, are described in `isard_core::draw::graph` (`FRAME`) and walked by the scene (`isard_scene::graph::walk`)
+  writes, are described in `isard_graphic_engine::renderer::graph` (`FRAME`) and walked by the scene (`isard_scene::graph::walk`)
   into the nodes each backend encodes in order. What the scene does not describe yet stays wgpu's, with its own
   pipelines, at its place in the graph: parts of the ground's and the backdrop's passes, the effects, the viewsheds,
   the panoramas and projectors, the immersive sessions, the page's custom layers.

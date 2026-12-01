@@ -14,10 +14,11 @@ use crate::engine::analysis::viewshed::{screen_pipeline, texture_entry, uniform_
 use crate::engine::media::images::copy_image;
 use crate::engine::timing::{FrameParts, Part};
 use crate::layer::Encode;
-use crate::render::shaders::{self, Shader};
+use crate::render::shaders;
 use isard_core::analysis::viewshed::Observer;
 use isard_core::imagery::projector::Projector;
 use isard_core::view::camera::View;
+use isard_graphic_engine::shaders::Shader;
 use wasm_bindgen::prelude::*;
 
 /// Pixels of a side of a projector's depth
@@ -103,7 +104,7 @@ impl Projectors {
             &layout,
             wgpu::ColorTargetState {
                 format: engine.gpu.config.format,
-                blend: Some(crate::render::BLEND),
+                blend: Some(isard_rhi::wgpu::pipeline::ALPHA),
                 write_mask: wgpu::ColorWrites::ALL,
             },
             (
@@ -116,7 +117,7 @@ impl Projectors {
             slots: Vec::new(),
             next: 0,
             project: (project, layout),
-            depth: side_texture(device, "projector depth buffer", crate::gpu::DEPTH),
+            depth: side_texture(device, "projector depth buffer", isard_rhi::wgpu::device::DEPTH),
         }
     }
 
@@ -325,7 +326,7 @@ impl Engine {
             id,
             projector: Projector::new(projector),
             opacity: opacity.clamp(0.0, 1.0),
-            depth: side_texture(device, "projector depth", crate::render::SCENE_DEPTH_FORMAT),
+            depth: side_texture(device, "projector depth", isard_rhi::wgpu::memory::SCENE_DEPTH_FORMAT),
             image: None,
             view: self.view_binding.separate_group(device),
             uniforms: device.create_buffer(&wgpu::BufferDescriptor {

@@ -1,4 +1,4 @@
-//! The compute kernels on wgpu (`isard_core::draw::compute::Kernel`): a 3D tile's splats sorted back to front and
+//! The compute kernels on wgpu (`isard_graphic_engine::renderer::compute::Kernel`): a 3D tile's splats sorted back to front and
 //! projected, from the scene's dispatches (`isard_scene::city::tiles3d::TileDraws::dispatches`), their pipelines made
 //! from the same WGSL as Metal's; and the splats' material (`Material::Splats`), drawn from the scene's list.
 
@@ -7,8 +7,8 @@ use crate::layer::Encode;
 use crate::render::Shared;
 use crate::render::draw::steps::Steps;
 use crate::render::shaders;
-use isard_core::draw::Material;
-use isard_core::draw::compute::{DispatchList, Dispatched, Kernel};
+use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched, Kernel};
+use isard_graphic_engine::renderer::draw::Material;
 use std::rc::Rc;
 use std::sync::LazyLock;
 

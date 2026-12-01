@@ -1,10 +1,9 @@
-//! The WGSL modules on Metal: each translated to the Metal Shading Language by naga, from the core's source
-//! (`isard_core::draw::shaders`, the one wgpu takes as it is). Each resource a module binds, `@group(g) @binding(b)`, is
+//! The WGSL modules on Metal: each translated to the Metal Shading Language by naga, from the same source wgpu takes
+//! as it is (`isard-graphic-engine::shaders`). Each resource a module binds, `@group(g) @binding(b)`, is
 //! given a slot of its kind's argument table (`Slot`), numbered in the order of the groups and bindings: the encoder
 //! binds a group's objects at these slots. The vertex buffers take the buffer table from its top down
 //! (`vertex_buffer`), past the resources.
 
-use isard_core::draw::shaders::Shader;
 use naga::back::msl;
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 use std::collections::BTreeMap;
@@ -81,18 +80,17 @@ pub const fn vertex_buffer(index: u8) -> u8 {
     BUFFERS - 1 - index
 }
 
-/// `shader` in MSL: parsed, validated, its overrides given `constants` (a material's: a model's `TEXTURED`) and
+/// The module `wgsl` in MSL: parsed, validated, its overrides given `constants` (a material's: a model's `TEXTURED`) and
 /// their defaults past them, each resource given its slot
 ///
 /// # Errors
 ///
 /// What naga says of a module it cannot parse, validate or translate, or one binding more buffers than Metal has
-pub fn translate(shader: &Shader, constants: &[(&str, f64)]) -> Result<Translated, String> {
-    let wgsl = shader.source();
-    let module = naga::front::wgsl::parse_str(&wgsl).map_err(|e| e.emit_to_string(&wgsl))?;
+pub fn translate(wgsl: &str, constants: &[(&str, f64)]) -> Result<Translated, String> {
+    let module = naga::front::wgsl::parse_str(wgsl).map_err(|e| e.emit_to_string(wgsl))?;
     let info = Validator::new(ValidationFlags::all(), CAPABILITIES)
         .validate(&module)
-        .map_err(|e| e.emit_to_string(&wgsl))?;
+        .map_err(|e| e.emit_to_string(wgsl))?;
     let (module, info) = naga::back::pipeline_constants::process_overrides(
         &module,
         &info,
@@ -305,193 +303,38 @@ fn target(slot: Slot, mutable: bool) -> msl::BindTarget {
 mod tests {
     use super::*;
 
-    /// A page's effect, ground layer and shader layer, as small as they come
-    const EFFECT: &str = "fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32> { return color(uv); }";
-    const GROUND: &str = "fn ground(offset: vec2f) -> vec4f { return vec4f(fract(offset * 1000.0), 0.0, 1.0); }";
-    const SHADER_VERTEX: &str = "struct Vertex {
-  @location(0) corner: vec3<f32>,
-  @builtin(instance_index) instance_index: u32,
-}
-";
-    const SHADER_LAYER: &str = "@vertex
-fn vertex(v: Vertex) -> @builtin(position) vec4f {
-  return isard_clip(v.corner);
+    /// A module binding a uniform buffer, a texture and a sampler, read by a vertex buffer
+    const MODULE: &str = "
+@group(0) @binding(0) var<uniform> scale: vec4<f32>;
+@group(1) @binding(1) var image: texture_2d<f32>;
+@group(1) @binding(2) var linear: sampler;
+
+@vertex
+fn vertex(@location(0) p: vec2<f32>) -> @builtin(position) vec4<f32> {
+  return vec4<f32>(p * scale.xy, 0.0, 1.0);
 }
 
 @fragment
-fn fragment() -> @location(0) vec4f {
-  return isard_color(vec4f(1.0), 0u);
+fn fragment() -> @location(0) vec4<f32> {
+  return textureSample(image, linear, vec2<f32>(0.5));
 }";
 
-    /// The number of a module: a new variant of `Shader` fails this match until it is given here and in `every`
-    fn number(shader: &Shader) -> usize {
-        match shader {
-            Shader::StencilClear => 0,
-            Shader::RasterCompose => 1,
-            Shader::RasterMask => 2,
-            Shader::Globe => 3,
-            Shader::Space => 4,
-            Shader::Atmosphere => 5,
-            Shader::Effect(_) => 6,
-            Shader::Lines => 7,
-            Shader::Circles => 8,
-            Shader::Fills => 9,
-            Shader::Volumes => 10,
-            Shader::Extrusions => 11,
-            Shader::VectorFills => 12,
-            Shader::VectorLines => 13,
-            Shader::VectorCircles => 14,
-            Shader::VectorBlocks => 15,
-            Shader::VectorPixels => 16,
-            Shader::VectorGround => 17,
-            Shader::Network => 18,
-            Shader::Heat => 19,
-            Shader::Flow => 20,
-            Shader::Symbols => 21,
-            Shader::Ground { .. } => 22,
-            Shader::PageGeometry { .. } => 23,
-            Shader::Scene => 24,
-            Shader::ViewshedCompare => 25,
-            Shader::ViewshedTint => 26,
-            Shader::Outline => 27,
-            Shader::Quads => 28,
-            Shader::Projectors => 29,
-            Shader::Panorama { .. } => 30,
-            Shader::DepthCopy => 31,
-            Shader::Tiles3d { .. } => 32,
-            Shader::SplatsCompose => 33,
-            Shader::Models => 34,
-            Shader::Points => 35,
-            Shader::Edl => 36,
-            Shader::Custom => 37,
-            Shader::CustomPick => 38,
-            Shader::XrEye => 39,
-            Shader::Mips => 40,
-            Shader::Interned(_) => 41,
-        }
-    }
+    #[test]
+    fn each_resource_is_given_a_slot_of_its_kind() {
+        let translated = translate(MODULE, &[]).expect("translated");
 
-    /// The modules `number` knows
-    const MODULES: usize = 42;
-
-    /// Every module
-    fn every() -> Vec<Shader<'static>> {
-        vec![
-            Shader::StencilClear,
-            Shader::RasterCompose,
-            Shader::RasterMask,
-            Shader::Globe,
-            Shader::Space,
-            Shader::Atmosphere,
-            Shader::Effect(EFFECT),
-            Shader::Lines,
-            Shader::Circles,
-            Shader::Fills,
-            Shader::Volumes,
-            Shader::Extrusions,
-            Shader::VectorFills,
-            Shader::VectorLines,
-            Shader::VectorCircles,
-            Shader::VectorBlocks,
-            Shader::VectorPixels,
-            Shader::VectorGround,
-            Shader::Network,
-            Shader::Heat,
-            Shader::Flow,
-            Shader::Symbols,
-            Shader::Ground {
-                inputs: "",
-                circumference: 40_075_016.686,
-                code: GROUND,
-            },
-            Shader::PageGeometry {
-                vertex: SHADER_VERTEX,
-                inputs: "",
-                code: SHADER_LAYER,
-            },
-            Shader::Scene,
-            Shader::ViewshedCompare,
-            Shader::ViewshedTint,
-            Shader::Outline,
-            Shader::Quads,
-            Shader::Projectors,
-            Shader::Panorama {
-                cameras: isard_core::imagery::panorama::CAMERAS,
-            },
-            Shader::DepthCopy,
-            Shader::Tiles3d { projected: true },
-            Shader::Tiles3d { projected: false },
-            Shader::SplatsCompose,
-            Shader::Models,
-            Shader::Points,
-            Shader::Edl,
-            Shader::Custom,
-            Shader::CustomPick,
-            Shader::XrEye,
-            Shader::Mips,
-            // A custom material's module: the shader layer's, whole
-            Shader::Interned(Box::leak(
-                Shader::PageGeometry {
-                    vertex: SHADER_VERTEX,
-                    inputs: "",
-                    code: SHADER_LAYER,
-                }
-                .source()
-                .into_boxed_str(),
-            )),
-        ]
+        assert_eq!(translated.slots.get(&(0, 0)), Some(&Slot::Buffer(0)));
+        assert_eq!(translated.slots.get(&(1, 1)), Some(&Slot::Texture(0)));
+        assert_eq!(translated.slots.get(&(1, 2)), Some(&Slot::Sampler(0)));
+        assert_eq!(translated.textures.get(&(1, 1)), Some(&TextureKind::Float));
+        assert!(translated.entry_point("vertex").is_some());
+        assert!(translated.entry_point("fragment").is_some());
     }
 
     #[test]
-    fn every_module_is_listed() {
-        let numbers: std::collections::BTreeSet<usize> = every().iter().map(number).collect();
+    fn a_module_that_does_not_parse_is_an_error() {
+        let error = translate("fn broken(", &[]).expect_err("not WGSL");
 
-        assert_eq!(numbers.len(), MODULES, "a module missing from `every`");
-    }
-
-    #[test]
-    fn every_module_translates() {
-        let failures: Vec<String> = every()
-            .iter()
-            .filter_map(|shader| translate(shader, &[]).err().map(|e| format!("{}: {e}", shader.label())))
-            .collect();
-
-        assert!(failures.is_empty(), "{}", failures.join("\n\n"));
-    }
-
-    #[test]
-    fn the_extrusions_resources_are_numbered_by_kind() {
-        let extrusions = translate(&Shader::Extrusions, &[]).expect("translated");
-
-        // The view's uniforms first
-        assert_eq!(extrusions.slots.get(&(0, 0)), Some(&Slot::Buffer(0)));
-        assert!(extrusions.entry_point("vertex").is_some());
-        assert!(
-            extrusions
-                .slots
-                .values()
-                .all(|slot| !matches!(slot, Slot::Buffer(i) if *i >= vertex_buffer(3)))
-        );
-    }
-
-    /// Each module compiled by the system's Metal device, where it has one
-    #[cfg(target_vendor = "apple")]
-    #[test]
-    fn every_module_compiles_on_metal() {
-        let Some(device) = crate::device::Device::new() else {
-            eprintln!("no Metal device: not compiled");
-            return;
-        };
-        let failures: Vec<String> = every()
-            .iter()
-            .filter_map(|shader| {
-                translate(shader, &[])
-                    .and_then(|translated| device.library(&translated.source).map(drop))
-                    .err()
-                    .map(|e| format!("{}: {e}", shader.label()))
-            })
-            .collect();
-
-        assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+        assert_ne!(error, "");
     }
 }

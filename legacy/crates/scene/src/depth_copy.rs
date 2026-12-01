@@ -7,10 +7,11 @@
 //! every `COPY_MS` at most while the scene still changes under it (tiles arriving). Any backend's: the copy is a list,
 //! its reads the memory's.
 
-use isard_core::draw::gpu::{Buffer, Gpu, Image, Object, Read, TargetFormat};
-use isard_core::draw::graph::Target;
-use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_core::view::camera::View;
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
+use isard_graphic_engine::renderer::graph::Target;
+use isard_rhi::memory::{Buffer, Gpu, Image, Object, Read, TargetFormat};
+use isard_rhi::memory::{Group, Handle};
 
 /// CSS pixels between the pixels copied, each way
 pub const STEP: f64 = 4.0;

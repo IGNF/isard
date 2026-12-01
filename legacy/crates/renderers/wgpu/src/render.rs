@@ -7,7 +7,8 @@ pub mod passes;
 pub mod shaders;
 pub mod shared;
 
-pub use isard_core::draw::view::{clip_matrix, matrix};
+pub use isard_graphic_engine::renderer::view::{clip_matrix, matrix};
+use isard_rhi::wgpu::pipeline::ALPHA;
 use std::cell::OnceCell;
 use std::rc::Rc;
 
@@ -43,10 +44,10 @@ pub struct Shared {
     /// The mipmaps of the still images thrown or laid in the scene (`engine::images::copy_image`), and the sampler
     /// reading them (trilinear: a video's single level as well)
     #[cfg(target_arch = "wasm32")]
-    pub mips: OnceCell<shared::mips::Mips>,
+    pub mips: OnceCell<isard_rhi::wgpu::mips::Mips>,
     pub images: wgpu::Sampler,
-    /// The buffers and tables the layers hold by handle (`isard_core::draw::gpu`)
-    pub memory: draw::memory::Memory,
+    /// The buffers and tables the layers hold by handle (`isard_rhi::memory`)
+    pub memory: isard_rhi::wgpu::memory::Memory,
 }
 
 impl Shared {
@@ -87,7 +88,7 @@ impl Shared {
                 mipmap_filter: wgpu::MipmapFilterMode::Linear,
                 ..Default::default()
             }),
-            memory: draw::memory::Memory::new(device, queue),
+            memory: isard_rhi::wgpu::memory::Memory::new(device, queue),
         }
     }
 
@@ -96,12 +97,12 @@ impl Shared {
         (self.format, self.samples)
     }
 
-    /// The color target of a pipeline drawing into the frame (blended as `BLEND`), or into the picking pass
+    /// The color target of a pipeline drawing into the frame (blended as `ALPHA`), or into the picking pass
     /// (`PICK_FORMAT`, not blended)
     pub fn color_target(&self, pick: bool) -> wgpu::ColorTargetState {
         wgpu::ColorTargetState {
             format: if pick { PICK_FORMAT } else { self.format },
-            blend: (!pick).then_some(BLEND),
+            blend: (!pick).then_some(ALPHA),
             write_mask: wgpu::ColorWrites::ALL,
         }
     }
@@ -116,18 +117,21 @@ impl Shared {
     /// when first asked; clones (a pipeline is a handle): the cache lets them go once no layer holds the material
     pub fn custom_steps(
         &self,
-        id: isard_core::draw::custom::CustomId,
-        pass: isard_core::draw::Pass,
+        id: isard_graphic_engine::renderer::custom::CustomId,
+        pass: isard_graphic_engine::renderer::draw::Pass,
         clipped: bool,
     ) -> Vec<wgpu::RenderPipeline> {
         let steps = self.materials.custom.borrow().get(&id).map(|c| c.steps.clone());
         let steps = steps.unwrap_or_else(|| {
             let device = self.memory.device();
-            let layout = Rc::new(custom_layout(device, isard_core::draw::custom::described(id)));
+            let layout = Rc::new(custom_layout(
+                device,
+                isard_graphic_engine::renderer::custom::described(id),
+            ));
             let pipeline_layout = self.pipeline_layout(device, "custom", &[&layout]);
             // A family of one: its material named once, for as long as the program runs (an id is a few bytes)
-            let materials: &'static [isard_core::draw::Material] =
-                Box::leak(Box::new([isard_core::draw::Material::Custom(id)]));
+            let materials: &'static [isard_graphic_engine::renderer::draw::Material] =
+                Box::leak(Box::new([isard_graphic_engine::renderer::draw::Material::Custom(id)]));
             let steps = Rc::new(draw::steps::Steps::new(
                 device,
                 self,
@@ -147,7 +151,11 @@ impl Shared {
         });
 
         steps
-            .get(isard_core::draw::Material::Custom(id), pass, clipped)
+            .get(
+                isard_graphic_engine::renderer::draw::Material::Custom(id),
+                pass,
+                clipped,
+            )
             .to_vec()
     }
 
@@ -157,7 +165,7 @@ impl Shared {
         self.materials
             .custom
             .borrow_mut()
-            .retain(|&id, _| isard_core::draw::custom::in_use(id));
+            .retain(|&id, _| isard_graphic_engine::renderer::custom::in_use(id));
     }
 
     pub fn pipeline_layout(
@@ -199,20 +207,6 @@ fn empty_texel(device: &wgpu::Device, label: &str, format: wgpu::TextureFormat) 
         .create_view(&wgpu::TextureViewDescriptor::default())
 }
 
-/// Blending over what is drawn (alpha, the color's alpha kept for the canvas): as the WebGL2 engine's
-pub const BLEND: wgpu::BlendState = wgpu::BlendState {
-    color: wgpu::BlendComponent {
-        src_factor: wgpu::BlendFactor::SrcAlpha,
-        dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-        operation: wgpu::BlendOperation::Add,
-    },
-    alpha: wgpu::BlendComponent {
-        src_factor: wgpu::BlendFactor::One,
-        dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-        operation: wgpu::BlendOperation::Add,
-    },
-};
-
 /// What a pipeline of the layers draws with: its vertex entry point and buffers, its fragment entry point, its
 /// primitives, its depth and stencil, the colors it writes
 pub struct PipelineParts<'a> {
@@ -227,7 +221,7 @@ pub struct PipelineParts<'a> {
     pub pick: bool,
 }
 
-/// A pipeline of `module` drawing into the frame (its format and samples a pixel), blended as `BLEND`, or into the
+/// A pipeline of `module` drawing into the frame (its format and samples a pixel), blended as `ALPHA`, or into the
 /// picking pass (`PipelineParts::pick`)
 pub fn pipeline(
     device: &wgpu::Device,
@@ -269,7 +263,7 @@ pub fn pipeline_with(
             // The picking pass's colors not blended: a feature's number and the layer's ordinal
             targets: &[Some(wgpu::ColorTargetState {
                 format,
-                blend: (!parts.pick).then_some(BLEND),
+                blend: (!parts.pick).then_some(ALPHA),
                 write_mask: parts.write_mask,
             })],
         }),
@@ -287,7 +281,7 @@ pub fn pipeline_with(
 /// The pipeline clearing the frame's stencil (0 over the screen, nothing else written): the frame's pass is not begun
 /// again for it (`FramePass`)
 pub fn stencil_clear(device: &wgpu::Device, (format, samples): (wgpu::TextureFormat, u32)) -> wgpu::RenderPipeline {
-    let module = shaders::module(device, &shaders::Shader::StencilClear);
+    let module = shaders::module(device, &isard_graphic_engine::shaders::Shader::StencilClear);
     let zero = wgpu::StencilFaceState {
         compare: wgpu::CompareFunction::Always,
         fail_op: wgpu::StencilOperation::Zero,
@@ -316,7 +310,7 @@ pub fn stencil_clear(device: &wgpu::Device, (format, samples): (wgpu::TextureFor
         }),
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: Some(wgpu::DepthStencilState {
-            format: crate::gpu::DEPTH,
+            format: isard_rhi::wgpu::device::DEPTH,
             depth_write_enabled: Some(false),
             depth_compare: Some(wgpu::CompareFunction::Always),
             stencil: wgpu::StencilState {
@@ -366,9 +360,6 @@ pub fn clip_constant(clipped: bool) -> (&'static str, f64) {
     ("CLIPPED", if clipped { 1.0 } else { 0.0 })
 }
 
-/// The format of a scene's depth in a color (`view.wgsl`'s `fragment_depth`)
-pub const SCENE_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-
 /// A pipeline drawing the depth of solid surfaces alone into a scene's depth (`engine::scene`: the sun's map, the
 /// camera's): `vertex` of `module` with its `buffers`, the depth in a color too by `fragment` (`fragment_depth`, after
 /// `view.wgsl`; a layer the clipping volume cuts, its own, `clipped` its variant cut by it), single sampled, depth
@@ -387,7 +378,7 @@ pub fn depth_pipeline(
         (module, vertex, fragment, clipped),
         buffers,
         (primitive, stencil),
-        SCENE_DEPTH_FORMAT.into(),
+        isard_rhi::wgpu::memory::SCENE_DEPTH_FORMAT.into(),
     )
 }
 
@@ -420,7 +411,7 @@ fn depth_writing(
         }),
         primitive,
         depth_stencil: Some(wgpu::DepthStencilState {
-            format: crate::gpu::DEPTH,
+            format: isard_rhi::wgpu::device::DEPTH,
             depth_write_enabled: Some(true),
             depth_compare: Some(wgpu::CompareFunction::LessEqual),
             stencil,
@@ -432,35 +423,7 @@ fn depth_writing(
     })
 }
 
-/// Adding a layer's lights at night (`Layer::encode_lights`): over what is drawn, the alpha kept
-pub const ADD: wgpu::BlendState = wgpu::BlendState {
-    color: wgpu::BlendComponent {
-        src_factor: wgpu::BlendFactor::One,
-        dst_factor: wgpu::BlendFactor::One,
-        operation: wgpu::BlendOperation::Add,
-    },
-    alpha: wgpu::BlendComponent {
-        src_factor: wgpu::BlendFactor::Zero,
-        dst_factor: wgpu::BlendFactor::One,
-        operation: wgpu::BlendOperation::Add,
-    },
-};
-
-/// Multiplied into the frame, its alpha kept (the shadows and the night, a viewshed's tint)
-pub const MULTIPLY: wgpu::BlendState = wgpu::BlendState {
-    color: wgpu::BlendComponent {
-        src_factor: wgpu::BlendFactor::Dst,
-        dst_factor: wgpu::BlendFactor::Zero,
-        operation: wgpu::BlendOperation::Add,
-    },
-    alpha: wgpu::BlendComponent {
-        src_factor: wgpu::BlendFactor::Zero,
-        dst_factor: wgpu::BlendFactor::One,
-        operation: wgpu::BlendOperation::Add,
-    },
-};
-
-pub use isard_core::draw::PICK_ID_MAX;
+pub use isard_graphic_engine::renderer::draw::PICK_ID_MAX;
 
 /// The format of the picking pass's target (`engine::pick`): a feature's number and the layer's ordinal
 pub const PICK_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -524,7 +487,7 @@ pub fn uniforms(
 /// writing none; `stencil` as it says
 pub fn occluded(stencil: wgpu::StencilState) -> wgpu::DepthStencilState {
     wgpu::DepthStencilState {
-        format: crate::gpu::DEPTH,
+        format: isard_rhi::wgpu::device::DEPTH,
         depth_write_enabled: Some(false),
         depth_compare: Some(wgpu::CompareFunction::LessEqual),
         stencil,
@@ -535,7 +498,7 @@ pub fn occluded(stencil: wgpu::StencilState) -> wgpu::DepthStencilState {
 /// The depth of a pipeline drawn in the frame's pass that neither tests nor writes it
 pub fn no_depth() -> wgpu::DepthStencilState {
     wgpu::DepthStencilState {
-        format: crate::gpu::DEPTH,
+        format: isard_rhi::wgpu::device::DEPTH,
         depth_write_enabled: Some(false),
         depth_compare: Some(wgpu::CompareFunction::Always),
         stencil: wgpu::StencilState::default(),
@@ -543,16 +506,51 @@ pub fn no_depth() -> wgpu::DepthStencilState {
     }
 }
 
-/// The layers of a texture array of `n`: two at least, a texture of one layer being viewed as a 2D texture, which an
-/// array's binding refuses
-pub const fn array_layers(n: u32) -> u32 {
-    if n < 2 { 2 } else { n }
+/// Runs `make`, which creates GPU objects, and returns the exception the browser's WebGPU threw instead of letting it
+/// through.
+///
+/// A WebGPU call throws at once when the browser cannot read its descriptor (a `TypeError`: Firefox 146 refused a
+/// missing group in a pipeline layout). wgpu does not catch it, and with `panic = "abort"` a JavaScript exception
+/// crosses Rust without running destructors: the export that made the call never releases its borrow of `Engine`, and
+/// every later call fails with "recursive use of an object". `Function::call0` catches, so the exception comes back
+/// as an `Err` that the export returns once its borrow is released. What `make` held when the exception was thrown
+/// is leaked; a `OnceCell` whose initialization was interrupted stays empty and is tried again.
+///
+/// Errors the GPU finds later (validation, out of memory) do not throw: they go to `on_uncaptured_error`.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn catching<T>(make: impl FnOnce() -> T) -> Result<T, crate::host::Error> {
+    use wasm_bindgen::JsCast;
+
+    let mut make = Some(make);
+    let mut value = None;
+    let mut run = || value = make.take().map(|make| make());
+    let call = wasm_bindgen::closure::ScopedClosure::<dyn FnMut()>::borrow_mut_aborting(&mut run);
+
+    call.as_ref()
+        .unchecked_ref::<js_sys::Function>()
+        .call0(&wasm_bindgen::JsValue::NULL)?;
+    drop(call);
+
+    Ok(value.expect("call0 returned normally, so the closure ran to its end"))
+}
+
+/// Runs `make`: natively, wgpu reports its errors without throwing
+#[cfg(not(target_arch = "wasm32"))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the same call as the browser's, which may throw"
+)]
+pub(crate) fn catching<T>(make: impl FnOnce() -> T) -> Result<T, crate::host::Error> {
+    Ok(make())
 }
 
 /// The layout of a custom material's group (1): the engine's uniforms (`isard`), the layer's own, the samplers (linear,
 /// nearest), its textures by their formats (filtered or not, integers, 2D or arrays)
-fn custom_layout(device: &wgpu::Device, material: &isard_core::draw::custom::CustomMaterial) -> wgpu::BindGroupLayout {
-    use isard_core::draw::custom::SAMPLERS;
+fn custom_layout(
+    device: &wgpu::Device,
+    material: &isard_graphic_engine::renderer::custom::CustomMaterial,
+) -> wgpu::BindGroupLayout {
+    use isard_graphic_engine::renderer::custom::SAMPLERS;
 
     let visibility = wgpu::ShaderStages::VERTEX_FRAGMENT;
     let entry = |binding, ty| wgpu::BindGroupLayoutEntry {

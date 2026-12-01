@@ -22,16 +22,15 @@ use crate::Frame;
 use crate::features::Features;
 use crate::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use glam::DVec2;
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Table, TableFormat};
-use isard_core::draw::{
-    Bindings, Blocks, Draw, DrawList, Group, Handle, Material, Mesh, Passes, Resources, Slots as Store,
-};
 use isard_core::mesh::pieces::{Look, Visible};
 use isard_core::style::{LayerStyle, Layout};
 use isard_core::view::anchor;
+use isard_graphic_engine::renderer::draw::{Bindings, Blocks, Draw, DrawList, Material, Mesh, Passes, Resources};
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion;
+use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
+use isard_rhi::memory::{Group, Handle, Slots as Store};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -51,7 +50,7 @@ pub struct BlockUniforms {
 }
 
 /// A batch of blocks: its feature tables, its anchor, its blocks sorted by square. What it keeps on the GPU is by
-/// handle (`isard_core::draw::gpu`), but its overlay (on the relief's and the rasters' pools until #529's step 4)
+/// handle (`isard_rhi::memory`), but its overlay (on the relief's and the rasters' pools until #529's step 4)
 struct Batch {
     features: Features,
     overlay: Overlay,

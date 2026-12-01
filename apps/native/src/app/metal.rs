@@ -12,9 +12,6 @@ use super::map::{Basemap, View};
 use super::network::{self, Shared, Wake};
 use super::target::MapTarget;
 use super::{Arrived, images};
-use isard_core::draw::Resources;
-use isard_core::draw::gpu::{Gpu, Image, TargetFormat};
-use isard_core::draw::graph::{Layering, Listed};
 use isard_core::view::camera::{ReliefTops, View as CameraView};
 use isard_data::style::TileStyles;
 use isard_engine::host::native::{run_tasks, set_decoder, set_network};
@@ -23,7 +20,11 @@ use isard_engine::map::{FrameHooks, Layers, Map, Slot, Step};
 use isard_engine::navigation::Ground;
 use isard_engine::probe::{CameraProbes, Probe, SIDE, Solid};
 use isard_engine::raster::{DrawContext, RasterOptions, RasterSource, terrain_geoid, terrain_levels};
+use isard_graphic_engine::renderer::draw::Resources;
+use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_metal::draw::Renderer;
+use isard_metal::raster::HostImages;
+use isard_rhi::memory::{Gpu, Image, TargetFormat};
 use isard_scene::backdrop::Backdrop;
 use isard_scene::depth_copy::{DepthCopy, Due};
 use isard_scene::graph::{Scene, Targets, depth_node, walk};
@@ -585,7 +586,7 @@ impl Drawing {
             self.wake_at = Some(self.wake_at.map_or(at, |w| w.min(at)));
         }
 
-        let (steps, loading) = map.prepare_slots(gpu, &ctx, (&[], Vec::new()), &mut hooks);
+        let (steps, loading) = map.prepare_slots(&HostImages(gpu), &ctx, (&[], Vec::new()), &mut hooks);
 
         // Within the map's budgets: the tiles least recently drawn past them given back
         map.keep_to_budgets();
@@ -625,7 +626,7 @@ impl Drawing {
             ground: Vec::new(),
             shadows: Some((&self.shadows, &sun_view)),
             depth_copy: depth_copy.as_ref(),
-            clip: isard_core::draw::view::NO_CLIP,
+            clip: isard_graphic_engine::renderer::view::NO_CLIP,
         };
         let nodes = walk(&scene, &self.targets);
 
@@ -720,7 +721,7 @@ fn screenshot(options: &Options, path: &str, ratio: f64) -> Result<(), String> {
 fn scene_lists<'a>(
     map: &'a MetalMap,
     steps: &[Step],
-    ground: &'a [Option<isard_core::draw::DrawList>],
+    ground: &'a [Option<isard_graphic_engine::renderer::draw::DrawList>],
 ) -> Vec<Listed<'a>> {
     let mut layers = Vec::new();
 
@@ -756,8 +757,8 @@ fn scene_lists<'a>(
 /// a frame is wanted (ms), the camera maybe stopped
 fn prepare_copy(
     copy: &mut RefCell<Option<DepthCopy>>,
-    gpu: &isard_metal::memory::Memory,
-    depth: (isard_core::draw::gpu::Object, (u32, u32)),
+    gpu: &isard_rhi::metal::memory::Memory,
+    depth: (isard_rhi::memory::Object, (u32, u32)),
     view: (&CameraView, f64),
     motion: (f64, bool),
 ) -> Result<Option<f64>, String> {
@@ -770,7 +771,11 @@ fn prepare_copy(
 }
 
 /// The ground's list of each stack of rasters among `steps` (none for a layer's), from `view`
-fn ground_lists(map: &MetalMap, steps: &[Step], view: &CameraView) -> Vec<Option<isard_core::draw::DrawList>> {
+fn ground_lists(
+    map: &MetalMap,
+    steps: &[Step],
+    view: &CameraView,
+) -> Vec<Option<isard_graphic_engine::renderer::draw::DrawList>> {
     steps
         .iter()
         .map(|step| match step {
@@ -791,7 +796,7 @@ fn dispatch(renderer: &Renderer, map: &MetalMap, view: &CameraView) -> Result<()
         })
         .collect();
 
-    renderer.dispatch((view, &isard_core::draw::view::NO_CLIP), &dispatches)
+    renderer.dispatch((view, &isard_graphic_engine::renderer::view::NO_CLIP), &dispatches)
 }
 
 /// The application's sun (`map::SUN`) by day; at night under the horizon: no shadows, the night's tint, the lights
@@ -880,7 +885,7 @@ impl Drawing {
             Solid::Layers | Solid::Floor => (false, true),
         };
         let map = &self.map;
-        let ground: Vec<Option<isard_core::draw::DrawList>> = steps
+        let ground: Vec<Option<isard_graphic_engine::renderer::draw::DrawList>> = steps
             .iter()
             .map(|step| match step {
                 Step::Rasters(draw) if relief_drawn && map.terrain.is_some() => {
@@ -943,7 +948,11 @@ fn follow_relief(map: &mut MetalMap, probes: &mut CameraProbes<'_>) {
 /// last copy of the camera's depth (with the GPU's memory it is read back from, and the device pixels per CSS pixel)
 struct Relief<'a> {
     terrain: &'a Option<(RasterSource<()>, f32)>,
-    copy: Option<(&'a RefCell<Option<DepthCopy>>, &'a isard_metal::memory::Memory, f64)>,
+    copy: Option<(
+        &'a RefCell<Option<DepthCopy>>,
+        &'a isard_rhi::metal::memory::Memory,
+        f64,
+    )>,
 }
 
 impl Ground for Relief<'_> {
@@ -971,7 +980,7 @@ impl Ground for Relief<'_> {
 struct Hooks<'a> {
     night: f32,
     grid: &'a mut isard_core::cartography::symbols::collision::Grid,
-    gpu: &'a isard_metal::memory::Memory,
+    gpu: &'a isard_rhi::metal::memory::Memory,
     view: &'a CameraView,
     sun: &'a CameraView,
     pixel_ratio: f64,
@@ -1024,7 +1033,7 @@ impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
 }
 
 /// The IGN relief, raised by the geoid height (heights above the ellipsoid), on the camera's body
-fn terrain(gpu: &isard_metal::memory::Memory, map: &MetalMap) -> RasterSource<()> {
+fn terrain(gpu: &isard_rhi::metal::memory::Memory, map: &MetalMap) -> RasterSource<()> {
     let body = map.nav.camera.body;
     let (min_z, max_z) = terrain_levels(&body, Some(super::map::TERRAIN_MAX_ZOOM));
 
@@ -1052,7 +1061,7 @@ fn terrain(gpu: &isard_metal::memory::Memory, map: &MetalMap) -> RasterSource<()
 
 /// The Géoplateforme's basemap (orthophotos or PLAN IGN) from its WMTS, its blank tiles (known to the engine) counted
 /// as none
-fn basemap(gpu: &isard_metal::memory::Memory, map: &MetalMap, basemap: Basemap) -> RasterSource<()> {
+fn basemap(gpu: &isard_rhi::metal::memory::Memory, map: &MetalMap, basemap: Basemap) -> RasterSource<()> {
     let (layer, format) = basemap.layer();
 
     RasterSource::new(

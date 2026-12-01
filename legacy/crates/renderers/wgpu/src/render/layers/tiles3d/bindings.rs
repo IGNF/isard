@@ -61,7 +61,7 @@ impl Engine {
     #[wasm_bindgen(js_name = addTiles3d)]
     pub fn add_tiles3d(&mut self, url: String, max_error: f64, geoid: Option<bool>) -> Result<u32, crate::host::Error> {
         let gpu = (&self.gpu.device, &self.gpu.queue, self.shared.as_ref());
-        let mut layer = crate::gpu::catching(|| {
+        let mut layer = crate::render::catching(|| {
             Tiles3dLayer::new(
                 gpu,
                 url,

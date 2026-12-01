@@ -1,16 +1,16 @@
-//! The draw lists' backend on wgpu: a layer's list (`isard_core::draw::DrawList`, made by its `prepare`) encoded into
+//! The draw lists' backend on wgpu: a layer's list (`isard_graphic_engine::renderer::draw::DrawList`, made by its `prepare`) encoded into
 //! a pass of the frame (`encode`, or a part of it: `encode_part`), each material drawn with its pipelines
 //! (`Materials`, made from their description: `steps`), each draw with what its handles name (`Resources`): the
 //! buffers and tables of the GPU's memory (`memory`)
 
 pub mod blocks;
 pub mod groups;
-pub mod memory;
 pub mod steps;
 
 use crate::layer::Encode;
 use crate::render::Shared;
-use isard_core::draw::{self, Draw, DrawList, Material, Mesh, Pass};
+use isard_graphic_engine::renderer::draw::{Draw, DrawList, Material, Mesh, Pass};
+use isard_graphic_engine::renderer::{custom, draw};
 use std::cell::OnceCell;
 use std::ops::Range;
 use std::rc::Rc;
@@ -30,7 +30,7 @@ pub trait Resources {
     fn groups(&self, draw: &Draw, shared: &Shared) -> Option<Groups>;
 }
 
-/// A layer on the core's resources (`isard_core::draw::Resources`): its meshes by handle, its groups made here from
+/// A layer on the core's resources (`isard_graphic_engine::renderer::draw::Resources`): its meshes by handle, its groups made here from
 /// their description (`groups`)
 impl<T: draw::Resources> Resources for T {
     fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
@@ -294,7 +294,7 @@ pub struct Materials {
     pub depth_copy: OnceCell<Rc<crate::render::passes::depth_copy::Pipelines>>,
     /// The custom materials' pipelines (`Material::Custom`), each made when first drawn, let go once no layer holds
     /// its material (`custom::in_use`, `sweep_custom`); and the layout of their group (1)
-    pub custom: std::cell::RefCell<std::collections::HashMap<draw::custom::CustomId, Custom>>,
+    pub custom: std::cell::RefCell<std::collections::HashMap<custom::CustomId, Custom>>,
     /// The custom materials' samplers: linear (`isard_linear`) and nearest (`isard_nearest`)
     pub custom_samplers: OnceCell<(wgpu::Sampler, wgpu::Sampler)>,
     /// Its splats' kernels and material (`compute::Kernel::Splats*`, `Material::Splats`)
@@ -342,7 +342,7 @@ impl Materials {
     }
 }
 
-/// Encodes `list` into `pass`, one of the frame's passes taking part in `at` (`isard_core::draw::graph`)
+/// Encodes `list` into `pass`, one of the frame's passes taking part in `at` (`isard_graphic_engine::renderer::graph`)
 pub fn encode(pass: &mut wgpu::RenderPass<'_>, list: (&DrawList, &dyn Resources), at: Pass, encode: &Encode) {
     encode_part(pass, list, 0..list.0.count(), at, encode);
 }
@@ -377,12 +377,12 @@ pub fn encode_part(
         let leveled = material.steps(at).iter().any(|step| {
             matches!(
                 step.stencil,
-                draw::material::Stencil::Level
-                    | draw::material::Stencil::Leveled
-                    | draw::material::Stencil::Mark
-                    | draw::material::Stencil::Marked
-                    | draw::material::Stencil::MaskJoin
-                    | draw::material::Stencil::MaskCleared
+                isard_rhi::pipeline::Stencil::Level
+                    | isard_rhi::pipeline::Stencil::Leveled
+                    | isard_rhi::pipeline::Stencil::Mark
+                    | isard_rhi::pipeline::Stencil::Marked
+                    | isard_rhi::pipeline::Stencil::MaskJoin
+                    | isard_rhi::pipeline::Stencil::MaskCleared
             )
         });
 

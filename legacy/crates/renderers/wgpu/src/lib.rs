@@ -4,7 +4,6 @@
 //! read back, `host::native::Headless`).
 
 pub(crate) mod engine;
-mod gpu;
 /// The engine's host (`isard_engine::host`): its clock, tasks, network and images
 pub use isard_engine::host;
 #[cfg(target_arch = "wasm32")]

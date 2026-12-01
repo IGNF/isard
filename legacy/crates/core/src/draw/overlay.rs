@@ -3,11 +3,11 @@
 //! horizon, its page table over the relief, the depth bias, its draped raster's. Made here for every backend, written
 //! once a frame per layer.
 
-use crate::draw::gpu::Image;
 use crate::view::anchor;
 use crate::view::camera::View;
 use crate::view::tiles::TileId;
 use glam::DVec2;
+use isard_rhi::memory::Image;
 
 /// What a layer over the ground reads of a raster source's tiles on the GPU (the relief under it, a raster draped on
 /// it): which tile is in which slot of its pool, what changed, the pool itself. The source and its loading are the

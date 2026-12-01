@@ -1,7 +1,7 @@
 //! The sun's shadows and the night, without a GPU. The solid scene (the relief, buildings, trees and models, 3D Tiles:
 //! the layers' `Pass::Depth`) is drawn from the sun into a depth map, an orthographic view along its rays over the
 //! ground around the view's center (`Shadows::sun_view`), then from the camera into a depth of its own, both before the
-//! frame (the backend's targets, `isard_core::draw::graph`'s "sun depth" and "scene depth"). Once the layers under the
+//! frame (the backend's targets, `isard_graphic_engine::renderer::graph`'s "sun depth" and "scene depth"). Once the layers under the
 //! labels are drawn, a pass over the screen (`Material::Shade`) puts each pixel back in the local frame from that depth
 //! (the plane z = 0 where nothing was drawn, without relief) and darkens it where the sun's map holds something nearer
 //! the sun: multiplied into the frame, the colors and the shading under the shadows stay (`scene.wgsl`).
@@ -13,12 +13,13 @@
 //! their roofs. The labels are drawn over all of it.
 
 use glam::DVec3;
-use isard_core::draw::gpu::{Buffer, Gpu, Object};
-use isard_core::draw::shaders::SHADOW_MAP;
-use isard_core::draw::view::{clip_matrix, matrix};
-use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_core::view::camera::View;
 use isard_core::view::sun::{sun_light, sun_view, toward_sun};
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
+use isard_graphic_engine::renderer::view::{clip_matrix, matrix};
+use isard_graphic_engine::shaders::SHADOW_MAP;
+use isard_rhi::memory::{Buffer, Gpu, Object};
+use isard_rhi::memory::{Group, Handle};
 
 /// Radius of the ground the sun's map covers around the view's center, in distances from the camera to the center
 const REACH: f64 = 1.6;

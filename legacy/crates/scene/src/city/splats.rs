@@ -7,7 +7,7 @@
 //! Two splats in one bin keep no order between them (the sort's places are taken atomically): a bin is a 65,536th of
 //! the tile's depth.
 
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Table, TableFormat};
+use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
 use tiles3d::vertices::SPLAT_STRIDE;
 
 /// Texels a row of a splats' table (two a splat), at least: wider for a tile of more splats than this many rows hold

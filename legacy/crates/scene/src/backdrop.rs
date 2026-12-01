@@ -9,11 +9,12 @@
 //! `Globe`, in that order).
 
 use crate::ground::Grid;
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu};
-use isard_core::draw::view::{axis, clip_matrix, matrix};
-use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Passes, Resources, Span};
 use isard_core::mesh::tile_grid;
 use isard_core::view::camera::View;
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
+use isard_graphic_engine::renderer::view::{axis, clip_matrix, matrix};
+use isard_rhi::memory::{Buffer, BufferUse, Gpu};
+use isard_rhi::memory::{Group, Handle};
 use std::rc::Rc;
 
 /// Sky, horizon and fog over the plane (`MapLibre`'s `setSky`)
@@ -177,7 +178,8 @@ impl Backdrop {
         let space = self.enabled && globe.factor > 0.0;
 
         self.sphere = globe.factor > 0.0;
-        self.list.clear(Passes::NONE.with(isard_core::draw::Pass::Color));
+        self.list
+            .clear(Passes::NONE.with(isard_graphic_engine::renderer::draw::Pass::Color));
         if let Some(atmosphere) = &atmosphere {
             let [sr, sg, sb] = atmosphere.sky;
             let [hr, hg, hb] = atmosphere.horizon;

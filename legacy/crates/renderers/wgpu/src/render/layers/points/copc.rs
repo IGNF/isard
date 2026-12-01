@@ -34,8 +34,8 @@ use super::Pipelines;
 use crate::layer::{Frame, Layer};
 use crate::render::layers::points::GpuPoints;
 use glam::DVec3;
-use isard_core::draw::{Bindings, Draw, DrawList, Mesh, Resources};
 use isard_engine::loading::{Resident, State, Unloadable};
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Mesh, Resources};
 use isard_scene::lidar::points::{EDL, PointDraws};
 use lidar::stream::{Bucket, Style};
 use lidar::traversal::{Held, NodeId, Selection};
@@ -420,7 +420,7 @@ impl Layer for PointCloudLayer {
         Some((self.draws.list(), self))
     }
 
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
+    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         Some((self.draws.list(), self))
     }
 
@@ -485,7 +485,10 @@ impl Resources for PointCloudLayer {
         })
     }
 
-    fn offscreen(&self, _: &isard_core::draw::DrawList) -> Option<isard_core::draw::graph::Target<'_>> {
+    fn offscreen(
+        &self,
+        _: &isard_graphic_engine::renderer::draw::DrawList,
+    ) -> Option<isard_graphic_engine::renderer::graph::Target<'_>> {
         self.draws.target()
     }
 }

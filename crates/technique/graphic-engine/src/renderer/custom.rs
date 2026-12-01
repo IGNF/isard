@@ -7,8 +7,8 @@
 //! (`CustomRef`, counted), and once none does (`in_use`) the backends let theirs go, made again if it comes back. The
 //! description itself (some kilobytes of text) stays interned, bounded by the shaders an application writes.
 
-use super::Pass;
-use super::material::{
+use super::draw::Pass;
+use isard_rhi::pipeline::{
     Attribute, Blend, Compare, Format, Rate, Stencil, Step, Topology, VertexBuffer, Vertices, Winding,
 };
 use std::fmt::Write as _;
@@ -35,13 +35,13 @@ pub struct CustomTexture {
     /// Its name in the WGSL
     pub name: String,
     /// Its texels' format
-    pub format: super::gpu::ArrayFormat,
+    pub format: isard_rhi::memory::ArrayFormat,
     /// A 2D array, its layers read by index (`texture_2d_array`)
     pub array: bool,
 }
 
 /// Textures a custom material takes at most: its group's objects past its uniforms (as the page's WGSL's)
-pub const MAX_TEXTURES: usize = super::GROUP_OBJECTS - 1;
+pub const MAX_TEXTURES: usize = isard_rhi::memory::GROUP_OBJECTS - 1;
 
 /// The bindings of the samplers of a custom material's group: `isard_linear`, `isard_nearest` (the backend's, past the
 /// objects: a group binds object `i` at binding `i + 1`)
@@ -139,7 +139,7 @@ pub(crate) struct Interned {
     pub(crate) color: &'static [Step],
     pub(crate) depth: &'static [Step],
     pub(crate) pick: &'static [Step],
-    pub(crate) passes: super::Passes,
+    pub(crate) passes: super::draw::Passes,
     /// The layers holding it (`CustomRef`)
     users: AtomicUsize,
 }
@@ -158,8 +158,8 @@ impl CustomRef {
 
     /// Its material, as the layer's draws name it
     #[must_use]
-    pub fn material(&self) -> super::Material {
-        super::Material::Custom(self.0)
+    pub fn material(&self) -> super::draw::Material {
+        super::draw::Material::Custom(self.0)
     }
 }
 
@@ -205,7 +205,7 @@ fn registry() -> &'static Mutex<Vec<&'static Interned>> {
 /// Its uniforms not laid out (a name not WGSL's, a type it does not take), a texture's name not WGSL's, more textures
 /// than `MAX_TEXTURES`
 pub fn intern(material: CustomMaterial) -> Result<CustomRef, String> {
-    super::inputs::UniformLayout::new(&material.uniforms)?;
+    crate::shaders::inputs::UniformLayout::new(&material.uniforms)?;
     if let Some(attribute) = material.attributes.iter().find(|a| !attribute_name(&a.name)) {
         return Err(format!("attribute {:?}: not a name it takes", attribute.name));
     }
@@ -218,7 +218,11 @@ pub fn intern(material: CustomMaterial) -> Result<CustomRef, String> {
     if material.attributes.len() > MAX_ATTRIBUTES {
         return Err(format!("too many attributes ({MAX_ATTRIBUTES} at most)"));
     }
-    if let Some(texture) = material.textures.iter().find(|t| !super::inputs::is_wgsl_name(&t.name)) {
+    if let Some(texture) = material
+        .textures
+        .iter()
+        .find(|t| !crate::shaders::inputs::is_wgsl_name(&t.name))
+    {
         return Err(format!("texture {:?}: not a WGSL name", texture.name));
     }
     if material.textures.len() > MAX_TEXTURES {
@@ -265,7 +269,7 @@ impl CustomTopology {
 
 /// Whether an attribute can be named so: a WGSL name, not the engine's (`isard…`) nor `Vertex`'s own
 fn attribute_name(name: &str) -> bool {
-    super::inputs::is_wgsl_name(name)
+    crate::shaders::inputs::is_wgsl_name(name)
         && !name.starts_with("isard")
         && !name.starts_with(|c: char| c.is_ascii_digit())
         && name != "vertex_index"
@@ -275,7 +279,7 @@ fn attribute_name(name: &str) -> bool {
 /// The declarations of `material`'s inputs in group 1: its uniforms (`u`, binding 1), its textures (2 and up), the
 /// samplers (`SAMPLERS`)
 fn inputs(material: &CustomMaterial) -> String {
-    let layout = super::inputs::UniformLayout::new(&material.uniforms)
+    let layout = crate::shaders::inputs::UniformLayout::new(&material.uniforms)
         .unwrap_or_else(|e| unreachable!("uniforms checked by intern: {e}"));
     let textures = material
         .textures
@@ -317,7 +321,7 @@ fn made(material: CustomMaterial) -> Interned {
         "struct Vertex {{\n{fields}  @builtin(vertex_index) vertex_index: u32,\n  @builtin(instance_index) instance_index: u32,\n}}\n"
     );
     let inputs = inputs(&material);
-    let source = super::shaders::Shader::PageGeometry {
+    let source = crate::shaders::Shader::PageGeometry {
         vertex: &vertex,
         inputs: &inputs,
         code: &material.code,
@@ -387,7 +391,7 @@ fn made(material: CustomMaterial) -> Interned {
         cull: material.cull,
     };
 
-    let passes = super::Passes::NONE.with(Pass::Color);
+    let passes = super::draw::Passes::NONE.with(Pass::Color);
     let passes = if material.pickable {
         passes.with(Pass::Pick)
     } else {
@@ -446,7 +450,7 @@ mod tests {
             uniforms: vec![("tint".to_owned(), "vec4f".to_owned())],
             textures: vec![CustomTexture {
                 name: "heights".to_owned(),
-                format: super::super::gpu::ArrayFormat::R32Float,
+                format: isard_rhi::memory::ArrayFormat::R32Float,
                 array: false,
             }],
             attributes: vec![

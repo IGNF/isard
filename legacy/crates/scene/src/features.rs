@@ -12,9 +12,9 @@
 //! The layers drawing them (lines, circles, fills, volumes, extrusions, the vector tiles) hold a `Features` each, or
 //! one per batch or tile; its group is described (`bindings`) and made by the backend.
 
-use isard_core::draw::Group;
-use isard_core::draw::gpu::{Buffer, Gpu, Table, TableFormat};
 use isard_core::style::{FLOATS, LayerStyle, Layout, NO_VALUE, RAMP_TEXELS as RAMP};
+use isard_rhi::memory::Group;
+use isard_rhi::memory::{Buffer, Gpu, Table, TableFormat};
 
 /// The layer's uniforms, as `features.wgsl` reads them
 #[repr(C)]
@@ -42,7 +42,7 @@ impl FeatureUniforms {
     }
 }
 
-/// The feature tables of a layer and its uniforms, by handle (`isard_core::draw::gpu`); their group made by the backend
+/// The feature tables of a layer and its uniforms, by handle (`isard_rhi::memory`); their group made by the backend
 /// (`group`)
 pub struct Features {
     /// Number of features, the size of each per-feature table

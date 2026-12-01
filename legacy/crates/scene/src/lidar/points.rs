@@ -11,15 +11,16 @@
 
 use crate::frame::Frame;
 use glam::{DMat4, DVec3};
-use isard_core::draw::gpu::{Buffer, Gpu, Image, Table, TableFormat, TargetFormat};
-use isard_core::draw::graph::Target;
-use isard_core::draw::view::clip_matrix;
-use isard_core::draw::{DrawList, Group, Handle, Material, Pass, Passes, Span};
 use isard_core::style::RAMP_TEXELS;
+use isard_graphic_engine::renderer::draw::{DrawList, Material, Pass, Passes, Span};
+use isard_graphic_engine::renderer::graph::Target;
+use isard_graphic_engine::renderer::view::clip_matrix;
 use isard_lidar::stream::{ColorBy, Style};
+use isard_rhi::memory::{Buffer, Gpu, Image, Table, TableFormat, TargetFormat};
+use isard_rhi::memory::{Group, Handle};
 
 /// Bytes between the slots of the nodes' uniforms
-const SLOT: usize = isard_core::draw::gpu::UNIFORM_SLOT as usize;
+const SLOT: usize = isard_rhi::memory::UNIFORM_SLOT as usize;
 /// Bytes of a node's uniforms, as a slot binds them
 pub const NODE_UNIFORMS: u64 = size_of::<NodeUniforms>() as u64;
 /// Classes a palette colors
@@ -329,7 +330,7 @@ impl PointDraws {
             depth: Some(&lit.depth),
             layer: 0,
             load_colors: false,
-            depth_ops: isard_core::draw::graph::DepthOps::default(),
+            depth_ops: isard_graphic_engine::renderer::graph::DepthOps::default(),
         })
     }
 
@@ -448,7 +449,7 @@ mod tests {
         assert_eq!(list.draws()[2].bindings, EDL);
         assert_eq!(
             draws.target().map(|t| t.colors.len()),
-            Some(isard_core::draw::OFFSCREEN.0)
+            Some(isard_graphic_engine::renderer::draw::OFFSCREEN.0)
         );
         assert!(draws.edl_group().is_some());
     }

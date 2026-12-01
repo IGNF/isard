@@ -1,26 +1,27 @@
 //! `isard draws`: the renderer's contract as text. Two layers of the scene (`isard-scene`: a grid of buildings,
 //! `city::extrusions::ExtrusionLayer`, and points beside them, `data::circles::CircleLayer`) made and prepared for a
 //! camera's frame as any backend has them prepared, into a GPU's memory that is only a ledger here (`Ledger`, the port
-//! `isard_core::draw::gpu::Gpu`: each object a number); then what a backend gets of them: each layer's draw list
-//! (`isard_core::draw::DrawList`: each draw's material, the passes it takes part in, its spans, its mesh and bindings
+//! `isard_rhi::memory::Gpu`: each object a number); then what a backend gets of them: each layer's draw list
+//! (`isard_graphic_engine::renderer::draw::DrawList`: each draw's material, the passes it takes part in, its spans, its mesh and bindings
 //! by the objects' numbers) and the frame walked from its graph (`isard_scene::graph::walk` over
-//! `isard_core::draw::graph::FRAME`: each pass, its target, its parts and their lists). wgpu, Metal or another API draws
+//! `isard_graphic_engine::renderer::graph::FRAME`: each pass, its target, its parts and their lists). wgpu, Metal or another API draws
 //! the frame from this alone.
 //!
 //!   isard draws [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--blocks <n>]
 
 use crate::Args;
 use glam::DVec2;
-use isard_core::draw::gpu::{
+use isard_core::style::FLOATS;
+use isard_core::view::camera::{Camera, View, lon_lat};
+use isard_graphic_engine::renderer::draw::{Bindings, DrawList, Pass, Resources};
+use isard_graphic_engine::renderer::graph::Drawn;
+use isard_graphic_engine::scene::shapes::Polygons;
+use isard_layers::city::extrusion::Roofs;
+use isard_rhi::memory::Group;
+use isard_rhi::memory::{
     ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, Gpu, Image, ImageLevel, Object, Read, Released, Table,
     TableFormat, TargetFormat, table_size,
 };
-use isard_core::draw::graph::Drawn;
-use isard_core::draw::{Bindings, DrawList, Group, Pass, Resources};
-use isard_core::style::FLOATS;
-use isard_core::view::camera::{Camera, View, lon_lat};
-use isard_graphic_engine::scene::shapes::Polygons;
-use isard_layers::city::extrusion::Roofs;
 use isard_scene::city::extrusions::ExtrusionLayer;
 use isard_scene::data::circles::CircleLayer;
 use isard_scene::graph::{Scene, Targets, walk};
@@ -371,10 +372,10 @@ fn list(out: &mut String, ledger: &Ledger, (name, list, resources): (&str, &Draw
 }
 
 /// The frame's passes, as the graph walks them: each one's view, target and parts
-fn frame(out: &mut String, nodes: &[Drawn], names: &[(&DrawList, &str)]) {
+fn frame(out: &mut String, nodes: &[Drawn<View>], names: &[(&DrawList, &str)]) {
     let _ = writeln!(
         out,
-        "frame (isard_scene::graph::walk over isard_core::draw::graph::FRAME): {} passes",
+        "frame (isard_scene::graph::walk over isard_graphic_engine::renderer::graph::FRAME): {} passes",
         nodes.len()
     );
 
@@ -493,7 +494,7 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
         ground: Vec::new(),
         shadows: None,
         depth_copy: None,
-        clip: isard_core::draw::view::NO_CLIP,
+        clip: isard_graphic_engine::renderer::view::NO_CLIP,
     };
     let nodes = walk(&scene, &targets);
 
@@ -507,7 +508,7 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
 
     let _ = writeln!(
         out,
-        "GPU memory (isard_core::draw::gpu::Gpu, a ledger here): {} objects",
+        "GPU memory (isard_rhi::memory::Gpu, a ledger here): {} objects",
         objects.len()
     );
     for (i, what) in objects.iter().enumerate() {

@@ -5,12 +5,12 @@
 
 use super::Engine;
 use super::analysis::viewshed::{texture_entry, uniform_entry};
-use crate::render::draw::memory::Memory;
 use crate::render::draw::steps::Steps;
 use crate::render::shared::view;
-use isard_core::draw::Material;
-use isard_core::draw::gpu::{Gpu, Image, Object, TargetFormat};
 use isard_core::view::camera::View;
+use isard_graphic_engine::renderer::draw::Material;
+use isard_rhi::memory::{Gpu, Image, Object, TargetFormat};
+use isard_rhi::wgpu::memory::Memory;
 use isard_scene::shadows::{Shadows, Sun};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;

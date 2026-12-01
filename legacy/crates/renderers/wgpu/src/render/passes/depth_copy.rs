@@ -3,7 +3,7 @@
 
 use crate::render::Shared;
 use crate::render::draw::steps::Steps;
-use isard_core::draw::Material;
+use isard_graphic_engine::renderer::draw::Material;
 use std::rc::Rc;
 
 const MATERIALS: [Material; 1] = [Material::DepthCopy];
