@@ -323,6 +323,17 @@ pub struct Target<'a> {
 }
 
 impl<'a> Target<'a> {
+    /// The pass into it, as a backend begins it (`isard_rhi::encode::Commands::pass`)
+    #[must_use]
+    pub fn pass(&self) -> isard_rhi::encode::PassInto<'_> {
+        isard_rhi::encode::PassInto {
+            colors: &self.colors,
+            layer: self.layer,
+            load: self.load_colors,
+            depth: self.depth.map(|depth| (depth, self.depth_ops)),
+        }
+    }
+
     /// Its `colors` and `depth`, both cleared, its depth not kept after its pass: a layer's targets off the frame
     #[must_use]
     pub fn new(colors: Vec<&'a Image>, depth: Option<&'a Image>) -> Self {

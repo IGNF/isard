@@ -14,6 +14,8 @@ use isard_core::cartography::symbols::FADE_MS;
 use isard_engine::loading::Memory;
 use isard_graphic_engine::renderer::encode::StencilUse;
 use isard_graphic_engine::renderer::graph::{Id, ORDER};
+use isard_rhi::encode::Commands as _;
+use isard_rhi::wgpu::encode::WgpuCommands;
 
 /// An entry of the frame's scene (`Engine::placeholders`): the backend's part in its place, a layer drawing from its
 /// own list (`Layer::scene_draws`) by its index, or the ground's list
@@ -1158,33 +1160,6 @@ impl Engine {
         let Some(target) = &drawn.target else {
             return;
         };
-        let objects = self.shared.memory.objects();
-        // Its layer of each color, an array's (`Gpu::target_layers`)
-        let views: Option<Vec<wgpu::TextureView>> = target
-            .colors
-            .iter()
-            .map(|&image| objects.layer_attachment(image, target.layer))
-            .collect();
-        let Some(colors) = views else {
-            return;
-        };
-        let target_size = colors.first().map_or((1, 1), |view| {
-            let size = view.texture().size();
-
-            (size.width, size.height)
-        });
-        // Its depth, and its stencil when it has one (cleared: a vector layer's boxes mark it again)
-        let depth = match target.depth {
-            Some(image) => match (objects.attachment(image), objects.array(image)) {
-                (Some(view), Some(texture)) => Some((view, texture.format().has_stencil_aspect())),
-                _ => return,
-            },
-            None => None,
-        };
-        let ops = target.depth_ops;
-
-        drop(objects);
-
         // Timed as its layer's part
         let id = drawn
             .parts
@@ -1194,26 +1169,18 @@ impl Engine {
             .and_then(|i| self.map.layers.get(i))
             .map(|(id, _)| *id);
         let mut times = timing::PassTimes::new(parts, id.unwrap_or(u32::MAX));
-        let mut pass = isard_rhi::wgpu::encode::target_pass(
-            encoder,
-            (&colors, target.load_colors),
-            depth.as_ref().map(|(view, stencil)| (view, *stencil, ops)),
-            times.render(),
-        );
-
-        let into = crate::render::draw::Encoder {
-            pass: &mut pass,
-            stencil: &mut StencilUse::default(),
-            clear: None,
-            size: target_size,
-        };
+        let mut commands = WgpuCommands::new(encoder, (&self.shared.memory, &self.shared.backend));
         let views = isard_graphic_engine::renderer::encode::NodeViews {
             view: encode.view_uniforms,
             picks: &[],
             copies: &[],
         };
 
-        crate::render::draw::encode_node(into, drawn, views, &self.shared);
+        commands.time_next(times.render());
+        // A target freed this frame: nothing drawn into it
+        let _drawn = commands.pass(&target.pass(), |pass| {
+            crate::render::draw::encode_node(pass, drawn, views, &self.shared);
+        });
     }
 
     /// A depth node of the frame graph (`isard_graphic_engine::renderer::frame::walk`: the sun's map when `from_sun`, the camera's

@@ -7,7 +7,7 @@
 //! Systems level: it knows no layer, no material and no frame of the map, only modules (WGSL), descriptions of
 //! pipelines (`pipeline`) and the GPU's memory by handle (`memory`).
 
-use crate::memory::{Buffer, Group, TargetFormat};
+use crate::memory::{Buffer, Group, Image, TargetFormat};
 use crate::pipeline::{Step, Vertices};
 
 /// A color attachment's format: the frame's (the backend's own: a canvas's, a window's), or a target's of the memory
@@ -29,6 +29,38 @@ pub struct DepthOps {
     pub load: bool,
     /// Kept after its pass, for a pass after to read or load
     pub keep: bool,
+}
+
+/// Where a pass into targets of the memory draws: a layer of each of its colors (an array's), kept from the pass
+/// before (`load`: a raster mask's pool) or cleared, then kept; its depth (and stencil) as `DepthOps` say
+#[derive(Clone, Copy, Debug)]
+pub struct PassInto<'a> {
+    /// Its colors, a layer of each
+    pub colors: &'a [&'a Image],
+    /// The layer of each color drawn into
+    pub layer: u32,
+    /// The colors kept from the pass before, else cleared transparent
+    pub load: bool,
+    /// Its depth and stencil, and what the pass does with them
+    pub depth: Option<(&'a Image, DepthOps)>,
+}
+
+/// A frame's commands on one backend: passes begun on targets of the memory, each drawn by the renderer's walk
+/// (`isard-graphic-engine::renderer::encode`) then ended. The frame's own pass, compute and present follow
+pub trait Commands<P: Pipelines> {
+    /// A pass as the renderer draws into it
+    type Pass<'p>: RenderPass<P>;
+
+    /// A pass into `into`, drawn by `draw`, then ended; what `draw` returns
+    ///
+    /// # Errors
+    ///
+    /// A target gone from the memory (freed this frame), or a pass the backend cannot begin
+    fn pass<R>(
+        &mut self,
+        into: &PassInto<'_>,
+        draw: impl for<'p> FnOnce(&mut Self::Pass<'p>) -> R,
+    ) -> Result<R, String>;
 }
 
 /// What a pipeline draws into: its colors in order, a depth (and stencil) or none, the samples of a pixel

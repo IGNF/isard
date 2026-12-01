@@ -10,7 +10,7 @@
 
 use super::memory::{GroupKey, Memory, Objects, target_format};
 use super::pipeline::{attributes, blend, buffer, compare, primitive, stencil};
-use crate::encode::{Attachments, ColorFormat, Pipelines, RenderPass};
+use crate::encode::{Attachments, ColorFormat, Commands, PassInto, Pipelines, RenderPass};
 use crate::memory::{Buffer, Group};
 use crate::pipeline::{Step, Vertices};
 use crate::reflect::{Binding, Dimension, Reflected, Sample, Sampling};
@@ -660,4 +660,76 @@ pub fn target_pass<'e>(
         timestamp_writes: timestamps,
         ..Default::default()
     })
+}
+
+/// A frame's command encoder on wgpu, its passes into targets of the memory begun on it
+pub struct WgpuCommands<'e> {
+    encoder: &'e mut wgpu::CommandEncoder,
+    memory: &'e Memory,
+    pipelines: &'e WgpuPipelines,
+    timestamps: Option<wgpu::RenderPassTimestampWrites<'e>>,
+}
+
+impl<'e> WgpuCommands<'e> {
+    /// The passes of `encoder`, their targets in `memory`, their groups' layouts `pipelines`'
+    pub fn new(encoder: &'e mut wgpu::CommandEncoder, (memory, pipelines): (&'e Memory, &'e WgpuPipelines)) -> Self {
+        Self {
+            encoder,
+            memory,
+            pipelines,
+            timestamps: None,
+        }
+    }
+
+    /// The next pass timed by `timestamps` (the frame's GPU timing, the engine's until it is the renderer's)
+    pub fn time_next(&mut self, timestamps: Option<wgpu::RenderPassTimestampWrites<'e>>) {
+        self.timestamps = timestamps;
+    }
+}
+
+impl Commands<WgpuPipelines> for WgpuCommands<'_> {
+    type Pass<'p> = WgpuPass<'p, 'static>;
+
+    fn pass<R>(
+        &mut self,
+        into: &PassInto<'_>,
+        draw: impl for<'p> FnOnce(&mut WgpuPass<'p, 'static>) -> R,
+    ) -> Result<R, String> {
+        let gone = || "a pass's target gone".to_owned();
+        let objects = self.memory.objects();
+        let colors = into
+            .colors
+            .iter()
+            .map(|&image| objects.layer_attachment(image, into.layer))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(gone)?;
+        // Its depth, and its stencil when its format has one
+        let depth = match into.depth {
+            Some((image, ops)) => {
+                let view = objects.attachment(image).ok_or_else(gone)?;
+                let stencil = objects.array(image).ok_or_else(gone)?.format().has_stencil_aspect();
+
+                Some((view, stencil, ops))
+            }
+            None => None,
+        };
+
+        drop(objects);
+
+        let size = colors.first().map_or((1, 1), |view| {
+            let size = view.texture().size();
+
+            (size.width, size.height)
+        });
+        let mut render = target_pass(
+            self.encoder,
+            (&colors, into.load),
+            depth.as_ref().map(|(view, stencil, ops)| (view, *stencil, *ops)),
+            self.timestamps.take(),
+        )
+        .forget_lifetime();
+        let mut pass = WgpuPass::new(&mut render, None, (self.memory, self.pipelines), size);
+
+        Ok(draw(&mut pass))
+    }
 }

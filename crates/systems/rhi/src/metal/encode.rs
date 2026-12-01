@@ -10,8 +10,8 @@ use super::device::Device;
 use super::memory::{MetalTexture, Objects, pixel_format};
 use super::pipeline::{Pipeline, pipeline};
 use super::shaders::{Slot, TextureKind, Translated, translate, vertex_buffer};
-use crate::encode::{Attachments, ColorFormat, Pipelines, RenderPass};
-use crate::memory::{Buffer, Group};
+use crate::encode::{Attachments, ColorFormat, Commands, PassInto, Pipelines, RenderPass};
+use crate::memory::{Buffer, Group, Image};
 use crate::pipeline::{Step, Vertices};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
@@ -517,4 +517,63 @@ pub fn target_pass(
     }
 
     pass
+}
+
+/// A frame's command buffer on Metal, its passes into targets of the memory begun on it
+pub struct MetalCommands<'e> {
+    commands: &'e Retained<ProtocolObject<dyn MTLCommandBuffer>>,
+    objects: &'e Objects,
+    defaults: &'e Defaults,
+}
+
+impl<'e> MetalCommands<'e> {
+    /// The passes of `commands`, their targets in `objects`, what a group leaves empty bound with `defaults`
+    #[must_use]
+    pub const fn new(
+        commands: &'e Retained<ProtocolObject<dyn MTLCommandBuffer>>,
+        (objects, defaults): (&'e Objects, &'e Defaults),
+    ) -> Self {
+        Self {
+            commands,
+            objects,
+            defaults,
+        }
+    }
+}
+
+impl Commands<MetalPipelines> for MetalCommands<'_> {
+    type Pass<'p> = MetalPass<'p>;
+
+    fn pass<R>(
+        &mut self,
+        into: &PassInto<'_>,
+        draw: impl for<'p> FnOnce(&mut MetalPass<'p>) -> R,
+    ) -> Result<R, String> {
+        let texture = |image: &Image| {
+            self.objects
+                .texture(image.object())
+                .ok_or_else(|| "a pass's target gone".to_owned())
+        };
+        let colors = into
+            .colors
+            .iter()
+            .map(|&image| texture(image))
+            .collect::<Result<Vec<_>, _>>()?;
+        let depth = into
+            .depth
+            .map(|(image, ops)| texture(image).map(|depth| (depth, ops)))
+            .transpose()?;
+        let size = colors
+            .first()
+            .copied()
+            .or(depth.map(|(depth, _)| depth))
+            .map_or((1, 1), |texture| (texture.width() as u32, texture.height() as u32));
+        let pass = target_pass((&colors, into.layer, into.load), depth);
+        let mut encoder = MetalPass::new(self.commands, pass, (self.objects, self.defaults), size)?;
+        let drawn = draw(&mut encoder);
+
+        encoder.end();
+
+        Ok(drawn)
+    }
 }

@@ -13,10 +13,11 @@ use isard_graphic_engine::renderer::encode::{self, Encoding, MaterialPipelines, 
 use isard_graphic_engine::renderer::graph::{Drawn, Listed as FrameList, Part};
 use isard_graphic_engine::renderer::view::{Clip, NO_CLIP, ViewUniforms, cuts};
 use isard_graphic_engine::shaders::Shader;
+use isard_rhi::encode::Commands as _;
 use isard_rhi::memory::{Buffer, Gpu, Group, Image, Object, TargetFormat};
 use isard_rhi::metal::device::Device;
-use isard_rhi::metal::encode::{COLOR, Defaults, MetalPass, MetalPipelines, bind, texture};
-use isard_rhi::metal::memory::{Memory, MetalTexture, Objects};
+use isard_rhi::metal::encode::{COLOR, Defaults, MetalCommands, MetalPass, MetalPipelines, bind, texture};
+use isard_rhi::metal::memory::{Memory, MetalTexture};
 use isard_rhi::metal::pipeline::{DEPTH, Pipeline, pipeline};
 use isard_rhi::metal::shaders::{Slot, Translated, translate};
 use isard_rhi::pipeline::{Topology, Vertices, Winding};
@@ -83,29 +84,6 @@ fn read_back(
 
     // SAFETY: the buffer holds `bytes` bytes, shared with the CPU, the GPU done with it
     Ok(unsafe { std::slice::from_raw_parts(read.contents().cast::<u8>().as_ptr(), bytes) }.to_vec())
-}
-
-/// The pass of a node drawing into `target`: its layer, what it does with its depth (`offscreen`)
-fn node_pass(
-    objects: &Objects,
-    target: &isard_graphic_engine::renderer::graph::Target,
-) -> Result<Retained<MTLRenderPassDescriptor>, String> {
-    let texture = |image: &Image| {
-        objects
-            .texture(image.object())
-            .ok_or_else(|| "a node's target gone".to_owned())
-    };
-    let colors = target
-        .colors
-        .iter()
-        .map(|&image| texture(image))
-        .collect::<Result<Vec<_>, _>>()?;
-    let depth = target.depth.map(texture).transpose()?;
-
-    Ok(isard_rhi::metal::encode::target_pass(
-        (&colors, target.layer, target.load_colors),
-        depth.map(|depth| (depth, target.depth_ops)),
-    ))
 }
 
 /// The textures of a frame of a size, kept from one to the next: its samples, its resolved colors and its depth, then
@@ -712,23 +690,38 @@ impl Renderer {
 
         let objects = self.memory.objects();
         let mut frame_pass = Some(pass);
+        let mut targets = MetalCommands::new(&commands, (&objects, &self.defaults));
+        let (picks, copies, pipelines) = (
+            self.pick_views.borrow(),
+            self.copy_views.borrow(),
+            self.pipelines.borrow(),
+        );
 
         for (node, view) in nodes.iter().zip(views.iter()) {
-            let pass = match &node.target {
-                Some(target) => node_pass(&objects, target)?,
-                None => frame_pass.take().ok_or("the frame drawn by one node")?,
-            };
-            let mut encoder = MetalPass::new(&commands, pass, (&objects, &self.defaults), (width, height))?;
             let views = NodeViews {
                 view,
-                picks: &self.pick_views.borrow(),
-                copies: &self.copy_views.borrow(),
+                picks: &picks,
+                copies: &copies,
+            };
+            // Its draws counted
+            let draw = |encoder: &mut MetalPass<'_>| -> Result<u32, String> {
+                encode::encode_node(encoder, node, views, (&pipelines, samples(node)))?;
+                Ok(encoder.draws)
+            };
+            let draws = if let Some(target) = &node.target {
+                targets.pass(&target.pass(), draw)??
+            } else {
+                let pass = frame_pass.take().ok_or("the frame drawn by one node")?;
+                let mut encoder = MetalPass::new(&commands, pass, (&objects, &self.defaults), (width, height))?;
+                let draws = draw(&mut encoder)?;
+
+                encoder.end();
+                draws
             };
 
-            encode::encode_node(&mut encoder, node, views, (&self.pipelines.borrow(), samples(node)))?;
-            self.count(1, encoder.draws);
-            encoder.end();
+            self.count(1, draws);
         }
+        drop((picks, copies, pipelines));
         drop(objects);
 
         // The page's effects over the frame, from its colors, the view the frame's
