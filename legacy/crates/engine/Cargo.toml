@@ -50,10 +50,6 @@ web-sys = { version = "0.3.106", features = [
   "console",
 ] }
 
-[dev-dependencies]
-# The recorded orthophoto tiles decoded as the native application decodes them (`raster::blank`'s tests)
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
-
 [lints]
 workspace = true
 
@@ -69,6 +65,8 @@ isard-scene = { path = "../scene", features = ["basis"] }
 serde_json = "1"
 # The vector tiles' traversal against the former selection (benches/vector_tiles.rs)
 criterion.workspace = true
+# The recorded orthophoto tiles decoded as the native application decodes them (`raster::blank`'s tests)
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 
 [[bench]]
 name = "vector_tiles"
