@@ -158,6 +158,7 @@ export const METHODS = [
   'decode',
   'decodeGrids',
   'decodeHeights',
+  'decodeImage',
   'decodeRecord',
   'decodeWithDraco',
   'decodedBytes',
