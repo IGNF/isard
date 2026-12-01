@@ -6,13 +6,15 @@
 //! past Web Mercator's tiles.
 
 use crate::render::draw::groups;
-use crate::render::draw::steps::{self, Steps};
+use crate::render::draw::steps::Steps;
 use crate::render::layers::raster::caps::{self, Caps};
-use crate::render::shaders::{self, Shader};
+use crate::render::shaders;
 use crate::render::shared::grid::Grid;
-use crate::render::{self, BLEND, Shared};
-use isard_core::draw::Material;
+use crate::render::{self, Shared};
 use isard_core::mesh::tile_grid;
+use isard_graphic_engine::renderer::draw::Material;
+use isard_graphic_engine::shaders::Shader;
+use isard_rhi::wgpu::pipeline::ALPHA;
 use isard_scene::backdrop;
 use isard_scene::ground;
 use std::rc::Rc;
@@ -147,7 +149,7 @@ impl Backdrop {
 
         for caps in layers {
             if !set {
-                let globe = isard_core::draw::Group::new(self.scene.globe_uniforms(), &[]);
+                let globe = isard_rhi::memory::Group::new(self.scene.globe_uniforms(), &[]);
                 let layout = &self.pipelines.of(Material::Globe).1;
 
                 pass.set_pipeline(&self.caps);
@@ -180,12 +182,16 @@ fn caps_pipeline(shared: &Shared, layout: &wgpu::BindGroupLayout) -> wgpu::Rende
         immediate_size: 0,
     });
     let vertices = Material::Globe.vertices();
-    let attributes: Vec<Vec<wgpu::VertexAttribute>> = vertices.buffers.iter().map(steps::attributes).collect();
+    let attributes: Vec<Vec<wgpu::VertexAttribute>> = vertices
+        .buffers
+        .iter()
+        .map(isard_rhi::wgpu::pipeline::attributes)
+        .collect();
     let buffers: Vec<Option<wgpu::VertexBufferLayout>> = vertices
         .buffers
         .iter()
         .zip(&attributes)
-        .map(|(b, a)| Some(steps::buffer(b, a)))
+        .map(|(b, a)| Some(isard_rhi::wgpu::pipeline::buffer(b, a)))
         .collect();
     let (target, multisample) = (shared.target(), shared.multisample(false));
 
@@ -204,11 +210,11 @@ fn caps_pipeline(shared: &Shared, layout: &wgpu::BindGroupLayout) -> wgpu::Rende
             compilation_options: wgpu::PipelineCompilationOptions::default(),
             targets: &[Some(wgpu::ColorTargetState {
                 format: target.0,
-                blend: Some(BLEND),
+                blend: Some(ALPHA),
                 write_mask: wgpu::ColorWrites::ALL,
             })],
         }),
-        primitive: steps::primitive(&vertices),
+        primitive: isard_rhi::wgpu::pipeline::primitive(&vertices),
         depth_stencil: Some(render::no_depth()),
         multisample,
         multiview_mask: None,

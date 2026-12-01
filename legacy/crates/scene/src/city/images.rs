@@ -3,7 +3,7 @@
 //! opaque image compressed in BC1 or ETC1 when asked (`tiles3d::texture::compress`: a 3D Tiles layer's photomesh), else
 //! RGBA8 mipmapped. The same in every backend: a tile shows alike in wgpu's and Metal's.
 
-use isard_core::draw::gpu::{BlockFormat, Gpu, Image, ImageLevel};
+use isard_rhi::memory::{BlockFormat, Gpu, Image, ImageLevel};
 
 /// An image given whole, its levels made here
 fn compressed(

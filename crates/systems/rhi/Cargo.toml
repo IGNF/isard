@@ -1,0 +1,36 @@
+[package]
+name = "isard-rhi"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The interface of the graphics API isard draws through: the GPU's memory (buffers, tables, images, targets) and the description of pipelines; its backends `wgpu` and `metal` as features"
+
+[features]
+# WebGPU in the browser; Vulkan, Metal and DirectX 12 natively
+wgpu = ["dep:wgpu"]
+# Metal without wgpu (Apple's systems): the WGSL translated to the Metal Shading Language by naga
+metal = ["dep:naga", "dep:objc2", "dep:objc2-foundation", "dep:objc2-metal"]
+
+[dependencies]
+# The version wgpu uses: the same parsing and validation of the WGSL as wgpu's
+naga = { version = "=30.0.2", features = ["wgsl-in", "msl-out"], optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# The browser's WebGPU
+wgpu = { version = "=30.0.2", default-features = false, features = ["webgpu", "wgsl"], optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"], optional = true }
+
+# The versions wgpu-hal's Metal backend brings already
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2 = { version = "0.6.5", optional = true }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSString"], optional = true }
+objc2-metal = { version = "0.3.2", default-features = false, optional = true, features = ["std", "MTLAllocation", "MTLBlitCommandEncoder", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLComputeCommandEncoder", "MTLComputePipeline", "MTLDepthStencil", "MTLDevice", "MTLDrawable", "MTLLibrary", "MTLPixelFormat", "MTLRenderCommandEncoder", "MTLRenderPass", "MTLRenderPipeline", "MTLResource", "MTLSampler", "MTLStageInputOutputDescriptor", "MTLTexture", "MTLTypes", "MTLVertexDescriptor", "objc2-core-foundation"] }
+
+[lints]
+workspace = true

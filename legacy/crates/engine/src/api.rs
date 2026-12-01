@@ -8,11 +8,11 @@ use crate::layer::LayerState;
 use crate::map::Map;
 use glam::DVec2;
 use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays, ranges};
-use isard_core::draw::gpu::Gpu;
 use isard_core::view::tiles::{Previous, TileId, select_lifted};
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::vector_tiles::mesh::TileFills;
+use isard_rhi::memory::Gpu;
 use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
 use isard_scene::features::Features;
 

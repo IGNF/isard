@@ -1,8 +1,10 @@
 //! What a scene keeps on the GPU, said in plain types: buffers (vertices, indices, uniforms) and tables (the textures
 //! the shaders read an entry per texel, `TABLE_WIDTH` wide), made and written through a port its backend implements
-//! (`Gpu`), each by a handle the backend maps to its own object. A layer holds handles, never a GPU object: a renderer
-//! other than wgpu then draws its lists from the same resources, the bindings of each material describing which
-//! handles a draw reads (`Material`, `draw::Draw`).
+//! (`Gpu`: `wgpu::Memory`, `metal::Memory`), each by a handle the backend maps to its own object (`Slots`), bound in
+//! groups (`Group`). A layer holds handles, never a GPU object: any backend then draws its lists from the same
+//! resources.
+//!
+//! Systems level: it knows no layer, no material and no frame; what a draw binds is said by the renderer.
 //!
 //! A handle is owned (`Buffer`, `Table`): dropped, it goes back to the backend, which frees its object once the lists
 //! that could name it are made again (`Released`), so that a list encoded meanwhile never finds another's object under
@@ -12,6 +14,10 @@
 //! The handles are not `Send`: a scene and its backend run on one thread (the page's in WebAssembly, the host's main
 //! thread natively), the threads of a native host making only bytes (decoded tiles, meshes) that it then gives the
 //! scene.
+
+mod slots;
+
+pub use slots::Slots;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -43,8 +49,8 @@ pub enum BufferUse {
 /// WebGPU's alignment of a uniform buffer's offset, every backend's
 pub const UNIFORM_SLOT: u32 = 256;
 
-/// What a target holds (`Gpu::target`): what a pass of the frame draws into and a later one reads (`draw::graph`'s
-/// resources: the sun's map, the scene's depth)
+/// What a target holds (`Gpu::target`): what a pass of the frame draws into and a later one reads (the frame
+/// graph's resources: the sun's map, the scene's depth)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TargetFormat {
     /// A depth packed in a color (RGBA8: 24 bits of depth, the alpha 0 where nothing was drawn), as the layers' depth
@@ -167,7 +173,7 @@ pub struct BlockFormats {
 }
 
 /// The format of the texels of an array of images (a raster source's pool of tiles), of an atlas (the glyphs', the
-/// icons') or of an application's texture (a shader layer's, `draw::custom`: its names those the page gives)
+/// icons') or of an application's texture (a shader layer's: its names those the page gives)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ArrayFormat {
     /// Four bytes, read as 0 to 1 and filtered (a tile's colors, straight alpha; an icon's, premultiplied)
@@ -638,6 +644,67 @@ pub trait Gpu {
     /// Frees what was given back: called once per frame, at its start, by every way the frame is drawn (the page's, an
     /// immersive session's), before the layers make their lists again
     fn release(&self);
+}
+
+/// What a layer holds on the GPU for a draw (a mesh's buffers, a draw's bindings), by a number the layer gives
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Handle(pub u32);
+
+/// A group of a draw's bindings, as a backend makes it: its own uniforms and the objects of its other slots (the
+/// pipeline's layout says what each slot holds). An empty slot binds the backend's empty object of its kind.
+/// No API's type: a backend (wgpu, Metal, a host's engine) makes its own group from it, and keeps it while what it
+/// binds lives
+#[derive(Clone, Copy, Debug)]
+pub struct Group<'a> {
+    /// Its uniforms (binding 0); none for a group of tables alone, binding 0 unused (a volume layer's heights)
+    pub uniforms: Option<&'a Buffer>,
+    /// Where the draw reads its uniforms (bytes), when they hold a slot per part of the layer (a vector layer's
+    /// sublayers) and the material's layout binds one slot: the same group for every part, the slot chosen per draw.
+    /// None: the uniforms whole
+    pub offset: Option<u32>,
+    /// Its textures and tables by binding: the object of binding `i + 1` at `i`. A sampler's binding is left empty
+    /// (samplers are the backend's), and so is one the material does not bind: a module declaring some of the group's
+    /// bindings only reads the objects of those
+    pub objects: [Option<Object>; GROUP_OBJECTS],
+}
+
+/// The bindings a group holds besides its uniforms, at most: a custom material's (its own uniforms and the page's eight
+/// textures, the limit of the shader layers' API) sets it; a 3D tile's splats' projection (its
+/// group 2, bindings 7 and 8, past the tile's and the sort's) takes one fewer
+pub const GROUP_OBJECTS: usize = 9;
+
+impl<'a> Group<'a> {
+    /// A group binding `uniforms` whole and `objects`, the slots past them empty
+    #[must_use]
+    pub fn new(uniforms: &'a Buffer, objects: &[Option<Object>]) -> Self {
+        Self {
+            uniforms: Some(uniforms),
+            ..Self::tables(objects)
+        }
+    }
+
+    /// A group of `objects` alone, no uniforms at binding 0
+    #[must_use]
+    pub fn tables(objects: &[Option<Object>]) -> Self {
+        let mut all = [None; GROUP_OBJECTS];
+
+        all[..objects.len()].copy_from_slice(objects);
+
+        Self {
+            uniforms: None,
+            offset: None,
+            objects: all,
+        }
+    }
+
+    /// The same, reading its uniforms' slot at `offset` (bytes)
+    #[must_use]
+    pub fn at(self, offset: u32) -> Self {
+        Self {
+            offset: Some(offset),
+            ..self
+        }
+    }
 }
 
 #[cfg(test)]

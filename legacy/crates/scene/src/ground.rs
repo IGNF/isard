@@ -6,14 +6,15 @@
 //! `group`): a buffer written during a frame holds its last content for every draw of it.
 
 use glam::DVec2;
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Object};
 use isard_core::draw::overlay::TilePool;
-use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Passes, Resources};
 use isard_core::mesh::tile_grid;
 use isard_core::raster::cache::Sample;
-use isard_core::raster::{INSTANCE, STACK};
 use isard_core::view::camera::{ReliefTops, View};
 use isard_core::view::tiles::{self, TileId};
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
+use isard_graphic_engine::renderer::material::{INSTANCE, STACK};
+use isard_rhi::memory::{Buffer, BufferUse, Gpu, Object};
+use isard_rhi::memory::{Group, Handle};
 use std::collections::HashSet;
 use std::ops::Range;
 use std::rc::Rc;
@@ -34,7 +35,7 @@ pub fn select(view: &View, tops: &ReliefTops, previous: &tiles::Previous) -> Vec
 }
 
 /// The uniforms of each draw lie this far apart in their buffer (the offset alignment of uniform bindings)
-pub(crate) const UNIFORM_STRIDE: u64 = isard_core::draw::gpu::UNIFORM_SLOT as u64;
+pub(crate) const UNIFORM_STRIDE: u64 = isard_rhi::memory::UNIFORM_SLOT as u64;
 
 /// The uniforms of a draw, as `vertex.wgsl` and `compose.wgsl` read them
 #[repr(C)]
@@ -547,8 +548,8 @@ fn finest(levels: impl Iterator<Item = Option<u8>>) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use isard_core::draw::gpu::{Image, Released};
     use isard_core::view::camera::Camera;
+    use isard_rhi::memory::{Image, Released};
 
     /// A source of `tiles` up to `max_z`, nothing loaded
     struct Source {
@@ -669,7 +670,7 @@ mod tests {
         ground.draw(&view, &mut [&mut source], None, CLOCK, None);
         ground.draw(&view, &mut [&mut source], None, CLOCK, None);
 
-        let uniforms = isard_core::draw::gpu::Buffer::new(7, 2 * UNIFORM_STRIDE, Released::default());
+        let uniforms = isard_rhi::memory::Buffer::new(7, 2 * UNIFORM_STRIDE, Released::default());
         let group = ground.group(1, &uniforms);
 
         assert_eq!(group.offset, Some(UNIFORM_STRIDE as u32));

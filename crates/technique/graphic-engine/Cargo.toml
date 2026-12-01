@@ -16,6 +16,16 @@ bytemuck = { version = "1", features = ["derive"] }
 earcut = "0.4"
 glam.workspace = true
 isard-data = { path = "../data" }
+# The tables' WGSL (`memory::TABLE_WGSL`), as the GPU's memory lays them out
+isard-rhi = { path = "../../systems/rhi" }
+
+[dev-dependencies]
+# Every WGSL module translated to Metal's language (`tests/shaders.rs`), as the Metal backend takes it
+isard-rhi = { path = "../../systems/rhi", features = ["metal"] }
+# Every WGSL module validated as WebGPU takes it: the version wgpu uses, and wgpu's capabilities of a WebGPU device
+naga = { version = "=30.0.2", features = ["wgsl-in"] }
+wgpu-naga-bridge = "=30.0.2"
+wgpu-types = "=30.0.1"
 
 [lints]
 workspace = true

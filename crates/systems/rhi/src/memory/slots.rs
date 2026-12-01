@@ -1,5 +1,5 @@
 //! Things kept by handle, their slots given again only once no list can name them: a layer's batches or tiles (what
-//! its draw list names) and a backend's GPU objects (what the layers' handles name, `draw::gpu`) alike, so that a
+//! its draw list names) and a backend's GPU objects (what the layers' handles name, `memory`) alike, so that a
 //! list encoded between two frames (a picking pass) finds nothing under a handle removed, never another's thing.
 
 use super::Handle;

@@ -1164,7 +1164,7 @@ pub fn potree1_files() -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
-/// A custom layer's WGSL (`isard_core::draw::custom`): its vertices placed in metres at its anchor, red, picked as
+/// A custom layer's WGSL (`isard_graphic_engine::renderer::custom`): its vertices placed in metres at its anchor, red, picked as
 /// feature 0
 pub const CUSTOM_LAYER: &str = "struct Out {
   @builtin(position) clip: vec4<f32>,
@@ -1210,8 +1210,8 @@ pub const CUSTOM_CHECKER: [u8; 16] = [255, 255, 255, 255, 96, 96, 96, 255, 96, 9
 /// The material of `CUSTOM_INPUTS`: a position and a UV a vertex, a `tint` uniform (`CUSTOM_TINT`), an rgba8
 /// `checker` (`CUSTOM_CHECKER`)
 #[must_use]
-pub fn custom_inputs_material() -> isard_core::draw::custom::CustomMaterial {
-    use isard_core::draw::custom::{CustomAttribute, CustomTexture};
+pub fn custom_inputs_material() -> isard_graphic_engine::renderer::custom::CustomMaterial {
+    use isard_graphic_engine::renderer::custom::{CustomAttribute, CustomTexture};
 
     let attribute = |name: &str, size| CustomAttribute {
         name: name.to_owned(),
@@ -1219,12 +1219,12 @@ pub fn custom_inputs_material() -> isard_core::draw::custom::CustomMaterial {
         instanced: false,
     };
 
-    isard_core::draw::custom::CustomMaterial {
+    isard_graphic_engine::renderer::custom::CustomMaterial {
         code: CUSTOM_INPUTS.to_owned(),
         uniforms: vec![("tint".to_owned(), "vec4f".to_owned())],
         textures: vec![CustomTexture {
             name: "checker".to_owned(),
-            format: isard_core::draw::gpu::ArrayFormat::Rgba8,
+            format: isard_rhi::memory::ArrayFormat::Rgba8,
             array: false,
         }],
         attributes: vec![attribute("position", 3), attribute("uv", 2)],
@@ -1237,8 +1237,8 @@ pub const CUSTOM_TRIANGLE: [f32; 9] = [-130.0, -100.0, 10.0, 130.0, -100.0, 10.0
 
 /// The custom layer's material: its WGSL, a position a vertex, triangles, opaque, solid
 #[must_use]
-pub fn custom_material() -> isard_core::draw::custom::CustomMaterial {
-    use isard_core::draw::custom::{CustomAttribute, CustomBlend, CustomMaterial, CustomTopology};
+pub fn custom_material() -> isard_graphic_engine::renderer::custom::CustomMaterial {
+    use isard_graphic_engine::renderer::custom::{CustomAttribute, CustomBlend, CustomMaterial, CustomTopology};
 
     CustomMaterial {
         code: CUSTOM_LAYER.to_owned(),

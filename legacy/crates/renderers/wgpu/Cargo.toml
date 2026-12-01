@@ -19,6 +19,8 @@ isard-core = { path = "../../core" }
 # Its host: the clock, the tasks, the network, the decoded images
 isard-engine = { path = "../../engine" }
 isard-scene = { path = "../../scene" }
+# The GPU's memory and pipelines on wgpu: the device, the memory port, the pipelines' states
+isard-rhi = { path = "../../../../crates/systems/rhi", features = ["wgpu"] }
 isard-geodesy = { path = "../../../../crates/domain/geodesy" }
 # A vector tile's features' styles packed into texels, from the floats the vector tiles module gives
 isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }

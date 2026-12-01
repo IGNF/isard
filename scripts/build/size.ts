@@ -111,7 +111,7 @@ export const BUDGETS = {
   // 785.4 the line layers in the scene (`isard_scene::data::lines`, `Material::Lines`, #529, step 8)            +1.9
   // 785.7 the network and the flows in the scene (`isard_scene::networks`, `isard_scene::weather`, #529, step 8)  +0.3
   // 782.1 lowered: a draw's groups made by one function, not a copy per layer type (`render::draw::groups_of`)  -3.7
-  // 783.4 the splats sorted and projected from the scene's dispatches (`isard_core::draw::compute`,
+  // 783.4 the splats sorted and projected from the scene's dispatches (`isard_graphic_engine::renderer::compute`,
   //       `isard_scene::city::splats`: their order, their rules every backend's; #529, step 8: Metal sorts them too) +1.3
   // 783.8 the point clouds shared with the native build: a point picked and a cloud's description as Rust values  +0.4
   // 785.0 the point clouds' points and EDL in the scene (`isard_scene::lidar::points`, `Material::Points`, `Material::Edl`,
@@ -143,7 +143,7 @@ export const BUDGETS = {
   //       sequence generic, the backend's part through its hooks, the map set aside while they run               +1.0
   // 813.7 the map's API in isard-engine (vector tiles, styles, labels and atlases, reached as the scene's layers through
   //       `LayerState::scene_mut`), wgpu's JavaScript API calling it as the native app on Metal does         +0.4
-  // 815.6 materials described at run time in the core (`isard_core::draw::custom`: interned, counted, their pipelines
+  // 815.6 materials described at run time in the core (`isard_graphic_engine::renderer::custom`: interned, counted, their pipelines
   //       let go once unused), any backend's; the page's shader layers move onto them next, their own pipelines gone +1.9
   // 823.5 the page's shader layers the scene's custom layer (`isard_scene::custom`: its attributes and textures given
   //       one by one, its material interned again), its uniforms and textures declared by the core, its group laid out

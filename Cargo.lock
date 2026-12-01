@@ -886,6 +886,7 @@ dependencies = [
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",
+ "isard-rhi",
  "isard-system",
  "serde_json",
 ]
@@ -903,6 +904,7 @@ dependencies = [
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",
+ "isard-rhi",
  "isard-scene",
  "isard-system",
  "isard-tiles3d",
@@ -929,6 +931,10 @@ dependencies = [
  "earcut",
  "glam",
  "isard-data",
+ "isard-rhi",
+ "naga",
+ "wgpu-naga-bridge",
+ "wgpu-types",
 ]
 
 [[package]]
@@ -972,6 +978,7 @@ dependencies = [
  "isard-graphic-engine",
  "isard-layers",
  "isard-lidar",
+ "isard-rhi",
  "isard-scene",
  "isard-test-scenes",
  "isard-tiles3d",
@@ -998,6 +1005,7 @@ dependencies = [
  "isard-graphic-engine",
  "isard-layers",
  "isard-metal",
+ "isard-rhi",
  "isard-scene",
  "isard-system",
  "isard-wgpu",
@@ -1007,6 +1015,17 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "serde_json",
  "winit",
+]
+
+[[package]]
+name = "isard-rhi"
+version = "2.38.1"
+dependencies = [
+ "naga",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "objc2-metal 0.3.2",
+ "wgpu",
 ]
 
 [[package]]
@@ -1020,6 +1039,7 @@ dependencies = [
  "isard-graphic-engine",
  "isard-layers",
  "isard-lidar",
+ "isard-rhi",
  "isard-tiles3d",
  "isard-weather",
 ]
@@ -1055,6 +1075,8 @@ dependencies = [
  "isard-core",
  "isard-data",
  "isard-geodesy",
+ "isard-graphic-engine",
+ "isard-rhi",
  "laz",
 ]
 
@@ -1088,6 +1110,7 @@ dependencies = [
  "isard-graphic-engine",
  "isard-layers",
  "isard-lidar",
+ "isard-rhi",
  "isard-scene",
  "isard-tiles3d",
  "isard-weather",
@@ -1117,6 +1140,7 @@ dependencies = [
  "isard-graphic-engine",
  "isard-layers",
  "isard-lidar",
+ "isard-rhi",
  "isard-scene",
  "isard-system",
  "isard-test-scenes",

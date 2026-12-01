@@ -11,7 +11,7 @@ use crate::render::layers::tiles3d::fetch::{
 use crate::render::layers::tiles3d::gpu::{Upload, bitmap_texture, bytes_of, compressed_texture, copy_into};
 use crate::render::layers::tiles3d::next_request;
 use glam::{DMat4, DVec3};
-use isard_core::draw::gpu::Image;
+use isard_rhi::memory::Image;
 use isard_scene::city::meshes::{Mesh as SceneMesh, Morph, PrimitiveBytes};
 use tiles3d::decode::{self, Rig};
 use wasm_bindgen::{JsCast, JsValue};

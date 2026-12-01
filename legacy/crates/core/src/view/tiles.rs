@@ -93,7 +93,7 @@ const GLOBE_MIN_Z: u8 = 2;
 
 /// Half-angle of the foveated cone around the view axis (radians): tiles inside it load even while the camera moves
 /// (Cesium's foveated loading)
-pub const FOVEA: f64 = crate::view::camera::FOV * 0.3;
+pub const FOVEA: f64 = isard_graphic_engine::renderer::view::FOV * 0.3;
 
 /// The tiles a view's previous selection split (`select_lifted`), which the next one holds to: as the camera rests or
 /// slowly moves near the size where a tile splits, its level does not go back and forth from frame to frame. A tile
@@ -206,7 +206,7 @@ pub fn select_lifted(
         if refine && out.len() + stack.len() < MAX_TILES {
             stack.extend(tile.children());
         } else if tile.z >= min_z {
-            let priority = distance * (1.0 + 3.0 * angle / (crate::view::camera::FOV / 2.0));
+            let priority = distance * (1.0 + 3.0 * angle / (isard_graphic_engine::renderer::view::FOV / 2.0));
 
             out.push(Selected {
                 tile,

@@ -10,8 +10,8 @@ pub mod copc;
 
 use crate::render::Shared;
 use crate::render::draw::steps::Steps;
-use isard_core::draw::Material;
-use isard_core::draw::gpu::Buffer;
+use isard_graphic_engine::renderer::draw::Material;
+use isard_rhi::memory::Buffer;
 use std::rc::Rc;
 use std::sync::LazyLock;
 

@@ -25,15 +25,16 @@ use crate::features::Features;
 use crate::fills::triangle_tables;
 use crate::frame::Frame;
 use glam::DVec2;
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Image, Object, Table, TableFormat, TargetFormat};
-use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_core::mesh::pieces::{self, Visible};
 use isard_core::mesh::shapes::prisms::prism_heights;
 use isard_core::mesh::shapes::{Pick, picks_of, prism_range};
 use isard_core::style::Layout;
 use isard_core::view::anchor::split;
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::shapes::{self, OwnedPolygons, Polygons, Vertex};
+use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image, Object, Table, TableFormat, TargetFormat};
+use isard_rhi::memory::{Group, Handle};
 
 const _: () = assert!(size_of::<Vertex>() == 24);
 
@@ -358,7 +359,7 @@ impl FillLayer {
                     if volume { 1.0 } else { 0.0 },
                     if held { 1.0 } else { 0.0 },
                 ],
-                inverse: isard_core::draw::view::matrix(&view.inverse),
+                inverse: isard_graphic_engine::renderer::view::matrix(&view.inverse),
                 screen: [frame.canvas.0 as f32, frame.canvas.1 as f32, 0.0, 0.0],
                 grid_min: [gxh, gyh, gxl, gyl],
                 grid: [self.grid.size as f32, self.grid.cols as f32, self.grid.rows as f32, 0.0],
@@ -435,15 +436,18 @@ impl Resources for FillLayer {
         })
     }
 
-    fn offscreen(&self, _: &isard_core::draw::DrawList) -> Option<isard_core::draw::graph::Target<'_>> {
+    fn offscreen(
+        &self,
+        _: &isard_graphic_engine::renderer::draw::DrawList,
+    ) -> Option<isard_graphic_engine::renderer::graph::Target<'_>> {
         self.pixel_features
             .as_ref()
-            .map(|(image, _)| isard_core::draw::graph::Target {
+            .map(|(image, _)| isard_graphic_engine::renderer::graph::Target {
                 colors: vec![image],
                 depth: None,
                 layer: 0,
                 load_colors: false,
-                depth_ops: isard_core::draw::graph::DepthOps::default(),
+                depth_ops: isard_graphic_engine::renderer::graph::DepthOps::default(),
             })
     }
 }

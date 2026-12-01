@@ -5,8 +5,8 @@ use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use crate::render::draw::blocks;
 use crate::render::layers::network::NetworkLayer;
-use isard_core::draw::DrawList;
 use isard_engine::layer::SceneLayer;
+use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion;
 pub use isard_scene::city::extrusions::ExtrusionLayer;
@@ -21,7 +21,7 @@ impl Layer for ExtrusionLayer {
         Some((SceneLayer::list(self).0, self))
     }
 
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
+    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         Some(SceneLayer::list(self))
     }
 }

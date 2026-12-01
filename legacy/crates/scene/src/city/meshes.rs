@@ -5,7 +5,7 @@
 //! this thread (`Mesh::of_decoded`), or from the arrays a decoding worker delivers (`Mesh::add`).
 
 use glam::DVec3;
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Image};
+use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image};
 use tiles3d::vertices::Quantization;
 
 /// A primitive's bytes as decoded: what `Mesh::add` puts in the GPU's memory
@@ -124,7 +124,10 @@ impl Mesh {
     /// Points put in `gpu`'s memory (`lidar::points::STRIDE` bytes each); none of an empty array (a buffer of no bytes
     /// cannot be bound)
     pub fn add_points(&mut self, gpu: &dyn Gpu, bytes: &[u8]) {
-        let stride = isard_core::draw::Material::TilePoints.vertices().buffers[0].stride as usize;
+        let stride = isard_graphic_engine::renderer::draw::Material::TilePoints
+            .vertices()
+            .buffers[0]
+            .stride as usize;
         let count = bytes.len() / stride;
 
         if count == 0 {

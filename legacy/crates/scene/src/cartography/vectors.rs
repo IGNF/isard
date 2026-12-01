@@ -23,28 +23,29 @@ use crate::features::{FeatureUniforms, Features};
 use crate::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use glam::DVec2;
 use isard_core::cartography::vector_layer::{Kind, Sublayer, clamp_range, feature_ranges, pattern_origin};
-use isard_core::draw::gpu::{BufferUse, Gpu, Object, TableFormat};
-use isard_core::draw::material::PIECE_BYTES;
-use isard_core::draw::{
-    Bindings, Blocks, Draw, DrawList, Group, Handle, Material, Mesh, Pass, Passes, Resources, Span,
-};
 use isard_core::mesh::pieces::{self, PARTS_STRIDE, RELIEF_SEGMENTS};
 use isard_core::mesh::points::Point;
 use isard_core::mesh::shapes::prisms::prism_heights;
 use isard_core::style::Layout;
 use isard_core::view::anchor;
+use isard_graphic_engine::renderer::draw::{
+    Bindings, Blocks, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span,
+};
+use isard_graphic_engine::renderer::material::PIECE_BYTES;
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::shapes;
 use isard_graphic_engine::scene::shapes::OwnedPolygons;
 use isard_layers::city::extrusion;
 use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_layers::vector_tiles::mesh::{TileFills, TilePiece};
+use isard_rhi::memory::{BufferUse, Gpu, Object, TableFormat};
+use isard_rhi::memory::{Group, Handle};
 use std::collections::HashMap;
 use std::ops::Range;
 use tile::{Tile, Tiles};
 
 /// Bytes of a sublayer's slot in the layer's uniform buffers (the offset alignment of uniform bindings)
-pub const SLOT: u64 = isard_core::draw::gpu::UNIFORM_SLOT as u64;
+pub const SLOT: u64 = isard_rhi::memory::UNIFORM_SLOT as u64;
 /// Highest block above its ground, metres, to bound the tiles in view (the tallest towers are lower)
 const MAX_HEIGHT: f64 = 1000.0;
 /// How far the light of a lit street spreads past its width at night (CSS pixels)
@@ -56,7 +57,7 @@ pub(crate) const EMPTY_SIZE: f64 = 1e-9;
 /// zoom range it shows over, then the color at the last zoom of the tile's range
 pub const LAYOUT: Layout = Layout::VECTOR;
 
-/// A line sublayer's slot, as the vector tiles' line declarations read it (`isard_core::draw::shaders`)
+/// A line sublayer's slot, as the vector tiles' line declarations read it (`isard_graphic_engine::shaders`)
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct LineSlot {
@@ -143,9 +144,9 @@ pub struct VectorLayer {
     /// A raster layer draped on its buildings' roofs, or every face (`setDrape`)
     pub drape: Option<DrapeStyle>,
     /// Per sublayer, a slot: its feature uniforms (`FeatureUniforms`)
-    feature_slots: isard_core::draw::gpu::Buffer,
+    feature_slots: isard_rhi::memory::Buffer,
     /// Per sublayer, two slots: what it draws (`LineSlot`, `FillSlot`…), then its fills' outlines (a `LineSlot`)
-    sublayer_slots: isard_core::draw::gpu::Buffer,
+    sublayer_slots: isard_rhi::memory::Buffer,
     /// Sublayers the slots hold
     capacity: usize,
     /// What its group (3) binds besides the sublayers' slots, this frame: the icon atlas, the relief's ground depth,
@@ -174,7 +175,7 @@ pub struct VectorLayer {
 }
 
 /// A buffer of `slots` uniform slots, in the GPU's memory
-fn slots(gpu: &dyn isard_core::draw::gpu::Gpu, slots: usize) -> isard_core::draw::gpu::Buffer {
+fn slots(gpu: &dyn isard_rhi::memory::Gpu, slots: usize) -> isard_rhi::memory::Buffer {
     gpu.uniforms(slots as u64 * SLOT)
 }
 
@@ -948,7 +949,7 @@ impl Resources for VectorLayer {
 
     /// A draw's tile's anchor and features (`mesh`), at its sublayer's slots, and the layer's group at the draw's
     /// slot of the sublayers' (`bindings`: the sublayer's own, or its outlines')
-    fn offscreen(&self, list: &DrawList) -> Option<isard_core::draw::graph::Target<'_>> {
+    fn offscreen(&self, list: &DrawList) -> Option<isard_graphic_engine::renderer::graph::Target<'_>> {
         self.pixels.as_ref()?.target(list)
     }
 

@@ -1,8 +1,9 @@
 //! The globe projection of a camera: the sphere, its radius and local axes at the center, and how far the view is
 //! blended into the Mercator plane (put off by a tilted camera, which sees much farther than its center).
 
-use super::{Camera, FOV, GLOBE_FULL, GLOBE_NONE, GLOBE_TILT_LEVELS, lon_lat};
+use super::{Camera, GLOBE_FULL, GLOBE_NONE, GLOBE_TILT_LEVELS, lon_lat};
 use glam::DVec3;
+use isard_graphic_engine::renderer::view::FOV;
 use std::f64::consts::PI;
 
 /// Sphere of a view, in the local frame

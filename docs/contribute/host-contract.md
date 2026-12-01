@@ -45,7 +45,7 @@ a camera chooses); to see a second host drawing them, the native app on Metal
 
 ## What a backend implements today
 
-### The memory port (`isard_core::draw::gpu::Gpu`)
+### The memory port (`isard_rhi::memory::Gpu`)
 
 A layer holds no GPU object: it asks the backend for one and keeps an **owned handle** (`Buffer`, `Table`, `Image`,
 `Read`), given back to the backend when dropped (freed at the next `release`, after the frames using it).
@@ -60,7 +60,7 @@ A layer holds no GPU object: it asks the backend for one and keeps an **owned ha
 | `read`, `take` | a region of an image read back: asked, copied by the next commands, taken once the GPU is done (never waiting) |
 | `release` | the handles dropped since given back |
 
-### The materials (`isard_core::draw::Material`, `material.rs`)
+### The materials (`isard_graphic_engine::renderer::draw::Material`, `material.rs`)
 
 A **material is described, not compiled**: its WGSL module (`Material::shader`, assembled by `draw::shaders` for every
 backend), its vertex buffers and their attributes (`Vertices`), its primitives (`Topology`, `Winding`, culling), and
@@ -89,7 +89,7 @@ computations come as a **dispatch list** (`draw::compute`: a kernel, its groups,
 sorted and projected), run before the frame. A host without compute (three.js's `WebGLRenderer`) cannot run it: the 3D
 Tiles' splats are the one list that needs compute today.
 
-### The frame's graph (`isard_core::draw::graph`)
+### The frame's graph (`isard_graphic_engine::renderer::graph`)
 
 The frame's passes in their order (`FRAME`), each with what it reads and writes (`Resource`) and which of the layers'
 passes it draws: the relief's ground depth, the sun's map, the scene's depth, the layers' off-frame targets, the

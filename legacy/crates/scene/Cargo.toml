@@ -18,6 +18,8 @@ glam = { workspace = true }
 isard-core = { path = "../core" }
 # The geometry made ready for the GPU (`scene`: fills, lines, their pieces and grids)
 isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
+# The GPU's memory port the layers write through
+isard-rhi = { path = "../../../crates/systems/rhi" }
 # The buildings' extrusion (`city::extrusion`) and the vector tiles' mesh (`vector_tiles::mesh`)
 isard-layers = { path = "../../../crates/domain/layers" }
 # A 3D tile's up and height over the ellipsoid (`isard_scene::city::tiles3d`)

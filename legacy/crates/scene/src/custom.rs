@@ -1,14 +1,15 @@
 //! A layer an application draws with its own WGSL (a native shader layer: the web's `addShaderLayer` as any host's,
-//! #538): its material described at run time (`isard_core::draw::custom`), its vertices' and instances' attributes,
+//! #538): its material described at run time (`isard_graphic_engine::renderer::custom`), its vertices' and instances' attributes,
 //! its indices and its own uniforms written through the GPU's memory, placed at an anchor (metres east, north, up
 //! there). Drawn by any backend from its list; solid, it casts the sun's shadows; picked as its features.
 
 use crate::Frame;
 use glam::DVec3;
-use isard_core::draw::custom::{CustomAttribute, CustomMaterial, CustomRef, CustomTexture, intern};
-use isard_core::draw::gpu::{ArrayFormat, Buffer, BufferUse, Gpu, Image};
-use isard_core::draw::inputs::UniformLayout;
-use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Mesh, Passes, Resources};
+use isard_graphic_engine::renderer::custom::{CustomAttribute, CustomMaterial, CustomRef, CustomTexture, intern};
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Mesh, Passes, Resources};
+use isard_graphic_engine::shaders::inputs::UniformLayout;
+use isard_rhi::memory::{ArrayFormat, Buffer, BufferUse, Gpu, Image};
+use isard_rhi::memory::{Group, Handle};
 
 /// The engine's uniforms of a custom layer (`isard` in its shader): the matrix from the frame at its anchor to the
 /// view's local frame, the canvas, the time (s), the pixel ratio, the zoom
@@ -427,7 +428,7 @@ impl Resources for CustomLayer {
 
     fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {
         // Its uniforms at 1, its textures from 2: on the stack, asked for every draw of every frame
-        let mut objects = [None; isard_core::draw::GROUP_OBJECTS];
+        let mut objects = [None; isard_rhi::memory::GROUP_OBJECTS];
 
         objects[0] = self.own.as_ref().map(Buffer::object);
         for (object, texture) in objects[1..].iter_mut().zip(&self.textures) {

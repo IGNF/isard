@@ -27,8 +27,8 @@ pub(crate) use pass::empty;
 
 use crate::host::CapLoader;
 use crate::render::copy::CopyImage;
-use crate::render::draw::memory::Memory;
-use isard_core::draw::gpu::Image;
+use isard_rhi::memory::Image;
+use isard_rhi::wgpu::memory::Memory;
 use isard_scene::ground::GroundSource;
 
 /// A raster source on wgpu: the engine's (`isard_engine::raster`), its polar caps with it
@@ -85,15 +85,22 @@ impl SourceCaps for RasterSource {
     }
 }
 
-/// A host's image copied into a raster pool's slot through the queue (a browser's image bitmap, a native app's pixels)
-impl Uploads for Memory {
+/// The memory as the raster sources write it (`Uploads`): a host's image copied into a pool's slot through the queue (a
+/// browser's image bitmap, a native app's pixels)
+pub struct HostImages<'a>(pub &'a Memory);
+
+impl Uploads for HostImages<'_> {
+    fn gpu(&self) -> &dyn isard_rhi::memory::Gpu {
+        self.0
+    }
+
     fn copy_image(&self, image: &crate::host::Image, (pool, slot): (&Image, u32), size: u32) {
-        let Some(texture) = self.objects().array(pool).cloned() else {
+        let Some(texture) = self.0.objects().array(pool).cloned() else {
             return;
         };
 
         image.copy_into(
-            self.queue(),
+            self.0.queue(),
             wgpu::TexelCopyTextureInfo {
                 texture: &texture,
                 mip_level: 0,

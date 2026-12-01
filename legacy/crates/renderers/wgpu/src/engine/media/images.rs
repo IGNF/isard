@@ -11,8 +11,8 @@ use wasm_bindgen::prelude::*;
 /// one, do not
 pub(in crate::engine) fn copy_image(
     (gpu, mips): (
-        &crate::gpu::Gpu,
-        &std::cell::OnceCell<crate::render::shared::mips::Mips>,
+        &isard_rhi::wgpu::device::Device,
+        &std::cell::OnceCell<isard_rhi::wgpu::mips::Mips>,
     ),
     image: &mut Option<(wgpu::Texture, wgpu::TextureView)>,
     source: &JsValue,
@@ -106,7 +106,7 @@ pub(in crate::engine) fn copy_image(
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("mips") });
 
-        mips.get_or_init(|| crate::render::shared::mips::Mips::new(&gpu.device))
+        mips.get_or_init(|| isard_rhi::wgpu::mips::Mips::new(&gpu.device))
             .generate(&gpu.device, &mut encoder, texture);
         gpu.queue.submit([encoder.finish()]);
     }

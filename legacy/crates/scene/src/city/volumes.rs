@@ -11,11 +11,12 @@ use crate::features::Features;
 use crate::frame::Frame;
 use crate::overlay::Overlay;
 use glam::DVec2;
-use isard_core::draw::gpu::{Buffer, BufferUse, Gpu, Table, TableFormat};
-use isard_core::draw::{Bindings, Draw, DrawList, Group, Handle, Material, Mesh, Passes, Resources};
 use isard_core::mesh::volumes::{VolumeMesh, VolumeVertex, volume_mesh};
 use isard_core::style::Layout;
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
 use isard_graphic_engine::scene::shapes::Polygons;
+use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
+use isard_rhi::memory::{Group, Handle};
 
 const _: () = assert!(size_of::<VolumeVertex>() == 24);
 

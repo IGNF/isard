@@ -6,8 +6,8 @@ use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use crate::render::Shared;
 use crate::render::draw::steps::Steps;
-use isard_core::draw::{DrawList, Material};
 use isard_engine::layer::SceneLayer;
+use isard_graphic_engine::renderer::draw::{DrawList, Material};
 pub use isard_scene::data::circles::CircleLayer;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -54,7 +54,7 @@ impl Layer for CircleLayer {
         Some((SceneLayer::list(self).0, self))
     }
 
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
+    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         Some(SceneLayer::list(self))
     }
 }

@@ -9,10 +9,10 @@ mod bindings;
 use crate::layer::{Frame, Layer};
 use crate::render::Shared;
 use crate::render::draw::steps::Steps;
-use crate::render::shared::table;
-use isard_core::draw::{DrawList, Material};
 use isard_core::networks::NetworkStyle;
 use isard_engine::layer::SceneLayer;
+use isard_graphic_engine::renderer::draw::{DrawList, Material};
+use isard_rhi::wgpu::table;
 pub use isard_scene::networks::network::NetworkLayer as SceneNetwork;
 use isard_scene::networks::network::NetworkUniforms;
 use std::rc::Rc;
@@ -196,11 +196,11 @@ impl Layer for NetworkLayer {
         Some((SceneLayer::list(&self.scene).0, &self.scene))
     }
 
-    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_core::draw::Resources)> {
+    fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         Some(SceneLayer::list(&self.scene))
     }
 
-    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_core::draw::Resources)> {
+    fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         SceneLayer::stages(&self.scene)
     }
 }

@@ -6,12 +6,13 @@ use crate::features::Features;
 use crate::fills;
 use crate::overlay::Overlay;
 use glam::DVec2;
-use isard_core::draw::gpu::{self, Buffer, BufferUse, Gpu, Table, TableFormat};
-use isard_core::draw::{Group, Handle, Slots as Store};
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::shapes;
 use isard_graphic_engine::scene::shapes::{OwnedPolygons, Polygons};
 use isard_layers::vector_tiles::mesh as vector_tiles;
+use isard_rhi::memory;
+use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
+use isard_rhi::memory::{Group, Handle, Slots as Store};
 use std::ops::Range;
 
 /// A tile: its feature tables, its fills (triangles of each sublayer, the prism's once in relief), its lines (pieces
@@ -98,7 +99,7 @@ impl ReliefFill {
     /// Its group (3) in the pass of the pixels' colors: its uniforms, the ground under each pixel (`points`), its
     /// triangles and each square's range of them
     #[must_use]
-    pub fn pixels_group(&self, points: gpu::Object) -> Group<'_> {
+    pub fn pixels_group(&self, points: memory::Object) -> Group<'_> {
         Group::new(
             &self.uniforms,
             &[Some(points), Some(self.triangles.object()), Some(self.squares.object())],

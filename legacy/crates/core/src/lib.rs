@@ -7,8 +7,8 @@
 //! - `view`: what the camera sees: the camera and its projections, the tiles in view, anchors, the sun
 //! - `loading`: the loading state of the tiles of the layers loaded by tree (3D Tiles, point clouds), the GPU memory
 //!   budget they share
-//! - `draw`: a frame's draw list, what each layer draws in which of the frame's passes (`draw::graph`), which a
-//!   backend encodes
+//! - `draw`: what the draw lists of the renderer (`isard_graphic_engine::renderer`) take from the camera and the tiles:
+//!   the view's uniforms, a layer's anchor over the ground, the page's effects
 //! - `pick`: what a picking pass's pixels say is under a screen point
 //! - `raster`: the pool of the raster tiles the ground's imagery, the relief and the draped layers share, its page
 //!   tables

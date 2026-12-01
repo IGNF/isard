@@ -7,9 +7,10 @@ use crate::engine::Engine;
 use crate::engine::analysis::viewshed::{texture_entry, uniform_entry};
 #[cfg(target_arch = "wasm32")]
 use crate::engine::media::images::copy_image;
-use crate::render::shaders::{self, Shader};
+use crate::render::shaders;
 use glam::{DVec2, DVec3};
 use isard_core::view::camera::View;
+use isard_graphic_engine::shaders::Shader;
 use wasm_bindgen::prelude::*;
 
 /// A quad's uniforms (`quads.wgsl`'s `Quad`)

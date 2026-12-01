@@ -22,8 +22,8 @@ pub mod parts;
 pub mod volumes;
 
 use crate::engine::Engine;
-use crate::render::shared::table;
-use isard_core::draw::gpu::Gpu;
+use isard_rhi::memory::Gpu;
+use isard_rhi::wgpu::table;
 pub use isard_scene::features::Features;
 
 /// The layout of the features' group (2): the layer's uniforms, the styles, values, mask, the ramp and its sampler.

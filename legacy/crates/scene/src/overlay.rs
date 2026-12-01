@@ -8,12 +8,12 @@
 
 use crate::Frame;
 use glam::DVec2;
-use isard_core::draw::Group;
-use isard_core::draw::gpu::{Buffer, Gpu, Object, Table, TableFormat};
-use isard_core::draw::overlay::{Anchor, AnchorUniforms, TilePool};
+use isard_core::draw::{overlay::Anchor, overlay::AnchorUniforms, overlay::TilePool};
 use isard_core::mesh::pieces::Look;
 use isard_core::view::anchor;
 use isard_core::view::camera::View;
+use isard_rhi::memory::Group;
+use isard_rhi::memory::{Buffer, Gpu, Object, Table, TableFormat};
 
 /// A raster layer draped on a 3D layer
 #[derive(Clone, Copy)]

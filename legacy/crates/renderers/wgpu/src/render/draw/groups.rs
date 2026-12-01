@@ -1,12 +1,12 @@
-//! The groups of a draw's bindings on wgpu, made from their description (`isard_core::draw::Group`): each with its
+//! The groups of a draw's bindings on wgpu, made from their description (`isard_rhi::memory::Group`): each with its
 //! layout, its slots' objects looked up in the GPU's memory, an empty slot bound to the engine's empty object of its
 //! kind; kept by the memory while what they bind lives (`Memory::group`, by their own uniforms).
 
 use crate::render::Shared;
-use crate::render::draw::memory::{GroupKey, Objects};
 use crate::render::layers::features::Features;
 use crate::render::shared::overlay::Overlay;
-use isard_core::draw::Group;
+use isard_rhi::memory::Group;
+use isard_rhi::wgpu::memory::{GroupKey, Objects};
 use isard_scene::cartography::vectors::SLOT;
 use isard_scene::ground::GROUND_UNIFORMS;
 
@@ -54,7 +54,7 @@ fn key(kind: &'static str, group: &Group) -> GroupKey {
 }
 
 /// A group's first table, which the material never leaves empty
-fn first_table(group: &Group) -> isard_core::draw::gpu::Object {
+fn first_table(group: &Group) -> isard_rhi::memory::Object {
     group.objects[0].unwrap_or_else(|| unreachable!("a described group's tables are alive"))
 }
 
@@ -277,11 +277,11 @@ pub fn custom(
                 resource: own.as_entire_binding(),
             },
             wgpu::BindGroupEntry {
-                binding: isard_core::draw::custom::SAMPLERS.0,
+                binding: isard_graphic_engine::renderer::custom::SAMPLERS.0,
                 resource: wgpu::BindingResource::Sampler(&samplers.0),
             },
             wgpu::BindGroupEntry {
-                binding: isard_core::draw::custom::SAMPLERS.1,
+                binding: isard_graphic_engine::renderer::custom::SAMPLERS.1,
                 resource: wgpu::BindingResource::Sampler(&samplers.1),
             },
         ]
@@ -618,7 +618,7 @@ fn key_tables(kind: &'static str, group: &Group) -> GroupKey {
     GroupKey {
         kind,
         own: u32::MAX,
-        owner: isard_core::draw::gpu::Object::Table(u32::MAX),
+        owner: isard_rhi::memory::Object::Table(u32::MAX),
         binds: group.objects,
     }
 }
@@ -734,7 +734,7 @@ pub fn splats_laid(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Grou
 }
 
 /// The key of a group of tables alone whose first is not its owner (`owner`)
-fn key_of_tables(kind: &'static str, group: &Group, owner: isard_core::draw::gpu::Object) -> GroupKey {
+fn key_of_tables(kind: &'static str, group: &Group, owner: isard_rhi::memory::Object) -> GroupKey {
     GroupKey {
         kind,
         own: u32::MAX,

@@ -6,8 +6,9 @@
 //!   packed into texels)
 //! - `scene`: what to draw, without a GPU: fills triangulated and lines cut into pieces, rings and lines cut to a tile,
 //!   lines simplified
+//! - `shaders`: every WGSL module the backends make (`Shader`), one source for wgpu and Metal
 //!
-//! The other modules of the engine (`spatial`, `streaming`, `shaders`, `time`) come here as they are ported:
+//! The other modules of the engine (`spatial`, `streaming`, `time`) come here as they are ported:
 //! see `docs/contribute/target.md`.
 
 #![forbid(unsafe_code)]
@@ -15,3 +16,4 @@
 pub mod formats;
 pub mod renderer;
 pub mod scene;
+pub mod shaders;

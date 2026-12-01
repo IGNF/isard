@@ -18,6 +18,8 @@ isard-system = { path = "../../../crates/systems/system" }
 # The protobuf reader of the glyph ranges; the geometry made ready for the GPU (`scene`: fills, lines, their clip and
 # simplification), re-exported by `mesh` for the former base's callers
 isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
+# The GPU's memory port and the pipelines' description the draw lists name
+isard-rhi = { path = "../../../crates/systems/rhi" }
 # The buildings' extrusion and the vector tiles' geometry made ready for the GPU, re-exported by `city::extrusion` and
 # `cartography::vector_tiles`
 isard-layers = { path = "../../../crates/domain/layers" }

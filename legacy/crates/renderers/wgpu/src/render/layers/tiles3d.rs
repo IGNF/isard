@@ -96,18 +96,28 @@ impl Layer for Tiles3dLayer {
     fn scene_dispatches(
         &self,
     ) -> Option<(
-        &isard_core::draw::compute::DispatchList,
-        &dyn isard_core::draw::compute::Dispatched,
+        &isard_graphic_engine::renderer::compute::DispatchList,
+        &dyn isard_graphic_engine::renderer::compute::Dispatched,
     )> {
         Some((self.tiles.draws.scene.dispatches(), self))
     }
 
     /// Its list in the frame graph, its splats' target off the frame and laid over it among its draws
-    fn scene_draws(&self) -> Option<(&isard_core::draw::DrawList, &dyn isard_core::draw::Resources)> {
+    fn scene_draws(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
         Some((self.tiles.draws.scene.list(), self))
     }
 
-    fn draws(&self) -> Option<(&isard_core::draw::DrawList, &dyn crate::render::draw::Resources)> {
+    fn draws(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn crate::render::draw::Resources,
+    )> {
         Some(self.listed())
     }
 }

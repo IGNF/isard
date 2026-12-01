@@ -1,0 +1,29 @@
+# isard-rhi
+
+> **The interface of the graphics API isard draws through, and its backends.** The GPU's memory (buffers, tables,
+> images, targets, made through a port and held by handle) and the description of a pipeline (its vertices, its
+> steps' depth, stencil and blending), without any layer's material. The backends, chosen when building as Cargo
+> features: `wgpu` (WebGPU in the browser; Vulkan, Metal, DirectX 12 natively) and `metal` (Metal without wgpu).
+
+```sh
+cargo test -p isard-rhi --all-features   # the memory's handles and tables; on a Mac, Metal's memory read back and a
+                                         # module translated to the Metal Shading Language
+```
+
+| Module | |
+|---|---|
+| `memory` | the GPU's memory port (`Gpu`): buffers, uniforms, tables (an entry per texel, `TABLE_WIDTH` wide, their WGSL `TABLE_WGSL`), arrays and atlases of images, compressed images, targets, reads back; each object held by an owned handle (`Buffer`, `Table`, `Image`, `Read`) given back when dropped and freed once no list can name it (`Released`, `Slots`); a group of objects bound together (`Group`) |
+| `pipeline` | a pipeline's description: its vertex buffers and attributes (`Vertices`, `VertexBuffer`, `Attribute`, `Format`, `Rate`), how they make triangles (`Topology`, `Winding`), each step's entry points, depth test and write, stencil and blending (`Step`, `Compare`, `Stencil`, `Blend`) |
+| `wgpu` (feature `wgpu`) | `device`: the adapter, the device and its queue, the frame's target (a canvas, a window, a texture of its own), its depth and samples; `memory`: the memory port on wgpu, the groups binding its objects kept by what they bind, the reads mapped back (`Mapped`); `pipeline`: a description as wgpu's states; `table`, `mips`: the tables' textures, mipmaps drawn on the GPU |
+| `metal` (feature `metal`) | `shaders`: the WGSL translated to the Metal Shading Language by naga, each resource given a slot of its kind; on Apple's systems, `device` (the system's device, a module compiled), `memory` (the memory port on Metal) and `pipeline` (a description as Metal's states) |
+
+What it does not know: the layers, their materials (`isard-graphic-engine::renderer::material` says which material is
+drawn with which vertices and steps in which pass), the frame's graph and its passes, the WGSL itself
+(`isard-graphic-engine::shaders`). Who uses it: the renderer's draw lists (`isard-graphic-engine::renderer`), and
+today the former base's layers and renderers (`legacy/crates/scene`, `renderers/wgpu`, `renderers/metal`), which walk
+a frame's graph on each API until the renderer's frame function drives both backends.
+
+The dependency rule (`scripts/lint/dependency-rule.ts`) holds it to this: without a feature, no GPU API in its tree;
+with `metal` alone, no wgpu (the second backend proves the renderer does not need wgpu, #529). Vulkan goes through
+wgpu: a backend written with ash comes only if a measurement of the draw list shows wgpu's CPU cost past the frame's
+budget ([the target architecture](../../../docs/contribute/target.md)).

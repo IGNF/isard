@@ -7,7 +7,8 @@
 //! On a GPU drawing by tiles (Apple's) the passes overlap and each loads and stores the samples: the parts add up to
 //! more than the frame, to compare from a move to another
 
-use super::{Engine, map_to_read};
+use super::Engine;
+use isard_rhi::wgpu::memory::map_to_read;
 use std::cell::RefCell;
 use wasm_bindgen::prelude::*;
 
@@ -120,7 +121,7 @@ struct Pending {
     frame: u64,
     parts: Vec<Part>,
     buffer: wgpu::Buffer,
-    mapped: crate::engine::Mapped,
+    mapped: isard_rhi::wgpu::memory::Mapped,
 }
 
 /// The query set and the resolve buffer, the frames waiting for their times, the last frame read
@@ -188,7 +189,7 @@ impl Timing {
             frame,
             parts,
             buffer: buffer.clone(),
-            mapped: crate::engine::Mapped::default(),
+            mapped: isard_rhi::wgpu::memory::Mapped::default(),
         });
 
         Some(buffer)

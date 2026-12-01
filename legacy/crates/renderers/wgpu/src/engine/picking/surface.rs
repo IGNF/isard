@@ -78,7 +78,7 @@ impl Engine {
     }
 
     /// Draws the probe `look` and copies its block out: its read back through the GPU's memory
-    fn probe_with(&mut self, look: &Look) -> isard_core::draw::gpu::Read {
+    fn probe_with(&mut self, look: &Look) -> isard_rhi::memory::Read {
         // Taken out while the scene draws into it, put back after
         let target = self.probe_target.take().unwrap_or_else(|| ProbeTarget {
             target: scene::SceneDepth::new(&self.shared.memory, (SIDE, SIDE)),
@@ -120,7 +120,7 @@ impl Engine {
             .target
             .own_image()
             .unwrap_or_else(|| unreachable!("a probe's target is its own"));
-        let read = isard_core::draw::gpu::Gpu::read(&self.shared.memory, image, Look::block());
+        let read = isard_rhi::memory::Gpu::read(&self.shared.memory, image, Look::block());
 
         self.shared.memory.encode_reads(&mut encoder);
         queue.submit([encoder.finish()]);

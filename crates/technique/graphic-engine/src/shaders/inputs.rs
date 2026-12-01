@@ -4,10 +4,13 @@
 //! backend, so that the page's numbers land where the WGSL reads them whatever draws it.
 //!
 //! Their declarations, two layouts of the layer's group, the uniforms at binding 1 in both:
-//! - `declarations`, the ground layers' (wgpu's `render::shared::inputs`): the samplers at 2 and 3, the textures from 4;
-//! - `custom::inputs`, a custom material's (the shader layers, native or the page's): the textures from 2, the samplers
-//!   past them (`custom::SAMPLERS`), so that a group's objects are the uniforms then the textures, the object of
-//!   binding `i + 1` at `i` as every group of the core binds them (the samplers are the backend's, not objects).
+//! - `declarations`, the ground layers' (`isard-wgpu`'s `render::shared::inputs`): the samplers at 2 and 3, the
+//!   textures from 4;
+//! - a custom material's (the shader layers, native or the page's: `crates/technique/graphic-engine/src/renderer/custom.rs`): the
+//!   textures from 2, the samplers past them, so that a group's objects are the uniforms then the textures, the object
+//!   of binding `i + 1` at `i` as every group binds them (the samplers are the backend's, not objects).
+//!
+//! Technique level: the WGSL of what an application declares, without knowing the application nor the backend.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;

@@ -1,9 +1,19 @@
-//! What the renderer does with the data before the GPU draws them; today, the styles of a vector tile's features packed
-//! into the texels the vector tiles' shader reads (`legacy/crates/core/src/draw/shaders/vectors*.wgsl`, the table of
-//! `STYLE_TEXELS` texels per feature).
+//! What the renderer draws and how, without a GPU of its own: the layers' draw lists (`draw`: each draw's material,
+//! mesh, bindings and spans, by handle of the GPU's memory), each material by its interface (`material`), an
+//! application's materials described at run time (`custom`), the compute kernels' dispatches (`compute`), the frame's
+//! passes as a graph (`graph`), the view's uniforms (`view`); and the styles of a vector tile's features packed into
+//! the texels its shader reads (`shaders/layers/vectors/*.wgsl`, `FEATURE_TEXELS` per feature).
 //!
-//! The rest of the renderer (the frame function, uploads, passes, picking) comes here as it is ported: see
-//! `docs/contribute/target.md`.
+//! Technique level: it describes, the backends of `isard-rhi` draw (today `isard-wgpu`'s `render::draw` and
+//! `isard-metal`'s `draw`, which walk the graph on their API). The frame function, uploads, generic passes and picking
+//! come here as they are ported: see `docs/contribute/target.md`.
+
+pub mod compute;
+pub mod custom;
+pub mod draw;
+pub mod graph;
+pub mod material;
+pub mod view;
 
 use isard_data::style::{EncodedStyles, FeatureStyle, Primitive, TileStyles};
 
