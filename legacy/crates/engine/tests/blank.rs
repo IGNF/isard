@@ -2,7 +2,7 @@
 //! (`ORTHOIMAGERY.ORTHOPHOTOS`, `PM`, JPEG) near Mont Blanc, where the orthophotos end at the Italian border
 
 use isard_engine::host::is_blank;
-use isard_engine::raster::blank::Blank;
+use isard_engine::raster::blank::{Blank, edges};
 use std::rc::Rc;
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests/fixtures/geoplateforme");
@@ -14,12 +14,13 @@ fn read(name: &str) -> Vec<u8> {
     std::fs::read(format!("{FIXTURES}/{name}")).unwrap()
 }
 
-/// Decoded to RGBA8, as the native application's decoder does, and its side
+/// Decoded to RGBA8, as the native application's decoder does, its four edges (what the browser's decoding worker
+/// reads too) and its side
 fn pixels(name: &str) -> (Vec<u8>, usize) {
     let image = image::load_from_memory(&read(name)).unwrap().into_rgba8();
     let side = image.width() as usize;
 
-    (image.into_raw(), side)
+    (edges(image.as_raw(), side), side)
 }
 
 #[test]
@@ -59,4 +60,14 @@ fn other_sources_keep_their_own_list_and_no_pixel_rule() {
     // PLAN IGN's white (glaciers, roads) is its drawing: its blank PNG only, with the page's
     assert_eq!(plan.tiles.len(), 3);
     assert!(!plan.padded(14, &border, side));
+}
+
+#[test]
+fn the_edges_are_the_top_and_bottom_rows_then_the_left_and_right_columns() {
+    // 3 × 3, each pixel's red its index
+    let rgba: Vec<u8> = (0..9u8).flat_map(|i| [i, 0, 0, 255]).collect();
+    let reds: Vec<u8> = edges(&rgba, 3).as_chunks::<4>().0.iter().map(|p| p[0]).collect();
+
+    assert_eq!(reds, [0, 1, 2, 6, 7, 8, 0, 3, 6, 2, 5, 8]);
+    assert_eq!(edges(&rgba, 4), Vec::<u8>::new());
 }

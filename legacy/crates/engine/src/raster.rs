@@ -232,6 +232,8 @@ pub struct RasterSource<C = ()> {
     pub caps: Option<C>,
     /// Its server's blank tiles, the page's and those known of its URL (`Blank::of`)
     blank: Rc<Blank>,
+    /// What reads its images' edges off the page's main thread (`set_decoders`), for a source padded with white
+    decoders: Rc<crate::host::Decoders>,
 }
 
 impl<C> RasterSource<C> {
@@ -262,6 +264,7 @@ impl<C> RasterSource<C> {
 
         Self {
             blank: Rc::new(Blank::of(&options.url, &options.blank)),
+            decoders: Rc::default(),
             options,
             tiles,
             in_flight: HashMap::new(),
@@ -428,6 +431,12 @@ impl<C> RasterSource<C> {
         }
     }
 
+    /// What reads its images' edges off the page's main thread: the page's decoding workers in a browser
+    /// (`host::Host::Decoders`)
+    pub fn set_decoders(&mut self, decoders: crate::host::Decoders) {
+        self.decoders = Rc::new(decoders);
+    }
+
     /// Tiles to load and keep off the view too (the relief round a viewshed's observers), after the flight's
     pub fn set_around(&mut self, tiles: Vec<TileId>) {
         self.around = tiles;
@@ -446,6 +455,7 @@ impl<C> RasterSource<C> {
         let size = self.options.size as u32;
         let loader = self.options.loader.clone();
         let blank = Rc::clone(&self.blank);
+        let decoders = Rc::clone(&self.decoders);
         // A tile that failed before is fetched past the HTTP cache (it may hold the error)
         let retried = self.tiles.cache().failed_before(tile);
 
@@ -472,6 +482,7 @@ impl<C> RasterSource<C> {
                     loader: loader.as_ref(),
                     elevation,
                     image: (size, &blank),
+                    decoders: &decoders,
                     abort: &abort,
                     responded: &responded,
                     reload: retried || attempt > 0,

@@ -35,6 +35,7 @@ impl Host for Browser {
     type Abort = web_sys::AbortController;
     type TileLoader = PageTiles;
     type CapLoader = PageCaps;
+    type Decoders = Option<JsValue>;
 
     fn now() -> f64 {
         PERFORMANCE.with(|p| p.as_ref().map_or_else(js_sys::Date::now, web_sys::Performance::now))
@@ -64,7 +65,12 @@ impl Host for Browser {
         web_sys::console::error_1(&JsValue::from_str(message));
     }
 
-    async fn fetch_image(request: &TileRequest<'_>, size: u32, blank: &[(u32, u64)]) -> Result<Self::Image, Fetch> {
+    async fn fetch_image(
+        request: &TileRequest<'_>,
+        size: u32,
+        blank: &[(u32, u64)],
+        edges: Option<&Option<JsValue>>,
+    ) -> Result<(Self::Image, Option<Vec<u8>>), Fetch> {
         let response = fetched(request).await?;
         let blob = body(&response).await.map_err(|_| Fetch::Transient)?;
 
@@ -78,7 +84,16 @@ impl Host for Browser {
             }
         }
 
-        decode(&blob, size).await.map_err(|_| Fetch::Transient)
+        // Its edges read: decoded by the page's decoding workers, which read them there
+        if let Some(workers) = edges.and_then(Option::as_ref)
+            && let Some((bitmap, edges)) = decoded_with_edges(workers, &blob, size, request.abort).await?
+        {
+            return Ok((bitmap, Some(edges)));
+        }
+
+        let bitmap = decode(&blob, size).await.map_err(|_| Fetch::Transient)?;
+
+        Ok((bitmap, None))
     }
 
     async fn fetch_heights(request: &TileRequest<'_>) -> Result<(Vec<f32>, Option<Vec<u8>>), Fetch> {
@@ -118,10 +133,6 @@ impl DecodedImage for web_sys::ImageBitmap {
 
     fn close(&self) {
         web_sys::ImageBitmap::close(self);
-    }
-
-    fn rgba(&self) -> Option<&[u8]> {
-        None
     }
 }
 
@@ -277,6 +288,43 @@ async fn fetch_response(request: &TileRequest<'_>) -> Result<web_sys::Response, 
 /// The body of a response
 async fn body(response: &web_sys::Response) -> Result<web_sys::Blob, JsValue> {
     JsFuture::from(response.blob()?).await?.dyn_into()
+}
+
+/// An image decoded by the page's decoding workers at `size` × `size`, with its four edges' pixels
+/// (`raster::blank::edges`): their `decodeImage(blob, size, signal)`, resolving with `{ bitmap, edges }`. None when the
+/// pool has no such method or no worker left (it resolves with null): decoded in the page then, its edges unread. A
+/// rejection (a decoding error, the request aborted) is a transient failure, as a decoding error in the page
+async fn decoded_with_edges(
+    workers: &JsValue,
+    blob: &web_sys::Blob,
+    size: u32,
+    abort: &web_sys::AbortController,
+) -> Result<Option<(web_sys::ImageBitmap, Vec<u8>)>, Fetch> {
+    let Some(decode) = js_sys::Reflect::get(workers, &JsValue::from_str("decodeImage"))
+        .ok()
+        .and_then(|method| method.dyn_into::<js_sys::Function>().ok())
+    else {
+        return Ok(None);
+    };
+    let promise = decode
+        .call3(workers, blob, &size.into(), abort.signal().as_ref())
+        .map_err(|_| Fetch::Transient)?;
+    let decoded = JsFuture::from(js_sys::Promise::resolve(&promise))
+        .await
+        .map_err(|_| Fetch::Transient)?;
+
+    if decoded.is_null() || decoded.is_undefined() {
+        return Ok(None);
+    }
+
+    let field = |name: &str| js_sys::Reflect::get(&decoded, &JsValue::from_str(name)).map_err(|_| Fetch::Transient);
+    let bitmap: web_sys::ImageBitmap = field("bitmap")?.dyn_into().map_err(|_| Fetch::Transient)?;
+    let Ok(edges) = field("edges")?.dyn_into::<js_sys::Uint8Array>() else {
+        bitmap.close();
+        return Err(Fetch::Transient);
+    };
+
+    Ok(Some((bitmap, edges.to_vec())))
 }
 
 async fn decode(blob: &web_sys::Blob, size: u32) -> Result<web_sys::ImageBitmap, JsValue> {
