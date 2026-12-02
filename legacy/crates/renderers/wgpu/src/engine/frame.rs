@@ -85,6 +85,13 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         self.keep_eye_clear();
     }
 
+    fn stream(&mut self) -> Option<f64> {
+        let view = self.map.nav.camera.view();
+        let (now, moving) = self.camera_motion();
+
+        self.map.stream_vector_tiles(&view, moving, now)
+    }
+
     fn draw(&mut self, (): ()) -> Result<bool, String> {
         let view = self.map.nav.camera.view();
         let size = (
@@ -116,8 +123,11 @@ impl Engine {
     /// Draws a frame: the backdrop, the ground; returns true while tiles are still loading (a new frame will be asked
     /// through `redraw`)
     pub fn render(&mut self) -> bool {
-        isard_graphic_engine::renderer::frame::frame(self, ())
-            .unwrap_or_else(|e| unreachable!("wgpu reports its errors itself: {e}"))
+        let next = isard_graphic_engine::renderer::frame::frame(self, ())
+            .unwrap_or_else(|e| unreachable!("wgpu reports its errors itself: {e}"));
+
+        self.wake_at(next.wake_at);
+        next.again
     }
 
     /// Draws `view` at `size` (device pixels) into `into`, or into the canvas and presents it: the camera's view, or
@@ -188,9 +198,9 @@ impl Engine {
             write_as(&self.gpu.queue, &copy_view.buffer, &view.copy(copy), (0, false), &clip);
         }
 
-        // The vector tiles the view wants, those drawn while others load (an immersive session's second eye draws
-        // what the first chose)
-        if placing != Placing::Kept {
+        // An immersive session's first eye selects the vector tiles its view wants (its second draws what the first
+        // chose); the camera's view selected them in the frame's own step (`FrameSource::stream`)
+        if placing == Placing::Eye {
             let wake = self.map.stream_vector_tiles(view, moving, now);
 
             self.wake_at(wake);

@@ -208,7 +208,7 @@ constant of `streaming`, and any difference from today's selection is written in
 November 2026)*.
 
 Done for the vector tiles (30 November 2026): `graphic-engine::spatial` and `graphic-engine::streaming`, the adapter
-`layers::vector_tiles::source`, the traversal run in the frame of both renderers
+`layers::vector_tiles::source`, the traversal run in step 3 of the frame function (`FrameSource::stream`) on both renderers
 (`legacy/crates/engine/src/vector_tiles.rs`, the camera's measure of a tile still the former one until `map::camera`), the same tiles in the same
 order as the former selection on the recorded views (`tests/fixtures/vector-tiles-in-view.json`) and the same requests
 over a sequence of views (`tests/fixtures/vector-tiles-streaming.json`, one difference stated). The thresholds:
