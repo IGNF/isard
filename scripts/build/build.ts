@@ -17,7 +17,7 @@
  * Reading the output: a `── <module>: <what it is>` line before each module's Cargo output, then the sizes' table
  * (scripts/build/size.ts says how to read it).
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { $ } from 'bun';
@@ -331,7 +331,7 @@ const bundles: Promise<void>[] = [
   ).then(buildNativeExamples),
 ];
 if (process.argv.includes('--bench')) {
-  const pages = ['runner', 'itowns', 'isard', 'tiles-renderer', 'maplibre', 'features'].map(
+  const pages = ['runner', 'itowns', 'isard', 'tiles-renderer', 'maplibre', 'features', 'cesium', 'horizon'].map(
     (page) => `apps/bench/src/${page}.ts`,
   );
 
@@ -341,6 +341,20 @@ if (process.argv.includes('--bench')) {
       const maplibre = dirname(Bun.resolveSync('maplibre-gl', join(root, 'apps/bench')));
 
       copyFileSync(join(maplibre, 'maplibre-gl-worker.mjs'), join(root, 'apps/bench/dist/maplibre-gl-worker.mjs'));
+      // CesiumJS's build (its global, workers, assets and widgets' style), loaded by the page from beside the bundles
+      const cesium = join(dirname(Bun.resolveSync('cesium/package.json', join(root, 'apps/bench'))), 'Build/Cesium');
+
+      cpSync(cesium, join(root, 'apps/bench/dist/cesium'), { recursive: true });
+      // Horizon's runtime, loaded again by its workers
+      const horizon = join(
+        dirname(Bun.resolveSync('@siradel-oss/horizon-core/package.json', join(root, 'apps/bench'))),
+        'dist',
+      );
+
+      mkdirSync(join(root, 'apps/bench/dist/horizon'), { recursive: true });
+      ['hrz_core.js', 'hrz_core.wasm'].forEach((file) => {
+        copyFileSync(join(horizon, file), join(root, 'apps/bench/dist/horizon', file));
+      });
     }),
   );
 }

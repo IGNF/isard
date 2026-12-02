@@ -203,6 +203,8 @@ plays with each engine in turn, in a 1280 × 800 frame:
 | Isard | this repository |
 | iTowns 2.46.1-next.74 | the version of junn-apps, with 3d-tiles-renderer 0.5.3 forced as junn-apps does (`overrides`): with its own 0.4.28 the 3D Tiles queue never starts |
 | 3DTilesRendererJS 0.5.3 | three.js 0.182, ortho through `XYZTilesOverlay` on a `GeneratedSurfacePlugin` ellipsoid, continuous rendering as in its examples (the Lille photomesh only) |
+| CesiumJS 1.147.0 | `CesiumWidget` without Cesium ion: the ortho through `WebMapTileServiceImageryProvider`, the relief through a `CustomHeightmapTerrainProvider` reading the same grids as iTowns (no COPC: not in the LiDAR HD) |
+| Horizon 26.1.1 | Siradel's engine (C++ in WebAssembly, WebGL2, MIT): the ortho and the RGE ALTI through its WMTS provider, in the relief only (its 3D Tiles are 1.0 only: Bâtiments 3D, 1.1, refused; the Lille mesh's tileset read but none of its tiles requested, no error said; no COPC); it tells no loading state, so a view is complete when its downloads, the page's and its threads', have been quiet for a second (`network.ts`), and it does not count its 3D tiles drawn |
 
 **The 3D scenes** (issue #178), each the same data and poses for every engine, given as target, distance, tilt and
 heading and converted for each, the same field of view (36.87°):
@@ -223,7 +225,9 @@ frames over 33 ms, long tasks (over 50 ms), time until the basemap, the 3D data 
 run: the time to the first image (a tile of the ground drawn, from the page's start), the JavaScript heap, JavaScript
 and WebAssembly in the page and its workers (`measureUserAgentSpecificMemory`: the benchmark's pages are cross-origin
 isolated), and the GPU memory each engine allocates, counted at the API the same way for all (`gpu-memory.ts`: WebGPU's
-buffers and textures, WebGL's buffers, textures and renderbuffers, a multisampled WebGL canvas's samples). `bun run
+buffers and textures, WebGL's buffers, textures and renderbuffers, a multisampled WebGL canvas's samples; until
+2026-12-02 an image given to `texImage2D` was counted as a texture of 6408 × 5121 texels, so the WebGL engines' GPU
+memory below is overstated wherever they upload images that way). `bun run
 bench` adds the bytes downloaded in each phase, the workers' included, as Chrome counts them on the wire.
 
 Two rounds: the first warms the servers, the second, in reverse order, is the reference; `bun run bench` opens each run
