@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `bun run bench` and the benchmark's page against CesiumJS 1.147.0 (the Lille mesh, Bâtiments 3D, the relief: the
+  ortho by WMTS, the RGE ALTI by a `CustomHeightmapTerrainProvider` reading the grids iTowns reads) and Siradel's
+  Horizon 26.1.1 (the relief only: its 3D Tiles are 1.0 only and it requests none of the Lille mesh's tiles);
+  `--engines=cesium,horizon` runs some of a scene's engines.
+
 - The public API declared once in Rust and generated (prototype, on the feature layers and the camera's limits): inert
   `cfg_attr(isard_api, api(...))` attributes on the engine's declarations, read into `scripts/build/api.json`, the
   contract kept in git, from which wasm-facade (0.3.0, from crates.io and npm, its extractor in the npm package)
@@ -240,6 +245,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   constant: an idle machine clocked down and read more main-thread ms/frame for a branch that removed background work.
 
 ### Fixed
+
+- The benchmark's GPU memory: an image given to WebGL's `texImage2D` (its 6-argument form) was counted as a texture
+  of 6408 × 5121 texels, its format and type taken for its size.
 
 - 3D Tiles, Gaussian splats and models drawn again in Firefox with WebGPU: the splats drawn off the frame left group
   2 of their pipeline layout empty, which Firefox refuses (Chrome accepts it); an empty group takes its place. A
