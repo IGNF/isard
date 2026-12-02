@@ -62,15 +62,12 @@ pub(super) struct Stepping {
 
 use isard_engine::map::Step;
 
-#[wasm_bindgen]
-impl Engine {
-    /// Draws a frame: the backdrop, the ground; returns true while tiles are still loading (a new frame will be asked
-    /// through `redraw`)
-    pub fn render(&mut self) -> bool {
-        self.map.frame += 1;
-        self.begin_frame();
-        self.release_held();
-        self.follow_relief();
+/// The page's frame in the renderer's order (`isard_graphic_engine::renderer::frame`), the camera's view drawn into the
+/// canvas
+impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
+    type Into<'a> = ();
+
+    fn take_results(&mut self) {
         if let Some(timing) = &mut self.timing {
             timing.poll(self.gpu.queue.get_timestamp_period());
         }
@@ -78,9 +75,17 @@ impl Engine {
             copy.poll(&self.shared.memory);
         }
         self.poll_probe();
+    }
+
+    fn apply_changes(&mut self) {
+        self.map.frame += 1;
+        self.release_held();
+        self.follow_relief();
         // After the probes' answers: the top round the eye as fresh as it is
         self.keep_eye_clear();
+    }
 
+    fn draw(&mut self, (): ()) -> Result<bool, String> {
         let view = self.map.nav.camera.view();
         let size = (
             (self.map.nav.camera.width * self.pixel_ratio).round() as u32,
@@ -98,7 +103,21 @@ impl Engine {
             (self.redraw)();
         }
 
-        self.map.tiles_loading
+        Ok(self.map.tiles_loading)
+    }
+
+    fn purge(&mut self) {
+        self.release_freed();
+    }
+}
+
+#[wasm_bindgen]
+impl Engine {
+    /// Draws a frame: the backdrop, the ground; returns true while tiles are still loading (a new frame will be asked
+    /// through `redraw`)
+    pub fn render(&mut self) -> bool {
+        isard_graphic_engine::renderer::frame::frame(self, ())
+            .unwrap_or_else(|e| unreachable!("wgpu reports its errors itself: {e}"))
     }
 
     /// Draws `view` at `size` (device pixels) into `into`, or into the canvas and presents it: the camera's view, or
@@ -260,9 +279,9 @@ impl Engine {
         });
     }
 
-    /// What every way of drawing a frame does first (the page's `render`, an immersive session's eyes): the objects
-    /// the layers gave back since the last frame freed, as no list names them once the layers make their lists again
-    pub(super) fn begin_frame(&self) {
+    /// The objects the layers gave back freed, as no list names them once the layers make their lists again: after
+    /// the page's draw (the renderer's purge, `FrameSource::purge`), before an immersive session's eyes
+    pub(super) fn release_freed(&self) {
         isard_rhi::memory::Gpu::release(&self.shared.memory);
         // The custom materials no layer holds any more: their pipelines let go
         self.shared.sweep_custom();

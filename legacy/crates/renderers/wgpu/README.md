@@ -88,9 +88,9 @@ flowchart TB
     ground, a stack of rasters, a layer drawing through its hooks), the walk giving its place and its passes.
   - The GPU's memory port on wgpu is `isard-rhi`'s (`isard_rhi::wgpu::memory::Memory`, in `Shared`): the buffers and
     tables the layers hold by handle, looked up while a pass is encoded, the groups binding them made and kept by
-    `GroupKey`. What the layers gave back is freed at the start of a frame (`Engine::begin_frame`), by every way a
-    frame is drawn (`render`, an immersive session's eyes): a way of drawing that skips it would keep every object
-    given back. The device and the frame's target are `isard_rhi::wgpu::device::Device`.
+    `GroupKey`. What the layers gave back is freed by every way a frame is drawn (`Engine::release_freed`): after
+    the page's draw (the purge of the renderer's frame, `isard_graphic_engine::renderer::frame`), before an immersive
+    session's eyes; a way of drawing that skips it would keep every object given back. The device and the frame's target are `isard_rhi::wgpu::device::Device`.
   - `render/draw.rs`: a draw list encoded into a pass through the renderer's walk (`isard_graphic_engine::renderer::encode`),
     the one Metal takes: each material's pipelines made from its description and its module's declared resources
     (`isard_rhi::wgpu::encode::WgpuPipelines`), the groups of a draw made from their description

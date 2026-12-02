@@ -9,12 +9,55 @@
 //! the walk has no part in yet is left to the backend that encodes the frame (`isard-wgpu`'s `engine::frame`): the
 //! page's layers, the viewsheds' and the projectors' depths, the overlays. It does not know the camera, the layers nor
 //! a GPU API.
+//!
+//! The frame's work in the decided order (`docs/contribute/target.md`, "The frame") is `frame`'s: the results of the
+//! tasks that finished, the changes, the draw, then the purge; a host (the page, the native app) only asks for a frame
+//! and draws another while a flag is raised.
 
 use super::draw::Pass;
 use super::graph::{Drawn, FRAME, Id, Listed, Part, Target};
 use super::view::{Clip, NO_CLIP};
 use crate::shaders::SHADOW_MAP;
 use isard_rhi::memory::{Gpu, Image, Object, TargetFormat};
+
+/// The work of a frame on one host, which `frame` runs in its order. Until they are the renderer's, the host's draw
+/// selects the tiles (`streaming`), uploads them and places the labels before it encodes the frame
+pub trait FrameSource {
+    /// What a frame is drawn into (the canvas, a window's layer, an eye's texture)
+    type Into<'a>;
+
+    /// Takes the results of the tasks that finished: the GPU's timings and reads, the probes' answers
+    fn take_results(&mut self);
+
+    /// Applies the changes the map signalled: the frame counted, the camera following the relief
+    fn apply_changes(&mut self);
+
+    /// Draws the frame into `into`; whether a flag is still raised (tiles loading: another frame asked)
+    ///
+    /// # Errors
+    ///
+    /// What the host's GPU refused
+    fn draw(&mut self, into: Self::Into<'_>) -> Result<bool, String>;
+
+    /// After the draw, lets go what was freed: the GPU's objects, the pipelines no layer holds
+    fn purge(&mut self);
+}
+
+/// Runs a frame of `source` into `into`: its results, its changes, its draw, its purge (`docs/contribute/target.md`,
+/// "The frame"); whether another frame is wanted
+///
+/// # Errors
+///
+/// What the draw's GPU refused, the purge done all the same
+pub fn frame<S: FrameSource>(source: &mut S, into: S::Into<'_>) -> Result<bool, String> {
+    source.take_results();
+    source.apply_changes();
+
+    let drawn = source.draw(into);
+
+    source.purge();
+    drawn
+}
 
 /// The lists of a frame: each list, what its handles name and how it is laid in the frame (`Layering`)
 pub type Lists<'a> = Vec<Listed<'a>>;
