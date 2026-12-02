@@ -318,11 +318,25 @@ pub struct Target<'a> {
     pub layer: u32,
     /// Its colors kept from before its pass (a raster mask cutting a tile in its pool), else cleared
     pub load_colors: bool,
+    /// Its colors kept after the pass, for a pass after to read; else let go (the sun's map: only its depth is read)
+    pub keep_colors: bool,
     /// What its pass does with its depth
-    pub depth_ops: DepthOps,
+    pub depth_ops: isard_rhi::encode::DepthOps,
 }
 
 impl<'a> Target<'a> {
+    /// The pass into it, as a backend begins it (`isard_rhi::encode::Commands::pass`)
+    #[must_use]
+    pub fn pass(&self) -> isard_rhi::encode::PassInto<'_> {
+        isard_rhi::encode::PassInto {
+            colors: &self.colors,
+            layer: self.layer,
+            load: self.load_colors,
+            keep_colors: self.keep_colors,
+            depth: self.depth.map(|depth| (depth, self.depth_ops)),
+        }
+    }
+
     /// Its `colors` and `depth`, both cleared, its depth not kept after its pass: a layer's targets off the frame
     #[must_use]
     pub fn new(colors: Vec<&'a Image>, depth: Option<&'a Image>) -> Self {
@@ -331,18 +345,10 @@ impl<'a> Target<'a> {
             depth,
             layer: 0,
             load_colors: false,
-            depth_ops: DepthOps::default(),
+            keep_colors: true,
+            depth_ops: isard_rhi::encode::DepthOps::default(),
         }
     }
-}
-
-/// What a pass does with its depth (and stencil): its colors always cleared and kept
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DepthOps {
-    /// Kept from the pass before (a vector layer's ground points, then each of its sublayers), else cleared
-    pub load: bool,
-    /// Kept after its pass, for a pass after to read or load
-    pub keep: bool,
 }
 
 /// The first pass reading what no pass before it wrote, and that resource: None when the order holds

@@ -56,6 +56,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The passes into targets of the GPU's memory (a layer's targets off the frame, the sun's map, the camera's depth)
+  begun the same way on wgpu and Metal, through `isard-rhi`'s `Commands`; on Metal the sun's map no longer keeps its
+  color, which nothing reads, as on wgpu.
+
 - One renderer walk for every backend: the draw lists are encoded on wgpu through `isard-rhi`'s `encode`, as on
   Metal; a pipeline's groups and their layouts are made from what its WGSL declares instead of being written by hand
   for each layer. What a module declares is read when the code is written, into

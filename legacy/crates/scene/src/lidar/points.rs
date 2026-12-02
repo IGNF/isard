@@ -330,7 +330,8 @@ impl PointDraws {
             depth: Some(&lit.depth),
             layer: 0,
             load_colors: false,
-            depth_ops: isard_graphic_engine::renderer::graph::DepthOps::default(),
+            keep_colors: true,
+            depth_ops: isard_rhi::encode::DepthOps::default(),
         })
     }
 

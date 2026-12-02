@@ -10,7 +10,7 @@
 
 use super::memory::{GroupKey, Memory, Objects, target_format};
 use super::pipeline::{attributes, blend, buffer, compare, primitive, stencil};
-use crate::encode::{Attachments, ColorFormat, Pipelines, RenderPass};
+use crate::encode::{Attachments, ColorFormat, Commands, PassInto, Pipelines, RenderPass};
 use crate::memory::{Buffer, Group};
 use crate::pipeline::{Step, Vertices};
 use crate::reflect::{Binding, Dimension, Reflected, Sample, Sampling};
@@ -488,6 +488,13 @@ impl<'a, 'p> WgpuPass<'a, 'p> {
             bound: Default::default(),
         }
     }
+
+    /// The wgpu pass under it, for the engine's layers that still draw through wgpu themselves (as Bevy's
+    /// `TrackedRenderPass::wgpu_pass`); what it had bound forgotten, as they may bind other groups
+    pub fn raw(&mut self) -> &mut wgpu::RenderPass<'p> {
+        self.bound = Default::default();
+        self.pass
+    }
 }
 
 impl RenderPass<WgpuPipelines> for WgpuPass<'_, '_> {
@@ -603,5 +610,137 @@ impl RenderPass<WgpuPipelines> for WgpuPass<'_, '_> {
         });
 
         self.pass.set_scissor_rect(from, 0, to - from, height);
+    }
+}
+
+/// A pass into a target of the memory: its `colors` kept from before when `load` (a raster mask's pool), else cleared
+/// transparent, kept after it when `keep`, else let go; its depth (and stencil, when its format has one) as `ops` say, cleared to 1 (the stencil to
+/// 0 and let go); timed by `timestamps` when the frame is
+fn target_pass<'e>(
+    encoder: &'e mut wgpu::CommandEncoder,
+    (colors, (load, keep)): (&[wgpu::TextureView], (bool, bool)),
+    depth: Option<(&wgpu::TextureView, bool, crate::encode::DepthOps)>,
+    timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
+) -> wgpu::RenderPass<'e> {
+    let attachments: Vec<Option<wgpu::RenderPassColorAttachment>> = colors
+        .iter()
+        .map(|view| {
+            Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: if load {
+                        wgpu::LoadOp::Load
+                    } else {
+                        wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+                    },
+                    store: if keep {
+                        wgpu::StoreOp::Store
+                    } else {
+                        wgpu::StoreOp::Discard
+                    },
+                },
+            })
+        })
+        .collect();
+
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("offscreen"),
+        color_attachments: &attachments,
+        depth_stencil_attachment: depth.map(|(view, stencil, ops)| wgpu::RenderPassDepthStencilAttachment {
+            view,
+            // Tested in the pass alone (what a later pass reads is in the colors), or kept for the next to load
+            depth_ops: Some(wgpu::Operations {
+                load: if ops.load {
+                    wgpu::LoadOp::Load
+                } else {
+                    wgpu::LoadOp::Clear(1.0)
+                },
+                store: if ops.keep {
+                    wgpu::StoreOp::Store
+                } else {
+                    wgpu::StoreOp::Discard
+                },
+            }),
+            stencil_ops: stencil.then_some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(0),
+                store: wgpu::StoreOp::Discard,
+            }),
+        }),
+        timestamp_writes: timestamps,
+        ..Default::default()
+    })
+}
+
+/// A frame's command encoder on wgpu, its passes into targets of the memory begun on it
+pub struct WgpuCommands<'e> {
+    encoder: &'e mut wgpu::CommandEncoder,
+    memory: &'e Memory,
+    pipelines: &'e WgpuPipelines,
+    timestamps: Option<wgpu::RenderPassTimestampWrites<'e>>,
+}
+
+impl<'e> WgpuCommands<'e> {
+    /// The passes of `encoder`, their targets in `memory`, their groups' layouts `pipelines`'
+    pub fn new(encoder: &'e mut wgpu::CommandEncoder, (memory, pipelines): (&'e Memory, &'e WgpuPipelines)) -> Self {
+        Self {
+            encoder,
+            memory,
+            pipelines,
+            timestamps: None,
+        }
+    }
+
+    /// The next pass timed by `timestamps` (the frame's GPU timing, the engine's until it is the renderer's)
+    pub fn time_next(&mut self, timestamps: Option<wgpu::RenderPassTimestampWrites<'e>>) {
+        self.timestamps = timestamps;
+    }
+}
+
+impl Commands<WgpuPipelines> for WgpuCommands<'_> {
+    type Pass<'p> = WgpuPass<'p, 'static>;
+
+    fn pass<R>(
+        &mut self,
+        into: &PassInto<'_>,
+        draw: impl for<'p> FnOnce(&mut WgpuPass<'p, 'static>) -> R,
+    ) -> Result<R, String> {
+        let gone = || "a pass's target gone".to_owned();
+        let objects = self.memory.objects();
+        let colors = into
+            .colors
+            .iter()
+            .map(|&image| objects.layer_attachment(image, into.layer))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(gone)?;
+        // Its depth, and its stencil when its format has one
+        let depth = match into.depth {
+            Some((image, ops)) => {
+                let view = objects.attachment(image).ok_or_else(gone)?;
+                let stencil = objects.array(image).ok_or_else(gone)?.format().has_stencil_aspect();
+
+                Some((view, stencil, ops))
+            }
+            None => None,
+        };
+
+        drop(objects);
+
+        let size = colors.first().map_or((1, 1), |view| {
+            let size = view.texture().size();
+
+            (size.width, size.height)
+        });
+        let mut render = target_pass(
+            self.encoder,
+            (&colors, (into.load, into.keep_colors)),
+            depth.as_ref().map(|(view, stencil, ops)| (view, *stencil, *ops)),
+            self.timestamps.take(),
+        )
+        .forget_lifetime();
+        let mut pass = WgpuPass::new(&mut render, None, (self.memory, self.pipelines), size);
+
+        Ok(draw(&mut pass))
     }
 }

@@ -11,7 +11,7 @@
 //! a GPU API.
 
 use super::draw::Pass;
-use super::graph::{self, Drawn, FRAME, Id, Listed, Part, Target};
+use super::graph::{Drawn, FRAME, Id, Listed, Part, Target};
 use super::view::{Clip, NO_CLIP};
 use crate::shaders::SHADOW_MAP;
 use isard_rhi::memory::{Gpu, Image, Object, TargetFormat};
@@ -198,7 +198,11 @@ pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Draw
                         view: shadows.sun,
                         off_camera: true,
                         clip: scene.clip,
-                        target: pair(map),
+                        // Only its depth is read (compared): its packed color let go after the pass
+                        target: Some(Target {
+                            keep_colors: false,
+                            ..depth_target((&map.0, &map.1))
+                        }),
                         parts: vec![part(Pass::Depth, solid.clone())],
                     });
                 }
@@ -271,7 +275,8 @@ fn depth_target<'a>((color, depth): (&'a Image, &'a Image)) -> Target<'a> {
         depth: Some(depth),
         layer: 0,
         load_colors: false,
-        depth_ops: graph::DepthOps {
+        keep_colors: true,
+        depth_ops: isard_rhi::encode::DepthOps {
             load: false,
             keep: true,
         },
@@ -383,7 +388,8 @@ fn ground_node<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets, name: &'
             depth: Some(depth),
             layer: 0,
             load_colors: false,
-            depth_ops: graph::DepthOps {
+            keep_colors: true,
+            depth_ops: isard_rhi::encode::DepthOps {
                 load: false,
                 keep: true,
             },
@@ -469,7 +475,8 @@ mod tests {
                 depth: Some(depth),
                 layer: 0,
                 load_colors: false,
-                depth_ops: graph::DepthOps::default(),
+                keep_colors: true,
+                depth_ops: isard_rhi::encode::DepthOps::default(),
             })
         }
     }
@@ -561,7 +568,7 @@ mod tests {
 
     #[test]
     fn the_frame_draws_its_lists_on_the_copies_and_the_labels_in_their_place_without_a_sun() {
-        use graph::Layering;
+        use super::super::graph::Layering;
 
         let plain = Layer::new(Material::Points { lit: false }, None);
         let label = Layer::new(Material::Points { lit: false }, None);

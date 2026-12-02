@@ -67,23 +67,13 @@ pub fn encode_from(
         .unwrap_or_else(|e| panic!("{material:?}: {e}", material = list.runs().next().map(|(m, _)| m)));
 }
 
-/// Encodes the parts of `node` (a node of the frame's graph, walked) into `into` from `views`, its materials'
-/// pipelines made first
+/// Encodes the parts of `node` (a node of the frame's graph, walked) into `pass` (begun on its targets:
+/// `isard_rhi::encode::Commands::pass`) from `views`, its materials' pipelines made first
 ///
 /// # Panics
 ///
 /// As `encode`, or when a picking pass has more layers than views
-pub fn encode_node<View>(
-    Encoder {
-        pass: render,
-        clear,
-        size,
-        ..
-    }: Encoder<'_, '_>,
-    node: &Drawn<'_, View>,
-    views: NodeViews<'_>,
-    shared: &Shared,
-) {
+pub fn encode_node<View>(pass: &mut WgpuPass<'_, '_>, node: &Drawn<'_, View>, views: NodeViews<'_>, shared: &Shared) {
     let clipped = isard_graphic_engine::renderer::view::cuts(&node.clip);
     // One samples a pixel for the node: its passes are all on the frame or all off it
     let samples = node.parts.first().map_or(1, |part| samples(shared, part.pass));
@@ -95,9 +85,8 @@ pub fn encode_node<View>(
     }
 
     let pipelines = shared.pipelines.borrow();
-    let mut pass = WgpuPass::new(render, clear, (&shared.memory, &shared.backend), size);
 
-    isard_graphic_engine::renderer::encode::encode_node(&mut pass, node, views, (&pipelines, samples))
+    isard_graphic_engine::renderer::encode::encode_node(pass, node, views, (&pipelines, samples))
         .unwrap_or_else(|e| panic!("a node of the frame: {e}"));
 }
 

@@ -14,6 +14,8 @@ use isard_core::cartography::symbols::FADE_MS;
 use isard_engine::loading::Memory;
 use isard_graphic_engine::renderer::encode::StencilUse;
 use isard_graphic_engine::renderer::graph::{Id, ORDER};
+use isard_rhi::encode::Commands as _;
+use isard_rhi::wgpu::encode::WgpuCommands;
 
 /// An entry of the frame's scene (`Engine::placeholders`): the backend's part in its place, a layer drawing from its
 /// own list (`Layer::scene_draws`) by its index, or the ground's list
@@ -1158,52 +1160,6 @@ impl Engine {
         let Some(target) = &drawn.target else {
             return;
         };
-        let objects = self.shared.memory.objects();
-        // Its layer of each color, an array's (`Gpu::target_layers`)
-        let views: Option<Vec<wgpu::TextureView>> = target
-            .colors
-            .iter()
-            .map(|&image| objects.layer_attachment(image, target.layer))
-            .collect();
-        let Some(colors) = views else {
-            return;
-        };
-        let target_size = colors.first().map_or((1, 1), |view| {
-            let size = view.texture().size();
-
-            (size.width, size.height)
-        });
-        // Its depth, and its stencil when it has one (cleared: a vector layer's boxes mark it again)
-        let depth = match target.depth {
-            Some(image) => match (objects.attachment(image), objects.array(image)) {
-                (Some(view), Some(texture)) => Some((view, texture.format().has_stencil_aspect())),
-                _ => return,
-            },
-            None => None,
-        };
-        let ops = target.depth_ops;
-
-        drop(objects);
-
-        let attachments: Vec<Option<wgpu::RenderPassColorAttachment>> = colors
-            .iter()
-            .map(|view| {
-                Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        // Kept from before (a raster mask's pool), else cleared
-                        load: if target.load_colors {
-                            wgpu::LoadOp::Load
-                        } else {
-                            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
-                        },
-                        store: wgpu::StoreOp::Store,
-                    },
-                })
-            })
-            .collect();
         // Timed as its layer's part
         let id = drawn
             .parts
@@ -1213,48 +1169,18 @@ impl Engine {
             .and_then(|i| self.map.layers.get(i))
             .map(|(id, _)| *id);
         let mut times = timing::PassTimes::new(parts, id.unwrap_or(u32::MAX));
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("offscreen"),
-            color_attachments: &attachments,
-            depth_stencil_attachment: depth
-                .as_ref()
-                .map(|(view, stencil)| wgpu::RenderPassDepthStencilAttachment {
-                    view,
-                    // Tested in the pass alone (what a later pass reads is in the colors), or kept for the next to load
-                    depth_ops: Some(wgpu::Operations {
-                        load: if ops.load {
-                            wgpu::LoadOp::Load
-                        } else {
-                            wgpu::LoadOp::Clear(1.0)
-                        },
-                        store: if ops.keep {
-                            wgpu::StoreOp::Store
-                        } else {
-                            wgpu::StoreOp::Discard
-                        },
-                    }),
-                    stencil_ops: stencil.then_some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                }),
-            timestamp_writes: times.render(),
-            ..Default::default()
-        });
-
-        let into = crate::render::draw::Encoder {
-            pass: &mut pass,
-            stencil: &mut StencilUse::default(),
-            clear: None,
-            size: target_size,
-        };
+        let mut commands = WgpuCommands::new(encoder, (&self.shared.memory, &self.shared.backend));
         let views = isard_graphic_engine::renderer::encode::NodeViews {
             view: encode.view_uniforms,
             picks: &[],
             copies: &[],
         };
 
-        crate::render::draw::encode_node(into, drawn, views, &self.shared);
+        commands.time_next(times.render());
+        // A target freed this frame: nothing drawn into it
+        let _drawn = commands.pass(&target.pass(), |pass| {
+            crate::render::draw::encode_node(pass, drawn, views, &self.shared);
+        });
     }
 
     /// A depth node of the frame graph (`isard_graphic_engine::renderer::frame::walk`: the sun's map when `from_sun`, the camera's
@@ -1267,17 +1193,12 @@ impl Engine {
         mut parts: Option<&mut timing::FrameParts>,
         (drawn, from_sun): (&isard_graphic_engine::renderer::graph::Drawn<'_, View>, bool),
     ) {
-        let Some((colour, depth)) = drawn
-            .target
-            .as_ref()
-            .and_then(|target| Some((*target.colors.first()?, target.depth?)))
-        else {
+        let Some(target) = &drawn.target else {
             return;
         };
-        let into = scene::SceneDepth::of(&self.shared.memory, (colour, depth));
-        let writes = parts.as_mut().and_then(|p| p.next(Part::Shadows));
-        // The sun's map read compared by its depth, its color not kept; the camera's color read by the frame
-        let mut pass = into.pass(encoder, !from_sun, writes);
+        let mut commands = WgpuCommands::new(encoder, (&self.shared.memory, &self.shared.backend));
+
+        commands.time_next(parts.as_mut().and_then(|p| p.next(Part::Shadows)));
         let encode = match (from_sun, &self.scene) {
             (true, Some(scene)) => Encode {
                 view: drawn.view,
@@ -1287,26 +1208,29 @@ impl Engine {
             },
             _ => *encode,
         };
-        let mut stencil = StencilUse::default();
+        // A target freed this frame: nothing drawn into it
+        let _drawn = commands.pass(&target.pass(), |pass| {
+            let mut stencil = StencilUse::default();
 
-        for part in &drawn.parts {
-            for &isard_graphic_engine::renderer::graph::Listed { list, resources, .. } in &part.lists {
-                if let Some(i) = resources.backend() {
-                    if let Some((_, Slot::Layer(layer))) = self.map.layers.get(i as usize) {
-                        layer.encode_depth(&mut pass, &encode);
+            for part in &drawn.parts {
+                for &isard_graphic_engine::renderer::graph::Listed { list, resources, .. } in &part.lists {
+                    if let Some(i) = resources.backend() {
+                        if let Some((_, Slot::Layer(layer))) = self.map.layers.get(i as usize) {
+                            layer.encode_depth(pass.raw(), &encode);
+                        }
+                    } else {
+                        let into = crate::render::draw::Encoder {
+                            pass: pass.raw(),
+                            stencil: &mut stencil,
+                            clear: None,
+                            size: encode.size,
+                        };
+
+                        crate::render::draw::encode(into, (list, resources), part.pass, &encode);
                     }
-                } else {
-                    let into = crate::render::draw::Encoder {
-                        pass: &mut pass,
-                        stencil: &mut stencil,
-                        clear: None,
-                        size: encode.size,
-                    };
-
-                    crate::render::draw::encode(into, (list, resources), part.pass, &encode);
                 }
             }
-        }
+        });
     }
 
     /// Records the solid scene's depth seen with `encode`'s view into a scene's depth (the sun's map, the camera's, a

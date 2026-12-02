@@ -9,8 +9,9 @@
 use super::tile::Tiles;
 use crate::frame::Frame;
 use isard_graphic_engine::renderer::draw::{DrawList, Material, Pass, Passes, Span};
-use isard_graphic_engine::renderer::graph::{DepthOps, Target};
+use isard_graphic_engine::renderer::graph::Target;
 use isard_graphic_engine::renderer::material::PixelPart;
+use isard_rhi::encode::DepthOps;
 use isard_rhi::memory::{Buffer, Gpu, Image, Object, TargetFormat};
 use isard_rhi::memory::{Group, Handle};
 
@@ -96,6 +97,7 @@ impl ReliefPixels {
                 depth: Some(&self.depth),
                 layer: 0,
                 load_colors: false,
+                keep_colors: true,
                 depth_ops: DepthOps {
                     load: false,
                     keep: true,
@@ -110,6 +112,7 @@ impl ReliefPixels {
             depth: Some(&self.depth),
             layer: layer as u32,
             load_colors: false,
+            keep_colors: true,
             depth_ops: DepthOps { load: true, keep: true },
         })
     }
