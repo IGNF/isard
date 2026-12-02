@@ -499,6 +499,51 @@ fn off_frame<'a, View>(scene: &Scene<'a, View>, name: &'static str) -> Vec<Drawn
 mod tests {
     use super::*;
 
+    /// A host recording the order of its steps, a request due at 250 ms
+    #[derive(Default)]
+    struct Host(Vec<&'static str>);
+
+    impl FrameSource for Host {
+        type Into<'a> = bool;
+
+        fn take_results(&mut self) {
+            self.0.push("results");
+        }
+
+        fn apply_changes(&mut self) {
+            self.0.push("changes");
+        }
+
+        fn stream(&mut self) -> Option<f64> {
+            self.0.push("stream");
+            Some(250.0)
+        }
+
+        fn draw(&mut self, loading: bool) -> Result<bool, String> {
+            self.0.push("draw");
+            Ok(loading)
+        }
+
+        fn purge(&mut self) {
+            self.0.push("purge");
+        }
+    }
+
+    #[test]
+    fn a_frame_runs_its_steps_in_the_decided_order_and_gives_its_wake() {
+        let mut host = Host::default();
+        let next = frame(&mut host, true);
+
+        assert_eq!(host.0, ["results", "changes", "stream", "draw", "purge"]);
+        assert_eq!(
+            next,
+            Ok(Next {
+                again: true,
+                wake_at: Some(250.0)
+            })
+        );
+    }
+
     /// A camera's view, never read by the walk
     #[derive(Clone, Copy)]
     struct View;
