@@ -149,6 +149,10 @@ impl Engine {
 
         let (now, moving) = self.camera_motion();
         let (preload, redraw) = (self.preload_view(), self.redraw.clone());
+
+        // One budget for every layer's uploads this frame (an eye's frame its own)
+        self.map.start_uploads();
+
         let ctx = DrawContext {
             view,
             frame: self.map.frame,
@@ -158,6 +162,7 @@ impl Engine {
             loading: self.map.loading,
             relief_tops: self.map.nav.relief_tops.clone(),
             now,
+            uploads_until: self.map.uploads_until,
         };
 
         self.map.nav.drawn = Some(view.clone());
@@ -469,6 +474,7 @@ impl Engine {
                 budget: map.tiles_budget(),
             },
             tiles_cache: map.cache_budget,
+            uploads_until: map.uploads_until,
             drape: None,
             night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
             #[cfg(target_arch = "wasm32")]

@@ -608,6 +608,10 @@ impl Drawing {
         let map = &mut self.map;
         let moving = map.nav.moving(now);
         let view = map.nav.camera.view();
+
+        // One budget for every layer's uploads this frame
+        map.start_uploads();
+
         let ctx = DrawContext {
             view: &view,
             frame: map.frame,
@@ -616,6 +620,7 @@ impl Drawing {
             preload: None,
             loading: map.loading,
             now,
+            uploads_until: map.uploads_until,
             relief_tops: map.nav.relief_tops.clone(),
         };
         let gpu = self.renderer.memory();

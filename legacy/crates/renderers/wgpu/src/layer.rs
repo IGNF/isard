@@ -68,6 +68,8 @@ pub struct Frame<'a> {
     pub memory: Memory,
     /// The budget of the tiles kept on the CPU as decoded (bytes, `Engine::keep_cache_to_budget`): 0, none kept
     pub tiles_cache: usize,
+    /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
+    pub uploads_until: f64,
     /// The raster layer draped on this layer (`Layer::drape`), when it is on the map
     pub drape: Option<&'a RasterSource>,
     /// How dark the night is (0 to 1: the layers' lights, `Layer::encode_lights`)

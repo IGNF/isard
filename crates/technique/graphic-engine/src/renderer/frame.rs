@@ -20,6 +20,12 @@ use super::view::{Clip, NO_CLIP};
 use crate::shaders::SHADOW_MAP;
 use isard_rhi::memory::{Gpu, Image, Object, TargetFormat};
 
+/// The main thread's time a frame gives its uploads to the GPU (ms): one total shared by every layer, each still
+/// uploading one tile past it so that none stops loading (`docs/contribute/target.md`, "Budgets"; Cesium gives its
+/// whole load queue one time slice). Each raster, 3D Tiles or point cloud layer took 8 ms before, three layers up to
+/// 24 ms of a 16.7 ms frame
+pub const UPLOAD_MS: f64 = 4.0;
+
 /// The work of a frame on one host, which `frame` runs in its order. Until they are the renderer's, the host's draw
 /// uploads the tiles and places the labels before it encodes the frame
 pub trait FrameSource {

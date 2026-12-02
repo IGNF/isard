@@ -129,11 +129,10 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     /// (`TileBackend`: its images made images of the GPU's memory, mipmapped; in a browser its bitmaps closed once
     /// copied): those of tiles no longer loading are discarded; kept on the CPU as decoded within the map's budget
     fn upload_queued(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu<'_>) {
-        let start = crate::host::now();
         let mut uploaded = 0;
 
         self.backend.begin(gpu);
-        while uploaded == 0 || crate::host::now() - start < frame.loading.upload_budget_ms {
+        while uploaded == 0 || crate::host::now() < frame.uploads_until {
             let Some((tile, arrival)) = self.queue.pop_front() else {
                 break;
             };

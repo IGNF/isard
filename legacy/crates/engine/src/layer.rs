@@ -375,6 +375,8 @@ pub struct FrameLoading<'a> {
     pub memory: crate::loading::Memory,
     /// The budget of the tiles kept on the CPU as decoded (bytes): 0, none kept
     pub tiles_cache: usize,
+    /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
+    pub uploads_until: f64,
 }
 
 /// A layer of the scene's as any host holds it, whatever its backend: its state (`LayerState`), its preparation for a

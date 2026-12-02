@@ -53,10 +53,9 @@ impl PointCloudLayer {
     /// Uploads the queued nodes in arrival order for the frame's budget at most (at least one): those no longer
     /// loading are dropped
     fn upload_queued(&mut self, frame: &Frame, now: f64) {
-        let start = crate::host::now();
         let mut uploaded = 0;
 
-        while uploaded == 0 || crate::host::now() - start < frame.loading.upload_budget_ms {
+        while uploaded == 0 || crate::host::now() < frame.uploads_until {
             let Some(((slot, node), vertices)) = self.queue.pop_front() else {
                 break;
             };
