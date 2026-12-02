@@ -203,6 +203,8 @@ plays with each engine in turn, in a 1280 × 800 frame:
 | Isard | this repository |
 | iTowns 2.46.1-next.74 | the version of junn-apps, with 3d-tiles-renderer 0.5.3 forced as junn-apps does (`overrides`): with its own 0.4.28 the 3D Tiles queue never starts |
 | 3DTilesRendererJS 0.5.3 | three.js 0.182, ortho through `XYZTilesOverlay` on a `GeneratedSurfacePlugin` ellipsoid, continuous rendering as in its examples (the Lille photomesh only) |
+| CesiumJS 1.147.0 | `CesiumWidget` without Cesium ion: the ortho through `WebMapTileServiceImageryProvider`, the relief through a `CustomHeightmapTerrainProvider` reading the same grids as iTowns (no COPC: not in the LiDAR HD) |
+| Horizon 26.1.1 | Siradel's engine (C++ in WebAssembly, WebGL2, MIT): the ortho and the RGE ALTI through its WMTS provider, in the relief only (its 3D Tiles are 1.0 only: Bâtiments 3D, 1.1, refused; the Lille mesh's tileset read but none of its tiles requested, no error said; no COPC); it tells no loading state, so a view is complete when its downloads, the page's and its threads', have been quiet for a second (`network.ts`), and it does not count its 3D tiles drawn |
 
 **The 3D scenes** (issue #178), each the same data and poses for every engine, given as target, distance, tilt and
 heading and converted for each, the same field of view (36.87°):
@@ -223,7 +225,9 @@ frames over 33 ms, long tasks (over 50 ms), time until the basemap, the 3D data 
 run: the time to the first image (a tile of the ground drawn, from the page's start), the JavaScript heap, JavaScript
 and WebAssembly in the page and its workers (`measureUserAgentSpecificMemory`: the benchmark's pages are cross-origin
 isolated), and the GPU memory each engine allocates, counted at the API the same way for all (`gpu-memory.ts`: WebGPU's
-buffers and textures, WebGL's buffers, textures and renderbuffers, a multisampled WebGL canvas's samples). `bun run
+buffers and textures, WebGL's buffers, textures and renderbuffers, a multisampled WebGL canvas's samples; until
+2026-12-02 an image given to `texImage2D` was counted as a texture of 6408 × 5121 texels, so the WebGL engines' GPU
+memory below is overstated wherever they upload images that way). `bun run
 bench` adds the bytes downloaded in each phase, the workers' included, as Chrome counts them on the wire.
 
 Two rounds: the first warms the servers, the second, in reverse order, is the reference; `bun run bench` opens each run
@@ -233,44 +237,54 @@ pages of a few origins only: the benchmark's servers relay them (`/proxy/bat3/`)
 ### Results
 
 Measured on an Apple M5 (Chrome, headless, WebGPU for isard, WebGL2 for the others), 1280 × 800, `bun run bench`,
-the second round, on 2026-11-04. The loading times follow the servers' load: from a run to the next they changed by up
-to five times (isard complete after the flight over the Mont Blanc: 10.9 s, then 2.2 s); the frames and the memory
+the second round, on 2026-12-02 (the LiDAR HD on 2026-11-04, its GPU memory overstated as said above). The loading
+times follow the servers' load: from a run to the next they changed by up to five times; the frames and the memory
 hold.
 
-| Lille photomesh | isard | iTowns | 3DTilesRendererJS |
-|---|---|---|---|
-| Frames while moving (mean of the moves) | 60 fps | 57 fps | 60 fps |
-| Worst move's frame p95 | 16.7 ms | 33.3 ms | 16.7 ms |
-| Main thread blocked (long tasks) | 0 ms | 105 ms | 0 ms |
-| First image | 0.1 s | 0.2 s | 0.2 s |
-| France complete | 3.8 s | 4.8 s | 12.7 s |
-| Lille complete after the flight | 0.8 s | 5.5 s | 26.0 s |
-| Vieux-Lille complete after the jump | 1.7 s | 1.6 s | 14.2 s |
-| Downloaded (whole run) | 66 MB | 65 MB | 63 MB |
-| JavaScript + WebAssembly, workers included | 13 MB | 177 MB | 629 MB |
-| GPU memory allocated | 466 MB | 539 MB | 275 MB |
+| Lille photomesh | isard | iTowns | 3DTilesRendererJS | CesiumJS |
+|---|---|---|---|---|
+| Frames while moving (mean of the moves) | 60 fps | 57 fps | 60 fps | 60 fps |
+| Worst move's frame p95 | 16.7 ms | 33.3 ms | 16.7 ms | 16.7 ms |
+| Main thread blocked (long tasks) | 0 ms | 53 ms | 0 ms | 0 ms |
+| First image | 0.2 s | 0.2 s | 0.2 s | 0.4 s |
+| France complete | 1.8 s | 1.7 s | 10.2 s | 2.4 s |
+| Lille complete after the flight | 3.0 s | 3.3 s | 20.9 s | 2.7 s |
+| Vieux-Lille complete after the jump | 1.9 s | 2.5 s | 10.8 s | 2.3 s |
+| Downloaded (whole run) | 64 MB | 61 MB | 51 MB | 46 MB |
+| JavaScript + WebAssembly, workers included | 62 MB | 176 MB | 629 MB | 134 MB |
+| GPU memory allocated | 158 MB | 482 MB | 274 MB | 341 MB |
 
-| Bâtiments 3D, LiDAR HD, relief | isard | iTowns |
+| Bâtiments 3D | isard | iTowns | CesiumJS |
+|---|---|---|---|
+| Frames while moving, worst p95; main thread blocked | 60 fps, 16.7 ms; 0 ms | 57 fps, 33.3 ms; 53 ms | 59 fps, 16.7 ms; 105 ms |
+| France complete, the Opéra after the flight, Montmartre after the jump | 1.1 s, 2.7 s, 2.5 s | 5.2 s, 4.8 s, 5.8 s | 4.8 s, 12.2 s, 11.7 s |
+| Downloaded; JavaScript + WebAssembly; GPU | 219 MB; 303 MB; 493 MB | 211 MB; 936 MB; 274 MB | 135 MB; 202 MB; 563 MB |
+
+| Relief and orthophotos | isard | iTowns | CesiumJS | Horizon |
+|---|---|---|---|---|
+| Frames while moving, worst p95; main thread blocked | 60 fps, 16.7 ms; 0 ms | 56 fps, 33.3 ms; 205 ms | 60 fps, 16.7 ms; 0 ms | 60 fps, 16.7 ms; 0 ms |
+| First image | 0.2 s | 0.2 s | 0.3 s | 10.0 s |
+| France complete, the Mont Blanc after the flight, the Écrins after the jump | 2.0 s, 0.8 s, 1.7 s | 2.5 s, 9.9 s, 9.6 s | 5.0 s, 3.4 s, 7.5 s | 11.7 s, 4.3 s, 3.8 s |
+| Downloaded; JavaScript + WebAssembly; GPU | 49 MB; 10 MB; 159 MB | 102 MB; 260 MB; 410 MB | 101 MB; 265 MB; 766 MB | 45 MB; 907 MB; 256 MB |
+
+| LiDAR HD (2026-11-04) | isard | iTowns |
 |---|---|---|
-| **Bâtiments 3D** (iTowns draws none: 3DTilesRendererJS 0.5.3 shows 3 of the 327 tiles it loads, the cause not found; two of the tileset's tiles answer 403) | | |
-| Frames while moving, worst p95 | 60 fps, 16.7 ms | 58 fps, 16.7 ms |
-| France complete, the Opéra after the flight, Montmartre after the jump | 1.5 s, 4.7 s, 1.6 s | 6.2 s, 7.0 s, 3.5 s |
-| Downloaded; JavaScript + WebAssembly; GPU | 200 MB; 44 MB; 612 MB | 219 MB; 956 MB; 285 MB |
-| **LiDAR HD** (2 million points, 2 px) | | |
 | Frames while moving, worst p95; main thread blocked | 60 fps, 16.7 ms; 0 ms | 60 fps, 16.7 ms; 58 ms |
 | France complete; Notre-Dame after the jump | 0.9 s; 4.1 s | 11.4 s; not within 40 s |
 | Downloaded; JavaScript + WebAssembly; GPU | 63 MB; 9 MB; 214 MB | 43 MB; 151 MB; 194 MB |
-| **Relief and orthophotos** | | |
-| Frames while moving, worst p95; main thread blocked | 60 fps, 16.7 ms; 0 ms | 58 fps, 33.3 ms; 160 ms |
-| France complete, the Mont Blanc after the flight, the Écrins after the jump | 0.4 s, 2.2 s, 2.5 s | 4.3 s, 12.2 s, 9.3 s |
-| Downloaded; JavaScript + WebAssembly; GPU | 43 MB; 8 MB; 159 MB | 85 MB; 240 MB; 380 MB |
 
-What it says: isard keeps its frames at 60 without blocking its main thread (its decoding in workers, in
-WebAssembly), shows its first image and completes its views sooner, and holds far less JavaScript (its data on the
-GPU and in WebAssembly); it holds more GPU memory where it keeps more tiles (the Lille mesh and Bâtiments 3D: within
-its `memory` budget, the tiles drawn least recently given back first). Over the point cloud, isard's view after the
-flight keeps refining past 40 s (more nodes within its budget than iTowns draws: 2 against 1.5 million points). To be
-measured on a modest GPU (an integrated Intel, `--angle=vulkan`) and in a window.
+Horizon's first image waits for the Géoplateforme's whole WMTS capabilities (3 MB, read before any tile: its WMTS
+provider takes a capabilities URL), and its 907 MB of WebAssembly are the memory it reserves at its start (448 MB at
+least, shared by its threads), not what it fills.
+
+What it says: isard, CesiumJS and Horizon keep their frames at 60 without blocking their main thread in the Lille mesh
+and the relief (CesiumJS blocks it 105 ms in Bâtiments 3D), iTowns drops some (33 ms frames, up to 205 ms blocked).
+isard completes its views first in Bâtiments 3D and the relief, by several seconds after a flight or a jump; in the
+Lille mesh isard, iTowns and CesiumJS are within a second of each other (CesiumJS 0.3 s ahead after the flight).
+isard holds the least JavaScript and WebAssembly everywhere (its data on the GPU), and the least GPU memory in the Lille
+mesh and the relief; in Bâtiments 3D it holds more than iTowns, which keeps fewer tiles. Over the point cloud, isard's
+view after the flight keeps refining past 40 s (more nodes within its budget than iTowns draws: 2 against 1.5 million
+points). To be measured on a modest GPU (an integrated Intel, `--angle=vulkan`) and in a window.
 
 
 **Camera moves** (`/bench/?scenario=moves`, issue #138): isard against MapLibre GL JS 6.14 over PLAN IGN grey drawn

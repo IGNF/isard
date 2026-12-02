@@ -238,7 +238,9 @@ const countWebGl = (): void => {
   });
   wrap('texImage2D', (c, args) => {
     const [target, level, internal] = args as number[];
-    const sized = typeof args[3] === 'number' && typeof args[4] === 'number';
+    // (target, level, internal, width, height, border, format, type, pixels): 8 arguments or more; the image form
+    // (target, level, internal, format, type, source) has 6, its format and type numbers too
+    const sized = args.length >= 8;
     const source = args.at(-1) as { width?: number; height?: number } | null;
     const width = sized ? (args[3] as number) : (source?.width ?? 0);
     const height = sized ? (args[4] as number) : (source?.height ?? 0);

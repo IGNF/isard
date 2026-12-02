@@ -3,7 +3,14 @@ import { type BenchResult, LILLE_MESH, type PhaseResult, type Scenario, scenario
 import { SCENES, type SceneName } from './scenes.ts';
 
 /** The engines' pages, and the names their results start with */
-const ENGINE_NAMES = { isard: 'isard', itowns: 'iTowns', 'tiles-renderer': '3DTilesRendererJS', maplibre: 'MapLibre' };
+const ENGINE_NAMES = {
+  isard: 'isard',
+  itowns: 'iTowns',
+  'tiles-renderer': '3DTilesRendererJS',
+  maplibre: 'MapLibre',
+  cesium: 'CesiumJS',
+  horizon: 'Horizon',
+};
 type Engine = keyof typeof ENGINE_NAMES;
 
 /** A metric of a phase, and whether higher is better */
@@ -329,25 +336,25 @@ const SCENE_MOTION = ['2', '4', '6'];
 
 const SCENARIOS: Record<Scenario, ScenarioSpec> = {
   tiles3d: {
-    title: 'isard vs iTowns vs 3DTilesRendererJS',
+    title: 'isard vs iTowns vs 3DTilesRendererJS vs CesiumJS',
     description:
       'The same scenario for every engine, one after the other: Géoplateforme ortho on the globe, the Lille photomesh ' +
       '(3D Tiles, same screen-space error), view of France, flight to Lille, orbit, back to France, then a jump to a ' +
       'spot never seen. Two rounds: the first warms the servers and caches, the second (reverse order) is the ' +
       'reference. In green, the best engine on each line. Takes about 10 minutes.',
-    engines: ['isard', 'itowns', 'tiles-renderer'],
+    engines: ['isard', 'itowns', 'tiles-renderer', 'cesium'],
     motion: SCENE_MOTION,
     summary: sceneSummary('tiles3d'),
     metrics: TILES3D_METRICS,
     warmUp,
   },
   buildings: {
-    title: 'Bâtiments 3D: isard vs iTowns',
+    title: 'Bâtiments 3D: isard vs iTowns vs CesiumJS',
     description:
       "The IGN's Bâtiments 3D (3D Tiles 1.1, untextured) colored by their height to the eaves, over the ortho and " +
       'the relief: view of France, flight to the Opéra, orbit, back to France, then a jump to Montmartre. Same ' +
       'screen-space error (16 px). Two rounds, the second (reverse order) the reference. About 6 minutes.',
-    engines: ['isard', 'itowns'],
+    engines: ['isard', 'itowns', 'cesium'],
     motion: SCENE_MOTION,
     summary: sceneSummary('buildings'),
     metrics: TILES3D_METRICS,
@@ -367,11 +374,11 @@ const SCENARIOS: Record<Scenario, ScenarioSpec> = {
     warmUp: async () => {},
   },
   relief: {
-    title: 'Relief and orthophotos: isard vs iTowns',
+    title: 'Relief and orthophotos: isard vs iTowns vs CesiumJS vs Horizon',
     description:
       "The IGN's orthophotos over its relief (RGE ALTI), on the globe: view of France, flight to the Mont Blanc, " +
       'orbit, back to France, then a jump to the Écrins. Two rounds, the second the reference. About 6 minutes.',
-    engines: ['isard', 'itowns'],
+    engines: ['isard', 'itowns', 'cesium'],
     motion: SCENE_MOTION,
     summary: sceneSummary('relief'),
     metrics: TILES3D_METRICS,

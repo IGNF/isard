@@ -5,9 +5,10 @@
  * page measures (`apps/bench/src/scenario.ts`), the bytes downloaded in each phase, the workers' included, as Chrome
  * counts them on the wire.
  *
- *   bun run bench buildings             Bâtiments 3D: isard, then iTowns (also lidar, relief, tiles3d)
+ *   bun run bench buildings             Bâtiments 3D: isard, iTowns, CesiumJS, Horizon (also lidar, relief, tiles3d)
  *   bun run bench relief --headed       in a window (the machine's GPU as a page has it)
  *   bun run bench lidar --angle=vulkan  headless on the GPU through ANGLE's Vulkan (Linux)
+ *   bun run bench tiles3d --engines=cesium,horizon   some of the scene's engines only
  *
  * Chrome: CHROME_PATH, else the installed one (`chrome.ts`). Behind a proxy, `https_proxy`.
  */
@@ -24,12 +25,16 @@ const scene = args.find((a) => !a.startsWith('--')) ?? 'buildings';
 const headed = args.includes('--headed');
 const angle = option('angle');
 const ENGINES: Record<string, string[]> = {
-  tiles3d: ['isard', 'itowns', 'tiles-renderer'],
-  buildings: ['isard', 'itowns'],
+  // CesiumJS and Horizon read no COPC; Horizon 26.1.1 refuses Bâtiments 3D (3D Tiles 1.1) and requests no tile of
+  // the Lille mesh (no error said): the relief only
+  tiles3d: ['isard', 'itowns', 'tiles-renderer', 'cesium'],
+  buildings: ['isard', 'itowns', 'cesium'],
   lidar: ['isard', 'itowns'],
-  relief: ['isard', 'itowns'],
+  relief: ['isard', 'itowns', 'cesium', 'horizon'],
 };
-const engines = ENGINES[scene];
+/** `--engines=cesium,horizon`: some of the scene's engines only */
+const chosen = option('engines')?.split(',');
+const engines = ENGINES[scene]?.filter((engine) => !chosen || chosen.includes(engine));
 
 if (!engines) {
   console.error(`No scene ${scene}: ${Object.keys(ENGINES).join(', ')}`);
