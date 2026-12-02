@@ -10,7 +10,6 @@ use crate::layer::{Encode, Frame, Layer};
 use crate::render::layers::raster::SourceCaps;
 use crate::render::layers::raster::{DrawContext, RasterSource, UNCLIPPED};
 use crate::render::shared::view::write_as;
-use isard_core::cartography::symbols::FADE_MS;
 use isard_engine::loading::Memory;
 use isard_graphic_engine::renderer::encode::StencilUse;
 use isard_graphic_engine::renderer::graph::{Id, ORDER};
@@ -29,36 +28,7 @@ enum Walked {
 use isard_core::view::camera::View;
 use wasm_bindgen::prelude::*;
 
-/// How a view's labels are placed before it is drawn
-#[cfg_attr(
-    not(target_arch = "wasm32"),
-    expect(dead_code, reason = "an immersive session's eyes: WebXR's, in WebAssembly only")
-)]
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::engine) enum Placing {
-    /// The camera's view: in full each frame the camera is still, every `FADE_MS` at most while it moves
-    Camera,
-    /// An immersive session's first eye: in full every `FADE_MS` at most, the head never quite still (its frames drawn
-    /// whether it moves or not), the labels shown following it in between
-    Eye,
-    /// An immersive session's second eye: as placed for the first, both eyes showing the same labels (two placements
-    /// would fade them back and forth)
-    Kept,
-}
-
-/// The main thread's time a frame gives a placement of the labels worked out over several frames while the camera
-/// moves (ms): a city's thousands of candidates take 3 to 14 ms at once (`vector-3d`), a frame's worth on a phone
-const PLACE_STEP_MS: f64 = 2.0;
-
-/// A placement of the labels worked out over several frames while the camera moves (`Engine::step_labels`): for the
-/// camera and view of the frame it started in, its grid, the layers it places (by id, from the top), those whole
-pub(super) struct Stepping {
-    camera: isard_core::view::camera::Camera,
-    view: View,
-    grid: isard_core::cartography::symbols::collision::Grid,
-    layers: Vec<u32>,
-    whole: usize,
-}
+pub(in crate::engine) use isard_engine::symbols::Placing;
 
 use isard_engine::map::Step;
 
@@ -326,124 +296,29 @@ impl Engine {
         prepared
     }
 
-    /// Places the labels before the layers are prepared, from the top layer down: a label shows only where none
-    /// placed before it does. In full as `placing` says (a frame asked for while a layer waits for it)
-    fn place_labels(&mut self, map: &Map, layers: &mut [(u32, Slot)], (ctx, placing): (&DrawContext, Placing)) {
-        let due = ctx.now - self.placed_at >= FADE_MS;
-        let full = match placing {
-            Placing::Camera => !ctx.moving || due,
-            Placing::Eye => due,
-            Placing::Kept => return,
-        };
-        // While the camera moves, a placement worked out anew over several frames, the last one following the camera
-        // meanwhile; at once when it stops
-        let stepped = ctx.moving && placing == Placing::Camera;
+    /// Places the labels before the layers are prepared, from the top layer down (`isard_engine::symbols::Placement`):
+    /// a label shows only where none placed before it does; a frame asked for while a layer waits for it or a
+    /// placement goes on over the next frames
+    fn place_labels(
+        &mut self,
+        map: &Map,
+        layers: &mut isard_engine::map::Layers<dyn Layer, crate::render::layers::raster::caps::Caps>,
+        (ctx, placing): (&DrawContext, Placing),
+    ) {
+        let relief = map
+            .terrain
+            .as_ref()
+            .map(|(source, e)| (source as &dyn isard_core::draw::overlay::TilePool, *e));
 
-        if stepped && (full || self.stepping.is_some()) {
-            self.step_labels(map, layers, ctx);
-        }
-        if !stepped {
-            self.stepping = None;
-        }
-
-        let full = full && !stepped;
-        let (width, height) = (map.nav.camera.width, map.nav.camera.height);
-        let mut grid = self
-            .label_grid
-            .take()
-            .unwrap_or_else(|| isard_core::cartography::symbols::collision::Grid::new(width, height));
-        let mut waiting = false;
-
-        grid.reset(width, height);
-        {
-            let frame = self.frame_state(map, ctx);
-
-            for (_, slot) in layers.iter_mut().rev() {
-                if let Slot::Layer(layer) = slot {
-                    waiting |= layer.place(&frame, &mut grid, full);
-                }
-            }
-        }
-        if full {
-            self.placed_at = ctx.now;
-        }
-        if waiting {
+        if self.placement.place(
+            layers,
+            (&map.nav.camera, ctx.view),
+            relief,
+            (ctx.now, ctx.moving),
+            placing,
+        ) {
             (self.redraw)();
         }
-        self.label_grid = Some(grid);
-    }
-
-    /// Goes on with the placement worked out over several frames, `PLACE_STEP_MS` of it, from the top layer down:
-    /// started for this frame's camera if none is under way (or the layers changed), shown once every layer's is whole
-    fn step_labels(&mut self, map: &Map, layers: &mut [(u32, Slot)], ctx: &DrawContext) {
-        let ids: Vec<u32> = layers
-            .iter()
-            .rev()
-            .filter_map(|(id, slot)| matches!(slot, Slot::Layer(_)).then_some(*id))
-            .collect();
-        let mut stepping = match self.stepping.take() {
-            Some(stepping) if stepping.layers == ids => stepping,
-            _ => {
-                for (_, slot) in layers.iter_mut() {
-                    if let Slot::Layer(layer) = slot {
-                        layer.forget_placement();
-                    }
-                }
-                self.placed_at = ctx.now;
-
-                Stepping {
-                    camera: map.nav.camera.clone(),
-                    view: ctx.view.clone(),
-                    grid: isard_core::cartography::symbols::collision::Grid::new(
-                        map.nav.camera.width,
-                        map.nav.camera.height,
-                    ),
-                    layers: ids,
-                    whole: 0,
-                }
-            }
-        };
-        let deadline = crate::host::now() + PLACE_STEP_MS;
-        let mut stop = || crate::host::now() > deadline;
-        let mut whole = true;
-
-        {
-            let frame = self.frame_state(map, ctx);
-            let Stepping {
-                camera,
-                view,
-                grid,
-                whole: done,
-                ..
-            } = &mut stepping;
-
-            for layer in layers
-                .iter_mut()
-                .rev()
-                .filter_map(|(_, slot)| match slot {
-                    Slot::Layer(layer) => Some(layer),
-                    Slot::Raster(_) => None,
-                })
-                .skip(*done)
-            {
-                if !layer.place_step(&frame, (camera, view), grid, &mut stop) {
-                    whole = false;
-                    break;
-                }
-                *done += 1;
-            }
-        }
-        if whole {
-            for (_, slot) in layers.iter_mut() {
-                if let Slot::Layer(layer) = slot {
-                    layer.commit_placement();
-                }
-            }
-        } else {
-            self.stepping = Some(stepping);
-        }
-        // The next step, or the placement shown
-        (self.redraw)();
     }
 
     /// What a layer gets to prepare this frame

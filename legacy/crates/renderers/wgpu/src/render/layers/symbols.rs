@@ -1,29 +1,16 @@
-//! The symbol layer on wgpu: its page API, the engine's glyph and icon atlases (images of the GPU's memory, written by
-//! regions), and the placement of its labels over the frame's relief. The layer itself, without a GPU, is the scene's
+//! The symbol layer on wgpu: its page API and the engine's glyph and icon atlases (images of the GPU's memory, written
+//! by regions); its labels placed by the engine's `isard_engine::symbols::Placement`. The layer itself, without a GPU, is the scene's
 //! (`isard_scene::cartography::symbols`), drawn from its list by `render::draw` through the renderer's
 //! `encode`.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use isard_core::cartography::symbols::{Scene, collision};
 use isard_engine::layer::SceneLayer;
 pub use isard_engine::symbols::{GlyphAtlas, IconAtlas};
 use isard_graphic_engine::renderer::draw::DrawList;
 pub use isard_scene::cartography::symbols::SymbolLayer as SceneSymbols;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
-
-fn with_scene<T>(
-    frame: &Frame,
-    at: (&isard_core::view::camera::Camera, &isard_core::view::camera::View),
-    place: impl FnOnce(&Scene) -> T,
-) -> T {
-    let relief = frame
-        .relief
-        .map(|(source, exaggeration)| (source as &dyn isard_core::draw::overlay::TilePool, exaggeration));
-
-    isard_engine::symbols::with_scene(at, relief, place)
-}
 
 /// The scene's symbol layer (which it derefs to), its fading asking for frames
 pub struct SymbolLayer {
@@ -67,26 +54,6 @@ impl Layer for SymbolLayer {
 
     fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         SceneLayer::stages(&self.scene)
-    }
-
-    fn place(&mut self, frame: &Frame, grid: &mut collision::Grid, full: bool) -> bool {
-        let labels = &mut self.scene.labels;
-
-        with_scene(frame, (frame.camera, frame.view), |scene| {
-            labels.place(scene, grid, full)
-        })
-    }
-
-    fn place_step(
-        &mut self,
-        frame: &Frame,
-        at: (&isard_core::view::camera::Camera, &isard_core::view::camera::View),
-        grid: &mut collision::Grid,
-        stop: &mut dyn FnMut() -> bool,
-    ) -> bool {
-        let labels = &mut self.scene.labels;
-
-        with_scene(frame, at, |scene| labels.place_step(scene, grid, stop))
     }
 }
 

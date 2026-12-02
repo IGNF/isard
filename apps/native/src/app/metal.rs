@@ -160,9 +160,9 @@ pub struct Drawing {
     shadows: Shadows,
     /// It is night (N toggles it)
     night: bool,
-    /// The labels of OpenFreeMap's tiles, fed once a frame, and the grid they are placed against
+    /// The labels of OpenFreeMap's tiles, fed once a frame, and their placement (the page's)
     labels: Option<Labels>,
-    grid: isard_core::cartography::symbols::collision::Grid,
+    placement: isard_engine::symbols::Placement,
     /// The camera's depth copied small and read back (`isard_scene::depth_copy`): what is under the cursor, the
     /// camera's pivot and grab on the buildings as on the relief; read by the camera's moves (`Relief::depth_at`)
     depth_copy: RefCell<Option<DepthCopy>>,
@@ -544,7 +544,7 @@ impl Drawing {
             shadows,
             night: options.night,
             labels: None,
-            grid: isard_core::cartography::symbols::collision::Grid::new(1.0, 1.0),
+            placement: isard_engine::symbols::Placement::default(),
             depth_copy: RefCell::default(),
             ratio: 1.0,
             size: (1, 1),
@@ -627,7 +627,8 @@ impl Drawing {
         let sun_view = self.shadows.sun_view(&view);
         let mut hooks = Hooks {
             night: self.shadows.night(),
-            grid: &mut self.grid,
+            placement: &mut self.placement,
+            placing: false,
             gpu,
             view: &view,
             sun: &sun_view,
@@ -637,6 +638,7 @@ impl Drawing {
             moving,
         };
         let (steps, loading) = map.prepare_slots(&HostImages(gpu), &ctx, (&[], Vec::new()), &mut hooks);
+        let loading = loading || hooks.placing;
 
         // Within the map's budgets: the tiles least recently drawn past them given back
         map.keep_to_budgets();
@@ -1021,7 +1023,9 @@ impl Ground for Relief<'_> {
 /// What the map's preparation asks of the engine on Metal: its layers the scene's, prepared from the frame alone
 struct Hooks<'a> {
     night: f32,
-    grid: &'a mut isard_core::cartography::symbols::collision::Grid,
+    placement: &'a mut isard_engine::symbols::Placement,
+    /// The labels' placement goes on over the next frames, or a layer waits for what it places: another frame
+    placing: bool,
     gpu: &'a isard_rhi::metal::memory::Memory,
     view: &'a CameraView,
     sun: &'a CameraView,
@@ -1038,7 +1042,13 @@ impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
 
         let relief = map.terrain.as_ref().map(|(source, e)| (source as &dyn TilePool, *e));
 
-        isard_engine::symbols::place_labels(layers, &map.nav.camera, relief, self.grid);
+        self.placing = self.placement.place(
+            layers,
+            (&map.nav.camera, self.view),
+            relief,
+            (self.now, self.moving),
+            isard_engine::symbols::Placing::Camera,
+        );
     }
 
     fn prepare_layer(

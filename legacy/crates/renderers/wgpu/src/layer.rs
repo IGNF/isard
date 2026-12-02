@@ -172,30 +172,6 @@ pub trait Layer: Any + LayerState {
         None
     }
 
-    /// Places its labels before the frame is prepared, from the top layer down, against the `grid` the layers above
-    /// left (`full`: worked out anew, else the labels shown following the camera); whether it waits for a frame
-    fn place(
-        &mut self,
-        _frame: &Frame,
-        _grid: &mut isard_core::cartography::symbols::collision::Grid,
-        _full: bool,
-    ) -> bool {
-        false
-    }
-
-    /// Goes on with a placement of its labels worked out over several frames while the camera moves (`place`
-    /// following the camera with the last one meanwhile), for `at` (the camera and view of the frame it started in),
-    /// against the `grid` the layers above left, until `stop` says the time is up; whether it is whole
-    fn place_step(
-        &mut self,
-        _frame: &Frame,
-        _at: (&isard_core::view::camera::Camera, &isard_core::view::camera::View),
-        _grid: &mut isard_core::cartography::symbols::collision::Grid,
-        _stop: &mut dyn FnMut() -> bool,
-    ) -> bool {
-        true
-    }
-
     /// Loads what the view needs and writes its buffers; true while content is still loading (a new frame will be
     /// asked through `redraw`)
     fn prepare(&mut self, frame: &Frame) -> bool;

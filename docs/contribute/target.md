@@ -226,7 +226,9 @@ does. Both constants are in `renderer`. Whether uploads and placement share one 
 measurement. Done for the uploads that are Rust's (2 December 2026): `renderer::frame::UPLOAD_MS` is the frame's
 total (`Map::start_uploads`) for the rasters, the relief, 3D Tiles and point clouds, still spent in the host's draw;
 the vector tiles keep the page's own 4 ms until their arrival is Rust's. The deadline is the legacy `Map`'s (`uploads_until`) until the
-uploads are the frame function's own step 4; it goes with it.
+uploads are the frame function's own step 4; it goes with it. The labels' placement is one version for both hosts
+(`isard_engine::symbols::Placement`, `renderer::frame::PLACE_STEP_MS`, 2 December 2026), still run inside the host's
+draw after the relief's uploads; it becomes step 5 once the uploads are step 4.
 
 ### Tasks and downloads
 

@@ -63,6 +63,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The vector tiles' selection a step of the renderer's frame function on the page and in the native app, between the
   changes and the draw; the time a request is due returned by the frame to its host, which asks for a frame then.
 
+- The labels placed the same way on the page and in the native app (`isard_engine::symbols::Placement`): while the
+  camera moves, natively too, a placement worked out over several frames, 2 ms of each
+  (`isard_graphic_engine::renderer::frame::PLACE_STEP_MS`), the labels shown following the camera meanwhile, rather
+  than placed in full every frame.
+
 - One upload budget for the whole frame, 4 ms shared by the rasters, the relief, 3D Tiles and point clouds
   (`isard_graphic_engine::renderer::frame::UPLOAD_MS`), where each of these layers took 8 ms (3 with the smooth
   loading profile, which stays the frame's total).

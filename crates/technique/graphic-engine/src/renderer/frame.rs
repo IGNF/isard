@@ -26,6 +26,11 @@ use isard_rhi::memory::{Gpu, Image, Object, TargetFormat};
 /// 24 ms of a 16.7 ms frame
 pub const UPLOAD_MS: f64 = 4.0;
 
+/// The main thread's time a frame gives a placement of the labels worked out over several frames while the camera
+/// moves (ms; `docs/contribute/target.md`, "Budgets"): a city's thousands of candidates take 3 to 14 ms at once
+/// (`vector-3d`), a frame's worth on a phone
+pub const PLACE_STEP_MS: f64 = 2.0;
+
 /// The work of a frame on one host, which `frame` runs in its order. Until they are the renderer's, the host's draw
 /// uploads the tiles and places the labels before it encodes the frame
 pub trait FrameSource {
