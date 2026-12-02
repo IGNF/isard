@@ -11,8 +11,8 @@
 //! a GPU API.
 //!
 //! The frame's work in the decided order (`docs/contribute/target.md`, "The frame") is `frame`'s: the results of the
-//! tasks that finished, the changes, the draw, then the purge; a host (the page, the native app) only asks for a frame
-//! and draws another while a flag is raised.
+//! tasks that finished, the changes, the tiles' selection, the draw, then the purge; a host (the page, the native app)
+//! only asks for a frame and draws another while a flag is raised, or at the time `frame` gives.
 
 use super::draw::Pass;
 use super::graph::{Drawn, FRAME, Id, Listed, Part, Target};
@@ -20,8 +20,14 @@ use super::view::{Clip, NO_CLIP};
 use crate::shaders::SHADOW_MAP;
 use isard_rhi::memory::{Gpu, Image, Object, TargetFormat};
 
+/// The main thread's time a frame gives its uploads to the GPU (ms): one total shared by every layer, each still
+/// uploading one tile past it so that none stops loading (`docs/contribute/target.md`, "Budgets"; Cesium gives its
+/// whole load queue one time slice). Each raster, 3D Tiles or point cloud layer took 8 ms before, three layers up to
+/// 24 ms of a 16.7 ms frame
+pub const UPLOAD_MS: f64 = 4.0;
+
 /// The work of a frame on one host, which `frame` runs in its order. Until they are the renderer's, the host's draw
-/// selects the tiles (`streaming`), uploads them and places the labels before it encodes the frame
+/// uploads the tiles and places the labels before it encodes the frame
 pub trait FrameSource {
     /// What a frame is drawn into (the canvas, a window's layer, an eye's texture)
     type Into<'a>;
@@ -31,6 +37,11 @@ pub trait FrameSource {
 
     /// Applies the changes the map signalled: the frame counted, the camera following the relief
     fn apply_changes(&mut self);
+
+    /// Selects the tiles the camera's view wants, makes their requests and cancels those no longer wanted
+    /// (`streaming`); the time (ms, the host's clock) a frame is needed though nothing changes (a request waiting for
+    /// its turn, a retry, a cancel), None if none
+    fn stream(&mut self) -> Option<f64>;
 
     /// Draws the frame into `into`; whether a flag is still raised (tiles loading: another frame asked)
     ///
@@ -43,20 +54,30 @@ pub trait FrameSource {
     fn purge(&mut self);
 }
 
-/// Runs a frame of `source` into `into`: its results, its changes, its draw, its purge (`docs/contribute/target.md`,
-/// "The frame"); whether another frame is wanted
+/// When the host draws the next frame, as `frame` says
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Next {
+    /// A flag is still raised (tiles loading): a frame now
+    pub again: bool,
+    /// A frame at this time (ms, the host's clock) though nothing changes; None if none
+    pub wake_at: Option<f64>,
+}
+
+/// Runs a frame of `source` into `into`: its results, its changes, its tiles' selection, its draw, its purge
+/// (`docs/contribute/target.md`, "The frame"); when the next frame is wanted
 ///
 /// # Errors
 ///
 /// What the draw's GPU refused, the purge done all the same
-pub fn frame<S: FrameSource>(source: &mut S, into: S::Into<'_>) -> Result<bool, String> {
+pub fn frame<S: FrameSource>(source: &mut S, into: S::Into<'_>) -> Result<Next, String> {
     source.take_results();
     source.apply_changes();
 
+    let wake_at = source.stream();
     let drawn = source.draw(into);
 
     source.purge();
-    drawn
+    drawn.map(|again| Next { again, wake_at })
 }
 
 /// The lists of a frame: each list, what its handles name and how it is laid in the frame (`Layering`)
@@ -477,6 +498,51 @@ fn off_frame<'a, View>(scene: &Scene<'a, View>, name: &'static str) -> Vec<Drawn
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A host recording the order of its steps, a request due at 250 ms
+    #[derive(Default)]
+    struct Host(Vec<&'static str>);
+
+    impl FrameSource for Host {
+        type Into<'a> = bool;
+
+        fn take_results(&mut self) {
+            self.0.push("results");
+        }
+
+        fn apply_changes(&mut self) {
+            self.0.push("changes");
+        }
+
+        fn stream(&mut self) -> Option<f64> {
+            self.0.push("stream");
+            Some(250.0)
+        }
+
+        fn draw(&mut self, loading: bool) -> Result<bool, String> {
+            self.0.push("draw");
+            Ok(loading)
+        }
+
+        fn purge(&mut self) {
+            self.0.push("purge");
+        }
+    }
+
+    #[test]
+    fn a_frame_runs_its_steps_in_the_decided_order_and_gives_its_wake() {
+        let mut host = Host::default();
+        let next = frame(&mut host, true);
+
+        assert_eq!(host.0, ["results", "changes", "stream", "draw", "purge"]);
+        assert_eq!(
+            next,
+            Ok(Next {
+                again: true,
+                wake_at: Some(250.0)
+            })
+        );
+    }
 
     /// A camera's view, never read by the walk
     #[derive(Clone, Copy)]

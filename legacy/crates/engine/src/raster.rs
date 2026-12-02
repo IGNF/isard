@@ -158,6 +158,8 @@ pub struct DrawContext<'a> {
     pub loading: Loading,
     /// The time (ms)
     pub now: f64,
+    /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
+    pub uploads_until: f64,
     /// The highest ground of the relief per tile (`tiles::select_lifted`)
     pub relief_tops: isard_core::view::camera::ReliefTops,
 }
@@ -293,10 +295,10 @@ impl<C> RasterSource<C> {
     }
 
     /// Takes the tiles that arrived, uploads a few of them (those of `wanted_set` first)
-    fn receive(&mut self, memory: &impl Uploads, frame: u64, now: f64, budget_ms: f64) {
+    fn receive(&mut self, memory: &impl Uploads, frame: u64, now: f64, until: f64) {
         self.take_arrivals(now);
         self.drop_unneeded();
-        self.upload_queued(memory, frame, now, budget_ms);
+        self.upload_queued(memory, frame, now, until);
     }
 
     /// Queues the tiles that arrived; failures go to the cache (missing for good, or cooling down from `now`, ms)
@@ -349,12 +351,12 @@ impl<C> RasterSource<C> {
             .sort_by_key(|(tile, _)| !wanted.contains(tile));
     }
 
-    /// Uploads queued tiles within the frame's time budget (at least one), the rest waits for the next frames
-    fn upload_queued(&mut self, memory: &impl Uploads, frame: u64, now: f64, budget_ms: f64) {
-        let start = crate::host::now();
+    /// Uploads queued tiles until `until` (`host::now`'s clock, the frame's budget; at least one), the rest waits for the
+    /// next frames
+    fn upload_queued(&mut self, memory: &impl Uploads, frame: u64, now: f64, until: f64) {
         let mut uploaded = 0;
 
-        while uploaded == 0 || crate::host::now() - start < budget_ms {
+        while uploaded == 0 || crate::host::now() < until {
             let Some((tile, mut pixels)) = self.queue.pop_front() else {
                 break;
             };
@@ -601,7 +603,7 @@ impl<C> RasterSource<C> {
 
         // The plan before the uploads: the tiles it relies on are held, the uploads take the other slots
         self.tiles.plan_frame(&kept, (frame, now), motion);
-        self.receive(memory, frame, now, ctx.loading.upload_budget_ms);
+        self.receive(memory, frame, now, ctx.uploads_until);
         // The deferred tiles load once the camera rests
         if self.tiles.plan().deferred && !self.wake.get() {
             self.wake.set(true);

@@ -471,6 +471,13 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         self.map.frame += 1;
     }
 
+    fn stream(&mut self) -> Option<f64> {
+        let view = self.map.nav.camera.view();
+        let moving = self.map.nav.moving(self.now);
+
+        self.map.stream_vector_tiles(&view, moving, self.now)
+    }
+
     fn draw(&mut self, output: Output<'_>) -> Result<bool, String> {
         self.draw_frame(output)
     }
@@ -582,7 +589,16 @@ impl Drawing {
         (self.map.nav.camera.width, self.map.nav.camera.height) =
             (f64::from(size.0) / ratio, f64::from(size.1) / ratio);
 
-        isard_graphic_engine::renderer::frame::frame(self, output)
+        let next = isard_graphic_engine::renderer::frame::frame(self, output)?;
+
+        // A frame asked for when a request of the vector tiles is due
+        if let Some(due) = next.wake_at {
+            let at = Instant::now() + std::time::Duration::from_secs_f64((due - self.now).max(0.0) / 1000.0);
+
+            self.wake_at = Some(self.wake_at.map_or(at, |w| w.min(at)));
+        }
+
+        Ok(next.again)
     }
 
     /// Prepares the map's frame (`Map::prepare_slots`), walks its graph and draws it on Metal into `output`; whether
@@ -592,6 +608,10 @@ impl Drawing {
         let map = &mut self.map;
         let moving = map.nav.moving(now);
         let view = map.nav.camera.view();
+
+        // One budget for every layer's uploads this frame
+        map.start_uploads();
+
         let ctx = DrawContext {
             view: &view,
             frame: map.frame,
@@ -600,6 +620,7 @@ impl Drawing {
             preload: None,
             loading: map.loading,
             now,
+            uploads_until: map.uploads_until,
             relief_tops: map.nav.relief_tops.clone(),
         };
         let gpu = self.renderer.memory();
@@ -615,13 +636,6 @@ impl Drawing {
             now,
             moving,
         };
-        // The vector tiles the view wants, those drawn while others load; a frame asked for when a request is due
-        if let Some(due) = map.stream_vector_tiles(&view, moving, now) {
-            let at = Instant::now() + std::time::Duration::from_secs_f64((due - now).max(0.0) / 1000.0);
-
-            self.wake_at = Some(self.wake_at.map_or(at, |w| w.min(at)));
-        }
-
         let (steps, loading) = map.prepare_slots(&HostImages(gpu), &ctx, (&[], Vec::new()), &mut hooks);
 
         // Within the map's budgets: the tiles least recently drawn past them given back

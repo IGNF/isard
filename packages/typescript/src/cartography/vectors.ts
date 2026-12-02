@@ -49,7 +49,8 @@ export interface VectorSublayer {
 export type VectorFeature = Feature<Record<string, unknown>> & { layer: string; sourceLayer: string | undefined };
 
 /** The main thread's time a frame gives to uploading tiles (ms): tiles arriving together are uploaded over several
- * frames, not all in the one (copying a tile's buffers to the GPU takes milliseconds) */
+ * frames, not all in the one (copying a tile's buffers to the GPU takes milliseconds). The engine's `UPLOAD_MS`
+ * (`isard_graphic_engine::renderer::frame`), the other layers' total, until the vector tiles arrive in Rust */
 const UPLOAD_MS = 4;
 
 /** A tile the engine holds, by its key there */

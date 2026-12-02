@@ -86,6 +86,7 @@ impl Layer for Tiles3dLayer {
             loading: frame.loading,
             memory: frame.memory,
             tiles_cache: frame.tiles_cache,
+            uploads_until: frame.uploads_until,
         };
 
         self.tiles.prepare(&tiles, &frame.shared.memory)

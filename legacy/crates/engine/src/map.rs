@@ -35,6 +35,9 @@ pub struct Map<L: ?Sized, C> {
     pub frame: u64,
     /// How its tiles load and show
     pub loading: LoadingProfile,
+    /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock): one budget for every layer of the frame
+    /// (`start_uploads`), each still uploading one tile past it so that none stops loading
+    pub uploads_until: f64,
     /// The GPU memory its tiles and pools may hold (bytes, `setMemoryBudget`)
     pub memory_budget: usize,
     /// What its tiles may keep on the CPU as decoded (bytes, `setTilesCacheBudget`)
@@ -62,6 +65,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             ground: isard_scene::ground::Ground::default(),
             frame: 0,
             loading: LoadingProfile::IMMEDIATE,
+            uploads_until: 0.0,
             memory_budget: MEMORY_BUDGET,
             cache_budget: CACHE_BUDGET,
             tiles_held: 0,
@@ -88,7 +92,14 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                 budget: self.tiles_budget(),
             },
             tiles_cache: self.cache_budget,
+            uploads_until: self.uploads_until,
         }
+    }
+
+    /// Opens the frame's time for its uploads to the GPU: `LoadingProfile::upload_budget_ms` from now, shared by every
+    /// layer (`uploads_until`)
+    pub fn start_uploads(&mut self) {
+        self.uploads_until = crate::host::now() + self.loading.upload_budget_ms;
     }
 
     /// The GPU memory its layers' tiles may hold: its budget less what the raster pools take (`Layers::tiles_budget`)

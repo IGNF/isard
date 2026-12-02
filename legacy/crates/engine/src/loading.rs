@@ -20,7 +20,7 @@ pub struct LoadingProfile {
     pub skip_levels_in_flight: bool,
     /// While the camera moves, covered tiles off the screen center wait (foveated loading)
     pub defer_off_center: bool,
-    /// Time spent uploading arrived tiles to the GPU per frame and layer (ms; at least one tile)
+    /// Time a frame spends uploading arrived tiles to the GPU, all layers together (ms; at least one tile per layer)
     pub upload_budget_ms: f64,
     /// Requests in flight per raster layer at most
     pub raster_requests: usize,
@@ -34,7 +34,7 @@ impl LoadingProfile {
         fade_ms: 0.0,
         skip_levels_in_flight: false,
         defer_off_center: false,
-        upload_budget_ms: 8.0,
+        upload_budget_ms: isard_graphic_engine::renderer::frame::UPLOAD_MS,
         raster_requests: 24,
         mesh_requests: 20,
     };

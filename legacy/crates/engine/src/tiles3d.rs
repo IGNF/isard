@@ -59,6 +59,8 @@ pub struct Tiles3dFrame<'a> {
     pub memory: Memory,
     /// The budget of the tiles kept on the CPU as decoded (bytes): 0, none kept
     pub tiles_cache: usize,
+    /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
+    pub uploads_until: f64,
 }
 
 /// The layer's draws: the scene's list of its meshes and points, the tiles with splats
@@ -891,6 +893,7 @@ impl Tiles3dFrame<'_> {
             loading: loading.loading,
             memory: loading.memory,
             tiles_cache: loading.tiles_cache,
+            uploads_until: loading.uploads_until,
         }
     }
 }
@@ -951,6 +954,7 @@ impl crate::layer::SceneLayer for Tiles3dLayer<MemoryBackend> {
                 budget: usize::MAX,
             },
             tiles_cache: 0,
+            uploads_until: crate::host::now() + LoadingProfile::IMMEDIATE.upload_budget_ms,
         };
 
         self.prepare_loading(frame, &loading)
