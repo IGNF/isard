@@ -365,7 +365,7 @@ impl Engine {
         (eyes, placement, rays): (&[f64], [f64; 6], &[f64]),
         target: impl Fn(usize, [f64; 4]) -> Option<(Target, [f64; 4])>,
     ) -> bool {
-        self.begin_frame();
+        self.release_freed();
 
         let device = self.gpu.device.clone();
         let base = self.map.nav.camera.view();
