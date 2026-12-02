@@ -56,6 +56,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A frame's work in one order on the page and in the native app, run by the renderer's frame function
+  (`isard-graphic-engine::renderer::frame`): the results of the tasks that finished, the changes, the draw, then the
+  GPU's objects given back let go after the draw rather than before it.
+
 - The passes into targets of the GPU's memory (a layer's targets off the frame, the sun's map, the camera's depth)
   begun the same way on wgpu and Metal, through `isard-rhi`'s `Commands`; on Metal the sun's map no longer keeps its
   color, which nothing reads, as on wgpu.

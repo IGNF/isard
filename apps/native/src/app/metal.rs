@@ -166,8 +166,12 @@ pub struct Drawing {
     /// The camera's depth copied small and read back (`isard_scene::depth_copy`): what is under the cursor, the
     /// camera's pivot and grab on the buildings as on the relief; read by the camera's moves (`Relief::depth_at`)
     depth_copy: RefCell<Option<DepthCopy>>,
-    /// Device pixels per CSS pixel, the last frame's
+    /// Device pixels per CSS pixel, and the frame's size (device pixels), the last frame's
     ratio: f64,
+    size: (u32, u32),
+    /// The frame's time (ms since the start) and whether the buildings wait for tiles, from its results to its draw
+    now: f64,
+    waiting: bool,
     /// A frame asked for at this time (the copy of the view the camera stops on, `Due::Later`)
     wake_at: Option<Instant>,
     /// What the map measures by drawing (`isard_engine::probe`: the first surface on the camera's arm, the highest
@@ -177,7 +181,7 @@ pub struct Drawing {
 }
 
 /// Where a frame goes: a window's drawable, presented; or read back (RGBA8, row after row)
-enum Output<'a> {
+pub enum Output<'a> {
     Window(&'a CAMetalLayer),
     ReadBack(&'a mut Vec<u8>),
 }
@@ -436,6 +440,46 @@ impl Running {
     }
 }
 
+/// The native app's frame in the renderer's order (`isard_graphic_engine::renderer::frame`), drawn on Metal
+impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
+    type Into<'a> = Output<'a>;
+
+    fn take_results(&mut self) {
+        self.now = self.started.elapsed().as_secs_f64() * 1000.0;
+
+        let mut buildings = self.buildings.take();
+
+        self.waiting = buildings.as_mut().is_some_and(|b| b.update(self));
+
+        let mut labels = self.labels.take();
+
+        if let Some(labels) = &mut labels {
+            labels.update(self, self.now);
+        }
+        (self.buildings, self.labels) = (buildings, labels);
+        // The probe drawn after the last frame read back (Metal's memory waits for it), a frame asked for while it
+        // changes the camera's answers
+        if let Some(probe) = &mut self.probe
+            && probe.poll(self.renderer.memory(), self.now)
+        {
+            (self.redraw)();
+        }
+    }
+
+    fn apply_changes(&mut self) {
+        self.follow_camera(self.now);
+        self.map.frame += 1;
+    }
+
+    fn draw(&mut self, output: Output<'_>) -> Result<bool, String> {
+        self.draw_frame(output)
+    }
+
+    fn purge(&mut self) {
+        self.renderer.memory().release();
+    }
+}
+
 impl Drawing {
     /// The map of `options` on `renderer`: the network and the image decoder of the application, the relief and the
     /// basemap, the camera where it is asked
@@ -496,6 +540,9 @@ impl Drawing {
             grid: isard_core::cartography::symbols::collision::Grid::new(1.0, 1.0),
             depth_copy: RefCell::default(),
             ratio: 1.0,
+            size: (1, 1),
+            now: 0.0,
+            waiting: false,
             wake_at: None,
             probe: None,
             probe_target: None,
@@ -527,30 +574,22 @@ impl Drawing {
         drawing
     }
 
-    /// Prepares the map's frame of `size` (device pixels) at `ratio` device pixels per CSS pixel
-    /// (`Map::prepare_slots`), walks its graph and draws it on Metal into `output`; whether tiles still load
+    /// The map's frame of `size` (device pixels) at `ratio` device pixels per CSS pixel, run by the renderer's frame
+    /// function (`isard_graphic_engine::renderer::frame`) into `output`; whether tiles still load
     fn frame(&mut self, (size, ratio): ((u32, u32), f64), output: Output<'_>) -> Result<bool, String> {
-        let now = self.started.elapsed().as_secs_f64() * 1000.0;
-
-        self.ratio = ratio;
+        // The window's size: a change the host signals before the frame
+        (self.size, self.ratio) = (size, ratio);
         (self.map.nav.camera.width, self.map.nav.camera.height) =
             (f64::from(size.0) / ratio, f64::from(size.1) / ratio);
 
-        let mut buildings = self.buildings.take();
-        let waiting = buildings.as_mut().is_some_and(|b| b.update(self));
-        let mut labels = self.labels.take();
+        isard_graphic_engine::renderer::frame::frame(self, output)
+    }
 
-        if let Some(labels) = &mut labels {
-            labels.update(self, now);
-        }
-        (self.buildings, self.labels) = (buildings, labels);
-
-        self.follow_camera(now);
-
+    /// Prepares the map's frame (`Map::prepare_slots`), walks its graph and draws it on Metal into `output`; whether
+    /// tiles still load
+    fn draw_frame(&mut self, output: Output<'_>) -> Result<bool, String> {
+        let (now, size, ratio, waiting) = (self.now, self.size, self.ratio, self.waiting);
         let map = &mut self.map;
-
-        map.frame += 1;
-
         let moving = map.nav.moving(now);
         let view = map.nav.camera.view();
         let ctx = DrawContext {
@@ -564,9 +603,6 @@ impl Drawing {
             relief_tops: map.nav.relief_tops.clone(),
         };
         let gpu = self.renderer.memory();
-
-        gpu.release();
-
         let sun_view = self.shadows.sun_view(&view);
         let mut hooks = Hooks {
             night: self.shadows.night(),
@@ -832,14 +868,6 @@ impl Drawing {
     /// frame asked for while it changes the camera's answers; its center down to the relief, its eye kept clear of the
     /// relief and the buildings (`follow_relief`), the probes asked for what it measures
     fn follow_camera(&mut self, now: f64) {
-        // The probe drawn after the last frame read back (Metal's memory waits for it), a frame asked for while it
-        // changes the camera's answers
-        if let Some(probe) = &mut self.probe
-            && probe.poll(self.renderer.memory(), now)
-        {
-            (self.redraw)();
-        }
-
         let mut probes = CameraProbes {
             probe: &mut self.probe,
             now,
