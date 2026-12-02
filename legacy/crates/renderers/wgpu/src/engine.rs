@@ -196,12 +196,8 @@ pub struct Engine {
     copy_views: Vec<crate::render::shared::view::ViewGroup>,
     /// What the layers over the ground share: their groups' layouts, their pipelines
     pub(crate) shared: Rc<Shared>,
-    /// The collision grid the symbol layers share, kept from frame to frame, and when the labels were last placed in
-    /// full (ms)
-    label_grid: Option<isard_core::cartography::symbols::collision::Grid>,
-    placed_at: f64,
-    /// A placement of the labels worked out over several frames while the camera moves (`Engine::step_labels`)
-    stepping: Option<frame::Stepping>,
+    /// The labels' placement, kept from frame to frame
+    placement: isard_engine::symbols::Placement,
     raster_pass: RasterPass,
     /// What an immersive session draws with, once one has drawn (`xr`)
     #[cfg(target_arch = "wasm32")]
@@ -279,9 +275,7 @@ impl Engine {
             effect_slots: Vec::new(),
             copy_views: (0..4).map(|_| view_binding.separate_group(&shared.memory)).collect(),
             shared,
-            label_grid: None,
-            placed_at: f64::NEG_INFINITY,
-            stepping: None,
+            placement: isard_engine::symbols::Placement::default(),
             view_binding,
             #[cfg(target_arch = "wasm32")]
             xr: None,
