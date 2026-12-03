@@ -10,7 +10,7 @@
     "cesium": "1.147.0",
     "isard": "workspace:*",
     "itowns": "2.46.1-next.74",
-    "maplibre-gl": "6.18.0",
+    "maplibre-gl": "6.20.0",
     "postprocessing": "6.39.6",
     "proj4": "^2.23.0",
     "three": "^0.187.0"
