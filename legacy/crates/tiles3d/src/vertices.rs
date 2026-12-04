@@ -2,7 +2,7 @@
 //! decoding module (in the workers): a primitive's x, y, z, u, v (a tile's quantized: `Quantization`); its points as a point cloud's (`lidar::points`),
 //! their RGB, their normal oct-encoded in the intensity (flagged in the returns); its splats' (`SPLAT_STRIDE`)
 
-use crate::decode::{MorphTargets, Points, Primitive, Splats};
+use isard_graphic_engine::formats::gltf::{MorphTargets, Points, Primitive, Splats};
 use lidar::points::{Attributes, STRIDE, push};
 
 /// A primitive's indices in 16 bits where its `vertices` all fit in them (fewer than 65,536, a photomesh's every
@@ -319,7 +319,7 @@ pub fn half(v: f32) -> u16 {
 #[cfg(test)]
 mod quantized_tests {
     use super::*;
-    use crate::decode::Primitive;
+    use isard_graphic_engine::formats::gltf::Primitive;
 
     fn primitive(positions: Vec<f32>, uvs: Vec<f32>) -> Primitive {
         Primitive {

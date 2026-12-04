@@ -5,7 +5,7 @@
 use super::json::ImplicitJson;
 use super::volume::Volume;
 use super::{Base, Content, Tree, classify, resolve};
-use crate::bytes::{trim_padding, u64_at};
+use isard_graphic_engine::formats::bytes::{trim_padding, u64_at};
 use glam::{DMat4, DVec3};
 use serde_json::Value;
 use std::rc::Rc;

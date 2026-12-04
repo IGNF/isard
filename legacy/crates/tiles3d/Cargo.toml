@@ -16,12 +16,10 @@ crate-type = ["cdylib", "rlib"]
 isard-core = { path = "../core" }
 isard-geodesy = { path = "../../../crates/domain/geodesy" }
 glam.workspace = true
-# Draco geometry decoded here (`decode::decode_draco`, feature `draco`): natively, and in the Draco module
-draco-core = { version = "=2.3.3", default-features = false, features = ["decoder", "point_cloud_decode", "edgebreaker_valence_decode", "legacy_bitstream_decode"], optional = true }
+# The glTF read (`formats::gltf`), its Draco geometry, its KTX2 images, its images compressed (`formats::texture`)
+isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
 # The lossless WebP images of SOG splats (`decode::sog`, feature `sog`)
 image-webp = { version = "0.2", optional = true }
-# KTX2 images transcoded here (`texture::ktx2`, feature `basis`): Basis Universal's reference transcoder, ported
-basisu = { version = "=0.1.0", optional = true, default-features = false, features = ["std", "zstd"] }
 # The SPZ streams of splats inflated here (gzip, feature `native`), as the browser inflates them
 flate2 = { version = "1", optional = true }
 js-sys = { workspace = true, optional = true }
@@ -35,7 +33,7 @@ wasm-bindgen = { workspace = true, optional = true }
 default = ["animation"]
 # The animations of glTF models decoded (their rig, the skins of their vertices): in the decoding workers; the engines
 # leave it out of the tiles they decode themselves (without workers), drawn at rest, but pose the rigs the workers send
-animation = []
+animation = ["isard-graphic-engine/animation"]
 # The features' properties as JavaScript, for the engines
 js = ["dep:js-sys", "dep:wasm-bindgen"]
 # The 3D Tiles module (isard_tiles3d_bg.wasm): the decoding exported to the decoding workers. scripts/build/build.ts builds it
@@ -49,10 +47,10 @@ sog = ["dep:image-webp"]
 instanced = []
 # A tile decoded entirely here (`decode::decode_here`: its Draco geometry, its SPZ streams inflated, its instanced,
 # composite and SOG forms): the native engine's, where the page's workers decode them in a browser
-# KTX2 images transcoded in Rust (`texture::ktx2`): the native engine's and the KTX2 module's
-basis = ["dep:basisu"]
-# Draco geometry decoded in Rust (`decode::decode_draco`): the native engine's and the Draco module's
-draco = ["dep:draco-core"]
+# KTX2 images transcoded in Rust (`isard_graphic_engine::formats::ktx2`): the native engine's and the KTX2 module's
+basis = ["isard-graphic-engine/ktx2"]
+# Draco geometry decoded in Rust (`isard_graphic_engine::formats::draco`): the native engine's and the Draco module's
+draco = ["isard-graphic-engine/draco"]
 native = ["basis", "draco", "dep:flate2", "instanced", "sog"]
 
 [lints]

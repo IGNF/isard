@@ -1,8 +1,8 @@
 //! The accessors of a glTF: their layout, their components read as f32 or exact indices, from interleaved buffer
 //! views or zeros, then their sparse substitutions.
 
-use super::gltf::{Gltf, index, offset};
-use crate::bytes::slice;
+use super::{Gltf, index, offset};
+use crate::formats::bytes::slice;
 use serde_json::Value;
 use std::rc::Rc;
 
@@ -101,8 +101,12 @@ fn fits(length: usize, offset: usize, stride: usize, count: usize, element: usiz
 
 impl Gltf<'_> {
     /// Accessor values as f32 (normalized integers mapped to [0, 1] or [-1, 1], other integers kept as values), read
-    /// once per tile however many primitives and nodes use them
-    pub(super) fn floats(&self, index: usize) -> Result<Rc<[f32]>, String> {
+    /// once per file however many primitives and nodes use them
+    ///
+    /// # Errors
+    ///
+    /// A bad accessor: an unknown component type or layout, a view too short, more values than allowed
+    pub fn floats(&self, index: usize) -> Result<Rc<[f32]>, String> {
         if let Some(values) = self.floats.borrow().get(&index) {
             return Ok(values.clone());
         }
@@ -116,7 +120,7 @@ impl Gltf<'_> {
         Ok(values)
     }
 
-    /// Accessor values as triangle indices, read once per tile as `floats`
+    /// Accessor values as triangle indices, read once per file as `floats`
     pub(super) fn indices(&self, index: usize) -> Result<Rc<[u32]>, String> {
         if let Some(values) = self.indices.borrow().get(&index) {
             return Ok(values.clone());

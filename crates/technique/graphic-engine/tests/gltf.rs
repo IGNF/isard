@@ -1,8 +1,12 @@
 //! The glTF decoder against the reference: the summaries of `tests/fixtures/gltf.json`, made by
-//! `bun scripts/test/gltf-fixture.ts` from glTF Transform on Khronos sample models and tiles of the repository.
+//! `bun scripts/test/gltf-fixture.ts` from glTF Transform on Khronos sample models and tiles of the repository. Their
+//! Draco primitives decoded by `formats::draco`, their animations read (features `draco` and `animation`).
+
+#![cfg(all(feature = "draco", feature = "animation"))]
 
 use glam::{DMat4, DVec3};
-use isard_tiles3d::decode::decode_here;
+use isard_graphic_engine::formats::draco;
+use isard_graphic_engine::formats::gltf::{Gltf, parse_glb};
 use serde_json::Value;
 
 /// What a decoder reads of a model, in the fixture's terms
@@ -38,7 +42,17 @@ fn uv_bounds(uvs: &[f32]) -> Value {
 
 /// The decoder's reading of a glTF binary, in the scene's axes
 fn summary(bytes: &[u8]) -> Summary {
-    let mesh = decode_here(bytes, &DMat4::IDENTITY, false).expect("a model that decodes");
+    let (json, bin) = parse_glb(bytes).expect("a glTF binary");
+    let draco = Gltf::new(&json, bin, &[], &[])
+        .draco_requests()
+        .expect("its Draco requests")
+        .iter()
+        .map(draco::decode)
+        .collect::<Result<Vec<_>, _>>()
+        .expect("its Draco geometry");
+    let mesh = Gltf::new(&json, bin, &draco, &[])
+        .mesh(&DMat4::IDENTITY)
+        .expect("a model that decodes");
     let at = |p: &[f32; 3]| (mesh.anchor + DVec3::from(p.map(f64::from))).to_array();
     let triangles = mesh
         .primitives

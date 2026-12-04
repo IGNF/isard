@@ -12,6 +12,7 @@
 pub mod clip;
 pub mod pieces;
 pub mod polylines;
+pub mod rig;
 pub mod shapes;
 pub mod simplify;
 

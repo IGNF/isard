@@ -1,8 +1,8 @@
 //! The feature table of a 3D Tiles 1.0 tile (`.pnts`, `.i3dm`): its JSON and binary body after the tile's header, its
 //! per-element semantics (a point's, an instance's) and its global values.
 
-use super::gltf::index;
-use crate::bytes::{slice, trim_padding, u32_at};
+use isard_graphic_engine::formats::bytes::{slice, trim_padding, u32_at};
+use isard_graphic_engine::formats::gltf::index;
 use serde_json::Value;
 
 /// A kind of tile: its magic, its header's length, the semantic of its elements' count and their most

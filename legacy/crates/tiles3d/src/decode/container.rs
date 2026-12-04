@@ -1,8 +1,8 @@
-//! The containers of a tile: the Batched 3D Model header and feature table (`RTC_CENTER`), the chunks of a glTF
-//! binary. Every length is checked against the bytes before it is read.
+//! The container of a Batched 3D Model: its header and feature table (`RTC_CENTER`), its batch table, its glTF binary.
+//! Every length is checked against the bytes before it is read.
 
-use super::gltf::index;
-use crate::bytes::{slice, trim_padding, u32_at};
+use isard_graphic_engine::formats::bytes::{slice, trim_padding, u32_at};
+use isard_graphic_engine::formats::gltf::index;
 use glam::DVec3;
 use serde_json::Value;
 
@@ -69,37 +69,6 @@ fn b3dm_glb(bytes: &[u8]) -> Result<(&[u8], DVec3, Option<BatchTable>), String> 
         .map(|table| (table, batch_length));
 
     Ok((bytes.get(glb..).ok_or("truncated b3dm")?, rtc, batch))
-}
-
-/// Chunk type of the JSON chunk of a glTF binary (`JSON` in ASCII)
-pub(super) const JSON_CHUNK: usize = 0x4E4F_534A;
-/// Chunk type of the binary chunk of a glTF binary (`BIN\0` in ASCII)
-pub(super) const BIN_CHUNK: usize = 0x004E_4942;
-
-/// JSON and binary chunk of a glTF binary
-pub(super) fn parse_glb(bytes: &[u8]) -> Result<(Value, &[u8]), String> {
-    if bytes.get(..4) != Some(b"glTF") || u32_at(bytes, 4)? != 2 {
-        return Err("glTF 2.0 binary expected".into());
-    }
-
-    // The declared length bounds the chunks (trailing bytes are not part of it)
-    let bytes = &bytes[..u32_at(bytes, 8)?.min(bytes.len())];
-    let json_length = u32_at(bytes, 12)?;
-
-    if u32_at(bytes, 16)? != JSON_CHUNK {
-        return Err("glTF binary without its JSON chunk".into());
-    }
-
-    let text = slice(bytes, 20, json_length).ok_or("truncated glTF")?;
-    let json: Value = serde_json::from_slice(trim_padding(text)).map_err(|e| e.to_string())?;
-    let bin_start = 20 + json_length;
-    // The binary chunk, if any, comes second; another chunk type there is not it
-    let bin = match (u32_at(bytes, bin_start), u32_at(bytes, bin_start + 4)) {
-        (Ok(length), Ok(BIN_CHUNK)) => slice(bytes, bin_start + 8, length).ok_or("truncated glTF binary")?,
-        _ => &[],
-    };
-
-    Ok((json, bin))
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@
 
 use super::container::BatchTable;
 use super::table::{FeatureTable, Kind, f32_at};
-use crate::bytes::{slice, trim_padding, u32_at};
+use isard_graphic_engine::formats::bytes::{slice, trim_padding, u32_at};
 use glam::{DMat3, DMat4, DVec3};
 use serde_json::Value;
 
