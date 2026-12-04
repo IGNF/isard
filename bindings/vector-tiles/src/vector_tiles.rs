@@ -9,16 +9,10 @@
 
 use isard_layers::city;
 use isard_layers::maplibre_style;
-use isard_layers::vector_tiles::prepare::{self, PreparedTile};
-use isard_layers::vector_tiles::{download, mvt, styles};
+use isard_layers::vector_tiles::{download, mvt, packed, prepare, styles};
 use isard_system::web::{Browser, rules};
 use isard_system::{FetchError, Priority};
 use wasm_bindgen::prelude::*;
-
-/// A slice's pointer in the module's memory and its length in bytes (the module's addresses are 32-bit)
-fn bytes_at<T>(slice: &[T]) -> [u32; 2] {
-    [slice.as_ptr() as u32, size_of_val(slice) as u32]
-}
 
 /// A slice's pointer and its length in its own elements
 fn elements_at<T>(slice: &[T]) -> [u32; 2] {
@@ -355,121 +349,27 @@ impl From<RoofMode> for city::RoofMode {
     }
 }
 
-/// The arrays of a prepared tile, by name, as `PreparedVectorTile::layout` gives them (the SDK views each by its name:
-/// `decoding/basemap/geometry.ts`)
-const PREPARED_ARRAYS: [&str; 21] = [
-    "styles",
-    "features",
-    "sublayer",
-    "fillPoints",
-    "ringStart",
-    "polygonStart",
-    "fillFeature",
-    "fillStart",
-    "circlePoints",
-    "circleFeature",
-    "circleStart",
-    "vertices",
-    "indices",
-    "fillRanges",
-    "pieces",
-    "lineTable",
-    "lineRanges",
-    "blocks",
-    "blockIndices",
-    "blockRanges",
-    "bounds",
-];
-
-/// The names of a prepared tile's arrays, in the order `PreparedVectorTile::layout` says where they are
-#[must_use]
-#[wasm_bindgen(js_name = preparedVectorTileArrays)]
-pub fn prepared_vector_tile_arrays() -> Vec<String> {
-    PREPARED_ARRAYS.map(str::to_owned).to_vec()
-}
-
-/// A vector tile prepared for the engine (`prepare::PreparedTile`), its arrays in the module's memory until freed:
-/// `layout` says where, and JavaScript copies them out at once (`decoding/basemap/geometry.ts`)
+/// A vector tile prepared for the engine (`prepare::PreparedTile`), packed into one buffer (`packed::pack`) that the
+/// page hands to the engine as it is (`decoding/basemap/geometry.ts`), and the names of the patterns its styles point
+/// at, whose places in the icon atlas the page gives with it
 #[wasm_bindgen]
 pub struct PreparedVectorTile {
-    tile: PreparedTile,
-    /// Its styles as the engine's `setVectorTileStyles` takes them (`TileStyles::to_floats`)
-    styles: Vec<f32>,
-    /// Per styled feature, its layer among `layerNames` and its index in that layer (`u32::MAX` and 0: a background)
-    features: Vec<u32>,
-    /// Per sublayer, the first and end of its top cap and of the rest of its prism; of its line pieces; of its
-    /// blocks' indices
-    fill_ranges: Vec<u32>,
-    line_ranges: Vec<u32>,
-    block_ranges: Vec<u32>,
-    /// The extent of the tile's points: min x, min y, max x, max y
-    bounds: [f64; 4],
-}
-
-impl PreparedVectorTile {
-    /// Where its array `name` (one of `PREPARED_ARRAYS`) is: a pointer and a length in bytes
-    fn array(&self, name: &str) -> [u32; 2] {
-        let PreparedTile { cut, mesh, .. } = &self.tile;
-
-        match name {
-            "styles" => bytes_at(&self.styles),
-            "features" => bytes_at(&self.features),
-            "sublayer" => bytes_at(&cut.sublayer),
-            "fillPoints" => bytes_at(&cut.fills.points),
-            "ringStart" => bytes_at(&cut.fills.ring_start),
-            "polygonStart" => bytes_at(&cut.fills.polygon_start),
-            "fillFeature" => bytes_at(&cut.fills.feature),
-            "fillStart" => bytes_at(&cut.fills.fill_start),
-            "circlePoints" => bytes_at(&cut.circles.points),
-            "circleFeature" => bytes_at(&cut.circles.feature),
-            "circleStart" => bytes_at(&cut.circles.circle_start),
-            "vertices" => bytes_at(&mesh.vertices),
-            "indices" => bytes_at(&mesh.indices),
-            "fillRanges" => bytes_at(&self.fill_ranges),
-            "pieces" => bytes_at(&mesh.pieces),
-            "lineTable" => bytes_at(&mesh.line_table),
-            "lineRanges" => bytes_at(&self.line_ranges),
-            "blocks" => bytes_at(&mesh.blocks),
-            "blockIndices" => bytes_at(&mesh.block_indices),
-            "blockRanges" => bytes_at(&self.block_ranges),
-            "bounds" => bytes_at(&self.bounds),
-            _ => [0, 0],
-        }
-    }
+    packed: Vec<u64>,
+    patterns: Vec<String>,
 }
 
 #[wasm_bindgen]
 impl PreparedVectorTile {
-    /// Where its arrays are in the module's memory (`vectorTilesMemory`), a pointer and a length in bytes each, in the
-    /// order of their names (`preparedVectorTileArrays`):
-    ///
-    /// - `styles` (32-bit floats, `TileStyles::to_floats`), `features` (per styled feature its layer and index, 32-bit
-    ///   integers), `sublayer` (per styled feature, 16-bit integers);
-    /// - its polygons (`cut::Fills`): `fillPoints` (64-bit floats, Mercator, interleaved), `ringStart`,
-    ///   `polygonStart`, `fillFeature`, `fillStart` (32-bit integers);
-    /// - its circles (`cut::Circles`): `circlePoints` (64-bit floats), `circleFeature`, `circleStart` (32-bit
-    ///   integers);
-    /// - its mesh (`mesh::TileMesh`): `vertices` (24 bytes each), `indices`, `fillRanges` (per sublayer its top cap and
-    ///   the rest of its prism, first and end each), `pieces` (36 bytes each), `lineTable` (feature and length of each
-    ///   line, 32-bit floats), `lineRanges`, `blocks` (40 bytes each), `blockIndices`, `blockRanges` (32-bit integers),
-    ///   `bounds` (64-bit floats: min x, min y, max x, max y).
-    ///
-    /// The pointers hold while the tile lives and nothing else runs in the module
+    /// Its buffer (`packed::pack`), copied out of the module's memory, taken once (empty after)
     #[must_use]
-    pub fn layout(&self) -> Vec<u32> {
-        PREPARED_ARRAYS.iter().flat_map(|name| self.array(name)).collect()
+    pub fn packed(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.packed)
     }
+
     /// The names of the patterns its styles point at, by their index
     #[must_use]
     pub fn patterns(&self) -> Vec<String> {
-        self.tile.styled.styles.patterns.clone()
-    }
-
-    /// The names of the tile's layers read, which its features' layers number
-    #[wasm_bindgen(js_name = layerNames)]
-    #[must_use]
-    pub fn layer_names(&self) -> Vec<String> {
-        self.tile.layer_names.clone()
+        self.patterns.clone()
     }
 }
 
@@ -496,21 +396,9 @@ pub fn prepare_vector_tile(
     prism: bool,
 ) -> Result<PreparedVectorTile, JsError> {
     let tile = prepare::prepare(&style.style, bytes, at.styled(covered), roofs.into(), prism)?;
-    let features = tile.styled.sources();
-    let mesh = &tile.mesh;
-    let pairs = |ranges: &[(u32, u32)]| ranges.iter().flat_map(|&(a, b)| [a, b]).collect();
 
     Ok(PreparedVectorTile {
-        styles: tile.styled.styles.to_floats(),
-        features,
-        fill_ranges: mesh
-            .fill_ranges
-            .iter()
-            .flat_map(|&[(a, b), (c, d)]| [a, b, c, d])
-            .collect(),
-        line_ranges: pairs(&mesh.line_ranges),
-        block_ranges: pairs(&mesh.block_ranges),
-        bounds: [mesh.min.x, mesh.min.y, mesh.max.x, mesh.max.y],
-        tile,
+        packed: packed::pack(&tile),
+        patterns: tile.styled.styles.patterns,
     })
 }

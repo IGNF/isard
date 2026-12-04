@@ -52,6 +52,9 @@ pub struct Map<L: ?Sized, C> {
     pub icons: Option<crate::symbols::IconAtlas>,
     /// The streaming of its vector tile layers' tiles, by layer id (`set_vector_tile_loading`)
     pub vector_tiles: std::collections::BTreeMap<u32, crate::vector_tiles::VectorTileStream>,
+    /// The vector tiles come from their tasks (layer, node), waiting for their upload, the first come first
+    /// (`install_vector_tiles`)
+    pub arrived_vector_tiles: std::collections::VecDeque<(u32, u32, crate::api::ArrivedTile)>,
 }
 
 impl<L: ?Sized, C> Default for Map<L, C> {
@@ -73,6 +76,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             glyphs: None,
             icons: None,
             vector_tiles: std::collections::BTreeMap::new(),
+            arrived_vector_tiles: std::collections::VecDeque::new(),
         }
     }
 }

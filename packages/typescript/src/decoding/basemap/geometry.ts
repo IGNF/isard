@@ -5,13 +5,11 @@
 import type { RoofMode } from '../../city/roofs.ts';
 import { tileUrl } from '../../util/geo.ts';
 import {
-  preparedVectorTileArrays,
   prepareVectorTile,
   RoofMode as Roofs,
   styleVectorTile,
   VectorStyle,
   VectorTileAt,
-  vectorTilesMemory,
 } from '../../wasm/isard_vector_tiles.js';
 import { loadVectorTilesModule, recoverFromTrap, vectorTilesModule } from './module.ts';
 import type { TileStyles, TileVectors, WorkOf } from './protocol.ts';
@@ -100,85 +98,6 @@ export const tileStyles = async (r: Renderer, work: WorkOf<'vectors'>): Promise<
   });
 };
 
-/** The arrays of a prepared tile by their names (`PREPARED_ARRAYS` of the vector tiles module), each with the type of
- * its numbers */
-const ARRAYS = {
-  styles: 'f32',
-  /** Per styled feature, its layer among `layerNames` and its index in that layer (a background's layer past them) */
-  features: 'u32',
-  sublayer: 'u16',
-  fillPoints: 'f64',
-  ringStart: 'u32',
-  polygonStart: 'u32',
-  fillFeature: 'u32',
-  fillStart: 'u32',
-  circlePoints: 'f64',
-  circleFeature: 'u32',
-  circleStart: 'u32',
-  vertices: 'u8',
-  indices: 'u32',
-  fillRanges: 'u32',
-  pieces: 'u8',
-  lineTable: 'f32',
-  lineRanges: 'u32',
-  blocks: 'u8',
-  blockIndices: 'u32',
-  blockRanges: 'u32',
-  bounds: 'f64',
-} as const;
-
-type ArrayName = keyof typeof ARRAYS;
-/** The names of the arrays of numbers of type `T` */
-type NamesOf<T> = { [K in ArrayName]: (typeof ARRAYS)[K] extends T ? K : never }[ArrayName];
-
-/** A prepared tile's arrays copied out of the module's memory into one buffer, each at a multiple of 8 bytes, viewed by
- * their names */
-class PreparedArrays {
-  private readonly buffer: ArrayBuffer;
-  /** Each array's offset and length in the buffer (bytes) */
-  private readonly places = new Map<string, [offset: number, length: number]>();
-
-  /** The arrays `layout` says where they are, in the order of `preparedVectorTileArrays` */
-  constructor(layout: Uint32Array) {
-    const memory = new Uint8Array(vectorTilesMemory().buffer);
-    const names = preparedVectorTileArrays();
-    const room = (k: number) => Math.ceil((layout[k * 2 + 1] ?? 0) / 8) * 8;
-    let offset = 0;
-
-    this.buffer = new ArrayBuffer(names.reduce((sum, _, k) => sum + room(k), 0));
-    names.forEach((name, k) => {
-      const [pointer = 0, length = 0] = [layout[k * 2], layout[k * 2 + 1]];
-
-      new Uint8Array(this.buffer).set(memory.subarray(pointer, pointer + length), offset);
-      this.places.set(name, [offset, length]);
-      offset += room(k);
-    });
-  }
-
-  /** The array `name`, a view of the buffer */
-  view(name: NamesOf<'f32'>): Float32Array;
-  view(name: NamesOf<'f64'>): Float64Array;
-  view(name: NamesOf<'u8'>): Uint8Array;
-  view(name: NamesOf<'u16'>): Uint16Array;
-  view(name: NamesOf<'u32'>): Uint32Array;
-  view(name: ArrayName): Float32Array | Float64Array | Uint8Array | Uint16Array | Uint32Array {
-    const [at, length] = this.places.get(name) ?? [0, 0];
-
-    switch (ARRAYS[name]) {
-      case 'f32':
-        return new Float32Array(this.buffer, at, length / 4);
-      case 'f64':
-        return new Float64Array(this.buffer, at, length / 8);
-      case 'u8':
-        return new Uint8Array(this.buffer, at, length);
-      case 'u16':
-        return new Uint16Array(this.buffer, at, length / 2);
-      case 'u32':
-        return new Uint32Array(this.buffer, at, length / 4);
-    }
-  }
-}
-
 /**
  * The fills, lines, circles and buildings of a tile's features in the renderer's layers, prepared by the vector tiles
  * module (styled, cut to the tile in Mercator [0, 1] and made ready for the GPU), with each feature's properties;
@@ -190,7 +109,7 @@ export const tileVectors = async (r: Renderer, work: WorkOf<'vectors'>): Promise
   if (!source) return undefined;
 
   const { z, x, y, deepest = r.maxzoom, roofs = 'data', covered = [], prism = false, withSource = false } = work;
-  const { arrays, patterns, names } = moduleCall(`${z}/${x}/${y}`, () => {
+  const { packed, patterns } = moduleCall(`${z}/${x}/${y}`, () => {
     const t = prepareVectorTile(
       compiledStyle(r),
       source.bytes,
@@ -199,45 +118,18 @@ export const tileVectors = async (r: Renderer, work: WorkOf<'vectors'>): Promise
       ROOF_MODES[roofs],
       prism,
     );
-    const read = { arrays: new PreparedArrays(t.layout()), patterns: t.patterns(), names: t.layerNames() };
+    const read = { packed: t.packed(), patterns: t.patterns() };
 
     t.free();
 
     return read;
   });
+
   return {
-    fills: {
-      points: arrays.view('fillPoints'),
-      ringStart: arrays.view('ringStart'),
-      polygonStart: arrays.view('polygonStart'),
-      feature: arrays.view('fillFeature'),
-      fillStart: arrays.view('fillStart'),
-    },
-    circles: {
-      points: arrays.view('circlePoints'),
-      feature: arrays.view('circleFeature'),
-      circleStart: arrays.view('circleStart'),
-    },
-    styles: arrays.view('styles'),
+    packed,
     patterns,
     // Its source tile's bytes once per source tile, a copy transferred: the worker's cache keeps its own for the tiles
     // still to cut from it
     source: withSource ? { tile: source.tile, bytes: source.bytes.slice() } : { tile: source.tile },
-    layerNames: names,
-    features: arrays.view('features'),
-    sublayer: arrays.view('sublayer'),
-    mesh: {
-      vertices: arrays.view('vertices'),
-      indices: arrays.view('indices'),
-      fillRanges: arrays.view('fillRanges'),
-      prism,
-      pieces: arrays.view('pieces'),
-      lineTable: arrays.view('lineTable'),
-      lineRanges: arrays.view('lineRanges'),
-      blocks: arrays.view('blocks'),
-      blockIndices: arrays.view('blockIndices'),
-      blockRanges: arrays.view('blockRanges'),
-      bounds: arrays.view('bounds'),
-    },
   };
 };

@@ -17,7 +17,7 @@ pub fn street(id: &str) -> bool {
 #[wasm_bindgen]
 impl Engine {
     /// An empty layer of vector tiles drawn as geometry: its style layers come with `setVectorStyleLayers`, its tiles
-    /// with `setVectorTileMesh`
+    /// with `vectorTileArrived`
     ///
     /// # Errors
     ///
@@ -56,9 +56,13 @@ impl Engine {
     /// The styles of the features of tile `key` of a vector tile layer, as the vector tiles module evaluates them
     /// (`styleVectorTile`'s `styles`: `isard_data::style::TileStyles::to_floats`), their patterns' places in the icon
     /// atlas (five numbers per pattern of the tile, by its index: x, y, width, height in texels, pixels per CSS pixel;
-    /// zeros for one the atlas lacks); ignored if they are not the tile's features
+    /// zeros for one the atlas lacks); ignored if they are not the tile's features. A tile waiting for its upload
+    /// takes them with it
     #[wasm_bindgen(js_name = setVectorTileStyles)]
     pub fn set_vector_tile_styles(&mut self, id: u32, key: u32, styles: &[f32], places: &[f32]) {
+        if self.map.restyle_arrived_vector_tile(id, key, styles, places) {
+            return;
+        }
         // Packed from the floats where they are: no list of the styles made first
         let Some(texels) = feature_texels_of_floats(styles, places.as_chunks::<5>().0) else {
             return;
@@ -68,117 +72,39 @@ impl Engine {
         self.map.set_vector_tile_texels(&shared.memory, (id, key), &texels);
     }
 
-    /// The points of tile `key` of a vector tile layer, after the tile itself (`setVectorTileMesh`):
-    /// Mercator, interleaved, each with its feature (styled as a circle's: a color, a radius and a stroke width, then the
-    /// stroke's color), `start` the first point of each sublayer and the end; the circle sublayers draw theirs
-    #[wasm_bindgen(js_name = setVectorTilePoints)]
-    pub fn set_vector_tile_points(&mut self, id: u32, key: u32, points: &[f64], feature: &[u32], start: &[u32]) {
-        let shared = self.shared.clone();
-
-        if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
-            layer.set_points(&shared.memory, key, (points, feature, start));
-        }
-    }
-
-    /// Adds or replaces tile `key` of a vector tile layer ready for the GPU, as the basemap workers make it (the
-    /// vector tiles module): its polygons as for `addFills` (`fill_start`: the first polygon of each sublayer, and the
-    /// end) (their prisms built here if drawn in relief while
-    /// `prism` is false), the vertices of its fills (`shapes::Vertex` as bytes, each with its feature), their
-    /// triangles, per sublayer its top cap and the rest of its prism (`fill_ranges`: four numbers, first and end of
-    /// each), its line pieces (`vector_tiles::TilePiece` as bytes), the line table (feature and length of each line),
-    /// per sublayer its pieces (`line_ranges`: first, end), the blocks of its extrusion sublayers (`extrusion::Block` as
-    /// bytes), their triangles, per sublayer its blocks' triangles (`block_ranges`: first, end), the extent of its
-    /// points (`bounds`: min x, min y, max x, max y), its features' sublayers (one each, the features of a sublayer after those of the one before).
-    /// False, nothing installed, if the layer's streaming no longer wants it (cancelled meanwhile)
-    ///
-    /// # Errors
-    ///
-    /// Throws (to JavaScript) when the vertices, pieces or blocks are cut short, or when its features or lines need a
-    /// table past the GPU's largest texture
-    #[wasm_bindgen(js_name = setVectorTileMesh)]
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
-    )]
-    pub fn set_vector_tile_mesh(
-        &mut self,
-        id: u32,
-        key: u32,
-        points: &[f64],
-        ring_start: &[u32],
-        polygon_start: &[u32],
-        polygon_feature: &[u32],
-        fill_start: &[u32],
-        vertices: &[u8],
-        indices: &[u32],
-        fill_ranges: &[u32],
-        prism: bool,
-        pieces: &[u8],
-        line_table: &[f32],
-        line_ranges: &[u32],
-        blocks: &[u8],
-        block_indices: &[u32],
-        block_ranges: &[u32],
-        bounds: &[f64],
-        feature_sublayer: &[u16],
-    ) -> Result<bool, crate::host::Error> {
-        let shared = self.shared.clone();
-
-        self.map.set_vector_tile_mesh(
-            &shared.memory,
-            (id, key),
-            &isard_engine::api::TileMesh {
-                points,
-                ring_start,
-                polygon_start,
-                polygon_feature,
-                fill_start,
-                vertices,
-                indices,
-                fill_ranges,
-                prism,
-                pieces,
-                line_table,
-                line_ranges,
-                blocks,
-                block_indices,
-                block_ranges,
-                bounds,
-                feature_sublayer,
-            },
-        )
-    }
-
-    /// What tells the features of tile `key` of a vector tile layer apart for the picking, after `setVectorTileMesh`:
-    /// its source tile's level, column and row and its MVT bytes (undefined: kept already, `hasVectorTileSource`), the
-    /// source layers its style read and each feature's layer and index there (two numbers a feature, the vector tiles
-    /// module's `features`); false when neither the tile nor its source is there (let go meanwhile)
+    /// Tile `key` of a vector tile layer as its task prepared it (`isard_layers::vector_tiles::packed`, the basemap
+    /// workers' `packed`), uploaded by a coming frame within its budget: its source tile's level, column and row and
+    /// its MVT bytes (undefined: kept already, `hasVectorTileSource`), read by the picking; where its patterns are in
+    /// the icon atlas (five numbers per pattern of the tile, by its index: x, y, width, height in texels, pixels per
+    /// CSS pixel; zeros for one the atlas lacks). False, dropped, if the layer no longer waits for it (cancelled
+    /// meanwhile)
     ///
     /// # Errors
     ///
     /// `sourceTile` is not three numbers
-    #[wasm_bindgen(js_name = setVectorTileFeatures)]
-    pub fn set_vector_tile_features(
+    #[wasm_bindgen(js_name = vectorTileArrived)]
+    pub fn vector_tile_arrived(
         &mut self,
         id: u32,
         key: u32,
+        packed: Box<[u64]>,
         source_tile: &[u32],
         source: Option<Box<[u8]>>,
-        layer_names: Vec<String>,
-        features: &[u32],
+        places: Vec<f32>,
     ) -> Result<bool, crate::host::Error> {
         let &[z, x, y] = source_tile else {
             return Err(crate::host::Error::from(
-                "setVectorTileFeatures: the source tile is three numbers, its level, column and row".to_owned(),
+                "vectorTileArrived: the source tile is three numbers, its level, column and row".to_owned(),
             ));
         };
+        let tile = isard_engine::api::ArrivedTile {
+            packed,
+            source: ([z, x, y], source.map(std::sync::Arc::from)),
+            places,
+            restyled: None,
+        };
 
-        Ok(self.map.set_vector_tile_features(
-            (id, key),
-            ([z, x, y], source.map(std::sync::Arc::from)),
-            layer_names,
-            features,
-        ))
+        Ok(self.map.vector_tile_arrived(id, key, tile))
     }
 
     /// Whether a vector tile layer keeps the bytes of its source tile at level `z`, column `x`, row `y` (a tile cut from
@@ -289,7 +215,7 @@ extern "C" {
     #[wasm_bindgen(typescript_type = "VectorTileLoader")]
     pub type VectorTileLoader;
 
-    /// Downloads and prepares tile `z/x/y`, given back under `key` (`setVectorTileMesh`, `vectorTileFailed`);
+    /// Downloads and prepares tile `z/x/y`, given back under `key` (`vectorTileArrived`, `vectorTileFailed`);
     /// `urgent`: among the first the view wants
     #[wasm_bindgen(method)]
     fn load(this: &VectorTileLoader, key: u32, z: u8, x: u32, y: u32, urgent: bool);
@@ -308,7 +234,7 @@ extern "C" {
 const VECTOR_TILE_LOADER: &str = r#"
 /** What loads the tiles of a vector tile layer (`setVectorTileLoader`) */
 export interface VectorTileLoader {
-  /** Downloads and prepares tile `z/x/y`, given back under `key` (`setVectorTileMesh`, `vectorTileFailed`) */
+  /** Downloads and prepares tile `z/x/y`, given back under `key` (`vectorTileArrived`, `vectorTileFailed`) */
   load(key: number, z: number, x: number, y: number, urgent: boolean): void;
   /** The tile `key` is no longer wanted: its request aborted */
   cancel(key: number): void;

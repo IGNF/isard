@@ -5,7 +5,8 @@
 //! layer: past the source's deepest level cut again down to level 18) and says after each frame which to load, cancel
 //! or let go (`take_vector_tile_work`); threads fetch each one and prepare it in one call
 //! (`isard_layers::vector_tiles::prepare`: read, styled, cut to the tile and made ready for the GPU), as the browser's
-//! basemap workers do; the frame's thread only uploads it (`setVectorTileMesh`, `setVectorTileStyles`).
+//! basemap workers do, packed into one buffer (`isard_layers::vector_tiles::packed`); the frame's thread only uploads it
+//! within its budget (`vector_tile_arrived`, as the page hands the workers' tiles over).
 
 use super::network::{Shared, Wake};
 use super::target::MapTarget;
@@ -13,7 +14,8 @@ use isard_layers::city::RoofMode;
 use isard_layers::maplibre_style::load::{LoadedStyle, NoArchives, StyleInput, load_style};
 use isard_layers::maplibre_style::{Drawn, Style};
 use isard_layers::vector_tiles::download::download;
-use isard_layers::vector_tiles::prepare::{PreparedTile, prepare};
+use isard_layers::vector_tiles::packed::pack;
+use isard_layers::vector_tiles::prepare::prepare;
 use isard_layers::vector_tiles::source::key_tile;
 use isard_layers::vector_tiles::styles::TileAt;
 use isard_system::Priority;
@@ -45,10 +47,10 @@ pub type SharedStyle = Arc<OnceLock<Option<LoadedStyle>>>;
 /// The style's `fill-extrusion` layers, read once by the first thread that needs them
 type Extrusions = Arc<OnceLock<Option<Style>>>;
 
-/// A tile read: prepared, with its source tile (level, column, row) and that tile's bytes, which the picking reads a
-/// feature's properties from
+/// A tile read: prepared and packed, with its source tile (level, column, row) and that tile's bytes, which the picking
+/// reads a feature's properties from
 struct ReadTile {
-    prepared: PreparedTile,
+    packed: Vec<u64>,
     source_tile: [u32; 3],
     source: Box<[u8]>,
 }
@@ -171,60 +173,12 @@ impl Buildings {
         !self.asked.is_empty()
     }
 
-    fn install(&mut self, engine: &mut impl MapTarget, key: u32, read: ReadTile) {
-        let ready = &read.prepared;
-        let (fills, mesh) = (&ready.cut.fills, &ready.mesh);
-        let fill_ranges: Vec<u32> = mesh
-            .fill_ranges
-            .iter()
-            .flat_map(|&[(a, b), (c, d)]| [a, b, c, d])
-            .collect();
-        let line_ranges: Vec<u32> = mesh.line_ranges.iter().flat_map(|&(a, b)| [a, b]).collect();
-        let block_ranges: Vec<u32> = mesh.block_ranges.iter().flat_map(|&(a, b)| [a, b]).collect();
-        let installed = engine.set_vector_tile_mesh(
-            self.id,
-            key,
-            &fills.points,
-            &fills.ring_start,
-            &fills.polygon_start,
-            &fills.feature,
-            &fills.fill_start,
-            bytemuck::cast_slice(&mesh.vertices),
-            &mesh.indices,
-            &fill_ranges,
-            mesh.prism,
-            bytemuck::cast_slice(&mesh.pieces),
-            &mesh.line_table,
-            &line_ranges,
-            bytemuck::cast_slice(&mesh.blocks),
-            &mesh.block_indices,
-            &block_ranges,
-            &[mesh.min.x, mesh.min.y, mesh.max.x, mesh.max.y],
-            &ready.cut.sublayer,
-        );
+    fn install(&self, engine: &mut impl MapTarget, key: u32, read: ReadTile) {
+        // The source tile's bytes given once, kept for the tiles cut from it (as the page's)
+        let source = (!engine.has_vector_tile_source(self.id, read.source_tile)).then_some(read.source);
 
-        match installed {
-            Ok(true) => {
-                engine.set_vector_tile_styles(self.id, key, &ready.styled.styles);
-
-                // The source tile's bytes given once, kept for the tiles cut from it (as the page's)
-                let source = (!engine.has_vector_tile_source(self.id, read.source_tile)).then_some(read.source);
-
-                // False only for a tile let go meanwhile: nothing to pick in it then
-                engine.set_vector_tile_features(
-                    (self.id, key),
-                    (read.source_tile, source),
-                    ready.layer_names.clone(),
-                    &ready.styled.sources(),
-                );
-            }
-            // Cancelled meanwhile
-            Ok(false) => {}
-            Err(error) => {
-                isard_wgpu::host::warn(&format!("buildings: tile {key}: {error}"));
-                engine.vector_tile_failed(self.id, key);
-            }
-        }
+        // False for a tile cancelled meanwhile
+        engine.vector_tile_arrived(self.id, key, read.packed.into(), (read.source_tile, source));
     }
 }
 
@@ -282,7 +236,7 @@ fn prepare_tile(http: &Shared, loaded: &LoadedStyle, style: &Style, (z, x, y): T
     let prepared = prepare(style, &body, at, RoofMode::Data, false).map_err(|_| ())?;
 
     Ok(ReadTile {
-        prepared,
+        packed: pack(&prepared),
         source_tile,
         source: body.into(),
     })

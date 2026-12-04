@@ -59,35 +59,13 @@ describe('workers', () => {
 });
 
 describe('vectors', () => {
-  /** A prepared tile of `count` styled features of sublayer 0 (no geometry; its styles as the engine takes them, opaque
-   * here) */
-  const cut = (count: number, styles = new Float32Array(count)): TileVectors => ({
-    fills: {
-      points: new Float64Array(),
-      ringStart: Uint32Array.of(0),
-      polygonStart: Uint32Array.of(0),
-      feature: new Uint32Array(),
-      fillStart: Uint32Array.of(0, 0, 0),
-    },
-    mesh: {
-      vertices: new Uint8Array(),
-      indices: new Uint32Array(),
-      fillRanges: new Uint32Array(8),
-      prism: false,
-      pieces: new Uint8Array(),
-      lineTable: new Float32Array(),
-      lineRanges: new Uint32Array(4),
-      blocks: new Uint8Array(),
-      blockIndices: new Uint32Array(),
-      blockRanges: new Uint32Array(4),
-      bounds: new Float64Array(4),
-    },
-    styles,
+  /** A prepared tile, packed (its content the engine's to read: opaque here) */
+  const cut = (count: number): TileVectors => ({
+    packed: new BigUint64Array(count + 1),
+    patterns: [],
     source: { tile: [0, 0, 0], bytes: new Uint8Array(4) },
-    layerNames: ['water'],
-    features: new Uint32Array(count * 2),
-    sublayer: new Uint16Array(count),
   });
+
 
   /** A VectorTiles on a fake map and engine, its geometry layer, its worker and what was sent to the engine */
   const harness = () => {
@@ -110,7 +88,7 @@ describe('vectors', () => {
             if (name === 'addVectorTiles') return 7;
             if (name === 'setVectorTileLoader') state.loader = args[1] as VectorTileLoader;
             // Installed unless the engine's streaming no longer waits for it
-            if (name === 'setVectorTileMesh') {
+            if (name === 'vectorTileArrived') {
               const key = args[1] as number;
 
               if (state.refused.has(key)) return false;
@@ -266,14 +244,14 @@ describe('vectors', () => {
     answer(a?.id ?? 0, { vectors: cut(2) });
     answer(b?.id ?? 0, { vectors: cut(3) });
     await flush();
-    expect(calls.filter(([n]) => n === 'setVectorTileMesh').map(([, args]) => args[1])).toEqual([0, 1]);
+    expect(calls.filter(([n]) => n === 'vectorTileArrived').map(([, args]) => args[1])).toEqual([0, 1]);
     expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
     // A picked feature named by its tile and its index there, read by the engine; its source tile's bytes asked for
     // while the engine does not keep them
     expect(vector.featureAt(1, 1)).toMatchObject({ properties: { node: 1, index: 1 }, layer: 'water', geometry: null });
     expect(vector.featureAt(1)).toBeUndefined();
     expect([a?.withSource, b?.withSource]).toEqual([true, true]);
-    expect(calls.filter(([n]) => n === 'setVectorTileFeatures').map(([, args]) => [...args.slice(1, 3)])).toEqual([
+    expect(calls.filter(([n]) => n === 'vectorTileArrived').map(([, args]) => [args[1], args[3]])).toEqual([
       [0, Uint32Array.of(0, 0, 0)],
       [1, Uint32Array.of(0, 0, 0)],
     ]);
@@ -345,7 +323,7 @@ describe('vectors', () => {
     expect(worker.messages.some((m) => m.type === 'abort')).toBe(true);
     answer(a?.id ?? 0, { vectors: cut(1) });
     await flush();
-    expect(calls.filter(([n]) => n === 'setVectorTileMesh' || n === 'vectorTileFailed')).toEqual([]);
+    expect(calls.filter(([n]) => n === 'vectorTileArrived' || n === 'vectorTileFailed')).toEqual([]);
     tiles.remove();
   });
 
@@ -376,10 +354,10 @@ describe('vectors', () => {
     // Its tile coming after: not uploaded (nor held, the map left waiting)
     if (first) answer(first.id, { vectors: cut(1) });
     await flush();
-    expect(calls.filter(([n]) => n === 'setVectorTileMesh')).toEqual([]);
+    expect(calls.filter(([n]) => n === 'vectorTileArrived')).toEqual([]);
   });
 
-  test('a tile made ready for the GPU in the workers: its mesh uploaded as it is, not kept; the prisms asked for', async () => {
+  test('a tile made ready for the GPU in the workers: handed to the engine in one call, not kept; the prisms asked for', async () => {
     const { tiles, vector, flush, asked, answer, calls, load } = harness();
 
     await flush();
@@ -387,33 +365,19 @@ describe('vectors', () => {
     await flush();
 
     const [a] = asked();
-    const mesh = {
-      vertices: new Uint8Array(24),
-      indices: Uint32Array.of(0, 0, 0),
-      fillRanges: Uint32Array.of(0, 3, 3, 3, 0, 0, 0, 0),
-      prism: true,
-      pieces: new Uint8Array(),
-      lineTable: new Float32Array(),
-      lineRanges: Uint32Array.of(0, 0, 0, 0),
-      blocks: new Uint8Array(32),
-      blockIndices: Uint32Array.of(0, 0, 0),
-      blockRanges: Uint32Array.of(0, 0, 0, 3),
-      bounds: Float64Array.of(0.5, 0.5, 0.6, 0.6),
-    };
 
     // With a relief under them: the prisms built in the workers
     expect(a?.prism).toBe(true);
-    answer(a?.id ?? 0, { vectors: { ...cut(2), mesh } });
+    const vectors = cut(2);
+
+    answer(a?.id ?? 0, { vectors });
     await flush();
 
-    const sent = calls.find(([n]) => n === 'setVectorTileMesh')?.[1];
+    const sent = calls.find(([n]) => n === 'vectorTileArrived')?.[1];
 
-    expect(sent?.[7]).toBe(mesh.vertices);
-    expect(sent?.[10]).toBe(true);
-    expect(sent?.[14]).toBe(mesh.blocks);
-    expect(sent?.[16]).toBe(mesh.blockRanges);
-    // Its two features' sublayers
-    expect(sent?.[18]).toEqual(Uint16Array.of(0, 0));
+    // Its buffer handed to the engine in one call, as the workers packed it
+    expect(sent?.[2]).toBe(vectors.packed);
+    expect(calls.filter(([n]) => n.startsWith('setVectorTile') && n !== 'setVectorTileLoading' && n !== 'setVectorTileLoader')).toEqual([]);
     // The geometry and the bytes its features are read from are the engine's now: only its place kept with the tile
     expect(Object.keys((vector as unknown as { tiles: Map<number, object> }).tiles.get(0) ?? {})).toEqual(['tile']);
     tiles.remove();
@@ -429,7 +393,7 @@ describe('vectors', () => {
     await flush();
     expect(vector.tileKeys).toEqual(['2/1/1']);
 
-    const sent = calls.filter(([n]) => n === 'setVectorTileMesh').length;
+    const sent = calls.filter(([n]) => n === 'vectorTileArrived').length;
     const loader = state.loader;
 
     // A tile in flight as the device is lost: aborted, the new engine numbering its tiles anew
@@ -445,7 +409,7 @@ describe('vectors', () => {
     answer(late?.id ?? 0, { vectors: cut(1) });
     await flush();
     expect(vector.tileKeys).toEqual([]);
-    expect(calls.filter(([n]) => n === 'setVectorTileMesh').length).toBe(sent);
+    expect(calls.filter(([n]) => n === 'vectorTileArrived').length).toBe(sent);
     expect(state.loader === loader).toBe(true);
     expect(calls.filter(([n]) => n === 'setVectorTileLoading')).toHaveLength(2);
     tiles.remove();

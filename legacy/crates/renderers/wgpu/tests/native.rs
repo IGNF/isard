@@ -1773,7 +1773,7 @@ type TilePolygons<'a> = (&'a [f64], &'a [u32], &'a [u32], &'a [u32], &'a [u32]);
 /// Tile `key` of vector tile layer `id` installed as the basemap workers make it: its polygons (points, ring starts,
 /// polygon starts, features, each sublayer's first polygon) and its lines (points, line starts, features, each
 /// sublayer's first line) made ready for the GPU, flat (`vector_tiles::tessellate`, the polygons of the extrusion
-/// sublayers among `kinds` raised into blocks), then given to `setVectorTileMesh`
+/// sublayers among `kinds` raised into blocks), packed and given to `vectorTileArrived`
 fn set_vector_tile(
     engine: &mut Engine,
     (id, key): (u32, u32),
@@ -1816,29 +1816,46 @@ fn set_vector_tile(
         .flat_map(|&[(a, b), (c, d)]| [a, b, c, d])
         .collect();
 
-    engine
-        .set_vector_tile_mesh(
-            id,
-            key,
-            points,
-            ring_start,
-            polygon_start,
-            feature,
-            fill_start,
-            bytemuck::cast_slice(&mesh.vertices),
-            &mesh.indices,
-            &fill_ranges,
-            mesh.prism,
-            bytemuck::cast_slice(&mesh.pieces),
-            &mesh.line_table,
-            &pairs(&mesh.line_ranges),
-            bytemuck::cast_slice(&mesh.blocks),
-            &mesh.block_indices,
-            &pairs(&mesh.block_ranges),
-            &[mesh.min.x, mesh.min.y, mesh.max.x, mesh.max.y],
-            feature_sublayer,
-        )
-        .expect("a vector tile");
+    let packed = isard_layers::vector_tiles::packed::Packed {
+        prism: mesh.prism,
+        styles: &[],
+        features: &[],
+        sublayer: feature_sublayer,
+        fill_points: points,
+        ring_start,
+        polygon_start,
+        fill_feature: feature,
+        fill_start,
+        circle_points: &[],
+        circle_feature: &[],
+        circle_start: &[],
+        vertices: bytemuck::cast_slice(&mesh.vertices),
+        indices: &mesh.indices,
+        fill_ranges: &fill_ranges,
+        pieces: bytemuck::cast_slice(&mesh.pieces),
+        line_table: &mesh.line_table,
+        line_ranges: &pairs(&mesh.line_ranges),
+        blocks: bytemuck::cast_slice(&mesh.blocks),
+        block_indices: &mesh.block_indices,
+        block_ranges: &pairs(&mesh.block_ranges),
+        bounds: &[mesh.min.x, mesh.min.y, mesh.max.x, mesh.max.y],
+        layer_names: &[],
+        layer_name_lengths: &[],
+    };
+
+    // Its styles come after it (`setVectorTileStyles`), before the frame that uploads it
+    assert!(
+        engine
+            .vector_tile_arrived(
+                id,
+                key,
+                packed.write().into(),
+                &[0, 0, 0],
+                Some(Box::new([])),
+                Vec::new()
+            )
+            .expect("a vector tile")
+    );
 }
 
 /// `vector_lines`' fill under the lines

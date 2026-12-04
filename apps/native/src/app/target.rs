@@ -3,7 +3,6 @@
 //! The same signatures as the engine's, so that the layers are written once
 
 use isard_core::view::camera::Camera;
-use isard_data::style::TileStyles;
 use isard_graphic_engine::renderer::picking::Hit;
 use isard_layers::vector_tiles::pick::PickedFeature;
 use isard_wgpu::Engine;
@@ -41,53 +40,20 @@ pub trait MapTarget {
     /// A tile asked for failed to come: asked again later (`Engine::vector_tile_failed`)
     fn vector_tile_failed(&mut self, id: u32, key: u32);
 
-    /// Installs a tile made ready (`Engine::set_vector_tile_mesh`); false, nothing installed, if it is no longer
-    /// wanted
-    ///
-    /// # Errors
-    ///
-    /// A buffer past the GPU's limits
-    #[expect(clippy::too_many_arguments, reason = "the engine's API, as the page gives it")]
-    fn set_vector_tile_mesh(
+    /// Tile `key` of vector tile layer `id` as its thread prepared and packed it, with its source tile (level, column,
+    /// row) and that tile's bytes (None: kept already), uploaded by a coming frame (`Engine::vector_tile_arrived`);
+    /// false, dropped, if it is no longer wanted
+    fn vector_tile_arrived(
         &mut self,
         id: u32,
         key: u32,
-        points: &[f64],
-        ring_start: &[u32],
-        polygon_start: &[u32],
-        polygon_feature: &[u32],
-        fill_start: &[u32],
-        vertices: &[u8],
-        indices: &[u32],
-        fill_ranges: &[u32],
-        prism: bool,
-        pieces: &[u8],
-        line_table: &[f32],
-        line_ranges: &[u32],
-        blocks: &[u8],
-        block_indices: &[u32],
-        block_ranges: &[u32],
-        bounds: &[f64],
-        feature_sublayer: &[u16],
-    ) -> Result<bool, String>;
-
-    /// The styles of tile `key`'s features of vector tile layer `id`, without patterns
-    fn set_vector_tile_styles(&mut self, id: u32, key: u32, styles: &TileStyles);
+        packed: Box<[u64]>,
+        source: ([u32; 3], Option<Box<[u8]>>),
+    ) -> bool;
 
     /// Whether vector tile layer `id` keeps the bytes of source tile `source_tile` (level, column, row)
     /// (`Engine::has_vector_tile_source`)
     fn has_vector_tile_source(&mut self, id: u32, source_tile: [u32; 3]) -> bool;
-
-    /// What tells the features of tile `key` of vector tile layer `id` apart for the picking: its source tile, that
-    /// tile's bytes (None: kept already), the source layers read, each feature's layer and index there
-    /// (`Engine::set_vector_tile_features`); false when neither the tile nor its source is there
-    fn set_vector_tile_features(
-        &mut self,
-        tile: (u32, u32),
-        source: ([u32; 3], Option<Box<[u8]>>),
-        layer_names: Vec<String>,
-        features: &[u32],
-    ) -> bool;
 
     /// Asks what is under a screen point (CSS pixels), within `radius` CSS pixels: the request's number, its answer
     /// a frame or two later (`take_pick`)
@@ -181,72 +147,22 @@ impl MapTarget for Engine {
         Engine::vector_tile_failed(self, id, key);
     }
 
-    fn set_vector_tile_mesh(
+    fn vector_tile_arrived(
         &mut self,
         id: u32,
         key: u32,
-        points: &[f64],
-        ring_start: &[u32],
-        polygon_start: &[u32],
-        polygon_feature: &[u32],
-        fill_start: &[u32],
-        vertices: &[u8],
-        indices: &[u32],
-        fill_ranges: &[u32],
-        prism: bool,
-        pieces: &[u8],
-        line_table: &[f32],
-        line_ranges: &[u32],
-        blocks: &[u8],
-        block_indices: &[u32],
-        block_ranges: &[u32],
-        bounds: &[f64],
-        feature_sublayer: &[u16],
-    ) -> Result<bool, String> {
-        Engine::set_vector_tile_mesh(
-            self,
-            id,
-            key,
-            points,
-            ring_start,
-            polygon_start,
-            polygon_feature,
-            fill_start,
-            vertices,
-            indices,
-            fill_ranges,
-            prism,
-            pieces,
-            line_table,
-            line_ranges,
-            blocks,
-            block_indices,
-            block_ranges,
-            bounds,
-            feature_sublayer,
+        packed: Box<[u64]>,
+        (source_tile, source): ([u32; 3], Option<Box<[u8]>>),
+    ) -> bool {
+        // Its only error, a source tile not of three numbers, cannot happen with an array of three
+        matches!(
+            Engine::vector_tile_arrived(self, id, key, packed, &source_tile, source, Vec::new()),
+            Ok(true)
         )
-    }
-
-    fn set_vector_tile_styles(&mut self, id: u32, key: u32, styles: &TileStyles) {
-        Engine::set_vector_tile_styles(self, id, key, &styles.to_floats(), &[]);
     }
 
     fn has_vector_tile_source(&mut self, id: u32, [z, x, y]: [u32; 3]) -> bool {
         Engine::has_vector_tile_source(self, id, z, x, y)
-    }
-
-    fn set_vector_tile_features(
-        &mut self,
-        (id, key): (u32, u32),
-        (source_tile, source): ([u32; 3], Option<Box<[u8]>>),
-        layer_names: Vec<String>,
-        features: &[u32],
-    ) -> bool {
-        // Its only error, a source tile not of three numbers, cannot happen with an array of three
-        matches!(
-            Engine::set_vector_tile_features(self, id, key, &source_tile, source, layer_names, features),
-            Ok(true)
-        )
     }
 
     fn request_pick(&mut self, x: f64, y: f64, radius: f64) -> u32 {

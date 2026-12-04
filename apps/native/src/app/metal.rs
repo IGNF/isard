@@ -13,7 +13,6 @@ use super::network::{self, Shared, Wake};
 use super::target::{MapTarget, Picked};
 use super::{Arrived, images};
 use isard_core::view::camera::{ReliefTops, View as CameraView};
-use isard_data::style::TileStyles;
 use isard_engine::host::native::{run_tasks, set_decoder, set_network};
 use isard_engine::layer::SceneLayer;
 use isard_engine::map::{FrameHooks, Layers, Map, Slot, Step};
@@ -649,8 +648,9 @@ impl Drawing {
         let moving = map.nav.moving(now);
         let view = map.nav.camera.view();
 
-        // One budget for every layer's uploads this frame
+        // One budget for every layer's uploads this frame, the vector tiles come first
         map.start_uploads();
+        let tiles_waiting = map.install_vector_tiles(self.renderer.memory(), map.uploads_until);
 
         let ctx = DrawContext {
             view: &view,
@@ -684,7 +684,7 @@ impl Drawing {
         map.keep_to_budgets();
 
         dispatch(&self.renderer, map, &view)?;
-        let loading = loading || waiting;
+        let loading = loading || waiting || tiles_waiting;
 
         map.ground.upload(gpu);
         self.backdrop.prepare(
@@ -1359,58 +1359,21 @@ impl MapTarget for Drawing {
         self.map.vector_tile_failed(id, key, now);
     }
 
-    fn set_vector_tile_mesh(
+    fn vector_tile_arrived(
         &mut self,
         id: u32,
         key: u32,
-        points: &[f64],
-        ring_start: &[u32],
-        polygon_start: &[u32],
-        polygon_feature: &[u32],
-        fill_start: &[u32],
-        vertices: &[u8],
-        indices: &[u32],
-        fill_ranges: &[u32],
-        prism: bool,
-        pieces: &[u8],
-        line_table: &[f32],
-        line_ranges: &[u32],
-        blocks: &[u8],
-        block_indices: &[u32],
-        block_ranges: &[u32],
-        bounds: &[f64],
-        feature_sublayer: &[u16],
-    ) -> Result<bool, String> {
-        self.map.set_vector_tile_mesh(
-            self.renderer.memory(),
-            (id, key),
-            &isard_engine::api::TileMesh {
-                points,
-                ring_start,
-                polygon_start,
-                polygon_feature,
-                fill_start,
-                vertices,
-                indices,
-                fill_ranges,
-                prism,
-                pieces,
-                line_table,
-                line_ranges,
-                blocks,
-                block_indices,
-                block_ranges,
-                bounds,
-                feature_sublayer,
-            },
-        )
-    }
+        packed: Box<[u64]>,
+        (source_tile, source): ([u32; 3], Option<Box<[u8]>>),
+    ) -> bool {
+        let tile = isard_engine::api::ArrivedTile {
+            packed,
+            source: (source_tile, source.map(Arc::from)),
+            places: Vec::new(),
+            restyled: None,
+        };
 
-    fn set_vector_tile_styles(&mut self, id: u32, key: u32, styles: &TileStyles) {
-        let texels = isard_graphic_engine::renderer::feature_texels(styles, &[]);
-
-        self.map
-            .set_vector_tile_texels(self.renderer.memory(), (id, key), &texels);
+        self.map.vector_tile_arrived(id, key, tile)
     }
 
     fn add_symbols(&mut self) -> Result<u32, String> {
@@ -1492,17 +1455,6 @@ impl MapTarget for Drawing {
 
     fn has_vector_tile_source(&mut self, id: u32, source_tile: [u32; 3]) -> bool {
         self.map.has_vector_tile_source(id, source_tile)
-    }
-
-    fn set_vector_tile_features(
-        &mut self,
-        tile: (u32, u32),
-        (source_tile, source): ([u32; 3], Option<Box<[u8]>>),
-        layer_names: Vec<String>,
-        features: &[u32],
-    ) -> bool {
-        self.map
-            .set_vector_tile_features(tile, (source_tile, source.map(Arc::from)), layer_names, features)
     }
 
     // Drawn after the next frame, with its lists

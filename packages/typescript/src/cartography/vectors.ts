@@ -17,11 +17,6 @@ import type { RasterLayer } from './raster.ts';
 /** The properties of a picked feature, with the style layer that drew it */
 export type VectorFeature = Feature<Record<string, unknown>> & { layer: string; sourceLayer: string | undefined };
 
-/** The main thread's time a frame gives to uploading tiles (ms): tiles arriving together are uploaded over several
- * frames, not all in the one (copying a tile's buffers to the GPU takes milliseconds). The engine's `UPLOAD_MS`
- * (`isard_graphic_engine::renderer::frame`), the other layers' total, until the vector tiles arrive in Rust */
-const UPLOAD_MS = 4;
-
 /** A tile the engine holds, by its key there */
 interface Tile {
   /** Its level, column and row */
@@ -44,14 +39,8 @@ export class VectorLayer extends Layer {
   /** The tiles the engine holds, drawn or kept out of view, by their key there; told when it lets one go
    * (`forgetTile`) */
   private readonly tiles = new Map<number, Tile>();
-  /** The tiles waiting for their upload (`UPLOAD_MS` a frame), by key, each with what resolves its `setTile` */
-  private readonly queue = new Map<
-    number,
-    { tile: Tile['tile']; vectors: TileVectors; uploaded: (installed: boolean) => void }
-  >();
   /** How the engine streams its tiles, sent again to an engine made anew */
   private loading: VectorTileLoading | undefined;
-  private flushing = false;
   /** The style layers drawn, in order (the tiles' sublayers) */
   private styleLayers: readonly StyleLayer[] = [];
   /** Per style layer, whether its lines glow at night (the `streets` option); empty: the streets (`isStreet`) */
@@ -183,95 +172,40 @@ export class VectorLayer extends Layer {
     this.map.requestRender();
   }
 
-  /** @internal Adds or replaces tile `key` (`tile` its level, column and row), cut by the workers (and made ready for
-   * the GPU there, with its mesh): uploaded on a coming frame, within its share of the frame (`UPLOAD_MS`); resolves
-   * once it is (true), or once dropped meanwhile or no longer wanted by the engine (false) */
-  setTile(key: number, tile: Tile['tile'], vectors: TileVectors): Promise<boolean> {
-    if (this.removed) return Promise.resolve(false);
-    // The map not idle until it is uploaded
-    return this.map.track(
-      new Promise((uploaded) => {
-        // A newer cut of a tile still waiting takes its place
-        this.queue.get(key)?.uploaded(false);
-        this.queue.set(key, { tile, vectors, uploaded });
-        this.flushSoon();
-      }),
-    );
-  }
+  /** @internal Adds or replaces tile `key` (`tile` its level, column and row), prepared by the workers: the engine
+  * uploads it on a coming frame, within the frame's budget; whether it took it (not if it no longer wants it) */
+  setTile(key: number, tile: Tile['tile'], vectors: TileVectors, places: Float32Array): boolean {
+    if (this.id < 0) return false;
 
-  /** @internal Tile `key` no longer wanted: dropped if it waits for its upload */
-  cancelTile(key: number): void {
-    this.queue.get(key)?.uploaded(false);
-    this.queue.delete(key);
+    const { packed, source } = vectors;
+    // Its source tile's bytes given once, kept by the engine for the tiles cut from it (the picking reads there)
+    const taken = this.map.engine.vectorTileArrived(
+      this.id,
+      key,
+      packed,
+      Uint32Array.from(source.tile),
+      source.bytes,
+      places,
+    );
+
+    // Its geometry, styles and the bytes its features are read from are the engine's only (an engine made anew asks
+    // the tiles again)
+    if (taken) this.tiles.set(key, { tile });
+    this.map.requestRender();
+
+    return taken;
   }
 
   /** @internal The engine let go of tile `key`: what picking kept of it goes too */
   forgetTile(key: number): void {
-    this.cancelTile(key);
     this.tiles.delete(key);
   }
 
-  /** Uploads the waiting tiles on the next frame */
-  private flushSoon(): void {
-    if (this.flushing) return;
-    this.flushing = true;
-    requestAnimationFrame(() => {
-      this.flushing = false;
-      this.flush();
-    });
-  }
-
-  /** Uploads waiting tiles for `UPLOAD_MS` at most (one at least), the rest on the next frames; a tile's `setTile`
-   * resolves once it is there */
-  private flush(): void {
-    // Removed meanwhile, or between two engines (the new one asks for the tiles again)
-    if (this.id < 0) return;
-
-    const start = performance.now();
-
-    for (const [key, waiting] of this.queue) {
-      this.queue.delete(key);
-      waiting.uploaded(this.upload(key, waiting.tile, waiting.vectors));
-      if (performance.now() - start > UPLOAD_MS) break;
-    }
-    if (this.queue.size > 0) this.flushSoon();
-    this.map.requestRender();
-  }
-
-  /** Sends a tile to the engine (its blocks whole, mapped at their buffer's creation); whether the engine took it
-   * (not if it no longer wants it) */
-  private upload(key: number, tile: Tile['tile'], vectors: TileVectors): boolean {
-    const { source } = vectors;
-
-    // Cut without its source tile's bytes, which the engine let go meanwhile: asked for again, with them
-    if (!source.bytes && !this.hasSource(source.tile)) {
-      this.tileFailed(key);
-
-      return false;
-    }
-    if (!this.sendTile(this.map.engine, this.id, key, vectors)) return false;
-
-    // Its geometry, styles and the bytes its features are read from are the engine's only (an engine made anew asks
-    // the tiles again)
-    this.tiles.set(key, { tile });
-
-    return true;
-  }
-
   /** @internal New styles of a tile's features, as the workers evaluated them (the same features: the engine ignores
-   * others), their patterns' places in the icon atlas (`patternPlaces`) */
+   * others), their patterns' places in the icon atlas (`patternPlaces`); a tile waiting for its upload in the engine
+   * takes them with it */
   setTileStyles(key: number, tile: Tile['tile'], styles: Float32Array, places: Float32Array): void {
     const same = (other: Tile['tile'] | undefined) => other?.every((n, i) => n === tile[i]) === true;
-    const waiting = this.queue.get(key);
-
-    // Not uploaded yet: uploaded with them (the key may have gone to another tile meanwhile)
-    if (waiting) {
-      if (!same(waiting.tile)) return;
-      waiting.vectors.styles = styles;
-      waiting.vectors.places = places;
-
-      return;
-    }
 
     if (!same(this.tiles.get(key)?.tile)) return;
     this.map.engine.setVectorTileStyles(this.id, key, styles, places);
@@ -283,12 +217,8 @@ export class VectorLayer extends Layer {
     this.dispose();
   }
 
-  /** @internal The tiles waiting resolved (dropped), none held */
+  /** @internal None of its tiles held */
   override dispose(): void {
-    this.queue.forEach((waiting) => {
-      waiting.uploaded(false);
-    });
-    this.queue.clear();
     this.tiles.clear();
   }
 
@@ -356,40 +286,6 @@ export class VectorLayer extends Layer {
   /** Whether it shows at all, and whether its fills and lines are drawn by its draped companion instead */
   private sendShown(engine: Engine, id: number): void {
     engine.setVectorLayerShown(id, this.shown, this.draped !== undefined);
-  }
-
-  /** A tile to the engine: its mesh uploaded as the workers made it; whether the engine took it */
-  private sendTile(engine: Engine, id: number, key: number, vectors: TileVectors): boolean {
-    const { fills, circles, styles, places, sublayer, mesh, source, layerNames, features } = vectors;
-    const installed = engine.setVectorTileMesh(
-      id,
-      key,
-      fills.points,
-      fills.ringStart,
-      fills.polygonStart,
-      fills.feature,
-      fills.fillStart,
-      mesh.vertices,
-      mesh.indices,
-      mesh.fillRanges,
-      mesh.prism,
-      mesh.pieces,
-      mesh.lineTable,
-      mesh.lineRanges,
-      mesh.blocks,
-      mesh.blockIndices,
-      mesh.blockRanges,
-      mesh.bounds,
-      sublayer,
-    );
-    if (!installed) return false;
-    // Its source tile's bytes, given once, kept by the engine for the tiles cut from it (the picking reads there)
-    engine.setVectorTileFeatures(id, key, Uint32Array.from(source.tile), source.bytes, layerNames, features);
-    // The circles' points, once the tile is there
-    if (circles) engine.setVectorTilePoints(id, key, circles.points, circles.feature, circles.circleStart);
-    engine.setVectorTileStyles(id, key, styles, places ?? new Float32Array());
-
-    return true;
   }
 
   /** @internal */

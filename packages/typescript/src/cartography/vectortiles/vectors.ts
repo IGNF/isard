@@ -7,7 +7,7 @@
 
 import type { RoofMode } from '../../city/roofs.ts';
 import { tilesetCoverage } from '../../city/tileset.ts';
-import type { BasemapWork, Priority, TileVectors } from '../../decoding/basemap/protocol.ts';
+import type { BasemapWork, Priority } from '../../decoding/basemap/protocol.ts';
 import { loadedEngine } from '../../engine-loader.ts';
 import { type StyleLayer, vectorKind } from '../../style/vectorstyle.ts';
 import type { Drape, Placement, Quality, Tiles3dOptions } from '../../types.ts';
@@ -208,8 +208,8 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
   /** The requests of the tiles the engine asked for, by its key, each aborted if the engine cancels it */
   const inFlight = new Map<number, AbortController>();
 
-  /** Downloads tile `tile` and has it cut by the workers, then uploaded under the engine's key `key`; a failure told to
-   * the engine, which asks for it again after a pause */
+  /** Downloads tile `tile` and has it cut by the workers, then handed to the engine under its key `key`, which uploads
+   * it; a failure told to the engine, which asks for it again after a pause */
   const loadTile = async (key: number, tile: TileTriple, urgent: boolean) => {
     const controller = new AbortController();
     // A tile cut under a style changed meanwhile is restyled once it is there
@@ -237,23 +237,10 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
 
         return;
       }
-      if (!(await uploadTile(key, tile, answer.vectors))) return;
+      if (!vector.setTile(key, tile, answer.vectors, placed(answer.vectors.patterns))) return;
       if (style !== state.style) await restyleTile(await state.renderer, key, tile);
     } finally {
       if (inFlight.get(key) === controller) inFlight.delete(key);
-    }
-  };
-
-  /** Uploads tile `key` as the workers cut it: whether the engine took it. The engine refusing it (a buffer past the
-   * GPU's limits) is reported, the tile asked for again later */
-  const uploadTile = async (key: number, tile: TileTriple, vectors: TileVectors): Promise<boolean> => {
-    try {
-      return await vector.setTile(key, tile, { ...vectors, places: placed(vectors.patterns) });
-    } catch (error) {
-      console.warn('isard: a vector tile not drawn', error);
-      vector.tileFailed(key);
-
-      return false;
     }
   };
 
@@ -266,7 +253,6 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     cancel: (key) => {
       inFlight.get(key)?.abort();
       inFlight.delete(key);
-      vector.cancelTile(key);
     },
     unload: (key) => {
       vector.forgetTile(key);

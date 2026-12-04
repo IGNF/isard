@@ -12,11 +12,13 @@
 //! - `mesh`: the cut tile made ready for the GPU (fills triangulated, lines in pieces, buildings extruded)
 //! - `pick`: a picked feature read from its source tile's bytes, kept engine-side with the tile
 //! - `prepare`: the task that prepares a tile for the engine in one call: read, styled, cut, made ready for the GPU
+//! - `packed`: a prepared tile in one buffer, handed to the engine in one call and read there without a copy
 
 pub mod cut;
 pub mod download;
 pub mod mesh;
 pub mod mvt;
+pub mod packed;
 pub mod pick;
 pub mod prepare;
 pub mod rules;

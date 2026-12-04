@@ -285,6 +285,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   former TypeScript reading on Positron, Liberty, PLAN IGN grey and a closed network
   (`tests/fixtures/vector-layer-rules.json`).
 
+- A vector tile comes to the engine in one call (`vectorTileArrived`): the basemap worker packs what it prepared into
+  one buffer (`isard_layers::vector_tiles::packed`), the page hands it over as it is, and the engine uploads the
+  tiles waiting within the frame's upload budget (`renderer::frame::UPLOAD_MS`), a tile whose source bytes were let go
+  asked for again there; the native application's threads hand theirs over the same way. Deleted: the page's upload
+  queue and its `UPLOAD_MS`, `setVectorTileMesh` and its nineteen arguments, `setVectorTileFeatures`,
+  `setVectorTilePoints`, the worker's per-array views (`preparedVectorTileArrays`).
+
 ### Fixed
 
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between

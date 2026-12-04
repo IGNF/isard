@@ -120,8 +120,11 @@ impl Engine {
         let (now, moving) = self.camera_motion();
         let (preload, redraw) = (self.preload_view(), self.redraw.clone());
 
-        // One budget for every layer's uploads this frame (an eye's frame its own)
+        // One budget for every layer's uploads this frame (an eye's frame its own), the vector tiles come first
         self.map.start_uploads();
+        let tiles_waiting = self
+            .map
+            .install_vector_tiles(&self.shared.memory, self.map.uploads_until);
 
         let ctx = DrawContext {
             view,
@@ -236,7 +239,7 @@ impl Engine {
         #[cfg(target_arch = "wasm32")]
         self.send_vector_tile_work();
 
-        loading
+        loading || tiles_waiting
     }
 }
 
