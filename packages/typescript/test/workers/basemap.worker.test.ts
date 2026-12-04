@@ -6,11 +6,15 @@ import { FURNITURE, PLACED_NUMBERS } from '../../src/city/placed.ts';
 import { scatter } from '../../src/city/worker/trees.ts';
 import { besideLine, lineAnchors, lineBetween, mergeLines } from '../../src/decoding/basemap/lines.ts';
 import { recoverFromTrap } from '../../src/decoding/basemap/module.ts';
-import type { BasemapRequest, BasemapResponse, BasemapWork } from '../../src/decoding/basemap/protocol.ts';
+import type { BasemapRequest, BasemapResponse, BasemapWork, TileVectors } from '../../src/decoding/basemap/protocol.ts';
 import { cacheShare, image } from '../../src/decoding/basemap/tiles.ts';
 import type { StyleLayer } from '../../src/style/vectorstyle.ts';
 import { readVectorTile, vectorTilesMemory } from '../../src/wasm/isard_vector_tiles.js';
+import { unpacked } from '../decoding/packed-tile.ts';
 import { setGlobals } from '../shared/fakes.ts';
+
+/** A worker's prepared tile read back into its arrays, with its patterns */
+const tileOf = ({ packed, patterns }: TileVectors) => ({ ...unpacked(packed), patterns });
 
 // ── A vector tile writer (protobuf) ──
 
@@ -901,7 +905,7 @@ describe('polygons', () => {
     // Its bytes read and kept by the worker first
     const first = await ask({ type: 'vectors', key, z: 2, x: 3, y: 2 });
 
-    expect('vectors' in first && first.vectors.sublayer.length).toBe(1);
+    expect('vectors' in first && tileOf(first.vectors).sublayer.length).toBe(1);
 
     const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
 
@@ -917,7 +921,7 @@ describe('polygons', () => {
     // Asked again (the page's backoff, `TileRequests`): its style compiled again in the new instance, the tile there
     const again = await ask({ type: 'vectors', key, z: 2, x: 3, y: 2 });
 
-    expect('vectors' in again && Array.from(again.vectors.features)).toEqual([0, 0]);
+    expect('vectors' in again && Array.from(tileOf(again.vectors).features)).toEqual([0, 0]);
   });
 });
 
@@ -964,7 +968,7 @@ describe('vectors', () => {
       },
     ]);
     const answer = await ask({ type: 'vectors', key, z: 1, x: 1, y: 0 });
-    const tile = 'vectors' in answer ? answer.vectors : undefined;
+    const tile = 'vectors' in answer ? tileOf(answer.vectors) : undefined;
 
     // The background, the building, the road: one styled feature each, numbered layer after layer
     // Per styled feature its layer and index there, a background's layer past the layers
@@ -1004,8 +1008,8 @@ describe('vectors', () => {
 
     const flat = await ask({ type: 'vectors', key, z: 14, x: 8192, y: 5000 });
     const prism = await ask({ type: 'vectors', key, z: 14, x: 8192, y: 5000, prism: true });
-    const mesh = 'vectors' in flat ? flat.vectors.mesh : undefined;
-    const walls = 'vectors' in prism ? prism.vectors.mesh : undefined;
+    const mesh = 'vectors' in flat ? tileOf(flat.vectors).mesh : undefined;
+    const walls = 'vectors' in prism ? tileOf(prism.vectors).mesh : undefined;
 
     // One square: its 4 vertices (24 bytes each) and 2 triangles, all of the building's feature
     expect(mesh?.vertices.length).toBe(4 * 24);
@@ -1047,7 +1051,7 @@ describe('vectors', () => {
     const vectorsOf = async (z: number, x: number, y: number, deepest?: number) => {
       const answer = await ask({ type: 'vectors', key, z, x, y, ...(deepest === undefined ? {} : { deepest }) });
 
-      return 'vectors' in answer ? answer.vectors : undefined;
+      return 'vectors' in answer ? tileOf(answer.vectors) : undefined;
     };
     const polygonsOf = (t: Awaited<ReturnType<typeof vectorsOf>>) => (t?.fills.polygonStart.length ?? 1) - 1;
     const source = await vectorsOf(14, 8300, 5010);
@@ -1085,7 +1089,7 @@ describe('vectors', () => {
       },
     ]);
     const answer = await ask({ type: 'vectors', key, z: 14, x: 8301, y: 5011 });
-    const tile = 'vectors' in answer ? answer.vectors : undefined;
+    const tile = 'vectors' in answer ? tileOf(answer.vectors) : undefined;
 
     // Its point in Mercator, its sublayer's points from 0 to 1
     expect([...(tile?.circles?.points ?? [])]).toEqual([(8301 + 0.25) / 2 ** 14, (5011 + 0.5) / 2 ** 14]);
@@ -1115,7 +1119,7 @@ describe('vectors', () => {
       },
     ]);
     const answer = await ask({ type: 'vectors', key, z: 14, x: 8302, y: 5012 });
-    const tile = 'vectors' in answer ? answer.vectors : undefined;
+    const tile = 'vectors' in answer ? tileOf(answer.vectors) : undefined;
 
     expect(tile?.patterns).toEqual(['dots', 'bricks']);
 
@@ -1148,7 +1152,7 @@ describe('vectors', () => {
       },
     ]);
     const answer = await ask({ type: 'vectors', key, z: 3, x: 4, y: 2 });
-    const tile = 'vectors' in answer ? answer.vectors : undefined;
+    const tile = 'vectors' in answer ? tileOf(answer.vectors) : undefined;
     // Two styled features: the fill, then its outline (the same feature, the same sublayer)
     expect(Array.from(tile?.features ?? [])).toEqual([0, 0, 0, 0]);
     expect([...(tile?.sublayer ?? [])]).toEqual([0, 0]);
@@ -1186,7 +1190,7 @@ describe('vectors', () => {
     ]);
 
     const answer = await ask({ type: 'vectors', key, z: 14, x: 8192, y: 5001 });
-    const tile = 'vectors' in answer ? answer.vectors : undefined;
+    const tile = 'vectors' in answer ? tileOf(answer.vectors) : undefined;
     // Raised, not filled: its fill ranges empty, its blocks a roof and four walls
     const mesh = tile?.mesh;
 
@@ -1225,7 +1229,7 @@ describe('vectors', () => {
     ]);
 
     const answer = await ask({ type: 'vectors', key, z: 14, x: 8192, y: 5002, roofs: 'generated' });
-    const tile = 'vectors' in answer ? answer.vectors : undefined;
+    const tile = 'vectors' in answer ? tileOf(answer.vectors) : undefined;
 
     // More triangles than two flat roofs over their walls (a roof and four walls each: `isard-layers`'s tests say how
     // a roof is built, a cut building's over its whole outline)
@@ -1258,11 +1262,11 @@ describe('vectors', () => {
     const [over, beside] = [await cut([0.004, -85, 0.008, 85]), await cut([0.01, -85, 0.02, 85])];
     const overStyles = await cut([0.004, -85, 0.008, 85], true);
 
-    expect('vectors' in over ? over.vectors.features.length : -1).toBe(0);
-    expect('vectors' in beside ? beside.vectors.features.length : -1).toBe(2);
+    expect('vectors' in over ? tileOf(over.vectors).features.length : -1).toBe(0);
+    expect('vectors' in beside ? tileOf(beside.vectors).features.length : -1).toBe(2);
     // Its styles alone left out the same way: they number the same features
     expect('styles' in overStyles ? overStyles.styles.length : -1).toBe(
-      'vectors' in over ? over.vectors.styles.length : -2,
+      'vectors' in over ? tileOf(over.vectors).styles.length : -2,
     );
   });
 

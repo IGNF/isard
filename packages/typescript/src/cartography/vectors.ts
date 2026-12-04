@@ -173,7 +173,7 @@ export class VectorLayer extends Layer {
   }
 
   /** @internal Adds or replaces tile `key` (`tile` its level, column and row), prepared by the workers: the engine
-  * uploads it on a coming frame, within the frame's budget; whether it took it (not if it no longer wants it) */
+   * uploads it on a coming frame, within the frame's budget; whether it took it (not if it no longer wants it) */
   setTile(key: number, tile: Tile['tile'], vectors: TileVectors, places: Float32Array): boolean {
     if (this.id < 0) return false;
 

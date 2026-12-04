@@ -66,7 +66,6 @@ describe('vectors', () => {
     source: { tile: [0, 0, 0], bytes: new Uint8Array(4) },
   });
 
-
   /** A VectorTiles on a fake map and engine, its geometry layer, its worker and what was sent to the engine */
   const harness = () => {
     const workers: FakeWorker[] = [];
@@ -377,7 +376,11 @@ describe('vectors', () => {
 
     // Its buffer handed to the engine in one call, as the workers packed it
     expect(sent?.[2]).toBe(vectors.packed);
-    expect(calls.filter(([n]) => n.startsWith('setVectorTile') && n !== 'setVectorTileLoading' && n !== 'setVectorTileLoader')).toEqual([]);
+    expect(
+      calls.filter(
+        ([n]) => n.startsWith('setVectorTile') && n !== 'setVectorTileLoading' && n !== 'setVectorTileLoader',
+      ),
+    ).toEqual([]);
     // The geometry and the bytes its features are read from are the engine's now: only its place kept with the tile
     expect(Object.keys((vector as unknown as { tiles: Map<number, object> }).tiles.get(0) ?? {})).toEqual(['tile']);
     tiles.remove();

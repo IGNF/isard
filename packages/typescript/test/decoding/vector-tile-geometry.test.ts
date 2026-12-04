@@ -7,6 +7,7 @@ import { vectorTilesModule } from '../../src/decoding/basemap/module.ts';
 import { renderers } from '../../src/decoding/basemap/tiles.ts';
 import { vectorKind } from '../../src/style/vectorstyle.ts';
 import initVectorTiles from '../../src/wasm/isard_vector_tiles.js';
+import { unpacked } from './packed-tile.ts';
 import { type Fingerprint, fingerprint } from './vector-tile-geometry-fingerprint.ts';
 
 /** The characterization (`tests/fixtures/vector-tile-geometry.json`, recorded on the former TypeScript cut at main
@@ -84,11 +85,12 @@ describe('the geometry of a vector tile, characterized (tests/fixtures/vector-ti
       prism: c.prism,
     };
     // Prepared by the vector tiles module in one call, as the worker's `vectors` job does
-    const tile = await tileVectors(renderer as never, { ...work, id: 1 } as never);
+    const prepared = await tileVectors(renderer as never, { ...work, id: 1 } as never);
 
-    expect(tile).toBeDefined();
-    if (!tile) return;
+    expect(prepared).toBeDefined();
+    if (!prepared) return;
 
+    const tile = unpacked(prepared.packed);
     const { fills, circles, mesh } = tile;
 
     // What the engine is given: the polygons (picked and drawn over the relief), the circles, the features' sublayers

@@ -274,11 +274,13 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     state.renderer = state.renderer.then(({ key }) => context.renderer(() => false, cut(list), key));
     vector.forgetKeptTiles();
 
+    // The tiles there now; one arriving from here on was cut under the former style and restyles itself (`loadTile`)
+    const drawn = vector.drawnTiles();
     const renderer = await state.renderer;
 
     setStyleLayers(list);
     drape(list);
-    await Promise.all(vector.drawnTiles().map(([key, { tile }]) => restyleTile(renderer, key, tile)));
+    await Promise.all(drawn.map(([key, { tile }]) => restyleTile(renderer, key, tile)));
   };
 
   vector.restyle = (id, group, name, value) => {
