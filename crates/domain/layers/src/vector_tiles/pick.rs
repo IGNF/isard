@@ -6,13 +6,13 @@
 use super::mvt::{self, Value};
 use std::sync::Arc;
 
-/// What a tile kept engine-side needs to tell its features apart: its source tile's URL and bytes, the names of the source's
+/// What a tile kept engine-side needs to tell its features apart: its source tile's level, column, row and bytes, the names of the source's
 /// layers its style read (`PreparedTile::layer_names`), and each styled feature's layer and feature in them (the column
 /// `features` of `prepare`, two numbers a feature; a background's past the layers)
 #[derive(Clone, Debug, Default)]
 pub struct TileFeatures {
-    /// The source tile's URL, which tells the tiles cut from the same source tile
-    pub source_url: String,
+    /// The source tile's level, column and row, which tell the tiles cut from the same source tile
+    pub source_tile: [u32; 3],
     /// The source tile's MVT bytes, shared by the tiles cut from it
     pub source: Arc<[u8]>,
     /// The source's layers read, by their index in `features`
@@ -64,8 +64,10 @@ impl TileFeatures {
         let Some(name) = self.layer_names.get(layer as usize) else {
             return Ok(None);
         };
-        let layers = mvt::decode_without_geometry(&self.source, |n| n == name)?;
-        let Some(read) = layers.first().and_then(|l| l.feature(feature as usize)) else {
+        let Some(layer) = mvt::decode_one_feature(&self.source, name, feature as usize)? else {
+            return Ok(None);
+        };
+        let Some(read) = layer.feature(0) else {
             return Ok(None);
         };
 
@@ -112,7 +114,7 @@ mod tests {
             .find(|(_, l)| l.len() > 1)
             .expect("a layer of features");
         let tile = TileFeatures {
-            source_url: String::new(),
+            source_tile: [0; 3],
             source: bytes.as_slice().into(),
             layer_names: layers.iter().map(|l| l.name.clone()).collect(),
             features: vec![l as u32, 1],
@@ -132,7 +134,7 @@ mod tests {
     #[test]
     fn a_background_or_a_number_past_the_features_is_no_feature() {
         let tile = TileFeatures {
-            source_url: String::new(),
+            source_tile: [0; 3],
             source: recorded_tile().into(),
             layer_names: vec!["water".to_owned()],
             features: vec![u32::MAX, 0],
@@ -145,7 +147,7 @@ mod tests {
     #[test]
     fn a_malformed_source_is_an_error() {
         let tile = TileFeatures {
-            source_url: String::new(),
+            source_tile: [0; 3],
             source: Arc::from(&[0x1a, 0xff, 0xff, 0xff, 0xff, 0x0f][..]),
             layer_names: vec!["water".to_owned()],
             features: vec![0, 0],

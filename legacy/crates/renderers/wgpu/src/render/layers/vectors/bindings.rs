@@ -162,32 +162,42 @@ impl Engine {
     }
 
     /// What tells the features of tile `key` of a vector tile layer apart for the picking, after `setVectorTileMesh`:
-    /// its source tile's URL and MVT bytes (undefined: kept already, `hasVectorTileSource`), the source layers its style
-    /// read and each feature's layer and index there (two numbers a feature, the vector tiles module's `features`);
-    /// false when neither the tile nor its source is there (let go meanwhile)
+    /// its source tile's level, column and row and its MVT bytes (undefined: kept already, `hasVectorTileSource`), the
+    /// source layers its style read and each feature's layer and index there (two numbers a feature, the vector tiles
+    /// module's `features`); false when neither the tile nor its source is there (let go meanwhile)
+    ///
+    /// # Errors
+    ///
+    /// `sourceTile` is not three numbers
     #[wasm_bindgen(js_name = setVectorTileFeatures)]
     pub fn set_vector_tile_features(
         &mut self,
         id: u32,
         key: u32,
-        source_url: &str,
+        source_tile: &[u32],
         source: Option<Box<[u8]>>,
         layer_names: Vec<String>,
         features: &[u32],
-    ) -> bool {
-        self.map.set_vector_tile_features(
+    ) -> Result<bool, crate::host::Error> {
+        let &[z, x, y] = source_tile else {
+            return Err(crate::host::Error::from(
+                "setVectorTileFeatures: the source tile is three numbers, its level, column and row".to_owned(),
+            ));
+        };
+
+        Ok(self.map.set_vector_tile_features(
             (id, key),
-            (source_url, source.map(std::sync::Arc::from)),
+            ([z, x, y], source.map(std::sync::Arc::from)),
             layer_names,
             features,
-        )
+        ))
     }
 
-    /// Whether a vector tile layer keeps the source tile at `sourceUrl` (a tile cut from it is there): its bytes need
-    /// not be given again (`setVectorTileFeatures`)
+    /// Whether a vector tile layer keeps the bytes of its source tile at level `z`, column `x`, row `y` (a tile cut from
+    /// it is there): they need not be given again (`setVectorTileFeatures`)
     #[wasm_bindgen(js_name = hasVectorTileSource)]
-    pub fn has_vector_tile_source(&mut self, id: u32, source_url: &str) -> bool {
-        self.map.has_vector_tile_source(id, source_url)
+    pub fn has_vector_tile_source(&mut self, id: u32, z: u32, x: u32, y: u32) -> bool {
+        self.map.has_vector_tile_source(id, [z, x, y])
     }
 
     /// Streams the tiles of a vector tile layer from now on: those of levels `first_level` (the source's first with

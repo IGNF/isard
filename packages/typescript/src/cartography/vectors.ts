@@ -194,6 +194,12 @@ export class VectorLayer extends Layer {
     if (this.id >= 0) this.map.engine.forgetVectorTiles(this.id, false);
   }
 
+  /** @internal Whether the engine keeps the bytes of source tile `tile` (level, column, row): a tile cut from it need
+   * not bring them */
+  hasSource([z, x, y]: Tile['tile']): boolean {
+    return this.id >= 0 && this.map.engine.hasVectorTileSource(this.id, z, x, y);
+  }
+
   /** @internal Tile `key` failed to come: the engine asks for it again after a pause */
   tileFailed(key: number): void {
     if (this.id >= 0) this.map.engine.vectorTileFailed(this.id, key);
@@ -264,6 +270,14 @@ export class VectorLayer extends Layer {
   /** Sends a tile to the engine (its blocks whole, mapped at their buffer's creation); whether the engine took it
    * (not if it no longer wants it) */
   private upload(key: number, tile: Tile['tile'], vectors: TileVectors): boolean {
+    const { source } = vectors;
+
+    // Cut without its source tile's bytes, which the engine let go meanwhile: asked for again, with them
+    if (!source.bytes && !this.hasSource(source.tile)) {
+      this.tileFailed(key);
+
+      return false;
+    }
     if (!this.sendTile(this.map.engine, this.id, key, vectors)) return false;
 
     // Its geometry, styles and the bytes its features are read from are the engine's only (an engine made anew asks
@@ -407,15 +421,8 @@ export class VectorLayer extends Layer {
       sublayer,
     );
     if (!installed) return false;
-    // Its source tile's bytes given once, kept by the engine for the tiles cut from it (the picking reads there)
-    engine.setVectorTileFeatures(
-      id,
-      key,
-      source.url,
-      engine.hasVectorTileSource(id, source.url) ? undefined : source.bytes,
-      layerNames,
-      features,
-    );
+    // Its source tile's bytes, given once, kept by the engine for the tiles cut from it (the picking reads there)
+    engine.setVectorTileFeatures(id, key, Uint32Array.from(source.tile), source.bytes, layerNames, features);
     // The circles' points, once the tile is there
     if (circles) engine.setVectorTilePoints(id, key, circles.points, circles.feature, circles.circleStart);
     engine.setVectorTileStyles(id, key, styles, places ?? new Float32Array());

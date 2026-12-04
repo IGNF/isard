@@ -11,6 +11,7 @@
 //! panic: a field cut short, a property past its layer's keys or values, a geometry's command past its coordinates.
 
 use isard_graphic_engine::formats::protobuf::{self, Reader, Varints, Wire, zigzag};
+use std::borrow::Cow;
 use std::fmt;
 
 /// Why a tile cannot be read
@@ -145,6 +146,26 @@ pub struct TileLayer {
 }
 
 impl TileLayer {
+    /// A layer without name or feature, of the specification's default extent, before it is read
+    fn empty() -> Self {
+        Self {
+            name: String::new(),
+            extent: 4096,
+            geometry_types: Vec::new(),
+            ids: Vec::new(),
+            points: Vec::new(),
+            point_list_start: Vec::new(),
+            feature_list_start: Vec::new(),
+            tags: Vec::new(),
+            feature_tag_start: Vec::new(),
+            text: String::new(),
+            key_text: Vec::new(),
+            value_types: Vec::new(),
+            value_numbers: Vec::new(),
+            value_text: Vec::new(),
+        }
+    }
+
     /// Its number of features
     #[must_use]
     pub fn len(&self) -> usize {
@@ -360,37 +381,98 @@ fn read_tile(bytes: &[u8], wanted: impl Fn(&str) -> bool, geometry: bool) -> Res
     Ok(layers)
 }
 
+/// The feature `index` of the layer `name`, without its geometry, read alone: the other layers are skipped after their
+/// name, the other features of its layer without being read, and only the keys and values it uses are kept. What a
+/// pick reads of a tile. The layer returned holds that one feature, at index 0; None if the tile has no such feature.
+///
+/// # Errors
+///
+/// The tile is malformed where it was read (`Error`)
+pub fn decode_one_feature(bytes: &[u8], name: &str, index: usize) -> Result<Option<TileLayer>, Error> {
+    if u32::try_from(bytes.len()).is_err() {
+        return Err(Error::TileTooLarge);
+    }
+
+    let mut reader = Reader::new(bytes);
+
+    while let Some((number, value)) = reader.field()? {
+        if let (3, Wire::Bytes(layer)) = (number, value)
+            && layer_name(layer)? == name
+        {
+            return read_one_feature(layer, index);
+        }
+    }
+
+    Ok(None)
+}
+
 /// A layer's name, read before the rest of it
-fn layer_name(bytes: &[u8]) -> Result<String, Error> {
+fn layer_name(bytes: &[u8]) -> Result<Cow<'_, str>, Error> {
     let mut reader = Reader::new(bytes);
 
     while let Some((number, value)) = reader.field()? {
         if let (1, Wire::Bytes(name)) = (number, value) {
-            return Ok(String::from_utf8_lossy(name).into_owned());
+            return Ok(String::from_utf8_lossy(name));
         }
     }
 
-    Ok(String::new())
+    Ok(Cow::Borrowed(""))
+}
+
+/// The layer's feature `index` alone (`decode_one_feature`): its keys and values, still bytes, are kept aside while
+/// the layer is walked, then only the ones its properties name are read, numbered again from 0
+fn read_one_feature(bytes: &[u8], index: usize) -> Result<Option<TileLayer>, Error> {
+    let mut reader = Reader::new(bytes);
+    let (mut keys, mut values, mut feature, mut features) = (Vec::new(), Vec::new(), None, 0);
+    let mut layer = TileLayer::empty();
+
+    while let Some((number, value)) = reader.field()? {
+        match (number, value) {
+            (1, Wire::Bytes(name)) => layer.name = String::from_utf8_lossy(name).into_owned(),
+            (2, Wire::Bytes(bytes)) => {
+                if features == index {
+                    feature = Some(bytes);
+                }
+                features += 1;
+            }
+            (3, Wire::Bytes(key)) => keys.push(key),
+            (4, Wire::Bytes(value)) => values.push(value),
+            (5, Wire::Varint(extent)) => layer.extent = u32::try_from(extent).map_err(|_| Error::NumberTooLarge)?,
+            _ => {}
+        }
+    }
+
+    let Some(feature) = feature else {
+        return Ok(None);
+    };
+
+    read_feature(feature, &mut layer, false)?;
+
+    // The feature's properties, as indices of the whole layer's keys and values, become indices of the ones kept
+    let tags = std::mem::take(&mut layer.tags);
+
+    for [key, value] in tags {
+        let (Some(key), Some(value)) = (keys.get(key as usize), values.get(value as usize)) else {
+            return Err(Error::PropertyOutOfRange { layer: layer.name });
+        };
+        let range = push_text(&mut layer.text, key);
+
+        layer.key_text.push(range);
+        read_value(value, &mut layer)?;
+        layer
+            .tags
+            .push([layer.key_text.len() as u32 - 1, layer.value_types.len() as u32 - 1]);
+    }
+    layer.point_list_start.push(0);
+    layer.feature_list_start.push(0);
+    layer.feature_tag_start.push(layer.tags.len() as u32);
+
+    Ok(Some(layer))
 }
 
 fn read_layer(bytes: &[u8], geometry: bool) -> Result<TileLayer, Error> {
     let mut reader = Reader::new(bytes);
-    let mut layer = TileLayer {
-        name: String::new(),
-        extent: 4096,
-        geometry_types: Vec::new(),
-        ids: Vec::new(),
-        points: Vec::new(),
-        point_list_start: Vec::new(),
-        feature_list_start: Vec::new(),
-        tags: Vec::new(),
-        feature_tag_start: Vec::new(),
-        text: String::new(),
-        key_text: Vec::new(),
-        value_types: Vec::new(),
-        value_numbers: Vec::new(),
-        value_text: Vec::new(),
-    };
+    let mut layer = TileLayer::empty();
 
     while let Some((number, value)) = reader.field()? {
         match (number, value) {
@@ -714,6 +796,32 @@ mod tests {
         assert_eq!(building.tags(), [[0, 0]]);
         assert_eq!(building.key(0), Some("render_height"));
         assert_eq!(building.value(0), Some(Value::Number(12.5)));
+    }
+
+    #[test]
+    fn one_feature_read_alone_has_the_properties_of_the_whole_read() {
+        let bytes = tile();
+
+        for layer in decode_without_geometry(&bytes, |_| true).expect("a tile") {
+            for feature in layer.features() {
+                let alone = decode_one_feature(&bytes, &layer.name, feature.index())
+                    .expect("a tile")
+                    .expect("the feature");
+                let read = alone.feature(0).expect("its one feature");
+
+                assert_eq!((alone.len(), alone.extent), (1, layer.extent));
+                assert_eq!(
+                    (read.id(), read.geometry_type()),
+                    (feature.id(), feature.geometry_type())
+                );
+                assert_eq!(
+                    read.properties().collect::<Vec<_>>(),
+                    feature.properties().collect::<Vec<_>>()
+                );
+            }
+        }
+        assert_eq!(decode_one_feature(&bytes, "place", 1), Ok(None));
+        assert_eq!(decode_one_feature(&bytes, "water", 0), Ok(None));
     }
 
     #[test]

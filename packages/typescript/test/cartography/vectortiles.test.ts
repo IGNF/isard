@@ -161,7 +161,7 @@ describe('vectors', () => {
       bounds: new Float64Array(4),
     },
     styles,
-    source: { url: 'tile.pbf', bytes: new Uint8Array(4) },
+    source: { tile: [0, 0, 0], bytes: new Uint8Array(4) },
     layerNames: ['water'],
     features: new Uint32Array(count * 2),
     sublayer: new Uint16Array(count),
@@ -366,12 +366,14 @@ describe('vectors', () => {
     await flush();
     expect(calls.filter(([n]) => n === 'setVectorTileMesh').map(([, args]) => args[1])).toEqual([0, 1]);
     expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
-    // A picked feature named by its tile and its index there, read by the engine; its source given once
+    // A picked feature named by its tile and its index there, read by the engine; its source tile's bytes asked for
+    // while the engine does not keep them
     expect(vector.featureAt(1, 1)).toMatchObject({ properties: { node: 1, index: 1 }, layer: 'water', geometry: null });
     expect(vector.featureAt(1)).toBeUndefined();
-    expect(calls.filter(([n]) => n === 'setVectorTileFeatures').map(([, args]) => args.slice(1, 3))).toEqual([
-      [0, 'tile.pbf'],
-      [1, 'tile.pbf'],
+    expect([a?.withSource, b?.withSource]).toEqual([true, true]);
+    expect(calls.filter(([n]) => n === 'setVectorTileFeatures').map(([, args]) => [...args.slice(1, 3)])).toEqual([
+      [0, Uint32Array.of(0, 0, 0)],
+      [1, Uint32Array.of(0, 0, 0)],
     ]);
     state.loader?.unload(0);
     state.drawn = undefined;

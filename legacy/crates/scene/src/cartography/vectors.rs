@@ -733,15 +733,15 @@ impl VectorLayer {
         }
     }
 
-    /// The source tile kept by one of its tiles, drawn or parked, at `source` (its URL): its tiles past the source's
-    /// deepest level share it
+    /// The bytes of source tile `source` (its level, column and row) kept by one of its tiles, drawn or parked: its
+    /// tiles past the source's deepest level share them
     #[must_use]
-    pub fn source_tile(&self, source: &str) -> Option<std::sync::Arc<[u8]>> {
+    pub fn source_tile(&self, source: [u32; 3]) -> Option<std::sync::Arc<[u8]>> {
         self.tiles
             .values()
             .chain(self.parked.values().map(|(tile, _)| tile))
             .filter_map(|tile| tile.features_read.as_ref())
-            .find(|read| read.source_url == source)
+            .find(|read| read.source_tile == source)
             .map(|read| read.source.clone())
     }
 

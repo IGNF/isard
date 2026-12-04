@@ -131,28 +131,28 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         Ok(true)
     }
 
-    /// What tells the features of tile `key` of vector tile layer `id` apart for the picking: its source tile's URL and
-    /// MVT bytes (None: those another tile of the same source tile keeps, `vector_tile_source`), the source layers its
+    /// What tells the features of tile `key` of vector tile layer `id` apart for the picking: its source tile (level,
+    /// column, row) and its MVT bytes (None: those another tile of the same source tile keeps, `vector_tile_source`), the source layers its
     /// style read, each feature's layer and index there (`isard_layers::vector_tiles::pick::TileFeatures`); false
     /// when neither the tile nor its source is there (let go meanwhile)
     pub fn set_vector_tile_features(
         &mut self,
         (id, key): (u32, u32),
-        (source_url, source): (&str, Option<std::sync::Arc<[u8]>>),
+        (source_tile, source): ([u32; 3], Option<std::sync::Arc<[u8]>>),
         layer_names: Vec<String>,
         features: &[u32],
     ) -> bool {
         let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) else {
             return false;
         };
-        let Some(source) = source.or_else(|| layer.source_tile(source_url)) else {
+        let Some(source) = source.or_else(|| layer.source_tile(source_tile)) else {
             return false;
         };
 
         layer.set_tile_features(
             key,
             isard_layers::vector_tiles::pick::TileFeatures {
-                source_url: source_url.to_owned(),
+                source_tile,
                 source,
                 layer_names,
                 features: features.to_vec(),
@@ -162,11 +162,12 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         true
     }
 
-    /// Whether vector tile layer `id` keeps the source tile at `source_url` (a tile cut from it is there)
-    pub fn has_vector_tile_source(&mut self, id: u32, source_url: &str) -> bool {
+    /// Whether vector tile layer `id` keeps the bytes of source tile `source_tile` (level, column, row: a tile cut from
+    /// it is there)
+    pub fn has_vector_tile_source(&mut self, id: u32, source_tile: [u32; 3]) -> bool {
         self.layers
             .scene_layer_mut::<VectorLayer>(id)
-            .is_some_and(|layer| layer.source_tile(source_url).is_some())
+            .is_some_and(|layer| layer.source_tile(source_tile).is_some())
     }
 
     /// Feature `index` of tile `node` of vector tile layer `id` (a picking's answer): its sublayer, source layer and

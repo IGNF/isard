@@ -60,7 +60,8 @@ const ROOF_MODES: Record<RoofMode, Roofs> = { data: Roofs.Data, generated: Roofs
 const sourceTile = async (r: Renderer, work: WorkOf<'vectors'>) => {
   const { z, x, y, id, priority } = work;
   const d = Math.max(0, z - r.maxzoom);
-  const url = tileUrl(r.tiles, z - d, Math.floor(x / 2 ** d), Math.floor(y / 2 ** d));
+  const at: [number, number, number] = [z - d, Math.floor(x / 2 ** d), Math.floor(y / 2 ** d)];
+  const url = tileUrl(r.tiles, ...at);
   const layers = await tile(url, priority, id);
 
   if (aborted.has(id)) return undefined;
@@ -72,7 +73,7 @@ const sourceTile = async (r: Renderer, work: WorkOf<'vectors'>) => {
     throw new Error(`isard: the style changed while the vector tile ${z}/${x}/${y} was fetched`);
 
   // No tile there: its backgrounds alone
-  return { url, bytes: (layers && tileBytes.get(layers)) ?? new Uint8Array() };
+  return { tile: at, bytes: (layers && tileBytes.get(layers)) ?? new Uint8Array() };
 };
 
 /** The styles alone of a tile's features in the renderer's layers, as `tileVectors` gives them (its paint changed:
@@ -188,7 +189,7 @@ export const tileVectors = async (r: Renderer, work: WorkOf<'vectors'>): Promise
 
   if (!source) return undefined;
 
-  const { z, x, y, deepest = r.maxzoom, roofs = 'data', covered = [], prism = false } = work;
+  const { z, x, y, deepest = r.maxzoom, roofs = 'data', covered = [], prism = false, withSource = false } = work;
   const { arrays, patterns, names } = moduleCall(`${z}/${x}/${y}`, () => {
     const t = prepareVectorTile(
       compiledStyle(r),
@@ -219,8 +220,9 @@ export const tileVectors = async (r: Renderer, work: WorkOf<'vectors'>): Promise
     },
     styles: arrays.view('styles'),
     patterns,
-    // A copy of the source tile's bytes, transferred: the worker's cache keeps its own
-    source: { url: source.url, bytes: source.bytes.slice() },
+    // Its source tile's bytes once per source tile, a copy transferred: the worker's cache keeps its own for the tiles
+    // still to cut from it
+    source: withSource ? { tile: source.tile, bytes: source.bytes.slice() } : { tile: source.tile },
     layerNames: names,
     features: arrays.view('features'),
     sublayer: arrays.view('sublayer'),
