@@ -13,7 +13,7 @@ use std::hint::black_box;
 
 const B3DM: &[u8] = include_bytes!("../data/lille_L11_00.b3dm");
 const NOQ: &[u8] = include_bytes!("../data/lille_noq.glb");
-const Q: &[u8] = include_bytes!("../data/lille_q.glb");
+const Q: &[u8] = include_bytes!("../../../crates/technique/graphic-engine/data/lille_q.glb");
 const VPF: &[u8] = include_bytes!("../data/lille_vpf.glb");
 
 fn decoding(c: &mut Criterion) {

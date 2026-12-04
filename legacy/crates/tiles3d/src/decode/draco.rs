@@ -118,7 +118,7 @@ mod tests {
             202_047.449_822_138,
             4_900_910.163_547_64,
         ));
-        let mesh = decode_here(include_bytes!("../../data/lille_draco.glb"), &rtc, true).unwrap();
+        let mesh = decode_here(include_bytes!("../../../../../crates/technique/graphic-engine/data/lille_draco.glb"), &rtc, true).unwrap();
         let (p, o) = (&mesh.primitives[0], &original.primitives[0]);
 
         assert_eq!(p.indices.len(), o.indices.len());

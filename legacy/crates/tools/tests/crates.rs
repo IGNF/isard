@@ -98,7 +98,7 @@ fn tiles_of_3d_tiles() {
     assert!(b3dm.contains("image/jpeg"), "{b3dm}");
 
     // Its Draco geometry decoded here, as the native engine does
-    let draco = isard(&["inspect", &path("legacy/crates/tiles3d/data/lille_draco.glb")]);
+    let draco = isard(&["inspect", &path("crates/technique/graphic-engine/data/lille_draco.glb")]);
 
     assert!(draco.contains("57 triangles"), "{draco}");
 

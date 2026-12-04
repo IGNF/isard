@@ -1250,7 +1250,7 @@ mod tests {
         assert!((DVec3::from(p.normals[0].map(f64::from)) - DVec3::X).length() < 1e-6);
 
         let packed = super::super::decode(
-            include_bytes!("../../data/helix_points_meshopt.glb"),
+            include_bytes!("../../../../../crates/technique/graphic-engine/data/helix_points_meshopt.glb"),
             &DMat4::IDENTITY,
             false,
             &[],
