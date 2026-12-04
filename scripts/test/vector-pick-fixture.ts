@@ -41,6 +41,7 @@ type Picked = { layer: string; sourceLayer: string; properties: Record<string, u
 const pickAll = async (points: [number, number][]): Promise<Picked[]> => {
   const map = Reflect.get(globalThis, '__isardMaps')[0];
   const engine = map.engine;
+  const nextFrame: (run: () => void) => void = Reflect.get(globalThis, 'requestAnimationFrame');
   const picked: Picked[] = [];
 
   for (const point of points) {
@@ -50,10 +51,10 @@ const pickAll = async (points: [number, number][]): Promise<Picked[]> => {
         const result = id ? engine.pollPick(id) : { hit: undefined };
 
         if (result) resolve(result);
-        else requestAnimationFrame(next);
+        else nextFrame(next);
       };
 
-      requestAnimationFrame(next);
+      nextFrame(next);
     });
     const hit = answer?.hit && map.featureHit(answer.hit, point);
     const feature = hit?.feature;

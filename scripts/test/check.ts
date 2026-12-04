@@ -4,7 +4,7 @@
  * uv, the visual tests unless asked (they take minutes).
  *
  *   bun run check              build, lint, typecheck, test, test:tools, test:qgis, test:python, docs:check, docs:site
- *   bun run check --visual     and test:visual
+ *   bun run check --visual     and test:visual, test:pick (the browser's steps)
  *   bun run check lint test    only these steps
  *
  * Reading the summary: a line per step, `✓` passed, `✗` failed, `–` left out (and why), with its time; then the
@@ -24,7 +24,11 @@ const STEPS = [
   'docs:check',
   'docs:site',
   'test:visual',
+  'test:pick',
 ];
+
+/** The steps in a browser, run when asked (they take minutes) */
+const BROWSER = new Set(['test:visual', 'test:pick']);
 
 interface Outcome {
   step: string;
@@ -35,7 +39,7 @@ interface Outcome {
 
 const args = readArgs();
 const steps = STEPS.filter((step) =>
-  args.named.length ? args.named.includes(step) : step !== 'test:visual' || args.has('visual'),
+  args.named.length ? args.named.includes(step) : !BROWSER.has(step) || args.has('visual'),
 );
 const hasUv = Bun.which('uv') !== null;
 const unknown = args.named.filter((name) => !STEPS.includes(name));

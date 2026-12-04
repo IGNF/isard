@@ -182,7 +182,7 @@ pub fn draw_pass<P: Pipelines, C: Commands<P>>(
     };
 
     commands.pass(&into, |pass| {
-        pass.clip(block.rect());
+        pass.scissor(Some(block.rect()));
         draw(pass)
     })?
 }

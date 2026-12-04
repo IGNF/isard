@@ -371,8 +371,11 @@ pub fn encode_node<P: Pipelines, View>(
             let columns = listed.layering.columns.filter(|_| node.target.is_none());
             let copies = if listed.layering.repeats { part.copies.len() } else { 0 };
 
-            if columns.is_some() {
-                pass.scissor(columns);
+            if let Some([from, to]) = columns {
+                // The layer's columns (device pixels from the left), every row
+                let from = from.max(0.0) as u32;
+
+                pass.scissor(Some([from, 0, (to.max(0.0) as u32).saturating_sub(from), u32::MAX]));
             }
             for view in std::iter::once(view).chain(views.copies.iter().take(copies)) {
                 let encoding = Encoding {
@@ -461,9 +464,7 @@ mod tests {
             Ok(())
         }
 
-        fn scissor(&mut self, _: Option<[f32; 2]>) {}
-
-        fn clip(&mut self, _: [u32; 4]) {}
+        fn scissor(&mut self, _: Option<[u32; 4]>) {}
     }
 
     /// The ground's tiles over a grid: vertices, indices, instances and the ground's uniforms

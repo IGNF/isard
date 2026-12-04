@@ -6,6 +6,7 @@
 | `port.ts` | `bun run port <examples> [--browser=firefox]` | each example drawn through WebGPU, a screenshot of each (`port-*.png` at the root) and its page's errors |
 | `maplibre.ts` | `bun run compare:maplibre [names] [--out=dir]` | the visual cases' basemap views drawn by MapLibre GL JS from the same recorded tiles, style and camera: the reference for the labels (`<name>-maplibre.png` and the symbols MapLibre shows) |
 | `services-fixture.ts` | `bun scripts/test/services-fixture.ts` | records the services' contract (`tests/fixtures/services.json`): the Géoplateforme's and an OGC API's real answers to the requests listed there, read by the TypeScript and the Rust tests |
+| `vector-pick-fixture.ts` | `bun run test:pick` (after `bun run build`; `--write` records it again) | the vector tiles' picking contract (`tests/fixtures/vector-pick.json`): the feature `pickFeature` gives at fixed points of the `vector` and `vector-3d` examples; checks by default; run by `bun run check --visual` and the CI's first visual runner |
 | `check.ts` | `bun run check [steps] [--visual]` | the CI's checks in their order, each run whatever the last gave |
 
 Reading the output:
