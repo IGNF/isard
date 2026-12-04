@@ -779,7 +779,7 @@ mod tests {
         assert_eq!(work.load.iter().map(|l| tile(l.key)).collect::<Vec<_>>(), view.0);
         assert!(work.load.iter().all(|l| l.urgent));
         assert_eq!(s.in_flight(), 3);
-        assert!(s.drawn().is_empty());
+        assert_eq!(s.drawn(), [0u32; 0]);
 
         assert!(s.loaded(work.load[0].node, 10));
         s.update(&source, &view, (false, false), 1.0);
@@ -847,7 +847,7 @@ mod tests {
             s.update(&source, &there, (true, true), left),
             Some(left + REQUEST_AFTER_MS)
         );
-        assert!(s.take_work().cancel.is_empty());
+        assert_eq!(s.take_work().cancel, [0u32; 0]);
         s.update(&source, &there, (false, true), left + CANCEL_AFTER_MS);
         assert_eq!(s.take_work().cancel.len(), 1);
         assert_eq!(s.in_flight(), 1);
@@ -899,10 +899,10 @@ mod tests {
             [work.unload, s.take_work().unload].concat()
         };
 
-        assert!(load(&mut s, (3, 0, 0), 0.0).is_empty());
-        assert!(load(&mut s, (3, 7, 7), 1.0).is_empty());
+        assert_eq!(load(&mut s, (3, 0, 0), 0.0), [0u32; 0]);
+        assert_eq!(load(&mut s, (3, 7, 7), 1.0), [0u32; 0]);
         // 20 bytes kept, under the budget
-        assert!(load(&mut s, (3, 0, 7), 2.0).is_empty());
+        assert_eq!(load(&mut s, (3, 0, 7), 2.0), [0u32; 0]);
 
         let oldest = node_of(&s, (3, 0, 0));
 

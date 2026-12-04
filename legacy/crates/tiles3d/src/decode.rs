@@ -489,9 +489,9 @@ pub fn decode_here(bytes: &[u8], transform: &DMat4, y_up: bool) -> Result<Mesh, 
 
 #[cfg(test)]
 mod tests {
-    use isard_graphic_engine::formats::gltf::{BIN_CHUNK, JSON_CHUNK};
     use super::*;
     use isard_geodesy::body as geodesy;
+    use isard_graphic_engine::formats::gltf::{BIN_CHUNK, JSON_CHUNK};
     use serde_json::{Value, json};
 
     /// A tile of the Lille photomesh (Métropole Européenne de Lille, 2020, 5 cm)
@@ -600,9 +600,21 @@ mod tests {
         let o = &original.primitives[0];
 
         for (name, bytes, tolerance) in [
-            ("noq", &include_bytes!("../../../../crates/technique/graphic-engine/data/lille_noq.glb")[..], 0.01),
-            ("q", &include_bytes!("../../../../crates/technique/graphic-engine/data/lille_q.glb")[..], 0.6),
-            ("vpf", &include_bytes!("../../../../crates/technique/graphic-engine/data/lille_vpf.glb")[..], 0.6),
+            (
+                "noq",
+                &include_bytes!("../../../../crates/technique/graphic-engine/data/lille_noq.glb")[..],
+                0.01,
+            ),
+            (
+                "q",
+                &include_bytes!("../../../../crates/technique/graphic-engine/data/lille_q.glb")[..],
+                0.6,
+            ),
+            (
+                "vpf",
+                &include_bytes!("../../../../crates/technique/graphic-engine/data/lille_vpf.glb")[..],
+                0.6,
+            ),
         ] {
             // The glb were extracted from the b3dm without its RTC_CENTER: given back as the tile transform
             let rtc = DMat4::from_translation(DVec3::new(
@@ -1009,21 +1021,19 @@ mod tests {
     #[test]
     #[cfg(feature = "native")]
     fn a_draco_tile_decodes_like_the_original() {
-        let original = decode(
-            LILLE,
-            &DMat4::IDENTITY,
-            true,
-            &[],
-            &[],
-        )
-        .unwrap();
+        let original = decode(LILLE, &DMat4::IDENTITY, true, &[], &[]).unwrap();
         // The glb was extracted from the b3dm without its RTC_CENTER: given back as the tile transform
         let rtc = DMat4::from_translation(DVec3::new(
             4_056_896.270_481_2,
             202_047.449_822_138,
             4_900_910.163_547_64,
         ));
-        let mesh = decode_here(include_bytes!("../../../../crates/technique/graphic-engine/data/lille_draco.glb"), &rtc, true).unwrap();
+        let mesh = decode_here(
+            include_bytes!("../../../../crates/technique/graphic-engine/data/lille_draco.glb"),
+            &rtc,
+            true,
+        )
+        .unwrap();
         let (p, o) = (&mesh.primitives[0], &original.primitives[0]);
 
         assert_eq!(p.indices.len(), o.indices.len());

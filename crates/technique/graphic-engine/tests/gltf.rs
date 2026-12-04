@@ -84,7 +84,10 @@ fn summary(bytes: &[u8]) -> Summary {
         triangles,
         points,
         images: mesh.images.len(),
-        clips: mesh.rig.as_ref().map_or_else(Vec::new, |r| r.clips().map(str::to_owned).collect()),
+        clips: mesh
+            .rig
+            .as_ref()
+            .map_or_else(Vec::new, |r| r.clips().map(str::to_owned).collect()),
     }
 }
 
@@ -156,7 +159,12 @@ fn decodes_as_gltf_transform_reads() {
             &read.points.len().into(),
         );
         for (k, (e, g)) in expected.iter().zip(&read.points).enumerate() {
-            check(format!("points {k} count"), e["count"] == g["count"], &e["count"], &g["count"]);
+            check(
+                format!("points {k} count"),
+                e["count"] == g["count"],
+                &e["count"],
+                &g["count"],
+            );
             check(
                 format!("points {k} bounds"),
                 close(&e["bounds"], &g["bounds"], number("position"), number("relative")),
@@ -173,7 +181,12 @@ fn decodes_as_gltf_transform_reads() {
 
         let clips: Vec<Value> = read.clips.iter().map(|c| Value::from(c.as_str())).collect();
 
-        check("clips".into(), model["clips"] == Value::from(clips.clone()), &model["clips"], &clips.into());
+        check(
+            "clips".into(),
+            model["clips"] == Value::from(clips.clone()),
+            &model["clips"],
+            &clips.into(),
+        );
     }
 
     assert!(failures.is_empty(), "{}", failures.join("\n"));

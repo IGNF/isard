@@ -16,12 +16,13 @@ use glam::{DVec2, DVec3};
 use isard_core::city::models::paths::Path;
 use isard_core::city::models::{INSTANCE_FLOATS, Instance, footprint, instance_data, origin_of, visible};
 use isard_core::view::camera::View;
+use isard_graphic_engine::formats::gltf::animation::{MAX_JOINTS, Rig};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh as DrawMesh, Passes, Resources};
 use isard_graphic_engine::renderer::material::{ModelPart, ModelVertices};
+use isard_graphic_engine::scene::rig;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu};
 use isard_rhi::memory::{Group, Handle};
 use std::collections::{HashMap, HashSet};
-use tiles3d::decode::{MAX_JOINTS, Rig};
 
 /// Bytes between the slots of the primitives' uniforms (WebGPU's offset alignment)
 pub const SLOT: u32 = isard_rhi::memory::UNIFORM_SLOT;
@@ -257,7 +258,7 @@ impl ModelLayer {
 
         let mut rows = Vec::with_capacity(rig.joints());
 
-        rig.pose(clip, seconds, &mut rows);
+        rig::pose(rig, clip, seconds, &mut rows);
         gpu.write(&self.palette, 0, bytemuck::cast_slice(&rows));
         self.posed = Some(key);
         if rig.morphs() > 0
@@ -265,7 +266,7 @@ impl ModelLayer {
         {
             let (mut weights, mut vertices) = (Vec::new(), Vec::new());
 
-            rig.weights(clip, seconds, &mut weights);
+            rig::weights(rig, clip, seconds, &mut weights);
             for primitive in &mut mesh.primitives {
                 let Some(morph) = primitive.morph.as_mut() else {
                     continue;
@@ -274,7 +275,7 @@ impl ModelLayer {
                     continue;
                 };
 
-                tiles3d::decode::blend(&morph.rest, &morph.offsets, at, &mut vertices);
+                rig::blend(&morph.rest, &morph.offsets, at, &mut vertices);
                 gpu.write(&primitive.vertices, 0, bytemuck::cast_slice(&vertices));
                 morph.blended.clone_from(at);
             }

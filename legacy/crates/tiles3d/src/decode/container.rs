@@ -1,9 +1,9 @@
 //! The container of a Batched 3D Model: its header and feature table (`RTC_CENTER`), its batch table, its glTF binary.
 //! Every length is checked against the bytes before it is read.
 
+use glam::DVec3;
 use isard_graphic_engine::formats::bytes::{slice, trim_padding, u32_at};
 use isard_graphic_engine::formats::gltf::index;
-use glam::DVec3;
 use serde_json::Value;
 
 /// A b3dm's batch table (its JSON) and its length

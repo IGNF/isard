@@ -3,11 +3,11 @@
 //! `NORMAL_OCT16P`), around `RTC_CENTER`; or the same compressed by Draco (`3DTILES_draco_point_compression`), decoded
 //! by the caller. The batch table (per-point properties, `BATCH_ID`) is not read.
 
-use isard_graphic_engine::formats::gltf::{Points, float_colors, index};
-use isard_graphic_engine::formats::draco;
 use super::table::{FeatureTable, f32_at};
-use isard_graphic_engine::formats::bytes::slice;
 use glam::{DMat4, DVec3};
+use isard_graphic_engine::formats::bytes::slice;
+use isard_graphic_engine::formats::draco;
+use isard_graphic_engine::formats::gltf::{Points, float_colors, index};
 
 /// Points a tile may hold: past it, refused before anything is allocated
 pub const MAX_POINTS: usize = 1 << 24;
@@ -182,7 +182,11 @@ fn colors(table: &FeatureTable, geometry: Option<&draco::Geometry>) -> Result<Ve
 }
 
 /// The unit normals of the points in world axes (the transform's rotation), empty without
-fn normals(table: &FeatureTable, geometry: Option<&draco::Geometry>, transform: &DMat4) -> Result<Vec<[f32; 3]>, String> {
+fn normals(
+    table: &FeatureTable,
+    geometry: Option<&draco::Geometry>,
+    transform: &DMat4,
+) -> Result<Vec<[f32; 3]>, String> {
     let local: Vec<[f32; 3]> = if let Some(g) = geometry.filter(|g| !g.normals.is_empty()) {
         if g.normals.len() != table.count * 3 {
             return Err("Draco normals of a wrong count".into());

@@ -3,7 +3,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use tiles3d::meshopt::{Filter, Mode, View, decode};
+use isard_graphic_engine::formats::meshopt::{Filter, Mode, View, decode};
 
 fuzz_target!(|data: &[u8]| {
     let [mode, filter, c0, c1, stride, stream @ ..] = data else {

@@ -6,8 +6,8 @@
 
 use super::container::BatchTable;
 use super::table::{FeatureTable, Kind, f32_at};
-use isard_graphic_engine::formats::bytes::{slice, trim_padding, u32_at};
 use glam::{DMat3, DMat4, DVec3};
+use isard_graphic_engine::formats::bytes::{slice, trim_padding, u32_at};
 use serde_json::Value;
 
 /// Instances a tile may hold: past it, refused before anything is allocated

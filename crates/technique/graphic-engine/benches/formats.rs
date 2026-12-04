@@ -4,7 +4,9 @@
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use glam::{DMat4, DVec3};
-use isard_graphic_engine::formats::gltf::{self, Gltf, parse_glb};
+use isard_graphic_engine::formats::gltf;
+#[cfg(feature = "draco")]
+use isard_graphic_engine::formats::gltf::{Gltf, parse_glb};
 use isard_graphic_engine::formats::meshopt::{self, Filter, Mode};
 use std::hint::black_box;
 

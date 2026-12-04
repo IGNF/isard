@@ -528,7 +528,7 @@ impl<'a> Gltf<'a> {
         })
     }
 
-    /// The center of the `CESIUM_RTC` extension (ContextCapture's exports: a center of the positions in the glTF
+    /// The center of the `CESIUM_RTC` extension (`ContextCapture`'s exports: a center of the positions in the glTF
     /// itself, in the caller's axes after its own rotation), zero without it
     #[must_use]
     pub fn cesium_rtc(&self) -> DVec3 {
@@ -1513,7 +1513,10 @@ mod tests {
     /// quantized positions and normals)
     #[test]
     fn point_primitives_keep_their_colors_and_normals() {
-        let plain = decode(include_bytes!("../../data/helix_points.glb"), &DMat4::IDENTITY, &[],
+        let plain = decode(
+            include_bytes!("../../data/helix_points.glb"),
+            &DMat4::IDENTITY,
+            &[],
             &[],
         )
         .unwrap();
@@ -1535,7 +1538,10 @@ mod tests {
         assert_eq!(p.colors[0], [254, 0, 200, 255]);
         assert!((DVec3::from(p.normals[0].map(f64::from)) - DVec3::X).length() < 1e-6);
 
-        let packed = decode(include_bytes!("../../data/helix_points_meshopt.glb"), &DMat4::IDENTITY, &[],
+        let packed = decode(
+            include_bytes!("../../data/helix_points_meshopt.glb"),
+            &DMat4::IDENTITY,
+            &[],
             &[],
         )
         .unwrap();
@@ -1616,7 +1622,10 @@ mod tests {
             "nodes": [{"mesh": 0}]
         });
         let bytes = glb(&json, &bin);
-        let requests = { let (json, bin) = parse_glb(&bytes).unwrap(); Gltf::new(&json, bin, &[], &[]).draco_requests().unwrap() };
+        let requests = {
+            let (json, bin) = parse_glb(&bytes).unwrap();
+            Gltf::new(&json, bin, &[], &[]).draco_requests().unwrap()
+        };
         let r = &requests[0];
 
         assert!(r.points);
@@ -1649,9 +1658,7 @@ mod tests {
 
         assert!(bytes.len() < 4096);
         assert_eq!(
-            decode(&bytes, &DMat4::IDENTITY, &[], &[])
-                .err()
-                .as_deref(),
+            decode(&bytes, &DMat4::IDENTITY, &[], &[]).err().as_deref(),
             Some("glTF too large")
         );
 
@@ -1664,6 +1671,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "animation")]
     fn morph_targets_follow_their_weights_or_rest_at_theirs() {
         // A triangle whose third vertex a target raises a metre along z; its mesh's weight at rest a quarter; a clip
         // taking the weight from 0 to 1 over a second

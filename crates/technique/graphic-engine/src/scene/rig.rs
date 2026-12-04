@@ -37,11 +37,7 @@ pub fn weights(rig: &Rig, clip: Option<usize>, seconds: f64, out: &mut Vec<Vec<f
 /// The palette at `seconds` of clip `clip` (looping over its length, in f64: the seconds of a date stay exact; None:
 /// at rest), its entries' three rows (x, y, z, w each) into `out`
 pub fn pose(rig: &Rig, clip: Option<usize>, seconds: f64, out: &mut Vec<[f32; 12]>) {
-    let mut locals: Vec<(Vec3, Quat, Vec3)> = rig
-        .nodes
-        .iter()
-        .map(|n| (n.translation, n.rotation, n.scale))
-        .collect();
+    let mut locals: Vec<(Vec3, Quat, Vec3)> = rig.nodes.iter().map(|n| (n.translation, n.rotation, n.scale)).collect();
 
     if let Some((clip, t)) = clip_time(rig, clip, seconds) {
         for channel in &clip.channels {
@@ -84,7 +80,9 @@ fn apply(channel: &Channel, t: f32, (translation, rotation, scale): &mut (Vec3, 
         let key = |k: usize| {
             let at = k * 4;
 
-            Quat::from_array(std::array::from_fn(|i| channel.values.get(at + i).copied().unwrap_or(0.0)))
+            Quat::from_array(std::array::from_fn(|i| {
+                channel.values.get(at + i).copied().unwrap_or(0.0)
+            }))
         };
 
         v = key(a).lerp(key(b), u).to_array();
@@ -172,7 +170,6 @@ pub fn blend(rest: &[f32], offsets: &[Vec<f32>], weights: &[f32], out: &mut Vec<
         }
     }
 }
-
 
 #[cfg(all(test, feature = "animation"))]
 mod tests {

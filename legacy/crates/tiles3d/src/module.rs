@@ -489,7 +489,10 @@ fn primitive_object(
         None => set(&out, "indices", &Uint32Array::from(&primitive.indices[..]))?,
     };
 
-    if let (Some(image), Some((_, mime))) = (primitive.image.and_then(|i| images.get(i)), primitive.image.and_then(|i| mesh.images.get(i))) {
+    if let (Some(image), Some((_, mime))) = (
+        primitive.image.and_then(|i| images.get(i)),
+        primitive.image.and_then(|i| mesh.images.get(i)),
+    ) {
         set(&out, "image", image)?;
         set(&out, "mime", &JsValue::from_str(mime))?;
     }
