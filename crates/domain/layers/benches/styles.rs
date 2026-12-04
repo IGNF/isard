@@ -1,10 +1,12 @@
 //! What styling a vector tile's features costs (`vector_tiles::styles::style_tile`, its style compiled once), on tiles
 //! and styles the visual tests recorded: a city's tile (Paris, OpenFreeMap under Liberty, PLAN IGN under its own),
-//! and the world's at level 1 under Positron. `cargo bench -p isard-layers --bench styles`.
+//! and the world's at level 1 under Positron; and what evaluating every rule of a style's drawn layers at a frame's
+//! zoom costs (`LayerRule::at`, once a frame). `cargo bench -p isard-layers --bench styles`.
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use isard_layers::maplibre_style::Style;
 use isard_layers::vector_tiles::mvt;
+use isard_layers::vector_tiles::rules::rules;
 use isard_layers::vector_tiles::styles::{TileAt, reads_geometry, source_layers, style_tile};
 use std::hint::black_box;
 use std::io::Read as _;
@@ -48,8 +50,8 @@ fn recording(name: &str) -> Vec<u8> {
     out
 }
 
-/// A style's layers `vectors()` draws, numbered as its sublayers
-fn drawn_layers(style: &[u8]) -> Style {
+/// A style's layers `vectors()` draws, numbered as its sublayers, as JSON text
+fn drawn_json(style: &[u8]) -> String {
     let json: serde_json::Value = serde_json::from_slice(style).expect("a style");
     let drawn: Vec<&serde_json::Value> = json["layers"]
         .as_array()
@@ -60,7 +62,12 @@ fn drawn_layers(style: &[u8]) -> Style {
         })
         .collect();
 
-    Style::parse(&serde_json::to_string(&drawn).expect("JSON")).expect("its layers")
+    serde_json::to_string(&drawn).expect("JSON")
+}
+
+/// A style's layers `vectors()` draws, numbered as its sublayers
+fn drawn_layers(style: &[u8]) -> Style {
+    Style::parse(&drawn_json(style)).expect("its layers")
 }
 
 fn styling(c: &mut Criterion) {
@@ -95,5 +102,24 @@ fn styling(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, styling);
+/// Every rule of a style's drawn layers at a zoom between whole ones, as a frame evaluates them
+fn rules_at_a_frame_s_zoom(c: &mut Criterion) {
+    let mut group = c.benchmark_group("rules::at");
+
+    for (name, style, _, _) in CASES {
+        let rules = rules(&drawn_json(&recording(style)), &[]).expect("the rules");
+        let mut at = Vec::with_capacity(rules.len());
+
+        group.bench_function(format!("{name} ({} layers)", rules.len()), |b| {
+            b.iter(|| {
+                at.clear();
+                at.extend(rules.iter().map(|r| r.at(black_box(14.37))));
+                at.len()
+            });
+        });
+    }
+    group.finish();
+}
+
+criterion_group!(benches, styling, rules_at_a_frame_s_zoom);
 criterion_main!(benches);
