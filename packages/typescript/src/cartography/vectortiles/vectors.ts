@@ -260,9 +260,10 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     // The geometry made ready for the GPU in the workers, with the prisms the relief needs
     return context.request(
       z - d,
-      Math.floor(x / 2 ** d),
-      Math.floor(y / 2 ** d),
-      styles ? { ...work, styles } : { ...work, prism: map.hasRelief },
+      tx,
+      ty,
+      // The source tile's bytes brought by the first tile cut from it the engine does not keep yet
+      styles ? { ...work, styles } : { ...work, prism: map.hasRelief, withSource: !vector.hasSource([z - d, tx, ty]) },
       signal,
     );
   };

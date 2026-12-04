@@ -5,10 +5,11 @@
 
 use crate::host::Error;
 use crate::layer::LayerState;
-use crate::map::Map;
+use crate::map::{Map, Slot};
 use glam::DVec2;
 use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays, ranges};
 use isard_core::view::tiles::{Previous, TileId, select_lifted};
+use isard_graphic_engine::renderer::picking::{Drawn, Hit, Nodes};
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::vector_tiles::mesh::TileFills;
@@ -131,6 +132,126 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         Ok(true)
     }
 
+    /// What tells the features of tile `key` of vector tile layer `id` apart for the picking: its source tile (level,
+    /// column, row) and its MVT bytes (None: those another tile of the same source tile keeps, `vector_tile_source`), the source layers its
+    /// style read, each feature's layer and index there (`isard_layers::vector_tiles::pick::TileFeatures`); false
+    /// when neither the tile nor its source is there (let go meanwhile)
+    pub fn set_vector_tile_features(
+        &mut self,
+        (id, key): (u32, u32),
+        (source_tile, source): ([u32; 3], Option<std::sync::Arc<[u8]>>),
+        layer_names: Vec<String>,
+        features: &[u32],
+    ) -> bool {
+        let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) else {
+            return false;
+        };
+        let Some(source) = source.or_else(|| layer.source_tile(source_tile)) else {
+            return false;
+        };
+
+        layer.set_tile_features(
+            key,
+            isard_layers::vector_tiles::pick::TileFeatures {
+                source_tile,
+                source,
+                layer_names,
+                features: features.to_vec(),
+            },
+        );
+
+        true
+    }
+
+    /// Whether vector tile layer `id` keeps the bytes of source tile `source_tile` (level, column, row: a tile cut from
+    /// it is there)
+    pub fn has_vector_tile_source(&mut self, id: u32, source_tile: [u32; 3]) -> bool {
+        self.layers
+            .scene_layer_mut::<VectorLayer>(id)
+            .is_some_and(|layer| layer.source_tile(source_tile).is_some())
+    }
+
+    /// The layers a picking pass draws (those of `only`, if given; with `ids`, those drawing the features' ids the
+    /// effects read): their ids and places among the layers, in the frame's order; None without one or past 255 (their
+    /// ordinal goes in the alpha channel)
+    #[must_use]
+    pub fn pick_slots(&self, only: Option<&[u32]>, ids: bool) -> Option<Vec<(u32, usize)>> {
+        let slots: Vec<(u32, usize)> = self
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|(_, (id, slot))| {
+                only.is_none_or(|o| o.contains(id))
+                    && matches!(slot, Slot::Layer(layer) if if ids { layer.has_ids() } else { layer.pickable() })
+            })
+            .map(|(i, (id, _))| (*id, i))
+            .collect();
+
+        (!slots.is_empty() && slots.len() <= 255).then_some(slots)
+    }
+
+    /// The layers of `slots` (`pick_slots`') with how the last frame numbered their features: what a picking pass
+    /// drawn keeps until its answer (`picking::Drawn::layers`)
+    #[must_use]
+    pub fn pick_numbering(&self, slots: &[(u32, usize)]) -> Vec<(u32, Option<Nodes>)> {
+        slots
+            .iter()
+            .map(|&(id, slot)| {
+                let nodes = match self.layers.get(slot) {
+                    Some((_, Slot::Layer(layer))) => layer.pick_nodes(),
+                    _ => None,
+                };
+
+                (id, nodes)
+            })
+            .collect()
+    }
+
+    /// The feature a picking answers: the one `pixels` (the block of pass `drawn`, read back) show on a layer still
+    /// there, else the one picked on the CPU on the ground at `ground` (Mercator: the fills), among `only` if given
+    #[must_use]
+    pub fn picked(&self, drawn: Option<(&Drawn, &[u8])>, ground: Option<DVec2>, only: Option<&[u32]>) -> Option<Hit> {
+        drawn
+            .filter(|(_, pixels)| !pixels.is_empty())
+            .and_then(|(drawn, pixels)| drawn.hit(pixels))
+            .filter(|hit| self.layers.iter().any(|(id, _)| *id == hit.layer))
+            .or_else(|| self.picked_on_the_ground(ground?, only))
+    }
+
+    /// The feature picked on the CPU at Mercator `m` (the fills), the topmost layer's, among `only` if given
+    fn picked_on_the_ground(&self, m: DVec2, only: Option<&[u32]>) -> Option<Hit> {
+        let zoom = self.nav.camera.zoom;
+
+        self.layers.iter().rev().find_map(|(id, slot)| match slot {
+            Slot::Layer(layer) if only.is_none_or(|o| o.contains(id)) => {
+                layer.pick_ground(m, zoom).map(|(node, index)| Hit {
+                    layer: *id,
+                    node,
+                    index,
+                })
+            }
+            Slot::Layer(_) | Slot::Raster(_) => None,
+        })
+    }
+
+    /// Feature `index` of tile `node` of vector tile layer `id` (a picking's answer): its sublayer, source layer and
+    /// properties, read from the tile's source; None for a tile let go
+    ///
+    /// # Errors
+    ///
+    /// The source tile is malformed
+    pub fn vector_feature(
+        &mut self,
+        id: u32,
+        (node, index): (u32, u32),
+    ) -> Result<Option<(usize, isard_layers::vector_tiles::pick::PickedFeature)>, isard_layers::vector_tiles::mvt::Error>
+    {
+        match self.layers.scene_layer_mut::<VectorLayer>(id) {
+            Some(layer) => layer.feature(node, index),
+            None => Ok(None),
+        }
+    }
+
     /// Runs `f` on the features of feature layer `id` (lines, circles, fills, volumes: theirs; extrusions and vector
     /// tiles: those of batch or tile `key`, every one's without), `gpu` writing what they hold
     pub fn with_features(&mut self, id: u32, key: Option<u32>, mut f: impl FnMut(&mut Features)) {
@@ -138,7 +259,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         use isard_scene::city::volumes::VolumeLayer;
         use isard_scene::data::{circles::CircleLayer, fills::FillLayer, lines::LineLayer};
 
-        let Some((_, crate::map::Slot::Layer(layer))) = self.layers.iter_mut().find(|(i, _)| *i == id) else {
+        let Some((_, Slot::Layer(layer))) = self.layers.iter_mut().find(|(i, _)| *i == id) else {
             return;
         };
         let Some(scene) = layer.scene_mut() else {

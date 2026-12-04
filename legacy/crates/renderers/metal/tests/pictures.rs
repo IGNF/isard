@@ -14,7 +14,6 @@ use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays};
 use isard_core::city::models::Instance;
 use isard_core::draw::effect::EffectDraw;
 use isard_core::networks::NetworkStyle;
-use isard_core::pick;
 use isard_core::raster::cache::Motion;
 use isard_core::relief::terrain_levels;
 use isard_core::style::stops_of;
@@ -24,6 +23,7 @@ use isard_core::view::tiles::TileId;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
+use isard_graphic_engine::renderer::picking as pick;
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
@@ -1057,9 +1057,10 @@ fn picking() {
         .into_iter()
         .map(|(x, y)| {
             let block = pick::Block::around((x as i32, y as i32), 0.0, (WIDTH as i32, HEIGHT as i32));
-            let pixels = renderer
+            let read = renderer
                 .pick(&view, (None, &layers), (WIDTH, HEIGHT), &block)
                 .expect("a picking pass");
+            let pixels = read_back(gpu, &read);
 
             ((x, y), block.hit(&pixels, &[0, 1, 2]))
         })
@@ -1115,15 +1116,26 @@ fn picking_over_relief() {
         .into_iter()
         .map(|(x, y)| {
             let block = pick::Block::around((x as i32, y as i32), PICK_RADIUS, (WIDTH as i32, HEIGHT as i32));
-            let pixels = renderer
+            let read = renderer
                 .pick(&view, (Some((&list, &ground)), &layers), (WIDTH, HEIGHT), &block)
                 .expect("a picking pass");
+            let pixels = read_back(gpu, &read);
 
             ((x, y), block.hit(&pixels, &[0]))
         })
         .collect();
 
     check_picks("picking-over-relief", &hits);
+}
+
+/// The pixels of a picking pass once the GPU has read them back (`Gpu::take`), waited for
+fn read_back(gpu: &dyn Gpu, read: &isard_rhi::memory::Read) -> Vec<u8> {
+    loop {
+        if let Some(pixels) = gpu.take(read) {
+            return pixels.expect("the picking pass's pixels");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
 }
 
 /// Compares Metal's picking answers with wgpu's (`data/native/<name>.txt`)

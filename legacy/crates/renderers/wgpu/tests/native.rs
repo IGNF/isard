@@ -8,6 +8,7 @@
 //! test says so and passes.
 
 use glam::DVec2;
+use isard_graphic_engine::renderer::picking::Hit;
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
@@ -891,7 +892,7 @@ fn pick_all(engine: &mut Engine, ids: &[u32], radius: f64) -> Vec<Picked> {
                     engine.take_pick(id)
                 })
                 .expect("the pick answered");
-            let hit = answer.hit.map(|(layer, index)| {
+            let hit = answer.hit.map(|Hit { layer, index, .. }| {
                 let place = ids.iter().position(|&id| id == layer).expect("a layer picked");
 
                 (place as u32, index)
@@ -1469,7 +1470,7 @@ fn cloud_point(engine: &mut Engine, id: u32) -> Option<isard_wgpu::PointCloudPoi
                     engine.take_pick(pick)
                 })
                 .expect("the pick answered");
-            let (layer, index) = answer.hit?;
+            let Hit { layer, index, .. } = answer.hit?;
 
             (layer == id).then(|| engine.point_cloud_point(id, index)).flatten()
         })
@@ -2017,6 +2018,82 @@ fn vector_line_under_the_camera() {
     );
 }
 
+/// A vector tile's feature picked names its tile and its index there, as the frame the picking pass was drawn with
+/// numbered them: a tile ordered before it that arrives between the request and its answer (the layer numbering its
+/// features tile after tile) shifts nothing. The page once numbered them again at the answer, and named another
+/// feature
+#[test]
+fn a_vector_pick_keeps_its_tile_when_another_arrives_before_the_answer() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit;
+    let street = [center.x, center.y - 300.0 * unit, center.x, center.y + 300.0 * unit];
+    let far = [
+        center.x + 5000.0 * unit,
+        center.y,
+        center.x + 5100.0 * unit,
+        center.y,
+        center.x + 5200.0 * unit,
+        center.y,
+        center.x + 5300.0 * unit,
+        center.y,
+    ];
+    let red = vector_line([1.0, 0.0, 0.0, 1.0], 24.0);
+
+    // The street alone, in tile 1
+    engine.set_vector_sublayers(id, &[1], &[], &[], &[], &[], &[], &[], &[], &[], &[]);
+    set_vector_tile(
+        &mut engine,
+        (id, 1),
+        &[1],
+        (&[], &[0], &[0], &[], &[0, 0]),
+        (&street, &[0, 2], &[0], &[0, 1]),
+        &[0],
+        1.0 / unit,
+    );
+    engine.set_vector_tile_styles(id, 1, &vector_tile_styles([red]).to_floats(), &[]);
+    engine.set_camera(CENTER.0, CENTER.1, 17.0, 0.0, 0.0);
+    draw_loaded(&mut engine);
+
+    let pick = engine.request_pick(f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0, Some(3.0), None);
+
+    // Tile 0, ordered before it, arrives with two features before the answer
+    set_vector_tile(
+        &mut engine,
+        (id, 0),
+        &[1],
+        (&[], &[0], &[0], &[], &[0, 0]),
+        (&far, &[0, 2, 4], &[0, 1], &[0, 2]),
+        &[0, 0],
+        1.0 / unit,
+    );
+    engine.set_vector_tile_styles(id, 0, &vector_tile_styles([red, red]).to_floats(), &[]);
+
+    let answer = (0..FRAMES)
+        .find_map(|_| {
+            engine.render();
+            engine.take_pick(pick)
+        })
+        .expect("the pick answered");
+
+    assert_eq!(
+        answer.hit,
+        Some(Hit {
+            layer: id,
+            node: Some(1),
+            index: 0
+        })
+    );
+}
+
 /// The page's effects over the frame: `blocks_alone`'s blocks, greyed, then warmed by the scene's depth (`EFFECTS`):
 /// the picture `isard-metal` draws from the scene's effects too
 #[test]
@@ -2266,7 +2343,7 @@ fn blocks_in_the_sun() {
         })
         .expect("the pick answered");
 
-    assert_eq!(answer.hit.map(|(layer, _)| layer), Some(solid));
+    assert_eq!(answer.hit.map(|hit| hit.layer), Some(solid));
 
     // The batch removed between two frames and another put elsewhere: a picking pass drawn before the next frame (from
     // the lists as they were) finds nothing under the removed batch's handles, never the new batch's objects
@@ -2286,7 +2363,7 @@ fn blocks_in_the_sun() {
         })
         .expect("the pick answered");
 
-    assert_ne!(answer.hit.map(|(layer, _)| layer), Some(solid));
+    assert_ne!(answer.hit.map(|hit| hit.layer), Some(solid));
 }
 
 /// A layer of `vector_blocks`'s style, its two tiles, their walls' windows shown; its id
@@ -2367,7 +2444,7 @@ fn vector_blocks() {
         })
         .expect("the pick answered");
 
-    assert_eq!(answer.hit.map(|(layer, _)| layer), Some(id));
+    assert_eq!(answer.hit.map(|hit| hit.layer), Some(id));
 }
 
 /// A Virtual Point Cloud of two files: the Lambert-93 cloud (`copc_lambert93_file`) over `CENTER`, its URL relative to

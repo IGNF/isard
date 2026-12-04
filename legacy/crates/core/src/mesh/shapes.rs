@@ -1,9 +1,4 @@
-//! Polygons as triangles, for the fill layers: their triangulation moved to the target
-//! (`isard_graphic_engine::scene::shapes`). What stays here:
-//! `pick` (the polygons as the picking tests them, the prisms' range) and `prisms` (the heights of a fill's prism over
-//! the relief).
+//! Polygons as triangles, for the fill layers: their triangulation and their picking moved to the target
+//! (`isard_graphic_engine::scene::shapes`). What stays here: `prisms` (the heights of a fill's prism over the relief).
 
-mod pick;
 pub mod prisms;
-
-pub use pick::{Pick, contains, picks_of, prism_range};

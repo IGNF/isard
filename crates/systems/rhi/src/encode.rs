@@ -139,6 +139,35 @@ pub trait RenderPass<P: Pipelines> {
     /// A pass the backend cannot begin again
     fn clear_stencil(&mut self) -> Result<(), String>;
 
-    /// Draws only within `columns` of the pass's target (device pixels from the left, from and to); None, all of it
-    fn scissor(&mut self, columns: Option<[f32; 2]>);
+    /// Draws only within `rect` of the pass's target (device pixels: its first column and row, its width and height,
+    /// cut to the target, as `scissor_within` cuts it); None, all of it
+    fn scissor(&mut self, rect: Option<[u32; 4]>);
+}
+
+/// The scissor `rect` cut to a target of `size` (device pixels: first column and row, width and height), all of the
+/// target without it: one rule for every backend
+#[must_use]
+pub fn scissor_within(rect: Option<[u32; 4]>, (columns, rows): (u32, u32)) -> [u32; 4] {
+    let [x, y, width, height] = rect.unwrap_or([0, 0, columns, rows]);
+    let (x, y) = (x.min(columns), y.min(rows));
+
+    [x, y, width.min(columns - x), height.min(rows - y)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scissor_within;
+
+    #[test]
+    fn a_scissor_is_cut_to_its_target_and_is_the_whole_target_without_a_rect() {
+        assert_eq!(scissor_within(None, (800, 600)), [0, 0, 800, 600]);
+        // A layer's columns over every row
+        assert_eq!(
+            scissor_within(Some([100, 0, 200, u32::MAX]), (800, 600)),
+            [100, 0, 200, 600]
+        );
+        // A picking block past the corner
+        assert_eq!(scissor_within(Some([790, 590, 21, 21]), (800, 600)), [790, 590, 10, 10]);
+        assert_eq!(scissor_within(Some([900, 0, 10, 10]), (800, 600)), [800, 0, 0, 10]);
+    }
 }

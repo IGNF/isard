@@ -26,7 +26,9 @@ runs it in the simulator.
 Public data, no key: the IGN's relief (RGE ALTI, raised by the French geoid), the orthophotos or PLAN IGN, the
 buildings in 3D from OpenFreeMap's vector tiles, the sun of a summer evening and their shadows (N: the night), the
 places named, and 3D Tiles on demand (`--tiles3d`, Draco, KTX2 and splats included). The gestures and the camera's
-moves are the page's: drag to pan, right-drag to turn and tilt, scroll or pinch to zoom.
+moves are the page's: drag to pan, right-drag to turn and tilt, scroll or pinch to zoom. What is under the pointer is
+picked as the page picks it, on both backends: the feature hovered and the one clicked printed with their layer and
+properties (`--pick X,Y` with `--screenshot` prints the one at a point).
 
 On wgpu and on Metal it draws the same picture (Lille's photomesh 0.00 % of the pixels apart). `--profile` prints the
 frame times of the moves `bun run profile` makes in a page, to compare the two.

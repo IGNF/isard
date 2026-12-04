@@ -877,7 +877,7 @@ impl Engine {
 
         self.effects.prepare(&self.shared.memory, size, self.gpu.config.format);
         self.effect_slots = if self.effects.wants_ids() {
-            self.pick_slots(None, true).unwrap_or_default()
+            self.map.pick_slots(None, true).unwrap_or_default()
         } else {
             Vec::new()
         };
@@ -890,7 +890,7 @@ impl Engine {
             .collect();
         let ids: Vec<u32> = self.effect_slots.iter().map(|&(id, _)| id).collect();
 
-        self.write_pick_views(&views, ids.len(), size);
+        self.write_pick_views(&views, ids.len());
         self.effects.set_layers(&self.shared.memory, &ids);
     }
 

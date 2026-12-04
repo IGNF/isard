@@ -15,6 +15,7 @@ pub mod encode;
 pub mod frame;
 pub mod graph;
 pub mod material;
+pub mod picking;
 pub mod view;
 
 use isard_data::style::{EncodedStyles, FeatureStyle, Primitive, TileStyles};

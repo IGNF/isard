@@ -10,6 +10,7 @@ mod map;
 #[cfg(target_vendor = "apple")]
 mod metal;
 mod network;
+mod picking;
 mod profile;
 #[cfg(target_os = "ios")]
 mod scene;
@@ -56,6 +57,7 @@ Usage: isard-native [options]
   --profile[=WAIT_S]       once loaded (15 s by default), the moves of `bun run profile`, their frame times
                            printed, then quits
   --screenshot PATH        no window: the map drawn headless once loaded, written to PATH as a PNG
+  --pick X,Y               with --screenshot: what is at this point (CSS pixels) once loaded, printed
   --fly                    with --screenshot on Metal: a fast flight across France first, then how long until it
                            has all loaded (the network's and the uploads' pace)
   --backend wgpu|metal     drawn through wgpu (default) or on Metal without it (macOS)
@@ -85,6 +87,8 @@ struct Options {
     screenshot: Option<String>,
     /// What draws the map (`--backend`)
     backend: Backend,
+    /// With `--screenshot`: what is at this point (CSS pixels) once loaded, printed (`--pick`)
+    pick: Option<(f64, f64)>,
     /// With `--screenshot` on Metal: a fast flight first, then the time until it has loaded (`--fly`)
     fly: bool,
     /// 3D Tiles layers over the map, by their tilesets' URLs (`--tiles3d`)
@@ -103,6 +107,7 @@ impl Options {
             profile: None,
             screenshot: None,
             backend: Backend::Wgpu,
+            pick: None,
             fly: false,
             tiles3d: Vec::new(),
         };
@@ -152,6 +157,15 @@ impl Options {
                     _ => return Err("--backend: wgpu, or metal on Apple's systems".into()),
                 },
                 "--screenshot" => options.screenshot = Some(args.next().ok_or("--screenshot: a path")?),
+                "--pick" => {
+                    let value = args.next().unwrap_or_default();
+                    let (x, y) = value.split_once(',').ok_or("--pick: X,Y")?;
+
+                    options.pick = Some((
+                        number(Some(x.to_owned()), "--pick")?,
+                        number(Some(y.to_owned()), "--pick")?,
+                    ));
+                }
                 "--fly" => options.fly = true,
                 "--tiles3d" => options.tiles3d.push(args.next().ok_or("--tiles3d: a tileset's URL")?),
                 "--profile" => options.profile = Some(PROFILE_WAIT_MS),
@@ -186,6 +200,7 @@ struct Running {
     engine: Engine,
     map: Map,
     controls: Controls,
+    picking: picking::Picking,
     profile: Option<profile::Profile>,
     started: Instant,
 }
@@ -230,6 +245,7 @@ impl App {
             engine,
             map,
             controls: Controls::default(),
+            picking: picking::Picking::default(),
             profile: self.options.profile.map(|wait| profile::Profile::new(0.0, wait)),
             started,
         });
@@ -313,8 +329,15 @@ impl ApplicationHandler<Arrived> for App {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         // A task waiting for a delay (a retry) wakes nothing: the loop looks again a little later
         let waiting = run_tasks() > 0;
+        // The picking's answers taken without drawing a frame (as the page polls them), looked for again soon
+        let picking = self
+            .running
+            .as_mut()
+            .is_some_and(|running| running.picking.update(&mut running.engine));
 
-        event_loop.set_control_flow(if waiting {
+        event_loop.set_control_flow(if picking {
+            ControlFlow::WaitUntil(Instant::now() + picking::POLL)
+        } else if waiting {
             ControlFlow::WaitUntil(Instant::now() + TASK_POLL)
         } else {
             ControlFlow::Wait
@@ -362,11 +385,15 @@ impl ApplicationHandler<Arrived> for App {
                 false
             }
             WindowEvent::CursorMoved { position, .. } => {
-                running
-                    .controls
-                    .cursor(engine, (position.x / ratio, position.y / ratio), now)
+                let at = (position.x / ratio, position.y / ratio);
+
+                running.picking.moved(engine, at);
+                running.controls.cursor(engine, at, now)
             }
             WindowEvent::MouseInput { state, button, .. } => {
+                if button == winit::event::MouseButton::Left {
+                    running.picking.button(engine, state == ElementState::Pressed);
+                }
                 running.controls.button(engine, button, state, now);
                 true
             }
@@ -467,6 +494,17 @@ fn screenshot(options: &Options, path: &str) -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(16));
     }
 
+    if let Some(at) = options.pick {
+        let picked = picking::pick_once(&mut engine, at, |engine| {
+            engine.render();
+            engine.poll_device();
+
+            Ok(())
+        })?;
+
+        println!("picked at {},{}: {picked}", at.0, at.1);
+    }
+
     let frame = engine.read_frame().ok_or("no frame read back")?;
 
     image::save_buffer(path, frame.pixels(), width, height, image::ColorType::Rgba8).map_err(|e| e.to_string())
@@ -489,6 +527,7 @@ pub fn main() {
             cache: options.cache,
             night: options.night,
             fly: options.fly,
+            pick: options.pick,
             profile: options.profile,
             size: options.size,
             screenshot: options

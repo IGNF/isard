@@ -30,8 +30,14 @@ too; the demonstration targets macOS.
 | wheel, two-finger scroll, pinch | zooms around the cursor (the wheel eased, the trackpad direct) |
 | two-finger rotation | turns |
 | arrows, Shift and arrows | pan; turn and tilt |
+| hover | prints the feature under the pointer when it changes |
+| click | prints the feature clicked: its layer, and a vector tile's style layer, source layer and properties |
 | N | night and day |
 | Escape | quits |
+
+What is under the pointer is picked as the page's 'hoverfeature' and `map.pick` pick it: the map asked at once, its
+answer read back a frame or two later, through the same picking pass on both backends
+(`isard_graphic_engine::renderer::picking`), the feature's properties read from its source tile.
 
 The rates and easings are the SDK's (`ui/interaction.ts`), the moves the engine's own (`pan`, `zoomAt`, `rotate`,
 `setPivot`): the camera behaves as in a browser.
@@ -40,7 +46,8 @@ The rates and easings are the SDK's (`ui/interaction.ts`), the moves the engine'
 zoom out of three levels and back, a turn of 60°, a tilt of 15°, back) and prints the frame times per phase: the
 frames a second and their intervals, the engine's CPU time a frame (`render`, as the page's 'render' event), the whole
 frame on the main thread, the GPU time from the frame's timestamps and by part. `--screenshot out.png` draws the map
-headless once loaded and writes it.
+headless once loaded and writes it. With `--pick X,Y` it then prints what is at that point (CSS pixels), as a click
+does.
 
 On macOS, `--backend metal` draws the map on Metal without wgpu (#528): the engine without a GPU (`isard-engine`'s
 `Map`, its frame prepared there) drawn by `isard-metal` from the frame's graph into the window's `CAMetalLayer`: the

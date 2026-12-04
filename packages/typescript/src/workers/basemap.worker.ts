@@ -79,7 +79,8 @@ type Answer = [reply: BasemapReply, transfer: Transferable[]] | undefined;
 type TileWork = Exclude<BasemapWork, { type: 'heights' | 'reproject' | 'values' | 'grids' }>['type'];
 
 /** The buffer of a tile prepared for the engine, its arrays' one (handed over, not copied) */
-const vectorBuffers = ({ styles }: TileVectors): Transferable[] => [styles.buffer];
+const vectorBuffers = ({ styles, source }: TileVectors): Transferable[] =>
+  source.bytes ? [styles.buffer, source.bytes.buffer] : [styles.buffer];
 
 /** The job of each work on a renderer's tiles: its answer */
 const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer> } = {

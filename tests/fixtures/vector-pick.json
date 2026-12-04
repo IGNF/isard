@@ -1,0 +1,238 @@
+{
+  "generator": "scripts/test/vector-pick-fixture.ts",
+  "examples": {
+    "vector-3d": [
+      {
+        "point": [80, 70],
+        "picked": {
+          "layer": "building-3d",
+          "sourceLayer": "building",
+          "properties": {
+            "render_height": 30,
+            "render_min_height": 0
+          }
+        }
+      },
+      {
+        "point": [80, 200],
+        "picked": {
+          "layer": "building-3d",
+          "sourceLayer": "building",
+          "properties": {
+            "colour": "#5a81a0",
+            "render_height": 22,
+            "render_min_height": 0
+          }
+        }
+      },
+      {
+        "point": [80, 330],
+        "picked": {
+          "layer": "building-3d",
+          "sourceLayer": "building",
+          "properties": {
+            "render_height": 11,
+            "render_min_height": 0
+          }
+        }
+      },
+      {
+        "point": [200, 70],
+        "picked": {
+          "layer": "building-3d",
+          "sourceLayer": "building",
+          "properties": {
+            "render_height": 15,
+            "render_min_height": 0
+          }
+        }
+      },
+      {
+        "point": [200, 200],
+        "picked": {
+          "layer": "road_area_pattern",
+          "sourceLayer": "transportation",
+          "properties": {
+            "subclass": "pedestrian",
+            "class": "path"
+          }
+        }
+      },
+      {
+        "point": [200, 330],
+        "picked": {
+          "layer": "building-3d",
+          "sourceLayer": "building",
+          "properties": {
+            "render_height": 11,
+            "render_min_height": 0
+          }
+        }
+      },
+      {
+        "point": [320, 70],
+        "picked": {
+          "layer": "building-3d",
+          "sourceLayer": "building",
+          "properties": {
+            "render_height": 37,
+            "render_min_height": 0
+          }
+        }
+      },
+      {
+        "point": [320, 200],
+        "picked": {
+          "layer": "building-3d",
+          "sourceLayer": "building",
+          "properties": {
+            "render_height": 11,
+            "render_min_height": 0
+          }
+        }
+      },
+      {
+        "point": [320, 330],
+        "picked": {
+          "layer": "building-3d",
+          "sourceLayer": "building",
+          "properties": {
+            "render_height": 11,
+            "render_min_height": 0
+          }
+        }
+      },
+      {
+        "point": [440, 70],
+        "picked": {
+          "layer": "building-3d",
+          "sourceLayer": "building",
+          "properties": {
+            "render_height": 30,
+            "render_min_height": 0
+          }
+        }
+      },
+      {
+        "point": [440, 200],
+        "picked": {
+          "layer": "road_path_pedestrian",
+          "sourceLayer": "transportation",
+          "properties": {
+            "subclass": "footway",
+            "surface": "paved",
+            "class": "path"
+          }
+        }
+      },
+      {
+        "point": [440, 330],
+        "picked": {
+          "layer": "road_path_pedestrian",
+          "sourceLayer": "transportation",
+          "properties": {
+            "subclass": "footway",
+            "surface": "paved",
+            "class": "path"
+          }
+        }
+      },
+      {
+        "point": [560, 70],
+        "picked": {
+          "layer": "building-3d",
+          "sourceLayer": "building",
+          "properties": {
+            "render_height": 15,
+            "render_min_height": 0
+          }
+        }
+      },
+      {
+        "point": [560, 200],
+        "picked": {
+          "layer": "building-3d",
+          "sourceLayer": "building",
+          "properties": {
+            "render_height": 11,
+            "render_min_height": 0
+          }
+        }
+      },
+      {
+        "point": [560, 330],
+        "picked": {
+          "layer": "water",
+          "sourceLayer": "water",
+          "properties": {
+            "intermittent": 0,
+            "class": "river",
+            "id": 2191006
+          }
+        }
+      }
+    ],
+    "vector": [
+      {
+        "point": [80, 70],
+        "picked": null
+      },
+      {
+        "point": [80, 200],
+        "picked": null
+      },
+      {
+        "point": [80, 330],
+        "picked": null
+      },
+      {
+        "point": [200, 70],
+        "picked": null
+      },
+      {
+        "point": [200, 200],
+        "picked": null
+      },
+      {
+        "point": [200, 330],
+        "picked": null
+      },
+      {
+        "point": [320, 70],
+        "picked": null
+      },
+      {
+        "point": [320, 200],
+        "picked": null
+      },
+      {
+        "point": [320, 330],
+        "picked": null
+      },
+      {
+        "point": [440, 70],
+        "picked": null
+      },
+      {
+        "point": [440, 200],
+        "picked": null
+      },
+      {
+        "point": [440, 330],
+        "picked": null
+      },
+      {
+        "point": [560, 70],
+        "picked": null
+      },
+      {
+        "point": [560, 200],
+        "picked": null
+      },
+      {
+        "point": [560, 330],
+        "picked": null
+      }
+    ]
+  }
+}

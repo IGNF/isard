@@ -917,7 +917,7 @@ describe('polygons', () => {
     // Asked again (the page's backoff, `TileRequests`): its style compiled again in the new instance, the tile there
     const again = await ask({ type: 'vectors', key, z: 2, x: 3, y: 2 });
 
-    expect('vectors' in again && again.vectors.properties).toEqual([{ hauteur: 1 }]);
+    expect('vectors' in again && Array.from(again.vectors.features)).toEqual([0, 0]);
   });
 });
 
@@ -967,7 +967,8 @@ describe('vectors', () => {
     const tile = 'vectors' in answer ? answer.vectors : undefined;
 
     // The background, the building, the road: one styled feature each, numbered layer after layer
-    expect(tile?.properties).toEqual([{}, { hauteur: 12 }, { name: 'A1' }]);
+    // Per styled feature its layer and index there, a background's layer past the layers
+    expect(Array.from(tile?.features ?? [])).toEqual([0xffffffff, 0, 0, 0, 1, 0]);
     expect([...(tile?.sublayer ?? [])]).toEqual([0, 1, 3]);
     expect([...(tile?.fills.fillStart ?? [])]).toEqual([0, 1, 2, 2, 2]);
     // The background: the tile's square; the building cut at the tile's west edge (x 0.5)
@@ -1148,8 +1149,8 @@ describe('vectors', () => {
     ]);
     const answer = await ask({ type: 'vectors', key, z: 3, x: 4, y: 2 });
     const tile = 'vectors' in answer ? answer.vectors : undefined;
-    // Two styled features: the fill, then its outline (same properties, same sublayer)
-    expect(tile?.properties.length).toBe(2);
+    // Two styled features: the fill, then its outline (the same feature, the same sublayer)
+    expect(Array.from(tile?.features ?? [])).toEqual([0, 0, 0, 0]);
     expect([...(tile?.sublayer ?? [])]).toEqual([0, 0]);
     // Its lines in the fill's sublayer, each of the outline's feature, the part past the tile's west edge cut away
     const table = [...(tile?.mesh.lineTable ?? [])];
@@ -1257,8 +1258,8 @@ describe('vectors', () => {
     const [over, beside] = [await cut([0.004, -85, 0.008, 85]), await cut([0.01, -85, 0.02, 85])];
     const overStyles = await cut([0.004, -85, 0.008, 85], true);
 
-    expect('vectors' in over ? over.vectors.properties.length : -1).toBe(0);
-    expect('vectors' in beside ? beside.vectors.properties.length : -1).toBe(1);
+    expect('vectors' in over ? over.vectors.features.length : -1).toBe(0);
+    expect('vectors' in beside ? beside.vectors.features.length : -1).toBe(2);
     // Its styles alone left out the same way: they number the same features
     expect('styles' in overStyles ? overStyles.styles.length : -1).toBe(
       'vectors' in over ? over.vectors.styles.length : -2,

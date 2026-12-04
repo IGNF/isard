@@ -57,8 +57,6 @@ const UPLOAD_MS = 4;
 interface Tile {
   /** Its level, column and row */
   tile: [z: number, x: number, y: number];
-  /** What picking needs (its geometry and styles are the engine's only: an engine made anew asks the tiles again) */
-  vectors: Pick<TileVectors, 'properties' | 'sublayer'>;
 }
 
 /** How the engine streams the layer's tiles (`setVectorTileLoading`): the levels with content from `firstLevel`, the
@@ -196,6 +194,12 @@ export class VectorLayer extends Layer {
     if (this.id >= 0) this.map.engine.forgetVectorTiles(this.id, false);
   }
 
+  /** @internal Whether the engine keeps the bytes of source tile `tile` (level, column, row): a tile cut from it need
+   * not bring them */
+  hasSource([z, x, y]: Tile['tile']): boolean {
+    return this.id >= 0 && this.map.engine.hasVectorTileSource(this.id, z, x, y);
+  }
+
   /** @internal Tile `key` failed to come: the engine asks for it again after a pause */
   tileFailed(key: number): void {
     if (this.id >= 0) this.map.engine.vectorTileFailed(this.id, key);
@@ -266,12 +270,19 @@ export class VectorLayer extends Layer {
   /** Sends a tile to the engine (its blocks whole, mapped at their buffer's creation); whether the engine took it
    * (not if it no longer wants it) */
   private upload(key: number, tile: Tile['tile'], vectors: TileVectors): boolean {
+    const { source } = vectors;
+
+    // Cut without its source tile's bytes, which the engine let go meanwhile: asked for again, with them
+    if (!source.bytes && !this.hasSource(source.tile)) {
+      this.tileFailed(key);
+
+      return false;
+    }
     if (!this.sendTile(this.map.engine, this.id, key, vectors)) return false;
 
-    const { properties, sublayer } = vectors;
-
-    // Its sublayers copied out of the tile's one buffer, which holds its mesh too: the engine's once uploaded
-    this.tiles.set(key, { tile, vectors: { properties, sublayer: sublayer.slice() } });
+    // Its geometry, styles and the bytes its features are read from are the engine's only (an engine made anew asks
+    // the tiles again)
+    this.tiles.set(key, { tile });
 
     return true;
   }
@@ -310,31 +321,23 @@ export class VectorLayer extends Layer {
     this.tiles.clear();
   }
 
-  /** The feature of a picked index (no geometry: the tiles hold it cut), its properties and style layer. The engine
-   * numbers the features of the tiles it draws one tile after the other, in the order of their keys */
-  featureAt(index: number): VectorFeature | undefined {
-    const tiles = this.drawnTiles().map(([, tile]) => tile);
-    // The tile holding the index, and the index among its features (one pass, the features of the tiles before
-    // taken off)
-    const { tile, rest } = tiles.reduce<{ tile?: Tile; rest: number }>(
-      (found, t) => {
-        if (found.tile) return found;
+  /** The feature a picking answered (no geometry: the tiles hold it cut): feature `index` of tile `node`, its
+   * properties and style layer read by the engine from the tile's source tile; undefined for a tile let go since */
+  featureAt(index: number, node?: number): VectorFeature | undefined {
+    if (node === undefined || this.id < 0) return undefined;
 
-        const count = t.vectors.properties.length;
+    const read = this.map.engine.vectorFeature(this.id, node, index);
+    const sublayer = read && this.sublayers[read.sublayer];
 
-        return found.rest < count ? { tile: t, rest: found.rest } : { rest: found.rest - count };
-      },
-      { rest: index },
-    );
+    if (!read || !sublayer) return undefined;
 
-    if (!tile) return undefined;
-
-    const properties = tile.vectors.properties[rest];
-    const sublayer = this.sublayers[tile.vectors.sublayer[rest] ?? -1];
-
-    if (properties === undefined || !sublayer) return undefined;
-
-    return { type: 'Feature', properties, geometry: null, layer: sublayer.id, sourceLayer: sublayer.sourceLayer };
+    return {
+      type: 'Feature',
+      properties: read.properties,
+      geometry: null,
+      layer: sublayer.id,
+      sourceLayer: read.sourceLayer,
+    };
   }
 
   /** Changes a paint property of a style layer drawn, as MapLibre's `setPaintProperty`: the tiles are restyled, not cut
@@ -395,7 +398,7 @@ export class VectorLayer extends Layer {
 
   /** A tile to the engine: its mesh uploaded as the workers made it; whether the engine took it */
   private sendTile(engine: Engine, id: number, key: number, vectors: TileVectors): boolean {
-    const { fills, circles, styles, places, sublayer, mesh } = vectors;
+    const { fills, circles, styles, places, sublayer, mesh, source, layerNames, features } = vectors;
     const installed = engine.setVectorTileMesh(
       id,
       key,
@@ -418,6 +421,8 @@ export class VectorLayer extends Layer {
       sublayer,
     );
     if (!installed) return false;
+    // Its source tile's bytes, given once, kept by the engine for the tiles cut from it (the picking reads there)
+    engine.setVectorTileFeatures(id, key, Uint32Array.from(source.tile), source.bytes, layerNames, features);
     // The circles' points, once the tile is there
     if (circles) engine.setVectorTilePoints(id, key, circles.points, circles.feature, circles.circleStart);
     engine.setVectorTileStyles(id, key, styles, places ?? new Float32Array());

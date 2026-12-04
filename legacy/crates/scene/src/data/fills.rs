@@ -27,12 +27,11 @@ use crate::frame::Frame;
 use glam::DVec2;
 use isard_core::mesh::pieces::{self, Visible};
 use isard_core::mesh::shapes::prisms::prism_heights;
-use isard_core::mesh::shapes::{Pick, picks_of, prism_range};
 use isard_core::style::Layout;
 use isard_core::view::anchor::split;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::scene::pieces::Grid;
-use isard_graphic_engine::scene::shapes::{self, OwnedPolygons, Polygons, Vertex};
+use isard_graphic_engine::scene::shapes::{self, OwnedPolygons, Pick, Polygons, Vertex, picks_of, prism_range};
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image, Object, Table, TableFormat, TargetFormat};
 use isard_rhi::memory::{Group, Handle};
 
@@ -284,7 +283,7 @@ impl FillLayer {
         // The squares in view (the prisms of a volume reach through `prism_range`, and their faces past the far plane
         // still count: kept on it); the fills are drawn where they are, on no other copy of the world
         let exaggeration = frame.relief.map_or(1.0, |(_, e)| e.max(1.0));
-        let (bottom, top) = prism_range(&view.body);
+        let (bottom, top) = prism_range(view.body.relief);
         let heights = if volume {
             let scale = view.vertical * f64::from(exaggeration);
 

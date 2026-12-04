@@ -332,8 +332,15 @@ impl RenderPass<MetalPipelines> for MetalPass<'_> {
         Ok(())
     }
 
-    fn scissor(&mut self, columns: Option<[f32; 2]>) {
-        self.encoder.setScissorRect(scissor(columns, self.size));
+    fn scissor(&mut self, rect: Option<[u32; 4]>) {
+        let [x, y, width, height] = crate::encode::scissor_within(rect, self.size);
+
+        self.encoder.setScissorRect(MTLScissorRect {
+            x: x as usize,
+            y: y as usize,
+            width: width as usize,
+            height: height as usize,
+        });
     }
 }
 
@@ -400,23 +407,6 @@ pub fn bind(
                 }
             }
         }
-    }
-}
-
-/// The scissor of the columns of a target of `size` (device pixels from the left, from and to), all of it without them
-#[must_use]
-pub fn scissor(columns: Option<[f32; 2]>, (width, height): (u32, u32)) -> MTLScissorRect {
-    let [from, to] = columns.map_or([0, width], |[from, to]| {
-        let from = (from.max(0.0) as u32).min(width);
-
-        [from, (to.max(0.0) as u32).clamp(from, width)]
-    });
-
-    MTLScissorRect {
-        x: from as usize,
-        y: 0,
-        width: (to - from) as usize,
-        height: height as usize,
     }
 }
 

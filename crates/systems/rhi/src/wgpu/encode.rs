@@ -601,15 +601,10 @@ impl RenderPass<WgpuPipelines> for WgpuPass<'_, '_> {
         Ok(())
     }
 
-    fn scissor(&mut self, columns: Option<[f32; 2]>) {
-        let (width, height) = self.size;
-        let [from, to] = columns.map_or([0, width], |[from, to]| {
-            let from = (from.max(0.0) as u32).min(width);
+    fn scissor(&mut self, rect: Option<[u32; 4]>) {
+        let [x, y, width, height] = crate::encode::scissor_within(rect, self.size);
 
-            [from, (to.max(0.0) as u32).clamp(from, width)]
-        });
-
-        self.pass.set_scissor_rect(from, 0, to - from, height);
+        self.pass.set_scissor_rect(x, y, width, height);
     }
 }
 

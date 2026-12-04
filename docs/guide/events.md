@@ -105,7 +105,8 @@ colored by its number, clipped to the pixels around the point, which are read ba
 number of features, and picking on every `hover` is fine. Within `radius`, the feature nearest to the point wins;
 `layers` restricts the search (the others hide nothing). Fills are tested on the CPU against the ground position.
 
-`map.pick(point, { radius, layers })` is the raw form: `{ layer, index }` with the layer's id.
+`map.pick(point, { radius, layers })` is the raw form: `{ layer, node, index }`, the layer's id, for a layer of vector
+tiles the tile holding the feature (`node`), and the feature's index (in that tile, else in the layer).
 
 `pickFeature` and `pick` resolve once the GPU is done, a frame or two later: the main thread does not wait for it.
 For hover effects, `hoverfeature` asks the GPU during the frame the pointer moves in and reads its answer on a later

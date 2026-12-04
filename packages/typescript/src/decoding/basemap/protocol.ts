@@ -91,6 +91,8 @@ export type BasemapWork =
       styles?: boolean;
       /** With the prisms of the fills (a relief under them) */
       prism?: boolean;
+      /** With its source tile's bytes, which the engine does not keep yet */
+      withSource?: boolean;
       priority?: Priority;
     }
   | { type: 'heights'; url: string; encoding: PngEncoding; floor?: number }
@@ -185,8 +187,13 @@ export interface TileVectors {
   patterns?: string[];
   /** Where the page placed them in the icon atlas, five numbers each (`patternPlaces`) */
   places?: Float32Array;
-  /** Its feature's properties (shared by the styled features of one feature) and its sublayer */
-  properties: Record<string, Value>[];
+  /** The source tile it was cut from, its level, column and row, and its MVT bytes when asked for (`withSource`): the
+   * engine keeps them, once per source tile, and reads a picked feature's properties there (`setVectorTileFeatures`) */
+  source: { tile: [z: number, x: number, y: number]; bytes?: Uint8Array };
+  /** The source layers its style read, and each styled feature's layer and index there (two numbers a feature) */
+  layerNames: string[];
+  features: Uint32Array;
+  /** Each styled feature's sublayer */
   sublayer: Uint16Array;
   /** Its fills, lines and buildings made ready for the GPU */
   mesh: TileMesh;

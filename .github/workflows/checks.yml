@@ -141,6 +141,9 @@ jobs:
           cache-dependency-glob: packages/python/uv.lock
       # Playwright Test (playwright.config.ts): its fifth of the cases, a blob report of them for the HTML report below
       - run: bunx --bun playwright test --shard=${{ matrix.shard }}/5
+      # The vector tiles' picking contract (tests/fixtures/vector-pick.json), on one runner
+      - if: matrix.shard == 1
+        run: bun run test:pick
       - if: failure()
         uses: actions/upload-artifact@v7
         with:

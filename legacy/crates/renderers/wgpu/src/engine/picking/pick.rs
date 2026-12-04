@@ -1,9 +1,10 @@
 //! Picking: what is under a screen point. The pickable layers are drawn once more into a target of their own, clipped
 //! to the pixels around the point (a scissor), each feature in the color of its number and each layer's ordinal in
 //! alpha (`Layer::encode_pick`); those pixels are copied into a buffer and read back once the GPU is done, a frame or
-//! two later: WebGPU reads nothing back at once. Within the radius, the feature nearest to the point wins
-//! (`isard_core::pick`). Fills are picked on the CPU instead: the ground position under the point tested against their
-//! polygons (`Layer::pick_ground`).
+//! two later: WebGPU reads nothing back at once. Within the radius, the feature nearest to the point wins, numbered as
+//! the frame the pass was drawn with numbered it (`isard_graphic_engine::renderer::picking`: the requests in flight,
+//! the block of pixels, the numbering of a layer of tiles kept until the answer). Fills are picked on the CPU instead:
+//! the ground position under the point tested against their polygons (`Layer::pick_ground`).
 //!
 //! `requestPick` draws the pass and hands out the request's number, `pollPick` its answer once there; several may be
 //! in flight (the hover's and a click's). A feature whose data lies on the GPU alone (a point cloud's point:
@@ -12,16 +13,19 @@
 use crate::engine::{Engine, Slot};
 use crate::layer::{Encode, PickDetail};
 use crate::render::shared::view;
-use isard_core::pick::Block;
 use isard_core::view::camera;
+use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Hit, Requests};
+use isard_rhi::wgpu::encode::WgpuCommands;
 use isard_rhi::wgpu::memory::map_to_read;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r#"
-/** A feature picked: its layer and its index there (the edge of a network, the feature of a layer) */
+/** A feature picked: its layer, the tile holding it in a layer of tiles (vector tiles), its index there (the edge
+ * of a network, the feature of a layer, the feature of the tile) */
 export interface PickHit {
   layer: number;
+  node?: number;
   index: number;
 }
 
@@ -37,20 +41,8 @@ export interface PickResult {
 }
 "#;
 
-/// Requests in flight at most: an older one is given up past them
-const IN_FLIGHT: usize = 8;
-
-/// A picking pass drawn: the ids of the layers drawn, by ordinal - 1, and the block of pixels read back through the
-/// GPU's memory (`Gpu::read`)
-struct Drawn {
-    layers: Vec<u32>,
-    block: Block,
-    read: isard_rhi::memory::Read,
-}
-
 /// A picking request: its pixels on the way back, what it needs to answer
 struct Pending {
-    id: u32,
     /// The screen point (CSS pixels)
     at: (f64, f64),
     /// Layers looked in (all if None)
@@ -64,7 +56,7 @@ struct Pending {
     /// Once its pixels are read (`read`): the feature hit, and the data of that feature on its way back
     /// (`Layer::pick_bytes`)
     read: bool,
-    hit: Option<(u32, u32)>,
+    hit: Option<Hit>,
     detail: Option<(wgpu::Buffer, isard_rhi::wgpu::memory::Mapped)>,
 }
 
@@ -74,10 +66,9 @@ const DETAILS: usize = 64;
 /// The picking pass's target (color and depth, the canvas's size), the view's groups for the ordinals, the requests
 #[derive(Default)]
 pub(in crate::engine) struct Picking {
-    target: Option<(isard_rhi::memory::Image, isard_rhi::memory::Image, (u32, u32))>,
+    target: Option<picking::Target>,
     views: Vec<crate::render::shared::view::ViewGroup>,
-    pending: Vec<Pending>,
-    next: u32,
+    requests: Requests<Pending>,
     /// What the data read back says of the features picked, by layer and feature (`Layer::describe_pick`)
     details: Vec<((u32, u32), PickDetail)>,
 }
@@ -86,8 +77,8 @@ pub(in crate::engine) struct Picking {
 pub struct PickAnswer {
     /// The screen point asked about (CSS pixels)
     pub at: (f64, f64),
-    /// The feature there, if any: its layer and its index there
-    pub hit: Option<(u32, u32)>,
+    /// The feature there, if any
+    pub hit: Option<Hit>,
     /// The position there (longitude, latitude), on the relief; None above the horizon
     pub lon_lat: Option<[f64; 2]>,
 }
@@ -153,8 +144,12 @@ impl Engine {
                 ("y", y.into()),
                 (
                     "hit",
-                    answer.hit.map_or(JsValue::UNDEFINED, |(layer, index)| {
-                        crate::js::object(&[("layer", layer.into()), ("index", index.into())])
+                    answer.hit.map_or(JsValue::UNDEFINED, |hit| {
+                        crate::js::object(&[
+                            ("layer", hit.layer.into()),
+                            ("node", hit.node.map_or(JsValue::UNDEFINED, JsValue::from)),
+                            ("index", hit.index.into()),
+                        ])
                     }),
                 ),
                 (
@@ -205,30 +200,30 @@ impl Engine {
         // A native device maps its buffers when polled (the browser's WebGPU by itself)
         let _ = self.gpu.device.poll(wgpu::PollType::Poll);
 
-        let index = self.picking.pending.iter().position(|p| p.id == id)?;
-        let pending = &mut self.picking.pending[index];
+        let mut pending = self.picking.requests.take(id)?;
 
         // Its pixels once the GPU's memory has them (none drawn: answered from the ground alone)
         if pending.pixels.is_none() {
-            pending.pixels = match &pending.drawn {
-                Some(drawn) => {
-                    Some(isard_rhi::memory::Gpu::take(&self.shared.memory, &drawn.read)?.unwrap_or_default())
-                }
-                None => Some(Vec::new()),
-            };
+            pending.pixels = picking::pixels(&self.shared.memory, pending.drawn.as_ref());
+            if pending.pixels.is_none() {
+                self.picking.requests.put_back(id, pending);
+
+                return None;
+            }
         }
-
-        let mut pending = self.picking.pending.remove(index);
-
         if !pending.read {
-            pending.hit = self.hit_of(&pending);
+            pending.hit = self.map.picked(
+                pending.drawn.as_ref().zip(pending.pixels.as_deref()),
+                pending.ground,
+                pending.only.as_deref(),
+            );
             pending.read = true;
         }
 
         let hit = pending.hit;
 
         if !self.detail_read(&mut pending, hit) {
-            self.picking.pending.push(pending);
+            self.picking.requests.put_back(id, pending);
 
             return None;
         }
@@ -240,26 +235,17 @@ impl Engine {
         })
     }
 
-    /// The feature a request's pixels hit (else the fill under its ground position)
-    fn hit_of(&self, pending: &Pending) -> Option<(u32, u32)> {
-        pending
-            .drawn
-            .as_ref()
-            .zip(pending.pixels.as_deref().filter(|pixels| !pixels.is_empty()))
-            .and_then(|(drawn, pixels)| drawn.block.hit(pixels, &drawn.layers))
-            // A layer removed meanwhile is no hit
-            .filter(|(layer, _)| self.map.layers.iter().any(|(id, _)| id == layer))
-            .or_else(|| self.fill_at(pending.ground?, pending.only.as_deref()))
-    }
-
     /// Reads back the data of the feature hit when its layer keeps it on the GPU (`Layer::pick_bytes`), its details
     /// kept once there (`Layer::describe_pick`); whether the request can be answered now
-    fn detail_read(&mut self, pending: &mut Pending, hit: Option<(u32, u32)>) -> bool {
-        let Some((id, index)) = hit else {
+    fn detail_read(&mut self, pending: &mut Pending, hit: Option<Hit>) -> bool {
+        let Some(Hit {
+            layer: layer_id, index, ..
+        }) = hit
+        else {
             return true;
         };
         let Some(layer) = self.map.layers.iter().find_map(|(i, slot)| match slot {
-            Slot::Layer(layer) if *i == id => Some(layer),
+            Slot::Layer(layer) if *i == layer_id => Some(layer),
             _ => None,
         }) else {
             return true;
@@ -303,7 +289,7 @@ impl Engine {
                     if details.len() >= DETAILS {
                         details.remove(0);
                     }
-                    details.push(((id, index), value));
+                    details.push(((layer_id, index), value));
                 }
 
                 true
@@ -311,21 +297,8 @@ impl Engine {
         }
     }
 
-    /// The topmost layer picked on the ground holding a Mercator position, and its feature there
-    fn fill_at(&self, m: glam::DVec2, only: Option<&[u32]>) -> Option<(u32, u32)> {
-        let zoom = self.map.nav.camera.zoom;
-
-        self.map.layers.iter().rev().find_map(|(id, slot)| match slot {
-            Slot::Layer(layer) if only.is_none_or(|o| o.contains(id)) => {
-                layer.pick_ground(m, zoom).map(|index| (*id, index))
-            }
-            Slot::Layer(_) | Slot::Raster(_) => None,
-        })
-    }
-
-    /// The picking pass's target at `size`, and the groups of `views`: `layers` a view, each with its layer's ordinal
-    pub(in crate::engine) fn write_pick_views(&mut self, views: &[camera::View], layers: usize, size: (u32, u32)) {
-        self.picking.target_of(&self.shared.memory, size);
+    /// The groups of `views`: `layers` a view, each with its layer's ordinal
+    pub(in crate::engine) fn write_pick_views(&mut self, views: &[camera::View], layers: usize) {
         while self.picking.views.len() < layers * views.len() {
             self.picking
                 .views
@@ -348,15 +321,7 @@ impl Engine {
         only: Option<Vec<u32>>,
         ground: Option<glam::DVec2>,
     ) -> u32 {
-        self.picking.next = self.picking.next.wrapping_add(1).max(1);
-
-        let id = self.picking.next;
-
-        if self.picking.pending.len() >= IN_FLIGHT {
-            self.picking.pending.remove(0);
-        }
-        self.picking.pending.push(Pending {
-            id,
+        self.picking.requests.push(Pending {
             at,
             only,
             drawn,
@@ -365,9 +330,7 @@ impl Engine {
             read: false,
             hit: None,
             detail: None,
-        });
-
-        id
+        })
     }
 
     /// Draws the picking pass around a screen point and copies its pixels into a buffer; None with no layer to draw,
@@ -391,7 +354,7 @@ impl Engine {
         radius: f64,
         only: Option<&[u32]>,
     ) -> Option<Drawn> {
-        let slots = self.pick_slots(only, false)?;
+        let slots = self.map.pick_slots(only, false)?;
 
         if !x.is_finite() || !y.is_finite() {
             return None;
@@ -406,96 +369,48 @@ impl Engine {
 
         let block = Block::around(cursor, radius * self.pixel_ratio, (size.0 as i32, size.1 as i32));
 
-        self.write_pick_views(views, slots.len(), size);
+        self.write_pick_views(views, slots.len());
 
-        let device = &self.gpu.device;
-        let (color_image, depth_image, _) = self.picking.target.as_ref()?;
-        let (color, depth) = {
-            let objects = self.shared.memory.objects();
+        let memory: &dyn isard_rhi::memory::Gpu = &self.shared.memory;
+        // Out of the engine while the pass is drawn, which reads the engine's layers
+        let mut target = self.picking.target.take();
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("pick") });
+        let read = picking::Target::at(&mut target, memory, size).and_then(|target| {
+            let mut commands = WgpuCommands::new(&mut encoder, (&self.shared.memory, &self.shared.backend));
 
-            (objects.attachment(color_image)?, objects.attachment(depth_image)?)
-        };
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("pick") });
+            // The engine's layers still draw their picking on wgpu's own pass (#501): through the pass's `raw`
+            picking::draw_pass(&mut commands, target, &block, |pass| {
+                self.encode_pick_layers(pass.raw(), views, (&slots, false));
 
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("pick"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &color,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &depth,
-                    // The blocks of extrusion layers hide one another, the hills what lies behind them
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                    stencil_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                }),
-                ..Default::default()
-            });
+                Ok(())
+            })?;
 
-            pass.set_scissor_rect(
-                block.x0 as u32,
-                block.y0 as u32,
-                block.width as u32,
-                block.height as u32,
-            );
-            self.encode_pick_layers(&mut pass, views, (&slots, false));
-        }
+            Ok(target.read(memory, &block))
+        });
 
-        // Its block read back through the GPU's memory, copied after the pass
-        let read = isard_rhi::memory::Gpu::read(
-            &self.shared.memory,
-            color_image,
-            (
-                block.x0 as u32,
-                block.y0 as u32,
-                block.width as u32,
-                block.height as u32,
-            ),
-        );
+        self.picking.target = target;
+
+        // A pass not drawn is told, the request then answered from the ground alone
+        let read = read
+            .inspect_err(|e| crate::host::warn(&format!("isard: the picking pass: {e}")))
+            .ok()?;
 
         self.shared.memory.encode_reads(&mut encoder);
         self.gpu.queue.submit([encoder.finish()]);
         self.shared.memory.map_reads();
 
-        Some(Drawn {
-            layers: slots.into_iter().map(|(id, _)| id).collect(),
-            block,
-            read,
-        })
+        // Each layer's numbering of the frame whose buffers the pass drew: a tile loaded or dropped before the answer
+        // shifts nothing
+        let layers = self.map.pick_numbering(&slots);
+
+        Some(Drawn { layers, block, read })
     }
 }
 
 impl Engine {
-    /// The pickable layers (those of `only`, if given; with `ids`, those drawing the effects' features' ids): their
-    /// ids and slots in the frame's order; None without one or past 255 (their ordinal goes in the alpha channel)
-    pub(in crate::engine) fn pick_slots(&self, only: Option<&[u32]>, ids: bool) -> Option<Vec<(u32, usize)>> {
-        let slots: Vec<(u32, usize)> = self
-            .map
-            .layers
-            .iter()
-            .enumerate()
-            .filter(|(_, (id, slot))| {
-                only.is_none_or(|o| o.contains(id))
-                    && matches!(slot, Slot::Layer(layer) if if ids { layer.has_ids() } else { layer.pickable() })
-            })
-            .map(|(i, (id, _))| (*id, i))
-            .collect();
-
-        (!slots.is_empty() && slots.len() <= 255).then_some(slots)
-    }
-
     /// The pickable layers `slots` drawn into a picking pass on `views`, each feature in the color of its number and
     /// its layer's ordinal in alpha (their groups written by `write_pick_views`): the relief's depth first, the hills
     /// hiding what lies behind them; with `ids`, as the effects read the features' ids (`Layer::encode_ids`)
@@ -556,21 +471,6 @@ impl Engine {
                     }
                 }
             }
-        }
-    }
-}
-
-impl Picking {
-    /// The target made again at the canvas's `size` when it changed, by the GPU's memory (its colors read back
-    /// through it: `Gpu::read`)
-    fn target_of(&mut self, memory: &isard_rhi::wgpu::memory::Memory, size: (u32, u32)) {
-        use isard_rhi::memory::{Gpu, TargetFormat};
-
-        if self.target.as_ref().is_none_or(|(_, _, at)| *at != size) {
-            self.target = memory
-                .target(TargetFormat::Packed, size)
-                .and_then(|color| Ok((color, memory.target(TargetFormat::Depth, size)?, size)))
-                .ok();
         }
     }
 }

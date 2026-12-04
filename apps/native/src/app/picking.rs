@@ -1,0 +1,175 @@
+//! What is under the pointer, as the page's 'hoverfeature' and 'click' find it (`map/hover-pick.ts`): the map asked
+//! at once whatever draws it (`MapTarget::request_pick`), the answer taken on a later frame, once the GPU is done. The
+//! feature hovered is printed when it changes, the one clicked on each click, as the application prints what it
+//! reports: its layer, and for a vector tile's feature its style layer, source layer and properties.
+
+use super::target::{MapTarget, Picked};
+use isard_graphic_engine::renderer::picking::Hit;
+use isard_layers::vector_tiles::pick::Property;
+
+/// Polls a picking waits for its answer at most (usually one or two), as the page's frames
+const MAX_POLLS: u32 = 30;
+/// How soon an awaited answer is looked for again: a frame at 60 Hz, as the page polls once a frame
+pub const POLL: std::time::Duration = std::time::Duration::from_millis(16);
+/// CSS pixels the pointer may move between press and release for a click (the page's `CLICK_TOLERANCE`)
+const CLICK_TOLERANCE: f64 = 4.0;
+
+/// A picking request awaited: its number and the frames it was polled
+#[derive(Clone, Copy)]
+struct Awaited {
+    id: u32,
+    polls: u32,
+}
+
+/// The hover's and the clicks' picking of the map
+#[derive(Default)]
+pub struct Picking {
+    /// The hover's latest request (a new one replaces it), and the feature hovered last
+    hover: Option<Awaited>,
+    hovered: Option<Hit>,
+    /// The click's request
+    click: Option<Awaited>,
+    /// The pointer (CSS pixels), and where the left button was pressed while it is held
+    cursor: (f64, f64),
+    pressed: Option<(f64, f64)>,
+}
+
+impl Picking {
+    /// The pointer moved to `at` (CSS pixels): what is under it asked, unless the map is dragged
+    pub fn moved(&mut self, map: &mut impl MapTarget, at: (f64, f64)) {
+        self.cursor = at;
+        if self.pressed.is_none() {
+            self.hover = Some(ask(map, at));
+        }
+    }
+
+    /// The left button pressed or released: released where it was pressed, a click
+    pub fn button(&mut self, map: &mut impl MapTarget, pressed: bool) {
+        let at = self.cursor;
+
+        if pressed {
+            self.pressed = Some(at);
+        } else if let Some(from) = self.pressed.take()
+            && is_click(from, at)
+        {
+            self.click = Some(ask(map, at));
+        }
+    }
+
+    /// The answers come in taken and printed; whether one is still awaited (to be looked for again after `POLL`)
+    pub fn update(&mut self, map: &mut impl MapTarget) -> bool {
+        if let Picked::Answered(hit) = answer(map, &mut self.hover)
+            && hit != self.hovered
+        {
+            self.hovered = hit;
+            if let Some(hit) = hit {
+                eprintln!("isard-native: hover: {}", describe(map, hit));
+            }
+        }
+        if let Picked::Answered(hit) = answer(map, &mut self.click) {
+            eprintln!(
+                "isard-native: click: {}",
+                hit.map_or_else(|| "nothing".to_owned(), |hit| describe(map, hit))
+            );
+        }
+
+        self.hover.is_some() || self.click.is_some()
+    }
+}
+
+/// Whether a press at `from` and a release at `to` (CSS pixels) are a click, not a drag
+fn is_click(from: (f64, f64), to: (f64, f64)) -> bool {
+    (to.0 - from.0).hypot(to.1 - from.1) <= CLICK_TOLERANCE
+}
+
+/// What is under `at` (CSS pixels) on `map`, as printed, the answer awaited after a frame drawn by `frame` each time
+/// (`--pick` with `--screenshot`, once the map has loaded)
+///
+/// # Errors
+///
+/// `frame`'s
+pub fn pick_once<M: MapTarget>(
+    map: &mut M,
+    at: (f64, f64),
+    mut frame: impl FnMut(&mut M) -> Result<(), String>,
+) -> Result<String, String> {
+    let mut awaited = Some(ask(map, at));
+
+    loop {
+        frame(map)?;
+        if let Picked::Answered(hit) = answer(map, &mut awaited) {
+            return Ok(hit.map_or_else(|| "nothing".to_owned(), |hit| describe(map, hit)));
+        }
+        std::thread::sleep(POLL);
+    }
+}
+
+/// What is under `at` asked of `map`
+fn ask(map: &mut impl MapTarget, (x, y): (f64, f64)) -> Awaited {
+    Awaited {
+        id: map.request_pick(x, y, 0.0),
+        polls: 0,
+    }
+}
+
+/// The answer to `awaited` once there (then no longer awaited), or given up after `MAX_POLLS` polls (an answer that
+/// never comes: nothing); on its way while neither, or nothing awaited
+fn answer(map: &mut impl MapTarget, awaited: &mut Option<Awaited>) -> Picked {
+    let Some(request) = awaited.as_mut() else {
+        return Picked::OnItsWay;
+    };
+    let answer = map.take_pick(request.id);
+
+    request.polls += 1;
+    if answer == Picked::OnItsWay && request.polls < MAX_POLLS {
+        return Picked::OnItsWay;
+    }
+    *awaited = None;
+
+    match answer {
+        Picked::OnItsWay => Picked::Answered(None),
+        answered @ Picked::Answered(_) => answered,
+    }
+}
+
+/// A feature picked, as printed: its layer, its index; a vector tile's, its style layer, source layer and properties
+fn describe(map: &mut impl MapTarget, hit: Hit) -> String {
+    let Hit { layer, node, index } = hit;
+    let Some(node) = node else {
+        return format!("layer {layer}, feature {index}");
+    };
+
+    match map.vector_feature(layer, (node, index)) {
+        Ok(Some((sublayer, feature))) => {
+            let properties: Vec<String> = feature
+                .properties
+                .iter()
+                .map(|(key, value)| match value {
+                    Property::String(text) => format!("{key}={text:?}"),
+                    Property::Number(number) => format!("{key}={number}"),
+                    Property::Bool(flag) => format!("{key}={flag}"),
+                })
+                .collect();
+
+            format!(
+                "layer {layer}, style layer {sublayer}, {}: {}",
+                feature.source_layer,
+                properties.join(", ")
+            )
+        }
+        Ok(None) => format!("layer {layer}, a tile let go since"),
+        Err(error) => format!("layer {layer}, tile {node}: {error}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_release_within_four_pixels_of_the_press_is_a_click() {
+        assert!(is_click((10.0, 10.0), (10.0, 10.0)));
+        assert!(is_click((10.0, 10.0), (12.0, 13.0)));
+        assert!(!is_click((10.0, 10.0), (13.0, 13.0)));
+    }
+}

@@ -161,7 +161,9 @@ describe('vectors', () => {
       bounds: new Float64Array(4),
     },
     styles,
-    properties: Array.from({ length: count }, (_, i) => ({ i })),
+    source: { tile: [0, 0, 0], bytes: new Uint8Array(4) },
+    layerNames: ['water'],
+    features: new Uint32Array(count * 2),
     sublayer: new Uint16Array(count),
   });
 
@@ -193,6 +195,14 @@ describe('vectors', () => {
               state.installed.add(key);
 
               return true;
+            }
+            // A picked feature: read from the source the engine keeps for that tile
+            if (name === 'vectorFeature') {
+              const [, node, index] = args as number[];
+
+              return state.installed.has(node ?? -1)
+                ? { sublayer: 0, sourceLayer: 'water', properties: { node, index } }
+                : undefined;
             }
             // The tiles it draws: those installed unless said otherwise
             if (name === 'vectorTilesDrawn') return Uint32Array.from(state.drawn ?? [...state.installed].sort());
@@ -356,13 +366,15 @@ describe('vectors', () => {
     await flush();
     expect(calls.filter(([n]) => n === 'setVectorTileMesh').map(([, args]) => args[1])).toEqual([0, 1]);
     expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
-    // Picked indices run through the tiles the engine draws, in the order of their keys
-    expect(vector.featureAt(3)).toMatchObject({ properties: { i: 1 }, layer: 'water', geometry: null });
-
-    // The engine draws the second only, then lets the first go: picking follows
-    state.drawn = [1];
-    expect(vector.featureAt(0)).toMatchObject({ properties: { i: 0 } });
-    expect(vector.featureAt(3)).toBeUndefined();
+    // A picked feature named by its tile and its index there, read by the engine; its source tile's bytes asked for
+    // while the engine does not keep them
+    expect(vector.featureAt(1, 1)).toMatchObject({ properties: { node: 1, index: 1 }, layer: 'water', geometry: null });
+    expect(vector.featureAt(1)).toBeUndefined();
+    expect([a?.withSource, b?.withSource]).toEqual([true, true]);
+    expect(calls.filter(([n]) => n === 'setVectorTileFeatures').map(([, args]) => [...args.slice(1, 3)])).toEqual([
+      [0, Uint32Array.of(0, 0, 0)],
+      [1, Uint32Array.of(0, 0, 0)],
+    ]);
     state.loader?.unload(0);
     state.drawn = undefined;
     expect(vector.tileKeys).toEqual(['2/2/1']);
@@ -500,11 +512,8 @@ describe('vectors', () => {
     expect(sent?.[16]).toBe(mesh.blockRanges);
     // Its two features' sublayers
     expect(sent?.[18]).toEqual(Uint16Array.of(0, 0));
-    // The geometry is the engine's now: only what picking needs kept with the tile
-    expect(vector.featureAt(1)).toMatchObject({ properties: { i: 1 } });
-    expect(
-      Object.keys((vector as unknown as { tiles: Map<number, { vectors: object }> }).tiles.get(0)?.vectors ?? {}),
-    ).toEqual(['properties', 'sublayer']);
+    // The geometry and the bytes its features are read from are the engine's now: only its place kept with the tile
+    expect(Object.keys((vector as unknown as { tiles: Map<number, object> }).tiles.get(0) ?? {})).toEqual(['tile']);
     tiles.remove();
   });
 

@@ -172,6 +172,8 @@ pub struct VectorLayer {
     pub parts: Vec<[Range<usize>; 2]>,
     /// The pixels' colors of the `varied` sublayers over the relief, drawn off the frame (`stages`)
     pixels: Option<pixels::ReliefPixels>,
+    /// How the last frame numbered its features in the picking pass: per tile its first number
+    pub pick_nodes: isard_graphic_engine::renderer::picking::Nodes,
 }
 
 /// A buffer of `slots` uniform slots, in the GPU's memory
@@ -212,6 +214,7 @@ impl VectorLayer {
             varied: Vec::new(),
             eye_tiles: Vec::new(),
             pixels: None,
+            pick_nodes: isard_graphic_engine::renderer::picking::Nodes::default(),
             list: DrawList::default(),
             parts: Vec::new(),
         }
@@ -514,7 +517,7 @@ impl VectorLayer {
         let volume = relief.is_some();
         let whole = relief.map_or((0.0, 0.0), |(_, exaggeration)| {
             let exaggeration = f64::from(exaggeration.max(1.0));
-            let (bottom, top) = isard_core::mesh::shapes::prism_range(&view.body);
+            let (bottom, top) = isard_graphic_engine::scene::shapes::prism_range(view.body.relief);
 
             (bottom * exaggeration, top * exaggeration)
         });
@@ -525,11 +528,14 @@ impl VectorLayer {
             heights.1 + MAX_HEIGHT * view.vertical * f64::from(relief.map_or(1.0, |(_, e)| e)),
         );
 
-        // The picking pass numbers the layer's features in turn, tile after tile (in view or not)
+        // The picking pass numbers the layer's features in turn, tile after tile (in view or not); the numbering kept
+        // for the picking requests drawn with this frame's buffers (`pick_nodes`)
         let mut base = 0u32;
+        let mut nodes = Vec::with_capacity(self.pick_nodes.0.len());
 
-        self.tiles.for_each_mut(|tile| {
+        self.tiles.for_each_mut(|key, tile| {
             tile.overlay.pick_base = base;
+            nodes.push((base, key));
             base = base.wrapping_add(tile.features.count as u32);
 
             if volume && !tile.prism {
@@ -576,6 +582,7 @@ impl VectorLayer {
                 );
             }
         });
+        self.pick_nodes = isard_graphic_engine::renderer::picking::Nodes(nodes);
     }
 
     /// Whether sublayer `s` has fills to draw this frame
@@ -689,10 +696,10 @@ impl VectorLayer {
         whole.into_iter().chain(sorted)
     }
 
-    /// The feature of its fills under `m` (Mercator) at `zoom`, the highest sublayer's first: the picking on the CPU
-    /// (its fills are not drawn into the picking pass)
+    /// The feature of its fills under `m` (Mercator) at `zoom`, the highest sublayer's first: its tile's key and its
+    /// index there. The picking on the CPU (its fills are not drawn into the picking pass)
     #[must_use]
-    pub fn pick_ground(&self, m: DVec2, zoom: f64) -> Option<u32> {
+    pub fn pick_fill(&self, m: DVec2, zoom: f64) -> Option<(u32, u32)> {
         // The highest sublayer first, the last polygon drawn in it on top
         for (s, sublayer) in self.sublayers.iter().enumerate().rev() {
             if sublayer.kind != Kind::Fill || !sublayer.style.shows(zoom) {
@@ -700,13 +707,8 @@ impl VectorLayer {
             }
 
             let at = sublayer.untranslated(m, zoom, self.bearing);
-            let mut first = 0u32;
 
-            for tile in self.tiles.values() {
-                let base = first;
-
-                first = first.wrapping_add(tile.features.count as u32);
-
+            for (key, _, tile) in self.tiles.iter() {
                 let Some(part) = tile.fill_parts.get(s) else {
                     continue;
                 };
@@ -716,12 +718,66 @@ impl VectorLayer {
                 if let Some(p) = hit
                     && (p.feature as usize) < tile.features.count
                 {
-                    return Some(base.wrapping_add(p.feature));
+                    return Some((key, p.feature));
                 }
             }
         }
 
         None
+    }
+
+    /// What tells the features of tile `key` apart for the picking (`TileFeatures`), once installed
+    pub fn set_tile_features(&mut self, key: u32, features: isard_layers::vector_tiles::pick::TileFeatures) {
+        if let Some(tile) = self.tiles.get_mut(key) {
+            tile.features_read = Some(features);
+        }
+    }
+
+    /// The bytes of source tile `source` (its level, column and row) kept by one of its tiles, drawn or parked: its
+    /// tiles past the source's deepest level share them
+    #[must_use]
+    pub fn source_tile(&self, source: [u32; 3]) -> Option<std::sync::Arc<[u8]>> {
+        self.tiles
+            .values()
+            .chain(self.parked.values().map(|(tile, _)| tile))
+            .filter_map(|tile| tile.features_read.as_ref())
+            .find(|read| read.source_tile == source)
+            .map(|read| read.source.clone())
+    }
+
+    /// Feature `index` of tile `key` (drawn, or parked since it was picked): its sublayer, its source layer and its
+    /// properties, read from the tile's source; None for a tile let go, a background, or an index past its features
+    ///
+    /// # Errors
+    ///
+    /// The source tile is malformed
+    pub fn feature(
+        &self,
+        key: u32,
+        index: u32,
+    ) -> Result<Option<(usize, isard_layers::vector_tiles::pick::PickedFeature)>, isard_layers::vector_tiles::mvt::Error>
+    {
+        let tile = self
+            .tiles
+            .iter()
+            .find(|(k, _, _)| *k == key)
+            .map(|(_, _, tile)| tile)
+            .or_else(|| self.parked.get(&key).map(|(tile, _)| tile));
+        let Some(tile) = tile else {
+            return Ok(None);
+        };
+        let Some(sublayer) = tile
+            .feature_ranges
+            .iter()
+            .position(|&(first, end)| (first..end).contains(&index))
+        else {
+            return Ok(None);
+        };
+        let Some(read) = &tile.features_read else {
+            return Ok(None);
+        };
+
+        Ok(read.feature(index as usize)?.map(|feature| (sublayer, feature)))
     }
 
     /// Adds or replaces the tile `key` ready for the GPU (`ready`, checked: buffers of whole vertices and pieces,
@@ -774,7 +830,7 @@ impl VectorLayer {
             fill_indices: gpu.buffer(BufferUse::Indices, &[]),
             polygons: OwnedPolygons::new(&fills.polygons),
             polygon_feature: fills.feature.to_vec(),
-            picks: isard_core::mesh::shapes::picks_of(&fills.polygons, fills.feature),
+            picks: isard_graphic_engine::scene::shapes::picks_of(&fills.polygons, fills.feature),
             fill_parts: vector_tiles::parts(fills.start, polygon_count),
             fill_ranges: ready
                 .fill_ranges
@@ -798,6 +854,7 @@ impl VectorLayer {
             relief_fills: Vec::new(),
             sorted: None,
             serial: tile::next_serial(),
+            features_read: None,
         };
 
         tile.upload_fills(gpu, ready.vertices, ready.indices);

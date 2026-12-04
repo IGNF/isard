@@ -113,8 +113,8 @@ flowchart TB
   (`tiles3d::vertices`) are shared there too.
 - In `legacy/crates/core`, shared with the workers' modules and tested natively, the base: the feature styles (`style`), the
   layers' anchor (`view::anchor`), the points of the circles (`mesh::points`), the line layers' pieces
-  (`mesh::polylines`), the fills' picking and prisms
-  (`mesh::shapes::pick`, `mesh::shapes::prisms`), the raster tiles' pool (`raster::cache`, `raster::data`), a 3D tile's drape rows
+  (`mesh::polylines`), the fills' prisms
+  (`mesh::shapes::prisms`; their picking in `isard_graphic_engine::scene::shapes`), the raster tiles' pool (`raster::cache`, `raster::data`), a 3D tile's drape rows
   (`raster::page::drape_rows`); and each trade's folder: the relief's altitudes (`relief`), the labels, their placement and fading (`cartography::symbols::Labels`:
   the engine uploads what it holds), the vector tiles' sublayers and patterns' origin
   (`cartography::vector_layer`), the extruded blocks (`city::extrusion`), the models' instances (`city::models`), the
