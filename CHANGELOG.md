@@ -266,6 +266,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `bun run perf:main` holds one core busy (`yes`) during every run of both sides, to keep the CPU clock of Apple Silicon
   constant: an idle machine clocked down and read more main-thread ms/frame for a branch that removed background work.
 
+- A vector basemap's style is loaded in Rust, in one engine call, as the native application loads it
+  (`isard_layers::maplibre_style::load`): the style and its source's TileJSON fetched through the `Fetch` port, its
+  first vector source resolved, its raster sources and its layers kept as before; only the archived sources (PMTiles,
+  MBTiles) are still read by the page. The native application reads its source's tiles and deepest level from the
+  style instead of a TileJSON URL of its own. Checked against the former loader on the recorded styles
+  (`tests/fixtures/vector-style-sources.json`).
+
 ### Fixed
 
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between

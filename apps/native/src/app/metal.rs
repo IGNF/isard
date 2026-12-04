@@ -6,7 +6,7 @@
 //! turns and tilts), lit by the sun of a summer evening with its shadows (`isard_scene::shadows`), with the labels of
 //! OpenFreeMap's tiles (`labels`, placed at once each frame); the night (`--night`, N toggles it), the streets lit.
 
-use super::buildings::{Buildings, Template};
+use super::buildings::{Buildings, SharedStyle};
 use super::labels::Labels;
 use super::map::{Basemap, View};
 use super::network::{self, Shared, Wake};
@@ -596,13 +596,13 @@ impl Drawing {
         };
         let shared = Arc::new(Shared::new(http, SOURCE_TILES));
 
-        let template = Template::default();
+        let style = SharedStyle::default();
 
-        match Buildings::new(&mut drawing, &shared, &template, wake) {
+        match Buildings::new(&mut drawing, &shared, &style, wake) {
             Ok(buildings) => drawing.buildings = Some(buildings),
             Err(error) => eprintln!("isard-native: the buildings: {error}"),
         }
-        match Labels::new(&mut drawing, &shared, &template, wake) {
+        match Labels::new(&mut drawing, &shared, &style, wake) {
             Ok(labels) => drawing.labels = Some(labels),
             Err(error) => eprintln!("isard-native: the labels: {error}"),
         }

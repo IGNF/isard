@@ -8,7 +8,7 @@ import { qualitySettings, startLevel } from './map/quality.ts';
 import { defaultWorkerCount } from './map/workerpool.ts';
 import type { GeoMapOptions } from './types.ts';
 import { request } from './util/fetch.ts';
-import type { Camera, Engine } from './wasm/isard_webgpu.js';
+import type { Camera, Engine, loadVectorStyle } from './wasm/isard_webgpu.js';
 
 /** The class of the engine: made asynchronously, its device asked for (it has no constructor); its statics */
 export type EngineClass = Pick<typeof Engine, 'customMatrix' | 'geoidHeight'> & {
@@ -19,6 +19,8 @@ export type EngineClass = Pick<typeof Engine, 'customMatrix' | 'geoidHeight'> & 
 export interface Bindings {
   module: WebAssembly.Module;
   Engine: EngineClass;
+  /** The module's calls that need no engine (a map's device may be lost meanwhile) */
+  loadVectorStyle: typeof loadVectorStyle;
 }
 
 /**
@@ -151,6 +153,10 @@ const compileEngine = (url: string | URL): Promise<WebAssembly.Module> => {
   return compiling;
 };
 
+/** The engine's module once loaded by the first map (`GeoMap.create` loads it before making its map) */
+export const engineBindings = (): Promise<Bindings> =>
+  engine ?? Promise.reject(new Error('isard: no map has loaded the engine yet'));
+
 /** The engine compiled and instantiated with its bindings (once per page, unless it failed) */
 export const loadEngine = (url: string | URL): Promise<Bindings> => {
   if (engine) return engine;
@@ -161,7 +167,7 @@ export const loadEngine = (url: string | URL): Promise<Bindings> => {
 
     await bindings.default({ module_or_path: module });
 
-    return { module, Engine: bindings.Engine as unknown as EngineClass };
+    return { module, Engine: bindings.Engine as unknown as EngineClass, loadVectorStyle: bindings.loadVectorStyle };
   })().catch((error: unknown) => {
     engine = undefined;
     throw error;

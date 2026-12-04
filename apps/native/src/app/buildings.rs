@@ -1,5 +1,6 @@
 //! The buildings of OpenFreeMap's vector tiles raised in 3D, as the SDK's `vectorTiles(…).vectors()` raises a style's
-//! `fill-extrusion` layers (here Liberty's, its style read once and evaluated as the browser's workers evaluate it:
+//! `fill-extrusion` layers (here Liberty's, its style loaded once as the page loads it, `maplibre_style::load`, and
+//! evaluated as the browser's workers evaluate it:
 //! `isard_layers::vector_tiles::styles`). The engine streams the layer's tiles (`setVectorTileLoading`, as the SDK's
 //! layer: past the source's deepest level cut again down to level 18) and says after each frame which to load, cancel
 //! or let go (`take_vector_tile_work`); threads fetch each one and prepare it in one call
@@ -9,6 +10,7 @@
 use super::network::{Shared, Wake};
 use super::target::MapTarget;
 use isard_layers::city::RoofMode;
+use isard_layers::maplibre_style::load::{LoadedStyle, NoArchives, StyleInput, load_style};
 use isard_layers::maplibre_style::{Drawn, Style};
 use isard_layers::vector_tiles::download::download;
 use isard_layers::vector_tiles::prepare::{PreparedTile, prepare};
@@ -21,12 +23,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 
-/// OpenFreeMap's planet: its TileJSON names the tiles of its current version
-const TILEJSON: &str = "https://tiles.openfreemap.org/planet";
 /// OpenFreeMap's Liberty style, whose `fill-extrusion` layers are drawn
 const STYLE: &str = "https://tiles.openfreemap.org/styles/liberty";
-/// The source's deepest level, and the deepest the tiles are cut at past it (the SDK's `OVERZOOM_LEVEL`)
-const SOURCE_MAX_ZOOM: u8 = 14;
+/// The deepest level the tiles are cut at past the source's (the SDK's `OVERZOOM_LEVEL`)
 const OVERZOOM_LEVEL: u8 = 18;
 /// Liberty's `building-3d`'s first zoom
 const MIN_ZOOM: f64 = 14.0;
@@ -40,8 +39,9 @@ const THREADS: usize = 4;
 /// A tile: level, column, row
 type Tile = (u8, u32, u32);
 
-/// The URL template of the source's tiles, read once from its TileJSON by the first thread that needs it
-pub type Template = Arc<OnceLock<Option<String>>>;
+/// The style, loaded once by the first thread that needs it as the page loads it (`maplibre_style::load`: its
+/// source's tiles and deepest level from its TileJSON); None if it could not be
+pub type SharedStyle = Arc<OnceLock<Option<LoadedStyle>>>;
 /// The style's `fill-extrusion` layers, read once by the first thread that needs them
 type Extrusions = Arc<OnceLock<Option<Style>>>;
 
@@ -76,7 +76,7 @@ impl Buildings {
     pub fn new(
         engine: &mut impl MapTarget,
         http: &Arc<Shared>,
-        template: &Template,
+        style: &SharedStyle,
         wake: &Wake,
     ) -> Result<Self, String> {
         let id = engine.add_vector_tiles()?;
@@ -102,7 +102,7 @@ impl Buildings {
         engine.set_vector_tile_loading(id, SOURCE_MIN_ZOOM, OVERZOOM_LEVEL, f64::INFINITY);
         for n in 0..THREADS {
             let (queue, finished, wake) = (queue.clone(), finished.clone(), wake.clone());
-            let (http, template, extrusions) = (http.clone(), template.clone(), extrusions.clone());
+            let (http, style, extrusions) = (http.clone(), style.clone(), extrusions.clone());
 
             std::thread::Builder::new()
                 .name(format!("isard buildings {n}"))
@@ -112,10 +112,10 @@ impl Buildings {
                             continue;
                         }
 
-                        let ready = tile_template(&http, &template)
-                            .zip(extrusion_layers(&http, &extrusions))
+                        let ready = loaded_style(&http, &style)
+                            .and_then(|loaded| Some((loaded, extrusion_layers(loaded, &extrusions)?)))
                             .ok_or(())
-                            .and_then(|(t, style)| prepare_tile(&http, t, style, job.tile));
+                            .and_then(|(loaded, layers)| prepare_tile(&http, loaded, layers, job.tile));
 
                         if finished.send((job.key, job.cancelled, ready)).is_err() {
                             return;
@@ -236,25 +236,23 @@ impl Buildings {
     }
 }
 
-/// The URL template of the source's tiles, from its TileJSON (read once)
-pub fn tile_template<'a>(http: &Shared, template: &'a OnceLock<Option<String>>) -> Option<&'a str> {
-    template
-        .get_or_init(|| {
-            let json: serde_json::Value = serde_json::from_slice(&http.get(TILEJSON)?).ok()?;
-
-            json["tiles"][0].as_str().map(str::to_owned)
-        })
-        .as_deref()
-}
-
-/// The style's `fill-extrusion` layers (read once): the buildings' sublayer
-fn extrusion_layers<'a>(http: &Shared, style: &'a OnceLock<Option<Style>>) -> Option<&'a Style> {
+/// The style loaded (once), its failure said once
+pub fn loaded_style<'a>(http: &Shared, style: &'a OnceLock<Option<LoadedStyle>>) -> Option<&'a LoadedStyle> {
     style
         .get_or_init(|| {
-            let body = http.get(STYLE)?;
-            let text = std::str::from_utf8(&body).ok()?;
+            block_on(load_style(http, &NoArchives, StyleInput::Url(STYLE)))
+                .inspect_err(|error| isard_wgpu::host::warn(&format!("buildings: {STYLE}: {error}")))
+                .ok()
+        })
+        .as_ref()
+}
+
+/// The style's `fill-extrusion` layers (compiled once): the buildings' sublayer
+fn extrusion_layers<'a>(loaded: &LoadedStyle, style: &'a OnceLock<Option<Style>>) -> Option<&'a Style> {
+    style
+        .get_or_init(|| {
             // A style it cannot read: no buildings, said once
-            let mut style = Style::parse(text)
+            let mut style = Style::from_json(&loaded.style)
                 .inspect_err(|error| isard_wgpu::host::warn(&format!("buildings: {STYLE}: {error}")))
                 .ok()?;
 
@@ -268,11 +266,12 @@ fn extrusion_layers<'a>(http: &Shared, style: &'a OnceLock<Option<Style>>) -> Op
 /// A tile prepared from its source tile (that of the source's deepest level past it): its buildings styled, cut to it
 /// and made ready for the GPU, none where the source has no tile; an error if it could not be downloaded
 /// (`vector_tiles::download`, as the workers do) or read: the engine asks for it again later
-fn prepare_tile(http: &Shared, template: &str, style: &Style, (z, x, y): Tile) -> Result<ReadTile, ()> {
-    let d = z.saturating_sub(SOURCE_MAX_ZOOM);
+fn prepare_tile(http: &Shared, loaded: &LoadedStyle, style: &Style, (z, x, y): Tile) -> Result<ReadTile, ()> {
+    let d = z.saturating_sub(loaded.max_zoom);
     let source_tile = [u32::from(z - d), x >> d, y >> d];
     let [sz, sx, sy] = source_tile;
-    let url = template
+    let url = loaded
+        .tiles
         .replace("{z}", &sz.to_string())
         .replace("{x}", &sx.to_string())
         .replace("{y}", &sy.to_string());
@@ -283,7 +282,7 @@ fn prepare_tile(http: &Shared, template: &str, style: &Style, (z, x, y): Tile) -
         z,
         x,
         y,
-        source_max_zoom: SOURCE_MAX_ZOOM,
+        source_max_zoom: loaded.max_zoom,
         deepest: OVERZOOM_LEVEL,
         covered: &[],
     };

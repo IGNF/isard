@@ -5,10 +5,12 @@
 //!
 //! The pipelines are the engine's (`Pipelines`), shared by the layers: the tiles' draws are drawn from the scene's lists
 //! by `render::draw` through the renderer's `encode`, these are the passes of their own. The JavaScript API is in
-//! `bindings`.
+//! `bindings`, the style's loading for the page in `style`.
 
 pub(crate) mod bindings;
 mod sort;
+#[cfg(target_arch = "wasm32")]
+mod style;
 
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::shaders;

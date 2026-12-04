@@ -1,5 +1,5 @@
 {
-  "about": "A vector basemap style loaded: its vector source tiles and deepest level, its raster sources, the layers kept. Written by scripts/test/vector-style-sources-fixture.ts from the SDK loadStyle (TypeScript) before the port to Rust; responses from tests/visual/fixtures, 404 for the others",
+  "about": "A vector basemap style loaded: its vector source tiles and deepest level, its raster sources, the layers kept. Recorded from the SDK loadStyle (TypeScript) by scripts/test/vector-style-sources-fixture.ts (commit 04a274be, removed with that loader); now the reference of crates/domain/layers/tests/maplibre_style_load.rs; responses from tests/visual/fixtures, 404 for the others",
   "cases": [
     {
       "name": "Positron",

@@ -35,7 +35,7 @@ import type { TileRequests } from './vectortiles/requests.ts';
 import { type StreetWindLayer, type StreetWindOptions, streetWind } from './vectortiles/street-wind.ts';
 import {
   type LoadedStyle,
-  loadStyle,
+  loadVectorStyle,
   OPENFREEMAP_STYLES,
   PLAN_STYLES,
   styleAttribution,
@@ -99,11 +99,13 @@ export class VectorTiles {
 
   /**
    * Its workers are the map's (shared by every `VectorTiles` of the map, a vector tile decoded once for all of them),
-   * unless `workers` or `workerUrl` asks for others than the map's: then it has workers of its own
+   * unless `workers` or `workerUrl` asks for others than the map's: then it has workers of its own. Its style is
+   * loaded by the engine (`loadStyle`, given by the SDK's tests, which have no engine)
    */
   constructor(
     private readonly map: GeoMap,
     options: VectorTilesOptions = {},
+    loadStyle: (style: string | Style) => Promise<LoadedStyle> = loadVectorStyle,
   ) {
     const { pool, own } = map.basemapWorkers(options.workers, options.workerUrl);
 

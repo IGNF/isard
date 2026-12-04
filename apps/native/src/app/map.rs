@@ -119,9 +119,9 @@ impl Map {
         engine.set_camera(view.center[0], view.center[1], view.zoom, view.pitch, view.bearing);
 
         let http = Arc::new(Shared::new(http, SOURCE_TILES));
-        let template = Arc::default();
-        let buildings = Buildings::new(engine, &http, &template, wake)?;
-        let labels = Labels::new(engine, &http, &template, wake)?;
+        let style = Arc::default();
+        let buildings = Buildings::new(engine, &http, &style, wake)?;
+        let labels = Labels::new(engine, &http, &style, wake)?;
         let map = Self {
             buildings,
             labels,
