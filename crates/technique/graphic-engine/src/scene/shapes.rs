@@ -16,11 +16,14 @@
 //! the world (a veil with a hole) keeps its edges to the centimetre at any zoom, the GPU subtracting the camera center
 //! part by part.
 //!
-//! Submodule: `triangulation` (the fill meshes: earcut, the cut along the grid, the prism, the chunks by square).
+//! Submodules: `triangulation` (the fill meshes: earcut, the cut along the grid, the prism, the chunks by square), `pick`
+//! (the polygons as the picking tests them on the CPU, the prisms' range of altitudes).
 //! Buildings extruded from the same polygons: `isard_layers::city::extrusion`.
 
+mod pick;
 mod triangulation;
 
+pub use pick::{Pick, contains, picks_of, prism_range};
 pub use triangulation::{
     Chunks, Mesh, Vertex, chunk, levels_by_square, square_for, triangulate, triangulate_in, triangulate_with,
 };

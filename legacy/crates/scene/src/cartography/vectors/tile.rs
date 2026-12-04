@@ -37,7 +37,7 @@ pub struct Tile {
     /// Feature of each polygon, and the polygons of each sublayer
     pub polygon_feature: Vec<u32>,
     /// Each polygon's bounds and rings, for the picking on the CPU (`VectorLayer::pick_fill`)
-    pub picks: Vec<isard_core::mesh::shapes::Pick>,
+    pub picks: Vec<isard_graphic_engine::scene::shapes::Pick>,
     /// Per sublayer: its polygons
     pub(crate) fill_parts: Vec<Range<usize>>,
     /// Per sublayer: its top cap, then the rest of its prism (indices)

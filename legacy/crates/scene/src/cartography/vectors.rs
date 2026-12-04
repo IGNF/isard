@@ -517,7 +517,7 @@ impl VectorLayer {
         let volume = relief.is_some();
         let whole = relief.map_or((0.0, 0.0), |(_, exaggeration)| {
             let exaggeration = f64::from(exaggeration.max(1.0));
-            let (bottom, top) = isard_core::mesh::shapes::prism_range(&view.body);
+            let (bottom, top) = isard_graphic_engine::scene::shapes::prism_range(view.body.relief);
 
             (bottom * exaggeration, top * exaggeration)
         });
@@ -830,7 +830,7 @@ impl VectorLayer {
             fill_indices: gpu.buffer(BufferUse::Indices, &[]),
             polygons: OwnedPolygons::new(&fills.polygons),
             polygon_feature: fills.feature.to_vec(),
-            picks: isard_core::mesh::shapes::picks_of(&fills.polygons, fills.feature),
+            picks: isard_graphic_engine::scene::shapes::picks_of(&fills.polygons, fills.feature),
             fill_parts: vector_tiles::parts(fills.start, polygon_count),
             fill_ranges: ready
                 .fill_ranges
