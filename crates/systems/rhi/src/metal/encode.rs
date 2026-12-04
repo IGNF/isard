@@ -335,6 +335,18 @@ impl RenderPass<MetalPipelines> for MetalPass<'_> {
     fn scissor(&mut self, columns: Option<[f32; 2]>) {
         self.encoder.setScissorRect(scissor(columns, self.size));
     }
+
+    fn clip(&mut self, [x, y, width, height]: [u32; 4]) {
+        let (columns, rows) = self.size;
+        let (x, y) = (x.min(columns), y.min(rows));
+
+        self.encoder.setScissorRect(MTLScissorRect {
+            x: x as usize,
+            y: y as usize,
+            width: width.min(columns - x) as usize,
+            height: height.min(rows - y) as usize,
+        });
+    }
 }
 
 /// `bound` bound as `group` of the module `translated` at its slots: its uniforms at binding 0 (at its offset), another

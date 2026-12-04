@@ -462,6 +462,8 @@ mod tests {
         }
 
         fn scissor(&mut self, _: Option<[f32; 2]>) {}
+
+        fn clip(&mut self, _: [u32; 4]) {}
     }
 
     /// The ground's tiles over a grid: vertices, indices, instances and the ground's uniforms

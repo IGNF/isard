@@ -8,8 +8,13 @@
 //! request keeps, per layer drawn, the numbering of the frame it was drawn in (`Nodes`), and its answer names the
 //! tile (the node) and the feature's index there (`Hit`). The requests in flight, their numbers and their pixels read
 //! back through the GPU's memory (`isard_rhi::memory::Gpu::read`) are `Requests`'.
+//!
+//! The pass itself is begun the same way on every backend (`draw_pass`): through the backend's commands
+//! (`isard_rhi::encode::Commands::pass`) into the picking target (`Target`), cleared, clipped to the block, its pixels
+//! read back through the GPU's memory once the commands are sent.
 
-use isard_rhi::memory::{Gpu, Read};
+use isard_rhi::encode::{Commands, DepthOps, PassInto, Pipelines, RenderPass};
+use isard_rhi::memory::{Gpu, Image, Read, TargetFormat};
 
 /// The pixels read back around the cursor: the block (x0, y0, width, height), the cursor and the radius
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,6 +108,83 @@ pub fn block_around(cursor: (i32, i32), radius: f64, size: (i32, i32)) -> ((i32,
     );
 
     ((x0, y0, x1 - x0 + 1, y1 - y0 + 1), r)
+}
+
+impl Block {
+    /// Its first column and row, its width and height, as a pass is clipped to it and a read takes it
+    #[must_use]
+    pub fn rect(&self) -> [u32; 4] {
+        [self.x0, self.y0, self.width, self.height].map(|n| n.max(0).cast_unsigned())
+    }
+}
+
+/// The picking pass's target: four channels of 8 bits (a feature's number, its layer's ordinal) and a depth with its
+/// stencil (the blocks of extrusions hide one another, the hills what lies behind them), the canvas's size
+pub struct Target {
+    color: Image,
+    depth: Image,
+    size: (u32, u32),
+}
+
+impl Target {
+    /// `target` made again by the GPU's memory at `size` when it is not of that size: the target to draw into
+    ///
+    /// # Errors
+    ///
+    /// The memory cannot make it
+    pub fn at<'t>(target: &'t mut Option<Self>, gpu: &dyn Gpu, size: (u32, u32)) -> Result<&'t Self, String> {
+        if target.as_ref().is_none_or(|t| t.size != size) {
+            *target = None;
+            *target = Some(Self {
+                color: gpu.target(TargetFormat::Packed, size)?,
+                depth: gpu.target(TargetFormat::Depth, size)?,
+                size,
+            });
+        }
+
+        target.as_ref().ok_or_else(|| "the picking target".to_owned())
+    }
+
+    /// The pixels of `block` asked of `gpu`'s memory once the pass is drawn (`draw_pass`): read back after the commands
+    /// that drew it, taken through `pixels`
+    #[must_use]
+    pub fn read(&self, gpu: &dyn Gpu, block: &Block) -> Read {
+        let [x, y, width, height] = block.rect();
+
+        gpu.read(&self.color, (x, y, width, height))
+    }
+}
+
+/// The picking pass on any backend: begun through `commands` into `target`, cleared, clipped to `block`, its layers
+/// drawn by `draw`; its pixels then asked of the memory (`Target::read`)
+///
+/// # Errors
+///
+/// The target gone from the memory, a pass the backend cannot begin, or `draw`'s error
+pub fn draw_pass<P: Pipelines, C: Commands<P>>(
+    commands: &mut C,
+    target: &Target,
+    block: &Block,
+    draw: impl for<'p> FnOnce(&mut C::Pass<'p>) -> Result<(), String>,
+) -> Result<(), String> {
+    let into = PassInto {
+        colors: &[&target.color],
+        layer: 0,
+        load: false,
+        keep_colors: true,
+        depth: Some((
+            &target.depth,
+            DepthOps {
+                load: false,
+                keep: false,
+            },
+        )),
+    };
+
+    commands.pass(&into, |pass| {
+        pass.clip(block.rect());
+        draw(pass)
+    })?
 }
 
 /// A layer's numbering of its features in a picking pass: per node (a tile) its first number, in increasing order, as

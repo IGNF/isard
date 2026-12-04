@@ -15,6 +15,7 @@ use crate::layer::{Encode, PickDetail};
 use crate::render::shared::view;
 use isard_core::view::camera;
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Hit, Requests};
+use isard_rhi::wgpu::encode::WgpuCommands;
 use isard_rhi::wgpu::memory::map_to_read;
 use wasm_bindgen::prelude::*;
 
@@ -65,7 +66,7 @@ const DETAILS: usize = 64;
 /// The picking pass's target (color and depth, the canvas's size), the view's groups for the ordinals, the requests
 #[derive(Default)]
 pub(in crate::engine) struct Picking {
-    target: Option<(isard_rhi::memory::Image, isard_rhi::memory::Image, (u32, u32))>,
+    target: Option<picking::Target>,
     views: Vec<crate::render::shared::view::ViewGroup>,
     requests: Requests<Pending>,
     /// What the data read back says of the features picked, by layer and feature (`Layer::describe_pick`)
@@ -320,9 +321,8 @@ impl Engine {
         })
     }
 
-    /// The picking pass's target at `size`, and the groups of `views`: `layers` a view, each with its layer's ordinal
-    pub(in crate::engine) fn write_pick_views(&mut self, views: &[camera::View], layers: usize, size: (u32, u32)) {
-        self.picking.target_of(&self.shared.memory, size);
+    /// The groups of `views`: `layers` a view, each with its layer's ordinal
+    pub(in crate::engine) fn write_pick_views(&mut self, views: &[camera::View], layers: usize) {
         while self.picking.views.len() < layers * views.len() {
             self.picking
                 .views
@@ -393,64 +393,34 @@ impl Engine {
 
         let block = Block::around(cursor, radius * self.pixel_ratio, (size.0 as i32, size.1 as i32));
 
-        self.write_pick_views(views, slots.len(), size);
+        self.write_pick_views(views, slots.len());
 
-        let device = &self.gpu.device;
-        let (color_image, depth_image, _) = self.picking.target.as_ref()?;
-        let (color, depth) = {
-            let objects = self.shared.memory.objects();
+        let memory: &dyn isard_rhi::memory::Gpu = &self.shared.memory;
+        // Out of the engine while the pass is drawn, which reads the engine's layers
+        let mut target = self.picking.target.take();
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("pick") });
+        let read = picking::Target::at(&mut target, memory, size).and_then(|target| {
+            let mut commands = WgpuCommands::new(&mut encoder, (&self.shared.memory, &self.shared.backend));
 
-            (objects.attachment(color_image)?, objects.attachment(depth_image)?)
-        };
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("pick") });
+            // The engine's layers still draw their picking on wgpu's own pass (#501): through the pass's `raw`
+            picking::draw_pass(&mut commands, target, &block, |pass| {
+                self.encode_pick_layers(pass.raw(), views, (&slots, false));
 
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("pick"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &color,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &depth,
-                    // The blocks of extrusion layers hide one another, the hills what lies behind them
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                    stencil_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                }),
-                ..Default::default()
-            });
+                Ok(())
+            })?;
 
-            pass.set_scissor_rect(
-                block.x0 as u32,
-                block.y0 as u32,
-                block.width as u32,
-                block.height as u32,
-            );
-            self.encode_pick_layers(&mut pass, views, (&slots, false));
-        }
+            Ok(target.read(memory, &block))
+        });
 
-        // Its block read back through the GPU's memory, copied after the pass
-        let read = isard_rhi::memory::Gpu::read(
-            &self.shared.memory,
-            color_image,
-            (
-                block.x0 as u32,
-                block.y0 as u32,
-                block.width as u32,
-                block.height as u32,
-            ),
-        );
+        self.picking.target = target;
+
+        // A pass not drawn is told, the request then answered from the ground alone
+        let read = read
+            .inspect_err(|e| crate::host::warn(&format!("isard: the picking pass: {e}")))
+            .ok()?;
 
         self.shared.memory.encode_reads(&mut encoder);
         self.gpu.queue.submit([encoder.finish()]);
@@ -553,21 +523,6 @@ impl Engine {
                     }
                 }
             }
-        }
-    }
-}
-
-impl Picking {
-    /// The target made again at the canvas's `size` when it changed, by the GPU's memory (its colors read back
-    /// through it: `Gpu::read`)
-    fn target_of(&mut self, memory: &isard_rhi::wgpu::memory::Memory, size: (u32, u32)) {
-        use isard_rhi::memory::{Gpu, TargetFormat};
-
-        if self.target.as_ref().is_none_or(|(_, _, at)| *at != size) {
-            self.target = memory
-                .target(TargetFormat::Packed, size)
-                .and_then(|color| Ok((color, memory.target(TargetFormat::Depth, size)?, size)))
-                .ok();
         }
     }
 }

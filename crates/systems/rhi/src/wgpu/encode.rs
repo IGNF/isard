@@ -611,6 +611,14 @@ impl RenderPass<WgpuPipelines> for WgpuPass<'_, '_> {
 
         self.pass.set_scissor_rect(from, 0, to - from, height);
     }
+
+    fn clip(&mut self, [x, y, width, height]: [u32; 4]) {
+        let (columns, rows) = self.size;
+        let (x, y) = (x.min(columns), y.min(rows));
+
+        self.pass
+            .set_scissor_rect(x, y, width.min(columns - x), height.min(rows - y));
+    }
 }
 
 /// A pass into a target of the memory: its `colors` kept from before when `load` (a raster mask's pool), else cleared

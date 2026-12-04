@@ -890,7 +890,7 @@ impl Engine {
             .collect();
         let ids: Vec<u32> = self.effect_slots.iter().map(|&(id, _)| id).collect();
 
-        self.write_pick_views(&views, ids.len(), size);
+        self.write_pick_views(&views, ids.len());
         self.effects.set_layers(&self.shared.memory, &ids);
     }
 

@@ -10,11 +10,11 @@ use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched, Kernel, 
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
 use isard_graphic_engine::renderer::encode::{self, Encoding, MaterialPipelines, NodeViews, StencilUse, encode_list};
 use isard_graphic_engine::renderer::graph::{Drawn, Listed as FrameList, Part};
-use isard_graphic_engine::renderer::picking::Block;
+use isard_graphic_engine::renderer::picking::{self, Block};
 use isard_graphic_engine::renderer::view::{Clip, NO_CLIP, ViewUniforms, cuts};
 use isard_graphic_engine::shaders::Shader;
 use isard_rhi::encode::Commands as _;
-use isard_rhi::memory::{Buffer, Gpu, Group, Image, Object, TargetFormat};
+use isard_rhi::memory::{Buffer, Gpu, Group, Image, Object, Read, TargetFormat};
 use isard_rhi::metal::device::Device;
 use isard_rhi::metal::encode::{COLOR, Defaults, MetalCommands, MetalPass, MetalPipelines, bind, texture};
 use isard_rhi::metal::memory::{Memory, MetalTexture};
@@ -173,6 +173,8 @@ pub struct Renderer {
     views: RefCell<Vec<Buffer>>,
     /// A view's uniforms a layer picked, its ordinal in them (`pick`)
     pick_views: RefCell<Vec<Buffer>>,
+    /// The picking pass's target (`pick`), made at the size asked
+    pick_target: RefCell<Option<picking::Target>>,
     /// The views' uniforms of the copies of the world the frame reaches besides its view (`Part::copies`), its
     /// repeating lists drawn again from each
     copy_views: RefCell<Vec<Buffer>>,
@@ -222,6 +224,7 @@ impl Renderer {
             memory,
             views: RefCell::default(),
             pick_views: RefCell::default(),
+            pick_target: RefCell::default(),
             copy_views: RefCell::default(),
             effects: RefCell::default(),
             presenting: RefCell::default(),
@@ -462,20 +465,20 @@ impl Renderer {
 
     /// What is under a screen point: the pickable `layers` drawn from `view` in the picking pass (`Pass::Pick`), each
     /// feature in the color of its number and its layer's ordinal (its place in `layers`, from 1) in alpha, over the
-    /// relief's depth drawn first (`ground`: the hills hide what lies behind them), into a target of `size` single
-    /// sampled, as `isard-wgpu`'s picking pass; the pixels of `block` read back (RGBA8, row after row), as
-    /// `isard_graphic_engine::renderer::picking::Block::hit` reads them
+    /// relief's depth drawn first (`ground`: the hills hide what lies behind them), begun as on every backend
+    /// (`isard_graphic_engine::renderer::picking::draw_pass`) into the picking target of `size`; the pixels of `block`
+    /// on their way back through the memory (`Gpu::take`, then `Block::hit`)
     ///
     /// # Errors
     ///
-    /// A module Metal does not take, or a pipeline it does not make
+    /// A module Metal does not take, a pipeline it does not make, or a pass it cannot begin
     pub fn pick(
         &self,
         view: &View,
         (ground, layers): (Option<Listed<'_>>, &[Listed<'_>]),
         size: (u32, u32),
         block: &Block,
-    ) -> Result<Vec<u8>, String> {
+    ) -> Result<Read, String> {
         // A view's uniforms a layer, its ordinal in them; the relief's depth drawn with the first's
         self.write_pick_views((view, &NO_CLIP), layers.len())?;
         for (list, _) in ground.iter().chain(layers) {
@@ -487,55 +490,42 @@ impl Renderer {
         }
         self.memory.flush();
 
-        let metal = self.device.metal();
-        let usage = MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead;
-        let color = texture(metal, (COLOR, MTLTextureType::Type2D, usage), size, 1);
-        let depth = texture(metal, (DEPTH, MTLTextureType::Type2D, usage), size, 1);
+        let mut target = self.pick_target.borrow_mut();
+        let target = picking::Target::at(&mut target, &self.memory, size)?;
         let commands = self.queue.commandBuffer().ok_or("a command buffer")?;
-        let pass = isard_rhi::metal::encode::target_pass(
-            (&[&color], 0, (false, true)),
-            Some((
-                &depth,
-                isard_rhi::encode::DepthOps {
-                    load: false,
-                    keep: true,
-                },
-            )),
-        );
         let objects = self.memory.objects();
-        let mut encoder = MetalPass::new(&commands, pass, (&objects, &self.defaults), size)?;
-        let mut stencil = StencilUse::default();
+        let mut passes = MetalCommands::new(&commands, (&objects, &self.defaults));
         let views = self.pick_views.borrow();
         let pipelines = self.pipelines.borrow();
-        // The relief's depth drawn with the first layer's view, each layer with its own
-        let drawn = ground
-            .iter()
-            .map(|ground| (ground, &views[0]))
-            .chain(layers.iter().zip(views.iter()));
+        picking::draw_pass(&mut passes, target, block, |pass| {
+            let mut stencil = StencilUse::default();
+            // The relief's depth drawn with the first layer's view, each layer with its own
+            let drawn = ground
+                .iter()
+                .map(|ground| (ground, &views[0]))
+                .chain(layers.iter().zip(views.iter()));
 
-        for ((list, resources), view) in drawn {
-            let encoding = Encoding {
-                pipelines: &pipelines,
-                samples: 1,
-                clipped: false,
-                view,
-            };
+            for ((list, resources), view) in drawn {
+                let encoding = Encoding {
+                    pipelines: &pipelines,
+                    samples: 1,
+                    clipped: false,
+                    view,
+                };
 
-            encode_list(&mut encoder, &mut stencil, (list, *resources), (Pass::Pick, &encoding))?;
-        }
-        encoder.end();
+                encode_list(pass, &mut stencil, (list, *resources), (Pass::Pick, &encoding))?;
+            }
+
+            Ok(())
+        })?;
         drop(objects);
 
-        let pixels = read_back(metal, &commands, (&color, size))?;
-        let row = size.0 as usize * 4;
+        let read = target.read(&self.memory, block);
 
-        Ok((block.y0..block.y0 + block.height)
-            .flat_map(|y| {
-                let start = y as usize * row + block.x0 as usize * 4;
+        self.memory.encode_reads(&commands);
+        commands.commit();
 
-                pixels[start..start + block.width as usize * 4].iter().copied()
-            })
-            .collect())
+        Ok(read)
     }
 
     /// The views' uniforms of a picking pass from `view`: one for each of `layers` layers, its ordinal (from 1) in

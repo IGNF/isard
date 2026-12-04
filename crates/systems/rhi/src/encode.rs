@@ -141,4 +141,8 @@ pub trait RenderPass<P: Pipelines> {
 
     /// Draws only within `columns` of the pass's target (device pixels from the left, from and to); None, all of it
     fn scissor(&mut self, columns: Option<[f32; 2]>);
+
+    /// Draws only within `rect` of the pass's target: device pixels, its first column and row, its width and height
+    /// (the picking pass's block around the cursor)
+    fn clip(&mut self, rect: [u32; 4]);
 }
