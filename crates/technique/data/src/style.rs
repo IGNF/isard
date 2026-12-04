@@ -5,6 +5,10 @@
 //!
 //! A tile's styles cross from the task that evaluates them to the engine as floats (`TileStyles::to_floats`, read back
 //! feature by feature by `EncodedStyles`): the only place where a value has an offset.
+//!
+//! - `layer`: how a vector layer draws each style layer at every zoom, evaluated at the frame's zoom
+
+pub mod layer;
 
 /// A color, red, green, blue and alpha from 0 to 1, not premultiplied
 pub type Rgba = [f32; 4];
