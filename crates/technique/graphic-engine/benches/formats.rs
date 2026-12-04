@@ -10,11 +10,11 @@ use isard_graphic_engine::formats::gltf::{Gltf, parse_glb};
 use isard_graphic_engine::formats::meshopt::{self, Filter, Mode};
 use std::hint::black_box;
 
-const NOQ: &[u8] = include_bytes!("../data/lille_noq.glb");
-const Q: &[u8] = include_bytes!("../data/lille_q.glb");
-const VPF: &[u8] = include_bytes!("../data/lille_vpf.glb");
+const NOQ: &[u8] = include_bytes!("../../../../legacy/crates/tiles3d/data/lille_noq.glb");
+const Q: &[u8] = include_bytes!("../../../../legacy/crates/tiles3d/data/lille_q.glb");
+const VPF: &[u8] = include_bytes!("../../../../legacy/crates/tiles3d/data/lille_vpf.glb");
 #[cfg(feature = "draco")]
-const DRACO: &[u8] = include_bytes!("../data/lille_draco.glb");
+const DRACO: &[u8] = include_bytes!("../../../../legacy/crates/tiles3d/data/lille_draco.glb");
 #[cfg(feature = "ktx2")]
 const KTX2: &[u8] = include_bytes!("../../../../legacy/crates/tiles3d/data/lille_ktx2.glb");
 

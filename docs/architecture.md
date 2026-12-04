@@ -281,7 +281,7 @@ Two workers keep the heavy work off the main thread:
   among the vector tiles: a vector tile always goes to the same worker, which keeps it decoded.
 - **`decoder.worker.js`** decodes 3D Tiles content with the 3D Tiles module (loaded by each worker with its first
   tile), Draco geometry and KTX2 textures with isard's Draco and KTX2 modules (loaded on first use), its opaque JPEG and PNG
-  textures compressed for the GPU (BC1 or ETC1, `legacy/crates/tiles3d/src/texture.rs`), and the COPC chunks of point
+  textures compressed for the GPU (BC1 or ETC1, `crates/technique/graphic-engine/src/formats/texture.rs`), and the COPC chunks of point
   clouds with the point cloud module. It transfers GPU-ready arrays back: the main thread only uploads them.
 
 Their messages are typed in `src/decoding/basemap/protocol.ts` and `src/decoding/protocol.ts`; the request headers of

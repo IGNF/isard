@@ -27,6 +27,7 @@ import { join } from 'node:path';
 import { type Document, type Material, type Node, NodeIO, type Primitive } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, type Transform } from '@gltf-transform/extensions';
 import { draco, meshopt } from '@gltf-transform/functions';
+import { $ } from 'bun';
 import draco3d from 'draco3dgltf';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 
@@ -57,9 +58,12 @@ const MODELS: [file: string, source: string][] = [
   ...DOWNLOADED.map(([file, path]): [string, string] => [file, khronos(path)]),
   ['BoxTextured_draco.glb', 'BoxTextured.glb compressed by glTF Transform draco()'],
   ['BoxTextured_meshopt.glb', 'BoxTextured.glb compressed by glTF Transform meshopt()'],
-  ['lille_q.glb', 'a tile of the Lille photomesh (Métropole Européenne de Lille, 2020), quantized'],
-  ['lille_draco.glb', 'the same tile, Draco'],
-  ['legacy/crates/tiles3d/data/lille_ktx2.glb', 'the same tile, its image in KTX2 (with the 3D Tiles tests until they move)'],
+  ['legacy/crates/tiles3d/data/lille_q.glb', 'a tile of the Lille photomesh (Métropole Européenne de Lille, 2020), quantized'],
+  ['legacy/crates/tiles3d/data/lille_draco.glb', 'the same tile, Draco'],
+  [
+    'legacy/crates/tiles3d/data/lille_ktx2.glb',
+    'the same tile, its image in KTX2 (with the 3D Tiles tests until they move)',
+  ],
   ['helix_points_meshopt.glb', 'points along a helix, meshopt'],
 ];
 
@@ -84,7 +88,10 @@ const download = async () => {
 
   const box = () => io.read(join(root, data, 'BoxTextured.glb'));
 
-  writeFileSync(join(root, data, 'BoxTextured_draco.glb'), await io.writeBinary(await (await box()).transform(draco())));
+  writeFileSync(
+    join(root, data, 'BoxTextured_draco.glb'),
+    await io.writeBinary(await (await box()).transform(draco())),
+  );
   writeFileSync(
     join(root, data, 'BoxTextured_meshopt.glb'),
     await io.writeBinary(await (await box()).transform(meshopt({ encoder: MeshoptEncoder }))),
@@ -205,7 +212,13 @@ const summary = (document: Document) => {
           vertices,
           triangles: mode === 4 ? indices / 3 : indices - 2,
           bounds: boundsOf(positions, 3),
-          uvBounds: uvs.length > 0 ? boundsOf(transformedUvs(uvs, info ? transform : null), 2) : [[0, 0], [0, 0]],
+          uvBounds:
+            uvs.length > 0
+              ? boundsOf(transformedUvs(uvs, info ? transform : null), 2)
+              : [
+                  [0, 0],
+                  [0, 0],
+                ],
           color: (material?.getBaseColorFactor() ?? [1, 1, 1, 1]).map((c) => Math.min(Math.max(c, 0), 1)),
           textured: texture !== null,
           targets: primitive.listTargets().length,
@@ -253,5 +266,8 @@ const fixture = {
   models,
 };
 
-writeFileSync(join(root, 'tests/fixtures/gltf.json'), `${JSON.stringify(fixture, null, 2)}\n`);
+const out = join(root, 'tests/fixtures/gltf.json');
+
+writeFileSync(out, `${JSON.stringify(fixture, null, 2)}\n`);
+await $`${join(root, 'node_modules/.bin/biome')} format --write ${out}`.quiet();
 console.log(`tests/fixtures/gltf.json: ${models.length} models`);

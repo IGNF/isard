@@ -13,9 +13,9 @@ flowchart LR
   traversal -->|tiles to load| fetch["fetch .glb / .b3dm / .pnts"]
   fetch --> decode
   subgraph worker["decoding worker: isard_tiles3d_bg.wasm"]
-    decode["decode<br/>container · glTF · accessors ·<br/>meshopt · metadata · splats"] --> vertices["vertices<br/>as the GPU takes them"]
+    decode["decode<br/>b3dm · pnts · i3dm · cmpt ·<br/>metadata · sog"] --> vertices["vertices<br/>as the GPU takes them"]
   end
-  draco["Draco, KTX2<br/>(their official decoders)"] -.-> decode
+  draco["glTF, meshopt, Draco, KTX2<br/>(isard-graphic-engine::formats)"] -.-> decode
   vertices --> upload["renderers/wgpu uploads"]
 ```
 
@@ -29,14 +29,14 @@ cargo bench -p isard-tiles3d     # the benchmarks
 | Module | |
 |---|---|
 | `tileset` | the tileset JSON (`json`), the bounding volumes (`volume`), implicit tiling and its subtrees (`implicit`), the traversal by screen-space error within a memory budget (`traversal`) |
-| `decode` | the b3dm, glb and pnts containers (`container`, `pnts`), glTF primitives and materials (`gltf`), accessors and quantization (`accessor`), meshopt (`meshopt`), feature metadata (`EXT_mesh_features`, `EXT_structural_metadata`, b3dm batch tables: `metadata`), Gaussian splats (`KHR_gaussian_splatting`, SPZ: `splats`) |
+| `decode` | the b3dm, pnts, i3dm and cmpt containers (`container`, `pnts`, `i3dm`), a tile's root matrix (transform, `RTC_CENTER`, y up) given to `isard_graphic_engine::formats::gltf`, which reads the glTF (primitives, accessors, meshopt, Draco, splats, animations), feature metadata (`EXT_mesh_features`, `EXT_structural_metadata`, b3dm batch tables: `metadata`), SOG splats (`sog`) |
 | `vertices` | a tile's vertices as the GPU takes them; the back-to-front sort of a tile's splats |
 | `decode::sog` (feature `sog`) | SOG files of splats (PlayCanvas's, version 2): their zip, `meta.json` and lossless WebP images (`read_sog`), the scene's box apart from its background (`splats_core`) |
 | `bytes` | bounds-checked reads of little-endian data |
 | `js` (feature `js`) | what the engines and the module read and make in JavaScript |
 | `module` (feature `module`) | the 3D Tiles module (`isard_tiles3d_bg.wasm`) the decoding workers run; with `sog` too, the SOG module (`isard_sog_bg.wasm`) |
 
-Draco geometry and KTX2 textures are decoded by their official modules in the workers and handed over.
+Draco geometry and KTX2 textures are decoded by `isard-graphic-engine::formats` (`draco`, `ktx2`), in the workers' modules on the page and here natively.
 
 ## Safe on any input
 

@@ -600,21 +600,9 @@ mod tests {
         let o = &original.primitives[0];
 
         for (name, bytes, tolerance) in [
-            (
-                "noq",
-                &include_bytes!("../../../../crates/technique/graphic-engine/data/lille_noq.glb")[..],
-                0.01,
-            ),
-            (
-                "q",
-                &include_bytes!("../../../../crates/technique/graphic-engine/data/lille_q.glb")[..],
-                0.6,
-            ),
-            (
-                "vpf",
-                &include_bytes!("../../../../crates/technique/graphic-engine/data/lille_vpf.glb")[..],
-                0.6,
-            ),
+            ("noq", &include_bytes!("../data/lille_noq.glb")[..], 0.01),
+            ("q", &include_bytes!("../data/lille_q.glb")[..], 0.6),
+            ("vpf", &include_bytes!("../data/lille_vpf.glb")[..], 0.6),
         ] {
             // The glb were extracted from the b3dm without its RTC_CENTER: given back as the tile transform
             let rtc = DMat4::from_translation(DVec3::new(
@@ -670,7 +658,7 @@ mod tests {
     /// The tile compressed with Draco (gltf-pipeline): its geometry is decoded outside (workers), then given back
     #[test]
     fn draco_primitives_are_requested_then_used() {
-        let bytes = include_bytes!("../../../../crates/technique/graphic-engine/data/lille_draco.glb");
+        let bytes = include_bytes!("../data/lille_draco.glb");
         let requests = draco_requests(bytes).unwrap();
 
         assert_eq!(requests.len(), 1);
@@ -872,13 +860,12 @@ mod tests {
     /// wildly: every outcome is a mesh or an error
     #[test]
     fn malformed_tiles_never_panic() {
-        let fixtures: [&[u8]; 7] = [
+        let fixtures: [&[u8]; 6] = [
             LILLE,
-            include_bytes!("../../../../crates/technique/graphic-engine/data/helix_points_meshopt.glb"),
-            include_bytes!("../../../../crates/technique/graphic-engine/data/lille_noq.glb"),
-            include_bytes!("../../../../crates/technique/graphic-engine/data/lille_q.glb"),
-            include_bytes!("../../../../crates/technique/graphic-engine/data/lille_vpf.glb"),
-            include_bytes!("../../../../crates/technique/graphic-engine/data/lille_draco.glb"),
+            include_bytes!("../data/lille_noq.glb"),
+            include_bytes!("../data/lille_q.glb"),
+            include_bytes!("../data/lille_vpf.glb"),
+            include_bytes!("../data/lille_draco.glb"),
             include_bytes!("../data/lille_ktx2.glb"),
         ];
         let mut r = Random(0x9E37_79B9_7F4A_7C15);
@@ -1028,12 +1015,7 @@ mod tests {
             202_047.449_822_138,
             4_900_910.163_547_64,
         ));
-        let mesh = decode_here(
-            include_bytes!("../../../../crates/technique/graphic-engine/data/lille_draco.glb"),
-            &rtc,
-            true,
-        )
-        .unwrap();
+        let mesh = decode_here(include_bytes!("../data/lille_draco.glb"), &rtc, true).unwrap();
         let (p, o) = (&mesh.primitives[0], &original.primitives[0]);
 
         assert_eq!(p.indices.len(), o.indices.len());
