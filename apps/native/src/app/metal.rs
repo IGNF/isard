@@ -10,7 +10,7 @@ use super::buildings::{Buildings, Template};
 use super::labels::Labels;
 use super::map::{Basemap, View};
 use super::network::{self, Shared, Wake};
-use super::target::MapTarget;
+use super::target::{MapTarget, Picked};
 use super::{Arrived, images};
 use isard_core::view::camera::{ReliefTops, View as CameraView};
 use isard_data::style::TileStyles;
@@ -23,6 +23,8 @@ use isard_engine::raster::{DrawContext, RasterOptions, RasterSource, terrain_geo
 use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::{Scene, Targets, depth_node, walk};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
+use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
+use isard_layers::vector_tiles::pick::PickedFeature;
 use isard_metal::draw::Renderer;
 use isard_metal::raster::HostImages;
 use isard_rhi::memory::{Gpu, Image, TargetFormat};
@@ -75,6 +77,8 @@ pub struct Options {
     pub cache: bool,
     pub night: bool,
     pub fly: bool,
+    /// With `screenshot`: what is at this point (CSS pixels) once loaded, printed (`--pick`)
+    pub pick: Option<(f64, f64)>,
     /// The scripted moves profiled once the map has loaded this long (ms, `--profile`), then the application quits
     pub profile: Option<f64>,
     pub size: (f64, f64),
@@ -138,6 +142,8 @@ struct Running {
     held: Option<(MouseButton, (f64, f64))>,
     /// The fingers on the screen (CSS pixels), by their id
     touches: Vec<(u64, glam::DVec2)>,
+    /// What is under the pointer, hovered and clicked (as on wgpu)
+    picking: super::picking::Picking,
     /// The scripted moves profiled (`--profile`), as on wgpu
     profile: Option<super::profile::Profile>,
 }
@@ -178,6 +184,24 @@ pub struct Drawing {
     /// round its eye), and the target the probes are drawn into (their depth packed, and their depth)
     probe: Option<Probe>,
     probe_target: Option<(Image, Image)>,
+    /// The picking requests in flight, and those whose pass the next frame draws (with its lists, as wgpu's pass draws
+    /// the last frame's buffers)
+    picks: Requests<Pick>,
+    unpicked: Vec<u32>,
+}
+
+/// A picking request: asked at a screen point (CSS pixels) within a radius, its pass drawn after the next frame; then
+/// drawn (None: no layer to draw or off the window, answered from the ground alone) with the ground's position under
+/// the point, its pixels read back a frame or two later
+enum Pick {
+    Asked {
+        at: (f64, f64),
+        radius: f64,
+    },
+    Drawn {
+        drawn: Option<Drawn>,
+        ground: Option<glam::DVec2>,
+    },
 }
 
 /// Where a frame goes: a window's drawable, presented; or read back (RGBA8, row after row)
@@ -225,6 +249,7 @@ impl App {
             cursor: (0.0, 0.0),
             held: None,
             touches: Vec::new(),
+            picking: super::picking::Picking::default(),
             profile: self.options.profile.map(|wait| super::profile::Profile::new(0.0, wait)),
         });
 
@@ -250,11 +275,17 @@ impl ApplicationHandler<Arrived> for App {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let waiting = run_tasks() > 0;
+        // The picking's answers taken without drawing a frame, looked for again soon
+        let picking = self
+            .running
+            .as_mut()
+            .is_some_and(|running| running.picking.update(&mut running.drawing));
         // A frame asked for later (`Due::Later`): woken then
         let asked = self.running.as_ref().and_then(|running| running.drawing.wake_at);
         let polled = waiting.then(|| Instant::now() + super::TASK_POLL);
+        let picked = picking.then(|| Instant::now() + super::picking::POLL);
 
-        event_loop.set_control_flow(match polled.into_iter().chain(asked).min() {
+        event_loop.set_control_flow(match polled.into_iter().chain(picked).chain(asked).min() {
             Some(at) => ControlFlow::WaitUntil(at),
             None => ControlFlow::Wait,
         });
@@ -304,6 +335,11 @@ impl ApplicationHandler<Arrived> for App {
             WindowEvent::Touch(touch) => running.touched(&touch),
             WindowEvent::MouseInput { state, button, .. } => {
                 running.held = (state == ElementState::Pressed).then_some((button, running.cursor));
+                if button == MouseButton::Left {
+                    running
+                        .picking
+                        .button(&mut running.drawing, state == ElementState::Pressed);
+                }
             }
             WindowEvent::MouseWheel { delta, .. } => {
                 let delta = match delta {
@@ -370,6 +406,8 @@ impl Running {
         let ratio = self.window.scale_factor();
         let cursor = (position.x / ratio, position.y / ratio);
         let from = std::mem::replace(&mut self.cursor, cursor);
+
+        self.picking.moved(&mut self.drawing, cursor);
 
         match self.held {
             Some((MouseButton::Left, _)) => {
@@ -553,6 +591,8 @@ impl Drawing {
             wake_at: None,
             probe: None,
             probe_target: None,
+            picks: Requests::default(),
+            unpicked: Vec::new(),
         };
         let shared = Arc::new(Shared::new(http, SOURCE_TILES));
 
@@ -705,6 +745,7 @@ impl Drawing {
         drawn?;
         // The next probe the camera or the application asked for, drawn after the frame
         self.run_probe((&steps, &view), now)?;
+        self.draw_picks((&steps, &view));
 
         self.release_tiles(loading);
 
@@ -763,6 +804,13 @@ fn screenshot(options: &Options, path: &str, ratio: f64) -> Result<(), String> {
         let loaded = started.elapsed().as_secs_f64() - f64::from(super::SCREENSHOT_QUIET as u32) * 0.016;
 
         println!("loaded {loaded:.2} s after the flight");
+    }
+    if let Some(at) = options.pick {
+        let picked = super::picking::pick_once(&mut drawing, at, |drawing| {
+            drawing.frame((size, ratio), Output::ReadBack(&mut pixels)).map(|_| ())
+        })?;
+
+        println!("picked at {},{}: {picked}", at.0, at.1);
     }
 
     image::save_buffer(path, &pixels, size.0, size.1, image::ColorType::Rgba8).map_err(|e| e.to_string())
@@ -897,6 +945,70 @@ impl Drawing {
         };
 
         follow_relief(&mut self.map, &mut probes);
+    }
+
+    /// The picking passes asked for since the last frame, drawn after this one from its `steps` and `view`
+    fn draw_picks(&mut self, (steps, view): (&[Step], &CameraView)) {
+        for id in std::mem::take(&mut self.unpicked) {
+            // Given up meanwhile (past the requests in flight)
+            let Some(Pick::Asked { at, radius }) = self.picks.take(id) else {
+                continue;
+            };
+            // A pass not drawn is told, the request then answered from the ground alone (as on wgpu)
+            let drawn = self
+                .draw_pick((steps, view), at, radius)
+                .inspect_err(|e| isard_engine::host::warn(&format!("isard-native: the picking pass: {e}")))
+                .ok()
+                .flatten();
+            let ground = self.map.nav.ground_mercator(&relief!(self), at.0, at.1);
+
+            self.picks.put_back(id, Pick::Drawn { drawn, ground });
+        }
+    }
+
+    /// The pickable layers drawn into a picking pass around `(x, y)` (CSS pixels) within `radius`, over the relief's
+    /// depth (the hills hide what lies behind them), from the frame's `steps` and `view`; None with no layer to draw or
+    /// off the window
+    fn draw_pick(
+        &self,
+        (steps, view): (&[Step], &CameraView),
+        (x, y): (f64, f64),
+        radius: f64,
+    ) -> Result<Option<Drawn>, String> {
+        let map = &self.map;
+        let Some(slots) = map.pick_slots(None, false) else {
+            return Ok(None);
+        };
+        let size = (self.size.0 as i32, self.size.1 as i32);
+        let cursor = ((x * self.ratio) as i32, (y * self.ratio) as i32);
+
+        if !x.is_finite() || !y.is_finite() || cursor.0 < 0 || cursor.1 < 0 || cursor.0 >= size.0 || cursor.1 >= size.1
+        {
+            return Ok(None);
+        }
+
+        let block = Block::around(cursor, radius * self.ratio, size);
+        // The relief's tiles as the frame's first stack of rasters drew them
+        let relief = steps.iter().find_map(|step| match step {
+            Step::Rasters(draw) if map.terrain.is_some() => Some(map.ground.list(*draw, view)),
+            _ => None,
+        });
+        // `pick_slots` names layers only
+        let layers: Vec<_> = slots
+            .iter()
+            .filter_map(|&(_, slot)| match map.layers.get(slot) {
+                Some((_, Slot::Layer(layer))) => Some(layer.list()),
+                _ => None,
+            })
+            .collect();
+        let ground = relief.as_ref().map(|list| (list, &map.ground as &dyn Resources));
+        let read = self.renderer.pick(view, (ground, &layers), self.size, &block)?;
+
+        Ok(Some(Drawn {
+            layers: map.pick_numbering(&slots),
+            block,
+            read,
+        }))
     }
 
     /// The next probe asked for (`Probe::next`), drawn after the frame of `view` from its `steps`: what of the solid
@@ -1399,5 +1511,53 @@ impl MapTarget for Drawing {
 
     fn backend(&self) -> String {
         "Metal (isard-metal)".to_owned()
+    }
+
+    fn has_vector_tile_source(&mut self, id: u32, source_tile: [u32; 3]) -> bool {
+        self.map.has_vector_tile_source(id, source_tile)
+    }
+
+    fn set_vector_tile_features(
+        &mut self,
+        tile: (u32, u32),
+        (source_tile, source): ([u32; 3], Option<Box<[u8]>>),
+        layer_names: Vec<String>,
+        features: &[u32],
+    ) -> bool {
+        self.map
+            .set_vector_tile_features(tile, (source_tile, source.map(Arc::from)), layer_names, features)
+    }
+
+    // Drawn after the next frame, with its lists
+    fn request_pick(&mut self, x: f64, y: f64, radius: f64) -> u32 {
+        let id = self.picks.push(Pick::Asked { at: (x, y), radius });
+
+        self.unpicked.push(id);
+        (self.redraw)();
+
+        id
+    }
+
+    fn take_pick(&mut self, id: u32) -> Picked {
+        let Some(pick) = self.picks.take(id) else {
+            return Picked::OnItsWay;
+        };
+        let Pick::Drawn { drawn, ground } = &pick else {
+            self.picks.put_back(id, pick);
+
+            return Picked::OnItsWay;
+        };
+        let Some(pixels) = picking::pixels(self.renderer.memory(), drawn.as_ref()) else {
+            self.picks.put_back(id, pick);
+
+            return Picked::OnItsWay;
+        };
+        let drawn = drawn.as_ref().map(|drawn| (drawn, pixels.as_slice()));
+
+        Picked::Answered(self.map.picked(drawn, *ground, None))
+    }
+
+    fn vector_feature(&mut self, id: u32, feature: (u32, u32)) -> Result<Option<(usize, PickedFeature)>, String> {
+        self.map.vector_feature(id, feature).map_err(|error| error.to_string())
     }
 }

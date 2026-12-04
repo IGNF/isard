@@ -45,6 +45,14 @@ pub type Template = Arc<OnceLock<Option<String>>>;
 /// The style's `fill-extrusion` layers, read once by the first thread that needs them
 type Extrusions = Arc<OnceLock<Option<Style>>>;
 
+/// A tile read: prepared, with its source tile (level, column, row) and that tile's bytes, which the picking reads a
+/// feature's properties from
+struct ReadTile {
+    prepared: PreparedTile,
+    source_tile: [u32; 3],
+    source: Box<[u8]>,
+}
+
 /// A tile asked of the threads, by its key in the layer (the engine's)
 struct Job {
     key: u32,
@@ -60,7 +68,7 @@ pub struct Buildings {
     asked: HashMap<u32, Arc<AtomicBool>>,
     jobs: Sender<Job>,
     /// The tiles read, each with the flag of its job: a cancelled job's tile is not taken for a later request
-    done: Receiver<(u32, Arc<AtomicBool>, Result<PreparedTile, ()>)>,
+    done: Receiver<(u32, Arc<AtomicBool>, Result<ReadTile, ()>)>,
 }
 
 impl Buildings {
@@ -136,7 +144,7 @@ impl Buildings {
             }
             self.asked.remove(&key);
             match ready {
-                Ok(ready) => self.install(engine, key, &ready),
+                Ok(ready) => self.install(engine, key, ready),
                 Err(()) => engine.vector_tile_failed(self.id, key),
             }
         }
@@ -171,7 +179,8 @@ impl Buildings {
         !self.asked.is_empty()
     }
 
-    fn install(&mut self, engine: &mut impl MapTarget, key: u32, ready: &PreparedTile) {
+    fn install(&mut self, engine: &mut impl MapTarget, key: u32, read: ReadTile) {
+        let ready = &read.prepared;
         let (fills, mesh) = (&ready.cut.fills, &ready.mesh);
         let fill_ranges: Vec<u32> = mesh
             .fill_ranges
@@ -203,7 +212,20 @@ impl Buildings {
         );
 
         match installed {
-            Ok(true) => engine.set_vector_tile_styles(self.id, key, &ready.styled.styles),
+            Ok(true) => {
+                engine.set_vector_tile_styles(self.id, key, &ready.styled.styles);
+
+                // The source tile's bytes given once, kept for the tiles cut from it (as the page's)
+                let source = (!engine.has_vector_tile_source(self.id, read.source_tile)).then_some(read.source);
+
+                // False only for a tile let go meanwhile: nothing to pick in it then
+                engine.set_vector_tile_features(
+                    (self.id, key),
+                    (read.source_tile, source),
+                    ready.layer_names.clone(),
+                    &ready.styled.sources(),
+                );
+            }
             // Cancelled meanwhile
             Ok(false) => {}
             Err(error) => {
@@ -246,12 +268,14 @@ fn extrusion_layers<'a>(http: &Shared, style: &'a OnceLock<Option<Style>>) -> Op
 /// A tile prepared from its source tile (that of the source's deepest level past it): its buildings styled, cut to it
 /// and made ready for the GPU, none where the source has no tile; an error if it could not be downloaded
 /// (`vector_tiles::download`, as the workers do) or read: the engine asks for it again later
-fn prepare_tile(http: &Shared, template: &str, style: &Style, (z, x, y): Tile) -> Result<PreparedTile, ()> {
+fn prepare_tile(http: &Shared, template: &str, style: &Style, (z, x, y): Tile) -> Result<ReadTile, ()> {
     let d = z.saturating_sub(SOURCE_MAX_ZOOM);
+    let source_tile = [u32::from(z - d), x >> d, y >> d];
+    let [sz, sx, sy] = source_tile;
     let url = template
-        .replace("{z}", &(z - d).to_string())
-        .replace("{x}", &(x >> d).to_string())
-        .replace("{y}", &(y >> d).to_string());
+        .replace("{z}", &sz.to_string())
+        .replace("{x}", &sx.to_string())
+        .replace("{y}", &sy.to_string());
     let body = block_on(download(http, &Thread, &url, Priority::Auto))
         .map_err(|_| ())?
         .unwrap_or_default();
@@ -264,5 +288,11 @@ fn prepare_tile(http: &Shared, template: &str, style: &Style, (z, x, y): Tile) -
         covered: &[],
     };
 
-    prepare(style, &body, at, RoofMode::Data, false).map_err(|_| ())
+    let prepared = prepare(style, &body, at, RoofMode::Data, false).map_err(|_| ())?;
+
+    Ok(ReadTile {
+        prepared,
+        source_tile,
+        source: body.into(),
+    })
 }

@@ -877,7 +877,7 @@ impl Engine {
 
         self.effects.prepare(&self.shared.memory, size, self.gpu.config.format);
         self.effect_slots = if self.effects.wants_ids() {
-            self.pick_slots(None, true).unwrap_or_default()
+            self.map.pick_slots(None, true).unwrap_or_default()
         } else {
             Vec::new()
         };

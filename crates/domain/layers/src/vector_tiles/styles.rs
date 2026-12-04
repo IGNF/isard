@@ -84,6 +84,21 @@ pub struct StyledTile {
     pub features: Vec<StyledFeature>,
 }
 
+impl StyledTile {
+    /// Per styled feature, its layer's index among the tile's layers read and its index in that layer, two numbers a
+    /// feature (a background's layer `u32::MAX`): the column the picking reads a feature by (`pick::TileFeatures`)
+    #[must_use]
+    pub fn sources(&self) -> Vec<u32> {
+        self.features
+            .iter()
+            .flat_map(|f| match f.source {
+                Source::Feature { layer, feature } => [layer, feature],
+                Source::Background => [u32::MAX, 0],
+            })
+            .collect()
+    }
+}
+
 /// The source layers a style's drawn layers read, and the points of interest (for the landmarks): the only ones of a
 /// tile to read
 pub fn source_layers(style: &Style) -> impl Fn(&str) -> bool + '_ {
@@ -622,6 +637,8 @@ mod tests {
                 (3, Source::Feature { layer: 1, feature: 0 })
             ]
         );
+        // The picking's column: a background's layer past the layers
+        assert_eq!(styled.sources(), [u32::MAX, 0, 0, 0, 1, 0]);
         // A tile of level 1 is drawn from zoom 0.5 to 1.5
         assert!(near(styled.styles.zooms, [0.5, 1.0 - 1.0 / 6.0, 1.0 + 1.0 / 6.0, 1.5]));
 

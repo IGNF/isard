@@ -371,4 +371,21 @@ impl Engine {
     pub fn take_vector_tile_work(&mut self, id: u32) -> isard_graphic_engine::streaming::Work {
         self.map.take_vector_tile_work(id)
     }
+
+    /// Feature `index` of tile `node` of vector tile layer `id`, as a picking answered it (`take_pick`'s hit): its
+    /// style layer's index and the feature read from the tile's source tile; None for a tile let go since (the page's
+    /// `vectorFeature`)
+    ///
+    /// # Errors
+    ///
+    /// The source tile is malformed
+    pub fn vector_feature(
+        &mut self,
+        id: u32,
+        node: u32,
+        index: u32,
+    ) -> Result<Option<(usize, isard_layers::vector_tiles::pick::PickedFeature)>, isard_layers::vector_tiles::mvt::Error>
+    {
+        self.map.vector_feature(id, (node, index))
+    }
 }

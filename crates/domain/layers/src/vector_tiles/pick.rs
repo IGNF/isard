@@ -6,9 +6,9 @@
 use super::mvt::{self, Value};
 use std::sync::Arc;
 
-/// What a tile kept engine-side needs to tell its features apart: its source tile's level, column, row and bytes, the names of the source's
-/// layers its style read (`PreparedTile::layer_names`), and each styled feature's layer and feature in them (the column
-/// `features` of `prepare`, two numbers a feature; a background's past the layers)
+/// What a tile kept engine-side needs to tell its features apart: its source tile's level, column, row and bytes, the
+/// names of the source's layers its style read (`PreparedTile::layer_names`), and each styled feature's layer and
+/// feature in them (`StyledTile::sources`, two numbers a feature; a background's past the layers)
 #[derive(Clone, Debug, Default)]
 pub struct TileFeatures {
     /// The source tile's level, column and row, which tell the tiles cut from the same source tile
@@ -17,7 +17,7 @@ pub struct TileFeatures {
     pub source: Arc<[u8]>,
     /// The source's layers read, by their index in `features`
     pub layer_names: Vec<String>,
-    /// Per styled feature: its layer's index in `layer_names`, its index in that layer
+    /// Per styled feature: its layer's index in `layer_names`, its index in that layer (`StyledTile::sources`)
     pub features: Vec<u32>,
 }
 

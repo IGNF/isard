@@ -496,15 +496,7 @@ pub fn prepare_vector_tile(
     prism: bool,
 ) -> Result<PreparedVectorTile, JsError> {
     let tile = prepare::prepare(&style.style, bytes, at.styled(covered), roofs.into(), prism)?;
-    let features = tile
-        .styled
-        .features
-        .iter()
-        .flat_map(|f| match f.source {
-            styles::Source::Feature { layer, feature } => [layer, feature],
-            styles::Source::Background => [u32::MAX, 0],
-        })
-        .collect();
+    let features = tile.styled.sources();
     let mesh = &tile.mesh;
     let pairs = |ranges: &[(u32, u32)]| ranges.iter().flat_map(|&(a, b)| [a, b]).collect();
 

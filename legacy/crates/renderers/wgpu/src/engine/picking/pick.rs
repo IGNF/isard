@@ -212,7 +212,11 @@ impl Engine {
             }
         }
         if !pending.read {
-            pending.hit = self.hit_of(&pending);
+            pending.hit = self.map.picked(
+                pending.drawn.as_ref().zip(pending.pixels.as_deref()),
+                pending.ground,
+                pending.only.as_deref(),
+            );
             pending.read = true;
         }
 
@@ -229,18 +233,6 @@ impl Engine {
             hit,
             lon_lat: pending.ground.map(camera::lon_lat).map(|p| [p.x, p.y]),
         })
-    }
-
-    /// The feature a request's pixels hit (else the fill under its ground position)
-    fn hit_of(&self, pending: &Pending) -> Option<Hit> {
-        pending
-            .drawn
-            .as_ref()
-            .zip(pending.pixels.as_deref().filter(|pixels| !pixels.is_empty()))
-            .and_then(|(drawn, pixels)| drawn.hit(pixels))
-            // A layer removed meanwhile is no hit
-            .filter(|hit| self.map.layers.iter().any(|(id, _)| *id == hit.layer))
-            .or_else(|| self.fill_at(pending.ground?, pending.only.as_deref()))
     }
 
     /// Reads back the data of the feature hit when its layer keeps it on the GPU (`Layer::pick_bytes`), its details
@@ -305,22 +297,6 @@ impl Engine {
         }
     }
 
-    /// The topmost layer picked on the ground holding a Mercator position, and its feature there
-    fn fill_at(&self, m: glam::DVec2, only: Option<&[u32]>) -> Option<Hit> {
-        let zoom = self.map.nav.camera.zoom;
-
-        self.map.layers.iter().rev().find_map(|(id, slot)| match slot {
-            Slot::Layer(layer) if only.is_none_or(|o| o.contains(id)) => {
-                layer.pick_ground(m, zoom).map(|(node, index)| Hit {
-                    layer: *id,
-                    node,
-                    index,
-                })
-            }
-            Slot::Layer(_) | Slot::Raster(_) => None,
-        })
-    }
-
     /// The groups of `views`: `layers` a view, each with its layer's ordinal
     pub(in crate::engine) fn write_pick_views(&mut self, views: &[camera::View], layers: usize) {
         while self.picking.views.len() < layers * views.len() {
@@ -378,7 +354,7 @@ impl Engine {
         radius: f64,
         only: Option<&[u32]>,
     ) -> Option<Drawn> {
-        let slots = self.pick_slots(only, false)?;
+        let slots = self.map.pick_slots(only, false)?;
 
         if !x.is_finite() || !y.is_finite() {
             return None;
@@ -428,41 +404,13 @@ impl Engine {
 
         // Each layer's numbering of the frame whose buffers the pass drew: a tile loaded or dropped before the answer
         // shifts nothing
-        let layers = slots
-            .into_iter()
-            .map(|(id, slot)| {
-                let nodes = match self.map.layers.get(slot) {
-                    Some((_, Slot::Layer(layer))) => layer.pick_nodes(),
-                    _ => None,
-                };
-
-                (id, nodes)
-            })
-            .collect();
+        let layers = self.map.pick_numbering(&slots);
 
         Some(Drawn { layers, block, read })
     }
 }
 
 impl Engine {
-    /// The pickable layers (those of `only`, if given; with `ids`, those drawing the effects' features' ids): their
-    /// ids and slots in the frame's order; None without one or past 255 (their ordinal goes in the alpha channel)
-    pub(in crate::engine) fn pick_slots(&self, only: Option<&[u32]>, ids: bool) -> Option<Vec<(u32, usize)>> {
-        let slots: Vec<(u32, usize)> = self
-            .map
-            .layers
-            .iter()
-            .enumerate()
-            .filter(|(_, (id, slot))| {
-                only.is_none_or(|o| o.contains(id))
-                    && matches!(slot, Slot::Layer(layer) if if ids { layer.has_ids() } else { layer.pickable() })
-            })
-            .map(|(i, (id, _))| (*id, i))
-            .collect();
-
-        (!slots.is_empty() && slots.len() <= 255).then_some(slots)
-    }
-
     /// The pickable layers `slots` drawn into a picking pass on `views`, each feature in the color of its number and
     /// its layer's ordinal in alpha (their groups written by `write_pick_views`): the relief's depth first, the hills
     /// hiding what lies behind them; with `ids`, as the effects read the features' ids (`Layer::encode_ids`)

@@ -4,7 +4,18 @@
 
 use isard_core::view::camera::Camera;
 use isard_data::style::TileStyles;
+use isard_graphic_engine::renderer::picking::Hit;
+use isard_layers::vector_tiles::pick::PickedFeature;
 use isard_wgpu::Engine;
+
+/// Where a picking request is (`MapTarget::take_pick`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Picked {
+    /// Its pixels not read back yet (or a request given up)
+    OnItsWay,
+    /// Answered: the feature hit, if any
+    Answered(Option<Hit>),
+}
 
 /// The map the application's layers feed
 pub trait MapTarget {
@@ -72,6 +83,36 @@ pub trait MapTarget {
 
     /// The styles of tile `key`'s features of vector tile layer `id`, without patterns
     fn set_vector_tile_styles(&mut self, id: u32, key: u32, styles: &TileStyles);
+
+    /// Whether vector tile layer `id` keeps the bytes of source tile `source_tile` (level, column, row)
+    /// (`Engine::has_vector_tile_source`)
+    fn has_vector_tile_source(&mut self, id: u32, source_tile: [u32; 3]) -> bool;
+
+    /// What tells the features of tile `key` of vector tile layer `id` apart for the picking: its source tile, that
+    /// tile's bytes (None: kept already), the source layers read, each feature's layer and index there
+    /// (`Engine::set_vector_tile_features`); false when neither the tile nor its source is there
+    fn set_vector_tile_features(
+        &mut self,
+        tile: (u32, u32),
+        source: ([u32; 3], Option<Box<[u8]>>),
+        layer_names: Vec<String>,
+        features: &[u32],
+    ) -> bool;
+
+    /// Asks what is under a screen point (CSS pixels), within `radius` CSS pixels: the request's number, its answer
+    /// a frame or two later (`take_pick`)
+    fn request_pick(&mut self, x: f64, y: f64, radius: f64) -> u32;
+
+    /// The answer to picking request `id` once there (then forgotten)
+    fn take_pick(&mut self, id: u32) -> Picked;
+
+    /// Feature `index` of tile `node` of vector tile layer `id`, as a picking answered it: its style layer's index and
+    /// the feature read from its source tile; None for a tile let go since
+    ///
+    /// # Errors
+    ///
+    /// The source tile is malformed
+    fn vector_feature(&mut self, id: u32, feature: (u32, u32)) -> Result<Option<(usize, PickedFeature)>, String>;
 
     /// An empty symbol layer; its id
     fn add_symbols(&mut self) -> Result<u32, String>;
@@ -213,6 +254,36 @@ impl MapTarget for Engine {
 
     fn set_vector_tile_styles(&mut self, id: u32, key: u32, styles: &TileStyles) {
         Engine::set_vector_tile_styles(self, id, key, &styles.to_floats(), &[]);
+    }
+
+    fn has_vector_tile_source(&mut self, id: u32, [z, x, y]: [u32; 3]) -> bool {
+        Engine::has_vector_tile_source(self, id, z, x, y)
+    }
+
+    fn set_vector_tile_features(
+        &mut self,
+        (id, key): (u32, u32),
+        (source_tile, source): ([u32; 3], Option<Box<[u8]>>),
+        layer_names: Vec<String>,
+        features: &[u32],
+    ) -> bool {
+        // Its only error, a source tile not of three numbers, cannot happen with an array of three
+        matches!(
+            Engine::set_vector_tile_features(self, id, key, &source_tile, source, layer_names, features),
+            Ok(true)
+        )
+    }
+
+    fn request_pick(&mut self, x: f64, y: f64, radius: f64) -> u32 {
+        Engine::request_pick(self, x, y, Some(radius), None)
+    }
+
+    fn take_pick(&mut self, id: u32) -> Picked {
+        Engine::take_pick(self, id).map_or(Picked::OnItsWay, |answer| Picked::Answered(answer.hit))
+    }
+
+    fn vector_feature(&mut self, id: u32, (node, index): (u32, u32)) -> Result<Option<(usize, PickedFeature)>, String> {
+        Engine::vector_feature(self, id, node, index).map_err(|error| error.to_string())
     }
 
     fn add_symbols(&mut self) -> Result<u32, String> {
