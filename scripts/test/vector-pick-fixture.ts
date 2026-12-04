@@ -39,6 +39,8 @@ type Picked = { layer: string; sourceLayer: string; properties: Record<string, u
  * (`pickFeature` gives up after a few frames, and SwiftShader can take longer: a request given up would read as
  * nothing there). The map's engine and `featureHit` reached as `pickFeature` reaches them */
 const pickAll = async (points: [number, number][]): Promise<Picked[]> => {
+  // Frames a point's answer is waited for: SwiftShader takes more than the page's `MAX_POLLS`
+  const FRAMES = 1800;
   const map = Reflect.get(globalThis, '__isardMaps')[0];
   const engine = map.engine;
   const nextFrame: (run: () => void) => void = Reflect.get(globalThis, 'requestAnimationFrame');
@@ -46,12 +48,21 @@ const pickAll = async (points: [number, number][]): Promise<Picked[]> => {
 
   for (const point of points) {
     const id = engine.requestPick(point[0], point[1], 0, undefined);
-    const answer = await new Promise<{ hit?: unknown } | undefined>((resolve) => {
+    // Polled frame after frame, an error thrown by the engine rejecting the point instead of stopping the polls
+    // unseen, the point given up after `FRAMES`
+    const answer = await new Promise<{ hit?: unknown } | undefined>((resolve, reject) => {
+      let frames = 0;
       const next = () => {
-        const result = id ? engine.pollPick(id) : { hit: undefined };
+        try {
+          const result = id ? engine.pollPick(id) : { hit: undefined };
 
-        if (result) resolve(result);
-        else nextFrame(next);
+          frames += 1;
+          if (result) resolve(result);
+          else if (frames > FRAMES) reject(new Error(`no answer at ${point.join(',')} after ${FRAMES} frames`));
+          else nextFrame(next);
+        } catch (error) {
+          reject(new Error(`the engine failed at ${point.join(',')}: ${String(error)}`));
+        }
       };
 
       nextFrame(next);
@@ -82,12 +93,23 @@ for (const example of EXAMPLES) {
   const context = await browser.newContext({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
   const page = await context.newPage();
 
+  // What the page reports, shown when a point fails
+  const logged: string[] = [];
+
+  page.on('console', (message) => {
+    if (message.type() === 'error' || message.type() === 'warning') logged.push(`${message.type()}: ${message.text()}`);
+  });
+  page.on('pageerror', (error) => logged.push(`page error: ${error.message}`));
+  page.on('crash', () => logged.push('the page crashed'));
+
   await page.addInitScript(`window.__isardProfile = true; ${instrument(false)}`);
   await page.goto(`${origin}/examples/${example}/`, { waitUntil: 'load' });
   await page.waitForSelector('#map canvas');
   await waitUntilDone(page.mainFrame(), traffic, false, Date.now());
 
-  const picked = await page.evaluate(pickAll, POINTS);
+  const picked = await page.evaluate(pickAll, POINTS).catch((error: unknown) => {
+    throw new Error(`${example}: ${String(error)}\n${logged.join('\n')}`);
+  });
 
   found[example] = POINTS.map((point, i) => ({ point, picked: picked[i] ?? null }));
   await context.close();
