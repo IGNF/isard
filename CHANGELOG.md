@@ -59,11 +59,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   Géoplateforme's and an OGC API's real answers recorded (`tests/fixtures/services.json`, `bun
   scripts/test/services-fixture.ts`), read by the TypeScript and the Rust tests alike, no network in CI.
 
+- Picking in the native app, on wgpu and on Metal through the same picking pass
+  (`isard_graphic_engine::renderer::picking`): the feature under the pointer printed when it changes, the one clicked
+  on each click, with its layer and, for the buildings' vector tiles, its style layer, source layer and properties read
+  from the source tile; `--pick X,Y` with `--screenshot` prints the feature at a point once the map has loaded. Which
+  layers a picking pass draws, their numbering and the fills picked on the CPU are `isard_engine::map::Map`'s, shared
+  by both backends.
+
 ### Changed
 
 - A vector tile's picked feature is read by the engine from its source tile's MVT bytes, as MapLibre reads it: the
-  workers hand the source tile over once with the tile (`setVectorTileFeatures`, shared by the tiles cut from it past
-  the source's deepest level) and no longer copy a properties object per styled feature to the page. `pollPick`'s hit
+  workers hand the source tile over once per source tile (`setVectorTileFeatures(id, key, [z, x, y], bytes, …)`, its
+  bytes only while the engine does not keep them, `hasVectorTileSource(id, z, x, y)`; shared by the tiles cut from it
+  past the source's deepest level), the picked feature alone read from them, and no longer copy a properties object
+  per styled feature to the page. `pollPick`'s hit
   names the tile (`node`) and the feature's index there; `vectorTilesDrawn` no longer numbers the features. The
   request queue, the block of pixels and the numbering kept per request are written once, in
   `isard-graphic-engine::renderer::picking` (moved from `isard-core::pick`).
