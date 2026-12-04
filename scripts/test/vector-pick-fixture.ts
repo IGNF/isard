@@ -14,7 +14,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
-import { testChrome } from '../shared/chrome.ts';
+import { testChrome, testChromeFlags } from '../shared/chrome.ts';
 import { HEIGHT, WIDTH } from './visual/cases.ts';
 import { instrument, waitUntilDone } from './visual/draw.ts';
 import { fixtures, intercept } from './visual/fixtures.ts';
@@ -84,7 +84,7 @@ const { origin, stop } = serveTests();
 const browser = await chromium.launch({
   executablePath: await testChrome(),
   headless: true,
-  args: ['--enable-unsafe-webgpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
+  args: testChromeFlags(WIDTH, HEIGHT),
 });
 const traffic = await intercept(browser, origin, join(root, 'packages/typescript/dist'), fixtures(fixturesDir, false));
 const found: Record<string, { point: [number, number]; picked: Picked }[]> = {};

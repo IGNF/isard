@@ -15,7 +15,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Browser, test as base, chromium, expect, type TestInfo } from '@playwright/test';
-import { testChrome } from '../../shared/chrome.ts';
+import { testChrome, testChromeFlags } from '../../shared/chrome.ts';
 import { megabytes } from '../../shared/stats.ts';
 import { type Case, casesToRun, HEIGHT, WIDTH } from './cases.ts';
 import { compare, MAX_DIFF, percent } from './compare.ts';
@@ -36,21 +36,7 @@ const test = base.extend<object, { visual: { browser: Browser; origin: string; t
       const browser = await chromium.launch({
         executablePath: await testChrome(),
         headless: true,
-        args: [
-          // WebGPU on SwiftShader's adapter (Dawn's, on the CPU): the headless shell gives none without it
-          '--enable-unsafe-webgpu',
-          // Linux: Dawn on SwiftShader's Vulkan, the one the canvas is composited with. Without it, the device is
-          // lost at the first frame shown in a canvas ("A valid external Instance reference no longer exists."), the
-          // map made again and lost again, never drawn
-          ...(process.platform === 'linux' ? ['--enable-features=Vulkan', '--use-vulkan=swiftshader'] : []),
-          '--use-angle=swiftshader',
-          '--enable-unsafe-swiftshader',
-          '--ignore-gpu-blocklist',
-          '--no-sandbox',
-          '--hide-scrollbars',
-          '--font-render-hinting=none',
-          `--window-size=${WIDTH},${HEIGHT}`,
-        ],
+        args: testChromeFlags(WIDTH, HEIGHT),
       });
       const traffic = await intercept(browser, origin, join(root, 'packages/typescript/dist'), store);
 
