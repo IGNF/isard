@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { VectorLayer, VectorSublayer } from '../cartography/vectors.ts';
+import type { VectorLayer } from '../cartography/vectors.ts';
 import type { RoofMode } from '../city/roofs.ts';
 import type { Style, StyleLayer } from '../style/vectorstyle.ts';
 import type { Drape, Tiles3dOptions } from '../types.ts';
@@ -36,9 +36,9 @@ export interface GeometryProps {
    * render to the next (`useMemo`) */
   drape?: Drape | undefined;
   /** Paint properties over the style's (`setPaintProperty`), by style layer id, or by style layer drawn once the style
-   * is loaded (a function of its id, kind, source layer): compared by value, only those changed sent; one taken out
+   * is loaded (a function of the style layer): compared by value, only those changed sent; one taken out
    * keeps its last value */
-  paint?: Paint | ((layer: VectorSublayer) => Record<string, unknown> | undefined);
+  paint?: Paint | ((layer: StyleLayer) => Record<string, unknown> | undefined);
   /** Shown (default true) */
   visible?: boolean;
   /** Its place among the layers of the components (as `<Layer order>`) */

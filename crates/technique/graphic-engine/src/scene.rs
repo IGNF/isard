@@ -7,6 +7,8 @@
 //! - `pieces`: lines cut into straight pieces sorted by square of a grid
 //! - `polylines`: polylines made into pieces and the table of their lines
 //! - `rig`: a model's rig posed at a clip's time
+//! - `sublayers`: a vector layer's style layers in its tiles: their translation on the ground, their patterns' origin,
+//!   their features' and parts' ranges
 //!
 //! The rest of the scene (circles, text, particles) comes here as it is ported: see `docs/contribute/target.md`.
 
@@ -16,6 +18,7 @@ pub mod polylines;
 pub mod rig;
 pub mod shapes;
 pub mod simplify;
+pub mod sublayers;
 
 use glam::DVec2;
 

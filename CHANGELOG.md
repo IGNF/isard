@@ -273,6 +273,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   style instead of a TileJSON URL of its own. Checked against the former loader on the recorded styles
   (`tests/fixtures/vector-style-sources.json`).
 
+- `vectors()`'s style layers are read by the engine, from the style itself, into rules whose values of the zoom
+  (opacity, `line-cap`, `line-join`, `line-miter-limit`, `*-translate`, `line-dasharray`) are curves evaluated at each
+  frame's zoom (`isard_data::style::layer::LayerRule`, read by `isard_layers::maplibre_style::rule`): they follow the
+  camera smoothly, no longer sent again by the page every tenth of a zoom level, and a zoom-dependent opacity is
+  linear between all of its stops instead of four. One engine call, `setVectorStyleLayers(id, layersJson, lit)`, and
+  `setVectorLayerShown(id, shown, draped)` replace `setVectorSublayers`' eleven arrays. Which lines glow at night is
+  said by the engine (`isard_layers::vector_tiles::rules::is_street`) unless `streets` is given; `isStreet` asks it
+  (a map must have loaded the engine). `VectorLayer.layers` gives the style layers drawn (`StyleLayer`), and
+  `VectorSublayer`, `dashes` are gone; `VectorGeometry`'s `paint` function takes a `StyleLayer`. Checked against the
+  former TypeScript reading on Positron, Liberty, PLAN IGN grey and a closed network
+  (`tests/fixtures/vector-layer-rules.json`).
+
 ### Fixed
 
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between

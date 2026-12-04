@@ -6,44 +6,13 @@
  */
 
 import type { Tiles3dLayer } from '../city/tiles3d.ts';
-import { type Feature, type Size, stops } from '../data/features.ts';
+import type { Feature } from '../data/features.ts';
 import type { TileVectors } from '../decoding/basemap/protocol.ts';
 import { Layer, sendDrape } from '../layers/layers.ts';
+import type { StyleLayer } from '../style/vectorstyle.ts';
 import type { Drape, LayerHost } from '../types.ts';
 import type { Engine, VectorTileLoader } from '../wasm/isard_webgpu.js';
 import type { RasterLayer } from './raster.ts';
-
-/** A style layer as the engine draws it: its kind, zoom range, visibility and dashes (dash, gap, dash, gap, in line
- * widths; zeros: solid) */
-export interface VectorSublayer {
-  /** The style layer's id */
-  id: string;
-  /** Its source layer, if any (not for a background) */
-  sourceLayer: string | undefined;
-  kind: 'fill' | 'line' | 'extrusion' | 'circle';
-  minZoom: number;
-  maxZoom: number;
-  visible: boolean;
-  /** Its opacity when it depends on the zoom only, evaluated at the camera's zoom (else 1: the features' colors hold
-   * it) */
-  opacity: Size;
-  dash: [number, number, number, number];
-  /** The caps of its lines' ends (`line-cap`) */
-  cap: 'butt' | 'round' | 'square';
-  /** The joins of its lines' pieces (`line-join`), a miter longer than `miterLimit` line widths bevelled
-   * (`line-miter-limit`); round and 2 if left out */
-  join?: 'miter' | 'bevel' | 'round';
-  miterLimit?: number;
-  /** How far its fills or lines move along the ground (`fill-translate`, `line-translate`: CSS pixels at the camera's
-   * zoom, x east, y south), or in the screen's directions (`*-translate-anchor`); none and `map` if left out */
-  translate?: [number, number];
-  translateAnchor?: 'map' | 'viewport';
-  /** Its fills have patterns (`fill-pattern`, `background-pattern`): over the relief, the engine finds the ground under
-   * them */
-  patterned?: boolean;
-  /** Its lines glow at night (the streets: its id names a road, not its casing; `setSun`) */
-  lit: boolean;
-}
 
 /** The properties of a picked feature, with the style layer that drew it */
 export type VectorFeature = Feature<Record<string, unknown>> & { layer: string; sourceLayer: string | undefined };
@@ -71,9 +40,6 @@ export interface VectorTileLoading {
   abortAll: () => void;
 }
 
-/** The sublayers drawn on the ground, which a raster layer can drape (`VectorLayer.setDraped`) */
-const FLAT: ReadonlySet<VectorSublayer['kind']> = new Set(['fill', 'line']);
-
 export class VectorLayer extends Layer {
   /** The tiles the engine holds, drawn or kept out of view, by their key there; told when it lets one go
    * (`forgetTile`) */
@@ -86,7 +52,10 @@ export class VectorLayer extends Layer {
   /** How the engine streams its tiles, sent again to an engine made anew */
   private loading: VectorTileLoading | undefined;
   private flushing = false;
-  private sublayers: VectorSublayer[] = [];
+  /** The style layers drawn, in order (the tiles' sublayers) */
+  private styleLayers: readonly StyleLayer[] = [];
+  /** Per style layer, whether its lines glow at night (the `streets` option); empty: the streets (`isStreet`) */
+  private lit: Uint8Array = new Uint8Array();
   /** The whole layer shown (`setVisible`), over each style layer's visibility */
   private shown = true;
   /** Its buildings' walls show their windows (`setFacades`) */
@@ -132,7 +101,7 @@ export class VectorLayer extends Layer {
       this.companions.push(raster);
       raster.setStyle({ opacity: this.shown ? 1 : 0 });
     }
-    this.sendSublayers(this.map.engine, this.id);
+    this.sendShown(this.map.engine, this.id);
     this.map.requestRender();
   }
 
@@ -148,8 +117,8 @@ export class VectorLayer extends Layer {
   }
 
   /** The style layers drawn, in order */
-  get layers(): readonly VectorSublayer[] {
-    return this.sublayers;
+  get layers(): readonly StyleLayer[] {
+    return this.styleLayers;
   }
 
   /** Keys of the tiles drawn (`z/x/y`) */
@@ -205,10 +174,12 @@ export class VectorLayer extends Layer {
     if (this.id >= 0) this.map.engine.vectorTileFailed(this.id, key);
   }
 
-  /** @internal Sets the style layers drawn, in order (the tiles' sublayers) */
-  setSublayers(sublayers: VectorSublayer[]): void {
-    this.sublayers = sublayers;
-    this.sendSublayers(this.map.engine, this.id);
+  /** @internal Sets the style layers drawn, in order (the tiles' sublayers), and which of their lines glow at night
+   * (`lit`, a number per layer; empty: the streets) */
+  setStyleLayers(layers: readonly StyleLayer[], lit: Uint8Array): void {
+    this.styleLayers = layers;
+    this.lit = lit;
+    this.sendStyleLayers(this.map.engine, this.id);
     this.map.requestRender();
   }
 
@@ -327,7 +298,7 @@ export class VectorLayer extends Layer {
     if (node === undefined || this.id < 0) return undefined;
 
     const read = this.map.engine.vectorFeature(this.id, node, index);
-    const sublayer = read && this.sublayers[read.sublayer];
+    const sublayer = read && this.styleLayers[read.sublayer];
 
     if (!read || !sublayer) return undefined;
 
@@ -373,27 +344,18 @@ export class VectorLayer extends Layer {
   setVisible(visible: boolean): void {
     this.shown = visible;
     this.draped?.setStyle({ opacity: visible ? 1 : 0 });
-    this.sendSublayers(this.map.engine, this.id);
+    this.sendShown(this.map.engine, this.id);
     this.map.requestRender();
   }
 
-  private sendSublayers(engine: Engine, id: number): void {
-    const s = this.sublayers;
+  /** Its style layers to the engine, which follows their values of the zoom at each frame */
+  private sendStyleLayers(engine: Engine, id: number): void {
+    engine.setVectorStyleLayers(id, JSON.stringify(this.styleLayers), this.lit);
+  }
 
-    engine.setVectorSublayers(
-      id,
-      Uint8Array.from(s, (l) => ({ fill: 0, line: 1, extrusion: 2, circle: 3 })[l.kind]),
-      Float64Array.from(s.flatMap((l) => [l.minZoom, l.maxZoom])),
-      // Its fills and lines draped: drawn by its companion
-      Uint8Array.from(s, (l) => (l.visible && this.shown && !(this.draped && FLAT.has(l.kind)) ? 1 : 0)),
-      Float32Array.from(s.flatMap((l) => l.dash)),
-      Float32Array.from(s.flatMap((l) => stops(l.opacity))),
-      Uint8Array.from(s, (l) => ({ butt: 0, round: 1, square: 2 })[l.cap]),
-      Uint8Array.from(s, (l) => (l.lit ? 1 : 0)),
-      Float32Array.from(s.flatMap((l) => [{ round: 0, miter: 1, bevel: 2 }[l.join ?? 'round'], l.miterLimit ?? 2])),
-      Float32Array.from(s.flatMap((l) => [...(l.translate ?? [0, 0]), l.translateAnchor === 'viewport' ? 1 : 0])),
-      Uint8Array.from(s, (l) => (l.patterned ? 1 : 0)),
-    );
+  /** Whether it shows at all, and whether its fills and lines are drawn by its draped companion instead */
+  private sendShown(engine: Engine, id: number): void {
+    engine.setVectorLayerShown(id, this.shown, this.draped !== undefined);
   }
 
   /** A tile to the engine: its mesh uploaded as the workers made it; whether the engine took it */
@@ -434,7 +396,8 @@ export class VectorLayer extends Layer {
   protected create(engine: Engine): number {
     const id = engine.addVectorTiles();
 
-    this.sendSublayers(engine, id);
+    this.sendStyleLayers(engine, id);
+    this.sendShown(engine, id);
     engine.setFacades(id, this.facades);
     // A raster created before (on a new engine, the map relinks once every layer is there)
     sendDrape(engine, id, this.drape);

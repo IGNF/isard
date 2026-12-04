@@ -37,6 +37,7 @@ isard-test-scenes = { path = "../scenes" }
 isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }
 # A vector tile made ready for the GPU (`vector_tiles::mesh`) and the buildings' roofs, as the workers make them
 isard-layers = { path = "../../../../crates/domain/layers" }
+isard-data = { path = "../../../../crates/technique/data" }
 glam = { workspace = true }
 isard-scene = { path = "../../scene", features = ["basis"] }
 isard-weather = { path = "../../weather" }

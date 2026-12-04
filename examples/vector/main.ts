@@ -48,7 +48,7 @@ const water = tiles.vectors({ layers: (layer) => ['water', 'waterway'].includes(
 
 water.ready.then(() => {
   water.layers.forEach((layer) => {
-    water.setPaintProperty(layer.id, layer.kind === 'fill' ? 'fill-color' : 'line-color', '#2f7fc4');
+    water.setPaintProperty(layer.id, layer.type === 'fill' ? 'fill-color' : 'line-color', '#2f7fc4');
   });
 });
 

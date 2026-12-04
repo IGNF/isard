@@ -10,7 +10,6 @@
 
 use glam::DVec2;
 use isard_core::cartography::symbols::{self as symbols_core, collision};
-use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays};
 use isard_core::city::models::Instance;
 use isard_core::draw::effect::EffectDraw;
 use isard_core::networks::NetworkStyle;
@@ -20,6 +19,7 @@ use isard_core::style::stops_of;
 use isard_core::view::camera::ReliefTops;
 use isard_core::view::camera::{Camera, View};
 use isard_core::view::tiles::TileId;
+use isard_data::style::layer::{self, LayerRule, ZoomCurve};
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
@@ -482,6 +482,15 @@ fn add_vector_tile(
 /// `isard-wgpu`'s `vector_lines` (`basic`'s basemap without its labels): a vector style's fill, an opaque road and a
 /// translucent line crossing itself, each pixel of it blended once (`Stencil::Once`), drawn from the scene's vector
 /// layer
+/// A line style layer with round caps and joins (`isard-wgpu`'s `style_layers`)
+fn round_line() -> LayerRule {
+    LayerRule {
+        cap: ZoomCurve::constant(1.0),
+        join: ZoomCurve::constant(0.0),
+        ..LayerRule::new(layer::Kind::Line)
+    }
+}
+
 #[test]
 fn vector_lines() {
     let Some(renderer) = Renderer::new() else {
@@ -493,18 +502,7 @@ fn vector_lines() {
     let mut layer = VectorLayer::new(gpu);
 
     // A fill, two line sublayers (`isard-wgpu`'s `LINE_SUBLAYERS`)
-    layer.sublayers = Sublayer::parse(&SublayerArrays {
-        kinds: &[0, 1, 1],
-        zooms: &[],
-        visible: &[],
-        dashes: &[],
-        opacities: &[],
-        caps: &[],
-        lit: &[],
-        joins: &[],
-        translates: &[],
-        patterned: &[],
-    });
+    layer.rules = vec![LayerRule::new(layer::Kind::Fill), round_line(), round_line()];
 
     let ground: [Square; 1] = [(0, ((0.0, 0.0), 400.0, 0.0, [0.35, 0.5, 0.3, 1.0]))];
 
@@ -523,22 +521,15 @@ fn vector_lines() {
 }
 
 /// `isard-wgpu`'s `vector_blocks`' layer: a fill, solid blocks, translucent blocks (its `VECTOR_SUBLAYERS`, as
-/// `setVectorSublayers` parses them), its two tiles, their walls' windows shown
+/// `setVectorStyleLayers` reads them), its two tiles, their walls' windows shown
 fn vector_blocks_layer(gpu: &dyn Gpu) -> VectorLayer {
     let mut layer = VectorLayer::new(gpu);
 
-    layer.sublayers = Sublayer::parse(&SublayerArrays {
-        kinds: &[0, 2, 2],
-        zooms: &[],
-        visible: &[],
-        dashes: &[],
-        opacities: &[],
-        caps: &[],
-        lit: &[],
-        joins: &[],
-        translates: &[],
-        patterned: &[],
-    });
+    layer.rules = vec![
+        LayerRule::new(layer::Kind::Fill),
+        LayerRule::new(layer::Kind::Extrusion),
+        LayerRule::new(layer::Kind::Extrusion),
+    ];
     for key in 0..2 {
         add_vector_tile(&mut layer, gpu, (key, mercator_center()), (&vector_tile(key), &[]));
     }

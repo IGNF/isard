@@ -1752,6 +1752,21 @@ fn frame_time() {
 /// blended once
 const LINE_SUBLAYERS: [u8; 3] = [0, 1, 1];
 
+/// Style layers drawing `kinds` (0 fill, 1 line with round caps and joins, 2 fill-extrusion), as JSON
+fn style_layers(kinds: &[u8]) -> String {
+    let layers: Vec<String> = kinds
+        .iter()
+        .enumerate()
+        .map(|(i, kind)| match kind {
+            1 => format!(r#"{{"id":"{i}","type":"line","layout":{{"line-cap":"round","line-join":"round"}}}}"#),
+            2 => format!(r#"{{"id":"{i}","type":"fill-extrusion"}}"#),
+            _ => format!(r#"{{"id":"{i}","type":"fill"}}"#),
+        })
+        .collect();
+
+    format!("[{}]", layers.join(","))
+}
+
 /// A tile's polygons: points, ring starts, polygon starts, features, each sublayer's first polygon
 type TilePolygons<'a> = (&'a [f64], &'a [u32], &'a [u32], &'a [u32], &'a [u32]);
 
@@ -1854,7 +1869,9 @@ fn add_vector_lines(engine: &mut Engine) -> u32 {
             .chain(LINES.iter().map(|&(_, _, width, color)| vector_line(color, width))),
     );
 
-    engine.set_vector_sublayers(id, &LINE_SUBLAYERS, &[], &[], &[], &[], &[], &[], &[], &[], &[]);
+    engine
+        .set_vector_style_layers(id, &style_layers(&LINE_SUBLAYERS), &[])
+        .unwrap();
     set_vector_tile(
         engine,
         (id, 0),
@@ -1930,7 +1947,7 @@ fn vector_fills_over_relief() {
     ];
     let fill = squares(mercator_center(), &shapes);
 
-    engine.set_vector_sublayers(id, &[0], &[], &[], &[], &[], &[], &[], &[], &[], &[]);
+    engine.set_vector_style_layers(id, &style_layers(&[0]), &[]).unwrap();
     set_vector_tile(
         &mut engine,
         (id, 0),
@@ -1989,7 +2006,7 @@ fn vector_line_under_the_camera() {
     let styles = vector_tile_styles([vector_line([1.0, 0.0, 0.0, 1.0], 24.0)]);
 
     // An opaque line sublayer, its one feature
-    engine.set_vector_sublayers(id, &[1], &[], &[], &[], &[], &[], &[], &[], &[], &[]);
+    engine.set_vector_style_layers(id, &style_layers(&[1]), &[]).unwrap();
     set_vector_tile(
         &mut engine,
         (id, 0),
@@ -2049,7 +2066,7 @@ fn a_vector_pick_keeps_its_tile_when_another_arrives_before_the_answer() {
     let red = vector_line([1.0, 0.0, 0.0, 1.0], 24.0);
 
     // The street alone, in tile 1
-    engine.set_vector_sublayers(id, &[1], &[], &[], &[], &[], &[], &[], &[], &[], &[]);
+    engine.set_vector_style_layers(id, &style_layers(&[1]), &[]).unwrap();
     set_vector_tile(
         &mut engine,
         (id, 1),
@@ -2370,7 +2387,9 @@ fn blocks_in_the_sun() {
 fn add_vector_blocks(engine: &mut Engine) -> u32 {
     let id = engine.add_vector_tiles().expect("a vector tile layer");
 
-    engine.set_vector_sublayers(id, &VECTOR_SUBLAYERS, &[], &[], &[], &[], &[], &[], &[], &[], &[]);
+    engine
+        .set_vector_style_layers(id, &style_layers(&VECTOR_SUBLAYERS), &[])
+        .unwrap();
     for key in 0..2 {
         add_vector_tile(engine, (id, key), mercator_center(), &vector_tile(key));
     }

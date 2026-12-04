@@ -91,7 +91,7 @@ export { RasterLayer } from './cartography/raster.ts';
 export type { Overlap, SymbolOptions, SymbolStyle } from './cartography/symbols.ts';
 export { SymbolLayer } from './cartography/symbols.ts';
 export { parseTileMatrixSet } from './cartography/tms.ts';
-export { type VectorFeature, VectorLayer, type VectorSublayer } from './cartography/vectors.ts';
+export { type VectorFeature, VectorLayer } from './cartography/vectors.ts';
 export type { VectorExtrusionOptions } from './cartography/vectortiles/extrusions.ts';
 export type { FurnitureOptions } from './cartography/vectortiles/furniture.ts';
 export type { LabelsOptions } from './cartography/vectortiles/labels.ts';

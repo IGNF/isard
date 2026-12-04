@@ -26,6 +26,7 @@ isard-geodesy = { path = "../../../../crates/domain/geodesy" }
 isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }
 # The vector tiles' line pieces (`vector_tiles::mesh::TilePiece`) and the buildings' extrusion (`city::extrusion`)
 isard-layers = { path = "../../../../crates/domain/layers" }
+isard-data = { path = "../../../../crates/technique/data" }
 # The flow layers' particles (`isard_weather::flow`)
 isard-weather = { path = "../../weather" }
 glam = { workspace = true, features = ["bytemuck"] }

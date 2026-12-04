@@ -85,20 +85,12 @@ impl Buildings {
         let queue = Arc::new(Mutex::new(queue));
         let extrusions = Extrusions::default();
 
-        // One extrusion sublayer from its first zoom, solid, round caps and joins, nothing translated
-        engine.set_vector_sublayers(
+        // One extrusion layer from its first zoom
+        engine.set_vector_style_layers(
             id,
-            &[2],
-            &[MIN_ZOOM, LAST_ZOOM],
-            &[1],
-            &[0.0; 4],
+            &format!(r#"[{{"id":"buildings","type":"fill-extrusion","minzoom":{MIN_ZOOM},"maxzoom":{LAST_ZOOM}}}]"#),
             &[],
-            &[],
-            &[],
-            &[],
-            &[],
-            &[],
-        );
+        )?;
         engine.set_vector_tile_loading(id, SOURCE_MIN_ZOOM, OVERZOOM_LEVEL, f64::INFINITY);
         for n in 0..THREADS {
             let (queue, finished, wake) = (queue.clone(), finished.clone(), wake.clone());

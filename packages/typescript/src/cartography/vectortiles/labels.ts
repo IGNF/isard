@@ -115,7 +115,8 @@ const labelsKey = (z: number, x: number, y: number, zoom: number): string =>
  * vectors shown */
 const raisesBuildings = (layer: Layer): boolean =>
   layer instanceof ExtrusionLayer ||
-  (layer instanceof VectorLayer && layer.layers.some((l) => l.kind === 'extrusion' && l.visible));
+  (layer instanceof VectorLayer &&
+    layer.layers.some((l) => l.type === 'fill-extrusion' && l.layout?.visibility !== 'none'));
 
 /** The options of `VectorTiles.labels` */
 export interface LabelsOptions {

@@ -1325,35 +1325,12 @@ impl MapTarget for Drawing {
         Ok(self.map.layers.add(Slot::Layer(Box::new(layer))))
     }
 
-    fn set_vector_sublayers(
-        &mut self,
-        id: u32,
-        kinds: &[u8],
-        zooms: &[f64],
-        visible: &[u8],
-        dashes: &[f32],
-        opacities: &[f32],
-        caps: &[u8],
-        lit: &[u8],
-        joins: &[f32],
-        translates: &[f32],
-        patterned: &[u8],
-    ) {
-        self.map.set_vector_sublayers(
-            id,
-            &isard_core::cartography::vector_layer::SublayerArrays {
-                kinds,
-                zooms,
-                visible,
-                dashes,
-                opacities,
-                caps,
-                lit,
-                joins,
-                translates,
-                patterned,
-            },
-        );
+    fn set_vector_style_layers(&mut self, id: u32, layers: &str, lit: &[u8]) -> Result<(), String> {
+        let rules = isard_layers::vector_tiles::rules::rules(layers, lit)?;
+
+        self.map.set_vector_style_layers(id, rules);
+
+        Ok(())
     }
 
     fn camera_as_moved(&self) -> isard_core::view::camera::Camera {

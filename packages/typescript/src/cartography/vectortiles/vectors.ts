@@ -8,13 +8,14 @@
 import type { RoofMode } from '../../city/roofs.ts';
 import { tilesetCoverage } from '../../city/tileset.ts';
 import type { BasemapWork, Priority, TileVectors } from '../../decoding/basemap/protocol.ts';
-import { evaluate, isExpression, type Json, type StyleLayer, vectorKind, zoomOnly } from '../../style/vectorstyle.ts';
+import { loadedEngine } from '../../engine-loader.ts';
+import { type StyleLayer, vectorKind } from '../../style/vectorstyle.ts';
 import type { Drape, Placement, Quality, Tiles3dOptions } from '../../types.ts';
 import { latitude, longitude } from '../../util/geo.ts';
 import type { VectorTileLoader } from '../../wasm/isard_webgpu.js';
 import type { Icons } from '../icons.ts';
 import type { RasterLayer } from '../raster.ts';
-import type { VectorLayer, VectorSublayer } from '../vectors.ts';
+import type { VectorLayer } from '../vectors.ts';
 import type { Renderer, VectorTilesContext } from './context.ts';
 import type { TileTriple } from './tiles.ts';
 
@@ -26,65 +27,16 @@ const OVERZOOM_LEVEL = 18;
 /** The deepest level of the tiles of `vectors()` over a source whose deepest is `maxzoom` */
 const deepestLevel = (maxzoom: number): number => Math.max(maxzoom, OVERZOOM_LEVEL);
 
-/** A layout or paint value at a zoom, whatever the feature (an expression evaluated) */
-const atZoom = (value: Json | undefined, zoom: number): unknown =>
-  isExpression(value) ? evaluate(value, { zoom, properties: {}, type: 'Unknown' }) : value;
-
-/**
- * A `line-dasharray` as the engine takes it: two dashes and gaps in line widths (an odd count repeated, as the
- * canvas's `setLineDash`; past four, the first four), zeros for a solid line
- */
 /** The pixels of the tiles a vector style's fills and lines are draped by over the relief, per quality (`vectors`): the
  * low quality's a quarter of the texels, its pool 33 MB lighter */
 const DRAPED_TILES: Record<Exclude<Quality, 'high'>, number> = { medium: 512, low: 256 };
 /** The style layers draped (its fills, lines, background), the others (blocks, circles) drawn as geometry */
 const DRAPED_TYPES: ReadonlySet<string> = new Set(['fill', 'line', 'background']);
 
-export const dashes = (value: Json | undefined, zoom: number): [number, number, number, number] => {
-  const v = atZoom(value, zoom);
-  const list = Array.isArray(v) ? v.map(Number).filter((d) => Number.isFinite(d) && d >= 0) : [];
-  const even = list.length % 2 === 1 ? [...list, ...list] : list;
-  const [a = 0, b = 0, c = 0, d = 0] = even.length >= 2 && even.some((x) => x > 0) ? even : [];
-
-  return [a, b, c, d];
-};
-
 /** Whether a style layer draws streets, which glow at night: its id names a road (OpenMapTiles' styles, PLAN IGN's),
- * not its casing, a railway, a path or a tunnel */
-export const isStreet = (layer: StyleLayer): boolean =>
-  /road|highway|street|motorway|trunk|primary|secondary|tertiary|minor|routier/i.test(layer.id) &&
-  !/casing|outline|rail|path|track|ferry|tunnel|pier|area|pattern|label/i.test(layer.id);
-
-/** Whether a style layer has values the page evaluates at the camera's zoom (`line-cap`, `line-join`,
- * `line-miter-limit`, a translation, `line-dasharray`) given as expressions: sent again as the zoom changes */
-const followsZoom = (layer: StyleLayer): boolean =>
-  ['line-cap', 'line-join', 'line-miter-limit'].some((k) => isExpression(layer.layout?.[k])) ||
-  [`${layer.type}-translate`, 'line-dasharray'].some((k) => isExpression(layer.paint?.[k]));
-
-/** How far the camera's zoom moves before the values that follow it are sent again (`followsZoom`): the former
- * updates sent them every 250 ms while the camera moved */
-const ZOOM_STEP = 0.1;
-
-/** A `line-cap` as the engine draws it, at the camera's zoom (MapLibre's default: butt) */
-const lineCap = (value: Json | undefined, zoom: number): 'butt' | 'round' | 'square' => {
-  const v = atZoom(value, zoom);
-
-  return v === 'round' || v === 'square' ? v : 'butt';
-};
-
-/** A `line-join` as the engine draws it, at the camera's zoom (MapLibre's default: miter) */
-const lineJoin = (value: Json | undefined, zoom: number): 'miter' | 'bevel' | 'round' => {
-  const v = atZoom(value, zoom);
-
-  return v === 'round' || v === 'bevel' ? v : 'miter';
-};
-
-/** A `line-miter-limit` at the camera's zoom (MapLibre's default: 2) */
-const miterLimit = (value: Json | undefined, zoom: number): number => {
-  const v = Number(atZoom(value, zoom) ?? 2);
-
-  return Number.isFinite(v) ? v : 2;
-};
+ * not its casing, a railway, a path or a tunnel. Said by the engine (`isard_layers::vector_tiles::rules::is_street`):
+ * a map has loaded it */
+export const isStreet = (layer: StyleLayer): boolean => loadedEngine().isStreet(layer.id);
 
 /** Where a tile's patterns (`names`, its styles pointing at them by index) are in the icon atlas, as the engine's
  * `setVectorTileStyles` takes them: five numbers each, x, y, width, height (texels) and pixel ratio, zeros for an image
@@ -106,36 +58,10 @@ export const patternPlaces = (names: readonly string[] | undefined, icons: Icons
 /** The paint properties of the patterns `vectors()` draws, whose images come from the style's sprite */
 const PATTERNS = ['fill-pattern', 'background-pattern', 'line-pattern', 'fill-extrusion-pattern'];
 
-/** A `fill-translate` or `line-translate` at the camera's zoom (CSS pixels; none if it is not two numbers) */
-export const translation = (value: Json | undefined, zoom: number): [number, number] => {
-  const v = atZoom(value, zoom);
-  const [x, y] = Array.isArray(v) ? v.map(Number) : [];
-
-  return Number.isFinite(x) && Number.isFinite(y) ? [x ?? 0, y ?? 0] : [0, 0];
-};
-
-/** A style layer as the engine draws it, its values at the camera's `zoom`; `streets` says whether its lines glow */
-export const sublayer = (l: StyleLayer, zoom: number, streets: (layer: StyleLayer) => boolean): VectorSublayer => ({
-  id: l.id,
-  sourceLayer: l['source-layer'],
-  kind: vectorKind(l) ?? 'fill',
-  minZoom: l.minzoom ?? 0,
-  maxZoom: l.maxzoom ?? 24,
-  visible: l.layout?.visibility !== 'none',
-  opacity: zoomOnly(l.paint?.[`${l.type}-opacity`], 1) ?? 1,
-  cap: lineCap(l.layout?.['line-cap'], zoom),
-  join: lineJoin(l.layout?.['line-join'], zoom),
-  miterLimit: miterLimit(l.layout?.['line-miter-limit'], zoom),
-  translate: translation(l.paint?.[`${l.type}-translate`], zoom),
-  translateAnchor: l.paint?.[`${l.type}-translate-anchor`] === 'viewport' ? 'viewport' : 'map',
-  patterned: l.paint?.['fill-pattern'] !== undefined || l.paint?.['background-pattern'] !== undefined,
-  lit: l.type === 'line' && streets(l),
-  dash: l.type === 'line' ? dashes(l.paint?.['line-dasharray'], zoom) : [0, 0, 0, 0],
-});
-
 /** The options of `VectorTiles.vectors` */
 export interface VectorsOptions extends Placement {
   layers?: (layer: StyleLayer) => boolean;
+  /** The line layers whose lines glow at night (default: the streets, `isStreet`, said by the engine) */
   streets?: (layer: StyleLayer) => boolean;
   /** The buildings' roofs: from their data (`roof:shape`, `roof:height`; flat without, the default), generated from
    * their outline where they have none (hipped, gabled or mansard by size and shape), or all flat */
@@ -155,7 +81,7 @@ export interface VectorsOptions extends Placement {
 
 export const vectors = (context: VectorTilesContext, options: VectorsOptions = {}): VectorLayer => {
   const { map } = context;
-  const { layers = () => true, streets = isStreet, before, roofs = 'data', facades = false } = options;
+  const { layers = () => true, streets, before, roofs = 'data', facades = false } = options;
   const vector = map.addVectorLayer(before);
   // The 3D buildings over the layer's ground, and where they stand
   const buildings = options.buildings3d && map.addTiles3d({ ...options.buildings3d, ...(before && { before }) });
@@ -189,10 +115,10 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
   const placed = (names: readonly string[] | undefined) => patternPlaces(names, map.icons, context.iconPrefix);
   context.layers.push(vector);
 
-  const sublayers = (list: StyleLayer[]): VectorSublayer[] => {
-    const zoom = map.getCamera().zoom;
-
-    return list.map((l) => sublayer(l, zoom, streets));
+  /** The style layers drawn to the engine, which follows their values of the zoom at each frame; their lines glowing
+   * at night by `streets`, else the engine's streets */
+  const setStyleLayers = (list: StyleLayer[]) => {
+    vector.setStyleLayers(list, streets ? Uint8Array.from(list, (l) => (streets(l) ? 1 : 0)) : new Uint8Array());
   };
 
   /**
@@ -331,40 +257,6 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     }
   };
 
-  /** The values evaluated at the camera's zoom (`sublayers`: caps, joins, translations, dashes) sent again as the zoom
-   * moves by `ZOOM_STEP`, and where the camera stops, when the style has some that follow it: `send` with the style
-   * layers */
-  const followZoom = (send: (list: StyleLayer[]) => void) => {
-    let sentAt = Number.NaN;
-    const sendAt = (zoom: number) => {
-      state.renderer
-        .then(({ layers: list }) => {
-          const current = state.own ?? list;
-
-          if (context.destroyed() || !current.some(followsZoom)) return;
-          sentAt = zoom;
-          send(current);
-        })
-        .catch(() => undefined);
-    };
-    const offMove = map.on('move', () => {
-      const zoom = map.getCamera().zoom;
-
-      // A zoom curve barely moves within a tenth of a level
-      if (Math.abs(zoom - sentAt) >= ZOOM_STEP) sendAt(zoom);
-    });
-    const offEnd = map.on('moveend', () => {
-      const zoom = map.getCamera().zoom;
-
-      if (zoom !== sentAt) sendAt(zoom);
-    });
-
-    context.stopWith(vector, () => {
-      offMove();
-      offEnd();
-    });
-  };
-
   /** What the engine's streaming asks of the page for the layer's tiles, after each frame */
   const loader: VectorTileLoader = {
     load: (key, z, x, y, urgent) => {
@@ -398,7 +290,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
 
     const renderer = await state.renderer;
 
-    vector.setSublayers(sublayers(list));
+    setStyleLayers(list);
     drape(list);
     await Promise.all(vector.drawnTiles().map(([key, { tile }]) => restyleTile(renderer, key, tile)));
   };
@@ -413,7 +305,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
         // Visibility and dashes are the engine's: the tiles stay as they are
         if ((group === 'layout' && name === 'visibility') || name === 'line-dasharray') {
           state.own = next;
-          vector.setSublayers(sublayers(next));
+          setStyleLayers(next);
           drape(next);
 
           return undefined;
@@ -423,7 +315,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
           state.own = next;
           state.style++;
           state.renderer = state.renderer.then(({ key }) => context.renderer(() => false, cut(next), key));
-          vector.setSublayers(sublayers(next));
+          setStyleLayers(next);
           drape(next);
           vector.recutTiles();
 
@@ -451,15 +343,12 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
       .catch(() => undefined);
   };
   vector.styled = state.renderer.then(({ layers: list }) => {
-    if (!context.destroyed()) vector.setSublayers(sublayers(state.own ?? list));
+    if (!context.destroyed()) setStyleLayers(state.own ?? list);
   });
   // Reported by the style's `ready`
   vector.styled.catch(() => undefined);
   // The engine streams the tiles once the style is known (its source's deepest level)
   vector.refresh();
-  followZoom((list) => {
-    vector.setSublayers(sublayers(list));
-  });
 
   context.stopWith(vector, abortAll);
 

@@ -2,13 +2,21 @@
 
 use super::VectorLayer;
 use crate::engine::Engine;
-use isard_core::cartography::vector_layer::SublayerArrays;
 use isard_graphic_engine::renderer::feature_texels_of_floats;
+use isard_layers::vector_tiles::rules::{is_street, rules};
 use wasm_bindgen::prelude::*;
+
+/// Whether the style layer of id `id` draws streets, which glow at night by default (`vectors({ streets })`) and are
+/// lit by `lamps()`: its id names a road, not its casing, a railway, a path or a tunnel
+#[wasm_bindgen(js_name = isStreet)]
+#[must_use]
+pub fn street(id: &str) -> bool {
+    is_street(id)
+}
 
 #[wasm_bindgen]
 impl Engine {
-    /// An empty layer of vector tiles drawn as geometry: its style layers come with `setVectorSublayers`, its tiles
+    /// An empty layer of vector tiles drawn as geometry: its style layers come with `setVectorStyleLayers`, its tiles
     /// with `setVectorTileMesh`
     ///
     /// # Errors
@@ -21,48 +29,28 @@ impl Engine {
         Ok(self.add_layer(Box::new(layer)))
     }
 
-    /// The style layers of a vector tile layer, in drawing order: per layer, its kind (0 fill, 1 line, 2 extrusion, 3
-    /// circle), its zoom range (two numbers: shown from the first, included, to the second, excluded), whether it shows
-    /// (0 or 1), its dashes (four numbers: dash, gap, dash, gap, in line widths; 0: solid), its opacity as zoom stops
-    /// (four zooms then four values; missing: opaque), the caps of its lines' ends (0 butt, 1 round, 2 square; missing:
-    /// round), whether its lines glow at night (streets; 0 or 1), the joins of its lines (two numbers: 0 round, 1
-    /// miter, 2 bevel, then the miter limit in line widths; missing: round), the translation of its fills or lines
-    /// (three numbers: x and y in CSS pixels, x right and y down, then 0 if it turns with the map, 1 if it stays on the
-    /// screen; missing: none), whether its fills have patterns (0 or 1)
-    #[wasm_bindgen(js_name = setVectorSublayers)]
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
-    )]
-    pub fn set_vector_sublayers(
-        &mut self,
-        id: u32,
-        kinds: &[u8],
-        zooms: &[f64],
-        visible: &[u8],
-        dashes: &[f32],
-        opacities: &[f32],
-        caps: &[u8],
-        lit: &[u8],
-        joins: &[f32],
-        translates: &[f32],
-        patterned: &[u8],
-    ) {
-        self.map.set_vector_sublayers(
-            id,
-            &SublayerArrays {
-                kinds,
-                zooms,
-                visible,
-                dashes,
-                opacities,
-                caps,
-                lit,
-                joins,
-                translates,
-                patterned,
-            },
-        );
+    /// The style layers of a vector tile layer, in drawing order: `layers` a style's `layers` array as JSON text,
+    /// each drawn as vectors (a fill, background, line, circle or fill-extrusion), their values of the zoom alone
+    /// (opacity, caps, joins, translation, dashes) followed at each frame's zoom; layer `i`'s lines glow at night
+    /// when `lit[i]` is not 0, or, `lit` empty, when the layer draws streets (`isStreet`)
+    ///
+    /// # Errors
+    ///
+    /// `layers` is not a JSON array of layers drawn as vectors, or `lit` neither empty nor a number per layer
+    #[wasm_bindgen(js_name = setVectorStyleLayers)]
+    pub fn set_vector_style_layers(&mut self, id: u32, layers: &str, lit: &[u8]) -> Result<(), crate::host::Error> {
+        let rules = rules(layers, lit).map_err(|e| format!("isard: setVectorStyleLayers: {e}"))?;
+
+        self.map.set_vector_style_layers(id, rules);
+
+        Ok(())
+    }
+
+    /// Whether a vector tile layer is shown at all (`setVisible`), and whether its fills and lines are draped by a
+    /// raster layer in their place over the relief (then not drawn as geometry)
+    #[wasm_bindgen(js_name = setVectorLayerShown)]
+    pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool, flat_draped: bool) {
+        self.map.set_vector_layer_shown(id, shown, flat_draped);
     }
 
     /// The styles of the features of tile `key` of a vector tile layer, as the vector tiles module evaluates them

@@ -6,6 +6,7 @@
 //!   failed is asked again later by `graphic_engine::streaming`
 //! - `source`: the source's tiles as the quadtree the engine streams (`graphic_engine::streaming`), and a tile past
 //!   the source's deepest level, cut from its tile there (overzoom)
+//! - `rules`: the rules a vector layer draws its style layers by, and which of its lines glow at night (streets)
 //! - `styles`: the styles of a tile's features, style layer after style layer, as `vectors()` draws them
 //! - `cut`: the styled features cut to the tile, in Mercator
 //! - `mesh`: the cut tile made ready for the GPU (fills triangulated, lines in pieces, buildings extruded)
@@ -18,5 +19,6 @@ pub mod mesh;
 pub mod mvt;
 pub mod pick;
 pub mod prepare;
+pub mod rules;
 pub mod source;
 pub mod styles;

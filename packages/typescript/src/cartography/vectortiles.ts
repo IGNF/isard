@@ -43,10 +43,10 @@ import {
 } from './vectortiles/style.ts';
 import { VECTOR_MOVE_REFRESH_MS } from './vectortiles/tiles.ts';
 import { type TreesOptions, trees } from './vectortiles/trees.ts';
-import { dashes, type VectorsOptions, vectors } from './vectortiles/vectors.ts';
+import { type VectorsOptions, vectors } from './vectortiles/vectors.ts';
 
 // The names the package and its tests import from here, now made in `vectortiles/`
-export { dashes, OPENFREEMAP_STYLES, PLAN_STYLES, size, styleAttribution, tileLabels, VECTOR_BASEMAPS };
+export { OPENFREEMAP_STYLES, PLAN_STYLES, size, styleAttribution, tileLabels, VECTOR_BASEMAPS };
 
 /** The options of `VectorTiles.raster` */
 export interface VectorRasterOptions extends Placement {

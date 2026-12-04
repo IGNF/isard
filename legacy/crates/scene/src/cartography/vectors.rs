@@ -4,9 +4,9 @@
 //! `TileCircles`) with their groups described (`Bindings::Tiles`). A backend draws the list, and adds its own passes:
 //! `isard-wgpu` the pixels' colors of the fills over the relief and the sorting of the lines by their parts.
 //!
-//! One layer holds the style layers drawn (its sublayers: `isard_core::cartography::vector_layer::Sublayer`) and the
-//! tiles (by key), each with the geometry of every sublayer, one after the other, and one feature table. A frame draws
-//! sublayer after sublayer, each over every tile in view, so that the style's order holds across the tiles: a
+//! One layer holds the rules of the style layers drawn (its sublayers: `isard_data::style::layer::LayerRule`,
+//! evaluated at each frame's zoom) and the tiles (by key), each with the geometry of every sublayer, one after the
+//! other, and one feature table. A frame draws sublayer after sublayer, each over every tile in view, so that the style's order holds across the tiles: a
 //! translucent line sublayer takes one stencil reference for all its tiles, a fill sublayer in relief one shadow
 //! volume. Its sublayers' uniforms are in two buffers, a slot of `SLOT` bytes a sublayer, read at their offsets: the
 //! feature uniforms (in each tile's group, 2) and the uniforms of what the sublayer draws (in the layer's group, 3,
@@ -22,12 +22,12 @@ use crate::city::extrusions::BlockUniforms;
 use crate::features::{FeatureUniforms, Features};
 use crate::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use glam::DVec2;
-use isard_core::cartography::vector_layer::{Kind, Sublayer, clamp_range, feature_ranges, pattern_origin};
 use isard_core::mesh::pieces::{self, PARTS_STRIDE, RELIEF_SEGMENTS};
 use isard_core::mesh::points::Point;
 use isard_core::mesh::shapes::prisms::prism_heights;
-use isard_core::style::Layout;
+use isard_core::style::{LayerStyle, Layout};
 use isard_core::view::anchor;
+use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
 use isard_graphic_engine::renderer::draw::{
     Bindings, Blocks, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span,
 };
@@ -35,6 +35,9 @@ use isard_graphic_engine::renderer::material::PIECE_BYTES;
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::shapes;
 use isard_graphic_engine::scene::shapes::OwnedPolygons;
+use isard_graphic_engine::scene::sublayers::{
+    clamp_range, feature_ranges, ground_translation, pattern_origin, untranslated,
+};
 use isard_layers::city::extrusion;
 use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_layers::vector_tiles::mesh::{TileFills, TilePiece};
@@ -130,9 +133,19 @@ pub struct ReadyTile<'a> {
 /// A layer of vector tiles drawn as geometry: its sublayers (the style layers), its tiles (by key), their uniforms,
 /// the draw list of a frame: a draw per sublayer and tile with something of it in view, its mesh the tile's handle,
 /// its bindings its slot of the sublayers' (`sublayer_bindings`)
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent states of the layer: shown, draped, facades, drawn this frame, in relief"
+)]
 pub struct VectorLayer {
-    /// The style layers drawn, in order
-    pub sublayers: Vec<Sublayer>,
+    /// The rules of the style layers drawn, in order
+    pub rules: Vec<LayerRule>,
+    /// The whole layer shown (the application's `setVisible`), over each style layer's visibility
+    pub shown: bool,
+    /// Its fills and lines draped on the relief by a raster layer in their place: not drawn here
+    pub flat_draped: bool,
+    /// Per sublayer, its rule at this frame's zoom, the layer's own state folded into whether it shows
+    at: Vec<LayerAtZoom>,
     /// The tiles, by key
     pub tiles: Tiles,
     /// Tiles out of view kept on the GPU (the streaming does not draw them: `isard_engine::vector_tiles`), with the
@@ -192,13 +205,16 @@ fn slot<T: bytemuck::Pod>(value: &T) -> [u8; SLOT as usize] {
 }
 
 impl VectorLayer {
-    /// An empty layer: no sublayer until `sublayers` are set, no tile until a tile comes
+    /// An empty layer: no sublayer until its `rules` are set, no tile until a tile comes
     #[must_use]
     pub fn new(gpu: &dyn Gpu) -> Self {
         let capacity = 64;
 
         Self {
-            sublayers: Vec::new(),
+            rules: Vec::new(),
+            shown: true,
+            flat_draped: false,
+            at: Vec::new(),
             tiles: Tiles::default(),
             parked: HashMap::new(),
             facades: false,
@@ -223,7 +239,7 @@ impl VectorLayer {
     /// Per sublayer, whether it is raised (its polygons extruded into blocks)
     #[must_use]
     pub fn raised(&self) -> Vec<bool> {
-        self.sublayers.iter().map(|s| s.kind == Kind::Extrusion).collect()
+        self.rules.iter().map(|r| r.kind == Kind::Extrusion).collect()
     }
 
     /// The feature tables of one tile, or of all
@@ -237,7 +253,7 @@ impl VectorLayer {
     /// Room for the sublayers' slots: larger buffers (twice as large as needed) when they have none (the groups
     /// binding them made again by the backend: they bind the buffers')
     pub(crate) fn reserve(&mut self, gpu: &dyn Gpu) {
-        let n = self.sublayers.len();
+        let n = self.rules.len();
 
         if n <= self.capacity {
             return;
@@ -279,7 +295,16 @@ impl VectorLayer {
     /// Whether it has blocks (it stands in the scene's depth)
     #[must_use]
     pub fn solid(&self) -> bool {
-        self.sublayers.iter().any(|s| s.kind == Kind::Extrusion)
+        self.rules.iter().any(|r| r.kind == Kind::Extrusion)
+    }
+
+    /// `rule` at `zoom`, shown only if the layer is and its kind is not draped
+    fn rule_at(&self, rule: &LayerRule, zoom: f64) -> LayerAtZoom {
+        let mut at = rule.at(zoom);
+
+        at.shows &= self.shown && !(self.flat_draped && matches!(rule.kind, Kind::Fill | Kind::Line));
+
+        at
     }
 
     /// Whether it needs the depth of the relief's ground to draw at `zoom`: the patterns of its fills, their pixels'
@@ -288,9 +313,9 @@ impl VectorLayer {
     pub fn wants_ground_depth(&self, zoom: f64) -> bool {
         !self.varied.is_empty()
             || self
-                .sublayers
+                .rules
                 .iter()
-                .any(|s| s.kind == Kind::Fill && s.patterned && s.style.shows(zoom))
+                .any(|r| r.kind == Kind::Fill && r.patterned && self.rule_at(r, zoom).shows)
     }
 
     /// Prepares a frame up to its draws (`finish` lists them): which tiles are in view, which sublayers show, the fill
@@ -303,7 +328,13 @@ impl VectorLayer {
         self.list.clear(Passes::NONE);
         self.parts.clear();
         self.tiles.release();
-        self.draw = !self.tiles.is_empty() && self.sublayers.iter().any(|s| s.style.shows(zoom));
+        // The list of the frame before refilled: no allocation a frame
+        let mut at = std::mem::take(&mut self.at);
+
+        at.clear();
+        at.extend(self.rules.iter().map(|r| self.rule_at(r, zoom)));
+        self.at = at;
+        self.draw = !self.tiles.is_empty() && self.at.iter().any(|at| at.shows);
         if !self.draw {
             return false;
         }
@@ -313,20 +344,20 @@ impl VectorLayer {
         self.reserve(frame.gpu);
         self.prepare_tiles(frame);
         self.shows = self
-            .sublayers
+            .at
             .iter()
             .enumerate()
-            .map(|(s, sublayer)| {
-                let shows = sublayer.style.shows(zoom);
+            .map(|(s, at)| {
+                let shows = at.shows;
                 // A translucent color too (a feature's at either end of its tile's zooms): what overlaps shows through
                 let translucent = shows
-                    && matches!(sublayer.kind, Kind::Line | Kind::Fill | Kind::Extrusion)
-                    && (sublayer.style.translucent() || self.tiles.values().any(|t| t.translucent(s)));
+                    && matches!(at.kind, Kind::Line | Kind::Fill | Kind::Extrusion)
+                    && (at.opacity < 1.0 || self.tiles.values().any(|t| t.translucent(s)));
 
                 (shows, translucent)
             })
             .collect();
-        self.varied = self.varied_fills(zoom);
+        self.varied = self.varied_fills();
         if frame.images.ground_depth.is_some() && !self.varied.is_empty() {
             self.prepare_relief_fills(frame);
         }
@@ -360,18 +391,18 @@ impl VectorLayer {
     }
 
     /// The fill sublayers of colors of their own (no pattern) shown over the relief whose features' colors vary
-    fn varied_fills(&self, zoom: f64) -> Vec<usize> {
+    fn varied_fills(&self) -> Vec<usize> {
         if !self.relief {
             return Vec::new();
         }
 
-        (0..self.sublayers.len())
+        (0..self.at.len())
             .filter(|&s| {
-                let sublayer = &self.sublayers[s];
+                let at = &self.at[s];
 
-                sublayer.kind == Kind::Fill
-                    && !sublayer.patterned
-                    && sublayer.style.shows(zoom)
+                at.kind == Kind::Fill
+                    && !at.patterned
+                    && at.shows
                     && self.tiles.values().any(|t| {
                         t.shown.0
                             && t.fill_ranges(s, true)[0].1 > t.fill_ranges(s, true)[0].0
@@ -427,31 +458,36 @@ impl VectorLayer {
         let whole = camera.zoom.floor();
         let ((xh, xl), (yh, yl)) = (anchor::split(camera.center.x), anchor::split(camera.center.y));
         let segments = if self.relief { RELIEF_SEGMENTS } else { 1 } as f32;
-        let mut features = Vec::with_capacity(self.sublayers.len() * SLOT as usize);
-        let mut own = Vec::with_capacity(2 * self.sublayers.len() * SLOT as usize);
+        let mut features = Vec::with_capacity(self.at.len() * SLOT as usize);
+        let mut own = Vec::with_capacity(2 * self.at.len() * SLOT as usize);
 
-        for (s, sublayer) in self.sublayers.iter().enumerate() {
+        for (s, at) in self.at.iter().enumerate() {
             // The second color is a circle's stroke's, not the color at the end of the tile's zooms
-            let zoom_colors = sublayer.kind != Kind::Circle;
+            let zoom_colors = at.kind != Kind::Circle;
+            // Its opacity at the frame's zoom, the same at every stop
+            let opacity = LayerStyle {
+                opacity: [[0.0; 4], [at.opacity; 4]],
+                ..LayerStyle::default()
+            };
 
             features.extend(slot(&FeatureUniforms::new(
                 camera.zoom,
                 frame.pixel_ratio,
-                &sublayer.style,
+                &opacity,
                 None,
                 zoom_colors,
             )));
 
-            let t = sublayer.ground_translation(camera.zoom, camera.bearing);
+            let t = ground_translation(at, camera.zoom, camera.bearing);
             let (tx, ty) = (t.x as f32, t.y as f32);
             let line = LineSlot {
-                dash: sublayer.dash,
-                params: [segments, f32::from(sublayer.cap.min(2)), 0.0, 0.0],
-                joins: [f32::from(sublayer.join.min(2)), sublayer.miter_limit, tx, ty],
+                dash: at.dash,
+                params: [segments, f32::from(at.cap as u8), 0.0, 0.0],
+                joins: [f32::from(at.join as u8), at.miter_limit, tx, ty],
                 atlas,
             };
 
-            own.extend(match sublayer.kind {
+            own.extend(match at.kind {
                 Kind::Line => slot(&line),
                 Kind::Fill => slot(&FillSlot {
                     center_hi: [xh, yh],
@@ -492,7 +528,7 @@ impl VectorLayer {
             });
             // Its fills' outlines, as lines of the sublayer; a lit line sublayer's glow at night (its spread, its
             // strength)
-            own.extend(slot(&if sublayer.kind == Kind::Line && sublayer.lit {
+            own.extend(slot(&if at.kind == Kind::Line && at.lit {
                 LineSlot {
                     params: [segments, 1.0, (STREET_GLOW_PX * frame.pixel_ratio) as f32, 0.0],
                     atlas: [atlas[0], atlas[1], 0.55 * frame.night, 0.0],
@@ -605,7 +641,7 @@ impl VectorLayer {
 
         list.clear(TILE_PASSES);
         parts.clear();
-        for (s, sublayer) in self.sublayers.iter().enumerate() {
+        for (s, at) in self.at.iter().enumerate() {
             // Each part of a sublayer its own runs: its stencil prepared anew (`DrawList::split`)
             list.split();
 
@@ -622,7 +658,7 @@ impl VectorLayer {
                 }
             };
 
-            match (sublayer.kind, shown) {
+            match (at.kind, shown) {
                 (_, None) => {}
                 (Kind::Fill, Some(_)) => {
                     let material = Material::TileFills { volume: self.relief };
@@ -657,10 +693,10 @@ impl VectorLayer {
 
             list.split();
 
-            match (sublayer.kind, shown) {
+            match (at.kind, shown) {
                 // Its outlines (`fill-outline-color`), as lines of the sublayer
                 (Kind::Fill, Some(translucent)) => lines(&mut list, Material::TileLines { translucent }, outline),
-                (Kind::Line, Some(_)) if sublayer.lit => lines(&mut list, Material::TileGlow, outline),
+                (Kind::Line, Some(_)) if at.lit => lines(&mut list, Material::TileGlow, outline),
                 _ => {}
             }
             parts.push([start..middle, middle..list.count()]);
@@ -701,12 +737,14 @@ impl VectorLayer {
     #[must_use]
     pub fn pick_fill(&self, m: DVec2, zoom: f64) -> Option<(u32, u32)> {
         // The highest sublayer first, the last polygon drawn in it on top
-        for (s, sublayer) in self.sublayers.iter().enumerate().rev() {
-            if sublayer.kind != Kind::Fill || !sublayer.style.shows(zoom) {
+        for (s, rule) in self.rules.iter().enumerate().rev() {
+            let at_zoom = self.rule_at(rule, zoom);
+
+            if rule.kind != Kind::Fill || !at_zoom.shows {
                 continue;
             }
 
-            let at = sublayer.untranslated(m, zoom, self.bearing);
+            let at = untranslated(&at_zoom, m, zoom, self.bearing);
 
             for (key, _, tile) in self.tiles.iter() {
                 let Some(part) = tile.fill_parts.get(s) else {

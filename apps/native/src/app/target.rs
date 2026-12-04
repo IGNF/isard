@@ -22,22 +22,12 @@ pub trait MapTarget {
     /// An empty layer of vector tiles; its id
     fn add_vector_tiles(&mut self) -> Result<u32, String>;
 
-    /// The style layers of vector tile layer `id` (`Engine::set_vector_sublayers`)
-    #[expect(clippy::too_many_arguments, reason = "the engine's API, as the page gives it")]
-    fn set_vector_sublayers(
-        &mut self,
-        id: u32,
-        kinds: &[u8],
-        zooms: &[f64],
-        visible: &[u8],
-        dashes: &[f32],
-        opacities: &[f32],
-        caps: &[u8],
-        lit: &[u8],
-        joins: &[f32],
-        translates: &[f32],
-        patterned: &[u8],
-    );
+    /// The style layers of vector tile layer `id`, as JSON, and which glow (`Engine::set_vector_style_layers`)
+    ///
+    /// # Errors
+    ///
+    /// The layers are not a JSON array of layers drawn as vectors, or `lit` is not one number per layer
+    fn set_vector_style_layers(&mut self, id: u32, layers: &str, lit: &[u8]) -> Result<(), String>;
 
     /// The camera as set or moved
     fn camera_as_moved(&self) -> Camera;
@@ -171,23 +161,8 @@ impl MapTarget for Engine {
         Engine::add_vector_tiles(self)
     }
 
-    fn set_vector_sublayers(
-        &mut self,
-        id: u32,
-        kinds: &[u8],
-        zooms: &[f64],
-        visible: &[u8],
-        dashes: &[f32],
-        opacities: &[f32],
-        caps: &[u8],
-        lit: &[u8],
-        joins: &[f32],
-        translates: &[f32],
-        patterned: &[u8],
-    ) {
-        Engine::set_vector_sublayers(
-            self, id, kinds, zooms, visible, dashes, opacities, caps, lit, joins, translates, patterned,
-        );
+    fn set_vector_style_layers(&mut self, id: u32, layers: &str, lit: &[u8]) -> Result<(), String> {
+        Engine::set_vector_style_layers(self, id, layers, lit)
     }
 
     fn camera_as_moved(&self) -> Camera {

@@ -116,8 +116,8 @@ flowchart TB
   (`mesh::polylines`), the fills' prisms
   (`mesh::shapes::prisms`; their picking in `isard_graphic_engine::scene::shapes`), the raster tiles' pool (`raster::cache`, `raster::data`), a 3D tile's drape rows
   (`raster::page::drape_rows`); and each trade's folder: the relief's altitudes (`relief`), the labels, their placement and fading (`cartography::symbols::Labels`:
-  the engine uploads what it holds), the vector tiles' sublayers and patterns' origin
-  (`cartography::vector_layer`), the extruded blocks (`city::extrusion`), the models' instances (`city::models`), the
+  the engine uploads what it holds), the vector tiles' sublayers' translation and patterns' origin
+  (`isard_graphic_engine::scene::sublayers`), the extruded blocks (`city::extrusion`), the models' instances (`city::models`), the
   network's style, costs, default ramp and levels of detail (`networks`). The flows' field and particles are
   `isard_weather::flow`'s.
 - What is under a point (`engine/picking/surface.rs`): the camera's depth of the solid scene copied every frame and read back

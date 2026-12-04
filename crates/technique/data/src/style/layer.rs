@@ -140,6 +140,27 @@ pub struct LayerAtZoom {
 }
 
 impl LayerRule {
+    /// A style layer drawing `kind` with MapLibre's defaults: shown at every zoom, opaque, butt caps, miter joins
+    /// bevelled past 2 line widths, not moved, solid, not lit
+    #[must_use]
+    pub fn new(kind: Kind) -> Self {
+        Self {
+            kind,
+            min_zoom: 0.0,
+            max_zoom: 24.0,
+            visible: true,
+            opacity: ZoomCurve::constant(1.0),
+            cap: ZoomCurve::constant(0.0),
+            join: ZoomCurve::constant(1.0),
+            miter_limit: ZoomCurve::constant(2.0),
+            translate: [ZoomCurve::constant(0.0), ZoomCurve::constant(0.0)],
+            translate_viewport: false,
+            patterned: false,
+            lit: false,
+            dash: [0.0; 4].map(ZoomCurve::constant),
+        }
+    }
+
     /// Its values at `zoom` (the frame's)
     #[must_use]
     pub fn at(&self, zoom: f64) -> LayerAtZoom {

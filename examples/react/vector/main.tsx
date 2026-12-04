@@ -4,7 +4,7 @@
  * the basemap (they could go over a flood layer of the application). Or the style's own water layers drawn as geometry
  * (`<VectorGeometry>`): sharp at any zoom, recolored without cutting the tiles again, a river picked by a click.
  */
-import type { LonLat, StyleLayer, VectorLayer, VectorSublayer } from 'isard';
+import type { LonLat, StyleLayer, VectorLayer } from 'isard';
 import { IsardMap, Popup, Raster, useMap, useMapEvent, VectorGeometry, VectorTiles } from 'isard/react';
 import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -16,7 +16,7 @@ type Style = (typeof STYLES)[number];
 /** The style layers of the water, drawn as geometry (at the module's level: another function would make it anew) */
 const WATER = (layer: StyleLayer) => ['water', 'waterway'].includes(layer['source-layer'] ?? '');
 /** Their color, by kind */
-const BLUE = (layer: VectorSublayer) => ({ [layer.kind === 'fill' ? 'fill-color' : 'line-color']: '#2f7fc4' });
+const BLUE = (layer: StyleLayer) => ({ [layer.type === 'fill' ? 'fill-color' : 'line-color']: '#2f7fc4' });
 
 /** The water areas and the rivers, in the style's source and its source layers */
 const RIVERS: StyleLayer[] = [

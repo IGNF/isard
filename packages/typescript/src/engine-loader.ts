@@ -8,7 +8,7 @@ import { qualitySettings, startLevel } from './map/quality.ts';
 import { defaultWorkerCount } from './map/workerpool.ts';
 import type { GeoMapOptions } from './types.ts';
 import { request } from './util/fetch.ts';
-import type { Camera, Engine, loadVectorStyle } from './wasm/isard_webgpu.js';
+import type { Camera, Engine, isStreet, loadVectorStyle } from './wasm/isard_webgpu.js';
 
 /** The class of the engine: made asynchronously, its device asked for (it has no constructor); its statics */
 export type EngineClass = Pick<typeof Engine, 'customMatrix' | 'geoidHeight'> & {
@@ -21,6 +21,7 @@ export interface Bindings {
   Engine: EngineClass;
   /** The module's calls that need no engine (a map's device may be lost meanwhile) */
   loadVectorStyle: typeof loadVectorStyle;
+  isStreet: typeof isStreet;
 }
 
 /**
@@ -53,6 +54,8 @@ export const requireWebGpu = async (): Promise<void> => {
 
 /** The engine, compiled once per page */
 let engine: Promise<Bindings> | undefined;
+/** The engine's module once instantiated, for the calls that cannot wait (`loadedEngine`) */
+let loaded: Bindings | undefined;
 /** Its module compiled */
 let compiled: Promise<WebAssembly.Module> | undefined;
 
@@ -157,6 +160,13 @@ const compileEngine = (url: string | URL): Promise<WebAssembly.Module> => {
 export const engineBindings = (): Promise<Bindings> =>
   engine ?? Promise.reject(new Error('isard: no map has loaded the engine yet'));
 
+/** The engine's module, for a call that cannot wait: throws if no map has loaded it yet */
+export const loadedEngine = (): Bindings => {
+  if (!loaded) throw new Error('isard: no map has loaded the engine yet');
+
+  return loaded;
+};
+
 /** The engine compiled and instantiated with its bindings (once per page, unless it failed) */
 export const loadEngine = (url: string | URL): Promise<Bindings> => {
   if (engine) return engine;
@@ -167,7 +177,14 @@ export const loadEngine = (url: string | URL): Promise<Bindings> => {
 
     await bindings.default({ module_or_path: module });
 
-    return { module, Engine: bindings.Engine as unknown as EngineClass, loadVectorStyle: bindings.loadVectorStyle };
+    loaded = {
+      module,
+      Engine: bindings.Engine as unknown as EngineClass,
+      loadVectorStyle: bindings.loadVectorStyle,
+      isStreet: bindings.isStreet,
+    };
+
+    return loaded;
   })().catch((error: unknown) => {
     engine = undefined;
     throw error;

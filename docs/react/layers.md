@@ -122,7 +122,7 @@ same `drape` object from one render to the next); `visible` shows or hides it. T
 
 ```tsx
 const WATER = (l: StyleLayer) => l['source-layer'] === 'water' || l['source-layer'] === 'waterway';
-const BLUE = (l: VectorSublayer) => ({ [l.kind === 'fill' ? 'fill-color' : 'line-color']: '#2f7fc4' });
+const BLUE = (l: StyleLayer) => ({ [l.type === 'fill' ? 'fill-color' : 'line-color']: '#2f7fc4' });
 
 const water = useRef<VectorLayer>(undefined);
 <VectorTiles>

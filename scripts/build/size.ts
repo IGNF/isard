@@ -166,7 +166,10 @@ export const BUDGETS = {
   // 894   one renderer walk for every backend (`isard-rhi`'s encode), the groups' layouts made from what
   //       the modules declare, read when the code is written (`shaders/reflected.rs`, no naga shipped), the
   //       hand-written layouts and wgpu's own walk deleted: 851.2 KB measured                              +19.9
-  'isard_webgpu_bg.wasm': 894,
+  // 973   a vector layer's style layers read by the engine into zoom curves (`maplibre_style::rule`: the style's
+  //       expressions compiled and evaluated in the engine), with its style loaded there (`loadVectorStyle`):
+  //       926.7 KB measured                                                                               +79
+  'isard_webgpu_bg.wasm': 973,
   // isard_webgl2_bg.wasm's budget gone with the WebGL2 fallback: on the web, isard is WebGPU only (decided
   // 26/11/2026); the browsers without WebGPU get a clear error, no second engine
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */

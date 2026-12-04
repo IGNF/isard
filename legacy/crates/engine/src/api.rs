@@ -7,10 +7,11 @@ use crate::host::Error;
 use crate::layer::LayerState;
 use crate::map::{Map, Slot};
 use glam::DVec2;
-use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays, ranges};
 use isard_core::view::tiles::{Previous, TileId, select_lifted};
+use isard_data::style::layer::LayerRule;
 use isard_graphic_engine::renderer::picking::{Drawn, Hit, Nodes};
 use isard_graphic_engine::scene::shapes::Polygons;
+use isard_graphic_engine::scene::sublayers::ranges;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::vector_tiles::mesh::TileFills;
 use isard_rhi::memory::Gpu;
@@ -59,12 +60,18 @@ pub struct TileMesh<'a> {
 }
 
 impl<L: LayerState + ?Sized, C> Map<L, C> {
-    /// The style layers of vector tile layer `id`, in drawing order, from their arrays (`Sublayer::parse`)
-    pub fn set_vector_sublayers(&mut self, id: u32, arrays: &SublayerArrays<'_>) {
-        let sublayers = Sublayer::parse(arrays);
-
+    /// The rules of the style layers of vector tile layer `id`, in drawing order (`isard_layers::vector_tiles::rules`)
+    pub fn set_vector_style_layers(&mut self, id: u32, rules: Vec<LayerRule>) {
         if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
-            layer.sublayers = sublayers;
+            layer.rules = rules;
+        }
+    }
+
+    /// Whether vector tile layer `id` is shown at all (the application's toggle), and whether its fills and lines are
+    /// draped by a raster layer in their place (not drawn as geometry)
+    pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool, flat_draped: bool) {
+        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+            (layer.shown, layer.flat_draped) = (shown, flat_draped);
         }
     }
 

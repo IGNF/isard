@@ -1,10 +1,10 @@
 /** VectorTiles: its style resolved (TileJSON, raster sources), its layers and workers, its tiles drawn as geometry */
-import { afterAll, describe, expect, mock, test } from 'bun:test';
+import { afterAll, describe, expect, test } from 'bun:test';
 import { Icons } from '../../src/cartography/icons.ts';
 import { VectorLayer } from '../../src/cartography/vectors.ts';
 import type { LoadedStyle } from '../../src/cartography/vectortiles/style.ts';
-import { patternPlaces, translation } from '../../src/cartography/vectortiles/vectors.ts';
-import { dashes, VectorTiles } from '../../src/cartography/vectortiles.ts';
+import { patternPlaces } from '../../src/cartography/vectortiles/vectors.ts';
+import { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { BasemapRequest, BasemapWork, TileVectors } from '../../src/decoding/basemap/protocol.ts';
 import { geodesy } from '../../src/geodesy/module.ts';
 import { BasemapWorkers, type PoolWorker } from '../../src/map/workerpool.ts';
@@ -34,19 +34,6 @@ const restore = setGlobals({
   requestAnimationFrame: (callback: (now: number) => void) => setTimeout(() => callback(performance.now()), 0),
 });
 afterAll(restore);
-
-/** What VectorTiles needs of a map to resolve its style: workers */
-const host = (workers: FakeWorker[] = []): GeoMap => {
-  const pool = new BasemapWorkers(2, 'worker.js', () => {
-    const w = new FakeWorker();
-
-    workers.push(w);
-
-    return w as unknown as PoolWorker;
-  });
-
-  return { basemapWorkers: () => ({ pool, own: true }) } as unknown as GeoMap;
-};
 
 describe('workers', () => {
   test('a renderer tells the workers how many they are (each keeps its share of the decoded tiles)', () => {
@@ -252,42 +239,16 @@ describe('vectors', () => {
     const { tiles, vector, flush, worker, asked, answer, calls, load, state } = harness();
 
     await flush();
-    // Where the vector tiles module is, then the fill and line layers, in order; the line's dashes
+    // Where the vector tiles module is, then the fill and line layers, in order
     expect(worker.messages[0]).toEqual({ type: 'vectorTilesModule', url: 'https://t/isard_vector_tiles_bg.wasm' });
     expect(worker.messages[1]).toMatchObject({ type: 'init', layers: [{ id: 'water' }, { id: 'roads' }] });
-    expect(vector.layers.map((l) => [l.id, l.kind, l.dash])).toEqual([
-      ['water', 'fill', [0, 0, 0, 0]],
-      ['roads', 'line', [2, 1, 0, 0]],
-    ]);
-    // The roads' opacity of the zoom only: the sublayer's stops, which the engine evaluates at the camera's zoom
-    expect(vector.layers.map((l) => l.opacity)).toEqual([
-      1,
-      [
-        [8, 0],
-        [9, 0.5],
-        [10, 1],
-      ],
-    ]);
-    // The caps of the lines' ends: MapLibre's default, butt
-    expect(vector.layers.map((l) => l.cap)).toEqual(['butt', 'butt']);
-    expect([...((calls.filter(([n]) => n === 'setVectorSublayers').at(-1)?.[1][6] as Uint8Array) ?? [])]).toEqual([
-      0, 0,
-    ]);
-    expect([...((calls.filter(([n]) => n === 'setVectorSublayers').at(-1)?.[1][5] as Float32Array) ?? [])]).toEqual([
-      0, 0, 0, 0, 1, 1, 1, 1, 8, 9, 10, 10, 0, 0.5, 1, 1,
-    ]);
-    // The joins: MapLibre's defaults, miter and a limit of 2 (0 round, 1 miter, 2 bevel, then the limit)
-    expect(vector.layers.map((l) => [l.join, l.miterLimit])).toEqual([
-      ['miter', 2],
-      ['miter', 2],
-    ]);
-    expect([...((calls.filter(([n]) => n === 'setVectorSublayers').at(-1)?.[1][8] as Float32Array) ?? [])]).toEqual([
-      1, 2, 1, 2,
-    ]);
-    // No translation: none, turning with the map (x, y, then 0 map or 1 viewport)
-    expect([...((calls.filter(([n]) => n === 'setVectorSublayers').at(-1)?.[1][9] as Float32Array) ?? [])]).toEqual([
-      0, 0, 0, 0, 0, 0,
-    ]);
+    // The style layers drawn to the engine as they are, which follows their values of the zoom; the streets glowing
+    // at night by the engine's default (no `lit`)
+    expect(vector.layers.map((l) => l.id)).toEqual(['water', 'roads']);
+    const styleLayers = calls.filter(([n]) => n === 'setVectorStyleLayers').at(-1)?.[1];
+
+    expect(JSON.parse(String(styleLayers?.[1])).map((l: { id: string }) => l.id)).toEqual(['water', 'roads']);
+    expect(styleLayers?.[2]).toEqual(new Uint8Array());
     // The engine streams the tiles: levels 0 to 18 (the source stops at 14), as far as the quality reaches
     expect(calls.find(([n]) => n === 'setVectorTileLoading')?.[1]).toEqual([7, 0, 18, Number.POSITIVE_INFINITY]);
 
@@ -344,7 +305,7 @@ describe('vectors', () => {
     vector.setLayoutProperty('roads', 'visibility', 'none');
     await flush();
     expect(worker.messages.length).toBe(sent);
-    expect(vector.layers[1]?.visible).toBe(false);
+    expect(vector.layers[1]?.layout?.visibility).toBe('none');
 
     // An outline added: the tiles cut again, the engine asking for them (those drawn stay until then)
     vector.setPaintProperty('water', 'fill-outline-color', '#000');
@@ -572,15 +533,6 @@ describe('vectors', () => {
     tiles.remove();
   });
 
-  test('line-dasharray as the engine takes it', () => {
-    expect(dashes([2, 1], 10)).toEqual([2, 1, 0, 0]);
-    expect(dashes([3], 10)).toEqual([3, 3, 0, 0]);
-    expect(dashes([1, 2, 3], 10)).toEqual([1, 2, 3, 1]);
-    expect(dashes(['step', ['zoom'], ['literal', [1, 1]], 12, ['literal', [4, 2]]], 13)).toEqual([4, 2, 0, 0]);
-    expect(dashes(undefined, 10)).toEqual([0, 0, 0, 0]);
-    expect(dashes([0, 0], 10)).toEqual([0, 0, 0, 0]);
-  });
-
   test('over the relief at the medium and low qualities, the fills and lines draped by a raster layer', async () => {
     const { vector, flush, calls, state, worker } = harness();
     // The style layers the workers cut the tiles under: their filters by id
@@ -590,19 +542,24 @@ describe('vectors', () => {
           (worker.messages.filter((m) => m.type === 'init').at(-1)?.layers ?? []) as { id: string; filter?: unknown }[]
         ).map((l) => [l.id, l.filter]),
       );
-    const shown = () => [...((calls.filter(([n]) => n === 'setVectorSublayers').at(-1)?.[1][3] as Uint8Array) ?? [])];
+    // Shown, and its fills and lines draped
+    const shown = () =>
+      calls
+        .filter(([n]) => n === 'setVectorLayerShown')
+        .at(-1)?.[1]
+        .slice(1);
 
     await flush();
     // High: drawn as geometry
     expect(state.rasters).toHaveLength(0);
-    expect(shown()).toEqual([1, 1]);
+    expect(shown()).toEqual([true, false]);
 
     // Medium: a raster layer of 512 pixels drapes them, the geometry's fills and lines hidden
     state.quality = 'medium';
     vector.qualityChanged();
     await flush();
     expect(state.rasters.map((r) => [r.options.size, r.removed])).toEqual([[512, false]]);
-    expect(shown()).toEqual([0, 0]);
+    expect(shown()).toEqual([true, true]);
     // Their features no longer cut (nor uploaded), their sublayers kept as numbered
     expect(filters()).toEqual({ water: false, roads: false });
 
@@ -626,7 +583,7 @@ describe('vectors', () => {
     vector.qualityChanged();
     await flush();
     expect(state.rasters.every((r) => r.removed)).toBe(true);
-    expect(shown()).toEqual([1, 1]);
+    expect(shown()).toEqual([true, false]);
     expect(filters()).toEqual({ water: undefined, roads: undefined });
   });
 });
@@ -651,13 +608,4 @@ test("patternPlaces: each of a tile's patterns placed in the icon atlas, zeros f
     0,
   ]);
   expect(patternPlaces(undefined, icons, 'p/').length).toBe(0);
-});
-
-test('translation: a fill-translate or line-translate at the camera zoom, none if it is not two numbers', () => {
-  expect(translation([3, -2], 10)).toEqual([3, -2]);
-  expect(
-    translation(['interpolate', ['linear'], ['zoom'], 10, ['literal', [0, 0]], 12, ['literal', [4, 2]]], 11),
-  ).toEqual([2, 1]);
-  expect(translation(undefined, 10)).toEqual([0, 0]);
-  expect(translation(['a', 'b'], 10)).toEqual([0, 0]);
 });
