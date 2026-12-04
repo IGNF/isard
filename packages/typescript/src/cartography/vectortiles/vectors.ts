@@ -114,6 +114,25 @@ export const translation = (value: Json | undefined, zoom: number): [number, num
   return Number.isFinite(x) && Number.isFinite(y) ? [x ?? 0, y ?? 0] : [0, 0];
 };
 
+/** A style layer as the engine draws it, its values at the camera's `zoom`; `streets` says whether its lines glow */
+export const sublayer = (l: StyleLayer, zoom: number, streets: (layer: StyleLayer) => boolean): VectorSublayer => ({
+  id: l.id,
+  sourceLayer: l['source-layer'],
+  kind: vectorKind(l) ?? 'fill',
+  minZoom: l.minzoom ?? 0,
+  maxZoom: l.maxzoom ?? 24,
+  visible: l.layout?.visibility !== 'none',
+  opacity: zoomOnly(l.paint?.[`${l.type}-opacity`], 1) ?? 1,
+  cap: lineCap(l.layout?.['line-cap'], zoom),
+  join: lineJoin(l.layout?.['line-join'], zoom),
+  miterLimit: miterLimit(l.layout?.['line-miter-limit'], zoom),
+  translate: translation(l.paint?.[`${l.type}-translate`], zoom),
+  translateAnchor: l.paint?.[`${l.type}-translate-anchor`] === 'viewport' ? 'viewport' : 'map',
+  patterned: l.paint?.['fill-pattern'] !== undefined || l.paint?.['background-pattern'] !== undefined,
+  lit: l.type === 'line' && streets(l),
+  dash: l.type === 'line' ? dashes(l.paint?.['line-dasharray'], zoom) : [0, 0, 0, 0],
+});
+
 /** The options of `VectorTiles.vectors` */
 export interface VectorsOptions extends Placement {
   layers?: (layer: StyleLayer) => boolean;
@@ -173,23 +192,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
   const sublayers = (list: StyleLayer[]): VectorSublayer[] => {
     const zoom = map.getCamera().zoom;
 
-    return list.map((l) => ({
-      id: l.id,
-      sourceLayer: l['source-layer'],
-      kind: vectorKind(l) ?? 'fill',
-      minZoom: l.minzoom ?? 0,
-      maxZoom: l.maxzoom ?? 24,
-      visible: l.layout?.visibility !== 'none',
-      opacity: zoomOnly(l.paint?.[`${l.type}-opacity`], 1) ?? 1,
-      cap: lineCap(l.layout?.['line-cap'], zoom),
-      join: lineJoin(l.layout?.['line-join'], zoom),
-      miterLimit: miterLimit(l.layout?.['line-miter-limit'], zoom),
-      translate: translation(l.paint?.[`${l.type}-translate`], zoom),
-      translateAnchor: l.paint?.[`${l.type}-translate-anchor`] === 'viewport' ? 'viewport' : 'map',
-      patterned: l.paint?.['fill-pattern'] !== undefined || l.paint?.['background-pattern'] !== undefined,
-      lit: l.type === 'line' && streets(l),
-      dash: l.type === 'line' ? dashes(l.paint?.['line-dasharray'], zoom) : [0, 0, 0, 0],
-    }));
+    return list.map((l) => sublayer(l, zoom, streets));
   };
 
   /**
