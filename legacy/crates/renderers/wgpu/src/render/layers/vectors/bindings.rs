@@ -161,6 +161,35 @@ impl Engine {
         )
     }
 
+    /// What tells the features of tile `key` of a vector tile layer apart for the picking, after `setVectorTileMesh`:
+    /// its source tile's URL and MVT bytes (undefined: kept already, `hasVectorTileSource`), the source layers its style
+    /// read and each feature's layer and index there (two numbers a feature, the vector tiles module's `features`);
+    /// false when neither the tile nor its source is there (let go meanwhile)
+    #[wasm_bindgen(js_name = setVectorTileFeatures)]
+    pub fn set_vector_tile_features(
+        &mut self,
+        id: u32,
+        key: u32,
+        source_url: &str,
+        source: Option<Box<[u8]>>,
+        layer_names: Vec<String>,
+        features: &[u32],
+    ) -> bool {
+        self.map.set_vector_tile_features(
+            (id, key),
+            (source_url, source.map(std::sync::Arc::from)),
+            layer_names,
+            features,
+        )
+    }
+
+    /// Whether a vector tile layer keeps the source tile at `sourceUrl` (a tile cut from it is there): its bytes need
+    /// not be given again (`setVectorTileFeatures`)
+    #[wasm_bindgen(js_name = hasVectorTileSource)]
+    pub fn has_vector_tile_source(&mut self, id: u32, source_url: &str) -> bool {
+        self.map.has_vector_tile_source(id, source_url)
+    }
+
     /// Streams the tiles of a vector tile layer from now on: those of levels `first_level` (the source's first with
     /// content) to `deepest` (past the source's deepest level, cut from its tiles), as far toward the horizon as
     /// `reach` times the screen center's distance. Called again (a new quality's reach), its tiles are kept. Each frame
@@ -196,6 +225,61 @@ impl Engine {
         self.layer::<VectorLayer>(id)
             .map(|layer| layer.tiles.iter().map(|(key, _, _)| key).collect())
             .unwrap_or_default()
+    }
+}
+
+#[wasm_bindgen(typescript_custom_section)]
+const VECTOR_FEATURE: &str = r#"
+/** A vector tile's feature picked, read from its source tile (`vectorFeature`) */
+export interface VectorTileFeature {
+  /** Its style layer's index among the layer's */
+  sublayer: number;
+  /** The source layer it was read from */
+  sourceLayer: string;
+  /** Its properties */
+  properties: Record<string, string | number | boolean>;
+}
+"#;
+
+/// The web adapter's exports of the vector layers: a picked feature as a JavaScript object
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl Engine {
+    /// Feature `index` of tile `node` of a vector tile layer, as a picking answered it (`pollPick`'s `hit`), read from
+    /// the tile's source tile; undefined for a tile let go since
+    ///
+    /// # Errors
+    ///
+    /// The source tile is malformed
+    #[wasm_bindgen(js_name = vectorFeature, unchecked_return_type = "VectorTileFeature | undefined")]
+    pub fn vector_feature(&mut self, id: u32, node: u32, index: u32) -> Result<JsValue, crate::host::Error> {
+        use isard_layers::vector_tiles::pick::Property;
+
+        let Some((sublayer, feature)) = self
+            .map
+            .vector_feature(id, (node, index))
+            .map_err(|error| crate::host::Error::from(error.to_string()))?
+        else {
+            return Ok(JsValue::UNDEFINED);
+        };
+        let properties = js_sys::Object::new();
+
+        for (key, value) in &feature.properties {
+            let value = match value {
+                Property::String(text) => JsValue::from_str(text),
+                Property::Number(number) => JsValue::from_f64(*number),
+                Property::Bool(flag) => JsValue::from_bool(*flag),
+            };
+
+            js_sys::Reflect::set(&properties, &JsValue::from_str(key), &value)
+                .map_err(|_| crate::host::Error::from("a property not set".to_owned()))?;
+        }
+
+        Ok(crate::js::object(&[
+            ("sublayer", JsValue::from(sublayer as u32)),
+            ("sourceLayer", JsValue::from_str(&feature.source_layer)),
+            ("properties", properties.into()),
+        ]))
     }
 }
 

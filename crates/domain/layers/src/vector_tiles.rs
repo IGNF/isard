@@ -9,12 +9,14 @@
 //! - `styles`: the styles of a tile's features, style layer after style layer, as `vectors()` draws them
 //! - `cut`: the styled features cut to the tile, in Mercator
 //! - `mesh`: the cut tile made ready for the GPU (fills triangulated, lines in pieces, buildings extruded)
+//! - `pick`: a picked feature read from its source tile's bytes, kept engine-side with the tile
 //! - `prepare`: the task that prepares a tile for the engine in one call: read, styled, cut, made ready for the GPU
 
 pub mod cut;
 pub mod download;
 pub mod mesh;
 pub mod mvt;
+pub mod pick;
 pub mod prepare;
 pub mod source;
 pub mod styles;

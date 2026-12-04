@@ -36,7 +36,7 @@ pub struct Tile {
     pub polygons: OwnedPolygons,
     /// Feature of each polygon, and the polygons of each sublayer
     pub polygon_feature: Vec<u32>,
-    /// Each polygon's bounds and rings, for the picking on the CPU (`VectorLayer::pick_ground`)
+    /// Each polygon's bounds and rings, for the picking on the CPU (`VectorLayer::pick_fill`)
     pub picks: Vec<isard_core::mesh::shapes::Pick>,
     /// Per sublayer: its polygons
     pub(crate) fill_parts: Vec<Range<usize>>,
@@ -75,6 +75,9 @@ pub struct Tile {
     pub sorted: Option<(u64, isard_layers::vector_tiles::mesh::Buckets)>,
     /// Tells this tile from one cut again in its place (a sorting under way for the one before)
     pub serial: u64,
+    /// What tells its features apart for the picking: its source tile's bytes, its source layers, each feature's
+    /// layer and index there (`setVectorTileFeatures`); None until given
+    pub features_read: Option<isard_layers::vector_tiles::pick::TileFeatures>,
 }
 
 /// Squares along a side of a tile its fill sublayers' triangles are cut along for the pixels' colors over the relief:
@@ -329,10 +332,10 @@ impl Tiles {
     }
 
     /// Changes each tile, in the order of their keys
-    pub(crate) fn for_each_mut(&mut self, mut change: impl FnMut(&mut Tile)) {
-        for &(_, handle) in &self.keys {
+    pub(crate) fn for_each_mut(&mut self, mut change: impl FnMut(u32, &mut Tile)) {
+        for &(key, handle) in &self.keys {
             if let Some(tile) = self.store.get_mut(handle) {
-                change(tile);
+                change(key, tile);
             }
         }
     }

@@ -185,8 +185,13 @@ export interface TileVectors {
   patterns?: string[];
   /** Where the page placed them in the icon atlas, five numbers each (`patternPlaces`) */
   places?: Float32Array;
-  /** Its feature's properties (shared by the styled features of one feature) and its sublayer */
-  properties: Record<string, Value>[];
+  /** The source tile it was cut from, its URL and MVT bytes: the engine keeps them, and reads a picked feature's
+   * properties there (`setVectorTileFeatures`) */
+  source: { url: string; bytes: Uint8Array };
+  /** The source layers its style read, and each styled feature's layer and index there (two numbers a feature) */
+  layerNames: string[];
+  features: Uint32Array;
+  /** Each styled feature's sublayer */
   sublayer: Uint16Array;
   /** Its fills, lines and buildings made ready for the GPU */
   mesh: TileMesh;

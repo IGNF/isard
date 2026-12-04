@@ -9,7 +9,6 @@
 //!   budget they share
 //! - `draw`: what the draw lists of the renderer (`isard_graphic_engine::renderer`) take from the camera and the tiles:
 //!   the view's uniforms, a layer's anchor over the ground, the page's effects
-//! - `pick`: what a picking pass's pixels say is under a screen point
 //! - `raster`: the pool of the raster tiles the ground's imagery, the relief and the draped layers share, its page
 //!   tables
 //! - `mesh`: polygons, lines, points and volumes made ready for the GPU
@@ -37,7 +36,6 @@ pub mod imagery;
 pub mod loading;
 pub mod mesh;
 pub mod networks;
-pub mod pick;
 pub mod raster;
 pub mod relief;
 pub mod style;

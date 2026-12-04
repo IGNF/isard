@@ -84,8 +84,12 @@ macro_rules! delegate_state {
                 self.$field.has_ids()
             }
 
-            fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<u32> {
+            fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<(Option<u32>, u32)> {
                 self.$field.pick_ground(m, zoom)
+            }
+
+            fn pick_nodes(&self) -> Option<isard_graphic_engine::renderer::picking::Nodes> {
+                self.$field.pick_nodes()
             }
 
             fn drape(&self) -> Option<u32> {
@@ -187,8 +191,16 @@ pub trait LayerState {
         self.pickable()
     }
 
-    /// Its feature at a Mercator position on the ground, for those picked on the CPU (fills), at `zoom`
-    fn pick_ground(&self, _m: glam::DVec2, _zoom: f64) -> Option<u32> {
+    /// Its feature at a Mercator position on the ground, for those picked on the CPU (fills), at `zoom`: the tile
+    /// holding it in a layer of tiles, and its index there (else in the layer)
+    fn pick_ground(&self, _m: glam::DVec2, _zoom: f64) -> Option<(Option<u32>, u32)> {
+        None
+    }
+
+    /// How the last frame numbered its features in the picking pass, tile after tile, for a layer of tiles: a picking
+    /// request keeps it until its answer (`isard_graphic_engine::renderer::picking::Nodes`); None for a layer numbering
+    /// its features once
+    fn pick_nodes(&self) -> Option<isard_graphic_engine::renderer::picking::Nodes> {
         None
     }
 
@@ -280,8 +292,8 @@ impl LayerState for isard_scene::data::fills::FillLayer {
         isard_scene::data::fills::FillLayer::wants_ground_depth(self, zoom)
     }
 
-    fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<u32> {
-        self.pick(m, zoom)
+    fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<(Option<u32>, u32)> {
+        self.pick(m, zoom).map(|index| (None, index))
     }
 
     fn has_ids(&self) -> bool {
@@ -529,8 +541,12 @@ impl LayerState for isard_scene::cartography::vectors::VectorLayer {
         isard_scene::cartography::vectors::VectorLayer::wants_ground_depth(self, zoom)
     }
 
-    fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<u32> {
-        isard_scene::cartography::vectors::VectorLayer::pick_ground(self, m, zoom)
+    fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<(Option<u32>, u32)> {
+        isard_scene::cartography::vectors::VectorLayer::pick_fill(self, m, zoom).map(|(key, index)| (Some(key), index))
+    }
+
+    fn pick_nodes(&self) -> Option<isard_graphic_engine::renderer::picking::Nodes> {
+        Some(self.pick_nodes.clone())
     }
 
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {

@@ -172,7 +172,7 @@ const NETWORK_MAX = 1800;
 const NETWORK_HALO_OPACITY = 0.11;
 
 /** A layer whose picked features come back with their properties (lines, circles, fills, extrusions, 3D Tiles…) */
-const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number): Feature | undefined } =>
+const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number, node?: number): Feature | undefined } =>
   'featureAt' in layer && typeof layer.featureAt === 'function';
 
 /** A map (see `GeoMap.create`); layers take it as their host */
@@ -1267,7 +1267,7 @@ export class GeoMap extends GeoMapApi {
       return { layer, index: hit.index, feature: undefined, ...(object !== undefined && { object }) };
     }
 
-    const feature = hasFeatures(layer) ? layer.featureAt(hit.index) : undefined;
+    const feature = hasFeatures(layer) ? layer.featureAt(hit.index, hit.node) : undefined;
 
     return { layer, index: hit.index, feature };
   }

@@ -39,7 +39,7 @@ export interface Drawn {
  * pins the clock of a frozen case, counts the jobs sent to workers until their answer (`__jobs()`), records what the
  * Content Security Policy refused (`__csp`), hides everything but the map's canvas
  */
-const instrument = (frozen: boolean) => `(() => {
+export const instrument = (frozen: boolean) => `(() => {
   const raf = window.requestAnimationFrame.bind(window);
   window.__csp = [];
   document.addEventListener('securitypolicyviolation', (e) => {
@@ -120,7 +120,7 @@ const leakedFrom = (traffic: Traffic, origin: string, allowed: readonly string[]
  * basemap's label tiles) has not been asked for yet. Gives up TIMEOUT_MS after `start`: the picture is then taken as it
  * is
  */
-const waitUntilDone = async (frame: Frame, traffic: Traffic, frozen: boolean, start: number) => {
+export const waitUntilDone = async (frame: Frame, traffic: Traffic, frozen: boolean, start: number) => {
   let frames: unknown = -1;
   let still = 0;
 

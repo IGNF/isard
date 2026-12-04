@@ -5,12 +5,12 @@
 //! migration, `docs/contribute/target.md`). Nothing of wgpu.
 
 use isard_core::draw::{effect, effect::EffectDraw};
-use isard_core::pick::Block;
 use isard_core::view::camera::View;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched, Kernel, WORKGROUP};
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
 use isard_graphic_engine::renderer::encode::{self, Encoding, MaterialPipelines, NodeViews, StencilUse, encode_list};
 use isard_graphic_engine::renderer::graph::{Drawn, Listed as FrameList, Part};
+use isard_graphic_engine::renderer::picking::Block;
 use isard_graphic_engine::renderer::view::{Clip, NO_CLIP, ViewUniforms, cuts};
 use isard_graphic_engine::shaders::Shader;
 use isard_rhi::encode::Commands as _;
@@ -464,7 +464,7 @@ impl Renderer {
     /// feature in the color of its number and its layer's ordinal (its place in `layers`, from 1) in alpha, over the
     /// relief's depth drawn first (`ground`: the hills hide what lies behind them), into a target of `size` single
     /// sampled, as `isard-wgpu`'s picking pass; the pixels of `block` read back (RGBA8, row after row), as
-    /// `isard_core::pick::Block::hit` reads them
+    /// `isard_graphic_engine::renderer::picking::Block::hit` reads them
     ///
     /// # Errors
     ///

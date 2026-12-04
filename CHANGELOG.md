@@ -61,6 +61,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A vector tile's picked feature is read by the engine from its source tile's MVT bytes, as MapLibre reads it: the
+  workers hand the source tile over once with the tile (`setVectorTileFeatures`, shared by the tiles cut from it past
+  the source's deepest level) and no longer copy a properties object per styled feature to the page. `pollPick`'s hit
+  names the tile (`node`) and the feature's index there; `vectorTilesDrawn` no longer numbers the features. The
+  request queue, the block of pixels and the numbering kept per request are written once, in
+  `isard-graphic-engine::renderer::picking` (moved from `isard-core::pick`).
+
 - A frame's work in one order on the page and in the native app, run by the renderer's frame function
   (`isard-graphic-engine::renderer::frame`): the results of the tasks that finished, the changes, the draw, then the
   GPU's objects given back let go after the draw rather than before it.
@@ -245,6 +252,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   constant: an idle machine clocked down and read more main-thread ms/frame for a branch that removed background work.
 
 ### Fixed
+
+- `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between
+  the picking pass and its answer: the page numbered the features again at the answer. The answer now keeps the
+  numbering of the frame the pass was drawn with.
 
 - The benchmark's GPU memory: an image given to WebGL's `texImage2D` (its 6-argument form) was counted as a texture
   of 6408 × 5121 texels, its format and type taken for its size.

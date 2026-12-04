@@ -3,7 +3,6 @@
  * out of the module's memory into one buffer handed over to the page; or their styles alone, the style's paint changed */
 
 import type { RoofMode } from '../../city/roofs.ts';
-import type { Value } from '../../data/mvt.ts';
 import { tileUrl } from '../../util/geo.ts';
 import {
   preparedVectorTileArrays,
@@ -61,7 +60,8 @@ const ROOF_MODES: Record<RoofMode, Roofs> = { data: Roofs.Data, generated: Roofs
 const sourceTile = async (r: Renderer, work: WorkOf<'vectors'>) => {
   const { z, x, y, id, priority } = work;
   const d = Math.max(0, z - r.maxzoom);
-  const layers = await tile(tileUrl(r.tiles, z - d, Math.floor(x / 2 ** d), Math.floor(y / 2 ** d)), priority, id);
+  const url = tileUrl(r.tiles, z - d, Math.floor(x / 2 ** d), Math.floor(y / 2 ** d));
+  const layers = await tile(url, priority, id);
 
   if (aborted.has(id)) return undefined;
   if (!(await loadVectorTilesModule()))
@@ -72,7 +72,7 @@ const sourceTile = async (r: Renderer, work: WorkOf<'vectors'>) => {
     throw new Error(`isard: the style changed while the vector tile ${z}/${x}/${y} was fetched`);
 
   // No tile there: its backgrounds alone
-  return { layers, bytes: (layers && tileBytes.get(layers)) ?? new Uint8Array() };
+  return { url, bytes: (layers && tileBytes.get(layers)) ?? new Uint8Array() };
 };
 
 /** The styles alone of a tile's features in the renderer's layers, as `tileVectors` gives them (its paint changed:
@@ -204,15 +204,6 @@ export const tileVectors = async (r: Renderer, work: WorkOf<'vectors'>): Promise
 
     return read;
   });
-  // Each feature's properties, read from the worker's decoded tile (a background's none)
-  const features = arrays.view('features');
-  const layers = names.map((name) => source.layers?.get(name));
-  const properties = Array.from({ length: features.length / 2 }, (_, f): Record<string, Value> => {
-    const layer = layers[features[f * 2] ?? -1];
-
-    return layer?.features[features[f * 2 + 1] ?? 0]?.properties ?? {};
-  });
-
   return {
     fills: {
       points: arrays.view('fillPoints'),
@@ -228,7 +219,10 @@ export const tileVectors = async (r: Renderer, work: WorkOf<'vectors'>): Promise
     },
     styles: arrays.view('styles'),
     patterns,
-    properties,
+    // A copy of the source tile's bytes, transferred: the worker's cache keeps its own
+    source: { url: source.url, bytes: source.bytes.slice() },
+    layerNames: names,
+    features: arrays.view('features'),
     sublayer: arrays.view('sublayer'),
     mesh: {
       vertices: arrays.view('vertices'),
