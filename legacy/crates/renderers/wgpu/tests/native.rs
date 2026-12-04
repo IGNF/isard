@@ -2415,6 +2415,57 @@ fn add_vector_blocks(engine: &mut Engine) -> u32 {
     id
 }
 
+/// Vector tiles arrived together, more than a frame's upload budget installs: the frame asks for the next one, as the
+/// page draws a frame only when asked (else the tiles past the budget wait until something else asks for a frame,
+/// and the map stops half drawn)
+#[test]
+fn vector_tiles_past_the_upload_budget_ask_for_a_frame() {
+    let asked = Rc::new(std::cell::Cell::new(false));
+    let redraw = {
+        let asked = asked.clone();
+
+        Rc::new(move || asked.set(true))
+    };
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, redraw) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+
+    engine
+        .set_vector_style_layers(id, &style_layers(&VECTOR_SUBLAYERS), &[])
+        .unwrap();
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    // Enough tiles that installing them all takes longer than a frame's budget (`UPLOAD_MS`)
+    for key in 0..128 {
+        add_vector_tile(&mut engine, (id, key), mercator_center(), &vector_tile(key % 2));
+    }
+
+    // The page's frame loop: a frame only when one is asked for
+    let mut frames = 0;
+    let mut loading = true;
+
+    while loading && frames < 1000 {
+        asked.set(false);
+        run_tasks();
+        loading = engine.render();
+        frames += 1;
+        if loading {
+            assert!(asked.get(), "frame {frames}: tiles still waiting, no frame asked for");
+        }
+    }
+
+    assert!(
+        frames > 1,
+        "every tile installed in one frame: the test needs more of them"
+    );
+    assert!(!loading, "still loading after {frames} frames");
+}
+
 /// The vector style's blocks and fills of `vector_blocks` alone: no ground, no sun. The picture `isard-metal` draws the
 /// same layer to (its test `vector_blocks`, from the scene's vector layer), compared with this one
 #[test]
