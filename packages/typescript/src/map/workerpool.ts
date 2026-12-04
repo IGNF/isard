@@ -180,7 +180,10 @@ export class BasemapWorkers {
 
   /** Sends a message to every worker (a renderer, or its removal, or where the vector tiles module is) */
   broadcast(
-    message: Extract<BasemapRequest, { type: 'init' } | { type: 'drop' } | { type: 'vectorTilesModule' }>,
+    message: Extract<
+      BasemapRequest,
+      { type: 'init' } | { type: 'drop' } | { type: 'vectorTilesModule' } | { type: 'vectorStyle' }
+    >,
   ): void {
     if (this.terminated) return;
 

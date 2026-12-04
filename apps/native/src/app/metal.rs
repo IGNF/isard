@@ -23,6 +23,7 @@ use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::{Scene, Targets, depth_node, walk};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
+use isard_layers::city::RoofMode;
 use isard_layers::vector_tiles::pick::PickedFeature;
 use isard_metal::draw::Renderer;
 use isard_metal::raster::HostImages;
@@ -494,6 +495,8 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
             labels.update(self, self.now);
         }
         (self.buildings, self.labels) = (buildings, labels);
+        // The vector tiles the threads finished
+        self.map.take_vector_tile_results(self.now);
         // The probe drawn after the last frame read back (Metal's memory waits for it), a frame asked for while it
         // changes the camera's answers
         if let Some(probe) = &mut self.probe
@@ -521,6 +524,8 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
 
     fn purge(&mut self) {
         self.renderer.memory().release();
+        // After the draw, the vector tiles' tasks started
+        self.map.dispatch_vector_tile_tasks();
     }
 }
 
@@ -1349,31 +1354,16 @@ impl MapTarget for Drawing {
         self.map.set_vector_tile_loading(id, source, reach);
     }
 
-    fn take_vector_tile_work(&mut self, id: u32) -> isard_graphic_engine::streaming::Work {
-        self.map.take_vector_tile_work(id)
+    fn set_vector_tile_tasks(&mut self, id: u32, tasks: Box<dyn isard_system::Tasks>) {
+        self.map.set_vector_tile_tasks(id, tasks);
     }
 
-    fn vector_tile_failed(&mut self, id: u32, key: u32) {
-        let now = self.started.elapsed().as_secs_f64() * 1000.0;
-
-        self.map.vector_tile_failed(id, key, now);
+    fn set_vector_tile_style(&mut self, id: u32, layers: &str, source: (&str, u8), roofs: RoofMode) {
+        self.map.set_vector_tile_style(id, layers, source, roofs);
     }
 
-    fn vector_tile_arrived(
-        &mut self,
-        id: u32,
-        key: u32,
-        packed: Box<[u64]>,
-        (source_tile, source): ([u32; 3], Option<Box<[u8]>>),
-    ) -> bool {
-        let tile = isard_engine::api::ArrivedTile {
-            packed,
-            source: (source_tile, source.map(Arc::from)),
-            places: Vec::new(),
-            restyled: None,
-        };
-
-        self.map.vector_tile_arrived(id, key, tile)
+    fn vector_tiles_loading(&self) -> bool {
+        self.map.vector_tiles_loading()
     }
 
     fn add_symbols(&mut self) -> Result<u32, String> {
@@ -1451,10 +1441,6 @@ impl MapTarget for Drawing {
 
     fn backend(&self) -> String {
         "Metal (isard-metal)".to_owned()
-    }
-
-    fn has_vector_tile_source(&mut self, id: u32, source_tile: [u32; 3]) -> bool {
-        self.map.has_vector_tile_source(id, source_tile)
     }
 
     // Drawn after the next frame, with its lists

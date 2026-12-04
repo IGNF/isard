@@ -152,14 +152,6 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         Ok(Installed::Yes)
     }
 
-    /// Whether vector tile layer `id` keeps the bytes of source tile `source_tile` (level, column, row: a tile cut from
-    /// it is there)
-    pub fn has_vector_tile_source(&mut self, id: u32, source_tile: [u32; 3]) -> bool {
-        self.layers
-            .scene_layer_mut::<VectorLayer>(id)
-            .is_some_and(|layer| layer.source_tile(source_tile).is_some())
-    }
-
     /// The layers a picking pass draws (those of `only`, if given; with `ids`, those drawing the features' ids the
     /// effects read): their ids and places among the layers, in the frame's order; None without one or past 255 (their
     /// ordinal goes in the alpha channel)

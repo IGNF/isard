@@ -1,15 +1,14 @@
 //! The vector tiles module (`isard_vector_tiles_bg.wasm`): what the basemap workers run on the vector tiles, the
 //! computations `isard-layers`'. It downloads them through the worker's `fetch` (`vector_tiles::download` over
-//! `isard-system::web`, with the page's request rules: `setRequestHeaders`, `setUrlCheck`). It reads them (`vector_tiles::mvt`, the one MVT reader of isard: `readVectorTile`, for
-//! the workers' jobs not ported yet), and prepares those of `vectorTiles().vectors()` for the engine in one call
-//! (`vector_tiles::prepare`: styled under a style compiled once, `VectorStyle`, cut to the tile and made ready for the
-//! GPU: `prepareVectorTile`), or styles them alone when the style's paint changed (`styleVectorTile`). Its results stay
-//! in the module's memory until freed: `columns` and `layout` say where, and JavaScript copies them out at once. The
+//! `isard-system::web`, with the page's request rules: `setRequestHeaders`, `setUrlCheck`). It reads them
+//! (`vector_tiles::mvt`, the one MVT reader of isard: `readVectorTile`, for the workers' jobs not ported yet), and
+//! prepares those of `vectorTiles().vectors()` for the engine in one call (`vector_tiles::task`: styled under the style
+//! the engine broadcast, `VectorTileTaskStyle`, cut to the tile and made ready for the GPU: `runVectorTileTask`), or
+//! styles them alone when the style's paint changed (`styleVectorTileTask`). Its results stay in the module's memory until
+//! freed: `columns` and `layout` say where, and JavaScript copies them out at once. The
 //! page tells the workers where it is when a `VectorTiles` starts; a worker loads it with its first tile.
 
-use isard_layers::city;
-use isard_layers::maplibre_style;
-use isard_layers::vector_tiles::{download, mvt, packed, prepare, styles};
+use isard_layers::vector_tiles::{download, mvt, styles, task};
 use isard_system::web::{Browser, rules};
 use isard_system::{FetchError, Priority};
 use wasm_bindgen::prelude::*;
@@ -206,75 +205,6 @@ pub fn read_vector_tile(bytes: &[u8]) -> Result<VectorTile, JsError> {
     })
 }
 
-/// The layers of a style `vectors()` draws, compiled once (`maplibre_style::Style`), numbered as its sublayers; given
-/// to `prepareVectorTile` and `styleVectorTile`
-#[wasm_bindgen]
-pub struct VectorStyle {
-    style: maplibre_style::Style,
-}
-
-#[wasm_bindgen]
-impl VectorStyle {
-    /// From the JSON of the style's layers
-    ///
-    /// # Errors
-    ///
-    /// The text is not JSON, or not a list of layers (`maplibre_style::Error`)
-    #[wasm_bindgen(constructor)]
-    pub fn new(layers: &str) -> Result<VectorStyle, JsError> {
-        Ok(Self {
-            style: maplibre_style::Style::parse(layers)?,
-        })
-    }
-
-    /// The operators of its expressions isard does not know (they give no value)
-    #[must_use]
-    pub fn unsupported(&self) -> Vec<String> {
-        self.style.unsupported.clone()
-    }
-}
-
-/// Where a tile is: its level, column and row, the source's deepest level (a tile past it is cut from its tile there)
-/// and the deepest the tiles are cut at
-#[wasm_bindgen]
-pub struct VectorTileAt {
-    z: u8,
-    x: u32,
-    y: u32,
-    source_max_zoom: u8,
-    deepest: u8,
-}
-
-#[wasm_bindgen]
-impl VectorTileAt {
-    /// Its level, column, row, the source's deepest level and the deepest cut
-    #[wasm_bindgen(constructor)]
-    #[must_use]
-    pub fn new(z: u8, x: u32, y: u32, source_max_zoom: u8, deepest: u8) -> VectorTileAt {
-        Self {
-            z,
-            x,
-            y,
-            source_max_zoom,
-            deepest,
-        }
-    }
-}
-
-impl VectorTileAt {
-    /// As the styles take it, with where 3D buildings stand (west, south, east, north each, degrees)
-    fn styled<'a>(&self, covered: &'a [f64]) -> styles::TileAt<'a> {
-        styles::TileAt {
-            z: self.z,
-            x: self.x,
-            y: self.y,
-            source_max_zoom: self.source_max_zoom,
-            deepest: self.deepest,
-            covered: covered.as_chunks::<4>().0,
-        }
-    }
-}
-
 /// The styles of a tile's features (`styles::style_tile`), restyled: read by JavaScript in two calls
 #[wasm_bindgen]
 pub struct StyledVectorTile {
@@ -296,57 +226,25 @@ impl StyledVectorTile {
     }
 }
 
-/// The styles alone of a tile's features (the tile `at`, read from `bytes`: its tile of the source's deepest level past
-/// it), as `vectors()` draws them under `style` (`styles::style_tile`), the same features as `prepareVectorTile`'s;
-/// `covered`: where 3D buildings take the place of raised ones (west, south, east, north each, degrees)
+/// The styles alone of the features of the tile `input` names (`task::restyle`), the same features as
+/// `runVectorTileTask`'s, its style's paint changed since: read from `source` under `style`; `covered`: where 3D
+/// buildings take the place of raised ones (west, south, east, north each, degrees)
 ///
 /// # Errors
 ///
-/// The tile is malformed (`mvt::Error`)
-#[wasm_bindgen(js_name = styleVectorTile)]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "a wasm-bindgen export: JavaScript hands its tile over"
-)]
-pub fn style_vector_tile(
-    style: &VectorStyle,
-    bytes: &[u8],
-    at: VectorTileAt,
+/// As `runVectorTileTask`
+#[wasm_bindgen(js_name = styleVectorTileTask)]
+pub fn style_vector_tile_task(
+    style: &VectorTileTaskStyle,
+    input: &[u8],
+    source: &[u8],
     covered: &[f64],
 ) -> Result<StyledVectorTile, JsError> {
-    let at = at.styled(covered);
-    let wanted = styles::source_layers(&style.style);
-    let layers = if styles::reads_geometry(&style.style, &at) {
-        mvt::decode(bytes, wanted)?
-    } else {
-        mvt::decode_without_geometry(bytes, wanted)?
-    };
+    let task = task::VectorTileTask::from_bytes(input).map_err(|e| JsError::new(&e))?;
+    let tile = task::restyle((&style.style, style.version), &task, source, covered.as_chunks::<4>().0)
+        .map_err(|e| JsError::new(&e))?;
 
-    Ok(StyledVectorTile {
-        tile: styles::style_tile(&style.style, &layers, at),
-    })
-}
-
-/// How a tile's buildings' roofs are made (`city::RoofMode`; the SDK's `RoofMode`)
-#[wasm_bindgen]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RoofMode {
-    /// From their data, flat without
-    Data,
-    /// From their data, generated from their outline without
-    Generated,
-    /// All flat
-    Flat,
-}
-
-impl From<RoofMode> for city::RoofMode {
-    fn from(mode: RoofMode) -> Self {
-        match mode {
-            RoofMode::Data => Self::Data,
-            RoofMode::Generated => Self::Generated,
-            RoofMode::Flat => Self::Flat,
-        }
-    }
+    Ok(StyledVectorTile { tile })
 }
 
 /// A vector tile prepared for the engine (`prepare::PreparedTile`), packed into one buffer (`packed::pack`) that the
@@ -373,32 +271,65 @@ impl PreparedVectorTile {
     }
 }
 
-/// A vector tile prepared for the engine in one call (`prepare::prepare`): the tile `at` read from `bytes` (its tile of
-/// the source's deepest level past it; empty: its backgrounds alone), its features styled under `style`, cut to the
-/// tile and made ready for the GPU; `covered`: where 3D buildings take the place of raised ones (west, south, east,
-/// north each, degrees); `roofs`: how its buildings' roofs are made; `prism`: with the prisms its fills need over the
-/// relief
+/// The style a vector tile layer broadcast to the workers (`task::TaskStyle`: its layers drawn, compiled once, its
+/// source's tile URL and deepest level, its roofs), under its version
+#[wasm_bindgen]
+pub struct VectorTileTaskStyle {
+    style: task::TaskStyle,
+    version: u32,
+}
+
+#[wasm_bindgen]
+impl VectorTileTaskStyle {
+    /// The style `version` from the bytes the engine broadcast
+    ///
+    /// # Errors
+    ///
+    /// The bytes are not a vector tile style (`task::TaskStyle::read`)
+    #[wasm_bindgen(constructor)]
+    pub fn new(version: u32, bytes: &[u8]) -> Result<VectorTileTaskStyle, JsError> {
+        Ok(Self {
+            style: task::TaskStyle::read(bytes).map_err(|e| JsError::new(&e))?,
+            version,
+        })
+    }
+
+    /// The operators of its expressions isard does not know (they give no value)
+    #[must_use]
+    pub fn unsupported(&self) -> Vec<String> {
+        self.style.style.unsupported.clone()
+    }
+
+    /// The URL of the source tile of the task `input` (`task::VectorTileTask`)
+    ///
+    /// # Errors
+    ///
+    /// `input` is not a vector tile task's
+    #[wasm_bindgen(js_name = sourceUrl)]
+    pub fn source_url(&self, input: &[u8]) -> Result<String, JsError> {
+        let task = task::VectorTileTask::from_bytes(input).map_err(|e| JsError::new(&e))?;
+
+        Ok(self.style.source_url(&task))
+    }
+}
+
+/// The task of a vector tile (`task::run`, the one the native threads run too): the tile `input` names, read from
+/// `source` (its source tile's bytes; empty: its backgrounds alone) under `style`, cut, made ready for the GPU and
+/// packed; `covered`: where 3D buildings take the place of raised ones (west, south, east, north each, degrees)
 ///
 /// # Errors
 ///
-/// The tile is malformed (`mvt::Error`)
-#[wasm_bindgen(js_name = prepareVectorTile)]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "a wasm-bindgen export: JavaScript hands its tile over"
-)]
-pub fn prepare_vector_tile(
-    style: &VectorStyle,
-    bytes: &[u8],
-    at: VectorTileAt,
+/// `input` is not a vector tile task's, the tile is malformed, or it names a newer style than `style`
+#[wasm_bindgen(js_name = runVectorTileTask)]
+pub fn run_vector_tile_task(
+    style: &VectorTileTaskStyle,
+    input: &[u8],
+    source: &[u8],
     covered: &[f64],
-    roofs: RoofMode,
-    prism: bool,
 ) -> Result<PreparedVectorTile, JsError> {
-    let tile = prepare::prepare(&style.style, bytes, at.styled(covered), roofs.into(), prism)?;
+    let task = task::VectorTileTask::from_bytes(input).map_err(|e| JsError::new(&e))?;
+    let (packed, patterns) = task::run((&style.style, style.version), &task, source, covered.as_chunks::<4>().0)
+        .map_err(|e| JsError::new(&e))?;
 
-    Ok(PreparedVectorTile {
-        packed: packed::pack(&tile),
-        patterns: tile.styled.styles.patterns,
-    })
+    Ok(PreparedVectorTile { packed, patterns })
 }

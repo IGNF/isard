@@ -1,7 +1,9 @@
 //! The native ports: HTTPS on the calling thread (`ureq`: rustls, gzip, the proxy of `https_proxy`) with a cache on
 //! disk standing for the browser's HTTP cache (`Network`), the thread's own sleep (`Thread`), and `block_on` to wait
-//! for a future on a thread. A request is made when its future is first polled, to its end: call it from a thread of
-//! its own, never the window's.
+//! for a future on a thread; `threads`: the `Tasks` port on native threads. A request is made when its future is first
+//! polled, to its end: call it from a thread of its own, never the window's.
+
+pub mod threads;
 
 use crate::fnv1a;
 use crate::ports::clock::Clock;

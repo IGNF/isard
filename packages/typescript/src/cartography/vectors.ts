@@ -5,33 +5,49 @@
  * style's layers in their order, each over its zoom range.
  */
 
+import type { RoofMode } from '../city/roofs.ts';
 import type { Tiles3dLayer } from '../city/tiles3d.ts';
 import type { Feature } from '../data/features.ts';
 import type { TileVectors } from '../decoding/basemap/protocol.ts';
 import { Layer, sendDrape } from '../layers/layers.ts';
 import type { StyleLayer } from '../style/vectorstyle.ts';
 import type { Drape, LayerHost } from '../types.ts';
-import type { Engine, VectorTileLoader } from '../wasm/isard_webgpu.js';
+import type { Engine, VectorTileTaskHost } from '../wasm/isard_webgpu.js';
 import type { RasterLayer } from './raster.ts';
 
 /** The properties of a picked feature, with the style layer that drew it */
 export type VectorFeature = Feature<Record<string, unknown>> & { layer: string; sourceLayer: string | undefined };
 
 /** A tile the engine holds, by its key there */
-interface Tile {
+export interface Tile {
   /** Its level, column and row */
   tile: [z: number, x: number, y: number];
+  /** The tile it is cut from (its own, or that of the source's deepest level past it): level, column, row */
+  source: [z: number, x: number, y: number];
+  /** Its task's input, as the engine made it: asked again for its styles alone */
+  input: Uint8Array;
+}
+
+/** The style a layer's tiles are cut under, broadcast by the engine to its tasks (`setVectorTileStyle`) */
+export interface TaskStyle {
+  /** Its style layers drawn as the workers cut them (draped fills and lines filtered out) */
+  layers: readonly StyleLayer[];
+  /** The source's tile URL (`{z}`, `{x}`, `{y}`) */
+  tiles: string;
+  /** The source's deepest level */
+  maxzoom: number;
+  roofs: RoofMode;
 }
 
 /** How the engine streams the layer's tiles (`setVectorTileLoading`): the levels with content from `firstLevel`, the
- * deepest drawn, how far toward the horizon (the quality's reach), what downloads and prepares them, and what aborts
- * every download in flight (an engine made anew numbers its tiles anew: an answer for a former number would be taken
+ * deepest drawn, how far toward the horizon (the quality's reach), where its tasks run (the page's side of its `Tasks`:
+ * the basemap workers), and what aborts every task in flight (an engine made anew numbers its tiles anew: an answer for a former number would be taken
  * for another tile) */
 export interface VectorTileLoading {
   firstLevel: number;
   deepest: number;
   reach: number;
-  loader: VectorTileLoader;
+  tasks: VectorTileTaskHost;
   abortAll: () => void;
 }
 
@@ -41,6 +57,8 @@ export class VectorLayer extends Layer {
   private readonly tiles = new Map<number, Tile>();
   /** How the engine streams its tiles, sent again to an engine made anew */
   private loading: VectorTileLoading | undefined;
+  /** The style its tiles are cut under, sent again to an engine made anew */
+  private taskStyle: TaskStyle | undefined;
   /** The style layers drawn, in order (the tiles' sublayers) */
   private styleLayers: readonly StyleLayer[] = [];
   /** Per style layer, whether its lines glow at night (the `streets` option); empty: the streets (`isStreet`) */
@@ -135,10 +153,26 @@ export class VectorLayer extends Layer {
   private sendLoading(engine: Engine, id: number): void {
     if (!this.loading) return;
 
-    const { firstLevel, deepest, reach, loader } = this.loading;
+    const { firstLevel, deepest, reach, tasks } = this.loading;
 
-    engine.setVectorTileLoader(id, loader);
+    engine.setVectorTileTasks(id, tasks);
+    this.sendTaskStyle(engine, id);
     engine.setVectorTileLoading(id, firstLevel, deepest, reach);
+  }
+
+  /** @internal The style its tiles are cut under from now on, broadcast by the engine to its tasks; the tiles asked
+   * from now on are cut under it */
+  setTaskStyle(style: TaskStyle): void {
+    this.taskStyle = style;
+    if (this.id >= 0 && this.loading) this.sendTaskStyle(this.map.engine, this.id);
+  }
+
+  private sendTaskStyle(engine: Engine, id: number): void {
+    if (!this.taskStyle) return;
+
+    const { layers, tiles, maxzoom, roofs } = this.taskStyle;
+
+    engine.setVectorTileStyle(id, JSON.stringify(layers), tiles, maxzoom, roofs);
   }
 
   /** @internal Its tiles cut again (a style that changes what they hold): those drawn stay until their new cut is
@@ -150,12 +184,6 @@ export class VectorLayer extends Layer {
   /** @internal Its tiles kept out of view let go (restyled, they would come back with the former style) */
   forgetKeptTiles(): void {
     if (this.id >= 0) this.map.engine.forgetVectorTiles(this.id, false);
-  }
-
-  /** @internal Whether the engine keeps the bytes of source tile `tile` (level, column, row): a tile cut from it need
-   * not bring them */
-  hasSource([z, x, y]: Tile['tile']): boolean {
-    return this.id >= 0 && this.map.engine.hasVectorTileSource(this.id, z, x, y);
   }
 
   /** @internal Tile `key` failed to come: the engine asks for it again after a pause */
@@ -172,25 +200,16 @@ export class VectorLayer extends Layer {
     this.map.requestRender();
   }
 
-  /** @internal Adds or replaces tile `key` (`tile` its level, column and row), prepared by the workers: the engine
-   * uploads it on a coming frame, within the frame's budget; whether it took it (not if it no longer wants it) */
-  setTile(key: number, tile: Tile['tile'], vectors: TileVectors, places: Float32Array): boolean {
+  /** @internal Adds or replaces tile `key` (`tile`: where it is and its task's input), prepared by the workers: the
+   * engine uploads it on a coming frame, within the frame's budget; whether it took it (not if it no longer wants it) */
+  setTile(key: number, tile: Tile, { packed }: TileVectors, places: Float32Array): boolean {
     if (this.id < 0) return false;
 
-    const { packed, source } = vectors;
-    // Its source tile's bytes given once, kept by the engine for the tiles cut from it (the picking reads there)
-    const taken = this.map.engine.vectorTileArrived(
-      this.id,
-      key,
-      packed,
-      Uint32Array.from(source.tile),
-      source.bytes,
-      places,
-    );
+    const taken = this.map.engine.vectorTileArrived(this.id, key, packed, places);
 
     // Its geometry, styles and the bytes its features are read from are the engine's only (an engine made anew asks
     // the tiles again)
-    if (taken) this.tiles.set(key, { tile });
+    if (taken) this.tiles.set(key, tile);
     this.map.requestRender();
 
     return taken;
@@ -204,10 +223,8 @@ export class VectorLayer extends Layer {
   /** @internal New styles of a tile's features, as the workers evaluated them (the same features: the engine ignores
    * others), their patterns' places in the icon atlas (`patternPlaces`); a tile waiting for its upload in the engine
    * takes them with it */
-  setTileStyles(key: number, tile: Tile['tile'], styles: Float32Array, places: Float32Array): void {
-    const same = (other: Tile['tile'] | undefined) => other?.every((n, i) => n === tile[i]) === true;
-
-    if (!same(this.tiles.get(key)?.tile)) return;
+  setTileStyles(key: number, input: Uint8Array, styles: Float32Array, places: Float32Array): void {
+    if (this.tiles.get(key)?.input !== input) return;
     this.map.engine.setVectorTileStyles(this.id, key, styles, places);
     this.map.requestRender();
   }

@@ -4,7 +4,6 @@
  */
 
 import type { Job } from '../../cartography/resample.ts';
-import type { RoofMode } from '../../city/roofs.ts';
 import type { Value } from '../../data/mvt.ts';
 import type { PngEncoding } from '../../relief/terrain.ts';
 import type { LabelCandidate, RasterSource, StyleLayer } from '../../style/vectorstyle.ts';
@@ -72,27 +71,17 @@ export type BasemapWork =
       maxLamps: number;
       priority?: Priority;
     }
-  /** The fills and lines of the renderer's layers cut to the tile, for the engine to draw as geometry; `styles`: their
-   * style only, the layers' paint changed (the same features, in the same order). A tile past the source's deepest
-   * level is cut from its tile of that level (overzoom); `deepest`, the deepest level asked for (default the
-   * source's), is styled past itself, as the map stretches it */
+  /** A vector tile of `vectors()` as the engine's task names it (`input`, read by the vector tiles module), prepared
+   * for the engine to draw as geometry under the style its layer broadcast (`vectorStyle`, `key`); `styles`: its
+   * styles alone, the style's paint changed (the same features, in the same order) */
   | {
       type: 'vectors';
       key: string;
-      z: number;
-      x: number;
-      y: number;
-      deepest?: number;
-      /** How the buildings' roofs are made (`RoofMode`) */
-      roofs?: RoofMode;
+      input: Uint8Array;
       /** Where 3D buildings stand in place of the raised ones (`vectors({ buildings3d })`): boxes meeting the tile,
        * west, south, east and north (degrees) one after the other; a raised building standing in one is left out */
       covered?: number[];
       styles?: boolean;
-      /** With the prisms of the fills (a relief under them) */
-      prism?: boolean;
-      /** With its source tile's bytes, which the engine does not keep yet */
-      withSource?: boolean;
       priority?: Priority;
     }
   | { type: 'heights'; url: string; encoding: PngEncoding; floor?: number }
@@ -130,9 +119,11 @@ export type BasemapRequest =
       /** The decoded tiles the pool keeps, all its workers together, in megabytes (the map's quality) */
       cached?: number;
     }
+  /** The style a vector layer's tasks read from now on, `version`, as its engine broadcast it (`setVectorTileStyle`) */
+  | { type: 'vectorStyle'; key: string; version: number; style: Uint8Array }
   | (BasemapWork & { id: number })
   | { type: 'abort'; id: number }
-  /** A renderer no longer used: forgotten */
+  /** A renderer, or a vector layer's style, no longer used: forgotten */
   | { type: 'drop'; key: string };
 
 export type BasemapResponse =
@@ -164,18 +155,15 @@ export interface TilePolygons {
 
 /**
  * A vector tile prepared for the engine by the vector tiles module, packed into one buffer
- * (`isard_layers::vector_tiles::packed`): its features styled in the renderer's layers (the sublayers, in their
- * order), cut to the tile in Mercator [0, 1] and made ready for the GPU. The page hands it to the engine as it is
- * (`vectorTileArrived`), with where its patterns are in the icon atlas
+ * (`isard_layers::vector_tiles::packed`): its features styled in the layer's style (the sublayers, in their order),
+ * cut to the tile in Mercator [0, 1] and made ready for the GPU, with its source tile's MVT bytes if the task asked for
+ * them. The page hands it to the engine as it is (`vectorTileArrived`), with where its patterns are in the icon atlas
  */
 export interface TileVectors {
   /** The tile packed, read by the engine where it lies */
   packed: BigUint64Array;
   /** The names of the patterns its styles point at, by their index */
   patterns: string[];
-  /** The source tile it was cut from, its level, column and row, and its MVT bytes when asked for (`withSource`): the
-   * engine keeps them, once per source tile, and reads a picked feature's properties there */
-  source: { tile: [z: number, x: number, y: number]; bytes?: Uint8Array };
 }
 
 /** The styles alone of a vector tile's features, restyled (as `TileVectors`'s) */

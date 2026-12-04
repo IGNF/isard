@@ -1,23 +1,23 @@
 /**
  * The vector layer of a vector basemap (`VectorTiles.vectors`): its fills, lines and buildings cut by the workers
  * into geometry the engine draws, and how its style layers are read for the engine. The engine chooses the tiles of
- * the view at each frame (its streaming) and asks this layer's loader for them: the page only has them cut by its
- * workers and uploads them.
+ * the view at each frame (its streaming) and starts their tasks itself (`isard_system::ports::tasks`), its style
+ * broadcast to the workers once: this layer is the page's side of those tasks (`host`), which runs each on the worker
+ * of its source tile and hands its result to the engine.
  */
 
 import type { RoofMode } from '../../city/roofs.ts';
 import { tilesetCoverage } from '../../city/tileset.ts';
-import type { BasemapWork, Priority } from '../../decoding/basemap/protocol.ts';
+import type { BasemapWork } from '../../decoding/basemap/protocol.ts';
 import { loadedEngine } from '../../engine-loader.ts';
 import { type StyleLayer, vectorKind } from '../../style/vectorstyle.ts';
 import type { Drape, Placement, Quality, Tiles3dOptions } from '../../types.ts';
 import { latitude, longitude } from '../../util/geo.ts';
-import type { VectorTileLoader } from '../../wasm/isard_webgpu.js';
+import type { VectorTileTaskHost } from '../../wasm/isard_webgpu.js';
 import type { Icons } from '../icons.ts';
 import type { RasterLayer } from '../raster.ts';
-import type { VectorLayer } from '../vectors.ts';
-import type { Renderer, VectorTilesContext } from './context.ts';
-import type { TileTriple } from './tiles.ts';
+import type { Tile, VectorLayer } from '../vectors.ts';
+import type { VectorTilesContext } from './context.ts';
 
 /** The deepest level `vectors()` cuts its tiles at: past the source's deepest level, its tiles cut again into deeper
  * ones (overzoom, as MapLibre does) down to level 18, their styles those of their level, smaller tiles
@@ -91,18 +91,21 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
   vector.buildings3d = buildings;
   vector.setFacades(facades);
   if (options.drape) vector.setDrape(options.drape);
+  /** The style layers drawn, and the source they are cut from */
+  const base = context.ready.then(({ style, tiles, maxzoom }) => ({
+    tiles,
+    maxzoom,
+    layers: style.layers.filter((l) => vectorKind(l) !== undefined && layers(l)),
+  }));
   const state: {
-    renderer: Promise<Renderer>;
     /** The style layers as the application changed them (`setPaintProperty`…): a copy, its style left as it is */
     own?: StyleLayer[];
     /** Bumped by each restyle: a tile cut under an older style is restyled once it is there */
     style: number;
-  } = {
-    renderer: context.renderer((l) => vectorKind(l) !== undefined && layers(l), []),
-    style: 0,
-  };
+  } = { style: 0 };
 
-  state.renderer.catch(() => undefined);
+  // Reported by the style's `ready`
+  base.catch(() => undefined);
 
   /** The style's sprites among the map's icons, if a layer drawn has a pattern: waited for before the first tiles */
   const sprites = context.ready
@@ -148,7 +151,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     if (was === (draping.raster !== undefined)) return false;
     state.own ??= list;
     state.style++;
-    state.renderer = state.renderer.then(({ key }) => context.renderer(() => false, cut(list), key));
+    sendStyle(list);
     vector.recutTiles();
 
     return true;
@@ -158,108 +161,100 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
   const cut = (list: StyleLayer[]): StyleLayer[] =>
     draping.raster ? list.map((l) => (l.type === 'fill' || l.type === 'line' ? { ...l, filter: false } : l)) : list;
 
-  /** A tile's geometry, or its styles alone, asked of the worker of its tile of the source's level (which keeps the
-   * decoded tile its deeper tiles are cut from) */
-  const ask = async (
-    { key, maxzoom }: { key: string; maxzoom: number },
-    [z, x, y]: TileTriple,
-    styles: boolean,
-    priority: Priority,
-    signal?: AbortSignal,
-  ) => {
-    const d = Math.max(0, z - maxzoom);
-    // Where the 3D buildings stand over the source's tile the worker cuts (none known: the style's buildings kept)
-    const n = 2 ** (z - d);
-    const [tx, ty] = [Math.floor(x / 2 ** d), Math.floor(y / 2 ** d)];
-    const covered = await coverage
-      ?.within([longitude(tx / n), latitude((ty + 1) / n), longitude((tx + 1) / n), latitude(ty / n)])
+  /** The style the workers cut the tiles under, broadcast to them by the engine (its version named by each task) */
+  const sendStyle = (list: StyleLayer[]) => {
+    base
+      .then(({ tiles, maxzoom }) => {
+        vector.setTaskStyle({ layers: cut(list), tiles, maxzoom, roofs });
+      })
       .catch(() => undefined);
+  };
+  /** The layer's key in the workers, under which its style is broadcast */
+  const key = context.taskKey();
+
+  /** Where 3D buildings stand over source tile `source` (none known: the style's buildings kept) */
+  const coveredOver = async ([z, x, y]: Tile['source']) => {
+    const n = 2 ** z;
+    const covered = await coverage
+      ?.within([longitude(x / n), latitude((y + 1) / n), longitude((x + 1) / n), latitude(y / n)])
+      .catch(() => undefined);
+
+    return covered?.length ? { covered } : {};
+  };
+
+  /** Asks the workers again for the styles of tile `id` under the current style; the tile's geometry stays */
+  const restyleTile = async (id: number, tile: Tile) => {
+    const [z, x, y] = tile.source;
     const work: BasemapWork = {
       type: 'vectors',
       key,
-      z,
-      x,
-      y,
-      deepest: deepestLevel(maxzoom),
-      roofs,
-      ...(covered?.length ? { covered } : {}),
-      priority,
+      input: tile.input,
+      styles: true,
+      ...(await coveredOver(tile.source)),
     };
+    const r = await context.request(z, x, y, work).catch(() => undefined);
 
-    // The geometry made ready for the GPU in the workers, with the prisms the relief needs
-    return context.request(
-      z - d,
-      tx,
-      ty,
-      // The source tile's bytes brought by the first tile cut from it the engine does not keep yet
-      styles ? { ...work, styles } : { ...work, prism: map.hasRelief, withSource: !vector.hasSource([z - d, tx, ty]) },
-      signal,
-    );
+    if (r && 'styles' in r) vector.setTileStyles(id, tile.input, r.styles, placed(r.patterns));
   };
 
-  /** Asks the workers again for the styles of tile `key` (`tile` its level, column and row), under the current
-   * style; the tile's geometry stays as it is */
-  const restyleTile = async (renderer: { key: string; maxzoom: number }, key: number, tile: TileTriple) => {
-    const r = await ask(renderer, tile, true, 'auto').catch(() => undefined);
-
-    if (r && 'styles' in r) vector.setTileStyles(key, tile, r.styles, placed(r.patterns));
-  };
-
-  /** The requests of the tiles the engine asked for, by its key, each aborted if the engine cancels it */
+  /** The tasks the engine started, by id, each aborted if the engine cancels it */
   const inFlight = new Map<number, AbortController>();
 
-  /** Downloads tile `tile` and has it cut by the workers, then handed to the engine under its key `key`, which uploads
-   * it; a failure told to the engine, which asks for it again after a pause */
-  const loadTile = async (key: number, tile: TileTriple, urgent: boolean) => {
+  /** Task `id` of tile `tile` run on the worker of its source tile, its result handed to the engine; a failure told to
+   * the engine, which asks for the tile again after a pause */
+  const run = async (id: number, tile: Tile, urgent: boolean) => {
     const controller = new AbortController();
     // A tile cut under a style changed meanwhile is restyled once it is there
     const style = state.style;
 
-    inFlight.set(key, controller);
+    inFlight.set(id, controller);
     try {
-      const renderer = await state.renderer.catch((error: unknown) => {
-        // The style failed (reported by `ready`): asked again later
-        if (!controller.signal.aborted) vector.tileFailed(key);
-
-        throw error;
-      });
-
       await sprites;
 
+      const [z, x, y] = tile.source;
+      const covered = await coveredOver(tile.source);
+      const work: BasemapWork = {
+        type: 'vectors',
+        key,
+        input: tile.input,
+        priority: urgent ? 'high' : 'auto',
+        ...covered,
+      };
       // The worker reports its own failures (a download, a trap of its module)
-      const answer = await ask(renderer, tile, false, urgent ? 'high' : 'auto', controller.signal).catch(
-        () => undefined,
-      );
+      const answer = await context.request(z, x, y, work, controller.signal).catch(() => undefined);
 
       if (controller.signal.aborted) return;
       if (!answer || !('vectors' in answer)) {
-        vector.tileFailed(key);
+        vector.tileFailed(id);
 
         return;
       }
-      if (!vector.setTile(key, tile, answer.vectors, placed(answer.vectors.patterns))) return;
-      if (style !== state.style) await restyleTile(await state.renderer, key, tile);
+      if (!vector.setTile(id, tile, answer.vectors, placed(answer.vectors.patterns))) return;
+      if (style !== state.style) await restyleTile(id, tile);
     } finally {
-      if (inFlight.get(key) === controller) inFlight.delete(key);
+      if (inFlight.get(id) === controller) inFlight.delete(id);
     }
   };
 
-  /** What the engine's streaming asks of the page for the layer's tiles, after each frame */
-  const loader: VectorTileLoader = {
-    load: (key, z, x, y, urgent) => {
-      // A style that failed is reported by `ready`, the tile told failed
-      loadTile(key, [z, x, y], urgent).catch(() => undefined);
+  /** The page's side of the layer's tasks, which the engine starts after each frame */
+  const host: VectorTileTaskHost = {
+    broadcast: (version, style) => {
+      context.broadcast({ type: 'vectorStyle', key, version, style });
     },
-    cancel: (key) => {
-      inFlight.get(key)?.abort();
-      inFlight.delete(key);
+    start: (id, input, [z = 0, x = 0, y = 0, sz = 0, sx = 0, sy = 0], urgent) => {
+      // The input is a view of the engine's memory: copied, kept for a restyle
+      run(id, { tile: [z, x, y], source: [sz, sx, sy], input: input.slice() }, urgent).catch(() => undefined);
     },
-    unload: (key) => {
-      vector.forgetTile(key);
+    cancel: (id) => {
+      inFlight.get(id)?.abort();
+      inFlight.delete(id);
+    },
+    forget: (id) => {
+      vector.forgetTile(id);
     },
   };
 
-  /** Aborts every tile in flight */
+  /** Aborts every task in flight */
   const abortAll = () => {
     inFlight.forEach((controller) => {
       controller.abort();
@@ -271,20 +266,20 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
   const restyle = async (list: StyleLayer[]) => {
     state.own = list;
     state.style++;
-    state.renderer = state.renderer.then(({ key }) => context.renderer(() => false, cut(list), key));
+    sendStyle(list);
+    await base;
     vector.forgetKeptTiles();
 
-    // The tiles there now; one arriving from here on was cut under the former style and restyles itself (`loadTile`)
+    // The tiles there now; one arriving from here on was cut under the former style and restyles itself (`run`)
     const drawn = vector.drawnTiles();
-    const renderer = await state.renderer;
 
     setStyleLayers(list);
     drape(list);
-    await Promise.all(drawn.map(([key, { tile }]) => restyleTile(renderer, key, tile)));
+    await Promise.all(drawn.map(([id, tile]) => restyleTile(id, tile)));
   };
 
   vector.restyle = (id, group, name, value) => {
-    state.renderer
+    base
       .then(({ layers: list }) => {
         const next = (state.own ?? list).map((l) =>
           l.id === id ? { ...l, [group]: { ...l[group], [name]: value } } : l,
@@ -302,7 +297,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
         if (name === 'fill-outline-color' || name === 'fill-antialias') {
           state.own = next;
           state.style++;
-          state.renderer = state.renderer.then(({ key }) => context.renderer(() => false, cut(next), key));
+          sendStyle(next);
           setStyleLayers(next);
           drape(next);
           vector.recutTiles();
@@ -316,7 +311,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
   };
   /** The quality or the relief changed: the fills and lines draped or not, the tiles as far as the quality reaches */
   vector.refresh = () => {
-    state.renderer
+    base
       .then(({ maxzoom, layers: list }) => {
         if (context.destroyed()) return;
         drape(state.own ?? list);
@@ -324,14 +319,16 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
           firstLevel: 0,
           deepest: deepestLevel(maxzoom),
           reach: map.quality.reach,
-          loader,
+          tasks: host,
           abortAll,
         });
       })
       .catch(() => undefined);
   };
-  vector.styled = state.renderer.then(({ layers: list }) => {
-    if (!context.destroyed()) setStyleLayers(state.own ?? list);
+  vector.styled = base.then(({ layers: list }) => {
+    if (context.destroyed()) return;
+    setStyleLayers(state.own ?? list);
+    sendStyle(state.own ?? list);
   });
   // Reported by the style's `ready`
   vector.styled.catch(() => undefined);

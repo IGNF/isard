@@ -1,14 +1,14 @@
 //! A prepared tile in one buffer (`pack`), as a basemap worker hands it to the page and the page to the engine in one
 //! call, the native application's threads to its frame alike; read back where it lies (`Packed::read`), without a
-//! copy. The buffer is of 8-byte words, so that every array in it starts aligned for its numbers: first a word saying
-//! whether its fills stand as prisms, then the byte length of each array in `Packed`'s order, then the arrays, each
+//! copy. The buffer is of 8-byte words, so that every array in it starts aligned for its numbers: first a word of flags
+//! (its fills stand as prisms: 1; its source tile's bytes given: 2), then the byte length of each array in `Packed`'s order, then the arrays, each
 //! taking a whole number of words.
 
 use super::prepare::PreparedTile;
 use bytemuck::Pod;
 
 /// How many arrays a packed tile holds
-const ARRAYS: usize = 23;
+const ARRAYS: usize = 24;
 
 /// A prepared tile read from its buffer: the arrays the engine installs it from, borrowed from the buffer
 #[derive(Debug, PartialEq)]
@@ -61,6 +61,10 @@ pub struct Packed<'a> {
     pub layer_names: &'a [u8],
     /// The byte length of each layer name
     pub layer_name_lengths: &'a [u32],
+    /// The MVT bytes of the source tile it was cut from (empty: the source has no tile there), which the picking reads
+    /// a feature's properties from; None when the task was not asked for them (the engine keeps them from another tile
+    /// of the same source tile)
+    pub source: Option<&'a [u8]>,
 }
 
 /// Writes `bytes` at the end of `words`, padded to a whole word
@@ -71,9 +75,9 @@ fn push(words: &mut Vec<u64>, bytes: &[u8]) {
     bytemuck::cast_slice_mut::<u64, u8>(&mut words[start..])[..bytes.len()].copy_from_slice(bytes);
 }
 
-/// `tile` packed into one buffer
+/// `tile` packed into one buffer, with `source`, its source tile's bytes if given
 #[must_use]
-pub fn pack(tile: &PreparedTile) -> Vec<u64> {
+pub fn pack(tile: &PreparedTile, source: Option<&[u8]>) -> Vec<u64> {
     let mesh = &tile.mesh;
     let (fills, circles) = (&tile.cut.fills, &tile.cut.circles);
     let pairs = |ranges: &[(u32, u32)]| -> Vec<u32> { ranges.iter().flat_map(|&(a, b)| [a, b]).collect() };
@@ -110,6 +114,7 @@ pub fn pack(tile: &PreparedTile) -> Vec<u64> {
         bounds: &[mesh.min.x, mesh.min.y, mesh.max.x, mesh.max.y],
         layer_names: names.as_bytes(),
         layer_name_lengths: &name_lengths,
+        source,
     }
     .write()
 }
@@ -148,8 +153,11 @@ impl<'a> Packed<'a> {
         add(bytemuck::cast_slice(self.bounds));
         add(self.layer_names);
         add(bytemuck::cast_slice(self.layer_name_lengths));
+        add(self.source.unwrap_or_default());
 
-        [vec![u64::from(self.prism)], lengths, arrays].concat()
+        let flags = u64::from(self.prism) | (u64::from(self.source.is_some()) << 1);
+
+        [vec![flags], lengths, arrays].concat()
     }
 
     /// The tile packed in `words` (`pack`)
@@ -176,7 +184,7 @@ impl<'a> Packed<'a> {
         };
 
         Ok(Self {
-            prism: header[0] != 0,
+            prism: header[0] & 1 != 0,
             styles: numbers(next()?)?,
             features: numbers(next()?)?,
             sublayer: numbers(next()?)?,
@@ -200,6 +208,7 @@ impl<'a> Packed<'a> {
             bounds: numbers(next()?)?,
             layer_names: next()?,
             layer_name_lengths: numbers(next()?)?,
+            source: (header[0] & 2 != 0).then_some(next()?),
         })
     }
 
@@ -263,7 +272,7 @@ mod tests {
     #[test]
     fn a_packed_tile_reads_back_as_it_was_prepared() {
         let tile = prepared();
-        let words = pack(&tile);
+        let words = pack(&tile, Some(b"mvt"));
         let packed = Packed::read(&words).expect("read");
 
         assert!(packed.prism);
@@ -279,11 +288,13 @@ mod tests {
             [tile.mesh.min.x, tile.mesh.min.y, tile.mesh.max.x, tile.mesh.max.y]
         );
         assert_eq!(packed.layer_names(), Ok(tile.layer_names.clone()));
+        assert_eq!(packed.source, Some(&b"mvt"[..]));
+        assert_eq!(Packed::read(&pack(&tile, None)).map(|p| p.source), Ok(None));
     }
 
     #[test]
     fn a_buffer_cut_short_is_an_error() {
-        let mut words = pack(&prepared());
+        let mut words = pack(&prepared(), None);
 
         assert!(Packed::read(&words[..ARRAYS]).is_err());
         // Its vertices said longer than the buffer

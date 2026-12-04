@@ -1,29 +1,23 @@
 //! The buildings of OpenFreeMap's vector tiles raised in 3D, as the SDK's `vectorTiles(…).vectors()` raises a style's
-//! `fill-extrusion` layers (here Liberty's, its style loaded once as the page loads it, `maplibre_style::load`, and
-//! evaluated as the browser's workers evaluate it:
-//! `isard_layers::vector_tiles::styles`). The engine streams the layer's tiles (`setVectorTileLoading`, as the SDK's
-//! layer: past the source's deepest level cut again down to level 18) and says after each frame which to load, cancel
-//! or let go (`take_vector_tile_work`); threads fetch each one and prepare it in one call
-//! (`isard_layers::vector_tiles::prepare`: read, styled, cut to the tile and made ready for the GPU), as the browser's
-//! basemap workers do, packed into one buffer (`isard_layers::vector_tiles::packed`); the frame's thread only uploads it
-//! within its budget (`vector_tile_arrived`, as the page hands the workers' tiles over).
+//! `fill-extrusion` layers (here Liberty's, its style loaded once as the page loads it, `maplibre_style::load`). The
+//! engine streams the layer's tiles (`set_vector_tile_loading`, as the SDK's layer: past the source's deepest level cut
+//! again down to level 18) and hands them to the layer's tasks (`set_vector_tile_tasks`): threads
+//! (`isard_system::native::threads`) download each tile's source tile (`vector_tiles::download`) and run the task the
+//! browser's basemap workers run (`isard_layers::vector_tiles::task::run`: read, styled, cut to the tile, made ready for
+//! the GPU and packed), under the style the engine broadcast to them (`set_vector_tile_style`); the frame's thread only
+//! uploads what comes out, within its budget.
 
 use super::network::{Shared, Wake};
 use super::target::MapTarget;
 use isard_layers::city::RoofMode;
+use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::load::{LoadedStyle, NoArchives, StyleInput, load_style};
-use isard_layers::maplibre_style::{Drawn, Style};
 use isard_layers::vector_tiles::download::download;
-use isard_layers::vector_tiles::packed::pack;
-use isard_layers::vector_tiles::prepare::prepare;
-use isard_layers::vector_tiles::source::key_tile;
-use isard_layers::vector_tiles::styles::TileAt;
+use isard_layers::vector_tiles::task::{TaskStyle, VectorTileTask, run};
 use isard_system::Priority;
+use isard_system::native::threads::Threads;
 use isard_system::native::{Thread, block_on};
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 
 /// OpenFreeMap's Liberty style, whose `fill-extrusion` layers are drawn
 const STYLE: &str = "https://tiles.openfreemap.org/styles/liberty";
@@ -38,43 +32,23 @@ const LAST_ZOOM: f64 = 24.0;
 /// Tiles read and cut at the same time
 const THREADS: usize = 4;
 
-/// A tile: level, column, row
-type Tile = (u8, u32, u32);
-
-/// The style, loaded once by the first thread that needs it as the page loads it (`maplibre_style::load`: its
-/// source's tiles and deepest level from its TileJSON); None if it could not be
+/// The style, loaded once by a thread as the page loads it (`maplibre_style::load`: its source's tiles and deepest
+/// level from its TileJSON); None if it could not be
 pub type SharedStyle = Arc<OnceLock<Option<LoadedStyle>>>;
-/// The style's `fill-extrusion` layers, read once by the first thread that needs them
-type Extrusions = Arc<OnceLock<Option<Style>>>;
 
-/// A tile read: prepared and packed, with its source tile (level, column, row) and that tile's bytes, which the picking
-/// reads a feature's properties from
-struct ReadTile {
-    packed: Vec<u64>,
-    source_tile: [u32; 3],
-    source: Box<[u8]>,
-}
-
-/// A tile asked of the threads, by its key in the layer (the engine's)
-struct Job {
-    key: u32,
-    tile: Tile,
-    /// Cancelled since: not read if not yet
-    cancelled: Arc<AtomicBool>,
-}
-
-/// The layer: its tiles asked of the threads
+/// The layer: its style given to the engine once loaded
 pub struct Buildings {
     id: u32,
-    /// The tiles on the threads, by key, each with its flag of cancellation
-    asked: HashMap<u32, Arc<AtomicBool>>,
-    jobs: Sender<Job>,
-    /// The tiles read, each with the flag of its job: a cancelled job's tile is not taken for a later request
-    done: Receiver<(u32, Arc<AtomicBool>, Result<ReadTile, ()>)>,
+    style: SharedStyle,
+    /// The style given to the engine (its tasks wait for it)
+    styled: bool,
+    /// Tiles on their way at the last update, or the style still loading
+    loading: bool,
 }
 
 impl Buildings {
-    /// The layer on `engine`, its tiles fetched through `http`, `wake` called once each one is ready
+    /// The layer on `engine`, its style and tiles fetched through `http`, `wake` called once the style or a tile is
+    /// ready
     pub fn new(
         engine: &mut impl MapTarget,
         http: &Arc<Shared>,
@@ -82,10 +56,15 @@ impl Buildings {
         wake: &Wake,
     ) -> Result<Self, String> {
         let id = engine.add_vector_tiles()?;
-        let (jobs, queue) = channel::<Job>();
-        let (finished, done) = channel();
-        let queue = Arc::new(Mutex::new(queue));
-        let extrusions = Extrusions::default();
+        let fetch = http.clone();
+        let threads = Threads::new(
+            THREADS,
+            "isard buildings",
+            TaskStyle::read,
+            move |input: &[u8], style: &TaskStyle| prepare_tile(&fetch, style, input),
+            wake,
+        )
+        .map_err(|e| e.to_string())?;
 
         // One extrusion layer from its first zoom
         engine.set_vector_style_layers(
@@ -93,92 +72,52 @@ impl Buildings {
             &format!(r#"[{{"id":"buildings","type":"fill-extrusion","minzoom":{MIN_ZOOM},"maxzoom":{LAST_ZOOM}}}]"#),
             &[],
         )?;
+        engine.set_vector_tile_tasks(id, Box::new(threads));
         engine.set_vector_tile_loading(id, SOURCE_MIN_ZOOM, OVERZOOM_LEVEL, f64::INFINITY);
-        for n in 0..THREADS {
-            let (queue, finished, wake) = (queue.clone(), finished.clone(), wake.clone());
-            let (http, style, extrusions) = (http.clone(), style.clone(), extrusions.clone());
 
-            std::thread::Builder::new()
-                .name(format!("isard buildings {n}"))
-                .spawn(move || {
-                    while let Ok(job) = queue.lock().map_err(|_| ()).and_then(|q| q.recv().map_err(|_| ())) {
-                        if job.cancelled.load(Ordering::Relaxed) {
-                            continue;
-                        }
+        // The style loaded away from the window's thread, given to the engine at the first update after
+        let (http, loaded, wake) = (http.clone(), style.clone(), wake.clone());
 
-                        let ready = loaded_style(&http, &style)
-                            .and_then(|loaded| Some((loaded, extrusion_layers(loaded, &extrusions)?)))
-                            .ok_or(())
-                            .and_then(|(loaded, layers)| prepare_tile(&http, loaded, layers, job.tile));
-
-                        if finished.send((job.key, job.cancelled, ready)).is_err() {
-                            return;
-                        }
-                        wake();
-                    }
-                })
-                .map_err(|e| e.to_string())?;
-        }
+        std::thread::Builder::new()
+            .name("isard buildings' style".to_owned())
+            .spawn(move || {
+                loaded_style(&http, &loaded);
+                wake();
+            })
+            .map_err(|e| e.to_string())?;
 
         Ok(Self {
             id,
-            asked: HashMap::new(),
-            jobs,
-            done,
+            style: style.clone(),
+            styled: false,
+            loading: true,
         })
     }
 
-    /// Once a frame, before it is drawn: the tiles ready uploaded (or said failed), then what the engine's streaming
-    /// asked since the last frame done: tiles read, cancelled. Whether tiles are still on their way
+    /// Once a frame, before it is drawn: the style given to the engine once loaded (its `fill-extrusion` layers, its
+    /// source). Whether tiles are still on their way
     pub fn update(&mut self, engine: &mut impl MapTarget) -> bool {
-        while let Ok((key, cancelled, ready)) = self.done.try_recv() {
-            // Only the job the engine waits for under this key (not one cancelled, the key asked again since)
-            if !self.asked.get(&key).is_some_and(|asked| Arc::ptr_eq(asked, &cancelled)) {
-                continue;
-            }
-            self.asked.remove(&key);
-            match ready {
-                Ok(ready) => self.install(engine, key, ready),
-                Err(()) => engine.vector_tile_failed(self.id, key),
-            }
-        }
-
-        let work = engine.take_vector_tile_work(self.id);
-
-        for key in work.cancel {
-            if let Some(cancelled) = self.asked.remove(&key) {
-                cancelled.store(true, Ordering::Relaxed);
+        if !self.styled
+            && let Some(loaded) = self.style.get()
+        {
+            self.styled = true;
+            if let Some(loaded) = loaded {
+                engine.set_vector_tile_style(
+                    self.id,
+                    &extrusion_layers(&loaded.style),
+                    (&loaded.tiles, loaded.max_zoom),
+                    RoofMode::Data,
+                );
             }
         }
-        for load in work.load {
-            let cancelled = Arc::new(AtomicBool::new(false));
-            let job = Job {
-                key: load.node,
-                tile: key_tile(load.key),
-                cancelled: cancelled.clone(),
-            };
+        self.loading = self.style.get().is_none() || engine.vector_tiles_loading();
 
-            if self.jobs.send(job).is_ok() {
-                self.asked.insert(load.node, cancelled);
-            } else {
-                engine.vector_tile_failed(self.id, load.node);
-            }
-        }
-
-        !self.asked.is_empty()
+        self.loading
     }
 
-    /// Whether tiles are on their way
+    /// Whether tiles were on their way at the last update
     pub fn waiting(&self) -> bool {
-        !self.asked.is_empty()
-    }
-
-    fn install(&self, engine: &mut impl MapTarget, key: u32, read: ReadTile) {
-        // The source tile's bytes given once, kept for the tiles cut from it (as the page's)
-        let source = (!engine.has_vector_tile_source(self.id, read.source_tile)).then_some(read.source);
-
-        // False for a tile cancelled meanwhile
-        engine.vector_tile_arrived(self.id, key, read.packed.into(), (read.source_tile, source));
+        self.loading
     }
 }
 
@@ -193,51 +132,30 @@ pub fn loaded_style<'a>(http: &Shared, style: &'a OnceLock<Option<LoadedStyle>>)
         .as_ref()
 }
 
-/// The style's `fill-extrusion` layers (compiled once): the buildings' sublayer
-fn extrusion_layers<'a>(loaded: &LoadedStyle, style: &'a OnceLock<Option<Style>>) -> Option<&'a Style> {
-    style
-        .get_or_init(|| {
-            // A style it cannot read: no buildings, said once
-            let mut style = Style::from_json(&loaded.style)
-                .inspect_err(|error| isard_wgpu::host::warn(&format!("buildings: {STYLE}: {error}")))
-                .ok()?;
+/// The JSON of the style's `fill-extrusion` layers: the buildings' sublayer
+fn extrusion_layers(style: &Json) -> String {
+    let layers: Vec<String> = style
+        .get("layers")
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|layer| layer.get("type").and_then(Json::as_str) == Some("fill-extrusion"))
+        .map(Json::to_string)
+        .collect();
 
-            style.layers.retain(|l| l.drawn == Some(Drawn::Extrusion));
-
-            Some(style)
-        })
-        .as_ref()
+    format!("[{}]", layers.join(","))
 }
 
-/// A tile prepared from its source tile (that of the source's deepest level past it): its buildings styled, cut to it
-/// and made ready for the GPU, none where the source has no tile; an error if it could not be downloaded
-/// (`vector_tiles::download`, as the workers do) or read: the engine asks for it again later
-fn prepare_tile(http: &Shared, loaded: &LoadedStyle, style: &Style, (z, x, y): Tile) -> Result<ReadTile, ()> {
-    let d = z.saturating_sub(loaded.max_zoom);
-    let source_tile = [u32::from(z - d), x >> d, y >> d];
-    let [sz, sx, sy] = source_tile;
-    let url = loaded
-        .tiles
-        .replace("{z}", &sz.to_string())
-        .replace("{x}", &sx.to_string())
-        .replace("{y}", &sy.to_string());
+/// The task of a tile (`input`, `task::VectorTileTask`): its source tile downloaded (`vector_tiles::download`, as the
+/// workers do; none there: its backgrounds alone), then prepared and packed (`task::run`); an error if it could not be
+/// downloaded or read: the engine asks for it again later
+fn prepare_tile(http: &Shared, style: &TaskStyle, input: &[u8]) -> isard_system::Output {
+    let task = VectorTileTask::from_bytes(input)?;
+    let url = style.source_url(&task);
     let body = block_on(download(http, &Thread, &url, Priority::Auto))
-        .map_err(|_| ())?
+        .map_err(|e| format!("{url}: {e}"))?
         .unwrap_or_default();
-    let at = TileAt {
-        z,
-        x,
-        y,
-        source_max_zoom: loaded.max_zoom,
-        deepest: OVERZOOM_LEVEL,
-        covered: &[],
-    };
+    let (packed, _) = run((style, task.version), &task, &body, &[])?;
 
-    let prepared = prepare(style, &body, at, RoofMode::Data, false).map_err(|_| ())?;
-
-    Ok(ReadTile {
-        packed: pack(&prepared),
-        source_tile,
-        source: body.into(),
-    })
+    Ok(packed.into())
 }

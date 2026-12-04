@@ -29,7 +29,7 @@ import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
 import { decodeGrids } from '../weather/grid-module.ts';
 import { furniture } from '../city/worker/furniture.ts';
-import { tileStyles, tileVectors } from '../decoding/basemap/geometry.ts';
+import { dropTaskStyle, setTaskStyle, tileStyles, tileVectors } from '../decoding/basemap/geometry.ts';
 import { polygons } from '../decoding/basemap/polygons.ts';
 import { loadVectorTilesModule, sendRulesToModule, vectorTilesModule } from '../decoding/basemap/module.ts';
 import { labels } from '../cartography/worker/labels.ts';
@@ -39,7 +39,6 @@ import type {
   BasemapRequest,
   BasemapResponse,
   BasemapWork,
-  TileVectors,
   WorkOf,
 } from '../decoding/basemap/protocol.ts';
 import { render } from '../cartography/worker/raster.ts';
@@ -75,12 +74,9 @@ const post = (message: BasemapResponse, transfer: Transferable[] = []) =>
 /** An answer and the buffers it hands over; undefined: nothing there (`missing`) */
 type Answer = [reply: BasemapReply, transfer: Transferable[]] | undefined;
 
-/** The works of a renderer's tiles (the others decode a file or a tile of another layer: `decodeTile`) */
-type TileWork = Exclude<BasemapWork, { type: 'heights' | 'reproject' | 'values' | 'grids' }>['type'];
-
-/** The buffer of a tile prepared for the engine, its arrays' one (handed over, not copied) */
-const vectorBuffers = ({ packed, source }: TileVectors): Transferable[] =>
-  source.bytes ? [packed.buffer, source.bytes.buffer] : [packed.buffer];
+/** The works of a renderer's tiles (the others decode a file or a tile of another layer, `decodeTile`, or are a
+ * vector layer's tasks, `vectorTask`) */
+type TileWork = Exclude<BasemapWork, { type: 'heights' | 'reproject' | 'values' | 'grids' | 'vectors' }>['type'];
 
 /** The job of each work on a renderer's tiles: its answer */
 const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer> } = {
@@ -119,22 +115,33 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
 
     return [{ street }, [street.eastU, street.eastV, street.northU, street.northV].map((a) => a.buffer)];
   },
-  vectors: async (r, work) => {
-    // The paint changed: the styles alone, of the same features
-    if (work.styles) {
-      const styles = await tileStyles(r, work);
+};
 
-      return styles && [styles, [styles.styles.buffer]];
-    }
+/** A vector layer's task (`geometry.ts`): its tile prepared, its buffer handed over; or its styles alone */
+const vectorTask = async (work: WorkOf<'vectors'>): Promise<Answer> => {
+  // The paint changed: the styles alone, of the same features
+  if (work.styles) {
+    const styles = await tileStyles(work);
 
-    const vectors = await tileVectors(r, work);
+    return styles && [styles, [styles.styles.buffer]];
+  }
 
-    return vectors && [{ vectors }, vectorBuffers(vectors)];
-  },
+  const vectors = await tileVectors(work);
+
+  return vectors && [{ vectors }, [vectors.packed.buffer]];
 };
 
 /** Runs the job of a work of type `type` */
 const run = <T extends TileWork>(r: Renderer, type: T, work: WorkOf<T>): Promise<Answer> => jobs[type](r, work);
+
+/** The renderer of key `key` */
+const renderer = (key: string): Renderer => {
+  const r = renderers.get(key);
+
+  if (!r) throw new Error(`isard: no renderer ${key}`);
+
+  return r;
+};
 
 // Its requests, while a page's report records
 postRequestTimings();
@@ -159,12 +166,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
     return;
   }
   if (data.type === 'init') {
-    const restyled = renderers.get(data.key);
-
     if (data.workers !== undefined) cache.capacity = cacheShare(data.workers, data.cached);
-    // A renderer restyled (`again`): its former style in the vector tiles module freed (a tile on its way compiles its
-    // own, `geometry.ts`)
-    if (restyled?.style?.instance === vectorTilesModule.instance) restyled.style.value.free();
     renderers.set(data.key, {
       tiles: data.tiles,
       maxzoom: data.maxzoom,
@@ -177,14 +179,19 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
 
     return;
   }
+  if (data.type === 'vectorStyle') {
+    setTaskStyle(data.key, data.version, data.style);
+
+    return;
+  }
   if (data.type === 'drop') {
+    dropTaskStyle(data.key);
     const r = renderers.get(data.key);
 
     // Its copy of the sprites, and its style in the vector tiles module (but one of an instance gone with a trap)
     r?.sprites.forEach((sprite) => {
       sprite.image.close();
     });
-    if (r?.style?.instance === vectorTilesModule.instance) r.style.value.free();
     renderers.delete(data.key);
 
     return;
@@ -205,11 +212,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   active.add(data.id);
 
   try {
-    const r = renderers.get(data.key);
-
-    if (!r) throw new Error(`isard: no renderer ${data.key}`);
-
-    const answer = await run(r, data.type, data);
+    const answer = data.type === 'vectors' ? await vectorTask(data) : await run(renderer(data.key), data.type, data);
 
     if (answer) post({ id: data.id, ...answer[0] }, answer[1]);
     else post({ id: data.id, missing: true });

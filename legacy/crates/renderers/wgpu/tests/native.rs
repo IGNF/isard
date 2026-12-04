@@ -1841,19 +1841,13 @@ fn set_vector_tile(
         bounds: &[mesh.min.x, mesh.min.y, mesh.max.x, mesh.max.y],
         layer_names: &[],
         layer_name_lengths: &[],
+        source: Some(&[]),
     };
 
     // Its styles come after it (`setVectorTileStyles`), before the frame that uploads it
     assert!(
         engine
-            .vector_tile_arrived(
-                id,
-                key,
-                packed.write().into(),
-                &[0, 0, 0],
-                Some(Box::new([])),
-                Vec::new()
-            )
+            .vector_tile_arrived(id, key, packed.write().into(), Vec::new())
             .expect("a vector tile")
     );
 }

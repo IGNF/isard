@@ -2,9 +2,8 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { tileVectors } from '../../src/decoding/basemap/geometry.ts';
+import { setTaskStyle, tileVectors } from '../../src/decoding/basemap/geometry.ts';
 import { vectorTilesModule } from '../../src/decoding/basemap/module.ts';
-import { renderers } from '../../src/decoding/basemap/tiles.ts';
 import { vectorKind } from '../../src/style/vectorstyle.ts';
 import initVectorTiles from '../../src/wasm/isard_vector_tiles.js';
 import { unpacked } from './packed-tile.ts';
@@ -42,6 +41,20 @@ const root = join(import.meta.dir, '../../../..');
 const fixture = JSON.parse(readFileSync(join(root, 'tests/fixtures/vector-tile-geometry.json'), 'utf8')) as Fixture;
 const gunzipped = (file: string) => new Uint8Array(gunzipSync(readFileSync(join(root, file))));
 
+/** A task's input as the engine makes it (`isard_layers::vector_tiles::task::VectorTileTask::to_bytes`: the style's
+ * version and the tile's key, little-endian, the deepest level, the flags); breaks with it if the layout changes */
+const taskInput = ([z = 0, x = 0, y = 0]: number[], deepest: number, prism: boolean): Uint8Array => {
+  const input = new Uint8Array(14);
+  const view = new DataView(input.buffer);
+
+  view.setUint32(0, 1, true);
+  view.setBigUint64(4, (BigInt(z) << 58n) | (BigInt(x) << 29n) | BigInt(y), true);
+  input[12] = deepest;
+  input[13] = prism ? 1 : 0;
+
+  return input;
+};
+
 // The tiles served from their recordings, for this file only
 const realFetch = globalThis.fetch;
 
@@ -62,30 +75,24 @@ await vectorTilesModule.ready;
 describe('the geometry of a vector tile, characterized (tests/fixtures/vector-tile-geometry.json)', () => {
   test.each(fixture.cases.map((c) => [`${c.name} ${c.at.join('/')}`, c] as const))('%s', async (_, c) => {
     const style = JSON.parse(new TextDecoder().decode(gunzipped(c.style))) as { layers: { type: string }[] };
-    const renderer = {
+    const layers = style.layers.filter((l) => vectorKind(l as never) !== undefined);
+    // The style as the engine broadcasts it (`TaskStyle::to_json`)
+    const broadcast = {
       tiles: `mem://${c.tile}/{z}/{x}/{y}`,
       maxzoom: fixture.sourceMaxZoom,
-      layers: style.layers.filter((l) => vectorKind(l as never) !== undefined),
-      rasters: {},
-      sprites: [],
-      patterns: new Map(),
+      roofs: c.roofs,
+      layers,
     };
 
-    renderers.set('k', renderer as never);
-    const [z, x, y] = c.at;
-    const work = {
+    setTaskStyle('k', 1, new TextEncoder().encode(JSON.stringify(broadcast)));
+    // Prepared by the vector tiles module in one call, as the worker's `vectors` task does
+    const prepared = await tileVectors({
       type: 'vectors',
       key: 'k',
-      z,
-      x,
-      y,
-      deepest: fixture.deepest,
-      roofs: c.roofs,
+      input: taskInput(c.at, fixture.deepest, c.prism),
       covered: c.covered,
-      prism: c.prism,
-    };
-    // Prepared by the vector tiles module in one call, as the worker's `vectors` job does
-    const prepared = await tileVectors(renderer as never, { ...work, id: 1 } as never);
+      id: 1,
+    });
 
     expect(prepared).toBeDefined();
     if (!prepared) return;

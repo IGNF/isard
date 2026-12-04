@@ -19,7 +19,7 @@ import { latitude, longitude, tileUrl } from '../../util/geo.ts';
 import { Lru } from '../../util/lru.ts';
 import { clamp } from '../../util/math.ts';
 import { allowedUrl, ruleHeaders } from '../../util/requests.ts';
-import { downloadVectorTile, type VectorStyle } from '../../wasm/isard_vector_tiles.js';
+import { downloadVectorTile } from '../../wasm/isard_vector_tiles.js';
 import { loadVectorTilesModule, moduleDownload, recoverFromTrap } from './module.ts';
 import type { Priority } from './protocol.ts';
 
@@ -33,9 +33,6 @@ export interface Renderer {
   glyphs?: string;
   /** Fill patterns by icon name, cut from the sprites once */
   patterns: Map<string, OffscreenCanvas | undefined>;
-  /** Its layers compiled by the vector tiles module, made by the first tile styled (`geometry.ts`), with the
-   * module's instance they belong to (`vectorTilesModule.instance`): made again after a trap */
-  style?: { value: VectorStyle; instance: number };
 }
 
 /** A sprite of the style: its images by name (`id:name` but in the default sprite) and its sheet */

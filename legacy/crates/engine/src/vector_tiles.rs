@@ -1,9 +1,12 @@
 //! The tiles of a map's vector tile layers, streamed (`isard_graphic_engine::streaming`) over the tree of their source
 //! (`isard_layers::vector_tiles::source`): at each frame, the tiles the view wants, those drawn while others load (the
 //! scene's layer draws those and keeps the others on the GPU, `parked`), the tiles to download, to cancel and to let
-//! go. The host takes that work after the frame (`take_vector_tile_work`: the page's workers, the native application's
-//! threads) and gives each tile back as it comes (`vector_tile_arrived`), uploaded by the next frames within their
-//! budget (`install_vector_tiles`), or says it failed (`vector_tile_failed`).
+//! go. After the frame the engine hands that work to the layer's `Tasks` (`isard_system::ports::tasks`: the page's
+//! workers, native threads; `dispatch_vector_tile_tasks`), the layer's style broadcast to them once
+//! (`set_vector_tile_style`) and each task naming its tile and the style's version (`vector_tiles::task`); each tile
+//! comes back as its task ends (`take_vector_tile_results` natively, the page's call on the web:
+//! `vector_tile_arrived`), uploaded by the next frames within their budget (`install_vector_tiles`), or failed
+//! (`vector_tile_failed`) and asked for again after a pause.
 //!
 //! The camera's measure of a tile is still the former selection's (`isard_core::view::tiles::TileMeasure`), until the
 //! camera is ported (`isard-map::camera`).
@@ -16,9 +19,13 @@ use isard_core::view::camera::{ReliefTops, View};
 use isard_core::view::tiles::{GLOBE_MIN_Z, TileId, TileMeasure};
 use isard_graphic_engine::spatial::{HAS_CONTENT, SpatialTree};
 use isard_graphic_engine::streaming::{self, Measure, Streaming, Work};
-use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource, key_tile};
+use isard_layers::city::RoofMode;
+use isard_layers::vector_tiles::packed::Packed;
+use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource, key_tile, tile_key};
+use isard_layers::vector_tiles::task::{TaskStyle, VectorTileTask};
 use isard_rhi::memory::Gpu;
 use isard_scene::cartography::vectors::VectorLayer;
+use isard_system::{Priority, Task, Tasks};
 
 /// Memory of the vector tiles kept on the GPU out of view per layer (bytes): a pan back or a zoom out and in again
 /// shows them without a download. The former limit was 256 tiles (`PARKED_TILES`); the mesh of a Liberty tile of
@@ -157,7 +164,129 @@ impl VectorTileStream {
     }
 }
 
+/// Where a vector tile layer's tiles are prepared, and the style they are prepared under
+pub struct VectorTileTasks {
+    host: Box<dyn Tasks>,
+    /// The version of the style broadcast last (0: none yet, no task started) and its bytes, broadcast again to a host
+    /// that replaces this one
+    style: (u32, Box<[u8]>),
+    /// The source's deepest level, past which a tile is cut from its tile there
+    max_zoom: u8,
+}
+
 impl<L: LayerState + ?Sized, C> Map<L, C> {
+    /// Where the tiles of vector tile layer `id` are prepared from now on (the page's workers, native threads), the
+    /// style set before broadcast to them
+    pub fn set_vector_tile_tasks(&mut self, id: u32, mut host: Box<dyn Tasks>) {
+        let (style, max_zoom) = match self.vector_tasks.remove(&id) {
+            Some(tasks) => (tasks.style, tasks.max_zoom),
+            None => ((0, Box::default()), 0),
+        };
+
+        if style.0 > 0 {
+            host.broadcast(style.0, &style.1);
+        }
+        self.vector_tasks.insert(id, VectorTileTasks { host, style, max_zoom });
+    }
+
+    /// The style the tiles of vector tile layer `id` are prepared under: its style layers drawn (JSON), its source's
+    /// tile URL and deepest level, its buildings' roofs; broadcast once to its tasks (`set_vector_tile_tasks` first),
+    /// the tiles asked from now on naming its version
+    pub fn set_vector_tile_style(&mut self, id: u32, layers: &str, (tiles, max_zoom): (&str, u8), roofs: RoofMode) {
+        let Some(tasks) = self.vector_tasks.get_mut(&id) else {
+            return;
+        };
+        let bytes: Box<[u8]> = TaskStyle::to_json(layers, tiles, max_zoom, roofs).into_bytes().into();
+        let version = tasks.style.0 + 1;
+
+        tasks.host.broadcast(version, &bytes);
+        tasks.style = (version, bytes);
+        tasks.max_zoom = max_zoom;
+    }
+
+    /// Hands the work of the last frames to each vector tile layer's tasks: tiles to prepare (the most wanted first,
+    /// each with its source tile's bytes if the layer keeps none of that tile yet), tasks cancelled, tiles let go. A
+    /// layer whose style is not known yet keeps its work until it is; the tasks of the layers removed go with them
+    pub fn dispatch_vector_tile_tasks(&mut self) {
+        let prism = self.terrain.is_some();
+
+        self.vector_tasks.retain(|id, _| self.vector_tiles.contains_key(id));
+        for (&id, tasks) in &mut self.vector_tasks {
+            let Some(stream) = self.vector_tiles.get_mut(&id) else {
+                continue;
+            };
+            let version = tasks.style.0;
+
+            if version == 0 {
+                continue;
+            }
+
+            let work = std::mem::take(&mut stream.work);
+            let layer = self.layers.scene_layer_mut::<VectorLayer>(id);
+
+            for node in work.cancel {
+                tasks.host.cancel(node);
+            }
+            for node in work.unload {
+                tasks.host.forget(node);
+            }
+            for load in work.load {
+                let task = VectorTileTask {
+                    version,
+                    key: load.key,
+                    deepest: stream.source.deepest,
+                    prism,
+                    with_source: false,
+                };
+                let [z, x, y] = task.source_tile(tasks.max_zoom);
+                let kept = layer.as_ref().is_some_and(|l| l.source_tile([z, x, y]).is_some());
+                let task = VectorTileTask {
+                    with_source: !kept,
+                    ..task
+                };
+
+                tasks.host.start(Task {
+                    id: load.node,
+                    input: task.to_bytes(),
+                    affinity: Some(tile_key(u8::try_from(z).unwrap_or(u8::MAX), x, y)),
+                    priority: if load.urgent { Priority::High } else { Priority::Auto },
+                });
+            }
+        }
+    }
+
+    /// The tiles the vector tile layers' tasks finished since the last frame (natively: on the web the page hands
+    /// each over itself, `vector_tile_arrived`), waiting for their upload; those that failed asked for again after a
+    /// pause
+    pub fn take_vector_tile_results(&mut self, now: f64) {
+        let finished: Vec<(u32, u32, isard_system::Output)> = self
+            .vector_tasks
+            .iter_mut()
+            .flat_map(|(&id, tasks)| {
+                tasks
+                    .host
+                    .finished()
+                    .into_iter()
+                    .map(move |(node, out)| (id, node, out))
+            })
+            .collect();
+
+        for (id, node, output) in finished {
+            let arrived = output.and_then(|packed| self.vector_tile_arrived(id, node, packed, Vec::new()));
+
+            if let Err(error) = arrived {
+                crate::host::warn(&format!("isard: a vector tile not prepared: {error}"));
+                self.vector_tile_failed(id, node, now);
+            }
+        }
+    }
+
+    /// Whether vector tiles are on their way: asked of their tasks, or come and not uploaded yet
+    #[must_use]
+    pub fn vector_tiles_loading(&self) -> bool {
+        !self.arrived_vector_tiles.is_empty() || self.vector_tiles.values().any(|s| s.streaming.in_flight() > 0)
+    }
+
     /// Streams the tiles of vector tile layer `id` from `source`, `reach` center distances deep toward the horizon;
     /// called again, its source or reach changed (a quality), its tiles kept
     pub fn set_vector_tile_loading(&mut self, id: u32, source: VectorTileSource, reach: f64) {
@@ -212,15 +341,6 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         wake
     }
 
-    /// What the host is asked to do for vector tile layer `id` since the last time: tiles to download (the most
-    /// wanted first), requests to cancel, tiles let go (by node, the key of `vector_tile_arrived`)
-    pub fn take_vector_tile_work(&mut self, id: u32) -> Work {
-        self.vector_tiles
-            .get_mut(&id)
-            .map(|stream| std::mem::take(&mut stream.work))
-            .unwrap_or_default()
-    }
-
     /// The tile `node` of vector tile layer `id` failed to come at `now` (ms): asked again after a pause
     pub fn vector_tile_failed(&mut self, id: u32, node: u32, now: f64) {
         if let Some(stream) = self.vector_tiles.get_mut(&id) {
@@ -237,17 +357,44 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             .is_none_or(|stream| stream.streaming.awaits(node))
     }
 
-    /// Tile `node` of vector tile layer `id` come from its task: uploaded by a coming frame within its budget
-    /// (`install_vector_tiles`), in place of one of the same node still waiting; false, dropped, when the layer no
-    /// longer waits for it (cancelled meanwhile)
-    pub fn vector_tile_arrived(&mut self, id: u32, node: u32, tile: ArrivedTile) -> bool {
+    /// Tile `node` of vector tile layer `id` as its task prepared it (`vector_tiles::task::run`, packed with its source
+    /// tile's bytes if asked), its patterns' places in the icon atlas (five numbers each; none natively): uploaded by a
+    /// coming frame within its budget (`install_vector_tiles`), in place of one of the same node still waiting; false,
+    /// dropped, when the layer no longer waits for it (cancelled meanwhile)
+    ///
+    /// # Errors
+    ///
+    /// The buffer is not a packed tile
+    pub fn vector_tile_arrived(
+        &mut self,
+        id: u32,
+        node: u32,
+        packed: Box<[u64]>,
+        places: Vec<f32>,
+    ) -> Result<bool, String> {
         if !self.awaits_vector_tile(id, node) {
-            return false;
+            return Ok(false);
         }
+
+        let source = Packed::read(&packed)?.source.map(std::sync::Arc::from);
+        let max_zoom = self.vector_tasks.get(&id).map_or(u8::MAX, |tasks| tasks.max_zoom);
+        let source_tile = self.vector_tiles.get(&id).map_or([0; 3], |stream| {
+            let (z, x, y) = key_tile(stream.streaming.tree().key(node));
+            let d = z.saturating_sub(max_zoom);
+
+            [u32::from(z - d), x >> d, y >> d]
+        });
+        let tile = ArrivedTile {
+            packed,
+            source: (source_tile, source),
+            places,
+            restyled: None,
+        };
+
         self.arrived_vector_tiles.retain(|&(l, n, _)| (l, n) != (id, node));
         self.arrived_vector_tiles.push_back((id, node, tile));
 
-        true
+        Ok(true)
     }
 
     /// New styles for the features of tile `node` of vector tile layer `id` if it waits for its upload (a style

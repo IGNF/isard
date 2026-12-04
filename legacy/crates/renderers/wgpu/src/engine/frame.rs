@@ -233,9 +233,8 @@ impl Engine {
         if let Some((terrain, _)) = &mut self.map.terrain {
             terrain.release_all();
         }
-        // After the draw, the vector tiles' requests sent (as Cesium sends its own)
-        #[cfg(target_arch = "wasm32")]
-        self.send_vector_tile_work();
+        // After the draw, the vector tiles' tasks started (as Cesium sends its requests)
+        self.map.dispatch_vector_tile_tasks();
 
         loading || tiles_waiting
     }
@@ -268,6 +267,9 @@ impl Engine {
     /// Uploads the vector tiles come from their tasks within the frame's budget (`Map::install_vector_tiles`), a frame
     /// asked for when some are left for the next one: the page draws a frame only when asked. Whether tiles still wait
     fn install_vector_tiles(&mut self) -> bool {
+        // The tiles the native threads finished first (the page hands its workers' over itself)
+        self.map.take_vector_tile_results(crate::host::now());
+
         let waiting = self
             .map
             .install_vector_tiles(&self.shared.memory, self.map.uploads_until);

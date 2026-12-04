@@ -1,10 +1,11 @@
 //! What isard asks of the outside world, and how the browser and a native application give it.
 //!
-//! - `ports`: the traits the other crates call, without knowing where they run: `Fetch` (the bytes at a URL) and
-//!   `Clock` (a wait). The others decided in `docs/contribute/target.md` (`Tasks`, `ImageDecode`, `Cache`) come with
-//!   their first user.
+//! - `ports`: the traits the other crates call, without knowing where they run: `Fetch` (the bytes at a URL), `Clock`
+//!   (a wait) and `Tasks` (work away from the frame's thread). The others decided in `docs/contribute/target.md`
+//!   (`ImageDecode`, `Cache`) come with their first user.
 //! - `web` (feature `web`): the browser's, from a page or a worker: `fetch` with the page's request rules, `setTimeout`.
-//! - `native` (feature `native`): HTTPS on the calling thread with a cache on disk, the thread's own sleep.
+//! - `native` (feature `native`): HTTPS on the calling thread with a cache on disk, the thread's own sleep, `Tasks` on
+//!   threads.
 //! - `url`: a URL resolved against the document holding it (a tileset's content, an OGC API's links).
 //!
 //! A crate that downloads takes an `impl Fetch`; the entry point (a WebAssembly module of `bindings/`, the native
@@ -20,6 +21,7 @@ pub mod web;
 
 pub use ports::clock::Clock;
 pub use ports::fetch::{Answer, Fetch, FetchError, IntoBytes, Priority, Request, Timeout};
+pub use ports::tasks::{Output, Task, Tasks};
 
 /// FNV-1a, 64 bits: the name of a cached answer's file natively, the fingerprint of a source's blank tiles
 #[must_use]

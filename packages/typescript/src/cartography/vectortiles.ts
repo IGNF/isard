@@ -137,6 +137,13 @@ export class VectorTiles {
         this.pool.broadcast(message);
       },
       request: (vz, vx, vy, work, signal) => this.request(vz, vx, vy, work, signal),
+      taskKey: () => {
+        const key = rendererKey(this.namespace, this.keys++);
+
+        this.renderers.push(key);
+
+        return key;
+      },
       renderer: (select, extra, again) => this.renderer(select, extra, { again }),
       loadSprites: (sprite) => this.loadSprites(sprite),
       addSprites: () => this.addSprites(),

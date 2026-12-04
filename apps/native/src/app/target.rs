@@ -4,6 +4,7 @@
 
 use isard_core::view::camera::Camera;
 use isard_graphic_engine::renderer::picking::Hit;
+use isard_layers::city::RoofMode;
 use isard_layers::vector_tiles::pick::PickedFeature;
 use isard_wgpu::Engine;
 
@@ -34,26 +35,15 @@ pub trait MapTarget {
     /// Streams the tiles of vector tile layer `id` (`Engine::set_vector_tile_loading`)
     fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, deepest: u8, reach: f64);
 
-    /// What the frames since the last call ask for the tiles of vector tile layer `id`: tiles to load, cancel, let go
-    fn take_vector_tile_work(&mut self, id: u32) -> isard_graphic_engine::streaming::Work;
+    /// Where the tiles of vector tile layer `id` are prepared (`Engine::set_vector_tile_tasks`)
+    fn set_vector_tile_tasks(&mut self, id: u32, tasks: Box<dyn isard_system::Tasks>);
 
-    /// A tile asked for failed to come: asked again later (`Engine::vector_tile_failed`)
-    fn vector_tile_failed(&mut self, id: u32, key: u32);
+    /// The style the tiles of vector tile layer `id` are prepared under: its layers drawn (JSON), its source's tile URL
+    /// and deepest level, its roofs (`Engine::set_vector_tile_style`)
+    fn set_vector_tile_style(&mut self, id: u32, layers: &str, source: (&str, u8), roofs: RoofMode);
 
-    /// Tile `key` of vector tile layer `id` as its thread prepared and packed it, with its source tile (level, column,
-    /// row) and that tile's bytes (None: kept already), uploaded by a coming frame (`Engine::vector_tile_arrived`);
-    /// false, dropped, if it is no longer wanted
-    fn vector_tile_arrived(
-        &mut self,
-        id: u32,
-        key: u32,
-        packed: Box<[u64]>,
-        source: ([u32; 3], Option<Box<[u8]>>),
-    ) -> bool;
-
-    /// Whether vector tile layer `id` keeps the bytes of source tile `source_tile` (level, column, row)
-    /// (`Engine::has_vector_tile_source`)
-    fn has_vector_tile_source(&mut self, id: u32, source_tile: [u32; 3]) -> bool;
+    /// Whether vector tiles are on their way: asked of their tasks, or come and not uploaded yet
+    fn vector_tiles_loading(&self) -> bool;
 
     /// Asks what is under a screen point (CSS pixels), within `radius` CSS pixels: the request's number, its answer
     /// a frame or two later (`take_pick`)
@@ -139,30 +129,16 @@ impl MapTarget for Engine {
         Engine::set_vector_tile_loading(self, id, first_level, deepest, reach);
     }
 
-    fn take_vector_tile_work(&mut self, id: u32) -> isard_graphic_engine::streaming::Work {
-        Engine::take_vector_tile_work(self, id)
+    fn set_vector_tile_tasks(&mut self, id: u32, tasks: Box<dyn isard_system::Tasks>) {
+        Engine::set_vector_tile_tasks(self, id, tasks);
     }
 
-    fn vector_tile_failed(&mut self, id: u32, key: u32) {
-        Engine::vector_tile_failed(self, id, key);
+    fn set_vector_tile_style(&mut self, id: u32, layers: &str, source: (&str, u8), roofs: RoofMode) {
+        Engine::set_vector_tile_style_natively(self, id, layers, source, roofs);
     }
 
-    fn vector_tile_arrived(
-        &mut self,
-        id: u32,
-        key: u32,
-        packed: Box<[u64]>,
-        (source_tile, source): ([u32; 3], Option<Box<[u8]>>),
-    ) -> bool {
-        // Its only error, a source tile not of three numbers, cannot happen with an array of three
-        matches!(
-            Engine::vector_tile_arrived(self, id, key, packed, &source_tile, source, Vec::new()),
-            Ok(true)
-        )
-    }
-
-    fn has_vector_tile_source(&mut self, id: u32, [z, x, y]: [u32; 3]) -> bool {
-        Engine::has_vector_tile_source(self, id, z, x, y)
+    fn vector_tiles_loading(&self) -> bool {
+        Engine::vector_tiles_loading(self)
     }
 
     fn request_pick(&mut self, x: f64, y: f64, radius: f64) -> u32 {

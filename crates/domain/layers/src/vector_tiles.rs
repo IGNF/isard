@@ -13,6 +13,8 @@
 //! - `pick`: a picked feature read from its source tile's bytes, kept engine-side with the tile
 //! - `prepare`: the task that prepares a tile for the engine in one call: read, styled, cut, made ready for the GPU
 //! - `packed`: a prepared tile in one buffer, handed to the engine in one call and read there without a copy
+//! - `task`: a tile asked of the `Tasks` port (its input, the style broadcast to the workers) and the one function
+//!   the workers and the native threads run
 
 pub mod cut;
 pub mod download;
@@ -24,3 +26,4 @@ pub mod prepare;
 pub mod rules;
 pub mod source;
 pub mod styles;
+pub mod task;
