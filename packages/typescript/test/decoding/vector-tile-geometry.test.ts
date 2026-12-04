@@ -8,6 +8,7 @@ import { vectorKind } from '../../src/style/vectorstyle.ts';
 import initVectorTiles from '../../src/wasm/isard_vector_tiles.js';
 import { unpacked } from './packed-tile.ts';
 import { type Fingerprint, fingerprint } from './vector-tile-geometry-fingerprint.ts';
+import { taskInput } from './vector-tile-task.ts';
 
 /** The characterization (`tests/fixtures/vector-tile-geometry.json`, recorded on the former TypeScript cut at main
  * 228724bc) */
@@ -40,20 +41,6 @@ const STATED = ['blocks', 'blockIndices', 'blockRanges'];
 const root = join(import.meta.dir, '../../../..');
 const fixture = JSON.parse(readFileSync(join(root, 'tests/fixtures/vector-tile-geometry.json'), 'utf8')) as Fixture;
 const gunzipped = (file: string) => new Uint8Array(gunzipSync(readFileSync(join(root, file))));
-
-/** A task's input as the engine makes it (`isard_layers::vector_tiles::task::VectorTileTask::to_bytes`: the style's
- * version and the tile's key, little-endian, the deepest level, the flags); breaks with it if the layout changes */
-const taskInput = ([z = 0, x = 0, y = 0]: number[], deepest: number, prism: boolean): Uint8Array => {
-  const input = new Uint8Array(14);
-  const view = new DataView(input.buffer);
-
-  view.setUint32(0, 1, true);
-  view.setBigUint64(4, (BigInt(z) << 58n) | (BigInt(x) << 29n) | BigInt(y), true);
-  input[12] = deepest;
-  input[13] = prism ? 1 : 0;
-
-  return input;
-};
 
 // The tiles served from their recordings, for this file only
 const realFetch = globalThis.fetch;
@@ -89,7 +76,7 @@ describe('the geometry of a vector tile, characterized (tests/fixtures/vector-ti
     const prepared = await tileVectors({
       type: 'vectors',
       key: 'k',
-      input: taskInput(c.at, fixture.deepest, c.prism),
+      input: taskInput(1, c.at, { deepest: fixture.deepest, prism: c.prism }),
       covered: c.covered,
       id: 1,
     });

@@ -1,8 +1,9 @@
 //! `Tasks`: work run away from the frame's thread (the page's workers, native threads). A task is input bytes and gives
-//! output bytes, its kind that of its host (one host per kind and layer: the vector tiles of one layer); tasks read a state every one of them shares (a style), sent once to each worker
-//! (`broadcast`, as MapLibre sends its workers the style's layers) rather than with each task. The affinity key sends
-//! the tasks of one key to the same worker, which keeps what it decoded for them (a source tile); natively it is
-//! ignored. Request limits, priorities and cancellation are decided by the caller (`streaming`), not here.
+//! output bytes. A task has no kind field: one host stands for one kind of task of one layer (the vector tiles of that
+//! layer), so the host knows which function to run. Tasks read a state every one of them shares (a style), sent once to
+//! each worker (`broadcast`, as MapLibre sends its workers the style's layers) rather than with each task. The affinity
+//! key sends the tasks of one key to the same worker, which keeps what it decoded for them (a source tile); natively it
+//! is ignored. Request limits, priorities and cancellation are decided by the caller (`streaming`), not here.
 
 use crate::Priority;
 
@@ -19,8 +20,10 @@ pub struct Task {
     pub priority: Priority,
 }
 
-/// A task's result, natively (`Tasks::finished`): its output, in 8-byte words so that the arrays it holds stay aligned
-/// for their numbers, or why it failed (a download, a malformed input)
+/// A task's result, natively (`Tasks::finished`): its output, or why it failed (a download, a malformed input). The
+/// output is in 8-byte words rather than bytes so that the arrays it holds (f64 points, u32 indices) stay aligned: the
+/// engine reads them in place (`Packed::read`), without copying them out, and a page's worker hands over the same
+/// buffer as a `BigUint64Array`
 pub type Output = Result<Box<[u64]>, String>;
 
 /// Where tasks run

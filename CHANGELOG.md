@@ -292,6 +292,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   queue and its `UPLOAD_MS`, `setVectorTileMesh` and its nineteen arguments, `setVectorTileFeatures`,
   `setVectorTilePoints`, the worker's per-array views (`preparedVectorTileArrays`).
 
+- The engine starts the tasks of a vector tile layer itself, through a `Tasks` port (`isard_system::ports::tasks`:
+  `broadcast`, `start`, `cancel`, `forget`, `finished`), after each frame's draw: on the page the basemap workers run
+  them (`setVectorTileTasks(id, host)`, the page's side only running each task on the worker of its source tile and
+  handing its result back), natively threads (`isard_system::native::threads::Threads`). The layer's style is
+  broadcast once to every worker (`setVectorTileStyle(id, layersJson, tiles, maxzoom, roofs)`, a version bumped by each
+  change, as MapLibre sends its workers the style's layers), each task naming its tile and that version in 14 bytes
+  (`isard_layers::vector_tiles::task::VectorTileTask`); the workers and the native threads run the same function
+  (`task::run`, `task::restyle`), the source tile's bytes travelling in the packed tile when the engine keeps none of
+  them. Deleted: `setVectorTileLoader` and the page's loader, `hasVectorTileSource`, the worker's `init` for
+  `vectors()`, the vector tiles module's `VectorStyle`, `prepareVectorTile`, `styleVectorTile` and `RoofMode` (now
+  `VectorTileTaskStyle`, `runVectorTileTask`, `styleVectorTileTask`), the native application's own threads.
+
 ### Fixed
 
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between

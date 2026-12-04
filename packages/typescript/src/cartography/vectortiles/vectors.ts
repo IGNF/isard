@@ -182,8 +182,15 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     return covered?.length ? { covered } : {};
   };
 
+  /** The style version each tile was cut or last restyled under: a tile arriving during a restyle is seen by both the
+   * restyle and its own task, and restyled once */
+  const styledUnder = new Map<number, number>();
+
   /** Asks the workers again for the styles of tile `id` under the current style; the tile's geometry stays */
   const restyleTile = async (id: number, tile: Tile) => {
+    if (styledUnder.get(id) === state.style) return;
+    styledUnder.set(id, state.style);
+
     const [z, x, y] = tile.source;
     const work: BasemapWork = {
       type: 'vectors',
@@ -230,6 +237,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
         return;
       }
       if (!vector.setTile(id, tile, answer.vectors, placed(answer.vectors.patterns))) return;
+      styledUnder.set(id, style);
       if (style !== state.style) await restyleTile(id, tile);
     } finally {
       if (inFlight.get(id) === controller) inFlight.delete(id);
@@ -250,6 +258,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
       inFlight.delete(id);
     },
     forget: (id) => {
+      styledUnder.delete(id);
       vector.forgetTile(id);
     },
   };

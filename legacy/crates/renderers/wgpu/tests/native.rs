@@ -2,7 +2,8 @@
 //! fetched through the host's network and decoded by its image decoder, over a relief drawn by a loader of the
 //! application, the camera tilted; blocks in the sun (an extrusion layer drawn through its draw list: the sun's depth,
 //! the frame, a translucent layer's two steps, picking); a vector style's blocks between its fills (its tiles' draws
-//! in the list, the same steps, their windows lit at night). Each picture compared with `data/native/<name>.png` as the
+//! in the list, the same steps, their windows lit at night); a vector tile layer's tiles through a faked `Tasks`. Each
+//! picture compared with `data/native/<name>.png` as the
 //! visual tests compare theirs (pixelmatch's color distance, the same threshold and share of pixels);
 //! `ISARD_NATIVE_UPDATE=1` writes the baseline. Without an adapter (no GPU, no software Vulkan such as lavapipe), the
 //! test says so and passes.
@@ -2791,4 +2792,102 @@ fn custom_layer_inputs() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("custom-layer-inputs", &frame);
+}
+
+/// The `Tasks` of a vector tile layer, faked: the tasks started kept for the test, which hands their results back
+#[derive(Clone, Default)]
+struct HeldTasks {
+    started: Rc<std::cell::RefCell<Vec<isard_system::Task>>>,
+    finished: Rc<std::cell::RefCell<Vec<(u32, isard_system::Output)>>>,
+}
+
+impl isard_system::Tasks for HeldTasks {
+    fn broadcast(&mut self, _version: u32, _state: &[u8]) {}
+
+    fn start(&mut self, task: isard_system::Task) {
+        self.started.borrow_mut().push(task);
+    }
+
+    fn cancel(&mut self, _id: u32) {}
+
+    fn forget(&mut self, _id: u32) {}
+
+    fn finished(&mut self) -> Vec<(u32, isard_system::Output)> {
+        std::mem::take(&mut self.finished.borrow_mut())
+    }
+}
+
+/// A vector tile layer's tiles through its `Tasks`: started after the first frame, the engine saying they are on their
+/// way while they are in flight (the application keeps drawing frames, `vector_tiles_loading`; natively the threads
+/// also ask for one as each ends, `Threads`' own test); their results, given back by the tasks, installed from the next
+/// frame on
+#[test]
+fn vector_tile_tasks() {
+    use isard_layers::vector_tiles::task::{self, TaskStyle, VectorTileTask};
+
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    // A background alone: each tile drawn without a source tile
+    let layers = r##"[{"id":"bg","type":"background","paint":{"background-color":"#336699"}}]"##;
+    let roofs = isard_layers::city::RoofMode::Data;
+    let tasks = HeldTasks::default();
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+
+    engine
+        .set_vector_style_layers(id, layers, &[])
+        .expect("its style layers");
+    engine.set_vector_tile_tasks(id, Box::new(tasks.clone()));
+    engine.set_vector_tile_style_natively(id, layers, ("https://tiles.test/{z}/{x}/{y}.pbf", 14), roofs);
+    engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
+    engine.set_camera(CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
+
+    // The frames start the tasks of the tiles they want after their draw, once the streaming's pause has passed
+    let start = std::time::Instant::now();
+
+    while tasks.started.borrow().is_empty() && start.elapsed().as_secs_f64() < 5.0 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        run_tasks();
+        engine.render();
+    }
+
+    let started = std::mem::take(&mut *tasks.started.borrow_mut());
+
+    assert!(!started.is_empty(), "the tiles in view asked of the tasks");
+    assert!(engine.vector_tiles_loading());
+    assert_eq!(engine.vector_tiles_drawn(id), Vec::<u32>::new());
+
+    // Their results, as a worker or a native thread makes them (`task::run`), given back by the tasks
+    let style = TaskStyle::read(TaskStyle::to_json(layers, "https://tiles.test/{z}/{x}/{y}.pbf", 14, roofs).as_bytes())
+        .expect("the style broadcast");
+    let results = started.iter().map(|t| {
+        let task = VectorTileTask::from_bytes(&t.input).expect("a vector tile task");
+        let (packed, _) = task::run((&style, task.version), &task, &[], &[]).expect("a background tile");
+
+        (t.id, Ok(packed.into_boxed_slice()))
+    });
+
+    tasks.finished.borrow_mut().extend(results);
+    // The next frame installs them within its upload budget, one at least, the others on the frames after
+    engine.render();
+    assert!(
+        !engine.vector_tiles_drawn(id).is_empty(),
+        "a tile installed by the next frame"
+    );
+    for _ in &started {
+        engine.render();
+    }
+
+    let mut drawn = engine.vector_tiles_drawn(id);
+    let mut asked: Vec<u32> = started.iter().map(|t| t.id).collect();
+
+    drawn.sort_unstable();
+    asked.sort_unstable();
+    assert_eq!(drawn, asked, "the tiles installed are those the tasks prepared");
+    assert!(!engine.vector_tiles_loading());
 }
