@@ -4,8 +4,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Clock } from '../../src/map/clock.ts';
-import type { ClockOptions } from '../../src/types.ts';
 import { sunPosition } from '../../src/map/time.api.ts';
+import type { ClockOptions } from '../../src/types.ts';
 import { dateOf } from '../../src/util/feature-time.ts';
 
 const fixture = (name: string) =>
