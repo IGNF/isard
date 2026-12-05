@@ -11,9 +11,9 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { VectorLayer, VectorSublayer } from '../cartography/vectors.ts';
+import type { VectorLayer } from '../cartography/vectors.api.ts';
 import type { RoofMode } from '../city/roofs.ts';
-import type { Style, StyleLayer } from '../style/vectorstyle.ts';
+import type { Json, Style, StyleLayer } from '../style/vectorstyle.ts';
 import type { Drape, Tiles3dOptions } from '../types.ts';
 import { MapContext, SwipeContext, useRank, useStableOptions, VectorTilesContext } from './context.ts';
 import { VectorTiles } from './VectorTiles.tsx';
@@ -36,9 +36,9 @@ export interface GeometryProps {
    * render to the next (`useMemo`) */
   drape?: Drape | undefined;
   /** Paint properties over the style's (`setPaintProperty`), by style layer id, or by style layer drawn once the style
-   * is loaded (a function of its id, kind, source layer): compared by value, only those changed sent; one taken out
+   * is loaded (a function of the style layer): compared by value, only those changed sent; one taken out
    * keeps its last value */
-  paint?: Paint | ((layer: VectorSublayer) => Record<string, unknown> | undefined);
+  paint?: Paint | ((layer: StyleLayer) => Record<string, Json> | undefined);
   /** Shown (default true) */
   visible?: boolean;
   /** Its place among the layers of the components (as `<Layer order>`) */
@@ -54,14 +54,14 @@ export interface VectorGeometryProps extends GeometryProps {
 }
 
 /** Paint properties by style layer id */
-type Paint = Record<string, Record<string, unknown>>;
+type Paint = Record<string, Record<string, Json>>;
 
 /** The paint properties of `next` that differ from those of `sent`, as `[layer, name, value]` */
-const changed = (sent: Paint | undefined, next: Paint | undefined): [layer: string, name: string, value: unknown][] =>
+const changed = (sent: Paint | undefined, next: Paint | undefined): [layer: string, name: string, value: Json][] =>
   Object.entries(next ?? {}).flatMap(([layer, properties]) =>
     Object.entries(properties)
       .filter(([name, value]) => JSON.stringify(sent?.[layer]?.[name]) !== JSON.stringify(value))
-      .map(([name, value]): [string, string, unknown] => [layer, name, value]),
+      .map(([name, value]): [string, string, Json] => [layer, name, value]),
   );
 
 const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps, 'ref'>>(function Geometry(
@@ -134,7 +134,7 @@ const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps
         if (!wait.live) return;
         apply(
           Object.fromEntries(
-            layer.layers.flatMap((l) => {
+            layer.getStyle().layers.flatMap((l) => {
               const properties = paint(l);
 
               return properties ? [[l.id, properties]] : [];
@@ -176,7 +176,7 @@ const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps
 /**
  * The fills, lines and buildings of the vector tiles around (`<VectorTiles>`) drawn as geometry on the globe and the
  * relief (`VectorTiles.vectors`): sharp at any zoom and pitch, restyled by `paint` without cutting the tiles again,
- * picked by feature (`map.pickFeature`). The ref and `onLayer` give its handle (`VectorLayer`: `layers`, `featureAt`,
+ * picked by feature (`map.pickFeature`). The ref and `onLayer` give its handle (`VectorLayer`: `getStyle`, `featureAt`,
  * `ready`)
  */
 export const Geometry = GeometryComponent as (props: GeometryProps) => ReactNode;

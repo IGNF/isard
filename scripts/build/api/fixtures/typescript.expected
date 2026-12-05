@@ -236,3 +236,122 @@ export interface GeoMapSettings {
   /** The ink */
   ink?: string;
 }
+
+── packages/typescript/src/cartography/vectortiles/styles.api.ts
+// Made by `bun run api` from crates/domain/layers/data/vector-styles.json: not to edit
+import type { Style } from '../../style/vectorstyle.ts';
+
+/** Credits of some styles */
+export const SOME_ATTRIBUTION = "<a href=\"https://example.org\">Example</a>";
+
+/** Some styles */
+export const SOME_STYLES = {
+  light: "https://example.org/light.json",
+} as const;
+
+/** Vector basemaps by name (see `BasemapName`) */
+export const VECTOR_BASEMAPS = {
+  'some-light': SOME_STYLES.light,
+} as const;
+
+/** The credits of a known style: SOME_STYLES */
+export const styleAttribution = (style: string | Style): string | undefined => {
+  if (typeof style !== 'string') return undefined;
+  if (Object.values(SOME_STYLES).some((s) => s === style)) return SOME_ATTRIBUTION;
+
+  return undefined;
+};
+
+── packages/typescript/src/cartography/vectors.api.ts
+// Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
+/** The layers made by another object than the map, declared in Rust: their options, their companions, their class
+ * over its hand-written base (`vectors.ts`) */
+
+import type { RoofMode } from '../city/roofs.ts';
+import type { Tiles3dLayer } from '../city/tiles3d.ts';
+import type { GeoMap } from '../map.ts';
+import type { VectorTiles } from './vectortiles.ts';
+import { sendDrape } from '../layers/layers.ts';
+import type { Json, StyleLayer } from '../style/vectorstyle.ts';
+import type { Drape, Placement, Tiles3dOptions } from '../types.ts';
+import type { Engine } from '../wasm/isard_webgpu.js';
+import { VectorLayerBase } from './vectors.ts';
+
+/** What `vectors` takes */
+export interface VectorsOptions extends Placement {
+  /** Its walls' windows */
+  facades?: boolean;
+}
+
+/** Its companions, by hand */
+export abstract class VectorLayerCompanionsApi {
+  /** A property changed */
+  abstract restyled(): void;
+  /** Its 3D buildings' windows */
+  abstract setFacades(facades: boolean): void;
+}
+
+/** A style's tiles drawn as geometry */
+export class VectorLayer extends VectorLayerBase {
+  /** Its walls' windows */
+  private facades: boolean;
+  /** The paint properties set, by style layer (`setPaintProperty`), sent again to an engine made anew */
+  private readonly paint = new Map<string, Record<string, Json>>();
+
+  /** @internal Made and placed by its maker (`VectorTiles.vectors`) */
+  constructor(map: GeoMap, tiles: VectorTiles, options: VectorsOptions) {
+    super(map, tiles, options);
+    this.facades = options.facades ?? false;
+  }
+
+  /** Its walls' windows */
+  setFacades(facades: boolean): void {
+    this.facades = facades;
+    if (this.id >= 0) this.map.engine.setFacades(this.id, facades);
+    this.host.setFacades(facades);
+    this.map.requestRender();
+  }
+
+  /** Its walls' windows */
+  getFacades(): boolean {
+    return this.facades;
+  }
+
+  /** A paint property */
+  setPaintProperty(layer: string, name: string, value: Json): void {
+    this.checkStyleLayer(layer);
+    this.paint.set(layer, { ...this.paint.get(layer), [name]: value });
+    this.propertiesChanged();
+    if (this.styleSent()) this.map.engine.setVectorPaintProperty(this.id, layer, name, JSON.stringify(value));
+    this.host.restyled();
+    this.map.requestRender();
+  }
+
+  /** Property `name` of the paint of style layer `layer`: as set (`setPaintProperty`), else as the style has it;
+   * undefined: its default */
+  getPaintProperty(layer: string, name: string): Json | undefined {
+    return this.propertyOf(this.paint.get(layer), 'paint', layer, name);
+  }
+
+  /** @internal Its settings to the engine (a layer created, on an engine made anew too) */
+  protected applySettings(engine: Engine, id: number): void {
+    engine.setFacades(id, this.facades);
+  }
+
+  /** @internal The properties set, to the engine once the style is there; those of a style layer no longer drawn
+   * reported */
+  protected applyProperties(engine: Engine, id: number): void {
+    this.paint.forEach((set, layer) => {
+      if (!this.drawsStyleLayer(layer)) return;
+      Object.entries(set).forEach(([name, value]) => {
+        engine.setVectorPaintProperty(id, layer, name, JSON.stringify(value));
+      });
+    });
+  }
+
+  /** @internal The properties set to style layer `layer`, by group */
+  protected propertiesSet(layer: string): Record<'paint', Record<string, Json>> {
+    return { paint: this.paint.get(layer) ?? {} };
+  }
+}
+

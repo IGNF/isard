@@ -8,7 +8,7 @@
 pub mod rules;
 
 use crate::ports::clock::Clock;
-use crate::ports::fetch::{Fetch, FetchError, Request, has_body};
+use crate::ports::fetch::{Fetch, FetchError, IntoBytes, Request, has_body};
 use std::time::Duration;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -41,6 +41,13 @@ impl Browser {
     #[must_use]
     pub const fn new(signal: Option<web_sys::AbortSignal>) -> Self {
         Self { signal }
+    }
+}
+
+impl IntoBytes for js_sys::Uint8Array {
+    /// Copied into the module's memory
+    fn into_bytes(self) -> Vec<u8> {
+        self.to_vec()
     }
 }
 

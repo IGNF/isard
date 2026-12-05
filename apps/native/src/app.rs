@@ -2,7 +2,6 @@
 //! page drives it: a frame asked for when the engine or a gesture needs one (`redraw`), drawn at most once per display
 //! refresh, the engine's tasks run as answers come in.
 
-mod buildings;
 mod controls;
 mod images;
 mod labels;
@@ -15,6 +14,7 @@ mod profile;
 #[cfg(target_os = "ios")]
 mod scene;
 mod target;
+mod vectors;
 
 use controls::Controls;
 use isard_system::native::{Network, cache_folder};

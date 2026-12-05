@@ -5,9 +5,9 @@ import { LAMP_HEAD, lampModel } from '../../city/meshes/furniture.ts';
 import type { ModelLayer } from '../../city/models.ts';
 import type { StyleLayer } from '../../style/vectorstyle.ts';
 import type { Placement } from '../../types.ts';
+import { isStreet } from './companions.ts';
 import type { VectorTilesContext } from './context.ts';
 import { placed } from './placed.ts';
-import { isStreet } from './vectors.ts';
 
 /** Metres around the ground under the camera where every lamp is drawn at zoom 17 (twice as far a zoom level out);
  * past them, fewer and fewer */

@@ -16,7 +16,7 @@ circles, fills) gets its getter from the generator (`generated-api`, step 2), ev
 hand-written base class `FeatureLayer`, is not generated yet. The steps also say what the generated getter must do.
 
 1. **Read the object's copy**, never the engine. If the value is kept nowhere in the object (a closure of the factory,
-   `state.own` in `cartography/vectortiles/vectors.ts`), first move it into a private field of the class.
+   `state.own` in `cartography/vectortiles/companions.ts`), first move it into a private field of the class.
 2. **Return a frozen copy** if the value is an object or an array:
    ```ts
    getStyle(): Readonly<FillStyle> {

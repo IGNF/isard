@@ -148,6 +148,9 @@ enum Space {
     Lab,
 }
 
+/// How long before a `step` stop on the zoom its curve still has the former value (`Expression::zoom_stops`)
+const STEP_BEFORE: f64 = 0.01;
+
 /// A compiled expression (or legacy function, or literal)
 #[derive(Debug)]
 pub struct Expression(Node);
@@ -783,6 +786,31 @@ impl Expression {
         self.0.evaluate(ctx, &mut Vec::new())
     }
 
+    /// The zooms a value of the zoom alone is sampled at to follow it as a curve, linear between them: its
+    /// `interpolate` stops, its `step` stops and just before each, and each whole zoom between the first and the last
+    /// (0 alone for a constant). An exponential or cubic interpolation is followed linearly between whole zooms
+    #[must_use]
+    pub fn zoom_stops(&self) -> Vec<f64> {
+        let mut zooms = Vec::new();
+
+        self.0.zoom_stops(&mut zooms);
+        zooms.retain(|z| z.is_finite());
+
+        let (low, high) = zooms
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), &z| (l.min(z), h.max(z)));
+
+        if zooms.is_empty() {
+            zooms.push(0.0);
+        } else {
+            zooms.extend((low.ceil() as i32..=high.floor() as i32).map(f64::from));
+        }
+        zooms.sort_by(f64::total_cmp);
+        zooms.dedup();
+
+        zooms
+    }
+
     /// Whether it reads the zoom (a filter that does holds at some zooms only)
     #[must_use]
     pub fn reads_zoom(&self) -> bool {
@@ -1111,13 +1139,28 @@ impl Node {
 
     /// Whether it or one of its parts is one `test` takes
     fn any(&self, test: &dyn Fn(&Node) -> bool) -> bool {
+        test(self) || self.parts().into_iter().any(|p| p.any(test))
+    }
+
+    /// The zooms of its `interpolate` and `step` stops on the zoom, anywhere in it (a step's also just before it)
+    fn zoom_stops(&self, zooms: &mut Vec<f64>) {
+        match self {
+            Node::Interpolate(_, _, input, stops) if matches!(**input, Node::Zoom) => {
+                zooms.extend(stops.iter().map(|(z, _)| z));
+            }
+            Node::Step(input, _, stops) if matches!(**input, Node::Zoom) => {
+                zooms.extend(stops.iter().flat_map(|(z, _)| [z - STEP_BEFORE, *z]));
+            }
+            _ => {}
+        }
+        self.parts().into_iter().for_each(|p| p.zoom_stops(zooms));
+    }
+
+    /// The expressions it is made of
+    fn parts(&self) -> Vec<&Node> {
         use Node as E;
 
-        if test(self) {
-            return true;
-        }
-
-        let parts: Vec<&Node> = match self {
+        match self {
             E::Literal(_) | E::Zoom | E::Get(_) | E::Has(_) | E::NotHas(_) | E::Id | E::GeometryType | E::Var(_) => {
                 Vec::new()
             }
@@ -1158,9 +1201,7 @@ impl Node {
             E::Interpolate(_, _, input, stops) => [&**input].into_iter().chain(stops.iter().map(|(_, v)| v)).collect(),
             E::Slice(a, b, c) | E::IndexOf(a, b, c) => [&**a, &**b].into_iter().chain(c.as_deref()).collect(),
             E::Let(values, body) => values.iter().chain([&**body]).collect(),
-        };
-
-        parts.into_iter().any(|p| p.any(test))
+        }
     }
 }
 

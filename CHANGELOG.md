@@ -266,6 +266,75 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `bun run perf:main` holds one core busy (`yes`) during every run of both sides, to keep the CPU clock of Apple Silicon
   constant: an idle machine clocked down and read more main-thread ms/frame for a branch that removed background work.
 
+- A vector basemap's style is loaded in Rust, in one engine call, as the native application loads it
+  (`isard_layers::maplibre_style::load`): the style and its source's TileJSON fetched through the `Fetch` port, its
+  first vector source resolved, its raster sources and its layers kept as before; only the archived sources (PMTiles,
+  MBTiles) are still read by the page. The native application reads its source's tiles and deepest level from the
+  style instead of a TileJSON URL of its own. Checked against the former loader on the recorded styles
+  (`crates/domain/layers/data/vector-style-sources.json`).
+
+- `vectors()`'s style layers are read by the engine, from the style itself, into rules whose values of the zoom
+  (opacity, `line-cap`, `line-join`, `line-miter-limit`, `*-translate`, `line-dasharray`) are curves evaluated at each
+  frame's zoom (`isard_data::style::layer::LayerRule`, read by `isard_layers::maplibre_style::rule`): they follow the
+  camera smoothly, no longer sent again by the page every tenth of a zoom level, and a zoom-dependent opacity is
+  linear between all of its stops instead of four. One engine call, `setVectorStyleLayers(id, layersJson, lit)`, and
+  `setVectorLayerShown(id, shown, draped)` replace `setVectorSublayers`' eleven arrays. Which lines glow at night is
+  said by the engine (`isard_layers::vector_tiles::rules::is_street`) unless `streets` is given; `isStreet` asks it
+  (a map must have loaded the engine). `VectorSublayer` and `dashes` are gone; `VectorGeometry`'s `paint` function takes a `StyleLayer`. Checked against the
+  former TypeScript reading on Positron, Liberty, PLAN IGN grey and a closed network
+  (`crates/domain/layers/data/vector-layer-rules.json`).
+
+- A vector tile comes to the engine in one call (`vectorTileArrived`): the basemap worker packs what it prepared into
+  one buffer (`isard_layers::vector_tiles::packed`), the page hands it over as it is, and the engine uploads the
+  tiles waiting within the frame's upload budget (`renderer::frame::UPLOAD_MS`), a tile whose source bytes were let go
+  asked for again there; the native application's threads hand theirs over the same way. Deleted: the page's upload
+  queue and its `UPLOAD_MS`, `setVectorTileMesh` and its nineteen arguments, `setVectorTileFeatures`,
+  `setVectorTilePoints`, the worker's per-array views (`preparedVectorTileArrays`).
+
+- The engine starts the tasks of a vector tile layer itself, through a `Tasks` port (`isard_system::ports::tasks`:
+  `broadcast`, `start`, `cancel`, `forget`, `finished`), after each frame's draw: on the page the basemap workers run
+  them (`setVectorTileTasks(id, host)`, the page's side only running each task on the worker of its source tile and
+  handing its result back), natively threads (`isard_system::native::threads::Threads`). The layer's style is
+  broadcast once to every worker (`setVectorTileStyle(id, layersJson, tiles, maxzoom, roofs)`, a version bumped by each
+  change, as MapLibre sends its workers the style's layers), each task naming its tile and that version in 14 bytes
+  (`isard_layers::vector_tiles::task::VectorTileTask`); the workers and the native threads run the same function
+  (`task::run`, `task::restyle`), the source tile's bytes travelling in the packed tile when the engine keeps none of
+  them. Deleted: `setVectorTileLoader` and the page's loader, `hasVectorTileSource`, the worker's `init` for
+  `vectors()`, the vector tiles module's `VectorStyle`, `prepareVectorTile`, `styleVectorTile` and `RoofMode` (now
+  `VectorTileTaskStyle`, `runVectorTileTask`, `styleVectorTileTask`), the native application's own threads.
+
+- A vector layer's restyle is held by the engine (`isard_layers::vector_tiles::layer`): `setPaintProperty` and
+  `setLayoutProperty` go to the engine, which says what each change asks (the rules alone, its tiles' styles alone, a
+  new cut), broadcasts the style's next version and restyles its tiles by tasks of their styles alone, a tile in
+  flight under the former style restyled once there; the page no longer keeps its tiles nor their tasks' input. Their
+  value is typed `Json` (was `unknown`; `null` takes a property back to its default). Engine exports
+  `setVectorStyleLayers`, `setVectorTileStyle`, `setVectorTileStyles`, `forgetVectorTiles` and the vector tiles
+  module's `styleVectorTileTask` removed for `setVectorTileLayer`, `setVectorPaintProperty`,
+  `setVectorLayoutProperty`, `vectorTileKeys`.
+
+- `VectorLayer` (`vectorTiles().vectors()`) is declared in Rust (`isard_layers::vector_tiles::api`) and generated
+  (`cartography/vectors.api.ts`) over a hand-written base, as the feature layers: its options (`VectorsOptions`), its
+  settings with their getters (`setFacades`/`getFacades`, `setDrape`/`getDrape`), the style properties by style layer
+  with their getters, as MapLibre's (`getPaintProperty`, `getLayoutProperty`: as set, else as the style has it); its
+  draped raster, 3D buildings and the page's side of its tasks behind a companions class written by hand
+  (`VectorLayerCompanionsApi`, declared in Rust). Migration: `layer.layers` → `layer.getStyle().layers`,
+  `layer.tileKeys` → `layer.getTileKeys()`; `VectorSublayer` and `map.addVectorLayer` are gone.
+
+- The known vector styles and their credits (`OPENFREEMAP_STYLES`, `PLAN_STYLES`, `VECTOR_BASEMAPS`,
+  `OPENFREEMAP_ATTRIBUTION`, `IGN_ATTRIBUTION`, `styleAttribution`) are written once, in a data file
+  (`crates/domain/layers/data/vector-styles.json`) read by Rust (`isard_layers::vector_tiles::known_styles`, the native
+  application's basemap) and generated as the SDK's constants (`cartography/vectortiles/styles.api.ts`); their names
+  and values are unchanged.
+
+- The native application draws its buildings through the page's vector layer: a basemap known by name and the style
+  layers its options keep (`VectorsOptions`, as `vectors({ layers, roofs })`), read into the layer by
+  `isard_layers::vector_tiles::layer::VectorTileLayer::of_style` (its first level from the style layers' `minzoom`,
+  its deepest level `vector_tiles::source::OVERZOOM_LEVEL`), its threads running the steps the page's workers run
+  (`vector_tiles::task::download_and_run`). The engine export `setVectorTileLoading(id, firstLevel, maxzoom, reach)`
+  takes the source's deepest level and cuts past it down to the overzoom level itself (was the deepest level drawn).
+  Deleted: `apps/native/src/app/buildings.rs`, the page's and the application's copies of the overzoom level, the
+  application's source first level and style layers' filter.
+
 ### Fixed
 
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between

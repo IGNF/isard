@@ -5,6 +5,12 @@
  * - feature layer: a class with `method` (lines, circles, fills): what its constructor takes first (`deps`), its
  *   options and style, its creation's options, the engine's calls adding and replacing its geometry, the engine calls
  *   of its fields
+ * - layer: a class with `layer` (the vector layer), made by another object than the map and reading no data: what its
+ *   constructor takes first (`deps`), its options, its settings (a method `setting = "<name>"`: the value kept, its
+ *   getter, the engine call `engine` or the function `convert` sending it), its properties by key (a method
+ *   `keyed = "<group>"` taking `(key, name, value)`: each key's values kept by group, its getter, the engine call
+ *   sending the value as JSON text), the method of its companions each change calls (`companion`), and its companions:
+ *   the host `companions` names, written by hand in TypeScript
  * - setting: a field of a struct with `settings` (the camera's limits, the background): a setter, a getter where the
  *   map keeps the value as given, the engine's call, the option the bindings take again
  * - service: a `function` of the services module (`module = "services"`) reading an answer, the SDK's function `name`:
@@ -12,7 +18,7 @@
  *   their `default`), how the answer crosses (`encoding`), the record it returns; and the records and unions those name
  */
 
-import { type Context, type Flat, flatOf, moduleApi, type Output, optionParams } from 'wasm-facade';
+import { type Context, type Flat, flatOf, type Host, hosts, moduleApi, type Output, optionParams } from 'wasm-facade';
 import {
   type Api,
   type Call,
@@ -21,8 +27,10 @@ import {
   type Field,
   lowerFirst,
   type Param,
+  type Signature,
   structOf,
   text,
+  tsType,
   upperFirst,
 } from './model.ts';
 
@@ -51,6 +59,48 @@ export interface FeatureLayer {
   rows: string;
   add: Call & { name: string };
   set: Call & { name: string };
+}
+
+/** A setting of a layer: a value kept, its setter and getter, how it reaches the engine */
+export interface LayerSetting {
+  doc: string;
+  /** Its name in TypeScript (`facades`), its setter's and getter's (`setFacades`, `getFacades`) */
+  name: string;
+  setter: string;
+  getter: string;
+  param: string;
+  type: string;
+  /** Its value before any change, a TypeScript literal (`default`), else the option of that name as given */
+  default: string | undefined;
+  /** The engine call taking `(id, value)`, or the function taking `(engine, id, value)` (`convert`) */
+  engine: string | undefined;
+  convert: string | undefined;
+  /** The companions' method told of the new value */
+  companion: string | undefined;
+}
+
+/** Properties of a layer set by key (MapLibre's `setPaintProperty(layer, name, value)`), kept by group */
+export interface LayerKeyed {
+  doc: string;
+  /** The group (`paint`), its setter's and getter's names (`setPaintProperty`, `getPaintProperty`) */
+  group: string;
+  setter: string;
+  getter: string;
+  /** The engine call taking `(id, key, name, value as JSON text)` */
+  engine: string;
+  /** The companions' method told of a change */
+  companion: string | undefined;
+}
+
+export interface LayerClass {
+  name: string;
+  doc: string;
+  deps: Dependency[];
+  options: Declared;
+  settings: LayerSetting[];
+  keyed: LayerKeyed[];
+  /** Its companions, written by hand (the host `companions` names) */
+  companions: Host;
 }
 
 export interface Setting {
@@ -91,6 +141,7 @@ export interface ModuleFunction {
 export interface Model {
   api: Api;
   featureLayers: FeatureLayer[];
+  layers: LayerClass[];
   settings: Setting[];
   /** The services, and the declarations of their module (`module = "services"`) */
   moduleFunctions: ModuleFunction[];
@@ -132,6 +183,62 @@ const featureLayers = (api: Api): FeatureLayer[] =>
       };
     })
     .sort((a, b) => a.method.localeCompare(b.method));
+
+const layerSetting = (api: Api, layer: string, method: Signature): LayerSetting => {
+  const name = String(method.api.setting);
+  const param = method.params?.[0];
+
+  if (!param || method.params?.length !== 1) throw new Error(`api: ${layer}.${method.name} (setting) takes one value`);
+
+  return {
+    doc: method.doc,
+    name,
+    setter: camel(method.name),
+    getter: `get${upperFirst(name)}`,
+    param: camel(param.name),
+    type: text(param.api?.ts) ?? tsType(api, param.type),
+    default: text(method.api.default),
+    engine: text(method.api.engine),
+    convert: text(method.api.convert),
+    companion: text(method.api.companion),
+  };
+};
+
+const layerKeyed = (layer: string, method: Signature): LayerKeyed => {
+  const group = String(method.api.keyed);
+  const engine = text(method.api.engine);
+
+  if (method.params?.length !== 3) throw new Error(`api: ${layer}.${method.name} (keyed) takes (key, name, value)`);
+  if (!engine) throw new Error(`api: ${layer}.${method.name} (keyed) needs its engine call`);
+
+  return {
+    doc: method.doc,
+    group,
+    setter: camel(method.name),
+    getter: camel(method.name.replace(/^set_/, 'get_')),
+    engine,
+    companion: text(method.api.companion),
+  };
+};
+
+const layers = (api: Api): LayerClass[] =>
+  api.items
+    .filter((item) => item.kind === 'class' && item.api.layer)
+    .map((declared) => {
+      const companions = hosts(api).find((h) => h.name === text(declared.api.companions));
+
+      if (!companions) throw new Error(`api: ${declared.name}'s companions: no host ${declared.api.companions}`);
+
+      return {
+        name: declared.name,
+        doc: declared.doc,
+        deps: declared.deps ?? [],
+        options: structOf(api, String(declared.api.options)),
+        settings: (declared.methods ?? []).filter((m) => m.api.setting).map((m) => layerSetting(api, declared.name, m)),
+        keyed: (declared.methods ?? []).filter((m) => m.api.keyed).map((m) => layerKeyed(declared.name, m)),
+        companions,
+      };
+    });
 
 const settings = (api: Api): Setting[] =>
   api.items
@@ -188,6 +295,7 @@ export const modelOf = (api: Api): Model => {
   return {
     api,
     featureLayers: featureLayers(api),
+    layers: layers(api),
     settings: settings(api),
     moduleFunctions: moduleFunctions(services),
     services,

@@ -1,10 +1,10 @@
-//! What the application's layers (the buildings, the labels) ask of the map, whatever draws it: wgpu's engine
+//! What the application's layers (its vector layer, the labels) ask of the map, whatever draws it: wgpu's engine
 //! (`isard_wgpu::Engine`, its methods as they are) or the map on Metal (`metal::Drawing`, through `isard-engine`'s API).
 //! The same signatures as the engine's, so that the layers are written once
 
 use isard_core::view::camera::Camera;
-use isard_data::style::TileStyles;
 use isard_graphic_engine::renderer::picking::Hit;
+use isard_layers::vector_tiles::layer::VectorTileLayer;
 use isard_layers::vector_tiles::pick::PickedFeature;
 use isard_wgpu::Engine;
 
@@ -22,82 +22,24 @@ pub trait MapTarget {
     /// An empty layer of vector tiles; its id
     fn add_vector_tiles(&mut self) -> Result<u32, String>;
 
-    /// The style layers of vector tile layer `id` (`Engine::set_vector_sublayers`)
-    #[expect(clippy::too_many_arguments, reason = "the engine's API, as the page gives it")]
-    fn set_vector_sublayers(
-        &mut self,
-        id: u32,
-        kinds: &[u8],
-        zooms: &[f64],
-        visible: &[u8],
-        dashes: &[f32],
-        opacities: &[f32],
-        caps: &[u8],
-        lit: &[u8],
-        joins: &[f32],
-        translates: &[f32],
-        patterned: &[u8],
-    );
-
     /// The camera as set or moved
     fn camera_as_moved(&self) -> Camera;
 
     /// Streams the tiles of vector tile layer `id` (`Engine::set_vector_tile_loading`)
-    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, deepest: u8, reach: f64);
+    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, max_zoom: u8, reach: f64);
 
-    /// What the frames since the last call ask for the tiles of vector tile layer `id`: tiles to load, cancel, let go
-    fn take_vector_tile_work(&mut self, id: u32) -> isard_graphic_engine::streaming::Work;
+    /// Where the tiles of vector tile layer `id` are prepared (`Engine::set_vector_tile_tasks`)
+    fn set_vector_tile_tasks(&mut self, id: u32, tasks: Box<dyn isard_system::Tasks>);
 
-    /// A tile asked for failed to come: asked again later (`Engine::vector_tile_failed`)
-    fn vector_tile_failed(&mut self, id: u32, key: u32);
-
-    /// Installs a tile made ready (`Engine::set_vector_tile_mesh`); false, nothing installed, if it is no longer
-    /// wanted
+    /// The style of vector tile layer `id` (`Engine::set_vector_tile_layer_natively`)
     ///
     /// # Errors
     ///
-    /// A buffer past the GPU's limits
-    #[expect(clippy::too_many_arguments, reason = "the engine's API, as the page gives it")]
-    fn set_vector_tile_mesh(
-        &mut self,
-        id: u32,
-        key: u32,
-        points: &[f64],
-        ring_start: &[u32],
-        polygon_start: &[u32],
-        polygon_feature: &[u32],
-        fill_start: &[u32],
-        vertices: &[u8],
-        indices: &[u32],
-        fill_ranges: &[u32],
-        prism: bool,
-        pieces: &[u8],
-        line_table: &[f32],
-        line_ranges: &[u32],
-        blocks: &[u8],
-        block_indices: &[u32],
-        block_ranges: &[u32],
-        bounds: &[f64],
-        feature_sublayer: &[u16],
-    ) -> Result<bool, String>;
+    /// A style layer is not drawn as vectors
+    fn set_vector_tile_layer(&mut self, id: u32, layer: VectorTileLayer) -> Result<(), String>;
 
-    /// The styles of tile `key`'s features of vector tile layer `id`, without patterns
-    fn set_vector_tile_styles(&mut self, id: u32, key: u32, styles: &TileStyles);
-
-    /// Whether vector tile layer `id` keeps the bytes of source tile `source_tile` (level, column, row)
-    /// (`Engine::has_vector_tile_source`)
-    fn has_vector_tile_source(&mut self, id: u32, source_tile: [u32; 3]) -> bool;
-
-    /// What tells the features of tile `key` of vector tile layer `id` apart for the picking: its source tile, that
-    /// tile's bytes (None: kept already), the source layers read, each feature's layer and index there
-    /// (`Engine::set_vector_tile_features`); false when neither the tile nor its source is there
-    fn set_vector_tile_features(
-        &mut self,
-        tile: (u32, u32),
-        source: ([u32; 3], Option<Box<[u8]>>),
-        layer_names: Vec<String>,
-        features: &[u32],
-    ) -> bool;
+    /// Whether vector tiles are on their way: asked of their tasks, or come and not uploaded yet
+    fn vector_tiles_loading(&self) -> bool;
 
     /// Asks what is under a screen point (CSS pixels), within `radius` CSS pixels: the request's number, its answer
     /// a frame or two later (`take_pick`)
@@ -171,107 +113,24 @@ impl MapTarget for Engine {
         Engine::add_vector_tiles(self)
     }
 
-    fn set_vector_sublayers(
-        &mut self,
-        id: u32,
-        kinds: &[u8],
-        zooms: &[f64],
-        visible: &[u8],
-        dashes: &[f32],
-        opacities: &[f32],
-        caps: &[u8],
-        lit: &[u8],
-        joins: &[f32],
-        translates: &[f32],
-        patterned: &[u8],
-    ) {
-        Engine::set_vector_sublayers(
-            self, id, kinds, zooms, visible, dashes, opacities, caps, lit, joins, translates, patterned,
-        );
-    }
-
     fn camera_as_moved(&self) -> Camera {
         Engine::camera_as_moved(self)
     }
 
-    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, deepest: u8, reach: f64) {
-        Engine::set_vector_tile_loading(self, id, first_level, deepest, reach);
+    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, max_zoom: u8, reach: f64) {
+        Engine::set_vector_tile_loading(self, id, first_level, max_zoom, reach);
     }
 
-    fn take_vector_tile_work(&mut self, id: u32) -> isard_graphic_engine::streaming::Work {
-        Engine::take_vector_tile_work(self, id)
+    fn set_vector_tile_tasks(&mut self, id: u32, tasks: Box<dyn isard_system::Tasks>) {
+        Engine::set_vector_tile_tasks(self, id, tasks);
     }
 
-    fn vector_tile_failed(&mut self, id: u32, key: u32) {
-        Engine::vector_tile_failed(self, id, key);
+    fn set_vector_tile_layer(&mut self, id: u32, layer: VectorTileLayer) -> Result<(), String> {
+        Engine::set_vector_tile_layer_natively(self, id, layer)
     }
 
-    fn set_vector_tile_mesh(
-        &mut self,
-        id: u32,
-        key: u32,
-        points: &[f64],
-        ring_start: &[u32],
-        polygon_start: &[u32],
-        polygon_feature: &[u32],
-        fill_start: &[u32],
-        vertices: &[u8],
-        indices: &[u32],
-        fill_ranges: &[u32],
-        prism: bool,
-        pieces: &[u8],
-        line_table: &[f32],
-        line_ranges: &[u32],
-        blocks: &[u8],
-        block_indices: &[u32],
-        block_ranges: &[u32],
-        bounds: &[f64],
-        feature_sublayer: &[u16],
-    ) -> Result<bool, String> {
-        Engine::set_vector_tile_mesh(
-            self,
-            id,
-            key,
-            points,
-            ring_start,
-            polygon_start,
-            polygon_feature,
-            fill_start,
-            vertices,
-            indices,
-            fill_ranges,
-            prism,
-            pieces,
-            line_table,
-            line_ranges,
-            blocks,
-            block_indices,
-            block_ranges,
-            bounds,
-            feature_sublayer,
-        )
-    }
-
-    fn set_vector_tile_styles(&mut self, id: u32, key: u32, styles: &TileStyles) {
-        Engine::set_vector_tile_styles(self, id, key, &styles.to_floats(), &[]);
-    }
-
-    fn has_vector_tile_source(&mut self, id: u32, [z, x, y]: [u32; 3]) -> bool {
-        Engine::has_vector_tile_source(self, id, z, x, y)
-    }
-
-    fn set_vector_tile_features(
-        &mut self,
-        (id, key): (u32, u32),
-        (source_tile, source): ([u32; 3], Option<Box<[u8]>>),
-        layer_names: Vec<String>,
-        features: &[u32],
-    ) -> bool {
-        // Its only error, a source tile not of three numbers, cannot happen with an array of three
-        matches!(
-            Engine::set_vector_tile_features(self, id, key, &source_tile, source, layer_names, features),
-            Ok(true)
-        )
+    fn vector_tiles_loading(&self) -> bool {
+        Engine::vector_tiles_loading(self)
     }
 
     fn request_pick(&mut self, x: f64, y: f64, radius: f64) -> u32 {

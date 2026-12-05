@@ -1,7 +1,8 @@
 # isard-layers
 
 > **The data types the map displays, and their sources.** What to show and by which rules; the engine
-> (`isard-graphic-engine`) draws them. Pure Rust: no GPU, no browser, no I/O.
+> (`isard-graphic-engine`) draws them. Pure Rust: no GPU, no browser, no I/O of its own; it downloads through the
+> `Fetch` port and prepares tiles for the `Tasks` port of `isard-system`.
 
 ```sh
 cargo test -p isard-layers      # the unit tests, the MVT reader against @mapbox/vector-tile (tests/mvt.rs), the style
@@ -19,7 +20,17 @@ cargo bench -p isard-layers     # what reading and styling a city's, a mountain'
 | `vector_tiles::source` | the source's tiles as the quadtree `graphic-engine::streaming` traverses (`VectorTileSource`: four children a tile down to the deepest level, content from the source's first level, a level's error its size over 724 pixels; a tile's key its level, column and row), and a tile past the source's deepest level cut from its tile there (overzoom) |
 | `vector_tiles::pick` | a picked feature of a vector tile read alone from its source tile's MVT bytes, kept once per source tile on the engine's side (as MapLibre does): its properties, its style layer and source layer; no copy of the properties kept per tile |
 | `vector_tiles::prepare` | the task that prepares a tile for the engine in one call (read, styled, cut, made ready for the GPU): the basemap workers' and the native application's |
+| `vector_tiles::layer` | a layer's style as the application changed it, and what each change asks of its tiles (rules, styles, a new cut) |
+| `vector_tiles::rules` | the rules a vector layer draws its style layers by (`isard-data::style::layer::LayerRule`), and which of its lines glow at night (`is_street`) |
+| `vector_tiles::task` | a tile asked of the `Tasks` port (`isard-system`): its input, the style broadcast to the workers, and the one function the workers and the native threads run (`run`, `download_and_run` through `Fetch`) |
+| `vector_tiles::packed` | a prepared tile in one buffer of 8-byte words, handed to the engine in one call and read there without a copy |
+| `vector_tiles::style_layers` | a layer's style layers in its tiles: their translation on the ground (`*-translate`), their patterns' origin, their features' and parts' ranges |
+| `vector_tiles::known_styles` | the vector styles isard knows by name and the basemaps by name, read from `data/vector-styles.json` (also their credits; the SDK's `styles.api.ts` is generated from it) |
+| `vector_tiles::api` | the vector layer of the public API, declared for wasm-facade (never compiled; generates `cartography/vectors.api.ts`) |
+| `maplibre_style::load` | a style loaded as a vector basemap reads it: fetched through the `Fetch` port (`isard-system`) or given as text, its first vector source resolved, its raster sources, only the layers of those sources kept |
+| `maplibre_style::rule` | a style layer read as the rule a vector layer draws it by (`LayerRule`): what it draws, its zoom range and the values that follow the zoom as curves |
 | `maplibre_style` | a MapLibre style's layers, their expressions, legacy functions and filters compiled once and evaluated as MapLibre evaluates them, translated into the style of each feature's primitive (`isard-data::style`) |
+| `data/` | `vector-styles.json` (the known styles, their credits, the basemaps by name), and the fixtures of `tests/maplibre_style_rules.rs` and `maplibre_style_load.rs` (`vector-layer-rules.json`, `vector-style-sources.json`) |
 | `city` | which buildings are landmarks (a point of interest in them, and their parts), the roof OpenStreetMap's `roof:shape` says, the buildings extruded with their roofs (`city::extrusion`) |
 | `coordinate_grids` | the MGRS grid (`mgrs`) and a projected CRS's grid (`crs`): a view's lines and labels, made with `isard-geodesy`'s projections and squares; the SDK's `addMgrsGrid` and `addCrsGrid` through the geodesy module (`bindings/geodesy`), checked against `tests/fixtures/coordinate-grids.json` |
 

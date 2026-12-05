@@ -41,6 +41,8 @@ export interface VectorTilesContext {
   broadcast(message: Parameters<BasemapWorkers['broadcast']>[0]): void;
   /** A work asked of the worker of the vector tile `vz/vx/vy` */
   request(vz: number, vx: number, vy: number, work: BasemapWork, signal?: AbortSignal): Promise<BasemapResponse>;
+  /** A new key in its workers for a vector layer's style (`vectorStyle`), dropped with it */
+  taskKey(): string;
   /** Sends a renderer of these layers to every worker (again under `again`, restyled) */
   renderer(select: (layer: StyleLayer) => boolean, extra: StyleLayer[], again?: string): Promise<Renderer>;
   /** The style's sprites, kept once all of them came */

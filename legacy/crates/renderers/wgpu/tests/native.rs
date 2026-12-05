@@ -2,7 +2,8 @@
 //! fetched through the host's network and decoded by its image decoder, over a relief drawn by a loader of the
 //! application, the camera tilted; blocks in the sun (an extrusion layer drawn through its draw list: the sun's depth,
 //! the frame, a translucent layer's two steps, picking); a vector style's blocks between its fills (its tiles' draws
-//! in the list, the same steps, their windows lit at night). Each picture compared with `data/native/<name>.png` as the
+//! in the list, the same steps, their windows lit at night); a vector tile layer's tiles through a faked `Tasks`. Each
+//! picture compared with `data/native/<name>.png` as the
 //! visual tests compare theirs (pixelmatch's color distance, the same threshold and share of pixels);
 //! `ISARD_NATIVE_UPDATE=1` writes the baseline. Without an adapter (no GPU, no software Vulkan such as lavapipe), the
 //! test says so and passes.
@@ -11,7 +12,9 @@ use glam::DVec2;
 use isard_graphic_engine::renderer::picking::Hit;
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
+use isard_layers::city::RoofMode;
 use isard_layers::city::extrusion::Roofs;
+use isard_layers::vector_tiles::layer::VectorTileLayer;
 use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_system::Answer;
 use isard_test_scenes::*;
@@ -1752,13 +1755,47 @@ fn frame_time() {
 /// blended once
 const LINE_SUBLAYERS: [u8; 3] = [0, 1, 1];
 
+/// Style layers drawing `kinds` (0 fill, 1 line with round caps and joins, 2 fill-extrusion), as JSON
+/// Vector tile layer `id`'s style: the style layers `layers` (JSON text), its tiles from nowhere
+fn set_vector_style(engine: &mut Engine, id: u32, layers: &str) {
+    let layer = VectorTileLayer::new(layers, &[], ("t/{z}/{x}/{y}", 14), RoofMode::Data).expect("a style");
+
+    engine.set_vector_tile_layer_natively(id, layer).expect("its style");
+}
+
+/// New styles of tile `key` of vector tile layer `id`'s features, as a restyle task gives them back: the tile takes
+/// them before its upload if it waits for it, else at the next frame's upload
+fn set_vector_tile_styles(engine: &mut Engine, id: u32, key: u32, styles: &[f32], places: &[f32]) {
+    let packed = isard_layers::vector_tiles::packed::pack_styles(styles);
+
+    assert!(
+        engine
+            .vector_tile_arrived(id, key, packed.into(), places.to_vec())
+            .expect("its styles")
+    );
+}
+
+fn style_layers(kinds: &[u8]) -> String {
+    let layers: Vec<String> = kinds
+        .iter()
+        .enumerate()
+        .map(|(i, kind)| match kind {
+            1 => format!(r#"{{"id":"{i}","type":"line","layout":{{"line-cap":"round","line-join":"round"}}}}"#),
+            2 => format!(r#"{{"id":"{i}","type":"fill-extrusion"}}"#),
+            _ => format!(r#"{{"id":"{i}","type":"fill"}}"#),
+        })
+        .collect();
+
+    format!("[{}]", layers.join(","))
+}
+
 /// A tile's polygons: points, ring starts, polygon starts, features, each sublayer's first polygon
 type TilePolygons<'a> = (&'a [f64], &'a [u32], &'a [u32], &'a [u32], &'a [u32]);
 
 /// Tile `key` of vector tile layer `id` installed as the basemap workers make it: its polygons (points, ring starts,
 /// polygon starts, features, each sublayer's first polygon) and its lines (points, line starts, features, each
 /// sublayer's first line) made ready for the GPU, flat (`vector_tiles::tessellate`, the polygons of the extrusion
-/// sublayers among `kinds` raised into blocks), then given to `setVectorTileMesh`
+/// sublayers among `kinds` raised into blocks), packed and given to `vectorTileArrived`
 fn set_vector_tile(
     engine: &mut Engine,
     (id, key): (u32, u32),
@@ -1801,29 +1838,41 @@ fn set_vector_tile(
         .flat_map(|&[(a, b), (c, d)]| [a, b, c, d])
         .collect();
 
-    engine
-        .set_vector_tile_mesh(
-            id,
-            key,
-            points,
-            ring_start,
-            polygon_start,
-            feature,
-            fill_start,
-            bytemuck::cast_slice(&mesh.vertices),
-            &mesh.indices,
-            &fill_ranges,
-            mesh.prism,
-            bytemuck::cast_slice(&mesh.pieces),
-            &mesh.line_table,
-            &pairs(&mesh.line_ranges),
-            bytemuck::cast_slice(&mesh.blocks),
-            &mesh.block_indices,
-            &pairs(&mesh.block_ranges),
-            &[mesh.min.x, mesh.min.y, mesh.max.x, mesh.max.y],
-            feature_sublayer,
-        )
-        .expect("a vector tile");
+    let packed = isard_layers::vector_tiles::packed::Packed {
+        prism: mesh.prism,
+        restyled: false,
+        styles: &[],
+        features: &[],
+        sublayer: feature_sublayer,
+        fill_points: points,
+        ring_start,
+        polygon_start,
+        fill_feature: feature,
+        fill_start,
+        circle_points: &[],
+        circle_feature: &[],
+        circle_start: &[],
+        vertices: bytemuck::cast_slice(&mesh.vertices),
+        indices: &mesh.indices,
+        fill_ranges: &fill_ranges,
+        pieces: bytemuck::cast_slice(&mesh.pieces),
+        line_table: &mesh.line_table,
+        line_ranges: &pairs(&mesh.line_ranges),
+        blocks: bytemuck::cast_slice(&mesh.blocks),
+        block_indices: &mesh.block_indices,
+        block_ranges: &pairs(&mesh.block_ranges),
+        bounds: &[mesh.min.x, mesh.min.y, mesh.max.x, mesh.max.y],
+        layer_names: &[],
+        layer_name_lengths: &[],
+        source: Some(&[]),
+    };
+
+    // Its styles come after it (`set_vector_tile_styles`), before the frame that uploads it
+    assert!(
+        engine
+            .vector_tile_arrived(id, key, packed.write().into(), Vec::new())
+            .expect("a vector tile")
+    );
 }
 
 /// `vector_lines`' fill under the lines
@@ -1854,7 +1903,7 @@ fn add_vector_lines(engine: &mut Engine) -> u32 {
             .chain(LINES.iter().map(|&(_, _, width, color)| vector_line(color, width))),
     );
 
-    engine.set_vector_sublayers(id, &LINE_SUBLAYERS, &[], &[], &[], &[], &[], &[], &[], &[], &[]);
+    set_vector_style(engine, id, &style_layers(&LINE_SUBLAYERS));
     set_vector_tile(
         engine,
         (id, 0),
@@ -1870,7 +1919,7 @@ fn add_vector_lines(engine: &mut Engine) -> u32 {
         &feature_sublayer,
         1.0 / fill.unit,
     );
-    engine.set_vector_tile_styles(id, 0, &styles.to_floats(), &[]);
+    set_vector_tile_styles(engine, id, 0, &styles.to_floats(), &[]);
 
     id
 }
@@ -1930,7 +1979,7 @@ fn vector_fills_over_relief() {
     ];
     let fill = squares(mercator_center(), &shapes);
 
-    engine.set_vector_sublayers(id, &[0], &[], &[], &[], &[], &[], &[], &[], &[], &[]);
+    set_vector_style(&mut engine, id, &style_layers(&[0]));
     set_vector_tile(
         &mut engine,
         (id, 0),
@@ -1946,7 +1995,8 @@ fn vector_fills_over_relief() {
         &[0, 0],
         1.0 / fill.unit,
     );
-    engine.set_vector_tile_styles(
+    set_vector_tile_styles(
+        &mut engine,
         id,
         0,
         &vector_tile_styles(shapes.iter().map(|&(.., color)| vector_fill(color))).to_floats(),
@@ -1989,7 +2039,7 @@ fn vector_line_under_the_camera() {
     let styles = vector_tile_styles([vector_line([1.0, 0.0, 0.0, 1.0], 24.0)]);
 
     // An opaque line sublayer, its one feature
-    engine.set_vector_sublayers(id, &[1], &[], &[], &[], &[], &[], &[], &[], &[], &[]);
+    set_vector_style(&mut engine, id, &style_layers(&[1]));
     set_vector_tile(
         &mut engine,
         (id, 0),
@@ -1999,7 +2049,7 @@ fn vector_line_under_the_camera() {
         &[0],
         1.0 / unit,
     );
-    engine.set_vector_tile_styles(id, 0, &styles.to_floats(), &[]);
+    set_vector_tile_styles(&mut engine, id, 0, &styles.to_floats(), &[]);
     engine.set_camera(CENTER.0, CENTER.1, 20.0, 60.0, 0.0);
     draw_loaded(&mut engine);
 
@@ -2049,7 +2099,7 @@ fn a_vector_pick_keeps_its_tile_when_another_arrives_before_the_answer() {
     let red = vector_line([1.0, 0.0, 0.0, 1.0], 24.0);
 
     // The street alone, in tile 1
-    engine.set_vector_sublayers(id, &[1], &[], &[], &[], &[], &[], &[], &[], &[], &[]);
+    set_vector_style(&mut engine, id, &style_layers(&[1]));
     set_vector_tile(
         &mut engine,
         (id, 1),
@@ -2059,7 +2109,7 @@ fn a_vector_pick_keeps_its_tile_when_another_arrives_before_the_answer() {
         &[0],
         1.0 / unit,
     );
-    engine.set_vector_tile_styles(id, 1, &vector_tile_styles([red]).to_floats(), &[]);
+    set_vector_tile_styles(&mut engine, id, 1, &vector_tile_styles([red]).to_floats(), &[]);
     engine.set_camera(CENTER.0, CENTER.1, 17.0, 0.0, 0.0);
     draw_loaded(&mut engine);
 
@@ -2075,7 +2125,7 @@ fn a_vector_pick_keeps_its_tile_when_another_arrives_before_the_answer() {
         &[0, 0],
         1.0 / unit,
     );
-    engine.set_vector_tile_styles(id, 0, &vector_tile_styles([red, red]).to_floats(), &[]);
+    set_vector_tile_styles(&mut engine, id, 0, &vector_tile_styles([red, red]).to_floats(), &[]);
 
     let answer = (0..FRAMES)
         .find_map(|_| {
@@ -2257,7 +2307,7 @@ fn add_vector_tile(engine: &mut Engine, (id, key): (u32, u32), center: DVec2, ti
         }
     }));
 
-    engine.set_vector_tile_styles(id, key, &styles.to_floats(), &[]);
+    set_vector_tile_styles(engine, id, key, &styles.to_floats(), &[]);
 }
 
 /// The blocks of `blocks_in_the_sun` alone: no ground, no sun. The picture `isard-metal` draws the same layer to (its
@@ -2370,13 +2420,62 @@ fn blocks_in_the_sun() {
 fn add_vector_blocks(engine: &mut Engine) -> u32 {
     let id = engine.add_vector_tiles().expect("a vector tile layer");
 
-    engine.set_vector_sublayers(id, &VECTOR_SUBLAYERS, &[], &[], &[], &[], &[], &[], &[], &[], &[]);
+    set_vector_style(engine, id, &style_layers(&VECTOR_SUBLAYERS));
     for key in 0..2 {
         add_vector_tile(engine, (id, key), mercator_center(), &vector_tile(key));
     }
     engine.set_facades(id, true);
 
     id
+}
+
+/// Vector tiles arrived together, more than a frame's upload budget installs: the frame asks for the next one, as the
+/// page draws a frame only when asked (else the tiles past the budget wait until something else asks for a frame,
+/// and the map stops half drawn)
+#[test]
+fn vector_tiles_past_the_upload_budget_ask_for_a_frame() {
+    let asked = Rc::new(std::cell::Cell::new(false));
+    let redraw = {
+        let asked = asked.clone();
+
+        Rc::new(move || asked.set(true))
+    };
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, redraw) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+
+    set_vector_style(&mut engine, id, &style_layers(&VECTOR_SUBLAYERS));
+    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    // Enough tiles that installing them all takes longer than a frame's budget (`UPLOAD_MS`)
+    for key in 0..128 {
+        add_vector_tile(&mut engine, (id, key), mercator_center(), &vector_tile(key % 2));
+    }
+
+    // The page's frame loop: a frame only when one is asked for
+    let mut frames = 0;
+    let mut loading = true;
+
+    while loading && frames < 1000 {
+        asked.set(false);
+        run_tasks();
+        loading = engine.render();
+        frames += 1;
+        if loading {
+            assert!(asked.get(), "frame {frames}: tiles still waiting, no frame asked for");
+        }
+    }
+
+    assert!(
+        frames > 1,
+        "every tile installed in one frame: the test needs more of them"
+    );
+    assert!(!loading, "still loading after {frames} frames");
 }
 
 /// The vector style's blocks and fills of `vector_blocks` alone: no ground, no sun. The picture `isard-metal` draws the
@@ -2710,4 +2809,225 @@ fn custom_layer_inputs() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("custom-layer-inputs", &frame);
+}
+
+/// The `Tasks` of a vector tile layer, faked: the tasks started kept for the test, which hands their results back
+#[derive(Clone, Default)]
+struct HeldTasks {
+    started: Rc<std::cell::RefCell<Vec<isard_system::Task>>>,
+    finished: Rc<std::cell::RefCell<Vec<(u32, isard_system::Output)>>>,
+}
+
+impl isard_system::Tasks for HeldTasks {
+    fn broadcast(&mut self, _version: u32, _state: &[u8]) {}
+
+    fn start(&mut self, task: isard_system::Task) {
+        self.started.borrow_mut().push(task);
+    }
+
+    fn cancel(&mut self, _id: u32) {}
+
+    fn forget(&mut self, _id: u32) {}
+
+    fn finished(&mut self) -> Vec<(u32, isard_system::Output)> {
+        std::mem::take(&mut self.finished.borrow_mut())
+    }
+}
+
+/// A vector tile layer's tiles through its `Tasks`: started after the first frame, the engine saying they are on their
+/// way while they are in flight (the application keeps drawing frames, `vector_tiles_loading`; natively the threads
+/// also ask for one as each ends, `Threads`' own test); their results, given back by the tasks, installed from the next
+/// frame on
+#[test]
+fn vector_tile_tasks() {
+    use isard_layers::vector_tiles::task::{self, TaskStyle, VectorTileTask};
+
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    // A background alone: each tile drawn without a source tile
+    let layers = r##"[{"id":"bg","type":"background","paint":{"background-color":"#336699"}}]"##;
+    let roofs = isard_layers::city::RoofMode::Data;
+    let tasks = HeldTasks::default();
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+
+    let layer = VectorTileLayer::new(layers, &[], ("https://tiles.test/{z}/{x}/{y}.pbf", 14), roofs).expect("a style");
+
+    engine.set_vector_tile_tasks(id, Box::new(tasks.clone()));
+    engine.set_vector_tile_layer_natively(id, layer).expect("its style");
+    engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
+    engine.set_camera(CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
+
+    // The frames start the tasks of the tiles they want after their draw, once the streaming's pause has passed
+    let start = std::time::Instant::now();
+
+    while tasks.started.borrow().is_empty() && start.elapsed().as_secs_f64() < 5.0 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        run_tasks();
+        engine.render();
+    }
+
+    let started = std::mem::take(&mut *tasks.started.borrow_mut());
+
+    assert!(!started.is_empty(), "the tiles in view asked of the tasks");
+    assert!(engine.vector_tiles_loading());
+    assert_eq!(engine.vector_tiles_drawn(id), Vec::<u32>::new());
+
+    // Their results, as a worker or a native thread makes them (`task::run`), given back by the tasks
+    let style = TaskStyle::read(TaskStyle::to_json(layers, "https://tiles.test/{z}/{x}/{y}.pbf", 14, roofs).as_bytes())
+        .expect("the style broadcast");
+    let results = started.iter().map(|t| {
+        let task = VectorTileTask::from_bytes(&t.input).expect("a vector tile task");
+        let (packed, _) = task::run((&style, task.version), &task, &[], &[]).expect("a background tile");
+
+        (t.id, Ok(packed.into_boxed_slice()))
+    });
+
+    tasks.finished.borrow_mut().extend(results);
+    // The next frame installs them within its upload budget, one at least, the others on the frames after
+    engine.render();
+    assert!(
+        !engine.vector_tiles_drawn(id).is_empty(),
+        "a tile installed by the next frame"
+    );
+    for _ in &started {
+        engine.render();
+    }
+
+    let mut drawn = engine.vector_tiles_drawn(id);
+    let mut asked: Vec<u32> = started.iter().map(|t| t.id).collect();
+
+    drawn.sort_unstable();
+    asked.sort_unstable();
+    assert_eq!(drawn, asked, "the tiles installed are those the tasks prepared");
+    assert!(!engine.vector_tiles_loading());
+    assert_eq!(engine.vector_tile_keys(id).len(), 3 * drawn.len());
+
+    // A visibility is the rules' alone: no task
+    engine
+        .set_vector_layout_property(id, "bg", "visibility", r#""none""#)
+        .expect("a layout property");
+    engine.render();
+    assert!(tasks.started.borrow().is_empty(), "no task for a visibility");
+
+    // A color restyles each tile drawn, by a task of its styles alone under the style's next version
+    engine
+        .set_vector_paint_property(id, "bg", "background-color", r##""#ff0000""##)
+        .expect("a paint property");
+    assert!(
+        engine
+            .set_vector_paint_property(id, "nowhere", "fill-color", "1")
+            .is_err()
+    );
+    engine.render();
+
+    let restyles = std::mem::take(&mut *tasks.started.borrow_mut());
+    let mut ids: Vec<u32> = restyles.iter().map(|t| t.id).collect();
+
+    ids.sort_unstable();
+    assert_eq!(ids, drawn, "each tile drawn restyled");
+    for t in &restyles {
+        let task = VectorTileTask::from_bytes(&t.input).expect("a vector tile task");
+
+        assert!(task.restyle && task.version == 2, "a restyle under the next version");
+
+        let (packed, _) = task::run((&style, task.version), &task, &[], &[]).expect("its styles");
+
+        assert!(
+            engine
+                .vector_tile_arrived(id, t.id, packed.into(), Vec::new())
+                .expect("taken")
+        );
+    }
+    engine.render();
+    assert_eq!(
+        engine.vector_tiles_drawn(id).len(),
+        drawn.len(),
+        "the tiles kept, restyled"
+    );
+}
+
+/// A vector tile in flight while the application restyles the layer: its result, cut under the style before, installed
+/// as it comes, then restyled once by a task of its styles alone under the style's new version (`asked_under`)
+#[test]
+fn a_vector_tile_in_flight_during_a_restyle_is_restyled_on_arrival() {
+    use isard_layers::vector_tiles::task::{self, TaskStyle, VectorTileTask};
+
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let layers = r##"[{"id":"bg","type":"background","paint":{"background-color":"#336699"}}]"##;
+    let source = ("https://tiles.test/{z}/{x}/{y}.pbf", 14);
+    let roofs = isard_layers::city::RoofMode::Data;
+    let tasks = HeldTasks::default();
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let layer = VectorTileLayer::new(layers, &[], source, roofs).expect("a style");
+
+    engine.set_vector_tile_tasks(id, Box::new(tasks.clone()));
+    engine.set_vector_tile_layer_natively(id, layer).expect("its style");
+    engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
+    engine.set_camera(CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
+
+    let start = std::time::Instant::now();
+
+    while tasks.started.borrow().is_empty() && start.elapsed().as_secs_f64() < 5.0 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        run_tasks();
+        engine.render();
+    }
+
+    let started = std::mem::take(&mut *tasks.started.borrow_mut());
+
+    assert!(!started.is_empty(), "the tiles in view asked of the tasks");
+
+    // The style changes while the tiles are in flight: none drawn or waiting yet, so no restyle task now
+    engine
+        .set_vector_paint_property(id, "bg", "background-color", r##""#ff0000""##)
+        .expect("a paint property");
+    engine.render();
+    assert!(
+        tasks.started.borrow().is_empty(),
+        "nothing to restyle before the tiles come"
+    );
+
+    // Their results, cut under the style's first version, come: installed, then each restyled under the second
+    let style =
+        TaskStyle::read(TaskStyle::to_json(layers, source.0, source.1, roofs).as_bytes()).expect("the style broadcast");
+    let results = started.iter().map(|t| {
+        let task = VectorTileTask::from_bytes(&t.input).expect("a vector tile task");
+
+        assert_eq!(task.version, 1, "asked under the first version");
+
+        let (packed, _) = task::run((&style, task.version), &task, &[], &[]).expect("a background tile");
+
+        (t.id, Ok(packed.into_boxed_slice()))
+    });
+
+    tasks.finished.borrow_mut().extend(results);
+    for _ in 0..=started.len() {
+        engine.render();
+    }
+
+    let restyles = std::mem::take(&mut *tasks.started.borrow_mut());
+    let mut ids: Vec<u32> = restyles.iter().map(|t| t.id).collect();
+    let mut asked: Vec<u32> = started.iter().map(|t| t.id).collect();
+
+    ids.sort_unstable();
+    asked.sort_unstable();
+    assert_eq!(ids, asked, "each tile come under the former style restyled once");
+    for t in &restyles {
+        let task = VectorTileTask::from_bytes(&t.input).expect("a vector tile task");
+
+        assert!(task.restyle && task.version == 2, "a restyle under the new version");
+    }
 }

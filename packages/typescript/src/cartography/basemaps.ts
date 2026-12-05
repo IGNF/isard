@@ -2,9 +2,10 @@
  * France), the credits of the sources, and the relief of each body */
 
 import type { BasemapName, RasterOptions } from '../types.ts';
-import { geoplateformeWmts, IGN_ATTRIBUTION } from './geoplateforme.ts';
+import { geoplateformeWmts } from './geoplateforme.ts';
+import { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION } from './vectortiles/styles.api.ts';
 
-export { IGN_ATTRIBUTION };
+export { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION };
 
 const PLAN = 'GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2';
 
@@ -23,11 +24,6 @@ export const RENAMED_BASEMAPS: Record<string, BasemapName> = {
   'plan-vector': 'ign-plan-vector',
   'plan-grey-vector': 'ign-plan-grey-vector',
 };
-
-/** Credits of OpenFreeMap's basemaps, as its TileJSON gives them */
-export const OPENFREEMAP_ATTRIBUTION =
-  '<a href="https://openfreemap.org">OpenFreeMap</a> <a href="https://www.openmaptiles.org/">© OpenMapTiles</a> ' +
-  'Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
 /** Credits of the Terrain Tiles of AWS's open data registry (Mapzen's Terrarium tiles) and of their sources */
 export const TERRAIN_TILES_ATTRIBUTION =

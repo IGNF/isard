@@ -5,16 +5,18 @@
 //!
 //! The pipelines are the engine's (`Pipelines`), shared by the layers: the tiles' draws are drawn from the scene's lists
 //! by `render::draw` through the renderer's `encode`, these are the passes of their own. The JavaScript API is in
-//! `bindings`.
+//! `bindings`, the style's loading for the page in `style`.
 
 pub(crate) mod bindings;
 mod sort;
+#[cfg(target_arch = "wasm32")]
+mod style;
 
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::shaders;
 use crate::render::shared::overlay;
 use crate::render::{PipelineParts, Shared};
-use isard_core::cartography::vector_layer::Kind;
+use isard_data::style::layer::Kind;
 use isard_graphic_engine::renderer::draw::{DrawList, Material, Resources};
 use isard_graphic_engine::shaders::Shader;
 use isard_rhi::memory::Group;
@@ -461,8 +463,8 @@ impl Layer for VectorLayer {
     /// a neighbour's at times: their ids would be as wrong, their outlines alone are drawn
     fn encode_ids(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         if self.scene.draw && !self.scene.relief {
-            for (s, sublayer) in self.scene.sublayers.iter().enumerate() {
-                if sublayer.kind == Kind::Fill
+            for (s, rule) in self.scene.rules.iter().enumerate() {
+                if rule.kind == Kind::Fill
                     && self.scene.shows.get(s).is_some_and(|&(shows, _)| shows)
                     && self.has_fills(s)
                 {

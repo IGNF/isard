@@ -18,6 +18,8 @@ use isard_graphic_engine::streaming::Source;
 pub const REFINE_PIXELS: f64 = 724.0;
 /// The deepest level a key holds (its column and row in 29 bits each)
 pub const MAX_LEVEL: u8 = 29;
+/// The deepest level a layer's tiles are cut at, past its source's deepest level (overzoom, as MapLibre does)
+pub const OVERZOOM_LEVEL: u8 = 18;
 
 /// The key of tile `z/x/y` in the tree: its level, column and row packed (`MAX_LEVEL` at most)
 #[must_use]
@@ -44,6 +46,16 @@ pub struct VectorTileSource {
 }
 
 impl VectorTileSource {
+    /// The tiles of a source whose deepest level is `max_zoom`, with content from `first_level`: cut down to
+    /// `OVERZOOM_LEVEL` past it
+    #[must_use]
+    pub fn new(first_level: u8, max_zoom: u8) -> Self {
+        Self {
+            first_level,
+            deepest: max_zoom.max(OVERZOOM_LEVEL),
+        }
+    }
+
     /// Tile `z/x/y` as a node: its bounding sphere in Mercator (the world 0 to 1, the tree's origin at its corner), its
     /// geometric error, its content
     fn node(self, z: u8, x: u32, y: u32) -> Node {

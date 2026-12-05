@@ -1,6 +1,9 @@
 /** The layers on the map: lines in space, rasters draped, map.add, removal */
 import { describe, expect, test } from 'bun:test';
+import { VectorLayer } from '../../src/cartography/vectors.api.ts';
+import type { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { Feature, FeatureCollection, Position } from '../../src/data/features.ts';
+import type { Drape } from '../../src/types.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { create } = await mapHarness();
@@ -148,18 +151,27 @@ describe('layers', () => {
     expect(engine.last('setDrape')).toEqual([models.id, undefined, false, 1]);
   });
 
-  test("a raster draped on a vector tiles layer's buildings: on its 3D buildings too", async () => {
+  test("a raster draped on a vector tiles layer's buildings: kept, sent to the engine, told to its companions", async () => {
     const { map, engine } = await create();
     const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', ground: false });
-    const city = map.addVectorLayer();
-    const buildings3d = map.addTiles3d({ url: 't.json' });
+    const told: (Drape | undefined)[] = [];
+    // Its companions (the 3D buildings' drape among them) are its VectorTiles': only what the layer tells them here
+    const tiles = {
+      vectorCompanions: () => ({
+        styled: () => Promise.resolve(),
+        restyled: () => undefined,
+        refresh: () => undefined,
+        setFacades: () => undefined,
+        setDrape: (drape?: Drape) => told.push(drape),
+      }),
+    };
+    const city = map.placeLayer(new VectorLayer(map, tiles as unknown as VectorTiles, {}));
 
-    city.buildings3d = buildings3d;
     city.setDrape({ raster });
-    expect(engine.args('setDrape').slice(-2)).toEqual([
-      [city.id, raster.id, false, 1],
-      [buildings3d.id, raster.id, false, 1],
-    ]);
+    expect(engine.args('setDrape').at(-1)).toEqual([city.id, raster.id, false, 1]);
+    expect(city.getDrape()).toEqual({ raster });
+    expect(told).toEqual([{ raster }]);
+    expect(city.getFacades()).toBe(false);
   });
 
   test('map.add: a layer by its type and options, the same as its add… method; an unknown type throws', async () => {

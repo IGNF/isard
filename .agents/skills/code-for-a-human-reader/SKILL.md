@@ -15,7 +15,7 @@ without the context it was written in.
 |---|---|
 | a comment that is a chain of noun phrases and possessives (`/** The tiles of the last update's view (z, x, y each), which the next one's holds to */`) | a plain sentence with a subject and a verb: `/** Tiles of the previous view, kept until the new ones are drawn (flat z, x, y). */` |
 | a comment on every line, restating it | a comment where the code cannot say why: a constraint, a measured number, a non-obvious order |
-| a function of 400 lines that builds closures over a shared `state` object (`vectors()` in `cartography/vectortiles/vectors.ts`) | a class whose fields are its state and whose methods are its steps, each a screen at most |
+| a function of 400 lines that builds closures over a shared `state` object (`vectors()` in `cartography/vectortiles/companions.ts`) | a class whose fields are its state and whose methods are its steps, each a screen at most |
 | a mutable value wrapped in an object to keep it `const` (`const pace = { timer: 0 }`, `const once = { done: false }`) | what the code means, so the reader does not decode a trick (this repo prefers `const`; when a value really changes, do not keep the trick silently: write the question in the report, such as "`draping` holds three mutable values: `let`, or fields of a class?", and leave the code as it is until it is answered) |
 | a clever one-liner (`flatMap` with a ternary returning `[]`, nested optional chains, a boolean `xor`) | two or three ordinary lines a reader follows at once |
 | a name that is a verb alone (`update`, `refresh`, `recut`, `cut`, `ask`, `drop`) on several things | a name that says what and on what: `requestTilesInView`, `recutAllTiles`, `removeTile` |

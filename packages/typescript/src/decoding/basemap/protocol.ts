@@ -4,7 +4,6 @@
  */
 
 import type { Job } from '../../cartography/resample.ts';
-import type { RoofMode } from '../../city/roofs.ts';
 import type { Value } from '../../data/mvt.ts';
 import type { PngEncoding } from '../../relief/terrain.ts';
 import type { LabelCandidate, RasterSource, StyleLayer } from '../../style/vectorstyle.ts';
@@ -72,27 +71,16 @@ export type BasemapWork =
       maxLamps: number;
       priority?: Priority;
     }
-  /** The fills and lines of the renderer's layers cut to the tile, for the engine to draw as geometry; `styles`: their
-   * style only, the layers' paint changed (the same features, in the same order). A tile past the source's deepest
-   * level is cut from its tile of that level (overzoom); `deepest`, the deepest level asked for (default the
-   * source's), is styled past itself, as the map stretches it */
+  /** A vector tile of `vectors()` as the engine's task names it (`input`, read by the vector tiles module), prepared
+   * for the engine to draw as geometry under the style its layer broadcast (`vectorStyle`, `key`), or its styles alone
+   * if the task restyles it (the style's paint changed: the same features, in the same order) */
   | {
       type: 'vectors';
       key: string;
-      z: number;
-      x: number;
-      y: number;
-      deepest?: number;
-      /** How the buildings' roofs are made (`RoofMode`) */
-      roofs?: RoofMode;
+      input: Uint8Array;
       /** Where 3D buildings stand in place of the raised ones (`vectors({ buildings3d })`): boxes meeting the tile,
        * west, south, east and north (degrees) one after the other; a raised building standing in one is left out */
       covered?: number[];
-      styles?: boolean;
-      /** With the prisms of the fills (a relief under them) */
-      prism?: boolean;
-      /** With its source tile's bytes, which the engine does not keep yet */
-      withSource?: boolean;
       priority?: Priority;
     }
   | { type: 'heights'; url: string; encoding: PngEncoding; floor?: number }
@@ -130,9 +118,11 @@ export type BasemapRequest =
       /** The decoded tiles the pool keeps, all its workers together, in megabytes (the map's quality) */
       cached?: number;
     }
+  /** The style a vector layer's tasks read from now on, `version`, as its engine broadcast it (`setVectorTileStyle`) */
+  | { type: 'vectorStyle'; key: string; version: number; style: Uint8Array }
   | (BasemapWork & { id: number })
   | { type: 'abort'; id: number }
-  /** A renderer no longer used: forgotten */
+  /** A renderer, or a vector layer's style, no longer used: forgotten */
   | { type: 'drop'; key: string };
 
 export type BasemapResponse =
@@ -146,7 +136,6 @@ export type BasemapResponse =
   | { id: number; lamps: Float64Array }
   | { id: number; furniture: Float64Array }
   | { id: number; vectors: TileVectors }
-  | ({ id: number } & TileStyles)
   | { id: number; heights: Float32Array }
   | { id: number; grids: GridDescription[]; values: Float32Array[] }
   | { id: number; street: StreetFlows };
@@ -163,69 +152,16 @@ export interface TilePolygons {
 }
 
 /**
- * A vector tile prepared for the engine (`setVectorTileMesh`) by the vector tiles module, its arrays views of one
- * buffer: a styled feature is a feature of the tile in one of the renderer's layers (the sublayers, in their order),
- * numbered layer after layer. Its polygons in Mercator [0, 1], cut to the tile (those of sublayer `s` are
- * `fillStart[s] .. fillStart[s + 1]`, one more entry than the renderer's layers), which the engine picks and draws over
- * the relief, its circles' points, and its mesh
+ * A vector tile prepared for the engine by the vector tiles module, packed into one buffer
+ * (`isard_layers::vector_tiles::packed`): its features styled in the layer's style (the sublayers, in their order),
+ * cut to the tile in Mercator [0, 1] and made ready for the GPU, with its source tile's MVT bytes if the task asked for
+ * them; or its features' styles alone, the task restyling it. The page hands it to the engine as it is (`vectorTileArrived`), with where its patterns are in the icon atlas
  */
 export interface TileVectors {
-  fills: {
-    points: Float64Array;
-    ringStart: Uint32Array;
-    polygonStart: Uint32Array;
-    feature: Uint32Array;
-    fillStart: Uint32Array;
-  };
-  /** The points of the circle sublayers (Mercator), each with its styled feature, and the first of each sublayer (and
-   * the end) */
-  circles?: { points: Float64Array; feature: Uint32Array; circleStart: Uint32Array };
-  /** The style of each styled feature as the vector tiles module evaluates it and the engine's `setVectorTileStyles`
-   * takes it (`isard_data::style::TileStyles::to_floats`) */
-  styles: Float32Array;
+  /** The tile packed, read by the engine where it lies */
+  packed: BigUint64Array;
   /** The names of the patterns its styles point at, by their index */
-  patterns?: string[];
-  /** Where the page placed them in the icon atlas, five numbers each (`patternPlaces`) */
-  places?: Float32Array;
-  /** The source tile it was cut from, its level, column and row, and its MVT bytes when asked for (`withSource`): the
-   * engine keeps them, once per source tile, and reads a picked feature's properties there (`setVectorTileFeatures`) */
-  source: { tile: [z: number, x: number, y: number]; bytes?: Uint8Array };
-  /** The source layers its style read, and each styled feature's layer and index there (two numbers a feature) */
-  layerNames: string[];
-  features: Uint32Array;
-  /** Each styled feature's sublayer */
-  sublayer: Uint16Array;
-  /** Its fills, lines and buildings made ready for the GPU */
-  mesh: TileMesh;
-}
-
-/** The styles alone of a vector tile's features, restyled (as `TileVectors`'s) */
-export interface TileStyles {
-  styles: Float32Array;
   patterns: string[];
-}
-
-/** A vector tile ready for the GPU, as the vector tiles module makes it (`isard-layers::vector_tiles::mesh`) */
-export interface TileMesh {
-  /** Fill vertices, as bytes */
-  vertices: Uint8Array;
-  indices: Uint32Array;
-  /** Per sublayer: its top cap and the rest of its prism, first and end of each */
-  fillRanges: Uint32Array;
-  prism: boolean;
-  /** Line pieces, as bytes */
-  pieces: Uint8Array;
-  /** Feature and length of each line */
-  lineTable: Float32Array;
-  /** Per sublayer: its pieces, first and end */
-  lineRanges: Uint32Array;
-  /** Blocks of the extrusion sublayers (buildings), as bytes */
-  blocks: Uint8Array;
-  blockIndices: Uint32Array;
-  /** Per sublayer: its blocks' triangles, first and end */
-  blockRanges: Uint32Array;
-  /** Min x, min y, max x, max y of the tile's points */
-  bounds: Float64Array;
 }
 
 /** Where a job's tile is (`z`, `x`, `y`), and its request: its id (aborted by the page), its priority */

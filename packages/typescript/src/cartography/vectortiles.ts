@@ -25,7 +25,9 @@ import { GLYPHS_URL } from './glyphs.ts';
 import { type LoadedSprite, loadSprites, readPixels, spriteSources } from './icons.ts';
 import type { RasterLayer } from './raster.ts';
 import type { SymbolLayer } from './symbols.ts';
-import type { VectorLayer } from './vectors.ts';
+import { VectorLayer, type VectorsOptions } from './vectors.api.ts';
+import type { VectorLayerBase } from './vectors.ts';
+import { VectorLayerCompanions } from './vectortiles/companions.ts';
 import type { Renderer, VectorTilesContext } from './vectortiles/context.ts';
 import { extrusions, type VectorExtrusionOptions } from './vectortiles/extrusions.ts';
 import { type FurnitureOptions, furniture } from './vectortiles/furniture.ts';
@@ -33,20 +35,13 @@ import { type LabelsOptions, labels, size, tileLabels } from './vectortiles/labe
 import { type LampsOptions, lamps } from './vectortiles/lamps.ts';
 import type { TileRequests } from './vectortiles/requests.ts';
 import { type StreetWindLayer, type StreetWindOptions, streetWind } from './vectortiles/street-wind.ts';
-import {
-  type LoadedStyle,
-  loadStyle,
-  OPENFREEMAP_STYLES,
-  PLAN_STYLES,
-  styleAttribution,
-  VECTOR_BASEMAPS,
-} from './vectortiles/style.ts';
+import { type LoadedStyle, loadVectorStyle } from './vectortiles/style.ts';
+import { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS } from './vectortiles/styles.api.ts';
 import { VECTOR_MOVE_REFRESH_MS } from './vectortiles/tiles.ts';
 import { type TreesOptions, trees } from './vectortiles/trees.ts';
-import { dashes, type VectorsOptions, vectors } from './vectortiles/vectors.ts';
 
 // The names the package and its tests import from here, now made in `vectortiles/`
-export { dashes, OPENFREEMAP_STYLES, PLAN_STYLES, size, styleAttribution, tileLabels, VECTOR_BASEMAPS };
+export { OPENFREEMAP_STYLES, PLAN_STYLES, size, styleAttribution, tileLabels, VECTOR_BASEMAPS };
 
 /** The options of `VectorTiles.raster` */
 export interface VectorRasterOptions extends Placement {
@@ -99,11 +94,13 @@ export class VectorTiles {
 
   /**
    * Its workers are the map's (shared by every `VectorTiles` of the map, a vector tile decoded once for all of them),
-   * unless `workers` or `workerUrl` asks for others than the map's: then it has workers of its own
+   * unless `workers` or `workerUrl` asks for others than the map's: then it has workers of its own. Its style is
+   * loaded by the engine (`loadStyle`, given by the SDK's tests, which have no engine)
    */
   constructor(
     private readonly map: GeoMap,
     options: VectorTilesOptions = {},
+    loadStyle: (style: string | Style) => Promise<LoadedStyle> = loadVectorStyle,
   ) {
     const { pool, own } = map.basemapWorkers(options.workers, options.workerUrl);
 
@@ -135,6 +132,13 @@ export class VectorTiles {
         this.pool.broadcast(message);
       },
       request: (vz, vx, vy, work, signal) => this.request(vz, vx, vy, work, signal),
+      taskKey: () => {
+        const key = rendererKey(this.namespace, this.keys++);
+
+        this.renderers.push(key);
+
+        return key;
+      },
       renderer: (select, extra, again) => this.renderer(select, extra, { again }),
       loadSprites: (sprite) => this.loadSprites(sprite),
       addSprites: () => this.addSprites(),
@@ -396,7 +400,12 @@ export class VectorTiles {
    * a road, not its casing, a railway, a path or a tunnel).
    */
   vectors(options: VectorsOptions = {}): VectorLayer {
-    return vectors(this.context, options);
+    return this.map.placeLayer(new VectorLayer(this.map, this, options), options.before);
+  }
+
+  /** @internal What it does for vector layer `layer` until the slices of draping, 3D Tiles and labels */
+  vectorCompanions(layer: VectorLayerBase, options: VectorsOptions): VectorLayerCompanions {
+    return new VectorLayerCompanions(this.context, layer, options);
   }
 
   /**

@@ -12,10 +12,9 @@ import type { Style } from '../style/vectorstyle.ts';
 import type { GeoMapOptions, RasterOptions, Tiles3dOptions } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import type { TileGrid, TileMatrix } from './grid.ts';
+import { IGN_ATTRIBUTION } from './vectortiles/styles.api.ts';
 
-/** Credits of the Géoplateforme's data: its basemaps, hillshade, terrain model, rasters and features */
-export const IGN_ATTRIBUTION =
-  '<a href="https://www.ign.fr/">© IGN</a> – <a href="https://geoservices.ign.fr/">Géoplateforme</a>';
+export { IGN_ATTRIBUTION };
 
 /** France (metropolitan, Corsica included) in longitudes and latitudes, where the Géoplateforme's Lambert-93 layers
  * lie */

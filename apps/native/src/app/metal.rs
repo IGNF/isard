@@ -1,19 +1,18 @@
 //! The map drawn on Metal without wgpu (`--backend metal`, #528): the engine without a GPU (`isard_engine::map::Map`:
 //! its camera, its raster layers over the relief, its frame prepared) drawn by `isard-metal` from the frame's graph
 //! (`isard_graphic_engine::renderer::frame::walk`) into the window's `CAMetalLayer`. What it shows so far: the basemap over the relief,
-//! the sky and the globe, the buildings raised from OpenFreeMap's tiles (`buildings`, the same as on wgpu: they feed
+//! the sky and the globe, the buildings raised from OpenFreeMap's tiles (`vectors`, the same as on wgpu: they feed
 //! the map through `MapTarget`), moved with the mouse (a drag pans, the wheel zooms round the cursor, a right drag
 //! turns and tilts), lit by the sun of a summer evening with its shadows (`isard_scene::shadows`), with the labels of
 //! OpenFreeMap's tiles (`labels`, placed at once each frame); the night (`--night`, N toggles it), the streets lit.
 
-use super::buildings::{Buildings, Template};
 use super::labels::Labels;
 use super::map::{Basemap, View};
 use super::network::{self, Shared, Wake};
 use super::target::{MapTarget, Picked};
+use super::vectors::{BUILDINGS, SharedStyle, VectorLayer};
 use super::{Arrived, images};
 use isard_core::view::camera::{ReliefTops, View as CameraView};
-use isard_data::style::TileStyles;
 use isard_engine::host::native::{run_tasks, set_decoder, set_network};
 use isard_engine::layer::SceneLayer;
 use isard_engine::map::{FrameHooks, Layers, Map, Slot, Step};
@@ -24,6 +23,7 @@ use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::{Scene, Targets, depth_node, walk};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
+use isard_layers::vector_tiles::layer::VectorTileLayer;
 use isard_layers::vector_tiles::pick::PickedFeature;
 use isard_metal::draw::Renderer;
 use isard_metal::raster::HostImages;
@@ -161,7 +161,7 @@ pub struct Drawing {
     redraw: Rc<dyn Fn()>,
     started: Instant,
     /// The buildings raised from OpenFreeMap's tiles, fed once a frame (the application's, as on wgpu)
-    buildings: Option<Buildings>,
+    buildings: Option<VectorLayer>,
     /// The sun of a summer evening and its shadows, or the night (the application's, as on wgpu)
     shadows: Shadows,
     /// It is night (N toggles it)
@@ -495,6 +495,8 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
             labels.update(self, self.now);
         }
         (self.buildings, self.labels) = (buildings, labels);
+        // The vector tiles the threads finished
+        self.map.take_vector_tile_results(self.now);
         // The probe drawn after the last frame read back (Metal's memory waits for it), a frame asked for while it
         // changes the camera's answers
         if let Some(probe) = &mut self.probe
@@ -522,6 +524,8 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
 
     fn purge(&mut self) {
         self.renderer.memory().release();
+        // After the draw, the vector tiles' tasks started
+        self.map.dispatch_vector_tile_tasks();
     }
 }
 
@@ -596,13 +600,13 @@ impl Drawing {
         };
         let shared = Arc::new(Shared::new(http, SOURCE_TILES));
 
-        let template = Template::default();
+        let style = SharedStyle::default();
 
-        match Buildings::new(&mut drawing, &shared, &template, wake) {
+        match VectorLayer::new(&mut drawing, BUILDINGS, (&shared, &style), wake) {
             Ok(buildings) => drawing.buildings = Some(buildings),
             Err(error) => eprintln!("isard-native: the buildings: {error}"),
         }
-        match Labels::new(&mut drawing, &shared, &template, wake) {
+        match Labels::new(&mut drawing, &shared, &style, wake) {
             Ok(labels) => drawing.labels = Some(labels),
             Err(error) => eprintln!("isard-native: the labels: {error}"),
         }
@@ -649,8 +653,9 @@ impl Drawing {
         let moving = map.nav.moving(now);
         let view = map.nav.camera.view();
 
-        // One budget for every layer's uploads this frame
+        // One budget for every layer's uploads this frame, the vector tiles come first
         map.start_uploads();
+        let tiles_waiting = map.install_vector_tiles(self.renderer.memory(), map.uploads_until);
 
         let ctx = DrawContext {
             view: &view,
@@ -684,7 +689,7 @@ impl Drawing {
         map.keep_to_budgets();
 
         dispatch(&self.renderer, map, &view)?;
-        let loading = loading || waiting;
+        let loading = loading || waiting || tiles_waiting;
 
         map.ground.upload(gpu);
         self.backdrop.prepare(
@@ -1325,37 +1330,6 @@ impl MapTarget for Drawing {
         Ok(self.map.layers.add(Slot::Layer(Box::new(layer))))
     }
 
-    fn set_vector_sublayers(
-        &mut self,
-        id: u32,
-        kinds: &[u8],
-        zooms: &[f64],
-        visible: &[u8],
-        dashes: &[f32],
-        opacities: &[f32],
-        caps: &[u8],
-        lit: &[u8],
-        joins: &[f32],
-        translates: &[f32],
-        patterned: &[u8],
-    ) {
-        self.map.set_vector_sublayers(
-            id,
-            &isard_core::cartography::vector_layer::SublayerArrays {
-                kinds,
-                zooms,
-                visible,
-                dashes,
-                opacities,
-                caps,
-                lit,
-                joins,
-                translates,
-                patterned,
-            },
-        );
-    }
-
     fn camera_as_moved(&self) -> isard_core::view::camera::Camera {
         let mut camera = self.map.nav.camera.clone();
 
@@ -1366,74 +1340,22 @@ impl MapTarget for Drawing {
         camera
     }
 
-    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, deepest: u8, reach: f64) {
-        let source = isard_layers::vector_tiles::source::VectorTileSource { first_level, deepest };
+    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, max_zoom: u8, reach: f64) {
+        let source = isard_layers::vector_tiles::source::VectorTileSource::new(first_level, max_zoom);
 
         self.map.set_vector_tile_loading(id, source, reach);
     }
 
-    fn take_vector_tile_work(&mut self, id: u32) -> isard_graphic_engine::streaming::Work {
-        self.map.take_vector_tile_work(id)
+    fn set_vector_tile_tasks(&mut self, id: u32, tasks: Box<dyn isard_system::Tasks>) {
+        self.map.set_vector_tile_tasks(id, tasks);
     }
 
-    fn vector_tile_failed(&mut self, id: u32, key: u32) {
-        let now = self.started.elapsed().as_secs_f64() * 1000.0;
-
-        self.map.vector_tile_failed(id, key, now);
+    fn set_vector_tile_layer(&mut self, id: u32, layer: VectorTileLayer) -> Result<(), String> {
+        self.map.set_vector_tile_layer(id, layer)
     }
 
-    fn set_vector_tile_mesh(
-        &mut self,
-        id: u32,
-        key: u32,
-        points: &[f64],
-        ring_start: &[u32],
-        polygon_start: &[u32],
-        polygon_feature: &[u32],
-        fill_start: &[u32],
-        vertices: &[u8],
-        indices: &[u32],
-        fill_ranges: &[u32],
-        prism: bool,
-        pieces: &[u8],
-        line_table: &[f32],
-        line_ranges: &[u32],
-        blocks: &[u8],
-        block_indices: &[u32],
-        block_ranges: &[u32],
-        bounds: &[f64],
-        feature_sublayer: &[u16],
-    ) -> Result<bool, String> {
-        self.map.set_vector_tile_mesh(
-            self.renderer.memory(),
-            (id, key),
-            &isard_engine::api::TileMesh {
-                points,
-                ring_start,
-                polygon_start,
-                polygon_feature,
-                fill_start,
-                vertices,
-                indices,
-                fill_ranges,
-                prism,
-                pieces,
-                line_table,
-                line_ranges,
-                blocks,
-                block_indices,
-                block_ranges,
-                bounds,
-                feature_sublayer,
-            },
-        )
-    }
-
-    fn set_vector_tile_styles(&mut self, id: u32, key: u32, styles: &TileStyles) {
-        let texels = isard_graphic_engine::renderer::feature_texels(styles, &[]);
-
-        self.map
-            .set_vector_tile_texels(self.renderer.memory(), (id, key), &texels);
+    fn vector_tiles_loading(&self) -> bool {
+        self.map.vector_tiles_loading()
     }
 
     fn add_symbols(&mut self) -> Result<u32, String> {
@@ -1511,21 +1433,6 @@ impl MapTarget for Drawing {
 
     fn backend(&self) -> String {
         "Metal (isard-metal)".to_owned()
-    }
-
-    fn has_vector_tile_source(&mut self, id: u32, source_tile: [u32; 3]) -> bool {
-        self.map.has_vector_tile_source(id, source_tile)
-    }
-
-    fn set_vector_tile_features(
-        &mut self,
-        tile: (u32, u32),
-        (source_tile, source): ([u32; 3], Option<Box<[u8]>>),
-        layer_names: Vec<String>,
-        features: &[u32],
-    ) -> bool {
-        self.map
-            .set_vector_tile_features(tile, (source_tile, source.map(Arc::from)), layer_names, features)
     }
 
     // Drawn after the next frame, with its lists

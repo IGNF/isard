@@ -981,6 +981,280 @@
     },
     {
       "api": {
+        "class": true,
+        "companions": "VectorLayerCompanions",
+        "deps": "map: GeoMap, tiles: VectorTiles",
+        "layer": true,
+        "options": "VectorsOptions"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        },
+        {
+          "name": "tiles",
+          "type": "VectorTiles"
+        }
+      ],
+      "doc": "The fills, lines and buildings of a MapLibre style drawn as geometry, tile by tile, instead of into the images of a\nraster layer: sharp at any zoom and pitch, on the relief, picked by feature, restyled without cutting the tiles\nagain. Made by `VectorTiles.vectors`",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "companion": "setFacades",
+            "default": "false",
+            "engine": "setFacades",
+            "setting": "facades"
+          },
+          "async": false,
+          "doc": "Whether its buildings' walls show their windows: glass by day, some lit at night (only the lit ones without);\nits 3D buildings' walls too",
+          "export": "set_facades",
+          "flags": [],
+          "name": "set_facades",
+          "params": [
+            {
+              "name": "facades",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "companion": "setDrape",
+            "convert": "sendDrape",
+            "setting": "drape"
+          },
+          "async": false,
+          "doc": "A raster layer draped on its buildings, their roofs by default (see `Drape`); undefined: none. Its 3D buildings'\ntoo",
+          "export": "set_drape",
+          "flags": [],
+          "name": "set_drape",
+          "params": [
+            {
+              "api": {
+                "ts": "Drape | undefined"
+              },
+              "name": "drape",
+              "type": "Option<Drape>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "companion": "restyled",
+            "engine": "setVectorPaintProperty",
+            "keyed": "paint"
+          },
+          "async": false,
+          "doc": "Changes a paint property of a style layer drawn, as MapLibre's `setPaintProperty` (`null`: back to its\ndefault): the tiles are restyled, not cut again (an outline added or taken away: cut again). An error if the\nstyle, once loaded, has no such layer",
+          "export": "set_paint_property",
+          "flags": [],
+          "name": "set_paint_property",
+          "params": [
+            {
+              "name": "layer",
+              "type": "String"
+            },
+            {
+              "name": "name",
+              "type": "String"
+            },
+            {
+              "api": {
+                "ts": "Json"
+              },
+              "name": "value",
+              "type": "Json"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "companion": "restyled",
+            "engine": "setVectorLayoutProperty",
+            "keyed": "layout"
+          },
+          "async": false,
+          "doc": "Changes a layout property of a style layer drawn (`visibility`: shown or hidden at once), as MapLibre's\n`setLayoutProperty` (`null`: back to its default). An error if the style, once loaded, has no such layer",
+          "export": "set_layout_property",
+          "flags": [],
+          "name": "set_layout_property",
+          "params": [
+            {
+              "name": "layer",
+              "type": "String"
+            },
+            {
+              "name": "name",
+              "type": "String"
+            },
+            {
+              "api": {
+                "ts": "Json"
+              },
+              "name": "value",
+              "type": "Json"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "VectorLayer"
+    },
+    {
+      "api": {
+        "host": "VectorLayerCompanions"
+      },
+      "doc": "What a vector layer's companions do, written by hand in TypeScript until their slices take them (draping, 3D\nTiles, labels): the raster layer its fills and lines are draped by over the relief at the medium and low qualities,\nits 3D buildings, its patterns' places in the icon atlas, the page's side of its tiles' tasks",
+      "kind": "host",
+      "methods": [
+        {
+          "api": {},
+          "async": true,
+          "doc": "Resolves once the style is loaded and sent to the engine; rejected if the style fails",
+          "export": "styled",
+          "flags": [],
+          "name": "styled",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {},
+          "async": false,
+          "doc": "A style layer's property changed: its fills and lines draped again, if they are",
+          "export": "restyled",
+          "flags": [],
+          "name": "restyled",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {},
+          "async": false,
+          "doc": "The quality or the relief changed: its fills and lines draped or not, its tiles as far as the quality reaches",
+          "export": "refresh",
+          "flags": [],
+          "name": "refresh",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {},
+          "async": false,
+          "doc": "Its 3D buildings' walls show their windows or not",
+          "export": "set_facades",
+          "flags": [],
+          "name": "set_facades",
+          "params": [
+            {
+              "name": "facades",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "ts": "Tiles3dLayer | undefined"
+          },
+          "async": false,
+          "doc": "The 3D buildings drawn in place of its raised ones (`buildings3d`), undefined without",
+          "export": "buildings3d",
+          "flags": [],
+          "name": "buildings3d",
+          "params": [],
+          "returns": "Option<Tiles3dLayer>"
+        },
+        {
+          "api": {},
+          "async": false,
+          "doc": "A raster layer draped on its 3D buildings (undefined: none)",
+          "export": "set_drape",
+          "flags": [],
+          "name": "set_drape",
+          "params": [
+            {
+              "api": {
+                "ts": "Drape | undefined"
+              },
+              "name": "drape",
+              "type": "Option<Drape>"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "VectorLayerCompanionsHost"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `VectorTiles.vectors` takes: which style layers are drawn and how, its buildings",
+      "fields": [
+        {
+          "api": {
+            "option": true,
+            "ts": "(layer: StyleLayer) => boolean"
+          },
+          "doc": "The style layers drawn, of those it can draw (fills, lines, circles, buildings, background; default all)",
+          "name": "layers",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "option": true,
+            "ts": "(layer: StyleLayer) => boolean"
+          },
+          "doc": "The line layers whose lines glow at night (default: the streets, `isStreet`, said by the engine)",
+          "name": "streets",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "option": true,
+            "ts": "RoofMode"
+          },
+          "doc": "The buildings' roofs: from their data (`roof:shape`, `roof:height`; flat without, the default), generated from\ntheir outline where they have none (hipped, gabled or mansard by size and shape), or all flat",
+          "name": "roofs",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "The buildings' walls show their windows: glass by day, some lit at night (default false: only the lit ones)",
+          "name": "facades",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "option": true,
+            "ts": "Drape | undefined"
+          },
+          "doc": "A raster layer draped on the buildings' roofs (`setDrape`): an ortho on the city; on the 3D buildings too",
+          "name": "drape",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "option": true,
+            "ts": "Tiles3dOptions"
+          },
+          "doc": "3D buildings in place of the style's raised ones where they have some: a 3D Tiles tileset (`batiments3d()`: the\nIGN's Bâtiments 3D over France) drawn with the layer, removed and moved with it (its `companions`); the style's\nbuildings left out where the tileset's children cover (their boxes, read from its `tileset.json`, a child that is\na tileset of its own read when a tile meets it), kept elsewhere; their walls' windows with `facades`",
+          "name": "buildings3d",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "VectorsOptions"
+    },
+    {
+      "api": {
         "module": "geodesy-texts",
         "record": true
       },

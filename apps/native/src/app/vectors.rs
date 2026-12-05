@@ -1,0 +1,152 @@
+//! The application's vector layer, as a page writes `map.vectorTiles({ style }).vectors({ layers, roofs })`: a basemap
+//! known by name (`vector_tiles::known_styles`), its style loaded once as the page loads it (`maplibre_style::load`),
+//! the style layers its options keep drawn by the layer the page draws them with (`vector_tiles::layer`, its first
+//! level and deepest level as there). The engine streams its tiles and hands them to its tasks: threads
+//! (`isard_system::native::threads`) running `vector_tiles::task::download_and_run`, the steps the page's workers run
+//! (the source tile downloaded, read, styled, cut, made ready for the GPU and packed), under the style the engine
+//! broadcast to them; the frame's thread only uploads what comes out, within its budget.
+
+use super::network::{Shared, Wake};
+use super::target::MapTarget;
+use isard_layers::city::RoofMode;
+use isard_layers::maplibre_style::json::Json;
+use isard_layers::maplibre_style::load::{LoadedStyle, NoArchives, StyleInput, load_style};
+use isard_layers::vector_tiles::known_styles::basemap_style;
+use isard_layers::vector_tiles::layer::VectorTileLayer;
+use isard_layers::vector_tiles::task::{TaskStyle, download_and_run};
+use isard_system::Tasks;
+use isard_system::native::threads::Threads;
+use isard_system::native::{Thread, block_on};
+use std::sync::{Arc, OnceLock};
+
+/// The basemap the application draws: OpenFreeMap's Liberty (its labels read it too, `labels`)
+const BASEMAP: &str = "osm-liberty";
+/// Tiles prepared at the same time
+const THREADS: usize = 4;
+
+/// What the application's layer draws of the basemap, as the SDK's `vectors()` options say it
+pub struct VectorsOptions {
+    /// The style layers drawn (the SDK's `layers`)
+    pub layers: fn(&Json) -> bool,
+    /// How the buildings' roofs are made (the SDK's `roofs`)
+    pub roofs: RoofMode,
+}
+
+/// The application's layer: its buildings raised, as `vectors({ layers: (l) => l.type === 'fill-extrusion' })`
+pub const BUILDINGS: VectorsOptions = VectorsOptions {
+    layers: |layer| layer.get("type").and_then(Json::as_str) == Some("fill-extrusion"),
+    roofs: RoofMode::Data,
+};
+
+/// The style, loaded once by a thread as the page loads it (`maplibre_style::load`); None if it could not be
+pub type SharedStyle = Arc<OnceLock<Option<LoadedStyle>>>;
+
+/// The layer: its style given to the engine once loaded
+pub struct VectorLayer {
+    id: u32,
+    options: VectorsOptions,
+    /// Its threads, given to the engine with its style (the engine keeps the tasks of a layer it streams)
+    tasks: Option<Box<dyn Tasks>>,
+    style: SharedStyle,
+    /// The style given to the engine (its tasks wait for it)
+    styled: bool,
+    /// Tiles on their way at the last update, or the style still loading
+    loading: bool,
+}
+
+impl VectorLayer {
+    /// The layer on `engine` drawing what `options` keep, its style and tiles fetched through `http`, `wake` called once
+    /// the style or a tile is ready
+    pub fn new(
+        engine: &mut impl MapTarget,
+        options: VectorsOptions,
+        (http, style): (&Arc<Shared>, &SharedStyle),
+        wake: &Wake,
+    ) -> Result<Self, String> {
+        let id = engine.add_vector_tiles()?;
+        let fetch = http.clone();
+        let threads = Threads::new(
+            THREADS,
+            "isard vector tiles",
+            TaskStyle::read,
+            move |input: &[u8], style: &TaskStyle| {
+                Ok(block_on(download_and_run(&*fetch, &Thread, style, input))?.into())
+            },
+            wake,
+        )
+        .map_err(|e| e.to_string())?;
+
+        // The style loaded away from the window's thread, given to the engine at the first update after
+        let (http, loaded, wake) = (http.clone(), style.clone(), wake.clone());
+
+        std::thread::Builder::new()
+            .name("isard vector style".to_owned())
+            .spawn(move || {
+                loaded_style(&http, &loaded);
+                wake();
+            })
+            .map_err(|e| e.to_string())?;
+
+        Ok(Self {
+            id,
+            options,
+            tasks: Some(Box::new(threads)),
+            style: style.clone(),
+            styled: false,
+            loading: true,
+        })
+    }
+
+    /// Once a frame, before it is drawn: the style given to the engine once loaded, its tiles streamed from then on.
+    /// Whether tiles are still on their way
+    pub fn update(&mut self, engine: &mut impl MapTarget) -> bool {
+        let style = self.style.clone();
+
+        if !self.styled
+            && let Some(loaded) = style.get()
+        {
+            self.styled = true;
+            if let Some(loaded) = loaded.as_ref()
+                && let Err(error) = self.set_style(engine, loaded)
+            {
+                eprintln!("isard: the vector layer's style: {error}");
+            }
+        }
+        self.loading = self.style.get().is_none() || engine.vector_tiles_loading();
+
+        self.loading
+    }
+
+    /// The style layers its options keep given to the engine with its threads, its tiles streamed from their first
+    /// level (as the page's layer: its tasks, its style, then its loading)
+    fn set_style(&mut self, engine: &mut impl MapTarget, loaded: &LoadedStyle) -> Result<(), String> {
+        let layer = VectorTileLayer::of_style(loaded, self.options.layers, self.options.roofs)?;
+        let first_level = layer.first_level();
+
+        if let Some(tasks) = self.tasks.take() {
+            engine.set_vector_tile_tasks(self.id, tasks);
+        }
+        engine.set_vector_tile_layer(self.id, layer)?;
+        engine.set_vector_tile_loading(self.id, first_level, loaded.max_zoom, f64::INFINITY);
+
+        Ok(())
+    }
+
+    /// Whether tiles were on their way at the last update
+    pub fn waiting(&self) -> bool {
+        self.loading
+    }
+}
+
+/// The basemap's style loaded (once), its failure said once
+pub fn loaded_style<'a>(http: &Shared, style: &'a OnceLock<Option<LoadedStyle>>) -> Option<&'a LoadedStyle> {
+    style
+        .get_or_init(|| {
+            let url = basemap_style(BASEMAP)?;
+
+            block_on(load_style(http, &NoArchives, StyleInput::Url(&url)))
+                .inspect_err(|error| isard_wgpu::host::warn(&format!("the basemap: {url}: {error}")))
+                .ok()
+        })
+        .as_ref()
+}

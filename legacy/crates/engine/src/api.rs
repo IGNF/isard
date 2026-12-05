@@ -1,174 +1,166 @@
-//! The map's API without a GPU nor a page: what a host hands the map's layers (a vector tile's mesh, a vector layer's
-//! style layers, a feature layer's style) from flat arrays, as the page and the native application give them, and
+//! The map's API without a GPU nor a page: what a host hands the map's layers (a vector tile come from its task, a
+//! vector layer's style layers, a feature layer's style) from flat arrays, as the page and the native application give them, and
 //! what the map tells back (the vector tiles in view). Any backend's engine calls it on its map (wgpu's JavaScript
 //! API, the native application on Metal); the layers are reached as the scene's (`Layers::scene_layer_mut`)
 
-use crate::host::Error;
 use crate::layer::LayerState;
 use crate::map::{Map, Slot};
 use glam::DVec2;
-use isard_core::cartography::vector_layer::{Sublayer, SublayerArrays, ranges};
 use isard_core::view::tiles::{Previous, TileId, select_lifted};
+use isard_data::style::layer::LayerRule;
+use isard_graphic_engine::renderer::feature_texels_of_floats;
 use isard_graphic_engine::renderer::picking::{Drawn, Hit, Nodes};
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::vector_tiles::mesh::TileFills;
+use isard_layers::vector_tiles::packed::Packed;
+use isard_layers::vector_tiles::style_layers::ranges;
 use isard_rhi::memory::Gpu;
 use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
 use isard_scene::features::Features;
 
-/// A vector tile made ready for the GPU by a tessellation (the native application's threads, the page's module): its
-/// fills' polygons (their points in the tile's Mercator, their rings and polygons, the feature of each, where each
-/// sublayer's start), its vertices and indices with their ranges per sublayer, whether its fills stand as prisms, its
-/// lines' pieces, table and ranges, its blocks, its bounds (two corners, Mercator) and the sublayer of each feature
-pub struct TileMesh<'a> {
-    /// The fills' polygons' points (x, y each, the tile's Mercator)
-    pub points: &'a [f64],
-    /// Where each ring starts among the points
-    pub ring_start: &'a [u32],
-    /// Where each polygon starts among the rings
-    pub polygon_start: &'a [u32],
-    /// The feature of each polygon
-    pub polygon_feature: &'a [u32],
-    /// Where each sublayer's polygons start
-    pub fill_start: &'a [u32],
-    /// Its vertices, as the tessellation laid them
-    pub vertices: &'a [u8],
-    /// Its triangles' indices
-    pub indices: &'a [u32],
-    /// The fills' index ranges per sublayer (first and end each)
-    pub fill_ranges: &'a [u32],
-    /// Its fills stand as prisms (in relief)
-    pub prism: bool,
-    /// Its lines' pieces
-    pub pieces: &'a [u8],
-    /// Its lines' table (the parts' lengths)
-    pub line_table: &'a [f32],
-    /// The lines' piece ranges per sublayer
-    pub line_ranges: &'a [u32],
-    /// Its extrusions' vertices
-    pub blocks: &'a [u8],
-    /// Its extrusions' indices
-    pub block_indices: &'a [u32],
-    /// The extrusions' index ranges per sublayer
-    pub block_ranges: &'a [u32],
-    /// Its bounds: two corners (Mercator)
-    pub bounds: &'a [f64],
-    /// The sublayer of each feature
-    pub feature_sublayer: &'a [u16],
+/// A vector tile come from its task (the page's workers, the native application's threads), waiting for its upload
+/// in a frame's budget (`install_vector_tiles`)
+#[derive(Debug)]
+pub struct ArrivedTile {
+    /// The tile prepared and packed (`isard_layers::vector_tiles::packed`)
+    pub packed: Box<[u64]>,
+    /// The source tile it was cut from (level, column, row) and its MVT bytes (None: those another tile of the same
+    /// source tile keeps), which the picking reads a feature's properties from
+    pub source: ([u32; 3], Option<std::sync::Arc<[u8]>>),
+    /// Where its patterns are in the icon atlas, five numbers each (x, y, width, height in texels, pixels per CSS
+    /// pixel; zeros for one the atlas lacks); none natively
+    pub places: Vec<f32>,
+    /// Its features' styles evaluated again while it waited (a style changed), in place of its packed ones
+    pub restyled: Option<Vec<f32>>,
+}
+
+/// What became of a tile handed to `install_vector_tile`
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Installed {
+    /// On the GPU, drawn from now on
+    Yes,
+    /// Dropped: no longer wanted (cancelled meanwhile)
+    Dropped,
+    /// To ask for again: cut without its source tile's bytes, which the layer let go meanwhile
+    Again,
 }
 
 impl<L: LayerState + ?Sized, C> Map<L, C> {
-    /// The style layers of vector tile layer `id`, in drawing order, from their arrays (`Sublayer::parse`)
-    pub fn set_vector_sublayers(&mut self, id: u32, arrays: &SublayerArrays<'_>) {
-        let sublayers = Sublayer::parse(arrays);
-
+    /// The rules of the style layers of vector tile layer `id`, in drawing order (`isard_layers::vector_tiles::rules`)
+    pub fn set_vector_style_layers(&mut self, id: u32, rules: Vec<LayerRule>) {
         if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
-            layer.sublayers = sublayers;
+            layer.rules = rules;
         }
     }
 
-    /// Installs tile `key` of vector tile layer `id` as `mesh` made it ready, its buffers written into `gpu`'s memory;
-    /// false, nothing installed, when the layer's streaming no longer waits for it (cancelled meanwhile)
+    /// Whether vector tile layer `id` is shown at all (the application's toggle), and whether its fills and lines are
+    /// draped by a raster layer in their place (not drawn as geometry)
+    pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool, flat_draped: bool) {
+        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+            (layer.shown, layer.flat_draped) = (shown, flat_draped);
+        }
+    }
+
+    /// Installs `tile`, tile `key` of vector tile layer `id`, its buffers written into `gpu`'s memory, its features'
+    /// styles, its circles and what the picking reads of it; nothing installed when the layer no longer waits for it
+    /// (cancelled meanwhile) or neither the tile nor another of its source tile brings the source's bytes (let go
+    /// meanwhile: to ask for again)
     ///
     /// # Errors
     ///
-    /// A buffer past the GPU's limits
-    pub fn set_vector_tile_mesh(
+    /// The tile is malformed, or a buffer past the GPU's limits
+    pub(crate) fn install_vector_tile(
         &mut self,
         gpu: &dyn Gpu,
         (id, key): (u32, u32),
-        mesh: &TileMesh<'_>,
-    ) -> Result<bool, Error> {
+        tile: ArrivedTile,
+    ) -> Result<Installed, String> {
+        let packed = Packed::read(&tile.packed)?;
+
+        // Its styles alone (a restyle task's): the tile drawn takes them, if it is still there
+        if packed.restyled {
+            let Some(texels) = feature_texels_of_floats(packed.styles, tile.places.as_chunks::<5>().0) else {
+                return Err("a vector tile's styles are malformed".to_owned());
+            };
+
+            self.set_vector_tile_texels(gpu, (id, key), &texels);
+
+            return Ok(Installed::Yes);
+        }
         if !self.awaits_vector_tile(id, key) {
-            return Ok(false);
+            return Ok(Installed::Dropped);
         }
 
-        let points = isard_graphic_engine::scene::points(mesh.points);
+        let layer_names = packed.layer_names()?;
+        let styles = tile.restyled.as_deref().unwrap_or(packed.styles);
+        let Some(texels) = feature_texels_of_floats(styles, tile.places.as_chunks::<5>().0) else {
+            return Err("a vector tile's styles are malformed".to_owned());
+        };
+        let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) else {
+            return Ok(Installed::Dropped);
+        };
+        let (source_tile, source) = tile.source;
+        let Some(source) = source.or_else(|| layer.source_tile(source_tile)) else {
+            return Ok(Installed::Again);
+        };
+        let points = isard_graphic_engine::scene::points(packed.fill_points);
         let corner = |k: usize| {
             DVec2::new(
-                mesh.bounds.get(k).copied().unwrap_or(0.0),
-                mesh.bounds.get(k + 1).copied().unwrap_or(0.0),
+                packed.bounds.get(k).copied().unwrap_or(0.0),
+                packed.bounds.get(k + 1).copied().unwrap_or(0.0),
             )
         };
         let ready = ReadyTile {
-            vertices: mesh.vertices,
-            indices: mesh.indices,
-            fill_ranges: ranges::<2>(mesh.fill_ranges),
-            prism: mesh.prism,
-            pieces: mesh.pieces,
-            line_table: mesh.line_table,
-            line_ranges: ranges::<1>(mesh.line_ranges).into_iter().map(|[r]| r).collect(),
-            blocks: mesh.blocks,
-            block_indices: mesh.block_indices,
-            block_ranges: ranges::<1>(mesh.block_ranges).into_iter().map(|[r]| r).collect(),
+            vertices: packed.vertices,
+            indices: packed.indices,
+            fill_ranges: ranges::<2>(packed.fill_ranges),
+            prism: packed.prism,
+            pieces: packed.pieces,
+            line_table: packed.line_table,
+            line_ranges: ranges::<1>(packed.line_ranges).into_iter().map(|[r]| r).collect(),
+            blocks: packed.blocks,
+            block_indices: packed.block_indices,
+            block_ranges: ranges::<1>(packed.block_ranges).into_iter().map(|[r]| r).collect(),
             min: corner(0),
             max: corner(2),
         };
         let fills = TileFills {
             polygons: Polygons {
                 points: &points,
-                ring_start: mesh.ring_start,
-                polygon_start: mesh.polygon_start,
+                ring_start: packed.ring_start,
+                polygon_start: packed.polygon_start,
             },
-            feature: mesh.polygon_feature,
-            start: mesh.fill_start,
+            feature: packed.fill_feature,
+            start: packed.fill_start,
             raised: &[],
             // Its blocks already made
             tile: None,
             roofs: Roofs::default(),
         };
 
-        let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) else {
-            return Ok(false);
-        };
-
-        layer.install(gpu, key, &ready, (&fills, mesh.feature_sublayer))?;
-
-        let bytes = layer.tile_bytes(key);
-
-        self.vector_tile_arrived(id, key, bytes);
-
-        Ok(true)
-    }
-
-    /// What tells the features of tile `key` of vector tile layer `id` apart for the picking: its source tile (level,
-    /// column, row) and its MVT bytes (None: those another tile of the same source tile keeps, `vector_tile_source`), the source layers its
-    /// style read, each feature's layer and index there (`isard_layers::vector_tiles::pick::TileFeatures`); false
-    /// when neither the tile nor its source is there (let go meanwhile)
-    pub fn set_vector_tile_features(
-        &mut self,
-        (id, key): (u32, u32),
-        (source_tile, source): ([u32; 3], Option<std::sync::Arc<[u8]>>),
-        layer_names: Vec<String>,
-        features: &[u32],
-    ) -> bool {
-        let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) else {
-            return false;
-        };
-        let Some(source) = source.or_else(|| layer.source_tile(source_tile)) else {
-            return false;
-        };
-
+        layer.install(gpu, key, &ready, (&fills, packed.sublayer))?;
+        layer.set_points(
+            gpu,
+            key,
+            (packed.circle_points, packed.circle_feature, packed.circle_start),
+        );
         layer.set_tile_features(
             key,
             isard_layers::vector_tiles::pick::TileFeatures {
                 source_tile,
                 source,
                 layer_names,
-                features: features.to_vec(),
+                features: packed.features.to_vec(),
             },
         );
 
-        true
-    }
+        let bytes = layer.tile_bytes(key);
 
-    /// Whether vector tile layer `id` keeps the bytes of source tile `source_tile` (level, column, row: a tile cut from
-    /// it is there)
-    pub fn has_vector_tile_source(&mut self, id: u32, source_tile: [u32; 3]) -> bool {
-        self.layers
-            .scene_layer_mut::<VectorLayer>(id)
-            .is_some_and(|layer| layer.source_tile(source_tile).is_some())
+        self.set_vector_tile_texels(gpu, (id, key), &texels);
+        self.vector_tile_loaded(id, key, bytes);
+
+        Ok(Installed::Yes)
     }
 
     /// The layers a picking pass draws (those of `only`, if given; with `ids`, those drawing the features' ids the

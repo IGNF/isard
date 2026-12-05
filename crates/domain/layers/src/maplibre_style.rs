@@ -6,19 +6,24 @@
 //! - `expression`: the expressions and legacy functions, compiled, evaluated for a feature at a zoom
 //! - `filter`: a layer's filter, legacy parts and expressions
 //! - `function`: the legacy functions, written as the expressions MapLibre converts them to
-//! - `json`: the style's JSON, read
+//! - `json`: the style's JSON, read and written back
+//! - `load`: a style loaded, its vector source resolved (its TileJSON fetched), its raster sources
 //! - `color`: CSS colors
 //! - `value`: the values expressions take and give
 //! - `paint`: a layer's paint values for a feature, as the engine's style of its primitive
+//! - `rule`: a layer read as the rule a vector layer draws it by, its values of the zoom as curves
 //!
-//! Its sprites, glyphs and sources stay in the SDK until their slices (`docs/contribute/target.md`).
+//! Its sprites, glyphs and archived sources (`PMTiles`, `MBTiles`) stay in the SDK until their slices
+//! (`docs/contribute/target.md`).
 
 pub mod color;
 pub mod expression;
 pub mod filter;
 pub mod function;
 pub mod json;
+pub mod load;
 pub mod paint;
+pub mod rule;
 pub mod value;
 
 use expression::{Compiler, Expression};
@@ -96,8 +101,16 @@ impl Style {
     ///
     /// The text is not JSON, or holds no list of layers (`Error`)
     pub fn parse(text: &str) -> Result<Self, Error> {
-        let json = Json::parse(text).map_err(Error::Json)?;
-        let layers = match &json {
+        Self::from_json(&Json::parse(text).map_err(Error::Json)?)
+    }
+
+    /// A style from its JSON read: a whole style, or its list of layers alone
+    ///
+    /// # Errors
+    ///
+    /// It holds no list of layers (`Error::NoLayers`)
+    pub fn from_json(json: &Json) -> Result<Self, Error> {
+        let layers = match json {
             Json::Array(layers) => layers,
             Json::Object(_) => json.get("layers").and_then(Json::as_array).ok_or(Error::NoLayers)?,
             _ => return Err(Error::NoLayers),

@@ -1,5 +1,7 @@
 //! A style's JSON, read in one pass into values: the little of JSON a style needs, without a serialization framework
-//! (`serde_json` made the vector tiles module some 20 KB larger gzipped for this one read per style).
+//! (`serde_json` made the vector tiles module some 20 KB larger gzipped for this one read per style), and written back.
+
+use std::fmt;
 
 /// A JSON value
 #[derive(Clone, Debug, PartialEq)]
@@ -93,6 +95,68 @@ impl Json {
     pub fn is_object(&self) -> bool {
         matches!(self, Json::Object(_))
     }
+}
+
+/// Written back as JSON text, its objects' keys in their order: a loaded style handed to the page
+impl fmt::Display for Json {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Json::Null => f.write_str("null"),
+            Json::Bool(b) => write!(f, "{b}"),
+            Json::Number(n) => write!(f, "{n}"),
+            Json::String(s) => write_string(f, s),
+            Json::Array(items) => {
+                f.write_str("[")?;
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        f.write_str(",")?;
+                    }
+                    write!(f, "{item}")?;
+                }
+                f.write_str("]")
+            }
+            Json::Object(entries) => {
+                f.write_str("{")?;
+                for (i, (key, value)) in entries.iter().enumerate() {
+                    if i > 0 {
+                        f.write_str(",")?;
+                    }
+                    write_string(f, key)?;
+                    write!(f, ":{value}")?;
+                }
+                f.write_str("}")
+            }
+        }
+    }
+}
+
+/// A text between quotes, its quotes, backslashes and control characters escaped (the runs between them written whole)
+fn write_string(f: &mut fmt::Formatter<'_>, text: &str) -> fmt::Result {
+    f.write_str("\"")?;
+
+    let mut run = 0;
+
+    for (at, byte) in text.bytes().enumerate() {
+        let escaped = match byte {
+            b'"' => "\\\"",
+            b'\\' => "\\\\",
+            b'\n' => "\\n",
+            b'\r' => "\\r",
+            b'\t' => "\\t",
+            byte if byte < 0x20 => "",
+            _ => continue,
+        };
+
+        f.write_str(&text[run..at])?;
+        if escaped.is_empty() {
+            write!(f, "\\u{byte:04x}")?;
+        } else {
+            f.write_str(escaped)?;
+        }
+        run = at + 1;
+    }
+    f.write_str(&text[run..])?;
+    f.write_str("\"")
 }
 
 /// Where the reading is in the text
@@ -244,45 +308,53 @@ impl Reader<'_> {
 
         self.at += 1;
         loop {
-            let &b = self.bytes.get(self.at).ok_or_else(|| self.malformed())?;
+            // The bytes up to the next quote or backslash taken whole
+            let run = self.bytes[self.at..]
+                .iter()
+                .position(|&b| b == b'"' || b == b'\\')
+                .ok_or_else(|| self.malformed())?;
+
+            out.extend_from_slice(&self.bytes[self.at..self.at + run]);
+            self.at += run;
+
+            let quote = self.bytes[self.at] == b'"';
 
             self.at += 1;
-            match b {
-                b'"' => return String::from_utf8(out).map_err(|_| self.malformed()),
-                b'\\' => {
-                    let &e = self.bytes.get(self.at).ok_or_else(|| self.malformed())?;
+            if quote {
+                return String::from_utf8(out).map_err(|_| self.malformed());
+            }
 
-                    self.at += 1;
+            // A backslash: the character it escapes
+            let &e = self.bytes.get(self.at).ok_or_else(|| self.malformed())?;
 
-                    let c = match e {
-                        b'"' => '"',
-                        b'\\' => '\\',
-                        b'/' => '/',
-                        b'b' => '\u{8}',
-                        b'f' => '\u{c}',
-                        b'n' => '\n',
-                        b'r' => '\r',
-                        b't' => '\t',
-                        b'u' => {
-                            let high = self.hex4()?;
-                            // A character past the first plane: its two halves (a lone half replaced)
-                            let code = if (0xd800..0xdc00).contains(&high) && self.word(b"\\u") {
-                                let low = self.hex4()?;
+            self.at += 1;
 
-                                0x10000 + ((high - 0xd800) << 10) + (low.wrapping_sub(0xdc00) & 0x3ff)
-                            } else {
-                                high
-                            };
+            let c = match e {
+                b'"' => '"',
+                b'\\' => '\\',
+                b'/' => '/',
+                b'b' => '\u{8}',
+                b'f' => '\u{c}',
+                b'n' => '\n',
+                b'r' => '\r',
+                b't' => '\t',
+                b'u' => {
+                    let high = self.hex4()?;
+                    // A character past the first plane: its two halves (a lone half replaced)
+                    let code = if (0xd800..0xdc00).contains(&high) && self.word(b"\\u") {
+                        let low = self.hex4()?;
 
-                            char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER)
-                        }
-                        _ => return Err(self.malformed()),
+                        0x10000 + ((high - 0xd800) << 10) + (low.wrapping_sub(0xdc00) & 0x3ff)
+                    } else {
+                        high
                     };
 
-                    out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+                    char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER)
                 }
-                _ => out.push(b),
-            }
+                _ => return Err(self.malformed()),
+            };
+
+            out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
         }
     }
 }
@@ -290,6 +362,14 @@ impl Reader<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_value_written_back_reads_the_same() {
+        let text = r#"{"id":"a\"b\\c\n","n":[1,0.5,-3e-7,null,true],"o":{"z":1,"a":"\u0001é"}}"#;
+        let value = Json::parse(text).expect("JSON");
+
+        assert_eq!(Json::parse(&value.to_string()), Ok(value));
+    }
 
     #[test]
     fn a_style_s_json_is_read() {

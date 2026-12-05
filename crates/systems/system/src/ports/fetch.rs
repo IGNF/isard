@@ -25,6 +25,18 @@ pub trait Fetch {
     fn fetch(&self, request: &Request) -> impl Future<Output = Result<Option<Self::Body>, FetchError>>;
 }
 
+/// A body read into the module's memory, for a document read here rather than handed on (a style, a TileJSON)
+pub trait IntoBytes {
+    /// Its bytes
+    fn into_bytes(self) -> Vec<u8>;
+}
+
+impl IntoBytes for Vec<u8> {
+    fn into_bytes(self) -> Vec<u8> {
+        self
+    }
+}
+
 /// A GET of a URL
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {

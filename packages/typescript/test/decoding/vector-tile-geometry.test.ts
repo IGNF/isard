@@ -2,11 +2,12 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { tileVectors } from '../../src/decoding/basemap/geometry.ts';
+import { setTaskStyle, tileVectors } from '../../src/decoding/basemap/geometry.ts';
 import { vectorTilesModule } from '../../src/decoding/basemap/module.ts';
-import { renderers } from '../../src/decoding/basemap/tiles.ts';
 import { vectorKind } from '../../src/style/vectorstyle.ts';
 import initVectorTiles from '../../src/wasm/isard_vector_tiles.js';
+import { unpacked } from '../shared/packed-tile.ts';
+import { taskInput } from '../shared/vector-tile-task.ts';
 import { type Fingerprint, fingerprint } from './vector-tile-geometry-fingerprint.ts';
 
 /** The characterization (`tests/fixtures/vector-tile-geometry.json`, recorded on the former TypeScript cut at main
@@ -61,34 +62,29 @@ await vectorTilesModule.ready;
 describe('the geometry of a vector tile, characterized (tests/fixtures/vector-tile-geometry.json)', () => {
   test.each(fixture.cases.map((c) => [`${c.name} ${c.at.join('/')}`, c] as const))('%s', async (_, c) => {
     const style = JSON.parse(new TextDecoder().decode(gunzipped(c.style))) as { layers: { type: string }[] };
-    const renderer = {
+    const layers = style.layers.filter((l) => vectorKind(l as never) !== undefined);
+    // The style as the engine broadcasts it (`TaskStyle::to_json`)
+    const broadcast = {
       tiles: `mem://${c.tile}/{z}/{x}/{y}`,
       maxzoom: fixture.sourceMaxZoom,
-      layers: style.layers.filter((l) => vectorKind(l as never) !== undefined),
-      rasters: {},
-      sprites: [],
-      patterns: new Map(),
+      roofs: c.roofs,
+      layers,
     };
 
-    renderers.set('k', renderer as never);
-    const [z, x, y] = c.at;
-    const work = {
+    setTaskStyle('k', 1, new TextEncoder().encode(JSON.stringify(broadcast)));
+    // Prepared by the vector tiles module in one call, as the worker's `vectors` task does
+    const prepared = await tileVectors({
       type: 'vectors',
       key: 'k',
-      z,
-      x,
-      y,
-      deepest: fixture.deepest,
-      roofs: c.roofs,
+      input: taskInput(1, c.at, { deepest: fixture.deepest, prism: c.prism }),
       covered: c.covered,
-      prism: c.prism,
-    };
-    // Prepared by the vector tiles module in one call, as the worker's `vectors` job does
-    const tile = await tileVectors(renderer as never, { ...work, id: 1 } as never);
+      id: 1,
+    });
 
-    expect(tile).toBeDefined();
-    if (!tile) return;
+    expect(prepared).toBeDefined();
+    if (!prepared) return;
 
+    const tile = unpacked(prepared.packed);
     const { fills, circles, mesh } = tile;
 
     // What the engine is given: the polygons (picked and drawn over the relief), the circles, the features' sublayers

@@ -1,12 +1,12 @@
 //! The map the application opens, from public data that needs no key: the IGN's relief (RGE ALTI, the Géoplateforme's
 //! WMS, raised by the geoid as the SDK's `terrain: { model: 'ign' }`), the Géoplateforme's orthophotos or PLAN IGN
-//! (WMTS) over it, OpenFreeMap's buildings raised in 3D (`buildings`), the sun of a summer evening casting their
+//! (WMTS) over it, OpenFreeMap's buildings raised in 3D (`vectors`), the sun of a summer evening casting their
 //! shadows; the engine's settings those a page's map has by default (the globe, the sky, `maxPitch` 70). By default
 //! over Grenoble: a city in its mountains.
 
-use super::buildings::Buildings;
 use super::labels::Labels;
 use super::network::{Shared, Wake};
+use super::vectors::{BUILDINGS, VectorLayer};
 use isard_system::native::Network;
 use isard_wgpu::Engine;
 use std::sync::Arc;
@@ -77,7 +77,7 @@ impl Basemap {
 
 /// The map: what it keeps of its layers
 pub struct Map {
-    buildings: Buildings,
+    buildings: VectorLayer,
     labels: Labels,
     night: bool,
 }
@@ -119,9 +119,9 @@ impl Map {
         engine.set_camera(view.center[0], view.center[1], view.zoom, view.pitch, view.bearing);
 
         let http = Arc::new(Shared::new(http, SOURCE_TILES));
-        let template = Arc::default();
-        let buildings = Buildings::new(engine, &http, &template, wake)?;
-        let labels = Labels::new(engine, &http, &template, wake)?;
+        let style = Arc::default();
+        let buildings = VectorLayer::new(engine, BUILDINGS, (&http, &style), wake)?;
+        let labels = Labels::new(engine, &http, &style, wake)?;
         let map = Self {
             buildings,
             labels,

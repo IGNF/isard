@@ -1,5 +1,5 @@
 {
-  "$comment": "A small API for the generator's tests: one feature layer (its class taking the map first) with a shared style, one setting with a getter, one without",
+  "$comment": "A small API for the generator's tests: one feature layer (its class taking the map first) with a shared style, one layer made by another object (a setting, properties by key, its companions), one setting with a getter, one without",
   "schema": 1,
   "items": [
     {
@@ -38,6 +38,80 @@
           "type": "Facing",
           "doc": "Where it faces, see `setFacing`",
           "api": { "default": "'screen'", "engine": "setDotFacing", "convert": "is:ground" }
+        }
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "VectorLayer",
+      "doc": "A style's tiles drawn as geometry",
+      "api": {
+        "class": true,
+        "layer": true,
+        "options": "VectorsOptions",
+        "deps": "map: GeoMap, tiles: VectorTiles",
+        "companions": "VectorLayerCompanions"
+      },
+      "deps": [{ "name": "map", "type": "GeoMap" }, { "name": "tiles", "type": "VectorTiles" }],
+      "methods": [
+        {
+          "name": "set_facades",
+          "export": "set_facades",
+          "doc": "Its walls' windows",
+          "async": false,
+          "flags": [],
+          "returns": null,
+          "params": [{ "name": "facades", "type": "bool" }],
+          "api": { "setting": "facades", "default": "false", "engine": "setFacades", "companion": "setFacades" }
+        },
+        {
+          "name": "set_paint_property",
+          "export": "set_paint_property",
+          "doc": "A paint property",
+          "async": false,
+          "flags": [],
+          "returns": null,
+          "params": [
+            { "name": "layer", "type": "String" },
+            { "name": "name", "type": "String" },
+            { "name": "value", "type": "Json", "api": { "ts": "Json" } }
+          ],
+          "api": { "keyed": "paint", "engine": "setVectorPaintProperty", "companion": "restyled" }
+        }
+      ]
+    },
+    {
+      "kind": "struct",
+      "name": "VectorsOptions",
+      "doc": "What `vectors` takes",
+      "api": { "options": true },
+      "fields": [{ "name": "facades", "type": "Option<bool>", "doc": "Its walls' windows", "api": { "option": true } }]
+    },
+    {
+      "kind": "host",
+      "name": "VectorLayerCompanionsHost",
+      "doc": "Its companions, by hand",
+      "api": { "host": "VectorLayerCompanions" },
+      "methods": [
+        {
+          "name": "restyled",
+          "export": "restyled",
+          "doc": "A property changed",
+          "async": false,
+          "flags": [],
+          "returns": null,
+          "params": [],
+          "api": {}
+        },
+        {
+          "name": "set_facades",
+          "export": "set_facades",
+          "doc": "Its 3D buildings' windows",
+          "async": false,
+          "flags": [],
+          "returns": null,
+          "params": [{ "name": "facades", "type": "bool" }],
+          "api": {}
         }
       ]
     },

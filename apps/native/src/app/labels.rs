@@ -6,9 +6,9 @@
 //! thread packs the glyphs into the atlas and shapes the names (their lines wrapped at the style's `text-max-width`,
 //! as the SDK's `shape`), then gives the engine every label at once when one comes or goes.
 
-use super::buildings::{Template, tile_template};
 use super::network::{Shared, Wake};
 use super::target::MapTarget;
+use super::vectors::{SharedStyle, loaded_style};
 use glam::DVec2;
 use isard_core::cartography::glyphs::{self, BUFFER, Glyph, Placed, TextLayout};
 use isard_core::cartography::symbols::text_style;
@@ -185,7 +185,7 @@ impl Labels {
     pub fn new(
         engine: &mut impl MapTarget,
         http: &Arc<Shared>,
-        template: &Template,
+        style: &SharedStyle,
         wake: &Wake,
     ) -> Result<Self, String> {
         let id = engine.add_symbols()?;
@@ -206,7 +206,7 @@ impl Labels {
         );
         for n in 0..THREADS {
             let (queue, finished, wake) = (queue.clone(), finished.clone(), wake.clone());
-            let (http, template) = (http.clone(), template.clone());
+            let (http, style) = (http.clone(), style.clone());
 
             std::thread::Builder::new()
                 .name(format!("isard labels {n}"))
@@ -215,8 +215,8 @@ impl Labels {
                         let done = match job {
                             Job::Tile(tile) => Done::Tile(
                                 tile,
-                                tile_template(&http, &template)
-                                    .map(|t| places(&http, t, tile))
+                                loaded_style(&http, &style)
+                                    .map(|loaded| places(&http, &loaded.tiles, tile))
                                     .unwrap_or_default(),
                             ),
                             Job::Glyphs(font, start) => Done::Glyphs(font, glyph_range(&http, font, start)),

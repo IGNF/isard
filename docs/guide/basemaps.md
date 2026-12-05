@@ -133,8 +133,9 @@ those leaving it kept until their replacements are there.
 const tiles = map.vectorTiles();
 const water = tiles.vectors({ layers: (l) => l['source-layer'] === 'water' || l['source-layer'] === 'waterway' });
 
-await water.ready; // the style loaded, its layers drawn known (`water.layers`)
+await water.ready; // the style loaded, its layers drawn known (`water.getStyle().layers`)
 water.setPaintProperty('water', 'fill-color', '#2f7fc4');
+water.getPaintProperty('water', 'fill-color'); // '#2f7fc4' (`null` set: back to the default, undefined)
 water.setLayoutProperty('waterway', 'visibility', 'none');
 
 map.on('click', async ({ point }) => {

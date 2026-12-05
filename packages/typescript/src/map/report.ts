@@ -6,7 +6,7 @@
 
 import { RasterLayer } from '../cartography/raster.ts';
 import { SymbolLayer } from '../cartography/symbols.ts';
-import { VectorLayer } from '../cartography/vectors.ts';
+import { VectorLayer } from '../cartography/vectors.api.ts';
 import { ExtrusionLayer } from '../city/extrusions.ts';
 import { ModelLayer } from '../city/models.ts';
 import { Tiles3dLayer } from '../city/tiles3d.ts';

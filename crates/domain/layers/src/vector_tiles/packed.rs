@@ -1,0 +1,353 @@
+//! A prepared tile in one buffer (`pack`), as a basemap worker hands it to the page and the page to the engine in one
+//! call, the native application's threads to its frame alike; read back where it lies (`Packed::read`), without a
+//! copy. The buffer is of 8-byte words, so that every array in it starts aligned for its numbers: first a word of flags
+//! (its fills stand as prisms: 1; its source tile's bytes given: 2; its styles alone, a restyle's result: 4), then the byte length of each array in `Packed`'s order, then the arrays, each
+//! taking a whole number of words.
+
+use super::prepare::PreparedTile;
+use bytemuck::Pod;
+
+/// How many arrays a packed tile holds
+const ARRAYS: usize = 24;
+
+/// A prepared tile read from its buffer: the arrays the engine installs it from, borrowed from the buffer
+#[derive(Debug, PartialEq)]
+pub struct Packed<'a> {
+    /// Its fills stand as prisms (made in relief)
+    pub prism: bool,
+    /// Its features' styles alone, evaluated again under a style changed since the tile was cut (`pack_styles`): its
+    /// other arrays empty
+    pub restyled: bool,
+    /// Its features' styles (`isard_data::style::TileStyles::to_floats`)
+    pub styles: &'a [f32],
+    /// Per styled feature, its layer among `layer_names` and its index in that layer (`u32::MAX` and 0: a background)
+    pub features: &'a [u32],
+    /// Per styled feature, its sublayer
+    pub sublayer: &'a [u16],
+    /// Its polygons' points (x, y each, Mercator)
+    pub fill_points: &'a [f64],
+    /// Where each ring starts among the points
+    pub ring_start: &'a [u32],
+    /// Where each polygon starts among the rings
+    pub polygon_start: &'a [u32],
+    /// The feature of each polygon
+    pub fill_feature: &'a [u32],
+    /// Where each sublayer's polygons start, and the end
+    pub fill_start: &'a [u32],
+    /// Its circles' points (x, y each, Mercator)
+    pub circle_points: &'a [f64],
+    /// The feature of each circle
+    pub circle_feature: &'a [u32],
+    /// Where each sublayer's circles start, and the end
+    pub circle_start: &'a [u32],
+    /// Its fills' vertices (`mesh::Vertex`, as bytes)
+    pub vertices: &'a [u8],
+    /// Its fills' triangles
+    pub indices: &'a [u32],
+    /// Per sublayer, the first and end of its top cap, then of the rest of its prism
+    pub fill_ranges: &'a [u32],
+    /// Its lines' pieces (`mesh::TilePiece`, as bytes)
+    pub pieces: &'a [u8],
+    /// Per line, its feature and its length
+    pub line_table: &'a [f32],
+    /// Per sublayer, the first and end of its pieces
+    pub line_ranges: &'a [u32],
+    /// Its buildings' blocks (`city::extrusion::Block`, as bytes)
+    pub blocks: &'a [u8],
+    /// Their triangles
+    pub block_indices: &'a [u32],
+    /// Per sublayer, the first and end of its blocks' triangles
+    pub block_ranges: &'a [u32],
+    /// The extent of its points: min x, min y, max x, max y
+    pub bounds: &'a [f64],
+    /// The names of the tile's layers read, one after the other (UTF-8), their lengths in `layer_name_lengths`
+    pub layer_names: &'a [u8],
+    /// The byte length of each layer name
+    pub layer_name_lengths: &'a [u32],
+    /// The MVT bytes of the source tile it was cut from (empty: the source has no tile there), which the picking reads
+    /// a feature's properties from; None when the task was not asked for them (the engine keeps them from another tile
+    /// of the same source tile)
+    pub source: Option<&'a [u8]>,
+}
+
+/// Writes `bytes` at the end of `words`, padded to a whole word
+fn push(words: &mut Vec<u64>, bytes: &[u8]) {
+    let start = words.len();
+
+    words.resize(start + bytes.len().div_ceil(8), 0);
+    bytemuck::cast_slice_mut::<u64, u8>(&mut words[start..])[..bytes.len()].copy_from_slice(bytes);
+}
+
+/// `tile` packed into one buffer, with `source`, its source tile's bytes if given
+#[must_use]
+pub fn pack(tile: &PreparedTile, source: Option<&[u8]>) -> Vec<u64> {
+    let mesh = &tile.mesh;
+    let (fills, circles) = (&tile.cut.fills, &tile.cut.circles);
+    let pairs = |ranges: &[(u32, u32)]| -> Vec<u32> { ranges.iter().flat_map(|&(a, b)| [a, b]).collect() };
+    let fill_ranges: Vec<u32> = mesh
+        .fill_ranges
+        .iter()
+        .flat_map(|&[(a, b), (c, d)]| [a, b, c, d])
+        .collect();
+    let names = tile.layer_names.concat();
+    let name_lengths: Vec<u32> = tile.layer_names.iter().map(|n| n.len() as u32).collect();
+
+    Packed {
+        prism: mesh.prism,
+        restyled: false,
+        styles: &tile.styled.styles.to_floats(),
+        features: &tile.styled.sources(),
+        sublayer: &tile.cut.sublayer,
+        fill_points: &fills.points,
+        ring_start: &fills.ring_start,
+        polygon_start: &fills.polygon_start,
+        fill_feature: &fills.feature,
+        fill_start: &fills.fill_start,
+        circle_points: &circles.points,
+        circle_feature: &circles.feature,
+        circle_start: &circles.circle_start,
+        vertices: bytemuck::cast_slice(&mesh.vertices),
+        indices: &mesh.indices,
+        fill_ranges: &fill_ranges,
+        pieces: bytemuck::cast_slice(&mesh.pieces),
+        line_table: &mesh.line_table,
+        line_ranges: &pairs(&mesh.line_ranges),
+        blocks: bytemuck::cast_slice(&mesh.blocks),
+        block_indices: &mesh.block_indices,
+        block_ranges: &pairs(&mesh.block_ranges),
+        bounds: &[mesh.min.x, mesh.min.y, mesh.max.x, mesh.max.y],
+        layer_names: names.as_bytes(),
+        layer_name_lengths: &name_lengths,
+        source,
+    }
+    .write()
+}
+
+/// The styles alone of a tile's features (`isard_data::style::TileStyles::to_floats`), evaluated again under a style
+/// changed since the tile was cut, packed as a tile with them alone
+#[must_use]
+pub fn pack_styles(styles: &[f32]) -> Vec<u64> {
+    Packed {
+        restyled: true,
+        styles,
+        ..Packed::empty()
+    }
+    .write()
+}
+
+impl<'a> Packed<'a> {
+    /// A tile with nothing in it
+    fn empty() -> Self {
+        Self {
+            prism: false,
+            restyled: false,
+            styles: &[],
+            features: &[],
+            sublayer: &[],
+            fill_points: &[],
+            ring_start: &[],
+            polygon_start: &[],
+            fill_feature: &[],
+            fill_start: &[],
+            circle_points: &[],
+            circle_feature: &[],
+            circle_start: &[],
+            vertices: &[],
+            indices: &[],
+            fill_ranges: &[],
+            pieces: &[],
+            line_table: &[],
+            line_ranges: &[],
+            blocks: &[],
+            block_indices: &[],
+            block_ranges: &[],
+            bounds: &[],
+            layer_names: &[],
+            layer_name_lengths: &[],
+            source: None,
+        }
+    }
+
+    /// Its arrays written into one buffer, which `read` reads back
+    #[must_use]
+    pub fn write(&self) -> Vec<u64> {
+        let mut lengths: Vec<u64> = Vec::with_capacity(ARRAYS);
+        let mut arrays: Vec<u64> = Vec::new();
+        let mut add = |bytes: &[u8]| {
+            lengths.push(bytes.len() as u64);
+            push(&mut arrays, bytes);
+        };
+
+        add(bytemuck::cast_slice(self.styles));
+        add(bytemuck::cast_slice(self.features));
+        add(bytemuck::cast_slice(self.sublayer));
+        add(bytemuck::cast_slice(self.fill_points));
+        add(bytemuck::cast_slice(self.ring_start));
+        add(bytemuck::cast_slice(self.polygon_start));
+        add(bytemuck::cast_slice(self.fill_feature));
+        add(bytemuck::cast_slice(self.fill_start));
+        add(bytemuck::cast_slice(self.circle_points));
+        add(bytemuck::cast_slice(self.circle_feature));
+        add(bytemuck::cast_slice(self.circle_start));
+        add(self.vertices);
+        add(bytemuck::cast_slice(self.indices));
+        add(bytemuck::cast_slice(self.fill_ranges));
+        add(self.pieces);
+        add(bytemuck::cast_slice(self.line_table));
+        add(bytemuck::cast_slice(self.line_ranges));
+        add(self.blocks);
+        add(bytemuck::cast_slice(self.block_indices));
+        add(bytemuck::cast_slice(self.block_ranges));
+        add(bytemuck::cast_slice(self.bounds));
+        add(self.layer_names);
+        add(bytemuck::cast_slice(self.layer_name_lengths));
+        add(self.source.unwrap_or_default());
+
+        let flags = u64::from(self.prism) | (u64::from(self.source.is_some()) << 1) | (u64::from(self.restyled) << 2);
+
+        [vec![flags], lengths, arrays].concat()
+    }
+
+    /// The tile packed in `words` (`pack`)
+    ///
+    /// # Errors
+    ///
+    /// The buffer is shorter than its header says, or an array's length is not a whole number of its numbers
+    pub fn read(words: &'a [u64]) -> Result<Self, String> {
+        let header = words
+            .get(..=ARRAYS)
+            .ok_or_else(|| format!("a packed vector tile of {} words has no header", words.len()))?;
+        let mut at = (ARRAYS + 1) * 8;
+        let bytes: &[u8] = bytemuck::cast_slice(words);
+        let mut lengths = header[1..].iter();
+        let mut next = || -> Result<&'a [u8], String> {
+            let length = lengths.next().map_or(0, |&l| l as usize);
+            let array = bytes
+                .get(at..at.saturating_add(length))
+                .ok_or_else(|| format!("a packed vector tile cut short at byte {at}"))?;
+
+            at += length.div_ceil(8) * 8;
+
+            Ok(array)
+        };
+
+        Ok(Self {
+            prism: header[0] & 1 != 0,
+            restyled: header[0] & 4 != 0,
+            styles: numbers(next()?)?,
+            features: numbers(next()?)?,
+            sublayer: numbers(next()?)?,
+            fill_points: numbers(next()?)?,
+            ring_start: numbers(next()?)?,
+            polygon_start: numbers(next()?)?,
+            fill_feature: numbers(next()?)?,
+            fill_start: numbers(next()?)?,
+            circle_points: numbers(next()?)?,
+            circle_feature: numbers(next()?)?,
+            circle_start: numbers(next()?)?,
+            vertices: next()?,
+            indices: numbers(next()?)?,
+            fill_ranges: numbers(next()?)?,
+            pieces: next()?,
+            line_table: numbers(next()?)?,
+            line_ranges: numbers(next()?)?,
+            blocks: next()?,
+            block_indices: numbers(next()?)?,
+            block_ranges: numbers(next()?)?,
+            bounds: numbers(next()?)?,
+            layer_names: next()?,
+            layer_name_lengths: numbers(next()?)?,
+            source: (header[0] & 2 != 0).then_some(next()?),
+        })
+    }
+
+    /// The names of the tile's layers read, which its features' layers number
+    ///
+    /// # Errors
+    ///
+    /// The names are cut short, or one is not UTF-8
+    pub fn layer_names(&self) -> Result<Vec<String>, String> {
+        let mut rest = self.layer_names;
+
+        self.layer_name_lengths
+            .iter()
+            .map(|&length| {
+                let (name, after) = rest
+                    .split_at_checked(length as usize)
+                    .ok_or("a packed vector tile's layer names cut short")?;
+
+                rest = after;
+
+                String::from_utf8(name.to_vec())
+                    .map_err(|_| "a packed vector tile's layer name is not UTF-8".to_owned())
+            })
+            .collect()
+    }
+}
+
+/// `bytes` as numbers of type `T` (aligned: an array starts at a whole word of the buffer)
+fn numbers<T: Pod>(bytes: &[u8]) -> Result<&[T], String> {
+    bytemuck::try_cast_slice(bytes).map_err(|e| format!("a packed vector tile's array: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::city::RoofMode;
+    use crate::maplibre_style::Style;
+    use crate::vector_tiles::prepare::prepare;
+    use crate::vector_tiles::styles::TileAt;
+
+    /// A tile of a fill, a line and a raised polygon, prepared under a style drawing them
+    fn prepared() -> PreparedTile {
+        let style = Style::parse(
+            r##"[{"id":"bg","type":"background","paint":{"background-color":"#eee"}},
+                {"id":"water","type":"fill","source-layer":"water","paint":{"fill-color":"#00f"}},
+                {"id":"roads","type":"line","source-layer":"roads","paint":{"line-color":"#000"}}]"##,
+        )
+        .expect("a style");
+        let at = TileAt {
+            z: 1,
+            x: 0,
+            y: 0,
+            source_max_zoom: 14,
+            deepest: 18,
+            covered: &[],
+        };
+
+        prepare(&style, &[], at, RoofMode::Flat, true).expect("prepared")
+    }
+
+    #[test]
+    fn a_packed_tile_reads_back_as_it_was_prepared() {
+        let tile = prepared();
+        let words = pack(&tile, Some(b"mvt"));
+        let packed = Packed::read(&words).expect("read");
+
+        assert!(packed.prism);
+        assert_eq!(packed.styles, &tile.styled.styles.to_floats()[..]);
+        assert_eq!(packed.features, &tile.styled.sources()[..]);
+        assert_eq!(packed.sublayer, &tile.cut.sublayer[..]);
+        assert_eq!(packed.fill_points, &tile.cut.fills.points[..]);
+        assert_eq!(packed.vertices, bytemuck::cast_slice::<_, u8>(&tile.mesh.vertices));
+        assert_eq!(packed.indices, &tile.mesh.indices[..]);
+        assert_eq!(packed.fill_ranges.len(), 4 * tile.mesh.fill_ranges.len());
+        assert_eq!(
+            packed.bounds,
+            [tile.mesh.min.x, tile.mesh.min.y, tile.mesh.max.x, tile.mesh.max.y]
+        );
+        assert_eq!(packed.layer_names(), Ok(tile.layer_names.clone()));
+        assert_eq!(packed.source, Some(&b"mvt"[..]));
+        assert_eq!(Packed::read(&pack(&tile, None)).map(|p| p.source), Ok(None));
+    }
+
+    #[test]
+    fn a_buffer_cut_short_is_an_error() {
+        let mut words = pack(&prepared(), None);
+
+        assert!(Packed::read(&words[..ARRAYS]).is_err());
+        // Its vertices said longer than the buffer
+        words[12] = 1 << 40;
+        assert!(Packed::read(&words).is_err());
+    }
+}

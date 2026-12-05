@@ -37,7 +37,6 @@ import { RasterLayer } from './cartography/raster.ts';
 import { rasterSource } from './cartography/raster-source.ts';
 import { SymbolAtlases } from './cartography/symbol-atlases.ts';
 import { SymbolLayer, type SymbolOptions, symbolStyle } from './cartography/symbols.ts';
-import { VectorLayer } from './cartography/vectors.ts';
 import { tileTriples } from './cartography/vectortiles/tiles.ts';
 import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
 import { ExtrusionLayer, type ExtrusionOptions, extrusionStyle } from './city/extrusions.ts';
@@ -1654,9 +1653,9 @@ export class GeoMap extends GeoMapApi {
     return tiles;
   }
 
-  /** @internal The geometry of a `VectorTiles` (`vectors`), under `before` if given */
-  addVectorLayer(before?: Layer): VectorLayer {
-    return this.place(new VectorLayer(this), before);
+  /** @internal Places a layer another object of the map made (`VectorTiles.vectors`), under `before` if given */
+  placeLayer<L extends Layer>(layer: L, before?: Layer): L {
+    return this.place(layer, before);
   }
 
   /** @internal Forgets a destroyed `VectorTiles` */

@@ -13,7 +13,7 @@ import { isRecord } from '../../util/guards.ts';
 import { Lru } from '../../util/lru.ts';
 import { clamp } from '../../util/math.ts';
 import type { SymbolLayer } from '../symbols.ts';
-import { VectorLayer } from '../vectors.ts';
+import { VectorLayerBase } from '../vectors.ts';
 import type { VectorTilesContext } from './context.ts';
 import { styleFonts } from './style.ts';
 import { MAX_TILES, nearPriority, parseTileKey, tileKey, tilesAround, tileTriples } from './tiles.ts';
@@ -115,7 +115,8 @@ const labelsKey = (z: number, x: number, y: number, zoom: number): string =>
  * vectors shown */
 const raisesBuildings = (layer: Layer): boolean =>
   layer instanceof ExtrusionLayer ||
-  (layer instanceof VectorLayer && layer.layers.some((l) => l.kind === 'extrusion' && l.visible));
+  (layer instanceof VectorLayerBase &&
+    layer.getStyle().layers.some((l) => l.type === 'fill-extrusion' && l.layout?.visibility !== 'none'));
 
 /** The options of `VectorTiles.labels` */
 export interface LabelsOptions {
@@ -194,7 +195,7 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
     const others = context.layers.filter((l) => l !== symbol);
 
     // Its vectors' style layers known first
-    await Promise.all(others.map((l) => (l instanceof VectorLayer ? l.styled : undefined)));
+    await Promise.all(others.map((l) => (l instanceof VectorLayerBase ? l.styled : undefined)));
 
     const raised = options.occluded ?? others.some(raisesBuildings);
 
