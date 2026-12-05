@@ -6,7 +6,7 @@ use super::{Engine, ground};
 #[cfg(target_arch = "wasm32")]
 use crate::js;
 use glam::DVec2;
-use isard_map::camera::{self, Camera, View};
+use isard_map::camera::{self, Camera};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -179,18 +179,6 @@ impl Engine {
         let now = crate::host::now();
 
         (now, self.map.nav.moving(now))
-    }
-
-    /// The view of a camera flight's destination at the canvas size, with its generation: its tiles load in advance
-    pub(super) fn preload_view(&self) -> Option<(u64, View)> {
-        self.map.nav.preload.as_ref().map(|(generation, camera)| {
-            let mut camera = camera.clone();
-
-            camera.width = self.map.nav.camera.width;
-            camera.height = self.map.nav.camera.height;
-
-            (*generation, camera.view())
-        })
     }
 
     /// The camera onto the relief under its center; without relief, onto the meshes' floor there

@@ -2,7 +2,11 @@
 //! from above and pitched, the Alps pitched over relief, the globe, the antimeridian, a reach, a zoom back and forth
 //! for the hysteresis) and the tiles the former selection chose for each (`select_lifted` with `2 × TILE_PX`, levels 0
 //! to 18, as `vectorTilesInView` asked it for `vectors()`), the most wanted first. The streaming traversal that
-//! replaced it is checked against the same file (`legacy/crates/engine/src/vector_tiles.rs`).
+//! replaced it is checked against the same file (`legacy/crates/engine/src/vector_tiles.rs`), and the tiles' measure
+//! both use in `crates/domain/map/tests/vector_tiles_in_view.rs`.
+//!
+//! It stays here while the legacy selection does: the rasters and the relief still select through `select_lifted`
+//! until their slices (12 onward) port it, and this file goes with it.
 //!
 //! `ISARD_RECORD=1 cargo test -p isard-core --test vector_tiles_in_view` writes the file again from the selection.
 

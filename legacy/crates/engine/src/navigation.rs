@@ -50,6 +50,11 @@ impl Default for Collisions {
 pub struct Navigation {
     /// Where the camera stands
     pub camera: Camera,
+    /// The camera's view for this frame, computed once when the frame applies its changes (`update_views`) and read
+    /// by the frame's later steps (the tiles' selection, the drawing)
+    pub view: View,
+    /// The view of a flight's destination at the camera's size, with its preload's generation: computed with `view`
+    pub preload_view: Option<(u64, View)>,
     /// View of the last frame: what is on screen
     pub drawn: Option<View>,
     /// Last drag or zoom point (CSS pixels) and the altitude of the ground grabbed there (metres, exaggeration
@@ -83,8 +88,12 @@ pub struct Navigation {
 impl Default for Navigation {
     /// Over Paris, at zoom 13, placed by the application, nothing drawn yet
     fn default() -> Self {
+        let camera = Camera::new(2.424_573, 48.845_726, 13.0);
+
         Self {
-            camera: Camera::new(2.424_573, 48.845_726, 13.0),
+            view: camera.view(),
+            camera,
+            preload_view: None,
             drawn: None,
             grab: None,
             pivot: None,
@@ -120,6 +129,20 @@ pub trait Ground {
 }
 
 impl Navigation {
+    /// Computes this frame's views once the camera has taken its changes: the camera's, and that of a flight's
+    /// destination at the camera's size, its tiles loaded in advance
+    pub fn update_views(&mut self) {
+        self.view = self.camera.view();
+        self.preload_view = self.preload.as_ref().map(|(generation, destination)| {
+            let mut destination = destination.clone();
+
+            destination.width = self.camera.width;
+            destination.height = self.camera.height;
+
+            (*generation, destination.view())
+        });
+    }
+
     /// What the last copy of the scene's depth holds under a screen point (CSS pixels): its Mercator position, its
     /// altitude and the relief's there (metres, exaggeration included); None where nothing was drawn
     pub fn surface_point(&self, ground: &dyn Ground, x: f64, y: f64) -> Option<(DVec2, f64, f64)> {

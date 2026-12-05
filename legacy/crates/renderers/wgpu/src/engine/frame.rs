@@ -55,10 +55,11 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         self.follow_relief();
         // After the probes' answers: the top round the eye as fresh as it is
         self.keep_eye_clear();
+        self.map.nav.update_views();
     }
 
     fn stream(&mut self) -> Option<f64> {
-        let view = self.map.nav.camera.view();
+        let view = self.map.nav.view.clone();
         let (now, moving) = self.camera_motion();
 
         self.map.stream_vector_tiles(&view, moving, now)
@@ -78,7 +79,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
     }
 
     fn draw(&mut self, (): ()) -> Result<bool, String> {
-        let view = self.map.nav.camera.view();
+        let view = self.map.nav.view.clone();
         let size = (
             (self.map.nav.camera.width * self.pixel_ratio).round() as u32,
             (self.map.nav.camera.height * self.pixel_ratio).round() as u32,
@@ -133,7 +134,7 @@ impl Engine {
         }
 
         let (now, moving) = self.camera_motion();
-        let (preload, redraw) = (self.preload_view(), self.redraw.clone());
+        let (preload, redraw) = (self.map.nav.preload_view.clone(), self.redraw.clone());
 
         // The vector tiles left past the frame's upload step (`FrameSource::upload_next`): a frame asked for them, as
         // the page draws a frame only when asked

@@ -508,11 +508,12 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
 
     fn apply_changes(&mut self) {
         self.follow_camera(self.now);
+        self.map.nav.update_views();
         self.map.frame += 1;
     }
 
     fn stream(&mut self) -> Option<f64> {
-        let view = self.map.nav.camera.view();
+        let view = self.map.nav.view.clone();
         let moving = self.map.nav.moving(self.now);
 
         self.map.stream_vector_tiles(&view, moving, self.now)
@@ -665,7 +666,7 @@ impl Drawing {
         let (now, size, ratio, waiting) = (self.now, self.size, self.ratio, self.waiting);
         let map = &mut self.map;
         let moving = map.nav.moving(now);
-        let view = map.nav.camera.view();
+        let view = map.nav.view.clone();
 
         // The vector tiles left past the frame's upload step (`FrameSource::upload_next`)
         let tiles_waiting = map.vector_tiles_waiting();
