@@ -3,8 +3,9 @@
 //! screen as the camera comes closer), the camera turning around the box's middle at the altitude it will hold there
 //! (the relief's under it: the box framed as the camera will see it once set).
 
-use super::{Camera, View, lon_lat, mercator};
+use super::{Camera, View};
 use glam::{DVec2, DVec4};
+use isard_geodesy::crs::{lon_lat, mercator};
 
 /// Halvings of the zoom's range searched: a hundredth of a level and finer
 const STEPS: u32 = 40;

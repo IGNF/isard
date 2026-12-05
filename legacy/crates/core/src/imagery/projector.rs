@@ -4,8 +4,8 @@
 //! image over the pixels that view sees
 
 use crate::analysis::viewshed::{Cone, Eye, Observer};
-use crate::view::camera::View;
 use glam::{DQuat, DVec2, DVec3};
+use isard_map::camera::View;
 
 /// Numbers a projector takes from the page
 pub const NUMBERS: usize = 10;
@@ -131,7 +131,7 @@ mod tests {
 
     #[test]
     fn a_height_above_sea_level_leaves_the_ground_out() {
-        let view = crate::view::camera::Camera::new(0.0, 0.0, 12.0).view();
+        let view = isard_map::camera::Camera::new(0.0, 0.0, 12.0).view();
         let numbers = [0.0, 0.0, 1000.0, 5000.0, 0.0, -30.0, 0.0, 20.0, 10.0];
         let ground = Projector::new(&numbers).eye(&view, 400.0).eye;
         let sea = Projector::new(&[&numbers[..], &[1.0]].concat()).eye(&view, 400.0).eye;
@@ -160,7 +160,7 @@ mod tests {
 
     #[test]
     fn its_view_sees_along_its_axis_within_its_angles() {
-        let view = crate::view::camera::Camera::new(0.0, 0.0, 17.0).view();
+        let view = isard_map::camera::Camera::new(0.0, 0.0, 17.0).view();
         let p = Projector::new(&[0.0, 0.0, 10.0, 100.0, 90.0, 0.0, 0.0, 90.0, 60.0]);
         let eye = Eye {
             eye: DVec3::ZERO,

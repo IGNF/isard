@@ -9,10 +9,11 @@ use glam::DVec2;
 use isard_core::draw::overlay::TilePool;
 use isard_core::mesh::tile_grid;
 use isard_core::raster::cache::Sample;
-use isard_core::view::camera::{ReliefTops, View};
+use isard_core::view::tiles::ReliefTops;
 use isard_core::view::tiles::{self, TileId};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
 use isard_graphic_engine::renderer::material::{INSTANCE, STACK};
+use isard_map::camera::View;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Object};
 use isard_rhi::memory::{Group, Handle};
 use std::collections::HashSet;
@@ -582,7 +583,7 @@ fn finest(levels: impl Iterator<Item = Option<u8>>) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use isard_core::view::camera::Camera;
+    use isard_map::camera::Camera;
     use isard_rhi::memory::{Image, Released};
 
     /// A source of `tiles` up to `max_z`, nothing loaded

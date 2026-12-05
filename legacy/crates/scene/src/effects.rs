@@ -5,7 +5,7 @@
 //! module (`set_compiled`): one that does not is reported and left out.
 
 use isard_core::draw::{effect::EffectDraw, effect::EffectUniforms, effect::LAYERS, effect::VALUES};
-use isard_core::view::camera::View;
+use isard_map::camera::View;
 use isard_rhi::memory::{Buffer, Gpu, Object};
 
 /// One effect

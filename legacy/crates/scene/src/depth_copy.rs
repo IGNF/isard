@@ -7,9 +7,9 @@
 //! every `COPY_MS` at most while the scene still changes under it (tiles arriving). Any backend's: the copy is a list,
 //! its reads the memory's.
 
-use isard_core::view::camera::View;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::renderer::graph::Target;
+use isard_map::camera::View;
 use isard_rhi::memory::{Buffer, Gpu, Image, Object, Read, TargetFormat};
 use isard_rhi::memory::{Group, Handle};
 

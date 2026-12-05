@@ -22,7 +22,7 @@ use crate::api::{ArrivedTile, Installed};
 use crate::layer::LayerState;
 use crate::map::{Map, Slot};
 use glam::DMat4;
-use isard_core::view::camera::{ReliefTops, View};
+use isard_core::view::tiles::ReliefTops;
 use isard_core::view::tiles::{GLOBE_MIN_Z, TileId, TileMeasure};
 use isard_graphic_engine::spatial::SpatialTree;
 use isard_graphic_engine::streaming::{self, Measure, Work};
@@ -32,6 +32,7 @@ use isard_layers::vector_tiles::mvt;
 use isard_layers::vector_tiles::packed::Packed;
 use isard_layers::vector_tiles::pick::PickedFeature;
 use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource, key_tile};
+use isard_map::camera::View;
 use isard_rhi::memory::Gpu;
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile;
@@ -531,8 +532,8 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use isard_core::view::camera::Camera;
     use isard_graphic_engine::streaming::Streaming;
+    use isard_map::camera::Camera;
     use isard_scene::cartography::vectors::KEPT_BYTES;
     use serde_json::Value as Json;
     use std::collections::HashMap;

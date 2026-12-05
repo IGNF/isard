@@ -13,8 +13,8 @@
 use crate::engine::{Engine, Slot};
 use crate::layer::{Encode, PickDetail};
 use crate::render::shared::view;
-use isard_core::view::camera;
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Hit, Requests};
+use isard_map::camera;
 use isard_rhi::wgpu::encode::WgpuCommands;
 use isard_rhi::wgpu::memory::map_to_read;
 use wasm_bindgen::prelude::*;
@@ -127,7 +127,7 @@ impl Engine {
         let drawn = self.draw_pick_in(&[view], middle, 0.0, None);
         let ground = <[f64; 2]>::try_from(ground)
             .ok()
-            .map(|[lon, lat]| camera::mercator(lon, lat));
+            .map(|[lon, lat]| isard_geodesy::crs::mercator(lon, lat));
 
         self.pend_pick(drawn, middle, None, ground)
     }
@@ -231,7 +231,7 @@ impl Engine {
         Some(PickAnswer {
             at: pending.at,
             hit,
-            lon_lat: pending.ground.map(camera::lon_lat).map(|p| [p.x, p.y]),
+            lon_lat: pending.ground.map(isard_geodesy::crs::lon_lat).map(|p| [p.x, p.y]),
         })
     }
 

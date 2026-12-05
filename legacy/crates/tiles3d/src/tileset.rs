@@ -347,7 +347,7 @@ impl Tree {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use isard_core::view::camera::{Camera, View};
+    use isard_map::camera::{Camera, View};
 
     /// A small REPLACE tileset over Lille: a root, four children, one external tileset
     pub(super) fn tree() -> (Tree, usize) {

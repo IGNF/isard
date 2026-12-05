@@ -4,9 +4,9 @@
 //! (even-odd: the polygon's holes left out) and the box it marks kept from that count: the polygons joined, their
 //! union kept. Their rings are clipped to the tile, in its clip space.
 
-use crate::view::camera::mercator;
 use crate::view::tiles::TileId;
 use glam::DVec2;
+use isard_geodesy::crs::mercator;
 use isard_graphic_engine::scene::shapes;
 
 /// How far past the tile the rings are clipped (clip space, whose tile spans -1 to 1): the edges along the cut stay
@@ -194,7 +194,7 @@ fn area(ring: &[DVec2]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::view::camera::lon_lat;
+    use isard_geodesy::crs::lon_lat;
 
     /// A square ring of longitudes and latitudes around a Mercator box
     fn square(min: DVec2, max: DVec2) -> Vec<f64> {

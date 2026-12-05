@@ -13,6 +13,8 @@ description = "Camera and its views (Web Mercator, the globe, the flat views of 
 bytemuck = { version = "1", features = ["derive"] }
 glam = { workspace = true, features = ["bytemuck"] }
 isard-geodesy = { path = "../../../crates/domain/geodesy" }
+# The camera and its view (`isard_map::camera`)
+isard-map = { path = "../../../crates/domain/map" }
 # URLs resolved against their document (`isard_system::url`), the target's one implementation
 isard-system = { path = "../../../crates/systems/system" }
 # The protobuf reader of the glyph ranges; the geometry made ready for the GPU (`scene`: fills, lines, their clip and

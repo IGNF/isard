@@ -6,8 +6,8 @@
 //! backend's), the layers' ids by their ordinal in the picking pass, the features' ids over the canvas. Not a
 //! `Material`: its module is the page's, one an effect.
 
-use crate::view::camera::View;
 use isard_graphic_engine::renderer::view::matrix;
+use isard_map::camera::View;
 use isard_rhi::memory::{Buffer, Group, Object};
 use isard_rhi::pipeline::{Blend, Compare, Stencil, Step};
 

@@ -4,7 +4,8 @@
 //! the GPU (the relief and the surfaces drawn under a point) stays the backend's.
 
 use glam::DVec2;
-use isard_core::view::camera::{Camera, ReliefTops, View};
+use isard_core::view::tiles::ReliefTops;
+use isard_map::camera::{Camera, View};
 
 /// Least height of the eye above the relief and the buildings by default (metres, `setCollisions`)
 pub const CLEARANCE: f64 = 2.0;
@@ -462,7 +463,7 @@ impl Navigation {
         let from = center + (view.eye - center) * (start / metres);
         let end = |p: glam::DVec3| {
             let (m, altitude) = Camera::stand(&view, p);
-            let at = isard_core::view::camera::lon_lat(m);
+            let at = isard_geodesy::crs::lon_lat(m);
 
             [at.x, at.y, altitude]
         };

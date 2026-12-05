@@ -5,8 +5,8 @@
 
 use crate::render::Shared;
 use crate::render::shared::grid::Grid;
-use isard_core::view::camera::View;
 use isard_graphic_engine::renderer::material::INSTANCE;
+use isard_map::camera::View;
 use isard_rhi::memory::Group;
 use isard_rhi::wgpu::memory::GroupKey;
 use isard_scene::ground::{GROUND_UNIFORMS, Ground, indices};

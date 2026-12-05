@@ -349,7 +349,7 @@ impl Effects {
         memory: &Memory,
         encoder: &mut wgpu::CommandEncoder,
         canvas: &wgpu::TextureView,
-        (view, view_group): (&isard_core::view::camera::View, &wgpu::BindGroup),
+        (view, view_group): (&isard_map::camera::View, &wgpu::BindGroup),
         depth: Option<(&wgpu::TextureView, &Image)>,
         (time, pixel_ratio): (f64, f64),
         timestamps: Option<&wgpu::RenderPassTimestampWrites<'_>>,

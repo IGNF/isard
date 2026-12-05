@@ -4,9 +4,9 @@
 //! through the map itself (`vector_tiles`: `isard_engine::vector_tiles::VectorTileMap`, one implementation); only
 //! their layer is the host's to make (`add_vector_tiles`)
 
-use isard_core::view::camera::Camera;
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::picking::Hit;
+use isard_map::camera::Camera;
 use isard_wgpu::Engine;
 
 /// Where a picking request is (`MapTarget::take_pick`)

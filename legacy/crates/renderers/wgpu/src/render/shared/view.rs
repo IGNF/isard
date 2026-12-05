@@ -56,7 +56,7 @@ impl ViewBinding {
     }
 
     /// Writes the frame's view, cut by `clip`
-    pub fn write(&self, queue: &wgpu::Queue, view: &isard_core::view::camera::View, clip: &Clip) {
+    pub fn write(&self, queue: &wgpu::Queue, view: &isard_map::camera::View, clip: &Clip) {
         write_as(queue, &self.view.buffer, view, (0, false), clip);
     }
 
@@ -78,17 +78,13 @@ pub fn view_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 pub fn write_as(
     queue: &wgpu::Queue,
     buffer: &wgpu::Buffer,
-    view: &isard_core::view::camera::View,
+    view: &isard_map::camera::View,
     (ordinal, off_camera): (u8, bool),
     clip: &Clip,
 ) {
     queue.write_buffer(
         buffer,
         0,
-        bytemuck::bytes_of(&isard_core::draw::view::view_uniforms(
-            view,
-            (ordinal, off_camera),
-            clip,
-        )),
+        bytemuck::bytes_of(&isard_map::camera::view_uniforms(view, (ordinal, off_camera), clip)),
     );
 }

@@ -4,9 +4,9 @@
 //! once a frame per layer.
 
 use crate::view::anchor;
-use crate::view::camera::View;
 use crate::view::tiles::TileId;
 use glam::DVec2;
+use isard_map::camera::View;
 use isard_rhi::memory::Image;
 
 /// What a layer over the ground reads of a raster source's tiles on the GPU (the relief under it, a raster draped on

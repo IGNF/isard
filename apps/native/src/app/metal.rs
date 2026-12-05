@@ -12,7 +12,7 @@ use super::network::{self, Shared, Wake};
 use super::target::{MapTarget, Picked};
 use super::vectors::{BUILDINGS, SharedStyle, VectorLayer};
 use super::{Arrived, images};
-use isard_core::view::camera::{ReliefTops, View as CameraView};
+use isard_core::view::tiles::ReliefTops;
 use isard_engine::host::native::{run_tasks, set_decoder, set_network};
 use isard_engine::layer::SceneLayer;
 use isard_engine::map::{FrameHooks, Layers, Map, Slot, Step};
@@ -24,6 +24,7 @@ use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::{Scene, Targets, depth_node, walk};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
+use isard_map::camera::View as CameraView;
 use isard_metal::draw::Renderer;
 use isard_metal::raster::HostImages;
 use isard_rhi::memory::{Gpu, Image, TargetFormat};
@@ -786,12 +787,12 @@ fn screenshot(options: &Options, path: &str, ratio: f64) -> Result<(), String> {
         let camera = drawing.map.nav.camera.clone();
 
         for k in 0..FLIGHT_FRAMES {
-            let lon = isard_core::view::camera::lon_lat(camera.center).x
+            let lon = isard_geodesy::crs::lon_lat(camera.center).x
                 + FLIGHT_DEGREES * (f64::from(k) / f64::from(FLIGHT_FRAMES)).sin();
 
             drawing.map.nav.camera.set_view(
                 lon,
-                isard_core::view::camera::lon_lat(camera.center).y,
+                isard_geodesy::crs::lon_lat(camera.center).y,
                 camera.zoom,
                 camera.pitch,
                 camera.bearing,
@@ -1346,7 +1347,7 @@ impl MapTarget for Drawing {
         &mut self.map
     }
 
-    fn camera_as_moved(&self) -> isard_core::view::camera::Camera {
+    fn camera_as_moved(&self) -> isard_map::camera::Camera {
         let mut camera = self.map.nav.camera.clone();
 
         if let Some((pitch, zoom)) = self.map.nav.held {

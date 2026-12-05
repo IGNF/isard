@@ -114,7 +114,7 @@ impl PlaneFrame {
     /// spans there (the projection's scale factor)
     #[must_use]
     pub fn axes(&self, m: DVec2) -> (DVec2, DVec2, f64) {
-        let g = super::lon_lat(m);
+        let g = isard_geodesy::crs::lon_lat(m);
         let (convergence, scale) = self.plane().convergence_and_scale(g.x, g.y);
         let (sin, cos) = convergence.sin_cos();
 

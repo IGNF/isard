@@ -12,8 +12,9 @@ use glam::DVec2;
 use isard_core::draw::overlay::TilePool;
 use isard_core::raster::cache::{Cache, Coarse, Install, Motion, Plan, Sample};
 use isard_core::raster::{TILE, data};
-use isard_core::view::camera::{ReliefTops, View};
+use isard_core::view::tiles::ReliefTops;
 use isard_core::view::tiles::{self, Selected, TileId};
+use isard_map::camera::View;
 use isard_rhi::memory::{ArrayFormat, Gpu, Image};
 use std::collections::{HashMap, HashSet, VecDeque};
 

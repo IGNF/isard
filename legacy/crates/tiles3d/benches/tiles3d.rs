@@ -4,7 +4,7 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use glam::DMat4;
 use isard_core::loading::Readiness;
-use isard_core::view::camera::Camera;
+use isard_map::camera::Camera;
 use isard_tiles3d::decode;
 use isard_tiles3d::tileset::{self, Tree};
 use std::fmt::Write;

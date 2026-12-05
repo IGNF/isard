@@ -9,10 +9,8 @@
 
 use crate::engine::{Engine, scene};
 use crate::layer::Encode;
-#[cfg(target_arch = "wasm32")]
-use isard_core::view::camera;
-use isard_core::view::camera::View;
 use isard_engine::probe::{Look, SIDE, SightMeasure};
+use isard_map::camera::View;
 use wasm_bindgen::prelude::*;
 
 #[cfg(target_arch = "wasm32")]
@@ -27,7 +25,7 @@ impl Engine {
         let Some((m, altitude, ground)) = self.map.nav.surface_point(&self.ground_view(), x, y) else {
             return JsValue::UNDEFINED;
         };
-        let at = camera::lon_lat(m);
+        let at = isard_geodesy::crs::lon_lat(m);
 
         js_sys::Array::of3(&at.x.into(), &at.y.into(), &(altitude - ground).into()).into()
     }

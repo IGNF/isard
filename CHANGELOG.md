@@ -79,6 +79,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The camera is `isard-map`'s (`isard_map::camera`, slice 7.1): its state, the view of a frame, the globe, the flat
+  views of a projected CRS, the first person, rays and the ground under a point, framing a box, the eye kept above the
+  ground and the uniforms the renderer reads (`view_uniforms`), moved from the legacy base with their unit tests and
+  their PROJ contract (`crates/domain/map/tests/proj.rs`); Web Mercator's `mercator`, `lon_lat` and `unit` are
+  `isard_geodesy::crs`'s. The legacy crates import them directly; nothing changes for the page or the native app.
+
 - The Draco and KTX2 decoders are modules of their own on `isard-graphic-engine`, no longer versions of the 3D Tiles
   module: `isard_draco_bg.wasm` (`bindings/draco`, 104 KB gzipped instead of 190) decodes a tile's Draco geometry
   alone, the 3D Tiles module listing its requests and reading the tile with it, as CesiumJS and three.js do;

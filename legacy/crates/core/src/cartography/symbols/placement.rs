@@ -1106,7 +1106,7 @@ mod tests {
     /// 800 × 600 screen (CSS pixels) with these texts' numbers, a text not shown again within 125 pixels; `taken` a box
     /// a layer above took first
     fn texts_shown(labels_at: &[(f64, f64, u32)], taken: Option<collision::Rect>) -> Vec<bool> {
-        let mut camera = crate::view::camera::Camera::new(2.35, 48.85, 16.0);
+        let mut camera = isard_map::camera::Camera::new(2.35, 48.85, 16.0);
 
         camera.width = 800.0;
         camera.height = 600.0;

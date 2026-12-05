@@ -9,8 +9,8 @@ use crate::engine::analysis::viewshed::{texture_entry, uniform_entry};
 use crate::engine::media::images::copy_image;
 use crate::render::shaders;
 use glam::{DVec2, DVec3};
-use isard_core::view::camera::View;
 use isard_graphic_engine::shaders::Shader;
+use isard_map::camera::View;
 use wasm_bindgen::prelude::*;
 
 /// A quad's uniforms (`quads.wgsl`'s `Quad`)
@@ -128,7 +128,7 @@ impl Engine {
         for slot in quads.slots.iter().filter(|s| s.group.is_some()) {
             let middle = slot.corners.iter().fold(DVec2::ZERO, |sum, c| sum + c.truncate()) / 4.0;
             let ground = self
-                .relief_at(isard_core::view::camera::mercator(middle.x, middle.y))
+                .relief_at(isard_geodesy::crs::mercator(middle.x, middle.y))
                 .unwrap_or(0.0);
             let local = slot.corners.map(|c| view.geodetic(DVec3::new(c.x, c.y, ground + c.z)));
             let q = isard_core::imagery::projector::projective(local);

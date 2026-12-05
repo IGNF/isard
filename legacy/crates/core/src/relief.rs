@@ -4,10 +4,10 @@
 
 use crate::raster::TILE;
 use crate::raster::data::bilinear;
-use crate::view::camera::lon_lat;
 use crate::view::tiles::TileId;
 use glam::DVec2;
 use isard_geodesy::body::Body;
+use isard_geodesy::crs::lon_lat;
 use isard_geodesy::geoid;
 
 /// Altitudes this far below the lowest ground of the body are the server's no-data (-99999 on the Géoplateforme,
@@ -300,7 +300,7 @@ mod tests {
     fn ellipsoid_heights_add_the_geoid() {
         // A tile over Paris: the geoid is some 40-50 m above the ellipsoid there
         let n = 1u32 << 10;
-        let m = crate::view::camera::mercator(2.35, 48.85);
+        let m = isard_geodesy::crs::mercator(2.35, 48.85);
         let tile = TileId::new(10, (m.x * f64::from(n)) as u32, (m.y * f64::from(n)) as u32);
         let mut h = vec![0f32; (TILE * TILE) as usize];
 

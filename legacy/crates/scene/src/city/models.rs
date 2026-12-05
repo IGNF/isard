@@ -15,11 +15,11 @@ use crate::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use glam::{DVec2, DVec3};
 use isard_core::city::models::paths::Path;
 use isard_core::city::models::{INSTANCE_FLOATS, Instance, footprint, instance_data, origin_of, visible};
-use isard_core::view::camera::View;
 use isard_graphic_engine::formats::gltf::animation::{MAX_JOINTS, Rig};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh as DrawMesh, Passes, Resources};
 use isard_graphic_engine::renderer::material::{ModelPart, ModelVertices};
 use isard_graphic_engine::scene::rig;
+use isard_map::camera::View;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu};
 use isard_rhi::memory::{Group, Handle};
 use std::collections::{HashMap, HashSet};
@@ -301,7 +301,7 @@ impl ModelLayer {
             .map(|instance| {
                 *known
                     .entry([instance.lon.to_bits(), instance.lat.to_bits()])
-                    .or_insert_with(|| source.altitude(isard_core::view::camera::mercator(instance.lon, instance.lat)))
+                    .or_insert_with(|| source.altitude(isard_geodesy::crs::mercator(instance.lon, instance.lat)))
             })
             .collect();
 

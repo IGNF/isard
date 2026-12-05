@@ -353,7 +353,7 @@ pub trait FrameHooks<L: ?Sized, C> {
     }
 
     /// The fog of the atmosphere over the ground at `view`: its color and range; none without an atmosphere
-    fn fog(&self, _view: &isard_core::view::camera::View) -> Option<([f32; 3], [f32; 2])> {
+    fn fog(&self, _view: &isard_map::camera::View) -> Option<([f32; 3], [f32; 2])> {
         None
     }
 }

@@ -10,8 +10,8 @@ use crate::engine::Engine;
 use crate::engine::frame::Placing;
 use crate::render::shaders;
 use glam::{DMat4, DVec3, DVec4};
-use isard_core::view::camera::View;
 use isard_graphic_engine::shaders::Shader;
+use isard_map::camera::View;
 use wasm_bindgen::prelude::*;
 use wgpu::util::DeviceExt as _;
 

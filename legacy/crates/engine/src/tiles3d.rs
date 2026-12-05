@@ -29,8 +29,8 @@ pub use content::{TileBackend, TileContent};
 use fetch::{close, close_decoded};
 use isard_core::draw::overlay::TilePool;
 use isard_core::loading::Readiness;
-use isard_core::view::camera::{self, View};
 use isard_geodesy::body as geodesy;
+use isard_map::camera::{self, View};
 use isard_scene::city::tiles3d::{FINEST, Look, Ordered, SplatsInto, TileDraws};
 use isard_scene::overlay::{DRAPE_MARGIN, Drape, DrapeStyle};
 use std::cell::RefCell;
@@ -407,7 +407,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
 
         for &tile in &drawn {
             let node = &self.tree.nodes[tile];
-            let center = camera::mercator(node.geodetic.x, node.geodetic.y);
+            let center = isard_geodesy::crs::mercator(node.geodetic.x, node.geodetic.y);
             // The sphere's radius in Mercator units at its latitude
             let radius = node.radius
                 / (std::f64::consts::TAU * geodesy::Body::EARTH.radius * node.geodetic.y.to_radians().cos().max(1e-6))

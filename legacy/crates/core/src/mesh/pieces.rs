@@ -2,10 +2,10 @@
 //! and the pieces laid out by the parts they are drawn in over the relief. The pieces themselves are built in the
 //! target (`isard_graphic_engine::scene::pieces`).
 
-use crate::view::camera::View;
 use crate::view::tiles::{ALL_PLANES, NO_FAR_PLANE, planes_cover};
 use glam::{DVec2, DVec3};
 use isard_graphic_engine::scene::pieces::{BUCKETS, Grid};
+use isard_map::camera::View;
 
 /// Ranges of pieces (`first..end`) in the squares of `grid` that may show in `view`, merged when consecutive; `start`:
 /// first piece of each square (and the end). `heights`: lowest and highest altitudes the network may stand at
@@ -378,7 +378,8 @@ mod tests {
     }
 
     use super::*;
-    use crate::view::camera::{Camera, mercator};
+    use isard_geodesy::crs::mercator;
+    use isard_map::camera::Camera;
 
     fn middle(q: &Piece) -> DVec2 {
         DVec2::new(f64::from(q.from[0] + q.to[0]), f64::from(q.from[1] + q.to[1])) / 2.0

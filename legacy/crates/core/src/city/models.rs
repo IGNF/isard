@@ -4,9 +4,10 @@
 pub mod paths;
 
 use crate::view::anchor::split;
-use crate::view::camera::{View, mercator};
 use crate::view::tiles::frustum_planes;
 use glam::{DMat4, DVec2, DVec3};
+use isard_geodesy::crs::mercator;
+use isard_map::camera::View;
 use std::f64::consts::PI;
 
 /// Numbers per instance handed over by the page: longitude, latitude, altitude, heading, pitch, roll, scale
@@ -347,7 +348,7 @@ mod tests {
     }
 
     fn camera_view(lon: f64, lat: f64, zoom: f64) -> View {
-        let mut camera = crate::view::camera::Camera::new(lon, lat, zoom);
+        let mut camera = isard_map::camera::Camera::new(lon, lat, zoom);
 
         camera.width = 800.0;
         camera.height = 600.0;

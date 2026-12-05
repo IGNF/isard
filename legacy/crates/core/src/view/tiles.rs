@@ -7,10 +7,43 @@
 //! Tiles are tested through a grid of sample points projected like the GPU does (plane, sphere or a blend), so the
 //! same code serves both projections.
 
-use crate::view::camera::{ReliefTops, View};
 use glam::{DVec2, DVec3, DVec4};
+use isard_map::camera::View;
+use std::collections::HashMap;
 use std::collections::HashSet;
 use std::hash::BuildHasher;
+
+/// The highest ground of the relief loaded under each tile (metres, as drawn: exaggerated), its ancestors holding
+/// the highest of theirs: a tile's selection lifts it to its own, or to its nearest ancestor's (`top`;
+/// `tiles::select_lifted`). Made again when the relief changes
+#[derive(Clone, Debug, Default)]
+pub struct ReliefTops(std::sync::Arc<HashMap<TileId, f32>>);
+
+impl ReliefTops {
+    /// Of each tile's top (`raster::cache::Cache::tops`)
+    #[must_use]
+    pub fn new(tops: HashMap<TileId, f32>) -> Self {
+        Self(tops.into())
+    }
+
+    /// Whether no tile has a top (no relief loaded)
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Whether `other` is these very tops (a copy of them), not tops made again since
+    #[must_use]
+    pub fn is_same(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
+    }
+
+    /// The highest ground under `tile` known: its own, else its nearest ancestor's; None without relief there
+    #[must_use]
+    pub fn top(&self, tile: TileId) -> Option<f64> {
+        std::iter::successors(Some(tile), |t| t.parent()).find_map(|t| self.0.get(&t).map(|&h| f64::from(h)))
+    }
+}
 
 /// A Web Mercator tile (XYZ scheme): level `z`, column `x` from the west, row `y` from the north
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -322,7 +355,7 @@ fn measure(view: &View, tile: TileId, (copies, axis): (&[f64], &Axis), tops: &Re
     // A projected plane draws the longitudes near its central meridian only: a conic one wraps round its axis, the
     // others would cover the rest; a transverse one's series holds there
     if let Some(plane) = &view.plane
-        && !crate::view::camera::reaches(&plane.plane(), min.x, max.x)
+        && !isard_map::camera::reaches(&plane.plane(), min.x, max.x)
     {
         return None;
     }
@@ -609,7 +642,7 @@ pub(crate) fn in_planes(view: &View, points: &[DVec3], planes: u8) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::view::camera::Camera;
+    use isard_map::camera::Camera;
 
     fn select(view: &View, min_z: u8, max_z: u8, tile_px: f64) -> Vec<TileId> {
         super::select(view, min_z, max_z, tile_px)
@@ -630,7 +663,7 @@ mod tests {
 
     #[test]
     fn through_parallel_rays_far_tiles_measure_as_near_ones() {
-        let mut camera = crate::view::camera::Camera::new(2.35, 48.85, 14.0);
+        let mut camera = isard_map::camera::Camera::new(2.35, 48.85, 14.0);
 
         camera.width = 1200.0;
         camera.height = 800.0;
@@ -768,7 +801,7 @@ mod tests {
         // the feet
         let mut c = camera(17.0, 80.0);
 
-        c.first_person = Some(crate::view::camera::FirstPerson { height: 1.7, fov: 1.2 });
+        c.first_person = Some(isard_map::camera::FirstPerson { height: 1.7, fov: 1.2 });
 
         let selected = super::select(&c.view(), 0, 19, 362.0);
         let central: Vec<TileId> = selected.iter().filter(|s| s.central).map(|s| s.tile).collect();
@@ -801,7 +834,7 @@ mod tests {
             .map(|t| (t, 4000.0))
             .collect();
 
-        let tops = crate::view::camera::ReliefTops::new(tops);
+        let tops = crate::view::tiles::ReliefTops::new(tops);
         let lifted = super::select_lifted(&c.view(), (0, 14), 362.0, f64::INFINITY, (&tops, &Previous::default()));
 
         assert_ne!(below.len(), 0);

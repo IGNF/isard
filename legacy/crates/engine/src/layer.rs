@@ -425,7 +425,7 @@ pub struct FrameLoading<'a> {
     /// The camera moved during the last frames
     pub moving: bool,
     /// The destination of a camera flight, while it flies there
-    pub flight: Option<&'a isard_core::view::camera::View>,
+    pub flight: Option<&'a isard_map::camera::View>,
     /// How tiles load and show
     pub loading: crate::loading::LoadingProfile,
     /// What the layers' tiles hold on the GPU, and their budget

@@ -5,7 +5,6 @@
 //! migration, `docs/contribute/target.md`). Nothing of wgpu.
 
 use isard_core::draw::{effect, effect::EffectDraw};
-use isard_core::view::camera::View;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched, Kernel, WORKGROUP};
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
 use isard_graphic_engine::renderer::encode::{self, Encoding, MaterialPipelines, NodeViews, StencilUse, encode_list};
@@ -13,6 +12,7 @@ use isard_graphic_engine::renderer::graph::{Drawn, Listed as FrameList, Part};
 use isard_graphic_engine::renderer::picking::{self, Block};
 use isard_graphic_engine::renderer::view::{Clip, NO_CLIP, ViewUniforms, cuts};
 use isard_graphic_engine::shaders::Shader;
+use isard_map::camera::View;
 use isard_rhi::encode::Commands as _;
 use isard_rhi::memory::{Buffer, Gpu, Group, Image, Object, Read, TargetFormat};
 use isard_rhi::metal::device::Device;
@@ -542,7 +542,7 @@ impl Renderer {
             self.memory.write(
                 buffer,
                 0,
-                bytemuck::bytes_of(&isard_core::draw::view::view_uniforms(view, (ordinal, false), clip)),
+                bytemuck::bytes_of(&isard_map::camera::view_uniforms(view, (ordinal, false), clip)),
             );
         }
 
@@ -596,7 +596,7 @@ impl Renderer {
         self.memory.write(
             view,
             0,
-            bytemuck::bytes_of(&isard_core::draw::view::view_uniforms(
+            bytemuck::bytes_of(&isard_map::camera::view_uniforms(
                 node.view,
                 (0, node.off_camera),
                 &node.clip,
@@ -737,7 +737,7 @@ impl Renderer {
             self.memory.write(
                 buffer,
                 0,
-                bytemuck::bytes_of(&isard_core::draw::view::view_uniforms(
+                bytemuck::bytes_of(&isard_map::camera::view_uniforms(
                     copy,
                     (0, node.off_camera),
                     &node.clip,
@@ -882,7 +882,7 @@ impl Renderer {
         self.memory.write(
             view_buffer,
             0,
-            bytemuck::bytes_of(&isard_core::draw::view::view_uniforms(view, (0, false), clip)),
+            bytemuck::bytes_of(&isard_map::camera::view_uniforms(view, (0, false), clip)),
         );
         self.memory.flush();
 

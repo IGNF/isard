@@ -4,8 +4,8 @@
 use super::{Bounds, Content, Node, Tree};
 use glam::{DVec3, DVec4};
 use isard_core::loading::Readiness;
-use isard_core::view::camera::View;
 use isard_core::view::tiles::frustum_planes;
+use isard_map::camera::View;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
@@ -474,8 +474,8 @@ impl<'a> Traversal<'a> {
 mod tests {
     use super::super::tests::{sphere_tile, tileset, tree, view};
     use super::*;
-    use isard_core::view::camera::Camera;
     use isard_geodesy::body as geodesy;
+    use isard_map::camera::Camera;
 
     #[test]
     fn selections_kept_from_frame_to_frame_are_the_same() {
@@ -898,7 +898,7 @@ mod tests {
         c.width = 1200.0;
         c.height = 800.0;
         // 0.5° away: nothing of the tileset in view
-        c.center = isard_core::view::camera::mercator(3.56, 50.63);
+        c.center = isard_geodesy::crs::mercator(3.56, 50.63);
 
         let s = select(&tree, root, &c.view(), 16.0, &|_| Readiness::Ready);
 

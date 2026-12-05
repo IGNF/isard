@@ -8,7 +8,7 @@
 //! Printed, then the application quits.
 
 use super::target::MapTarget;
-use isard_core::view::camera::lon_lat;
+use isard_geodesy::crs::lon_lat;
 use std::fmt::Write as _;
 
 /// What a camera is set with: longitude, latitude, zoom, pitch, bearing

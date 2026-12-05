@@ -330,7 +330,7 @@ impl Shader<'_> {
 /// them. Not in `VIEW`: the page's WGSL is put after `VIEW` (`addEffect`, `addGround`), its names its own
 const COMMON: &str = include_str!("shaders/shared/common.wgsl");
 
-/// WGSL of the view (`draw::view`'s uniforms) and `project_up`, put before a module's own (the page's WGSL too: its
+/// WGSL of the view (`isard_map::camera::view_uniforms`) and `project_up`, put before a module's own (the page's WGSL too: its
 /// helpers prefixed `isard_`, out of the page's names)
 const VIEW: &str = include_str!("shaders/shared/view.wgsl");
 

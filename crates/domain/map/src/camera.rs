@@ -39,17 +39,20 @@ mod ground;
 mod interactions;
 mod plane;
 mod transverse;
+mod uniforms;
 
 pub use conic::ConicFrame;
 pub use first_person::FirstPerson;
 pub use fit::{FitBox, Padding};
-pub use frames::{ReliefTops, View, lon_lat, mercator, unit};
+pub use frames::View;
 pub use globe::Globe;
 pub use plane::{PlaneFrame, reaches};
 pub use transverse::TransverseFrame;
+pub use uniforms::view_uniforms;
 
 use glam::{DMat4, DVec2, DVec3};
 use isard_geodesy::body::Body;
+use isard_geodesy::crs::{lon_lat, mercator};
 use isard_geodesy::projection::Projection;
 use isard_graphic_engine::renderer::view::FOV;
 use std::f64::consts::PI;

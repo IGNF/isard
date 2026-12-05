@@ -44,7 +44,7 @@ and compares, with the files and with isard:
   the grid's `within` (the error of the nodes it keeps, in the manifest) and a centimetre.
 
 The same files are read by `cargo test` (the crate's acceptance tests, `crates/domain/geodesy/tests/proj.rs`, and the core's
-flat views, `legacy/crates/core/tests/proj.rs`) and by `bun test` (the SDK's CRSs and `gridNorth`): the checks of every pull
+flat views, `crates/domain/map/tests/proj.rs`) and by `bun test` (the SDK's CRSs and `gridNorth`): the checks of every pull
 request fail when a number moves past its tolerance.
 
 Two more files were made once with PROJ, when MGRS and the `.prj` reading moved from the SDK to the crate, and are read

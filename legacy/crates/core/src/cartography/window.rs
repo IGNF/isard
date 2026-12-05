@@ -100,9 +100,10 @@ impl Window {
 mod tests {
     use super::*;
     use crate::cartography::grid::Grid;
-    use crate::view::camera::{Camera, ReliefTops};
+    use crate::view::tiles::ReliefTops;
     use crate::view::tiles::{Previous, select_lifted};
     use isard_geodesy::projection::Projection;
+    use isard_map::camera::Camera;
 
     /// A cache that has level 7's tile (3, 4) in slot 9, its parent in slot 2, nothing else
     fn cache(tile: TileId) -> Sample {

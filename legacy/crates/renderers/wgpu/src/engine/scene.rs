@@ -5,7 +5,7 @@
 
 use super::Engine;
 use crate::render::shared::view::{self, ViewGroup};
-use isard_core::view::camera::View;
+use isard_map::camera::View;
 use isard_rhi::memory::{Gpu, Image, Object, TargetFormat};
 use isard_rhi::wgpu::memory::Memory;
 use isard_scene::shadows::{Shadows, Sun};

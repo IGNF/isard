@@ -281,7 +281,7 @@ impl PointCloudLayer {
 
         if !frame.moving {
             let camera = frame.camera;
-            let center = isard_core::view::camera::lon_lat(camera.center);
+            let center = isard_geodesy::crs::lon_lat(camera.center);
 
             follow.ask((camera.view_bounds(), [center.x, center.y], camera.zoom), &self.redraw);
         }

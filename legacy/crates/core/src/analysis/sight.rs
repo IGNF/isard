@@ -2,8 +2,8 @@
 //! solid scene's depth from the first point looking at the second through a narrow view (`view`): the depth of its
 //! middle pixel is that of the first surface along the line, read back as a fraction of it (`fraction`)
 
-use crate::view::camera::View;
 use glam::{DVec3, DVec4};
+use isard_map::camera::View;
 
 /// Degrees across the view of a line of sight: its middle pixel some ten centimetres wide at 5 km
 pub const ANGLE: f64 = 0.2;
@@ -51,7 +51,7 @@ mod tests {
 
     #[test]
     fn the_middle_pixel_sees_along_the_line() {
-        let view = crate::view::camera::Camera::new(0.0, 0.0, 17.0).view();
+        let view = isard_map::camera::Camera::new(0.0, 0.0, 17.0).view();
         let (from, to) = (DVec3::new(0.0, 0.0, 2.0), DVec3::new(300.0, 400.0, 2.0));
         let sight = super::view(&view, (from, to), 1.0).expect("a line");
         let project = |q: DVec3| {

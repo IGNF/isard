@@ -6,8 +6,9 @@
 //!
 //! `ISARD_RECORD=1 cargo test -p isard-core --test vector_tiles_in_view` writes the file again from the selection.
 
-use isard_core::view::camera::{Camera, ReliefTops};
+use isard_core::view::tiles::ReliefTops;
 use isard_core::view::tiles::{Previous, TileId, select_lifted};
+use isard_map::camera::Camera;
 use serde_json::{Value as Json, json};
 use std::collections::HashMap;
 

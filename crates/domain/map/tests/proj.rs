@@ -2,8 +2,9 @@
 //! `isard_geodesy::projection` is tested on (its projections forward and inverse), the east of a frame's plane turned
 //! by the meridians' convergence PROJ gives, so that the view is oriented as the data it draws is placed.
 
-use isard_core::view::camera::{PlaneFrame, mercator};
+use isard_geodesy::crs::mercator;
 use isard_geodesy::projection::Projection;
+use isard_map::camera::PlaneFrame;
 
 /// A frame's world, in pixels (any: the axes do not depend on it)
 const WORLD: f64 = 512.0 * 1024.0;

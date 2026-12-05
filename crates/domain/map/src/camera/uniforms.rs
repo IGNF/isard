@@ -1,7 +1,7 @@
 //! The camera's view as the modules read it (`isard_graphic_engine::renderer::view::ViewUniforms`): its numbers taken
-//! from the camera's view (`view::camera::View`), which the renderer does not know.
+//! from the camera's view (`View`), which the renderer does not know.
 
-use crate::view::camera::View;
+use crate::camera::View;
 use isard_graphic_engine::renderer::view::{Clip, ViewUniforms, axis, clip_matrix};
 
 /// The uniforms of `view`, `ordinal` the layer's in a picking pass (0: the frame), `off_camera`: another view than the
@@ -37,7 +37,7 @@ mod tests {
     #[test]
     fn the_eye_holds_the_depth_of_the_center_at_its_altitude() {
         // Close to the ground over the relief, tilted: the center 1500 m up, the eye a few tens of metres from it
-        let mut camera = crate::view::camera::Camera::new(6.865, 45.832, 20.0);
+        let mut camera = crate::camera::Camera::new(6.865, 45.832, 20.0);
 
         camera.set_view(6.865, 45.832, 20.0, 60.0, 0.0);
         camera.elevation = 1500.0;

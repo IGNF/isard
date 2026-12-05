@@ -1320,7 +1320,7 @@ impl Material {
         }
     }
 
-    /// Whether its module reads the view at group 0 (`draw::view`), its bindings' groups after it; else its bindings
+    /// Whether its module reads the view at group 0 (`isard_map::camera::view_uniforms`), its bindings' groups after it; else its bindings
     /// are its groups from 0 (the backdrop's own uniforms, the view's inverse among them)
     #[must_use]
     pub const fn view(self) -> bool {

@@ -8,8 +8,8 @@
 use crate::copc::{Content, Hierarchy};
 use glam::{DVec3, DVec4};
 use isard_core::loading::Readiness;
-use isard_core::view::camera::View;
 use isard_core::view::tiles::frustum_planes;
+use isard_map::camera::View;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
@@ -240,7 +240,7 @@ fn measure(tree: &Hierarchy, i: usize, view: &View, planes: &[DVec4; 6]) -> Opti
 mod tests {
     use super::*;
     use crate::copc::{Copc, Head, parse_page};
-    use isard_core::view::camera::Camera;
+    use isard_map::camera::Camera;
 
     /// The hierarchy of the Paris tile placed on the plate carrée: x, y of Lambert-93 mapped linearly onto the tile's
     /// longitudes and latitudes (enough for the traversal)

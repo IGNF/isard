@@ -22,6 +22,8 @@ isard-scene = { path = "../../scene" }
 # The GPU's memory and pipelines on wgpu: the device, the memory port, the pipelines' states
 isard-rhi = { path = "../../../../crates/systems/rhi", features = ["wgpu"] }
 isard-geodesy = { path = "../../../../crates/domain/geodesy" }
+# The camera and its view (`isard_map::camera`)
+isard-map = { path = "../../../../crates/domain/map" }
 # A vector tile's features' styles packed into texels, from the floats the vector tiles module gives
 isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }
 # The vector tiles' line pieces (`vector_tiles::mesh::TilePiece`) and the buildings' extrusion (`city::extrusion`)

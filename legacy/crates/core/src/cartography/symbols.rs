@@ -17,8 +17,8 @@ mod placement;
 pub use build::{Built, build, text_style};
 pub use placement::shown;
 
-use crate::view::camera::{Camera, View};
 use glam::DVec2;
+use isard_map::camera::{Camera, View};
 use placement::{Curve, PlaceKey, Room, ShownTexts};
 
 /// Floats per quad from the page: label, rect (x, y, w, h, CSS pixels from the anchor at the shaped size), atlas rect

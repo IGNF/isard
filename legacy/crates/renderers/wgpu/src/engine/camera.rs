@@ -6,7 +6,7 @@ use super::{Engine, ground};
 #[cfg(target_arch = "wasm32")]
 use crate::js;
 use glam::DVec2;
-use isard_core::view::camera::{self, Camera, View};
+use isard_map::camera::{self, Camera, View};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -28,7 +28,8 @@ impl Engine {
     pub fn set_first_person(&mut self, lon: f64, lat: f64, height: f64, bearing: f64, pitch: f64, fov: f64) {
         let finite = |v: f64, default: f64| if v.is_finite() { v } else { default };
 
-        self.map.nav.camera.center = camera::mercator(finite(lon, 0.0), finite(lat, 0.0).clamp(-85.0, 85.0));
+        self.map.nav.camera.center =
+            isard_geodesy::crs::mercator(finite(lon, 0.0), finite(lat, 0.0).clamp(-85.0, 85.0));
         // Fine enough a local frame for an eye a few metres up
         self.map.nav.camera.zoom = 20.0_f64.min(self.map.nav.camera.max_zoom);
         self.map.nav.camera.bearing = finite(bearing, 0.0).rem_euclid(360.0);
@@ -142,7 +143,7 @@ impl Engine {
     #[must_use]
     pub fn screen_point(&self, lon: f64, lat: f64, height: Option<f64>) -> Option<[f64; 2]> {
         let view = self.map.nav.camera.view();
-        let m = camera::mercator(lon, lat);
+        let m = isard_geodesy::crs::mercator(lon, lat);
         // On the relief: its altitude there (from the coarse copy kept on the CPU)
         let altitude = self.relief_at(m).unwrap_or(0.0) + height.filter(|h| h.is_finite()).unwrap_or(0.0);
         // On the plane or the sphere, on the copy of the world nearest to the center; past the horizon of the
@@ -201,7 +202,7 @@ impl Engine {
         if generation != self.map.nav.relief_followed
             || self.map.terrain.is_none() != self.map.nav.relief_tops.is_empty()
         {
-            self.map.nav.relief_tops = isard_core::view::camera::ReliefTops::new(
+            self.map.nav.relief_tops = isard_core::view::tiles::ReliefTops::new(
                 self.map
                     .terrain
                     .as_ref()
@@ -241,7 +242,7 @@ impl Engine {
 /// A camera as JavaScript reads it (`Camera`): center (degrees), zoom, pitch and bearing (degrees)
 #[cfg(target_arch = "wasm32")]
 fn camera_object(camera: &Camera) -> JsValue {
-    let center = camera::lon_lat(camera.center);
+    let center = isard_geodesy::crs::lon_lat(camera.center);
 
     js::object(&[
         ("center", js::pair(center.x, center.y)),
@@ -266,7 +267,7 @@ impl Engine {
     #[wasm_bindgen(unchecked_return_type = "[lon: number, lat: number] | undefined")]
     pub fn ground(&mut self, x: f64, y: f64) -> JsValue {
         self.ground_mercator(x, y)
-            .map(camera::lon_lat)
+            .map(isard_geodesy::crs::lon_lat)
             .map_or(JsValue::UNDEFINED, |p| js::pair(p.x, p.y))
     }
 
@@ -304,7 +305,7 @@ impl Engine {
             top,
         };
         // Turning around the ground under the box's middle, as the camera will once set there
-        let middle = (camera::mercator(west, north) + camera::mercator(east, south)) / 2.0;
+        let middle = (isard_geodesy::crs::mercator(west, north) + isard_geodesy::crs::mercator(east, south)) / 2.0;
         let ground = self.relief_at(middle).unwrap_or(0.0);
 
         self.map

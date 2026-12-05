@@ -1,4 +1,4 @@
-//! `isard tiles`: the tiles a camera chooses, without a GPU. The camera of `isard-core` (`view::camera::Camera`) set
+//! `isard tiles`: the tiles a camera chooses, without a GPU. The camera of `isard-map` (`camera::Camera`) set
 //! as the page sets it, its frame's view made (`Camera::view`), then the visible tiles selected by the ground's walk of
 //! the quadtree (`isard_scene::ground::select`, the one the scene's ground makes every frame):
 //! the count at each level, the first tiles by loading priority, and on the globe its blend with the plane.
@@ -6,8 +6,10 @@
 //!   isard tiles --center 2.35,48.85 --zoom 15 --pitch 60 --bearing 30 [--size 1920x1080] [--globe]
 
 use crate::Args;
-use isard_core::view::camera::{Camera, GLOBE_FULL, GLOBE_NONE, ReliefTops, View, lon_lat};
+use isard_core::view::tiles::ReliefTops;
 use isard_core::view::tiles::{Previous, Selected};
+use isard_geodesy::crs::lon_lat;
+use isard_map::camera::{Camera, GLOBE_FULL, GLOBE_NONE, View};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
@@ -82,7 +84,7 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
 
     let _ = writeln!(
         out,
-        "camera (isard_core::view::camera::Camera): {:.4}, {:.4}, zoom {:.2}, pitch {:.1}°, bearing \
+        "camera (isard_map::camera::Camera): {:.4}, {:.4}, zoom {:.2}, pitch {:.1}°, bearing \
          {:.1}°, {} × {} CSS pixels, {}",
         center.x,
         center.y,

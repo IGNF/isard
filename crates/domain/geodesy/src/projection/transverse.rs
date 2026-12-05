@@ -4,7 +4,7 @@
 //!
 //! The projection is conformal: a function of one complex variable, the isometric coordinate ζ = ψ + i λ (the
 //! isometric latitude, which Mercator's y measures, and the longitude, its x). A flat view sums its power series
-//! around its center from it (`isard_core::view::camera::TransverseFrame`).
+//! around its center from it (`isard_map::camera::TransverseFrame`).
 
 use super::Complex;
 use super::ellipsoid::{Ellipsoid, asinh, hypot, sin_cos, wrap};

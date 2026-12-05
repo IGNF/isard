@@ -9,7 +9,7 @@ use glam::DVec2;
 use isard_core::cartography::symbols::{Relief, Scene, collision};
 use isard_core::draw::overlay::TilePool;
 use isard_core::style::stops_of;
-use isard_core::view::camera::{Camera, View};
+use isard_map::camera::{Camera, View};
 use isard_rhi::memory::{ArrayFormat, Gpu, Image, Object};
 use isard_scene::cartography::symbols::SymbolLayer;
 

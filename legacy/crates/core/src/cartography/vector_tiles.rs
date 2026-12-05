@@ -2,8 +2,8 @@
 //! (`isard_layers::vector_tiles::mesh`). What stays here: the tiles
 //! around the view the native application labels (`tiles_around`), until the vector tiles' traversal is ported.
 
-use crate::view::camera::mercator;
 use glam::DVec2;
+use isard_geodesy::crs::mercator;
 
 /// The tiles of level `z` in view, within a window around `center` (Mercator; a tilted view's bounds reach far), the
 /// `max_tiles` nearest to the center first, as column and row (the SDK's `tilesAround`). `bounds` are the view's

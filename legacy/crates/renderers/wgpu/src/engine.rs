@@ -29,7 +29,7 @@ use crate::render::shared::grid::Grid;
 use crate::render::shared::view::ViewBinding;
 use glam::DVec2;
 use isard_core::raster::mask::Mask;
-use isard_core::view::camera::View;
+use isard_map::camera::View;
 use isard_rhi::wgpu::device::Device;
 use std::any::Any;
 use std::cell::RefCell;
@@ -416,7 +416,7 @@ impl Engine {
             return None;
         }
 
-        self.relief_at(isard_core::view::camera::mercator(lon, lat))
+        self.relief_at(isard_geodesy::crs::mercator(lon, lat))
     }
 
     /// An effect over the frame (`render::effects`): WGSL defining `fn effect(p: vec2<f32>, uv: vec2<f32>) ->

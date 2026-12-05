@@ -9,7 +9,7 @@
 //! segments from the oldest to the newest, fading with their age, colored by the speed.
 
 use glam::DVec2;
-use isard_core::view::camera::{self, Camera};
+use isard_map::camera::{self, Camera};
 
 /// Particles a row of the table of the trails (the engines' tables' width)
 pub const ROW: usize = 4096;
@@ -54,8 +54,8 @@ impl Field {
         let [west, south, east, north] = self.bounds;
 
         (
-            camera::mercator(west, north.min(camera::MAX_LAT)),
-            camera::mercator(east, south.max(-camera::MAX_LAT)),
+            isard_geodesy::crs::mercator(west, north.min(camera::MAX_LAT)),
+            isard_geodesy::crs::mercator(east, south.max(-camera::MAX_LAT)),
         )
     }
 
@@ -179,7 +179,7 @@ impl Spawn {
     /// What a step needs of `camera` (its view now), particles born within `bounds` (the view's, on the ground)
     #[must_use]
     pub fn new(camera: &Camera, bounds: [f64; 4]) -> Self {
-        let lat = camera::lon_lat(camera.center).y;
+        let lat = isard_geodesy::crs::lon_lat(camera.center).y;
 
         Self {
             bounds,
@@ -193,7 +193,7 @@ impl Spawn {
 
     /// Whether a place (degrees) is on screen: in front of the camera, within the viewport, this side of the globe
     fn sees(&self, lon: f64, lat: f64) -> bool {
-        let m = camera::mercator(lon, lat);
+        let m = isard_geodesy::crs::mercator(lon, lat);
         let p = self.view.position(m, -(m.x - self.center_x).round());
 
         if self.view.globe.factor > 0.0 && !self.view.faces_camera(p) {
@@ -538,7 +538,7 @@ impl Flow {
 
                 (false, 0.0)
             };
-            let m = camera::mercator(p.lon, p.lat) - self.origin;
+            let m = isard_geodesy::crs::mercator(p.lon, p.lat) - self.origin;
             // Across the antimeridian: no segment between the two copies of the world
             let jumps = (f64::from(self.staging[i * 4]) - m.x).abs() > 0.25;
 

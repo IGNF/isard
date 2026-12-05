@@ -25,7 +25,7 @@ enum Walked {
     /// in the frame, its relief in the depths
     Ground(usize, isard_graphic_engine::renderer::draw::DrawList),
 }
-use isard_core::view::camera::View;
+use isard_map::camera::View;
 use wasm_bindgen::prelude::*;
 
 pub(in crate::engine) use isard_engine::symbols::Placing;
