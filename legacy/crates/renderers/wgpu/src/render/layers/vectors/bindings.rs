@@ -170,7 +170,7 @@ impl Engine {
     #[must_use]
     pub fn vector_tiles_drawn(&self, id: u32) -> Vec<u32> {
         self.layer::<VectorLayer>(id)
-            .map(|layer| layer.drawn().to_vec())
+            .map(|layer| layer.scene.drawn().to_vec())
             .unwrap_or_default()
     }
 
@@ -181,9 +181,10 @@ impl Engine {
         let Some(layer) = self.layer::<VectorLayer>(id) else {
             return Vec::new();
         };
-        let tree = layer.streaming.tree();
+        let tree = layer.scene.streaming.tree();
 
         layer
+            .scene
             .drawn()
             .iter()
             .flat_map(|&node| {

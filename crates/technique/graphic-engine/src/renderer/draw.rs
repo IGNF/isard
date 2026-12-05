@@ -255,7 +255,7 @@ impl Material {
                 .with(Pass::Lights)
                 .with(Pass::Pick),
             // A fill layer's features' ids the effects read: over the relief from each pixel's feature only
-            Self::TileFills { .. }
+            Self::TileFills { volume: true }
             | Self::Fills {
                 volume: true,
                 varied: false,
@@ -289,7 +289,8 @@ impl Material {
             | Self::VectorGround
             | Self::VectorPixels { .. }
             | Self::RasterMask { .. } => Passes::NONE.with(Pass::Offscreen),
-            Self::TileLines { .. }
+            Self::TileFills { volume: false }
+            | Self::TileLines { .. }
             | Self::TileCircles
             | Self::Circles
             | Self::Lines { .. }

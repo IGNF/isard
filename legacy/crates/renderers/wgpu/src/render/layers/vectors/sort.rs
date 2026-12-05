@@ -2,11 +2,11 @@
 //! pieces laid out by bucket, each bucket drawn with the vertices of its parts alone (`VectorLayer::record_lines`). A
 //! tile is sorted again as the relief under it changes, one at a time.
 
-use super::Tile;
 use crate::render::layers::features::parts::{PartsPipeline, PartsReading, Read};
 use isard_layers::vector_tiles::mesh::{TilePiece, sorted_by_parts};
 use isard_rhi::memory::Gpu;
 use isard_rhi::wgpu::memory::Memory;
+use isard_scene::cartography::vectors::tile::Tile;
 
 /// A tile's sorting under way: the tile, its pieces' parts being read
 pub(super) struct Sorting {

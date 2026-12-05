@@ -29,7 +29,7 @@ impl Engine {
         if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
             layer.drape = drape;
         } else if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
-            layer.drape = drape;
+            layer.scene.drape = drape;
         }
         // The layers whose tiles the page's workers load
         #[cfg(target_arch = "wasm32")]

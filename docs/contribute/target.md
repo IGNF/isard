@@ -259,7 +259,12 @@ be freed after the frame; the tile's buffers are made in step 4 of the frame fun
 `ReadyTile` the vector tiles layer reads out of the packed tile (`Packed::ready`). A tile uploaded after the step-3
 traversal is drawn by the same frame (`Streaming::show_loaded`). During the transition the tree and its contents are
 held by the legacy scene's `VectorLayer`, whose draw list names each tile's meshes by node; nothing of them is in
-`isard-layers`, and their final holder is `isard-map` (slice 8b).
+`isard-layers`, and their final holder is `isard-map` (slice 8b). Step 7.3: the draw list is made by
+`renderer::tiles::list_draws` over each tile's `DrawnTile` (its node, buffers, parts in view, sorted buckets), its
+sublayers' rules and uniform slots from the camera's values given each frame (`TileFrame`), checked against
+`tests/fixtures/vector-draws.json`; the flat fills' ids are picking draws of the list on both backends. What stays in
+the scene's layer until slices 7, 9, 14, 15 and 17: which tiles are in view (`prepare_tiles`), the anchor and drape,
+the prisms and the pixels' colors over the relief, the feature tables and their uniforms.
 
 The legacy engine's wiring of the vector tiles' tasks (`legacy/crates/engine/src/vector_tiles.rs`: `VectorTileTasks`, `dispatch_vector_tile_tasks`, `take_vector_tile_results`, the `restyle_*` functions) moves to the renderer's frame steps and to `streaming` with step 7.4 of slice 5 part 4, and to `isard-map` with slice 8.
 

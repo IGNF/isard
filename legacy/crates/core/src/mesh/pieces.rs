@@ -249,11 +249,7 @@ impl Laid<'_> {
     }
 }
 
-/// Parts of each piece in relief: a straight piece would cut through the bumps of the ground between its ends
-pub const RELIEF_SEGMENTS: u32 = 8;
-/// Vertices a bucket of pieces sorted by their parts is drawn past per part it allows (`lines.wgsl`'s
-/// `PARTS_STRIDE`)
-pub const PARTS_STRIDE: u32 = 32;
+pub use isard_graphic_engine::scene::pieces::{PARTS_STRIDE, RELIEF_SEGMENTS};
 
 /// Items (`laid` square by square or by bucket) laid out by the bucket of their parts over the relief
 /// (`BUCKETS`; `parts` each item's where it lies, missing: the most), each bucket's squares in order and

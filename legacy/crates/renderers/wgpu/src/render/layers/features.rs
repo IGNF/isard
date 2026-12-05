@@ -23,51 +23,7 @@ pub mod volumes;
 
 use crate::engine::Engine;
 use isard_rhi::memory::Gpu;
-use isard_rhi::wgpu::table;
 pub use isard_scene::features::Features;
-
-/// The layout of the features' group (2): the layer's uniforms, the styles, values, mask, the ramp and its sampler.
-/// `tile`: a vector tile's, its uniforms a sublayer's (a dynamic offset into the layer's) and its line table after
-pub fn bind_group_layout(device: &wgpu::Device, tile: bool) -> wgpu::BindGroupLayout {
-    let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-        ty,
-        count: None,
-    };
-
-    let mut entries = vec![
-        entry(
-            0,
-            wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Uniform,
-                has_dynamic_offset: tile,
-                min_binding_size: None,
-            },
-        ),
-        table::layout_entry(1),
-        table::layout_entry(2),
-        table::layout_entry(3),
-        entry(
-            4,
-            wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                view_dimension: wgpu::TextureViewDimension::D2,
-                multisampled: false,
-            },
-        ),
-        entry(5, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
-    ];
-
-    if tile {
-        entries.push(table::layout_entry(6));
-    }
-
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some(if tile { "tile features" } else { "features" }),
-        entries: &entries,
-    })
-}
 
 impl Engine {
     /// Runs `f` on the feature tables of a line, circle or fill layer, or of the batch `key` of an extrusion layer or of

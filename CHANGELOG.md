@@ -377,6 +377,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the graphic engine (`renderer::tiles::{ReadyTile, UploadedTile}`) from the packed tile (`Packed::ready`); the circle
   `Point` and `split` moved to the graphic engine. The hosts no longer upload the vector tiles in their draw.
 
+- The vector tiles' draw list made by the graphic engine (`renderer::tiles::list_draws`, over each tile's
+  `DrawnTile`), with its sublayers' rules at the frame's zoom (`sublayer_at`), their uniform slots (`SublayerSlots`,
+  `own_slots`, the street glow) from the camera's values given each frame (`TileFrame`); its characterization
+  `tests/fixtures/vector-draws.json`, recorded on the scene's list before the move. The flat fills' ids the effects
+  read are picking draws of the list (`TileFills` in `Pass::Pick`), on wgpu and now on Metal, in the style's order:
+  wgpu's own pipeline and pass for them are gone, with its vector layer's `Deref` to the scene's.
+
 ### Fixed
 
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between

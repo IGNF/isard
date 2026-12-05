@@ -1,12 +1,12 @@
 //! A tile of a vector layer: its feature tables, the buffers of its fills, lines, circles and blocks, the prisms its
 //! fills are drawn as in relief, its anchor (group 1) and its group (2: its tables, its sublayers' feature uniforms)
 
-use super::SLOT;
 use crate::features::Features;
 use crate::fills;
 use crate::overlay::Overlay;
 use glam::DVec2;
 use isard_graphic_engine::renderer::tiles::UploadedTile;
+use isard_graphic_engine::renderer::tiles::{DrawnTile, SLOT};
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::shapes;
 use isard_graphic_engine::scene::shapes::{OwnedPolygons, Polygons};
@@ -214,31 +214,15 @@ impl Tile {
             .is_some_and(|&r| self.features.zoom_colors_translucent_in(r))
     }
 
-    /// The fill ranges of sublayer `s`: its top cap, and the rest of its prism in relief
+    /// This tile, the content of `node`, as its layer's draw list reads it
     #[must_use]
-    pub fn fill_ranges(&self, s: usize, volume: bool) -> [(u32, u32); 2] {
-        self.uploaded
-            .fill_ranges
-            .get(s)
-            .map_or([(0, 0); 2], |&[top, rest]| [top, if volume { rest } else { (0, 0) }])
-    }
-
-    /// The pieces of sublayer `s` (first, end) if it has some and the tile's lines are in view
-    #[must_use]
-    pub(crate) fn lines_shown(&self, s: usize) -> Option<(u32, u32)> {
-        shown_range(&self.uploaded.line_ranges, s, self.shown.1)
-    }
-
-    /// The points of sublayer `s` (first, end) if it has some and the tile's lines are in view
-    #[must_use]
-    pub(crate) fn circles_shown(&self, s: usize) -> Option<(u32, u32)> {
-        shown_range(&self.uploaded.circle_ranges, s, self.shown.1)
-    }
-
-    /// The blocks' triangles of sublayer `s` (first, end) if it has some and the tile's blocks are in view
-    #[must_use]
-    pub(crate) fn blocks_shown(&self, s: usize) -> Option<(u32, u32)> {
-        shown_range(&self.uploaded.block_ranges, s, self.shown.2)
+    pub fn drawn(&self, node: u32) -> DrawnTile<'_> {
+        DrawnTile {
+            node,
+            uploaded: &self.uploaded,
+            shown: self.shown,
+            buckets: self.sorted.as_ref().map(|(_, buckets)| buckets.as_slice()),
+        }
     }
 
     /// Its group (2), described: sublayer `s`'s slot of the layer's feature uniforms (`slots`), its features'
@@ -260,11 +244,6 @@ impl Tile {
         )
         .at(s as u32 * SLOT as u32)
     }
-}
-
-/// The range of sublayer `s` among `ranges`, if it is not empty and `shown`
-fn shown_range(ranges: &[(u32, u32)], s: usize, shown: bool) -> Option<(u32, u32)> {
-    ranges.get(s).copied().filter(|&(first, end)| shown && end > first)
 }
 
 /// A serial for a new tile (`Tile::serial`)

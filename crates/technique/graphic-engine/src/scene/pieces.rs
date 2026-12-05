@@ -291,6 +291,11 @@ fn cut(
 
 /// The parts a bucket of line pieces allows at most over the relief, in order (`by_parts`)
 pub const BUCKETS: [u32; 4] = [1, 2, 4, 8];
+/// Parts of each piece in relief: a straight piece would cut through the bumps of the ground between its ends
+pub const RELIEF_SEGMENTS: u32 = 8;
+/// Vertices a bucket of pieces sorted by their parts is drawn past per part it allows (`lines.wgsl`'s
+/// `PARTS_STRIDE`)
+pub const PARTS_STRIDE: u32 = 32;
 
 /// Stable counting sort of items by square: the order to put them in (item indices) and the first position of each
 /// of the `squares` squares (and the end). Items keep their relative order within a square

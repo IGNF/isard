@@ -1475,7 +1475,7 @@ impl Material {
                 },
                 Pass::Color,
             ) => &VOLUME_FILLS_VARIED,
-            (Self::Fills { volume: false, .. }, Pass::Pick) => &FILL_IDS,
+            (Self::TileFills { volume: false } | Self::Fills { volume: false, .. }, Pass::Pick) => &FILL_IDS,
             (Self::Volumes, Pass::Color) => &VOLUMES,
             (Self::Network { halo: false }, Pass::Color) => &NETWORK,
             (Self::Network { halo: false }, Pass::Pick) => &PICK_NETWORK,
