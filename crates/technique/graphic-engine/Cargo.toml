@@ -15,7 +15,7 @@ basisu = { version = "=0.1.0", optional = true, default-features = false, featur
 # The vertices and pieces uploaded as bytes
 bytemuck = { version = "1", features = ["derive"] }
 # Draco geometry decoded (`formats::draco`, feature `draco`)
-draco-core = { version = "=2.3.3", default-features = false, features = ["decoder", "point_cloud_decode", "edgebreaker_valence_decode", "legacy_bitstream_decode"], optional = true }
+draco-core = { version = "=2.5.1", default-features = false, features = ["decoder", "point_cloud_decode", "edgebreaker_valence_decode", "legacy_bitstream_decode"], optional = true }
 # The polygons triangulated (`scene::shapes`)
 earcut = "0.4"
 glam.workspace = true
@@ -42,7 +42,7 @@ isard-rhi = { path = "../../systems/rhi", features = ["metal", "reflect", "testi
 # Every WGSL module validated as WebGPU takes it: the version wgpu uses, and wgpu's capabilities of a WebGPU device
 naga = { version = "=30.0.2", features = ["wgsl-in"] }
 wgpu-naga-bridge = "=30.0.2"
-wgpu-types = "=30.0.1"
+wgpu-types = "=30.0.2"
 
 [lints]
 workspace = true
