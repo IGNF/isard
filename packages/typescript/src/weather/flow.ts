@@ -78,8 +78,11 @@ const COLORS: Ramp = [
 export class FlowLayer extends Layer {
   /** The fields by time (one at time 0 for a single field), the time shown, the two sent to the engine */
   private fields: { time: number; field: FlowField }[];
-  /** The fields' times, as the map module reads a series of steps */
+  /** The fields' times, as the map module reads a series of steps, and the last pair of fields it gave: the times
+   * between which it holds, so that the map module is asked again only when the time leaves them (a frame of a time
+   * that plays rarely does) */
   private times: Float64Array;
+  private pair: { from: number; to: number; before: number; after: number } | undefined;
   private time: number;
   /** Or two fields mixed by weights of any value (the flows of a wind of 1 m/s towards the east and the north: a
    * wind's `u` and `v` as weights), set by `streetWind` */
@@ -159,6 +162,7 @@ export class FlowLayer extends Layer {
   setFields(fields: readonly TimedField[], time?: Date | number): void {
     this.fields = timed({ fields });
     this.times = Float64Array.from(this.fields, (f) => f.time);
+    this.pair = undefined;
     this.basis = undefined;
     if (time !== undefined) this.time = Number(time);
     this.sent = undefined;
@@ -231,12 +235,29 @@ export class FlowLayer extends Layer {
     }
 
     const { fields, time } = this;
-    const [before = -1, after = -1] = stepsAround(this.times, time);
+    const { before, after } = this.pairAt(time);
     const [a, b] = [fields[before], fields[after]];
 
     if (!a) return;
     this.sendPair(engine, id, a.field, b?.field);
     engine.setFlowBlend(id, b ? (time - a.time) / (b.time - a.time) : 0);
+  }
+
+  /** The indexes of the fields around `time` (-1 for none), read from the map module only when `time` is out of the
+   * times of the last pair */
+  private pairAt(time: number): { before: number; after: number } {
+    const { times, pair } = this;
+
+    if (pair && time >= pair.from && time < pair.to) return pair;
+
+    const [before = -1, after = -1] = stepsAround(times, time);
+    const first = times[before] ?? Number.NaN;
+    // Before the first time only it is given: the pair holds up to it; after the last time, from it on
+    const to = first > time ? first : (times[after] ?? Number.POSITIVE_INFINITY);
+
+    this.pair = { from: first <= time ? first : Number.NEGATIVE_INFINITY, to, before, after };
+
+    return this.pair;
   }
 
   /** A field and the second one on the engine, each sent only if it changed */

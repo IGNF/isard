@@ -167,35 +167,35 @@ write('sun.json', {
 // everywhere
 process.env.TZ = 'UTC';
 
-/** A property's values, and what isard reads differently from `Date.parse` (ISO 8601 and plain years only) */
-const VALUES: [value: string | number, isard?: number | null, why?: string][] = [
-  [1950],
-  [-500],
-  [9999],
-  [10_000],
-  [44, new Date(0).setUTCFullYear(44, 0, 1), 'Date.UTC reads the years 0 to 99 as 1900 to 1999'],
-  [1_700_000_000_000],
-  ['2006'],
-  ['-0044'],
-  [' 1999 '],
-  ['1999-12-31'],
-  ['2020-03'],
-  ['2020-03-07T10:20:30Z'],
-  ['2020-03-07T10:20:30.123+02:00'],
-  ['2020-03-07T10:20:30-05:30'],
-  ['2020-03-07T10:20'],
-  ['2020-03-07T10:20:30'],
-  ['2020-03-07 10:20:30Z'],
-  ['+002020-03-07T00:00:00Z'],
-  ['-000044-03-15T00:00:00Z'],
-  ['2020-02-30', null, 'no 30 February: Bun reads the 1st of March, Chrome nothing'],
-  ['2020-13-01'],
-  ['March 7, 2020', null, 'not ISO 8601: Date.parse reads it as its engine guesses, isard does not'],
-  ['2020/03/07', null, 'not ISO 8601'],
-  ['Sat, 07 Mar 2020 10:20:30 GMT', null, 'RFC 2822, not ISO 8601'],
-  ['soon'],
-  [''],
-  ['   '],
+/** A property's values */
+const VALUES: (string | number)[] = [
+  1950,
+  -500,
+  9999,
+  10_000,
+  44,
+  1_700_000_000_000,
+  '2006',
+  '-0044',
+  ' 1999 ',
+  '1999-12-31',
+  '2020-03',
+  '2020-03-07T10:20:30Z',
+  '2020-03-07T10:20:30.123+02:00',
+  '2020-03-07T10:20:30-05:30',
+  '2020-03-07T10:20',
+  '2020-03-07T10:20:30',
+  '2020-03-07 10:20:30Z',
+  '+002020-03-07T00:00:00Z',
+  '-000044-03-15T00:00:00Z',
+  '2020-02-30',
+  '2020-13-01',
+  'March 7, 2020',
+  '2020/03/07',
+  'Sat, 07 Mar 2020 10:20:30 GMT',
+  'soon',
+  '',
+  '   ',
 ];
 
 /** A number as a feature's property gives it: a year up to 9999, else milliseconds since 1970 */
@@ -212,15 +212,11 @@ const yearOrParsed = (value: string): number => {
 
 write('dates.json', {
   generator:
-    "scripts/test/time-fixture.ts: Bun's `Date.parse` in UTC, so that a date and time without a zone (read by `Date.parse` in the page's zone) reads in UTC as isard reads it (a number up to 9999 and a text of a whole year are a year, `Date.UTC(year, 0, 1)`; another number is milliseconds since 1970), null where it reads nothing; `isard`, where present, what isard's reading gives instead, and why",
-  dates: VALUES.map(([value, isard, why]) => {
+    "scripts/test/time-fixture.ts: Bun's `Date.parse` in UTC, so that a date and time without a zone (read by `Date.parse` in the page's zone) reads in UTC (a number up to 9999 and a text of a whole year are a year, `Date.UTC(year, 0, 1)`; another number is milliseconds since 1970), null where it reads nothing",
+  dates: VALUES.map((value) => {
     const parsed = typeof value === 'number' ? yearOrMillis(value) : yearOrParsed(value);
     const millis = Number.isNaN(parsed) ? null : parsed;
 
-    return {
-      value,
-      millis,
-      ...(isard !== undefined && isard !== millis ? { isard, why } : {}),
-    };
+    return { value, millis };
   }),
 });

@@ -1,3 +1,5 @@
+// The weather slice (22) moves this test to the target and deletes it with the legacy weather crate.
+
 //! The files' times read as ecCodes reads the GRIB2 messages and cftime the NetCDF coordinates
 //! (`tests/fixtures/cf-dates.json`, written by `scripts/test/time-fixture.ts`): each grid's time, through the crate's
 //! public API

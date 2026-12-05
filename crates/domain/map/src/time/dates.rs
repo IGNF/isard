@@ -1,6 +1,5 @@
 //! Dates to milliseconds since 1970 (UTC, the proleptic Gregorian calendar) and back: civil dates, CF times (the
-//! units of a GRIB2 or NetCDF file's times, `hours since 2026-10-22 00:00:00`) and the dates a feature's property gives
-//! (a year, or ISO 8601 as JavaScript's `Date.parse` reads it)
+//! units of a GRIB2 or NetCDF file's times, `hours since 2026-10-22 00:00:00`)
 
 /// Milliseconds since 1970 of a date and a time of day (UTC)
 #[must_use]
@@ -106,115 +105,6 @@ fn split_zone(text: &str) -> (&str, f64) {
     }
 }
 
-/// Days in a month of a year (proleptic Gregorian)
-fn days_in(year: i64, month: u32) -> u32 {
-    match month {
-        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    }
-}
-
-/// The date a number of a feature's property gives: a year up to 9999 (its first of January), other numbers
-/// milliseconds since 1970; none for NaN or an infinity
-#[must_use]
-pub fn date_of_number(value: f64) -> Option<f64> {
-    if !value.is_finite() {
-        return None;
-    }
-    if value.abs() <= 9999.0 && value.fract() == 0.0 {
-        return Some(millis(value as i64, 1, 1, 0.0));
-    }
-
-    Some(value)
-}
-
-/// The date a text of a feature's property gives: a whole year up to 9999 (`2006`, `-44`: its first of January), or
-/// a date in ISO 8601 as `Date.parse` reads it (`2020-03-07`, `2020-03`, `2020-03-07T10:20:30.123+02:00`, the `T` or
-/// a space, a year of six digits signed); none for anything else. A time without a zone is in UTC (`Date.parse` reads
-/// it in the page's zone), its milliseconds beyond the thousandth dropped as `Date` drops them
-#[must_use]
-pub fn date_of(text: &str) -> Option<f64> {
-    let text = text.trim();
-
-    if let Ok(year) = text.parse::<i64>()
-        && year.abs() <= 9999
-    {
-        return Some(millis(year, 1, 1, 0.0));
-    }
-
-    iso(text)
-}
-
-/// An ISO 8601 date, and its time of day and zone when it has them
-fn iso(text: &str) -> Option<f64> {
-    let (date, rest) = match text.find(['T', ' ']) {
-        Some(i) => (&text[..i], Some(&text[i + 1..])),
-        None => (text, None),
-    };
-    // The year: four digits, or six signed
-    let (year, date) = match date.as_bytes().first()? {
-        b'+' => (digits_of::<i64>(date.get(1..7)?, 6)?, date.get(7..)?),
-        b'-' => (-digits_of::<i64>(date.get(1..7)?, 6)?, date.get(7..)?),
-        _ => (digits_of::<i64>(date.get(..4)?, 4)?, date.get(4..)?),
-    };
-    let mut fields = date.split('-').skip(1);
-    let month: u32 = fields.next().map_or(Some(1), |m| digits_of(m, 2))?;
-    let day: u32 = fields.next().map_or(Some(1), |d| digits_of(d, 2))?;
-
-    if !date.is_empty() && !date.starts_with('-') || fields.next().is_some() {
-        return None;
-    }
-    if !(1..=12).contains(&month) || day < 1 || day > days_in(year, month) {
-        return None;
-    }
-
-    let Some(rest) = rest else {
-        return Some(millis(year, month, day, 0.0));
-    };
-    // The zone: Z or ±hh:mm at the end
-    let (clock, zone) = match rest.rfind(['Z', '+', '-']) {
-        Some(i) if &rest[i..] == "Z" => (&rest[..i], 0),
-        Some(i) => {
-            let (h, m) = rest[i + 1..].split_once(':')?;
-            let offset = digits_of::<i64>(h, 2)? * 3600 + digits_of::<i64>(m, 2)? * 60;
-
-            (&rest[..i], if &rest[i..=i] == "-" { -offset } else { offset })
-        }
-        None => (rest, 0),
-    };
-    let (clock, fraction) = clock.split_once('.').unwrap_or((clock, ""));
-    let mut hms = clock.split(':');
-    let hours: i64 = digits_of(hms.next()?, 2)?;
-    let minutes: i64 = digits_of(hms.next()?, 2)?;
-    let seconds: i64 = hms.next().map_or(Some(0), |s| digits_of(s, 2))?;
-
-    if hms.next().is_some() || hours > 24 || minutes > 59 || seconds > 59 {
-        return None;
-    }
-    if !fraction.is_empty() && !fraction.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    // The thousandths, the digits beyond them dropped
-    let thousandths: f64 = format!("{fraction:0<3}")[..3].parse().ok()?;
-    let of_day = hours * 3600 + minutes * 60 + seconds - zone;
-
-    Some(millis(year, month, day, of_day as f64) + thousandths)
-}
-
-/// A number written in ASCII digits only
-fn digits<T: std::str::FromStr>(text: &str) -> Option<T> {
-    (!text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()))
-        .then(|| text.parse().ok())
-        .flatten()
-}
-
-/// A number written in exactly `count` ASCII digits
-fn digits_of<T: std::str::FromStr>(text: &str, count: usize) -> Option<T> {
-    (text.len() == count).then(|| digits(text)).flatten()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -253,32 +143,5 @@ mod tests {
         assert_eq!(units("m s-1"), None);
         assert_eq!(units("fortnights since 1970-01-01"), None);
         assert_eq!(units("hours since 2026-13-01"), None);
-    }
-
-    #[test]
-    fn a_property_s_dates_are_years_or_iso_8601() {
-        assert_eq!(date_of("2006"), Some(millis(2006, 1, 1, 0.0)));
-        assert_eq!(date_of(" 44 "), Some(millis(44, 1, 1, 0.0)));
-        assert_eq!(date_of("2020-03"), Some(millis(2020, 3, 1, 0.0)));
-        assert_eq!(
-            date_of("2020-03-07T10:20:30.1239Z"),
-            Some(millis(2020, 3, 7, 37_230.0) + 123.0)
-        );
-        assert_eq!(date_of("2020-03-07T10:20+01:00"), Some(millis(2020, 3, 7, 33_600.0)));
-        assert_eq!(date_of("-000044-03-15"), Some(millis(-44, 3, 15, 0.0)));
-        assert_eq!(date_of_number(1950.0), Some(millis(1950, 1, 1, 0.0)));
-        assert_eq!(date_of_number(1e12), Some(1e12));
-        for refused in [
-            "",
-            "2020-02-30",
-            "2021-02-29",
-            "2020-3-07",
-            "2020/03/07",
-            "2020-03-07T25:00",
-            "soon",
-        ] {
-            assert_eq!(date_of(refused), None, "{refused}");
-        }
-        assert_eq!(date_of_number(f64::NAN), None);
     }
 }

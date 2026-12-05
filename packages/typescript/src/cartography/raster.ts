@@ -170,7 +170,8 @@ export class RasterLayer extends Layer {
 /** The day of a time in UTC, `YYYY-MM-DD` */
 const isoDay = (time: Date): string => time.toISOString().slice(0, 10);
 
-/** A raster's times sorted, as the map module reads a series of steps: once per options given */
+/** A raster's times sorted, as the map module reads a series of steps: once per `RasterTime` object (its `times` are
+ * not changed in place: `RasterTime.times`) */
 const sortedTimes = new WeakMap<RasterTime, Float64Array>();
 
 /** @internal `{time}` of a raster of a series at time `now` (ms): the latest of its times at or before it (the first,

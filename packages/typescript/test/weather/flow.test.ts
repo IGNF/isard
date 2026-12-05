@@ -90,6 +90,14 @@ describe('flow layers', () => {
     expect(engine.args('promoteFlowNext').length).toBe(2);
     expect(length(engine.last('setFlowNext'))).toBe(0);
     expect(engine.last('setFlowBlend')?.[1]).toBe(0);
+    // Back among the hours, then before the first (its field alone), then in the first two again
+    wind.setTime(1_800_000);
+    expect(engine.last('setFlowBlend')?.[1]).toBe(0.5);
+    wind.setTime(-1_000);
+    expect(length(engine.last('setFlowNext'))).toBe(0);
+    expect(engine.last('setFlowBlend')?.[1]).toBe(0);
+    wind.setTime(900_000);
+    expect(engine.last('setFlowBlend')?.[1]).toBe(0.25);
     wind.remove();
   });
 });

@@ -1,8 +1,7 @@
 //! The dates against their references: CF times and civil dates as ecCodes, cftime and Python read them
-//! (`tests/fixtures/cf-dates.json`), a feature's dates as `Date.parse` reads them (`tests/fixtures/dates.json`), both
-//! written by `scripts/test/time-fixture.ts`
+//! (`tests/fixtures/cf-dates.json`, written by `scripts/test/time-fixture.ts`)
 
-use isard_map::time::dates::{civil, date_of, date_of_number, millis, units};
+use isard_map::time::dates::{civil, millis, units};
 use serde_json::Value;
 
 fn fixture(name: &str) -> Value {
@@ -42,20 +41,5 @@ fn civil_dates_count_as_python_counts_them() {
 
         assert!((millis(year, month, day, date[3]) - expected).abs() < 1e-3, "{date:?}");
         assert_eq!(civil(expected), (year, month, day, date[3]), "{date:?}");
-    }
-}
-
-#[test]
-fn a_feature_s_dates_read_as_date_parse_reads_them_but_where_written() {
-    for case in fixture("dates.json")["dates"].as_array().unwrap() {
-        let value = &case["value"];
-        // What isard reads differently is written in the fixture, with why
-        let expected = case.get("isard").unwrap_or(&case["millis"]).as_f64();
-        let read = match value.as_f64() {
-            Some(number) => date_of_number(number),
-            None => date_of(value.as_str().unwrap()),
-        };
-
-        assert_eq!(read, expected, "{value}");
     }
 }

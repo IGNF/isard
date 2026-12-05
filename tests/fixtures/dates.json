@@ -1,5 +1,5 @@
 {
-  "generator": "scripts/test/time-fixture.ts: Bun's `Date.parse` in UTC, so that a date and time without a zone (read by `Date.parse` in the page's zone) reads in UTC as isard reads it (a number up to 9999 and a text of a whole year are a year, `Date.UTC(year, 0, 1)`; another number is milliseconds since 1970), null where it reads nothing; `isard`, where present, what isard's reading gives instead, and why",
+  "generator": "scripts/test/time-fixture.ts: Bun's `Date.parse` in UTC, so that a date and time without a zone (read by `Date.parse` in the page's zone) reads in UTC (a number up to 9999 and a text of a whole year are a year, `Date.UTC(year, 0, 1)`; another number is milliseconds since 1970), null where it reads nothing",
   "dates": [
     {
       "value": 1950,
@@ -19,9 +19,7 @@
     },
     {
       "value": 44,
-      "millis": -820540800000,
-      "isard": -60778684800000,
-      "why": "Date.UTC reads the years 0 to 99 as 1900 to 1999"
+      "millis": -820540800000
     },
     {
       "value": 1700000000000,
@@ -81,9 +79,7 @@
     },
     {
       "value": "2020-02-30",
-      "millis": 1583020800000,
-      "isard": null,
-      "why": "no 30 February: Bun reads the 1st of March, Chrome nothing"
+      "millis": 1583020800000
     },
     {
       "value": "2020-13-01",
@@ -91,21 +87,15 @@
     },
     {
       "value": "March 7, 2020",
-      "millis": 1583539200000,
-      "isard": null,
-      "why": "not ISO 8601: Date.parse reads it as its engine guesses, isard does not"
+      "millis": 1583539200000
     },
     {
       "value": "2020/03/07",
-      "millis": 1583539200000,
-      "isard": null,
-      "why": "not ISO 8601"
+      "millis": 1583539200000
     },
     {
       "value": "Sat, 07 Mar 2020 10:20:30 GMT",
-      "millis": 1583576430000,
-      "isard": null,
-      "why": "RFC 2822, not ISO 8601"
+      "millis": 1583576430000
     },
     {
       "value": "soon",

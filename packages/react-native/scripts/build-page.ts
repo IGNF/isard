@@ -48,6 +48,7 @@ const INSIDES = new Set([
   'wasm/isard_geodesy.d.ts',
   'wasm/isard_geodesy_texts.d.ts',
   'wasm/isard_coordinate_grids.d.ts',
+  'wasm/isard_map.d.ts',
 ]);
 
 for (const file of [...new Bun.Glob('**/*.d.ts').scanSync(dist)].filter((path) => !INSIDES.has(path))) {
