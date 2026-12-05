@@ -6,7 +6,7 @@ use super::json::ImplicitJson;
 use super::volume::Volume;
 use super::{Base, Content, Tree, classify, resolve};
 use glam::{DMat4, DVec3};
-use isard_graphic_engine::formats::bytes::{trim_padding, u64_at};
+use isard_graphic_engine::formats::bytes::{index, trim_padding, u64_at};
 use serde_json::Value;
 use std::rc::Rc;
 
@@ -200,7 +200,6 @@ fn parse_subtree(bytes: &[u8], url: &str, root: Coord, tiling: &Implicit) -> Res
             &[],
         )
     };
-    let index = |v: &Value| v.as_u64().and_then(|n| usize::try_from(n).ok());
     // Buffer views: only the internal buffer (the binary chunk, no `uri`) is read
     let view = |i: usize| -> Result<&[u8], String> {
         let view = &json["bufferViews"][i];

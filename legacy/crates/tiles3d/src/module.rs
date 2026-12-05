@@ -438,11 +438,10 @@ pub fn decode_tile(
     Ok(out)
 }
 
-/// Sets a property of a JavaScript object
 /// The WebGL internal format of a transcoded format, as the page's `CompressedTexture::format` takes it
 #[cfg(feature = "basis")]
-const fn gl_format(format: isard_graphic_engine::formats::ktx2::Format) -> u32 {
-    use isard_graphic_engine::formats::ktx2::Format;
+const fn gl_format(format: isard_rhi::memory::BlockFormat) -> u32 {
+    use isard_rhi::memory::BlockFormat as Format;
 
     match format {
         // COMPRESSED_RGBA_ASTC_4x4_KHR
@@ -462,6 +461,7 @@ const fn gl_format(format: isard_graphic_engine::formats::ktx2::Format) -> u32 {
     }
 }
 
+/// Sets a property of a JavaScript object
 fn set(target: &Object, key: &str, value: &JsValue) -> Result<bool, JsValue> {
     Reflect::set(target, &JsValue::from_str(key), value)
 }

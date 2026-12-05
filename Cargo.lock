@@ -1099,6 +1099,7 @@ dependencies = [
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-lidar",
+ "isard-rhi",
  "js-sys",
  "serde",
  "serde_json",

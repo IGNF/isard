@@ -3,6 +3,7 @@
 //! (`basisu` is its port, byte for byte), its mip levels as the file holds them.
 
 use super::texture::Level;
+use isard_rhi::memory::BlockFormat;
 
 /// The compressed formats a GPU reads (the page's `TextureFormats`, the device's features natively)
 #[derive(Clone, Copy, Debug, Default)]
@@ -25,52 +26,33 @@ pub struct Formats {
 #[derive(Debug)]
 pub struct Transcoded {
     /// The block format of its levels
-    pub format: Format,
+    pub format: BlockFormat,
     /// From the largest
     pub levels: Vec<Level>,
 }
 
-/// The formats an image is transcoded to: the renderer gives each its texture format
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Format {
-    /// ASTC 4 × 4, RGBA
-    Astc4x4,
-    /// BC7 (BPTC), RGBA
-    Bc7,
-    /// ETC2 RGBA (with EAC alpha)
-    Etc2Rgba,
-    /// ETC1, read as ETC2 RGB
-    Etc2Rgb,
-    /// BC3 (S3TC DXT5), RGBA
-    Bc3,
-    /// BC1 (S3TC DXT1), RGB
-    Bc1,
-    /// RGBA8, uncompressed
-    Rgba8,
-}
-
 /// The format a GPU of `formats` best reads an image in (`alpha`: with transparent texels), and Basis's own for it
-const fn target(formats: Formats, alpha: bool) -> (basisu::TargetFormat, Format) {
+const fn target(formats: Formats, alpha: bool) -> (basisu::TargetFormat, BlockFormat) {
     use basisu::TargetFormat;
 
     if formats.astc {
-        (TargetFormat::Astc4x4Rgba, Format::Astc4x4)
+        (TargetFormat::Astc4x4Rgba, BlockFormat::Astc4x4)
     } else if formats.bptc {
-        (TargetFormat::Bc7Rgba, Format::Bc7)
+        (TargetFormat::Bc7Rgba, BlockFormat::Bc7)
     } else if formats.etc {
         if alpha {
-            (TargetFormat::Etc2Rgba, Format::Etc2Rgba)
+            (TargetFormat::Etc2Rgba, BlockFormat::Etc2Rgba)
         } else {
-            (TargetFormat::Etc1Rgb, Format::Etc2Rgb)
+            (TargetFormat::Etc1Rgb, BlockFormat::Etc2Rgb)
         }
     } else if formats.s3tc {
         if alpha {
-            (TargetFormat::Bc3Rgba, Format::Bc3)
+            (TargetFormat::Bc3Rgba, BlockFormat::Bc3)
         } else {
-            (TargetFormat::Bc1Rgb, Format::Bc1)
+            (TargetFormat::Bc1Rgb, BlockFormat::Bc1)
         }
     } else {
-        (TargetFormat::Rgba32, Format::Rgba8)
+        (TargetFormat::Rgba32, BlockFormat::Rgba8)
     }
 }
 

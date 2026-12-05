@@ -5,9 +5,10 @@
 
 use super::table::{FeatureTable, f32_at};
 use glam::{DMat4, DVec3};
+use isard_graphic_engine::formats::bytes::index;
 use isard_graphic_engine::formats::bytes::slice;
 use isard_graphic_engine::formats::draco;
-use isard_graphic_engine::formats::gltf::{Points, float_colors, index};
+use isard_graphic_engine::formats::gltf::{Points, float_colors};
 
 /// Points a tile may hold: past it, refused before anything is allocated
 pub const MAX_POINTS: usize = 1 << 24;

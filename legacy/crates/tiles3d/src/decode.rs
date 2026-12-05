@@ -34,9 +34,10 @@ pub use metadata::{Properties, Property};
 
 use container::split;
 use glam::{DMat4, DVec3};
+use isard_graphic_engine::formats::bytes::index;
 use isard_graphic_engine::formats::draco;
 use isard_graphic_engine::formats::gltf::{
-    self, Gltf, Inflated, Points, Primitive, Splats, animation::Rig, center, parse_glb, relative,
+    Gltf, Inflated, Points, Primitive, Splats, animation::Rig, center, parse_glb, relative,
 };
 pub use pnts::oct_decode;
 use std::rc::Rc;
@@ -449,7 +450,7 @@ fn feature_properties(gltf: &Gltf, batch: Option<&(serde_json::Value, usize)>) -
         .into_iter()
         .flatten()
         .flat_map(|m| m["primitives"].as_array().into_iter().flatten())
-        .find_map(|p| gltf::index(&p["extensions"]["EXT_mesh_features"]["featureIds"][0]["propertyTable"]));
+        .find_map(|p| index(&p["extensions"]["EXT_mesh_features"]["featureIds"][0]["propertyTable"]));
 
     match table {
         Some(table) => metadata::property_table(gltf, table),

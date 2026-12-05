@@ -18,6 +18,8 @@ isard-geodesy = { path = "../../../crates/domain/geodesy" }
 glam.workspace = true
 # The glTF read (`formats::gltf`), its Draco geometry, its KTX2 images, its images compressed (`formats::texture`)
 isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
+# The block format of a transcoded KTX2 image (`isard_rhi::memory::BlockFormat`), given its WebGL constant (`module.rs`)
+isard-rhi = { path = "../../../crates/systems/rhi" }
 # The lossless WebP images of SOG splats (`decode::sog`, feature `sog`)
 image-webp = { version = "0.2", optional = true }
 # The SPZ streams of splats inflated here (gzip, feature `native`), as the browser inflates them

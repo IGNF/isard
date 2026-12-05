@@ -2,6 +2,7 @@
 //! implicit tiling's subtrees): slices and little-endian numbers past the end are an error or None, never a panic;
 //! and the padding some writers leave after a JSON chunk.
 
+use serde_json::Value;
 use std::fmt;
 
 /// Why bytes cannot be read
@@ -62,6 +63,13 @@ pub fn u64_at(bytes: &[u8], at: usize) -> Option<u64> {
     let b = slice(bytes, at, 8)?;
 
     Some(u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]))
+}
+
+/// A JSON index or count as usize (None if absent, negative or too large for this platform): the glTF's, the 3D Tiles
+/// tables' and the implicit subtrees' alike
+#[must_use]
+pub fn index(v: &Value) -> Option<usize> {
+    v.as_u64().and_then(|n| usize::try_from(n).ok())
 }
 
 #[cfg(test)]

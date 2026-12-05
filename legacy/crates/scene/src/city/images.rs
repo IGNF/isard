@@ -66,7 +66,7 @@ pub fn decoded(
 /// Not a KTX2 file Basis Universal transcodes, or the GPU cannot make it
 #[cfg(feature = "basis")]
 pub fn ktx2(gpu: &dyn Gpu, bytes: &[u8]) -> Result<(Image, usize), String> {
-    use isard_graphic_engine::formats::ktx2::{Format, Formats, transcode};
+    use isard_graphic_engine::formats::ktx2::{Formats, transcode};
 
     let formats = gpu.block_formats();
     let transcoded = transcode(
@@ -78,15 +78,5 @@ pub fn ktx2(gpu: &dyn Gpu, bytes: &[u8]) -> Result<(Image, usize), String> {
             s3tc: formats.s3tc,
         },
     )?;
-    let format = match transcoded.format {
-        Format::Astc4x4 => BlockFormat::Astc4x4,
-        Format::Bc7 => BlockFormat::Bc7,
-        Format::Etc2Rgba => BlockFormat::Etc2Rgba,
-        Format::Etc2Rgb => BlockFormat::Etc2Rgb,
-        Format::Bc3 => BlockFormat::Bc3,
-        Format::Bc1 => BlockFormat::Bc1,
-        Format::Rgba8 => BlockFormat::Rgba8,
-    };
-
-    compressed(gpu, format, &transcoded.levels)
+    compressed(gpu, transcoded.format, &transcoded.levels)
 }

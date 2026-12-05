@@ -2,8 +2,8 @@
 //! Every length is checked against the bytes before it is read.
 
 use glam::DVec3;
+use isard_graphic_engine::formats::bytes::index;
 use isard_graphic_engine::formats::bytes::{slice, trim_padding, u32_at};
-use isard_graphic_engine::formats::gltf::index;
 use serde_json::Value;
 
 /// A b3dm's batch table (its JSON) and its length
