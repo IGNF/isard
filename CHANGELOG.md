@@ -321,6 +321,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`VectorLayerCompanionsApi`, declared in Rust). Migration: `layer.layers` → `layer.getStyle().layers`,
   `layer.tileKeys` → `layer.getTileKeys()`; `VectorSublayer` and `map.addVectorLayer` are gone.
 
+- The known vector styles and their credits (`OPENFREEMAP_STYLES`, `PLAN_STYLES`, `VECTOR_BASEMAPS`,
+  `OPENFREEMAP_ATTRIBUTION`, `IGN_ATTRIBUTION`, `styleAttribution`) are written once, in a data file
+  (`crates/domain/layers/data/vector-styles.json`) read by Rust (`isard_layers::vector_tiles::known_styles`, the native
+  application's basemap) and generated as the SDK's constants (`cartography/vectortiles/styles.api.ts`); their names
+  and values are unchanged.
+
 ### Fixed
 
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between

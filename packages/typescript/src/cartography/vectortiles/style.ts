@@ -1,49 +1,13 @@
 /**
- * The styles of the vector basemaps (`VectorTiles`): the known ones and their credits, a style loaded by the engine
- * (`isard_layers::maplibre_style::load`: its vector source resolved, its TileJSON fetched, its raster sources) with
- * the archived sources it names read here (PMTiles, MBTiles), the fonts of its labels, the style layers of buildings.
+ * The styles of the vector basemaps (`VectorTiles`), the known ones and their credits apart (`styles.api.ts`, made
+ * from `crates/domain/layers/data/vector-styles.json`): a style loaded by the engine (`isard_layers::maplibre_style::load`:
+ * its vector source resolved, its TileJSON fetched, its raster sources) with the archived sources it names read here (PMTiles, MBTiles), the fonts of its labels, the style layers of buildings.
  */
 
 import { engineBindings } from '../../engine-loader.ts';
 import { isStyle, labelFont, type RasterSource, type Style, type StyleLayer } from '../../style/vectorstyle.ts';
-import { OPENFREEMAP_ATTRIBUTION } from '../basemaps.ts';
-import { IGN_ATTRIBUTION } from '../geoplateforme.ts';
 import { mbtiles, mbtilesUrl } from '../mbtiles.ts';
 import { pmtiles, pmtilesUrl } from '../pmtiles.ts';
-
-/** OpenFreeMap's styles: OpenStreetMap data in the OpenMapTiles schema, worldwide, free and without a key */
-export const OPENFREEMAP_STYLES = {
-  positron: 'https://tiles.openfreemap.org/styles/positron',
-  liberty: 'https://tiles.openfreemap.org/styles/liberty',
-  bright: 'https://tiles.openfreemap.org/styles/bright',
-  dark: 'https://tiles.openfreemap.org/styles/dark',
-  fiord: 'https://tiles.openfreemap.org/styles/fiord',
-} as const;
-
-/** PLAN.IGN vector styles of the Géoplateforme (France) */
-export const PLAN_STYLES = {
-  standard: 'https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/standard.json',
-  grey: 'https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/gris.json',
-} as const;
-
-/** Vector basemaps by name (see `BasemapName`) */
-export const VECTOR_BASEMAPS = {
-  'osm-positron': OPENFREEMAP_STYLES.positron,
-  'osm-liberty': OPENFREEMAP_STYLES.liberty,
-  'osm-bright': OPENFREEMAP_STYLES.bright,
-  'osm-dark': OPENFREEMAP_STYLES.dark,
-  'ign-plan-vector': PLAN_STYLES.standard,
-  'ign-plan-grey-vector': PLAN_STYLES.grey,
-} as const;
-
-/** The credits of a known style: OpenFreeMap's, PLAN.IGN's */
-export const styleAttribution = (style: string | Style): string | undefined => {
-  if (typeof style !== 'string') return undefined;
-  if (Object.values(OPENFREEMAP_STYLES).some((s) => s === style)) return OPENFREEMAP_ATTRIBUTION;
-  if (Object.values(PLAN_STYLES).some((s) => s === style)) return IGN_ATTRIBUTION;
-
-  return undefined;
-};
 
 /** A style loaded: its layers of its vector source (and of its raster sources), the source's tiles and deepest level */
 export interface LoadedStyle {

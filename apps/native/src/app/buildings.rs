@@ -13,6 +13,7 @@ use isard_layers::city::RoofMode;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::load::{LoadedStyle, NoArchives, StyleInput, load_style};
 use isard_layers::vector_tiles::download::download;
+use isard_layers::vector_tiles::known_styles::basemap_style;
 use isard_layers::vector_tiles::layer::VectorTileLayer;
 use isard_layers::vector_tiles::task::{TaskStyle, VectorTileTask, run};
 use isard_system::Priority;
@@ -20,8 +21,8 @@ use isard_system::native::threads::Threads;
 use isard_system::native::{Thread, block_on};
 use std::sync::{Arc, OnceLock};
 
-/// OpenFreeMap's Liberty style, whose `fill-extrusion` layers are drawn
-const STYLE: &str = "https://tiles.openfreemap.org/styles/liberty";
+/// The basemap whose `fill-extrusion` layers are drawn: OpenFreeMap's Liberty (`vector_tiles::known_styles`)
+const BASEMAP: &str = "osm-liberty";
 /// The deepest level the tiles are cut at past the source's (the SDK's `OVERZOOM_LEVEL`)
 const OVERZOOM_LEVEL: u8 = 18;
 /// The source's first level with buildings (OpenMapTiles' schema): the tiles above it are not fetched
@@ -121,8 +122,10 @@ impl Buildings {
 pub fn loaded_style<'a>(http: &Shared, style: &'a OnceLock<Option<LoadedStyle>>) -> Option<&'a LoadedStyle> {
     style
         .get_or_init(|| {
-            block_on(load_style(http, &NoArchives, StyleInput::Url(STYLE)))
-                .inspect_err(|error| isard_wgpu::host::warn(&format!("buildings: {STYLE}: {error}")))
+            let url = basemap_style(BASEMAP)?;
+
+            block_on(load_style(http, &NoArchives, StyleInput::Url(&url)))
+                .inspect_err(|error| isard_wgpu::host::warn(&format!("buildings: {url}: {error}")))
                 .ok()
         })
         .as_ref()

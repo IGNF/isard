@@ -34,14 +34,8 @@ import { type LabelsOptions, labels, size, tileLabels } from './vectortiles/labe
 import { type LampsOptions, lamps } from './vectortiles/lamps.ts';
 import type { TileRequests } from './vectortiles/requests.ts';
 import { type StreetWindLayer, type StreetWindOptions, streetWind } from './vectortiles/street-wind.ts';
-import {
-  type LoadedStyle,
-  loadVectorStyle,
-  OPENFREEMAP_STYLES,
-  PLAN_STYLES,
-  styleAttribution,
-  VECTOR_BASEMAPS,
-} from './vectortiles/style.ts';
+import { type LoadedStyle, loadVectorStyle } from './vectortiles/style.ts';
+import { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS } from './vectortiles/styles.api.ts';
 import { VECTOR_MOVE_REFRESH_MS } from './vectortiles/tiles.ts';
 import { type TreesOptions, trees } from './vectortiles/trees.ts';
 import { VectorLayerCompanions } from './vectortiles/vectors.ts';

@@ -237,6 +237,31 @@ export interface GeoMapSettings {
   ink?: string;
 }
 
+── packages/typescript/src/cartography/vectortiles/styles.api.ts
+// Made by `bun run api` from crates/domain/layers/data/vector-styles.json: not to edit
+import type { Style } from '../../style/vectorstyle.ts';
+
+/** Credits of some styles */
+export const SOME_ATTRIBUTION = "<a href=\"https://example.org\">Example</a>";
+
+/** Some styles */
+export const SOME_STYLES = {
+  light: "https://example.org/light.json",
+} as const;
+
+/** Vector basemaps by name (see `BasemapName`) */
+export const VECTOR_BASEMAPS = {
+  'some-light': SOME_STYLES.light,
+} as const;
+
+/** The credits of a known style: SOME_STYLES */
+export const styleAttribution = (style: string | Style): string | undefined => {
+  if (typeof style !== 'string') return undefined;
+  if (Object.values(SOME_STYLES).some((s) => s === style)) return SOME_ATTRIBUTION;
+
+  return undefined;
+};
+
 ── packages/typescript/src/cartography/vectors.api.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
 /** The layers made by another object than the map, declared in Rust: their options, their companions, their class

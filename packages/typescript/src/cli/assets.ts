@@ -8,7 +8,8 @@
 
 import { DEFAULT_FONT, GLYPHS_URL } from '../cartography/glyphs.ts';
 import { spriteFile } from '../cartography/icons.ts';
-import { OPENFREEMAP_STYLES, PLAN_STYLES, styleFonts } from '../cartography/vectortiles/style.ts';
+import { styleFonts } from '../cartography/vectortiles/style.ts';
+import { OPENFREEMAP_STYLES, PLAN_STYLES } from '../cartography/vectortiles/styles.api.ts';
 import { WEB_IFC } from '../city/ifc.ts';
 import { isStyle, type Style } from '../style/vectorstyle.ts';
 

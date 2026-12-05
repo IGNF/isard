@@ -1,0 +1,14 @@
+{
+  "about": "A small copy of crates/domain/layers/data/vector-styles.json for the targets' tests (api.test.ts)",
+  "credits": {
+    "SOME_ATTRIBUTION": { "doc": "Credits of some styles", "html": "<a href=\"https://example.org\">Example</a>" }
+  },
+  "styles": {
+    "SOME_STYLES": {
+      "doc": "Some styles",
+      "credits": "SOME_ATTRIBUTION",
+      "urls": { "light": "https://example.org/light.json" }
+    }
+  },
+  "basemaps": { "some-light": ["SOME_STYLES", "light"] }
+}

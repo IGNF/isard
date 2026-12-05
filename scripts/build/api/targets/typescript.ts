@@ -1,10 +1,12 @@
 /**
  * The TypeScript facade, in whole files: the feature layers' options, defaults, classes and the tables the bindings and
  * `map.add` use (`data/features.api.ts`), the map's methods of both patterns (`map.api.ts`, `GeoMap`'s base), the
- * options the bindings take again (`map/live-options.api.ts`) and the map's options of the settings (`types.api.ts`)
+ * options the bindings take again (`map/live-options.api.ts`), the map's options of the settings (`types.api.ts`) and
+ * the known vector styles from their data file (`cartography/vectortiles/styles.api.ts`)
  */
 
-import { dirname, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import type { Output, Target } from 'wasm-facade';
 import {
   type Api,
@@ -33,6 +35,10 @@ const T = 'packages/typescript/src';
 const FEATURES = `${T}/data/features.api.ts`;
 const MAP = `${T}/map.api.ts`;
 const VECTORS = `${T}/cartography/vectors.api.ts`;
+const STYLES = `${T}/cartography/vectortiles/styles.api.ts`;
+
+/** The vector styles isard knows by name and their credits, written once (`inputs` of wasm-facade.toml) */
+const KNOWN_STYLES = 'crates/domain/layers/data/vector-styles.json';
 
 // ── Feature layers
 
@@ -555,16 +561,66 @@ const typesFile = (api: Api, settings: Setting[]): string =>
     '}',
   ]);
 
+// ── Known vector styles
+
+interface KnownStyles {
+  credits: Record<string, { doc: string; html: string }>;
+  styles: Record<string, { doc: string; credits: string; urls: Record<string, string> }>;
+  basemaps: Record<string, [string, string]>;
+}
+
+/** A key of an object literal: bare when it is an identifier, quoted else */
+const key = (name: string): string => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : `'${name}'`);
+
+/**
+ * The SDK's constants of the known vector styles (`cartography/vectortiles/styles.api.ts`): their credits, the styles
+ * by group, the vector basemaps by name and `styleAttribution`, from the data file the Rust reads too
+ */
+const stylesFile = (known: KnownStyles): string =>
+  joined([
+    `// Made by \`bun run api\` from ${KNOWN_STYLES}: not to edit`,
+    "import type { Style } from '../../style/vectorstyle.ts';",
+    '',
+    ...Object.entries(known.credits).flatMap(([name, { doc, html }]) => [
+      tsDoc(doc),
+      `export const ${name} = ${JSON.stringify(html)};`,
+      '',
+    ]),
+    ...Object.entries(known.styles).flatMap(([name, { doc, urls }]) => [
+      tsDoc(doc),
+      `export const ${name} = {`,
+      ...Object.entries(urls).map(([style, url]) => `  ${key(style)}: ${JSON.stringify(url)},`),
+      '} as const;',
+      '',
+    ]),
+    '/** Vector basemaps by name (see `BasemapName`) */',
+    'export const VECTOR_BASEMAPS = {',
+    ...Object.entries(known.basemaps).map(([name, [group, style]]) => `  ${key(name)}: ${group}.${key(style)},`),
+    '} as const;',
+    '',
+    `/** The credits of a known style: ${Object.keys(known.styles).join(', ')} */`,
+    'export const styleAttribution = (style: string | Style): string | undefined => {',
+    "  if (typeof style !== 'string') return undefined;",
+    ...Object.entries(known.styles).map(
+      ([name, { credits }]) => `  if (Object.values(${name}).some((s) => s === style)) return ${credits};`,
+    ),
+    '',
+    '  return undefined;',
+    '};',
+  ]);
+
 export const typescript: Target = {
   name: 'typescript',
   outputs: ({ api, config }): Output[] => {
     const model = modelOf(api);
+    const known: KnownStyles = JSON.parse(readFileSync(join(config.root, KNOWN_STYLES), 'utf8'));
 
     return [
       { path: FEATURES, text: featuresFile(api, model.featureLayers, config.imports) },
       { path: MAP, text: mapFile(model, config.imports) },
       { path: `${T}/map/live-options.api.ts`, text: liveOptionsFile(model.settings) },
       { path: `${T}/types.api.ts`, text: typesFile(api, model.settings) },
+      { path: STYLES, text: stylesFile(known) },
       ...(model.layers.length ? [{ path: VECTORS, text: vectorsFile(api, model.layers, config.imports) }] : []),
     ];
   },

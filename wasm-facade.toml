@@ -4,6 +4,9 @@
 # `#[cfg_attr(isard_api, api(…))]`, wherever they are in the workspace; the calls they name the `js_name` methods of
 # the `#[wasm_bindgen] impl Engine` blocks. isard's targets are its plugins (scripts/build/api/targets).
 
+# Files the plugins read besides the API: the known vector styles and their credits (cartography/vectortiles/styles.api.ts)
+inputs = ["crates/domain/layers/data/vector-styles.json"]
+
 # isard's style: a property is a pair of methods, `getMaxPitch()` / `setMaxPitch(value)`
 accessors = "methods"
 
@@ -23,7 +26,7 @@ out = "scripts/build/api.json"
 ".tsx" = ["bunx", "biome", "format", "--stdin-file-path={name}"]
 ".py" = ["bun", "scripts/build/api/format-python.ts", "{name}"]
 
-# The TypeScript facade: the feature layers (data/features.api.ts), the vector layer (cartography/vectors.api.ts), the map's methods, its options, the live options
+# The TypeScript facade: the feature layers (data/features.api.ts), the vector layer (cartography/vectors.api.ts), the map's methods, its options, the live options, the known vector styles (cartography/vectortiles/styles.api.ts)
 [targets.isard-typescript]
 plugin = "scripts/build/api/targets/typescript.ts"
 

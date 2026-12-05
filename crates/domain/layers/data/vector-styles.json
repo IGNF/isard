@@ -1,0 +1,42 @@
+{
+  "about": "The vector styles isard knows by name and their credits, the one place they are written: read by isard-layers (vector_tiles::known_styles, the native app's basemap) and generated as the SDK's constants OPENFREEMAP_STYLES, PLAN_STYLES, VECTOR_BASEMAPS, OPENFREEMAP_ATTRIBUTION, IGN_ATTRIBUTION and styleAttribution (scripts/build/api/targets/typescript.ts, cartography/vectortiles/styles.api.ts). Edit this file, then `bun run build`.",
+  "credits": {
+    "OPENFREEMAP_ATTRIBUTION": {
+      "doc": "Credits of OpenFreeMap's basemaps, as its TileJSON gives them",
+      "html": "<a href=\"https://openfreemap.org\">OpenFreeMap</a> <a href=\"https://www.openmaptiles.org/\">© OpenMapTiles</a> Data from <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a>"
+    },
+    "IGN_ATTRIBUTION": {
+      "doc": "Credits of the Géoplateforme's data: its basemaps, hillshade, terrain model, rasters and features",
+      "html": "<a href=\"https://www.ign.fr/\">© IGN</a> – <a href=\"https://geoservices.ign.fr/\">Géoplateforme</a>"
+    }
+  },
+  "styles": {
+    "OPENFREEMAP_STYLES": {
+      "doc": "OpenFreeMap's styles: OpenStreetMap data in the OpenMapTiles schema, worldwide, free and without a key",
+      "credits": "OPENFREEMAP_ATTRIBUTION",
+      "urls": {
+        "positron": "https://tiles.openfreemap.org/styles/positron",
+        "liberty": "https://tiles.openfreemap.org/styles/liberty",
+        "bright": "https://tiles.openfreemap.org/styles/bright",
+        "dark": "https://tiles.openfreemap.org/styles/dark",
+        "fiord": "https://tiles.openfreemap.org/styles/fiord"
+      }
+    },
+    "PLAN_STYLES": {
+      "doc": "PLAN.IGN vector styles of the Géoplateforme (France)",
+      "credits": "IGN_ATTRIBUTION",
+      "urls": {
+        "standard": "https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/standard.json",
+        "grey": "https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/gris.json"
+      }
+    }
+  },
+  "basemaps": {
+    "osm-positron": ["OPENFREEMAP_STYLES", "positron"],
+    "osm-liberty": ["OPENFREEMAP_STYLES", "liberty"],
+    "osm-bright": ["OPENFREEMAP_STYLES", "bright"],
+    "osm-dark": ["OPENFREEMAP_STYLES", "dark"],
+    "ign-plan-vector": ["PLAN_STYLES", "standard"],
+    "ign-plan-grey-vector": ["PLAN_STYLES", "grey"]
+  }
+}
