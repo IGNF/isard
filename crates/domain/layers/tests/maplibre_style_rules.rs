@@ -1,5 +1,5 @@
 //! The rules of a vector layer's style layers, against what the SDK's TypeScript gave for them
-//! (`tests/fixtures/vector-layer-rules.json`, recorded by a script removed with it): Positron, Liberty, PLAN IGN grey
+//! (`data/vector-layer-rules.json`, recorded by a script removed with it): Positron, Liberty, PLAN IGN grey
 //! and the closed network's style, served from the visual tests' recordings, at six zooms. The TypeScript evaluated a
 //! value of the zoom at the camera's zoom; a rule follows it as a curve through its stops and whole zooms
 //! (`Expression::zoom_stops`), equal at those zooms and linear between them.
@@ -56,8 +56,7 @@ fn opacity_at(opacity: &Value, zoom: f64) -> f64 {
 
 #[test]
 fn a_style_layer_s_rule_is_what_the_typescript_drew_it_by() {
-    let fixture: Value =
-        serde_json::from_str(include_str!("../../../../tests/fixtures/vector-layer-rules.json")).expect("the fixture");
+    let fixture: Value = serde_json::from_str(include_str!("../data/vector-layer-rules.json")).expect("the fixture");
     let zooms: Vec<f64> = fixture["zooms"]
         .as_array()
         .expect("zooms")

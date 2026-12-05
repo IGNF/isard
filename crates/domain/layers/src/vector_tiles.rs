@@ -1,7 +1,7 @@
 //! Vector tiles: a source's tiles of features, cut into the map's tiles and drawn by a MapLibre style.
 //!
 //! - `api`: the vector layer of the public API, declared for wasm-facade (never compiled)
-//! - `known_styles`: the vector styles isard knows by name and their credits (`data/vector-styles.json`)
+//! - `known_styles`: the vector styles isard knows by name (`data/vector-styles.json`)
 //! - `mvt`: a Mapbox Vector Tile (MVT 2.1) read into columns, the one reader of isard: the SDK's workers through the
 //!   vector tiles module (`isard_vector_tiles_bg.wasm`), the native application and the `LiDAR` HD index alike
 //! - `download`: a tile's bytes through the `Fetch` port (`isard-system`), its timeouts and its retries; a tile that
@@ -14,6 +14,8 @@
 //! - `styles`: the styles of a tile's features, style layer after style layer, as `vectors()` draws them
 //! - `cut`: the styled features cut to the tile, in Mercator
 //! - `mesh`: the cut tile made ready for the GPU (fills triangulated, lines in pieces, buildings extruded)
+//! - `style_layers`: a layer's style layers in its tiles: their translation on the ground, their patterns' origin, their
+//!   features' and parts' ranges
 //! - `pick`: a picked feature read from its source tile's bytes, kept engine-side with the tile
 //! - `prepare`: the task that prepares a tile for the engine in one call: read, styled, cut, made ready for the GPU
 //! - `packed`: a prepared tile in one buffer, handed to the engine in one call and read there without a copy
@@ -33,5 +35,6 @@ pub mod pick;
 pub mod prepare;
 pub mod rules;
 pub mod source;
+pub mod style_layers;
 pub mod styles;
 pub mod task;

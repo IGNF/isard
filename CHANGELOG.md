@@ -271,7 +271,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   first vector source resolved, its raster sources and its layers kept as before; only the archived sources (PMTiles,
   MBTiles) are still read by the page. The native application reads its source's tiles and deepest level from the
   style instead of a TileJSON URL of its own. Checked against the former loader on the recorded styles
-  (`tests/fixtures/vector-style-sources.json`).
+  (`crates/domain/layers/data/vector-style-sources.json`).
 
 - `vectors()`'s style layers are read by the engine, from the style itself, into rules whose values of the zoom
   (opacity, `line-cap`, `line-join`, `line-miter-limit`, `*-translate`, `line-dasharray`) are curves evaluated at each
@@ -280,10 +280,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   linear between all of its stops instead of four. One engine call, `setVectorStyleLayers(id, layersJson, lit)`, and
   `setVectorLayerShown(id, shown, draped)` replace `setVectorSublayers`' eleven arrays. Which lines glow at night is
   said by the engine (`isard_layers::vector_tiles::rules::is_street`) unless `streets` is given; `isStreet` asks it
-  (a map must have loaded the engine). `VectorLayer.layers` gives the style layers drawn (`StyleLayer`), and
-  `VectorSublayer`, `dashes` are gone; `VectorGeometry`'s `paint` function takes a `StyleLayer`. Checked against the
+  (a map must have loaded the engine). `VectorSublayer` and `dashes` are gone; `VectorGeometry`'s `paint` function takes a `StyleLayer`. Checked against the
   former TypeScript reading on Positron, Liberty, PLAN IGN grey and a closed network
-  (`tests/fixtures/vector-layer-rules.json`).
+  (`crates/domain/layers/data/vector-layer-rules.json`).
 
 - A vector tile comes to the engine in one call (`vectorTileArrived`): the basemap worker packs what it prepared into
   one buffer (`isard_layers::vector_tiles::packed`), the page hands it over as it is, and the engine uploads the

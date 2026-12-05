@@ -236,8 +236,8 @@ The task downloads its own data, in the worker, through the `Fetch` port, so tha
 thread. The `Tasks` contract stays "input bytes give output bytes", the type being the host's (one host per kind
 and layer), with one optional field: an affinity
 key (for a vector tile, the source tile), so that the tasks of one source tile go to the same worker and keep its
-cache of decoded tiles. On the web, `isard-system::web` hashes the key to choose the worker; natively the key is
-ignored. Request limits, priorities and cancellation belong to `streaming`, not to `Tasks`.
+cache of decoded tiles. On the web, the page's workers (the TS host, `cartography/vectortiles/companions.ts`) choose the worker from the key
+until the web `Tasks` host is ported in slice 27 (the generic task worker); natively the key is ignored. Request limits, priorities and cancellation belong to `streaming`, not to `Tasks`.
 
 **The decoded tiles a worker keeps** are its own: a least recently used cache weighed in bytes, per source tile, in
 the task of `vector_tiles` (the LRU type of `streaming`). It has one owner and costs no message; the overzoomed tiles
@@ -251,6 +251,8 @@ labels through the same function on `isard-system::native`. The worker's decoded
 raster sources keep their TypeScript fetch until the `ImageDecode` port (through the module, a request cost 11 to 13 µs
 more: the port's browser side will hand the response itself to `createImageBitmap`); its retries go to
 `streaming`'s one backoff with the tree of the tiles (slice 4).
+
+The legacy engine's wiring of the vector tiles' tasks (`legacy/crates/engine/src/vector_tiles.rs`: `VectorTileTasks`, `dispatch_vector_tile_tasks`, `take_vector_tile_results`, the `restyle_*` functions, `install_vector_tiles`) moves to the renderer's frame steps and to `streaming` with step 7 of slice 5 part 4, and to `isard-map` with slice 8.
 
 **Fetching by URL** (the question of 25 November) stays in isard: given a URL, isard downloads through the `Fetch`
 port, in the browser as natively. The application can change the requests (headers, tokens, signed URLs) or replace

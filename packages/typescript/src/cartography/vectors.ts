@@ -21,7 +21,7 @@ import type { VectorTiles } from './vectortiles.ts';
 export type VectorFeature = Feature<Record<string, unknown>> & { layer: string; sourceLayer: string | undefined };
 
 /** A layer's style, as its `VectorTiles` loaded it (`setVectorStyle`) */
-export interface LoadedVectorStyle {
+export interface VectorLayerStyleInput {
   /** The style layers drawn, in order (the tiles' sublayers) */
   layers: readonly StyleLayer[];
   /** Per style layer, whether its lines glow at night (the `streets` option); empty: the streets (`isStreet`) */
@@ -63,7 +63,7 @@ export abstract class VectorLayerBase extends Layer {
   /** How the engine streams its tiles, sent again to an engine made anew */
   private loading: VectorTileLoading | undefined;
   /** Its style as loaded, sent again to an engine made anew */
-  private style: LoadedVectorStyle | undefined;
+  private style: VectorLayerStyleInput | undefined;
   /** Its style as changed (`getStyle`), made again after a change */
   private changedStyle: VectorLayerStyle | undefined;
   /** The whole layer shown (`setVisible`), over each style layer's visibility */
@@ -208,9 +208,9 @@ export abstract class VectorLayerBase extends Layer {
     engine.setVectorTileLoading(id, firstLevel, maxzoom, reach);
   }
 
-  /** @internal Its style as loaded (`LoadedVectorStyle`): drawn, broadcast by the engine to its tasks, the properties
+  /** @internal Its style as loaded (`VectorLayerStyleInput`): drawn, broadcast by the engine to its tasks, the properties
    * the application set before applied over it */
-  setVectorStyle(style: LoadedVectorStyle): void {
+  setVectorStyle(style: VectorLayerStyleInput): void {
     this.style = style;
     this.changedStyle = undefined;
     if (this.id >= 0) this.sendStyle(this.map.engine, this.id);

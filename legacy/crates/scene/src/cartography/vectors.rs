@@ -35,12 +35,12 @@ use isard_graphic_engine::renderer::material::PIECE_BYTES;
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::shapes;
 use isard_graphic_engine::scene::shapes::OwnedPolygons;
-use isard_graphic_engine::scene::sublayers::{
-    clamp_range, feature_ranges, ground_translation, pattern_origin, untranslated,
-};
 use isard_layers::city::extrusion;
 use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_layers::vector_tiles::mesh::{TileFills, TilePiece};
+use isard_layers::vector_tiles::style_layers::{
+    clamp_range, feature_ranges, ground_translation, pattern_origin, untranslated,
+};
 use isard_rhi::memory::{BufferUse, Gpu, Object, TableFormat};
 use isard_rhi::memory::{Group, Handle};
 use std::collections::HashMap;

@@ -1,5 +1,5 @@
 //! A vector basemap's style loaded, against what the SDK's TypeScript loader gave for the same styles
-//! (`tests/fixtures/vector-style-sources.json`, recorded by a script removed with that loader): the styles the
+//! (`data/vector-style-sources.json`, recorded by a script removed with that loader): the styles the
 //! visual tests recorded, served from their recordings, and small styles for the edges
 
 use isard_layers::maplibre_style::load::{LoadError, NoArchives, StyleInput, load_style};
@@ -76,8 +76,7 @@ fn kind(error: &LoadError) -> &'static str {
 
 #[test]
 fn a_style_loads_as_the_typescript_loader_loaded_it() {
-    let fixture: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/vector-style-sources.json"))
-        .expect("the fixture");
+    let fixture: Value = serde_json::from_str(include_str!("../data/vector-style-sources.json")).expect("the fixture");
     let fetch = Recorded::new();
 
     for case in fixture["cases"].as_array().expect("cases") {

@@ -67,7 +67,9 @@ packages/typescript/src/
                 volumes, a tileset's coverage
   cartography/  basemaps, raster layers and their sources (WMTS, TMS, COG and TIFF, NITF, PMTiles, MBTiles,
                 GeoPackage, OGC API), rasters reprojected (grid.ts, resample.ts) and vector tiles regridded, vector
-                tiles (vectortiles.ts and vectortiles/: its sublayers), labels (symbols, glyphs, icons, their
+                tiles (vectortiles.ts and vectortiles/, companions.ts; the API of vectors.api.ts, from
+                `isard_layers::vector_tiles::api`, and the styles of vectortiles/styles.api.ts, from
+                `crates/domain/layers/data/vector-styles.json`), labels (symbols, glyphs, icons, their
                 atlases), the Géoplateforme, the CRS and MGRS grids drawn
   imagery/      panoramas, photos, Panoramax, videos and their KLV, images projected
   defense/      military symbols, tactical graphics (isard/military)

@@ -11,9 +11,9 @@ import type { BasemapRequest, BasemapResponse, BasemapWork, TileVectors } from '
 import { cacheShare, image } from '../../src/decoding/basemap/tiles.ts';
 import type { StyleLayer } from '../../src/style/vectorstyle.ts';
 import { readVectorTile, vectorTilesMemory } from '../../src/wasm/isard_vector_tiles.js';
-import { unpacked } from '../decoding/packed-tile.ts';
-import { type TaskFlags, taskInput } from '../decoding/vector-tile-task.ts';
 import { setGlobals } from '../shared/fakes.ts';
+import { unpacked } from '../shared/packed-tile.ts';
+import { type TaskFlags, taskInput } from '../shared/vector-tile-task.ts';
 
 /** A worker's prepared tile read back into its arrays, with its patterns */
 const tileOf = ({ packed, patterns }: TileVectors) => ({ ...unpacked(packed), patterns });

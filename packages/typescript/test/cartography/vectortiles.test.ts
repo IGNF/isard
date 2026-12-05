@@ -2,8 +2,8 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { Icons } from '../../src/cartography/icons.ts';
 import type { VectorLayer } from '../../src/cartography/vectors.api.ts';
+import { patternPlaces } from '../../src/cartography/vectortiles/companions.ts';
 import type { LoadedStyle } from '../../src/cartography/vectortiles/style.ts';
-import { patternPlaces } from '../../src/cartography/vectortiles/vectors.ts';
 import { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { BasemapRequest, BasemapWork, TileVectors } from '../../src/decoding/basemap/protocol.ts';
 import { geodesy } from '../../src/geodesy/module.ts';
@@ -11,8 +11,8 @@ import { BasemapWorkers, type PoolWorker } from '../../src/map/workerpool.ts';
 import type { GeoMap } from '../../src/map.ts';
 import type { Style } from '../../src/style/vectorstyle.ts';
 import type { VectorTileTaskHost } from '../../src/wasm/isard_webgpu.js';
-import { inputTile, taskInput } from '../decoding/vector-tile-task.ts';
 import { setGlobals } from '../shared/fakes.ts';
+import { inputTile, taskInput } from '../shared/vector-tile-task.ts';
 
 class FakeWorker {
   messages: BasemapRequest[] = [];

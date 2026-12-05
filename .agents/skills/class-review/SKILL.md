@@ -27,7 +27,7 @@ module that holds state.
 | # | Check | Typical gap (real examples from main) | Detailed skill |
 |---|---|---|---|
 | 1 | **One notion per class** | `VectorTiles` loads the style, drives the workers, creates rasters, and builds trees, street lamps, wind (`cartography/vectortiles.ts`) | `place-the-code` |
-| 2 | **The state lives in the class that describes it** | a `VectorLayer`'s modified style kept in a closure of the factory (`state.own`, `cartography/vectortiles/vectors.ts`) | `readable-parameters` |
+| 2 | **The state lives in the class that describes it** | a `VectorLayer`'s modified style kept in a closure of the factory (`state.own`, `cartography/vectortiles/companions.ts`) | `readable-parameters` |
 | 3 | **Dependencies arrive in the constructor, typed, required** | `restyle`, `recut`, `refresh`, `styled`: optional `@internal` fields set afterwards, called through `?.()` which does nothing if they are missing (`cartography/vectors.ts`) | — |
 | 4 | **Dependencies in one direction** | a source that receives the layer (`follow(layer)`) while the layer receives the source: each knows the other. The source gives values or events, the layer consumes them | — |
 | 5 | **What is settable is readable** | `setStyle` without `getStyle()` (`data/features.ts`), `setPaintProperty` without `getPaintProperty` | `readable-parameters` |

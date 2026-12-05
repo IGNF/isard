@@ -6,9 +6,9 @@ import { setTaskStyle, tileVectors } from '../../src/decoding/basemap/geometry.t
 import { vectorTilesModule } from '../../src/decoding/basemap/module.ts';
 import { vectorKind } from '../../src/style/vectorstyle.ts';
 import initVectorTiles from '../../src/wasm/isard_vector_tiles.js';
-import { unpacked } from './packed-tile.ts';
+import { unpacked } from '../shared/packed-tile.ts';
+import { taskInput } from '../shared/vector-tile-task.ts';
 import { type Fingerprint, fingerprint } from './vector-tile-geometry-fingerprint.ts';
-import { taskInput } from './vector-tile-task.ts';
 
 /** The characterization (`tests/fixtures/vector-tile-geometry.json`, recorded on the former TypeScript cut at main
  * 228724bc) */

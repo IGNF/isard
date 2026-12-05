@@ -10,6 +10,10 @@
 //! `vector_tile_arrived`), uploaded by the next frames within their budget (`install_vector_tiles`), or failed
 //! (`vector_tile_failed`) and asked for again after a pause.
 //!
+//! This wiring (`VectorTileTasks`, `dispatch_vector_tile_tasks`, `take_vector_tile_results`, the `restyle_*` functions,
+//! `install_vector_tiles`) moves to the renderer's frame steps and to `streaming` with step 7 of slice 5 part 4, and to
+//! `isard-map` with slice 8 (`docs/contribute/target.md`).
+//!
 //! The camera's measure of a tile is still the former selection's (`isard_core::view::tiles::TileMeasure`), until the
 //! camera is ported (`isard-map::camera`).
 
