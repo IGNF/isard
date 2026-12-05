@@ -53,7 +53,7 @@ pub struct Map<L: ?Sized, C> {
     /// The streaming of its vector tile layers' tiles, by layer id (`set_vector_tile_loading`)
     pub vector_tiles: std::collections::BTreeMap<u32, crate::vector_tiles::VectorTileStream>,
     /// The vector tiles come from their tasks (layer, node), waiting for their upload, the first come first
-    /// (`install_vector_tiles`)
+    /// (`upload_next_vector_tile`, the frame's upload step)
     pub arrived_vector_tiles: std::collections::VecDeque<(u32, u32, crate::api::ArrivedTile)>,
     /// Where each vector tile layer's tiles are prepared (the page's workers, native threads) and their style
     pub vector_tasks: std::collections::BTreeMap<u32, crate::vector_tiles::VectorTileTasks>,

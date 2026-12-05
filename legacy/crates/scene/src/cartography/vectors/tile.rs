@@ -6,13 +6,14 @@ use crate::features::Features;
 use crate::fills;
 use crate::overlay::Overlay;
 use glam::DVec2;
+use isard_graphic_engine::renderer::tiles::UploadedTile;
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::shapes;
 use isard_graphic_engine::scene::shapes::{OwnedPolygons, Polygons};
 use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_rhi::memory;
 use isard_rhi::memory::Group;
-use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
+use isard_rhi::memory::{Buffer, Gpu, Table, TableFormat};
 use std::ops::Range;
 
 /// A tile: its feature tables, its fills (triangles of each sublayer, the prism's once in relief), its lines (pieces
@@ -22,16 +23,12 @@ pub struct Tile {
     pub features: Features,
     /// Per sublayer: its features (first, end)
     pub(crate) feature_ranges: Vec<(u32, u32)>,
-    /// Its anchor's point (Mercator): the middle of its extent
-    pub origin: DVec2,
     /// One square over the tile's extent: whether it is in view
     pub grid: Grid,
     /// Its anchor and its drape over the relief (group 1), its prisms' heights with them
     pub overlay: Overlay,
-    /// Its fills' vertices (`shapes::Vertex`)
-    pub fill_vertices: Buffer,
-    /// Their triangles
-    pub fill_indices: Buffer,
+    /// Its buffers on the GPU, each sublayer's range of them, its anchor's point (the middle of its extent)
+    pub uploaded: UploadedTile,
     /// Its polygons, for the prisms built in relief and the triangles of the pixels' colors
     pub polygons: OwnedPolygons,
     /// Feature of each polygon, and the polygons of each sublayer
@@ -40,26 +37,6 @@ pub struct Tile {
     pub picks: Vec<isard_graphic_engine::scene::shapes::Pick>,
     /// Per sublayer: its polygons
     pub(crate) fill_parts: Vec<Range<usize>>,
-    /// Per sublayer: its top cap, then the rest of its prism (indices)
-    pub fill_ranges: Vec<[(u32, u32); 2]>,
-    /// Whether its fills' prisms are built (drawn in relief)
-    pub prism: bool,
-    /// Its line pieces (`vector_tiles::TilePiece`) and the table of its lines (feature and length)
-    pub pieces: Buffer,
-    /// The table of its lines: each one's feature and length
-    pub line_table: Table,
-    /// Per sublayer: its pieces
-    pub line_ranges: Vec<(u32, u32)>,
-    /// Its blocks (`city::extrusion::Block`)
-    pub blocks: Buffer,
-    /// Their triangles
-    pub block_indices: Buffer,
-    /// Per sublayer: its blocks' triangles
-    pub block_ranges: Vec<(u32, u32)>,
-    /// Its points (`isard_core::mesh::points::Point`), drawn as the circle sublayers' circles
-    pub points: Buffer,
-    /// Per sublayer, its points
-    pub(crate) circle_ranges: Vec<(u32, u32)>,
     /// Per sublayer: whether it is raised (its polygons are blocks, not fills)
     pub raised: Vec<bool>,
     /// The ground's lowest and highest altitudes over the tile, and the relief's generation they were read at
@@ -113,10 +90,41 @@ impl ReliefFill {
 }
 
 impl Tile {
-    /// Its fills' vertices (as bytes) and triangles, uploaded again
-    pub(crate) fn upload_fills(&mut self, gpu: &dyn Gpu, vertices: &[u8], indices: &[u32]) {
-        self.fill_vertices = gpu.buffer(BufferUse::Vertices, vertices);
-        self.fill_indices = gpu.buffer(BufferUse::Indices, bytemuck::cast_slice(indices));
+    /// The tile of `uploaded`, its buffers on the GPU, with what its holder keeps of it: its features' tables (by
+    /// `feature_sublayer`, each feature's sublayer), its polygons (`fills`, for the picking and the prisms in relief),
+    /// its anchor, which of its sublayers are `raised`
+    ///
+    /// # Errors
+    ///
+    /// Its features' tables past the GPU's largest table
+    pub fn new(
+        gpu: &dyn Gpu,
+        uploaded: UploadedTile,
+        (fills, feature_sublayer): (&vector_tiles::TileFills, &[u16]),
+        (extent, raised): ((DVec2, DVec2), Vec<bool>),
+    ) -> Result<Self, String> {
+        let polygon_count = fills.polygons.polygon_start.len().saturating_sub(1);
+
+        Ok(Self {
+            features: Features::new(gpu, feature_sublayer.len(), super::LAYOUT)?,
+            feature_ranges: super::feature_ranges(feature_sublayer),
+            grid: super::tile_grid(extent.0, extent.1),
+            overlay: Overlay::new(gpu),
+            uploaded,
+            polygons: OwnedPolygons::new(&fills.polygons),
+            polygon_feature: fills.feature.to_vec(),
+            picks: shapes::picks_of(&fills.polygons, fills.feature),
+            fill_parts: vector_tiles::parts(fills.start, polygon_count),
+            raised,
+            ground: None,
+            heights: (0.0, 0.0),
+            shown: (false, false, false),
+            relief_fills: Vec::new(),
+            sorted: None,
+            serial: next_serial(),
+            features_read: None,
+            drawn_in: 0,
+        })
     }
 
     /// Triangulates the polygons again with their prisms (a tile made flat, drawn in relief) and uploads them
@@ -125,9 +133,9 @@ impl Tile {
         let (vertices, indices, ranges) =
             vector_tiles::fill_mesh(&polygons, &self.polygon_feature, &self.fill_parts, &self.raised, true);
 
-        self.upload_fills(gpu, bytemuck::cast_slice(&vertices), &indices);
-        self.fill_ranges = ranges;
-        self.prism = true;
+        self.uploaded
+            .upload_fills(gpu, (bytemuck::cast_slice(&vertices), &indices), ranges);
+        self.uploaded.prism = true;
     }
 
     /// The triangles of fill sublayer `s` for the pixels' colors over the relief, built on their first frame there;
@@ -186,19 +194,8 @@ impl Tile {
     }
 
     /// GPU memory of its buffers and tables (bytes): what the map's budget counts
+    #[must_use]
     pub fn bytes(&self) -> usize {
-        let buffers: u64 = [
-            &self.fill_vertices,
-            &self.fill_indices,
-            &self.blocks,
-            &self.block_indices,
-            &self.points,
-        ]
-        .into_iter()
-        .map(Buffer::size)
-        .sum::<u64>()
-            + self.pieces.size();
-
         let relief: usize = self
             .relief_fills
             .iter()
@@ -206,7 +203,7 @@ impl Tile {
             .map(|r| r.triangles.bytes() + r.squares.bytes())
             .sum();
 
-        buffers as usize + self.line_table.bytes() + self.features.bytes() + relief
+        self.uploaded.bytes() + self.features.bytes() + relief
     }
 
     /// Whether a feature of sublayer `s` has a translucent color, at either end of the tile's zooms
@@ -220,7 +217,8 @@ impl Tile {
     /// The fill ranges of sublayer `s`: its top cap, and the rest of its prism in relief
     #[must_use]
     pub fn fill_ranges(&self, s: usize, volume: bool) -> [(u32, u32); 2] {
-        self.fill_ranges
+        self.uploaded
+            .fill_ranges
             .get(s)
             .map_or([(0, 0); 2], |&[top, rest]| [top, if volume { rest } else { (0, 0) }])
     }
@@ -228,19 +226,19 @@ impl Tile {
     /// The pieces of sublayer `s` (first, end) if it has some and the tile's lines are in view
     #[must_use]
     pub(crate) fn lines_shown(&self, s: usize) -> Option<(u32, u32)> {
-        shown_range(&self.line_ranges, s, self.shown.1)
+        shown_range(&self.uploaded.line_ranges, s, self.shown.1)
     }
 
     /// The points of sublayer `s` (first, end) if it has some and the tile's lines are in view
     #[must_use]
     pub(crate) fn circles_shown(&self, s: usize) -> Option<(u32, u32)> {
-        shown_range(&self.circle_ranges, s, self.shown.1)
+        shown_range(&self.uploaded.circle_ranges, s, self.shown.1)
     }
 
     /// The blocks' triangles of sublayer `s` (first, end) if it has some and the tile's blocks are in view
     #[must_use]
     pub(crate) fn blocks_shown(&self, s: usize) -> Option<(u32, u32)> {
-        shown_range(&self.block_ranges, s, self.shown.2)
+        shown_range(&self.uploaded.block_ranges, s, self.shown.2)
     }
 
     /// Its group (2), described: sublayer `s`'s slot of the layer's feature uniforms (`slots`), its features'
@@ -251,7 +249,14 @@ impl Tile {
 
         Group::new(
             slots,
-            &[styles, values, mask, ramp, None, Some(self.line_table.object())],
+            &[
+                styles,
+                values,
+                mask,
+                ramp,
+                None,
+                Some(self.uploaded.line_table.object()),
+            ],
         )
         .at(s as u32 * SLOT as u32)
     }

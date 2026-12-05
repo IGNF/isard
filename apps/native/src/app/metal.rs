@@ -518,6 +518,20 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         self.map.stream_vector_tiles(&view, moving, self.now)
     }
 
+    fn now(&self) -> f64 {
+        // The clock of the map's upload budget (`Map::start_uploads`)
+        isard_engine::host::now()
+    }
+
+    fn start_uploads(&mut self) -> f64 {
+        self.map.start_uploads();
+        self.map.uploads_until
+    }
+
+    fn upload_next(&mut self) -> bool {
+        self.map.upload_next_vector_tile(self.renderer.memory())
+    }
+
     fn draw(&mut self, output: Output<'_>) -> Result<bool, String> {
         self.draw_frame(output)
     }
@@ -653,9 +667,8 @@ impl Drawing {
         let moving = map.nav.moving(now);
         let view = map.nav.camera.view();
 
-        // One budget for every layer's uploads this frame, the vector tiles come first
-        map.start_uploads();
-        let tiles_waiting = map.install_vector_tiles(self.renderer.memory(), map.uploads_until);
+        // The vector tiles left past the frame's upload step (`FrameSource::upload_next`)
+        let tiles_waiting = map.vector_tiles_waiting();
 
         let ctx = DrawContext {
             view: &view,

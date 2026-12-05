@@ -8,11 +8,10 @@
 //! the style (`set_vector_property`) is broadcast as a new version, its tiles restyled by tasks of their styles alone
 //! or cut again, as `isard_layers::vector_tiles::layer` says; each tile
 //! comes back as its task ends (`take_vector_tile_results` natively, the page's call on the web:
-//! `vector_tile_arrived`), uploaded by the next frames within their budget (`install_vector_tiles`), or failed
+//! `vector_tile_arrived`), uploaded at the next frames' upload step within their budget (`upload_next_vector_tile`), or failed
 //! (`vector_tile_failed`) and asked for again after a pause.
 //!
-//! This wiring (`VectorTileTasks`, `dispatch_vector_tile_tasks`, `take_vector_tile_results`, the `restyle_*` functions,
-//! `install_vector_tiles`) moves to the renderer's frame steps and to `streaming` with step 7 of slice 5 part 4, and to
+//! This wiring (`VectorTileTasks`, `dispatch_vector_tile_tasks`, `take_vector_tile_results`, the `restyle_*` functions) moves to the renderer's frame steps and to `streaming` with step 7 of slice 5 part 4, and to
 //! `isard-map` with slice 8 (`docs/contribute/target.md`).
 //!
 //! The camera's measure of a tile is still the former selection's (`isard_core::view::tiles::TileMeasure`), until the
@@ -435,18 +434,18 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         }
     }
 
-    /// Whether tile `node` of vector tile layer `id` is awaited: its content is then installed (`install_vector_tiles`),
-    /// else dropped (cancelled meanwhile). A layer without streaming takes every tile
+    /// Whether tile `node` of vector tile layer `id` is awaited: its content is then uploaded
+    /// (`upload_next_vector_tile`), else dropped (cancelled meanwhile)
     #[must_use]
     pub fn awaits_vector_tile(&self, id: u32, node: u32) -> bool {
         self.layers
             .scene_layer::<VectorLayer>(id)
-            .is_none_or(|layer| layer.streaming.awaits(node))
+            .is_some_and(|layer| layer.streaming.awaits(node))
     }
 
     /// Tile `node` of vector tile layer `id` as its task prepared it (`vector_tiles::task::run`, packed with its source
     /// tile's bytes if asked), its patterns' places in the icon atlas (five numbers each; none natively): uploaded by a
-    /// coming frame within its budget (`install_vector_tiles`), in place of one of the same node still waiting; false,
+    /// coming frame within its budget (`upload_next_vector_tile`), in place of one of the same node still waiting; false,
     /// dropped, when the layer no longer waits for it (cancelled meanwhile)
     ///
     /// # Errors
@@ -543,40 +542,36 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         true
     }
 
-    /// Uploads the tiles come from their tasks until `until` (ms, `host::now`'s clock: the frame's upload budget,
-    /// `Map::uploads_until`), one at least so that the tiles never stop coming, the others on the next frames; a tile
-    /// cut without the source bytes it needs is asked for again, one malformed or past the GPU's limits reported and
-    /// asked for again. Whether tiles still wait
-    pub fn install_vector_tiles(&mut self, gpu: &dyn Gpu, until: f64) -> bool {
-        let mut first = true;
-        let mut installed = Vec::new();
+    /// The frame's upload step for the vector tiles (`isard_graphic_engine::renderer::frame::upload`): uploads the
+    /// first tile come from its task, drawn by this frame (which streamed its tiles before their upload); a tile cut
+    /// without the source bytes it needs is asked for again, one malformed or past the GPU's limits reported and
+    /// asked for again. Whether others still wait
+    pub fn upload_next_vector_tile(&mut self, gpu: &dyn Gpu) -> bool {
+        let Some((id, node, tile)) = self.arrived_vector_tiles.pop_front() else {
+            return false;
+        };
 
-        while first || crate::host::now() < until {
-            let Some((id, node, tile)) = self.arrived_vector_tiles.pop_front() else {
-                break;
-            };
-
-            first = false;
-            match self.install_vector_tile(gpu, (id, node), tile) {
-                Ok(Installed::Yes) => installed.push(id),
-                Ok(Installed::Dropped) => {}
-                Ok(Installed::Again) => self.vector_tile_failed(id, node, crate::host::now()),
-                Err(error) => {
-                    crate::host::warn(&format!("isard: a vector tile not drawn: {error}"));
-                    self.vector_tile_failed(id, node, crate::host::now());
+        match self.upload_vector_tile(gpu, (id, node), tile) {
+            Ok(Installed::Yes) => {
+                if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+                    layer.streaming.show_loaded();
+                    layer.show_drawn(self.frame);
                 }
             }
-        }
-
-        // Drawn by this frame, which streamed its tiles before their upload
-        installed.dedup();
-        for id in installed {
-            if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
-                layer.streaming.show_loaded();
-                layer.show_drawn(self.frame);
+            Ok(Installed::Dropped) => {}
+            Ok(Installed::Again) => self.vector_tile_failed(id, node, crate::host::now()),
+            Err(error) => {
+                crate::host::warn(&format!("isard: a vector tile not drawn: {error}"));
+                self.vector_tile_failed(id, node, crate::host::now());
             }
         }
 
+        self.vector_tiles_waiting()
+    }
+
+    /// Whether vector tiles come from their tasks still wait for their upload (a frame asked for them)
+    #[must_use]
+    pub fn vector_tiles_waiting(&self) -> bool {
         !self.arrived_vector_tiles.is_empty()
     }
 

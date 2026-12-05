@@ -24,6 +24,7 @@ use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::renderer::picking as pick;
+use isard_graphic_engine::renderer::tiles::{ReadyTile, UploadedTile};
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
@@ -35,8 +36,8 @@ use isard_rhi::memory::Gpu;
 use isard_scene::Frame;
 use isard_scene::backdrop::{Backdrop, depth};
 use isard_scene::cartography::symbols::SymbolLayer;
+use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile as VectorTile;
-use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
 use isard_scene::city::extrusions::ExtrusionLayer;
 use isard_scene::city::meshes::Mesh as SceneMesh;
 use isard_scene::city::models::ModelLayer;
@@ -503,6 +504,9 @@ fn vector_tile_content(
         blocks: bytemuck::cast_slice(&mesh.blocks),
         block_indices: &mesh.block_indices,
         block_ranges: mesh.block_ranges,
+        circle_points: &[],
+        circle_feature: &[],
+        circle_ranges: Vec::new(),
         min: mesh.min,
         max: mesh.max,
     };
@@ -521,7 +525,9 @@ fn vector_tile_content(
     );
     let texels = isard_graphic_engine::renderer::feature_texels(&styles, &[]);
 
-    let mut tile = layer.install(gpu, &ready, (&fills, &sublayer)).expect("a vector tile");
+    let uploaded = UploadedTile::upload(gpu, &ready).expect("a vector tile's buffers");
+    let mut tile =
+        VectorTile::new(gpu, uploaded, (&fills, &sublayer), (ready.extent(), raised.clone())).expect("a vector tile");
 
     tile.features.set_texels(gpu, &texels);
 

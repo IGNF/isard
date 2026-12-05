@@ -26,7 +26,7 @@ impl Sorting {
             gpu,
             pipeline,
             (
-                memory.objects().buffer(&tile.pieces),
+                memory.objects().buffer(&tile.uploaded.pieces),
                 size_of::<TilePiece>() as u64,
                 overlay,
             ),
@@ -50,7 +50,7 @@ impl Sorting {
         };
         let (pieces, buckets) = match self
             .reading
-            .read(|parts, pieces| sorted_by_parts(pieces, parts, &tile.line_ranges))
+            .read(|parts, pieces| sorted_by_parts(pieces, parts, &tile.uploaded.line_ranges))
         {
             Read::Waiting => return false,
             Read::Failed => return true,
@@ -58,7 +58,7 @@ impl Sorting {
         };
 
         // In their own buffer, as many
-        gpu.write(&tile.pieces, 0, bytemuck::cast_slice(&pieces));
+        gpu.write(&tile.uploaded.pieces, 0, bytemuck::cast_slice(&pieces));
         tile.sorted = Some((generation, buckets));
 
         true

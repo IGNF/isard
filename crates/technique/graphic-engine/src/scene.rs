@@ -19,6 +19,15 @@ pub mod simplify;
 
 use glam::DVec2;
 
+/// An f64 as two f32 whose sum is it to about 1e-14: a position far from its origin kept exact on the GPU, where the
+/// difference with the camera's (in two parts too) is taken first
+#[must_use]
+pub fn split(x: f64) -> (f32, f32) {
+    let hi = x as f32;
+
+    (hi, (x - f64::from(hi)) as f32)
+}
+
 /// Mercator points of interleaved coordinates
 #[must_use]
 pub fn points(coordinates: &[f64]) -> Vec<DVec2> {

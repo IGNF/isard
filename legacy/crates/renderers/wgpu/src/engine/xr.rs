@@ -372,6 +372,8 @@ impl Engine {
         let (css_width, css_height) = (self.map.nav.camera.width, self.map.nav.camera.height);
         let mut loading = false;
 
+        // The vector tiles the native threads finished, uploaded by each eye's frame within its own budget
+        self.map.take_vector_tile_results(crate::host::now());
         for (k, eye) in eyes.as_chunks::<EYE_NUMBERS>().0.iter().enumerate() {
             let Some((target, [x, y, w, h])) = target(k, [eye[0], eye[1], eye[2], eye[3]]) else {
                 continue;
@@ -384,6 +386,7 @@ impl Engine {
 
             // The eye's size as the camera's while it is drawn (the labels placed, the tiles sized on it)
             (self.map.nav.camera.width, self.map.nav.camera.height) = (w / self.pixel_ratio, h / self.pixel_ratio);
+            isard_graphic_engine::renderer::frame::upload(self);
             loading |= self.render_view(
                 &view,
                 size,

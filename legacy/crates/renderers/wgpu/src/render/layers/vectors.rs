@@ -244,7 +244,7 @@ impl VectorLayer {
         }
 
         let next = self.scene.tiles().find(|(_, t)| {
-            t.shown.1 && t.pieces.size() > 0 && t.sorted.as_ref().is_none_or(|(at, _)| *at != generation)
+            t.shown.1 && t.uploaded.pieces.size() > 0 && t.sorted.as_ref().is_none_or(|(at, _)| *at != generation)
         });
 
         self.sorting = next.and_then(|(key, tile)| {
@@ -293,8 +293,11 @@ impl VectorLayer {
             |pass, tile| {
                 let [(first, end), _] = tile.fill_ranges(s, false);
 
-                pass.set_vertex_buffer(0, objects.buffer(&tile.fill_vertices).slice(..));
-                pass.set_index_buffer(objects.buffer(&tile.fill_indices).slice(..), wgpu::IndexFormat::Uint32);
+                pass.set_vertex_buffer(0, objects.buffer(&tile.uploaded.fill_vertices).slice(..));
+                pass.set_index_buffer(
+                    objects.buffer(&tile.uploaded.fill_indices).slice(..),
+                    wgpu::IndexFormat::Uint32,
+                );
                 pass.draw_indexed(first..end, 0, 0..1);
             },
         );

@@ -25,10 +25,9 @@ pub mod tile;
 use crate::Frame;
 use crate::city::extrusions::BlockUniforms;
 use crate::features::{FeatureUniforms, Features};
-use crate::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
+use crate::overlay::{DRAPE_MARGIN, DrapeStyle};
 use glam::DVec2;
 use isard_core::mesh::pieces::{self, PARTS_STRIDE, RELIEF_SEGMENTS};
-use isard_core::mesh::points::Point;
 use isard_core::mesh::shapes::prisms::prism_heights;
 use isard_core::style::{LayerStyle, Layout};
 use isard_core::view::anchor;
@@ -38,16 +37,10 @@ use isard_graphic_engine::renderer::draw::{
 };
 use isard_graphic_engine::renderer::material::PIECE_BYTES;
 use isard_graphic_engine::scene::pieces::Grid;
-use isard_graphic_engine::scene::shapes;
-use isard_graphic_engine::scene::shapes::OwnedPolygons;
 use isard_graphic_engine::streaming::Streaming;
-use isard_layers::city::extrusion;
-use isard_layers::vector_tiles::mesh as vector_tiles;
-use isard_layers::vector_tiles::mesh::{TileFills, TilePiece};
-use isard_layers::vector_tiles::style_layers::{
-    clamp_range, feature_ranges, ground_translation, pattern_origin, untranslated,
-};
-use isard_rhi::memory::{BufferUse, Gpu, Object, TableFormat};
+use isard_layers::vector_tiles::mesh::TilePiece;
+use isard_layers::vector_tiles::style_layers::{feature_ranges, ground_translation, pattern_origin, untranslated};
+use isard_rhi::memory::{Gpu, Object};
 use isard_rhi::memory::{Group, Handle};
 use std::ops::Range;
 use tile::Tile;
@@ -108,36 +101,6 @@ struct FillSlot {
     screen: [f32; 4],
     /// Its layer of the pixels' colors over the relief, -1 for none
     pixels: [f32; 4],
-}
-
-/// A tile ready for the GPU, as `install` takes it: from `vector_tiles::tessellate` (the geometry given alone) or from
-/// the basemap workers (the vector tiles module), its vertices and pieces as the bytes the buffers take
-pub struct ReadyTile<'a> {
-    /// Fill vertices (`shapes::Vertex`), as bytes, and their triangles
-    pub vertices: &'a [u8],
-    /// Their triangles
-    pub indices: &'a [u32],
-    /// Per sublayer: its top cap, then the rest of its prism (indices: first, end)
-    pub fill_ranges: Vec<[(u32, u32); 2]>,
-    /// Whether the prisms were built
-    pub prism: bool,
-    /// Line pieces with their bends (`vector_tiles::TilePiece`), as bytes; feature and length of each line; per
-    /// sublayer its pieces
-    pub pieces: &'a [u8],
-    /// Feature and length of each line
-    pub line_table: &'a [f32],
-    /// Per sublayer, its pieces
-    pub line_ranges: Vec<(u32, u32)>,
-    /// Blocks of the raised sublayers (`extrusion::Block`), as bytes, their triangles, per sublayer its triangles
-    pub blocks: &'a [u8],
-    /// Their triangles
-    pub block_indices: &'a [u32],
-    /// Per sublayer, its blocks' triangles
-    pub block_ranges: Vec<(u32, u32)>,
-    /// The extent of its points
-    pub min: DVec2,
-    /// Its north-east corner (`min` the other)
-    pub max: DVec2,
 }
 
 /// A layer of vector tiles drawn as geometry: its sublayers (the style layers), its source's tree and the tiles its
@@ -642,7 +605,7 @@ impl VectorLayer {
             nodes.push((base, key));
             base = base.wrapping_add(tile.features.count as u32);
 
-            if volume && !tile.prism {
+            if volume && !tile.uploaded.prism {
                 tile.build_prisms(frame.gpu);
             }
             // The prisms reach from the ground's lowest to its highest over the tile, read again when the relief
@@ -667,9 +630,9 @@ impl VectorLayer {
             // The fills are drawn where they are (on no other copy of the world), the lines on the nearest copy
             let prism = (tile.heights.0 * view.vertical, tile.heights.1 * view.vertical);
             let fills = !pieces::squares_in_view(&tile.grid, view, prism, 0.0, 0.0, !volume).is_empty();
-            let shift = anchor::shift(tile.origin, view);
+            let shift = anchor::shift(tile.uploaded.origin, view);
             let lines = !pieces::squares_in_view(&tile.grid, view, heights, shift, 0.0, true).is_empty();
-            let blocks = tile.block_ranges.iter().any(|r| r.1 > r.0)
+            let blocks = tile.uploaded.block_ranges.iter().any(|r| r.1 > r.0)
                 && !pieces::squares_in_view(&tile.grid, view, raised, shift, 0.0, true).is_empty();
 
             tile.shown = (fills, lines, blocks);
@@ -680,7 +643,7 @@ impl VectorLayer {
                 tile.overlay.heights = tile.heights;
                 tile.overlay.prepare_draped(
                     frame,
-                    tile.origin,
+                    tile.uploaded.origin,
                     (tile.grid.min - pad, max + pad),
                     drape.filter(|_| blocks),
                 );
@@ -878,89 +841,6 @@ impl VectorLayer {
 
         Ok(read.feature(index as usize)?.map(|feature| (sublayer, feature)))
     }
-
-    /// A tile of this layer from `ready` (checked: buffers of whole vertices and pieces, ranges clamped to them), its
-    /// buffers written into `gpu`'s memory, `fills` its polygons (with their prisms built later if needed): for its
-    /// node's content (`Streaming::loaded`)
-    ///
-    /// # Errors
-    ///
-    /// When its features or lines need a table past the GPU's largest texture, or its vertices, pieces or blocks are
-    /// cut short
-    pub fn install(
-        &self,
-        gpu: &dyn Gpu,
-        ready: &ReadyTile,
-        (fills, feature_sublayer): (&TileFills, &[u16]),
-    ) -> Result<Tile, String> {
-        if !ready.vertices.len().is_multiple_of(size_of::<shapes::Vertex>())
-            || !ready.pieces.len().is_multiple_of(size_of::<TilePiece>())
-            || !ready.blocks.len().is_multiple_of(size_of::<extrusion::Block>())
-        {
-            return Err("vector tiles: vertices, pieces or blocks cut short".into());
-        }
-
-        let index_count = ready.indices.len() as u32;
-        let piece_count = (ready.pieces.len() / size_of::<TilePiece>()) as u32;
-        let block_count = ready.block_indices.len() as u32;
-        let features = Features::new(gpu, feature_sublayer.len(), LAYOUT)?;
-        let line_table = gpu.table(TableFormat::Rg32Float, ready.line_table.len() / 2)?;
-
-        gpu.write_table(&line_table, bytemuck::cast_slice(ready.line_table));
-        let block_ranges = ready
-            .block_ranges
-            .iter()
-            .map(|&r| clamp_range(r, block_count))
-            .collect();
-        // A large tile's blocks (a pitched view's far tiles of a city: 10 MB and more) at once, mapped at creation: a
-        // copy into memory of their own. Written into the queue (`write_buffer`), even a part a frame, they filled the
-        // page's transfer buffer and held it until the GPU process caught up
-        let blocks = gpu.buffer(BufferUse::Vertices, ready.blocks);
-        let polygon_count = fills.polygons.polygon_start.len().saturating_sub(1);
-        let (min, max) = (ready.min, ready.max);
-        let overlay = Overlay::new(gpu);
-        let mut tile = Tile {
-            features,
-            feature_ranges: feature_ranges(feature_sublayer),
-            origin: (min + max) / 2.0,
-            grid: tile_grid(min, max),
-            overlay,
-            fill_vertices: gpu.buffer(BufferUse::Vertices, &[]),
-            fill_indices: gpu.buffer(BufferUse::Indices, &[]),
-            polygons: OwnedPolygons::new(&fills.polygons),
-            polygon_feature: fills.feature.to_vec(),
-            picks: isard_graphic_engine::scene::shapes::picks_of(&fills.polygons, fills.feature),
-            fill_parts: vector_tiles::parts(fills.start, polygon_count),
-            fill_ranges: ready
-                .fill_ranges
-                .iter()
-                .map(|&[top, rest]| [clamp_range(top, index_count), clamp_range(rest, index_count)])
-                .collect(),
-            prism: ready.prism,
-            // Read back to be sorted by their parts over the relief (`sort`)
-            pieces: gpu.buffer(BufferUse::Instances, ready.pieces),
-            line_table,
-            line_ranges: ready.line_ranges.iter().map(|&r| clamp_range(r, piece_count)).collect(),
-            blocks,
-            block_indices: gpu.buffer(BufferUse::Indices, bytemuck::cast_slice(ready.block_indices)),
-            block_ranges,
-            points: gpu.buffer(BufferUse::Vertices, &[]),
-            circle_ranges: Vec::new(),
-            raised: self.raised(),
-            ground: None,
-            heights: (0.0, 0.0),
-            shown: (false, false, false),
-            relief_fills: Vec::new(),
-            sorted: None,
-            serial: tile::next_serial(),
-            features_read: None,
-            drawn_in: 0,
-        };
-
-        tile.upload_fills(gpu, ready.vertices, ready.indices);
-
-        Ok(tile)
-    }
 }
 
 /// The tiles of `nodes` (sorted, each once) among those `streaming` holds, to change, in order
@@ -968,38 +848,6 @@ fn drawn_mut<'a>(streaming: &'a mut Streaming<Tile>, nodes: &'a [u32]) -> impl I
     streaming
         .contents_mut()
         .filter_map(move |(node, tile)| nodes.binary_search(&node).is_ok().then_some(tile))
-}
-
-impl Tile {
-    /// Its points (Mercator, interleaved), each with its feature, `start` the first of each sublayer
-    /// (and the end): the circle sublayers draw theirs. A tile of points alone takes their extent as its own
-    pub fn set_points(&mut self, gpu: &dyn Gpu, (points, feature, start): (&[f64], &[u32], &[u32])) {
-        let tile = self;
-        let mercator = isard_graphic_engine::scene::points(points);
-        let count = mercator.len().min(feature.len());
-
-        // No fill nor line: its extent is nowhere yet
-        if tile.grid.size <= EMPTY_SIZE
-            && let Some((min, max)) = isard_graphic_engine::scene::bounds(&mercator[..count])
-        {
-            tile.origin = (min + max) / 2.0;
-            tile.grid = tile_grid(min, max);
-            tile.overlay.invalidate();
-        }
-
-        let origin = tile.origin;
-        let data: Vec<Point> = mercator[..count]
-            .iter()
-            .zip(feature)
-            .map(|(p, &feature)| Point::new(*p - origin, feature))
-            .collect();
-
-        tile.circle_ranges = start
-            .windows(2)
-            .map(|w| clamp_range((w[0], w[1]), count as u32))
-            .collect();
-        tile.points = gpu.buffer(BufferUse::Vertices, bytemuck::cast_slice(&data));
-    }
 }
 
 /// The passes of the vector tiles' lists: their blocks', their lines' and circles' picking, their glow's lights
@@ -1033,28 +881,28 @@ impl Resources for VectorLayer {
 
         match draw.material {
             Material::Blocks { .. } => Some(Mesh {
-                vertices: Some(&tile.blocks),
-                indices: Some(&tile.block_indices),
+                vertices: Some(&tile.uploaded.blocks),
+                indices: Some(&tile.uploaded.block_indices),
                 instances: None,
                 more: None,
                 short: false,
             }),
             Material::TileFills { .. } => Some(Mesh {
-                vertices: Some(&tile.fill_vertices),
-                indices: Some(&tile.fill_indices),
+                vertices: Some(&tile.uploaded.fill_vertices),
+                indices: Some(&tile.uploaded.fill_indices),
                 instances: None,
                 more: None,
                 short: false,
             }),
             Material::TileLines { .. } | Material::TileGlow => Some(Mesh {
-                vertices: Some(&tile.pieces),
+                vertices: Some(&tile.uploaded.pieces),
                 indices: None,
                 instances: None,
                 more: None,
                 short: false,
             }),
             Material::TileCircles => Some(Mesh {
-                vertices: Some(&tile.points),
+                vertices: Some(&tile.uploaded.points),
                 indices: None,
                 instances: None,
                 more: None,

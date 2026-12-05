@@ -25,13 +25,7 @@ pub fn heights(view: &View, exaggeration: Option<f32>) -> (f64, f64) {
     })
 }
 
-/// An f64 as two f32 whose sum is it to about 1e-14
-#[must_use]
-pub fn split(x: f64) -> (f32, f32) {
-    let hi = x as f32;
-
-    (hi, (x - f64::from(hi)) as f32)
-}
+pub use isard_graphic_engine::scene::split;
 
 /// The horizon of the globe as the shaders test it: the eye from the sphere's center and `View::faces_camera`'s bound
 /// (a point `p` from the center is hidden when `p · eye <= w`); nothing hidden off the globe (w < 0)
