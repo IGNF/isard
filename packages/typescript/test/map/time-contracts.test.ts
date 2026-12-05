@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Clock } from '../../src/map/clock.ts';
+import type { ClockOptions } from '../../src/types.ts';
 import { sunPosition } from '../../src/map/time.api.ts';
 import { dateOf } from '../../src/util/feature-time.ts';
 
@@ -11,6 +12,21 @@ const fixture = (name: string) =>
   JSON.parse(readFileSync(join(import.meta.dir, '../../../../tests/fixtures', name), 'utf8'));
 
 const RAD = Math.PI / 180;
+
+/** One step of a recorded clock scenario (clock.json): what was done, then what the clock said */
+interface ClockStep {
+  op: 'create' | 'set' | 'configure' | 'play' | 'pause' | 'frame';
+  time: number;
+  now: number;
+  due?: boolean;
+  playing: boolean;
+  told: number;
+  options: ClockOptions & {
+    given: ClockOptions;
+    range?: number[] | null;
+    steps?: number[];
+  };
+}
 
 /** The angle between two directions on the sky, each an azimuth and an altitude (degrees) */
 const separation = (a: { azimuth: number; altitude: number }, b: { azimuth: number; altitude: number }): number => {
@@ -86,7 +102,7 @@ describe('the clock as it ran in TypeScript', () => {
       let due = true;
 
       page.pending = undefined;
-      ops.forEach((op: Record<string, never>, i: number) => {
+      ops.forEach((op: ClockStep, i: number) => {
         told = 0;
         switch (op.op) {
           case 'create':
