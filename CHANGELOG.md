@@ -368,8 +368,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The graphic engine's `SpatialTree<C>` holds each node's content (`content[node]`, `C` chosen by whoever holds the
   tree) and `Streaming<C>` takes it on `loaded` (given back when no request waits for it), lets it go itself on
   `unload` (the engine's memory budget) and hands every content let go back in its work (`Work::released`) to be freed
-  after the frame. First part of step 7.1 of the vector tiles' port: their tiles still
-  live in the scene's layer.
+  after the frame. The vector tiles are the contents of their nodes, the streaming held by the scene's vector layer
+  during the transition (its parked tiles gone); a tile uploaded after the frame's traversal is drawn by that frame
+  (`Streaming::show_loaded`).
+
+- The frame function runs an upload step after the tiles' selection (`renderer::frame::upload`,
+  `FrameSource::upload_next`: one tile at least, then up to `UPLOAD_MS`), where the vector tiles' buffers are made by
+  the graphic engine (`renderer::tiles::{ReadyTile, UploadedTile}`) from the packed tile (`Packed::ready`); the circle
+  `Point` and `split` moved to the graphic engine. The hosts no longer upload the vector tiles in their draw.
 
 ### Fixed
 
