@@ -1,0 +1,1609 @@
+{
+  "generator": "scripts/test/time-fixture.ts: pvlib's `spa.solar_position_numpy`, NREL's Solar Position Algorithm (Reda & Andreas 2004, the reference of NREL's spa.c) in Python, at sea level, ΔT from `spa.calculate_deltat`; the topocentric elevation without refraction and the azimuth clockwise from north",
+  "tolerances": {
+    "degrees": 0.05,
+    "note": "the angle between the two directions on the sky (the azimuth alone is meaningless near the zenith and at the poles)"
+  },
+  "positions": [
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": 342542259000,
+      "azimuth": 224.775948,
+      "altitude": 12.855342
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": 959754853000,
+      "azimuth": 41.399406,
+      "altitude": -60.331835
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": 981047532000,
+      "azimuth": 131.777352,
+      "altitude": -23.013708
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": -88564911000,
+      "azimuth": 310.975574,
+      "altitude": -21.130247
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": 198277670000,
+      "azimuth": 25.682123,
+      "altitude": 60.296789
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": 2396013658000,
+      "azimuth": 244.350989,
+      "altitude": -17.592606
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": -443124944000,
+      "azimuth": 92.870266,
+      "altitude": 23.327435
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": -265284063000,
+      "azimuth": 208.261373,
+      "altitude": 16.952116
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": -43415726000,
+      "azimuth": 0.242276,
+      "altitude": -66.363848
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 431598932000,
+      "azimuth": 266.785646,
+      "altitude": -26.315729
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": 1543649331000,
+      "azimuth": 124.429088,
+      "altitude": 0.046592
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": 268203976000,
+      "azimuth": 353.26037,
+      "altitude": -66.947912
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": 1089885353000,
+      "azimuth": 273.816688,
+      "altitude": -35.080797
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": 2125651948000,
+      "azimuth": 132.753318,
+      "altitude": 37.268735
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": -501041423000,
+      "azimuth": 49.787105,
+      "altitude": 82.854289
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": 1340812490000,
+      "azimuth": 258.821681,
+      "altitude": 26.105839
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": 1462223977000,
+      "azimuth": 219.31852,
+      "altitude": -15.712674
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": 1315036980000,
+      "azimuth": 120.869649,
+      "altitude": 7.634015
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": 1045938216000,
+      "azimuth": 100.430634,
+      "altitude": 0.690807
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 1494782466000,
+      "azimuth": 79.537416,
+      "altitude": -27.07839
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": 1830400813000,
+      "azimuth": 92.394456,
+      "altitude": -29.085042
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": 194473152000,
+      "azimuth": 259.050462,
+      "altitude": 46.277492
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": 1098361616000,
+      "azimuth": 204.366365,
+      "altitude": -41.979708
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": -246470572000,
+      "azimuth": 95.983715,
+      "altitude": -1.390334
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": 1452334416000,
+      "azimuth": 176.742754,
+      "altitude": -50.143315
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": 374656148000,
+      "azimuth": 129.235792,
+      "altitude": -11.213809
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": -545290000000,
+      "azimuth": 259.98916,
+      "altitude": -0.909997
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": 2380315042000,
+      "azimuth": 339.667143,
+      "altitude": 22.652804
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": 514605506000,
+      "azimuth": 277.51131,
+      "altitude": 60.48832
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 1602994746000,
+      "azimuth": 274.073401,
+      "altitude": 36.011315
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": 1119750959000,
+      "azimuth": 28.684297,
+      "altitude": -12.774163
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": 1406049860000,
+      "azimuth": 357.31393,
+      "altitude": 69.613163
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": 996964529000,
+      "azimuth": 52.413098,
+      "altitude": 19.37814
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": 2487002571000,
+      "azimuth": 249.541172,
+      "altitude": -2.978351
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": -142681393000,
+      "azimuth": 72.685213,
+      "altitude": -30.075819
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": 2216248938000,
+      "azimuth": 25.019301,
+      "altitude": -8.716737
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": 478481622000,
+      "azimuth": 189.698072,
+      "altitude": 7.681777
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": -213821933000,
+      "azimuth": 73.626488,
+      "altitude": 1.124579
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": -360188176000,
+      "azimuth": 284.643362,
+      "altitude": 36.795645
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 1028291155000,
+      "azimuth": 242.267925,
+      "altitude": -80.716004
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": 2032449089000,
+      "azimuth": 278.098632,
+      "altitude": 21.933341
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": 988931717000,
+      "azimuth": 285.910771,
+      "altitude": -1.16089
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": -168459837000,
+      "azimuth": 298.789274,
+      "altitude": 22.48508
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": 2207147811000,
+      "azimuth": 224.316332,
+      "altitude": -5.032458
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": -381810836000,
+      "azimuth": 126.404486,
+      "altitude": 84.543178
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": 822430679000,
+      "azimuth": 324.157664,
+      "altitude": -29.196888
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": 375670759000,
+      "azimuth": 162.048574,
+      "altitude": 21.065432
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": 2337961350000,
+      "azimuth": 262.244992,
+      "altitude": -17.051655
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": -261548988000,
+      "azimuth": 92.127972,
+      "altitude": 23.939379
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 1505940126000,
+      "azimuth": 77.51398,
+      "altitude": 26.038411
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": 2159380009000,
+      "azimuth": 306.461373,
+      "altitude": -0.493369
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": 1588534924000,
+      "azimuth": 295.221829,
+      "altitude": 49.313008
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": 261841798000,
+      "azimuth": 182.756062,
+      "altitude": -67.280152
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": 1866528444000,
+      "azimuth": 100.133433,
+      "altitude": -5.856897
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": -20674034000,
+      "azimuth": 67.694893,
+      "altitude": 12.703687
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": 1974675634000,
+      "azimuth": 27.798359,
+      "altitude": 8.280949
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": -354669946000,
+      "azimuth": 168.540028,
+      "altitude": 4.831938
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": 1686909934000,
+      "azimuth": 151.223846,
+      "altitude": 23.351616
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": -470241787000,
+      "azimuth": 257.534428,
+      "altitude": -46.499224
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 1467656063000,
+      "azimuth": 72.159566,
+      "altitude": -18.102486
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": 2383140907000,
+      "azimuth": 258.72093,
+      "altitude": 39.57781
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": 201444604000,
+      "azimuth": 67.984014,
+      "altitude": 23.252118
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": 5395602000,
+      "azimuth": 239.465206,
+      "altitude": -27.791897
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": 1855469942000,
+      "azimuth": 109.106225,
+      "altitude": -1.817331
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": 1328483396000,
+      "azimuth": 275.113447,
+      "altitude": 75.950212
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": 2499627738000,
+      "azimuth": 328.550158,
+      "altitude": -11.008677
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": 1878682369000,
+      "azimuth": 178.26433,
+      "altitude": -21.671873
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": 1280696521000,
+      "azimuth": 313.928988,
+      "altitude": 17.864371
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": 595719282000,
+      "azimuth": 132.009567,
+      "altitude": 46.765862
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 1762519455000,
+      "azimuth": 177.548755,
+      "altitude": -51.258683
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": 900848822000,
+      "azimuth": 175.114231,
+      "altitude": 61.91021
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": 1199019279000,
+      "azimuth": 115.140818,
+      "altitude": 22.574861
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": -51435623000,
+      "azimuth": 104.789131,
+      "altitude": -53.901182
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": 48740265000,
+      "azimuth": 19.544465,
+      "altitude": -3.317205
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": 1951462890000,
+      "azimuth": 197.28085,
+      "altitude": -55.872365
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": -211892361000,
+      "azimuth": 212.362016,
+      "altitude": 19.668687
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": 1652945928000,
+      "azimuth": 64.418039,
+      "altitude": -19.784026
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": 2333153950000,
+      "azimuth": 36.892528,
+      "altitude": -22.6961
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": 716551316000,
+      "azimuth": 293.08203,
+      "altitude": -59.029881
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 2384539613000,
+      "azimuth": 65.443817,
+      "altitude": 6.928647
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": 902282346000,
+      "azimuth": 30.927136,
+      "altitude": -18.694531
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": 2134405244000,
+      "azimuth": 308.534863,
+      "altitude": 69.981176
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": 1493275872000,
+      "azimuth": 290.146283,
+      "altitude": 4.585032
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": 1531885443000,
+      "azimuth": 30.120076,
+      "altitude": -1.153765
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": 2048846261000,
+      "azimuth": 140.298137,
+      "altitude": -38.996316
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": 217740378000,
+      "azimuth": 75.140087,
+      "altitude": -24.25749
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": 695096551000,
+      "azimuth": 146.26116,
+      "altitude": 21.924265
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": 13779736000,
+      "azimuth": 175.799496,
+      "altitude": 22.931024
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": 896735727000,
+      "azimuth": 67.592542,
+      "altitude": 49.294694
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 1639683954000,
+      "azimuth": 107.604858,
+      "altitude": 20.810369
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": 590141225000,
+      "azimuth": 115.580289,
+      "altitude": 25.227352
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": 1558382911000,
+      "azimuth": 297.635541,
+      "altitude": 41.965604
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": 2190882816000,
+      "azimuth": 269.006177,
+      "altitude": -44.948667
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": -324401884000,
+      "azimuth": 103.341011,
+      "altitude": 7.428655
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": 1548188415000,
+      "azimuth": 98.652983,
+      "altitude": 64.113503
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": 2380886112000,
+      "azimuth": 218.140175,
+      "altitude": 32.703762
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": 1709329841000,
+      "azimuth": 215.357521,
+      "altitude": 7.125124
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": 313547658000,
+      "azimuth": 10.595589,
+      "altitude": -22.749146
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": 847186185000,
+      "azimuth": 256.334926,
+      "altitude": -56.908512
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 416331604000,
+      "azimuth": 119.009818,
+      "altitude": -44.07342
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": -579972387000,
+      "azimuth": 112.363999,
+      "altitude": 36.091667
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": 638898504000,
+      "azimuth": 78.619474,
+      "altitude": 67.171898
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": 843015116000,
+      "azimuth": 334.377692,
+      "altitude": 51.406634
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": 312844495000,
+      "azimuth": 287.362641,
+      "altitude": -32.170514
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": 514926969000,
+      "azimuth": 54.111603,
+      "altitude": 39.780964
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": -486610969000,
+      "azimuth": 348.871242,
+      "altitude": 6.681724
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": 1187345151000,
+      "azimuth": 29.576552,
+      "altitude": -13.468189
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": 463088978000,
+      "azimuth": 297.626018,
+      "altitude": 7.255816
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": 987733073000,
+      "azimuth": 275.77079,
+      "altitude": 55.860918
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 650264913000,
+      "azimuth": 296.208009,
+      "altitude": 18.226972
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": 2398500136000,
+      "azimuth": 153.448428,
+      "altitude": 14.010151
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": 1159504019000,
+      "azimuth": 254.822186,
+      "altitude": -80.328686
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": 121545278000,
+      "azimuth": 112.528197,
+      "altitude": -3.61648
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": 2192534410000,
+      "azimuth": 176.460738,
+      "altitude": 49.216962
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": 1070788700000,
+      "azimuth": 190.827722,
+      "altitude": -49.081738
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": -131809537000,
+      "azimuth": 173.44058,
+      "altitude": -1.420291
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": 82592742000,
+      "azimuth": 204.749201,
+      "altitude": -14.435384
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": 2217147565000,
+      "azimuth": 154.15079,
+      "altitude": 6.013484
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": -521057591000,
+      "azimuth": 292.435327,
+      "altitude": 7.614603
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 235607867000,
+      "azimuth": 38.388112,
+      "altitude": 33.34209
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": 58943901000,
+      "azimuth": 99.120528,
+      "altitude": -16.178793
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": 657530431000,
+      "azimuth": 114.373852,
+      "altitude": -51.642573
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": -130860906000,
+      "azimuth": 237.744249,
+      "altitude": -14.884148
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": -574382748000,
+      "azimuth": 0.429902,
+      "altitude": -35.838407
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": 1002880012000,
+      "azimuth": 178.447065,
+      "altitude": -64.851045
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": 836936197000,
+      "azimuth": 292.539138,
+      "altitude": 18.110493
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": 99666838000,
+      "azimuth": 344.704154,
+      "altitude": 8.2736
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": 1813224601000,
+      "azimuth": 142.281596,
+      "altitude": 23.382286
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": 1239767102000,
+      "azimuth": 275.050944,
+      "altitude": 34.667964
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 364074624000,
+      "azimuth": 65.437901,
+      "altitude": 2.812155
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": -33986604000,
+      "azimuth": 228.704209,
+      "altitude": 4.237794
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": 1130218303000,
+      "azimuth": 146.077751,
+      "altitude": -75.108057
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": 1791197931000,
+      "azimuth": 233.366075,
+      "altitude": -35.153172
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": 1284632614000,
+      "azimuth": 131.31192,
+      "altitude": 20.483037
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": 1117565233000,
+      "azimuth": 51.045587,
+      "altitude": 29.229032
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": 1163979191000,
+      "azimuth": 13.835237,
+      "altitude": -31.076352
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": -286955425000,
+      "azimuth": 264.549902,
+      "altitude": 21.222756
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": 1896473726000,
+      "azimuth": 330.376015,
+      "altitude": -16.005168
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": -330609647000,
+      "azimuth": 357.355159,
+      "altitude": -57.794854
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 608995319000,
+      "azimuth": 146.832997,
+      "altitude": -77.045433
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": 2447669650000,
+      "azimuth": 188.139619,
+      "altitude": 60.543388
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": -222650245000,
+      "azimuth": 245.011919,
+      "altitude": -21.757859
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": -484980891000,
+      "azimuth": 86.523809,
+      "altitude": -18.110906
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": -264980819000,
+      "azimuth": 9.686946,
+      "altitude": -9.520387
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": 2217325441000,
+      "azimuth": 109.935061,
+      "altitude": -62.398827
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": -173637472000,
+      "azimuth": 120.319342,
+      "altitude": 29.50231
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": 1606287718000,
+      "azimuth": 71.275127,
+      "altitude": 20.84697
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": 1633515701000,
+      "azimuth": 158.406061,
+      "altitude": -5.275941
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": 915740156000,
+      "azimuth": 120.534243,
+      "altitude": 24.977204
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 28797134000,
+      "azimuth": 247.291634,
+      "altitude": 1.650708
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": 1537477046000,
+      "azimuth": 310.775745,
+      "altitude": -28.728123
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": 1465819724000,
+      "azimuth": 66.115628,
+      "altitude": 12.470631
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": 2410446554000,
+      "azimuth": 101.306758,
+      "altitude": -52.601943
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": 6792513000,
+      "azimuth": 200.152293,
+      "altitude": 24.286833
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": 1964912016000,
+      "azimuth": 296.08817,
+      "altitude": 40.537039
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": -360681130000,
+      "azimuth": 175.581079,
+      "altitude": 30.800581
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": 183516762000,
+      "azimuth": 162.851376,
+      "altitude": 12.151788
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": -558385876000,
+      "azimuth": 72.547146,
+      "altitude": 12.167558
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": -28178498000,
+      "azimuth": 114.179483,
+      "altitude": 31.023603
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 832541391000,
+      "azimuth": 53.005052,
+      "altitude": 25.295882
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": 1028135404000,
+      "azimuth": 273.691575,
+      "altitude": 21.222455
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": 2195826784000,
+      "azimuth": 48.68077,
+      "altitude": 61.935495
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": 1832746474000,
+      "azimuth": 254.047095,
+      "altitude": 8.640756
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": -112539350000,
+      "azimuth": 133.269938,
+      "altitude": 42.520512
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": 654808369000,
+      "azimuth": 73.776278,
+      "altitude": 49.516577
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": 878289624000,
+      "azimuth": 160.433646,
+      "altitude": -3.090057
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": 766578390000,
+      "azimuth": 23.279201,
+      "altitude": -10.463116
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": 940995493000,
+      "azimuth": 58.569347,
+      "altitude": -12.610938
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": -618524005000,
+      "azimuth": 288.890121,
+      "altitude": 33.869736
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 2142737515000,
+      "azimuth": 258.689243,
+      "altitude": 32.094979
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": 1512120812000,
+      "azimuth": 149.994167,
+      "altitude": 13.899699
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": 271143091000,
+      "azimuth": 9.485205,
+      "altitude": -72.872151
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": -370593658000,
+      "azimuth": 109.628628,
+      "altitude": -35.742053
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": 2019960580000,
+      "azimuth": 50.92049,
+      "altitude": -41.210047
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": -488896410000,
+      "azimuth": 71.840953,
+      "altitude": -69.557242
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": 1859962943000,
+      "azimuth": 145.360811,
+      "altitude": -13.306536
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": 107465351000,
+      "azimuth": 247.011604,
+      "altitude": -21.53961
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": 132484761000,
+      "azimuth": 137.497364,
+      "altitude": -2.609838
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": 818495754000,
+      "azimuth": 249.289724,
+      "altitude": -32.296253
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 1220115341000,
+      "azimuth": 93.063675,
+      "altitude": -30.721842
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": 1265178612000,
+      "azimuth": 105.740851,
+      "altitude": -8.245429
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": -111670283000,
+      "azimuth": 65.421319,
+      "altitude": 16.809056
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": -273145825000,
+      "azimuth": 165.837383,
+      "altitude": -72.241714
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": 229814851000,
+      "azimuth": 300.87621,
+      "altitude": -3.986629
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": 1969028817000,
+      "azimuth": 67.631246,
+      "altitude": 0.944441
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": 330848512000,
+      "azimuth": 105.119418,
+      "altitude": 26.960329
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": 1504340300000,
+      "azimuth": 55.331071,
+      "altitude": -7.791811
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": 1401173856000,
+      "azimuth": 105.119182,
+      "altitude": 21.292233
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": 32504117000,
+      "azimuth": 244.791587,
+      "altitude": 12.7848
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 1005607492000,
+      "azimuth": 79.137757,
+      "altitude": 72.209531
+    },
+    {
+      "place": "Paris",
+      "lon": 2.35,
+      "lat": 48.85,
+      "time": -107071412000,
+      "azimuth": 280.47786,
+      "altitude": 11.552597
+    },
+    {
+      "place": "Quito, on the equator",
+      "lon": -78.47,
+      "lat": -0.18,
+      "time": -165320178000,
+      "azimuth": 96.239875,
+      "altitude": 40.20616
+    },
+    {
+      "place": "Sydney",
+      "lon": 151.21,
+      "lat": -33.87,
+      "time": 1863092233000,
+      "azimuth": 187.682369,
+      "altitude": -34.568404
+    },
+    {
+      "place": "Reykjavik",
+      "lon": -21.94,
+      "lat": 64.15,
+      "time": 2465353291000,
+      "azimuth": 47.348984,
+      "altitude": -31.6993
+    },
+    {
+      "place": "Tahiti",
+      "lon": -149.43,
+      "lat": -17.65,
+      "time": 1313133277000,
+      "azimuth": 272.650978,
+      "altitude": -49.639579
+    },
+    {
+      "place": "Longyearbyen",
+      "lon": 15.63,
+      "lat": 78.22,
+      "time": 2151621607000,
+      "azimuth": 23.809109,
+      "altitude": -15.745615
+    },
+    {
+      "place": "the South Pole",
+      "lon": 0,
+      "lat": -89.99,
+      "time": -88045380000,
+      "azimuth": 197.788087,
+      "altitude": 0.921179
+    },
+    {
+      "place": "the North Pole",
+      "lon": 0,
+      "lat": 89.99,
+      "time": 2458417048000,
+      "azimuth": 327.527378,
+      "altitude": -21.054724
+    },
+    {
+      "place": "the antimeridian",
+      "lon": 180,
+      "lat": 10,
+      "time": 1256415850000,
+      "azimuth": 112.753956,
+      "altitude": 35.66256
+    },
+    {
+      "place": "Nouméa",
+      "lon": 166.46,
+      "lat": -22.27,
+      "time": 1578534019000,
+      "azimuth": 268.60226,
+      "altitude": 80.874786
+    }
+  ]
+}
