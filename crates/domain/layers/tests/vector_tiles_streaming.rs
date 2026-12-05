@@ -14,7 +14,7 @@ type Tile = [u32; 3];
 struct Wants(Vec<Tile>);
 
 impl View for Wants {
-    fn measure(&self, tree: &SpatialTree, node: u32) -> Option<Measure> {
+    fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure> {
         let (z, x, y) = key_tile(tree.key(node));
         let z = u32::from(z);
 
@@ -38,7 +38,7 @@ fn tiles(value: &Json) -> Vec<Tile> {
     serde_json::from_value(value.clone()).expect("tiles")
 }
 
-fn tile_of(streaming: &Streaming, node: u32) -> Tile {
+fn tile_of(streaming: &Streaming<()>, node: u32) -> Tile {
     let (z, x, y) = key_tile(streaming.tree().key(node));
 
     [u32::from(z), x, y]
@@ -55,7 +55,7 @@ fn a_sequence_of_views_asks_for_and_draws_the_tiles_the_former_page_did() {
         first_level: 0,
         deepest: 18,
     };
-    let mut streaming = Streaming::new(glam::DVec3::ZERO, 1.0, usize::MAX);
+    let mut streaming = Streaming::<()>::new(glam::DVec3::ZERO, 1.0, usize::MAX);
 
     for (step, now) in fixture["steps"]
         .as_array()
@@ -77,7 +77,7 @@ fn a_sequence_of_views_asks_for_and_draws_the_tiles_the_former_page_did() {
         assert_eq!(requested, expected, "{}: asked for", step["name"]);
 
         for load in loads {
-            streaming.loaded(load.node, 1);
+            assert!(streaming.loaded(load.node, (), 1).is_ok());
         }
         streaming.update(&source, &view, (false, false), now + 1.0);
 

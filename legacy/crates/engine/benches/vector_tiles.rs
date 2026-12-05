@@ -77,7 +77,7 @@ fn vector_tiles_in_view(c: &mut Criterion) {
                 first_level: 0,
                 deepest,
             };
-            let mut streaming = Streaming::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES);
+            let mut streaming = Streaming::<()>::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES);
             let measure = TileView(TileMeasure::new(&view, tops, f64::INFINITY));
 
             streaming.update(&source, &measure, (true, false), 0.0);

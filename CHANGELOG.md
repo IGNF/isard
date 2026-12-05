@@ -365,6 +365,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   property across the wasm boundary at every `setTime` would be slower, and one live implementation is kept: its Rust
   version is written with that slice.
 
+- The graphic engine's `SpatialTree<C>` holds each node's content (`content[node]`, `C` chosen by whoever holds the
+  tree) and `Streaming<C>` takes it on `loaded` (given back when no request waits for it), lets it go itself on
+  `unload` (the engine's memory budget) and hands every content let go back in its work (`Work::released`) to be freed
+  after the frame. First part of step 7.1 of the vector tiles' port: their tiles still
+  live in the scene's layer.
+
 ### Fixed
 
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between

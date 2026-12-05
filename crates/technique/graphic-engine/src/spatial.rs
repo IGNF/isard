@@ -4,8 +4,10 @@
 //! storage buffers unchanged.
 //!
 //! The tree holds what each node is and where it sits: the key its source knows it by, its bounding sphere, its
-//! geometric error, its parent and its children. The children of a node are one contiguous block. Whether a node's
-//! content is loaded, and which nodes a view wants, are `streaming`'s.
+//! geometric error, its parent and its children. The children of a node are one contiguous block. Its last column,
+//! `content`, holds what the engine loaded for a node (`C`: its buffers on the GPU and what the picking reads of it),
+//! chosen by whoever holds the tree. Which nodes a view wants, and when a content is loaded or let go, are
+//! `streaming`'s.
 
 use glam::DVec3;
 use std::ops::Range;
@@ -38,10 +40,10 @@ pub struct Node {
     pub flags: u32,
 }
 
-/// A tree of nodes in columns, one entry per node in each. Removed nodes leave their slots on a free list, reused by
-/// the next block of children of the same size
-#[derive(Clone, Debug, Default)]
-pub struct SpatialTree {
+/// A tree of nodes in columns, one entry per node in each, `C` the content the engine loads for a node. Removed nodes
+/// leave their slots on a free list, reused by the next block of children of the same size
+#[derive(Clone, Debug)]
+pub struct SpatialTree<C> {
     /// The f64 anchor every bounding sphere is relative to (ECEF, or Mercator for a map's tiles)
     pub origin: DVec3,
     key: Vec<u64>,
@@ -51,6 +53,8 @@ pub struct SpatialTree {
     /// First child and count: the children of a node are `first..first + count`
     children: Vec<[u32; 2]>,
     flags: Vec<u32>,
+    /// What the engine holds for each node: None until its content is loaded, and once it is let go
+    content: Vec<Option<C>>,
     /// The roots: the first slots, set once
     roots: Range<u32>,
     /// Blocks of slots given back (first and count), reused by a block of children of the same count
@@ -59,13 +63,22 @@ pub struct SpatialTree {
     live: usize,
 }
 
-impl SpatialTree {
+impl<C> SpatialTree<C> {
     /// An empty tree anchored at `origin`
     #[must_use]
     pub fn new(origin: DVec3) -> Self {
         Self {
             origin,
-            ..Self::default()
+            key: Vec::new(),
+            bounds: Vec::new(),
+            error: Vec::new(),
+            parent: Vec::new(),
+            children: Vec::new(),
+            flags: Vec::new(),
+            content: Vec::new(),
+            roots: 0..0,
+            free: Vec::new(),
+            live: 0,
         }
     }
 
@@ -140,6 +153,34 @@ impl SpatialTree {
         self.flags[node as usize] & flag != 0
     }
 
+    /// The content held for `node`, None while none is loaded
+    #[must_use]
+    pub fn content(&self, node: u32) -> Option<&C> {
+        self.content.get(node as usize)?.as_ref()
+    }
+
+    /// The content held for `node`, to change
+    pub fn content_mut(&mut self, node: u32) -> Option<&mut C> {
+        self.content.get_mut(node as usize)?.as_mut()
+    }
+
+    /// The contents held, each with its node, in the order of the nodes, to change
+    pub fn contents_mut(&mut self) -> impl Iterator<Item = (u32, &mut C)> {
+        (0u32..)
+            .zip(&mut self.content)
+            .filter_map(|(node, content)| Some((node, content.as_mut()?)))
+    }
+
+    /// Holds `content` for `node`; the content it replaces, to let go
+    pub fn set_content(&mut self, node: u32, content: C) -> Option<C> {
+        self.content[node as usize].replace(content)
+    }
+
+    /// Lets go of the content of `node`: the content, to free
+    pub fn take_content(&mut self, node: u32) -> Option<C> {
+        self.content.get_mut(node as usize)?.take()
+    }
+
     /// Whether slot `node` holds a node (not one removed, waiting on the free list)
     #[must_use]
     pub fn is_live(&self, node: u32) -> bool {
@@ -168,14 +209,14 @@ impl SpatialTree {
 
     /// Removes the children of `parent` and all their descendants, giving their slots back, and sets its
     /// `CHILDREN_UNKNOWN` again (its source is asked again when a traversal reaches it). `removed` is called with
-    /// each node removed, deepest first, so that what the caller keeps per node is let go
-    pub fn remove_children(&mut self, parent: u32, removed: &mut impl FnMut(u32)) {
+    /// each node removed, deepest first, and the content it held, so that what the caller keeps per node is let go
+    pub fn remove_children(&mut self, parent: u32, removed: &mut impl FnMut(u32, Option<C>)) {
         let block = self.children(parent);
 
         for child in block.clone() {
             self.remove_children(child, removed);
             self.flags[child as usize] = FREE;
-            removed(child);
+            removed(child, self.content[child as usize].take());
         }
 
         if !block.is_empty() {
@@ -203,6 +244,7 @@ impl SpatialTree {
             self.parent.resize(end, NO_NODE);
             self.children.resize(end, [0, 0]);
             self.flags.resize(end, 0);
+            self.content.resize_with(end, || None);
 
             first
         };
@@ -214,6 +256,7 @@ impl SpatialTree {
             self.parent[slot] = parent;
             self.children[slot] = [0, 0];
             self.flags[slot] = (node.flags & (REFINE_ADD | HAS_CONTENT)) | CHILDREN_UNKNOWN;
+            self.content[slot] = None;
         }
 
         self.live += nodes.len();
@@ -237,7 +280,7 @@ mod tests {
 
     #[test]
     fn children_are_one_block_under_their_parent() {
-        let mut tree = SpatialTree::new(DVec3::ZERO);
+        let mut tree = SpatialTree::<()>::new(DVec3::ZERO);
 
         tree.set_roots(&[node(0)]);
         assert!(tree.has(0, CHILDREN_UNKNOWN));
@@ -261,7 +304,7 @@ mod tests {
 
     #[test]
     fn removed_children_give_their_slots_to_the_next_block_of_their_size() {
-        let mut tree = SpatialTree::new(DVec3::ZERO);
+        let mut tree = SpatialTree::<()>::new(DVec3::ZERO);
 
         tree.set_roots(&[node(0)]);
         tree.add_children(0, &[node(1), node(2), node(3), node(4)]);
@@ -269,7 +312,7 @@ mod tests {
 
         let mut removed = Vec::new();
 
-        tree.remove_children(0, &mut |n| removed.push(n));
+        tree.remove_children(0, &mut |n, _| removed.push(n));
 
         // The grandchildren before their parents, every one told
         assert_eq!(removed.len(), 8);
@@ -282,5 +325,25 @@ mod tests {
         assert_eq!(tree.len(), 9);
         assert_eq!(tree.live(), 5);
         assert!(tree.children(0).all(|c| tree.key(c) >= 9 && tree.parent(c) == 0));
+    }
+
+    #[test]
+    fn a_removed_node_gives_its_content_back_and_its_slot_comes_back_empty() {
+        let mut tree = SpatialTree::<&str>::new(DVec3::ZERO);
+
+        tree.set_roots(&[node(0)]);
+        tree.add_children(0, &[node(1), node(2)]);
+        assert_eq!(tree.set_content(1, "tile 1"), None);
+        assert_eq!(tree.set_content(1, "tile 1 again"), Some("tile 1"));
+        assert_eq!(tree.content(1), Some(&"tile 1 again"));
+
+        let mut given_back = Vec::new();
+
+        tree.remove_children(0, &mut |n, content| given_back.push((n, content)));
+        assert_eq!(given_back, [(1, Some("tile 1 again")), (2, None)]);
+
+        tree.add_children(0, &[node(3), node(4)]);
+        assert_eq!(tree.content(1), None);
+        assert_eq!(tree.take_content(2), None);
     }
 }

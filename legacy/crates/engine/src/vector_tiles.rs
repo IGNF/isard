@@ -46,7 +46,7 @@ pub const KEPT_BYTES: usize = 256 << 20;
 pub struct TileView<'a>(pub TileMeasure<'a>);
 
 impl streaming::View for TileView<'_> {
-    fn measure(&self, tree: &SpatialTree, node: u32) -> Option<Measure> {
+    fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure> {
         let (z, x, y) = key_tile(tree.key(node));
         let seen = self.0.measure(TileId::new(z, x, y))?;
         let error = if self.0.on_globe() && z < GLOBE_MIN_Z {
@@ -67,11 +67,13 @@ pub struct VectorTileStream {
     source: VectorTileSource,
     /// How far toward the horizon its tiles go, in the screen center's distances (the map's quality)
     reach: f64,
-    streaming: Streaming,
+    /// The tree, its contents still the scene layer's tiles (`VectorLayer::tiles`, `parked`) until step 7.1 of slice
+    /// 5 part 4 moves them into it
+    streaming: Streaming<()>,
     /// The view and the relief's tops the last traversal saw: the next one runs only if either changed
     seen: Option<(DMat4, ReliefTops)>,
     /// The work not taken by the host yet
-    work: Work,
+    work: Work<()>,
     /// The tiles the scene's layer kept out of view after the last update: fewer at the next one, the map's memory
     /// budget let some go
     parked: usize,
@@ -93,7 +95,7 @@ impl VectorTileStream {
 
     /// The streaming itself: its tree, the tiles wanted and drawn
     #[must_use]
-    pub fn streaming(&self) -> &Streaming {
+    pub fn streaming(&self) -> &Streaming<()> {
         &self.streaming
     }
 
@@ -108,8 +110,7 @@ impl VectorTileStream {
         // The tiles the map's memory budget unloaded from the GPU by itself: the host lets go of them too
         if layer.parked.len() < self.parked {
             for node in self.held_but_gone(layer) {
-                self.streaming.unloaded(node);
-                self.work.unload.push(node);
+                self.streaming.unload(node);
             }
         }
 
@@ -624,7 +625,8 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     /// Tile `node` of vector tile layer `id` installed, holding `bytes` on the GPU
     pub(crate) fn vector_tile_loaded(&mut self, id: u32, node: u32, bytes: usize) {
         if let Some(stream) = self.vector_tiles.get_mut(&id) {
-            stream.streaming.loaded(node, bytes);
+            // Refused (no longer wanted): the scene layer's tile stays until the streaming lets it go
+            let _ = stream.streaming.loaded(node, (), bytes);
         }
     }
 
@@ -703,11 +705,11 @@ mod tests {
             first_level: 0,
             deepest: 18,
         };
-        let mut streaming = Streaming::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES);
+        let mut streaming = Streaming::<()>::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES);
 
         for view in fixture["views"].as_array().expect("views") {
             if view["held"].as_bool() != Some(true) {
-                streaming = Streaming::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES);
+                streaming = Streaming::<()>::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES);
             }
 
             let tops = tops(view);
