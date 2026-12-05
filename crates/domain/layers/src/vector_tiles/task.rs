@@ -5,10 +5,11 @@
 //! tiles, the native threads through `download`).
 
 use super::download::download;
+use super::mvt;
 use super::packed::{pack, pack_styles};
 use super::prepare::prepare;
+use super::source::{key_tile, source_tile};
 use super::styles::{self, StyledTile, TileAt};
-use super::{mvt, source::key_tile};
 use crate::city::RoofMode;
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::{self, Style};
@@ -110,10 +111,7 @@ impl VectorTileTask {
     /// The tile it is cut from (level, column, row): its own, or that of the source's deepest level `max_zoom` past it
     #[must_use]
     pub fn source_tile(&self, max_zoom: u8) -> [u32; 3] {
-        let (z, x, y) = self.tile();
-        let d = z.saturating_sub(max_zoom);
-
-        [u32::from(z - d), x >> d, y >> d]
+        source_tile(self.key, max_zoom)
     }
 
     /// As a task's input: the version and key (little-endian), the deepest level, the flags

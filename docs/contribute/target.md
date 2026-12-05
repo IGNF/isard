@@ -266,7 +266,13 @@ sublayers' rules and uniform slots from the camera's values given each frame (`T
 the scene's layer until slices 7, 9, 14, 15 and 17: which tiles are in view (`prepare_tiles`), the anchor and drape,
 the prisms and the pixels' colors over the relief, the feature tables and their uniforms.
 
-The legacy engine's wiring of the vector tiles' tasks (`legacy/crates/engine/src/vector_tiles.rs`: `VectorTileTasks`, `dispatch_vector_tile_tasks`, `take_vector_tile_results`, the `restyle_*` functions) moves to the renderer's frame steps and to `streaming` with step 7.4 of slice 5 part 4, and to `isard-map` with slice 8.
+Step 7.4: a vector tile layer's tasks are the domain's (`isard_layers::vector_tiles::layer::VectorTileTasks`: the
+`Tasks` host, the style's version broadcast, the tiles asked under each version, those to restyle, the dispatch of a
+frame's work given each node's key and whether its source tile is held). The legacy engine keeps the per-layer maps
+and the frame steps' loops over them (`dispatch_vector_tile_tasks`, `take_vector_tile_results`), and what a host asks
+of the vector layers is one trait implemented once for `Map` (`VectorTileMap`), which the native application reaches
+on wgpu and on Metal alike; each host only makes its layer (`add_vector_tiles`: wgpu wraps the scene's with its lines'
+sorting, D2). Those go to `isard-map` with slice 8.
 
 **Fetching by URL** (the question of 25 November) stays in isard: given a URL, isard downloads through the `Fetch`
 port, in the browser as natively. The application can change the requests (headers, tokens, signed URLs) or replace

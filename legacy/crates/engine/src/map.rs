@@ -56,7 +56,7 @@ pub struct Map<L: ?Sized, C> {
     /// (`upload_next_vector_tile`, the frame's upload step)
     pub arrived_vector_tiles: std::collections::VecDeque<(u32, u32, crate::api::ArrivedTile)>,
     /// Where each vector tile layer's tiles are prepared (the page's workers, native threads) and their style
-    pub vector_tasks: std::collections::BTreeMap<u32, crate::vector_tiles::VectorTileTasks>,
+    pub vector_tasks: std::collections::BTreeMap<u32, isard_layers::vector_tiles::layer::VectorTileTasks>,
 }
 
 impl<L: ?Sized, C> Default for Map<L, C> {

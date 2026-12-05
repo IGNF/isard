@@ -9,6 +9,7 @@
 //! test says so and passes.
 
 use glam::DVec2;
+use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::picking::Hit;
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
@@ -1760,7 +1761,10 @@ const LINE_SUBLAYERS: [u8; 3] = [0, 1, 1];
 fn set_vector_style(engine: &mut Engine, id: u32, layers: &str) {
     let layer = VectorTileLayer::new(layers, &[], ("t/{z}/{x}/{y}", 14), RoofMode::Data).expect("a style");
 
-    engine.set_vector_tile_layer_natively(id, layer).expect("its style");
+    engine
+        .vector_tiles()
+        .set_vector_tile_layer(id, layer)
+        .expect("its style");
 }
 
 /// New styles of tile `key` of vector tile layer `id`'s features, as a restyle task gives them back: the tile takes
@@ -1882,7 +1886,7 @@ fn asked_vector_tiles(engine: &mut Engine, id: u32, (zoom, pitch, bearing): (f64
     let tasks = HeldTasks::default();
 
     engine.set_camera(CENTER.0, CENTER.1, zoom, pitch, bearing);
-    engine.set_vector_tile_tasks(id, Box::new(tasks.clone()));
+    engine.vector_tiles().set_vector_tile_tasks(id, Box::new(tasks.clone()));
     engine.set_vector_tile_loading(id, 0, 18, f64::INFINITY);
 
     let start = std::time::Instant::now();
@@ -2931,8 +2935,11 @@ fn vector_tile_tasks() {
 
     let layer = VectorTileLayer::new(layers, &[], ("https://tiles.test/{z}/{x}/{y}.pbf", 14), roofs).expect("a style");
 
-    engine.set_vector_tile_tasks(id, Box::new(tasks.clone()));
-    engine.set_vector_tile_layer_natively(id, layer).expect("its style");
+    engine.vector_tiles().set_vector_tile_tasks(id, Box::new(tasks.clone()));
+    engine
+        .vector_tiles()
+        .set_vector_tile_layer(id, layer)
+        .expect("its style");
     engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
     engine.set_camera(CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
 
@@ -2948,7 +2955,7 @@ fn vector_tile_tasks() {
     let started = std::mem::take(&mut *tasks.started.borrow_mut());
 
     assert!(!started.is_empty(), "the tiles in view asked of the tasks");
-    assert!(engine.vector_tiles_loading());
+    assert!(engine.vector_tiles().vector_tiles_loading());
     assert_eq!(engine.vector_tiles_drawn(id), Vec::<u32>::new());
 
     // Their results, as a worker or a native thread makes them (`task::run`), given back by the tasks
@@ -2978,7 +2985,7 @@ fn vector_tile_tasks() {
     drawn.sort_unstable();
     asked.sort_unstable();
     assert_eq!(drawn, asked, "the tiles installed are those the tasks prepared");
-    assert!(!engine.vector_tiles_loading());
+    assert!(!engine.vector_tiles().vector_tiles_loading());
     assert_eq!(engine.vector_tile_keys(id).len(), 3 * drawn.len());
 
     // A visibility is the rules' alone: no task
@@ -3046,8 +3053,11 @@ fn a_vector_tile_in_flight_during_a_restyle_is_restyled_on_arrival() {
     let id = engine.add_vector_tiles().expect("a vector tile layer");
     let layer = VectorTileLayer::new(layers, &[], source, roofs).expect("a style");
 
-    engine.set_vector_tile_tasks(id, Box::new(tasks.clone()));
-    engine.set_vector_tile_layer_natively(id, layer).expect("its style");
+    engine.vector_tiles().set_vector_tile_tasks(id, Box::new(tasks.clone()));
+    engine
+        .vector_tiles()
+        .set_vector_tile_layer(id, layer)
+        .expect("its style");
     engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
     engine.set_camera(CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
 

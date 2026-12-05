@@ -2,6 +2,7 @@
 
 use super::VectorLayer;
 use crate::engine::Engine;
+use isard_engine::vector_tiles::VectorTileMap;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::vector_tiles::layer::{Group, VectorTileLayer};
 use isard_layers::vector_tiles::rules::is_street;
@@ -27,7 +28,7 @@ impl Engine {
     pub fn add_vector_tiles(&mut self) -> Result<u32, crate::host::Error> {
         let layer = VectorLayer::new(&self.gpu.device, &self.shared, self.redraw.clone());
 
-        Ok(self.add_layer(Box::new(layer)))
+        Ok(self.map.add_vector_tiles(Box::new(layer)))
     }
 
     /// The style of a vector tile layer: `layers` the style layers it draws (a style's `layers` array as JSON text,
@@ -355,46 +356,12 @@ impl Engine {
     }
 }
 
-/// Natively, the application gives the threads the tiles are prepared on
+/// Natively, the application reaches the map's vector tile layers itself (the same calls as on Metal)
 #[cfg(not(target_arch = "wasm32"))]
 impl Engine {
-    /// Where the tiles of vector tile layer `id` are prepared (`isard_system::native::threads::Threads`)
-    pub fn set_vector_tile_tasks(&mut self, id: u32, tasks: Box<dyn isard_system::Tasks>) {
-        self.map.set_vector_tile_tasks(id, tasks);
-    }
-
-    /// The style of vector tile layer `id` (the page's `setVectorTileLayer`, made natively)
-    ///
-    /// # Errors
-    ///
-    /// A style layer is not drawn as vectors
-    pub fn set_vector_tile_layer_natively(&mut self, id: u32, layer: VectorTileLayer) -> Result<(), String> {
-        self.map.set_vector_tile_layer(id, layer)?;
-        (self.redraw)();
-
-        Ok(())
-    }
-
-    /// Whether vector tiles are on their way: asked of their tasks, or come and not uploaded yet
-    #[must_use]
-    pub fn vector_tiles_loading(&self) -> bool {
-        self.map.vector_tiles_loading()
-    }
-
-    /// Feature `index` of tile `node` of vector tile layer `id`, as a picking answered it (`take_pick`'s hit): its
-    /// style layer's index and the feature read from the tile's source tile; None for a tile let go since (the page's
-    /// `vectorFeature`)
-    ///
-    /// # Errors
-    ///
-    /// The source tile is malformed
-    pub fn vector_feature(
-        &mut self,
-        id: u32,
-        node: u32,
-        index: u32,
-    ) -> Result<Option<(usize, isard_layers::vector_tiles::pick::PickedFeature)>, isard_layers::vector_tiles::mvt::Error>
-    {
-        self.map.vector_feature(id, (node, index))
+    /// The map's vector tile layers (`isard_engine::vector_tiles::VectorTileMap`): their tasks given (the native
+    /// threads), their style, their loading, a picked feature
+    pub fn vector_tiles(&mut self) -> &mut impl VectorTileMap {
+        &mut self.map
     }
 }

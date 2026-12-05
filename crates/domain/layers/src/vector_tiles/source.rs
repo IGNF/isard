@@ -35,6 +35,16 @@ pub fn key_tile(key: u64) -> (u8, u32, u32) {
     ((key >> 58) as u8, ((key >> 29) & mask) as u32, (key & mask) as u32)
 }
 
+/// The tile the tile of `key` is cut from (level, column, row): its own, or that of the source's deepest level
+/// `max_zoom` past it
+#[must_use]
+pub fn source_tile(key: u64, max_zoom: u8) -> [u32; 3] {
+    let (z, x, y) = key_tile(key);
+    let d = z.saturating_sub(max_zoom);
+
+    [u32::from(z - d), x >> d, y >> d]
+}
+
 /// A source's tiles as a quadtree: from level 0 down to `deepest` (past the source's own deepest level, cut from its
 /// tiles), with content from `first_level` (above it the source has nothing to draw: no tile is downloaded)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

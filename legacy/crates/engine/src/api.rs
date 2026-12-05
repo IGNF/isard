@@ -209,24 +209,6 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         })
     }
 
-    /// Feature `index` of tile `node` of vector tile layer `id` (a picking's answer): its sublayer, source layer and
-    /// properties, read from the tile's source; None for a tile let go
-    ///
-    /// # Errors
-    ///
-    /// The source tile is malformed
-    pub fn vector_feature(
-        &mut self,
-        id: u32,
-        (node, index): (u32, u32),
-    ) -> Result<Option<(usize, isard_layers::vector_tiles::pick::PickedFeature)>, isard_layers::vector_tiles::mvt::Error>
-    {
-        match self.layers.scene_layer_mut::<VectorLayer>(id) {
-            Some(layer) => layer.feature(node, index),
-            None => Ok(None),
-        }
-    }
-
     /// Runs `f` on the features of feature layer `id` (lines, circles, fills, volumes: theirs; extrusions and vector
     /// tiles: those of batch or tile `key`, every one's without), `gpu` writing what they hold
     pub fn with_features(&mut self, id: u32, key: Option<u32>, mut f: impl FnMut(&mut Features)) {

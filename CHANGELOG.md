@@ -384,6 +384,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   read are picking draws of the list (`TileFills` in `Pass::Pick`), on wgpu and now on Metal, in the style's order:
   wgpu's own pipeline and pass for them are gone, with its vector layer's `Deref` to the scene's.
 
+- A vector tile layer's tasks held by the layer (`isard_layers::vector_tiles::layer::VectorTileTasks`: its `Tasks`
+  host, the style's versions, the tiles to restyle, a frame's work dispatched from each node's key and whether its
+  source tile is held); the legacy engine's `VectorTileTasks` is gone. What a host asks of the vector layers is one
+  trait implemented for the map (`isard_engine::vector_tiles::VectorTileMap`): the native application's `MapTarget`
+  lost its five vector methods and their two implementations, wgpu's native-only vector methods are gone
+  (`Engine::vector_tiles` instead), each host making only its layer. The source tile a tile is cut from is computed in
+  one place (`vector_tiles::source::source_tile`).
+
 ### Fixed
 
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between
