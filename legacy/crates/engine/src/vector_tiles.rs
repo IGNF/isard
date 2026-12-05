@@ -12,7 +12,7 @@
 //! (`vector_tile_failed`) and asked for again after a pause.
 //!
 //! The layer's state (its style, its tasks: `isard_layers::vector_tiles::layer::VectorTileTasks`) is the domain's; what
-//! is left here (the per-layer maps, the streams, the frame steps' loops, the native host's `VectorTileMap`) goes to
+//! is left here (the per-layer maps, the streams, the frame steps' loops, what the hosts ask: `VectorTileMap`) goes to
 //! `isard-map` with slice 8 (`docs/contribute/target.md`).
 //!
 //! The camera's measure of a tile is still the former selection's (`isard_core::view::tiles::TileMeasure`), until the
