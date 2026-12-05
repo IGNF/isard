@@ -79,6 +79,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The navigation is `isard-map`'s (`isard_map::navigation`, slice 7.3): the user's gestures (drag, zoom at a point,
+  turns round a pivot), who placed the camera last, the relief it follows and its eye kept clear, characterized first
+  on the legacy code (`tests/fixtures/camera-trajectories.json`, `crates/domain/map/tests/navigation.rs`). It asks the
+  relief's altitude of the map (`isard_map::ground::Ground`) and the depth copy and the probes of the renderer
+  (`navigation::Probes`); one `Navigation::follow` before each frame replaces the copies of the page's and the native
+  app's hosts (the native app now gives the application's pitch and zoom back after the collisions, as the page did).
+  The camera's view is computed once per frame (`Navigation::update_views`) instead of three times.
+
 - How a view sees the Web Mercator tiles is `isard_map::camera::tiles`'s (slice 7.2): `TileId`, the relief's tops,
   `TileMeasure` and `StreamedTiles`, what the vector tiles' streaming traverses with (the engine's `TileView` is gone);
   the frustum is `isard_graphic_engine::streaming::Frustum` (`View::frustum`), its sphere test written once for the

@@ -51,10 +51,8 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
 
     fn apply_changes(&mut self) {
         self.map.frame += 1;
-        self.release_held();
-        self.follow_relief();
         // After the probes' answers: the top round the eye as fresh as it is
-        self.keep_eye_clear();
+        self.follow_camera();
         self.map.nav.update_views();
     }
 

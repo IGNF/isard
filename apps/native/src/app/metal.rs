@@ -15,8 +15,7 @@ use super::{Arrived, images};
 use isard_engine::host::native::{run_tasks, set_decoder, set_network};
 use isard_engine::layer::SceneLayer;
 use isard_engine::map::{FrameHooks, Layers, Map, Slot, Step};
-use isard_engine::navigation::Ground;
-use isard_engine::probe::{CameraProbes, Probe, SIDE, Solid};
+use isard_engine::probe::{Probe, SIDE, Solid};
 use isard_engine::raster::{DrawContext, RasterOptions, RasterSource, terrain_geoid, terrain_levels};
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::draw::Resources;
@@ -24,7 +23,6 @@ use isard_graphic_engine::renderer::frame::{Scene, Targets, depth_node, walk};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
 use isard_map::camera::View as CameraView;
-use isard_map::camera::tiles::ReliefTops;
 use isard_metal::draw::Renderer;
 use isard_metal::raster::HostImages;
 use isard_rhi::memory::{Gpu, Image, TargetFormat};
@@ -127,7 +125,26 @@ macro_rules! relief {
     ($drawing:expr) => {
         Relief {
             terrain: &$drawing.map.terrain,
-            copy: Some((&$drawing.depth_copy, $drawing.renderer.memory(), $drawing.ratio)),
+        }
+    };
+}
+
+/// What the camera asks of what was drawn (`isard_engine::probe::CameraProbes`), borrowing only the fields it uses.
+/// `probe`: `Some(&mut drawing.probe)` in a frame or a gesture, `None` for a question outside them, which reads the
+/// depth copy alone
+macro_rules! probes {
+    ($drawing:expr, $probe:expr) => {
+        isard_engine::probe::CameraProbes {
+            depth: (&$drawing.depth_copy, $drawing.renderer.memory(), $drawing.ratio),
+            probe: $probe,
+            now: $drawing.now,
+            redraw: &*$drawing.redraw,
+            carries_ground: $drawing
+                .map
+                .layers
+                .iter()
+                .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.carries_ground())),
+            tiles_loading: $drawing.map.tiles_loading,
         }
     };
 }
@@ -348,9 +365,9 @@ impl ApplicationHandler<Arrived> for App {
                 };
                 let at = glam::DVec2::new(running.cursor.0, running.cursor.1);
                 let drawing = &mut running.drawing;
-                let relief = relief!(drawing);
+                let (relief, probes) = (relief!(drawing), probes!(drawing, Some(&mut drawing.probe)));
 
-                drawing.map.nav.zoom_at(&relief, delta, at);
+                drawing.map.nav.zoom_at((&relief, &probes), delta, at);
                 running.window.request_redraw();
             }
             _ => {}
@@ -381,18 +398,22 @@ impl Running {
         }
 
         let drawing = &mut self.drawing;
-        let relief = relief!(drawing);
+        let (relief, probes) = (relief!(drawing), probes!(drawing, Some(&mut drawing.probe)));
+        let surfaces = (
+            &relief as &dyn isard_map::ground::Ground,
+            &probes as &dyn isard_map::navigation::Probes,
+        );
         let nav = &mut drawing.map.nav;
 
         match (before.as_slice(), self.touches.as_slice()) {
-            ([(_, from)], [(_, to)]) => nav.pan(&relief, *from, *to),
+            ([(_, from)], [(_, to)]) => nav.pan(surfaces, *from, *to),
             ([(_, a0), (_, b0)], [(_, a1), (_, b1)]) => {
                 let (middle0, middle1) = ((*a0 + *b0) / 2.0, (*a1 + *b1) / 2.0);
                 let (apart0, apart1) = (*b0 - *a0, *b1 - *a1);
 
-                nav.pan(&relief, middle0, middle1);
+                nav.pan(surfaces, middle0, middle1);
                 if apart0.length() > 0.0 && apart1.length() > 0.0 {
-                    nav.zoom_at(&relief, (apart1.length() / apart0.length()).log2(), middle1);
+                    nav.zoom_at(surfaces, (apart1.length() / apart0.length()).log2(), middle1);
                     nav.rotate(-apart1.angle_to(apart0).to_degrees(), 0.0);
                 }
             }
@@ -412,10 +433,10 @@ impl Running {
         match self.held {
             Some((MouseButton::Left, _)) => {
                 let drawing = &mut self.drawing;
-                let relief = relief!(drawing);
+                let (relief, probes) = (relief!(drawing), probes!(drawing, Some(&mut drawing.probe)));
 
                 drawing.map.nav.pan(
-                    &relief,
+                    (&relief, &probes),
                     glam::DVec2::new(from.0, from.1),
                     glam::DVec2::new(cursor.0, cursor.1),
                 );
@@ -507,7 +528,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
     }
 
     fn apply_changes(&mut self) {
-        self.follow_camera(self.now);
+        self.follow_camera();
         self.map.nav.update_views();
         self.map.frame += 1;
     }
@@ -947,23 +968,23 @@ impl Drawing {
         map.tiles_loading = loading;
     }
 
-    /// The camera before the frame: the probe drawn after the last frame read back (Metal's memory waits for it), a
-    /// frame asked for while it changes the camera's answers; its center down to the relief, its eye kept clear of the
-    /// relief and the buildings (`follow_relief`), the probes asked for what it measures
-    fn follow_camera(&mut self, now: f64) {
-        let mut probes = CameraProbes {
-            probe: &mut self.probe,
-            now,
-            redraw: &*self.redraw,
-            carries_ground: self
-                .map
-                .layers
-                .iter()
-                .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.carries_ground())),
-            tiles_loading: self.map.tiles_loading,
+    /// The camera before the frame (`Navigation::follow`): the application's pitch and zoom given back, the relief's
+    /// tops made again as finer relief comes in, its center down to the relief, its eye kept clear of the relief and
+    /// the buildings, the probes asked for what it measures
+    fn follow_camera(&mut self) {
+        let terrain = &self.map.terrain;
+        let tops = || {
+            terrain
+                .as_ref()
+                .map(|(source, exaggeration)| source.tops(*exaggeration))
+                .unwrap_or_default()
         };
+        let relief = terrain
+            .as_ref()
+            .map(|(source, _)| (source.generation(), &tops as &dyn Fn() -> _));
+        let (ground, mut probes) = (relief!(self), probes!(self, Some(&mut self.probe)));
 
-        follow_relief(&mut self.map, &mut probes);
+        self.map.nav.follow(&ground, &mut probes, relief);
     }
 
     /// The picking passes asked for since the last frame, drawn after this one from its `steps` and `view`
@@ -979,7 +1000,10 @@ impl Drawing {
                 .inspect_err(|e| isard_engine::host::warn(&format!("isard-native: the picking pass: {e}")))
                 .ok()
                 .flatten();
-            let ground = self.map.nav.ground_mercator(&relief!(self), at.0, at.1);
+            let ground = self
+                .map
+                .nav
+                .ground_mercator((&relief!(self), &probes!(self, None)), at.0, at.1);
 
             self.picks.put_back(id, Pick::Drawn { drawn, ground });
         }
@@ -1033,10 +1057,7 @@ impl Drawing {
     /// The next probe asked for (`Probe::next`), drawn after the frame of `view` from its `steps`: what of the solid
     /// scene it measures seen from it, into its target, a block round its middle read back (`Look::block`)
     fn run_probe(&mut self, (steps, view): (&[Step], &CameraView), now: f64) -> Result<(), String> {
-        let relief = Relief {
-            terrain: &self.map.terrain,
-            copy: None,
-        };
+        let relief = relief!(self);
         let center = self.map.nav.camera.center;
         let Some(look) = self
             .probe
@@ -1100,54 +1121,16 @@ impl Drawing {
     }
 }
 
-/// The camera's center down to the relief under it, the relief's tops made again as finer relief comes in (what the
-/// tiles' selection lifts them to)
-fn follow_relief(map: &mut MetalMap, probes: &mut CameraProbes<'_>) {
-    if let Some((terrain, exaggeration)) = &map.terrain
-        && terrain.generation() != map.nav.relief_followed
-    {
-        map.nav.relief_tops = ReliefTops::new(terrain.tops(*exaggeration));
-        map.nav.relief_followed = terrain.generation();
-    }
-
-    let relief = Relief {
-        terrain: &map.terrain,
-        copy: None,
-    };
-
-    map.nav.follow_relief(&relief, probes, map.terrain.is_some());
-    map.nav.keep_eye_clear(&relief, probes, map.terrain.is_some());
-}
-
-/// What the camera asks of the map about what it drew (`navigation::Ground`): the relief's tiles kept on the CPU, the
-/// last copy of the camera's depth (with the GPU's memory it is read back from, and the device pixels per CSS pixel)
+/// The relief's altitude the camera asks of the map (`isard_map::ground::Ground`), from its tiles kept on the CPU
 struct Relief<'a> {
     terrain: &'a Option<(RasterSource<()>, f32)>,
-    copy: Option<(
-        &'a RefCell<Option<DepthCopy>>,
-        &'a isard_rhi::metal::memory::Memory,
-        f64,
-    )>,
 }
 
-impl Ground for Relief<'_> {
+impl isard_map::ground::Ground for Relief<'_> {
     fn relief_at(&self, m: glam::DVec2) -> Option<f64> {
         let (source, exaggeration) = self.terrain.as_ref()?;
 
         source.altitude(m).map(|h| h * f64::from(*exaggeration))
-    }
-
-    fn depth_at(&self, x: f64, y: f64) -> Option<(f64, CameraView)> {
-        let (copy, gpu, ratio) = self.copy?;
-        let mut copy = copy.borrow_mut();
-        let copy = copy.as_mut()?;
-
-        // The copies read back since the last frame first (the frame that stopped the camera)
-        copy.poll(gpu);
-
-        let (depth, view) = copy.depth_at((x * ratio, y * ratio))?;
-
-        Some((depth, view.clone()))
     }
 }
 
@@ -1411,11 +1394,13 @@ impl MapTarget for Drawing {
         nav.held = None;
         nav.camera.first_person = None;
         nav.camera.set_view(lon, lat, zoom, pitch, bearing);
-        nav.control = isard_engine::navigation::Control::App;
+        nav.control = isard_map::navigation::Control::App;
     }
 
     fn ground_mercator(&self, x: f64, y: f64) -> Option<glam::DVec2> {
-        self.map.nav.ground_mercator(&relief!(self), x, y)
+        self.map
+            .nav
+            .ground_mercator((&relief!(self), &probes!(self, None)), x, y)
     }
 
     // The frame's whole GPU time, from its commands' own times (no part apart, unlike wgpu's timestamps)

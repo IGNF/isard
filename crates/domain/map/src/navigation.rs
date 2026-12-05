@@ -1,11 +1,13 @@
 //! The camera's state, without a GPU: where it stands and who placed it last, what its eye does not go through, the
 //! user's grab and pivot, the camera held off what is in the way, its last frames, a flight's destination preloaded,
-//! the relief it follows. The backend's engine holds it (`Navigation`) and moves the camera through it; what it asks of
-//! the GPU (the relief and the surfaces drawn under a point) stays the backend's.
+//! the relief it follows. The map holds it (`Navigation`) and moves the camera through it; it asks the relief's
+//! altitude of the map (`Ground`) and what was drawn of the renderer (`Probes`).
 
+use crate::camera::tiles::{ReliefTops, TileId};
+use crate::camera::{Camera, View};
+use crate::ground::Ground;
 use glam::DVec2;
-use isard_map::camera::tiles::ReliefTops;
-use isard_map::camera::{Camera, View};
+use std::collections::HashMap;
 
 /// Least height of the eye above the relief and the buildings by default (metres, `setCollisions`)
 pub const CLEARANCE: f64 = 2.0;
@@ -116,18 +118,6 @@ const AXIS_STEPS: usize = 8;
 const AXIS_TOLERANCE: f64 = 0.01;
 const AXIS_BISECTIONS: usize = 24;
 
-/// What the camera asks of the backend about what it drew, without waiting for the GPU: the relief kept on the CPU,
-/// and the copy of the scene's depth from the last frames (a backend's read back of it)
-pub trait Ground {
-    /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
-    /// the CPU; None without relief or before its tiles
-    fn relief_at(&self, m: DVec2) -> Option<f64>;
-
-    /// The depth (0 to 1) the last copy of the scene's depth holds under a screen point (CSS pixels), and the view it
-    /// was drawn from; None where nothing was drawn or before a copy
-    fn depth_at(&self, x: f64, y: f64) -> Option<(f64, View)>;
-}
-
 impl Navigation {
     /// Computes this frame's views once the camera has taken its changes: the camera's, and that of a flight's
     /// destination at the camera's size, its tiles loaded in advance
@@ -145,8 +135,8 @@ impl Navigation {
 
     /// What the last copy of the scene's depth holds under a screen point (CSS pixels): its Mercator position, its
     /// altitude and the relief's there (metres, exaggeration included); None where nothing was drawn
-    pub fn surface_point(&self, ground: &dyn Ground, x: f64, y: f64) -> Option<(DVec2, f64, f64)> {
-        let (depth, view) = ground.depth_at(x, y)?;
+    pub fn surface_point(&self, (ground, probes): Surfaces, x: f64, y: f64) -> Option<(DVec2, f64, f64)> {
+        let (depth, view) = probes.depth_at(x, y)?;
         let ndc = glam::DVec4::new(
             2.0 * x / self.camera.width - 1.0,
             1.0 - 2.0 * y / self.camera.height,
@@ -173,20 +163,20 @@ impl Navigation {
 
     /// Altitude of the ground grabbed at a screen point: the one grabbed by the last move if it ended there, else
     /// what is drawn under the point, else the center's
-    pub fn grabbed(&self, ground: &dyn Ground, at: DVec2) -> f64 {
+    pub fn grabbed(&self, surfaces: Surfaces, at: DVec2) -> f64 {
         match self.grab {
             Some((point, altitude)) if point == at => altitude,
             _ => self
-                .surface_point(ground, at.x, at.y)
+                .surface_point(surfaces, at.x, at.y)
                 .map_or(self.camera.elevation, |(_, altitude, _)| altitude),
         }
     }
 
     /// The Mercator position on the ground (the relief) under a screen point (CSS pixels), None above the horizon
-    pub fn ground_mercator(&self, ground: &dyn Ground, x: f64, y: f64) -> Option<DVec2> {
+    pub fn ground_mercator(&self, surfaces: Surfaces, x: f64, y: f64) -> Option<DVec2> {
         let altitude = self
-            .cpu_altitude(ground, x, y)
-            .or_else(|| self.surface_point(ground, x, y).map(|(_, altitude, _)| altitude))
+            .cpu_altitude(surfaces.0, x, y)
+            .or_else(|| self.surface_point(surfaces, x, y).map(|(_, altitude, _)| altitude))
             .unwrap_or(self.camera.elevation);
 
         self.camera.ground_at(&self.camera.view(), x, y, altitude)
@@ -201,12 +191,12 @@ impl Navigation {
 
     /// Drags the ground from one screen point to another (CSS pixels); in relief, the ground point grabbed stays
     /// under the cursor
-    pub fn pan(&mut self, ground: &dyn Ground, from: DVec2, to: DVec2) {
+    pub fn pan(&mut self, surfaces: Surfaces, from: DVec2, to: DVec2) {
         if !from.is_finite() || !to.is_finite() {
             return;
         }
 
-        let altitude = self.grabbed(ground, from);
+        let altitude = self.grabbed(surfaces, from);
 
         self.camera.pan_at(from, to, altitude);
         self.grab = Some((to, altitude));
@@ -214,7 +204,7 @@ impl Navigation {
     }
 
     /// Zooms by `delta` levels around a screen point (CSS pixels), which keeps the same ground point under it
-    pub fn zoom_at(&mut self, ground: &dyn Ground, delta: f64, at: DVec2) {
+    pub fn zoom_at(&mut self, surfaces: Surfaces, delta: f64, at: DVec2) {
         if !delta.is_finite() || !at.is_finite() {
             return;
         }
@@ -223,8 +213,8 @@ impl Navigation {
         let altitude = match self.grab {
             Some((point, altitude)) if point == at => altitude,
             _ => self
-                .cpu_altitude(ground, at.x, at.y)
-                .unwrap_or_else(|| self.grabbed(ground, at)),
+                .cpu_altitude(surfaces.0, at.x, at.y)
+                .unwrap_or_else(|| self.grabbed(surfaces, at)),
         };
 
         self.camera.zoom_at_altitude(delta, at, altitude);
@@ -249,8 +239,8 @@ impl Navigation {
 
     /// Sets the point the next turns and tilts go around (`rotate`): what is drawn under a screen point (CSS
     /// pixels). Returns whether something was drawn there; over nothing, the turns go around the center
-    pub fn set_pivot(&mut self, ground: &dyn Ground, x: f64, y: f64) -> bool {
-        self.pivot = self.surface_point(ground, x, y).map(|(m, altitude, _)| (m, altitude));
+    pub fn set_pivot(&mut self, surfaces: Surfaces, x: f64, y: f64) -> bool {
+        self.pivot = self.surface_point(surfaces, x, y).map(|(m, altitude, _)| (m, altitude));
 
         self.pivot.is_some()
     }
@@ -343,10 +333,15 @@ pub struct EyeTop {
     pub top: Option<f64>,
 }
 
-/// What the camera asks the backend to measure by drawing (its probes: the scene drawn looking down or along a line,
-/// read back a frame or two later). Each answer is the last measured, maybe for a camera of a frame or two before;
-/// asking again what changed asks for a frame
+/// What the navigation asks the renderer about what it drew, without waiting for the GPU: the copy of the scene's
+/// depth from the last frames, and its probes (the scene drawn looking down or along a line, read back a frame or two
+/// later). Each answer is the last measured, maybe for a camera of a frame or two before; asking again what changed
+/// asks for a frame
 pub trait Probes {
+    /// The depth (0 to 1) the last copy of the scene's depth holds under a screen point (CSS pixels), and the view it
+    /// was drawn from; None where nothing was drawn or before a copy
+    fn depth_at(&self, x: f64, y: f64) -> Option<(f64, View)>;
+
     /// Without relief, the altitude of the meshes' floor under `center` (Mercator: the street between their roofs);
     /// None without a layer carrying its own ground (3D Tiles) or before a first answer
     fn under_center(&mut self, center: DVec2) -> Option<f64>;
@@ -359,6 +354,13 @@ pub trait Probes {
     /// answer
     fn top_round_eye(&mut self, at: DVec2, reach: f64) -> Option<EyeTop>;
 }
+
+/// What a gesture reads under a screen point: the relief's altitude (`Ground`) and the depth drawn (`Probes`)
+pub type Surfaces<'a> = (&'a dyn Ground, &'a dyn Probes);
+
+/// The relief a frame follows (`Navigation::follow`): its generation (a new one as finer tiles come in) and its
+/// highest ground per tile, asked for only when the generation changed
+pub type FollowedRelief<'a> = (u64, &'a dyn Fn() -> HashMap<TileId, f32>);
 
 /// The camera's key: its center, zoom, pitch and bearing, bit for bit (a frame whose camera has not moved)
 #[must_use]
@@ -391,6 +393,23 @@ impl Navigation {
         }
 
         now - self.moved_at < MOVING_MS
+    }
+
+    /// The camera before a frame, once the probes' answers are in: the pitch and zoom the application set given back
+    /// (`release_held`), the relief's tops made again if the relief changed (`relief`: its generation and its tops
+    /// per tile; None without relief), the center down to the ground (`follow_relief`), the eye kept clear
+    /// (`keep_eye_clear`)
+    pub fn follow(&mut self, ground: &dyn Ground, probes: &mut dyn Probes, relief: Option<FollowedRelief>) {
+        self.release_held();
+
+        let generation = relief.map_or(0, |(generation, _)| generation);
+
+        if generation != self.relief_followed || relief.is_none() != self.relief_tops.is_empty() {
+            self.relief_tops = ReliefTops::new(relief.map(|(_, tops)| tops()).unwrap_or_default());
+        }
+        self.relief_followed = generation;
+        self.follow_relief(ground, probes, relief.is_some());
+        self.keep_eye_clear(ground, probes, relief.is_some());
     }
 
     /// The pitch and zoom the application set given back before a frame (`held`), the collisions applied again
@@ -538,16 +557,16 @@ mod tests {
         fn relief_at(&self, _: DVec2) -> Option<f64> {
             Some(100.0)
         }
-
-        fn depth_at(&self, _: f64, _: f64) -> Option<(f64, View)> {
-            None
-        }
     }
 
     /// The meshes' floor at 30 m under any center, nothing on the arm nor round the eye
     struct Floor;
 
     impl Probes for Floor {
+        fn depth_at(&self, _: f64, _: f64) -> Option<(f64, View)> {
+            None
+        }
+
         fn under_center(&mut self, _: DVec2) -> Option<f64> {
             Some(30.0)
         }
@@ -577,11 +596,11 @@ mod tests {
     fn zoom_keeps_the_ground_under_the_cursor() {
         let mut nav = navigation();
         let at = DVec2::new(600.0, 400.0);
-        let before = nav.ground_mercator(&Flat, at.x, at.y).unwrap();
+        let before = nav.ground_mercator((&Flat, &Floor), at.x, at.y).unwrap();
 
-        nav.zoom_at(&Flat, 1.5, at);
+        nav.zoom_at((&Flat, &Floor), 1.5, at);
 
-        let after = nav.ground_mercator(&Flat, at.x, at.y).unwrap();
+        let after = nav.ground_mercator((&Flat, &Floor), at.x, at.y).unwrap();
 
         assert!((after - before).length() < 1e-9, "{before} {after}");
         assert_eq!(nav.control, Control::User { base: None });
@@ -591,11 +610,11 @@ mod tests {
     fn pan_moves_the_grabbed_ground_to_the_cursor() {
         let mut nav = navigation();
         let (from, to) = (DVec2::new(300.0, 350.0), DVec2::new(500.0, 250.0));
-        let grabbed = nav.ground_mercator(&Flat, from.x, from.y).unwrap();
+        let grabbed = nav.ground_mercator((&Flat, &Floor), from.x, from.y).unwrap();
 
-        nav.pan(&Flat, from, to);
+        nav.pan((&Flat, &Floor), from, to);
 
-        let under = nav.ground_mercator(&Flat, to.x, to.y).unwrap();
+        let under = nav.ground_mercator((&Flat, &Floor), to.x, to.y).unwrap();
 
         assert!((under - grabbed).length() < 1e-9, "{grabbed} {under}");
     }

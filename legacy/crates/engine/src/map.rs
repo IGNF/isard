@@ -5,10 +5,10 @@
 
 use crate::layer::LayerState;
 use crate::loading::{LoadingProfile, Memory, over_budget};
-use crate::navigation::Navigation;
 use crate::raster::{DrawContext, RasterSource, Uploads};
 use isard_graphic_engine::renderer::material::STACK;
 use isard_map::camera::tiles::TileId;
+use isard_map::navigation::Navigation;
 
 /// GPU memory the layers' tiles may hold at least, the raster pools taking the map's budget (bytes): a 3D Tiles layer
 /// shows its coarsest levels

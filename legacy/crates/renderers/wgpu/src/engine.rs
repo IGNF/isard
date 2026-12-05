@@ -80,46 +80,27 @@ struct Swipe {
 /// A layer of the map: the ground's raster sources, the layers over it (`isard_engine::map::Slot`)
 type Slot = isard_engine::map::Slot<dyn Layer, crate::render::layers::raster::caps::Caps>;
 
-/// What the camera asks of the engine about what it drew (`isard_engine::navigation::Ground`): the relief kept on the
-/// CPU, the copy of the scene's depth
+/// The relief's altitude the camera asks of the engine (`isard_map::ground::Ground`), from its tiles kept on the CPU
 struct EngineGround<'a> {
     terrain: &'a Option<(RasterSource, f32)>,
-    depth_copy: &'a RefCell<Option<isard_scene::depth_copy::DepthCopy>>,
-    memory: &'a isard_rhi::wgpu::memory::Memory,
-    pixel_ratio: f64,
 }
 
-/// The engine's ground (`EngineGround`), borrowing only the fields it reads: the camera's state (`nav`) stays free to
+/// The engine's ground (`EngineGround`), borrowing only the field it reads: the camera's state (`nav`) stays free to
 /// move by it
 macro_rules! ground {
     ($engine:expr) => {
         $crate::engine::EngineGround {
             terrain: &$engine.map.terrain,
-            depth_copy: &$engine.depth_copy,
-            memory: &$engine.shared.memory,
-            pixel_ratio: $engine.pixel_ratio,
         }
     };
 }
 pub(in crate::engine) use ground;
 
-impl isard_engine::navigation::Ground for EngineGround<'_> {
+impl isard_map::ground::Ground for EngineGround<'_> {
     fn relief_at(&self, m: DVec2) -> Option<f64> {
         let (source, exaggeration) = self.terrain.as_ref()?;
 
         source.altitude(m).map(|h| h * f64::from(*exaggeration))
-    }
-
-    fn depth_at(&self, x: f64, y: f64) -> Option<(f64, View)> {
-        // The copies mapped since the last frame read first (the frame that stopped the camera)
-        if let Some(copy) = self.depth_copy.borrow_mut().as_mut() {
-            copy.poll(self.memory);
-        }
-
-        let copy = self.depth_copy.borrow();
-        let (depth, view) = copy.as_ref()?.depth_at((x * self.pixel_ratio, y * self.pixel_ratio))?;
-
-        Some((depth, view.clone()))
     }
 }
 
@@ -524,10 +505,10 @@ impl Engine {
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
     /// the CPU: what the camera orbits; None without relief or before its tiles
     fn relief_at(&self, m: DVec2) -> Option<f64> {
-        isard_engine::navigation::Ground::relief_at(&self.ground_view(), m)
+        isard_map::ground::Ground::relief_at(&self.ground_view(), m)
     }
 
-    /// What the camera asks about what was drawn (`isard_engine::navigation::Ground`)
+    /// The relief's altitude the camera asks of the engine (`isard_map::ground::Ground`)
     fn ground_view(&self) -> EngineGround<'_> {
         ground!(self)
     }

@@ -18,7 +18,7 @@ impl Engine {
         self.map.nav.held = None;
         self.map.nav.camera.first_person = None;
         self.map.nav.camera.set_view(lon, lat, zoom, pitch, bearing);
-        self.map.nav.control = isard_engine::navigation::Control::App;
+        self.map.nav.control = isard_map::navigation::Control::App;
     }
 
     /// A street-level view: the eye `height` metres above the ground at `lon`, `lat` (degrees), looking `bearing`
@@ -39,7 +39,7 @@ impl Engine {
             height: finite(height, 1.7).max(0.0),
             fov: finite(fov, 75.0).clamp(10.0, 140.0).to_radians(),
         });
-        self.map.nav.control = isard_engine::navigation::Control::App;
+        self.map.nav.control = isard_map::navigation::Control::App;
         self.map.nav.held = None;
         (self.redraw)();
     }
@@ -82,17 +82,19 @@ impl Engine {
     /// Drags the ground from one screen point to another (CSS pixels); in relief, the ground point grabbed stays
     /// under the cursor
     pub fn pan(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {
-        let ground = ground!(self);
+        let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
 
-        self.map.nav.pan(&ground, DVec2::new(x0, y0), DVec2::new(x1, y1));
+        self.map
+            .nav
+            .pan((&ground, &probes), DVec2::new(x0, y0), DVec2::new(x1, y1));
     }
 
     /// Zooms by `delta` levels around a screen point (CSS pixels), which keeps the same ground point under it
     #[wasm_bindgen(js_name = zoomAt)]
     pub fn zoom_at(&mut self, delta: f64, x: f64, y: f64) {
-        let ground = ground!(self);
+        let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
 
-        self.map.nav.zoom_at(&ground, delta, DVec2::new(x, y));
+        self.map.nav.zoom_at((&ground, &probes), delta, DVec2::new(x, y));
     }
 
     /// Turns and tilts, in degrees: around the pivot if one is set (`setPivot`), else around the screen center
@@ -104,9 +106,9 @@ impl Engine {
     /// pixels). Returns whether something was drawn there; over nothing, the turns go around the center
     #[wasm_bindgen(js_name = setPivot)]
     pub fn set_pivot(&mut self, x: f64, y: f64) -> bool {
-        let ground = ground!(self);
+        let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
 
-        self.map.nav.set_pivot(&ground, x, y)
+        self.map.nav.set_pivot((&ground, &probes), x, y)
     }
 
     /// The turns go around the screen center again
@@ -181,49 +183,29 @@ impl Engine {
         (now, self.map.nav.moving(now))
     }
 
-    /// The camera onto the relief under its center; without relief, onto the meshes' floor there
-    /// (`surface_under_center`), at sea level over nothing (and before the relief's tiles)
-    pub(super) fn follow_relief(&mut self) {
-        let generation = self.map.terrain.as_ref().map_or(0, |(source, _)| source.generation());
+    /// The camera before a frame (`Navigation::follow`): the application's pitch and zoom given back, the relief's
+    /// tops made again as the relief changes, the center down to the ground, the eye kept clear
+    pub(super) fn follow_camera(&mut self) {
+        let terrain = &self.map.terrain;
+        let tops = || {
+            terrain
+                .as_ref()
+                .map(|(source, exaggeration)| source.tops(*exaggeration))
+                .unwrap_or_default()
+        };
+        let relief = terrain
+            .as_ref()
+            .map(|(source, _)| (source.generation(), &tops as &dyn Fn() -> _));
+        let (ground, mut probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
 
-        // The relief's tops per tile, what the selection lifts the tiles to, made again as the relief changes
-        if generation != self.map.nav.relief_followed
-            || self.map.terrain.is_none() != self.map.nav.relief_tops.is_empty()
-        {
-            self.map.nav.relief_tops = isard_map::camera::tiles::ReliefTops::new(
-                self.map
-                    .terrain
-                    .as_ref()
-                    .map(|(source, exaggeration)| source.tops(*exaggeration))
-                    .unwrap_or_default(),
-            );
-        }
-        self.map.nav.relief_followed = generation;
-
-        let relief = self.map.terrain.is_some();
-        let (ground, mut probes) = (ground!(self), probes!(self));
-
-        self.map.nav.follow_relief(&ground, &mut probes, relief);
-    }
-
-    /// The eye kept out of the relief and of the buildings (`setCollisions`), once the center has followed the
-    /// relief: above the relief under it (`Camera::keep_eye_above`, the camera tilted up), then before the first layer's
-    /// surface on its arm from the point it orbits (`hold_arm`)
-    pub(super) fn keep_eye_clear(&mut self) {
-        let relief = self.map.terrain.is_some();
-        let (ground, mut probes) = (ground!(self), probes!(self));
-
-        self.map.nav.keep_eye_clear(&ground, &mut probes, relief);
-    }
-
-    /// The pitch and zoom the application set given back before a frame (`held`), the collisions applied again
-    pub(super) fn release_held(&mut self) {
-        self.map.nav.release_held();
+        self.map.nav.follow(&ground, &mut probes, relief);
     }
 
     /// The Mercator position on the ground (the relief) under a screen point (CSS pixels), None above the horizon
     pub fn ground_mercator(&self, x: f64, y: f64) -> Option<glam::DVec2> {
-        self.map.nav.ground_mercator(&self.ground_view(), x, y)
+        self.map
+            .nav
+            .ground_mercator((&self.ground_view(), &probes!(self, None)), x, y)
     }
 }
 

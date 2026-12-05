@@ -22,7 +22,11 @@ impl Engine {
     #[wasm_bindgen(unchecked_return_type = "[lon: number, lat: number, height: number] | undefined")]
     #[must_use]
     pub fn surface(&self, x: f64, y: f64) -> JsValue {
-        let Some((m, altitude, ground)) = self.map.nav.surface_point(&self.ground_view(), x, y) else {
+        let Some((m, altitude, ground)) = self
+            .map
+            .nav
+            .surface_point((&self.ground_view(), &probes!(self, None)), x, y)
+        else {
             return JsValue::UNDEFINED;
         };
         let at = isard_geodesy::crs::lon_lat(m);
@@ -233,12 +237,14 @@ impl Engine {
     }
 }
 
-/// The camera's probes (`isard_engine::probe::CameraProbes`), borrowing only the fields they use: the camera's state
-/// (`nav`) stays free to move by them
+/// What the camera asks of what was drawn (`isard_engine::probe::CameraProbes`), borrowing only the fields it uses:
+/// the camera's state (`nav`) stays free to move by it. `probe`: `Some(&mut engine.probe)` in a frame or a gesture,
+/// `None` for a question outside them (`&self`), which reads the depth copy alone
 macro_rules! probes {
-    ($engine:expr) => {
+    ($engine:expr, $probe:expr) => {
         isard_engine::probe::CameraProbes {
-            probe: &mut $engine.probe,
+            depth: (&$engine.depth_copy, &$engine.shared.memory, $engine.pixel_ratio),
+            probe: $probe,
             now: $crate::host::now(),
             redraw: &*$engine.redraw,
             carries_ground: $engine.map.layers.iter().any(|(_, slot)| {

@@ -2451,16 +2451,12 @@ fn depth_copy() {
 fn probe_top() {
     use isard_engine::probe::{Look, Probe, SIDE};
 
-    /// Flat ground at 0, no copy of the depth
+    /// Flat ground at 0
     struct Flat;
 
-    impl isard_engine::navigation::Ground for Flat {
+    impl isard_map::ground::Ground for Flat {
         fn relief_at(&self, _: glam::DVec2) -> Option<f64> {
             Some(0.0)
-        }
-
-        fn depth_at(&self, _: f64, _: f64) -> Option<(f64, isard_map::camera::View)> {
-            None
         }
     }
 
