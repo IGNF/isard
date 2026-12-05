@@ -999,4 +999,292 @@ mod tests {
         assert!(grid.size > 0.0);
         assert_eq!((grid.cols, grid.rows), (1, 1));
     }
+
+    use isard_graphic_engine::spatial::{HAS_CONTENT, Node, SpatialTree};
+    use isard_graphic_engine::streaming::{Measure, Source, View};
+    use isard_layers::city::RoofMode;
+    use isard_layers::maplibre_style::Style;
+    use isard_layers::vector_tiles::packed::{Packed, pack};
+    use isard_layers::vector_tiles::prepare::prepare;
+    use isard_layers::vector_tiles::styles::TileAt;
+    use serde_json::{Value as Json, json};
+    use std::io::Read as _;
+
+    /// The repository's root
+    fn root() -> String {
+        format!("{}/../../..", env!("CARGO_MANIFEST_DIR"))
+    }
+
+    /// A recording of the visual tests (`tests/visual/fixtures/*.gz`), ungzipped
+    fn gunzipped(file: &str) -> Vec<u8> {
+        let raw = std::fs::read(format!("{}/{file}", root())).expect("a recording");
+        let mut out = Vec::new();
+
+        flate2::read::GzDecoder::new(raw.as_slice())
+            .read_to_end(&mut out)
+            .expect("gzipped");
+
+        out
+    }
+
+    /// A flat tree of one root a tile, every one in view and fine enough
+    struct Roots(u32);
+
+    impl Source for Roots {
+        fn roots(&self, out: &mut Vec<Node>) {
+            out.extend((0..self.0).map(|key| Node {
+                key: u64::from(key),
+                bounds: [0.0, 0.0, 0.0, 1.0],
+                error: 0.0,
+                flags: HAS_CONTENT,
+            }));
+        }
+
+        fn children(&self, _key: u64, _out: &mut Vec<Node>) {}
+    }
+
+    struct Everything;
+
+    impl View for Everything {
+        fn measure<C>(&self, _tree: &SpatialTree<C>, node: u32) -> Option<Measure> {
+            Some(Measure {
+                error: 0.0,
+                priority: f64::from(node),
+            })
+        }
+    }
+
+    /// The style layers of `style` drawn as geometry, as a style's text
+    fn drawn_layers(style: &str) -> Vec<Json> {
+        let style: Json = serde_json::from_slice(&gunzipped(style)).expect("style");
+
+        style["layers"]
+            .as_array()
+            .expect("layers")
+            .iter()
+            .filter(|l| ["fill", "line", "circle", "fill-extrusion"].contains(&l["type"].as_str().unwrap_or_default()))
+            .cloned()
+            .collect()
+    }
+
+    /// Tile `at` of `tile` (a recording of source tile `source`) cut under `style`, its prisms built or not, uploaded
+    fn tile(
+        gpu: &dyn Gpu,
+        (style, raised): (&Style, Vec<bool>),
+        (tile, source, at): (&str, [u32; 3], [u32; 3]),
+        prism: bool,
+    ) -> Tile {
+        let at = TileAt {
+            z: at[0] as u8,
+            x: at[1],
+            y: at[2],
+            source_max_zoom: source[0] as u8,
+            deepest: 18,
+            covered: &[],
+        };
+        let prepared = prepare(style, &gunzipped(tile), at, RoofMode::Data, prism).expect("a tile");
+        let words = pack(&prepared, None);
+        let packed = Packed::read(&words).expect("packed");
+        let ready = packed.ready().expect("ready");
+        let points = isard_graphic_engine::scene::points(packed.fill_points);
+        let fills = isard_layers::vector_tiles::mesh::TileFills {
+            polygons: isard_graphic_engine::scene::shapes::Polygons {
+                points: &points,
+                ring_start: packed.ring_start,
+                polygon_start: packed.polygon_start,
+            },
+            feature: packed.fill_feature,
+            start: packed.fill_start,
+            raised: &[],
+            tile: None,
+            roofs: isard_layers::city::extrusion::Roofs::default(),
+        };
+        let uploaded = isard_graphic_engine::renderer::tiles::UploadedTile::upload(gpu, &ready).expect("uploaded");
+
+        Tile::new(gpu, uploaded, (&fills, packed.sublayer), (ready.extent(), raised)).expect("a tile")
+    }
+
+    /// A layer of the style layers of `style` holding `tiles` in its nodes, drawn
+    fn layer(gpu: &dyn Gpu, style: &str, tiles: &[([u32; 3], [u32; 3], &str)], prism: bool) -> VectorLayer {
+        let drawn = drawn_layers(style);
+        let parsed = Style::parse(&Json::Array(drawn.clone()).to_string()).expect("a style");
+        let mut layer = VectorLayer::new(gpu);
+
+        let own: Vec<isard_layers::maplibre_style::json::Json> = drawn
+            .iter()
+            .map(|l| isard_layers::maplibre_style::json::Json::parse(&l.to_string()).expect("JSON"))
+            .collect();
+
+        layer.rules = isard_layers::vector_tiles::rules::rules(&own, &[]).expect("rules");
+
+        let mut contents: Vec<Option<Tile>> = tiles
+            .iter()
+            .map(|&(source, at, file)| Some(tile(gpu, (&parsed, layer.raised()), (file, source, at), prism)))
+            .collect();
+
+        while contents.iter().any(Option::is_some) {
+            layer
+                .streaming
+                .update(&Roots(tiles.len() as u32), &Everything, (true, false), 0.0);
+            for load in layer.streaming.take_work().load {
+                let content = contents[load.node as usize].take().expect("asked once");
+                let bytes = content.bytes();
+
+                assert!(layer.streaming.loaded(load.node, content, bytes).is_ok());
+            }
+        }
+        layer.streaming.show_loaded();
+        layer.show_drawn(1);
+
+        layer
+    }
+
+    /// `layer`'s draw list at `zoom`, its tiles' parts in view as `shown` (by node), over the relief or not; over the
+    /// relief, the lines of the tiles of `sorted` sorted by their parts (four buckets of each sublayer's pieces)
+    fn draws(layer: &mut VectorLayer, zoom: f64, relief: bool, shown: &[(bool, bool, bool)], sorted: &[u32]) -> Json {
+        layer.relief = relief;
+        layer.at = layer.rules.iter().map(|r| layer.rule_at(r, zoom)).collect();
+        for (node, &shown) in shown.iter().enumerate() {
+            let tile = layer.streaming.content_mut(node as u32).expect("a tile");
+
+            tile.shown = shown;
+            if sorted.contains(&(node as u32)) {
+                let buckets = tile
+                    .uploaded
+                    .line_ranges
+                    .iter()
+                    .map(|&(first, end)| {
+                        let quarter = (end - first) / 4;
+
+                        [0, 1, 2, 3].map(|k| {
+                            (
+                                first + k * quarter,
+                                if k == 3 { end - first - 3 * quarter } else { quarter },
+                            )
+                        })
+                    })
+                    .collect();
+
+                tile.sorted = Some((0, buckets));
+            }
+        }
+        layer.shows = layer
+            .at
+            .iter()
+            .enumerate()
+            .map(|(s, at)| {
+                let translucent = at.shows
+                    && matches!(at.kind, Kind::Line | Kind::Fill | Kind::Extrusion)
+                    && (at.opacity < 1.0 || layer.tiles().any(|(_, t)| t.translucent(s)));
+
+                (at.shows, translucent)
+            })
+            .collect();
+        layer.list_draws();
+
+        let list = &layer.list;
+        let draws: Vec<Json> = list
+            .draws()
+            .iter()
+            .map(|draw| {
+                let spans: Vec<[u32; 4]> = list
+                    .spans(draw)
+                    .iter()
+                    .map(|s| [s.first, s.end, s.vertices.0, s.vertices.1])
+                    .collect();
+
+                json!({
+                    "material": format!("{:?}", draw.material),
+                    "mesh": draw.mesh.0,
+                    "bindings": draw.bindings.0,
+                    "split": draw.split,
+                    "spans": spans,
+                })
+            })
+            .collect();
+        let parts: Vec<[usize; 4]> = layer
+            .parts
+            .iter()
+            .map(|[own, more]| [own.start, own.end, more.start, more.end])
+            .collect();
+
+        json!({ "passes": format!("{:?}", list.passes), "draws": draws, "parts": parts })
+    }
+
+    /// The draw lists of the characterization's cases, by name
+    fn cases() -> Json {
+        let gpu = isard_rhi::memory::Numbers::default();
+        let liberty = "tests/visual/fixtures/1ccbbe201f3da17e3387.gz";
+        let plan = "tests/visual/fixtures/ef7edac9aac7e5fdffd3.gz";
+        let positron = "tests/visual/fixtures/e313979dcb8dc34d5fa0.gz";
+        let paris = "tests/visual/fixtures/b2d19b54710781f19f62.gz";
+        let paris_plan = "tests/visual/fixtures/89b67950a7878321de96.gz";
+        let alps = "tests/visual/fixtures/e6f9d25cca85d76cdef3.gz";
+        let world = "tests/visual/fixtures/1bd82b99cb537302d8b6.gz";
+        let sea = "tests/visual/fixtures/061d47c20ed88a75358c.gz";
+        let source = [14, 8298, 5636];
+        let liberty_tiles = [
+            (source, source, paris),
+            (source, [16, 33194, 22546], paris),
+            (source, [18, 132_768, 90_176], paris),
+            ([12, 2123, 1474], [12, 2123, 1474], alps),
+        ];
+        let all = (true, true, true);
+        let mut flat = layer(&gpu, liberty, &liberty_tiles, false);
+        let mut relief = layer(&gpu, liberty, &liberty_tiles, true);
+        let mut plan = layer(
+            &gpu,
+            plan,
+            &[(source, source, paris_plan), (source, [18, 132_776, 90_184], paris_plan)],
+            true,
+        );
+        let mut empty = layer(
+            &gpu,
+            positron,
+            &[
+                ([1, 0, 0], [1, 0, 0], world),
+                ([1, 1, 0], [1, 1, 0], world),
+                ([14, 8320, 5945], [16, 33281, 23782], sea),
+            ],
+            false,
+        );
+
+        json!({
+            "Liberty, Paris and the Alps, flat, zoom 16, the Alps' lines alone in view":
+                draws(&mut flat, 16.0, false, &[all, all, all, (false, true, false)], &[]),
+            "Liberty, Paris and the Alps, flat, zoom 12.5": draws(&mut flat, 12.5, false, &[all; 4], &[]),
+            "Liberty, Paris and the Alps, relief, zoom 16, level 16's lines sorted":
+                draws(&mut relief, 16.0, true, &[all, all, (true, false, true), all], &[1]),
+            "PLAN IGN, Paris, relief, zoom 17.3": draws(&mut plan, 17.3, true, &[all; 2], &[]),
+            "Positron, the world and the sea, flat, zoom 16": draws(&mut empty, 16.0, false, &[all; 3], &[]),
+        })
+    }
+
+    /// The draw list against its characterization (`tests/fixtures/vector-draws.json`, recorded once on the list made
+    /// by the scene's layer before it moved to the graphic engine: `RECORD_VECTOR_DRAWS=1` records it again)
+    #[test]
+    fn the_draw_list_is_the_one_recorded() {
+        let path = format!("{}/tests/fixtures/vector-draws.json", root());
+        let cases = cases();
+
+        if std::env::var_os("RECORD_VECTOR_DRAWS").is_some() {
+            let fixture = json!({
+                "$comment": "The draw lists of a vector tile layer (draws, spans, parts) on the tiles of vector-tile-geometry.json, recorded once on the scene's list before it moved to the graphic engine. A characterization, never edited by hand",
+                "cases": cases,
+            });
+
+            std::fs::write(&path, serde_json::to_string_pretty(&fixture).expect("JSON") + "\n").expect("written");
+
+            return;
+        }
+
+        let fixture: Json = serde_json::from_str(&std::fs::read_to_string(&path).expect("fixture")).expect("JSON");
+
+        for (name, recorded) in fixture["cases"].as_object().expect("cases") {
+            assert!(
+                &cases[name] == recorded,
+                "{name}: the draw list differs from the one recorded"
+            );
+        }
+    }
 }

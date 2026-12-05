@@ -1076,6 +1076,7 @@ name = "isard-scene"
 version = "2.38.1"
 dependencies = [
  "bytemuck",
+ "flate2",
  "glam",
  "isard-core",
  "isard-data",
@@ -1086,6 +1087,7 @@ dependencies = [
  "isard-rhi",
  "isard-tiles3d",
  "isard-weather",
+ "serde_json",
 ]
 
 [[package]]
