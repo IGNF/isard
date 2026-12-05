@@ -82,7 +82,7 @@
     "./isard_tiles3d_bg.wasm": "./dist/isard_tiles3d_bg.wasm",
     "./isard_sog_bg.wasm": "./dist/isard_sog_bg.wasm",
     "./isard_draco_bg.wasm": "./dist/isard_draco_bg.wasm",
-    "./isard_basis_bg.wasm": "./dist/isard_basis_bg.wasm",
+    "./isard_ktx2_bg.wasm": "./dist/isard_ktx2_bg.wasm",
     "./isard_vector_tiles_bg.wasm": "./dist/isard_vector_tiles_bg.wasm",
     "./isard_grid_bg.wasm": "./dist/isard_grid_bg.wasm",
     "./isard_coordinate_grids_bg.wasm": "./dist/isard_coordinate_grids_bg.wasm",

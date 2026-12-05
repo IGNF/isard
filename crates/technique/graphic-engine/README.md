@@ -27,6 +27,7 @@ The backends walk the graph on their API today (`legacy/crates/renderers/wgpu`'s
 `legacy/crates/renderers/metal`'s `draw`): the frame function that drives both comes to `renderer` with the vector
 tiles' renderer (slice 5 of the migration).
 
-Features: `animation` (the rig read, else a model at rest), `draco`, `ktx2`. Its other modules (the rest of `scene`
+Features: `animation` (the rig read, else a model at rest), `draco`, `ktx2` (in the browser, each its own module:
+[`bindings/draco`](../../../bindings/draco/), [`bindings/ktx2`](../../../bindings/ktx2/)). Its other modules (the rest of `scene`
 and of `renderer`, `time`, and the other generic formats: SQLite) come here as they are ported: see
 [the target architecture](../../../docs/contribute/target.md).

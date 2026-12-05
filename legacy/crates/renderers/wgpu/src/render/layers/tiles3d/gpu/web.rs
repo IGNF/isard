@@ -211,8 +211,8 @@ pub fn bitmap_texture(up: &mut Upload, bitmap: web_sys::ImageBitmap) -> (wgpu::T
     (texture, bytes)
 }
 
-/// The format of a WebGL internal format the workers transcode to (`decoders.ts`: RGBA8, BC1, BC3, BC7, ETC1 as
-/// ETC2, ETC2, ASTC 4×4)
+/// The format of a WebGL internal format the workers transcode to (the KTX2 module, `bindings/ktx2`: RGBA8, BC1,
+/// BC3, BC7, ETC1 as ETC2, ETC2, ASTC 4×4)
 fn format_of(gl: u32) -> Option<wgpu::TextureFormat> {
     use wgpu::TextureFormat as F;
 

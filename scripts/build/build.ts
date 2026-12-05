@@ -69,17 +69,15 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
   },
   {
     name: 'isard_draco',
-    crate: 'isard_tiles3d',
-    cargo: ['-p', 'isard-tiles3d', '--features', 'module,draco'],
-    // Draco's decoder (draco-core, the native engine's too) left out of the 3D Tiles module
-    why: 'the 3D Tiles module with Draco geometry decoded, loaded with the first tile of Draco geometry',
+    crate: 'isard_bindings_draco',
+    cargo: ['-p', 'isard-bindings-draco'],
+    why: "Draco geometry decoded (isard-graphic-engine's draco-core, through bindings/draco), in the decoding workers, with the first tile that has some",
   },
   {
-    name: 'isard_basis',
-    crate: 'isard_tiles3d',
-    cargo: ['-p', 'isard-tiles3d', '--features', 'module,basis'],
-    // Basis Universal's transcoder (basisu, the native engine's too) left out of the 3D Tiles module
-    why: 'the 3D Tiles module with KTX2 images transcoded for the GPU, loaded with the first KTX2 image',
+    name: 'isard_ktx2',
+    crate: 'isard_bindings_ktx2',
+    cargo: ['-p', 'isard-bindings-ktx2'],
+    why: "KTX2 images transcoded for the GPU (isard-graphic-engine's basisu, through bindings/ktx2), in the decoding workers, with the first KTX2 image",
   },
   {
     name: 'isard_vector_tiles',

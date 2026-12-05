@@ -6,22 +6,26 @@
  * fetched by range requests and decoded by the point cloud module (the LAZ decoder), loaded with the first one. The
  * raster tiles whose edges the engine reads (the orthophotos padded with white) are decoded here with those edges.
  */
-import { type DecoderModules, decodeWithDraco, transcodeKtx2 } from '../decoding/decoders.ts';
-import type { WorkerReply, WorkerRequest } from '../decoding/protocol.ts';
+import type { DecoderModules, WorkerReply, WorkerRequest } from '../decoding/protocol.ts';
 import { fetchOk, httpError, request } from '../util/fetch.ts';
 import { readAtMost } from '../util/read.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
+import initDraco, { decodeDraco } from '../wasm/isard_draco.js';
+import initKtx2, { type TextureFormats, transcodeKtx2 } from '../wasm/isard_ktx2.js';
 import initPoints, { decodeCopc, decodeLazFile, decodePotree, readLidarHdTile } from '../wasm/isard_points.js';
 import initPotree, { decodePotree as decodeBrotliPotree } from '../wasm/isard_potree.js';
 import initSog, { decodeTile as decodeSog } from '../wasm/isard_sog.js';
-import type { DecodedPrimitive, TextureFormats } from '../wasm/isard_tiles3d.js';
+import type { DecodedPrimitive } from '../wasm/isard_tiles3d.js';
 import initTiles3d, { compressImage, decodeTile, dracoRequests, spzRequests } from '../wasm/isard_tiles3d.js';
 
 /** The 3D Tiles module: its URL, and its instance once loaded */
 let tiles3dUrl = '';
 let ready: Promise<unknown> | undefined;
-let decoders: DecoderModules = { draco: '', basis: '' };
+let decoders: DecoderModules = { draco: '', ktx2: '' };
+/** The Draco and KTX2 modules' instances, once loaded */
+let draco: Promise<unknown> | undefined;
+let ktx2: Promise<unknown> | undefined;
 let formats: TextureFormats = { astc: false, bptc: false, etc: false, s3tc: false };
 /** The SOG module (the 3D Tiles module with SOG's WebP images decoded): its URL, and its instance once loaded */
 let sogUrl = '';
@@ -57,6 +61,15 @@ const compressed = (bitmap: ImageBitmap): Pick<DecodedPrimitive, 'bitmap' | 'tex
 
   return { bitmap: null, texture };
 };
+
+/** A KTX2 image transcoded for the GPU by the KTX2 module, loaded with the first KTX2 image */
+const transcoded = async (image: Uint8Array) => {
+  ktx2 ??= initKtx2({ module_or_path: request(decoders.ktx2) });
+  await ktx2;
+
+  return transcodeKtx2(image, formats);
+};
+
 let points: Promise<unknown> | undefined;
 const controllers = new Map<number, AbortController>();
 
@@ -144,18 +157,21 @@ const load = async (
     const zip = bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4;
 
     sog ??= zip ? initSog({ module_or_path: request(sogUrl) }) : undefined;
-    // The SPZ streams of splats inflated, then the tile itself: by the Draco module with Draco geometry (it loads on
-    // first use), else by the 3D Tiles module
-    const draco = !zip && dracoRequests(bytes).length > 0;
+    // The SPZ streams of splats inflated and the Draco geometry decoded by the Draco module (loaded with the first
+    // tile that has some), then the tile itself by the 3D Tiles module
+    const requests = zip ? [] : dracoRequests(bytes);
     const streams = zip ? [] : spzRequests(bytes);
     const spz = streams.length > 0 ? await Promise.all(streams.map(gunzip)) : undefined;
     if (zip) await sog;
+    if (requests.length > 0) {
+      draco ??= initDraco({ module_or_path: request(decoders.draco) });
+      await draco;
+    }
 
-    const decodeHere = () =>
-      draco
-        ? decodeWithDraco(decoders, bytes, transform, yUp, spz, quantized)
-        : decodeTile(bytes, transform, yUp, undefined, spz, quantized);
-    const tile = zip ? decodeSog(bytes, transform, yUp, undefined, undefined, false) : await decodeHere();
+    const geometries = requests.length > 0 ? requests.map(decodeDraco) : undefined;
+    const tile = zip
+      ? decodeSog(bytes, transform, yUp, undefined, undefined, false)
+      : decodeTile(bytes, transform, yUp, geometries, spz, quantized);
 
     // An image shared by primitives (instanced meshes) is decoded once: the engine then shares its texture
     type Image = NonNullable<(typeof tile.primitives)[number]['image']>;
@@ -168,7 +184,7 @@ const load = async (
 
       const pending =
         mime === 'image/ktx2'
-          ? transcodeKtx2(decoders, formats, image).then((texture) => ({ bitmap: null, texture }))
+          ? transcoded(image).then((texture) => ({ bitmap: null, texture }))
           : createImageBitmap(new Blob([image], { type: mime ?? '' }), { premultiplyAlpha: 'none' }).then(
               (bitmap) => (compress && compressed(bitmap)) || { bitmap },
             );

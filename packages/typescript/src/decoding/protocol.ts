@@ -1,8 +1,16 @@
 /** Messages between the main thread and the decoding workers */
 
 import type { RequestRules } from '../util/requests.ts';
-import type { DecodedTile, TextureFormats } from '../wasm/isard_tiles3d.js';
-import type { DecoderModules } from './decoders.ts';
+import type { TextureFormats } from '../wasm/isard_ktx2.js';
+import type { DecodedTile } from '../wasm/isard_tiles3d.js';
+
+/** Where the decoding workers load the decoders' modules from (absolute URLs), each with the first tile that needs it */
+export interface DecoderModules {
+  /** The Draco module (`isard_draco_bg.wasm`, `bindings/draco`): a tile's Draco geometry decoded */
+  draco: string;
+  /** The KTX2 module (`isard_ktx2_bg.wasm`, `bindings/ktx2`): KTX2 images transcoded for the GPU */
+  ktx2: string;
+}
 
 /** A raster tile's image and its four edges' pixels: the top and bottom rows from the left, the left and right columns
  * from the top, `size` RGBA8 pixels each (`raster::blank::edges`) */

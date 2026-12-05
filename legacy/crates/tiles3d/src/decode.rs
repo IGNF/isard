@@ -1049,7 +1049,7 @@ mod tests {
 
     /// The Draco point cloud of the 3D Tiles samples, decoded here: its 1000 points, their colors and normals
     #[test]
-    #[cfg(feature = "draco")]
+    #[cfg(feature = "native")]
     fn a_draco_point_cloud_decodes() {
         let bytes = include_bytes!("../data/pointCloudDraco.pnts");
         let geometry = draco::decode(&draco_requests(bytes).unwrap()[0]).unwrap();

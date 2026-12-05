@@ -5,9 +5,9 @@
  */
 
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
-import type { DecodedTile, TextureFormats, TileLoaderLike } from '../wasm/isard_tiles3d.js';
-import type { DecoderModules } from './decoders.ts';
-import type { DecodedImage, WorkerReply, WorkerRequest } from './protocol.ts';
+import type { TextureFormats } from '../wasm/isard_ktx2.js';
+import type { DecodedTile, TileLoaderLike } from '../wasm/isard_tiles3d.js';
+import type { DecodedImage, DecoderModules, WorkerReply, WorkerRequest } from './protocol.ts';
 
 interface Pending {
   resolve: (result: DecodedTile | Uint8Array<ArrayBuffer> | DecodedImage) => void;

@@ -212,6 +212,31 @@ mock.module('../../src/wasm/isard_tiles3d.js', () => ({
 }));
 mock.module('../../src/wasm/isard_webgpu.js', bindings(GpuFakeEngine));
 
+/** The Draco and KTX2 modules of the workers (`isard_draco.js`, `isard_ktx2.js`), configurable per test */
+export const dracoWasm = {
+  init: mock(async (_input?: unknown) => ({})),
+  decodeDraco: mock((request: { mesh: number; primitive: number }): unknown => ({
+    mesh: request.mesh,
+    primitive: request.primitive,
+    positions: new Float32Array(9),
+  })),
+};
+export const ktx2Wasm = {
+  init: mock(async (_input?: unknown) => ({})),
+  transcodeKtx2: mock((_bytes: Uint8Array, _formats: unknown): unknown => ({
+    format: 0x83f0,
+    levels: [{ width: 4, height: 4, data: new Uint8Array(8) }],
+  })),
+};
+mock.module('../../src/wasm/isard_draco.js', () => ({
+  default: (input?: unknown) => dracoWasm.init(input),
+  decodeDraco: (request: { mesh: number; primitive: number }) => dracoWasm.decodeDraco(request),
+}));
+mock.module('../../src/wasm/isard_ktx2.js', () => ({
+  default: (input?: unknown) => ktx2Wasm.init(input),
+  transcodeKtx2: (bytes: Uint8Array, formats: unknown) => ktx2Wasm.transcodeKtx2(bytes, formats),
+}));
+
 /** The point cloud module of the workers, configurable per test */
 export const pointsWasm = {
   init: mock(async (_input?: unknown) => ({})),

@@ -55,16 +55,6 @@ export interface EncodedTile {
 }
 
 /**
- * A texture compressed for the GPU, transcoded (KTX2 / Basis Universal) or encoded (`compressImage`): a WebGL
- * internal format and its mip levels
- */
-export interface CompressedTexture {
-  /** WebGL internal format (compressed, or RGBA8 for a KTX2 image when the GPU supports none of the targets) */
-  format: number;
-  levels: { width: number; height: number; data: Uint8Array<ArrayBuffer> }[];
-}
-
-/**
  * A primitive ready for the GPU: its image decoded (bitmap) or transcoded (texture); primitives given the same bitmap
  * or texture object share one GPU texture
  */
@@ -73,7 +63,7 @@ export interface DecodedPrimitive {
   /** In 16 bits where the vertices fit (fewer than 65,536) */
   indices: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
   bitmap: ImageBitmap | null;
-  texture?: CompressedTexture;
+  texture?: import('./isard_ktx2.js').CompressedTexture;
   /** Base color factor of its material (RGBA 0-1), when not white */
   color?: Float32Array<ArrayBuffer>;
   /** The feature of each vertex, when the tile has features */
@@ -83,42 +73,6 @@ export interface DecodedPrimitive {
   /** Its morph targets' offsets and their set of weights (`EncodedPrimitive.morph`, `morphSet`) */
   morph?: Float32Array<ArrayBuffer>;
   morphSet?: number;
-}
-
-/**
- * A Draco-compressed primitive of a tile (`KHR_draco_mesh_compression`), or its points
- * (`3DTILES_draco_point_compression`), to decode with the Draco module
- */
-export interface DracoRequest {
-  mesh: number;
-  primitive: number;
-  data: Uint8Array<ArrayBuffer>;
-  /** Draco attribute ids */
-  position: number;
-  uv?: number;
-  color?: number;
-  normal?: number;
-  /** A point cloud: no triangles */
-  points?: boolean;
-}
-
-/** The Draco module's output for a request: positions, uv, colors and normals as stored, triangles (not for points) */
-export interface DracoGeometry {
-  mesh: number;
-  primitive: number;
-  positions: Float32Array;
-  uvs?: Float32Array;
-  indices?: Uint32Array;
-  colors?: Float32Array;
-  normals?: Float32Array;
-}
-
-/** Compressed texture formats supported by the GPU */
-export interface TextureFormats {
-  astc: boolean;
-  bptc: boolean;
-  etc: boolean;
-  s3tc: boolean;
 }
 
 /** A tile ready for the GPU, as the decoding workers deliver it */
@@ -183,7 +137,7 @@ export interface TileLoaderLike {
 "#;
 
 /// The Draco-compressed primitives of a tile, to decode before `decodeTile`
-#[wasm_bindgen(js_name = dracoRequests, unchecked_return_type = "DracoRequest[]")]
+#[wasm_bindgen(js_name = dracoRequests, unchecked_return_type = "import('./isard_draco.js').DracoRequest[]")]
 pub fn draco_requests(bytes: &[u8]) -> Result<Array, JsValue> {
     let out = Array::new();
 
@@ -230,7 +184,7 @@ pub fn spz_requests(bytes: &[u8]) -> Result<Array, JsValue> {
 /// An image's pixels (RGBA8, `width` × `height`) compressed for the GPU with its mip levels (`texture::compress`):
 /// `format` the WebGL internal format, BC1 (`0x83f0`) or ETC2 RGB (`0x9274`, in ETC1 blocks); undefined for an image
 /// with transparent pixels or sides that are not multiples of 4
-#[wasm_bindgen(js_name = compressImage, unchecked_return_type = "CompressedTexture | undefined")]
+#[wasm_bindgen(js_name = compressImage, unchecked_return_type = "import('./isard_ktx2.js').CompressedTexture | undefined")]
 pub fn compress_image(pixels: &[u8], width: u32, height: u32, format: u32) -> Result<JsValue, JsValue> {
     let block = match format {
         0x83f0 => texture::Block::Bc1,
@@ -328,64 +282,20 @@ fn draco_geometries(value: &JsValue) -> Result<Vec<draco::Geometry>, JsValue> {
 /// image?: Uint8Array, mime?: string, color?: Float32Array (the material's base color, when not white) }], points:
 /// [Uint8Array] (the points' vertices), splats: [Uint8Array] (the splats' vertices) }`.
 /// `transform`: the tile's world transform (16 numbers, column-major).
-/// `draco`: the decoded geometries of its Draco primitives (`dracoRequests`), if any; `spz`: its SPZ streams
+/// `draco`: the geometries of its Draco primitives (`dracoRequests`) decoded by the Draco module, if any; `spz`: its SPZ streams
 /// inflated (`spzRequests`), if any. `quantized`: its primitives' vertices in three words each, within the box and
 /// range of `quantization` (a 3D Tiles layer's; a model keeps f32: its skin and morph targets move them).
-/// A KTX2 image (Basis Universal) transcoded for the GPU (the KTX2 module, feature `basis`): `{ format, levels: [{
-/// width, height, data }] }`, `format` a WebGL constant, the best `formats` holds
-#[cfg(feature = "basis")]
-#[wasm_bindgen(js_name = transcodeKtx2, unchecked_return_type = "CompressedTexture")]
-pub fn transcode_ktx2(
-    bytes: &[u8],
-    #[wasm_bindgen(unchecked_param_type = "TextureFormats")] formats: &JsValue,
-) -> Result<Object, JsValue> {
-    let has = |name: &str| js_sys::Reflect::get(formats, &name.into()).is_ok_and(|v| v.is_truthy());
-    let formats = isard_graphic_engine::formats::ktx2::Formats {
-        astc: has("astc"),
-        bptc: has("bptc"),
-        etc: has("etc"),
-        s3tc: has("s3tc"),
-    };
-    let transcoded = isard_graphic_engine::formats::ktx2::transcode(bytes, formats)?;
-    let out = Object::new();
-    let levels = Array::new();
-
-    for level in &transcoded.levels {
-        let object = Object::new();
-
-        set(&object, "width", &level.width.into())?;
-        set(&object, "height", &level.height.into())?;
-        set(&object, "data", &Uint8Array::from(&level.data[..]))?;
-        levels.push(&object);
-    }
-    set(&out, "format", &gl_format(transcoded.format).into())?;
-    set(&out, "levels", &levels)?;
-
-    Ok(out)
-}
-
 #[wasm_bindgen(js_name = decodeTile, unchecked_return_type = "EncodedTile")]
 pub fn decode_tile(
     bytes: &[u8],
     transform: &[f64],
     y_up: bool,
-    #[wasm_bindgen(unchecked_param_type = "DracoGeometry[] | undefined")] draco: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "import('./isard_draco.js').DracoGeometry[] | undefined")] draco: &JsValue,
     #[wasm_bindgen(unchecked_param_type = "{ view: number; data: Uint8Array }[] | undefined")] spz: &JsValue,
     quantized: bool,
 ) -> Result<Object, JsValue> {
     let transform = DMat4::from_cols_slice(transform.get(..16).ok_or("transform: 16 numbers expected")?);
-    let geometry = draco_geometries(draco)?;
-    // The Draco module (feature `draco`): the tile's Draco geometry decoded here when not given
-    #[cfg(feature = "draco")]
-    let geometry = if geometry.is_empty() {
-        decode::draco_requests(bytes)?
-            .iter()
-            .map(draco::decode)
-            .collect::<Result<Vec<_>, _>>()?
-    } else {
-        geometry
-    };
-    let mesh = decode::decode(bytes, &transform, y_up, &geometry, &inflated(spz)?)?;
+    let mesh = decode::decode(bytes, &transform, y_up, &draco_geometries(draco)?, &inflated(spz)?)?;
     let out = Object::new();
 
     set(&out, "anchor", &Float64Array::from(&mesh.anchor.to_array()[..]))?;
@@ -436,29 +346,6 @@ pub fn decode_tile(
     }
 
     Ok(out)
-}
-
-/// The WebGL internal format of a transcoded format, as the page's `CompressedTexture::format` takes it
-#[cfg(feature = "basis")]
-const fn gl_format(format: isard_rhi::memory::BlockFormat) -> u32 {
-    use isard_rhi::memory::BlockFormat as Format;
-
-    match format {
-        // COMPRESSED_RGBA_ASTC_4x4_KHR
-        Format::Astc4x4 => 0x93b0,
-        // COMPRESSED_RGBA_BPTC_UNORM
-        Format::Bc7 => 0x8e8c,
-        // COMPRESSED_RGBA8_ETC2_EAC
-        Format::Etc2Rgba => 0x9278,
-        // COMPRESSED_RGB8_ETC2
-        Format::Etc2Rgb => 0x9274,
-        // COMPRESSED_RGBA_S3TC_DXT5_EXT
-        Format::Bc3 => 0x83f3,
-        // COMPRESSED_RGB_S3TC_DXT1_EXT
-        Format::Bc1 => 0x83f0,
-        // RGBA8
-        Format::Rgba8 => 0x8058,
-    }
 }
 
 /// Sets a property of a JavaScript object

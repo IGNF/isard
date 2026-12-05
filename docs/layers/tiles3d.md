@@ -303,7 +303,7 @@ the workers (`workers: false` decodes no SPZ).
 Meshes have ellipsoidal heights: over France, the IGN's relief (`terrain: 'ign'`) gets the French geoid height so
 that they sit on the ground (`geoid: true` does it for another model). Without relief, the camera settles on the mesh
 under its center (its lowest surface around it, the street rather than a roof): a mesh can be shown alone (`basemap: 'none'`), with no relief nor imagery to load under it.
-The Draco and KTX2 decoders are isard's own WebAssembly modules (`isard_draco_bg.wasm`, `isard_basis_bg.wasm`), served
+The Draco and KTX2 decoders are isard's own WebAssembly modules (`isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`), served
 with the package beside the 3D Tiles module and loaded by the workers with the first tile that needs one: no
 third-party request, nothing more in a Content Security Policy than `'wasm-unsafe-eval'`. A tileset without Draco nor
 KTX2 loads neither. They are the decoders of the native engine too: a tile shows the same in both.
