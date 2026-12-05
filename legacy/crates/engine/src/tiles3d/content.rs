@@ -6,8 +6,10 @@
 
 use super::Images;
 use crate::loading::Resident;
+#[cfg(not(target_arch = "wasm32"))]
+use isard_graphic_engine::renderer::images;
+use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_rhi::memory::Gpu;
-use isard_scene::city::meshes::Mesh as SceneMesh;
 use isard_scene::city::splats::SplatPiece;
 use isard_scene::city::tiles3d::Tile;
 use tiles3d::decode::Mesh;
@@ -37,7 +39,7 @@ pub struct TileContent {
 impl TileContent {
     /// A tile's content of `mesh` made in the GPU's memory, at frame `frame`
     #[must_use]
-    pub fn new(mesh: SceneMesh, frame: u64) -> Self {
+    pub fn new(mesh: UploadedMesh, frame: u64) -> Self {
         Self {
             tile: Tile::new(mesh),
             properties: None,
@@ -145,10 +147,8 @@ impl TileImage {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn tile_image(gpu: &dyn Gpu, image: &TileImage, compress: bool) -> Option<(isard_rhi::memory::Image, usize)> {
     let made = match image {
-        TileImage::Ktx2(bytes) => isard_scene::city::images::ktx2(gpu, bytes),
-        TileImage::Decoded(image) => {
-            isard_scene::city::images::decoded(gpu, image.pixels(), image.dimensions(), compress)
-        }
+        TileImage::Ktx2(bytes) => images::ktx2(gpu, bytes),
+        TileImage::Decoded(image) => images::decoded(gpu, image.pixels(), image.dimensions(), compress),
     };
 
     made.inspect_err(|e| crate::host::warn(&format!("3D Tiles: {e}"))).ok()
@@ -162,7 +162,7 @@ pub fn upload_mesh(gpu: &dyn Gpu, (mesh, images): (&Mesh, Images), (frame, compr
         .into_iter()
         .map(|image| tile_image(gpu, image.as_deref()?, compress))
         .collect();
-    let mut content = TileContent::new(SceneMesh::of_tile(gpu, mesh, images), frame);
+    let mut content = TileContent::new(tile_mesh(gpu, mesh, images), frame);
 
     content.properties = mesh.properties.clone().map(std::rc::Rc::new);
     for splats in &mesh.splats {
@@ -170,6 +170,20 @@ pub fn upload_mesh(gpu: &dyn Gpu, (mesh, images): (&Mesh, Images), (frame, compr
     }
 
     content
+}
+
+/// A tile decoded on this thread written into `gpu`'s memory, drawn at rest: its primitives quantized, its `images`
+/// made (one per `Mesh::images`, none where it could not be, and their bytes in the GPU's memory), its features'
+/// count, its points
+pub fn tile_mesh(gpu: &dyn Gpu, mesh: &Mesh, images: Vec<Option<(isard_rhi::memory::Image, usize)>>) -> UploadedMesh {
+    let features = mesh.properties.as_ref().map_or(0, |p| p.features.len());
+    let mut made = UploadedMesh::of_tile(gpu, (mesh.anchor, &mesh.primitives), images, features);
+
+    for points in &mesh.points {
+        made.add_points(gpu, &tiles3d::vertices::points(points));
+    }
+
+    made
 }
 
 /// The backend of a host drawing through the GPU's memory alone (natively: Metal, wgpu): its uploads `upload_mesh`,

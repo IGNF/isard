@@ -425,7 +425,7 @@ const MODEL_INSTANCE: [Attribute; 7] = [
     },
 ];
 
-/// A model's vertices, then its instances; and its vertices' features, or their skin (`tiles3d::vertices::skin`: their
+/// A model's vertices, then its instances; and its vertices' features, or their skin (`meshes::vertices::skin`: their
 /// palette entries, weights, feature)
 const MODEL_PLAIN: [VertexBuffer; 2] = [
     VertexBuffer {
@@ -543,7 +543,7 @@ const PLAIN_MODEL: ModelSteps = ModelSteps::of("vertex_plain");
 const FEATURED_MODEL: ModelSteps = ModelSteps::of("vertex");
 const SKINNED_MODEL: ModelSteps = ModelSteps::of("vertex_skinned");
 
-/// A 3D tile's quantized vertex (`tiles3d::vertices::QUANTIZED_STRIDE`): its position in the tile's box, its texture
+/// A 3D tile's quantized vertex (`meshes::vertices::QUANTIZED_STRIDE`): its position in the tile's box, its texture
 /// coordinates in their range
 const TILE_VERTEX: [Attribute; 2] = [
     Attribute {

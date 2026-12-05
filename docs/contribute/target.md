@@ -266,6 +266,14 @@ sublayers' rules and uniform slots from the camera's values given each frame (`T
 the scene's layer until slices 7, 9, 14, 15 and 17: which tiles are in view (`prepare_tiles`), the anchor and drape,
 the prisms and the pixels' colors over the relief, the feature tables and their uniforms.
 
+Done for decoded meshes (5 December 2026, step 3 of slice 19): a model's or a 3D tile's mesh is uploaded by
+`renderer::meshes` (`UploadedMesh::of_model`, `of_tile`, or primitive by primitive from a worker's arrays,
+`ReadyPrimitive`; the vertices' layouts in `meshes::vertices`) and its images by `renderer::images` (decoded, KTX2,
+or levels a worker transcoded: one path to `Gpu::compressed` on the web and natively), checked against
+`tests/fixtures/mesh-uploads.json`. A tile keeps its `UploadedMesh` as its content (the legacy engine's
+`TileContent` until slice 20), the models layer in its slot (step 4). The bitmaps the browser decodes stay copied by
+the wgpu backend (`copy_external_image_to_texture` has no port in `isard-rhi` yet).
+
 Step 7.4: a vector tile layer's tasks are the domain's (`isard_layers::vector_tiles::layer::VectorTileTasks`: the
 `Tasks` host, the style's version broadcast, the tiles asked under each version, those to restyle, the dispatch of a
 frame's work given each node's key and whether its source tile is held). The legacy engine keeps the per-layer maps

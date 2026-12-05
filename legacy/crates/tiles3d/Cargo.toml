@@ -58,7 +58,7 @@ workspace = true
 criterion.workspace = true
 # The uploads' characterization (`tests/uploads.rs`): a memory without a GPU that records them
 isard-rhi = { path = "../../../crates/systems/rhi", features = ["testing"] }
-isard-scene = { path = "../scene", features = ["ktx2"] }
+isard-graphic-engine = { path = "../../../crates/technique/graphic-engine", features = ["ktx2"] }
 
 [[bench]]
 name = "tiles3d"

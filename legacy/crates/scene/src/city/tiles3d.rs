@@ -2,11 +2,10 @@
 //! ones selected, then the stand-ins of those still loading, each by its level: `Stencil::Level`), a slot of uniforms
 //! a tile (its matrix worked out in f64 about its anchor, its drape, its handles in the picking pass), the layer's
 //! uniforms, and the draw list of their meshes, their points, then their Gaussian splats (`list_splats`: their sort and
-//! projection dispatched, `splats`). What a tile holds once loaded is a `meshes::Mesh` (its vertices quantized in the
+//! projection dispatched, `splats`). What a tile holds once loaded is an `isard_graphic_engine::renderer::meshes::UploadedMesh` (its vertices quantized in the
 //! tile's box), its features' colors and its splats (`Tile`). The tree, the selection and the loading are the layer's
 //! (`isard-wgpu`'s `tiles3d`).
 
-use super::meshes::Mesh;
 use super::splats::{BINS, SplatPiece};
 use crate::frame::Frame;
 use crate::overlay::{Drape, DrapeStyle};
@@ -14,6 +13,8 @@ use glam::DVec3;
 use isard_graphic_engine::renderer::compute::{Dispatch, DispatchList, KERNEL_GROUPS, Kernel, workgroups_of};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Pass, Passes};
 use isard_graphic_engine::renderer::material::ModelPart;
+use isard_graphic_engine::renderer::meshes::UploadedMesh;
+use isard_graphic_engine::renderer::meshes::vertices::Quantization;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image, Object, Table, TableFormat, TargetFormat};
 use isard_rhi::memory::{Group, Handle};
 
@@ -35,7 +36,7 @@ struct TileUniforms {
     local: [f32; 16],
     frame: [[f32; 4]; 4],
     own: [f32; 4],
-    /// The box and range its vertices are quantized in (`tiles3d::vertices::Quantization`): min x, y, z; the steps;
+    /// The box and range its vertices are quantized in (`Quantization`): min x, y, z; the steps;
     /// min u, v and their range
     quantized: [[f32; 4]; 3],
 }
@@ -54,7 +55,7 @@ struct LayerUniforms {
 
 /// The uniforms of a tile's quantization (`TileUniforms::quantized`); a tile without one is never drawn by these
 /// pipelines (a 3D Tiles layer's tiles are all quantized), the steps of 1 metre then
-fn quantized(q: Option<&tiles3d::vertices::Quantization>) -> [[f32; 4]; 3] {
+fn quantized(q: Option<&Quantization>) -> [[f32; 4]; 3] {
     q.map_or([[0.0; 4], [1.0, 1.0, 1.0, 0.0], [0.0, 0.0, 1.0, 1.0]], |q| {
         let [x, y, z] = q.min;
         let [sx, sy, sz] = q.step;
@@ -103,7 +104,7 @@ const fn piece_of(handle: Handle) -> (usize, usize) {
 /// A tile's content once loaded: its mesh and its features' colors
 pub struct Tile {
     /// Its primitives (quantized), textures and points, about its anchor
-    pub mesh: Mesh,
+    pub mesh: UploadedMesh,
     /// Its features' colors (`color_features`): a table of `feature_count` RGBA8 texels, and the version of the
     /// layer's colors it holds (0: none)
     pub colors: Option<(Table, u32)>,
@@ -114,7 +115,7 @@ pub struct Tile {
 impl Tile {
     /// A tile of `mesh`, its features in the layer's color
     #[must_use]
-    pub const fn new(mesh: Mesh) -> Self {
+    pub const fn new(mesh: UploadedMesh) -> Self {
         Self {
             mesh,
             colors: None,
@@ -690,22 +691,23 @@ impl TileDraws {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::city::meshes::PrimitiveBytes;
     use isard_graphic_engine::renderer::draw::Pass;
+    use isard_graphic_engine::renderer::meshes::ReadyPrimitive;
+    use isard_graphic_engine::renderer::meshes::vertices::QUANTIZED_STRIDE;
     use isard_rhi::memory::Numbers;
 
     /// A tile of `counts` primitives (indices each, none: an empty one), with features or not, and `points`
     fn tile(gpu: &Numbers, counts: &[u32], featured: bool, points: usize) -> Tile {
-        let mut mesh = Mesh::new(glam::DVec3::ZERO);
+        let mut mesh = UploadedMesh::new(glam::DVec3::ZERO);
 
         for &count in counts {
             let indices = vec![0u8; count as usize * 2];
             let feature = [0u8; 4];
 
-            mesh.add(
+            mesh.upload(
                 gpu,
-                PrimitiveBytes {
-                    vertices: &[0; tiles3d::vertices::QUANTIZED_STRIDE],
+                ReadyPrimitive {
+                    vertices: &[0; QUANTIZED_STRIDE],
                     indices: &indices,
                     short: true,
                     features: featured.then_some(feature.as_slice()),
@@ -729,10 +731,7 @@ mod tests {
             part: ModelPart::Seen,
         };
 
-        assert_eq!(
-            tile.vertices().buffers[0].stride as usize,
-            tiles3d::vertices::QUANTIZED_STRIDE
-        );
+        assert_eq!(tile.vertices().buffers[0].stride as usize, QUANTIZED_STRIDE);
         assert_eq!(
             Material::TilePoints.vertices().buffers[0].stride as usize,
             isard_lidar::points::STRIDE

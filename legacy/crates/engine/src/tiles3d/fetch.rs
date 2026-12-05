@@ -21,7 +21,7 @@ pub fn get_array(target: &JsValue, key: &str) -> js_sys::Array {
 
 /// Asks the worker pool for a tile; None if the loader cannot take it. `priority`: the Fetch Priority for the
 /// worker's download (`"high"`, `"low"`), a sixth argument a loader may ignore; `quantized`: its vertices quantized
-/// (`tiles3d::vertices::Quantization`, a 3D Tiles layer's tile), a seventh; `compressed`: its opaque images
+/// (`isard_graphic_engine::renderer::meshes::vertices::Quantization`, a 3D Tiles layer's tile), a seventh; `compressed`: its opaque images
 /// compressed for the GPU (`tiles3d::texture`), an eighth
 #[must_use]
 pub fn load_in_worker(

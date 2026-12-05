@@ -1,6 +1,6 @@
-//! What the uploads of a decoded mesh make in the GPU's memory, against their characterization
-//! (`tests/fixtures/mesh-uploads.json`, recorded once on the uploads `isard_scene::city::{meshes, images}` made before
-//! they moved to the graphic engine's `renderer::{meshes, images}`): each buffer's use, bytes and checksum, each
+//! What the uploads of a decoded mesh make in the GPU's memory (`isard_graphic_engine::renderer::{meshes, images}`),
+//! against their characterization (`tests/fixtures/mesh-uploads.json`, recorded once on the uploads
+//! `isard_scene::city::{meshes, images}` made before they moved to the graphic engine): each buffer's use, bytes and checksum, each
 //! image's format and mip levels, for real content — the Lille photomesh's tiles (b3dm, quantized glb, Draco, KTX2), a
 //! point cloud, models with morph targets, a skin and a texture — and for decoded images compressed or not. Here
 //! because 3D Tiles' decoding (legacy until slice 20) makes the meshes; the fixture stays at the root of
@@ -9,12 +9,12 @@
 #![cfg(feature = "native")]
 
 use glam::DMat4;
+use isard_graphic_engine::renderer::images;
+use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_rhi::memory::{
     ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, Gpu, Image, ImageLevel, Numbers, Read, Table,
     TableFormat, TargetFormat,
 };
-use isard_scene::city::images;
-use isard_scene::city::meshes::Mesh as UploadedMesh;
 use serde_json::{Value as Json, json};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -53,9 +53,9 @@ impl Recording {
 
 /// FNV-1a of `bytes`: the content of a buffer, in a few digits
 fn checksum(bytes: &[u8]) -> String {
-    let hash = bytes
-        .iter()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
 
     format!("{hash:016x}")
 }
@@ -188,7 +188,14 @@ fn decoded(file: &str) -> isard_tiles3d::decode::Mesh {
 /// An opaque image of `size` texels, or a translucent one, its texels varied
 fn rgba((width, height): (u32, u32), opaque: bool) -> Vec<u8> {
     (0..width * height)
-        .flat_map(|i| [(i * 7) as u8, (i * 13) as u8, (i * 29) as u8, if opaque { 255 } else { (i % 200) as u8 }])
+        .flat_map(|i| {
+            [
+                (i * 7) as u8,
+                (i * 13) as u8,
+                (i * 29) as u8,
+                if opaque { 255 } else { (i % 200) as u8 },
+            ]
+        })
         .collect()
 }
 
@@ -257,7 +264,13 @@ fn tile(file: &str, formats: BlockFormats, compress: bool) -> Json {
     let gpu = Recording::new(formats);
     let mesh = decoded(file);
     let images = mesh_images(&gpu, &mesh, compress);
-    let uploaded = UploadedMesh::of_tile(&gpu, &mesh, images);
+    let features = mesh.properties.as_ref().map_or(0, |p| p.features.len());
+    let mut uploaded = UploadedMesh::of_tile(&gpu, (mesh.anchor, &mesh.primitives), images, features);
+
+    // As the engine adds them (`isard_engine::tiles3d::tile_mesh`)
+    for points in &mesh.points {
+        uploaded.add_points(&gpu, &isard_tiles3d::vertices::points(points));
+    }
 
     summary(&gpu, &uploaded)
 }
@@ -267,7 +280,8 @@ fn model(file: &str) -> Json {
     let gpu = Recording::new(DESKTOP);
     let mesh = decoded(file);
     let images = mesh_images(&gpu, &mesh, false);
-    let uploaded = UploadedMesh::of_decoded(&gpu, &mesh, images);
+    let features = mesh.properties.as_ref().map_or(0, |p| p.features.len());
+    let uploaded = UploadedMesh::of_model(&gpu, (mesh.anchor, &mesh.primitives), images, features);
 
     summary(&gpu, &uploaded)
 }
@@ -325,6 +339,9 @@ fn the_uploads_are_the_ones_recorded() {
 
     assert_eq!(recorded.len(), cases.as_object().map_or(0, serde_json::Map::len));
     for (name, recorded) in recorded {
-        assert!(&cases[name] == recorded, "{name}: the uploads differ from the ones recorded");
+        assert!(
+            &cases[name] == recorded,
+            "{name}: the uploads differ from the ones recorded"
+        );
     }
 }

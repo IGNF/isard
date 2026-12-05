@@ -79,6 +79,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A decoded mesh's uploads are the graphic engine's (`isard_graphic_engine::renderer::meshes` and `images`), one
+  implementation for the models and the 3D Tiles, natively and on the web: `UploadedMesh` (a model's primitives in
+  f32 with their skins and morph targets, a 3D tile's quantized in its box, 16-bit indices where they fit, its points)
+  and its images (decoded ones compressed in BC1 or ETC1 or RGBA8 mipmapped, KTX2 transcoded); the levels a worker
+  transcoded go through the GPU memory port's `compressed` like the native ones, no longer through wgpu's own copy.
+  The vertices' layouts (`meshes::vertices`: `Quantization`, interleaved, skin, morph offsets) moved from the 3D
+  Tiles crate, which calls them. Checked against `tests/fixtures/mesh-uploads.json` (buffers, checksums, image
+  formats and mip levels, recorded on the uploads before they moved). `isard_scene::city::{meshes, images}` deleted.
+
 - The Draco and KTX2 decoders are modules of their own on `isard-graphic-engine`, no longer versions of the 3D Tiles
   module: `isard_draco_bg.wasm` (`bindings/draco`, 104 KB gzipped instead of 190) decodes a tile's Draco geometry
   alone, the 3D Tiles module listing its requests and reading the tile with it, as CesiumJS and three.js do;
