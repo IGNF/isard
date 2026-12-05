@@ -58,7 +58,10 @@ const MODELS: [file: string, source: string][] = [
   ...DOWNLOADED.map(([file, path]): [string, string] => [file, khronos(path)]),
   ['BoxTextured_draco.glb', 'BoxTextured.glb compressed by glTF Transform draco()'],
   ['BoxTextured_meshopt.glb', 'BoxTextured.glb compressed by glTF Transform meshopt()'],
-  ['legacy/crates/tiles3d/data/lille_q.glb', 'a tile of the Lille photomesh (Métropole Européenne de Lille, 2020), quantized'],
+  [
+    'legacy/crates/tiles3d/data/lille_q.glb',
+    'a tile of the Lille photomesh (Métropole Européenne de Lille, 2020), quantized',
+  ],
   ['legacy/crates/tiles3d/data/lille_draco.glb', 'the same tile, Draco'],
   [
     'legacy/crates/tiles3d/data/lille_ktx2.glb',
@@ -114,11 +117,25 @@ const boundsOf = (values: number[], width: number): Bounds => {
   return [min, max];
 };
 
+/** A value of an array, an error when it is missing */
+const at = (values: ArrayLike<number>, index: number): number => {
+  const value = values[index];
+
+  if (value === undefined) {
+    throw new Error(`Missing value at index ${index} of ${values.length}`);
+  }
+
+  return value;
+};
+
+/** The first three numbers of an array as a point */
+const vec3 = (values: ArrayLike<number>): Vec3 => [at(values, 0), at(values, 1), at(values, 2)];
+
 /** A point through a column-major 4×4 matrix */
 const transformPoint = (m: ArrayLike<number>, [x, y, z]: Vec3): Vec3 => [
-  m[0] * x + m[4] * y + m[8] * z + m[12],
-  m[1] * x + m[5] * y + m[9] * z + m[13],
-  m[2] * x + m[6] * y + m[10] * z + m[14],
+  at(m, 0) * x + at(m, 4) * y + at(m, 8) * z + at(m, 12),
+  at(m, 1) * x + at(m, 5) * y + at(m, 9) * z + at(m, 13),
+  at(m, 2) * x + at(m, 6) * y + at(m, 10) * z + at(m, 14),
 ];
 
 /** A primitive's positions in the scene: its morph targets at their weights at rest, then its node's world matrix */
@@ -134,19 +151,23 @@ const scenePositions = (node: Node, primitive: Primitive): number[] => {
   const world = node.getWorldMatrix();
 
   return Array.from({ length: position.getCount() }, (_, i) => {
-    const p = position.getElement(i, []) as Vec3;
+    const moved = targets.reduce<Vec3>(
+      (p, target, t) => {
+        const offset = target.getAttribute('POSITION')?.getElement(i, []);
+        const weight = weights[t];
 
-    targets.forEach((target, t) => {
-      const offset = target.getAttribute('POSITION')?.getElement(i, []);
+        if (!offset || !weight) {
+          return p;
+        }
 
-      if (offset && weights[t]) {
-        p.forEach((_, k) => {
-          p[k] += offset[k] * weights[t];
-        });
-      }
-    });
+        const [ox, oy, oz] = vec3(offset);
 
-    return transformPoint(world, p);
+        return [p[0] + ox * weight, p[1] + oy * weight, p[2] + oz * weight];
+      },
+      vec3(position.getElement(i, [])),
+    );
+
+    return transformPoint(world, moved);
   }).flat();
 };
 
@@ -173,7 +194,7 @@ const transformedUvs = (uvs: number[], transform: Transform | null): number[] =>
       return [];
     }
 
-    const [u, v] = [uvs[i] * sx, uvs[i + 1] * sy];
+    const [u, v] = [at(uvs, i) * sx, at(uvs, i + 1) * sy];
 
     return [cos * u + sin * v + ox, -sin * u + cos * v + oy];
   });
