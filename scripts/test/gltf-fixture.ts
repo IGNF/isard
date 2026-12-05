@@ -1,5 +1,5 @@
 /**
- * Writes the glTF contract test's fixture, `tests/fixtures/gltf.json`, from the reference reader: glTF Transform
+ * Writes the glTF contract test's fixture, `crates/technique/graphic-engine/data/gltf.json`, from the reference reader: glTF Transform
  * (`@gltf-transform/core`, its extensions, Draco through `draco3dgltf`, meshopt through `meshoptimizer`). Never edited
  * by hand: run this again when a model or a summary changes.
  *
@@ -53,20 +53,14 @@ const DOWNLOADED = [
   ['BoxTextured.glb', 'BoxTextured/glTF-Binary/BoxTextured.glb'],
 ] as const;
 
-/** The models of the fixture: their file (in `data` unless a path is given) and where they come from */
+/** The models of the fixture: their file (in `data`) and where they come from */
 const MODELS: [file: string, source: string][] = [
   ...DOWNLOADED.map(([file, path]): [string, string] => [file, khronos(path)]),
   ['BoxTextured_draco.glb', 'BoxTextured.glb compressed by glTF Transform draco()'],
   ['BoxTextured_meshopt.glb', 'BoxTextured.glb compressed by glTF Transform meshopt()'],
-  [
-    'legacy/crates/tiles3d/data/lille_q.glb',
-    'a tile of the Lille photomesh (Métropole Européenne de Lille, 2020), quantized',
-  ],
-  ['legacy/crates/tiles3d/data/lille_draco.glb', 'the same tile, Draco'],
-  [
-    'legacy/crates/tiles3d/data/lille_ktx2.glb',
-    'the same tile, its image in KTX2 (with the 3D Tiles tests until they move)',
-  ],
+  ['lille_q.glb', 'a tile of the Lille photomesh (Métropole Européenne de Lille, 2020), quantized'],
+  ['lille_draco.glb', 'the same tile, Draco'],
+  ['lille_ktx2.glb', 'the same tile, its image in KTX2'],
   ['helix_points_meshopt.glb', 'points along a helix, meshopt'],
 ];
 
@@ -266,9 +260,7 @@ if (process.argv.includes('--download')) {
 const models = [];
 
 for (const [file, source] of MODELS) {
-  const path = file.includes('/') ? file : `${data}/${file}`;
-
-  models.push({ file: path, source, ...summary(await io.read(join(root, path))) });
+  models.push({ file, source, ...summary(await io.read(join(root, data, file))) });
 }
 
 const fixture = {
@@ -287,8 +279,8 @@ const fixture = {
   models,
 };
 
-const out = join(root, 'tests/fixtures/gltf.json');
+const out = join(root, 'crates/technique/graphic-engine/data/gltf.json');
 
 writeFileSync(out, `${JSON.stringify(fixture, null, 2)}\n`);
 await $`${join(root, 'node_modules/.bin/biome')} format --write ${out}`.quiet();
-console.log(`tests/fixtures/gltf.json: ${models.length} models`);
+console.log(`crates/technique/graphic-engine/data/gltf.json: ${models.length} models`);

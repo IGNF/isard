@@ -5,13 +5,9 @@
 use isard_graphic_engine::formats::gltf;
 use isard_graphic_engine::formats::ktx2::{Format, Formats, transcode};
 
-/// The KTX2 image of the Lille tile (`lille_ktx2.glb`, with the 3D Tiles tests), as `gltf::decode` lists it
+/// The KTX2 image of the Lille tile (`data/lille_ktx2.glb`), as `gltf::decode` lists it
 fn image() -> Vec<u8> {
-    let bytes = std::fs::read(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../legacy/crates/tiles3d/data/lille_ktx2.glb"
-    ))
-    .unwrap();
+    let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/data/lille_ktx2.glb")).unwrap();
     let mesh = gltf::decode(&bytes, &glam::DMat4::IDENTITY, &[], &[]).unwrap();
     let (bytes, mime) = &mesh.images[0];
 

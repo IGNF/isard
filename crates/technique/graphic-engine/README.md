@@ -7,7 +7,7 @@
 cargo test -p isard-graphic-engine --all-features   # tests/shaders.rs: every WGSL module validated as WebGPU takes
                                                     # it, translated to Metal's language and, on a Mac, compiled;
                                                     # tests/gltf.rs: the glTF decoder against glTF Transform
-                                                    # (tests/fixtures/gltf.json, bun scripts/test/gltf-fixture.ts)
+                                                    # (data/gltf.json, bun scripts/test/gltf-fixture.ts)
 cargo bench -p isard-graphic-engine --all-features  # benches/formats.rs: glTF (meshopt, Draco, KTX2), meshopt streams
 ```
 

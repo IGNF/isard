@@ -11,7 +11,7 @@
   },
   "models": [
     {
-      "file": "crates/technique/graphic-engine/data/Box.glb",
+      "file": "Box.glb",
       "source": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/Box/glTF-Binary/Box.glb",
       "triangles": [
         {
@@ -29,7 +29,7 @@
       "clips": []
     },
     {
-      "file": "crates/technique/graphic-engine/data/BoxInterleaved.glb",
+      "file": "BoxInterleaved.glb",
       "source": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/BoxInterleaved/glTF-Binary/BoxInterleaved.glb",
       "triangles": [
         {
@@ -47,7 +47,7 @@
       "clips": []
     },
     {
-      "file": "crates/technique/graphic-engine/data/SimpleSparseAccessor.glb",
+      "file": "SimpleSparseAccessor.glb",
       "source": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/SimpleSparseAccessor/glTF/SimpleSparseAccessor.gltf",
       "triangles": [
         {
@@ -65,7 +65,7 @@
       "clips": []
     },
     {
-      "file": "crates/technique/graphic-engine/data/MeshPrimitiveModes.glb",
+      "file": "MeshPrimitiveModes.glb",
       "source": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/MeshPrimitiveModes/glTF/MeshPrimitiveModes.gltf",
       "triangles": [
         {
@@ -106,7 +106,7 @@
       "clips": []
     },
     {
-      "file": "crates/technique/graphic-engine/data/TextureTransformTest.glb",
+      "file": "TextureTransformTest.glb",
       "source": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/TextureTransformTest/glTF/TextureTransformTest.gltf",
       "triangles": [
         {
@@ -235,7 +235,7 @@
       "clips": []
     },
     {
-      "file": "crates/technique/graphic-engine/data/RiggedSimple.glb",
+      "file": "RiggedSimple.glb",
       "source": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/RiggedSimple/glTF-Binary/RiggedSimple.glb",
       "triangles": [
         {
@@ -256,7 +256,7 @@
       "clips": ["Animation 0"]
     },
     {
-      "file": "crates/technique/graphic-engine/data/AnimatedMorphCube.glb",
+      "file": "AnimatedMorphCube.glb",
       "source": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/AnimatedMorphCube/glTF-Binary/AnimatedMorphCube.glb",
       "triangles": [
         {
@@ -277,7 +277,7 @@
       "clips": ["Square"]
     },
     {
-      "file": "crates/technique/graphic-engine/data/BoxTextured.glb",
+      "file": "BoxTextured.glb",
       "source": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/BoxTextured/glTF-Binary/BoxTextured.glb",
       "triangles": [
         {
@@ -295,7 +295,7 @@
       "clips": []
     },
     {
-      "file": "crates/technique/graphic-engine/data/BoxTextured_draco.glb",
+      "file": "BoxTextured_draco.glb",
       "source": "BoxTextured.glb compressed by glTF Transform draco()",
       "triangles": [
         {
@@ -313,7 +313,7 @@
       "clips": []
     },
     {
-      "file": "crates/technique/graphic-engine/data/BoxTextured_meshopt.glb",
+      "file": "BoxTextured_meshopt.glb",
       "source": "BoxTextured.glb compressed by glTF Transform meshopt()",
       "triangles": [
         {
@@ -331,7 +331,7 @@
       "clips": []
     },
     {
-      "file": "legacy/crates/tiles3d/data/lille_q.glb",
+      "file": "lille_q.glb",
       "source": "a tile of the Lille photomesh (Métropole Européenne de Lille, 2020), quantized",
       "triangles": [
         {
@@ -349,7 +349,7 @@
       "clips": []
     },
     {
-      "file": "legacy/crates/tiles3d/data/lille_draco.glb",
+      "file": "lille_draco.glb",
       "source": "the same tile, Draco",
       "triangles": [
         {
@@ -370,8 +370,8 @@
       "clips": []
     },
     {
-      "file": "legacy/crates/tiles3d/data/lille_ktx2.glb",
-      "source": "the same tile, its image in KTX2 (with the 3D Tiles tests until they move)",
+      "file": "lille_ktx2.glb",
+      "source": "the same tile, its image in KTX2",
       "triangles": [
         {
           "vertices": 59,
@@ -391,7 +391,7 @@
       "clips": []
     },
     {
-      "file": "crates/technique/graphic-engine/data/helix_points_meshopt.glb",
+      "file": "helix_points_meshopt.glb",
       "source": "points along a helix, meshopt",
       "triangles": [],
       "points": [

@@ -1,4 +1,4 @@
-//! The glTF decoder against the reference: the summaries of `tests/fixtures/gltf.json`, made by
+//! The glTF decoder against the reference: the summaries of `data/gltf.json`, made by
 //! `bun scripts/test/gltf-fixture.ts` from glTF Transform on Khronos sample models and tiles of the repository. Their
 //! Draco primitives decoded by `formats::draco`, their animations read (features `draco` and `animation`).
 
@@ -108,9 +108,8 @@ fn close(a: &Value, b: &Value, tolerance: f64, relative: f64) -> bool {
 
 #[test]
 fn decodes_as_gltf_transform_reads() {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../");
-    let fixture: Value =
-        serde_json::from_str(&std::fs::read_to_string(format!("{root}tests/fixtures/gltf.json")).unwrap()).unwrap();
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/data/");
+    let fixture: Value = serde_json::from_str(&std::fs::read_to_string(format!("{root}gltf.json")).unwrap()).unwrap();
     let tolerance = &fixture["tolerance"];
     let number = |key: &str| tolerance[key].as_f64().unwrap();
     let mut failures = Vec::new();
