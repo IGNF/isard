@@ -170,7 +170,7 @@ impl Engine {
     #[must_use]
     pub fn vector_tiles_drawn(&self, id: u32) -> Vec<u32> {
         self.layer::<VectorLayer>(id)
-            .map(|layer| layer.tiles.iter().map(|(key, _, _)| key).collect())
+            .map(|layer| layer.drawn().to_vec())
             .unwrap_or_default()
     }
 
@@ -178,14 +178,15 @@ impl Engine {
     #[wasm_bindgen(js_name = vectorTileKeys)]
     #[must_use]
     pub fn vector_tile_keys(&self, id: u32) -> Vec<u32> {
-        let Some(stream) = self.map.vector_tiles.get(&id) else {
+        let Some(layer) = self.layer::<VectorLayer>(id) else {
             return Vec::new();
         };
-        let tree = stream.streaming().tree();
+        let tree = layer.streaming.tree();
 
-        self.vector_tiles_drawn(id)
-            .into_iter()
-            .flat_map(|node| {
+        layer
+            .drawn()
+            .iter()
+            .flat_map(|&node| {
                 let (z, x, y) = isard_layers::vector_tiles::source::key_tile(tree.key(node));
 
                 [u32::from(z), x, y]

@@ -247,6 +247,16 @@ impl<L: LayerState + ?Sized, C> Layers<L, C> {
         layer.scene_mut()?.downcast_mut()
     }
 
+    /// The scene's layer of this id if it is a `T`, to read
+    #[must_use]
+    pub fn scene_layer<T: 'static>(&self, id: u32) -> Option<&T> {
+        let Some((_, Slot::Layer(layer))) = self.slots.iter().find(|(i, _)| *i == id) else {
+            return None;
+        };
+
+        layer.scene()?.downcast_ref()
+    }
+
     /// Removes a layer; what the others held of it let go (`LayerState::forget`)
     pub fn remove(&mut self, id: u32) {
         self.slots.retain(|(i, _)| *i != id);

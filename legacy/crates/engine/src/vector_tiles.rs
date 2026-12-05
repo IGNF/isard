@@ -1,7 +1,8 @@
 //! The tiles of a map's vector tile layers, streamed (`isard_graphic_engine::streaming`) over the tree of their source
-//! (`isard_layers::vector_tiles::source`): at each frame, the tiles the view wants, those drawn while others load (the
-//! scene's layer draws those and keeps the others on the GPU, `parked`), the tiles to download, to cancel and to let
-//! go. After the frame the engine hands that work to the layer's `Tasks` (`isard_system::ports::tasks`: the page's
+//! (`isard_layers::vector_tiles::source`), the tree and its tiles held by the scene's layer (`VectorLayer::streaming`,
+//! each tile the content of its node): at each frame, the tiles the view wants, those drawn while others load (the
+//! others kept on the GPU), the tiles to download, to cancel and to let go (freed once handed to the tasks, after the
+//! frame). After the frame the engine hands that work to the layer's `Tasks` (`isard_system::ports::tasks`: the page's
 //! workers, native threads; `dispatch_vector_tile_tasks`), the layer's style broadcast to them once
 //! (`set_vector_tile_layer`) and each task naming its tile and the style's version (`vector_tiles::task`). A change of
 //! the style (`set_vector_property`) is broadcast as a new version, its tiles restyled by tasks of their styles alone
@@ -23,8 +24,8 @@ use crate::map::Map;
 use glam::DMat4;
 use isard_core::view::camera::{ReliefTops, View};
 use isard_core::view::tiles::{GLOBE_MIN_Z, TileId, TileMeasure};
-use isard_graphic_engine::spatial::{HAS_CONTENT, SpatialTree};
-use isard_graphic_engine::streaming::{self, Measure, Streaming, Work};
+use isard_graphic_engine::spatial::SpatialTree;
+use isard_graphic_engine::streaming::{self, Measure, Work};
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::vector_tiles::layer::{Group, Restyle, VectorTileLayer};
 use isard_layers::vector_tiles::packed::Packed;
@@ -32,14 +33,9 @@ use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource, key_ti
 use isard_layers::vector_tiles::task::VectorTileTask;
 use isard_rhi::memory::Gpu;
 use isard_scene::cartography::vectors::VectorLayer;
+use isard_scene::cartography::vectors::tile::Tile;
 use isard_system::{Priority, Task, Tasks};
 use std::collections::HashMap;
-
-/// Memory of the vector tiles kept on the GPU out of view per layer (bytes): a pan back or a zoom out and in again
-/// shows them without a download. The former limit was 256 tiles (`PARKED_TILES`); the mesh of a Liberty tile of
-/// Paris (`tests/fixtures/vector-tile-geometry.json`) is 13.6 MB at level 14, 3.9 MB at 15, 0.9 MB at 16, 0.1 MB at
-/// 17 and under 0.13 MB at 18: 256 MB keeps some 256 tiles of a city's levels 16 to 18, where `vector-3d` draws
-pub const KEPT_BYTES: usize = 256 << 20;
 
 /// How a view sees the tiles of a vector source: the former selection's measure, a tile refined once it covers more
 /// than `REFINE_PIXELS` (its geometric error past one CSS pixel), the globe's first levels always split
@@ -62,21 +58,16 @@ impl streaming::View for TileView<'_> {
     }
 }
 
-/// A vector tile layer's streaming: its source, how far its tiles reach, the tree and what is left to do
+/// A vector tile layer's streaming: its source, how far its tiles reach and what is left to do (its tree is the
+/// scene layer's, `VectorLayer::streaming`)
 pub struct VectorTileStream {
     source: VectorTileSource,
     /// How far toward the horizon its tiles go, in the screen center's distances (the map's quality)
     reach: f64,
-    /// The tree, its contents still the scene layer's tiles (`VectorLayer::tiles`, `parked`) until step 7.1 of slice
-    /// 5 part 4 moves them into it
-    streaming: Streaming<()>,
     /// The view and the relief's tops the last traversal saw: the next one runs only if either changed
     seen: Option<(DMat4, ReliefTops)>,
-    /// The work not taken by the host yet
-    work: Work<()>,
-    /// The tiles the scene's layer kept out of view after the last update: fewer at the next one, the map's memory
-    /// budget let some go
-    parked: usize,
+    /// The work not taken by the host yet, with the tiles let go: freed when it is taken, after the frame
+    work: Work<Tile>,
 }
 
 impl VectorTileStream {
@@ -86,17 +77,17 @@ impl VectorTileStream {
         Self {
             source,
             reach,
-            streaming: Streaming::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES),
             seen: None,
             work: Work::default(),
-            parked: 0,
         }
     }
 
-    /// The streaming itself: its tree, the tiles wanted and drawn
-    #[must_use]
-    pub fn streaming(&self) -> &Streaming<()> {
-        &self.streaming
+    /// Adds `work` to what is left to do
+    fn keep(&mut self, work: Work<Tile>) {
+        self.work.load.extend(work.load);
+        self.work.cancel.extend(work.cancel);
+        self.work.unload.extend(work.unload);
+        self.work.released.extend(work.released);
     }
 
     /// Brings its tiles to `view` at `now` (ms) in `frame`, while the camera `moving` or not, its scene layer drawing
@@ -107,13 +98,6 @@ impl VectorTileStream {
         (view, tops): (&View, &ReliefTops),
         (frame, moving, now): (u64, bool, f64),
     ) -> Option<f64> {
-        // The tiles the map's memory budget unloaded from the GPU by itself: the host lets go of them too
-        if layer.parked.len() < self.parked {
-            for node in self.held_but_gone(layer) {
-                self.streaming.unload(node);
-            }
-        }
-
         let changed = self
             .seen
             .as_ref()
@@ -124,52 +108,12 @@ impl VectorTileStream {
         }
 
         let measure = TileView(TileMeasure::new(view, tops, self.reach));
-        let wake = self.streaming.update(&self.source, &measure, (changed, moving), now);
-        let work = self.streaming.take_work();
+        let wake = layer.streaming.update(&self.source, &measure, (changed, moving), now);
 
-        for &node in &work.unload {
-            layer.remove(node, false, 0);
-        }
-        self.show_drawn(layer, frame);
-        self.parked = layer.parked.len();
-        self.work.load.extend(work.load);
-        self.work.cancel.extend(work.cancel);
-        self.work.unload.extend(work.unload);
+        self.keep(layer.streaming.take_work());
+        layer.show_drawn(frame);
 
         wake
-    }
-
-    /// The tiles the scene's layer draws are those the streaming draws, the others kept on the GPU (`parked`)
-    fn show_drawn(&self, layer: &mut VectorLayer, frame: u64) {
-        let mut drawn = self.streaming.drawn().to_vec();
-
-        drawn.sort_unstable();
-
-        let hidden: Vec<u32> = layer
-            .tiles
-            .iter()
-            .map(|(key, _, _)| key)
-            .filter(|key| drawn.binary_search(key).is_err())
-            .collect();
-
-        for key in hidden {
-            layer.remove(key, true, frame);
-        }
-        for node in drawn {
-            layer.restore(node);
-        }
-    }
-
-    /// The tiles held for the streaming that the scene's layer no longer has (the map's memory budget unloaded them)
-    fn held_but_gone(&self, layer: &VectorLayer) -> Vec<u32> {
-        (0..self.streaming.tree().len() as u32)
-            .filter(|&node| {
-                self.streaming.holds(node)
-                    && self.streaming.tree().has(node, HAS_CONTENT)
-                    && !layer.tiles.contains(node)
-                    && !layer.parked.contains_key(&node)
-            })
-            .collect()
     }
 }
 
@@ -302,7 +246,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         let drawn = self
             .layers
             .scene_layer_mut::<VectorLayer>(id)
-            .map(|layer| layer.tiles.iter().map(|(key, _, _)| key).collect::<Vec<_>>())
+            .map(|layer| layer.drawn().to_vec())
             .unwrap_or_default();
         let waiting = self
             .arrived_vector_tiles
@@ -331,11 +275,14 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             let Some(host) = tasks.host.as_mut().filter(|_| version > 0) else {
                 continue;
             };
+            let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) else {
+                continue;
+            };
+            // The tiles let go of are freed here, after the frame that drew them last
             let work = std::mem::take(&mut stream.work);
-            let layer = self.layers.scene_layer_mut::<VectorLayer>(id);
             let task_of = |node: u32| VectorTileTask {
                 version,
-                key: stream.streaming.tree().key(node),
+                key: layer.streaming.tree().key(node),
                 deepest: stream.source.deepest,
                 prism,
                 with_source: false,
@@ -363,9 +310,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             }
             for load in work.load {
                 let task = task_of(load.node);
-                let kept = layer
-                    .as_ref()
-                    .is_some_and(|l| l.source_tile(task.source_tile(max_zoom)).is_some());
+                let kept = layer.source_tile(task.source_tile(max_zoom)).is_some();
 
                 tasks.asked_under.insert(load.node, version);
                 start(
@@ -424,7 +369,12 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     /// Whether vector tiles are on their way: asked of their tasks, or come and not uploaded yet
     #[must_use]
     pub fn vector_tiles_loading(&self) -> bool {
-        !self.arrived_vector_tiles.is_empty() || self.vector_tiles.values().any(|s| s.streaming.in_flight() > 0)
+        !self.arrived_vector_tiles.is_empty()
+            || self.vector_tiles.keys().any(|&id| {
+                self.layers
+                    .scene_layer::<VectorLayer>(id)
+                    .is_some_and(|layer| layer.streaming.in_flight() > 0)
+            })
     }
 
     /// Streams the tiles of vector tile layer `id` from `source`, `reach` center distances deep toward the horizon;
@@ -437,20 +387,17 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
 
         // Another source: another tree, whose nodes would take the former tiles for theirs
         if stream.source != source {
-            stream.streaming.release_all();
-
-            let work = stream.streaming.take_work();
-            let unloads = [std::mem::take(&mut stream.work.unload), work.unload.clone()].concat();
-            let cancels = [std::mem::take(&mut stream.work.cancel), work.cancel].concat();
-
             if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
-                for &node in &unloads {
-                    layer.remove(node, false, 0);
-                }
+                stream.keep(layer.new_tree());
             }
+
+            let work = std::mem::take(&mut stream.work);
+
             *stream = VectorTileStream::new(source, reach);
-            stream.work.cancel = cancels;
-            stream.work.unload = unloads;
+            stream.work = Work {
+                load: Vec::new(),
+                ..work
+            };
         }
         stream.reach = reach;
         stream.seen = None;
@@ -483,8 +430,8 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
 
     /// The tile `node` of vector tile layer `id` failed to come at `now` (ms): asked again after a pause
     pub fn vector_tile_failed(&mut self, id: u32, node: u32, now: f64) {
-        if let Some(stream) = self.vector_tiles.get_mut(&id) {
-            stream.streaming.failed(node, now);
+        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+            layer.streaming.failed(node, now);
         }
     }
 
@@ -492,9 +439,9 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     /// else dropped (cancelled meanwhile). A layer without streaming takes every tile
     #[must_use]
     pub fn awaits_vector_tile(&self, id: u32, node: u32) -> bool {
-        self.vector_tiles
-            .get(&id)
-            .is_none_or(|stream| stream.streaming.awaits(node))
+        self.layers
+            .scene_layer::<VectorLayer>(id)
+            .is_none_or(|layer| layer.streaming.awaits(node))
     }
 
     /// Tile `node` of vector tile layer `id` as its task prepared it (`vector_tiles::task::run`, packed with its source
@@ -552,8 +499,8 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             tasks.restyle.push(node);
         }
 
-        let source_tile = self.vector_tiles.get(&id).map_or([0; 3], |stream| {
-            let (z, x, y) = key_tile(stream.streaming.tree().key(node));
+        let source_tile = self.layers.scene_layer::<VectorLayer>(id).map_or([0; 3], |layer| {
+            let (z, x, y) = key_tile(layer.streaming.tree().key(node));
             let d = z.saturating_sub(max_zoom);
 
             [u32::from(z - d), x >> d, y >> d]
@@ -602,6 +549,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     /// asked for again. Whether tiles still wait
     pub fn install_vector_tiles(&mut self, gpu: &dyn Gpu, until: f64) -> bool {
         let mut first = true;
+        let mut installed = Vec::new();
 
         while first || crate::host::now() < until {
             let Some((id, node, tile)) = self.arrived_vector_tiles.pop_front() else {
@@ -610,7 +558,8 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
 
             first = false;
             match self.install_vector_tile(gpu, (id, node), tile) {
-                Ok(Installed::Yes | Installed::Dropped) => {}
+                Ok(Installed::Yes) => installed.push(id),
+                Ok(Installed::Dropped) => {}
                 Ok(Installed::Again) => self.vector_tile_failed(id, node, crate::host::now()),
                 Err(error) => {
                     crate::host::warn(&format!("isard: a vector tile not drawn: {error}"));
@@ -619,36 +568,31 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             }
         }
 
-        !self.arrived_vector_tiles.is_empty()
-    }
-
-    /// Tile `node` of vector tile layer `id` installed, holding `bytes` on the GPU
-    pub(crate) fn vector_tile_loaded(&mut self, id: u32, node: u32, bytes: usize) {
-        if let Some(stream) = self.vector_tiles.get_mut(&id) {
-            // Refused (no longer wanted): the scene layer's tile stays until the streaming lets it go
-            let _ = stream.streaming.loaded(node, (), bytes);
+        // Drawn by this frame, which streamed its tiles before their upload
+        installed.dedup();
+        for id in installed {
+            if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+                layer.streaming.show_loaded();
+                layer.show_drawn(self.frame);
+            }
         }
+
+        !self.arrived_vector_tiles.is_empty()
     }
 
     /// The tiles of vector tile layer `id` are out of date: all of them (`all`: cut again; those drawn stay until
     /// their new cut is there), or those kept out of view only (restyled: they would come back with the old style)
     fn forget_vector_tiles(&mut self, id: u32, all: bool) {
-        if let Some(stream) = self.vector_tiles.get_mut(&id) {
+        if let (Some(stream), Some(layer)) = (
+            self.vector_tiles.get_mut(&id),
+            self.layers.scene_layer_mut::<VectorLayer>(id),
+        ) {
             if all {
-                stream.streaming.invalidate();
+                layer.streaming.invalidate();
             } else {
-                stream.streaming.unload_kept();
+                layer.streaming.unload_kept();
             }
-
-            let work = stream.streaming.take_work();
-
-            if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
-                for &node in &work.unload {
-                    layer.remove(node, false, 0);
-                }
-            }
-            stream.work.cancel.extend(work.cancel);
-            stream.work.unload.extend(work.unload);
+            stream.keep(layer.streaming.take_work());
         }
     }
 }
@@ -657,6 +601,8 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
 mod tests {
     use super::*;
     use isard_core::view::camera::Camera;
+    use isard_graphic_engine::streaming::Streaming;
+    use isard_scene::cartography::vectors::KEPT_BYTES;
     use serde_json::Value as Json;
     use std::collections::HashMap;
 

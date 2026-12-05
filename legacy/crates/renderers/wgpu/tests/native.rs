@@ -1875,6 +1875,39 @@ fn set_vector_tile(
     );
 }
 
+/// The nodes vector tile layer `id` (its style set) asks for once the camera is at `zoom`, `pitch` and `bearing` over
+/// `CENTER`, in order: its source's levels 0 to 18 streamed, its tasks held by the test (none run), frames drawn until
+/// it asks. A test's tile given for one of them is drawn as the page's would be, its place its own
+fn asked_vector_tiles(engine: &mut Engine, id: u32, (zoom, pitch, bearing): (f64, f64, f64)) -> (HeldTasks, Vec<u32>) {
+    let tasks = HeldTasks::default();
+
+    engine.set_camera(CENTER.0, CENTER.1, zoom, pitch, bearing);
+    engine.set_vector_tile_tasks(id, Box::new(tasks.clone()));
+    engine.set_vector_tile_loading(id, 0, 18, f64::INFINITY);
+
+    let start = std::time::Instant::now();
+
+    while tasks.started.borrow().is_empty() && start.elapsed().as_secs_f64() < 5.0 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        run_tasks();
+        engine.render();
+    }
+
+    let mut nodes: Vec<u32> = tasks.started.borrow_mut().drain(..).map(|t| t.id).collect();
+
+    nodes.sort_unstable();
+
+    (tasks, nodes)
+}
+
+/// Answers each of `nodes` with a tile holding nothing, as a server's empty tile: the nodes a test asked for but gives
+/// no tile of its own, so that the layer is not left waiting on them
+fn give_empty_tiles(engine: &mut Engine, id: u32, nodes: &[u32]) {
+    for &node in nodes {
+        add_vector_tile(engine, (id, node), mercator_center(), &[]);
+    }
+}
+
 /// `vector_lines`' fill under the lines
 const LINES_GROUND: [Square; 1] = [((0.0, 0.0), 400.0, 0.0, [0.35, 0.5, 0.3, 1.0])];
 
@@ -1904,9 +1937,15 @@ fn add_vector_lines(engine: &mut Engine) -> u32 {
     );
 
     set_vector_style(engine, id, &style_layers(&LINE_SUBLAYERS));
+
+    let nodes = asked_vector_tiles(engine, id, (15.6, 55.0, 20.0)).1;
+    let node = nodes[0];
+
+    give_empty_tiles(engine, id, &nodes[1..]);
+
     set_vector_tile(
         engine,
-        (id, 0),
+        (id, node),
         &LINE_SUBLAYERS,
         (
             &fill.points,
@@ -1919,7 +1958,7 @@ fn add_vector_lines(engine: &mut Engine) -> u32 {
         &feature_sublayer,
         1.0 / fill.unit,
     );
-    set_vector_tile_styles(engine, id, 0, &styles.to_floats(), &[]);
+    set_vector_tile_styles(engine, id, node, &styles.to_floats(), &[]);
 
     id
 }
@@ -1939,7 +1978,6 @@ fn vector_lines() {
     };
 
     add_vector_lines(&mut engine);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -1980,9 +2018,15 @@ fn vector_fills_over_relief() {
     let fill = squares(mercator_center(), &shapes);
 
     set_vector_style(&mut engine, id, &style_layers(&[0]));
+
+    let nodes = asked_vector_tiles(&mut engine, id, (10.0, 70.0, 30.0)).1;
+    let node = nodes[0];
+
+    give_empty_tiles(&mut engine, id, &nodes[1..]);
+
     set_vector_tile(
         &mut engine,
-        (id, 0),
+        (id, node),
         &[0],
         (
             &fill.points,
@@ -1998,11 +2042,10 @@ fn vector_fills_over_relief() {
     set_vector_tile_styles(
         &mut engine,
         id,
-        0,
+        node,
         &vector_tile_styles(shapes.iter().map(|&(.., color)| vector_fill(color))).to_floats(),
         &[],
     );
-    engine.set_camera(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -2040,17 +2083,22 @@ fn vector_line_under_the_camera() {
 
     // An opaque line sublayer, its one feature
     set_vector_style(&mut engine, id, &style_layers(&[1]));
+
+    let nodes = asked_vector_tiles(&mut engine, id, (20.0, 60.0, 0.0)).1;
+    let node = nodes[0];
+
+    give_empty_tiles(&mut engine, id, &nodes[1..]);
+
     set_vector_tile(
         &mut engine,
-        (id, 0),
+        (id, node),
         &[1],
         (&[], &[0], &[0], &[], &[0, 0]),
         (&street, &[0, 2], &[0], &[0, 1]),
         &[0],
         1.0 / unit,
     );
-    set_vector_tile_styles(&mut engine, id, 0, &styles.to_floats(), &[]);
-    engine.set_camera(CENTER.0, CENTER.1, 20.0, 60.0, 0.0);
+    set_vector_tile_styles(&mut engine, id, node, &styles.to_floats(), &[]);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -2100,32 +2148,46 @@ fn a_vector_pick_keeps_its_tile_when_another_arrives_before_the_answer() {
 
     // The street alone, in tile 1
     set_vector_style(&mut engine, id, &style_layers(&[1]));
+
+    let nodes = asked_vector_tiles(&mut engine, id, (17.0, 0.0, 0.0)).1;
+
+    give_empty_tiles(&mut engine, id, &nodes[2..]);
+
     set_vector_tile(
         &mut engine,
-        (id, 1),
+        (id, nodes[1]),
         &[1],
         (&[], &[0], &[0], &[], &[0, 0]),
         (&street, &[0, 2], &[0], &[0, 1]),
         &[0],
         1.0 / unit,
     );
-    set_vector_tile_styles(&mut engine, id, 1, &vector_tile_styles([red]).to_floats(), &[]);
-    engine.set_camera(CENTER.0, CENTER.1, 17.0, 0.0, 0.0);
-    draw_loaded(&mut engine);
+    set_vector_tile_styles(&mut engine, id, nodes[1], &vector_tile_styles([red]).to_floats(), &[]);
+    // Tile 0 is still on its way: frames enough to draw tile 1, not until the layer is loaded
+    for _ in 0..QUIET {
+        run_tasks();
+        engine.render();
+    }
 
     let pick = engine.request_pick(f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0, Some(3.0), None);
 
     // Tile 0, ordered before it, arrives with two features before the answer
     set_vector_tile(
         &mut engine,
-        (id, 0),
+        (id, nodes[0]),
         &[1],
         (&[], &[0], &[0], &[], &[0, 0]),
         (&far, &[0, 2, 4], &[0, 1], &[0, 2]),
         &[0, 0],
         1.0 / unit,
     );
-    set_vector_tile_styles(&mut engine, id, 0, &vector_tile_styles([red, red]).to_floats(), &[]);
+    set_vector_tile_styles(
+        &mut engine,
+        id,
+        nodes[0],
+        &vector_tile_styles([red, red]).to_floats(),
+        &[],
+    );
 
     let answer = (0..FRAMES)
         .find_map(|_| {
@@ -2138,7 +2200,7 @@ fn a_vector_pick_keeps_its_tile_when_another_arrives_before_the_answer() {
         answer.hit,
         Some(Hit {
             layer: id,
-            node: Some(1),
+            node: Some(nodes[1]),
             index: 0
         })
     );
@@ -2421,9 +2483,13 @@ fn add_vector_blocks(engine: &mut Engine) -> u32 {
     let id = engine.add_vector_tiles().expect("a vector tile layer");
 
     set_vector_style(engine, id, &style_layers(&VECTOR_SUBLAYERS));
+
+    let nodes = asked_vector_tiles(engine, id, (15.6, 55.0, 20.0)).1;
+
     for key in 0..2 {
-        add_vector_tile(engine, (id, key), mercator_center(), &vector_tile(key));
+        add_vector_tile(engine, (id, nodes[key as usize]), mercator_center(), &vector_tile(key));
     }
+    give_empty_tiles(engine, id, &nodes[2..]);
     engine.set_facades(id, true);
 
     id
@@ -2451,10 +2517,13 @@ fn vector_tiles_past_the_upload_budget_ask_for_a_frame() {
     let id = engine.add_vector_tiles().expect("a vector tile layer");
 
     set_vector_style(&mut engine, id, &style_layers(&VECTOR_SUBLAYERS));
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
-    // Enough tiles that installing them all takes longer than a frame's budget (`UPLOAD_MS`)
-    for key in 0..128 {
-        add_vector_tile(&mut engine, (id, key), mercator_center(), &vector_tile(key % 2));
+
+    let (tasks, nodes) = asked_vector_tiles(&mut engine, id, (15.6, 55.0, 20.0));
+
+    // Each tile asked for answered with one of two full tiles: enough of them that installing them all takes longer
+    // than a frame's budget (`UPLOAD_MS`)
+    for &node in &nodes {
+        add_vector_tile(&mut engine, (id, node), mercator_center(), &vector_tile(node % 2));
     }
 
     // The page's frame loop: a frame only when one is asked for
@@ -2464,6 +2533,10 @@ fn vector_tiles_past_the_upload_budget_ask_for_a_frame() {
     while loading && frames < 1000 {
         asked.set(false);
         run_tasks();
+        let started: Vec<u32> = tasks.started.borrow_mut().drain(..).map(|task| task.id).collect();
+        for node in started {
+            add_vector_tile(&mut engine, (id, node), mercator_center(), &vector_tile(node % 2));
+        }
         loading = engine.render();
         frames += 1;
         if loading {

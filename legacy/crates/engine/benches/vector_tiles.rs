@@ -6,9 +6,10 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use isard_core::view::camera::{Camera, ReliefTops};
 use isard_core::view::tiles::{Previous, TileMeasure, select_lifted};
-use isard_engine::vector_tiles::{KEPT_BYTES, TileView};
+use isard_engine::vector_tiles::TileView;
 use isard_graphic_engine::streaming::Streaming;
 use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource};
+use isard_scene::cartography::vectors::KEPT_BYTES;
 use std::collections::HashMap;
 use std::hint::black_box;
 

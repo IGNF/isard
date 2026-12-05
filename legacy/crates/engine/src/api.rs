@@ -139,26 +139,23 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             roofs: Roofs::default(),
         };
 
-        layer.install(gpu, key, &ready, (&fills, packed.sublayer))?;
-        layer.set_points(
-            gpu,
-            key,
-            (packed.circle_points, packed.circle_feature, packed.circle_start),
-        );
-        layer.set_tile_features(
-            key,
-            isard_layers::vector_tiles::pick::TileFeatures {
-                source_tile,
-                source,
-                layer_names,
-                features: packed.features.to_vec(),
-            },
-        );
+        let mut content = layer.install(gpu, &ready, (&fills, packed.sublayer))?;
 
-        let bytes = layer.tile_bytes(key);
+        content.set_points(gpu, (packed.circle_points, packed.circle_feature, packed.circle_start));
+        content.features_read = Some(isard_layers::vector_tiles::pick::TileFeatures {
+            source_tile,
+            source,
+            layer_names,
+            features: packed.features.to_vec(),
+        });
 
+        let bytes = content.bytes();
+
+        // Its node's content from now on; dropped if no longer wanted
+        if layer.streaming.loaded(key, content, bytes).is_err() {
+            return Ok(Installed::Dropped);
+        }
         self.set_vector_tile_texels(gpu, (id, key), &texels);
-        self.vector_tile_loaded(id, key, bytes);
 
         Ok(Installed::Yes)
     }

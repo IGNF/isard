@@ -330,6 +330,15 @@ impl<C> Streaming<C> {
         Ok(())
     }
 
+    /// Draws at once the contents loaded since the last update, among the nodes it wanted (the traversal waits for the
+    /// next update): a host uploading its contents after the update draws each in the frame that uploads it
+    pub fn show_loaded(&mut self) {
+        if self.changed {
+            self.updates += 1;
+            self.choose_drawn();
+        }
+    }
+
     /// The content of `node` failed to load at `now` (ms): asked again after a pause, doubled at each failure in a
     /// row (`RETRY_FIRST_MS` to `RETRY_MAX_MS`); its loaded ancestor stands in meanwhile
     pub fn failed(&mut self, node: u32, now: f64) {
@@ -829,6 +838,9 @@ mod tests {
         assert_eq!(s.drawn(), [0u32; 0]);
 
         assert!(s.loaded(work.load[0].node, (), 10).is_ok());
+        // Drawn at once by the frame that uploads it, without waiting for the next update
+        s.show_loaded();
+        assert_eq!(tiles(&s, s.drawn()), [(2, 1, 1)]);
         s.update(&source, &view, (false, false), 1.0);
         assert_eq!(tiles(&s, s.drawn()), [(2, 1, 1)]);
         // Nothing asked twice

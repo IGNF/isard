@@ -5,7 +5,8 @@
 //! `isard-wgpu` the pixels' colors of the fills over the relief and the sorting of the lines by their parts.
 //!
 //! One layer holds the rules of the style layers drawn (its sublayers: `isard_data::style::layer::LayerRule`,
-//! evaluated at each frame's zoom) and the tiles (by key), each with the geometry of every sublayer, one after the
+//! evaluated at each frame's zoom) and its source's tree streamed (`isard_graphic_engine::streaming`), each node's
+//! content a tile (`content[node]` of the tree), each with the geometry of every sublayer, one after the
 //! other, and one feature table. A frame draws sublayer after sublayer, each over every tile in view, so that the style's order holds across the tiles: a
 //! translucent line sublayer takes one stencil reference for all its tiles, a fill sublayer in relief one shadow
 //! volume. Its sublayers' uniforms are in two buffers, a slot of `SLOT` bytes a sublayer, read at their offsets: the
@@ -13,6 +14,10 @@
 //! with the icon atlas of the patterns).
 //!
 //! The page clips the geometry to its tile: the tiles meet at their edges without overlapping. A tile is in `tile`.
+//!
+//! During the transition this layer holds the streaming of its tiles (`Streaming<Tile>`): the draw list it says names
+//! each tile's meshes by node, resolved at draw time, so the contents must be reachable from it. The content lives in
+//! its node and nothing of it in `isard-layers`; its final holder is `isard-map` (slice 8b).
 
 pub mod pixels;
 pub mod tile;
@@ -35,6 +40,7 @@ use isard_graphic_engine::renderer::material::PIECE_BYTES;
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::shapes;
 use isard_graphic_engine::scene::shapes::OwnedPolygons;
+use isard_graphic_engine::streaming::Streaming;
 use isard_layers::city::extrusion;
 use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_layers::vector_tiles::mesh::{TileFills, TilePiece};
@@ -43,9 +49,8 @@ use isard_layers::vector_tiles::style_layers::{
 };
 use isard_rhi::memory::{BufferUse, Gpu, Object, TableFormat};
 use isard_rhi::memory::{Group, Handle};
-use std::collections::HashMap;
 use std::ops::Range;
-use tile::{Tile, Tiles};
+use tile::Tile;
 
 /// Bytes of a sublayer's slot in the layer's uniform buffers (the offset alignment of uniform bindings)
 pub const SLOT: u64 = isard_rhi::memory::UNIFORM_SLOT as u64;
@@ -53,6 +58,11 @@ pub const SLOT: u64 = isard_rhi::memory::UNIFORM_SLOT as u64;
 const MAX_HEIGHT: f64 = 1000.0;
 /// How far the light of a lit street spreads past its width at night (CSS pixels)
 const STREET_GLOW_PX: f64 = 10.0;
+/// Memory of the vector tiles kept on the GPU out of view per layer (bytes): a pan back or a zoom out and in again
+/// shows them without a download. The former limit was 256 tiles (`PARKED_TILES`); the mesh of a Liberty tile of
+/// Paris (`tests/fixtures/vector-tile-geometry.json`) is 13.6 MB at level 14, 3.9 MB at 15, 0.9 MB at 16, 0.1 MB at
+/// 17 and under 0.13 MB at 18: 256 MB keeps some 256 tiles of a city's levels 16 to 18, where `vector-3d` draws
+pub const KEPT_BYTES: usize = 256 << 20;
 /// The side of the grid of a tile with no extent yet (no fill nor line: its points come after it)
 pub(crate) const EMPTY_SIZE: f64 = 1e-9;
 
@@ -130,9 +140,9 @@ pub struct ReadyTile<'a> {
     pub max: DVec2,
 }
 
-/// A layer of vector tiles drawn as geometry: its sublayers (the style layers), its tiles (by key), their uniforms,
-/// the draw list of a frame: a draw per sublayer and tile with something of it in view, its mesh the tile's handle,
-/// its bindings its slot of the sublayers' (`sublayer_bindings`)
+/// A layer of vector tiles drawn as geometry: its sublayers (the style layers), its source's tree and the tiles its
+/// nodes hold, their uniforms, the draw list of a frame: a draw per sublayer and tile with something of it in view,
+/// its mesh the tile's node (`Handle(node)`), its bindings its slot of the sublayers' (`sublayer_bindings`)
 #[expect(
     clippy::struct_excessive_bools,
     reason = "independent states of the layer: shown, draped, facades, drawn this frame, in relief"
@@ -146,12 +156,13 @@ pub struct VectorLayer {
     pub flat_draped: bool,
     /// Per sublayer, its rule at this frame's zoom, the layer's own state folded into whether it shows
     at: Vec<LayerAtZoom>,
-    /// The tiles, by key
-    pub tiles: Tiles,
-    /// Tiles out of view kept on the GPU (the streaming does not draw them: `isard_engine::vector_tiles`), with the
-    /// frame they left in: shown again at once if the view comes back to them (a zoom out and in again), let go past
-    /// the streaming's budget or, the least recent first, past the map's memory budget
-    pub parked: HashMap<u32, (Tile, u64)>,
+    /// Its source's tree, each node's tile in it, and which nodes the view wants (`isard_engine::vector_tiles`
+    /// brings it to each frame's view). The tiles out of view stay on the GPU, shown again at once if the view comes
+    /// back to them (a zoom out and in again), let go past the streaming's budget (`KEPT_BYTES`) or, the least recently
+    /// drawn first, past the map's memory budget
+    pub streaming: Streaming<Tile>,
+    /// The nodes drawn this frame, in order (the drawing's, the picking's numbers)
+    drawn: Vec<u32>,
     /// Its buildings' walls show their windows (`setFacades`)
     pub facades: bool,
     /// A raster layer draped on its buildings' roofs, or every face (`setDrape`)
@@ -215,8 +226,8 @@ impl VectorLayer {
             shown: true,
             flat_draped: false,
             at: Vec::new(),
-            tiles: Tiles::default(),
-            parked: HashMap::new(),
+            streaming: Streaming::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES),
+            drawn: Vec::new(),
             facades: false,
             drape: None,
             feature_slots: slots(gpu, capacity),
@@ -242,12 +253,69 @@ impl VectorLayer {
         self.rules.iter().map(|r| r.kind == Kind::Extrusion).collect()
     }
 
-    /// The feature tables of one tile, or of all
-    pub fn features(&mut self, key: Option<u32>) -> Vec<&mut Features> {
-        match key {
-            Some(key) => self.tiles.get_mut(key).map(|t| &mut t.features).into_iter().collect(),
-            None => self.tiles.values_mut().map(|t| &mut t.features).collect(),
+    /// The tiles drawn this frame, in order, each with its node
+    pub fn tiles(&self) -> impl Iterator<Item = (u32, &Tile)> + Clone {
+        self.drawn
+            .iter()
+            .filter_map(|&node| Some((node, self.streaming.content(node)?)))
+    }
+
+    /// The nodes drawn this frame, in order
+    #[must_use]
+    pub fn drawn(&self) -> &[u32] {
+        &self.drawn
+    }
+
+    /// The tiles drawn are those the streaming draws, from now on; `frame` the one they are drawn in (the map's
+    /// memory budget lets go of the tiles drawn the least recently first)
+    pub fn show_drawn(&mut self, frame: u64) {
+        self.drawn.clear();
+        self.drawn.extend_from_slice(self.streaming.drawn());
+        self.drawn.sort_unstable();
+        for &node in &self.drawn {
+            if let Some(tile) = self.streaming.content_mut(node) {
+                tile.drawn_in = frame;
+            }
         }
+    }
+
+    /// Another source: its tree let go (every request cancelled, every tile released), a new empty one in its place;
+    /// what the source's tasks and the GPU are left to do
+    pub fn new_tree(&mut self) -> isard_graphic_engine::streaming::Work<Tile> {
+        self.streaming.release_all();
+
+        let work = self.streaming.take_work();
+
+        self.streaming = Streaming::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES);
+        self.drawn.clear();
+
+        work
+    }
+
+    /// The tiles held but not drawn, each with its node: what the map's memory budget may let go of
+    pub fn kept(&self) -> impl Iterator<Item = (u32, &Tile)> {
+        (0..self.streaming.tree().len() as u32).filter_map(|node| {
+            let tile = self.streaming.content(node)?;
+
+            self.drawn.binary_search(&node).is_err().then_some((node, tile))
+        })
+    }
+
+    /// The feature tables of one tile, or of all those drawn
+    pub fn features(&mut self, key: Option<u32>) -> Vec<&mut Features> {
+        if let Some(key) = key {
+            return self
+                .streaming
+                .content_mut(key)
+                .map(|t| &mut t.features)
+                .into_iter()
+                .collect();
+        }
+
+        // The tiles drawn, in the order of their nodes
+        drawn_mut(&mut self.streaming, &self.drawn)
+            .map(|tile| &mut tile.features)
+            .collect()
     }
 
     /// Room for the sublayers' slots: larger buffers (twice as large as needed) when they have none (the groups
@@ -276,20 +344,13 @@ impl VectorLayer {
         tile.features_group(&self.feature_slots, s)
     }
 
-    /// GPU memory of its tiles, in view and kept (bytes): what the map's budget counts
+    /// GPU memory of its tiles, drawn and kept (bytes): what the map's budget counts
     #[must_use]
     pub fn bytes(&self) -> usize {
-        self.tiles
-            .values()
-            .chain(self.parked.values().map(|(tile, _)| tile))
+        (0..self.streaming.tree().len() as u32)
+            .filter_map(|node| self.streaming.content(node))
             .map(Tile::bytes)
             .sum()
-    }
-
-    /// GPU memory of tile `key` (bytes), 0 if it has none
-    #[must_use]
-    pub fn tile_bytes(&self, key: u32) -> usize {
-        self.tiles.by_key(key).map_or(0, Tile::bytes)
     }
 
     /// Whether it has blocks (it stands in the scene's depth)
@@ -324,17 +385,15 @@ impl VectorLayer {
     pub fn prepare(&mut self, frame: &Frame) -> bool {
         let zoom = frame.camera.zoom;
 
-        // The list made again: the handles of the tiles let go of since the last one can be given again
         self.list.clear(Passes::NONE);
         self.parts.clear();
-        self.tiles.release();
         // The list of the frame before refilled: no allocation a frame
         let mut at = std::mem::take(&mut self.at);
 
         at.clear();
         at.extend(self.rules.iter().map(|r| self.rule_at(r, zoom)));
         self.at = at;
-        self.draw = !self.tiles.is_empty() && self.at.iter().any(|at| at.shows);
+        self.draw = !self.drawn.is_empty() && self.at.iter().any(|at| at.shows);
         if !self.draw {
             return false;
         }
@@ -352,7 +411,7 @@ impl VectorLayer {
                 // A translucent color too (a feature's at either end of its tile's zooms): what overlaps shows through
                 let translucent = shows
                     && matches!(at.kind, Kind::Line | Kind::Fill | Kind::Extrusion)
-                    && (at.opacity < 1.0 || self.tiles.values().any(|t| t.translucent(s)));
+                    && (at.opacity < 1.0 || self.tiles().any(|(_, t)| t.translucent(s)));
 
                 (shows, translucent)
             })
@@ -369,7 +428,7 @@ impl VectorLayer {
     /// lists off the frame: `stages`), its sublayers' uniforms written
     pub fn finish(&mut self, frame: &Frame) {
         self.list_draws();
-        self.pixels = pixels::prepare(frame, self.pixels.take(), (&self.tiles, &self.varied, &self.eye_tiles));
+        self.pixels = pixels::prepare(frame, self.pixels.take(), (self.tiles(), &self.varied, &self.eye_tiles));
 
         let pixels = self.pixels.as_ref().map(pixels::ReliefPixels::colors);
 
@@ -403,7 +462,7 @@ impl VectorLayer {
                 at.kind == Kind::Fill
                     && !at.patterned
                     && at.shows
-                    && self.tiles.values().any(|t| {
+                    && self.tiles().any(|(_, t)| {
                         t.shown.0
                             && t.fill_ranges(s, true)[0].1 > t.fill_ranges(s, true)[0].0
                             && t.feature_ranges.get(s).is_some_and(|&r| t.features.colors_vary_in(r))
@@ -420,13 +479,17 @@ impl VectorLayer {
         let (eye, altitude) = isard_core::view::camera::Camera::stand(frame.view, frame.view.eye);
 
         self.eye_tiles.clear();
-        self.eye_tiles.extend(self.tiles.iter().filter_map(|(key, _, t)| {
-            let (min, max) = (t.grid.min, t.grid.min + DVec2::splat(t.grid.size));
+        let eye_tiles: Vec<u32> = self
+            .tiles()
+            .filter_map(|(key, t)| {
+                let (min, max) = (t.grid.min, t.grid.min + DVec2::splat(t.grid.size));
 
-            (t.shown.0 && eye.cmpge(min).all() && eye.cmple(max).all() && altitude <= t.heights.1).then_some(key)
-        }));
+                (t.shown.0 && eye.cmpge(min).all() && eye.cmple(max).all() && altitude <= t.heights.1).then_some(key)
+            })
+            .collect();
 
-        for tile in self.tiles.values_mut().filter(|t| t.shown.0) {
+        self.eye_tiles = eye_tiles;
+        for tile in drawn_mut(&mut self.streaming, &self.drawn).filter(|t| t.shown.0) {
             for &s in &self.varied {
                 let uniforms = size_of::<PixelUniforms>() as u64;
                 let Some(relief) = tile.relief_fill(frame.gpu, s, uniforms) else {
@@ -569,7 +632,12 @@ impl VectorLayer {
         let mut base = 0u32;
         let mut nodes = Vec::with_capacity(self.pick_nodes.0.len());
 
-        self.tiles.for_each_mut(|key, tile| {
+        for tile_node in &self.drawn {
+            let key = *tile_node;
+            let Some(tile) = self.streaming.content_mut(key) else {
+                continue;
+            };
+
             tile.overlay.pick_base = base;
             nodes.push((base, key));
             base = base.wrapping_add(tile.features.count as u32);
@@ -617,14 +685,14 @@ impl VectorLayer {
                     drape.filter(|_| blocks),
                 );
             }
-        });
+        }
         self.pick_nodes = isard_graphic_engine::renderer::picking::Nodes(nodes);
     }
 
     /// Whether sublayer `s` has fills to draw this frame
     #[must_use]
     pub fn has_fills(&self, s: usize) -> bool {
-        self.tiles.values().any(|t| {
+        self.tiles().any(|(_, t)| {
             let [(first, end), ..] = t.fill_ranges(s, self.relief);
 
             t.shown.0 && end > first
@@ -653,7 +721,9 @@ impl VectorLayer {
                 .map(|&(_, translucent)| translucent);
             let (own, outline) = (Handle(2 * s as u32), Handle(2 * s as u32 + 1));
             let lines = |list: &mut DrawList, material, slot| {
-                for (_, handle, tile) in self.tiles.iter() {
+                for (node, tile) in self.tiles() {
+                    let handle = Handle(node);
+
                     list.push_spans(material, (handle, slot), self.line_spans(tile, s));
                 }
             };
@@ -663,13 +733,17 @@ impl VectorLayer {
                 (Kind::Fill, Some(_)) => {
                     let material = Material::TileFills { volume: self.relief };
 
-                    for (_, handle, tile) in self.tiles.iter().filter(|(_, _, t)| t.shown.0) {
+                    for (node, tile) in self.tiles().filter(|(_, t)| t.shown.0) {
+                        let handle = Handle(node);
+
                         list.push(material, (handle, own), &tile.fill_ranges(s, self.relief));
                     }
                 }
                 (Kind::Line, Some(translucent)) => lines(&mut list, Material::TileLines { translucent }, own),
                 (Kind::Circle, Some(_)) => {
-                    for (_, handle, tile) in self.tiles.iter() {
+                    for (node, tile) in self.tiles() {
+                        let handle = Handle(node);
+
                         if let Some(range) = tile.circles_shown(s) {
                             list.push_spans(Material::TileCircles, (handle, own), [Span::instances(range, (0, 4))]);
                         }
@@ -681,7 +755,9 @@ impl VectorLayer {
                         source: Blocks::Tiles,
                     };
 
-                    for (_, handle, tile) in self.tiles.iter() {
+                    for (node, tile) in self.tiles() {
+                        let handle = Handle(node);
+
                         if let Some(range) = tile.blocks_shown(s) {
                             list.push(material, (handle, own), &[range]);
                         }
@@ -746,7 +822,7 @@ impl VectorLayer {
 
             let at = untranslated(&at_zoom, m, zoom, self.bearing);
 
-            for (key, _, tile) in self.tiles.iter() {
+            for (key, tile) in self.tiles() {
                 let Some(part) = tile.fill_parts.get(s) else {
                     continue;
                 };
@@ -764,26 +840,17 @@ impl VectorLayer {
         None
     }
 
-    /// What tells the features of tile `key` apart for the picking (`TileFeatures`), once installed
-    pub fn set_tile_features(&mut self, key: u32, features: isard_layers::vector_tiles::pick::TileFeatures) {
-        if let Some(tile) = self.tiles.get_mut(key) {
-            tile.features_read = Some(features);
-        }
-    }
-
-    /// The bytes of source tile `source` (its level, column and row) kept by one of its tiles, drawn or parked: its
+    /// The bytes of source tile `source` (its level, column and row) kept by one of its tiles, drawn or kept: its
     /// tiles past the source's deepest level share them
     #[must_use]
     pub fn source_tile(&self, source: [u32; 3]) -> Option<std::sync::Arc<[u8]>> {
-        self.tiles
-            .values()
-            .chain(self.parked.values().map(|(tile, _)| tile))
-            .filter_map(|tile| tile.features_read.as_ref())
+        (0..self.streaming.tree().len() as u32)
+            .filter_map(|node| self.streaming.content(node)?.features_read.as_ref())
             .find(|read| read.source_tile == source)
             .map(|read| read.source.clone())
     }
 
-    /// Feature `index` of tile `key` (drawn, or parked since it was picked): its sublayer, its source layer and its
+    /// Feature `index` of tile `key` (drawn, or kept since it was picked): its sublayer, its source layer and its
     /// properties, read from the tile's source; None for a tile let go, a background, or an index past its features
     ///
     /// # Errors
@@ -795,13 +862,7 @@ impl VectorLayer {
         index: u32,
     ) -> Result<Option<(usize, isard_layers::vector_tiles::pick::PickedFeature)>, isard_layers::vector_tiles::mvt::Error>
     {
-        let tile = self
-            .tiles
-            .iter()
-            .find(|(k, _, _)| *k == key)
-            .map(|(_, _, tile)| tile)
-            .or_else(|| self.parked.get(&key).map(|(tile, _)| tile));
-        let Some(tile) = tile else {
+        let Some(tile) = self.streaming.content(key) else {
             return Ok(None);
         };
         let Some(sublayer) = tile
@@ -818,20 +879,20 @@ impl VectorLayer {
         Ok(read.feature(index as usize)?.map(|feature| (sublayer, feature)))
     }
 
-    /// Adds or replaces the tile `key` ready for the GPU (`ready`, checked: buffers of whole vertices and pieces,
-    /// ranges clamped to them), `fills` its polygons (with their prisms built later if needed)
+    /// A tile of this layer from `ready` (checked: buffers of whole vertices and pieces, ranges clamped to them), its
+    /// buffers written into `gpu`'s memory, `fills` its polygons (with their prisms built later if needed): for its
+    /// node's content (`Streaming::loaded`)
     ///
     /// # Errors
     ///
     /// When its features or lines need a table past the GPU's largest texture, or its vertices, pieces or blocks are
     /// cut short
     pub fn install(
-        &mut self,
+        &self,
         gpu: &dyn Gpu,
-        key: u32,
         ready: &ReadyTile,
         (fills, feature_sublayer): (&TileFills, &[u16]),
-    ) -> Result<(), String> {
+    ) -> Result<Tile, String> {
         if !ready.vertices.len().is_multiple_of(size_of::<shapes::Vertex>())
             || !ready.pieces.len().is_multiple_of(size_of::<TilePiece>())
             || !ready.blocks.len().is_multiple_of(size_of::<extrusion::Block>())
@@ -893,21 +954,27 @@ impl VectorLayer {
             sorted: None,
             serial: tile::next_serial(),
             features_read: None,
+            drawn_in: 0,
         };
 
         tile.upload_fills(gpu, ready.vertices, ready.indices);
-        self.parked.remove(&key);
-        self.tiles.insert(key, tile);
 
-        Ok(())
+        Ok(tile)
     }
+}
 
-    /// The points of tile `key` (Mercator, interleaved), each with its feature, `start` the first of each sublayer
+/// The tiles of `nodes` (sorted, each once) among those `streaming` holds, to change, in order
+fn drawn_mut<'a>(streaming: &'a mut Streaming<Tile>, nodes: &'a [u32]) -> impl Iterator<Item = &'a mut Tile> {
+    streaming
+        .contents_mut()
+        .filter_map(move |(node, tile)| nodes.binary_search(&node).is_ok().then_some(tile))
+}
+
+impl Tile {
+    /// Its points (Mercator, interleaved), each with its feature, `start` the first of each sublayer
     /// (and the end): the circle sublayers draw theirs. A tile of points alone takes their extent as its own
-    pub fn set_points(&mut self, gpu: &dyn Gpu, key: u32, (points, feature, start): (&[f64], &[u32], &[u32])) {
-        let Some(tile) = self.tiles.get_mut(key) else {
-            return;
-        };
+    pub fn set_points(&mut self, gpu: &dyn Gpu, (points, feature, start): (&[f64], &[u32], &[u32])) {
+        let tile = self;
         let mercator = isard_graphic_engine::scene::points(points);
         let count = mercator.len().min(feature.len());
 
@@ -932,28 +999,6 @@ impl VectorLayer {
             .map(|w| clamp_range((w[0], w[1]), count as u32))
             .collect();
         tile.points = gpu.buffer(BufferUse::Vertices, bytemuck::cast_slice(&data));
-    }
-
-    /// Lets go of tile `key` (nothing if there is none); `keep`: kept on the GPU, not drawn (`parked`, from `frame`),
-    /// until `restore` shows it again or the map's memory budget unloads it
-    pub fn remove(&mut self, key: u32, keep: bool, frame: u64) {
-        let tile = self.tiles.remove(key);
-
-        self.parked.remove(&key);
-        if let (Some(tile), true) = (tile, keep) {
-            self.parked.insert(key, (tile, frame));
-        }
-    }
-
-    /// Shows again tile `key`, kept by `remove`: false if it is not kept (never, or unloaded since)
-    pub fn restore(&mut self, key: u32) -> bool {
-        let Some((tile, _)) = self.parked.remove(&key) else {
-            return false;
-        };
-
-        self.tiles.insert(key, tile);
-
-        true
     }
 }
 
@@ -984,7 +1029,7 @@ impl Resources for VectorLayer {
             });
         }
 
-        let tile = self.tiles.get(draw.mesh)?;
+        let tile = self.streaming.content(draw.mesh.0)?;
 
         match draw.material {
             Material::Blocks { .. } => Some(Mesh {
@@ -1061,7 +1106,7 @@ impl Resources for VectorLayer {
             });
         }
 
-        let tile = self.tiles.get(draw.mesh)?;
+        let tile = self.streaming.content(draw.mesh.0)?;
         let slot = draw.bindings.0 as usize;
 
         // A tile's box over sublayer `slot`'s fills: its anchor, its features at the sublayer's slot, its triangles

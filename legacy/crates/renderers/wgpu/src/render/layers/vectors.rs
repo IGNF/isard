@@ -237,17 +237,17 @@ impl VectorLayer {
         if let Some(sorting) = &self.sorting {
             // A native device maps its buffers when polled (the browser's WebGPU by itself)
             let _ = frame.device.poll(wgpu::PollType::Poll);
-            if !sorting.finish(&self.shared.memory, self.scene.tiles.get_mut(sorting.key())) {
+            if !sorting.finish(&self.shared.memory, self.scene.streaming.content_mut(sorting.key())) {
                 return true;
             }
             self.sorting = None;
         }
 
-        let next = self.scene.tiles.iter().find(|(_, _, t)| {
+        let next = self.scene.tiles().find(|(_, t)| {
             t.shown.1 && t.pieces.size() > 0 && t.sorted.as_ref().is_none_or(|(at, _)| *at != generation)
         });
 
-        self.sorting = next.and_then(|(key, _, tile)| {
+        self.sorting = next.and_then(|(key, tile)| {
             sort::Sorting::start(
                 ((frame.device, frame.queue), &self.shared.memory),
                 &self.pipelines.parts,
@@ -273,7 +273,7 @@ impl VectorLayer {
 
         pass.set_bind_group(0, view, &[]);
         pass.set_bind_group(3, &self.sublayer_group(&own), &[own.offset.unwrap_or(0)]);
-        for tile in self.scene.tiles.values().filter(|t| wants(t)) {
+        for (_, tile) in self.scene.tiles().filter(|(_, t)| wants(t)) {
             pass.set_bind_group(1, &overlay::group(&self.shared, &tile.overlay), &[]);
             pass.set_bind_group(2, &self.features_group(tile, s), &[feature_offset]);
             draw(pass, tile);

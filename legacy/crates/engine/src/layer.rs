@@ -107,6 +107,10 @@ macro_rules! delegate_state {
             fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
                 self.$field.scene_mut()
             }
+
+            fn scene(&self) -> Option<&dyn std::any::Any> {
+                self.$field.scene()
+            }
         }
     };
 }
@@ -227,6 +231,11 @@ pub trait LayerState {
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         None
     }
+
+    /// The scene's layer it is or wraps, to read (`Map::scene_layer`)
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        None
+    }
 }
 
 /// An extrusion layer of the scene's: its links to the networks, its drape, picked, solid
@@ -250,6 +259,10 @@ impl LayerState for isard_scene::city::extrusions::ExtrusionLayer {
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
 }
 
 /// A circle layer of the scene's: picked when its list takes part in picking
@@ -259,6 +272,10 @@ impl LayerState for isard_scene::data::circles::CircleLayer {
     }
 
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 }
@@ -272,6 +289,10 @@ impl LayerState for isard_scene::city::volumes::VolumeLayer {
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
 }
 
 /// A line layer of the scene's: picked when its list takes part in picking
@@ -281,6 +302,10 @@ impl LayerState for isard_scene::data::lines::LineLayer {
     }
 
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 }
@@ -303,11 +328,19 @@ impl LayerState for isard_scene::data::fills::FillLayer {
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
 }
 
 /// A flow layer of the scene's (the winds' particles)
 impl LayerState for isard_scene::weather::flow::FlowLayer {
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 }
@@ -323,6 +356,10 @@ impl LayerState for isard_scene::networks::network::NetworkLayer {
     }
 
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 }
@@ -349,6 +386,10 @@ impl LayerState for isard_scene::cartography::symbols::SymbolLayer {
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
 }
 
 /// A model layer of the scene's (glTF): its drape, picked, solid
@@ -366,6 +407,10 @@ impl LayerState for isard_scene::city::models::ModelLayer {
     }
 
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 }
@@ -506,7 +551,7 @@ impl SceneLayer for isard_scene::cartography::symbols::SymbolLayer {
     }
 }
 
-/// A vector tile layer of the scene's: its tiles held and parked (what the map may unload past its budget), its drape,
+/// A vector tile layer of the scene's: its tiles drawn and kept (those kept the map may unload past its budget), its drape,
 /// its blocks solid, its fills over the relief reading the relief's depth and picked on the CPU
 impl LayerState for isard_scene::cartography::vectors::VectorLayer {
     fn drape(&self) -> Option<u32> {
@@ -519,14 +564,14 @@ impl LayerState for isard_scene::cartography::vectors::VectorLayer {
 
     fn unloadable(&self, _frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
         out.extend(
-            self.parked
-                .iter()
-                .map(|(&key, (tile, left))| (*left, tile.bytes(), (layer, key as usize))),
+            self.kept()
+                .map(|(node, tile)| (tile.drawn_in, tile.bytes(), (layer, node as usize))),
         );
     }
 
+    // Its streaming lets go of the tile, freed once the source's tasks are told
     fn unload(&mut self, tile: usize) {
-        self.parked.remove(&(tile as u32));
+        self.streaming.unload(tile as u32);
     }
 
     fn pickable(&self) -> bool {
@@ -550,6 +595,10 @@ impl LayerState for isard_scene::cartography::vectors::VectorLayer {
     }
 
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 }
@@ -598,6 +647,10 @@ impl LayerState for isard_scene::custom::CustomLayer {
     }
 
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
 }
