@@ -138,7 +138,7 @@ impl ModelLayer {
                 let features = mesh.properties.as_ref().map_or(0, |p| p.features.len());
 
                 Ok((
-                    UploadedMesh::of_model(memory, (mesh.anchor, &mesh.primitives), images, features),
+                    UploadedMesh::of_primitives(memory, (mesh.anchor, &mesh.primitives), images, features),
                     rig,
                     reach,
                 ))

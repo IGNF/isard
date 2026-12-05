@@ -8,6 +8,9 @@ cargo test -p isard-graphic-engine --all-features   # tests/shaders.rs: every WG
                                                     # it, translated to Metal's language and, on a Mac, compiled;
                                                     # tests/gltf.rs: the glTF decoder against glTF Transform
                                                     # (data/gltf.json, bun scripts/test/gltf-fixture.ts)
+                                                    # `renderer::meshes` and `images` are characterized by
+                                                    # legacy/crates/tiles3d/tests/uploads.rs against
+                                                    # tests/fixtures/mesh-uploads.json (moves with slice 20)
 cargo bench -p isard-graphic-engine --all-features  # benches/formats.rs: glTF (meshopt, Draco, KTX2), meshopt streams
 ```
 

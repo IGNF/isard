@@ -1317,7 +1317,7 @@ fn models() {
     );
     let rig = mesh.rig.take();
     let features = mesh.properties.as_ref().map_or(0, |p| p.features.len());
-    let scene_mesh = UploadedMesh::of_model(gpu, (mesh.anchor, &mesh.primitives), images, features);
+    let scene_mesh = UploadedMesh::of_primitives(gpu, (mesh.anchor, &mesh.primitives), images, features);
     let mut models = ModelLayer::new(gpu, (Instance::parse(&model_instances()), false));
 
     models.set_mesh(scene_mesh, rig, reach);

@@ -267,7 +267,7 @@ the scene's layer until slices 7, 9, 14, 15 and 17: which tiles are in view (`pr
 the prisms and the pixels' colors over the relief, the feature tables and their uniforms.
 
 Done for decoded meshes (5 December 2026, step 3 of slice 19): a model's or a 3D tile's mesh is uploaded by
-`renderer::meshes` (`UploadedMesh::of_model`, `of_tile`, or primitive by primitive from a worker's arrays,
+`renderer::meshes` (`UploadedMesh::of_primitives`, `of_quantized`, or primitive by primitive from a worker's arrays,
 `ReadyPrimitive`; the vertices' layouts in `meshes::vertices`) and its images by `renderer::images` (decoded, KTX2,
 or levels a worker transcoded: one path to `Gpu::compressed` on the web and natively), checked against
 `tests/fixtures/mesh-uploads.json`. A tile keeps its `UploadedMesh` as its content (the legacy engine's

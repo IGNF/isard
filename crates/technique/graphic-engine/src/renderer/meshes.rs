@@ -4,10 +4,10 @@
 //! draws name (`UploadedPrimitive`); a mesh's primitives, its images (each a texture of the memory, shared by the
 //! primitives using it, made by `images`), its points (`UploadedPoints`), all about one anchor (`UploadedMesh`).
 //!
-//! A model's file once loaded (the models layer keeps it in its slot) and a 3D tile's content (the content of its node
-//! in its layer's tree): made from a mesh decoded on this thread (`UploadedMesh::of_model`, `UploadedMesh::of_tile`),
-//! or primitive by primitive from the arrays a decoding worker delivers (`UploadedMesh::upload`). The vertices' layouts
-//! are `vertices`'.
+//! Made from a mesh decoded on this thread, its vertices in f32 with its skins and morph targets
+//! (`UploadedMesh::of_primitives`) or quantized in a box, at rest (`UploadedMesh::of_quantized`), or primitive by
+//! primitive from the arrays a decoding worker delivers (`UploadedMesh::upload`). The vertices' layouts are
+//! `vertices`'.
 
 pub mod vertices;
 
@@ -185,11 +185,11 @@ impl UploadedMesh {
         });
     }
 
-    /// A model's mesh decoded on this thread written into `gpu`'s memory, its vertices in f32, with its skins and
-    /// morph targets: its `primitives` about `anchor`, its `textures` (one per image of the decoded mesh, none where
+    /// A mesh decoded on this thread written into `gpu`'s memory, its vertices in f32, with its skins and morph
+    /// targets (what a model needs): its `primitives` about `anchor`, its `textures` (one per image of the decoded mesh, none where
     /// it could not be made, and their bytes in the GPU's memory), the features its properties list
     #[must_use]
-    pub fn of_model(
+    pub fn of_primitives(
         gpu: &dyn Gpu,
         (anchor, primitives): (DVec3, &[Primitive]),
         textures: Vec<Option<(Image, usize)>>,
@@ -227,12 +227,12 @@ impl UploadedMesh {
         made
     }
 
-    /// A 3D tile decoded on this thread written into `gpu`'s memory, drawn at rest: its `primitives` about `anchor`,
-    /// their vertices quantized in 12 bytes each in the tile's box (`Quantization`), its `textures` (one per image
-    /// of the decoded tile, none where it could not be made, and their bytes in the GPU's memory), the features its
+    /// A mesh decoded on this thread written into `gpu`'s memory, drawn at rest (what a 3D tile needs): its
+    /// `primitives` about `anchor`, their vertices quantized in 12 bytes each in their box (`Quantization`), its
+    /// `textures` (one per image of the decoded mesh, none where it could not be made, and their bytes in the GPU's memory), the features its
     /// properties list. Its points are added after (`add_points`)
     #[must_use]
-    pub fn of_tile(
+    pub fn of_quantized(
         gpu: &dyn Gpu,
         (anchor, primitives): (DVec3, &[Primitive]),
         textures: Vec<Option<(Image, usize)>>,

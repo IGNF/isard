@@ -138,7 +138,9 @@ A crate holds `src/`, its unit tests inline at the end of the module they test (
 `tests/` for the integration and acceptance tests through its public API (those that read the repository's shared
 fixtures, `tests/fixtures/crs.json` and `geoid.json`, or an example's data: the geodesy's and the core's against
 PROJ), `benches/`, and `data/` for the crate's own data and fixtures (the geoid's grids, the tiles and point cloud
-chunks its tests decode, the native frames' pictures). The fixtures shared by the Rust and the TypeScript stay at
+chunks its tests decode, the native frames' pictures). A characterization fixture recorded for a legacy-to-target
+port stays in `tests/fixtures/` until its test leaves legacy, then moves with it into the target crate's `data/` (as
+`vector-draws.json`, `mesh-uploads.json`). The fixtures shared by the Rust and the TypeScript stay at
 the repository's root. The SDK's tests are in `packages/typescript/test/<trade>/`, the base's in the folder of the
 same name, the helpers and fixtures they share in `test/shared/`.
 

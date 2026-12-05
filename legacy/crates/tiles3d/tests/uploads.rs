@@ -265,7 +265,7 @@ fn tile(file: &str, formats: BlockFormats, compress: bool) -> Json {
     let mesh = decoded(file);
     let images = mesh_images(&gpu, &mesh, compress);
     let features = mesh.properties.as_ref().map_or(0, |p| p.features.len());
-    let mut uploaded = UploadedMesh::of_tile(&gpu, (mesh.anchor, &mesh.primitives), images, features);
+    let mut uploaded = UploadedMesh::of_quantized(&gpu, (mesh.anchor, &mesh.primitives), images, features);
 
     // As the engine adds them (`isard_engine::tiles3d::tile_mesh`)
     for points in &mesh.points {
@@ -281,7 +281,7 @@ fn model(file: &str) -> Json {
     let mesh = decoded(file);
     let images = mesh_images(&gpu, &mesh, false);
     let features = mesh.properties.as_ref().map_or(0, |p| p.features.len());
-    let uploaded = UploadedMesh::of_model(&gpu, (mesh.anchor, &mesh.primitives), images, features);
+    let uploaded = UploadedMesh::of_primitives(&gpu, (mesh.anchor, &mesh.primitives), images, features);
 
     summary(&gpu, &uploaded)
 }

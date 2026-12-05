@@ -1,7 +1,7 @@
 //! A decoded mesh's images made images of the GPU's memory, as the page's decoding workers make them: a KTX2 (Basis
 //! Universal) image transcoded to the best format the GPU reads (`ktx2`, feature `ktx2`: `formats::ktx2`), an image
 //! given whole with its levels (`compressed`: one a worker transcoded), an opaque image compressed in BC1 or ETC1 when
-//! asked (`decoded`, by `formats::texture::compress`: a 3D Tiles layer's photomesh), else RGBA8 mipmapped. The same in
+//! asked (`decoded`, by `formats::texture::compress`), else RGBA8 mipmapped. The same in
 //! every backend: a tile shows alike in wgpu's and Metal's. Each with its bytes in the GPU's memory, which the mesh
 //! counts (`meshes::UploadedMesh::add_texture`).
 

@@ -177,7 +177,7 @@ pub fn upload_mesh(gpu: &dyn Gpu, (mesh, images): (&Mesh, Images), (frame, compr
 /// count, its points
 pub fn tile_mesh(gpu: &dyn Gpu, mesh: &Mesh, images: Vec<Option<(isard_rhi::memory::Image, usize)>>) -> UploadedMesh {
     let features = mesh.properties.as_ref().map_or(0, |p| p.features.len());
-    let mut made = UploadedMesh::of_tile(gpu, (mesh.anchor, &mesh.primitives), images, features);
+    let mut made = UploadedMesh::of_quantized(gpu, (mesh.anchor, &mesh.primitives), images, features);
 
     for points in &mesh.points {
         made.add_points(gpu, &tiles3d::vertices::points(points));
