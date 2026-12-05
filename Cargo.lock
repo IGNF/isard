@@ -874,6 +874,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-map"
+version = "2.38.1"
+dependencies = [
+ "isard-map",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "isard-bindings-services"
 version = "2.38.1"
 dependencies = [
@@ -995,6 +1003,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-map"
+version = "2.38.1"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "isard-metal"
 version = "2.38.1"
 dependencies = [
@@ -1032,6 +1047,7 @@ dependencies = [
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",
+ "isard-map",
  "isard-metal",
  "isard-rhi",
  "isard-scene",
@@ -1137,6 +1153,7 @@ dependencies = [
  "isard-graphic-engine",
  "isard-layers",
  "isard-lidar",
+ "isard-map",
  "isard-rhi",
  "isard-scene",
  "isard-tiles3d",
@@ -1151,7 +1168,9 @@ version = "2.38.1"
 dependencies = [
  "glam",
  "isard-core",
+ "isard-map",
  "js-sys",
+ "serde_json",
  "wasm-bindgen",
 ]
 

@@ -1,32 +1,22 @@
 /**
- * The map's clock (`GeoMap.setTime`, `play`): the time the layers that follow it show (rasters by `{time}`, features
- * by their dates, the winds' hours, the sun), set by hand or running at a speed over a range. Running, it steps once a
- * frame of the page, and its watchers (the layers, the `'time'` event) are told of each step; or, given its steps (a
- * series of irregular dates), from one to the next, each held a while.
+ * The map's clock on the page (`GeoMap.setTime`, `play`): the map module's clock (`isard_map::time::clock`, which
+ * holds the time, the speed, the range, the looping and the steps held), driven by the page's frames. This is the
+ * glue: while the clock runs it asks for a frame, gives the clock the frames the map draws, and tells its watchers
+ * (the layers, the `'time'` event) when the clock says the time changed or it started or stopped.
  */
 
 import type { ClockOptions } from '../types.ts';
-
-/** A time as the clock keeps it: milliseconds since 1970 */
-export const timeOf = (time: Date | number): number => Number(time);
+import { Clock as TimeClock } from '../wasm/isard_map.js';
+import { mapModule } from './module.ts';
 
 /** The map's clock */
 export class Clock {
+  readonly #clock: TimeClock;
+  /** Its time and whether it runs as the module's clock last said: read on every layer's watch without a call */
   #time: number;
-  #speed = 1;
-  #range: [number, number] | undefined;
-  #loop = true;
-  /** The times it steps through, sorted; none running at its speed */
-  #steps: number[] = [];
-  #hold = 1500;
-  /** Its range set from its steps (let go of with them), not given */
-  #rangeOfSteps = false;
-  /** The page's time the step shown was reached (ms) */
-  #reached = 0;
+  #playing = false;
   /** The page's frame asked for while it runs, 0 if none */
   #frame = 0;
-  /** The page's time of the last step (ms) */
-  #last = 0;
   readonly #watchers = new Set<(time: number) => void>();
   /** After each step, with the page's frame time: the map draws what changed in that frame */
   readonly #stepped: (now: number) => void;
@@ -38,7 +28,9 @@ export class Clock {
     stepped: (now: number) => void = () => {},
     due: (now: number) => boolean = () => true,
   ) {
-    this.#time = timeOf(time);
+    mapModule();
+    this.#clock = new TimeClock(Number(time));
+    this.#time = this.#clock.time();
     this.#stepped = stepped;
     this.#due = due;
   }
@@ -50,7 +42,7 @@ export class Clock {
 
   /** Running */
   get playing(): boolean {
-    return this.#frame !== 0;
+    return this.#playing;
   }
 
   /** What it runs over, its speed and whether it starts again at the end */
@@ -58,23 +50,20 @@ export class Clock {
     range: [Date, Date] | undefined;
     steps: Date[];
   } {
-    const range = this.#range;
+    const [start, end] = this.#clock.range();
 
     return {
-      speed: this.#speed,
-      loop: this.#loop,
-      range: range && [new Date(range[0]), new Date(range[1])],
-      steps: this.#steps.map((t) => new Date(t)),
-      hold: this.#hold,
+      speed: this.#clock.speed(),
+      loop: this.#clock.looping(),
+      range: start === undefined || end === undefined ? undefined : [new Date(start), new Date(end)],
+      steps: Array.from(this.#clock.steps(), (t) => new Date(t)),
+      hold: this.#clock.hold(),
     };
   }
 
   /** Sets the time (within the range, when there is one) and tells the watchers */
   set(time: Date | number): void {
-    const range = this.#range;
-    const t = timeOf(time);
-
-    this.#time = range ? Math.min(range[1], Math.max(range[0], t)) : t;
+    this.#clock.set(Number(time));
     this.tell();
   }
 
@@ -82,50 +71,28 @@ export class Clock {
   play(options: ClockOptions = {}): void {
     this.configure(options);
 
-    const range = this.#range;
+    const changed = this.#clock.play(performance.now());
 
-    if (range && (this.#time < range[0] || this.#time >= range[1])) this.set(range[0]);
-    if (this.playing) return;
-    this.#last = performance.now();
-    this.#reached = this.#last;
-    this.#frame = requestAnimationFrame((now) => this.step(now));
-    this.tell();
+    if (this.#frame === 0) this.#frame = requestAnimationFrame((now) => this.step(now));
+    if (changed) this.tell();
   }
 
   /** Stops where it is */
   pause(): void {
-    if (!this.playing) return;
     cancelAnimationFrame(this.#frame);
     this.#frame = 0;
-    this.tell();
+    if (this.#clock.pause()) this.tell();
   }
 
   /** Its speed, range or looping, running or not */
   configure({ speed, range, loop, steps, hold }: ClockOptions): void {
-    if (speed !== undefined) this.#speed = speed;
-    if (steps !== undefined) {
-      this.#steps = steps.map(timeOf).sort((a, b) => a - b);
-
-      const [first] = this.#steps;
-      const last = this.#steps.at(-1);
-
-      // From the first to the last unless a range is given; none again once the steps that set it are gone
-      if (range === undefined && first !== undefined && last !== undefined) {
-        this.#range = [first, last];
-        this.#rangeOfSteps = true;
-      } else if (range === undefined && this.#rangeOfSteps) {
-        this.#range = undefined;
-        this.#rangeOfSteps = false;
-      }
-    }
-    if (range !== undefined) {
-      const [start, end] = range.map(timeOf).sort((a, b) => a - b);
-
-      this.#range = start !== undefined && end !== undefined ? [start, end] : undefined;
-      this.#rangeOfSteps = false;
-    }
-    if (loop !== undefined) this.#loop = loop;
-    if (hold !== undefined && hold > 0) this.#hold = hold;
+    this.#clock.configure(
+      speed,
+      range && Float64Array.from(range, Number),
+      loop,
+      steps && Float64Array.from(steps, Number),
+      hold,
+    );
   }
 
   /** Tells `watcher` of each change of the time, and when it starts or stops running, until the end returned */
@@ -135,77 +102,37 @@ export class Clock {
     return () => this.#watchers.delete(watcher);
   }
 
-  /** Stops it for good (the map is destroyed) */
+  /** Stops it for good (the map is destroyed): its watchers forgotten, the module's clock freed */
   stop(): void {
     this.#watchers.clear();
     this.pause();
+    this.#clock.free();
   }
 
   private tell(): void {
+    const time = this.#clock.time();
+
+    this.#time = time;
+    this.#playing = this.#clock.playing();
     this.#watchers.forEach((watcher) => {
-      watcher(this.#time);
+      watcher(time);
     });
   }
 
+  /** A frame of the page: given to the clock if the map draws in it (off the map's beat, the time runs on from the
+   * last frame given, told in the next one drawn) */
   private step(now: number): void {
-    // Off the map's beat: the time runs on from the last step, told in the next frame drawn
     if (!this.#due(now)) {
       this.#frame = requestAnimationFrame((t) => this.step(t));
 
       return;
     }
-    if (this.#steps.length > 0) {
-      this.stepThrough(now);
 
-      return;
-    }
+    const changed = this.#clock.advance(now);
 
-    const elapsed = (now - this.#last) * this.#speed;
-    const range = this.#range;
-    let next = this.#time + elapsed;
-
-    this.#last = now;
-    if (range && next >= range[1]) {
-      if (!this.#loop) {
-        // Stopped at the end: told once, as stopped
-        this.#frame = 0;
-        this.set(range[1]);
-        this.#stepped(now);
-
-        return;
-      }
-      next = range[0] + ((next - range[0]) % Math.max(1, range[1] - range[0]));
-    }
-    this.#frame = requestAnimationFrame((t) => this.step(t));
-    this.set(next);
-    this.#stepped(now);
-  }
-
-  /** A frame given steps: the next step once the one shown has been held long enough, the first again past the last
-   * (stopped there without looping) */
-  private stepThrough(now: number): void {
-    this.#last = now;
-    if (now - this.#reached < this.#hold) {
-      this.#frame = requestAnimationFrame((t) => this.step(t));
-
-      return;
-    }
-
-    // The steps within the range, when one narrower is given: past its end, its first again
-    const range = this.#range;
-    const steps = range ? this.#steps.filter((t) => t >= range[0] && t <= range[1]) : this.#steps;
-    const next = steps.find((t) => t > this.#time);
-
-    if (next === undefined && !this.#loop) {
-      this.#frame = 0;
-      this.tell();
-      this.#stepped(now);
-
-      return;
-    }
-    this.#reached = now;
-    this.#frame = requestAnimationFrame((t) => this.step(t));
-    this.set(next ?? steps[0] ?? this.#time);
+    this.#frame = this.#clock.playing() ? requestAnimationFrame((t) => this.step(t)) : 0;
+    if (!changed) return;
+    this.tell();
     this.#stepped(now);
   }
 }

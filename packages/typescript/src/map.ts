@@ -92,6 +92,7 @@ import { LayerStack } from './map/layer-stack.ts';
 import { OverlayHost } from './map/overlay-host.ts';
 import { type QualitySettings, QualityWatch, qualitySettings, startLevel } from './map/quality.ts';
 import { record } from './map/report.ts';
+import { sunNight, sunPosition } from './map/time.api.ts';
 import { type BasemapWorkers, defaultWorkerUrl } from './map/workerpool.ts';
 import { MapWorkers } from './map/workers.ts';
 import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
@@ -144,7 +145,6 @@ import { easeTo, flyTo, type Step } from './util/animation.ts';
 import { RAD } from './util/geo.ts';
 import { clamp } from './util/math.ts';
 import { onRequestRules, sendRules } from './util/requests.ts';
-import { sunPosition } from './util/sun.ts';
 import type { Camera, Engine, PickHit, RasterLayerStats } from './wasm/isard_webgpu.js';
 import { FlowLayer, type FlowOptions } from './weather/flow.ts';
 import type { Grid } from './weather/grids.ts';
@@ -961,10 +961,8 @@ export class GeoMap extends GeoMapApi {
     const { azimuth, altitude } =
       options.azimuth !== undefined && options.altitude !== undefined
         ? { azimuth: options.azimuth, altitude: options.altitude }
-        : sunPosition(options.clock ? this.getTime() : (options.date ?? new Date()), this.getCamera().center);
-    // The twilight: from 6° above the horizon to 6° under it, smoothly
-    const dusk = Math.min(1, Math.max(0, (6 - altitude) / 12));
-    const night = Math.min(1, Math.max(0, options.night ?? dusk * dusk * (3 - 2 * dusk)));
+        : sunPosition(options.clock ? this.clock.time : (options.date ?? Date.now()), this.getCamera().center);
+    const night = Math.min(1, Math.max(0, options.night ?? sunNight(altitude)));
     // The shadows fade with the sun's light; none at a low quality (its light and the night stay)
     const opacity = this.quality.shadows ? Math.min(1, Math.max(0, options.opacity ?? 0.35)) * (1 - night) : 0;
 

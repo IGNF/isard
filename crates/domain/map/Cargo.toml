@@ -1,0 +1,17 @@
+[package]
+name = "isard-map"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The map of isard, pure: its time (ISO and CF dates, series of steps, the map's clock, the sun's position)"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+# The time's reference cases (tests/fixtures/cf-dates.json, dates.json, sun.json, clock.json), read by the tests
+serde_json.workspace = true

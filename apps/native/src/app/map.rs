@@ -22,8 +22,21 @@ pub(super) const TERRAIN: &str = "https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VE
 pub(super) const TERRAIN_MAX_ZOOM: u8 = 15;
 /// The source tiles kept in memory for the levels cut from them
 const SOURCE_TILES: usize = 64;
-/// The sun of a summer evening (azimuth, altitude, degrees) and the shadows' opacity (the SDK's default)
-pub(super) const SUN: (f64, f64, f32) = (285.0, 18.0, 0.35);
+/// A summer evening, 21 June 2026 at 17:30 UTC (milliseconds since 1970): the sun in the west, some 18° up over
+/// Grenoble
+const SUMMER_EVENING: f64 = 1_782_063_000_000.0;
+/// The shadows' opacity (the SDK's default)
+const SHADOWS: f32 = 0.35;
+
+/// The application's sun, as the SDK's `setSun({ date })` sets it: where it stands on a summer evening over the first
+/// view's center (azimuth, altitude, degrees), the shadows' opacity and the night under it
+pub(super) fn sun() -> (f64, f64, f32, f32) {
+    let [lon, lat] = View::default().center;
+    let sun = isard_map::time::sun::position(SUMMER_EVENING, lon, lat);
+    let night = isard_map::time::sun::night(sun.altitude) as f32;
+
+    (sun.azimuth, sun.altitude, SHADOWS * (1.0 - night), night)
+}
 /// The Earth's halo (RGB, strength) and the lowest and highest altitudes of its relief, as the SDK sets the body
 pub(super) const EARTH: (f64, f64) = (6_378_137.0, 1.0 / 298.257_223_563);
 pub(super) const HALO: [f32; 4] = [0.42, 0.66, 1.0, 1.0];
@@ -155,7 +168,9 @@ impl Map {
             // The sun under the horizon: no shadows, the night's tint, the labels light on dark
             engine.set_sun(f64::NAN, f64::NAN, 0.0, 1.0);
         } else {
-            engine.set_sun(SUN.0, SUN.1, SUN.2, 0.0);
+            let (azimuth, altitude, opacity, night) = sun();
+
+            engine.set_sun(azimuth, altitude, opacity, night);
         }
     }
 }

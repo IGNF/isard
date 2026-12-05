@@ -15,6 +15,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # The flow layers' particles: the camera they are thrown in
 isard-core = { path = "../core" }
+# The CF times' units and the civil dates to milliseconds since 1970
+isard-map = { path = "../../../crates/domain/map" }
 glam.workspace = true
 wasm-bindgen = { workspace = true, optional = true }
 js-sys = { workspace = true, optional = true }
@@ -25,3 +27,7 @@ module = ["dep:wasm-bindgen", "dep:js-sys"]
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# The files' times as ecCodes and cftime read them (tests/fixtures/cf-dates.json), read by tests/cf_dates.rs
+serde_json.workspace = true

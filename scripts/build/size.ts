@@ -280,6 +280,11 @@ export const BUDGETS = {
   // 50.4 set when MGRS and the .prj reading moved there from the SDK's TypeScript (slice 10 of the migration): 48.0 KB
   //      measured (its WebAssembly 75 KB raw)
   isard_geodesy_texts: 50.4,
+  /** The map module (bindings/map on crates/domain/map: the map's clock, its series of steps, the sun's position),
+   * embedded in base64 in a module of the package and compiled with the first map, with its bindings */
+  // 27.6 set when the map's time moved there from the SDK's TypeScript (slice 8 of the migration): 26.3 KB measured (its
+  //      WebAssembly 39 KB raw, in base64 with its bindings)
+  isard_map: 27.6,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */
@@ -444,6 +449,7 @@ export const checkSizes = (): boolean => {
     'isard_services_bg.wasm': ['isard_services_bg.wasm'],
     isard_geodesy: ['wasm/isard_geodesy_wasm.js', 'wasm/isard_geodesy.js'],
     isard_geodesy_texts: ['wasm/isard_geodesy_texts_wasm.js', 'wasm/isard_geodesy_texts.js'],
+    isard_map: ['wasm/isard_map_wasm.js', 'wasm/isard_map.js'],
     modules,
     bindings: ['wasm/isard_webgpu.js', 'wasm/isard_points.js'],
     'other bindings': [

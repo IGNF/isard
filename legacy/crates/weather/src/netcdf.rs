@@ -3,7 +3,8 @@
 //! `add_offset`, `_FillValue` and `missing_value`, a time coordinate in units "since" a date), one grid for each of the
 //! other dimensions' indexes (a time, a level)
 
-use crate::{Grid, time, west_east};
+use crate::{Grid, west_east};
+use isard_map::time::dates;
 
 /// An attribute's values: text, or numbers
 #[derive(Clone, Debug)]
@@ -499,7 +500,7 @@ fn when_and_where(
             .copied()
             .unwrap_or(f64::NAN);
 
-        match c.text("units").and_then(time::units) {
+        match c.text("units").and_then(dates::units) {
             Some((unit, epoch)) => time_ms = Some(epoch + value * unit),
             None => level = Some((h.dims[d].0.clone(), value)),
         }

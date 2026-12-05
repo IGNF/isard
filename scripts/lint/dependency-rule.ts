@@ -22,6 +22,7 @@ const root = join(import.meta.dir, '../..');
 /** The crates without GPU, browser or I/O: the domain's, the core, the scene (its layers, drawn by any backend) */
 const PURE = [
   'isard-geodesy',
+  'isard-map',
   'isard-layers',
   'isard-services',
   'isard-graphic-engine',

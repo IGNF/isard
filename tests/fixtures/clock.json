@@ -1,0 +1,1044 @@
+{
+  "generator": "recorded from the map's clock in TypeScript (packages/typescript/src/map/clock.ts at 45652826) before its port to isard-map::time::clock, the page's frames and time given by hand: after each operation, the time, whether it runs and how many times its watchers were told (once where TypeScript told them twice: `play` from outside its range set the time, then started, each told apart); `due: false` a frame the map does not draw (targetFrameRate)",
+  "scenarios": [
+    {
+      "name": "set, held within a range given in either order; the range of steps let go of with them",
+      "ops": [
+        {
+          "op": "create",
+          "time": 0,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "set",
+          "time": 1000000000000,
+          "playing": false,
+          "told": 1
+        },
+        {
+          "op": "configure",
+          "options": {
+            "given": {
+              "range": [500000000000, 100000000000]
+            },
+            "speed": 1,
+            "loop": true,
+            "hold": 1500,
+            "range": [100000000000, 500000000000],
+            "steps": []
+          },
+          "time": 1000000000000,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "set",
+          "time": 500000000000,
+          "playing": false,
+          "told": 1
+        },
+        {
+          "op": "set",
+          "time": 100000000000,
+          "playing": false,
+          "told": 1
+        },
+        {
+          "op": "configure",
+          "options": {
+            "given": {
+              "steps": [300000000000, 200000000000, 400000000000]
+            },
+            "speed": 1,
+            "loop": true,
+            "hold": 1500,
+            "range": [200000000000, 400000000000],
+            "steps": [200000000000, 300000000000, 400000000000]
+          },
+          "time": 100000000000,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "configure",
+          "options": {
+            "given": {
+              "range": [0, 1000000000000]
+            },
+            "speed": 1,
+            "loop": true,
+            "hold": 1500,
+            "range": [0, 1000000000000],
+            "steps": [200000000000, 300000000000, 400000000000]
+          },
+          "time": 100000000000,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "configure",
+          "options": {
+            "given": {
+              "steps": []
+            },
+            "speed": 1,
+            "loop": true,
+            "hold": 1500,
+            "range": [0, 1000000000000],
+            "steps": []
+          },
+          "time": 100000000000,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "configure",
+          "options": {
+            "given": {
+              "steps": [7, 9]
+            },
+            "speed": 1,
+            "loop": true,
+            "hold": 1500,
+            "range": [7, 9],
+            "steps": [7, 9]
+          },
+          "time": 100000000000,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "configure",
+          "options": {
+            "given": {
+              "steps": []
+            },
+            "speed": 1,
+            "loop": true,
+            "hold": 1500,
+            "range": null,
+            "steps": []
+          },
+          "time": 100000000000,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "configure",
+          "options": {
+            "given": {
+              "hold": 0
+            },
+            "speed": 1,
+            "loop": true,
+            "hold": 1500,
+            "range": null,
+            "steps": []
+          },
+          "time": 100000000000,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "configure",
+          "options": {
+            "given": {
+              "hold": -4,
+              "speed": 2,
+              "loop": false
+            },
+            "speed": 2,
+            "loop": false,
+            "hold": 1500,
+            "range": null,
+            "steps": []
+          },
+          "time": 100000000000,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "set",
+          "time": 8,
+          "playing": false,
+          "told": 1
+        }
+      ]
+    },
+    {
+      "name": "runs at its speed and loops over its range",
+      "ops": [
+        {
+          "op": "create",
+          "time": 0,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "play",
+          "now": 1000,
+          "options": {
+            "speed": 1000,
+            "range": [0, 100000]
+          },
+          "time": 0,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 1016,
+          "time": 16000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 1032,
+          "time": 32000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 1048,
+          "time": 48000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 1064,
+          "time": 64000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 1080,
+          "time": 80000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 1096,
+          "time": 96000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 1112,
+          "time": 12000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 1128,
+          "time": 28000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 1144,
+          "time": 44000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 1160,
+          "time": 60000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 1176,
+          "time": 76000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 1192,
+          "time": 92000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 1208,
+          "time": 8000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 1224,
+          "time": 24000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 1240,
+          "time": 40000,
+          "playing": true,
+          "told": 1
+        }
+      ]
+    },
+    {
+      "name": "without looping, stops at its end, told once; played again from its start",
+      "ops": [
+        {
+          "op": "create",
+          "time": 50000,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "play",
+          "now": 0,
+          "options": {
+            "speed": 1000,
+            "range": [0, 100000],
+            "loop": false
+          },
+          "time": 50000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 16,
+          "time": 66000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 32,
+          "time": 82000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 48,
+          "time": 98000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 64,
+          "time": 100000,
+          "playing": false,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 80,
+          "time": 100000,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "play",
+          "now": 100,
+          "time": 0,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 116,
+          "time": 16000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 132,
+          "time": 32000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 148,
+          "time": 48000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "pause",
+          "time": 48000,
+          "playing": false,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 164,
+          "time": 48000,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "pause",
+          "time": 48000,
+          "playing": false,
+          "told": 0
+        }
+      ]
+    },
+    {
+      "name": "off the map's beat: the time runs on from the last step",
+      "ops": [
+        {
+          "op": "create",
+          "time": 0,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "play",
+          "now": 0,
+          "options": {
+            "speed": 10
+          },
+          "time": 0,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 16,
+          "time": 160,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 32,
+          "due": false,
+          "time": 160,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 48,
+          "due": false,
+          "time": 160,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 64,
+          "due": false,
+          "time": 160,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 80,
+          "time": 800,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "play",
+          "now": 90,
+          "options": {
+            "speed": -100
+          },
+          "time": 800,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 100,
+          "time": -1200,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "pause",
+          "time": -1200,
+          "playing": false,
+          "told": 1
+        }
+      ]
+    },
+    {
+      "name": "steps held in turn, the first again past the last",
+      "ops": [
+        {
+          "op": "create",
+          "time": 0,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "play",
+          "now": 0,
+          "options": {
+            "steps": [1136073600000, -631152000000, 946684800000],
+            "hold": 100
+          },
+          "time": 0,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 16,
+          "time": 0,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 32,
+          "time": 0,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 48,
+          "time": 0,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 64,
+          "time": 0,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 80,
+          "time": 0,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 96,
+          "time": 0,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 112,
+          "time": 946684800000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 128,
+          "time": 946684800000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 144,
+          "time": 946684800000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 160,
+          "time": 946684800000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 176,
+          "time": 946684800000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 192,
+          "time": 946684800000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 208,
+          "time": 946684800000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 224,
+          "time": 1136073600000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 240,
+          "time": 1136073600000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 256,
+          "time": 1136073600000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 272,
+          "time": 1136073600000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 288,
+          "time": 1136073600000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 304,
+          "time": 1136073600000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 320,
+          "time": 1136073600000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 336,
+          "time": -631152000000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 352,
+          "time": -631152000000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 368,
+          "time": -631152000000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 384,
+          "time": -631152000000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 400,
+          "time": -631152000000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 416,
+          "time": -631152000000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 432,
+          "time": -631152000000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 448,
+          "time": 946684800000,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 464,
+          "time": 946684800000,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 480,
+          "time": 946684800000,
+          "playing": true,
+          "told": 0
+        }
+      ]
+    },
+    {
+      "name": "steps without looping stop at the last; within a narrower range",
+      "ops": [
+        {
+          "op": "create",
+          "time": 0,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "play",
+          "now": 0,
+          "options": {
+            "steps": [10, 20, 30, 40],
+            "hold": 50,
+            "loop": false
+          },
+          "time": 10,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 20,
+          "time": 10,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 40,
+          "time": 10,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 60,
+          "time": 20,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 80,
+          "time": 20,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 100,
+          "time": 20,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 120,
+          "time": 30,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 140,
+          "time": 30,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 160,
+          "time": 30,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 180,
+          "time": 40,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 200,
+          "time": 40,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 220,
+          "time": 40,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 240,
+          "time": 40,
+          "playing": false,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 260,
+          "time": 40,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "configure",
+          "options": {
+            "given": {
+              "range": [15, 35],
+              "loop": true
+            },
+            "speed": 1,
+            "loop": true,
+            "hold": 50,
+            "range": [15, 35],
+            "steps": [10, 20, 30, 40]
+          },
+          "time": 40,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "play",
+          "now": 300,
+          "time": 15,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 320,
+          "time": 15,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 340,
+          "time": 15,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 360,
+          "time": 20,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 380,
+          "time": 20,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 400,
+          "time": 20,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 420,
+          "time": 30,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 440,
+          "time": 30,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 460,
+          "time": 30,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 480,
+          "time": 20,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 500,
+          "time": 20,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 520,
+          "time": 20,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 540,
+          "time": 30,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 560,
+          "time": 30,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "configure",
+          "options": {
+            "given": {
+              "steps": []
+            },
+            "speed": 1,
+            "loop": true,
+            "hold": 50,
+            "range": [15, 35],
+            "steps": []
+          },
+          "time": 30,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 580,
+          "time": 30,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 600,
+          "time": 30,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "pause",
+          "time": 30,
+          "playing": false,
+          "told": 1
+        }
+      ]
+    },
+    {
+      "name": "played again while running, and from inside its range",
+      "ops": [
+        {
+          "op": "create",
+          "time": 30,
+          "playing": false,
+          "told": 0
+        },
+        {
+          "op": "play",
+          "now": 0,
+          "options": {
+            "range": [0, 100]
+          },
+          "time": 30,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "play",
+          "now": 10,
+          "options": {
+            "speed": 2
+          },
+          "time": 30,
+          "playing": true,
+          "told": 0
+        },
+        {
+          "op": "frame",
+          "now": 20,
+          "time": 70,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "set",
+          "time": 100,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "frame",
+          "now": 40,
+          "time": 40,
+          "playing": true,
+          "told": 1
+        },
+        {
+          "op": "pause",
+          "time": 40,
+          "playing": false,
+          "told": 1
+        },
+        {
+          "op": "pause",
+          "time": 40,
+          "playing": false,
+          "told": 0
+        }
+      ]
+    }
+  ]
+}

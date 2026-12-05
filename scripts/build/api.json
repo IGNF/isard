@@ -924,6 +924,29 @@
     },
     {
       "api": {
+        "module": "map",
+        "record": true
+      },
+      "doc": "Where the sun stands in the sky at a place and time",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Degrees clockwise from north",
+          "name": "azimuth",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Degrees above the horizon",
+          "name": "altitude",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "SunPosition"
+    },
+    {
+      "api": {
         "module": "services",
         "rename_all": "lowercase",
         "union": true
@@ -2078,6 +2101,99 @@
         }
       ],
       "returns": "String"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The step of a series (`steps`, sorted from the earliest) shown at `time`: the index of the last one at or before it,\nof the first before them all; -1 for no steps",
+      "export": "stepAtOrBefore",
+      "flags": [],
+      "kind": "function",
+      "name": "step_at_or_before",
+      "params": [
+        {
+          "name": "steps",
+          "type": "&[f64]"
+        },
+        {
+          "name": "time",
+          "type": "f64"
+        }
+      ],
+      "returns": "i32"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The steps of a series (`steps`, sorted from the earliest) around `time`: the index of the one at or before it (the\nfirst before them all) and of the one after it (-1 for none: after the last, before the first, or no steps)",
+      "export": "stepsAround",
+      "flags": [],
+      "kind": "function",
+      "name": "steps_around",
+      "params": [
+        {
+          "name": "steps",
+          "type": "&[f64]"
+        },
+        {
+          "name": "time",
+          "type": "f64"
+        }
+      ],
+      "returns": "Vec<i32>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "How dark the night is under a sun at `altitude` (degrees): 0 by day, 1 at night, the twilight from 6° above the\nhorizon to 6° under it",
+      "export": "sunNight",
+      "flags": [],
+      "kind": "function",
+      "name": "sun_night",
+      "params": [
+        {
+          "name": "altitude",
+          "type": "f64"
+        }
+      ],
+      "returns": "f64"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "map",
+        "returns": "SunPosition"
+      },
+      "async": false,
+      "doc": "The sun's azimuth (degrees clockwise from north) and altitude (degrees above the horizon) at a place and time\n(the low-precision formulas of the Astronomical Almanac: within 0.05° from 1950 to 2050)",
+      "export": "sunPosition",
+      "flags": [],
+      "kind": "function",
+      "name": "sun_position",
+      "params": [
+        {
+          "name": "time",
+          "type": "f64"
+        },
+        {
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "name": "lat",
+          "type": "f64"
+        }
+      ],
+      "returns": "Vec<f64>"
     },
     {
       "api": {

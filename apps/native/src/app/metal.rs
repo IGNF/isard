@@ -904,13 +904,13 @@ fn dispatch(renderer: &Renderer, map: &MetalMap, view: &CameraView) -> Result<()
     renderer.dispatch((view, &isard_graphic_engine::renderer::view::NO_CLIP), &dispatches)
 }
 
-/// The application's sun (`map::SUN`) by day; at night under the horizon: no shadows, the night's tint, the lights
+/// The application's sun (`map::sun`) by day; at night under the horizon: no shadows, the night's tint, the lights
 fn sun(night: bool) -> Sun {
-    let (azimuth, altitude, opacity) = super::map::SUN;
+    let (azimuth, altitude, opacity, dusk) = super::map::sun();
     let sun = if night {
         Sun::new(f64::NAN, f64::NAN, 0.0, 1.0)
     } else {
-        Sun::new(azimuth, altitude, opacity, 0.0)
+        Sun::new(azimuth, altitude, opacity, dusk)
     };
 
     sun.unwrap_or_else(|| unreachable!("the application's sun and night"))

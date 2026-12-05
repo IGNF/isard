@@ -2,6 +2,7 @@
 
 import type { Geometry, Position } from '../data/features.ts';
 import { Layer } from '../layers/layers.ts';
+import { stepAtOrBefore } from '../map/time.api.ts';
 import type { LayerHost, RasterMask, RasterOptions, RasterStyle, RasterTime } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { CapDraw } from './grid.ts';
@@ -169,13 +170,18 @@ export class RasterLayer extends Layer {
 /** The day of a time in UTC, `YYYY-MM-DD` */
 const isoDay = (time: Date): string => time.toISOString().slice(0, 10);
 
+/** A raster's times sorted, as the map module reads a series of steps: once per `RasterTime` object (its `times` are
+ * not changed in place: `RasterTime.times`) */
+const sortedTimes = new WeakMap<RasterTime, Float64Array>();
+
 /** @internal `{time}` of a raster of a series at time `now` (ms): the latest of its times at or before it (the first,
  * before them all), formatted */
-export const formatTime = ({ times, format = isoDay }: RasterTime, now: number): string => {
-  const sorted = (times ?? []).map(Number).sort((a, b) => a - b);
-  const shown = sorted.reduce((found, t) => (t <= now ? t : found), sorted[0] ?? now);
+export const formatTime = (time: RasterTime, now: number): string => {
+  const { times, format = isoDay } = time;
+  const sorted = sortedTimes.get(time) ?? Float64Array.from(times ?? [], Number).sort();
 
-  return format(new Date(shown));
+  sortedTimes.set(time, sorted);
+  return format(new Date(sorted[stepAtOrBefore(sorted, now)] ?? now));
 };
 
 /** The polygons of a geometry (each its rings: its outline, then its holes), wherever they stand in it */

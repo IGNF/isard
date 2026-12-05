@@ -16,6 +16,8 @@ path = "src/main.rs"
 [dependencies]
 glam.workspace = true
 isard-geodesy = { path = "../../../crates/domain/geodesy" }
+# `isard inspect`: a weather grid's time written as a date
+isard-map = { path = "../../../crates/domain/map" }
 # `isard tiles`: the camera and the tiles it chooses; `isard draws`: the draw lists, the frame's graph, the GPU's port
 isard-core = { path = "../core" }
 # The geometry made ready for the GPU (`scene`) and the vector tiles' mesh and buildings (`isard-layers`)

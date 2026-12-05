@@ -1,4 +1,5 @@
-//! Dates and CF times to milliseconds since 1970 (UTC, the proleptic Gregorian calendar)
+//! Dates to milliseconds since 1970 (UTC, the proleptic Gregorian calendar) and back: civil dates, CF times (the
+//! units of a GRIB2 or NetCDF file's times, `hours since 2026-10-22 00:00:00`)
 
 /// Milliseconds since 1970 of a date and a time of day (UTC)
 #[must_use]

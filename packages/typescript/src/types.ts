@@ -659,7 +659,8 @@ export interface FeatureTime {
 /** A raster of a series in time (`RasterOptions.time`): the orthophotos of several years, a model's hours */
 export interface RasterTime {
   /** The times it has: the one shown is the latest at or before the map's (the first, before them all); without,
-   * the map's time itself, as `format` gives it */
+   * the map's time itself, as `format` gives it. Sorted once per `RasterTime` object, so not changed in place: a
+   * layer with other times is made with another object */
   times?: (Date | number)[];
   /** `{time}` as the server takes it (default the day, `YYYY-MM-DD` in UTC): an ISO time, a year, a layer's name */
   format?: (time: Date) => string;

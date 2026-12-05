@@ -8,9 +8,9 @@ use std::fmt::Write;
 /// Grids listed at most; the others counted
 const LISTED: usize = 12;
 
-/// Milliseconds since 1970 as a UTC date and time (`2026-10-21 06:00`), by `isard_weather::time::civil`
+/// Milliseconds since 1970 as a UTC date and time (`2026-10-21 06:00`), by `isard_map::time::dates::civil`
 fn date(millis: f64) -> String {
-    let (year, month, day, seconds) = isard_weather::time::civil(millis);
+    let (year, month, day, seconds) = isard_map::time::dates::civil(millis);
     let minutes = (seconds / 60.0).floor() as u32;
 
     format!("{year}-{month:02}-{day:02} {:02}:{:02}", minutes / 60, minutes % 60)

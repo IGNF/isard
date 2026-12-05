@@ -1,0 +1,113 @@
+{
+  "generator": "scripts/test/time-fixture.ts: Bun's `Date.parse` in UTC, so that a date and time without a zone (read by `Date.parse` in the page's zone) reads in UTC (a number up to 9999 and a text of a whole year are a year, `Date.UTC(year, 0, 1)`; another number is milliseconds since 1970), null where it reads nothing",
+  "dates": [
+    {
+      "value": 1950,
+      "millis": -631152000000
+    },
+    {
+      "value": -500,
+      "millis": -77945673600000
+    },
+    {
+      "value": 9999,
+      "millis": 253370764800000
+    },
+    {
+      "value": 10000,
+      "millis": 10000
+    },
+    {
+      "value": 44,
+      "millis": -820540800000
+    },
+    {
+      "value": 1700000000000,
+      "millis": 1700000000000
+    },
+    {
+      "value": "2006",
+      "millis": 1136073600000
+    },
+    {
+      "value": "-0044",
+      "millis": -63555753600000
+    },
+    {
+      "value": " 1999 ",
+      "millis": 915148800000
+    },
+    {
+      "value": "1999-12-31",
+      "millis": 946598400000
+    },
+    {
+      "value": "2020-03",
+      "millis": 1583020800000
+    },
+    {
+      "value": "2020-03-07T10:20:30Z",
+      "millis": 1583576430000
+    },
+    {
+      "value": "2020-03-07T10:20:30.123+02:00",
+      "millis": 1583569230123
+    },
+    {
+      "value": "2020-03-07T10:20:30-05:30",
+      "millis": 1583596230000
+    },
+    {
+      "value": "2020-03-07T10:20",
+      "millis": 1583576400000
+    },
+    {
+      "value": "2020-03-07T10:20:30",
+      "millis": 1583576430000
+    },
+    {
+      "value": "2020-03-07 10:20:30Z",
+      "millis": 1583576430000
+    },
+    {
+      "value": "+002020-03-07T00:00:00Z",
+      "millis": 1583539200000
+    },
+    {
+      "value": "-000044-03-15T00:00:00Z",
+      "millis": -63549360000000
+    },
+    {
+      "value": "2020-02-30",
+      "millis": 1583020800000
+    },
+    {
+      "value": "2020-13-01",
+      "millis": null
+    },
+    {
+      "value": "March 7, 2020",
+      "millis": 1583539200000
+    },
+    {
+      "value": "2020/03/07",
+      "millis": 1583539200000
+    },
+    {
+      "value": "Sat, 07 Mar 2020 10:20:30 GMT",
+      "millis": 1583576430000
+    },
+    {
+      "value": "soon",
+      "millis": null
+    },
+    {
+      "value": "",
+      "millis": null
+    },
+    {
+      "value": "   ",
+      "millis": null
+    }
+  ]
+}

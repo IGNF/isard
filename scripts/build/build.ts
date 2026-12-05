@@ -120,6 +120,13 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     why: 'MGRS and the .prj reading of the SDK (`geodesy/geodesy.api.ts`) on crates/domain/geodesy, through bindings/geodesy-texts, compiled at their first call',
   },
   {
+    name: 'isard_map',
+    crate: 'isard_bindings_map',
+    cargo: ['-p', 'isard-bindings-map'],
+    // Embedded in the package as base64 (below), not a file next to the bundles
+    why: "the map's clock, its series of steps and the sun's position (`map/clock.ts`, `map/time.api.ts`) on crates/domain/map, through bindings/map, compiled with the first map",
+  },
+  {
     name: 'isard_services',
     crate: 'isard_bindings_services',
     cargo: ['-p', 'isard-bindings-services'],
@@ -127,7 +134,7 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
   },
 ];
 /** The modules embedded in the package, never fetched: not copied next to the bundles */
-const EMBEDDED = new Set(['isard_geodesy', 'isard_geodesy_texts']);
+const EMBEDDED = new Set(['isard_geodesy', 'isard_geodesy_texts', 'isard_map']);
 const wasmOf = (name: string) => `${bindings}/${name}_bg.wasm`;
 
 // The bindings generator must be the version of the wasm-bindgen crate (Cargo.lock), or the module does not load
@@ -162,11 +169,12 @@ for (const { name, crate, cargo, bindgen = [], why } of MODULES) {
   optimized.push($`bun --bun ${wasmOpt} -O3 ${features} ${strip} ${wasmOf(name)} -o ${wasmOf(name)}`);
 }
 await Promise.all(optimized);
-// The geodesy modules' bytes as modules of the package (`geodesy/module.ts` imports them): no file to fetch
+// The embedded modules' bytes as modules of the package (`geodesy/module.ts`, `map/module.ts` import them): no file to
+// fetch
 EMBEDDED.forEach((name) => {
   writeFileSync(
     join(root, bindings, `${name}_wasm.js`),
-    `/** ${name}_bg.wasm (crates/domain/geodesy) in base64, made by scripts/build/build.ts */\nexport default '${readFileSync(join(root, wasmOf(name))).toString('base64')}';\n`,
+    `/** ${name}_bg.wasm in base64, made by scripts/build/build.ts */\nexport default '${readFileSync(join(root, wasmOf(name))).toString('base64')}';\n`,
   );
   writeFileSync(
     join(root, bindings, `${name}_wasm.d.ts`),
