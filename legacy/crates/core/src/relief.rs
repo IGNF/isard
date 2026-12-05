@@ -4,11 +4,11 @@
 
 use crate::raster::TILE;
 use crate::raster::data::bilinear;
-use crate::view::tiles::TileId;
 use glam::DVec2;
 use isard_geodesy::body::Body;
 use isard_geodesy::crs::lon_lat;
 use isard_geodesy::geoid;
+use isard_map::camera::tiles::TileId;
 
 /// Altitudes this far below the lowest ground of the body are the server's no-data (-99999 on the Géoplateforme,
 /// -32768 in 16-bit rasters): under -1250 m on the Earth

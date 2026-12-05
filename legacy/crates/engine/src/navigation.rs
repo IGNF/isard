@@ -4,7 +4,7 @@
 //! the GPU (the relief and the surfaces drawn under a point) stays the backend's.
 
 use glam::DVec2;
-use isard_core::view::tiles::ReliefTops;
+use isard_map::camera::tiles::ReliefTops;
 use isard_map::camera::{Camera, View};
 
 /// Least height of the eye above the relief and the buildings by default (metres, `setCollisions`)

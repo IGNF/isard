@@ -998,6 +998,7 @@ dependencies = [
  "glam",
  "isard-core",
  "isard-geodesy",
+ "isard-graphic-engine",
  "isard-layers",
  "isard-map",
  "laz",

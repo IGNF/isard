@@ -2,8 +2,8 @@
 //! Layers draped on the relief look their altitudes up through it (`render::drape`), the 3D Tiles draped over the
 //! relief too (`drape_rows`). A raster in its own grid finds its cells through `cartography::window`.
 
-use crate::view::tiles::TileId;
 use glam::DVec2;
+use isard_map::camera::tiles::TileId;
 
 /// Largest side of the table, in cells: wider extents take a coarser level
 pub const MAX_SIDE: u32 = 512;

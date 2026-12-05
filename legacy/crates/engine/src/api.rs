@@ -6,7 +6,7 @@
 use crate::layer::LayerState;
 use crate::map::{Map, Slot};
 use glam::DVec2;
-use isard_core::view::tiles::{Previous, TileId, select_lifted};
+use isard_core::view::tiles::{Previous, select_lifted};
 use isard_data::style::layer::LayerRule;
 use isard_graphic_engine::renderer::feature_texels_of_floats;
 use isard_graphic_engine::renderer::picking::{Drawn, Hit, Nodes};
@@ -15,6 +15,7 @@ use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::vector_tiles::mesh::TileFills;
 use isard_layers::vector_tiles::packed::Packed;
+use isard_map::camera::tiles::TileId;
 use isard_rhi::memory::Gpu;
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile;

@@ -4,7 +4,7 @@
 use super::{Bounds, Content, Node, Tree};
 use glam::{DVec3, DVec4};
 use isard_core::loading::Readiness;
-use isard_core::view::tiles::frustum_planes;
+use isard_graphic_engine::streaming::Frustum;
 use isard_map::camera::View;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -159,11 +159,11 @@ pub fn select_into(
     scratch.measures.clear();
     scratch.seen.clear();
 
-    let planes = frustum_planes(view);
+    let frustum = view.frustum();
     let mut traversal = Traversal {
         tree,
         view,
-        planes,
+        frustum,
         max_error: refinement.max_error,
         focus: refinement.focus,
         flight: refinement.flight,
@@ -197,8 +197,8 @@ pub fn select_into(
 struct Traversal<'a> {
     tree: &'a Tree,
     view: &'a View,
-    /// The view's frustum (`frustum_planes`)
-    planes: [DVec4; 6],
+    /// The view's frustum (`View::frustum`)
+    frustum: Frustum,
     /// Screen-space error threshold, CSS pixels
     max_error: f64,
     /// A box loaded to its finest tiles
@@ -275,9 +275,9 @@ impl<'a> Traversal<'a> {
         // Its box, where it has one: out of view though its sphere is not, and farther (the larger of the two
         // distances, each a bound of the tile's)
         let placed = node.bounds.as_ref().map(|b| ViewBox::of(self.view, b));
-        let measured = if self.planes.iter().any(|p| p.truncate().dot(center) + p.w < -radius)
+        let measured = if !self.frustum.reaches_sphere(center, radius)
             || self.view.behind_horizon(center, radius)
-            || placed.as_ref().is_some_and(|b| b.outside(&self.planes))
+            || placed.as_ref().is_some_and(|b| b.outside(&self.frustum.planes))
         {
             None
         } else {
@@ -789,7 +789,7 @@ mod tests {
         c.height = 800.0;
 
         let view = c.view();
-        let planes = frustum_planes(&view);
+        let frustum = view.frustum();
         let culled: Vec<usize> = tree.nodes[root]
             .children
             .iter()
@@ -799,7 +799,7 @@ mod tests {
                 let center = view.ecef(n.center);
                 let radius = n.radius * view.pixels_per_metre(geodesy::from_ecef(n.center).y);
 
-                planes.iter().any(|p| p.truncate().dot(center) + p.w < -radius)
+                !frustum.reaches_sphere(center, radius)
             })
             .collect();
 

@@ -4,7 +4,7 @@
 use super::blank::Blank;
 use crate::host::{self, Abort, DecodedImage, Decoders, DrawsTiles, Fetch, Host, TileLoader, TileRequest};
 use isard_core::relief::{apply_mask, mark_no_data, to_ellipsoid};
-use isard_core::view::tiles::TileId;
+use isard_map::camera::tiles::TileId;
 use std::cell::Cell;
 
 /// The content of an arrived tile

@@ -4,7 +4,6 @@
 pub mod paths;
 
 use crate::view::anchor::split;
-use crate::view::tiles::frustum_planes;
 use glam::{DMat4, DVec2, DVec3};
 use isard_geodesy::crs::mercator;
 use isard_map::camera::View;
@@ -178,7 +177,7 @@ pub fn visible(
     reach: f64,
     (view, half_height): (&View, f64),
 ) -> Vec<u32> {
-    let planes = frustum_planes(view);
+    let frustum = view.frustum();
     // Clip units per unit of the local frame, up the target: the projection's focal length (a perspective's over the
     // distance, `w`)
     let m = view.view_proj;
@@ -199,7 +198,7 @@ pub fn visible(
 
             let w = (m * at.extend(1.0)).w.abs().max(f64::MIN_POSITIVE);
 
-            radius * focal / w >= SMALLEST_PIXELS && planes.iter().all(|p| p.truncate().dot(at) + p.w >= -radius)
+            radius * focal / w >= SMALLEST_PIXELS && frustum.reaches_sphere(at, radius)
         })
         .map(|(i, _)| i as u32)
         .collect()

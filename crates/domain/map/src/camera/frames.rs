@@ -45,6 +45,13 @@ pub struct View {
 const COPIES_REACH: f64 = 4.0;
 
 impl View {
+    /// The volume the view sees, in its local frame (`streaming::Frustum`): what the traversals test bounding volumes
+    /// against
+    #[must_use]
+    pub fn frustum(&self) -> isard_graphic_engine::streaming::Frustum {
+        isard_graphic_engine::streaming::Frustum::of_matrix(&self.view_proj)
+    }
+
     /// A perspective view in the local frame of this one (sharing its frame, its globe, its body): from `eye` along
     /// `forward` (`up` its up), `fov_y` radians up and down, `aspect` across over up, from `near` to `far`. The
     /// viewshed's faces, a projector's view, a line of sight's

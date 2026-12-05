@@ -18,9 +18,9 @@ use crate::render::shaders;
 use glam::DVec3;
 use isard_core::analysis::viewshed::{Eye, OBSERVERS, Reach, Settings, relief_tiles};
 use isard_core::view::cube::face_view;
-use isard_core::view::tiles::TileId;
 use isard_graphic_engine::shaders::Shader;
 use isard_map::camera::View;
+use isard_map::camera::tiles::TileId;
 use wasm_bindgen::prelude::*;
 
 /// Pixels of a side of a face of the cube

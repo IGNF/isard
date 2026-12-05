@@ -8,7 +8,7 @@
 //! paths nor in the module. The 3D Tiles loader (`setTileLoader`) is the page's port of the same kind, its decoding
 //! done in the page's workers.
 
-use isard_core::view::tiles::TileId;
+use isard_map::camera::tiles::TileId;
 use std::cell::Cell;
 
 #[cfg(not(target_arch = "wasm32"))]

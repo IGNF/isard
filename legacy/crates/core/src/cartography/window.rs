@@ -3,8 +3,8 @@
 
 use crate::raster::cache::Sample;
 use crate::raster::page::MAX_LEVEL;
-use crate::view::tiles::TileId;
 use glam::DVec2;
+use isard_map::camera::tiles::TileId;
 
 /// Most cells a window takes across and down: a ground tile and a tile of the grid are both about `tile_px` on screen,
 /// a ground tile's footprint some 3 to 4 cells across (the meridians' convergence turning it a few degrees); 8 leaves
@@ -100,10 +100,10 @@ impl Window {
 mod tests {
     use super::*;
     use crate::cartography::grid::Grid;
-    use crate::view::tiles::ReliefTops;
     use crate::view::tiles::{Previous, select_lifted};
     use isard_geodesy::projection::Projection;
     use isard_map::camera::Camera;
+    use isard_map::camera::tiles::ReliefTops;
 
     /// A cache that has level 7's tile (3, 4) in slot 9, its parent in slot 2, nothing else
     fn cache(tile: TileId) -> Sample {

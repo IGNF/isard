@@ -202,7 +202,7 @@ impl Engine {
         if generation != self.map.nav.relief_followed
             || self.map.terrain.is_none() != self.map.nav.relief_tops.is_empty()
         {
-            self.map.nav.relief_tops = isard_core::view::tiles::ReliefTops::new(
+            self.map.nav.relief_tops = isard_map::camera::tiles::ReliefTops::new(
                 self.map
                     .terrain
                     .as_ref()

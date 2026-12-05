@@ -6,9 +6,9 @@
 //!   isard tiles --center 2.35,48.85 --zoom 15 --pitch 60 --bearing 30 [--size 1920x1080] [--globe]
 
 use crate::Args;
-use isard_core::view::tiles::ReliefTops;
 use isard_core::view::tiles::{Previous, Selected};
 use isard_geodesy::crs::lon_lat;
+use isard_map::camera::tiles::ReliefTops;
 use isard_map::camera::{Camera, GLOBE_FULL, GLOBE_NONE, View};
 use std::collections::BTreeMap;
 use std::fmt::Write;

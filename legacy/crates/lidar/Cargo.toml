@@ -17,6 +17,8 @@ isard-core = { path = "../core" }
 isard-geodesy = { path = "../../../crates/domain/geodesy" }
 # The camera and its view (`isard_map::camera`)
 isard-map = { path = "../../../crates/domain/map" }
+# The view's frustum the traversal tests the nodes against (`streaming::Frustum`)
+isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
 # The LiDAR HD index, a vector tile
 isard-layers = { path = "../../../crates/domain/layers" }
 glam.workspace = true

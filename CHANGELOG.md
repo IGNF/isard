@@ -79,6 +79,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- How a view sees the Web Mercator tiles is `isard_map::camera::tiles`'s (slice 7.2): `TileId`, the relief's tops,
+  `TileMeasure` and `StreamedTiles`, what the vector tiles' streaming traverses with (the engine's `TileView` is gone);
+  the frustum is `isard_graphic_engine::streaming::Frustum` (`View::frustum`), its sphere test written once for the
+  3D Tiles, the point clouds and the models in place of `frustum_planes` and three copies of the test.
+
 - The camera is `isard-map`'s (`isard_map::camera`, slice 7.1): its state, the view of a frame, the globe, the flat
   views of a projected CRS, the first person, rays and the ground under a point, framing a box, the eye kept above the
   ground and the uniforms the renderer reads (`view_uniforms`), moved from the legacy base with their unit tests and

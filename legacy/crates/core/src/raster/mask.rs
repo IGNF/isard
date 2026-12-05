@@ -4,10 +4,10 @@
 //! (even-odd: the polygon's holes left out) and the box it marks kept from that count: the polygons joined, their
 //! union kept. Their rings are clipped to the tile, in its clip space.
 
-use crate::view::tiles::TileId;
 use glam::DVec2;
 use isard_geodesy::crs::mercator;
 use isard_graphic_engine::scene::shapes;
+use isard_map::camera::tiles::TileId;
 
 /// How far past the tile the rings are clipped (clip space, whose tile spans -1 to 1): the edges along the cut stay
 /// outside the texels

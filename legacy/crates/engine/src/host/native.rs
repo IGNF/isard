@@ -5,7 +5,7 @@
 //! window or headless (`isard-wgpu`'s `Engine::windowed`, `Engine::headless`).
 
 use super::{Aborts, DecodedImage, DrawsCaps, DrawsTiles, Fetch, HEIGHTS_BYTES, Host, TileRequest};
-pub use isard_core::view::tiles::TileId;
+pub use isard_map::camera::tiles::TileId;
 use isard_system::Answer;
 use std::cell::{Cell, RefCell};
 use std::io::Write;

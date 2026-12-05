@@ -58,7 +58,7 @@ fn grid_windows(c: &mut Criterion) {
         DVec2::new(0.0, 12_000_000.0),
         209_715.2 * 256.0,
     );
-    let none = (&isard_core::view::tiles::ReliefTops::default(), &Previous::default());
+    let none = (&isard_map::camera::tiles::ReliefTops::default(), &Previous::default());
     let ground = select_lifted(&view, (0, 19), 362.0, f64::INFINITY, none);
 
     c.bench_function("grid::select and windows, Lambert-93 z15 60°", |b| {
@@ -332,7 +332,7 @@ fn fill_memory(c: &mut Criterion) {
 fn geoid_tiles(c: &mut Criterion) {
     use isard_core::raster::TILE;
     use isard_core::relief::to_ellipsoid;
-    use isard_core::view::tiles::TileId;
+    use isard_map::camera::tiles::TileId;
 
     let mut group = c.benchmark_group("relief::to_ellipsoid");
     let mut heights = vec![0.0_f32; (TILE * TILE) as usize];
