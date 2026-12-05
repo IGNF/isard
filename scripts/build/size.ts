@@ -168,7 +168,7 @@ export const BUDGETS = {
   //       hand-written layouts and wgpu's own walk deleted: 851.2 KB measured                              +19.9
   // 973   a vector layer's style layers read by the engine into zoom curves (`maplibre_style::rule`: the style's
   //       expressions compiled and evaluated in the engine), with its style loaded there (`loadVectorStyle`):
-  //       926.7 KB measured                                                                               +79
+  //       934.8 KB measured after #654                                                                    +79
   'isard_webgpu_bg.wasm': 973,
   // isard_webgl2_bg.wasm's budget gone with the WebGL2 fallback: on the web, isard is WebGPU only (decided
   // 26/11/2026); the browsers without WebGPU get a clear error, no second engine
