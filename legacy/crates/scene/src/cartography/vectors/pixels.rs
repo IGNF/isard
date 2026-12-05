@@ -6,7 +6,7 @@
 //! it (`Material::VectorPixels`): only the tile holding a pixel's ground point works there. The box holding the eye
 //! marks none and colors every pixel it covers. The frame's fills then read their pixel's color.
 
-use super::tile::Tiles;
+use super::tile::Tile;
 use crate::frame::Frame;
 use isard_graphic_engine::renderer::draw::{DrawList, Material, Pass, Passes, Span};
 use isard_graphic_engine::renderer::graph::Target;
@@ -133,10 +133,10 @@ impl ReliefPixels {
 /// The relief pixels of the frame: their images for the canvas and the `varied` sublayers, the ground points'
 /// uniforms, the lists of the ground points and of each sublayer's boxes over the tiles shown (`eye_tiles` coloring
 /// without a mark); none without the relief's ground or such a sublayer
-pub(super) fn prepare(
+pub(super) fn prepare<'a>(
     frame: &Frame,
     kept: Option<ReliefPixels>,
-    (tiles, varied, eye_tiles): (&Tiles, &[usize], &[u32]),
+    (tiles, varied, eye_tiles): (impl Iterator<Item = (u32, &'a Tile)> + Clone, &[usize], &[u32]),
 ) -> Option<ReliefPixels> {
     let ground_depth = frame.images.ground_depth.filter(|_| !varied.is_empty())?;
     let mut pixels = ReliefPixels::of(frame.gpu, kept, (frame.canvas, varied.len() as u32))?;
@@ -169,7 +169,9 @@ pub(super) fn prepare(
     pixels.sublayers.resize_with(varied.len(), DrawList::default);
     for (list, &s) in pixels.sublayers.iter_mut().zip(varied) {
         list.clear(off_frame);
-        for (n, (key, handle, tile)) in tiles.iter().filter(|(_, _, t)| t.shown.0).enumerate() {
+        for (n, (key, tile)) in tiles.clone().filter(|(_, t)| t.shown.0).enumerate() {
+            let handle = Handle(key);
+
             if !tile.relief_fills.get(s).is_some_and(Option::is_some) {
                 continue;
             }

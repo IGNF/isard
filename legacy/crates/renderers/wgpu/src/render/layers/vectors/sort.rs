@@ -2,11 +2,11 @@
 //! pieces laid out by bucket, each bucket drawn with the vertices of its parts alone (`VectorLayer::record_lines`). A
 //! tile is sorted again as the relief under it changes, one at a time.
 
-use super::Tile;
 use crate::render::layers::features::parts::{PartsPipeline, PartsReading, Read};
 use isard_layers::vector_tiles::mesh::{TilePiece, sorted_by_parts};
 use isard_rhi::memory::Gpu;
 use isard_rhi::wgpu::memory::Memory;
+use isard_scene::cartography::vectors::tile::Tile;
 
 /// A tile's sorting under way: the tile, its pieces' parts being read
 pub(super) struct Sorting {
@@ -26,7 +26,7 @@ impl Sorting {
             gpu,
             pipeline,
             (
-                memory.objects().buffer(&tile.pieces),
+                memory.objects().buffer(&tile.uploaded.pieces),
                 size_of::<TilePiece>() as u64,
                 overlay,
             ),
@@ -50,7 +50,7 @@ impl Sorting {
         };
         let (pieces, buckets) = match self
             .reading
-            .read(|parts, pieces| sorted_by_parts(pieces, parts, &tile.line_ranges))
+            .read(|parts, pieces| sorted_by_parts(pieces, parts, &tile.uploaded.line_ranges))
         {
             Read::Waiting => return false,
             Read::Failed => return true,
@@ -58,7 +58,7 @@ impl Sorting {
         };
 
         // In their own buffer, as many
-        gpu.write(&tile.pieces, 0, bytemuck::cast_slice(&pieces));
+        gpu.write(&tile.uploaded.pieces, 0, bytemuck::cast_slice(&pieces));
         tile.sorted = Some((generation, buckets));
 
         true

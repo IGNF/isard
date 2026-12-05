@@ -8,11 +8,13 @@
 
 use super::network::{Shared, Wake};
 use super::target::MapTarget;
+use isard_engine::vector_tiles::VectorTileMap;
 use isard_layers::city::RoofMode;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::load::{LoadedStyle, NoArchives, StyleInput, load_style};
 use isard_layers::vector_tiles::known_styles::basemap_style;
 use isard_layers::vector_tiles::layer::VectorTileLayer;
+use isard_layers::vector_tiles::source::VectorTileSource;
 use isard_layers::vector_tiles::task::{TaskStyle, download_and_run};
 use isard_system::Tasks;
 use isard_system::native::threads::Threads;
@@ -112,7 +114,7 @@ impl VectorLayer {
                 eprintln!("isard: the vector layer's style: {error}");
             }
         }
-        self.loading = self.style.get().is_none() || engine.vector_tiles_loading();
+        self.loading = self.style.get().is_none() || engine.vector_tiles().vector_tiles_loading();
 
         self.loading
     }
@@ -124,10 +126,14 @@ impl VectorLayer {
         let first_level = layer.first_level();
 
         if let Some(tasks) = self.tasks.take() {
-            engine.set_vector_tile_tasks(self.id, tasks);
+            engine.vector_tiles().set_vector_tile_tasks(self.id, tasks);
         }
-        engine.set_vector_tile_layer(self.id, layer)?;
-        engine.set_vector_tile_loading(self.id, first_level, loaded.max_zoom, f64::INFINITY);
+
+        let source = VectorTileSource::new(first_level, loaded.max_zoom);
+        let map = engine.vector_tiles();
+
+        map.set_vector_tile_layer(self.id, layer)?;
+        map.set_vector_tile_loading(self.id, source, f64::INFINITY);
 
         Ok(())
     }

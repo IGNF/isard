@@ -24,8 +24,6 @@ pub struct Shared {
     pub view_layout: wgpu::BindGroupLayout,
     /// The overlays' group (1, `overlay`)
     pub overlay_layout: wgpu::BindGroupLayout,
-    /// A vector tile's features' group (2: its uniforms a sublayer's, its line table), of its fills' ids
-    pub tile_features_layout: wgpu::BindGroupLayout,
     /// Linear, clamped: the ramps, the atlases
     pub linear: wgpu::Sampler,
     /// A page table of one empty cell, and an empty pool of altitudes: bound without relief
@@ -33,8 +31,6 @@ pub struct Shared {
     pub empty_heights: wgpu::TextureView,
     /// An empty pool of a raster's tiles: bound without a raster draped (`draped`)
     pub empty_pool: wgpu::TextureView,
-    /// An empty icon atlas: bound before the page gives its own
-    pub empty_icons: wgpu::TextureView,
     /// The pipelines of the draw lists' materials on wgpu, each made the first time it is drawn in a pass (`draw`)
     pub backend: isard_rhi::wgpu::encode::WgpuPipelines,
     pub pipelines: std::cell::RefCell<
@@ -64,7 +60,6 @@ impl Shared {
             float_targets,
             view_layout: view_layout.clone(),
             overlay_layout: shared::overlay::bind_group_layout(device),
-            tile_features_layout: layers::features::bind_group_layout(device, true),
             linear: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("linear"),
                 mag_filter: wgpu::FilterMode::Linear,
@@ -74,7 +69,6 @@ impl Shared {
             empty_page: empty_texel(device, "empty page", wgpu::TextureFormat::Rgba8Uint),
             empty_heights: layers::raster::empty(device, wgpu::TextureFormat::R32Float),
             empty_pool: layers::raster::empty(device, wgpu::TextureFormat::Rgba8Unorm),
-            empty_icons: empty_texel(device, "empty icons", wgpu::TextureFormat::Rgba8Unorm),
             backend: isard_rhi::wgpu::encode::WgpuPipelines::new(device, format),
             pipelines: std::cell::RefCell::default(),
             vectors: OnceCell::new(),

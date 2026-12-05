@@ -4,8 +4,14 @@
 //! (its fills stand as prisms: 1; its source tile's bytes given: 2; its styles alone, a restyle's result: 4), then the byte length of each array in `Packed`'s order, then the arrays, each
 //! taking a whole number of words.
 
+use super::mesh::TilePiece;
 use super::prepare::PreparedTile;
+use super::style_layers::{clamp_range, ranges};
+use crate::city::extrusion::Block;
 use bytemuck::Pod;
+use glam::DVec2;
+use isard_graphic_engine::renderer::tiles::ReadyTile;
+use isard_graphic_engine::scene::shapes::Vertex;
 
 /// How many arrays a packed tile holds
 const ARRAYS: usize = 24;
@@ -258,6 +264,63 @@ impl<'a> Packed<'a> {
             layer_names: next()?,
             layer_name_lengths: numbers(next()?)?,
             source: (header[0] & 2 != 0).then_some(next()?),
+        })
+    }
+
+    /// Its buffers as the GPU takes them (`isard_graphic_engine::renderer::tiles::ReadyTile`), each sublayer's range of
+    /// them clamped to their lengths
+    ///
+    /// # Errors
+    ///
+    /// Its vertices, pieces or blocks cut short
+    pub fn ready(&self) -> Result<ReadyTile<'a>, String> {
+        if !self.vertices.len().is_multiple_of(size_of::<Vertex>())
+            || !self.pieces.len().is_multiple_of(size_of::<TilePiece>())
+            || !self.blocks.len().is_multiple_of(size_of::<Block>())
+        {
+            return Err("vector tiles: vertices, pieces or blocks cut short".into());
+        }
+
+        let index_count = self.indices.len() as u32;
+        let piece_count = (self.pieces.len() / size_of::<TilePiece>()) as u32;
+        let block_count = self.block_indices.len() as u32;
+        let circle_count = (self.circle_points.len() / 2).min(self.circle_feature.len()) as u32;
+        let corner = |k: usize| {
+            DVec2::new(
+                self.bounds.get(k).copied().unwrap_or(0.0),
+                self.bounds.get(k + 1).copied().unwrap_or(0.0),
+            )
+        };
+        let clamped = |numbers: &[u32], count: u32| -> Vec<(u32, u32)> {
+            ranges::<1>(numbers)
+                .into_iter()
+                .map(|[r]| clamp_range(r, count))
+                .collect()
+        };
+
+        Ok(ReadyTile {
+            vertices: self.vertices,
+            indices: self.indices,
+            fill_ranges: ranges::<2>(self.fill_ranges)
+                .into_iter()
+                .map(|[top, rest]| [clamp_range(top, index_count), clamp_range(rest, index_count)])
+                .collect(),
+            prism: self.prism,
+            pieces: self.pieces,
+            line_table: self.line_table,
+            line_ranges: clamped(self.line_ranges, piece_count),
+            blocks: self.blocks,
+            block_indices: self.block_indices,
+            block_ranges: clamped(self.block_ranges, block_count),
+            circle_points: self.circle_points,
+            circle_feature: self.circle_feature,
+            circle_ranges: self
+                .circle_start
+                .windows(2)
+                .map(|w| clamp_range((w[0], w[1]), circle_count))
+                .collect(),
+            min: corner(0),
+            max: corner(2),
         })
     }
 

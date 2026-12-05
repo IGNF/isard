@@ -11,7 +11,8 @@
 //! a GPU API.
 //!
 //! The frame's work in the decided order (`docs/contribute/target.md`, "The frame") is `frame`'s: the results of the
-//! tasks that finished, the changes, the tiles' selection, the draw, then the purge; a host (the page, the native app)
+//! tasks that finished, the changes, the tiles' selection, their uploads within the frame's budget (`upload`), the
+//! draw, then the purge; a host (the page, the native app)
 //! only asks for a frame and draws another while a flag is raised, or at the time `frame` gives.
 
 use super::draw::Pass;
@@ -32,7 +33,7 @@ pub const UPLOAD_MS: f64 = 4.0;
 pub const PLACE_STEP_MS: f64 = 2.0;
 
 /// The work of a frame on one host, which `frame` runs in its order. Until they are the renderer's, the host's draw
-/// uploads the tiles and places the labels before it encodes the frame
+/// uploads the tiles of the layers other than the vector tiles and places the labels before it encodes the frame
 pub trait FrameSource {
     /// What a frame is drawn into (the canvas, a window's layer, an eye's texture)
     type Into<'a>;
@@ -47,6 +48,17 @@ pub trait FrameSource {
     /// (`streaming`); the time (ms, the host's clock) a frame is needed though nothing changes (a request waiting for
     /// its turn, a retry, a cancel), None if none
     fn stream(&mut self) -> Option<f64>;
+
+    /// The host's clock (ms)
+    fn now(&self) -> f64;
+
+    /// Opens the frame's time for its uploads to the GPU, one budget shared by every layer (`UPLOAD_MS`, or the
+    /// host's loading profile's): when it ends (ms, `now`'s clock)
+    fn start_uploads(&mut self) -> f64;
+
+    /// Uploads the first tile come from its task (the vector tiles' today), drawn by this frame; whether others
+    /// still wait
+    fn upload_next(&mut self) -> bool;
 
     /// Draws the frame into `into`; whether a flag is still raised (tiles loading: another frame asked)
     ///
@@ -79,10 +91,21 @@ pub fn frame<S: FrameSource>(source: &mut S, into: S::Into<'_>) -> Result<Next, 
     source.apply_changes();
 
     let wake_at = source.stream();
+
+    upload(source);
+
     let drawn = source.draw(into);
 
     source.purge();
     drawn.map(|again| Next { again, wake_at })
+}
+
+/// The frame's upload step: the tiles come from their tasks uploaded until the frame's budget ends, one at least so
+/// that the tiles never stop coming, the others on the next frames (`docs/contribute/target.md`, "Budgets")
+pub fn upload<S: FrameSource + ?Sized>(source: &mut S) {
+    let until = source.start_uploads();
+
+    while source.upload_next() && source.now() < until {}
 }
 
 /// The lists of a frame: each list, what its handles name and how it is laid in the frame (`Layering`)
@@ -524,6 +547,21 @@ mod tests {
             Some(250.0)
         }
 
+        fn now(&self) -> f64 {
+            0.0
+        }
+
+        fn start_uploads(&mut self) -> f64 {
+            self.0.push("uploads");
+            UPLOAD_MS
+        }
+
+        fn upload_next(&mut self) -> bool {
+            self.0.push("upload");
+            // Two tiles waiting: both uploaded within the budget
+            self.0.iter().filter(|&&step| step == "upload").count() < 2
+        }
+
         fn draw(&mut self, loading: bool) -> Result<bool, String> {
             self.0.push("draw");
             Ok(loading)
@@ -539,7 +577,12 @@ mod tests {
         let mut host = Host::default();
         let next = frame(&mut host, true);
 
-        assert_eq!(host.0, ["results", "changes", "stream", "draw", "purge"]);
+        assert_eq!(
+            host.0,
+            [
+                "results", "changes", "stream", "uploads", "upload", "upload", "draw", "purge"
+            ]
+        );
         assert_eq!(
             next,
             Ok(Next {
@@ -547,6 +590,50 @@ mod tests {
                 wake_at: Some(250.0)
             })
         );
+    }
+
+    /// A host whose clock is already past the uploads' budget, `waiting` tiles come
+    struct Late {
+        waiting: u32,
+    }
+
+    impl FrameSource for Late {
+        type Into<'a> = ();
+
+        fn take_results(&mut self) {}
+
+        fn apply_changes(&mut self) {}
+
+        fn stream(&mut self) -> Option<f64> {
+            None
+        }
+
+        fn now(&self) -> f64 {
+            100.0
+        }
+
+        fn start_uploads(&mut self) -> f64 {
+            0.0
+        }
+
+        fn upload_next(&mut self) -> bool {
+            self.waiting = self.waiting.saturating_sub(1);
+            self.waiting > 0
+        }
+
+        fn draw(&mut self, (): ()) -> Result<bool, String> {
+            Ok(self.waiting > 0)
+        }
+
+        fn purge(&mut self) {}
+    }
+
+    #[test]
+    fn a_frame_past_its_upload_budget_still_uploads_one_tile() {
+        let mut host = Late { waiting: 3 };
+
+        assert_eq!(frame(&mut host, ()).map(|next| next.again), Ok(true));
+        assert_eq!(host.waiting, 2);
     }
 
     /// A camera's view, never read by the walk

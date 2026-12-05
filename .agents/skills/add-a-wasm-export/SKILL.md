@@ -42,4 +42,4 @@ change.
 - A new export with 18 positional arguments (`#[expect(clippy::too_many_arguments)]`): group by notion
   (`wasm-boundary`).
 - An export that only serves the TS while native (`apps/native/src/app/target.rs`, `MapTarget`) needs it too: the
-  `Map` method serves both, the export is only a facade.
+  `Map` method serves both (the vector tile layers': the `VectorTileMap` trait), the export is only a facade.

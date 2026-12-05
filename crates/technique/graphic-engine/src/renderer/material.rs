@@ -118,7 +118,7 @@ const DEPTH: [Step; 1] = [block(
 /// The lit windows, added on the faces drawn
 const LIGHTS: [Step; 1] = [block("fragment_lights", false, Compare::Equal, true, Blend::Add)];
 
-/// A vector tile's fill vertex (`mesh::shapes::Vertex`): position, what it leaves, feature, level
+/// A vector tile's fill vertex (`scene::shapes::Vertex`): position, what it leaves, feature, level
 const FILL_ATTRIBUTES: [Attribute; 4] = [
     Attribute {
         location: 0,
@@ -170,11 +170,37 @@ const PIECE_ATTRIBUTES: [Attribute; 4] = [
     },
 ];
 
-/// A vector tile's circle's bytes (the former core's `mesh::points::Point`, its size checked there): its offset, what
-/// the offset leaves, its feature
-pub const POINT_BYTES: u32 = 20;
+/// A circle as uploaded (a vector tile's, a circle layer's): its offset from its layer's or tile's origin (Mercator) in
+/// two parts (`scene::split`), its feature
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct Point {
+    /// Its offset (Mercator), f32
+    pub offset: [f32; 2],
+    /// What `offset` leaves of it
+    pub offset_lo: [f32; 2],
+    /// Its feature
+    pub feature: u32,
+}
 
-/// A vector tile's circle (`POINT_BYTES`): its offset, what the offset leaves, its feature
+impl Point {
+    /// A point at `offset` from the origin
+    #[must_use]
+    pub fn new(offset: glam::DVec2, feature: u32) -> Self {
+        let ((x, x_lo), (y, y_lo)) = (crate::scene::split(offset.x), crate::scene::split(offset.y));
+
+        Self {
+            offset: [x, y],
+            offset_lo: [x_lo, y_lo],
+            feature,
+        }
+    }
+}
+
+/// A circle's bytes (`Point`): its offset, what the offset leaves, its feature
+pub const POINT_BYTES: u32 = size_of::<Point>() as u32;
+
+/// A circle (`Point`, `POINT_BYTES`): its offset, what the offset leaves, its feature
 const POINT_ATTRIBUTES: [Attribute; 3] = [
     Attribute {
         location: 0,
@@ -975,7 +1001,7 @@ const fn tile_attributes() -> [Attribute; 3 + 3 * STACK] {
     out
 }
 
-/// A line layer's piece (`mesh::pieces::Piece`): its ends, their fractions, its line
+/// A line layer's piece (`scene::pieces::Piece`): its ends, their fractions, its line
 const LINE_PIECE_ATTRIBUTES: [Attribute; 3] = [
     Attribute {
         location: 0,
@@ -1449,7 +1475,7 @@ impl Material {
                 },
                 Pass::Color,
             ) => &VOLUME_FILLS_VARIED,
-            (Self::Fills { volume: false, .. }, Pass::Pick) => &FILL_IDS,
+            (Self::TileFills { volume: false } | Self::Fills { volume: false, .. }, Pass::Pick) => &FILL_IDS,
             (Self::Volumes, Pass::Color) => &VOLUMES,
             (Self::Network { halo: false }, Pass::Color) => &NETWORK,
             (Self::Network { halo: false }, Pass::Pick) => &PICK_NETWORK,

@@ -1,11 +1,12 @@
 //! What the application's layers (its vector layer, the labels) ask of the map, whatever draws it: wgpu's engine
 //! (`isard_wgpu::Engine`, its methods as they are) or the map on Metal (`metal::Drawing`, through `isard-engine`'s API).
-//! The same signatures as the engine's, so that the layers are written once
+//! The same signatures as the engine's, so that the layers are written once. The vector tile layers are reached
+//! through the map itself (`vector_tiles`: `isard_engine::vector_tiles::VectorTileMap`, one implementation); only
+//! their layer is the host's to make (`add_vector_tiles`)
 
 use isard_core::view::camera::Camera;
+use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::picking::Hit;
-use isard_layers::vector_tiles::layer::VectorTileLayer;
-use isard_layers::vector_tiles::pick::PickedFeature;
 use isard_wgpu::Engine;
 
 /// Where a picking request is (`MapTarget::take_pick`)
@@ -19,27 +20,14 @@ pub enum Picked {
 
 /// The map the application's layers feed
 pub trait MapTarget {
-    /// An empty layer of vector tiles; its id
+    /// An empty layer of vector tiles, made as this backend draws it (`VectorTileMap::add_vector_tiles`); its id
     fn add_vector_tiles(&mut self) -> Result<u32, String>;
+
+    /// The map's vector tile layers: their tasks, style, loading and picked features
+    fn vector_tiles(&mut self) -> &mut impl VectorTileMap;
 
     /// The camera as set or moved
     fn camera_as_moved(&self) -> Camera;
-
-    /// Streams the tiles of vector tile layer `id` (`Engine::set_vector_tile_loading`)
-    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, max_zoom: u8, reach: f64);
-
-    /// Where the tiles of vector tile layer `id` are prepared (`Engine::set_vector_tile_tasks`)
-    fn set_vector_tile_tasks(&mut self, id: u32, tasks: Box<dyn isard_system::Tasks>);
-
-    /// The style of vector tile layer `id` (`Engine::set_vector_tile_layer_natively`)
-    ///
-    /// # Errors
-    ///
-    /// A style layer is not drawn as vectors
-    fn set_vector_tile_layer(&mut self, id: u32, layer: VectorTileLayer) -> Result<(), String>;
-
-    /// Whether vector tiles are on their way: asked of their tasks, or come and not uploaded yet
-    fn vector_tiles_loading(&self) -> bool;
 
     /// Asks what is under a screen point (CSS pixels), within `radius` CSS pixels: the request's number, its answer
     /// a frame or two later (`take_pick`)
@@ -47,14 +35,6 @@ pub trait MapTarget {
 
     /// The answer to picking request `id` once there (then forgotten)
     fn take_pick(&mut self, id: u32) -> Picked;
-
-    /// Feature `index` of tile `node` of vector tile layer `id`, as a picking answered it: its style layer's index and
-    /// the feature read from its source tile; None for a tile let go since
-    ///
-    /// # Errors
-    ///
-    /// The source tile is malformed
-    fn vector_feature(&mut self, id: u32, feature: (u32, u32)) -> Result<Option<(usize, PickedFeature)>, String>;
 
     /// An empty symbol layer; its id
     fn add_symbols(&mut self) -> Result<u32, String>;
@@ -113,24 +93,12 @@ impl MapTarget for Engine {
         Engine::add_vector_tiles(self)
     }
 
+    fn vector_tiles(&mut self) -> &mut impl VectorTileMap {
+        Engine::vector_tiles(self)
+    }
+
     fn camera_as_moved(&self) -> Camera {
         Engine::camera_as_moved(self)
-    }
-
-    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, max_zoom: u8, reach: f64) {
-        Engine::set_vector_tile_loading(self, id, first_level, max_zoom, reach);
-    }
-
-    fn set_vector_tile_tasks(&mut self, id: u32, tasks: Box<dyn isard_system::Tasks>) {
-        Engine::set_vector_tile_tasks(self, id, tasks);
-    }
-
-    fn set_vector_tile_layer(&mut self, id: u32, layer: VectorTileLayer) -> Result<(), String> {
-        Engine::set_vector_tile_layer_natively(self, id, layer)
-    }
-
-    fn vector_tiles_loading(&self) -> bool {
-        Engine::vector_tiles_loading(self)
     }
 
     fn request_pick(&mut self, x: f64, y: f64, radius: f64) -> u32 {
@@ -139,10 +107,6 @@ impl MapTarget for Engine {
 
     fn take_pick(&mut self, id: u32) -> Picked {
         Engine::take_pick(self, id).map_or(Picked::OnItsWay, |answer| Picked::Answered(answer.hit))
-    }
-
-    fn vector_feature(&mut self, id: u32, (node, index): (u32, u32)) -> Result<Option<(usize, PickedFeature)>, String> {
-        Engine::vector_feature(self, id, node, index).map_err(|error| error.to_string())
     }
 
     fn add_symbols(&mut self) -> Result<u32, String> {

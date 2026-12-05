@@ -252,7 +252,27 @@ raster sources keep their TypeScript fetch until the `ImageDecode` port (through
 more: the port's browser side will hand the response itself to `createImageBitmap`); its retries go to
 `streaming`'s one backoff with the tree of the tiles (slice 4).
 
-The legacy engine's wiring of the vector tiles' tasks (`legacy/crates/engine/src/vector_tiles.rs`: `VectorTileTasks`, `dispatch_vector_tile_tasks`, `take_vector_tile_results`, the `restyle_*` functions, `install_vector_tiles`) moves to the renderer's frame steps and to `streaming` with step 7 of slice 5 part 4, and to `isard-map` with slice 8.
+Done for the vector tiles (5 December 2026, steps 7.1 and 7.2 of slice 5 part 4): each tile is the content of its
+node (`SpatialTree<C>::content`), the streaming keeping out of view what it holds and handing back what it lets go to
+be freed after the frame; the tile's buffers are made in step 4 of the frame function (`frame::upload`, through
+`FrameSource::upload_next`, one tile at least then up to `UPLOAD_MS`) as `renderer::tiles::UploadedTile`, from the
+`ReadyTile` the vector tiles layer reads out of the packed tile (`Packed::ready`). A tile uploaded after the step-3
+traversal is drawn by the same frame (`Streaming::show_loaded`). During the transition the tree and its contents are
+held by the legacy scene's `VectorLayer`, whose draw list names each tile's meshes by node; nothing of them is in
+`isard-layers`, and their final holder is `isard-map` (slice 8b). Step 7.3: the draw list is made by
+`renderer::tiles::list_draws` over each tile's `DrawnTile` (its node, buffers, parts in view, sorted buckets), its
+sublayers' rules and uniform slots from the camera's values given each frame (`TileFrame`), checked against
+`tests/fixtures/vector-draws.json`; the flat fills' ids are picking draws of the list on both backends. What stays in
+the scene's layer until slices 7, 9, 14, 15 and 17: which tiles are in view (`prepare_tiles`), the anchor and drape,
+the prisms and the pixels' colors over the relief, the feature tables and their uniforms.
+
+Step 7.4: a vector tile layer's tasks are the domain's (`isard_layers::vector_tiles::layer::VectorTileTasks`: the
+`Tasks` host, the style's version broadcast, the tiles asked under each version, those to restyle, the dispatch of a
+frame's work given each node's key and whether its source tile is held). The legacy engine keeps the per-layer maps
+and the frame steps' loops over them (`dispatch_vector_tile_tasks`, `take_vector_tile_results`), and what a host asks
+of the vector layers is one trait implemented once for `Map` (`VectorTileMap`), which the native application reaches
+on wgpu and on Metal alike; each host only makes its layer (`add_vector_tiles`: wgpu wraps the scene's with its lines'
+sorting, D2). Those go to `isard-map` with slice 8.
 
 **Fetching by URL** (the question of 25 November) stays in isard: given a URL, isard downloads through the `Fetch`
 port, in the browser as natively. The application can change the requests (headers, tokens, signed URLs) or replace

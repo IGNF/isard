@@ -3,7 +3,6 @@
 
 use isard_graphic_engine::scene::pieces;
 
-use crate::view::anchor;
 use glam::DVec2;
 use isard_graphic_engine::scene;
 use isard_graphic_engine::scene::pieces::Grid;
@@ -13,36 +12,7 @@ const SQUARES_ACROSS: f64 = 32.0;
 /// Smallest square of the culling grid, Mercator (about 100 m at the equator)
 const MIN_SQUARE: f64 = 100.0 / 40_075_016.686;
 
-/// A point as uploaded: its offset from the origin (Mercator) in two parts (`anchor::split`), its feature
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct Point {
-    /// Its offset (Mercator), f32
-    pub offset: [f32; 2],
-    /// What `offset` leaves of it
-    pub offset_lo: [f32; 2],
-    /// Its feature
-    pub feature: u32,
-}
-
-const _: () = assert!(
-    size_of::<Point>() == isard_graphic_engine::renderer::material::POINT_BYTES as usize,
-    "a vector tile's circle as the renderer's material reads it"
-);
-
-impl Point {
-    /// A point at `offset` from the origin
-    #[must_use]
-    pub fn new(offset: DVec2, feature: u32) -> Self {
-        let ((x, x_lo), (y, y_lo)) = (anchor::split(offset.x), anchor::split(offset.y));
-
-        Self {
-            offset: [x, y],
-            offset_lo: [x_lo, y_lo],
-            feature,
-        }
-    }
-}
+pub use isard_graphic_engine::renderer::material::Point;
 
 /// Points sorted by square of their culling grid, offsets from the middle of their bounds
 pub struct Sorted {

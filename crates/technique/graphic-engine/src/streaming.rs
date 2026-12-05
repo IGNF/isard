@@ -6,7 +6,9 @@
 //! Each frame, the engine calls `Streaming::update` with the frame's view. The traversal runs only when the view or
 //! the tree changed since the last one; the requests are planned every time, since a request waiting for its turn may
 //! become due at a still view. The engine then takes what to do (`take_work`): contents to load, requests to cancel,
-//! contents to let go. It tells back what happened: `loaded`, `failed`, `unloaded`.
+//! contents to let go. It tells back what happened: `loaded` (the content given to the tree, `SpatialTree::content`),
+//! `failed`, `unload` (the engine's own memory budget). A content let go comes back in the work (`Work::released`), for
+//! the engine to free once the frame no longer draws it.
 //!
 //! What streaming knows of a node is only what the tree and the view say: its key (opaque), its children, its error on
 //! screen. It never knows what a tile, a level or a style is: the source's adapter does (`vector_tiles::source`).
@@ -62,7 +64,7 @@ pub trait Source {
 /// How a view sees the nodes of a tree
 pub trait View {
     /// How node `node` of `tree` appears in the view; None when it is out of view
-    fn measure(&self, tree: &SpatialTree, node: u32) -> Option<Measure>;
+    fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure>;
 }
 
 /// A node as a view sees it
@@ -74,15 +76,29 @@ pub struct Measure {
     pub priority: f64,
 }
 
-/// What the engine is asked to do after an update
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Work {
+/// What the engine is asked to do after an update, `C` the contents of the nodes
+#[derive(Clone, Debug, PartialEq)]
+pub struct Work<C> {
     /// Contents to load, the most wanted first
     pub load: Vec<Load>,
     /// Requests to cancel (by node): no longer wanted
     pub cancel: Vec<u32>,
-    /// Contents to let go (by node): kept past the budget, or out of date
+    /// Contents let go (by node): kept past the budget, or out of date; the source's caches of them may go too
     pub unload: Vec<u32>,
+    /// The contents let go (those of `unload`, and those replaced by a new one), to free once the frame no longer
+    /// draws them
+    pub released: Vec<C>,
+}
+
+impl<C> Default for Work<C> {
+    fn default() -> Self {
+        Self {
+            load: Vec::new(),
+            cancel: Vec::new(),
+            unload: Vec::new(),
+            released: Vec::new(),
+        }
+    }
 }
 
 /// A content to load
@@ -99,8 +115,8 @@ pub struct Load {
 /// Where a node's content is, as streaming follows it
 #[derive(Clone, Copy, Debug)]
 struct NodeState {
-    /// The bytes the engine holds for it (on the GPU), None when it holds nothing
-    held: Option<usize>,
+    /// The bytes of its content (on the GPU), while the tree holds one
+    bytes: usize,
     /// What it holds is out of date (`invalidate`): still drawn, asked for again
     stale: bool,
     /// When it was asked for (ms), None when no request is in flight
@@ -127,7 +143,7 @@ struct NodeState {
 impl Default for NodeState {
     fn default() -> Self {
         Self {
-            held: None,
+            bytes: 0,
             stale: false,
             requested: None,
             failures: 0,
@@ -144,10 +160,10 @@ impl Default for NodeState {
     }
 }
 
-/// The tree of a layer's source and the state of its nodes' contents
+/// The tree of a layer's source, its nodes' contents (`C`) and their state
 #[derive(Clone, Debug)]
-pub struct Streaming {
-    tree: SpatialTree,
+pub struct Streaming<C> {
+    tree: SpatialTree<C>,
     /// One per slot of the tree
     nodes: Vec<NodeState>,
     /// Geometric error on screen past which a node is refined (CSS pixels)
@@ -169,10 +185,10 @@ pub struct Streaming {
     /// Traversals and updates done
     traversals: u64,
     updates: u64,
-    work: Work,
+    work: Work<C>,
 }
 
-impl Streaming {
+impl<C> Streaming<C> {
     /// An empty tree anchored at `origin`, refined past `max_error`, keeping `kept_bytes` of contents not drawn
     #[must_use]
     pub fn new(origin: DVec3, max_error: f64, kept_bytes: usize) -> Self {
@@ -195,8 +211,19 @@ impl Streaming {
 
     /// The tree
     #[must_use]
-    pub fn tree(&self) -> &SpatialTree {
+    pub fn tree(&self) -> &SpatialTree<C> {
         &self.tree
+    }
+
+    /// The content held for `node`, None while none is loaded
+    #[must_use]
+    pub fn content(&self, node: u32) -> Option<&C> {
+        self.tree.content(node)
+    }
+
+    /// The content held for `node`, to change
+    pub fn content_mut(&mut self, node: u32) -> Option<&mut C> {
+        self.tree.content_mut(node)
     }
 
     /// The nodes the last traversal selected, the most wanted first
@@ -212,16 +239,21 @@ impl Streaming {
         &self.drawn
     }
 
+    /// The contents held, each with its node, in the order of the nodes, to change
+    pub fn contents_mut(&mut self) -> impl Iterator<Item = (u32, &mut C)> {
+        self.tree.contents_mut()
+    }
+
     /// Requests in flight
     #[must_use]
     pub fn in_flight(&self) -> usize {
         self.in_flight
     }
 
-    /// Whether the engine holds a content for `node`
+    /// Whether the tree holds a content for `node`
     #[must_use]
     pub fn holds(&self, node: u32) -> bool {
-        self.state(node).is_some_and(|s| s.held.is_some())
+        self.tree.content(node).is_some()
     }
 
     /// Whether a request for `node` is in flight: its content, once there, is kept (`loaded`)
@@ -231,7 +263,7 @@ impl Streaming {
     }
 
     /// Takes what the engine is asked to do since the last time
-    pub fn take_work(&mut self) -> Work {
+    pub fn take_work(&mut self) -> Work<C> {
         std::mem::take(&mut self.work)
     }
 
@@ -271,24 +303,40 @@ impl Streaming {
         earliest(wake, self.plan_requests(moving, now))
     }
 
-    /// The content of `node` arrived, holding `bytes`: true if it is still wanted (asked for and not cancelled), the
-    /// engine then keeping it; false, the engine drops it
-    pub fn loaded(&mut self, node: u32, bytes: usize) -> bool {
+    /// The content of `node` arrived, holding `bytes`: kept in the tree if it is still wanted (asked for and not
+    /// cancelled), the content it replaces released (`Work::released`)
+    ///
+    /// # Errors
+    ///
+    /// The content given back when no request waits for it (cancelled meanwhile), for the engine to free
+    pub fn loaded(&mut self, node: u32, content: C, bytes: usize) -> Result<(), C> {
         let Some(state) = self.nodes.get_mut(node as usize) else {
-            return false;
+            return Err(content);
         };
 
         if state.requested.take().is_none() {
-            return false;
+            return Err(content);
         }
 
-        state.held = Some(bytes);
+        state.bytes = bytes;
         state.stale = false;
         state.failures = 0;
         self.in_flight -= 1;
         self.changed = true;
+        if let Some(old) = self.tree.set_content(node, content) {
+            self.work.released.push(old);
+        }
 
-        true
+        Ok(())
+    }
+
+    /// Draws at once the contents loaded since the last update, among the nodes it wanted (the traversal waits for the
+    /// next update): a host uploading its contents after the update draws each in the frame that uploads it
+    pub fn show_loaded(&mut self) {
+        if self.changed {
+            self.updates += 1;
+            self.choose_drawn();
+        }
     }
 
     /// The content of `node` failed to load at `now` (ms): asked again after a pause, doubled at each failure in a
@@ -310,12 +358,11 @@ impl Streaming {
         self.changed = true;
     }
 
-    /// The engine let go of the content of `node` by itself (the map's memory budget): asked again when wanted
-    pub fn unloaded(&mut self, node: u32) {
-        if let Some(state) = self.nodes.get_mut(node as usize)
-            && state.held.take().is_some()
-        {
-            state.stale = false;
+    /// Lets go of the content of `node` for the engine's own memory budget: asked again when wanted
+    pub fn unload(&mut self, node: u32) {
+        if let Some(content) = self.tree.take_content(node) {
+            self.nodes[node as usize].stale = false;
+            self.release(node, content);
             self.changed = true;
         }
     }
@@ -327,7 +374,7 @@ impl Streaming {
         for node in 0..self.nodes.len() as u32 {
             let state = &mut self.nodes[node as usize];
 
-            if state.held.is_some() {
+            if self.tree.content(node).is_some() {
                 state.stale = true;
             }
             if state.requested.take().is_some() {
@@ -346,8 +393,9 @@ impl Streaming {
             if state.requested.take().is_some() {
                 self.work.cancel.push(node);
             }
-            if state.held.take().is_some() {
+            if let Some(content) = self.tree.take_content(node) {
                 self.work.unload.push(node);
+                self.work.released.push(content);
             }
         }
         self.in_flight = 0;
@@ -360,13 +408,20 @@ impl Streaming {
         for node in 0..self.nodes.len() as u32 {
             let state = &mut self.nodes[node as usize];
 
-            if state.held.is_some() && state.drawn < self.updates {
-                state.held = None;
+            if state.drawn < self.updates
+                && let Some(content) = self.tree.take_content(node)
+            {
                 state.stale = false;
-                self.work.unload.push(node);
+                self.release(node, content);
             }
         }
         self.changed = true;
+    }
+
+    /// Tells the engine to let go of `node`'s content, taken from the tree
+    fn release(&mut self, node: u32, content: C) {
+        self.work.unload.push(node);
+        self.work.released.push(content);
     }
 
     fn state(&self, node: u32) -> Option<&NodeState> {
@@ -375,7 +430,7 @@ impl Streaming {
 
     /// Whether `node` can be drawn as it is: its content held, or it has none to load
     fn ready(&self, node: u32) -> bool {
-        !self.tree.has(node, HAS_CONTENT) || self.nodes[node as usize].held.is_some()
+        !self.tree.has(node, HAS_CONTENT) || self.tree.content(node).is_some()
     }
 
     /// Selects the nodes `view` wants, depth first from the roots: a node is refined while its error on screen is past
@@ -483,7 +538,7 @@ impl Streaming {
 
         // The nodes drawn before inside a node still loading stay
         for old in before {
-            if !self.tree.is_live(old) || self.nodes[old as usize].held.is_none() {
+            if !self.tree.is_live(old) || self.tree.content(old).is_none() {
                 continue;
             }
 
@@ -508,7 +563,7 @@ impl Streaming {
             let mut ancestor = self.tree.parent(node);
 
             while ancestor != NO_NODE {
-                if self.tree.has(ancestor, HAS_CONTENT) && self.nodes[ancestor as usize].held.is_some() {
+                if self.tree.has(ancestor, HAS_CONTENT) && self.tree.content(ancestor).is_some() {
                     self.draw(ancestor, update);
                     break;
                 }
@@ -582,7 +637,7 @@ impl Streaming {
 
             let state = &mut self.nodes[node as usize];
 
-            if state.requested.is_some() || (state.held.is_some() && !state.stale) {
+            if state.requested.is_some() || (self.tree.content(node).is_some() && !state.stale) {
                 continue;
             }
 
@@ -616,10 +671,8 @@ impl Streaming {
         let mut kept: Vec<(u64, usize, u32)> = Vec::new();
 
         for (node, state) in self.nodes.iter().enumerate() {
-            if let Some(bytes) = state.held
-                && state.drawn != self.updates
-            {
-                kept.push((state.drawn, bytes, node as u32));
+            if state.drawn != self.updates && self.tree.content(node as u32).is_some() {
+                kept.push((state.drawn, state.bytes, node as u32));
             }
         }
 
@@ -636,9 +689,10 @@ impl Streaming {
             }
 
             held -= bytes;
-            self.nodes[node as usize].held = None;
             self.nodes[node as usize].stale = false;
-            self.work.unload.push(node);
+            if let Some(content) = self.tree.take_content(node) {
+                self.release(node, content);
+            }
         }
     }
 
@@ -660,14 +714,16 @@ impl Streaming {
                 && children.clone().all(|child| {
                     let state = &self.nodes[child as usize];
 
-                    self.tree.children(child).is_empty() && state.held.is_none() && state.requested.is_none()
+                    self.tree.children(child).is_empty()
+                        && self.tree.content(child).is_none()
+                        && state.requested.is_none()
                 });
 
             if empty {
                 let nodes = &mut self.nodes;
 
                 self.tree
-                    .remove_children(node, &mut |removed| nodes[removed as usize] = NodeState::default());
+                    .remove_children(node, &mut |removed, _| nodes[removed as usize] = NodeState::default());
             }
         }
     }
@@ -732,7 +788,7 @@ mod tests {
     struct Wants(Vec<(u32, u32, u32)>);
 
     impl View for Wants {
-        fn measure(&self, tree: &SpatialTree, node: u32) -> Option<Measure> {
+        fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure> {
             let (z, x, y) = tile(tree.key(node));
             let holds = |&(wz, wx, wy): &(u32, u32, u32)| wz > z && wx >> (wz - z) == x && wy >> (wz - z) == y;
 
@@ -750,17 +806,17 @@ mod tests {
         }
     }
 
-    fn tiles(streaming: &Streaming, nodes: &[u32]) -> Vec<(u32, u32, u32)> {
+    fn tiles(streaming: &Streaming<()>, nodes: &[u32]) -> Vec<(u32, u32, u32)> {
         nodes.iter().map(|&n| tile(streaming.tree().key(n))).collect()
     }
 
-    fn node_of(streaming: &Streaming, wanted: (u32, u32, u32)) -> u32 {
+    fn node_of(streaming: &Streaming<()>, wanted: (u32, u32, u32)) -> u32 {
         (0..streaming.tree().len() as u32)
             .find(|&n| streaming.tree().is_live(n) && tile(streaming.tree().key(n)) == wanted)
             .expect("the tile is in the tree")
     }
 
-    fn streaming() -> Streaming {
+    fn streaming() -> Streaming<()> {
         Streaming::new(DVec3::ZERO, 1.0, usize::MAX)
     }
 
@@ -781,11 +837,44 @@ mod tests {
         assert_eq!(s.in_flight(), 3);
         assert_eq!(s.drawn(), [0u32; 0]);
 
-        assert!(s.loaded(work.load[0].node, 10));
+        assert!(s.loaded(work.load[0].node, (), 10).is_ok());
+        // Drawn at once by the frame that uploads it, without waiting for the next update
+        s.show_loaded();
+        assert_eq!(tiles(&s, s.drawn()), [(2, 1, 1)]);
         s.update(&source, &view, (false, false), 1.0);
         assert_eq!(tiles(&s, s.drawn()), [(2, 1, 1)]);
         // Nothing asked twice
         assert_eq!(s.take_work().load, []);
+    }
+
+    #[test]
+    fn a_content_is_held_by_the_tree_and_comes_back_to_be_freed_once_let_go() {
+        let mut s = Streaming::<&str>::new(DVec3::ZERO, 1.0, usize::MAX);
+        let source = Quadtree { deepest: 4 };
+        let view = Wants(vec![(2, 1, 1)]);
+
+        s.update(&source, &view, (true, false), 0.0);
+
+        let node = s.take_work().load[0].node;
+
+        assert_eq!(s.loaded(node, "first", 10), Ok(()));
+        assert_eq!(s.content(node), Some(&"first"));
+        s.update(&source, &view, (false, false), 0.5);
+        assert_eq!(s.drawn(), [node]);
+
+        // Cut again: the new content replaces the old one, released
+        s.invalidate();
+        s.update(&source, &view, (false, false), 1.0);
+        assert_eq!(s.take_work().load.len(), 1);
+        assert_eq!(s.loaded(node, "second", 10), Ok(()));
+        assert_eq!(s.take_work().released, ["first"]);
+
+        // The engine's memory budget lets it go: the node told to the source, the content given back
+        s.unload(node);
+        let work = s.take_work();
+
+        assert_eq!((work.unload, work.released), (vec![node], vec!["second"]));
+        assert!(!s.holds(node));
     }
 
     #[test]
@@ -798,7 +887,7 @@ mod tests {
 
         let parent = s.take_work().load[0].node;
 
-        s.loaded(parent, 1);
+        assert!(s.loaded(parent, (), 1).is_ok());
 
         let children = Wants(vec![(2, 0, 0), (2, 1, 0), (2, 0, 1), (2, 1, 1)]);
 
@@ -807,12 +896,12 @@ mod tests {
 
         let loads = s.take_work().load;
 
-        s.loaded(loads[0].node, 1);
+        assert!(s.loaded(loads[0].node, (), 1).is_ok());
         s.update(&source, &children, (false, false), 2.0);
         // One child there, the parent for the others
         assert_eq!(tiles(&s, s.drawn()), [(2, 0, 0), (1, 0, 0)]);
         for load in &loads[1..] {
-            s.loaded(load.node, 1);
+            assert!(s.loaded(load.node, (), 1).is_ok());
         }
         s.update(&source, &children, (false, false), 3.0);
         assert_eq!(tiles(&s, s.drawn()), children.0);
@@ -878,21 +967,21 @@ mod tests {
         );
 
         // A content no request waits for: refused
-        assert!(!s.loaded(node, 1));
+        assert!(s.loaded(node, (), 1).is_err());
     }
 
     #[test]
     fn contents_kept_out_of_view_are_let_go_past_the_budget_least_recently_drawn_first() {
-        let mut s = Streaming::new(DVec3::ZERO, 1.0, 25);
+        let mut s = Streaming::<()>::new(DVec3::ZERO, 1.0, 25);
         let source = Quadtree { deepest: 3 };
         // Each tile loaded in turn, what was let go meanwhile
-        let load = |s: &mut Streaming, wanted: (u32, u32, u32), now: f64| {
+        let load = |s: &mut Streaming<()>, wanted: (u32, u32, u32), now: f64| {
             s.update(&source, &Wants(vec![wanted]), (true, false), now);
 
             let work = s.take_work();
 
             for l in work.load {
-                s.loaded(l.node, 10);
+                assert!(s.loaded(l.node, (), 10).is_ok());
             }
             s.update(&source, &Wants(vec![wanted]), (false, false), now);
 
@@ -916,7 +1005,7 @@ mod tests {
         struct Uniform(f64);
 
         impl View for Uniform {
-            fn measure(&self, tree: &SpatialTree, node: u32) -> Option<Measure> {
+            fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure> {
                 let (z, _, _) = tile(tree.key(node));
 
                 Some(Measure {
@@ -1009,7 +1098,7 @@ mod tests {
     }
 
     impl View for Eye {
-        fn measure(&self, tree: &SpatialTree, node: u32) -> Option<Measure> {
+        fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure> {
             let [x, y, z, radius] = tree.bounds(node).map(f64::from);
             let center = tree.origin + DVec3::new(x, y, z);
 

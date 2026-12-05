@@ -82,7 +82,7 @@ pub enum Material {
         /// Whose blocks they are: a pipeline each
         source: Blocks,
     },
-    /// A vector style's polygons on the ground (`mesh::shapes::Vertex`, through its indices): flat, or over the relief
+    /// A vector style's polygons on the ground (`scene::shapes::Vertex`, through its indices): flat, or over the relief
     /// a shadow volume (`volume`: its prisms counted in the stencil, then the ground colored where they are)
     TileFills {
         /// Over the relief
@@ -96,7 +96,7 @@ pub enum Material {
     },
     /// A lit street's glow at night (its lines' pieces, added in the lights' pass)
     TileGlow,
-    /// A vector style's circles (`mesh::points::Point` instances), facing the screen
+    /// A vector style's circles (`renderer::material::Point` instances), facing the screen
     TileCircles,
     /// The ground: a stack of raster layers (`raster::STACK`) composited over the tiles of the finest (instances of
     /// the grid, `mesh::tile_grid`), over the plane, the globe or the relief (`lifted`: its depth written, and drawn
@@ -114,10 +114,10 @@ pub enum Material {
     /// The sun's shadows and the night: over the screen, each pixel put back in the local frame from the camera's
     /// depth and darkened where the sun's map holds something nearer the sun, the night tinting all of it
     Shade,
-    /// A circle layer's points (`mesh::points::Point` instances), as discs with a stroke facing the screen or lying on
+    /// A circle layer's points (`renderer::material::Point` instances), as discs with a stroke facing the screen or lying on
     /// the ground
     Circles,
-    /// A line layer's pieces (`mesh::pieces::Piece` instances), a strip each built on screen with its round caps and
+    /// A line layer's pieces (`scene::pieces::Piece` instances), a strip each built on screen with its round caps and
     /// joins, its dashes; `lifted`, in space (the heights of their ends a second buffer of instances); `translucent`,
     /// each pixel blended once
     Lines {
@@ -211,7 +211,7 @@ pub enum Material {
     /// A flow's trails (`isard_weather::flow`): a segment an instance, its ends read from the ring of trails, no vertex
     /// buffer
     Flow,
-    /// A network's pieces (`mesh::pieces::Piece` instances, as a line layer's), colored by the values of their edges'
+    /// A network's pieces (`scene::pieces::Piece` instances, as a line layer's), colored by the values of their edges'
     /// nodes; `halo`, its halo drawn directly, wide and faint, before its lines (in relief, or where the backend draws
     /// no heat map)
     Network {
@@ -221,7 +221,7 @@ pub enum Material {
     /// A volume layer's prisms (`mesh::volumes::VolumeVertex`, indexed): stood between their features' floors and
     /// ceilings, translucent, hidden by what stands before them
     Volumes,
-    /// A fill layer's triangles (`mesh::shapes::Vertex`, indexed): on flat ground as they are; over the relief
+    /// A fill layer's triangles (`scene::shapes::Vertex`, indexed): on flat ground as they are; over the relief
     /// (`volume`) a shadow volume, its prisms' faces counted behind the ground then the ground colored where they
     /// count; `varied`, each pixel's color from its feature read where it lies (a backend's pass before the frame's)
     Fills {
@@ -255,7 +255,7 @@ impl Material {
                 .with(Pass::Lights)
                 .with(Pass::Pick),
             // A fill layer's features' ids the effects read: over the relief from each pixel's feature only
-            Self::TileFills { .. }
+            Self::TileFills { volume: true }
             | Self::Fills {
                 volume: true,
                 varied: false,
@@ -289,7 +289,8 @@ impl Material {
             | Self::VectorGround
             | Self::VectorPixels { .. }
             | Self::RasterMask { .. } => Passes::NONE.with(Pass::Offscreen),
-            Self::TileLines { .. }
+            Self::TileFills { volume: false }
+            | Self::TileLines { .. }
             | Self::TileCircles
             | Self::Circles
             | Self::Lines { .. }

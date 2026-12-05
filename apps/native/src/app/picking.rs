@@ -4,6 +4,7 @@
 //! reports: its layer, and for a vector tile's feature its style layer, source layer and properties.
 
 use super::target::{MapTarget, Picked};
+use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::picking::Hit;
 use isard_layers::vector_tiles::pick::Property;
 
@@ -139,7 +140,7 @@ fn describe(map: &mut impl MapTarget, hit: Hit) -> String {
         return format!("layer {layer}, feature {index}");
     };
 
-    match map.vector_feature(layer, (node, index)) {
+    match map.vector_tiles().vector_feature(layer, (node, index)) {
         Ok(Some((sublayer, feature))) => {
             let properties: Vec<String> = feature
                 .properties

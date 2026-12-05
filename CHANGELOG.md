@@ -365,6 +365,33 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   property across the wasm boundary at every `setTime` would be slower, and one live implementation is kept: its Rust
   version is written with that slice.
 
+- The graphic engine's `SpatialTree<C>` holds each node's content (`content[node]`, `C` chosen by whoever holds the
+  tree) and `Streaming<C>` takes it on `loaded` (given back when no request waits for it), lets it go itself on
+  `unload` (the engine's memory budget) and hands every content let go back in its work (`Work::released`) to be freed
+  after the frame. The vector tiles are the contents of their nodes, the streaming held by the scene's vector layer
+  during the transition (its parked tiles gone); a tile uploaded after the frame's traversal is drawn by that frame
+  (`Streaming::show_loaded`).
+
+- The frame function runs an upload step after the tiles' selection (`renderer::frame::upload`,
+  `FrameSource::upload_next`: one tile at least, then up to `UPLOAD_MS`), where the vector tiles' buffers are made by
+  the graphic engine (`renderer::tiles::{ReadyTile, UploadedTile}`) from the packed tile (`Packed::ready`); the circle
+  `Point` and `split` moved to the graphic engine. The hosts no longer upload the vector tiles in their draw.
+
+- The vector tiles' draw list made by the graphic engine (`renderer::tiles::list_draws`, over each tile's
+  `DrawnTile`), with its sublayers' rules at the frame's zoom (`sublayer_at`), their uniform slots (`SublayerSlots`,
+  `own_slots`, the street glow) from the camera's values given each frame (`TileFrame`); its characterization
+  `tests/fixtures/vector-draws.json`, recorded on the scene's list before the move. The flat fills' ids the effects
+  read are picking draws of the list (`TileFills` in `Pass::Pick`), on wgpu and now on Metal, in the style's order:
+  wgpu's own pipeline and pass for them are gone, with its vector layer's `Deref` to the scene's.
+
+- A vector tile layer's tasks held by the layer (`isard_layers::vector_tiles::layer::VectorTileTasks`: its `Tasks`
+  host, the style's versions, the tiles to restyle, a frame's work dispatched from each node's key and whether its
+  source tile is held); the legacy engine's `VectorTileTasks` is gone. What a host asks of the vector layers is one
+  trait implemented for the map (`isard_engine::vector_tiles::VectorTileMap`): the native application's `MapTarget`
+  lost its five vector methods and their two implementations, wgpu's native-only vector methods are gone
+  (`Engine::vector_tiles` instead), each host making only its layer. The source tile a tile is cut from is computed in
+  one place (`vector_tiles::source::source_tile`).
+
 ### Fixed
 
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between

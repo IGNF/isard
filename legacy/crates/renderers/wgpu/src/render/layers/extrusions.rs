@@ -90,7 +90,7 @@ impl Engine {
         if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
             layer.facades = on;
         } else if let Some(layer) = self.layer_mut::<crate::render::layers::vectors::VectorLayer>(id) {
-            layer.facades = on;
+            layer.scene.facades = on;
         }
     }
 

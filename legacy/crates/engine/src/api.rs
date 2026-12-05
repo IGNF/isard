@@ -10,17 +10,18 @@ use isard_core::view::tiles::{Previous, TileId, select_lifted};
 use isard_data::style::layer::LayerRule;
 use isard_graphic_engine::renderer::feature_texels_of_floats;
 use isard_graphic_engine::renderer::picking::{Drawn, Hit, Nodes};
+use isard_graphic_engine::renderer::tiles::UploadedTile;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::vector_tiles::mesh::TileFills;
 use isard_layers::vector_tiles::packed::Packed;
-use isard_layers::vector_tiles::style_layers::ranges;
 use isard_rhi::memory::Gpu;
-use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
+use isard_scene::cartography::vectors::VectorLayer;
+use isard_scene::cartography::vectors::tile::Tile;
 use isard_scene::features::Features;
 
 /// A vector tile come from its task (the page's workers, the native application's threads), waiting for its upload
-/// in a frame's budget (`install_vector_tiles`)
+/// at a frame's upload step, in its budget (`upload_next_vector_tile`)
 #[derive(Debug)]
 pub struct ArrivedTile {
     /// The tile prepared and packed (`isard_layers::vector_tiles::packed`)
@@ -35,7 +36,7 @@ pub struct ArrivedTile {
     pub restyled: Option<Vec<f32>>,
 }
 
-/// What became of a tile handed to `install_vector_tile`
+/// What became of a tile handed to `upload_vector_tile`
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Installed {
     /// On the GPU, drawn from now on
@@ -62,15 +63,15 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         }
     }
 
-    /// Installs `tile`, tile `key` of vector tile layer `id`, its buffers written into `gpu`'s memory, its features'
-    /// styles, its circles and what the picking reads of it; nothing installed when the layer no longer waits for it
-    /// (cancelled meanwhile) or neither the tile nor another of its source tile brings the source's bytes (let go
-    /// meanwhile: to ask for again)
+    /// Uploads `tile`, tile `key` of vector tile layer `id` (`isard_graphic_engine::renderer::tiles`), and makes it
+    /// its node's content with its features' styles, its polygons and what the picking reads of it; nothing uploaded
+    /// when the layer no longer waits for it (cancelled meanwhile) or neither the tile nor another of its source tile
+    /// brings the source's bytes (let go meanwhile: to ask for again)
     ///
     /// # Errors
     ///
     /// The tile is malformed, or a buffer past the GPU's limits
-    pub(crate) fn install_vector_tile(
+    pub(crate) fn upload_vector_tile(
         &mut self,
         gpu: &dyn Gpu,
         (id, key): (u32, u32),
@@ -104,27 +105,8 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         let Some(source) = source.or_else(|| layer.source_tile(source_tile)) else {
             return Ok(Installed::Again);
         };
+        let ready = packed.ready()?;
         let points = isard_graphic_engine::scene::points(packed.fill_points);
-        let corner = |k: usize| {
-            DVec2::new(
-                packed.bounds.get(k).copied().unwrap_or(0.0),
-                packed.bounds.get(k + 1).copied().unwrap_or(0.0),
-            )
-        };
-        let ready = ReadyTile {
-            vertices: packed.vertices,
-            indices: packed.indices,
-            fill_ranges: ranges::<2>(packed.fill_ranges),
-            prism: packed.prism,
-            pieces: packed.pieces,
-            line_table: packed.line_table,
-            line_ranges: ranges::<1>(packed.line_ranges).into_iter().map(|[r]| r).collect(),
-            blocks: packed.blocks,
-            block_indices: packed.block_indices,
-            block_ranges: ranges::<1>(packed.block_ranges).into_iter().map(|[r]| r).collect(),
-            min: corner(0),
-            max: corner(2),
-        };
         let fills = TileFills {
             polygons: Polygons {
                 points: &points,
@@ -138,27 +120,28 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             tile: None,
             roofs: Roofs::default(),
         };
-
-        layer.install(gpu, key, &ready, (&fills, packed.sublayer))?;
-        layer.set_points(
+        let uploaded = UploadedTile::upload(gpu, &ready)?;
+        let mut content = Tile::new(
             gpu,
-            key,
-            (packed.circle_points, packed.circle_feature, packed.circle_start),
-        );
-        layer.set_tile_features(
-            key,
-            isard_layers::vector_tiles::pick::TileFeatures {
-                source_tile,
-                source,
-                layer_names,
-                features: packed.features.to_vec(),
-            },
-        );
+            uploaded,
+            (&fills, packed.sublayer),
+            (ready.extent(), layer.raised()),
+        )?;
 
-        let bytes = layer.tile_bytes(key);
+        content.features_read = Some(isard_layers::vector_tiles::pick::TileFeatures {
+            source_tile,
+            source,
+            layer_names,
+            features: packed.features.to_vec(),
+        });
 
+        let bytes = content.bytes();
+
+        // Its node's content from now on; dropped if no longer wanted
+        if layer.streaming.loaded(key, content, bytes).is_err() {
+            return Ok(Installed::Dropped);
+        }
         self.set_vector_tile_texels(gpu, (id, key), &texels);
-        self.vector_tile_loaded(id, key, bytes);
 
         Ok(Installed::Yes)
     }
@@ -224,24 +207,6 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             }
             Slot::Layer(_) | Slot::Raster(_) => None,
         })
-    }
-
-    /// Feature `index` of tile `node` of vector tile layer `id` (a picking's answer): its sublayer, source layer and
-    /// properties, read from the tile's source; None for a tile let go
-    ///
-    /// # Errors
-    ///
-    /// The source tile is malformed
-    pub fn vector_feature(
-        &mut self,
-        id: u32,
-        (node, index): (u32, u32),
-    ) -> Result<Option<(usize, isard_layers::vector_tiles::pick::PickedFeature)>, isard_layers::vector_tiles::mvt::Error>
-    {
-        match self.layers.scene_layer_mut::<VectorLayer>(id) {
-            Some(layer) => layer.feature(node, index),
-            None => Ok(None),
-        }
     }
 
     /// Runs `f` on the features of feature layer `id` (lines, circles, fills, volumes: theirs; extrusions and vector

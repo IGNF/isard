@@ -19,12 +19,11 @@ use isard_engine::map::{FrameHooks, Layers, Map, Slot, Step};
 use isard_engine::navigation::Ground;
 use isard_engine::probe::{CameraProbes, Probe, SIDE, Solid};
 use isard_engine::raster::{DrawContext, RasterOptions, RasterSource, terrain_geoid, terrain_levels};
+use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::{Scene, Targets, depth_node, walk};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
-use isard_layers::vector_tiles::layer::VectorTileLayer;
-use isard_layers::vector_tiles::pick::PickedFeature;
 use isard_metal::draw::Renderer;
 use isard_metal::raster::HostImages;
 use isard_rhi::memory::{Gpu, Image, TargetFormat};
@@ -518,6 +517,20 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         self.map.stream_vector_tiles(&view, moving, self.now)
     }
 
+    fn now(&self) -> f64 {
+        // The clock of the map's upload budget (`Map::start_uploads`)
+        isard_engine::host::now()
+    }
+
+    fn start_uploads(&mut self) -> f64 {
+        self.map.start_uploads();
+        self.map.uploads_until
+    }
+
+    fn upload_next(&mut self) -> bool {
+        self.map.upload_next_vector_tile(self.renderer.memory())
+    }
+
     fn draw(&mut self, output: Output<'_>) -> Result<bool, String> {
         self.draw_frame(output)
     }
@@ -653,9 +666,8 @@ impl Drawing {
         let moving = map.nav.moving(now);
         let view = map.nav.camera.view();
 
-        // One budget for every layer's uploads this frame, the vector tiles come first
-        map.start_uploads();
-        let tiles_waiting = map.install_vector_tiles(self.renderer.memory(), map.uploads_until);
+        // The vector tiles left past the frame's upload step (`FrameSource::upload_next`)
+        let tiles_waiting = map.vector_tiles_waiting();
 
         let ctx = DrawContext {
             view: &view,
@@ -1327,7 +1339,11 @@ impl MapTarget for Drawing {
     fn add_vector_tiles(&mut self) -> Result<u32, String> {
         let layer = isard_scene::cartography::vectors::VectorLayer::new(self.renderer.memory());
 
-        Ok(self.map.layers.add(Slot::Layer(Box::new(layer))))
+        Ok(self.map.add_vector_tiles(Box::new(layer)))
+    }
+
+    fn vector_tiles(&mut self) -> &mut impl VectorTileMap {
+        &mut self.map
     }
 
     fn camera_as_moved(&self) -> isard_core::view::camera::Camera {
@@ -1338,24 +1354,6 @@ impl MapTarget for Drawing {
         }
 
         camera
-    }
-
-    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, max_zoom: u8, reach: f64) {
-        let source = isard_layers::vector_tiles::source::VectorTileSource::new(first_level, max_zoom);
-
-        self.map.set_vector_tile_loading(id, source, reach);
-    }
-
-    fn set_vector_tile_tasks(&mut self, id: u32, tasks: Box<dyn isard_system::Tasks>) {
-        self.map.set_vector_tile_tasks(id, tasks);
-    }
-
-    fn set_vector_tile_layer(&mut self, id: u32, layer: VectorTileLayer) -> Result<(), String> {
-        self.map.set_vector_tile_layer(id, layer)
-    }
-
-    fn vector_tiles_loading(&self) -> bool {
-        self.map.vector_tiles_loading()
     }
 
     fn add_symbols(&mut self) -> Result<u32, String> {
@@ -1462,9 +1460,5 @@ impl MapTarget for Drawing {
         let drawn = drawn.as_ref().map(|drawn| (drawn, pixels.as_slice()));
 
         Picked::Answered(self.map.picked(drawn, *ground, None))
-    }
-
-    fn vector_feature(&mut self, id: u32, feature: (u32, u32)) -> Result<Option<(usize, PickedFeature)>, String> {
-        self.map.vector_feature(id, feature).map_err(|error| error.to_string())
     }
 }

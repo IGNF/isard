@@ -24,6 +24,7 @@ use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::renderer::picking as pick;
+use isard_graphic_engine::renderer::tiles::{ReadyTile, UploadedTile};
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
@@ -35,7 +36,8 @@ use isard_rhi::memory::Gpu;
 use isard_scene::Frame;
 use isard_scene::backdrop::{Backdrop, depth};
 use isard_scene::cartography::symbols::SymbolLayer;
-use isard_scene::cartography::vectors::{ReadyTile, VectorLayer};
+use isard_scene::cartography::vectors::VectorLayer;
+use isard_scene::cartography::vectors::tile::Tile as VectorTile;
 use isard_scene::city::extrusions::ExtrusionLayer;
 use isard_scene::city::meshes::Mesh as SceneMesh;
 use isard_scene::city::models::ModelLayer;
@@ -369,14 +371,63 @@ fn city_clip(view: &isard_core::view::camera::View) -> isard_graphic_engine::ren
 /// (metres) and color; and its sublayer (0 the fill, 1 the solid blocks, 2 the translucent ones)
 type Square = (u16, ((f64, f64), f64, f64, [f32; 4]));
 
-/// Tile `key` installed in `layer` as the page API does it (made ready for the GPU, then styled with the key):
-/// its squares round `center`, tessellated flat, each its feature, styled
-fn add_vector_tile(
-    layer: &mut VectorLayer,
+/// The tree of a test's vector tiles: as many roots as its number, each a tile of its own, none refined
+struct VectorRoots(u32);
+
+impl isard_graphic_engine::streaming::Source for VectorRoots {
+    fn roots(&self, out: &mut Vec<isard_graphic_engine::spatial::Node>) {
+        out.extend((0..self.0).map(|key| isard_graphic_engine::spatial::Node {
+            key: u64::from(key),
+            bounds: [0.0, 0.0, 0.0, 1.0],
+            error: 0.0,
+            flags: isard_graphic_engine::spatial::HAS_CONTENT,
+        }));
+    }
+
+    fn children(&self, _: u64, _: &mut Vec<isard_graphic_engine::spatial::Node>) {}
+}
+
+/// A view seeing every node of a tree, none past its error
+struct SeesAll;
+
+impl isard_graphic_engine::streaming::View for SeesAll {
+    fn measure<C>(
+        &self,
+        _: &isard_graphic_engine::spatial::SpatialTree<C>,
+        _: u32,
+    ) -> Option<isard_graphic_engine::streaming::Measure> {
+        Some(isard_graphic_engine::streaming::Measure {
+            error: 0.0,
+            priority: 0.0,
+        })
+    }
+}
+
+/// `tiles` held and drawn by `layer` as its streaming brings them (asked for, loaded), tile `k` the content of root
+/// `k`
+fn show_vector_tiles(layer: &mut VectorLayer, tiles: Vec<VectorTile>) {
+    let roots = VectorRoots(tiles.len() as u32);
+    let mut tiles: Vec<Option<VectorTile>> = tiles.into_iter().map(Some).collect();
+
+    layer.streaming.update(&roots, &SeesAll, (true, false), 0.0);
+    for load in layer.streaming.take_work().load {
+        let tile = tiles[load.key as usize].take().expect("a tile per root");
+        let bytes = tile.bytes();
+
+        assert!(layer.streaming.loaded(load.node, tile, bytes).is_ok());
+    }
+    layer.streaming.update(&roots, &SeesAll, (false, false), 0.0);
+    layer.show_drawn(0);
+}
+
+/// A tile of `layer` as the page API makes it (ready for the GPU, then styled): its squares round `center`,
+/// tessellated flat, each its feature, styled
+fn vector_tile_content(
+    layer: &VectorLayer,
     gpu: &dyn Gpu,
-    (key, center): (u32, DVec2),
+    center: DVec2,
     (squares, lines): (&[Square], &[Line]),
-) {
+) -> VectorTile {
     let lat = (std::f64::consts::PI * (1.0 - 2.0 * center.y)).sinh().atan();
     let unit = 1.0 / (WORLD_METRES * lat.cos());
     let points: Vec<DVec2> = squares
@@ -453,6 +504,9 @@ fn add_vector_tile(
         blocks: bytemuck::cast_slice(&mesh.blocks),
         block_indices: &mesh.block_indices,
         block_ranges: mesh.block_ranges,
+        circle_points: &[],
+        circle_feature: &[],
+        circle_ranges: Vec::new(),
         min: mesh.min,
         max: mesh.max,
     };
@@ -471,12 +525,13 @@ fn add_vector_tile(
     );
     let texels = isard_graphic_engine::renderer::feature_texels(&styles, &[]);
 
-    layer
-        .install(gpu, key, &ready, (&fills, &sublayer))
-        .expect("a vector tile");
-    for features in layer.features(Some(key)) {
-        features.set_texels(gpu, &texels);
-    }
+    let uploaded = UploadedTile::upload(gpu, &ready).expect("a vector tile's buffers");
+    let mut tile =
+        VectorTile::new(gpu, uploaded, (&fills, &sublayer), (ready.extent(), raised.clone())).expect("a vector tile");
+
+    tile.features.set_texels(gpu, &texels);
+
+    tile
 }
 
 /// `isard-wgpu`'s `vector_lines` (`basic`'s basemap without its labels): a vector style's fill, an opaque road and a
@@ -506,7 +561,9 @@ fn vector_lines() {
 
     let ground: [Square; 1] = [(0, ((0.0, 0.0), 400.0, 0.0, [0.35, 0.5, 0.3, 1.0]))];
 
-    add_vector_tile(&mut layer, gpu, (0, mercator_center()), (&ground, &LINES));
+    let tile = vector_tile_content(&layer, gpu, mercator_center(), (&ground, &LINES));
+
+    show_vector_tiles(&mut layer, vec![tile]);
 
     let camera = camera();
     let view = camera.view();
@@ -530,9 +587,11 @@ fn vector_blocks_layer(gpu: &dyn Gpu) -> VectorLayer {
         LayerRule::new(layer::Kind::Extrusion),
         LayerRule::new(layer::Kind::Extrusion),
     ];
-    for key in 0..2 {
-        add_vector_tile(&mut layer, gpu, (key, mercator_center()), (&vector_tile(key), &[]));
-    }
+    let tiles = (0..2)
+        .map(|key| vector_tile_content(&layer, gpu, mercator_center(), (&vector_tile(key), &[])))
+        .collect();
+
+    show_vector_tiles(&mut layer, tiles);
     layer.facades = true;
 
     layer

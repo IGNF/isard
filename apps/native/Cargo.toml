@@ -15,6 +15,8 @@ path = "src/main.rs"
 
 # A desktop application: nothing of it is built for the browser (the workspace's wasm32 checks build an empty main)
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# The map's vector tiles (`VectorTileMap`), on every backend
+isard-engine = { path = "../../legacy/crates/engine" }
 # The meshes made ready on the threads, uploaded as bytes
 bytemuck = "1"
 # The main thread's CPU time a frame (`--profile`): the frame waits for the display without costing it
@@ -43,7 +45,6 @@ winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11
 # On Metal without wgpu (`--backend metal`): the engine without a GPU, the Metal renderer, the scene's graph, the
 # window's CAMetalLayer
 [target.'cfg(target_vendor = "apple")'.dependencies]
-isard-engine = { path = "../../legacy/crates/engine" }
 isard-geodesy = { path = "../../crates/domain/geodesy" }
 isard-metal = { path = "../../legacy/crates/renderers/metal" }
 isard-scene = { path = "../../legacy/crates/scene" }
