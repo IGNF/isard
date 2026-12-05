@@ -1,0 +1,1351 @@
+{
+  "cases": {
+    "image: opaque, compressed on a desktop": {
+      "bytes": 1384,
+      "image": {
+        "format": "Bc1",
+        "levels": [
+          [
+            64,
+            32,
+            1024,
+            "d6f7c3201c6819e5"
+          ],
+          [
+            32,
+            16,
+            256,
+            "e30d8eb829cf8315"
+          ],
+          [
+            16,
+            8,
+            64,
+            "b8d6999071113425"
+          ],
+          [
+            8,
+            4,
+            16,
+            "eb7c99e110c1d195"
+          ],
+          [
+            4,
+            2,
+            8,
+            "a481a0efc5c9cc17"
+          ],
+          [
+            2,
+            1,
+            8,
+            "875c761a626f10b4"
+          ],
+          [
+            1,
+            1,
+            8,
+            "ed2f1e7c377f7565"
+          ]
+        ]
+      }
+    },
+    "image: opaque, compressed on a phone": {
+      "bytes": 1384,
+      "image": {
+        "format": "Etc2Rgb",
+        "levels": [
+          [
+            64,
+            32,
+            1024,
+            "a16a87b0e7e95f95"
+          ],
+          [
+            32,
+            16,
+            256,
+            "3c2f6b79b20146ad"
+          ],
+          [
+            16,
+            8,
+            64,
+            "250c6ea70e15c3d5"
+          ],
+          [
+            8,
+            4,
+            16,
+            "f42e0924918f6781"
+          ],
+          [
+            4,
+            2,
+            8,
+            "83cf87355986594b"
+          ],
+          [
+            2,
+            1,
+            8,
+            "93943b65457a5a18"
+          ],
+          [
+            1,
+            1,
+            8,
+            "e341029f2a0e7279"
+          ]
+        ]
+      }
+    },
+    "image: opaque, no compressed format": {
+      "bytes": 10922,
+      "image": {
+        "checksum": "ead806d1b5f86325",
+        "format": "Rgba8",
+        "mipmapped": true,
+        "size": [
+          64,
+          32
+        ]
+      }
+    },
+    "image: opaque, not compressed": {
+      "bytes": 10922,
+      "image": {
+        "checksum": "ead806d1b5f86325",
+        "format": "Rgba8",
+        "mipmapped": true,
+        "size": [
+          64,
+          32
+        ]
+      }
+    },
+    "image: opaque, sides not multiples of 4": {
+      "bytes": 2880,
+      "image": {
+        "checksum": "39cbb5875b7dd805",
+        "format": "Rgba8",
+        "mipmapped": true,
+        "size": [
+          30,
+          18
+        ]
+      }
+    },
+    "image: translucent, compression asked": {
+      "bytes": 10922,
+      "image": {
+        "checksum": "76fefd430947e685",
+        "format": "Rgba8",
+        "mipmapped": true,
+        "size": [
+          64,
+          32
+        ]
+      }
+    },
+    "model: a cube of morph targets": {
+      "anchor": [
+        "0.000",
+        "-0.000",
+        "0.000"
+      ],
+      "bytes": 1032,
+      "featureCount": 0,
+      "points": [],
+      "primitives": [
+        {
+          "color": [
+            "0.6038274",
+            "0.6038274",
+            "0.6038274",
+            "1"
+          ],
+          "count": 36,
+          "features": null,
+          "indices": {
+            "bytes": 72,
+            "checksum": "6160d5619cecf005",
+            "use": "Indices"
+          },
+          "morph": {
+            "rest": 120,
+            "set": 0,
+            "targets": [
+              72,
+              72
+            ]
+          },
+          "short": true,
+          "skin": {
+            "bytes": 480,
+            "checksum": "0a13edcbbacf99b5",
+            "use": "Vertices"
+          },
+          "texture": null,
+          "vertices": {
+            "bytes": 480,
+            "checksum": "b0b875bb52fee542",
+            "use": "Instances"
+          }
+        }
+      ],
+      "quantization": null,
+      "textures": []
+    },
+    "model: a skin": {
+      "anchor": [
+        "0.000",
+        "0.000",
+        "0.000"
+      ],
+      "bytes": 7528,
+      "featureCount": 0,
+      "points": [],
+      "primitives": [
+        {
+          "color": [
+            "0.2796354",
+            "0.64",
+            "0.21094391",
+            "1"
+          ],
+          "count": 564,
+          "features": null,
+          "indices": {
+            "bytes": 1128,
+            "checksum": "1c99381c4289089c",
+            "use": "Indices"
+          },
+          "morph": null,
+          "short": true,
+          "skin": {
+            "bytes": 3200,
+            "checksum": "11be57c8ff071565",
+            "use": "Vertices"
+          },
+          "texture": null,
+          "vertices": {
+            "bytes": 3200,
+            "checksum": "2dc7713fa1b628e3",
+            "use": "Vertices"
+          }
+        }
+      ],
+      "quantization": null,
+      "textures": []
+    },
+    "model: a textured box": {
+      "anchor": [
+        "0.000",
+        "0.000",
+        "0.000"
+      ],
+      "bytes": 22397,
+      "featureCount": 0,
+      "points": [],
+      "primitives": [
+        {
+          "color": [
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "count": 36,
+          "features": null,
+          "indices": {
+            "bytes": 72,
+            "checksum": "eccae73b0a3d3d05",
+            "use": "Indices"
+          },
+          "morph": null,
+          "short": true,
+          "skin": null,
+          "texture": 0,
+          "vertices": {
+            "bytes": 480,
+            "checksum": "57a83f96624199fd",
+            "use": "Vertices"
+          }
+        }
+      ],
+      "quantization": null,
+      "textures": [
+        {
+          "checksum": "7eb27df207cea325",
+          "format": "Rgba8",
+          "mipmapped": true,
+          "size": [
+            64,
+            64
+          ]
+        }
+      ]
+    },
+    "model: primitive modes": {
+      "anchor": [
+        "0.000",
+        "0.000",
+        "0.000"
+      ],
+      "bytes": 516,
+      "featureCount": 0,
+      "points": [],
+      "primitives": [
+        {
+          "color": [
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "count": 18,
+          "features": null,
+          "indices": {
+            "bytes": 36,
+            "checksum": "e7cfe90201c854b5",
+            "use": "Indices"
+          },
+          "morph": null,
+          "short": true,
+          "skin": null,
+          "texture": null,
+          "vertices": {
+            "bytes": 140,
+            "checksum": "34138d9a4f0bff08",
+            "use": "Vertices"
+          }
+        },
+        {
+          "color": [
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "count": 12,
+          "features": null,
+          "indices": {
+            "bytes": 24,
+            "checksum": "8745f17e7a31c7af",
+            "use": "Indices"
+          },
+          "morph": null,
+          "short": true,
+          "skin": null,
+          "texture": null,
+          "vertices": {
+            "bytes": 140,
+            "checksum": "bcf651eaaaa1ac48",
+            "use": "Vertices"
+          }
+        },
+        {
+          "color": [
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "count": 18,
+          "features": null,
+          "indices": {
+            "bytes": 36,
+            "checksum": "e7cfe90201c854b5",
+            "use": "Indices"
+          },
+          "morph": null,
+          "short": true,
+          "skin": null,
+          "texture": null,
+          "vertices": {
+            "bytes": 140,
+            "checksum": "7b9b4c24359c3e18",
+            "use": "Vertices"
+          }
+        }
+      ],
+      "quantization": null,
+      "textures": []
+    },
+    "tile: Lille b3dm, images compressed on a desktop": {
+      "anchor": [
+        "4056891.432",
+        "202056.136",
+        "4900911.095"
+      ],
+      "bytes": 3794,
+      "featureCount": 0,
+      "points": [],
+      "primitives": [
+        {
+          "color": [
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "count": 171,
+          "features": null,
+          "indices": {
+            "bytes": 342,
+            "checksum": "62d51d76beba31e1",
+            "use": "Indices"
+          },
+          "morph": null,
+          "short": true,
+          "skin": null,
+          "texture": 0,
+          "vertices": {
+            "bytes": 708,
+            "checksum": "5fb955b86472c8e4",
+            "use": "Vertices"
+          }
+        }
+      ],
+      "quantization": [
+        "-3241.044",
+        "-4225.4487",
+        "-2656.1504",
+        "0.0030909018",
+        "0.004029704",
+        "0.0025331036",
+        "0.0035185316",
+        "0.0034502745",
+        "0.5027286",
+        "0.5106776"
+      ],
+      "textures": [
+        {
+          "format": "Bc1",
+          "levels": [
+            [
+              64,
+              64,
+              2048,
+              "9995d8f747324da5"
+            ],
+            [
+              32,
+              32,
+              512,
+              "961367938372ab85"
+            ],
+            [
+              16,
+              16,
+              128,
+              "74e424ff85d14525"
+            ],
+            [
+              8,
+              8,
+              32,
+              "e6d12619a5acc525"
+            ],
+            [
+              4,
+              4,
+              8,
+              "a481a0efc5c9cc17"
+            ],
+            [
+              2,
+              2,
+              8,
+              "875c761a626f10b4"
+            ],
+            [
+              1,
+              1,
+              8,
+              "ed2f1e7c377f7565"
+            ]
+          ]
+        }
+      ]
+    },
+    "tile: Lille b3dm, images compressed on a phone": {
+      "anchor": [
+        "4056891.432",
+        "202056.136",
+        "4900911.095"
+      ],
+      "bytes": 3794,
+      "featureCount": 0,
+      "points": [],
+      "primitives": [
+        {
+          "color": [
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "count": 171,
+          "features": null,
+          "indices": {
+            "bytes": 342,
+            "checksum": "62d51d76beba31e1",
+            "use": "Indices"
+          },
+          "morph": null,
+          "short": true,
+          "skin": null,
+          "texture": 0,
+          "vertices": {
+            "bytes": 708,
+            "checksum": "5fb955b86472c8e4",
+            "use": "Vertices"
+          }
+        }
+      ],
+      "quantization": [
+        "-3241.044",
+        "-4225.4487",
+        "-2656.1504",
+        "0.0030909018",
+        "0.004029704",
+        "0.0025331036",
+        "0.0035185316",
+        "0.0034502745",
+        "0.5027286",
+        "0.5106776"
+      ],
+      "textures": [
+        {
+          "format": "Etc2Rgb",
+          "levels": [
+            [
+              64,
+              64,
+              2048,
+              "430c2d381ab73085"
+            ],
+            [
+              32,
+              32,
+              512,
+              "4190e1766ac41d75"
+            ],
+            [
+              16,
+              16,
+              128,
+              "21c332097391e745"
+            ],
+            [
+              8,
+              8,
+              32,
+              "aa3139e6f0f6d335"
+            ],
+            [
+              4,
+              4,
+              8,
+              "83cf87355986594b"
+            ],
+            [
+              2,
+              2,
+              8,
+              "93943b65457a5a18"
+            ],
+            [
+              1,
+              1,
+              8,
+              "e341029f2a0e7279"
+            ]
+          ]
+        }
+      ]
+    },
+    "tile: Lille b3dm, images not compressed": {
+      "anchor": [
+        "4056891.432",
+        "202056.136",
+        "4900911.095"
+      ],
+      "bytes": 22895,
+      "featureCount": 0,
+      "points": [],
+      "primitives": [
+        {
+          "color": [
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "count": 171,
+          "features": null,
+          "indices": {
+            "bytes": 342,
+            "checksum": "62d51d76beba31e1",
+            "use": "Indices"
+          },
+          "morph": null,
+          "short": true,
+          "skin": null,
+          "texture": 0,
+          "vertices": {
+            "bytes": 708,
+            "checksum": "5fb955b86472c8e4",
+            "use": "Vertices"
+          }
+        }
+      ],
+      "quantization": [
+        "-3241.044",
+        "-4225.4487",
+        "-2656.1504",
+        "0.0030909018",
+        "0.004029704",
+        "0.0025331036",
+        "0.0035185316",
+        "0.0034502745",
+        "0.5027286",
+        "0.5106776"
+      ],
+      "textures": [
+        {
+          "checksum": "7eb27df207cea325",
+          "format": "Rgba8",
+          "mipmapped": true,
+          "size": [
+            64,
+            64
+          ]
+        }
+      ]
+    },
+    "tile: Lille glb, Draco": {
+      "anchor": [
+        "-5.065",
+        "8.687",
+        "1.427"
+      ],
+      "bytes": 3794,
+      "featureCount": 0,
+      "points": [],
+      "primitives": [
+        {
+          "color": [
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "count": 171,
+          "features": null,
+          "indices": {
+            "bytes": 342,
+            "checksum": "ae6b66e50d532994",
+            "use": "Indices"
+          },
+          "morph": null,
+          "short": true,
+          "skin": null,
+          "texture": 0,
+          "vertices": {
+            "bytes": 708,
+            "checksum": "65e28b941c369304",
+            "use": "Vertices"
+          }
+        }
+      ],
+      "quantization": [
+        "-3240.818",
+        "-4225.4487",
+        "-2656.6453",
+        "0.0030906864",
+        "0.004029704",
+        "0.0025335755",
+        "0.0035185316",
+        "0.0034502745",
+        "0.50269043",
+        "0.5106776"
+      ],
+      "textures": [
+        {
+          "format": "Bc1",
+          "levels": [
+            [
+              64,
+              64,
+              2048,
+              "9995d8f747324da5"
+            ],
+            [
+              32,
+              32,
+              512,
+              "961367938372ab85"
+            ],
+            [
+              16,
+              16,
+              128,
+              "74e424ff85d14525"
+            ],
+            [
+              8,
+              8,
+              32,
+              "e6d12619a5acc525"
+            ],
+            [
+              4,
+              4,
+              8,
+              "a481a0efc5c9cc17"
+            ],
+            [
+              2,
+              2,
+              8,
+              "875c761a626f10b4"
+            ],
+            [
+              1,
+              1,
+              8,
+              "ed2f1e7c377f7565"
+            ]
+          ]
+        }
+      ]
+    },
+    "tile: Lille glb, KTX2 on a desktop": {
+      "anchor": [
+        "-4.839",
+        "8.687",
+        "0.932"
+      ],
+      "bytes": 88458,
+      "featureCount": 0,
+      "points": [],
+      "primitives": [
+        {
+          "color": [
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "count": 171,
+          "features": null,
+          "indices": {
+            "bytes": 342,
+            "checksum": "62d51d76beba31e1",
+            "use": "Indices"
+          },
+          "morph": null,
+          "short": true,
+          "skin": null,
+          "texture": 0,
+          "vertices": {
+            "bytes": 708,
+            "checksum": "5fb955b86472c8e4",
+            "use": "Vertices"
+          }
+        }
+      ],
+      "quantization": [
+        "-3241.044",
+        "-4225.4487",
+        "-2656.1504",
+        "0.0030909018",
+        "0.004029704",
+        "0.0025331036",
+        "0.0035185316",
+        "0.0034502745",
+        "0.5027286",
+        "0.5106776"
+      ],
+      "textures": [
+        {
+          "format": "Bc7",
+          "levels": [
+            [
+              256,
+              256,
+              65536,
+              "af98c4a7a698c325"
+            ],
+            [
+              128,
+              128,
+              16384,
+              "41c09fd4d5e17b49"
+            ],
+            [
+              64,
+              64,
+              4096,
+              "15c1ecba26ae7d97"
+            ],
+            [
+              32,
+              32,
+              1024,
+              "eeb6e745af96e2a1"
+            ],
+            [
+              16,
+              16,
+              256,
+              "a8c9712784c52645"
+            ],
+            [
+              8,
+              8,
+              64,
+              "b24db21809b4891d"
+            ],
+            [
+              4,
+              4,
+              16,
+              "82679e86dde29d8b"
+            ],
+            [
+              2,
+              2,
+              16,
+              "82679e86dde29d8b"
+            ],
+            [
+              1,
+              1,
+              16,
+              "82679e86dde29d8b"
+            ]
+          ]
+        }
+      ]
+    },
+    "tile: Lille glb, KTX2 on a phone": {
+      "anchor": [
+        "-4.839",
+        "8.687",
+        "0.932"
+      ],
+      "bytes": 88458,
+      "featureCount": 0,
+      "points": [],
+      "primitives": [
+        {
+          "color": [
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "count": 171,
+          "features": null,
+          "indices": {
+            "bytes": 342,
+            "checksum": "62d51d76beba31e1",
+            "use": "Indices"
+          },
+          "morph": null,
+          "short": true,
+          "skin": null,
+          "texture": 0,
+          "vertices": {
+            "bytes": 708,
+            "checksum": "5fb955b86472c8e4",
+            "use": "Vertices"
+          }
+        }
+      ],
+      "quantization": [
+        "-3241.044",
+        "-4225.4487",
+        "-2656.1504",
+        "0.0030909018",
+        "0.004029704",
+        "0.0025331036",
+        "0.0035185316",
+        "0.0034502745",
+        "0.5027286",
+        "0.5106776"
+      ],
+      "textures": [
+        {
+          "format": "Astc4x4",
+          "levels": [
+            [
+              256,
+              256,
+              65536,
+              "183267b44b114325"
+            ],
+            [
+              128,
+              128,
+              16384,
+              "68f16acce46a7b25"
+            ],
+            [
+              64,
+              64,
+              4096,
+              "95a84ec7225ff6a5"
+            ],
+            [
+              32,
+              32,
+              1024,
+              "e99897894888d0a5"
+            ],
+            [
+              16,
+              16,
+              256,
+              "ad376b7537b0a005"
+            ],
+            [
+              8,
+              8,
+              64,
+              "060dbf539b5f6045"
+            ],
+            [
+              4,
+              4,
+              16,
+              "19588227861ab258"
+            ],
+            [
+              2,
+              2,
+              16,
+              "19588227861ab258"
+            ],
+            [
+              1,
+              1,
+              16,
+              "19588227861ab258"
+            ]
+          ]
+        }
+      ]
+    },
+    "tile: Lille glb, KTX2 without compressed formats": {
+      "anchor": [
+        "-4.839",
+        "8.687",
+        "0.932"
+      ],
+      "bytes": 350574,
+      "featureCount": 0,
+      "points": [],
+      "primitives": [
+        {
+          "color": [
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "count": 171,
+          "features": null,
+          "indices": {
+            "bytes": 342,
+            "checksum": "62d51d76beba31e1",
+            "use": "Indices"
+          },
+          "morph": null,
+          "short": true,
+          "skin": null,
+          "texture": 0,
+          "vertices": {
+            "bytes": 708,
+            "checksum": "5fb955b86472c8e4",
+            "use": "Vertices"
+          }
+        }
+      ],
+      "quantization": [
+        "-3241.044",
+        "-4225.4487",
+        "-2656.1504",
+        "0.0030909018",
+        "0.004029704",
+        "0.0025331036",
+        "0.0035185316",
+        "0.0034502745",
+        "0.5027286",
+        "0.5106776"
+      ],
+      "textures": [
+        {
+          "format": "Rgba8",
+          "levels": [
+            [
+              256,
+              256,
+              262144,
+              "a2d844bc6c6c2325"
+            ],
+            [
+              128,
+              128,
+              65536,
+              "45f69ad71d8ac225"
+            ],
+            [
+              64,
+              64,
+              16384,
+              "cfcafbebd26c3025"
+            ],
+            [
+              32,
+              32,
+              4096,
+              "4564c93c5460b425"
+            ],
+            [
+              16,
+              16,
+              1024,
+              "277d3151e514bb25"
+            ],
+            [
+              8,
+              8,
+              256,
+              "eb66553ecdb80525"
+            ],
+            [
+              4,
+              4,
+              64,
+              "ab9ebf66265e17a5"
+            ],
+            [
+              2,
+              2,
+              16,
+              "183b1a0403a79cc5"
+            ],
+            [
+              1,
+              1,
+              4,
+              "909db5e3ed71144f"
+            ]
+          ]
+        }
+      ]
+    },
+    "tile: Lille glb, quantized": {
+      "anchor": [
+        "-4.902",
+        "8.687",
+        "0.807"
+      ],
+      "bytes": 3794,
+      "featureCount": 0,
+      "points": [],
+      "primitives": [
+        {
+          "color": [
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "count": 171,
+          "features": null,
+          "indices": {
+            "bytes": 342,
+            "checksum": "d9e346b105dc6f27",
+            "use": "Indices"
+          },
+          "morph": null,
+          "short": true,
+          "skin": null,
+          "texture": 0,
+          "vertices": {
+            "bytes": 708,
+            "checksum": "743830b5ed9be957",
+            "use": "Vertices"
+          }
+        }
+      ],
+      "quantization": [
+        "-3240.9807",
+        "-4225.4487",
+        "-2656.0256",
+        "0.0030908415",
+        "0.004029704",
+        "0.0025329846",
+        "0.0035185316",
+        "0.0034502745",
+        "0.5027286",
+        "0.5106776"
+      ],
+      "textures": [
+        {
+          "format": "Bc1",
+          "levels": [
+            [
+              64,
+              64,
+              2048,
+              "9995d8f747324da5"
+            ],
+            [
+              32,
+              32,
+              512,
+              "961367938372ab85"
+            ],
+            [
+              16,
+              16,
+              128,
+              "74e424ff85d14525"
+            ],
+            [
+              8,
+              8,
+              32,
+              "e6d12619a5acc525"
+            ],
+            [
+              4,
+              4,
+              8,
+              "a481a0efc5c9cc17"
+            ],
+            [
+              2,
+              2,
+              8,
+              "875c761a626f10b4"
+            ],
+            [
+              1,
+              1,
+              8,
+              "ed2f1e7c377f7565"
+            ]
+          ]
+        }
+      ]
+    },
+    "tile: composite": {
+      "anchor": [
+        "1215021.798",
+        "-4736318.685",
+        "4081598.139"
+      ],
+      "bytes": 15960,
+      "featureCount": 25,
+      "points": [],
+      "primitives": [
+        {
+          "color": [
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "count": 360,
+          "features": {
+            "bytes": 960,
+            "checksum": "374e5567bbcf0be5",
+            "use": "Vertices"
+          },
+          "indices": {
+            "bytes": 720,
+            "checksum": "f46db5683c6183f5",
+            "use": "Indices"
+          },
+          "morph": null,
+          "short": true,
+          "skin": null,
+          "texture": null,
+          "vertices": {
+            "bytes": 2880,
+            "checksum": "ea566cf05715b018",
+            "use": "Vertices"
+          }
+        },
+        {
+          "color": [
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "count": 900,
+          "features": {
+            "bytes": 2400,
+            "checksum": "8fda0f806cf8de25",
+            "use": "Vertices"
+          },
+          "indices": {
+            "bytes": 1800,
+            "checksum": "66ee8a459daffbf5",
+            "use": "Indices"
+          },
+          "morph": null,
+          "short": true,
+          "skin": null,
+          "texture": null,
+          "vertices": {
+            "bytes": 7200,
+            "checksum": "cecea203e970c829",
+            "use": "Vertices"
+          }
+        }
+      ],
+      "quantization": [
+        "-111.485466",
+        "-83.94669",
+        "-72.69115",
+        "0.000100745005",
+        "0.00008190367",
+        "0.00007552698",
+        "0",
+        "0",
+        "1",
+        "1"
+      ],
+      "textures": []
+    },
+    "tile: instanced boxes, a feature each": {
+      "anchor": [
+        "1215013.813",
+        "-4736316.750",
+        "4081608.500"
+      ],
+      "bytes": 11400,
+      "featureCount": 25,
+      "points": [],
+      "primitives": [
+        {
+          "color": [
+            "1",
+            "1",
+            "1",
+            "1"
+          ],
+          "count": 900,
+          "features": {
+            "bytes": 2400,
+            "checksum": "8fda0f806cf8de25",
+            "use": "Vertices"
+          },
+          "indices": {
+            "bytes": 1800,
+            "checksum": "66ee8a459daffbf5",
+            "use": "Indices"
+          },
+          "morph": null,
+          "short": true,
+          "skin": null,
+          "texture": null,
+          "vertices": {
+            "bytes": 7200,
+            "checksum": "fe812581ca569a9d",
+            "use": "Vertices"
+          }
+        }
+      ],
+      "quantization": [
+        "-103.49982",
+        "-85.88219",
+        "-75.33923",
+        "0.00009870516",
+        "0.00008190367",
+        "0.00007184913",
+        "0",
+        "0",
+        "1",
+        "1"
+      ],
+      "textures": []
+    },
+    "tile: point cloud, RGB": {
+      "anchor": [
+        "1215012.883",
+        "-4736313.051",
+        "4081605.221"
+      ],
+      "bytes": 20000,
+      "featureCount": 0,
+      "points": [
+        {
+          "buffer": {
+            "bytes": 20000,
+            "checksum": "7dd608a9254fdb39",
+            "use": "Vertices"
+          },
+          "count": 1000
+        }
+      ],
+      "primitives": [],
+      "quantization": [
+        "0",
+        "0",
+        "0",
+        "1",
+        "1",
+        "1",
+        "0",
+        "0",
+        "1",
+        "1"
+      ],
+      "textures": []
+    },
+    "tile: point cloud, normals": {
+      "anchor": [
+        "1215012.890",
+        "-4736313.049",
+        "4081605.225"
+      ],
+      "bytes": 20000,
+      "featureCount": 0,
+      "points": [
+        {
+          "buffer": {
+            "bytes": 20000,
+            "checksum": "fdfaa887aefb6b1c",
+            "use": "Vertices"
+          },
+          "count": 1000
+        }
+      ],
+      "primitives": [],
+      "quantization": [
+        "0",
+        "0",
+        "0",
+        "1",
+        "1",
+        "1",
+        "0",
+        "0",
+        "1",
+        "1"
+      ],
+      "textures": []
+    }
+  }
+}
