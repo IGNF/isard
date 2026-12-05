@@ -2951,3 +2951,83 @@ fn vector_tile_tasks() {
         "the tiles kept, restyled"
     );
 }
+
+/// A vector tile in flight while the application restyles the layer: its result, cut under the style before, installed
+/// as it comes, then restyled once by a task of its styles alone under the style's new version (`asked_under`)
+#[test]
+fn a_vector_tile_in_flight_during_a_restyle_is_restyled_on_arrival() {
+    use isard_layers::vector_tiles::task::{self, TaskStyle, VectorTileTask};
+
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let layers = r##"[{"id":"bg","type":"background","paint":{"background-color":"#336699"}}]"##;
+    let source = ("https://tiles.test/{z}/{x}/{y}.pbf", 14);
+    let roofs = isard_layers::city::RoofMode::Data;
+    let tasks = HeldTasks::default();
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let layer = VectorTileLayer::new(layers, &[], source, roofs).expect("a style");
+
+    engine.set_vector_tile_tasks(id, Box::new(tasks.clone()));
+    engine.set_vector_tile_layer_natively(id, layer).expect("its style");
+    engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
+    engine.set_camera(CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
+
+    let start = std::time::Instant::now();
+
+    while tasks.started.borrow().is_empty() && start.elapsed().as_secs_f64() < 5.0 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        run_tasks();
+        engine.render();
+    }
+
+    let started = std::mem::take(&mut *tasks.started.borrow_mut());
+
+    assert!(!started.is_empty(), "the tiles in view asked of the tasks");
+
+    // The style changes while the tiles are in flight: none drawn or waiting yet, so no restyle task now
+    engine
+        .set_vector_paint_property(id, "bg", "background-color", r##""#ff0000""##)
+        .expect("a paint property");
+    engine.render();
+    assert!(
+        tasks.started.borrow().is_empty(),
+        "nothing to restyle before the tiles come"
+    );
+
+    // Their results, cut under the style's first version, come: installed, then each restyled under the second
+    let style =
+        TaskStyle::read(TaskStyle::to_json(layers, source.0, source.1, roofs).as_bytes()).expect("the style broadcast");
+    let results = started.iter().map(|t| {
+        let task = VectorTileTask::from_bytes(&t.input).expect("a vector tile task");
+
+        assert_eq!(task.version, 1, "asked under the first version");
+
+        let (packed, _) = task::run((&style, task.version), &task, &[], &[]).expect("a background tile");
+
+        (t.id, Ok(packed.into_boxed_slice()))
+    });
+
+    tasks.finished.borrow_mut().extend(results);
+    for _ in 0..=started.len() {
+        engine.render();
+    }
+
+    let restyles = std::mem::take(&mut *tasks.started.borrow_mut());
+    let mut ids: Vec<u32> = restyles.iter().map(|t| t.id).collect();
+    let mut asked: Vec<u32> = started.iter().map(|t| t.id).collect();
+
+    ids.sort_unstable();
+    asked.sort_unstable();
+    assert_eq!(ids, asked, "each tile come under the former style restyled once");
+    for t in &restyles {
+        let task = VectorTileTask::from_bytes(&t.input).expect("a vector tile task");
+
+        assert!(task.restyle && task.version == 2, "a restyle under the new version");
+    }
+}

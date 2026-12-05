@@ -1,7 +1,7 @@
 /** VectorTiles: its style resolved (TileJSON, raster sources), its layers and workers, its tiles drawn as geometry */
 import { afterAll, describe, expect, test } from 'bun:test';
 import { Icons } from '../../src/cartography/icons.ts';
-import { VectorLayer } from '../../src/cartography/vectors.ts';
+import type { VectorLayer } from '../../src/cartography/vectors.api.ts';
 import type { LoadedStyle } from '../../src/cartography/vectortiles/style.ts';
 import { patternPlaces } from '../../src/cartography/vectortiles/vectors.ts';
 import { VectorTiles } from '../../src/cartography/vectortiles.ts';
@@ -64,7 +64,6 @@ describe('vectors', () => {
   const cut = (count: number): TileVectors => ({
     packed: new BigUint64Array(count + 1),
     patterns: [],
-    source: { tile: [0, 0, 0], bytes: new Uint8Array(4) },
   });
 
   /** A VectorTiles on a fake map and engine, its geometry layer, its workers (`count`) and what was sent to the
@@ -190,9 +189,7 @@ describe('vectors', () => {
           if (state.listeners.get(type) === f) state.listeners.delete(type);
         };
       },
-      addVectorLayer: () => {
-        const layer = new VectorLayer(map as unknown as GeoMap);
-
+      placeLayer: (layer: VectorLayer) => {
         layer.attach(engine as never);
 
         return layer;
@@ -264,7 +261,7 @@ describe('vectors', () => {
     expect(broadcast()?.layers.map((l) => l.id)).toEqual(['water', 'roads']);
     // The style layers drawn to the engine as they are, which follows their values of the zoom; the streets glowing
     // at night by the engine's default (no `lit`)
-    expect(vector.layers.map((l) => l.id)).toEqual(['water', 'roads']);
+    expect(vector.getStyle().layers.map((l) => l.id)).toEqual(['water', 'roads']);
     const layer = calls.filter(([n]) => n === 'setVectorTileLayer').at(-1)?.[1];
 
     expect(JSON.parse(String(layer?.[1])).map((l: { id: string }) => l.id)).toEqual(['water', 'roads']);
@@ -287,19 +284,21 @@ describe('vectors', () => {
     answer(b?.id ?? 0, { vectors: cut(3) });
     await flush();
     expect(calls.filter(([n]) => n === 'vectorTileArrived').map(([, args]) => args[1])).toEqual([0, 1]);
-    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
+    expect(vector.getTileKeys()).toEqual(['2/1/1', '2/2/1']);
     // A picked feature named by its tile and its index there, read by the engine
     expect(vector.featureAt(1, 1)).toMatchObject({ properties: { node: 1, index: 1 }, layer: 'water', geometry: null });
     expect(vector.featureAt(1)).toBeUndefined();
     state.installed.delete(0);
-    expect(vector.tileKeys).toEqual(['2/2/1']);
+    expect(vector.getTileKeys()).toEqual(['2/2/1']);
 
     // A paint change: to the engine, which restyles the tiles (its tests) and starts a task of their styles alone
     vector.setPaintProperty('water', 'fill-color', '#123456');
     expect(calls.filter(([n]) => n === 'setVectorPaintProperty').map(([, args]) => args)).toEqual([
       [7, 'water', 'fill-color', '"#123456"'],
     ]);
-    expect(vector.layers[0]?.paint).toEqual({ 'fill-color': '#123456' });
+    expect(vector.getStyle().layers[0]?.paint).toEqual({ 'fill-color': '#123456' });
+    expect(vector.getPaintProperty('water', 'fill-color')).toBe('#123456');
+    expect(vector.getPaintProperty('roads', 'line-dasharray')).toEqual([2, 1]);
     expect(() => vector.setPaintProperty('nowhere', 'fill-color', 1)).toThrow('no style layer "nowhere"');
     start(1, 2, 2, 1, false, true);
     await flush();
@@ -319,9 +318,10 @@ describe('vectors', () => {
       'visibility',
       '"none"',
     ]);
-    expect(vector.layers[1]?.layout?.visibility).toBe('none');
+    expect(vector.getStyle().layers[1]?.layout?.visibility).toBe('none');
     vector.setLayoutProperty('roads', 'visibility', null);
-    expect(vector.layers[1]?.layout).toEqual({});
+    expect(vector.getStyle().layers[1]?.layout).toEqual({});
+    expect(vector.getLayoutProperty('roads', 'visibility')).toBeUndefined();
     tiles.remove();
   });
 
@@ -355,7 +355,7 @@ describe('vectors', () => {
 
     answer(a?.id ?? 0, { error: 'Error: isard: the vector tiles module trapped on the vector tile 2/1/1' });
     await flush();
-    expect(vector.tileKeys).not.toContain('2/1/1');
+    expect(vector.getTileKeys()).not.toContain('2/1/1');
     expect(calls.filter(([n]) => n === 'vectorTileFailed').map(([, args]) => args)).toEqual([[7, 4]]);
     tiles.remove();
   });
@@ -387,7 +387,7 @@ describe('vectors', () => {
     state.refused.add(0);
     answer(asked()[0]?.id ?? 0, { vectors: cut(1) });
     await flush();
-    expect(vector.tileKeys).toEqual([]);
+    expect(vector.getTileKeys()).toEqual([]);
     tiles.remove();
   });
 
@@ -409,7 +409,7 @@ describe('vectors', () => {
   });
 
   test('a tile made ready for the GPU in the workers: handed to the engine in one call, not kept', async () => {
-    const { tiles, vector, flush, asked, answer, calls, start } = harness();
+    const { tiles, flush, asked, answer, calls, start } = harness();
 
     await flush();
     start(0, 2, 1, 1);
@@ -444,7 +444,7 @@ describe('vectors', () => {
     await flush();
     answer(asked()[0]?.id ?? 0, { vectors: cut(1) });
     await flush();
-    expect(vector.tileKeys).toEqual(['2/1/1']);
+    expect(vector.getTileKeys()).toEqual(['2/1/1']);
 
     const sent = calls.filter(([n]) => n === 'vectorTileArrived').length;
     const host = state.host;
@@ -461,7 +461,7 @@ describe('vectors', () => {
     await flush();
     answer(late?.id ?? 0, { vectors: cut(1) });
     await flush();
-    expect(vector.tileKeys).toEqual([]);
+    expect(vector.getTileKeys()).toEqual([]);
     expect(calls.filter(([n]) => n === 'vectorTileArrived').length).toBe(sent);
     expect(state.host === host).toBe(true);
     expect(calls.filter(([n]) => n === 'setVectorTileLoading')).toHaveLength(2);

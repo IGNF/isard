@@ -61,7 +61,7 @@ const App = () => {
         quality="auto"
         sun={night ? NIGHT : DAY}
         onClick={async ({ point, lonLat }) => {
-          const buildings = city.current?.buildings3d;
+          const buildings = city.current?.getBuildings3d();
           const hit = buildings && (await map.current?.pickFeature(point, { layers: [buildings] }));
 
           setPicked(hit?.feature && lonLat ? { lonLat, properties: hit.feature.properties ?? {} } : undefined);

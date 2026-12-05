@@ -313,6 +313,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   module's `styleVectorTileTask` removed for `setVectorTileLayer`, `setVectorPaintProperty`,
   `setVectorLayoutProperty`, `vectorTileKeys`.
 
+- `VectorLayer` (`vectorTiles().vectors()`) is declared in Rust (`isard_layers::vector_tiles::api`) and generated
+  (`cartography/vectors.api.ts`) over a hand-written base, as the feature layers: its options (`VectorsOptions`), its
+  settings with their getters (`setFacades`/`getFacades`, `setDrape`/`getDrape`), the style properties by style layer
+  with their getters, as MapLibre's (`getPaintProperty`, `getLayoutProperty`: as set, else as the style has it); its
+  draped raster, 3D buildings and the page's side of its tasks behind a companions class written by hand
+  (`VectorLayerCompanionsApi`, declared in Rust). Migration: `layer.layers` → `layer.getStyle().layers`,
+  `layer.tileKeys` → `layer.getTileKeys()`; `VectorSublayer` and `map.addVectorLayer` are gone.
+
 ### Fixed
 
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between

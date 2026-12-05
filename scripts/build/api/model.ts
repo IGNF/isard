@@ -17,6 +17,7 @@ export {
   lowerFirst,
   NONE,
   type Param,
+  type Signature,
   snake,
   structOf,
   text,

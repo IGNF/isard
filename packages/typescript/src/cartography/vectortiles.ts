@@ -25,7 +25,8 @@ import { GLYPHS_URL } from './glyphs.ts';
 import { type LoadedSprite, loadSprites, readPixels, spriteSources } from './icons.ts';
 import type { RasterLayer } from './raster.ts';
 import type { SymbolLayer } from './symbols.ts';
-import type { VectorLayer } from './vectors.ts';
+import { VectorLayer, type VectorsOptions } from './vectors.api.ts';
+import type { VectorLayerBase } from './vectors.ts';
 import type { Renderer, VectorTilesContext } from './vectortiles/context.ts';
 import { extrusions, type VectorExtrusionOptions } from './vectortiles/extrusions.ts';
 import { type FurnitureOptions, furniture } from './vectortiles/furniture.ts';
@@ -43,7 +44,7 @@ import {
 } from './vectortiles/style.ts';
 import { VECTOR_MOVE_REFRESH_MS } from './vectortiles/tiles.ts';
 import { type TreesOptions, trees } from './vectortiles/trees.ts';
-import { type VectorsOptions, vectors } from './vectortiles/vectors.ts';
+import { VectorLayerCompanions } from './vectortiles/vectors.ts';
 
 // The names the package and its tests import from here, now made in `vectortiles/`
 export { OPENFREEMAP_STYLES, PLAN_STYLES, size, styleAttribution, tileLabels, VECTOR_BASEMAPS };
@@ -405,7 +406,12 @@ export class VectorTiles {
    * a road, not its casing, a railway, a path or a tunnel).
    */
   vectors(options: VectorsOptions = {}): VectorLayer {
-    return vectors(this.context, options);
+    return this.map.placeLayer(new VectorLayer(this.map, this, options), options.before);
+  }
+
+  /** @internal What it does for vector layer `layer` until the slices of draping, 3D Tiles and labels */
+  vectorCompanions(layer: VectorLayerBase, options: VectorsOptions): VectorLayerCompanions {
+    return new VectorLayerCompanions(this.context, layer, options);
   }
 
   /**

@@ -10,6 +10,7 @@ accessors = "methods"
 # Where the types a class's dependencies name (`deps = "map: GeoMap"`) come from
 [imports]
 GeoMap = "packages/typescript/src/map.ts"
+VectorTiles = "packages/typescript/src/cartography/vectortiles.ts"
 
 [extract]
 cfg = "isard_api"
@@ -22,7 +23,7 @@ out = "scripts/build/api.json"
 ".tsx" = ["bunx", "biome", "format", "--stdin-file-path={name}"]
 ".py" = ["bun", "scripts/build/api/format-python.ts", "{name}"]
 
-# The TypeScript facade: the feature layers (data/features.api.ts), the map's methods, its options, the live options
+# The TypeScript facade: the feature layers (data/features.api.ts), the vector layer (cartography/vectors.api.ts), the map's methods, its options, the live options
 [targets.isard-typescript]
 plugin = "scripts/build/api/targets/typescript.ts"
 

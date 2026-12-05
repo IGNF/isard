@@ -19,11 +19,20 @@ import {
   tsDoc,
   tsType,
 } from '../model.ts';
-import { type FeatureLayer, type Model, modelOf, type Setting } from '../patterns.ts';
+import {
+  type FeatureLayer,
+  type LayerClass,
+  type LayerKeyed,
+  type LayerSetting,
+  type Model,
+  modelOf,
+  type Setting,
+} from '../patterns.ts';
 
 const T = 'packages/typescript/src';
 const FEATURES = `${T}/data/features.api.ts`;
 const MAP = `${T}/map.api.ts`;
+const VECTORS = `${T}/cartography/vectors.api.ts`;
 
 // ── Feature layers
 
@@ -251,7 +260,11 @@ const tables = (layers: FeatureLayer[]): string[] => [
 
 /** The `import type` lines of the types the layers' dependencies name (`GeoMap`), from their module in
  * `wasm-facade.toml`'s `[imports]` */
-const dependencyImports = (imports: Record<string, string>, from: string, layers: FeatureLayer[]): string[] =>
+const dependencyImports = (
+  imports: Record<string, string>,
+  from: string,
+  layers: { deps: { type: string }[] }[],
+): string[] =>
   [...new Set(layers.flatMap((l) => l.deps.map((d) => d.type)))].sort().map((type) => {
     const module = imports[type];
 
@@ -314,6 +327,144 @@ const addMethods = (layers: FeatureLayer[]): string[] =>
       '',
     ];
   });
+
+// ── Layers made by another object (the vector layer)
+
+/** A layer's companions: the abstract class of the methods written by hand (its host), which the layer calls */
+const companionsClass = (api: Api, layer: LayerClass): string[] => [
+  tsDoc(layer.companions.doc),
+  `export abstract class ${layer.companions.name}Api {`,
+  ...layer.companions.methods.flatMap((m) => {
+    const params = m.params
+      .map((p) => `${camel(p.name)}${p.optional ? '?' : ''}: ${p.ts ?? tsType(api, p.rust)}`)
+      .join(', ');
+    const result = m.async ? `Promise<${m.ts ?? 'void'}>` : (m.ts ?? 'void');
+
+    return [tsDoc(m.doc, '  '), `  abstract ${m.name}(${params}): ${result};`];
+  }),
+  '}',
+  '',
+];
+
+/** The companions' method a change calls, if any */
+const told = (companion: string | undefined, args: string): string[] =>
+  companion ? [`    this.host.${companion}(${args});`] : [];
+
+/** A setting's value sent to engine `engine`'s layer `id`: by its engine call, or by its function (`convert`) */
+const sent = (s: LayerSetting, engine: string, id: string, value: string): string =>
+  s.convert ? `${s.convert}(${engine}, ${id}, ${value})` : `${engine}.${s.engine}(${id}, ${value})`;
+
+const settingMembers = (s: LayerSetting): string[] => [
+  tsDoc(s.doc, '  '),
+  `  ${s.setter}(${s.param}: ${s.type}): void {`,
+  `    this.${s.name} = ${s.param};`,
+  `    if (this.id >= 0) ${sent(s, 'this.map.engine', 'this.id', s.param)};`,
+  ...told(s.companion, s.param),
+  '    this.map.requestRender();',
+  '  }',
+  '',
+  tsDoc(s.doc, '  '),
+  `  ${s.getter}(): ${s.type} {`,
+  `    return this.${s.name};`,
+  '  }',
+  '',
+];
+
+const keyedMembers = (k: LayerKeyed): string[] => [
+  tsDoc(k.doc, '  '),
+  `  ${k.setter}(layer: string, name: string, value: Json): void {`,
+  '    this.checkStyleLayer(layer);',
+  `    this.${k.group}.set(layer, { ...this.${k.group}.get(layer), [name]: value });`,
+  '    this.propertiesChanged();',
+  `    if (this.styleSent()) this.map.engine.${k.engine}(this.id, layer, name, JSON.stringify(value));`,
+  ...told(k.companion, ''),
+  '    this.map.requestRender();',
+  '  }',
+  '',
+  `  /** Property \`name\` of the ${k.group} of style layer \`layer\`: as set (\`${k.setter}\`), else as the style has it;`,
+  '   * undefined: its default */',
+  `  ${k.getter}(layer: string, name: string): Json | undefined {`,
+  `    return this.propertyOf(this.${k.group}.get(layer), '${k.group}', layer, name);`,
+  '  }',
+  '',
+];
+
+const layerClassOf = (layer: LayerClass): string[] => {
+  const params = [...layer.deps.map((d) => `${camel(d.name)}: ${d.type}`), `options: ${layer.options.name}`];
+  const groups = layer.keyed.map((k) => k.group);
+
+  return [
+    tsDoc(layer.doc),
+    `export class ${layer.name} extends ${layer.name}Base {`,
+    ...layer.settings.flatMap((s) => [tsDoc(s.doc, '  '), `  private ${s.name}: ${s.type};`]),
+    ...layer.keyed.flatMap((k) => [
+      `  /** The ${k.group} properties set, by style layer (\`${k.setter}\`), sent again to an engine made anew */`,
+      `  private readonly ${k.group} = new Map<string, Record<string, Json>>();`,
+    ]),
+    '',
+    `  /** @internal Made and placed by its maker (\`VectorTiles.vectors\`) */`,
+    `  constructor(${params.join(', ')}) {`,
+    `    super(${[...layer.deps.map((d) => camel(d.name)), 'options'].join(', ')});`,
+    ...layer.settings.map((s) => `    this.${s.name} = options.${s.name}${s.default ? ` ?? ${s.default}` : ''};`),
+    '  }',
+    '',
+    ...layer.settings.flatMap(settingMembers),
+    ...layer.keyed.flatMap(keyedMembers),
+    '  /** @internal Its settings to the engine (a layer created, on an engine made anew too) */',
+    '  protected applySettings(engine: Engine, id: number): void {',
+    ...layer.settings.map((s) => `    ${sent(s, 'engine', 'id', `this.${s.name}`)};`),
+    '  }',
+    '',
+    '  /** @internal The properties set, to the engine once the style is there; those of a style layer no longer drawn',
+    '   * reported */',
+    '  protected applyProperties(engine: Engine, id: number): void {',
+    ...layer.keyed.flatMap((k) => [
+      `    this.${k.group}.forEach((set, layer) => {`,
+      '      if (!this.drawsStyleLayer(layer)) return;',
+      '      Object.entries(set).forEach(([name, value]) => {',
+      `        engine.${k.engine}(id, layer, name, JSON.stringify(value));`,
+      '      });',
+      '    });',
+    ]),
+    '  }',
+    '',
+    '  /** @internal The properties set to style layer `layer`, by group */',
+    `  protected propertiesSet(layer: string): Record<${groups.map((g) => `'${g}'`).join(' | ')}, Record<string, Json>> {`,
+    `    return { ${groups.map((g) => `${g}: this.${g}.get(layer) ?? {}`).join(', ')} };`,
+    '  }',
+    '}',
+    '',
+  ];
+};
+
+const vectorsFile = (api: Api, layers: LayerClass[], imports: Record<string, string>): string =>
+  joined([
+    `// ${HEADER}`,
+    '/** The layers made by another object than the map, declared in Rust: their options, their companions, their class',
+    ' * over its hand-written base (`vectors.ts`) */',
+    '',
+    "import type { RoofMode } from '../city/roofs.ts';",
+    "import type { Tiles3dLayer } from '../city/tiles3d.ts';",
+    ...dependencyImports(imports, VECTORS, layers),
+    "import { sendDrape } from '../layers/layers.ts';",
+    "import type { Json, StyleLayer } from '../style/vectorstyle.ts';",
+    "import type { Drape, Placement, Tiles3dOptions } from '../types.ts';",
+    "import type { Engine } from '../wasm/isard_webgpu.js';",
+    `import { ${layers.map((l) => `${l.name}Base`).join(', ')} } from './vectors.ts';`,
+    '',
+    ...layers.flatMap((layer) => [
+      tsDoc(layer.options.doc),
+      `export interface ${layer.options.name} extends Placement {`,
+      ...(layer.options.fields ?? []).flatMap((f) => [
+        tsDoc(f.doc, '  '),
+        `  ${camel(f.name)}?: ${fieldType(api, f).replace(/ \| undefined$/, '')};`,
+      ]),
+      '}',
+      '',
+      ...companionsClass(api, layer),
+      ...layerClassOf(layer),
+    ]),
+  ]);
 
 // ── Settings
 
@@ -414,6 +565,7 @@ export const typescript: Target = {
       { path: MAP, text: mapFile(model, config.imports) },
       { path: `${T}/map/live-options.api.ts`, text: liveOptionsFile(model.settings) },
       { path: `${T}/types.api.ts`, text: typesFile(api, model.settings) },
+      ...(model.layers.length ? [{ path: VECTORS, text: vectorsFile(api, model.layers, config.imports) }] : []),
     ];
   },
 };

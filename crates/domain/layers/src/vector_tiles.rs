@@ -1,5 +1,6 @@
 //! Vector tiles: a source's tiles of features, cut into the map's tiles and drawn by a MapLibre style.
 //!
+//! - `api`: the vector layer of the public API, declared for wasm-facade (never compiled)
 //! - `mvt`: a Mapbox Vector Tile (MVT 2.1) read into columns, the one reader of isard: the SDK's workers through the
 //!   vector tiles module (`isard_vector_tiles_bg.wasm`), the native application and the `LiDAR` HD index alike
 //! - `download`: a tile's bytes through the `Fetch` port (`isard-system`), its timeouts and its retries; a tile that
@@ -18,6 +19,8 @@
 //! - `task`: a tile asked of the `Tasks` port (its input, the style broadcast to the workers) and the one function
 //!   the workers and the native threads run
 
+#[cfg(isard_api)]
+pub mod api;
 pub mod cut;
 pub mod download;
 pub mod layer;

@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { VectorLayer } from '../cartography/vectors.ts';
+import type { VectorLayer } from '../cartography/vectors.api.ts';
 import type { RoofMode } from '../city/roofs.ts';
 import type { Json, Style, StyleLayer } from '../style/vectorstyle.ts';
 import type { Drape, Tiles3dOptions } from '../types.ts';
@@ -134,7 +134,7 @@ const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps
         if (!wait.live) return;
         apply(
           Object.fromEntries(
-            layer.layers.flatMap((l) => {
+            layer.getStyle().layers.flatMap((l) => {
               const properties = paint(l);
 
               return properties ? [[l.id, properties]] : [];
@@ -176,7 +176,7 @@ const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps
 /**
  * The fills, lines and buildings of the vector tiles around (`<VectorTiles>`) drawn as geometry on the globe and the
  * relief (`VectorTiles.vectors`): sharp at any zoom and pitch, restyled by `paint` without cutting the tiles again,
- * picked by feature (`map.pickFeature`). The ref and `onLayer` give its handle (`VectorLayer`: `layers`, `featureAt`,
+ * picked by feature (`map.pickFeature`). The ref and `onLayer` give its handle (`VectorLayer`: `getStyle`, `featureAt`,
  * `ready`)
  */
 export const Geometry = GeometryComponent as (props: GeometryProps) => ReactNode;

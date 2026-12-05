@@ -52,7 +52,7 @@ tiles.labels({ layers: publicLabels });
 const popup = new Popup({ maxWidth: '300px' });
 
 map.on('click', async ({ point, lonLat }) => {
-  const buildings = city.buildings3d;
+  const buildings = city.getBuildings3d();
   const properties = buildings && (await map.pickFeature(point, { layers: [buildings] }))?.feature?.properties;
 
   if (!properties || !lonLat) {

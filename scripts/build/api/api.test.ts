@@ -85,7 +85,10 @@ const config: Config = {
   inputs: [],
   cache: '',
   accessors: 'methods',
-  imports: { GeoMap: 'packages/typescript/src/map.ts' },
+  imports: {
+    GeoMap: 'packages/typescript/src/map.ts',
+    VectorTiles: 'packages/typescript/src/cartography/vectortiles.ts',
+  },
 };
 
 test('a dependency whose type is not in [imports]', () => {
