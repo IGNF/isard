@@ -11,6 +11,7 @@
  * the projections alone. The page alone uses it.
  */
 
+import { bytesOfBase64 as decode } from '../util/base64.ts';
 import { Converter, initSync, out } from '../wasm/isard_geodesy.js';
 import { fromMgrs, initSync as initTexts, readWkt, toMgrs } from '../wasm/isard_geodesy_texts.js';
 import embeddedTexts from '../wasm/isard_geodesy_texts_wasm.js';
@@ -22,21 +23,6 @@ export { Converter };
 const state: { module?: WebAssembly.Module; memory?: WebAssembly.Memory; view?: Float64Array } = {};
 /** What waits for the module compiled (the workers it is sent to) */
 const waiting: ((module: WebAssembly.Module) => void)[] = [];
-
-/** `Uint8Array.fromBase64` (Chromium 140, Firefox 133, Safari 18.2), where there is one */
-const native = (Uint8Array as { fromBase64?: (base64: string) => Uint8Array<ArrayBuffer> }).fromBase64;
-
-/** Bytes from base64: natively, else from `atob`'s string */
-const decode = (base64: string): Uint8Array<ArrayBuffer> => {
-  if (native) return native(base64);
-
-  const text = atob(base64);
-  const bytes = new Uint8Array(text.length);
-
-  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
-
-  return bytes;
-};
 
 /** Instantiates a compiled module (once), then hands it to what waited for it */
 export const loadGeodesy = (module: WebAssembly.Module): void => {

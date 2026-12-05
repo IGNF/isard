@@ -1,11 +1,13 @@
 /**
- * The geodesy module's functions in the SDK (`geodesy/geodesy.api.ts`): each `#[wasm_bindgen]` function of
- * `bindings/geodesy` declared with `api(function, module = "geodesy")`, written as a function that makes the module
- * ready (`geodesy()`, compiled the first time) then calls it; those of `bindings/geodesy-texts` (`module =
- * "geodesy-texts"`) the same way on their own module (`geodesyTexts()`), and the records they take and give (`api(record)`).
+ * The embedded modules' functions in the SDK: each `#[wasm_bindgen]` function of `bindings/geodesy` declared with
+ * `api(function, module = "geodesy")`, written in `geodesy/geodesy.api.ts` as a function that makes the module ready
+ * (`geodesy()`, compiled the first time) then calls it; those of `bindings/geodesy-texts` (`module = "geodesy-texts"`)
+ * the same way on their own module (`geodesyTexts()`); those of `bindings/map` (`module = "map"`) in `map/time.api.ts`
+ * on the map module (`mapModule()`); and the records they take and give (`api(record)`).
  *
  * isard's conventions, read from the declaration:
  * - two parameters `lon`, `lat` one after the other are one `lonLat: LonLat`;
+ * - a parameter `time` (milliseconds since 1970) is a `Date` or its milliseconds;
  * - `takes = "Utm"`: the parameters named as a record's fields are one object of it (a `Pick` of it for some fields);
  * - `default = "precision = 5"`: a parameter's default; an `Option` parameter last is optional;
  * - `returns = "Utm"`: the TypeScript type of the result; a record crosses as the numbers of its fields in their order
@@ -15,11 +17,33 @@
 import type { Output, Param, Target } from 'wasm-facade';
 import { type Api, camel, type Declared, HEADER, joined, lowerFirst, text, tsDoc } from '../model.ts';
 
-/** The embedded modules whose functions are declared (`module = "…"`): the glue wasm-bindgen writes, and what makes
- * the module ready (`geodesy/module.ts`) */
-const MODULES: Record<string, { glue: string; as: string; ready: string }> = {
-  geodesy: { glue: '../wasm/isard_geodesy.js', as: 'projections', ready: 'geodesy' },
-  'geodesy-texts': { glue: '../wasm/isard_geodesy_texts.js', as: 'texts', ready: 'geodesyTexts' },
+/** The embedded modules whose functions are declared (`module = "…"`): the glue wasm-bindgen writes, what makes the
+ * module ready (`module.ts` next to the file written) and the file its functions are written in */
+const MODULES: Record<string, { glue: string; as: string; ready: string; file: string }> = {
+  geodesy: { glue: '../wasm/isard_geodesy.js', as: 'projections', ready: 'geodesy', file: 'geodesy' },
+  'geodesy-texts': { glue: '../wasm/isard_geodesy_texts.js', as: 'texts', ready: 'geodesyTexts', file: 'geodesy' },
+  map: { glue: '../wasm/isard_map.js', as: 'mapWasm', ready: 'mapModule', file: 'map' },
+};
+
+/** The files written: where, what their header says, where `LonLat` comes from */
+const FILES: Record<string, { path: string; about: string[]; lonLat: string }> = {
+  geodesy: {
+    path: 'packages/typescript/src/geodesy/geodesy.api.ts',
+    about: [
+      'The functions of the geodesy modules (bindings/geodesy, bindings/geodesy-texts on crates/domain/geodesy): each makes',
+      'its module ready, compiled from the package the first time (`geodesy/module.ts`), then calls it',
+    ],
+    // The public LonLat from its own module, not `types.ts`: the workers import this file through `crs.ts`
+    lonLat: './lon-lat.ts',
+  },
+  map: {
+    path: 'packages/typescript/src/map/time.api.ts',
+    about: [
+      "The functions of the map module (bindings/map on crates/domain/map): the map's time, each making the module ready,",
+      'compiled from the package the first time (`map/module.ts`), then calling it',
+    ],
+    lonLat: '../types.ts',
+  },
 };
 
 const moduleOf = (declared: Declared) => {
@@ -29,7 +53,6 @@ const moduleOf = (declared: Declared) => {
 
   return found;
 };
-const OUT = 'packages/typescript/src/geodesy/geodesy.api.ts';
 
 /** A Rust type of the boundary as TypeScript says it */
 const tsOf = (rust: string): string => {
@@ -40,6 +63,8 @@ const tsOf = (rust: string): string => {
   if (result?.[1]) return tsOf(result[1]);
   if (rust === 'String' || rust === '&str') return 'string';
   if (['f64', 'f32', 'u32', 'u8', 'i32'].includes(rust)) return 'number';
+  if (rust === '&[f64]' || rust === 'Vec<f64>') return 'Float64Array';
+  if (rust === 'Vec<i32>') return 'Int32Array';
   if (rust === 'bool') return 'boolean';
   if (rust === '[f64;2]') return '[number, number]';
   throw new Error(`api: no TypeScript for the geodesy module's type ${rust}`);
@@ -90,6 +115,12 @@ const signatureOf = (api: Api, fn: Declared): { params: string[]; args: string[]
     }
     if (param.name === 'lat' && declared[i - 1]?.name === 'lon') {
       args.push('lonLat[1]');
+
+      return;
+    }
+    if (param.name === 'time' && param.type === 'f64') {
+      params.push('time: Date | number');
+      args.push('Number(time)');
 
       return;
     }
@@ -163,8 +194,10 @@ const functionFile = (api: Api, fn: Declared): string[] => {
   ];
 };
 
-const geodesyFile = (api: Api): string => {
-  const ours = api.items.filter((item) => (text(item.api.module) ?? '') in MODULES);
+const moduleFile = (api: Api, file: string): string => {
+  const modules = Object.values(MODULES).filter((m) => m.file === file);
+  const { about, lonLat } = FILES[file] ?? { about: [], lonLat: '' };
+  const ours = api.items.filter((item) => MODULES[text(item.api.module) ?? '']?.file === file);
   const records = ours.filter((item) => item.kind === 'struct' && item.api.record);
   const functions = ours
     .filter((item) => item.kind === 'function' && item.api.function)
@@ -173,25 +206,22 @@ const geodesyFile = (api: Api): string => {
   return joined([
     `// ${HEADER}`,
     '/**',
-    ' * The functions of the geodesy modules (bindings/geodesy, bindings/geodesy-texts on crates/domain/geodesy): each makes',
-    ' * its module ready, compiled from the package the first time (`geodesy/module.ts`), then calls it',
+    ...about.map((line) => ` * ${line}`),
     ' */',
     '',
-    ...Object.values(MODULES).map(({ glue, as }) => `import * as ${as} from '${glue}';`),
-    // The public LonLat from its own module, not `types.ts`: the workers import this file through `crs.ts`
-    "import type { LonLat } from './lon-lat.ts';",
-    `import { ${Object.values(MODULES)
-      .map(({ ready }) => ready)
-      .join(', ')} } from './module.ts';`,
+    ...modules.map(({ glue, as }) => `import * as ${as} from '${glue}';`),
+    `import type { LonLat } from '${lonLat}';`,
+    `import { ${modules.map(({ ready }) => ready).join(', ')} } from './module.ts';`,
     '',
     ...records.flatMap((record) => [...recordFile(record), '']),
     ...functions.flatMap((fn) => [...functionFile(api, fn), '']),
   ]);
 };
 
-export const geodesyModule: Target = {
-  name: 'geodesy',
-  outputs: ({ api }): Output[] => [{ path: OUT, text: geodesyFile(api) }],
+export const embeddedModules: Target = {
+  name: 'embedded',
+  outputs: ({ api }): Output[] =>
+    Object.entries(FILES).map(([file, { path }]) => ({ path, text: moduleFile(api, file) })),
 };
 
-export default geodesyModule;
+export default embeddedModules;

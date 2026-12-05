@@ -1,5 +1,5 @@
 {
-  "generator": "recorded from the map's clock in TypeScript (packages/typescript/src/map/clock.ts at 45652826) before its port to isard-map::time::clock, the page's frames and time given by hand: after each operation, the time, whether it runs and how many times its watchers were told; `due: false` a frame the map does not draw (targetFrameRate)",
+  "generator": "recorded from the map's clock in TypeScript (packages/typescript/src/map/clock.ts at 45652826) before its port to isard-map::time::clock, the page's frames and time given by hand: after each operation, the time, whether it runs and how many times its watchers were told (once where TypeScript told them twice: `play` from outside its range set the time, then started, each told apart); `due: false` a frame the map does not draw (targetFrameRate)",
   "scenarios": [
     {
       "name": "set, held within a range given in either order; the range of steps let go of with them",
@@ -354,7 +354,7 @@
           "now": 100,
           "time": 0,
           "playing": true,
-          "told": 2
+          "told": 1
         },
         {
           "op": "frame",
@@ -731,7 +731,7 @@
           },
           "time": 10,
           "playing": true,
-          "told": 2
+          "told": 1
         },
         {
           "op": "frame",
@@ -846,7 +846,7 @@
           "now": 300,
           "time": 15,
           "playing": true,
-          "told": 2
+          "told": 1
         },
         {
           "op": "frame",

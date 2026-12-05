@@ -7,7 +7,8 @@
 //! `(R + X × 2^E) / 10^D`, `X` the packed integer, `R` the reference value, `E` and `D` the binary and decimal scale
 //! factors.
 
-use crate::{Grid, ccsds, time, west_east};
+use crate::{Grid, ccsds, west_east};
+use isard_map::time::dates;
 
 /// Most points of a grid read (a global grid every 0.03°): a file asking for more is an error, not a huge allocation
 const MAX_POINTS: usize = 1 << 27;
@@ -150,7 +151,7 @@ fn reference_time(s: &[u8]) -> Result<f64, String> {
         unreachable!("five octets")
     };
 
-    Ok(time::millis(
+    Ok(dates::millis(
         year,
         u32::from(month),
         u32::from(day),

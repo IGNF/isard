@@ -1,0 +1,21 @@
+[package]
+name = "isard-bindings-map"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The map module (isard_map_bg.wasm): the map's time exposed to JavaScript, the computations isard-map's"
+
+# One WebAssembly file, built by scripts/build/build.ts and embedded in the package
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+isard-map = { path = "../../crates/domain/map" }
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

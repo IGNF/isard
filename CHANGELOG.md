@@ -66,6 +66,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   layers a picking pass draws, their numbering and the fills picked on the CPU are `isard_engine::map::Map`'s, shared
   by both backends.
 
+- `isard-map` (`crates/domain/map`), the target's map crate, created with its time (slice 8a of the migration):
+  `time::dates` (civil dates, CF units, a feature's dates as a year or ISO 8601), `time::steps` (the step shown at a
+  time, the steps around it: one version for the rasters' `{time}`, the winds' fields and the clock's steps),
+  `time::clock` (the map's clock, pure: the frames' time given by whoever draws, no `requestAnimationFrame`),
+  `time::sun` (the sun's position, the night under it). Reached by the SDK through the map module
+  (`bindings/map`, `isard_map_bg.wasm`, embedded and compiled with the first map, 26.5 KB gzipped), its functions
+  generated (`map/time.api.ts`). Checked against external references: the CF dates against ecCodes and cftime
+  (`tests/fixtures/cf-dates.json`), the sun against NREL's SPA within 0.05° (`sun.json`), a feature's dates against
+  `Date.parse` (`dates.json`, its differences written), the clock against what the TypeScript one did
+  (`clock.json`); `scripts/test/time-fixture.ts` writes the first three.
+
 ### Changed
 
 - The Draco and KTX2 decoders are modules of their own on `isard-graphic-engine`, no longer versions of the 3D Tiles
@@ -341,6 +352,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   takes the source's deepest level and cuts past it down to the overzoom level itself (was the deepest level drawn).
   Deleted: `apps/native/src/app/buildings.rs`, the page's and the application's copies of the overzoom level, the
   application's source first level and style layers' filter.
+
+- The map's time in Rust: `GeoMap`'s clock (`setTime`, `play`, `setClock`) is `isard-map`'s, the page keeping only
+  the frames' glue (`map/clock.ts`); `sunPosition` (still exported, now taking a `Date` or its milliseconds) and the
+  twilight of `setSun` are `isard_map::time::sun`'s; a raster's `{time}` and a flow layer's fields pick their step
+  with `time::steps`; the weather crate and `isard inspect` read the CF times through `isard_map::time::dates`
+  (`legacy/crates/weather/src/time.rs`, `util/sun.ts` and the clock's logic deleted). A `play` from outside its
+  range tells its watchers once, not twice. The native app's sun is the SDK's at a summer evening's date over its
+  first view (21 June 2026, 17:30 UTC) instead of fixed angles. Stated exception: `util/feature-time.ts` (a
+  feature's dates, its masks) stays in TypeScript until the features' columns (slice 20): reading each feature's
+  property across the wasm boundary at every `setTime` would be slower; `isard_map::time::dates::date_of` and its
+  fixture are ready for it.
 
 ### Fixed
 

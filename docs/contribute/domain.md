@@ -315,7 +315,7 @@ format added now follows [the transition rule](./target#the-transition-rule).
 
 |              | Files                                                                                                                                                                                                                    |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Computation  | `legacy/crates/weather/src` (`grib.rs`, `netcdf.rs`, `ccsds.rs`, `time.rs`: a model's files read into grids; `street.rs`: the wind round a city's buildings), `legacy/crates/weather/src/flow.rs` (the particles carried by the field) |
+| Computation  | `legacy/crates/weather/src` (`grib.rs`, `netcdf.rs`, `ccsds.rs`: a model's files read into grids, their CF times by `isard_map::time::dates`; `street.rs`: the wind round a city's buildings), `legacy/crates/weather/src/flow.rs` (the particles carried by the field) |
 | Drawing      | `legacy/crates/scene/src/weather/flow.rs` (the trails without a GPU, the ring written a slot at a time), `legacy/crates/renderers/wgpu/src/render/layers/flow.rs` (the page API) and `crates/technique/graphic-engine/src/shaders/layers/flow.wgsl`   |
 | API and data | `weather/grids.ts` (`map.readGrids`), `weather/grid-module.ts`, `weather/flow.ts`, `weather/worker/street.ts`, `cartography/vectortiles/street-wind.ts`; the page: [flows](../layers/flows)                              |
 | From the CLI | `legacy/crates/tools/src/inspect/weather.rs` (`isard inspect`: a GRIB2 or NetCDF file's grids) |

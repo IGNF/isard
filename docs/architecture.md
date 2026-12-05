@@ -30,7 +30,7 @@ still proposed.
 
 A **functional core in an imperative shell**, close to a hexagonal architecture (ports and adapters):
 
-- **The core, pure**: `crates/domain/geodesy`, `legacy/crates/core`, `legacy/crates/tiles3d`, `legacy/crates/lidar` and `legacy/crates/weather`. No
+- **The core, pure**: `crates/domain/geodesy`, `crates/domain/map` (the map's time: dates, steps, clock, sun), `legacy/crates/core`, `legacy/crates/tiles3d`, `legacy/crates/lidar` and `legacy/crates/weather`. No
   GPU, no browser, no I/O: they read no file, make no request and read no clock; what they need of the outside world
   is handed to them as arguments, and what they decide is handed back. Their functions take inputs and return
   outputs, and some keep state in memory (a tree's traversal, a raster's cache, a label's fade), updated by the

@@ -30,9 +30,10 @@ out = "scripts/build/api.json"
 [targets.isard-typescript]
 plugin = "scripts/build/api/targets/typescript.ts"
 
-# The geodesy module's functions, UTM and MGRS among them, and their records (geodesy/geodesy.api.ts)
-[targets.isard-geodesy]
-plugin = "scripts/build/api/targets/geodesy.ts"
+# The embedded modules' functions and their records: the geodesy modules' (geodesy/geodesy.api.ts, UTM and MGRS among
+# them), the map module's (map/time.api.ts, the sun's position)
+[targets.isard-embedded]
+plugin = "scripts/build/api/targets/embedded.ts"
 
 # The services' functions over their module loaded apart (services/services.api.ts)
 [targets.isard-services]

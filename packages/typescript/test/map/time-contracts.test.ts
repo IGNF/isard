@@ -4,10 +4,11 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Clock } from '../../src/map/clock.ts';
+import { sunPosition } from '../../src/map/time.api.ts';
 import { dateOf } from '../../src/util/feature-time.ts';
-import { sunPosition } from '../../src/util/sun.ts';
 
-const fixture = (name: string) => JSON.parse(readFileSync(join(import.meta.dir, '../../../../tests/fixtures', name), 'utf8'));
+const fixture = (name: string) =>
+  JSON.parse(readFileSync(join(import.meta.dir, '../../../../tests/fixtures', name), 'utf8'));
 
 const RAD = Math.PI / 180;
 

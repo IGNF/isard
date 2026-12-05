@@ -8,7 +8,6 @@
 //! - `netcdf`: classic NetCDF files (CDF-1, CDF-2, CDF-5), their variables over latitude and longitude read with the CF
 //!   conventions (scale, offset, fill values, times "since" a date)
 //! - `ccsds`: the CCSDS lossless decompression of GRIB2's data template 5.42 (libaec's algorithm)
-//! - `time`: dates and CF times to milliseconds since 1970
 //! - `street`: the wind through a city's streets, as a potential flow round its buildings' footprints
 //! - `flow`: the particles of the flow layers (wind maps, currents) carried by a field of velocities, drawn by the
 //!   engine's flow layer
@@ -28,7 +27,6 @@ pub mod grib;
 mod module;
 pub mod netcdf;
 pub mod street;
-pub mod time;
 
 /// A field on a grid of longitudes and latitudes: `width` × `height` values, row after row from north to south, each
 /// from west to east; not a number where there is none

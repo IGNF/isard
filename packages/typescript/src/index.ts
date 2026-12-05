@@ -261,6 +261,7 @@ export type {
   LoadedLayerSpec,
   WithDataUrl,
 } from './map/layer-spec.ts';
+export { type SunPosition, sunPosition } from './map/time.api.ts';
 export type { MapXRSession, XROptions, XRPlacement, XRSelectEvent } from './map/xr.ts';
 export { GeoMap, type LayerSpec } from './map.ts';
 export { NetworkLayer } from './networks/network.ts';
@@ -393,7 +394,6 @@ export { lengthLabel, roundLength, ScaleControl, type ScaleOptions } from './ui/
 export { SearchControl, type SearchOptions, typedCoordinates } from './ui/search.ts';
 export { TimeControl, type TimeControlOptions } from './ui/time.ts';
 export { type AllowedOriginsOptions, setAllowedOrigins, setRequestHeaders } from './util/requests.ts';
-export { sunPosition } from './util/sun.ts';
 export type {
   Camera,
   NetworkStats,

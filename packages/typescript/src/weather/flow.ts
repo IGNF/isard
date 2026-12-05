@@ -5,6 +5,7 @@
  */
 
 import { Layer } from '../layers/layers.ts';
+import { stepsAround } from '../map/time.api.ts';
 import type { LayerHost, Placement } from '../types.ts';
 import { parseColor, type Ramp } from '../util/color.ts';
 import { fetchOk } from '../util/fetch.ts';
@@ -77,6 +78,8 @@ const COLORS: Ramp = [
 export class FlowLayer extends Layer {
   /** The fields by time (one at time 0 for a single field), the time shown, the two sent to the engine */
   private fields: { time: number; field: FlowField }[];
+  /** The fields' times, as the map module reads a series of steps */
+  private times: Float64Array;
   private time: number;
   /** Or two fields mixed by weights of any value (the flows of a wind of 1 m/s towards the east and the north: a
    * wind's `u` and `v` as weights), set by `streetWind` */
@@ -94,6 +97,7 @@ export class FlowLayer extends Layer {
   constructor(map: LayerHost, options: FlowOptions) {
     super(map);
     this.fields = timed(options);
+    this.times = Float64Array.from(this.fields, (f) => f.time);
     this.time = options.time === undefined ? (this.fields[0]?.time ?? 0) : Number(options.time);
     this.particles = options.particles ?? 16384;
     this.trail = options.trail ?? 24;
@@ -154,6 +158,7 @@ export class FlowLayer extends Layer {
   /** New fields at their times (a model's hours), mixed at `time` (default the one shown) */
   setFields(fields: readonly TimedField[], time?: Date | number): void {
     this.fields = timed({ fields });
+    this.times = Float64Array.from(this.fields, (f) => f.time);
     this.basis = undefined;
     if (time !== undefined) this.time = Number(time);
     this.sent = undefined;
@@ -226,7 +231,8 @@ export class FlowLayer extends Layer {
     }
 
     const { fields, time } = this;
-    const [a, b] = around(fields, time);
+    const [before = -1, after = -1] = stepsAround(this.times, time);
+    const [a, b] = [fields[before], fields[after]];
 
     if (!a) return;
     this.sendPair(engine, id, a.field, b?.field);
@@ -291,16 +297,6 @@ export class FlowLayer extends Layer {
 /** Components as the engine takes them: a `Float32Array` as it is (copied once, into the engine), else converted */
 const floats = (a: Float32Array | readonly number[]): Float32Array =>
   a instanceof Float32Array ? a : Float32Array.from(a);
-
-/** The fields around a time: the one before and the one after, or the first or last alone outside them */
-const around = <T extends { time: number }>(fields: readonly T[], time: number): [T | undefined, T | undefined] => {
-  const after = fields.findIndex((f) => f.time > time);
-
-  if (after < 0) return [fields.at(-1), undefined];
-  if (after === 0) return [fields[0], undefined];
-
-  return [fields[after - 1], fields[after]];
-};
 
 /** The fields of the options by time: `fields` sorted, or `field` alone (at time 0) */
 const timed = ({ field, fields }: Pick<FlowOptions, 'field' | 'fields'>): { time: number; field: FlowField }[] => {

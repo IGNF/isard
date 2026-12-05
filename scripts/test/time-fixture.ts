@@ -198,19 +198,23 @@ const VALUES: [value: string | number, isard?: number | null, why?: string][] = 
   ['   '],
 ];
 
+/** A number as a feature's property gives it: a year up to 9999, else milliseconds since 1970 */
+const yearOrMillis = (value: number): number => (Math.abs(value) <= 9999 ? Date.UTC(value, 0, 1) : value);
+
+/** A text as a feature's property gives it: a whole year up to 9999, else what `Date.parse` reads */
+const yearOrParsed = (value: string): number => {
+  const year = Number(value);
+
+  return value.trim() !== '' && Number.isInteger(year) && Math.abs(year) <= 9999
+    ? Date.UTC(year, 0, 1)
+    : Date.parse(value);
+};
+
 write('dates.json', {
   generator:
     "scripts/test/time-fixture.ts: Bun's `Date.parse` in UTC, so that a date and time without a zone (read by `Date.parse` in the page's zone) reads in UTC as isard reads it (a number up to 9999 and a text of a whole year are a year, `Date.UTC(year, 0, 1)`; another number is milliseconds since 1970), null where it reads nothing; `isard`, where present, what isard's reading gives instead, and why",
   dates: VALUES.map(([value, isard, why]) => {
-    const year = typeof value === 'number' ? value : Number(value);
-    const parsed =
-      typeof value === 'number'
-        ? Math.abs(value) <= 9999
-          ? Date.UTC(value, 0, 1)
-          : value
-        : value.trim() !== '' && Number.isInteger(year) && Math.abs(year) <= 9999
-          ? Date.UTC(year, 0, 1)
-          : Date.parse(value);
+    const parsed = typeof value === 'number' ? yearOrMillis(value) : yearOrParsed(value);
     const millis = Number.isNaN(parsed) ? null : parsed;
 
     return {
