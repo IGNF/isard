@@ -282,8 +282,8 @@ fn draco_geometries(value: &JsValue) -> Result<Vec<draco::Geometry>, JsValue> {
 /// image?: Uint8Array, mime?: string, color?: Float32Array (the material's base color, when not white) }], points:
 /// [Uint8Array] (the points' vertices), splats: [Uint8Array] (the splats' vertices) }`.
 /// `transform`: the tile's world transform (16 numbers, column-major).
-/// `draco`: the geometries of its Draco primitives (`dracoRequests`) decoded by the Draco module, if any; `spz`: its SPZ streams
-/// inflated (`spzRequests`), if any. `quantized`: its primitives' vertices in three words each, within the box and
+/// `draco`: the geometries of its Draco primitives (`dracoRequests`) decoded by the Draco module, if any.
+/// `spz`: its SPZ streams inflated (`spzRequests`), if any. `quantized`: its primitives' vertices in three words each, within the box and
 /// range of `quantization` (a 3D Tiles layer's; a model keeps f32: its skin and morph targets move them).
 #[wasm_bindgen(js_name = decodeTile, unchecked_return_type = "EncodedTile")]
 pub fn decode_tile(

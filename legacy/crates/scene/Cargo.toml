@@ -34,7 +34,7 @@ tiles3d = { package = "isard-tiles3d", path = "../tiles3d", default-features = f
 
 [features]
 # A tile's KTX2 images transcoded here (`city::images::ktx2`): the native backends', where the page's workers do it
-basis = ["isard-graphic-engine/ktx2"]
+ktx2 = ["isard-graphic-engine/ktx2"]
 
 [dev-dependencies]
 # The memory without a GPU its tests prepare tiles into

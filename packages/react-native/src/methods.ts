@@ -832,7 +832,7 @@ export const METHODS = [
   'tiles3dFeature',
   'tiles3dFind',
   'tiles3dFocusPending',
-  'tiles3dModuleUrl',
+  'decoderModuleUrl',
   'tiles3dStats',
   'tiles3dUrl',
   'tilesAround',

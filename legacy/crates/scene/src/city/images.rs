@@ -1,5 +1,5 @@
 //! A 3D tile's or a model's image made an image of the GPU's memory, as the page's decoding workers make it: a KTX2
-//! (Basis Universal) image transcoded to the best format the GPU reads (feature `basis`, `isard_graphic_engine::formats::ktx2`), an
+//! (Basis Universal) image transcoded to the best format the GPU reads (feature `ktx2`, `isard_graphic_engine::formats::ktx2`), an
 //! opaque image compressed in BC1 or ETC1 when asked (`isard_graphic_engine::formats::texture::compress`: a 3D Tiles layer's photomesh), else
 //! RGBA8 mipmapped. The same in every backend: a tile shows alike in wgpu's and Metal's.
 
@@ -64,7 +64,7 @@ pub fn decoded(
 /// # Errors
 ///
 /// Not a KTX2 file Basis Universal transcodes, or the GPU cannot make it
-#[cfg(feature = "basis")]
+#[cfg(feature = "ktx2")]
 pub fn ktx2(gpu: &dyn Gpu, bytes: &[u8]) -> Result<(Image, usize), String> {
     use isard_graphic_engine::formats::ktx2::{Formats, transcode};
 

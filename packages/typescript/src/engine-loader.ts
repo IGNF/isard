@@ -244,7 +244,7 @@ export const tiles3dUrl = (options: Pick<GeoMapOptions, 'tiles3dWasmUrl' | 'asse
  * splats' WebP images decoded, for `addSplats`), the Draco module (`isard_draco_bg.wasm`: Draco geometry decoded), the
  * KTX2 module (`isard_ktx2_bg.wasm`: KTX2 images transcoded); beside the 3D Tiles module's, or in `assetsUrl`
  * (absolute, the workers being elsewhere) */
-export const tiles3dModuleUrl = (
+export const decoderModuleUrl = (
   file: 'isard_sog_bg.wasm' | 'isard_draco_bg.wasm' | 'isard_ktx2_bg.wasm',
   options: Pick<GeoMapOptions, 'tiles3dWasmUrl' | 'assetsUrl'>,
 ): string => {
@@ -302,12 +302,12 @@ export const startTileLoader = (
     assetUrl('decoder.worker.js', workerUrl, options.assetsUrl),
     workers,
     {
-      draco: tiles3dModuleUrl('isard_draco_bg.wasm', options),
-      ktx2: tiles3dModuleUrl('isard_ktx2_bg.wasm', options),
+      draco: decoderModuleUrl('isard_draco_bg.wasm', options),
+      ktx2: decoderModuleUrl('isard_ktx2_bg.wasm', options),
     },
     engine.textureFormats(),
     pointsUrl(options),
-    tiles3dModuleUrl('isard_sog_bg.wasm', options),
+    decoderModuleUrl('isard_sog_bg.wasm', options),
     potreeUrl(options),
   );
 };

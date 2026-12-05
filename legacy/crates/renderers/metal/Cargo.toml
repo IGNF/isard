@@ -39,7 +39,7 @@ isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }
 isard-layers = { path = "../../../../crates/domain/layers" }
 isard-data = { path = "../../../../crates/technique/data" }
 glam = { workspace = true }
-isard-scene = { path = "../../scene", features = ["basis"] }
+isard-scene = { path = "../../scene", features = ["ktx2"] }
 isard-weather = { path = "../../weather" }
 # The point cloud's file read and its root decoded as the native layer does (`copc`)
 lidar = { package = "isard-lidar", path = "../../lidar", features = ["laz"] }
