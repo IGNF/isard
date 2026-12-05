@@ -1,7 +1,7 @@
 /**
  * A packed vector tile (`TileVectors.packed`, `isard_layers::vector_tiles::packed`) read back into its arrays by name,
  * for the tests to look inside what a worker hands to the engine. The engine reads it with `Packed::read`; this reader
- * follows the same layout and order (a word of flags, prisms 1 and source given 2, the 24 arrays' byte lengths, then the
+ * follows the same layout and order (a word of flags, prisms 1, source given 2 and styles alone 4, the 24 arrays' byte lengths, then the
  * arrays, each a whole number of 8-byte words) and breaks with it if the layout changes.
  */
 

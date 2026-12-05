@@ -4,7 +4,7 @@
 //! again down to level 18) and hands them to the layer's tasks (`set_vector_tile_tasks`): threads
 //! (`isard_system::native::threads`) download each tile's source tile (`vector_tiles::download`) and run the task the
 //! browser's basemap workers run (`isard_layers::vector_tiles::task::run`: read, styled, cut to the tile, made ready for
-//! the GPU and packed), under the style the engine broadcast to them (`set_vector_tile_style`); the frame's thread only
+//! the GPU and packed), under the style the engine broadcast to them (`set_vector_tile_layer`); the frame's thread only
 //! uploads what comes out, within its budget.
 
 use super::network::{Shared, Wake};
@@ -13,6 +13,7 @@ use isard_layers::city::RoofMode;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::load::{LoadedStyle, NoArchives, StyleInput, load_style};
 use isard_layers::vector_tiles::download::download;
+use isard_layers::vector_tiles::layer::VectorTileLayer;
 use isard_layers::vector_tiles::task::{TaskStyle, VectorTileTask, run};
 use isard_system::Priority;
 use isard_system::native::threads::Threads;
@@ -23,12 +24,8 @@ use std::sync::{Arc, OnceLock};
 const STYLE: &str = "https://tiles.openfreemap.org/styles/liberty";
 /// The deepest level the tiles are cut at past the source's (the SDK's `OVERZOOM_LEVEL`)
 const OVERZOOM_LEVEL: u8 = 18;
-/// Liberty's `building-3d`'s first zoom
-const MIN_ZOOM: f64 = 14.0;
 /// The source's first level with buildings (OpenMapTiles' schema): the tiles above it are not fetched
 const SOURCE_MIN_ZOOM: u8 = 13;
-/// The last zoom a tile of the deepest level is drawn at
-const LAST_ZOOM: f64 = 24.0;
 /// Tiles read and cut at the same time
 const THREADS: usize = 4;
 
@@ -66,12 +63,6 @@ impl Buildings {
         )
         .map_err(|e| e.to_string())?;
 
-        // One extrusion layer from its first zoom
-        engine.set_vector_style_layers(
-            id,
-            &format!(r#"[{{"id":"buildings","type":"fill-extrusion","minzoom":{MIN_ZOOM},"maxzoom":{LAST_ZOOM}}}]"#),
-            &[],
-        )?;
         engine.set_vector_tile_tasks(id, Box::new(threads));
         engine.set_vector_tile_loading(id, SOURCE_MIN_ZOOM, OVERZOOM_LEVEL, f64::INFINITY);
 
@@ -102,12 +93,17 @@ impl Buildings {
         {
             self.styled = true;
             if let Some(loaded) = loaded {
-                engine.set_vector_tile_style(
-                    self.id,
+                let layer = VectorTileLayer::new(
                     &extrusion_layers(&loaded.style),
+                    &[],
                     (&loaded.tiles, loaded.max_zoom),
                     RoofMode::Data,
                 );
+                let set = layer.and_then(|layer| engine.set_vector_tile_layer(self.id, layer));
+
+                if let Err(error) = set {
+                    eprintln!("isard: the buildings' style: {error}");
+                }
             }
         }
         self.loading = self.style.get().is_none() || engine.vector_tiles_loading();

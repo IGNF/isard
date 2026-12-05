@@ -35,18 +35,13 @@ pub fn is_street(id: &str) -> bool {
     ROADS.iter().any(|word| id.contains(word)) && !NOT_STREETS.iter().any(|word| id.contains(word))
 }
 
-/// The rules of the style layers `layers` (a style's `layers` array as JSON text, each drawn as vectors), in order;
-/// layer `i`'s lines glow at night when `lit[i]` is not 0, or, `lit` empty, when the layer draws streets
-/// (`is_street`)
+/// The rules of the style layers `drawn` (those of a style's `layers` array drawn as vectors), in order; layer `i`'s
+/// lines glow at night when `lit[i]` is not 0, or, `lit` empty, when the layer draws streets (`is_street`)
 ///
 /// # Errors
 ///
-/// The text is not a JSON array, one of its layers is not drawn as vectors (a symbol, a raster), or `lit` is neither
-/// empty nor one number per layer
-pub fn rules(layers: &str, lit: &[u8]) -> Result<Vec<LayerRule>, String> {
-    let json = Json::parse(layers).map_err(|e| format!("the style layers are not JSON (byte {})", e.at))?;
-    let drawn = json.as_array().ok_or("the style layers are not an array")?;
-
+/// One of the layers is not drawn as vectors (a symbol, a raster), or `lit` is neither empty nor one number per layer
+pub fn rules(drawn: &[Json], lit: &[u8]) -> Result<Vec<LayerRule>, String> {
     if !lit.is_empty() && lit.len() != drawn.len() {
         return Err(format!(
             "{} style layers but {} numbers saying which glow",
@@ -81,12 +76,14 @@ mod tests {
     #[test]
     fn the_streets_glow_unless_the_application_says_which() {
         let layers = r#"[{"id":"road_minor","type":"line"},{"id":"water","type":"fill"},{"id":"a","type":"line"}]"#;
+        let layers = Json::parse(layers).unwrap();
+        let layers = layers.as_array().unwrap();
+        let symbol = Json::parse(r#"{"id":"s","type":"symbol"}"#).unwrap();
         let lit = |rules: Vec<LayerRule>| rules.iter().map(|r| r.lit).collect::<Vec<_>>();
 
         assert_eq!(lit(rules(layers, &[]).unwrap()), [true, false, false]);
         assert_eq!(lit(rules(layers, &[0, 1, 1]).unwrap()), [false, false, true]);
         assert!(rules(layers, &[1]).is_err());
-        assert!(rules(r#"[{"id":"s","type":"symbol"}]"#, &[]).is_err());
-        assert!(rules("{}", &[]).is_err());
+        assert!(rules(&[symbol], &[]).is_err());
     }
 }

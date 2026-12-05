@@ -72,8 +72,8 @@ export type BasemapWork =
       priority?: Priority;
     }
   /** A vector tile of `vectors()` as the engine's task names it (`input`, read by the vector tiles module), prepared
-   * for the engine to draw as geometry under the style its layer broadcast (`vectorStyle`, `key`); `styles`: its
-   * styles alone, the style's paint changed (the same features, in the same order) */
+   * for the engine to draw as geometry under the style its layer broadcast (`vectorStyle`, `key`), or its styles alone
+   * if the task restyles it (the style's paint changed: the same features, in the same order) */
   | {
       type: 'vectors';
       key: string;
@@ -81,7 +81,6 @@ export type BasemapWork =
       /** Where 3D buildings stand in place of the raised ones (`vectors({ buildings3d })`): boxes meeting the tile,
        * west, south, east and north (degrees) one after the other; a raised building standing in one is left out */
       covered?: number[];
-      styles?: boolean;
       priority?: Priority;
     }
   | { type: 'heights'; url: string; encoding: PngEncoding; floor?: number }
@@ -137,7 +136,6 @@ export type BasemapResponse =
   | { id: number; lamps: Float64Array }
   | { id: number; furniture: Float64Array }
   | { id: number; vectors: TileVectors }
-  | ({ id: number } & TileStyles)
   | { id: number; heights: Float32Array }
   | { id: number; grids: GridDescription[]; values: Float32Array[] }
   | { id: number; street: StreetFlows };
@@ -157,18 +155,12 @@ export interface TilePolygons {
  * A vector tile prepared for the engine by the vector tiles module, packed into one buffer
  * (`isard_layers::vector_tiles::packed`): its features styled in the layer's style (the sublayers, in their order),
  * cut to the tile in Mercator [0, 1] and made ready for the GPU, with its source tile's MVT bytes if the task asked for
- * them. The page hands it to the engine as it is (`vectorTileArrived`), with where its patterns are in the icon atlas
+ * them; or its features' styles alone, the task restyling it. The page hands it to the engine as it is (`vectorTileArrived`), with where its patterns are in the icon atlas
  */
 export interface TileVectors {
   /** The tile packed, read by the engine where it lies */
   packed: BigUint64Array;
   /** The names of the patterns its styles point at, by their index */
-  patterns: string[];
-}
-
-/** The styles alone of a vector tile's features, restyled (as `TileVectors`'s) */
-export interface TileStyles {
-  styles: Float32Array;
   patterns: string[];
 }
 

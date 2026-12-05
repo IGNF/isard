@@ -304,6 +304,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `vectors()`, the vector tiles module's `VectorStyle`, `prepareVectorTile`, `styleVectorTile` and `RoofMode` (now
   `VectorTileTaskStyle`, `runVectorTileTask`, `styleVectorTileTask`), the native application's own threads.
 
+- A vector layer's restyle is held by the engine (`isard_layers::vector_tiles::layer`): `setPaintProperty` and
+  `setLayoutProperty` go to the engine, which says what each change asks (the rules alone, its tiles' styles alone, a
+  new cut), broadcasts the style's next version and restyles its tiles by tasks of their styles alone, a tile in
+  flight under the former style restyled once there; the page no longer keeps its tiles nor their tasks' input. Their
+  value is typed `Json` (was `unknown`; `null` takes a property back to its default). Engine exports
+  `setVectorStyleLayers`, `setVectorTileStyle`, `setVectorTileStyles`, `forgetVectorTiles` and the vector tiles
+  module's `styleVectorTileTask` removed for `setVectorTileLayer`, `setVectorPaintProperty`,
+  `setVectorLayoutProperty`, `vectorTileKeys`.
+
 ### Fixed
 
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between

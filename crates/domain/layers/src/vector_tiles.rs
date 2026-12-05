@@ -6,6 +6,8 @@
 //!   failed is asked again later by `graphic_engine::streaming`
 //! - `source`: the source's tiles as the quadtree the engine streams (`graphic_engine::streaming`), and a tile past
 //!   the source's deepest level, cut from its tile there (overzoom)
+//! - `layer`: a layer's style as the application changed it, and what each change asks of its tiles (rules, styles,
+//!   a new cut)
 //! - `rules`: the rules a vector layer draws its style layers by, and which of its lines glow at night (streets)
 //! - `styles`: the styles of a tile's features, style layer after style layer, as `vectors()` draws them
 //! - `cut`: the styled features cut to the tile, in Mercator
@@ -18,6 +20,7 @@
 
 pub mod cut;
 pub mod download;
+pub mod layer;
 pub mod mesh;
 pub mod mvt;
 pub mod packed;

@@ -29,7 +29,7 @@ import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
 import { decodeGrids } from '../weather/grid-module.ts';
 import { furniture } from '../city/worker/furniture.ts';
-import { dropTaskStyle, setTaskStyle, tileStyles, tileVectors } from '../decoding/basemap/geometry.ts';
+import { dropTaskStyle, setTaskStyle, tileVectors } from '../decoding/basemap/geometry.ts';
 import { polygons } from '../decoding/basemap/polygons.ts';
 import { loadVectorTilesModule, sendRulesToModule, vectorTilesModule } from '../decoding/basemap/module.ts';
 import { labels } from '../cartography/worker/labels.ts';
@@ -117,15 +117,8 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
   },
 };
 
-/** A vector layer's task (`geometry.ts`): its tile prepared, its buffer handed over; or its styles alone */
+/** A vector layer's task (`geometry.ts`): its tile prepared (or its styles alone, restyled), its buffer handed over */
 const vectorTask = async (work: WorkOf<'vectors'>): Promise<Answer> => {
-  // The paint changed: the styles alone, of the same features
-  if (work.styles) {
-    const styles = await tileStyles(work);
-
-    return styles && [styles, [styles.styles.buffer]];
-  }
-
   const vectors = await tileVectors(work);
 
   return vectors && [{ vectors }, [vectors.packed.buffer]];

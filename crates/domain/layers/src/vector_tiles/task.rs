@@ -1,10 +1,10 @@
 //! The task of a vector tile, as the engine hands it to its `Tasks` (`isard_system::ports::tasks`): the shared state
 //! (`TaskStyle`, the layer's style broadcast once to every worker), the input naming the tile and the style's version
 //! (`VectorTileTask`), and the one function both the basemap workers and the native threads run (`run`: the tile
-//! prepared and packed; `restyle`: its styles alone, the style's paint changed). Each host downloads the source tile its own way (the workers through their cache of decoded
+//! prepared and packed, or its styles alone when the task restyles it, the style's paint changed). Each host downloads the source tile its own way (the workers through their cache of decoded
 //! tiles, the native threads through `download`).
 
-use super::packed::pack;
+use super::packed::{pack, pack_styles};
 use super::prepare::prepare;
 use super::styles::{self, StyledTile, TileAt};
 use super::{mvt, source::key_tile};
@@ -91,6 +91,8 @@ pub struct VectorTileTask {
     pub prism: bool,
     /// Its source tile's bytes given back with it (the engine keeps none of that tile yet)
     pub with_source: bool,
+    /// Its features' styles alone, evaluated again under a style changed since it was cut (its geometry kept)
+    pub restyle: bool,
 }
 
 /// The bytes of a task's input
@@ -115,7 +117,7 @@ impl VectorTileTask {
     /// As a task's input: the version and key (little-endian), the deepest level, the flags
     #[must_use]
     pub fn to_bytes(&self) -> Box<[u8]> {
-        let flags = u8::from(self.prism) | (u8::from(self.with_source) << 1);
+        let flags = u8::from(self.prism) | (u8::from(self.with_source) << 1) | (u8::from(self.restyle) << 2);
 
         [
             &self.version.to_le_bytes()[..],
@@ -147,13 +149,15 @@ impl VectorTileTask {
             deepest,
             prism: flags & 1 != 0,
             with_source: flags & 2 != 0,
+            restyle: flags & 4 != 0,
         })
     }
 }
 
 /// The task of a vector tile: `task`'s tile read from `source` (the MVT bytes of its source tile; empty: its
 /// backgrounds alone) under `style`, cut, made ready for the GPU and packed (`packed::pack`), its source bytes in the
-/// buffer if it asks for them; `covered`: where 3D buildings stand in place of the style's raised ones (west, south,
+/// buffer if it asks for them; or, the task restyling it, its features' styles alone (`packed::pack_styles`, the same
+/// features as when it was cut). `covered`: where 3D buildings stand in place of the style's raised ones (west, south,
 /// east, north each, degrees). Its patterns' names with it, which the page places in its icon atlas
 ///
 /// # Errors
@@ -165,6 +169,12 @@ pub fn run(
     source: &[u8],
     covered: &[[f64; 4]],
 ) -> Result<(Vec<u64>, Vec<String>), String> {
+    if task.restyle {
+        let styled = restyle((style, version), task, source, covered)?;
+
+        return Ok((pack_styles(&styled.styles.to_floats()), styled.styles.patterns));
+    }
+
     let at = tile_at(style, task, version, covered)?;
     let tile = prepare(&style.style, source, at, style.roofs, task.prism).map_err(|e: mvt::Error| e.to_string())?;
     Ok((
@@ -173,13 +183,9 @@ pub fn run(
     ))
 }
 
-/// The styles alone of `task`'s features (`styles::style_tile`), the same features as `run`'s, its style's paint
-/// changed since: the tile read without its geometry when no style layer needs it
-///
-/// # Errors
-///
-/// As `run`
-pub fn restyle(
+/// The styles alone of `task`'s features (`styles::style_tile`), the same features as when it was cut, its style's
+/// paint changed since: the tile read without its geometry when no style layer needs it
+fn restyle(
     (style, version): (&TaskStyle, u32),
     task: &VectorTileTask,
     source: &[u8],
@@ -237,6 +243,7 @@ mod tests {
             deepest: 18,
             prism: true,
             with_source: false,
+            restyle: true,
         };
 
         assert_eq!(VectorTileTask::from_bytes(&task.to_bytes()), Ok(task));
@@ -259,6 +266,7 @@ mod tests {
             deepest: 18,
             prism: false,
             with_source: true,
+            restyle: false,
         };
 
         assert_eq!(
@@ -284,6 +292,7 @@ mod tests {
             deepest: 18,
             prism: false,
             with_source: true,
+            restyle: false,
         };
 
         let (words, _) = run((&style, 2), &task, &[], &[]).expect("packed");
@@ -293,7 +302,12 @@ mod tests {
         task.with_source = false;
         let (words, _) = run((&style, 2), &task, &[], &[]).expect("packed");
         assert_eq!(Packed::read(&words).map(|p| p.source), Ok(None));
-        assert_eq!(restyle((&style, 2), &task, &[], &[]).map(|t| t.features.len()), Ok(1));
-        assert!(restyle((&style, 1), &task, &[], &[]).is_err());
+
+        task.restyle = true;
+        let (words, _) = run((&style, 2), &task, &[], &[]).expect("restyled");
+        let packed = Packed::read(&words).expect("a packed tile");
+        assert!(packed.restyled && packed.vertices.is_empty());
+        assert_ne!(packed.styles, &[] as &[f32]);
+        assert!(run((&style, 1), &task, &[], &[]).is_err());
     }
 }

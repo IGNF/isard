@@ -5,6 +5,7 @@
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use isard_layers::maplibre_style::Style;
+use isard_layers::maplibre_style::json::Json;
 use isard_layers::vector_tiles::mvt;
 use isard_layers::vector_tiles::rules::rules;
 use isard_layers::vector_tiles::styles::{TileAt, reads_geometry, source_layers, style_tile};
@@ -107,7 +108,8 @@ fn rules_at_a_frame_s_zoom(c: &mut Criterion) {
     let mut group = c.benchmark_group("rules::at");
 
     for (name, style, _, _) in CASES {
-        let rules = rules(&drawn_json(&recording(style)), &[]).expect("the rules");
+        let drawn = Json::parse(&drawn_json(&recording(style))).expect("the style layers");
+        let rules = rules(drawn.as_array().expect("an array"), &[]).expect("the rules");
         let mut at = Vec::with_capacity(rules.len());
 
         group.bench_function(format!("{name} ({} layers)", rules.len()), |b| {

@@ -76,11 +76,22 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         (id, key): (u32, u32),
         tile: ArrivedTile,
     ) -> Result<Installed, String> {
+        let packed = Packed::read(&tile.packed)?;
+
+        // Its styles alone (a restyle task's): the tile drawn takes them, if it is still there
+        if packed.restyled {
+            let Some(texels) = feature_texels_of_floats(packed.styles, tile.places.as_chunks::<5>().0) else {
+                return Err("a vector tile's styles are malformed".to_owned());
+            };
+
+            self.set_vector_tile_texels(gpu, (id, key), &texels);
+
+            return Ok(Installed::Yes);
+        }
         if !self.awaits_vector_tile(id, key) {
             return Ok(Installed::Dropped);
         }
 
-        let packed = Packed::read(&tile.packed)?;
         let layer_names = packed.layer_names()?;
         let styles = tile.restyled.as_deref().unwrap_or(packed.styles);
         let Some(texels) = feature_texels_of_floats(styles, tile.places.as_chunks::<5>().0) else {

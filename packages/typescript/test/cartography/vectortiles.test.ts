@@ -86,15 +86,25 @@ describe('vectors', () => {
           (_, name: string) =>
           (...args: unknown[]) => {
             calls.push([name, args]);
-            if (name === 'addVectorTiles') return 7;
-            if (name === 'setVectorTileTasks') state.host = args[1] as VectorTileTaskHost;
+            // An engine made anew holds no tile
+            if (name === 'addVectorTiles') {
+              state.installed.clear();
+
+              return 7;
+            }
+            // A host given after the style: the style broadcast to it
+            if (name === 'setVectorTileTasks') {
+              state.host = args[1] as VectorTileTaskHost;
+              if (state.style) state.host.broadcast(state.version, state.style);
+            }
             // The engine bumps its style's version and broadcasts it to the tasks (`TaskStyle::to_json`)
-            if (name === 'setVectorTileStyle') {
-              const [, layers, tiles, maxzoom, roofs] = args;
+            if (name === 'setVectorTileLayer') {
+              const [, layers, , tiles, maxzoom, roofs] = args;
               const json = JSON.stringify({ tiles, maxzoom, roofs, layers: JSON.parse(String(layers)) });
 
               state.version++;
-              state.host?.broadcast(state.version, new TextEncoder().encode(json));
+              state.style = new TextEncoder().encode(json);
+              state.host?.broadcast(state.version, state.style);
             }
             // Installed unless the engine's streaming no longer waits for it
             if (name === 'vectorTileArrived') {
@@ -113,8 +123,11 @@ describe('vectors', () => {
                 ? { sublayer: 0, sourceLayer: 'water', properties: { node, index } }
                 : undefined;
             }
-            // The tiles it draws: those installed unless said otherwise
-            if (name === 'vectorTilesDrawn') return Uint32Array.from(state.drawn ?? [...state.installed].sort());
+            // The tiles it draws (those installed unless said otherwise): level, column and row each
+            if (name === 'vectorTileKeys')
+              return Uint32Array.from(
+                (state.drawn ?? [...state.installed].sort()).flatMap((n) => state.tiles.get(n) ?? []),
+              );
 
             return undefined;
           },
@@ -123,8 +136,11 @@ describe('vectors', () => {
     const state = {
       /** The page's side of the layer's tasks, which the engine starts (`setVectorTileTasks`) */
       host: undefined as VectorTileTaskHost | undefined,
-      /** The version of the style the engine last broadcast */
+      /** The version of the style the engine last broadcast, and its bytes */
       version: 0,
+      style: undefined as Uint8Array | undefined,
+      /** The tile of each task the engine started, by id */
+      tiles: new Map<number, number[]>(),
       /** The tiles installed, those it refuses, those it draws (all installed if undefined) */
       installed: new Set<number>(),
       refused: new Set<number>(),
@@ -217,12 +233,13 @@ describe('vectors', () => {
       worker.onmessage?.call(worker as unknown as Worker, { data: { id, ...data } } as MessageEvent);
 
     /** The engine starts task `id` for tile `z/x/y` (its source tile the source's deepest level's past it) */
-    const start = (id: number, z: number, x: number, y: number, urgent = true) => {
+    const start = (id: number, z: number, x: number, y: number, urgent = true, restyle = false) => {
       const d = Math.max(0, z - 14);
 
+      state.tiles.set(id, [z, x, y]);
       state.host?.start(
         id,
-        taskInput(state.version, [z, x, y], { deepest: 18, prism: true, withSource: true }),
+        taskInput(state.version, [z, x, y], { deepest: 18, prism: true, withSource: true, restyle }),
         Uint32Array.of(z, x, y, z - d, x >> d, y >> d),
         urgent,
       );
@@ -248,10 +265,10 @@ describe('vectors', () => {
     // The style layers drawn to the engine as they are, which follows their values of the zoom; the streets glowing
     // at night by the engine's default (no `lit`)
     expect(vector.layers.map((l) => l.id)).toEqual(['water', 'roads']);
-    const styleLayers = calls.filter(([n]) => n === 'setVectorStyleLayers').at(-1)?.[1];
+    const layer = calls.filter(([n]) => n === 'setVectorTileLayer').at(-1)?.[1];
 
-    expect(JSON.parse(String(styleLayers?.[1])).map((l: { id: string }) => l.id)).toEqual(['water', 'roads']);
-    expect(styleLayers?.[2]).toEqual(new Uint8Array());
+    expect(JSON.parse(String(layer?.[1])).map((l: { id: string }) => l.id)).toEqual(['water', 'roads']);
+    expect(layer?.slice(2)).toEqual([new Uint8Array(), 'https://t/{z}/{x}/{y}.pbf', 14, 'data']);
     // The engine streams the tiles: levels 0 to 18 (the source stops at 14), as far as the quality reaches
     expect(calls.find(([n]) => n === 'setVectorTileLoading')?.[1]).toEqual([7, 0, 18, Number.POSITIVE_INFINITY]);
 
@@ -274,43 +291,56 @@ describe('vectors', () => {
     // A picked feature named by its tile and its index there, read by the engine
     expect(vector.featureAt(1, 1)).toMatchObject({ properties: { node: 1, index: 1 }, layer: 'water', geometry: null });
     expect(vector.featureAt(1)).toBeUndefined();
-    state.host?.forget(0);
-    state.drawn = undefined;
+    state.installed.delete(0);
     expect(vector.tileKeys).toEqual(['2/2/1']);
 
-    // A paint change: the workers' copy restyled, those kept out of view let go, the drawn tiles' styles asked for
+    // A paint change: to the engine, which restyles the tiles (its tests) and starts a task of their styles alone
     vector.setPaintProperty('water', 'fill-color', '#123456');
+    expect(calls.filter(([n]) => n === 'setVectorPaintProperty').map(([, args]) => args)).toEqual([
+      [7, 'water', 'fill-color', '"#123456"'],
+    ]);
+    expect(vector.layers[0]?.paint).toEqual({ 'fill-color': '#123456' });
+    expect(() => vector.setPaintProperty('nowhere', 'fill-color', 1)).toThrow('no style layer "nowhere"');
+    start(1, 2, 2, 1, false, true);
     await flush();
-    await flush();
-    expect(calls.filter(([n]) => n === 'forgetVectorTiles').map(([, args]) => args)).toEqual([[7, false]]);
-
-    // Under the layer's same key, its version bumped
-    const styles = worker.messages.filter((m) => m.type === 'vectorStyle');
-
-    expect(new Set(styles.map((m) => m.key)).size).toBe(1);
-    expect(broadcast()?.layers[0]?.paint).toEqual({ 'fill-color': '#123456' });
 
     const restyle = asked().at(-1);
 
-    expect(restyle?.styles).toBe(true);
     expect(inputTile(restyle?.input)).toEqual([2, 2, 1]);
-    answer(restyle?.id ?? 0, { styles: Float32Array.of(1, 2, 3), patterns: [] });
+    answer(restyle?.id ?? 0, { vectors: cut(1) });
     await flush();
-    expect(calls.filter(([n]) => n === 'setVectorTileStyles').at(-1)?.[1][1]).toBe(1);
+    expect(calls.filter(([n]) => n === 'vectorTileArrived').map(([, args]) => args[1])).toEqual([0, 1, 1]);
 
-    // Visibility: the engine's alone
-    const sent = worker.messages.length;
-
+    // Visibility: to the engine, the style layers as changed; back to its default with `null`
     vector.setLayoutProperty('roads', 'visibility', 'none');
-    await flush();
-    expect(worker.messages.length).toBe(sent);
+    expect(calls.filter(([n]) => n === 'setVectorLayoutProperty').at(-1)?.[1]).toEqual([
+      7,
+      'roads',
+      'visibility',
+      '"none"',
+    ]);
     expect(vector.layers[1]?.layout?.visibility).toBe('none');
+    vector.setLayoutProperty('roads', 'visibility', null);
+    expect(vector.layers[1]?.layout).toEqual({});
+    tiles.remove();
+  });
 
-    // An outline added: the tiles cut again, the engine asking for them (those drawn stay until then)
-    vector.setPaintProperty('water', 'fill-outline-color', '#000');
+  test('a property changed before the style is loaded: sent once the style is, and again to an engine made anew', async () => {
+    const { tiles, vector, flush, calls, engine } = harness();
+    const sent = () =>
+      calls.filter(([n]) => n === 'setVectorTileLayer' || n === 'setVectorPaintProperty').map(([n]) => n);
+
+    vector.setPaintProperty('water', 'fill-color', '#123456');
+    expect(sent()).toEqual([]);
     await flush();
-    await flush();
-    expect(calls.filter(([n]) => n === 'forgetVectorTiles').at(-1)?.[1]).toEqual([7, true]);
+    expect(sent()).toEqual(['setVectorTileLayer', 'setVectorPaintProperty']);
+    vector.attach(engine as never);
+    expect(sent()).toEqual([
+      'setVectorTileLayer',
+      'setVectorPaintProperty',
+      'setVectorTileLayer',
+      'setVectorPaintProperty',
+    ]);
     tiles.remove();
   });
 
@@ -400,16 +430,9 @@ describe('vectors', () => {
       calls.filter(
         ([n]) =>
           n.startsWith('setVectorTile') &&
-          !['setVectorTileLoading', 'setVectorTileTasks', 'setVectorTileStyle'].includes(n),
+          !['setVectorTileLoading', 'setVectorTileTasks', 'setVectorTileLayer'].includes(n),
       ),
     ).toEqual([]);
-    // The geometry and the bytes its features are read from are the engine's now: only its place and its task's input
-    // (for a restyle) kept with the tile
-    expect(Object.keys((vector as unknown as { tiles: Map<number, object> }).tiles.get(0) ?? {})).toEqual([
-      'tile',
-      'source',
-      'input',
-    ]);
     tiles.remove();
   });
 
@@ -470,72 +493,9 @@ describe('vectors', () => {
     tiles.remove();
   });
 
-  test('a tile cut under the former style, there after a restyle: its styles asked for again', async () => {
-    const { tiles, vector, flush, asked, answer, start } = harness();
-
-    await flush();
-    start(0, 2, 1, 1);
-    start(1, 2, 2, 1);
-    await flush();
-
-    const [a, b] = asked();
-
-    answer(a?.id ?? 0, { vectors: cut(1) });
-    // A paint change while the second tile is still being cut
-    vector.setPaintProperty('water', 'fill-color', '#123456');
-    await flush();
-    await flush();
-    expect(
-      asked()
-        .filter((m) => m.styles)
-        .map((m) => inputTile(m.input)),
-    ).toEqual([[2, 1, 1]]);
-    answer(b?.id ?? 0, { vectors: cut(1) });
-    await flush();
-    await flush();
-    expect(
-      asked()
-        .filter((m) => m.styles)
-        .map((m) => inputTile(m.input)),
-    ).toEqual([
-      [2, 1, 1],
-      [2, 2, 1],
-    ]);
-    tiles.remove();
-  });
-
-  test('a paint change as the style loads: the tiles cut under the former style restyled once there', async () => {
-    const { tiles, vector, flush, asked, answer, start } = harness();
-
-    // The tiles asked for under the former style, the paint change done before they come
-    await flush();
-    start(0, 2, 1, 1);
-    start(1, 2, 2, 1);
-    vector.setPaintProperty('water', 'fill-color', '#123456');
-    await flush();
-    await flush();
-    await flush();
-    asked().forEach((m) => {
-      answer(m.id, { vectors: cut(1) });
-    });
-    await flush();
-    await flush();
-    expect(
-      asked()
-        .filter((m) => m.styles)
-        .map((m) => inputTile(m.input)),
-    ).toEqual([
-      [2, 1, 1],
-      [2, 2, 1],
-    ]);
-    tiles.remove();
-  });
-
   test('over the relief at the medium and low qualities, the fills and lines draped by a raster layer', async () => {
-    const { vector, flush, calls, state, broadcast } = harness();
-    // The style layers the workers cut the tiles under: their filters by id
-    const filters = () => Object.fromEntries((broadcast()?.layers ?? []).map((l) => [l.id, l.filter]));
-    // Shown, and its fills and lines draped
+    const { vector, flush, calls, state } = harness();
+    // Shown, and its fills and lines draped (the engine cutting its tiles without them: its tests)
     const shown = () =>
       calls
         .filter(([n]) => n === 'setVectorLayerShown')
@@ -553,8 +513,6 @@ describe('vectors', () => {
     await flush();
     expect(state.rasters.map((r) => [r.options.size, r.removed])).toEqual([[512, false]]);
     expect(shown()).toEqual([true, true]);
-    // Their features no longer cut (nor uploaded), their sublayers kept as numbered
-    expect(filters()).toEqual({ water: false, roads: false });
 
     // Hidden, then shown with it
     vector.setVisible(false);
@@ -577,7 +535,6 @@ describe('vectors', () => {
     await flush();
     expect(state.rasters.every((r) => r.removed)).toBe(true);
     expect(shown()).toEqual([true, false]);
-    expect(filters()).toEqual({ water: undefined, roads: undefined });
   });
 });
 

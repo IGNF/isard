@@ -2,8 +2,9 @@
 
 use super::VectorLayer;
 use crate::engine::Engine;
-use isard_graphic_engine::renderer::feature_texels_of_floats;
-use isard_layers::vector_tiles::rules::{is_street, rules};
+use isard_layers::maplibre_style::json::Json;
+use isard_layers::vector_tiles::layer::{Group, VectorTileLayer};
+use isard_layers::vector_tiles::rules::is_street;
 use wasm_bindgen::prelude::*;
 
 /// Whether the style layer of id `id` draws streets, which glow at night by default (`vectors({ streets })`) and are
@@ -16,7 +17,7 @@ pub fn street(id: &str) -> bool {
 
 #[wasm_bindgen]
 impl Engine {
-    /// An empty layer of vector tiles drawn as geometry: its style layers come with `setVectorStyleLayers`, its tiles
+    /// An empty layer of vector tiles drawn as geometry: its style comes with `setVectorTileLayer`, its tiles
     /// with `vectorTileArrived`
     ///
     /// # Errors
@@ -29,47 +30,91 @@ impl Engine {
         Ok(self.add_layer(Box::new(layer)))
     }
 
-    /// The style layers of a vector tile layer, in drawing order: `layers` a style's `layers` array as JSON text,
-    /// each drawn as vectors (a fill, background, line, circle or fill-extrusion), their values of the zoom alone
-    /// (opacity, caps, joins, translation, dashes) followed at each frame's zoom; layer `i`'s lines glow at night
-    /// when `lit[i]` is not 0, or, `lit` empty, when the layer draws streets (`isStreet`)
+    /// The style of a vector tile layer: `layers` the style layers it draws (a style's `layers` array as JSON text,
+    /// each a fill, background, line, circle or fill-extrusion), their values of the zoom alone (opacity, caps, joins,
+    /// translation, dashes) followed at each frame's zoom; layer `i`'s lines glow at night when `lit[i]` is not 0, or,
+    /// `lit` empty, when the layer draws streets (`isStreet`); its tiles cut from the source's tile URL `tiles` (`{z}`,
+    /// `{x}`, `{y}`) and deepest level `maxzoom`, their buildings' roofs made as `roofs` says (`"data"`, `"generated"`,
+    /// `"flat"`). Broadcast to its tasks, the tiles asked from now on cut under it
     ///
     /// # Errors
     ///
-    /// `layers` is not a JSON array of layers drawn as vectors, or `lit` neither empty nor a number per layer
-    #[wasm_bindgen(js_name = setVectorStyleLayers)]
-    pub fn set_vector_style_layers(&mut self, id: u32, layers: &str, lit: &[u8]) -> Result<(), crate::host::Error> {
-        let rules = rules(layers, lit).map_err(|e| format!("isard: setVectorStyleLayers: {e}"))?;
+    /// `layers` is not a JSON array of layers drawn as vectors, `lit` neither empty nor a number per layer, or `roofs`
+    /// not one of the three
+    #[wasm_bindgen(js_name = setVectorTileLayer)]
+    pub fn set_vector_tile_layer(
+        &mut self,
+        id: u32,
+        layers: &str,
+        lit: &[u8],
+        tiles: &str,
+        maxzoom: u8,
+        roofs: &str,
+    ) -> Result<(), crate::host::Error> {
+        use isard_layers::city::RoofMode;
 
-        self.map.set_vector_style_layers(id, rules);
+        let error = |e: String| crate::host::Error::from(format!("isard: setVectorTileLayer: {e}"));
+        let roofs = match roofs {
+            "data" => RoofMode::Data,
+            "generated" => RoofMode::Generated,
+            "flat" => RoofMode::Flat,
+            _ => {
+                return Err(error(format!(
+                    "roofs \"{roofs}\" is not \"data\", \"generated\" or \"flat\""
+                )));
+            }
+        };
+        let layer = VectorTileLayer::new(layers, lit, (tiles, maxzoom), roofs).map_err(error)?;
+
+        self.map.set_vector_tile_layer(id, layer).map_err(error)?;
+        (self.redraw)();
 
         Ok(())
     }
 
+    /// Paint property `name` of style layer `layer` of a vector tile layer set to `value` (JSON text; `null`: its
+    /// default), as MapLibre's `setPaintProperty`: its tiles restyled, or cut again for an outline added or taken away
+    ///
+    /// # Errors
+    ///
+    /// `value` is not JSON, or the layer draws no style layer `layer`
+    #[wasm_bindgen(js_name = setVectorPaintProperty)]
+    pub fn set_vector_paint_property(
+        &mut self,
+        id: u32,
+        layer: &str,
+        name: &str,
+        value: &str,
+    ) -> Result<(), crate::host::Error> {
+        self.set_vector_property(id, (Group::Paint, layer, name), value)
+            .map_err(|e| crate::host::Error::from(format!("isard: setVectorPaintProperty: {e}")))
+    }
+
+    /// Layout property `name` of style layer `layer` of a vector tile layer set to `value` (JSON text; `null`: its
+    /// default), as MapLibre's `setLayoutProperty`: `visibility` shown or hidden at once, the others restyle its tiles
+    ///
+    /// # Errors
+    ///
+    /// `value` is not JSON, or the layer draws no style layer `layer`
+    #[wasm_bindgen(js_name = setVectorLayoutProperty)]
+    pub fn set_vector_layout_property(
+        &mut self,
+        id: u32,
+        layer: &str,
+        name: &str,
+        value: &str,
+    ) -> Result<(), crate::host::Error> {
+        self.set_vector_property(id, (Group::Layout, layer, name), value)
+            .map_err(|e| crate::host::Error::from(format!("isard: setVectorLayoutProperty: {e}")))
+    }
+
     /// Whether a vector tile layer is shown at all (`setVisible`), and whether its fills and lines are draped by a
-    /// raster layer in their place over the relief (then not drawn as geometry)
+    /// raster layer in their place over the relief (then not drawn as geometry, its tiles cut without them)
     #[wasm_bindgen(js_name = setVectorLayerShown)]
     pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool, flat_draped: bool) {
         self.map.set_vector_layer_shown(id, shown, flat_draped);
-    }
-
-    /// The styles of the features of tile `key` of a vector tile layer, as the vector tiles module evaluates them
-    /// (`styleVectorTile`'s `styles`: `isard_data::style::TileStyles::to_floats`), their patterns' places in the icon
-    /// atlas (five numbers per pattern of the tile, by its index: x, y, width, height in texels, pixels per CSS pixel;
-    /// zeros for one the atlas lacks); ignored if they are not the tile's features. A tile waiting for its upload
-    /// takes them with it
-    #[wasm_bindgen(js_name = setVectorTileStyles)]
-    pub fn set_vector_tile_styles(&mut self, id: u32, key: u32, styles: &[f32], places: &[f32]) {
-        if self.map.restyle_arrived_vector_tile(id, key, styles, places) {
-            return;
-        }
-        // Packed from the floats where they are: no list of the styles made first
-        let Some(texels) = feature_texels_of_floats(styles, places.as_chunks::<5>().0) else {
-            return;
-        };
-        let shared = self.shared.clone();
-
-        self.map.set_vector_tile_texels(&shared.memory, (id, key), &texels);
+        self.map.set_vector_layer_draped(id, flat_draped);
+        (self.redraw)();
     }
 
     /// Tile `key` of a vector tile layer as its task prepared it (`isard_layers::vector_tiles::task::run`, the basemap
@@ -99,41 +144,6 @@ impl Engine {
         Ok(taken)
     }
 
-    /// The style a vector tile layer's tiles are prepared under, broadcast once to its tasks (`setVectorTileTasks`
-    /// first): its style layers drawn (JSON, those the workers cut: draped fills and lines filtered out), its source's
-    /// tile URL (`{z}`, `{x}`, `{y}`) and deepest level `maxzoom`, its buildings' roofs (`"data"`, `"generated"`,
-    /// `"flat"`); the tiles asked from now on are cut under it
-    ///
-    /// # Errors
-    ///
-    /// `roofs` is not one of the three
-    #[wasm_bindgen(js_name = setVectorTileStyle)]
-    pub fn set_vector_tile_style(
-        &mut self,
-        id: u32,
-        layers: &str,
-        tiles: &str,
-        maxzoom: u8,
-        roofs: &str,
-    ) -> Result<(), crate::host::Error> {
-        use isard_layers::city::RoofMode;
-
-        let roofs = match roofs {
-            "data" => RoofMode::Data,
-            "generated" => RoofMode::Generated,
-            "flat" => RoofMode::Flat,
-            _ => {
-                return Err(crate::host::Error::from(format!(
-                    "isard: setVectorTileStyle: roofs \"{roofs}\" is not \"data\", \"generated\" or \"flat\""
-                )));
-            }
-        };
-
-        self.map.set_vector_tile_style(id, layers, (tiles, maxzoom), roofs);
-
-        Ok(())
-    }
-
     /// Streams the tiles of a vector tile layer from now on: those of levels `first_level` (the source's first with
     /// content) to `deepest` (past the source's deepest level, cut from its tiles), as far toward the horizon as
     /// `reach` times the screen center's distance. Called again (a new quality's reach), its tiles are kept. Each frame
@@ -154,14 +164,6 @@ impl Engine {
         (self.redraw)();
     }
 
-    /// The tiles of a vector tile layer are out of date: all of them (`all`: cut again, those drawn staying until
-    /// their new cut is there), or only those kept out of view (restyled: they would come back with the former style)
-    #[wasm_bindgen(js_name = forgetVectorTiles)]
-    pub fn forget_vector_tiles(&mut self, id: u32, all: bool) {
-        self.map.forget_vector_tiles(id, all);
-        (self.redraw)();
-    }
-
     /// The keys of the tiles a vector tile layer draws, in their order (the picking numbers their features so)
     #[wasm_bindgen(js_name = vectorTilesDrawn)]
     #[must_use]
@@ -169,6 +171,35 @@ impl Engine {
         self.layer::<VectorLayer>(id)
             .map(|layer| layer.tiles.iter().map(|(key, _, _)| key).collect())
             .unwrap_or_default()
+    }
+
+    /// The tiles a vector tile layer draws, in their order: level, column and row each
+    #[wasm_bindgen(js_name = vectorTileKeys)]
+    #[must_use]
+    pub fn vector_tile_keys(&self, id: u32) -> Vec<u32> {
+        let Some(stream) = self.map.vector_tiles.get(&id) else {
+            return Vec::new();
+        };
+        let tree = stream.streaming().tree();
+
+        self.vector_tiles_drawn(id)
+            .into_iter()
+            .flat_map(|node| {
+                let (z, x, y) = isard_layers::vector_tiles::source::key_tile(tree.key(node));
+
+                [u32::from(z), x, y]
+            })
+            .collect()
+    }
+
+    /// A property of a style layer of vector tile layer `id` set (`setVectorPaintProperty`, `setVectorLayoutProperty`)
+    fn set_vector_property(&mut self, id: u32, property: (Group, &str, &str), value: &str) -> Result<(), String> {
+        let value = Json::parse(value).map_err(|e| format!("the value is not JSON (byte {})", e.at))?;
+
+        self.map.set_vector_property(id, property, value)?;
+        (self.redraw)();
+
+        Ok(())
     }
 }
 
@@ -329,17 +360,16 @@ impl Engine {
         self.map.set_vector_tile_tasks(id, tasks);
     }
 
-    /// The style the tiles of vector tile layer `id` are prepared under (the page's `setVectorTileStyle`, its roofs
-    /// typed)
-    pub fn set_vector_tile_style_natively(
-        &mut self,
-        id: u32,
-        layers: &str,
-        source: (&str, u8),
-        roofs: isard_layers::city::RoofMode,
-    ) {
-        self.map.set_vector_tile_style(id, layers, source, roofs);
+    /// The style of vector tile layer `id` (the page's `setVectorTileLayer`, made natively)
+    ///
+    /// # Errors
+    ///
+    /// A style layer is not drawn as vectors
+    pub fn set_vector_tile_layer_natively(&mut self, id: u32, layer: VectorTileLayer) -> Result<(), String> {
+        self.map.set_vector_tile_layer(id, layer)?;
         (self.redraw)();
+
+        Ok(())
     }
 
     /// Whether vector tiles are on their way: asked of their tasks, or come and not uploaded yet

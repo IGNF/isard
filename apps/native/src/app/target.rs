@@ -4,7 +4,7 @@
 
 use isard_core::view::camera::Camera;
 use isard_graphic_engine::renderer::picking::Hit;
-use isard_layers::city::RoofMode;
+use isard_layers::vector_tiles::layer::VectorTileLayer;
 use isard_layers::vector_tiles::pick::PickedFeature;
 use isard_wgpu::Engine;
 
@@ -22,13 +22,6 @@ pub trait MapTarget {
     /// An empty layer of vector tiles; its id
     fn add_vector_tiles(&mut self) -> Result<u32, String>;
 
-    /// The style layers of vector tile layer `id`, as JSON, and which glow (`Engine::set_vector_style_layers`)
-    ///
-    /// # Errors
-    ///
-    /// The layers are not a JSON array of layers drawn as vectors, or `lit` is not one number per layer
-    fn set_vector_style_layers(&mut self, id: u32, layers: &str, lit: &[u8]) -> Result<(), String>;
-
     /// The camera as set or moved
     fn camera_as_moved(&self) -> Camera;
 
@@ -38,9 +31,12 @@ pub trait MapTarget {
     /// Where the tiles of vector tile layer `id` are prepared (`Engine::set_vector_tile_tasks`)
     fn set_vector_tile_tasks(&mut self, id: u32, tasks: Box<dyn isard_system::Tasks>);
 
-    /// The style the tiles of vector tile layer `id` are prepared under: its layers drawn (JSON), its source's tile URL
-    /// and deepest level, its roofs (`Engine::set_vector_tile_style`)
-    fn set_vector_tile_style(&mut self, id: u32, layers: &str, source: (&str, u8), roofs: RoofMode);
+    /// The style of vector tile layer `id` (`Engine::set_vector_tile_layer_natively`)
+    ///
+    /// # Errors
+    ///
+    /// A style layer is not drawn as vectors
+    fn set_vector_tile_layer(&mut self, id: u32, layer: VectorTileLayer) -> Result<(), String>;
 
     /// Whether vector tiles are on their way: asked of their tasks, or come and not uploaded yet
     fn vector_tiles_loading(&self) -> bool;
@@ -117,10 +113,6 @@ impl MapTarget for Engine {
         Engine::add_vector_tiles(self)
     }
 
-    fn set_vector_style_layers(&mut self, id: u32, layers: &str, lit: &[u8]) -> Result<(), String> {
-        Engine::set_vector_style_layers(self, id, layers, lit)
-    }
-
     fn camera_as_moved(&self) -> Camera {
         Engine::camera_as_moved(self)
     }
@@ -133,8 +125,8 @@ impl MapTarget for Engine {
         Engine::set_vector_tile_tasks(self, id, tasks);
     }
 
-    fn set_vector_tile_style(&mut self, id: u32, layers: &str, source: (&str, u8), roofs: RoofMode) {
-        Engine::set_vector_tile_style_natively(self, id, layers, source, roofs);
+    fn set_vector_tile_layer(&mut self, id: u32, layer: VectorTileLayer) -> Result<(), String> {
+        Engine::set_vector_tile_layer_natively(self, id, layer)
     }
 
     fn vector_tiles_loading(&self) -> bool {

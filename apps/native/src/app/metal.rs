@@ -23,7 +23,7 @@ use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::{Scene, Targets, depth_node, walk};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
-use isard_layers::city::RoofMode;
+use isard_layers::vector_tiles::layer::VectorTileLayer;
 use isard_layers::vector_tiles::pick::PickedFeature;
 use isard_metal::draw::Renderer;
 use isard_metal::raster::HostImages;
@@ -1330,14 +1330,6 @@ impl MapTarget for Drawing {
         Ok(self.map.layers.add(Slot::Layer(Box::new(layer))))
     }
 
-    fn set_vector_style_layers(&mut self, id: u32, layers: &str, lit: &[u8]) -> Result<(), String> {
-        let rules = isard_layers::vector_tiles::rules::rules(layers, lit)?;
-
-        self.map.set_vector_style_layers(id, rules);
-
-        Ok(())
-    }
-
     fn camera_as_moved(&self) -> isard_core::view::camera::Camera {
         let mut camera = self.map.nav.camera.clone();
 
@@ -1358,8 +1350,8 @@ impl MapTarget for Drawing {
         self.map.set_vector_tile_tasks(id, tasks);
     }
 
-    fn set_vector_tile_style(&mut self, id: u32, layers: &str, source: (&str, u8), roofs: RoofMode) {
-        self.map.set_vector_tile_style(id, layers, source, roofs);
+    fn set_vector_tile_layer(&mut self, id: u32, layer: VectorTileLayer) -> Result<(), String> {
+        self.map.set_vector_tile_layer(id, layer)
     }
 
     fn vector_tiles_loading(&self) -> bool {

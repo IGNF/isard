@@ -1,7 +1,7 @@
 //! A prepared tile in one buffer (`pack`), as a basemap worker hands it to the page and the page to the engine in one
 //! call, the native application's threads to its frame alike; read back where it lies (`Packed::read`), without a
 //! copy. The buffer is of 8-byte words, so that every array in it starts aligned for its numbers: first a word of flags
-//! (its fills stand as prisms: 1; its source tile's bytes given: 2), then the byte length of each array in `Packed`'s order, then the arrays, each
+//! (its fills stand as prisms: 1; its source tile's bytes given: 2; its styles alone, a restyle's result: 4), then the byte length of each array in `Packed`'s order, then the arrays, each
 //! taking a whole number of words.
 
 use super::prepare::PreparedTile;
@@ -15,6 +15,9 @@ const ARRAYS: usize = 24;
 pub struct Packed<'a> {
     /// Its fills stand as prisms (made in relief)
     pub prism: bool,
+    /// Its features' styles alone, evaluated again under a style changed since the tile was cut (`pack_styles`): its
+    /// other arrays empty
+    pub restyled: bool,
     /// Its features' styles (`isard_data::style::TileStyles::to_floats`)
     pub styles: &'a [f32],
     /// Per styled feature, its layer among `layer_names` and its index in that layer (`u32::MAX` and 0: a background)
@@ -91,6 +94,7 @@ pub fn pack(tile: &PreparedTile, source: Option<&[u8]>) -> Vec<u64> {
 
     Packed {
         prism: mesh.prism,
+        restyled: false,
         styles: &tile.styled.styles.to_floats(),
         features: &tile.styled.sources(),
         sublayer: &tile.cut.sublayer,
@@ -119,7 +123,51 @@ pub fn pack(tile: &PreparedTile, source: Option<&[u8]>) -> Vec<u64> {
     .write()
 }
 
+/// The styles alone of a tile's features (`isard_data::style::TileStyles::to_floats`), evaluated again under a style
+/// changed since the tile was cut, packed as a tile with them alone
+#[must_use]
+pub fn pack_styles(styles: &[f32]) -> Vec<u64> {
+    Packed {
+        restyled: true,
+        styles,
+        ..Packed::empty()
+    }
+    .write()
+}
+
 impl<'a> Packed<'a> {
+    /// A tile with nothing in it
+    fn empty() -> Self {
+        Self {
+            prism: false,
+            restyled: false,
+            styles: &[],
+            features: &[],
+            sublayer: &[],
+            fill_points: &[],
+            ring_start: &[],
+            polygon_start: &[],
+            fill_feature: &[],
+            fill_start: &[],
+            circle_points: &[],
+            circle_feature: &[],
+            circle_start: &[],
+            vertices: &[],
+            indices: &[],
+            fill_ranges: &[],
+            pieces: &[],
+            line_table: &[],
+            line_ranges: &[],
+            blocks: &[],
+            block_indices: &[],
+            block_ranges: &[],
+            bounds: &[],
+            layer_names: &[],
+            layer_name_lengths: &[],
+            source: None,
+        }
+    }
+
     /// Its arrays written into one buffer, which `read` reads back
     #[must_use]
     pub fn write(&self) -> Vec<u64> {
@@ -155,7 +203,7 @@ impl<'a> Packed<'a> {
         add(bytemuck::cast_slice(self.layer_name_lengths));
         add(self.source.unwrap_or_default());
 
-        let flags = u64::from(self.prism) | (u64::from(self.source.is_some()) << 1);
+        let flags = u64::from(self.prism) | (u64::from(self.source.is_some()) << 1) | (u64::from(self.restyled) << 2);
 
         [vec![flags], lengths, arrays].concat()
     }
@@ -185,6 +233,7 @@ impl<'a> Packed<'a> {
 
         Ok(Self {
             prism: header[0] & 1 != 0,
+            restyled: header[0] & 4 != 0,
             styles: numbers(next()?)?,
             features: numbers(next()?)?,
             sublayer: numbers(next()?)?,

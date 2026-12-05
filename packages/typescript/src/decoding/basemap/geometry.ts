@@ -1,17 +1,15 @@
 /** The task of a vector tile of `vectors()`, as the engine starts it (`isard_layers::vector_tiles::task`): the tile
  * its input names, downloaded through the worker's cache of decoded tiles, then prepared in one call of the vector
  * tiles module (`runVectorTileTask`: styled under the style the engine broadcast, cut to the tile, made ready for the GPU
- * and packed into one buffer handed over to the page); or its styles alone, the style's paint changed
- * (`styleVectorTileTask`) */
+ * and packed into one buffer handed over to the page; or its styles alone packed, the task restyling the tile) */
 
 import {
   runVectorTileTask,
-  styleVectorTileTask,
   VectorTileTaskStyle as TaskStyle,
   type VectorTileTaskStyle,
 } from '../../wasm/isard_vector_tiles.js';
 import { loadVectorTilesModule, recoverFromTrap, vectorTilesModule } from './module.ts';
-import type { TileStyles, TileVectors, WorkOf } from './protocol.ts';
+import type { TileVectors, WorkOf } from './protocol.ts';
 import { aborted, tile, tileBytes } from './tiles.ts';
 
 /** The style a vector layer's engine broadcast (`setVectorTileStyle`), by the layer's key: its bytes and version, and
@@ -85,8 +83,8 @@ const sourceBytes = async (work: WorkOf<'vectors'>): Promise<Uint8Array | undefi
   return (layers && tileBytes.get(layers)) ?? new Uint8Array();
 };
 
-/** The tile of task `work` prepared and packed, with its source tile's bytes if the task asks for them; undefined if
- * the request was aborted */
+/** The tile of task `work` prepared and packed, with its source tile's bytes if the task asks for them, or its styles
+ * alone if the task restyles it; undefined if the request was aborted */
 export const tileVectors = async (work: WorkOf<'vectors'>): Promise<TileVectors | undefined> => {
   const bytes = await sourceBytes(work);
 
@@ -99,22 +97,5 @@ export const tileVectors = async (work: WorkOf<'vectors'>): Promise<TileVectors 
     t.free();
 
     return read;
-  });
-};
-
-/** The styles alone of task `work`'s features, as `tileVectors` gives them (the paint changed: the same features, in
- * the same order); undefined if the request was aborted */
-export const tileStyles = async (work: WorkOf<'vectors'>): Promise<TileStyles | undefined> => {
-  const bytes = await sourceBytes(work);
-
-  if (!bytes) return undefined;
-
-  return moduleCall(() => {
-    const t = styleVectorTileTask(compiledStyle(work.key), work.input, bytes, Float64Array.from(work.covered ?? []));
-    const out = { styles: t.styles(), patterns: t.patterns() };
-
-    t.free();
-
-    return out;
   });
 };

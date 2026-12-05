@@ -3,12 +3,12 @@
 //! `isard-system::web`, with the page's request rules: `setRequestHeaders`, `setUrlCheck`). It reads them
 //! (`vector_tiles::mvt`, the one MVT reader of isard: `readVectorTile`, for the workers' jobs not ported yet), and
 //! prepares those of `vectorTiles().vectors()` for the engine in one call (`vector_tiles::task`: styled under the style
-//! the engine broadcast, `VectorTileTaskStyle`, cut to the tile and made ready for the GPU: `runVectorTileTask`), or
-//! styles them alone when the style's paint changed (`styleVectorTileTask`). Its results stay in the module's memory until
+//! the engine broadcast, `VectorTileTaskStyle`, cut to the tile and made ready for the GPU: `runVectorTileTask`; or
+//! their styles alone when the task restyles a tile, the style's paint changed). Its results stay in the module's memory until
 //! freed: `columns` and `layout` say where, and JavaScript copies them out at once. The
 //! page tells the workers where it is when a `VectorTiles` starts; a worker loads it with its first tile.
 
-use isard_layers::vector_tiles::{download, mvt, styles, task};
+use isard_layers::vector_tiles::{download, mvt, task};
 use isard_system::web::{Browser, rules};
 use isard_system::{FetchError, Priority};
 use wasm_bindgen::prelude::*;
@@ -205,48 +205,6 @@ pub fn read_vector_tile(bytes: &[u8]) -> Result<VectorTile, JsError> {
     })
 }
 
-/// The styles of a tile's features (`styles::style_tile`), restyled: read by JavaScript in two calls
-#[wasm_bindgen]
-pub struct StyledVectorTile {
-    tile: styles::StyledTile,
-}
-
-#[wasm_bindgen]
-impl StyledVectorTile {
-    /// Its styles as the engine's `setVectorTileStyles` takes them (`isard_data::style::TileStyles::to_floats`)
-    #[must_use]
-    pub fn styles(&self) -> Vec<f32> {
-        self.tile.styles.to_floats()
-    }
-
-    /// The names of the patterns its styles point at, by their index
-    #[must_use]
-    pub fn patterns(&self) -> Vec<String> {
-        self.tile.styles.patterns.clone()
-    }
-}
-
-/// The styles alone of the features of the tile `input` names (`task::restyle`), the same features as
-/// `runVectorTileTask`'s, its style's paint changed since: read from `source` under `style`; `covered`: where 3D
-/// buildings take the place of raised ones (west, south, east, north each, degrees)
-///
-/// # Errors
-///
-/// As `runVectorTileTask`
-#[wasm_bindgen(js_name = styleVectorTileTask)]
-pub fn style_vector_tile_task(
-    style: &VectorTileTaskStyle,
-    input: &[u8],
-    source: &[u8],
-    covered: &[f64],
-) -> Result<StyledVectorTile, JsError> {
-    let task = task::VectorTileTask::from_bytes(input).map_err(|e| JsError::new(&e))?;
-    let tile = task::restyle((&style.style, style.version), &task, source, covered.as_chunks::<4>().0)
-        .map_err(|e| JsError::new(&e))?;
-
-    Ok(StyledVectorTile { tile })
-}
-
 /// A vector tile prepared for the engine (`prepare::PreparedTile`), packed into one buffer (`packed::pack`) that the
 /// page hands to the engine as it is (`decoding/basemap/geometry.ts`), and the names of the patterns its styles point
 /// at, whose places in the icon atlas the page gives with it
@@ -315,7 +273,7 @@ impl VectorTileTaskStyle {
 
 /// The task of a vector tile (`task::run`, the one the native threads run too): the tile `input` names, read from
 /// `source` (its source tile's bytes; empty: its backgrounds alone) under `style`, cut, made ready for the GPU and
-/// packed; `covered`: where 3D buildings take the place of raised ones (west, south, east, north each, degrees)
+/// packed, or its features' styles alone packed when the task restyles it; `covered`: where 3D buildings take the place of raised ones (west, south, east, north each, degrees)
 ///
 /// # Errors
 ///

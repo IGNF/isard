@@ -221,12 +221,11 @@ const vectorLayer = async (layers: StyleLayer[], roofs: RoofMode = 'data'): Prom
 const vectorWork = (
   key: string,
   tile: number[],
-  { styles, covered, ...flags }: TaskFlags & { styles?: boolean; covered?: number[] } = {},
+  { covered, ...flags }: TaskFlags & { covered?: number[] } = {},
 ): BasemapWork => ({
   type: 'vectors',
   key,
   input: taskInput(1, tile, flags),
-  ...(styles && { styles }),
   ...(covered && { covered }),
 });
 
@@ -1013,9 +1012,9 @@ describe('vectors', () => {
     const styles = tile?.styles ?? new Float32Array();
 
     // Restyled: the styles alone, of the same features
-    const again = await ask(vectorWork(key, [1, 1, 0], { styles: true }));
+    const again = await ask(vectorWork(key, [1, 1, 0], { restyle: true }));
 
-    expect('styles' in again && [...again.styles]).toEqual([...styles]);
+    expect('vectors' in again && [...tileOf(again.vectors).styles]).toEqual([...styles]);
   });
 
   test('with the vector tiles module: the tile made ready for the GPU in the worker, its prisms if asked', async () => {
@@ -1151,9 +1150,9 @@ describe('vectors', () => {
     expect(tile?.patterns).toEqual(['dots', 'bricks']);
 
     // Restyled: the styles and the names again
-    const again = await ask(vectorWork(key, [14, 8302, 5012], { styles: true }));
+    const again = await ask(vectorWork(key, [14, 8302, 5012], { restyle: true }));
 
-    expect('patterns' in again && again.patterns).toEqual(['dots', 'bricks']);
+    expect('vectors' in again && again.vectors.patterns).toEqual(['dots', 'bricks']);
   });
 
   test("a fill's outline as a line of its sublayer", async () => {
@@ -1286,8 +1285,8 @@ describe('vectors', () => {
       },
     ]);
 
-    const cut = async (covered: number[], styles = false) =>
-      ask(vectorWork(key, [14, 8192, 5002], { covered, styles }));
+    const cut = async (covered: number[], restyle = false) =>
+      ask(vectorWork(key, [14, 8192, 5002], { covered, restyle }));
     // A box over it (its first point some 0.0054° east of the meridian), one beside it
     const [over, beside] = [await cut([0.004, -85, 0.008, 85]), await cut([0.01, -85, 0.02, 85])];
     const overStyles = await cut([0.004, -85, 0.008, 85], true);
@@ -1295,7 +1294,7 @@ describe('vectors', () => {
     expect('vectors' in over ? tileOf(over.vectors).features.length : -1).toBe(0);
     expect('vectors' in beside ? tileOf(beside.vectors).features.length : -1).toBe(2);
     // Its styles alone left out the same way: they number the same features
-    expect('styles' in overStyles ? overStyles.styles.length : -1).toBe(
+    expect('vectors' in overStyles ? tileOf(overStyles.vectors).styles.length : -1).toBe(
       'vectors' in over ? tileOf(over.vectors).styles.length : -2,
     );
   });
