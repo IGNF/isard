@@ -21,14 +21,6 @@ import { VectorLayerCompanionsApi, type VectorsOptions } from '../vectors.api.ts
 import type { VectorLayerBase } from '../vectors.ts';
 import type { VectorTilesContext } from './context.ts';
 
-/** The deepest level `vectors()` cuts its tiles at: past the source's deepest level, its tiles cut again into deeper
- * ones (overzoom, as MapLibre does) down to level 18, their styles those of their level, smaller tiles
- * drawn in a closer view; past it, the tiles of that level stretched */
-const OVERZOOM_LEVEL = 18;
-
-/** The deepest level of the tiles of `vectors()` over a source whose deepest is `maxzoom` */
-const deepestLevel = (maxzoom: number): number => Math.max(maxzoom, OVERZOOM_LEVEL);
-
 /** The pixels of the tiles a vector style's fills and lines are draped by over the relief, per quality (`vectors`): the
  * low quality's a quarter of the texels, its pool 33 MB lighter */
 const DRAPED_TILES: Record<Exclude<Quality, 'high'>, number> = { medium: 512, low: 256 };
@@ -172,7 +164,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
         this.drape(this.vector.getStyle().layers);
         this.vector.setLoading({
           firstLevel: 0,
-          deepest: deepestLevel(maxzoom),
+          maxzoom,
           reach: this.context.map.quality.reach,
           tasks: this.tasks,
           abortAll: () => this.abortAll(),

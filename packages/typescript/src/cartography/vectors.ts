@@ -40,12 +40,12 @@ export interface VectorLayerStyle {
 }
 
 /** How the engine streams the layer's tiles (`setVectorTileLoading`): the levels with content from `firstLevel`, the
- * deepest drawn, how far toward the horizon (the quality's reach), where its tasks run (the page's side of its `Tasks`:
+ * source's deepest level `maxzoom` (the engine cuts its tiles further, down to its overzoom level), how far toward the horizon (the quality's reach), where its tasks run (the page's side of its `Tasks`:
  * the basemap workers), and what aborts every task in flight (an engine made anew numbers its tiles anew: an answer for a former number would be taken
  * for another tile) */
 export interface VectorTileLoading {
   firstLevel: number;
-  deepest: number;
+  maxzoom: number;
   reach: number;
   tasks: VectorTileTaskHost;
   abortAll: () => void;
@@ -202,10 +202,10 @@ export abstract class VectorLayerBase extends Layer {
   private sendLoading(engine: Engine, id: number): void {
     if (!this.loading) return;
 
-    const { firstLevel, deepest, reach, tasks } = this.loading;
+    const { firstLevel, maxzoom, reach, tasks } = this.loading;
 
     engine.setVectorTileTasks(id, tasks);
-    engine.setVectorTileLoading(id, firstLevel, deepest, reach);
+    engine.setVectorTileLoading(id, firstLevel, maxzoom, reach);
   }
 
   /** @internal Its style as loaded (`LoadedVectorStyle`): drawn, broadcast by the engine to its tasks, the properties

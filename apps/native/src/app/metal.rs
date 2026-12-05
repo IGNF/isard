@@ -1,16 +1,16 @@
 //! The map drawn on Metal without wgpu (`--backend metal`, #528): the engine without a GPU (`isard_engine::map::Map`:
 //! its camera, its raster layers over the relief, its frame prepared) drawn by `isard-metal` from the frame's graph
 //! (`isard_graphic_engine::renderer::frame::walk`) into the window's `CAMetalLayer`. What it shows so far: the basemap over the relief,
-//! the sky and the globe, the buildings raised from OpenFreeMap's tiles (`buildings`, the same as on wgpu: they feed
+//! the sky and the globe, the buildings raised from OpenFreeMap's tiles (`vectors`, the same as on wgpu: they feed
 //! the map through `MapTarget`), moved with the mouse (a drag pans, the wheel zooms round the cursor, a right drag
 //! turns and tilts), lit by the sun of a summer evening with its shadows (`isard_scene::shadows`), with the labels of
 //! OpenFreeMap's tiles (`labels`, placed at once each frame); the night (`--night`, N toggles it), the streets lit.
 
-use super::buildings::{Buildings, SharedStyle};
 use super::labels::Labels;
 use super::map::{Basemap, View};
 use super::network::{self, Shared, Wake};
 use super::target::{MapTarget, Picked};
+use super::vectors::{BUILDINGS, SharedStyle, VectorLayer};
 use super::{Arrived, images};
 use isard_core::view::camera::{ReliefTops, View as CameraView};
 use isard_engine::host::native::{run_tasks, set_decoder, set_network};
@@ -161,7 +161,7 @@ pub struct Drawing {
     redraw: Rc<dyn Fn()>,
     started: Instant,
     /// The buildings raised from OpenFreeMap's tiles, fed once a frame (the application's, as on wgpu)
-    buildings: Option<Buildings>,
+    buildings: Option<VectorLayer>,
     /// The sun of a summer evening and its shadows, or the night (the application's, as on wgpu)
     shadows: Shadows,
     /// It is night (N toggles it)
@@ -602,7 +602,7 @@ impl Drawing {
 
         let style = SharedStyle::default();
 
-        match Buildings::new(&mut drawing, &shared, &style, wake) {
+        match VectorLayer::new(&mut drawing, BUILDINGS, (&shared, &style), wake) {
             Ok(buildings) => drawing.buildings = Some(buildings),
             Err(error) => eprintln!("isard-native: the buildings: {error}"),
         }
@@ -1340,8 +1340,8 @@ impl MapTarget for Drawing {
         camera
     }
 
-    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, deepest: u8, reach: f64) {
-        let source = isard_layers::vector_tiles::source::VectorTileSource { first_level, deepest };
+    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, max_zoom: u8, reach: f64) {
+        let source = isard_layers::vector_tiles::source::VectorTileSource::new(first_level, max_zoom);
 
         self.map.set_vector_tile_loading(id, source, reach);
     }

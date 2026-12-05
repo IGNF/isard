@@ -6,6 +6,7 @@ use super::rules::rules;
 use super::task::TaskStyle;
 use crate::city::RoofMode;
 use crate::maplibre_style::json::Json;
+use crate::maplibre_style::load::LoadedStyle;
 use isard_data::style::layer::LayerRule;
 
 /// What a change of a style layer's property asks of the layer's tiles
@@ -81,6 +82,46 @@ impl VectorTileLayer {
         layer.rules()?;
 
         Ok(layer)
+    }
+
+    /// The style of a layer drawing the style layers of `loaded` that `keep` keeps (as the SDK's `vectors({ layers })`),
+    /// its streets glowing at night, its tiles cut from the style's vector source, their roofs made as `roofs` says
+    ///
+    /// # Errors
+    ///
+    /// A style layer kept is not drawn as vectors
+    pub fn of_style(loaded: &LoadedStyle, keep: impl Fn(&Json) -> bool, roofs: RoofMode) -> Result<Self, String> {
+        let layers: Vec<String> = loaded
+            .style
+            .get("layers")
+            .and_then(Json::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|layer| keep(layer))
+            .map(Json::to_string)
+            .collect();
+
+        Self::new(
+            &format!("[{}]", layers.join(",")),
+            &[],
+            (&loaded.tiles, loaded.max_zoom),
+            roofs,
+        )
+    }
+
+    /// The first level whose tiles hold something it draws: the least `minzoom` of its style layers (0 if one has none)
+    #[must_use]
+    pub fn first_level(&self) -> u8 {
+        self.layers
+            .iter()
+            .map(|layer| {
+                layer
+                    .get("minzoom")
+                    .and_then(Json::as_f64)
+                    .map_or(0, |zoom| zoom.floor().clamp(0.0, 24.0) as u8)
+            })
+            .min()
+            .unwrap_or(0)
     }
 
     /// The source's deepest level: a tile past it is cut from its tile there
@@ -258,5 +299,29 @@ mod tests {
         assert!(VectorTileLayer::new("{}", &[], source, RoofMode::Data).is_err());
         assert!(VectorTileLayer::new(r#"[{"id":"s","type":"symbol"}]"#, &[], source, RoofMode::Data).is_err());
         assert!(VectorTileLayer::new(LAYERS, &[1], source, RoofMode::Data).is_err());
+    }
+
+    #[test]
+    fn a_style_s_layers_kept_draw_from_their_least_minzoom() {
+        let style = r#"{"layers":[{"id":"water","type":"fill"},{"id":"roofs","type":"fill-extrusion","minzoom":14},
+            {"id":"walls","type":"fill-extrusion","minzoom":13.5}]}"#;
+        let loaded = LoadedStyle {
+            style: Json::parse(style).expect("JSON"),
+            source: "openmaptiles".to_owned(),
+            tiles: "t/{z}/{x}/{y}".to_owned(),
+            max_zoom: 14,
+            rasters: Vec::new(),
+        };
+        let raised = |layer: &Json| layer.get("type").and_then(Json::as_str) == Some("fill-extrusion");
+        let buildings = VectorTileLayer::of_style(&loaded, raised, RoofMode::Data).expect("a layer");
+
+        assert_eq!(buildings.layers.len(), 2);
+        assert_eq!(buildings.first_level(), 13);
+        assert_eq!(
+            VectorTileLayer::of_style(&loaded, |_| true, RoofMode::Data)
+                .unwrap()
+                .first_level(),
+            0
+        );
     }
 }

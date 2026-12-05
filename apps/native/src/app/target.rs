@@ -1,4 +1,4 @@
-//! What the application's layers (the buildings, the labels) ask of the map, whatever draws it: wgpu's engine
+//! What the application's layers (its vector layer, the labels) ask of the map, whatever draws it: wgpu's engine
 //! (`isard_wgpu::Engine`, its methods as they are) or the map on Metal (`metal::Drawing`, through `isard-engine`'s API).
 //! The same signatures as the engine's, so that the layers are written once
 
@@ -26,7 +26,7 @@ pub trait MapTarget {
     fn camera_as_moved(&self) -> Camera;
 
     /// Streams the tiles of vector tile layer `id` (`Engine::set_vector_tile_loading`)
-    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, deepest: u8, reach: f64);
+    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, max_zoom: u8, reach: f64);
 
     /// Where the tiles of vector tile layer `id` are prepared (`Engine::set_vector_tile_tasks`)
     fn set_vector_tile_tasks(&mut self, id: u32, tasks: Box<dyn isard_system::Tasks>);
@@ -117,8 +117,8 @@ impl MapTarget for Engine {
         Engine::camera_as_moved(self)
     }
 
-    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, deepest: u8, reach: f64) {
-        Engine::set_vector_tile_loading(self, id, first_level, deepest, reach);
+    fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, max_zoom: u8, reach: f64) {
+        Engine::set_vector_tile_loading(self, id, first_level, max_zoom, reach);
     }
 
     fn set_vector_tile_tasks(&mut self, id: u32, tasks: Box<dyn isard_system::Tasks>) {

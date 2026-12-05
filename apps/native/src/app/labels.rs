@@ -6,9 +6,9 @@
 //! thread packs the glyphs into the atlas and shapes the names (their lines wrapped at the style's `text-max-width`,
 //! as the SDK's `shape`), then gives the engine every label at once when one comes or goes.
 
-use super::buildings::{SharedStyle, loaded_style};
 use super::network::{Shared, Wake};
 use super::target::MapTarget;
+use super::vectors::{SharedStyle, loaded_style};
 use glam::DVec2;
 use isard_core::cartography::glyphs::{self, BUFFER, Glyph, Placed, TextLayout};
 use isard_core::cartography::symbols::text_style;

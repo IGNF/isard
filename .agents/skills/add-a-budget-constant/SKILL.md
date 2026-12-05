@@ -17,8 +17,8 @@ description: The steps to add or change a budget or fine-tuning constant in isar
    (`apps/native/src/app/network.rs`)
 3. **A single place, close to its only user.** If two languages need it (TS and Rust, web and native), it lives in
    Rust, and the TS receives it (export, or value declared and generated). Two copies are two values that end up
-   diverging. Examples in main to fix: `OVERZOOM_LEVEL = 18` in
-   `packages/typescript/src/cartography/vectortiles/vectors.ts` and in `apps/native/src/app/buildings.rs`;
+   diverging. Fixed example: `OVERZOOM_LEVEL`, once in
+   `crates/domain/layers/src/vector_tiles/source.rs` (it was in the TS and in the native app). To fix:
    `VECTOR_MOVE_REFRESH_MS` (TS) and `MOVE_REFRESH_MS` (native).
 4. **If it depends on the device or on quality**, it is not a constant: it is a field of `QualitySettings`
    (`packages/typescript/src/map/quality.ts:14`, for example `cachedMegabytes`), with its value per quality.

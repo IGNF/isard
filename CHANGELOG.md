@@ -327,6 +327,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   application's basemap) and generated as the SDK's constants (`cartography/vectortiles/styles.api.ts`); their names
   and values are unchanged.
 
+- The native application draws its buildings through the page's vector layer: a basemap known by name and the style
+  layers its options keep (`VectorsOptions`, as `vectors({ layers, roofs })`), read into the layer by
+  `isard_layers::vector_tiles::layer::VectorTileLayer::of_style` (its first level from the style layers' `minzoom`,
+  its deepest level `vector_tiles::source::OVERZOOM_LEVEL`), its threads running the steps the page's workers run
+  (`vector_tiles::task::download_and_run`). The engine export `setVectorTileLoading(id, firstLevel, maxzoom, reach)`
+  takes the source's deepest level and cuts past it down to the overzoom level itself (was the deepest level drawn).
+  Deleted: `apps/native/src/app/buildings.rs`, the page's and the application's copies of the overzoom level, the
+  application's source first level and style layers' filter.
+
 ### Fixed
 
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between

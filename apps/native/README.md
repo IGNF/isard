@@ -115,7 +115,7 @@ Public data, no key:
 | the map's layers | `src/app/map.rs` |
 | requests: isard's native network (`isard_system::native::Network`: ureq, rustls, gzip, `https_proxy`, a cache on disk in `~/Library/Caches/isard-native`, `~/.cache`, `%LOCALAPPDATA%`; `--no-cache`); the engine's on a pool of threads through the host's `Network` port, the vector tiles through the `Fetch` port (`isard_layers::vector_tiles::download`, as the workers) | `src/app/network.rs` |
 | images: JPEG and PNG decoded on threads, through the host's `Decoder` port | `src/app/images.rs` |
-| buildings: the tiles the engine streams (`set_vector_tile_loading`) and hands to the layer's tasks (`set_vector_tile_tasks`): threads (`isard_system::native::threads::Threads`) download each source tile (`vector_tiles::download`) and run the task the page's workers run (`isard_layers::vector_tiles::task::run`), under the style the engine broadcast (`set_vector_tile_style`); the frame uploads what they give back within its budget | `src/app/buildings.rs` |
+| vector layer: a basemap known by name (`vector_tiles::known_styles`, Liberty) and the style layers its options keep (`VectorsOptions`, as the SDK's `vectors({ layers, roofs })`: the buildings), drawn by the page's layer (`vector_tiles::layer::VectorTileLayer::of_style`, its first and deepest levels as there); the engine streams its tiles and hands them to threads (`isard_system::native::threads::Threads`) running the steps the page's workers run (`vector_tiles::task::download_and_run`), under the style the engine broadcast; the frame uploads what they give back within its budget | `src/app/vectors.rs` |
 | labels: the place layer's tiles around the view (`vector_tiles::tiles_around`), the glyph ranges read and the names shaped (`cartography::glyphs`), styled (`symbols::text_style`) and given to the symbol layer (`setSymbols`) | `src/app/labels.rs` |
 | the profile | `src/app/profile.rs` |
 
@@ -165,7 +165,7 @@ The engine's layers that are not built natively ([#516](https://github.com/IGNF/
 
 What the application does not do that the SDK does (the SDK's code, in TypeScript, is not run natively):
 
-- a MapLibre style is not read: the building layer and the place labels are Liberty's, written in `buildings.rs` and
+- only the buildings of Liberty's style are drawn as geometry (`vectors.rs`'s `BUILDINGS`), its place labels by
   `labels.rs`; the other style layers (roads, water, land use as geometry, road names along their lines, POIs and
   their icons) are not drawn;
 - the trees, street lamps and furniture of `vectorTiles()`, generated roofs, Bâtiments 3D, the streets' wind;

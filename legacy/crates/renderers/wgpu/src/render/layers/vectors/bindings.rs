@@ -145,12 +145,13 @@ impl Engine {
     }
 
     /// Streams the tiles of a vector tile layer from now on: those of levels `first_level` (the source's first with
-    /// content) to `deepest` (past the source's deepest level, cut from its tiles), as far toward the horizon as
+    /// content) down to the source's deepest level `max_zoom`, then cut from its tiles down to
+    /// `vector_tiles::source::OVERZOOM_LEVEL`, as far toward the horizon as
     /// `reach` times the screen center's distance. Called again (a new quality's reach), its tiles are kept. Each frame
     /// then hands the tiles to prepare to the layer's tasks (`setVectorTileTasks`)
     #[wasm_bindgen(js_name = setVectorTileLoading)]
-    pub fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, deepest: u8, reach: f64) {
-        let source = isard_layers::vector_tiles::source::VectorTileSource { first_level, deepest };
+    pub fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, max_zoom: u8, reach: f64) {
+        let source = isard_layers::vector_tiles::source::VectorTileSource::new(first_level, max_zoom);
 
         self.map.set_vector_tile_loading(id, source, reach);
         (self.redraw)();

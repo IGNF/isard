@@ -16,7 +16,7 @@ description: Where and how to write a unit test in isard, in Rust and in TypeScr
 ## How
 
 1. **The name states the behaviour**, like a sentence: `fn tiles_nest_in_their_ancestors()`,
-   `fn a_building_is_styled_at_its_tile_s_zooms()` (`apps/native/src/app/buildings.rs`).
+   `fn a_filter_is_evaluated_at_each_whole_zoom_a_tile_is_drawn_over()` (`crates/domain/layers/src/vector_tiles/styles.rs`).
 2. **One behaviour per test**, and the edge case next to the normal case: antimeridian, empty tile, level 0, overzoom,
    `NaN`.
 3. **Test the pure function, not the wiring.** Extract the rule (tile choice, cut, style evaluation) into a function
