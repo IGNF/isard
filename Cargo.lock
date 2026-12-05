@@ -837,6 +837,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-draco"
+version = "2.38.1"
+dependencies = [
+ "isard-graphic-engine",
+ "js-sys",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "isard-bindings-geodesy"
 version = "2.38.1"
 dependencies = [
@@ -850,6 +859,16 @@ name = "isard-bindings-geodesy-texts"
 version = "2.38.1"
 dependencies = [
  "isard-geodesy",
+ "js-sys",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "isard-bindings-ktx2"
+version = "2.38.1"
+dependencies = [
+ "isard-graphic-engine",
+ "isard-rhi",
  "js-sys",
  "wasm-bindgen",
 ]
@@ -1101,7 +1120,6 @@ dependencies = [
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-lidar",
- "isard-rhi",
  "js-sys",
  "serde",
  "serde_json",

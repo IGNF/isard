@@ -35,7 +35,7 @@ impl Engine {
 
     /// Compressed texture formats of the GPU, for the KTX2 transcoding
     #[cfg(target_arch = "wasm32")]
-    #[wasm_bindgen(js_name = textureFormats, unchecked_return_type = "import('./isard_tiles3d.js').TextureFormats")]
+    #[wasm_bindgen(js_name = textureFormats, unchecked_return_type = "import('./isard_ktx2.js').TextureFormats")]
     #[must_use]
     pub fn texture_formats(&self) -> JsValue {
         let features = self.gpu.device.features();

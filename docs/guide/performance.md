@@ -25,8 +25,8 @@ Isard is built for maps where everything changes at every mouse move. What makes
   while it is kept: as the view moves, only the labels of the tiles that come into view are shaped.
 - **Less WebAssembly for most maps.** The engine is one module, 3D Tiles included
   (`isard_webgpu_bg.wasm`). The other modules are loaded by the
-  workers when first needed: the 3D Tiles module (`isard_tiles3d_bg.wasm`, 99 KB) with the first tile, its versions
-  with Draco (`isard_draco_bg.wasm`) and KTX2 (`isard_basis_bg.wasm`) with the first tile that has them, the LAZ
+  workers when first needed: the 3D Tiles module (`isard_tiles3d_bg.wasm`, 99 KB) with the first tile, the Draco
+  decoder (`isard_draco_bg.wasm`) and KTX2 transcoder (`isard_ktx2_bg.wasm`) with the first tile that has them, the LAZ
   decoder of point clouds (`isard_points_bg.wasm`, 68 KB) with the first node, the tessellation of the vector tiles
   drawn as geometry (`isard_vector_tiles_bg.wasm`, 51 KB) with the first of them, the grid module (`isard_grid_bg.wasm`, 70 KB)
   with the first GRIB2 or NetCDF file or the first streets' wind. The

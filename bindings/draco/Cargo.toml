@@ -1,0 +1,23 @@
+[package]
+name = "isard-bindings-draco"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The Draco module (isard_draco_bg.wasm): Draco-compressed geometry decoded by isard-graphic-engine for the decoding workers, loaded with the first tile that has some"
+
+# One WebAssembly file, built by scripts/build/build.ts and fetched by the decoding workers
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+isard-graphic-engine = { path = "../../crates/technique/graphic-engine", features = ["draco"] }
+# A request read from and a geometry given back as JavaScript objects with typed arrays
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

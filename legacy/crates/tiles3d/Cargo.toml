@@ -18,8 +18,6 @@ isard-geodesy = { path = "../../../crates/domain/geodesy" }
 glam.workspace = true
 # The glTF read (`formats::gltf`), its Draco geometry, its KTX2 images, its images compressed (`formats::texture`)
 isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
-# The block format of a transcoded KTX2 image (`isard_rhi::memory::BlockFormat`), given its WebGL constant (`module.rs`)
-isard-rhi = { path = "../../../crates/systems/rhi" }
 # The lossless WebP images of SOG splats (`decode::sog`, feature `sog`)
 image-webp = { version = "0.2", optional = true }
 # The SPZ streams of splats inflated here (gzip, feature `native`), as the browser inflates them
@@ -48,12 +46,9 @@ sog = ["dep:image-webp"]
 # The instanced and composite tiles (`.i3dm`, `.cmpt`): the decoding workers' module, the native engine
 instanced = []
 # A tile decoded entirely here (`decode::decode_here`: its Draco geometry, its SPZ streams inflated, its instanced,
-# composite and SOG forms): the native engine's, where the page's workers decode them in a browser
-# KTX2 images transcoded in Rust (`isard_graphic_engine::formats::ktx2`): the native engine's and the KTX2 module's
-basis = ["isard-graphic-engine/ktx2"]
-# Draco geometry decoded in Rust (`isard_graphic_engine::formats::draco`): the native engine's and the Draco module's
-draco = ["isard-graphic-engine/draco"]
-native = ["basis", "draco", "dep:flate2", "instanced", "sog"]
+# composite and SOG forms): the native engine's, where the page's workers decode them in a browser (the Draco geometry
+# by the Draco module, `bindings/draco`)
+native = ["isard-graphic-engine/draco", "dep:flate2", "instanced", "sog"]
 
 [lints]
 workspace = true

@@ -257,7 +257,7 @@ export interface GeoMapOptions extends Partial<Camera>, GeoMapSettings {
   /** A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over it */
   preset?: 'ign' | 'ign-3d' | 'ign-ortho-3d';
   /** The folder isard's files are served from (its engine, `isard_webgpu_bg.wasm`, its modules, `isard_points_bg.wasm`,
-   * `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_basis_bg.wasm`,
+   * `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`,
    * `isard_vector_tiles_bg.wasm`, `isard_grid_bg.wasm`, and its workers, `decoder.worker.js`, `basemap.worker.js`): one option for a bundler that moves them, the `…Url` options
    * below for each one. `isard/vite` sets it for the whole page; default next to the module */
   assetsUrl?: string | URL;

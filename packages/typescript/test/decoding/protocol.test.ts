@@ -1,7 +1,7 @@
 /** The decoding worker's side of the protocol (src/decoding/protocol.ts): what it fetches, what it answers */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import type { WorkerReply, WorkerRequest } from '../../src/decoding/protocol.ts';
-import { pointsWasm, potreeWasm, setGlobals, tiles3dWasm } from '../shared/fakes.ts';
+import { dracoWasm, ktx2Wasm, pointsWasm, potreeWasm, setGlobals, tiles3dWasm } from '../shared/fakes.ts';
 
 type FetchCall = { url: string; init: RequestInit & { priority?: string } };
 
@@ -109,7 +109,7 @@ describe('decoding worker', () => {
     send({
       type: 'init',
       tiles3d: 'https://example.org/isard_tiles3d_bg.wasm',
-      decoders: { draco: 'draco.wasm', basis: 'basis.wasm' },
+      decoders: { draco: 'https://example.org/isard_draco_bg.wasm', ktx2: 'https://example.org/isard_ktx2_bg.wasm' },
       formats: { astc: false, bptc: false, etc: false, s3tc: false },
       points: 'https://example.org/isard_points_bg.wasm',
       potree: 'https://example.org/isard_potree_bg.wasm',
@@ -120,8 +120,51 @@ describe('decoding worker', () => {
     await answered(1);
     expect(tiles3dWasm.init).toHaveBeenLastCalledWith({ module_or_path: expect.any(Promise) });
     expect(fetches.map(({ url }) => url)).toContain('https://example.org/isard_tiles3d_bg.wasm');
-    // The point cloud module waits for the first point cloud
+    // The point cloud module waits for the first point cloud, the Draco and KTX2 modules for the first tile needing them
     expect(pointsWasm.init).not.toHaveBeenCalled();
+    expect(dracoWasm.init).not.toHaveBeenCalled();
+    expect(ktx2Wasm.init).not.toHaveBeenCalled();
+  });
+
+  test("a tile's Draco geometry decoded by the Draco module, then the tile read with it by the 3D Tiles module", async () => {
+    const request = { mesh: 0, primitive: 1, data: new Uint8Array([1]), position: 0 };
+
+    tiles3dWasm.dracoRequests.mockImplementationOnce(() => [request]);
+    load(8);
+    await answered(1);
+
+    expect(dracoWasm.init).toHaveBeenCalledTimes(1);
+    expect(fetches.map(({ url }) => url)).toContain('https://example.org/isard_draco_bg.wasm');
+    expect(dracoWasm.decodeDraco).toHaveBeenLastCalledWith(request);
+    expect(tiles3dWasm.decodeTile.mock.calls[0]?.[3]).toEqual([
+      { mesh: 0, primitive: 1, positions: new Float32Array(9) },
+    ]);
+  });
+
+  test('a KTX2 image transcoded by the KTX2 module for the formats the GPU reads, its levels transferred', async () => {
+    const image = new Uint8Array([0xab]);
+
+    tiles3dWasm.decodeTile.mockImplementation(() => ({
+      anchor: [0, 0, 0],
+      primitives: [{ vertices: new Float32Array(3), indices: new Uint32Array(3), image, mime: 'image/ktx2' }],
+    }));
+    load(9);
+
+    const [answer] = await answered(1);
+
+    expect(ktx2Wasm.init).toHaveBeenCalledTimes(1);
+    expect(fetches.map(({ url }) => url)).toContain('https://example.org/isard_ktx2_bg.wasm');
+    expect(ktx2Wasm.transcodeKtx2).toHaveBeenLastCalledWith(image, {
+      astc: false,
+      bptc: false,
+      etc: false,
+      s3tc: false,
+    });
+    expect(answer?.message).toMatchObject({
+      type: 'tile',
+      id: 9,
+      tile: { primitives: [{ texture: { format: 0x83f0 } }] },
+    });
   });
 
   test('the priority goes to fetch only when given; a reload bypasses the HTTP cache', async () => {

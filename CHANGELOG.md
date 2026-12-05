@@ -68,6 +68,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The Draco and KTX2 decoders are modules of their own on `isard-graphic-engine`, no longer versions of the 3D Tiles
+  module: `isard_draco_bg.wasm` (`bindings/draco`, 104 KB gzipped instead of 190) decodes a tile's Draco geometry
+  alone, the 3D Tiles module listing its requests and reading the tile with it, as CesiumJS and three.js do;
+  `isard_ktx2_bg.wasm` (`bindings/ktx2`, 315 KB instead of 412) replaces `isard_basis_bg.wasm`: a page that serves the
+  package's files itself serves `isard_ktx2_bg.wasm` in its place. `isard-tiles3d`'s features `draco` and `basis` are
+  gone (its `native` feature turns on the graphic engine's `draco`).
+
 - The glTF, meshopt, Draco, KTX2 and texture compression readers and the bytes reading moved from `isard-tiles3d` to
   `isard-graphic-engine::formats` (the glTF's accessors, splats and animation under `formats::gltf`), a model's pose to
   `isard_graphic_engine::scene::rig`; the features `animation`, `draco` and `ktx2` are the graphic engine's, those of

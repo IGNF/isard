@@ -217,17 +217,21 @@ export const BUDGETS = {
   // 162.9 lowered: the 3D Tiles module's `SplatCenters` gone with the WebGL2 fallback (162.4 KB measured)        -0.9
   // 175.8 the 3D Tiles module's glTF reading moved to isard-graphic-engine::formats (167.4 KB measured)       +12.9
   'isard_sog_bg.wasm': 175.8,
-  /** The Draco module (the 3D Tiles module with Draco geometry decoded: draco-core), loaded by the decoding workers with
-   * the first tile of Draco geometry, in place of Google's decoder (gstatic.com) */
+  /** The Draco module (bindings/draco: Draco geometry decoded by draco-core), loaded by the decoding workers with the
+   * first tile of Draco geometry, in place of Google's decoder (gstatic.com) */
   // 199.1 set with the module: 189.6 KB measured, the 3D Tiles module's 99.4 and draco-core's
-  'isard_draco_bg.wasm': 199.1,
-  /** The KTX2 module (the 3D Tiles module with KTX2 images transcoded: basisu), loaded by the decoding workers with the
-   * first KTX2 image, in place of three.js's Basis transcoder (jsDelivr) */
+  // 109.5 the decoder alone (bindings/draco), the 3D Tiles module reading the tile with its geometry (104.3 KB
+  //       measured)                                                                                      -89.6
+  'isard_draco_bg.wasm': 109.5,
+  /** The KTX2 module (bindings/ktx2: KTX2 images transcoded by basisu), loaded by the decoding workers with the first
+   * KTX2 image, in place of three.js's Basis transcoder (jsDelivr) */
   // 633.9 set with the module: 603.7 KB measured, the 3D Tiles module's 99.4 and basisu's, all its sources and targets
   //       (three.js's C++ transcoder was about 220 KB, but its embind needed `'unsafe-eval'` and a CDN)
   // 420.0 basisu trimmed to glTF's sources (ETC1S, UASTC LDR: `KHR_texture_basisu`) and the targets read: its HDR and
   //       XUASTC sources, its PVRTC, ATC and FXT1 targets behind features left off (vendor/basisu)       -213.9
-  'isard_basis_bg.wasm': 420.0,
+  // 327  the transcoder alone (bindings/ktx2, `isard_ktx2_bg.wasm`), without the 3D Tiles module (315.1 KB
+  //      measured)                                                                                       -93.0
+  'isard_ktx2_bg.wasm': 327,
   /** The vector tiles module (bindings/vector-tiles: the vector tiles read, those of `vectors()` styled, cut to the tile
    * and made ready for the GPU), loaded by the basemap workers with the first tile */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5
@@ -433,7 +437,7 @@ export const checkSizes = (): boolean => {
     'isard_tiles3d_bg.wasm': ['isard_tiles3d_bg.wasm'],
     'isard_sog_bg.wasm': ['isard_sog_bg.wasm'],
     'isard_draco_bg.wasm': ['isard_draco_bg.wasm'],
-    'isard_basis_bg.wasm': ['isard_basis_bg.wasm'],
+    'isard_ktx2_bg.wasm': ['isard_ktx2_bg.wasm'],
     'isard_vector_tiles_bg.wasm': ['isard_vector_tiles_bg.wasm'],
     'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
     'isard_coordinate_grids_bg.wasm': ['isard_coordinate_grids_bg.wasm'],
@@ -449,7 +453,7 @@ export const checkSizes = (): boolean => {
       'wasm/isard_tiles3d.js',
       'wasm/isard_sog.js',
       'wasm/isard_draco.js',
-      'wasm/isard_basis.js',
+      'wasm/isard_ktx2.js',
       'wasm/isard_potree.js',
       'wasm/isard_vector_tiles.js',
     ],
