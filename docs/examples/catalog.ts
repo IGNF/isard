@@ -349,6 +349,13 @@ export const EXAMPLES: Example[] = [
     description: 'Buildings picked with their properties, the layer tinted',
   },
   {
+    slug: 'tiles3d-draco',
+    title: '3D Tiles in Draco',
+    category: '3D Tiles',
+    description: '232 small tiles of the Lille photomesh around the Grand Place, their geometry compressed with Draco',
+    tags: ['draco', 'KHR_draco_mesh_compression', 'compression', 'b3dm'],
+  },
+  {
     slug: 'batiments-3d',
     title: 'Bâtiments 3D',
     category: '3D Tiles',

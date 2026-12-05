@@ -6,6 +6,7 @@
 | `viewer.ts` | `bun run viewer [files...] [--port 5190] [--open]` | the local viewer on http://127.0.0.1:5190, the files given added as layers, its bridge for other tools |
 | `agents-links.ts` | `bun run setup:agents` (once per clone) | the code assistants' own folders linked to `.agents/skills` and `.agents/agents`, a folder there before moved aside |
 | `geoid.ts` | `bun scripts/dev/geoid.ts` (PROJ's `cct` needed) | the geoid grids of `crates/domain/geodesy` made again from PROJ's data |
+| `draco-tileset.ts` | `bun scripts/dev/draco-tileset.ts <folder>` | the `tiles3d-draco` example's tiles: a piece of the Lille photomesh, its geometry compressed with Draco, for isard-data |
 
 Reading the output: the servers print their address and the requests they refuse; `viewer` prints the viewer's
-messages as JSON lines; `geoid` prints each grid made and its error against the full grid.
+messages as JSON lines; `geoid` prints each grid made and its error against the full grid; `draco-tileset` the tiles written and their size.

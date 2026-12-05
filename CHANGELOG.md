@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The *3D Tiles in Draco* example, in its five versions: 232 small b3dm tiles of the Lille photomesh around the Grand
+  Place, their geometry compressed with Draco (26.6 MB, served from isard-data `v12`), so that the visual tests and
+  `bun run perf` go through the Draco module on many small tiles. `scripts/dev/draco-tileset.ts` makes the tiles from
+  the Métropole Européenne de Lille's 3D Tiles (Licence Ouverte 2.0).
+
 - `bun run bench` and the benchmark's page against CesiumJS 1.147.0 (the Lille mesh, Bâtiments 3D, the relief: the
   ortho by WMTS, the RGE ALTI by a `CustomHeightmapTerrainProvider` reading the grids iTowns reads) and Siradel's
   Horizon 26.1.1 (the relief only: its 3D Tiles are 1.0 only and it requests none of the Lille mesh's tiles);
