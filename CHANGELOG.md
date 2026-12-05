@@ -68,6 +68,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The glTF, meshopt, Draco, KTX2 and texture compression readers and the bytes reading moved from `isard-tiles3d` to
+  `isard-graphic-engine::formats` (the glTF's accessors, splats and animation under `formats::gltf`), a model's pose to
+  `isard_graphic_engine::scene::rig`; the features `animation`, `draco` and `ktx2` are the graphic engine's, those of
+  `isard-tiles3d` forward to them. A transcoded KTX2 image's format is an `isard_rhi::BlockFormat`. The glTF decoder is
+  checked against glTF Transform (`bun scripts/test/gltf-fixture.ts`, `crates/technique/graphic-engine/data/gltf.json`).
+
 - A vector tile's picked feature is read by the engine from its source tile's MVT bytes, as MapLibre reads it: the
   workers hand the source tile over once per source tile (`setVectorTileFeatures(id, key, [z, x, y], bytes, …)`, its
   bytes only while the engine does not keep them, `hasVectorTileSource(id, z, x, y)`; shared by the tiles cut from it

@@ -1,5 +1,5 @@
 //! A 3D tile's content (glb, b3dm, i3dm, pnts, cmpt) or a SOG file's splats as `isard-tiles3d` decodes it, entirely
-//! here as the native engine does (`decode::decode_here`: its Draco geometry by `decode_draco`, its SPZ streams
+//! here as the native engine does (`decode::decode_here`: its Draco geometry by `isard_graphic_engine::formats::draco`, its SPZ streams
 //! inflated, then `decode::decode`): its triangle meshes, points and splats relative to one ECEF anchor, their images
 //! still encoded, its features' properties (a batch table, `EXT_structural_metadata`) and its animations.
 
