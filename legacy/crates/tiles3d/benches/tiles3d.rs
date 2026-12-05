@@ -1,103 +1,23 @@
-//! Benchmarks of the hot paths of `isard-tiles3d`: decoding the test tiles (b3dm, glb with meshopt and quantization),
-//! the meshopt streams alone, the selection of a large tileset tree. `cargo bench -p isard-tiles3d`
+//! Benchmarks of the hot paths of `isard-tiles3d`: decoding a b3dm tile, the selection of a large tileset tree (the
+//! glTF and meshopt decoding: `isard-graphic-engine`'s `benches/formats.rs`). `cargo bench -p isard-tiles3d`
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use glam::{DMat4, DVec3};
+use glam::DMat4;
 use isard_core::loading::Readiness;
 use isard_core::view::camera::Camera;
 use isard_tiles3d::decode;
-use isard_tiles3d::meshopt::{self, Filter, Mode};
 use isard_tiles3d::tileset::{self, Tree};
 use std::fmt::Write;
 use std::hint::black_box;
 
 const B3DM: &[u8] = include_bytes!("../data/lille_L11_00.b3dm");
-const NOQ: &[u8] = include_bytes!("../data/lille_noq.glb");
-const Q: &[u8] = include_bytes!("../data/lille_q.glb");
-const VPF: &[u8] = include_bytes!("../data/lille_vpf.glb");
 
 fn decoding(c: &mut Criterion) {
-    // The glb were extracted from the b3dm without its RTC_CENTER: given back as the tile transform
-    let rtc = DMat4::from_translation(DVec3::new(
-        4_056_896.270_481_2,
-        202_047.449_822_138,
-        4_900_910.163_547_64,
-    ));
     let mut group = c.benchmark_group("decode");
 
     group.bench_function("b3dm", |b| {
         b.iter(|| decode::decode(black_box(B3DM), &DMat4::IDENTITY, true, &[], &[]));
     });
-
-    for (name, bytes) in [
-        ("glb meshopt", NOQ),
-        ("glb meshopt quantized", Q),
-        ("glb meshopt filtered", VPF),
-    ] {
-        group.bench_function(name, |b| {
-            b.iter(|| decode::decode(black_box(bytes), &rtc, true, &[], &[]));
-        });
-    }
-
-    group.finish();
-}
-
-/// The meshopt-compressed buffer views of a glb: data, count, stride, mode, filter
-fn meshopt_views(glb: &[u8]) -> Vec<(&[u8], usize, usize, Mode, Filter)> {
-    let u32_at = |at: usize| u32::from_le_bytes([glb[at], glb[at + 1], glb[at + 2], glb[at + 3]]) as usize;
-    let json_length = u32_at(12);
-    let json: serde_json::Value = serde_json::from_slice(&glb[20..20 + json_length]).expect("glb JSON");
-    let bin = &glb[20 + json_length + 8..];
-    let mut out = Vec::new();
-
-    for view in json["bufferViews"].as_array().into_iter().flatten() {
-        let ext = &view["extensions"]["EXT_meshopt_compression"];
-
-        if ext.is_null() {
-            continue;
-        }
-
-        let at = |key: &str| ext[key].as_u64().unwrap_or(0) as usize;
-        let (offset, length) = (at("byteOffset"), at("byteLength"));
-        let mode = Mode::parse(ext["mode"].as_str().unwrap_or("")).expect("meshopt mode");
-        let filter = Filter::parse(ext["filter"].as_str()).expect("meshopt filter");
-
-        out.push((
-            &bin[offset..offset + length],
-            at("count"),
-            at("byteStride"),
-            mode,
-            filter,
-        ));
-    }
-
-    out
-}
-
-fn meshopt_streams(c: &mut Criterion) {
-    let mut group = c.benchmark_group("meshopt");
-
-    for (name, glb) in [("plain", NOQ), ("quantized", Q), ("filtered", VPF)] {
-        let views = meshopt_views(glb);
-
-        assert!(!views.is_empty(), "{name}: no meshopt view");
-        group.bench_function(name, |b| {
-            b.iter(|| {
-                for &(data, count, stride, mode, filter) in &views {
-                    let view = meshopt::View {
-                        data,
-                        count,
-                        stride,
-                        mode,
-                        filter,
-                    };
-
-                    black_box(meshopt::decode(&view).expect("meshopt stream"));
-                }
-            });
-        });
-    }
-
     group.finish();
 }
 
@@ -162,5 +82,5 @@ fn tree_selection(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, decoding, meshopt_streams, tree_selection);
+criterion_group!(benches, decoding, tree_selection);
 criterion_main!(benches);

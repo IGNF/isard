@@ -1,25 +1,217 @@
-//! The glTF of a tile: its scene's node hierarchy walked down to world positions, its triangle primitives with
-//! their texture coordinates and image, its point primitives with their colors and normals, its buffer views (sliced
-//! from the binary chunk or decompressed by meshopt). Its splats are read by `splats`.
+//! glTF 2.0 binaries (`.glb`) read into meshes: the scene's node hierarchy walked down from a root matrix the caller
+//! gives (its axes and its place), the triangle primitives with their texture coordinates and image, the point
+//! primitives with their colors and normals, the Gaussian splats (`splats`), the animations' rig (`animation`), the
+//! buffer views sliced from the binary chunk or decompressed by meshopt. The positions come out in f32 relative to an
+//! anchor, the center of their bounds, exact to the millimetre over tens of kilometres.
+//!
+//! What a mesh means on a map is the caller's: a 3D tile puts its glTF y up on the ground and in ECEF (its root matrix),
+//! reads its features' properties and its `RTC_CENTER`. The decoder only reads the `CESIUM_RTC` extension's center
+//! (`Gltf::cesium_rtc`) for the caller to put in its root matrix.
+//!
+//! The bytes come from the network: every size and offset is checked (overflow included) before it is used or
+//! allocated, and the values a file may hand over are bounded (`MAX_VALUES`), so a malformed file is an error, never a
+//! panic.
+//!
+//! - `accessor`: the values of the accessors (strides, normalization, sparse)
+//! - `animation`: the rig of a model with animations, as read (its pose is `scene::rig`'s)
+//! - `splats`: the splats of `KHR_gaussian_splatting`, from accessors or an SPZ stream
+
+mod accessor;
+pub mod animation;
+pub mod splats;
 
 #[cfg(feature = "animation")]
-use super::MorphTargets;
-#[cfg(feature = "animation")]
-use super::animation::{self, Builder};
-use super::container::parse_glb;
+use self::animation::Builder;
+use self::animation::{Rig, Skin};
+use self::splats::Stored;
+use super::bytes::{index, slice, trim_padding, u32_at};
+use super::draco;
 use super::meshopt;
-use super::splats::{self, Stored};
-use super::{
-    DracoGeometry, Inflated, Mesh, Points, Primitive, Properties, Splats, bounds, center, relative, y_up_rotation,
-};
-use crate::bytes::slice;
 use glam::{DMat4, DQuat, DVec2, DVec3};
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// A JSON index or count as usize (None if absent, negative or too large for this platform)
+/// One textured triangle mesh. A mesh used by several nodes of the scene (instances) gives a primitive per node: its
+/// positions are its own (moved by the node), its texture coordinates, triangles and image shared
+pub struct Primitive {
+    /// x, y, z relative to the anchor, in the axes of the root matrix
+    pub positions: Vec<f32>,
+    /// u, v per vertex (zeros without texture coordinates)
+    pub uvs: Rc<[f32]>,
+    /// Triangles, three vertex indices each (counter-clockwise front faces, as glTF)
+    pub indices: Rc<[u32]>,
+    /// Its image in `Mesh::images`
+    pub image: Option<usize>,
+    /// Base color factor of its material (linear RGBA, white by default), which multiplies the image
+    pub color: [f32; 4],
+    /// The feature of each vertex (`EXT_mesh_features` feature IDs, a b3dm's `_BATCHID`), None without
+    pub features: Option<Rc<[f32]>>,
+    /// The palette entries of each vertex and their weights (`Mesh::rig`), None in a model without animations
+    pub skin: Option<Vec<Skin>>,
+    /// Its morph targets, in a model whose clips move their weights; None without (a model without animations has its
+    /// targets' weights at rest applied to its positions)
+    pub morph: Option<MorphTargets>,
+}
+
+/// The morph targets of a primitive: its set of weights in the rig (`Rig::weights`) and each target's offsets, x, y, z
+/// a vertex in the axes of `Primitive::positions`
+pub struct MorphTargets {
+    /// Its set of weights in `Mesh::rig`
+    pub set: u32,
+    /// Each target's offsets, x, y, z a vertex (empty for a target without positions)
+    pub offsets: Vec<Vec<f32>>,
+}
+
+/// Points (a glTF primitive of mode 0, or a 3D Tiles point cloud)
+pub struct Points {
+    /// x, y, z relative to the anchor
+    pub positions: Vec<f32>,
+    /// RGBA per point (white without colors)
+    pub colors: Vec<[u8; 4]>,
+    /// Unit normal per point (in the axes of the positions), empty without normals
+    pub normals: Vec<[f32; 3]>,
+}
+
+/// Gaussian splats (glTF primitives of `KHR_gaussian_splatting`)
+pub struct Splats {
+    /// x, y, z relative to the anchor
+    pub positions: Vec<f32>,
+    /// The 3D covariance of each (in the axes of the positions, square metres): xx, xy, xz, yy, yz, zz
+    pub covariances: Vec<[f32; 6]>,
+    /// RGB of degree 0 (display) and opacity, per splat
+    pub colors: Vec<[u8; 4]>,
+}
+
+/// A buffer view the caller inflated (an SPZ stream, gzip-compressed): its index in the glTF and its bytes
+pub struct Inflated {
+    /// The buffer view
+    pub view: usize,
+    /// Its bytes inflated
+    pub bytes: Vec<u8>,
+}
+
+/// A decoded glTF: its triangle primitives, its points, its splats, their images, all relative to one anchor
+pub struct Mesh {
+    /// Origin of the positions, in the axes of the root matrix
+    pub anchor: DVec3,
+    /// Triangle meshes, one per glTF primitive and node using it
+    pub primitives: Vec<Primitive>,
+    /// Encoded images (JPEG, PNG, WebP, KTX2) and their media types, each once however many primitives use it
+    pub images: Vec<(Rc<[u8]>, String)>,
+    /// Point primitives (mode 0)
+    pub points: Vec<Points>,
+    /// Gaussian splats
+    pub splats: Vec<Splats>,
+    /// Its animations (glTF `animations`), None without
+    pub rig: Option<Rig>,
+}
+
+impl Mesh {
+    /// The encoded image of a primitive and its media type
+    #[must_use]
+    pub fn image(&self, primitive: &Primitive) -> Option<(&[u8], &str)> {
+        let (bytes, mime) = self.images.get(primitive.image?)?;
+
+        Some((bytes, mime))
+    }
+}
+
+/// Chunk type of the JSON chunk of a glTF binary (`JSON` in ASCII)
+pub const JSON_CHUNK: usize = 0x4E4F_534A;
+/// Chunk type of the binary chunk of a glTF binary (`BIN\0` in ASCII)
+pub const BIN_CHUNK: usize = 0x004E_4942;
+
+/// The JSON and the binary chunk of a glTF binary (the binary empty without one)
+///
+/// # Errors
+///
+/// Not a glTF 2.0 binary, a chunk cut short, or a JSON chunk that does not parse
+pub fn parse_glb(bytes: &[u8]) -> Result<(Value, &[u8]), String> {
+    if bytes.get(..4) != Some(b"glTF") || u32_at(bytes, 4)? != 2 {
+        return Err("glTF 2.0 binary expected".into());
+    }
+
+    // The declared length bounds the chunks (trailing bytes are not part of it)
+    let bytes = &bytes[..u32_at(bytes, 8)?.min(bytes.len())];
+    let json_length = u32_at(bytes, 12)?;
+
+    if u32_at(bytes, 16)? != JSON_CHUNK {
+        return Err("glTF binary without its JSON chunk".into());
+    }
+
+    let text = slice(bytes, 20, json_length).ok_or("truncated glTF")?;
+    let json: Value = serde_json::from_slice(trim_padding(text)).map_err(|e| e.to_string())?;
+    let bin_start = 20 + json_length;
+    // The binary chunk, if any, comes second; another chunk type there is not it
+    let bin = match (u32_at(bytes, bin_start), u32_at(bytes, bin_start + 4)) {
+        (Ok(length), Ok(BIN_CHUNK)) => slice(bytes, bin_start + 8, length).ok_or("truncated glTF binary")?,
+        _ => &[],
+    };
+
+    Ok((json, bin))
+}
+
+/// Decodes a glTF binary into a mesh, its scene walked from `root` (the caller's axes and place). Its Draco primitives
+/// are decoded beforehand by the caller (`Gltf::draco_requests`) and passed in `draco`, its SPZ streams inflated
+/// (`Gltf::spz_requests`) and passed in `spz`
+///
+/// # Errors
+///
+/// Not a glTF 2.0 binary, or one that does not decode (as `Gltf::mesh`)
+pub fn decode(bytes: &[u8], root: &DMat4, draco: &[draco::Geometry], spz: &[Inflated]) -> Result<Mesh, String> {
+    let (json, bin) = parse_glb(bytes)?;
+
+    Gltf::new(&json, bin, draco, spz).mesh(root)
+}
+
+/// The corners of the bounds of positions, None if there is none (or one is not finite)
+#[must_use]
+pub fn bounds(positions: &[DVec3]) -> Option<[DVec3; 2]> {
+    let (mut min, mut max) = (DVec3::INFINITY, DVec3::NEG_INFINITY);
+
+    for p in positions {
+        min = min.min(*p);
+        max = max.max(*p);
+    }
+
+    (min.is_finite() && max.is_finite()).then_some([min, max])
+}
+
+/// The center of the bounds of positions, None if there is none (or one is not finite)
+#[must_use]
+pub fn center(positions: &[DVec3]) -> Option<DVec3> {
+    bounds(positions).map(|[min, max]| (min + max) / 2.0)
+}
+
+/// Positions relative to an anchor, in f32
+#[must_use]
+pub fn relative(positions: &[DVec3], anchor: DVec3) -> Vec<f32> {
+    positions
+        .iter()
+        .flat_map(|p| (*p - anchor).as_vec3().to_array())
+        .collect()
+}
+
+/// Colors given as floats, three or four a point (0-1, or 0-255 when one passes 1), as bytes; white when they are not
+/// three or four a point
+#[must_use]
+pub fn float_colors(colors: &[f32], count: usize) -> Vec<[u8; 4]> {
+    let components = colors.len().checked_div(count).unwrap_or(3);
+    let scale = if colors.iter().any(|&c| c > 1.0) { 1.0 } else { 255.0 };
+    let byte = |c: f32| (c * scale).round().clamp(0.0, 255.0) as u8;
+
+    if !(3..=4).contains(&components) {
+        return vec![[255; 4]; count];
+    }
+
+    colors
+        .chunks_exact(components)
+        .map(|c| [byte(c[0]), byte(c[1]), byte(c[2]), c.get(3).map_or(255, |&a| byte(a))])
+        .collect()
+}
+
 /// The weights at rest of the `count` morph targets of a node's mesh: the node's, else the mesh's, else zeros (glTF)
 fn morph_weights(node: &Value, mesh: &Value, count: usize) -> Vec<f32> {
     let given = node["weights"].as_array().or(mesh["weights"].as_array());
@@ -29,12 +221,8 @@ fn morph_weights(node: &Value, mesh: &Value, count: usize) -> Vec<f32> {
         .collect()
 }
 
-pub(super) fn index(v: &Value) -> Option<usize> {
-    v.as_u64().and_then(|n| usize::try_from(n).ok())
-}
-
 /// A byte offset: 0 when absent, an error when invalid
-pub(super) fn offset(v: &Value) -> Result<usize, String> {
+pub(crate) fn offset(v: &Value) -> Result<usize, String> {
     if v.is_null() {
         return Ok(0);
     }
@@ -59,7 +247,7 @@ fn triangles(indices: &[u32], fan: bool) -> Vec<u32> {
 }
 
 /// The extension of the Draco-compressed primitives
-pub(super) const DRACO: &str = "KHR_draco_mesh_compression";
+pub const DRACO: &str = "KHR_draco_mesh_compression";
 
 /// Whether a primitive is Draco-compressed (its geometry decoded by the caller, its attributes the decoder's)
 fn is_draco(primitive: &Value) -> bool {
@@ -73,7 +261,7 @@ fn material<'a>(json: &'a Value, primitive: &Value) -> &'a Value {
 
 /// Texture coordinate set of the base color texture of a primitive (`texCoord`, overridden by
 /// `KHR_texture_transform`)
-pub(super) fn uv_set(json: &Value, primitive: &Value) -> u64 {
+fn uv_set(json: &Value, primitive: &Value) -> u64 {
     let base = &material(json, primitive)["pbrMetallicRoughness"]["baseColorTexture"];
 
     base["extensions"]["KHR_texture_transform"]["texCoord"]
@@ -134,97 +322,6 @@ fn numbers<const N: usize>(value: &Value, default: [f64; N]) -> Result<[f64; N],
     }
 }
 
-/// Decodes a glTF binary into a mesh: its scene walked from the roots through the node transforms, then
-/// `transform` · `rtc` · the y-up to z-up rotation (`y_up`), to ECEF. `draco`, `spz`: the Draco primitives decoded and
-/// the SPZ streams inflated by the caller; `batch`: the b3dm's batch table and its length, for the features'
-/// properties without a property table
-pub(super) fn decode_glb(
-    bytes: &[u8],
-    transform: &DMat4,
-    y_up: bool,
-    rtc: DVec3,
-    (draco, spz): (&[DracoGeometry], &[Inflated]),
-    batch: Option<&(Value, usize)>,
-) -> Result<Mesh, String> {
-    let (json, bin) = parse_glb(bytes)?;
-
-    check_extensions(&json)?;
-
-    // The legacy CESIUM_RTC (ContextCapture's exports): a center of the positions in the glTF itself, as RTC_CENTER
-    let rtc = rtc + cesium_rtc(&json);
-    let gltf = Gltf::new(&json, bin, draco, spz);
-    let to_world = *transform * DMat4::from_translation(rtc) * y_up_rotation(y_up);
-    // The nodes kept as a tree for the animations, if there are any
-    let mut out = Out {
-        #[cfg(feature = "animation")]
-        rig: json["animations"]
-            .as_array()
-            .is_some_and(|a| !a.is_empty())
-            .then(Builder::default),
-        ..Out::default()
-    };
-
-    for node in scene_roots(&json) {
-        gltf.node(node, (&to_world, None), &mut out, 0)?;
-    }
-
-    let anchor = anchor(&out).unwrap_or_else(|| transform.transform_point3(rtc));
-    #[cfg(feature = "animation")]
-    let rig = match out.rig {
-        Some(builder) => builder.finish(&to_world, anchor, gltf.clips()?),
-        None => None,
-    };
-    #[cfg(not(feature = "animation"))]
-    let rig = None;
-    let primitives = out
-        .triangles
-        .into_iter()
-        .map(|(mut primitive, world)| {
-            primitive.positions = relative(&world, anchor);
-            // A rig not made (too many joints): the model at rest
-            if rig.is_none() {
-                primitive.skin = None;
-            }
-
-            primitive
-        })
-        .collect();
-    let points = out
-        .points
-        .into_iter()
-        .map(|(mut points, world)| {
-            points.positions = relative(&world, anchor);
-
-            points
-        })
-        .collect();
-    let splats = out
-        .splats
-        .into_iter()
-        .map(|(mut splats, world)| {
-            splats.positions = relative(&world, anchor);
-
-            splats
-        })
-        .collect();
-    let properties = feature_properties(&gltf, batch)?;
-
-    Ok(Mesh {
-        anchor,
-        primitives,
-        images: gltf
-            .images
-            .into_inner()
-            .into_iter()
-            .map(|(_, bytes, mime)| (bytes, mime))
-            .collect(),
-        points,
-        splats,
-        properties,
-        rig,
-    })
-}
-
 /// An error if the glTF requires an extension this decoder does not handle (`SUPPORTED`)
 fn check_extensions(json: &Value) -> Result<(), String> {
     for required in json["extensionsRequired"].as_array().into_iter().flatten() {
@@ -236,14 +333,6 @@ fn check_extensions(json: &Value) -> Result<(), String> {
     }
 
     Ok(())
-}
-
-/// The center of `CESIUM_RTC` (ECEF metres), zero without it
-fn cesium_rtc(json: &Value) -> DVec3 {
-    let center = &json["extensions"]["CESIUM_RTC"]["center"];
-    let at = |i: usize| center[i].as_f64().unwrap_or(0.0);
-
-    DVec3::new(at(0), at(1), at(2))
 }
 
 /// The root nodes of the glTF's scene (`scene`, else the first); without scenes, the nodes no other node holds
@@ -282,22 +371,6 @@ fn anchor(out: &Out) -> Option<DVec3> {
         .collect();
 
     center(&corners)
-}
-
-/// The properties of the features: the property table of the first primitive with one (3D Tiles 1.1), else the
-/// b3dm's batch table, None without either
-fn feature_properties(gltf: &Gltf, batch: Option<&(Value, usize)>) -> Result<Option<Properties>, String> {
-    let table = gltf.json["meshes"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|m| m["primitives"].as_array().into_iter().flatten())
-        .find_map(|p| index(&p["extensions"]["EXT_mesh_features"]["featureIds"][0]["propertyTable"]));
-
-    match table {
-        Some(table) => super::metadata::property_table(gltf, table),
-        None => Ok(batch.and_then(|(table, count)| super::metadata::batch_table(table, *count))),
-    }
 }
 
 /// The primitives of the scene with their world positions: triangles, points, splats; the rig being made (a model
@@ -345,21 +418,21 @@ type Image = (usize, Rc<[u8]>, String);
 
 /// A glTF being decoded: its JSON and binary chunk, the buffer views, accessors and images read so far (each once
 /// however many primitives use it), and the budgets that bound a malicious file
-pub(super) struct Gltf<'a> {
+pub struct Gltf<'a> {
     /// The JSON chunk
-    pub(super) json: &'a Value,
+    pub json: &'a Value,
     /// The binary chunk (empty without)
     bin: &'a [u8],
     /// Draco primitives decoded by the caller
-    draco: &'a [DracoGeometry],
+    draco: &'a [draco::Geometry],
     /// SPZ streams inflated by the caller
     spz: &'a [Inflated],
     /// Buffer views decompressed so far (`EXT_meshopt_compression`)
     views: RefCell<HashMap<usize, Rc<[u8]>>>,
     /// Accessors read so far, by index (`floats`, `indices`)
-    pub(super) floats: RefCell<HashMap<usize, Rc<[f32]>>>,
+    floats: RefCell<HashMap<usize, Rc<[f32]>>>,
     /// Index accessors read so far, by index
-    pub(super) indices: RefCell<HashMap<usize, Rc<[u32]>>>,
+    indices: RefCell<HashMap<usize, Rc<[u32]>>>,
     /// Indices 0 to n - 1 of the primitives without indices, by n
     sequences: RefCell<HashMap<usize, Rc<[u32]>>>,
     /// Images used so far, in that order: their index in the glTF, bytes and media type
@@ -371,8 +444,162 @@ pub(super) struct Gltf<'a> {
 }
 
 impl<'a> Gltf<'a> {
-    /// A glTF from its chunks, nothing read yet, its node visits bounded by its node count
-    pub(super) fn new(json: &'a Value, bin: &'a [u8], draco: &'a [DracoGeometry], spz: &'a [Inflated]) -> Self {
+    /// The mesh of the glTF: its scene walked from its roots through the node transforms, then `root`
+    ///
+    /// # Errors
+    ///
+    /// The glTF requires an extension this decoder does not handle, or has bad accessors, views or nodes, Draco geometry
+    /// missing from the caller's, more values than `MAX_VALUES`…; the error says which
+    pub fn mesh(&self, root: &DMat4) -> Result<Mesh, String> {
+        check_extensions(self.json)?;
+
+        // The nodes kept as a tree for the animations, if there are any
+        let mut out = Out {
+            #[cfg(feature = "animation")]
+            rig: self.json["animations"]
+                .as_array()
+                .is_some_and(|a| !a.is_empty())
+                .then(Builder::default),
+            ..Out::default()
+        };
+
+        for node in scene_roots(self.json) {
+            self.node(node, (root, None), &mut out, 0)?;
+        }
+
+        let anchor = anchor(&out).unwrap_or_else(|| root.transform_point3(DVec3::ZERO));
+        #[cfg(feature = "animation")]
+        let rig = match out.rig {
+            Some(builder) => builder.finish(root, anchor, self.clips()?),
+            None => None,
+        };
+        #[cfg(not(feature = "animation"))]
+        let rig = None;
+        let primitives = out
+            .triangles
+            .into_iter()
+            .map(|(mut primitive, world)| {
+                primitive.positions = relative(&world, anchor);
+                // A rig not made (too many joints): the model at rest
+                if rig.is_none() {
+                    primitive.skin = None;
+                }
+
+                primitive
+            })
+            .collect();
+        let points = out
+            .points
+            .into_iter()
+            .map(|(mut points, world)| {
+                points.positions = relative(&world, anchor);
+
+                points
+            })
+            .collect();
+        let splats = out
+            .splats
+            .into_iter()
+            .map(|(mut splats, world)| {
+                splats.positions = relative(&world, anchor);
+
+                splats
+            })
+            .collect();
+
+        Ok(Mesh {
+            anchor,
+            primitives,
+            images: self
+                .images
+                .take()
+                .into_iter()
+                .map(|(_, bytes, mime)| (bytes, mime))
+                .collect(),
+            points,
+            splats,
+            rig,
+        })
+    }
+
+    /// The center of the `CESIUM_RTC` extension (`ContextCapture`'s exports: a center of the positions in the glTF
+    /// itself, in the caller's axes after its own rotation), zero without it
+    #[must_use]
+    pub fn cesium_rtc(&self) -> DVec3 {
+        let center = &self.json["extensions"]["CESIUM_RTC"]["center"];
+        let at = |i: usize| center[i].as_f64().unwrap_or(0.0);
+
+        DVec3::new(at(0), at(1), at(2))
+    }
+
+    /// The Draco-compressed primitives, to decode before `mesh` (empty when there are none)
+    ///
+    /// # Errors
+    ///
+    /// A Draco extension without its `bufferView` or its `POSITION` attribute, or whose view is out of the buffer
+    pub fn draco_requests(&self) -> Result<Vec<draco::Request>, String> {
+        let mut out = Vec::new();
+
+        for (mesh_index, mesh) in self.json["meshes"].as_array().into_iter().flatten().enumerate() {
+            for (primitive_index, primitive) in mesh["primitives"].as_array().into_iter().flatten().enumerate() {
+                let ext = &primitive["extensions"][DRACO];
+
+                if !ext.is_object() {
+                    continue;
+                }
+
+                let view = index(&ext["bufferView"]).ok_or("Draco extension without bufferView")?;
+                let attribute = |name: &str| ext["attributes"][name].as_u64().and_then(|v| u32::try_from(v).ok());
+                let points = primitive["mode"].as_u64() == Some(0);
+
+                out.push(draco::Request {
+                    mesh: mesh_index,
+                    primitive: primitive_index,
+                    data: self.view(view)?.to_vec(),
+                    position: attribute("POSITION").ok_or("Draco without POSITION")?,
+                    uv: if points {
+                        None
+                    } else {
+                        attribute(&format!("TEXCOORD_{}", uv_set(self.json, primitive)))
+                    },
+                    color: attribute("COLOR_0").filter(|_| points),
+                    normal: attribute("NORMAL").filter(|_| points),
+                    points,
+                });
+            }
+        }
+
+        Ok(out)
+    }
+
+    /// The SPZ streams of the splats (`KHR_gaussian_splatting_compression_spz_2`), gzip-compressed: to inflate before
+    /// `mesh` (empty when there are none)
+    ///
+    /// # Errors
+    ///
+    /// A stream whose view is out of the buffer
+    pub fn spz_requests(&self) -> Result<Vec<Inflated>, String> {
+        let mut out: Vec<Inflated> = Vec::new();
+
+        for mesh in self.json["meshes"].as_array().into_iter().flatten() {
+            for primitive in mesh["primitives"].as_array().into_iter().flatten() {
+                // Each view once, however many primitives share it
+                if let Some(view) = splats::spz_view(primitive).filter(|&v| out.iter().all(|i| i.view != v)) {
+                    out.push(Inflated {
+                        view,
+                        bytes: self.view(view)?.to_vec(),
+                    });
+                }
+            }
+        }
+
+        Ok(out)
+    }
+
+    /// A glTF from its chunks (`parse_glb`), nothing read yet, its node visits bounded by its node count; `draco`, `spz`:
+    /// its Draco primitives decoded and its SPZ streams inflated by the caller
+    #[must_use]
+    pub fn new(json: &'a Value, bin: &'a [u8], draco: &'a [draco::Geometry], spz: &'a [Inflated]) -> Self {
         let nodes = json["nodes"].as_array().map_or(0, Vec::len);
 
         Self {
@@ -390,8 +617,12 @@ impl<'a> Gltf<'a> {
         }
     }
 
-    /// Takes `count` values from the tile's budget, before they are handed over: an error past `MAX_VALUES`
-    pub(super) fn spend(&self, count: usize) -> Result<(), String> {
+    /// Takes `count` values from the file's budget, before they are handed over
+    ///
+    /// # Errors
+    ///
+    /// Past `MAX_VALUES` in all
+    pub fn spend(&self, count: usize) -> Result<(), String> {
         let left = self.within(count)?;
 
         self.values.set(left);
@@ -400,11 +631,11 @@ impl<'a> Gltf<'a> {
     }
 
     /// The budget left after `count` values, an error if they do not fit (nothing spent)
-    pub(super) fn within(&self, count: usize) -> Result<usize, String> {
+    fn within(&self, count: usize) -> Result<usize, String> {
         self.values
             .get()
             .checked_sub(count)
-            .ok_or_else(|| "glTF tile too large".into())
+            .ok_or_else(|| "glTF too large".into())
     }
 
     /// Walks node `index` and its children (depth-first), pushing the primitives of their meshes to `out` in world
@@ -862,7 +1093,7 @@ impl<'a> Gltf<'a> {
         let base = if colors.is_empty() {
             vec![[255; 4]; count]
         } else {
-            super::pnts::float_colors(&colors, count)
+            float_colors(&colors, count)
         };
         let colors = base
             .into_iter()
@@ -898,7 +1129,7 @@ impl<'a> Gltf<'a> {
     }
 
     /// The geometry the caller's Draco decoder made for primitive `key` (its mesh and its index there)
-    fn draco_geometry(&self, (mesh, index): (usize, usize)) -> Result<&DracoGeometry, String> {
+    fn draco_geometry(&self, (mesh, index): (usize, usize)) -> Result<&draco::Geometry, String> {
         self.draco
             .iter()
             .find(|g| g.mesh == mesh && g.primitive == index)
@@ -920,7 +1151,11 @@ impl<'a> Gltf<'a> {
     }
 
     /// The bytes of a buffer view: a slice of the binary chunk, or decompressed (`EXT_meshopt_compression`)
-    pub(super) fn view(&self, index: usize) -> Result<Rc<[u8]>, String> {
+    ///
+    /// # Errors
+    ///
+    /// A view outside the binary chunk, or meshopt data that does not decode
+    pub fn view(&self, index: usize) -> Result<Rc<[u8]>, String> {
         if let Some(view) = self.views.borrow().get(&index) {
             return Ok(view.clone());
         }
@@ -985,12 +1220,58 @@ impl<'a> Gltf<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{f32s, triangle, vertex};
     use super::*;
     use serde_json::json;
 
+    /// A glTF binary of `json` and `bin`, each padded to four bytes
+    pub(crate) fn glb(json: &Value, bin: &[u8]) -> Vec<u8> {
+        let mut text = serde_json::to_vec(json).unwrap();
+
+        while !text.len().is_multiple_of(4) {
+            text.push(b' ');
+        }
+
+        let mut bin = bin.to_vec();
+
+        while !bin.len().is_multiple_of(4) {
+            bin.push(0);
+        }
+
+        let total = 20 + text.len() + if bin.is_empty() { 0 } else { 8 + bin.len() };
+        let mut out = Vec::new();
+
+        for v in [0x4654_6C67, 2, total, text.len(), JSON_CHUNK] {
+            out.extend((v as u32).to_le_bytes());
+        }
+        out.extend(text);
+        if !bin.is_empty() {
+            out.extend((bin.len() as u32).to_le_bytes());
+            out.extend((BIN_CHUNK as u32).to_le_bytes());
+            out.extend(bin);
+        }
+
+        out
+    }
+
+    /// Little-endian bytes of f32 values
+    pub(crate) fn f32s(values: &[f32]) -> Vec<u8> {
+        values.iter().flat_map(|v| v.to_le_bytes()).collect()
+    }
+
+    /// One triangle: positions (x, y, z) then uv in a buffer, its accessors and node given by `json`
+    pub(crate) fn triangle(json: &Value, bin: &[u8]) -> Result<Mesh, String> {
+        decode(&glb(json, bin), &DMat4::IDENTITY, &[], &[])
+    }
+
+    /// Vertex `i` of the first primitive, in the root's axes
+    pub(crate) fn vertex(mesh: &Mesh, i: usize) -> DVec3 {
+        let p = &mesh.primitives[0].positions[i * 3..i * 3 + 3];
+
+        mesh.anchor + DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2]))
+    }
+
     #[test]
-    fn cesium_rtc_centers_the_positions() {
+    fn cesium_rtc_is_read_for_the_caller() {
         // ContextCapture's tiles: required CESIUM_RTC, the positions around its center
         let bin = f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
         let json = json!({
@@ -1004,9 +1285,12 @@ mod tests {
             "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
             "nodes": [{"mesh": 0}]
         });
-        let mesh = triangle(&json, &bin).unwrap();
+        let (json, bin) = parse_glb(&glb(&json, &bin)).map(|(j, b)| (j, b.to_vec())).unwrap();
+        let gltf = Gltf::new(&json, &bin, &[], &[]);
 
-        assert!((vertex(&mesh, 1) - DVec3::new(4_190_238.0, 567_154.0, 4_759_047.0)).length() < 1e-6);
+        assert_eq!(gltf.cesium_rtc(), DVec3::new(4_190_237.0, 567_154.0, 4_759_047.0));
+        // Required, it does not stop the decoding: the positions as stored, the center the caller's
+        assert!((vertex(&gltf.mesh(&DMat4::IDENTITY).unwrap(), 1) - DVec3::X).length() < 1e-6);
     }
 
     #[test]
@@ -1219,72 +1503,6 @@ mod tests {
         assert_eq!(mesh.image(b).unwrap(), (&[0xFF, 0xD8, 0xFF, 0xE0][..], "image/jpeg"));
     }
 
-    /// A helix of 2000 colored points with normals (mode 0), as written and compressed by gltfpack (meshopt,
-    /// quantized positions and normals)
-    #[test]
-    fn point_primitives_keep_their_colors_and_normals() {
-        let plain = super::super::decode(
-            include_bytes!("../../data/helix_points.glb"),
-            &DMat4::IDENTITY,
-            false,
-            &[],
-            &[],
-        )
-        .unwrap();
-
-        assert!(plain.primitives.is_empty());
-
-        let p = &plain.points[0];
-
-        assert_eq!((p.positions.len(), p.colors.len(), p.normals.len()), (6000, 2000, 2000));
-
-        let at = |mesh: &Mesh, i: usize| {
-            let q = &mesh.points[0].positions[i * 3..i * 3 + 3];
-
-            mesh.anchor + DVec3::new(f64::from(q[0]), f64::from(q[1]), f64::from(q[2]))
-        };
-
-        // The node's translation applied: the first point at (110, 0, 0)
-        assert!((at(&plain, 0) - DVec3::new(110.0, 0.0, 0.0)).length() < 1e-4);
-        assert_eq!(p.colors[0], [254, 0, 200, 255]);
-        assert!((DVec3::from(p.normals[0].map(f64::from)) - DVec3::X).length() < 1e-6);
-
-        let packed = super::super::decode(
-            include_bytes!("../../data/helix_points_meshopt.glb"),
-            &DMat4::IDENTITY,
-            false,
-            &[],
-            &[],
-        )
-        .unwrap();
-        let q = &packed.points[0];
-
-        assert_eq!(q.colors.len(), 2000);
-
-        // gltfpack reorders the points: each has its counterpart within 2 mm (14-bit positions over 30 m), with its
-        // color and its normal (8 bits)
-        for i in (0..2000).step_by(37) {
-            let target = at(&packed, i);
-            let j = (0..2000)
-                .min_by(|&a, &b| {
-                    (at(&plain, a) - target)
-                        .length()
-                        .total_cmp(&(at(&plain, b) - target).length())
-                })
-                .unwrap();
-
-            assert!((at(&plain, j) - target).length() < 2e-3, "{i}");
-            assert_eq!(q.colors[i], p.colors[j]);
-
-            let (a, b) = (
-                DVec3::from(p.normals[j].map(f64::from)),
-                DVec3::from(q.normals[i].map(f64::from)),
-            );
-
-            assert!(a.dot(b) > 0.999, "{i}");
-        }
-    }
-
     #[test]
     fn point_colors_take_the_base_color() {
         let bin = f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
@@ -1333,19 +1551,22 @@ mod tests {
             }}]}],
             "nodes": [{"mesh": 0}]
         });
-        let bytes = super::super::tests::glb(&json, &bin);
-        let requests = super::super::draco_requests(&bytes).unwrap();
+        let bytes = glb(&json, &bin);
+        let requests = {
+            let (json, bin) = parse_glb(&bytes).unwrap();
+            Gltf::new(&json, bin, &[], &[]).draco_requests().unwrap()
+        };
         let r = &requests[0];
 
         assert!(r.points);
         assert_eq!((r.position, r.color, r.normal, r.uv), (3, Some(5), None, None));
 
-        let geometry = DracoGeometry {
+        let geometry = draco::Geometry {
             positions: vec![0.0, 0.0, 0.0, 2.0, 0.0, 0.0],
             colors: vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
-            ..DracoGeometry::default()
+            ..draco::Geometry::default()
         };
-        let mesh = super::super::decode(&bytes, &DMat4::IDENTITY, false, &[geometry], &[]).unwrap();
+        let mesh = decode(&bytes, &DMat4::IDENTITY, &[geometry], &[]).unwrap();
 
         assert_eq!(mesh.points[0].colors, [[255, 0, 0, 255], [0, 255, 0, 255]]);
         assert!((mesh.anchor - DVec3::X).length() < 1e-9);
@@ -1363,14 +1584,12 @@ mod tests {
             "meshes": [{"primitives": primitives}],
             "nodes": nodes
         });
-        let bytes = super::super::tests::glb(&json, &[]);
+        let bytes = glb(&json, &[]);
 
         assert!(bytes.len() < 4096);
         assert_eq!(
-            super::super::decode(&bytes, &DMat4::IDENTITY, false, &[], &[])
-                .err()
-                .as_deref(),
-            Some("glTF tile too large")
+            decode(&bytes, &DMat4::IDENTITY, &[], &[]).err().as_deref(),
+            Some("glTF too large")
         );
 
         // The same accessor once fits
@@ -1382,6 +1601,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "animation")]
     fn morph_targets_follow_their_weights_or_rest_at_theirs() {
         // A triangle whose third vertex a target raises a metre along z; its mesh's weight at rest a quarter; a clip
         // taking the weight from 0 to 1 over a second
@@ -1422,9 +1642,9 @@ mod tests {
         // The positions at rest, the target's offset kept for the engine; its weight at the clip's time
         assert!((vertex(&mesh, 2) - vertex(&mesh, 0) - DVec3::Y).length() < 1e-6);
         assert_eq!(morph.offsets, vec![vec![0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]]);
-        rig.weights(None, 0.0, &mut weights);
+        crate::scene::rig::weights(rig, None, 0.0, &mut weights);
         assert_eq!(weights[morph.set as usize], vec![0.25]);
-        rig.weights(Some(0), 0.5, &mut weights);
+        crate::scene::rig::weights(rig, Some(0), 0.5, &mut weights);
         assert_eq!(weights[morph.set as usize], vec![0.5]);
 
         // Without animations: the weight at rest applied to the positions, no targets kept
@@ -1505,9 +1725,9 @@ mod tests {
         assert_eq!(rig.joints(), 2);
         assert_eq!(skin[2].0[0], 1);
         // At rest, nothing moves; a quarter turn about the root: its vertex stays, the third goes √2 away
-        rig.pose(None, 0.0, &mut palette);
+        crate::scene::rig::pose(rig, None, 0.0, &mut palette);
         assert!((0..3).all(|i| posed(&palette, i).length() < 1e-5));
-        rig.pose(rig.clip("Turn"), 1.0, &mut palette);
+        crate::scene::rig::pose(rig, rig.clip("Turn"), 1.0, &mut palette);
         assert!(posed(&palette, 0).length() < 1e-5);
         assert!((posed(&palette, 2).length() - std::f32::consts::SQRT_2).abs() < 1e-4);
 

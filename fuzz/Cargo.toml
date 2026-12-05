@@ -15,6 +15,7 @@ libfuzzer-sys = "0.4"
 arbitrary = { version = "1", features = ["derive"] }
 glam = "0.34"
 isard-core = { path = "../legacy/crates/core" }
+isard-graphic-engine = { path = "../crates/technique/graphic-engine" }
 isard-layers = { path = "../crates/domain/layers" }
 tiles3d = { package = "isard-tiles3d", path = "../legacy/crates/tiles3d", features = ["sog"] }
 lidar = { package = "isard-lidar", path = "../legacy/crates/lidar" }

@@ -12,7 +12,8 @@
 
 use crate::Args;
 use flate2::{Compression, write::GzEncoder};
-use isard_tiles3d::decode::{StoredSplats, read_sog, splats_core};
+use isard_graphic_engine::formats::gltf::splats;
+use isard_tiles3d::decode::{read_sog, splats_core};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -92,7 +93,7 @@ fn multiply(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
 }
 
 /// The scene's splats turned z up (`up`: its own up axis) and scaled to metres
-fn to_frame(stored: StoredSplats, up: &str, scale: f32) -> Frame {
+fn to_frame(stored: splats::Stored, up: &str, scale: f32) -> Frame {
     // A quarter turn about x: y up to z up (+), y down to z up (−)
     let angle = match up {
         "y" => std::f32::consts::FRAC_PI_2,
@@ -664,7 +665,8 @@ mod tests {
     use super::*;
     use flate2::read::GzDecoder;
     use glam::DMat4;
-    use isard_tiles3d::decode::{Inflated, decode, spz_requests};
+    use isard_graphic_engine::formats::gltf::Inflated;
+    use isard_tiles3d::decode::{decode, spz_requests};
     use std::io::Read;
 
     /// The SPZ streams of a tile, inflated as the page does

@@ -1,5 +1,6 @@
-//! 3D Tiles: the tileset tree and its traversal, the decoding of b3dm / glb content (meshopt, quantization; Draco
-//! and KTX2 are decoded by the official modules in the workers and handed over), their vertices for the GPU (the
+//! 3D Tiles: the tileset tree and its traversal, the decoding of b3dm / pnts / i3dm / cmpt / glb content (the glTF read
+//! by `isard_graphic_engine::formats`, Draco and KTX2 decoded by its modules in the workers and handed over), their
+//! vertices for the GPU (the
 //! tiles' loading state is `isard_core::loading`). No GPU, no I/O: tested natively.
 //!
 //! - `js` (feature `js`): the features' properties as JavaScript, for the engines
@@ -8,15 +9,11 @@
 
 #![forbid(unsafe_code)]
 
-mod bytes;
 pub mod decode;
 pub mod fade;
 #[cfg(feature = "js")]
 pub mod js;
 #[cfg(feature = "module")]
 mod module;
-pub mod texture;
 pub mod tileset;
 pub mod vertices;
-
-pub use decode::meshopt;

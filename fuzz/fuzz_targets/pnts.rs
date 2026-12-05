@@ -4,7 +4,8 @@
 
 use glam::DMat4;
 use libfuzzer_sys::fuzz_target;
-use tiles3d::decode::{DracoGeometry, decode, draco_requests};
+use isard_graphic_engine::formats::draco;
+use tiles3d::decode::{decode, draco_requests};
 
 fuzz_target!(|data: &[u8]| {
     let transform = DMat4::from_translation(glam::DVec3::new(1_215_012.0, -4_736_313.0, 4_081_605.0));
@@ -14,11 +15,11 @@ fuzz_target!(|data: &[u8]| {
     {
         // A stand-in geometry, its counts from the input's length: consistent with the tile or not
         let n = data.len() % 64;
-        let geometry = DracoGeometry {
+        let geometry = draco::Geometry {
             positions: vec![1.0; n * 3],
             colors: vec![0.5; n * (3 + data.len() % 2)],
             normals: vec![0.0; n * 3],
-            ..DracoGeometry::default()
+            ..draco::Geometry::default()
         };
         let _ = decode(data, &DMat4::IDENTITY, true, &[geometry], &[]);
     }

@@ -4,6 +4,8 @@
 
 use crate::decode;
 use glam::DMat4;
+use isard_graphic_engine::formats::gltf::{Inflated, Primitive};
+use isard_graphic_engine::formats::{draco, texture};
 use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint8Array, Uint16Array, Uint32Array};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -231,11 +233,11 @@ pub fn spz_requests(bytes: &[u8]) -> Result<Array, JsValue> {
 #[wasm_bindgen(js_name = compressImage, unchecked_return_type = "CompressedTexture | undefined")]
 pub fn compress_image(pixels: &[u8], width: u32, height: u32, format: u32) -> Result<JsValue, JsValue> {
     let block = match format {
-        0x83f0 => crate::texture::Block::Bc1,
-        0x9274 => crate::texture::Block::Etc1,
+        0x83f0 => texture::Block::Bc1,
+        0x9274 => texture::Block::Etc1,
         _ => return Err(JsValue::from_str("compressImage: BC1 or ETC2 RGB only")),
     };
-    let Some(levels) = crate::texture::compress(pixels, width, height, block) else {
+    let Some(levels) = texture::compress(pixels, width, height, block) else {
         return Ok(JsValue::UNDEFINED);
     };
     let (texture, out) = (Object::new(), Array::new());
@@ -256,7 +258,7 @@ pub fn compress_image(pixels: &[u8], width: u32, height: u32, format: u32) -> Re
 }
 
 /// The SPZ streams inflated in JavaScript: `{ view, data }`
-fn inflated(value: &JsValue) -> Result<Vec<decode::Inflated>, JsValue> {
+fn inflated(value: &JsValue) -> Result<Vec<Inflated>, JsValue> {
     if value.is_undefined() || value.is_null() {
         return Ok(Vec::new());
     }
@@ -269,7 +271,7 @@ fn inflated(value: &JsValue) -> Result<Vec<decode::Inflated>, JsValue> {
                 .ok_or("inflated stream without view")?;
             let data = Reflect::get(&stream, &"data".into())?.dyn_into::<Uint8Array>()?;
 
-            Ok(decode::Inflated {
+            Ok(Inflated {
                 view: view as usize,
                 bytes: data.to_vec(),
             })
@@ -278,7 +280,7 @@ fn inflated(value: &JsValue) -> Result<Vec<decode::Inflated>, JsValue> {
 }
 
 /// Draco geometries handed over from JavaScript
-fn draco_geometries(value: &JsValue) -> Result<Vec<decode::DracoGeometry>, JsValue> {
+fn draco_geometries(value: &JsValue) -> Result<Vec<draco::Geometry>, JsValue> {
     if value.is_undefined() || value.is_null() {
         return Ok(Vec::new());
     }
@@ -308,7 +310,7 @@ fn draco_geometries(value: &JsValue) -> Result<Vec<decode::DracoGeometry>, JsVal
                 indices.dyn_into::<Uint32Array>()?.to_vec()
             };
 
-            Ok(decode::DracoGeometry {
+            Ok(draco::Geometry {
                 mesh: number(&geometry, "mesh").ok_or("Draco geometry without mesh")?,
                 primitive: number(&geometry, "primitive").ok_or("Draco geometry without primitive")?,
                 positions: floats("positions"),
@@ -338,13 +340,13 @@ pub fn transcode_ktx2(
     #[wasm_bindgen(unchecked_param_type = "TextureFormats")] formats: &JsValue,
 ) -> Result<Object, JsValue> {
     let has = |name: &str| js_sys::Reflect::get(formats, &name.into()).is_ok_and(|v| v.is_truthy());
-    let formats = crate::texture::ktx2::Formats {
+    let formats = isard_graphic_engine::formats::ktx2::Formats {
         astc: has("astc"),
         bptc: has("bptc"),
         etc: has("etc"),
         s3tc: has("s3tc"),
     };
-    let transcoded = crate::texture::ktx2::transcode(bytes, formats)?;
+    let transcoded = isard_graphic_engine::formats::ktx2::transcode(bytes, formats)?;
     let out = Object::new();
     let levels = Array::new();
 
@@ -356,7 +358,7 @@ pub fn transcode_ktx2(
         set(&object, "data", &Uint8Array::from(&level.data[..]))?;
         levels.push(&object);
     }
-    set(&out, "format", &transcoded.format.into())?;
+    set(&out, "format", &gl_format(transcoded.format).into())?;
     set(&out, "levels", &levels)?;
 
     Ok(out)
@@ -378,7 +380,7 @@ pub fn decode_tile(
     let geometry = if geometry.is_empty() {
         decode::draco_requests(bytes)?
             .iter()
-            .map(decode::decode_draco)
+            .map(draco::decode)
             .collect::<Result<Vec<_>, _>>()?
     } else {
         geometry
@@ -436,6 +438,29 @@ pub fn decode_tile(
     Ok(out)
 }
 
+/// The WebGL internal format of a transcoded format, as the page's `CompressedTexture::format` takes it
+#[cfg(feature = "basis")]
+const fn gl_format(format: isard_rhi::memory::BlockFormat) -> u32 {
+    use isard_rhi::memory::BlockFormat as Format;
+
+    match format {
+        // COMPRESSED_RGBA_ASTC_4x4_KHR
+        Format::Astc4x4 => 0x93b0,
+        // COMPRESSED_RGBA_BPTC_UNORM
+        Format::Bc7 => 0x8e8c,
+        // COMPRESSED_RGBA8_ETC2_EAC
+        Format::Etc2Rgba => 0x9278,
+        // COMPRESSED_RGB8_ETC2
+        Format::Etc2Rgb => 0x9274,
+        // COMPRESSED_RGBA_S3TC_DXT5_EXT
+        Format::Bc3 => 0x83f3,
+        // COMPRESSED_RGB_S3TC_DXT1_EXT
+        Format::Bc1 => 0x83f0,
+        // RGBA8
+        Format::Rgba8 => 0x8058,
+    }
+}
+
 /// Sets a property of a JavaScript object
 fn set(target: &Object, key: &str, value: &JsValue) -> Result<bool, JsValue> {
     Reflect::set(target, &JsValue::from_str(key), value)
@@ -445,7 +470,7 @@ fn set(target: &Object, key: &str, value: &JsValue) -> Result<bool, JsValue> {
 /// vertices quantized in `quantization`'s box when given
 fn primitive_object(
     mesh: &decode::Mesh,
-    primitive: &decode::Primitive,
+    primitive: &Primitive,
     images: &[Uint8Array],
     quantization: Option<&crate::vertices::Quantization>,
 ) -> Result<Object, JsValue> {
@@ -464,7 +489,10 @@ fn primitive_object(
         None => set(&out, "indices", &Uint32Array::from(&primitive.indices[..]))?,
     };
 
-    if let (Some(image), Some((_, mime))) = (primitive.image.and_then(|i| images.get(i)), mesh.image(primitive)) {
+    if let (Some(image), Some((_, mime))) = (
+        primitive.image.and_then(|i| images.get(i)),
+        primitive.image.and_then(|i| mesh.images.get(i)),
+    ) {
         set(&out, "image", image)?;
         set(&out, "mime", &JsValue::from_str(mime))?;
     }

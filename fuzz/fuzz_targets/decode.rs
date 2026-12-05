@@ -13,7 +13,7 @@ fuzz_target!(|data: &[u8]| {
     let transform = DMat4::from_translation(glam::DVec3::new(4_045_000.0, 212_000.0, 4_910_000.0));
     let y_up = data.len() % 2 == 0;
     let streams: Vec<_> = (0..4)
-        .map(|view| tiles3d::decode::Inflated {
+        .map(|view| isard_graphic_engine::formats::gltf::Inflated {
             view,
             bytes: data.to_vec(),
         })

@@ -930,12 +930,16 @@ dependencies = [
 name = "isard-graphic-engine"
 version = "2.38.1"
 dependencies = [
+ "basisu",
  "bytemuck",
+ "criterion",
+ "draco-core",
  "earcut",
  "glam",
  "isard-data",
  "isard-rhi",
  "naga",
+ "serde_json",
  "wgpu-naga-bridge",
  "wgpu-types",
 ]
@@ -1087,15 +1091,15 @@ dependencies = [
 name = "isard-tiles3d"
 version = "2.38.1"
 dependencies = [
- "basisu",
  "criterion",
- "draco-core",
  "flate2",
  "glam",
  "image-webp",
  "isard-core",
  "isard-geodesy",
+ "isard-graphic-engine",
  "isard-lidar",
+ "isard-rhi",
  "js-sys",
  "serde",
  "serde_json",

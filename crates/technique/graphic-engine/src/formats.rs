@@ -1,6 +1,19 @@
-//! The generic binary formats: each read without giving a map's meaning to what it holds. The formats that carry a
-//! map's data (MVT, COPC, `tileset.json`) are read in the domain, on top of these.
+//! The generic formats: each read without giving a map's meaning to what it holds. The formats that carry a map's data
+//! (MVT, COPC, `tileset.json`, the 3D Tiles containers) are read in the domain, on top of these.
 //!
+//! - `bytes`: bytes read within bounds (little-endian numbers, slices, a JSON chunk's padding)
+//! - `draco`: Draco-compressed geometry, what is asked and what comes back; decoded in Rust with the feature `draco`
+//! - `gltf`: glTF 2.0 binaries read into meshes (triangles, points, splats, the animations' rig)
+//! - `ktx2`: KTX2 (Basis Universal) images transcoded to a format the GPU reads (feature `ktx2`)
+//! - `meshopt`: the buffer views of `EXT_meshopt_compression` decompressed
 //! - `protobuf`: the protobuf wire format, field by field (read by the vector tiles and the glyphs)
+//! - `texture`: opaque images compressed to BC1 or ETC1 with their mip levels
 
+pub mod bytes;
+pub mod draco;
+pub mod gltf;
+#[cfg(feature = "ktx2")]
+pub mod ktx2;
+pub mod meshopt;
 pub mod protobuf;
+pub mod texture;

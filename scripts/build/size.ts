@@ -198,7 +198,8 @@ export const BUDGETS = {
   // 99.5 a 3D Tiles tile's opaque images compressed in the workers, BC1 or ETC1 (`texture`, #427)                      +4.9
   // 98.5 lowered: the WebGL2 fallback's splats no longer sorted in the workers (`SplatCenters` gone, 98.0 KB
   //      measured)                                                                                        -1.0
-  'isard_tiles3d_bg.wasm': 98.5,
+  // 107  its glTF, meshopt, Draco and KTX2 reading moved to isard-graphic-engine::formats (102.0 KB measured)      +8.5
+  'isard_tiles3d_bg.wasm': 107,
   /** The SOG module (the 3D Tiles module with SOG splats' lossless WebP decoded: `addSplats`), loaded by the decoding
    * workers with the first SOG file only */
   // 136 set with SOG files (`addSplats`): the 3D Tiles module, image-webp (60 KB of it), the pieces cut
@@ -211,7 +212,8 @@ export const BUDGETS = {
   // 159.2 the 3D Tiles module's vertices quantized (`Quantization`, #426)                                              +0.8
   // 163.8 the 3D Tiles module's opaque images compressed (`texture`, #427)                                            +4.6
   // 162.9 lowered: the 3D Tiles module's `SplatCenters` gone with the WebGL2 fallback (162.4 KB measured)        -0.9
-  'isard_sog_bg.wasm': 162.9,
+  // 175.8 the 3D Tiles module's glTF reading moved to isard-graphic-engine::formats (167.4 KB measured)       +12.9
+  'isard_sog_bg.wasm': 175.8,
   /** The Draco module (the 3D Tiles module with Draco geometry decoded: draco-core), loaded by the decoding workers with
    * the first tile of Draco geometry, in place of Google's decoder (gstatic.com) */
   // 199.1 set with the module: 189.6 KB measured, the 3D Tiles module's 99.4 and draco-core's

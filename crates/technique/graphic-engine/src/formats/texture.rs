@@ -1,13 +1,10 @@
-//! A tile's image compressed for the GPU in the decoding workers: a JPEG or PNG decoded to RGBA8 takes 4 bytes a
+//! An image compressed for the GPU (in the decoding workers on the page): a JPEG or PNG decoded to RGBA8 takes 4 bytes a
 //! pixel and a third more for its mipmaps; in BC1 (desktops) or ETC1 (phones, read as ETC2 RGB) half a byte. Its mip
 //! levels made here, by halving (the mean of each 2 × 2 pixels), then each compressed: the GPU cannot make the
 //! mipmaps of a compressed texture.
 //!
 //! An opaque image only (a photomesh's): one with transparent pixels keeps RGBA8 (BC1's punch-through alpha would cut
 //! its edges, ETC1 has none), as one whose sides are not multiples of 4 (the GPU's blocks).
-
-#[cfg(feature = "basis")]
-pub mod ktx2;
 
 /// A compressed format of 4 × 4 blocks of 8 bytes
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

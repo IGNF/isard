@@ -1,16 +1,13 @@
 //! A 3D tile's or a model's image made an image of the GPU's memory, as the page's decoding workers make it: a KTX2
-//! (Basis Universal) image transcoded to the best format the GPU reads (feature `basis`, `tiles3d::texture::ktx2`), an
-//! opaque image compressed in BC1 or ETC1 when asked (`tiles3d::texture::compress`: a 3D Tiles layer's photomesh), else
+//! (Basis Universal) image transcoded to the best format the GPU reads (feature `basis`, `isard_graphic_engine::formats::ktx2`), an
+//! opaque image compressed in BC1 or ETC1 when asked (`isard_graphic_engine::formats::texture::compress`: a 3D Tiles layer's photomesh), else
 //! RGBA8 mipmapped. The same in every backend: a tile shows alike in wgpu's and Metal's.
 
+use isard_graphic_engine::formats::texture;
 use isard_rhi::memory::{BlockFormat, Gpu, Image, ImageLevel};
 
 /// An image given whole, its levels made here
-fn compressed(
-    gpu: &dyn Gpu,
-    format: BlockFormat,
-    levels: &[tiles3d::texture::Level],
-) -> Result<(Image, usize), String> {
+fn compressed(gpu: &dyn Gpu, format: BlockFormat, levels: &[texture::Level]) -> Result<(Image, usize), String> {
     let given: Vec<ImageLevel<'_>> = levels
         .iter()
         .map(|level| ImageLevel {
@@ -40,16 +37,16 @@ pub fn decoded(
 ) -> Result<(Image, usize), String> {
     let formats = gpu.block_formats();
     let block = if formats.s3tc {
-        Some((tiles3d::texture::Block::Bc1, BlockFormat::Bc1))
+        Some((texture::Block::Bc1, BlockFormat::Bc1))
     } else if formats.etc {
-        Some((tiles3d::texture::Block::Etc1, BlockFormat::Etc2Rgb))
+        Some((texture::Block::Etc1, BlockFormat::Etc2Rgb))
     } else {
         None
     };
 
     if compress
         && let Some((block, format)) = block
-        && let Some(levels) = tiles3d::texture::compress(rgba, width, height, block)
+        && let Some(levels) = texture::compress(rgba, width, height, block)
     {
         return compressed(gpu, format, &levels);
     }
@@ -69,17 +66,17 @@ pub fn decoded(
 /// Not a KTX2 file Basis Universal transcodes, or the GPU cannot make it
 #[cfg(feature = "basis")]
 pub fn ktx2(gpu: &dyn Gpu, bytes: &[u8]) -> Result<(Image, usize), String> {
+    use isard_graphic_engine::formats::ktx2::{Formats, transcode};
+
     let formats = gpu.block_formats();
-    let transcoded = tiles3d::texture::ktx2::transcode(
+    let transcoded = transcode(
         bytes,
-        tiles3d::texture::ktx2::Formats {
+        Formats {
             astc: formats.astc,
             bptc: formats.bptc,
             etc: formats.etc,
             s3tc: formats.s3tc,
         },
     )?;
-    let format = BlockFormat::of_gl(transcoded.format).ok_or("KTX2: a format of no image")?;
-
-    compressed(gpu, format, &transcoded.levels)
+    compressed(gpu, transcoded.format, &transcoded.levels)
 }

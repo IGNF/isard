@@ -11,9 +11,10 @@ use crate::render::layers::tiles3d::fetch::{
 use crate::render::layers::tiles3d::gpu::{Upload, bitmap_texture, bytes_of, compressed_texture, copy_into};
 use crate::render::layers::tiles3d::next_request;
 use glam::{DMat4, DVec3};
+use isard_graphic_engine::formats::gltf::animation::Rig;
 use isard_rhi::memory::Image;
 use isard_scene::city::meshes::{Mesh as SceneMesh, Morph, PrimitiveBytes};
-use tiles3d::decode::{self, Rig};
+use tiles3d::decode;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 

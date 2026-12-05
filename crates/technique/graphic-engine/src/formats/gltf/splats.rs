@@ -3,19 +3,18 @@
 //! as its center, its 3D covariance in world axes (the node transforms applied: Σ = M R S Sᵀ Rᵀ Mᵀ) and its color of
 //! degree 0 with its opacity; the higher degrees of its spherical harmonics are left out.
 
-use super::Splats;
-use super::gltf::{Gltf, index};
+use super::{Gltf, Splats, index};
 use glam::{DMat4, DVec3, Mat3, Quat, Vec3};
 use serde_json::Value;
 
 /// The extension of the splats' primitives
-pub(super) const EXTENSION: &str = "KHR_gaussian_splatting";
+pub const EXTENSION: &str = "KHR_gaussian_splatting";
 /// Their SPZ compression
-pub(super) const SPZ: &str = "KHR_gaussian_splatting_compression_spz_2";
+pub const SPZ: &str = "KHR_gaussian_splatting_compression_spz_2";
 
 /// The color of the spherical harmonic of degree 0: `0.5 + SH₀ · C₀`
-pub(super) const SH_C0: f32 = 0.282_094_8;
-/// Values a splat counts against the tile's budget (`Gltf::spend`): its center, rotation, scale, color and opacity
+pub const SH_C0: f32 = 0.282_094_8;
+/// Values a splat counts against the file's budget (`Gltf::spend`): its center, rotation, scale, color and opacity
 const VALUES_PER_SPLAT: usize = 14;
 /// SPZ's quantization of the colors (its `colorScale`)
 const SPZ_COLOR_SCALE: f32 = 0.15;
@@ -44,7 +43,8 @@ impl Stored {
     }
 
     /// The splats in world axes: centers through `world`, covariances by its linear part
-    pub(super) fn to_world(&self, world: &DMat4) -> (Splats, Vec<DVec3>) {
+    #[must_use]
+    pub fn to_world(&self, world: &DMat4) -> (Splats, Vec<DVec3>) {
         // In f32: the covariances go to the GPU in half floats
         let m = Mat3::from_mat4(world.as_mat4());
         let mut out = Splats {

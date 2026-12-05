@@ -6,12 +6,14 @@
 //! - `shapes`: polygons triangulated, cut along a grid of squares, with their prisms over the relief
 //! - `pieces`: lines cut into straight pieces sorted by square of a grid
 //! - `polylines`: polylines made into pieces and the table of their lines
+//! - `rig`: a model's rig posed at a clip's time
 //!
 //! The rest of the scene (circles, text, particles) comes here as it is ported: see `docs/contribute/target.md`.
 
 pub mod clip;
 pub mod pieces;
 pub mod polylines;
+pub mod rig;
 pub mod shapes;
 pub mod simplify;
 

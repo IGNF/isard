@@ -3,11 +3,12 @@
 //! `NORMAL_OCT16P`), around `RTC_CENTER`; or the same compressed by Draco (`3DTILES_draco_point_compression`), decoded
 //! by the caller. The batch table (per-point properties, `BATCH_ID`) is not read.
 
-use super::gltf::index;
 use super::table::{FeatureTable, f32_at};
-use super::{DracoGeometry, DracoRequest, Points};
-use crate::bytes::slice;
 use glam::{DMat4, DVec3};
+use isard_graphic_engine::formats::bytes::index;
+use isard_graphic_engine::formats::bytes::slice;
+use isard_graphic_engine::formats::draco;
+use isard_graphic_engine::formats::gltf::{Points, float_colors};
 
 /// Points a tile may hold: past it, refused before anything is allocated
 pub const MAX_POINTS: usize = 1 << 24;
@@ -36,7 +37,7 @@ pub fn oct_decode(x: u8, y: u8) -> [f32; 3] {
 }
 
 /// The Draco-compressed points of a `.pnts` (`3DTILES_draco_point_compression`), for the external Draco decoder
-pub fn draco_request(bytes: &[u8]) -> Result<Option<DracoRequest>, String> {
+pub fn draco_request(bytes: &[u8]) -> Result<Option<draco::Request>, String> {
     let table = FeatureTable::parse(bytes, PNTS)?;
     let ext = &table.json["extensions"]["3DTILES_draco_point_compression"];
 
@@ -49,7 +50,7 @@ pub fn draco_request(bytes: &[u8]) -> Result<Option<DracoRequest>, String> {
     let data = slice(table.binary, offset, length).ok_or("pnts Draco out of the feature table")?;
     let property = |name: &str| ext["properties"][name].as_u64().and_then(|v| u32::try_from(v).ok());
 
-    Ok(Some(DracoRequest {
+    Ok(Some(draco::Request {
         mesh: 0,
         primitive: 0,
         data: data.to_vec(),
@@ -63,7 +64,7 @@ pub fn draco_request(bytes: &[u8]) -> Result<Option<DracoRequest>, String> {
 
 /// The points of a `.pnts` in world coordinates (`transform`), with their colors (white without) and normals (none
 /// without); Draco points from `draco`
-pub fn decode(bytes: &[u8], transform: &DMat4, draco: &[DracoGeometry]) -> Result<(Vec<DVec3>, Points), String> {
+pub fn decode(bytes: &[u8], transform: &DMat4, draco: &[draco::Geometry]) -> Result<(Vec<DVec3>, Points), String> {
     let table = FeatureTable::parse(bytes, PNTS)?;
     let count = table.count;
     let rtc = table.global::<3>("RTC_CENTER")?.map_or(DVec3::ZERO, DVec3::from);
@@ -139,7 +140,7 @@ pub fn decode(bytes: &[u8], transform: &DMat4, draco: &[DracoGeometry]) -> Resul
 }
 
 /// The colors of the points: per point, else the constant one, else white
-fn colors(table: &FeatureTable, geometry: Option<&DracoGeometry>) -> Result<Vec<[u8; 4]>, String> {
+fn colors(table: &FeatureTable, geometry: Option<&draco::Geometry>) -> Result<Vec<[u8; 4]>, String> {
     let count = table.count;
 
     if let Some(g) = geometry.filter(|g| !g.colors.is_empty()) {
@@ -181,25 +182,12 @@ fn colors(table: &FeatureTable, geometry: Option<&DracoGeometry>) -> Result<Vec<
     Ok(vec![[255; 4]; count])
 }
 
-/// Colors as floats (a Draco decoder's, a glTF accessor's): three or four per point, 0 to 1 (or 0 to 255 when not
-/// normalized)
-pub(super) fn float_colors(colors: &[f32], count: usize) -> Vec<[u8; 4]> {
-    let components = colors.len().checked_div(count).unwrap_or(3);
-    let scale = if colors.iter().any(|&c| c > 1.0) { 1.0 } else { 255.0 };
-    let byte = |c: f32| (c * scale).round().clamp(0.0, 255.0) as u8;
-
-    if !(3..=4).contains(&components) {
-        return vec![[255; 4]; count];
-    }
-
-    colors
-        .chunks_exact(components)
-        .map(|c| [byte(c[0]), byte(c[1]), byte(c[2]), c.get(3).map_or(255, |&a| byte(a))])
-        .collect()
-}
-
 /// The unit normals of the points in world axes (the transform's rotation), empty without
-fn normals(table: &FeatureTable, geometry: Option<&DracoGeometry>, transform: &DMat4) -> Result<Vec<[f32; 3]>, String> {
+fn normals(
+    table: &FeatureTable,
+    geometry: Option<&draco::Geometry>,
+    transform: &DMat4,
+) -> Result<Vec<[f32; 3]>, String> {
     let local: Vec<[f32; 3]> = if let Some(g) = geometry.filter(|g| !g.normals.is_empty()) {
         if g.normals.len() != table.count * 3 {
             return Err("Draco normals of a wrong count".into());
@@ -348,7 +336,7 @@ mod tests {
         assert!(decode_tile(bytes, &DMat4::IDENTITY, true, &[], &[]).is_err());
 
         // Stand-in output of the Draco module: positions, colors as bytes in floats, normals
-        let geometry = DracoGeometry {
+        let geometry = draco::Geometry {
             mesh: 0,
             primitive: 0,
             positions: (0..3000).map(|i| (i % 7) as f32).collect(),

@@ -76,7 +76,7 @@ pub enum TargetFormat {
 }
 
 /// The format of an image given whole, its mip levels with it (`Gpu::compressed`): a 3D tile's KTX2 image transcoded for
-/// the GPU (`isard_tiles3d::texture::ktx2`), an opaque image compressed (`isard_tiles3d::texture`), as the page's
+/// the GPU (`isard_graphic_engine::formats::ktx2`), an opaque image compressed (`isard_graphic_engine::formats::texture`), as the page's
 /// decoding workers make them
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BlockFormat {
@@ -97,21 +97,6 @@ pub enum BlockFormat {
 }
 
 impl BlockFormat {
-    /// The format of a WebGL constant (`CompressedTexture::format`), None for another
-    #[must_use]
-    pub const fn of_gl(gl: u32) -> Option<Self> {
-        Some(match gl {
-            0x8058 => Self::Rgba8,
-            0x83f0 | 0x83f1 => Self::Bc1,
-            0x83f3 => Self::Bc3,
-            0x8e8c => Self::Bc7,
-            0x9274 | 0x8d64 => Self::Etc2Rgb,
-            0x9278 => Self::Etc2Rgba,
-            0x93b0 => Self::Astc4x4,
-            _ => return None,
-        })
-    }
-
     /// The side of its blocks (texels) and their bytes
     #[must_use]
     pub const fn block(self) -> (u32, usize) {

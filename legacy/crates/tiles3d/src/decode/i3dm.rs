@@ -6,8 +6,8 @@
 
 use super::container::BatchTable;
 use super::table::{FeatureTable, Kind, f32_at};
-use crate::bytes::{slice, trim_padding, u32_at};
 use glam::{DMat3, DMat4, DVec3};
+use isard_graphic_engine::formats::bytes::{index, slice, trim_padding, u32_at};
 use serde_json::Value;
 
 /// Instances a tile may hold: past it, refused before anything is allocated
@@ -152,7 +152,7 @@ pub fn parse(bytes: &[u8]) -> Result<Instances<'_>, String> {
         .collect();
     let features = batch_ids(&table)?.unwrap_or_else(|| (0..n).map(|i| i as u32).collect());
     let batch_length =
-        index_u(&table.json["BATCH_LENGTH"]).unwrap_or_else(|| features.iter().max().map_or(0, |&m| m as usize + 1));
+        index(&table.json["BATCH_LENGTH"]).unwrap_or_else(|| features.iter().max().map_or(0, |&m| m as usize + 1));
     // The batch table's JSON, if it reads (a broken one only loses the properties)
     let batch = (batch_json > 0)
         .then(|| slice(bytes, 32 + feature_json + feature_binary, batch_json))
@@ -166,10 +166,6 @@ pub fn parse(bytes: &[u8]) -> Result<Instances<'_>, String> {
         features,
         batch,
     })
-}
-
-fn index_u(value: &Value) -> Option<usize> {
-    value.as_u64().and_then(|v| usize::try_from(v).ok())
 }
 
 /// The instances' `BATCH_ID`s (unsigned byte, short or int; short by default), None without

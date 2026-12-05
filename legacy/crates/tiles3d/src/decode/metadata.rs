@@ -4,7 +4,8 @@
 //! out (null): what a feature's attributes are shown with. Plain values, not JSON: the engine hands them to
 //! JavaScript as objects.
 
-use super::gltf::{Gltf, index};
+use isard_graphic_engine::formats::bytes::index;
+use isard_graphic_engine::formats::gltf::Gltf;
 use serde_json::Value;
 
 /// Features of a table at most: past it, the properties are left out
