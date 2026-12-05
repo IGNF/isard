@@ -1,5 +1,5 @@
 // A network layer (after `view.wgsl`, `overlay.wgsl`, `TABLE_WGSL` and `HEAT_SCALE`): each piece of an edge
-// (`isard_core::mesh::pieces`) an instanced strip facing the screen, its ends pushed out by half its half width; in relief in
+// (`scene::pieces`) an instanced strip facing the screen, its ends pushed out by half its half width; in relief in
 // parts that follow the ground. The value at a point of an edge worked out from its nodes' values and its costs: per
 // pixel for the lines, at the vertices for the halo (a wide soft glow needs no meeting point of two fronts to the
 // pixel, and its pixels are many)

@@ -23,8 +23,8 @@ use std::ops::Range;
 
 /// Bytes of a sublayer's slot in a layer's uniform buffers (the offset alignment of uniform bindings)
 pub const SLOT: u64 = isard_rhi::memory::UNIFORM_SLOT as u64;
-/// How far the light of a lit street spreads past its width at night (CSS pixels)
-const STREET_GLOW_PX: f64 = 10.0;
+/// How far the glow of a lit line spreads past its width at night (CSS pixels)
+const LIT_LINE_GLOW_PX: f64 = 10.0;
 
 /// The passes of the vector tiles' lists: their blocks', their lines' and circles' picking and their flat fills' ids,
 /// their glow's lights
@@ -306,7 +306,7 @@ pub fn own_slots(
     };
     let more = if at.kind == Kind::Line && at.lit {
         LineSlot {
-            params: [segments, 1.0, (STREET_GLOW_PX * frame.pixel_ratio) as f32, 0.0],
+            params: [segments, 1.0, (LIT_LINE_GLOW_PX * frame.pixel_ratio) as f32, 0.0],
             atlas: [atlas[0], atlas[1], 0.55 * frame.night, 0.0],
             ..line
         }

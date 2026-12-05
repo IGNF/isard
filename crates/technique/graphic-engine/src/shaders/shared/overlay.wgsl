@@ -48,7 +48,7 @@ fn plane_of_nearest(offset: vec2<f32>) -> vec2<f32> {
   return vec2<f32>(d.x - round(d.x), d.y) * view.up.w;
 }
 
-// The same of an offset in two parts (`anchor::split`): exact for a layer as large as the world
+// The same of an offset in two parts (`scene::split`): exact for a layer as large as the world
 fn plane_of_parts(hi: vec2<f32>, lo: vec2<f32>) -> vec2<f32> {
   return (((hi - anchor.camera_hi) - anchor.camera_lo) + lo) * view.up.w;
 }

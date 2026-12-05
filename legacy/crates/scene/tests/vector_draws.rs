@@ -2,7 +2,9 @@
 //! (`tests/fixtures/vector-draws.json`, recorded once on the list the scene's layer made before it moved to the
 //! graphic engine), on the tiles of `tests/fixtures/vector-tile-geometry.json`: Paris and the Alps under Liberty, Paris
 //! under PLAN IGN, the world and the sea under Positron, flat and in relief, some tiles' parts out of view, some lines
-//! sorted by their parts. Here because it reads the recordings of the visual tests and builds the scene's tiles.
+//! sorted by their parts. Here because it reads the recordings of the visual tests and builds the scene's tiles. The
+//! fixture stays at the root of `tests/fixtures` as `vector-tiles-in-view.json` does: the characterization must outlive
+//! `legacy/crates/scene`, and moves with this test to the crate that takes the tile over.
 
 use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
 use isard_graphic_engine::renderer::draw::DrawList;

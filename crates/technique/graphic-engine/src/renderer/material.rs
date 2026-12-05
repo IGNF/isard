@@ -118,7 +118,7 @@ const DEPTH: [Step; 1] = [block(
 /// The lit windows, added on the faces drawn
 const LIGHTS: [Step; 1] = [block("fragment_lights", false, Compare::Equal, true, Blend::Add)];
 
-/// A vector tile's fill vertex (`mesh::shapes::Vertex`): position, what it leaves, feature, level
+/// A vector tile's fill vertex (`scene::shapes::Vertex`): position, what it leaves, feature, level
 const FILL_ATTRIBUTES: [Attribute; 4] = [
     Attribute {
         location: 0,
@@ -1001,7 +1001,7 @@ const fn tile_attributes() -> [Attribute; 3 + 3 * STACK] {
     out
 }
 
-/// A line layer's piece (`mesh::pieces::Piece`): its ends, their fractions, its line
+/// A line layer's piece (`scene::pieces::Piece`): its ends, their fractions, its line
 const LINE_PIECE_ATTRIBUTES: [Attribute; 3] = [
     Attribute {
         location: 0,

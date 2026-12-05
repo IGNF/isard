@@ -1,5 +1,5 @@
 //! Lines as straight pieces, sorted by square of a grid over them: what a network or a vector tile's lines upload
-//! once (the squares in view drawn each frame are the former base's `isard_core::mesh::pieces`).
+//! once (the squares in view drawn each frame are the former base's `scene::pieces`).
 //!
 //! An edge runs from node A to node B along its line (or straight). Each piece of that line knows its edge and its
 //! fractions of the edge's length at both ends, so that the value along it can be worked out from the two nodes and
