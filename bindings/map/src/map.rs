@@ -94,6 +94,14 @@ impl MapModel {
         self.0.layers.move_to_bottom(id);
     }
 
+    /// Whether layer `id` is drawn over all the others: a layer added there is where the engine put it, the order
+    /// unchanged
+    #[wasm_bindgen(js_name = isOnTop)]
+    #[must_use]
+    pub fn is_on_top(&self, id: u32) -> bool {
+        self.0.layers.last().is_some_and(|(top, _)| *top == id)
+    }
+
     /// The ids in drawing order, bottom first
     #[must_use]
     pub fn ids(&self) -> Vec<u32> {

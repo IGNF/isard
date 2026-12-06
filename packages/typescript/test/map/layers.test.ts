@@ -209,6 +209,22 @@ describe('layers', () => {
     expect(engine.order).toEqual([fills.id]);
   });
 
+  test('a layer added on top is where the engine put it: the order sent only for one added under the labels', async () => {
+    const { map, engine } = await create();
+    const sent = () => engine.args('setLayerOrder').length;
+    const before = sent();
+    const fills = map.addFills({ data: [] });
+    const lines = map.addLines({ data: [] });
+
+    expect(sent()).toBe(before);
+
+    const labels = map.addSymbols({ data: [], text: 'name' });
+    const circles = map.addCircles({ data: [] });
+
+    expect(sent()).toBe(before + 1);
+    expect(engine.order).toEqual([fills.id, lines.id, circles.id, labels.id]);
+  });
+
   test('a removed layer is removed once', async () => {
     const { map, engine } = await create();
     const line = map.addLines({ data: [] });

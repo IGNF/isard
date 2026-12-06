@@ -143,8 +143,23 @@ impl<T> Layers<T> {
     /// Puts the layers in the order of `ids` (bottom first), the order a holder that is replaced keeps (the page's,
     /// its engine made again after a GPU loss); the layers not in `ids` go on top, in their order
     pub fn reorder(&mut self, ids: &[u32]) {
-        self.slots
-            .sort_by_cached_key(|(id, _)| ids.iter().position(|i| i == id).unwrap_or(usize::MAX));
+        // Most often already in this order (the page tells it after each change): nothing to sort
+        if self.slots.len() >= ids.len() && self.slots.iter().zip(ids).all(|((id, _), i)| id == i) {
+            return;
+        }
+
+        // Each id's first place in `ids`, found by a binary search instead of a walk through `ids` for each layer
+        let mut places: Vec<(u32, usize)> = ids.iter().enumerate().map(|(place, &id)| (id, place)).collect();
+
+        places.sort_unstable();
+        self.slots.sort_by_cached_key(|(id, _)| {
+            let first = places.partition_point(|(i, _)| i < id);
+
+            places
+                .get(first)
+                .filter(|(i, _)| i == id)
+                .map_or(usize::MAX, |(_, place)| *place)
+        });
     }
 
     /// The index of layer `id` in the drawing order
@@ -233,5 +248,17 @@ mod tests {
         layers.reorder(&[ids[2], ids[0]]);
 
         assert_eq!(layers.ids().collect::<Vec<_>>(), vec![ids[2], ids[0], ids[1], ids[3]]);
+    }
+
+    #[test]
+    fn reordered_each_at_its_first_place_ids_not_on_the_map_left_out() {
+        let mut layers = Layers::default();
+        let ids: Vec<u32> = (0..3).map(|_| layers.add(Linked::default())).collect();
+
+        layers.reorder(&[ids[2], 99, ids[1], ids[2], ids[0]]);
+        assert_eq!(layers.ids().collect::<Vec<_>>(), vec![ids[2], ids[1], ids[0]]);
+        // Already in this order: kept as it is
+        layers.reorder(&[ids[2], ids[1]]);
+        assert_eq!(layers.ids().collect::<Vec<_>>(), vec![ids[2], ids[1], ids[0]]);
     }
 }

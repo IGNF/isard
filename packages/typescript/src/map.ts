@@ -684,7 +684,9 @@ export class GeoMap extends GeoMapApi {
     this.#layers.set(layer, id);
     // The application's labels over all the others; another layer goes under the labels
     if (layer instanceof SymbolLayer) this.model.setRank(id, LayerRank.Labels);
-    this.orderChanged();
+    // On top of all, the layer is where the engine created it: the order kept, the engine told nothing
+    if (this.model.isOnTop(id)) this.#ordered = this.#ordered && [...this.#ordered, layer];
+    else this.orderChanged();
     this.requestRender();
 
     return layer;
