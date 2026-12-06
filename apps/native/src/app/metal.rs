@@ -429,7 +429,7 @@ impl Running {
                 });
                 self.touches.iter_mut().for_each(|f| f.moved = glam::DVec2::ZERO);
                 self.touch_ids.push(touch.id);
-                nav.controls.grab();
+                nav.grab();
                 return;
             }
             TouchPhase::Ended | TouchPhase::Cancelled => {
@@ -439,7 +439,7 @@ impl Running {
                     self.touch_ids.remove(i);
                     self.touches.remove(i);
                 }
-                if lifted.is_some() && self.touches.is_empty() && nav.controls.release(now, at) {
+                if lifted.is_some() && self.touches.is_empty() && nav.release(now, at) {
                     self.window.request_redraw();
                 }
                 return;
@@ -607,7 +607,7 @@ impl Drawing {
 /// surfaces and its clock
 impl Gestures for Drawing {
     fn grab(&mut self) {
-        self.map.nav.controls.grab();
+        self.map.nav.grab();
     }
 
     fn drag(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {
@@ -617,7 +617,7 @@ impl Gestures for Drawing {
     }
 
     fn release(&mut self, x: f64, y: f64) -> bool {
-        let going = self.map.nav.controls.release(self.clock(), glam::DVec2::new(x, y));
+        let going = self.map.nav.release(self.clock(), glam::DVec2::new(x, y));
 
         if going {
             (self.redraw)();
@@ -647,7 +647,7 @@ impl Gestures for Drawing {
     }
 
     fn clear_pivot(&mut self) {
-        self.map.nav.pivot = None;
+        self.map.nav.clear_pivot();
     }
 
     fn key(&mut self, name: &str, shift: bool, reduced: bool) -> bool {
@@ -670,7 +670,7 @@ impl Gestures for Drawing {
     }
 
     fn stop_flying(&mut self) {
-        self.map.nav.controls.stop_flying();
+        self.map.nav.stop_flying();
     }
 }
 
@@ -1443,7 +1443,7 @@ impl MapTarget for Drawing {
     fn camera_as_moved(&self) -> isard_map::camera::Camera {
         let mut camera = self.map.nav.camera.clone();
 
-        if let Some((pitch, zoom)) = self.map.nav.held {
+        if let Some((pitch, zoom)) = self.map.nav.held() {
             (camera.pitch, camera.zoom) = (pitch, zoom);
         }
 
@@ -1605,7 +1605,7 @@ mod tests {
             FrameSource::apply_changes(engine);
             drawing.now = drawing.clock();
             FrameSource::apply_changes(drawing);
-            if !engine.flying() && drawing.map.nav.flight.is_none() && !drawing.map.nav.controls.going() {
+            if !engine.flying() && !drawing.map.nav.flying() && !drawing.map.nav.controls_going() {
                 return;
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -1613,8 +1613,8 @@ mod tests {
         panic!(
             "still moving: wgpu flying {}, Metal flying {}, Metal controls {}",
             engine.flying(),
-            drawing.map.nav.flight.is_some(),
-            drawing.map.nav.controls.going()
+            drawing.map.nav.flying(),
+            drawing.map.nav.controls_going()
         );
     }
 

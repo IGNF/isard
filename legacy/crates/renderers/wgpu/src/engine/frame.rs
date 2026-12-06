@@ -435,7 +435,7 @@ impl Engine {
             .map
             .terrain
             .as_ref()
-            .is_some_and(|(source, _)| source.generation() != self.map.nav.relief_followed)
+            .is_some_and(|(source, _)| self.map.nav.relief_changed(source.generation()))
         {
             (self.redraw)();
         }

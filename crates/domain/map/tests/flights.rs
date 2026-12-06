@@ -146,7 +146,7 @@ fn the_flights_move_the_camera_as_the_typescript_did() {
             );
         }
         assert!(
-            nav.flight.is_none() && nav.preload.is_none(),
+            !nav.flying() && !nav.preloading(),
             "{name}: the flight and its preload end"
         );
     }
@@ -189,7 +189,7 @@ fn a_framing_is_at_most_at_its_highest_zoom_and_a_gesture_stops_the_flight() {
         },
         0.0,
     );
-    assert!(nav.preload.is_some());
+    assert!(nav.preloading());
     nav.rotate(10.0, 0.0);
-    assert!(nav.flight.is_none() && nav.preload.is_none());
+    assert!(!nav.flying() && !nav.preloading());
 }

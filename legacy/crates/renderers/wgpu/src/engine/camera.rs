@@ -34,7 +34,7 @@ impl Engine {
     /// Whether the camera flies (`easeTo`, `flyTo`): it moves in the next frames
     #[must_use]
     pub fn flying(&self) -> bool {
-        self.map.nav.flight.is_some()
+        self.map.nav.flying()
     }
 
     /// Lowest and highest zoom levels the camera accepts
@@ -92,7 +92,7 @@ impl Engine {
     /// The turns go around the screen center again
     #[wasm_bindgen(js_name = clearPivot)]
     pub fn clear_pivot(&mut self) {
-        self.map.nav.pivot = None;
+        self.map.nav.clear_pivot();
     }
 }
 
@@ -102,7 +102,7 @@ impl Engine {
 impl Engine {
     /// The map grabbed (a press): what moved by itself stops (the inertia, the wheel's zoom)
     pub fn grab(&mut self) {
-        self.map.nav.controls.grab();
+        self.map.nav.grab();
     }
 
     /// The drag panned from a screen point to another (CSS pixels): the camera moved, the move kept for the speed on
@@ -121,7 +121,7 @@ impl Engine {
     /// The drag released at a screen point: the pan kept going at its last speed (inertia), slowing down at each
     /// frame; whether it goes on
     pub fn release(&mut self, x: f64, y: f64) -> bool {
-        let going = self.map.nav.controls.release(crate::host::now(), DVec2::new(x, y));
+        let going = self.map.nav.release(crate::host::now(), DVec2::new(x, y));
 
         if going {
             (self.redraw)();
@@ -185,7 +185,7 @@ impl Engine {
     /// asked before the end of the last one adds to it
     #[wasm_bindgen(js_name = zoomBy)]
     pub fn zoom_by(&mut self, levels: f64, x: f64, y: f64) {
-        self.map.nav.controls.wheel(levels, DVec2::new(x, y));
+        self.map.nav.zoom_by(levels, DVec2::new(x, y));
         (self.redraw)();
     }
 
@@ -218,7 +218,7 @@ impl Engine {
     /// The flight's keys all released (the map lost the focus)
     #[wasm_bindgen(js_name = stopFlying)]
     pub fn stop_flying(&mut self) {
-        self.map.nav.controls.stop_flying();
+        self.map.nav.stop_flying();
     }
 }
 
@@ -237,7 +237,7 @@ impl Engine {
     pub fn camera_as_moved(&self) -> Camera {
         let mut camera = self.map.nav.camera.clone();
 
-        if let Some((pitch, zoom)) = self.map.nav.held {
+        if let Some((pitch, zoom)) = self.map.nav.held() {
             (camera.pitch, camera.zoom) = (pitch, zoom);
         }
 

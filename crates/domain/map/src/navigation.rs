@@ -91,36 +91,95 @@ pub struct Navigation {
     pub drawn: Option<View>,
     /// Last drag or zoom point (CSS pixels) and the altitude of the ground grabbed there (metres, exaggeration
     /// included): the next move from that point keeps the same ground point under the cursor
-    pub grab: Option<(DVec2, f64)>,
+    grab: Option<(DVec2, f64)>,
     /// The point a drag turns the camera around (`setPivot`): Mercator, and its altitude (metres, exaggeration
     /// included); the center without one
-    pub pivot: Option<(DVec2, f64)>,
+    pivot: Option<(DVec2, f64)>,
     /// Who last placed the camera, which says how it follows finer relief (`follow_relief`)
-    pub control: Control,
+    control: Control,
     /// What the camera's eye does not go through (`setCollisions`)
     pub collisions: Collisions,
     /// The camera's elevation and pitch as asked, while it is held off what is in the way (its arm hitting a surface):
     /// given back at the next frame and read by `camera`, so that a camera set at each frame (`follow`) is the same
     /// again once nothing is in the way
-    pub held: Option<(f64, f64)>,
+    held: Option<(f64, f64)>,
     /// Camera of the last frame and when it last changed (ms)
-    pub last_camera: [u64; 5],
+    last_camera: [u64; 5],
     /// When it last moved (ms): still until it first moves
-    pub moved_at: f64,
+    moved_at: f64,
     /// The flight under way (`fly`), advanced at each frame (`advance_flight`)
-    pub flight: Option<Flight>,
+    flight: Option<Flight>,
     /// The user's controls' motions between frames: the wheel's eased zoom, the inertia, the street-level flight
-    pub controls: controls::Controls,
+    controls: controls::Controls,
     /// Destination of a camera flight, with a generation number: its tiles loaded during the flight
-    pub preload: Option<(u64, Camera)>,
+    preload: Option<(u64, Camera)>,
     /// The last preload's generation
-    pub preload_generation: u64,
+    preload_generation: u64,
     /// The highest ground of the relief loaded per tile, what the tiles' selection lifts them to (`select_lifted`)
     pub relief_tops: ReliefTops,
     /// The relief's generation the camera last followed (`follow_relief`): finer relief arrived since asks a frame
-    pub relief_followed: u64,
+    relief_followed: u64,
     /// The camera the host last told its moves of (`camera_moved`), None before the first time
-    pub told_camera: Option<[u64; 5]>,
+    told_camera: Option<[u64; 5]>,
+}
+
+/// What the hosts read and ask of the navigation's bookkeeping
+impl Navigation {
+    /// Whether a flight is under way (`flyTo`, `easeTo`, a key's ease)
+    #[must_use]
+    pub fn flying(&self) -> bool {
+        self.flight.is_some()
+    }
+
+    /// Whether a flight's destination has its tiles asked for
+    #[must_use]
+    pub fn preloading(&self) -> bool {
+        self.preload.is_some()
+    }
+
+    /// Whether the user's controls move the camera by themselves (the wheel's eased zoom, the inertia, the flight)
+    #[must_use]
+    pub fn controls_going(&self) -> bool {
+        self.controls.going()
+    }
+
+    /// The camera's pitch and zoom as asked while it is held off what is in the way (`held`'s pitch and zoom)
+    #[must_use]
+    pub fn held(&self) -> Option<(f64, f64)> {
+        self.held
+    }
+
+    /// Whether the relief changed (its `generation`) since the camera last followed it: a frame to ask for
+    #[must_use]
+    pub fn relief_changed(&self, generation: u64) -> bool {
+        generation != self.relief_followed
+    }
+
+    /// The turns go around the screen center again (`set_pivot`)
+    pub fn clear_pivot(&mut self) {
+        self.pivot = None;
+    }
+
+    /// The map grabbed (a press): what moved by itself stops, a new gesture told again (`Controls::grab`)
+    pub fn grab(&mut self) {
+        self.controls.grab();
+    }
+
+    /// The drag released at `at` (CSS pixels) at `now` (ms): the pan kept going (`Controls::release`); whether it goes
+    /// on
+    pub fn release(&mut self, now: f64, at: DVec2) -> bool {
+        self.controls.release(now, at)
+    }
+
+    /// Zooms by `levels` around `at` (CSS pixels), eased over the next frames (a wheel's notch, a double click)
+    pub fn zoom_by(&mut self, levels: f64, at: DVec2) {
+        self.controls.wheel(levels, at);
+    }
+
+    /// The flight's keys all released (the map lost the focus)
+    pub fn stop_flying(&mut self) {
+        self.controls.stop_flying();
+    }
 }
 
 impl Default for Navigation {
