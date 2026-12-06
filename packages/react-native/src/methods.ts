@@ -168,7 +168,6 @@ export const METHODS = [
   'defined',
   'delete',
   'descendants',
-  'descriptionChanges',
   'destroy',
   'destroyed',
   'destroyedEngine',

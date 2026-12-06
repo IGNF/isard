@@ -2,9 +2,7 @@
  * A map's description as it was given (`GeoMap.create`, `map.add`, `map.load`, `map.setSpec`), what `map.toSpec`
  * gives back, and the map brought from it to another description: the scene's settings changed, the camera moved, the
  * controls replaced where they changed, each layer kept, restyled, given its new data, or made anew, the layers gone
- * removed, the new ones added, all in the description's order. What changed is found by the map module
- * (`descriptionChanges`, isard_map's `map::description`), but a layer's data, compared here; here, only its
- * application to the map.
+ * removed, the new ones added, all in the description's order.
  */
 
 import { applyLayerChange, type BoundLayerSpec, layerChange } from '../bind/layers.ts';
@@ -18,19 +16,37 @@ import { type ControlSpec, controlOf } from '../ui/control-spec.ts';
 import type { Control } from '../ui/controls.ts';
 import { sameJson } from '../util/same.ts';
 import { type DescribedLayer, type Downloads, downloaded, type Loaded, loadSpec } from './layer-spec.ts';
-import { descriptionChanges } from './module.api.ts';
 
-/** The scene's settings: the description's keys other than its camera, its layers and its controls */
-type Scene = Omit<MapDescription, 'layers' | 'controls' | 'center' | 'zoom' | 'pitch' | 'bearing'>;
+/** The camera's settings of a description */
+const CAMERA = ['center', 'zoom', 'pitch', 'bearing'] as const;
 
-/** A described layer on the map, and what it was added as */
+/** The scene's settings: the description's other keys */
+type Scene = Omit<MapDescription, 'layers' | 'controls' | (typeof CAMERA)[number]>;
+
+/** A described layer on the map, what it was added as, and how a description finds it again */
 interface Entry {
+  key: string;
   spec: DescribedLayer;
   loaded: Loaded;
 }
 
 /** The layers read from a file or a server: made anew whatever changed */
 const LOADED_TYPES: ReadonlySet<string> = new Set(['pmtiles', 'mbtiles', 'geopackage', 'nitf', 'photo']);
+
+/** How a description finds a layer again: its `id`, else its place among those of its type */
+const keysOf = (specs: readonly DescribedLayer[]): string[] => {
+  const counts = new Map<string, number>();
+
+  return specs.map((spec) => {
+    if (spec.id !== undefined) return `id:${spec.id}`;
+
+    const n = counts.get(spec.type) ?? 0;
+
+    counts.set(spec.type, n + 1);
+
+    return `${spec.type}:${n}`;
+  });
+};
 
 /** A description with its preset's settings under its own */
 const expanded = <T extends Pick<GeoMapOptions, 'preset'>>(spec: T): T =>
@@ -57,12 +73,9 @@ const removeLoaded = (loaded: Loaded): void => {
     });
 };
 
-/** A layer's data, as its description gives it (an URL, features, a table…) */
-const dataOf = (spec: DescribedLayer): unknown => ('data' in spec ? spec.data : undefined);
-
-/** The scene's settings that changed: their setters called with the new value, or the default the map was made with */
-const applyScene = (map: GeoMap, keys: readonly string[], next: Scene): void => {
-  const changed = (key: keyof Scene) => keys.includes(key);
+/** A scene's setting changed: its setter called with the new value, or the default it was made with */
+const applyScene = (map: GeoMap, prev: Scene, next: Scene): void => {
+  const changed = (key: keyof Scene) => !sameJson(prev[key], next[key]);
 
   if (changed('body')) throw new Error('isard: a map keeps its body (the Earth, the Moon…): make another map');
   if (changed('basemap') || changed('hillshade')) {
@@ -109,7 +122,9 @@ export class DescriptionState {
 
   /** A layer added from its description, last */
   added(spec: DescribedLayer, loaded: Loaded): void {
-    this.entries.push({ spec, loaded });
+    const keys = keysOf([...this.entries.map((e) => e.spec), spec]);
+
+    this.entries.push({ key: keys.at(-1) ?? '', spec, loaded });
   }
 
   /** The description as given, the camera as it stands (to the centimetre, the thousandth of a level, of a degree),
@@ -139,54 +154,33 @@ export class DescriptionState {
   async setSpec(given: MapDescription): Promise<void> {
     const next = expanded(given);
     const scene = sceneOf(next);
-    const entries = this.entries.filter((e) => stillThere(this.map, e.loaded));
-    const previous: MapDescription = {
-      ...this.scene,
-      layers: entries.map((e) => e.spec),
-      controls: this.controls.map((c) => c.spec),
-    };
-    const changes = descriptionChanges(previous, next, this.map.getCamera());
 
-    applyScene(this.map, changes.scene, scene);
+    applyScene(this.map, this.scene, scene);
     this.scene = scene;
-    if (changes.camera.length > 0) {
-      this.map.setCamera(Object.fromEntries(changes.camera.map((key) => [key, next[key]])));
-    }
-    if (changes.controls) this.setControls(next.controls ?? []);
-
-    // A file read by several layers downloaded once
-    const downloads: Downloads = new Map();
-    const layers = await Promise.all(
-      (next.layers ?? []).map(async (spec, i): Promise<Entry> => {
-        const old = entries[changes.previous[i] ?? -1];
-
-        // The map module compares all but a layer's data, which can be large: compared here as JSON reads it
-        if (old && changes.same[i] && sameJson(dataOf(old.spec), dataOf(spec))) return { spec, loaded: old.loaded };
-
-        return { spec, loaded: await this.layer(old, spec, downloads) };
-      }),
-    );
-
-    changes.removed.forEach((i) => {
-      const gone = entries[i];
-
-      if (gone) removeLoaded(gone.loaded);
-    });
-    this.entries = layers;
-    // From the top down, each under the one above it, the engine given the order once
-    this.map.reorderLayers(() => {
-      layers
-        .flatMap((e) => layersOf(e.loaded))
-        .reduceRight<Layer | undefined>((above, layer) => {
-          if (above) layer.moveBefore(above);
-
-          return layer;
-        }, undefined);
-    });
+    this.moveCamera(next);
+    this.setControls(next.controls ?? []);
+    await this.setLayers(next.layers ?? []);
   }
 
-  /** The controls replaced */
+  private moveCamera(next: MapDescription): void {
+    const now = this.map.getCamera();
+    const moved = Object.fromEntries(
+      CAMERA.filter((key) => next[key] !== undefined && !sameJson(next[key], now[key])).map((key) => [key, next[key]]),
+    );
+
+    if (Object.keys(moved).length > 0) this.map.setCamera(moved);
+  }
+
+  /** The controls replaced when their description changed */
   private setControls(specs: readonly ControlSpec[]): void {
+    if (
+      sameJson(
+        this.controls.map((c) => c.spec),
+        specs,
+      )
+    ) {
+      return;
+    }
     this.controls.forEach(({ control }) => {
       this.map.removeControl(control);
     });
@@ -204,11 +198,46 @@ export class DescriptionState {
     });
   }
 
+  /** Each layer kept, changed or made anew, the others removed, the new added; then all in the description's order */
+  private async setLayers(specs: readonly DescribedLayer[]): Promise<void> {
+    const keys = keysOf(specs);
+    const known = new Map(this.entries.filter((e) => stillThere(this.map, e.loaded)).map((e) => [e.key, e]));
+    // A file read by several layers downloaded once
+    const downloads: Downloads = new Map();
+    const entries = await Promise.all(
+      specs.map(async (spec, i): Promise<Entry> => {
+        const key = keys[i] ?? '';
+        const old = known.get(key);
+
+        known.delete(key);
+
+        return { key, spec, loaded: await this.layer(old, spec, downloads) };
+      }),
+    );
+
+    known.forEach((e) => {
+      removeLoaded(e.loaded);
+    });
+    this.entries = entries;
+    // From the top down, each under the one above it, the engine given the order once
+    this.map.reorderLayers(() => {
+      entries
+        .flatMap((e) => layersOf(e.loaded))
+        .reduceRight<Layer | undefined>((above, layer) => {
+          if (above) layer.moveBefore(above);
+
+          return layer;
+        }, undefined);
+    });
+  }
+
   /** A layer brought to its new description: kept, changed, or made anew */
   private async layer(old: Entry | undefined, spec: DescribedLayer, downloads: Downloads): Promise<Loaded> {
     if (!old) return loadSpec(this.map, spec, downloads);
+    if (sameJson(old.spec, spec)) return old.loaded;
 
     const layer = old.loaded;
+
     if (LOADED_TYPES.has(spec.type) || !(layer instanceof Layer)) {
       removeLoaded(layer);
 

@@ -124,7 +124,7 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     crate: 'isard_bindings_map',
     cargo: ['-p', 'isard-bindings-map'],
     // Embedded in the package as base64 (below), not a file next to the bundles
-    why: "the map kept across its engines (`MapModel`: the layers' drawing order, the clock, the sun), what changes between two of its descriptions, its series of steps and the sun's position (`map/clock.ts`, `map/module.api.ts`) on crates/domain/map, through bindings/map, compiled with the first map",
+    why: "the map kept across its engines (`MapModel`: the layers' drawing order, the clock, the sun), its series of steps and the sun's position (`map/clock.ts`, `map/module.api.ts`) on crates/domain/map, through bindings/map, compiled with the first map",
   },
   {
     name: 'isard_services',

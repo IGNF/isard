@@ -3,12 +3,10 @@
 //! what the host holds of a layer; the legacy engine's `Map` is the engine's, tied to its GPU layers and budgets.
 //!
 //! - `layers`: the layers in their drawing order, each with its id, the labels kept over the others (`Layers`)
-//! - `description`: what changes from one description of the map to the next (`map.setSpec`)
-//! - `api`: the map's settings and its methods of time the SDKs are generated from
+//! - `api`: the map's settings, its methods of time and its description's keys the SDKs are generated from
 
 #[cfg(isard_api)]
 pub mod api;
-pub mod description;
 pub mod layers;
 
 use crate::time::clock::Clock;

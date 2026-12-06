@@ -21,5 +21,5 @@ workspace = true
 
 [dev-dependencies]
 # The reference cases (tests/fixtures/cf-dates.json, dates.json, sun.json, clock.json; data/camera-trajectories.json,
-# layer-order.json, description-changes.json), read by the tests
+# layer-order.json), read by the tests
 serde_json.workspace = true

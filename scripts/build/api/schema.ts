@@ -1,7 +1,7 @@
 /**
  * The JSON Schema of a map's description (`MapDescription`), made from the type `bun run api` writes from its keys
- * declared in Rust (isard_map's `map::description::Key`, `types.api.ts`): checked by editors and validators, the same
- * for TypeScript, Python, React Native and the web component. Each key's own schema still comes from the TypeScript
+ * declared in Rust (isard_map's `map::api::DescriptionKey`, `types.api.ts`): checked by editors and validators, the
+ * same for TypeScript, Python, React Native and the web component. Each key's own schema still comes from the TypeScript
  * type of `GeoMapOptions` it names, until the layers' and the scene's options are declared in Rust too. Written into
  * the package (`isard/map.schema.json`) and the docs site (`/map.schema.json`): by `bun run build` and the docs' build
  * (scripts/docs/docs.ts), not kept in the repository.

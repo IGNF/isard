@@ -106,17 +106,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`map = "<jsName>"`, `option = "<name>"`) instead of the engine. The camera's limits and the background are declared
   in `isard-map` (`legacy/crates/engine/src/public/settings.rs` deleted). Python's generated methods convert dates.
 
-- What changes from one map description to the next (`map.setSpec`) is `isard-map`'s
-  (`isard_map::map::description::changes`, `descriptionChanges` of the map module): the scene's settings changed, the
-  camera's keys moved, the controls, each layer found again by its `id` or its type and place, kept, changed or new,
-  the layers gone; the page only applies it. The module reads a description through a small trait
-  (`map::description::Value`) the bindings implement on the page's objects, so nothing is serialised; a layer's `data`
-  is compared on the page, as before. Checked against `crates/domain/map/data/description-changes.json`,
-  recorded on `description-state.ts` before its diff went. The description's keys are declared in Rust
-  (`map::description::Key`, `api(description)`), its `MapDescription` type generated and its JSON Schema made from it
-  (`scripts/build/api/schema.ts`); `packages/typescript/src/map/description.ts` and `scripts/docs/schema.ts` deleted.
-  wasm-facade's embedded functions may return an object (`api(object)`). A layer known by
-  its type and place is found again among the layers still on the map, no longer by its place when it was added.
+- A map description's keys are declared in Rust (`isard_map::map::api::DescriptionKey`, `api(description)`), its
+  `MapDescription` type generated and its JSON Schema made from it (`scripts/build/api/schema.ts`, the schema
+  unchanged); `packages/typescript/src/map/description.ts` and `scripts/docs/schema.ts` deleted. What changes from one
+  description to the next (`map.setSpec`) stays in the SDK's TypeScript until the layers' and the scene's options are
+  held in Rust: ported to `isard-map` and read from the page's objects through js-sys (~30 crossings a layer), it made
+  `setSpec` three times slower (reordering 100 described layers 0.2 ms → 0.6 ms).
 
 - A decoded mesh's uploads are the graphic engine's (`isard_graphic_engine::renderer::meshes` and `images`), one
   implementation for the models and the 3D Tiles, natively and on the web: `UploadedMesh` (a model's primitives in

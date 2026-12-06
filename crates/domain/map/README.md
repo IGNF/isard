@@ -21,8 +21,6 @@ flowchart LR
   layers["isard-map::map::layers<br/>Layers · Rank · Layer"]
   layers --> engine
   layers --> sdk
-  description["isard-map::map::description<br/>changes · Value"]
-  description --> sdk
 ```
 
 ```sh
@@ -31,8 +29,7 @@ cargo test -p isard-map     # the unit tests, and the references (tests/: PROJ, 
 
 | Module | |
 |---|---|
-| `map` | the map kept across a page's engines (`Map`): its layers, its clock, its sun; `map::api` declares its settings (the background) and its methods of time (`setTime`, `play`, `setSun`…) the SDKs are generated from |
-| `map::description` | what changes from one map description to the next (`changes`, for `map.setSpec`): the scene's settings, the camera's keys, the controls, each layer kept, changed or new; a description is read through a small trait (`Value`) the bindings implement on the page's objects (`bindings/map`), `serde_json` only in the tests, which replay `data/description-changes.json` |
+| `map` | the map kept across a page's engines (`Map`): its layers, its clock, its sun; `map::api` declares its settings (the background), its methods of time (`setTime`, `play`, `setSun`…) and its description's keys (`DescriptionKey`: the SDK's `MapDescription` and its JSON Schema) the SDKs are generated from; what changes from one description to the next stays in the SDK's TypeScript (`map/description-state.ts`) until the layers' and the scene's options are held here: read from the page's objects through js-sys, it made `setSpec` three times slower |
 | `map::layers` | the layers in their drawing order, each with its id (`Layers`), the application's labels over all and a basemap's kept on top of the layers added after them (`Rank`), what a layer removed tells the others (`Layer::forget`); the page keeps one across its engines (`MapModel`), the legacy engine's map holds one; what a layer is to the map (`Layer`: `forget`, `drape`, `pickable`) |
 | `camera` | the camera as the page sets it (`MapLibre`'s center, zoom, pitch, bearing; viewport, zoom bounds, globe, flat view, orthographic, body, elevation) and `clamp`, its limits; `TILE_SIZE`, `MAX_PITCH`, the globe's zooms |
 | `camera::frames` | the view of a frame (`View`): its matrices, the local frame in pixels round the center, ECEF and east-north-up frames placed in it, what the horizon hides, the world's copies |

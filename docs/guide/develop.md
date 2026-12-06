@@ -77,7 +77,7 @@ packages/typescript/src/
   map/          GeoMap's parts: the layers' order, overlays and controls, frame loop, hover picking, engines,
                 the basemap workers' pool, the canvas, credits, the description of a map, effects, immersive sessions. The page's `MapModel`
                 (bindings/map) keeps the layers' order, the clock and the sun across its engines; `clock.ts` is only
-                the frame glue over it, `description-state.ts` applies the `descriptionChanges` it returns
+                the frame glue over it; `description-state.ts` brings the map to another description (`setSpec`)
   layers/       the layers' base (layers.ts), custom and shader layers
   style/        MapLibre's style expressions the page and the workers' jobs evaluate (vectorstyle.ts; those of
                 vectors() in Rust, isard-layers::maplibre_style), the feature layers' style floats

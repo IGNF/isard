@@ -713,60 +713,109 @@
     },
     {
       "api": {
-        "module": "map",
-        "object": true
+        "description": true
       },
-      "doc": "What changes from one description of the map to the next",
-      "fields": [
+      "doc": "The keys of a map's description (`map.toSpec`, `map.setSpec`), in the order of the SDK's `MapDescription`, whose\nJSON Schema is made from it: the scene's settings, the camera, the layers, the controls. A declaration only: what\nchanges from one description to the next is found by the page (`map/description-state.ts`) until the layers' and\nthe scene's options are held in Rust",
+      "kind": "enum",
+      "name": "DescriptionKey",
+      "variants": [
         {
-          "api": {
-            "ts": "string[]"
-          },
-          "doc": "The scene's settings whose value changed, given, or left out",
-          "name": "scene",
-          "type": "Vec<String>"
+          "doc": "The preset whose settings the description's own complete",
+          "name": "Preset"
         },
         {
-          "api": {
-            "ts": "('center' | 'zoom' | 'pitch' | 'bearing')[]"
-          },
-          "doc": "The camera's keys the next description gives away from the camera as it stands",
-          "name": "camera",
-          "type": "Vec<String>"
+          "doc": "The body the map is drawn on",
+          "name": "Body"
         },
         {
-          "api": {},
-          "doc": "The controls' descriptions changed",
-          "name": "controls",
-          "type": "bool"
+          "doc": "The camera's center",
+          "name": "Center"
         },
         {
-          "api": {
-            "ts": "number[]"
-          },
-          "doc": "For each layer of the next description, the index of the previous layer it is (-1 for a new one)",
-          "name": "previous",
-          "type": "Vec<i32>"
+          "doc": "The camera's zoom",
+          "name": "Zoom"
         },
         {
-          "api": {
-            "ts": "boolean[]"
-          },
-          "doc": "For each layer of the next description, whether its description is the previous one's, its `data` left to the\npage",
-          "name": "same",
-          "type": "Vec<bool>"
+          "doc": "The camera's pitch",
+          "name": "Pitch"
         },
         {
-          "api": {
-            "ts": "number[]"
-          },
-          "doc": "The indices of the previous layers that are no longer there",
-          "name": "removed",
-          "type": "Vec<i32>"
+          "doc": "The camera's bearing",
+          "name": "Bearing"
+        },
+        {
+          "doc": "The projection",
+          "name": "Projection"
+        },
+        {
+          "doc": "The basemap",
+          "name": "Basemap"
+        },
+        {
+          "doc": "The basemap's hillshade",
+          "name": "Hillshade"
+        },
+        {
+          "doc": "The relief",
+          "name": "Terrain"
+        },
+        {
+          "doc": "The atmosphere",
+          "name": "Atmosphere"
+        },
+        {
+          "doc": "The sky",
+          "name": "Sky"
+        },
+        {
+          "doc": "The color behind the map",
+          "name": "Background"
+        },
+        {
+          "doc": "The sun casting shadows",
+          "name": "Sun"
+        },
+        {
+          "doc": "The quality settings",
+          "name": "Quality"
+        },
+        {
+          "doc": "When the tiles are loaded",
+          "name": "Loading"
+        },
+        {
+          "doc": "The frame rate aimed at",
+          "name": "TargetFrameRate"
+        },
+        {
+          "doc": "The lowest zoom",
+          "name": "MinZoom"
+        },
+        {
+          "doc": "The highest zoom",
+          "name": "MaxZoom"
+        },
+        {
+          "doc": "The highest pitch",
+          "name": "MaxPitch"
+        },
+        {
+          "doc": "What the camera does not go through",
+          "name": "Collisions"
+        },
+        {
+          "doc": "The orthographic view",
+          "name": "Orthographic"
+        },
+        {
+          "doc": "The layers, from the bottom up",
+          "name": "Layers"
+        },
+        {
+          "doc": "The controls",
+          "name": "Controls"
         }
-      ],
-      "kind": "struct",
-      "name": "DescriptionChanges"
+      ]
     },
     {
       "api": {
@@ -1147,112 +1196,6 @@
         {
           "doc": "From where the place is reached",
           "name": "Arrival"
-        }
-      ]
-    },
-    {
-      "api": {
-        "description": true
-      },
-      "doc": "The keys of a map's description, in the order of the SDK's `MapDescription`: the scene's settings, the camera, the\nlayers, the controls",
-      "kind": "enum",
-      "name": "Key",
-      "variants": [
-        {
-          "doc": "The preset whose settings the description's own complete",
-          "name": "Preset"
-        },
-        {
-          "doc": "The body the map is drawn on",
-          "name": "Body"
-        },
-        {
-          "doc": "The camera's center",
-          "name": "Center"
-        },
-        {
-          "doc": "The camera's zoom",
-          "name": "Zoom"
-        },
-        {
-          "doc": "The camera's pitch",
-          "name": "Pitch"
-        },
-        {
-          "doc": "The camera's bearing",
-          "name": "Bearing"
-        },
-        {
-          "doc": "The projection",
-          "name": "Projection"
-        },
-        {
-          "doc": "The basemap",
-          "name": "Basemap"
-        },
-        {
-          "doc": "The basemap's hillshade",
-          "name": "Hillshade"
-        },
-        {
-          "doc": "The relief",
-          "name": "Terrain"
-        },
-        {
-          "doc": "The atmosphere",
-          "name": "Atmosphere"
-        },
-        {
-          "doc": "The sky",
-          "name": "Sky"
-        },
-        {
-          "doc": "The color behind the map",
-          "name": "Background"
-        },
-        {
-          "doc": "The sun casting shadows",
-          "name": "Sun"
-        },
-        {
-          "doc": "The quality settings",
-          "name": "Quality"
-        },
-        {
-          "doc": "When the tiles are loaded",
-          "name": "Loading"
-        },
-        {
-          "doc": "The frame rate aimed at",
-          "name": "TargetFrameRate"
-        },
-        {
-          "doc": "The lowest zoom",
-          "name": "MinZoom"
-        },
-        {
-          "doc": "The highest zoom",
-          "name": "MaxZoom"
-        },
-        {
-          "doc": "The highest pitch",
-          "name": "MaxPitch"
-        },
-        {
-          "doc": "What the camera does not go through",
-          "name": "Collisions"
-        },
-        {
-          "doc": "The orthographic view",
-          "name": "Orthographic"
-        },
-        {
-          "doc": "The layers, from the bottom up",
-          "name": "Layers"
-        },
-        {
-          "doc": "The controls",
-          "name": "Controls"
         }
       ]
     },
@@ -2420,43 +2363,6 @@
       ],
       "kind": "struct",
       "name": "WmtsMatrixSetLink"
-    },
-    {
-      "api": {
-        "function": true,
-        "module": "map",
-        "returns": "DescriptionChanges"
-      },
-      "async": false,
-      "doc": "What changes from the description `previous` to `next`, the camera standing at `camera` (its `center`, `zoom`,\n`pitch`, `bearing`). A layer is the previous one of the same `id`, else of its type at the same place among those\nof its type; its `data` is not compared here (the page compares it)",
-      "export": "descriptionChanges",
-      "flags": [],
-      "kind": "function",
-      "name": "description_changes",
-      "params": [
-        {
-          "api": {
-            "ts": "object"
-          },
-          "name": "previous",
-          "type": "&JsValue"
-        },
-        {
-          "api": {
-            "ts": "object"
-          },
-          "name": "next",
-          "type": "&JsValue"
-        },
-        {
-          "api": {
-            "ts": "object"
-          },
-          "name": "camera",
-          "type": "&JsValue"
-        }
-      ],
-      "returns": "Object"
     },
     {
       "api": {

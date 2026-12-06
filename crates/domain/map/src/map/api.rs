@@ -1,7 +1,8 @@
-//! The map's settings and its methods of time in the public API (`map.setTime`, `play`, `setSun`…), declared once for
-//! every binding. Never compiled: wasm-facade reads it (`wasm-facade.toml`). A method's `map = "<jsName>"` is the call
-//! of the map module's object behind it (`MapModel`, `bindings/map`), which keeps the map across the page's engines;
-//! `option` the map's option that the bindings take again through it (`<isard-map>`'s attribute, `<IsardMap>`'s prop).
+//! The map's settings, its methods of time (`map.setTime`, `play`, `setSun`…) and its description's keys in the
+//! public API, declared once for every binding. Never compiled: wasm-facade reads it (`wasm-facade.toml`). A method's
+//! `map = "<jsName>"` is the call of the map module's object behind it (`MapModel`, `bindings/map`), which keeps the
+//! map across the page's engines; `option` the map's option that the bindings take again through it (`<isard-map>`'s
+//! attribute, `<IsardMap>`'s prop).
 
 /// The color behind the map, as the map keeps it (its `settings`)
 #[api(settings)]
@@ -110,4 +111,60 @@ pub enum TimeEvents {
     /// `pause`)
     #[api(ts = "{ time: Date; playing: boolean }")]
     Time(TimeEvent),
+}
+
+/// The keys of a map's description (`map.toSpec`, `map.setSpec`), in the order of the SDK's `MapDescription`, whose
+/// JSON Schema is made from it: the scene's settings, the camera, the layers, the controls. A declaration only: what
+/// changes from one description to the next is found by the page (`map/description-state.ts`) until the layers' and
+/// the scene's options are held in Rust
+#[api(description)]
+pub enum DescriptionKey {
+    /// The preset whose settings the description's own complete
+    Preset,
+    /// The body the map is drawn on
+    Body,
+    /// The camera's center
+    Center,
+    /// The camera's zoom
+    Zoom,
+    /// The camera's pitch
+    Pitch,
+    /// The camera's bearing
+    Bearing,
+    /// The projection
+    Projection,
+    /// The basemap
+    Basemap,
+    /// The basemap's hillshade
+    Hillshade,
+    /// The relief
+    Terrain,
+    /// The atmosphere
+    Atmosphere,
+    /// The sky
+    Sky,
+    /// The color behind the map
+    Background,
+    /// The sun casting shadows
+    Sun,
+    /// The quality settings
+    Quality,
+    /// When the tiles are loaded
+    Loading,
+    /// The frame rate aimed at
+    TargetFrameRate,
+    /// The lowest zoom
+    MinZoom,
+    /// The highest zoom
+    MaxZoom,
+    /// The highest pitch
+    MaxPitch,
+    /// What the camera does not go through
+    Collisions,
+    /// The orthographic view
+    Orthographic,
+    /// The layers, from the bottom up
+    Layers,
+    /// The controls
+    Controls,
 }

@@ -607,8 +607,8 @@ const interfaceOf = (api: Api, declared: Interface): string[] => {
 };
 
 /**
- * A map's description (`api(description)`, isard_map's `map::description::Key`): the options of `GeoMap.create` its keys
- * name, documented there; its JSON Schema is made from it (scripts/build/api/schema.ts)
+ * A map's description (`api(description)`, isard_map's `map::api::DescriptionKey`): the options of `GeoMap.create`
+ * its keys name, documented there; its JSON Schema is made from it (scripts/build/api/schema.ts)
  */
 const descriptionOf = (api: Api): string[] => {
   const declared = api.items.find((item) => item.kind === 'enum' && item.api.description);
