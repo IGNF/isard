@@ -39,8 +39,9 @@ What is under the pointer is picked as the page's 'hoverfeature' and `map.pick` 
 answer read back a frame or two later, through the same picking pass on both backends
 (`isard_graphic_engine::renderer::picking`), the feature's properties read from its source tile.
 
-The rates and easings are the SDK's (`ui/interaction.ts`), the moves the engine's own (`pan`, `zoomAt`, `rotate`,
-`setPivot`): the camera behaves as in a browser.
+The rates, easings and inertia are the page's own code (`isard_map::navigation::controls`, through the engine's
+`drag`, `release`, `wheel`, `key`), the moves the engine's (`pan`, `zoomAt`, `rotate`, `setPivot`): the camera behaves
+as in a browser. The `--backend metal` window still reads its gestures itself (no easing nor inertia there yet).
 
 `--profile` waits 15 s for the map to load, then runs the moves of `bun run profile` (a pan of a third of the screen, a
 zoom out of three levels and back, a turn of 60°, a tilt of 15°, back) and prints the frame times per phase: the

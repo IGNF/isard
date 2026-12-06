@@ -80,6 +80,19 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 ### Changed
 
 - The map's camera methods (`getCamera`, `setCamera`, `easeTo`, `flyTo`, `fitBounds`, `getBounds`, `getFirstPerson`, `setFirstPerson`) are declared in Rust (`isard_map::navigation::api`) and generated into `GeoMap`'s base by wasm-facade: the engine takes the page's values as they are (a partial camera merged, the options' defaults, an application's easing sampled, the box framed and the move chosen, all in Rust). `map.firstPerson` gives way to `map.getFirstPerson()`, the street-level eye kept by the navigation; `fitCamera` is gone (`fitBounds` frames through `Navigation::framing`); `AnimationOptions`, `FlyToOptions`, `FitBox`, `FitBoundsOptions` and `FirstPersonView` are declared with the engine's calls. Natively the profile's camera is a `Pose`.
+- The user's controls are `isard-map`'s (`isard_map::navigation::controls`, slice 7.5.2): the camera a key asks for,
+  the wheel's eased zoom, a fling's inertia and the street-level flight (W, A, S, D, E, Q), stepped in the engine's
+  frame for the page and the native app (the engine's `grab`, `drag`, `release`, `wheel`, `zoomBy`, `key`, `flyKey`),
+  tested against the page's recording (`tests/fixtures/camera-trajectories.json`'s `controls`). `ui/interaction.ts`
+  and the native app only read their events. Natively, the keys now ease over 300 ms as on the page, + - and 0 zoom
+  and face north, and a trackpad's scroll follows the fingers below 40 px as in a browser.
+- The camera's requests are read in `isard_map::navigation::requests`, natively compiled and tested: a partial camera,
+  an ease's or a flight's options and their defaults, `fitBounds`' box, padding and the choice of a jump, an ease or a
+  flight; the page's exports only convert its values.
+- Python: the camera's methods are generated from the Rust declarations, their options as keywords:
+  `m.fly_to(center, zoom=…, duration=…, curve=…, speed=…)`, `m.ease_to(…)`, `m.set_camera(…)`,
+  `m.fit_bounds(box, padding=…, pitch=…, max_zoom=…, fly=…)`, `m.set_first_person(lon_lat, height=…, bearing=…)`,
+  `m.get_camera()`, `m.get_bounds()`, `m.get_first_person()`; `duration` now goes to the page in the options object.
 - The camera's flights are `isard-map`'s (`isard_map::navigation::flight`, slice 7.4): `easeTo`, `flyTo` (van Wijk and
   Nuij's path, as MapLibre's) and `fitBounds`' move are advanced by the navigation at each frame, on the page and in
   the native app alike, checked against the trajectories of the TypeScript animations they replace
