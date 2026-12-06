@@ -21,7 +21,7 @@
       "!examples/shared/paris-8-streets.json",
       "!scripts/build/api.json",
       "!tests/fixtures/services",
-      "!tests/fixtures/camera-trajectories.json",
+      "!crates/domain/map/data/camera-trajectories.json",
       "!tests/fixtures/vector-tiles-in-view.json",
       "!tests/fixtures/vector-tiles-streaming.json"
     ]

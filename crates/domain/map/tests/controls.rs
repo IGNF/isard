@@ -1,5 +1,5 @@
 //! The user's controls against the page's, recorded from the TypeScript controls before they moved here
-//! (`tests/fixtures/camera-trajectories.json`, `controls`): the camera a key asks for, a fling's inertia, the wheel's
+//! (`data/camera-trajectories.json`, `controls`): the camera a key asks for, a fling's inertia, the wheel's
 //! eased zoom and the street-level flight, frame by frame at 60 Hz.
 
 use glam::{DVec2, DVec3};
@@ -14,7 +14,7 @@ const TOLERANCE: f64 = 1e-9;
 fn recorded() -> Value {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../tests/fixtures/camera-trajectories.json"
+        "/data/camera-trajectories.json"
     );
     let fixture: Value = serde_json::from_str(&std::fs::read_to_string(path).expect("the fixture")).expect("JSON");
 

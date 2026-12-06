@@ -1,4 +1,4 @@
-//! The navigation's gestures characterized (`tests/fixtures/camera-trajectories.json`, its `gestures`): a drag, a zoom
+//! The navigation's gestures characterized (`data/camera-trajectories.json`, its `gestures`): a drag, a zoom
 //! at a point (twice, the ground grabbed kept), turns around the center and around a pivot set on what is drawn, a
 //! camera the user moved settling onto relief, a camera the application set following it; each step's camera
 //! recorded (Mercator center, zoom, pitch, bearing, elevation), the tolerance in the file.
@@ -137,7 +137,7 @@ fn trajectories() -> Vec<(&'static str, Vec<Json>)> {
 
 fn fixture_path() -> String {
     format!(
-        "{}/../../../tests/fixtures/camera-trajectories.json",
+        "{}/data/camera-trajectories.json",
         env!("CARGO_MANIFEST_DIR")
     )
 }

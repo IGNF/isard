@@ -88,7 +88,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The user's controls are `isard-map`'s (`isard_map::navigation::controls`, slice 7.5.2): the camera a key asks for,
   the wheel's eased zoom, a fling's inertia and the street-level flight (W, A, S, D, E, Q), stepped in the engine's
   frame for the page and the native app (the engine's `grab`, `drag`, `release`, `wheel`, `zoomBy`, `key`, `flyKey`),
-  tested against the page's recording (`tests/fixtures/camera-trajectories.json`'s `controls`). `ui/interaction.ts`
+  tested against the page's recording (`crates/domain/map/data/camera-trajectories.json`'s `controls`). `ui/interaction.ts`
   and the native app only read their events. Natively, the keys now ease over 300 ms as on the page, + - and 0 zoom
   and face north, and a trackpad's scroll follows the fingers below 40 px as in a browser.
 - The native `--backend metal` window moves the camera through the same controls as wgpu and the page (its own
@@ -107,7 +107,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The camera's flights are `isard-map`'s (`isard_map::navigation::flight`, slice 7.4): `easeTo`, `flyTo` (van Wijk and
   Nuij's path, as MapLibre's) and `fitBounds`' move are advanced by the navigation at each frame, on the page and in
   the native app alike, checked against the trajectories of the TypeScript animations they replace
-  (`tests/fixtures/camera-trajectories.json`'s `flights`, `crates/domain/map/tests/flights.rs`). The engine's
+  (`crates/domain/map/data/camera-trajectories.json`'s `flights`, `crates/domain/map/tests/flights.rs`). The engine's
   `easeTo`, `flyTo`, `stopFlight` and `flying` replace `preload` and `clearPreload`: a flight loads its destination's
   tiles itself; a gesture, `setCamera` or another animation stops it. An application's `easing` is sampled (129
   values) and followed in straight pieces. `util/animation.ts` and the native profile's own ease are gone; the native
@@ -115,7 +115,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - The navigation is `isard-map`'s (`isard_map::navigation`, slice 7.3): the user's gestures (drag, zoom at a point,
   turns round a pivot), who placed the camera last, the relief it follows and its eye kept clear, characterized first
-  on the legacy code (`tests/fixtures/camera-trajectories.json`, `crates/domain/map/tests/navigation.rs`). It asks the
+  on the legacy code (`crates/domain/map/data/camera-trajectories.json`, `crates/domain/map/tests/navigation.rs`). It asks the
   relief's altitude of the map (`isard_map::ground::Ground`) and the depth copy and the probes of the renderer
   (`navigation::Probes`); one `Navigation::follow` before each frame replaces the copies of the page's and the native
   app's hosts (the native app now gives the application's pitch and zoom back after the collisions, as the page did).
@@ -457,7 +457,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - Shift pressed or released mid-flight at street level changes the flight's speed at once again, as before the
   controls moved to `isard-map` (every key event gives the speed, Shift's own included); recorded from the former
-  TypeScript in `tests/fixtures/camera-trajectories.json` (`controls.flight.shift`).
+  TypeScript in `crates/domain/map/data/camera-trajectories.json` (`controls.flight.shift`).
 - The `move` events and a custom layer's `frame.camera` give the camera drawn in the frame, a flight's step included, instead of the one of the frame before: the moves are told once the frame is drawn, from the navigation's key of the camera (`cameraMoved`), and the engine hands the custom layers their camera with their targets.
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between
   the picking pass and its answer: the page numbered the features again at the answer. The answer now keeps the
