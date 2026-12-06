@@ -171,7 +171,7 @@ impl<T> Layers<T> {
     /// its engine made again after a GPU loss); the layers not in `ids` go on top, in their order
     pub fn reorder(&mut self, ids: &[u32]) {
         self.slots
-            .sort_by_key(|(id, _)| ids.iter().position(|i| i == id).unwrap_or(usize::MAX));
+            .sort_by_cached_key(|(id, _)| ids.iter().position(|i| i == id).unwrap_or(usize::MAX));
     }
 
     /// The index of layer `id` in the drawing order
