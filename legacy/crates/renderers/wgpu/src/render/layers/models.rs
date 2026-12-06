@@ -11,7 +11,7 @@ use isard_core::city::models::Instance;
 use isard_core::city::models::paths::Path;
 use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::DrawList;
-use isard_scene::city::meshes::Mesh as SceneMesh;
+use isard_graphic_engine::renderer::meshes::UploadedMesh;
 pub use isard_scene::city::models::ModelLayer as SceneModels;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -127,7 +127,7 @@ impl ModelLayer {
         let ready = match arrival {
             Arrival::Decoded(mut mesh, images) => {
                 let images = textures(&self.url, frame, images);
-                let reach = SceneMesh::reach(
+                let reach = isard_scene::city::models::reach(
                     mesh.anchor,
                     mesh.primitives
                         .iter()
@@ -135,7 +135,13 @@ impl ModelLayer {
                 );
                 let rig = mesh.rig.take();
 
-                Ok((SceneMesh::of_decoded(memory, &mesh, images), rig, reach))
+                let features = mesh.properties.as_ref().map_or(0, |p| p.features.len());
+
+                Ok((
+                    UploadedMesh::of_primitives(memory, (mesh.anchor, &mesh.primitives), images, features),
+                    rig,
+                    reach,
+                ))
             }
             #[cfg(target_arch = "wasm32")]
             Arrival::Worker(tile) => self.decoded(frame, &tile),

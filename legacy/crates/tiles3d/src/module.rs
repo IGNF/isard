@@ -6,6 +6,7 @@ use crate::decode;
 use glam::DMat4;
 use isard_graphic_engine::formats::gltf::{Inflated, Primitive};
 use isard_graphic_engine::formats::{draco, texture};
+use isard_graphic_engine::renderer::meshes::vertices::{self, Quantization};
 use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint8Array, Uint16Array, Uint32Array};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -300,7 +301,7 @@ pub fn decode_tile(
 
     set(&out, "anchor", &Float64Array::from(&mesh.anchor.to_array()[..]))?;
 
-    let quantization = quantized.then(|| crate::vertices::Quantization::of(&mesh.primitives));
+    let quantization = quantized.then(|| Quantization::of(&mesh.primitives));
 
     if let Some(q) = &quantization {
         set(&out, "quantization", &Float32Array::from(&q.to_array()[..]))?;
@@ -359,7 +360,7 @@ fn primitive_object(
     mesh: &decode::Mesh,
     primitive: &Primitive,
     images: &[Uint8Array],
-    quantization: Option<&crate::vertices::Quantization>,
+    quantization: Option<&Quantization>,
 ) -> Result<Object, JsValue> {
     let out = Object::new();
 
@@ -368,10 +369,10 @@ fn primitive_object(
         None => set(
             &out,
             "vertices",
-            &Float32Array::from(&crate::vertices::interleaved(primitive)[..]),
+            &Float32Array::from(&vertices::interleaved(primitive)[..]),
         )?,
     };
-    match crate::vertices::short_indices(&primitive.indices, primitive.positions.len() / 3) {
+    match vertices::short_indices(&primitive.indices, primitive.positions.len() / 3) {
         Some(short) => set(&out, "indices", &Uint16Array::from(&short[..]))?,
         None => set(&out, "indices", &Uint32Array::from(&primitive.indices[..]))?,
     };
@@ -392,14 +393,14 @@ fn primitive_object(
         set(&out, "features", &Float32Array::from(&features[..]))?;
     }
 
-    if let Some(skin) = crate::vertices::skin(primitive) {
+    if let Some(skin) = vertices::skin(primitive) {
         set(&out, "skin", &Uint8Array::from(&skin[..]))?;
     }
     if let Some(morph) = &primitive.morph {
         set(
             &out,
             "morph",
-            &Float32Array::from(&crate::vertices::morph_offsets(primitive.positions.len(), morph)[..]),
+            &Float32Array::from(&vertices::morph_offsets(primitive.positions.len(), morph)[..]),
         )?;
         set(&out, "morphSet", &JsValue::from(morph.set))?;
     }

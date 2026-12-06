@@ -3,8 +3,6 @@
 //! tile; the volumes (`volumes`), polygons between a floor and a ceiling (airspace).
 
 pub mod extrusions;
-pub mod images;
-pub mod meshes;
 pub mod models;
 pub mod splats;
 pub mod tiles3d;

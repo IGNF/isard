@@ -20,9 +20,12 @@ use isard_core::view::camera::ReliefTops;
 use isard_core::view::camera::{Camera, View};
 use isard_core::view::tiles::TileId;
 use isard_data::style::layer::{self, LayerRule, ZoomCurve};
+use isard_engine::tiles3d::tile_mesh;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
+use isard_graphic_engine::renderer::images;
+use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::picking as pick;
 use isard_graphic_engine::renderer::tiles::{ReadyTile, UploadedTile};
 use isard_graphic_engine::scene::polylines::Polylines;
@@ -39,7 +42,6 @@ use isard_scene::cartography::symbols::SymbolLayer;
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile as VectorTile;
 use isard_scene::city::extrusions::ExtrusionLayer;
-use isard_scene::city::meshes::Mesh as SceneMesh;
 use isard_scene::city::models::ModelLayer;
 use isard_scene::city::tiles3d::{FINEST, Look as TileLook, Ordered, Tile, TileDraws};
 use isard_scene::city::volumes::VolumeLayer;
@@ -1307,14 +1309,15 @@ fn models() {
             Some((image, rgba.len()))
         })
         .collect();
-    let reach = SceneMesh::reach(
+    let reach = isard_scene::city::models::reach(
         mesh.anchor,
         mesh.primitives
             .iter()
             .flat_map(|p| p.positions.as_chunks::<3>().0.iter().copied()),
     );
     let rig = mesh.rig.take();
-    let scene_mesh = SceneMesh::of_decoded(gpu, &mesh, images);
+    let features = mesh.properties.as_ref().map_or(0, |p| p.features.len());
+    let scene_mesh = UploadedMesh::of_primitives(gpu, (mesh.anchor, &mesh.primitives), images, features);
     let mut models = ModelLayer::new(gpu, (Instance::parse(&model_instances()), false));
 
     models.set_mesh(scene_mesh, rig, reach);
@@ -1372,10 +1375,10 @@ fn tileset_picture(name: &str, clip: bool) {
         .map(|(bytes, _)| {
             let (width, height, rgba) = decode_png(bytes);
 
-            Some(isard_scene::city::images::decoded(gpu, &rgba, (width, height), true).expect("an image"))
+            Some(images::decoded(gpu, &rgba, (width, height), true).expect("an image"))
         })
         .collect();
-    let tile = Tile::new(SceneMesh::of_tile(gpu, &mesh, images));
+    let tile = Tile::new(tile_mesh(gpu, &mesh, images));
     let mut camera = Camera::new(TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM);
 
     camera.set_view(TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
@@ -1421,7 +1424,7 @@ fn tileset_picture(name: &str, clip: bool) {
 }
 
 /// `isard-wgpu`'s `tiles3d_ktx2`: the Lille photomesh tile, its KTX2 images transcoded as the layer transcodes them
-/// (`isard_scene::city::images::ktx2`: the best format the GPU reads), drawn from the scene's 3D Tiles draws
+/// (`isard_graphic_engine::renderer::images::ktx2`: the best format the GPU reads), drawn from the scene's 3D Tiles draws
 #[test]
 fn tiles3d_ktx2() {
     let Some(renderer) = Renderer::new() else {
@@ -1440,9 +1443,9 @@ fn tiles3d_ktx2() {
     let images = mesh
         .images
         .iter()
-        .map(|(bytes, _)| Some(isard_scene::city::images::ktx2(gpu, bytes).expect("a KTX2 image")))
+        .map(|(bytes, _)| Some(images::ktx2(gpu, bytes).expect("a KTX2 image")))
         .collect();
-    let tile = Tile::new(SceneMesh::of_tile(gpu, &mesh, images));
+    let tile = Tile::new(tile_mesh(gpu, &mesh, images));
     let (lon, lat) = ktx2_view();
     let mut camera = Camera::new(lon, lat, KTX2_ZOOM);
 
@@ -1502,10 +1505,10 @@ fn tiles3d_features() {
         .map(|(bytes, _)| {
             let (width, height, rgba) = decode_png(bytes);
 
-            Some(isard_scene::city::images::decoded(gpu, &rgba, (width, height), true).expect("an image"))
+            Some(images::decoded(gpu, &rgba, (width, height), true).expect("an image"))
         })
         .collect();
-    let mut tile = Tile::new(SceneMesh::of_tile(gpu, &mesh, images));
+    let mut tile = Tile::new(tile_mesh(gpu, &mesh, images));
     let count = tile.mesh.feature_count;
 
     assert!(tile.color_features(gpu, &feature_rgba(count), 1));
@@ -1575,7 +1578,7 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
         .expect("the tileset");
     let node = &tree.nodes[root];
     let mesh = tiles3d::decode::decode_here(&splats_glb(), &node.transform, node.y_up).expect("a tile");
-    let mut tile = Tile::new(SceneMesh::of_tile(gpu, &mesh, Vec::new()));
+    let mut tile = Tile::new(tile_mesh(gpu, &mesh, Vec::new()));
 
     for splats in &mesh.splats {
         if let Some(piece) =

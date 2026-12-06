@@ -17,7 +17,7 @@ struct Tile {
   // 1 when it reads its features' colors; its first handle in the picking pass (the features of the tiles before), its
   // features (at least 1); its fade (`fade.rs`: 0 none, t fading in, -t fading out)
   own: vec4<f32>,
-  // The box and range its vertices are quantized in (`tiles3d::vertices::Quantization`): min x, y, z; the steps; min
+  // The box and range its vertices are quantized in (`meshes::vertices::Quantization`): min x, y, z; the steps; min
   // u, v and their range
   quantized: array<vec4<f32>, 3>,
 }

@@ -1,13 +1,16 @@
 //! The uploads of a 3D Tiles layer in a browser: the tiles a worker decoded (their typed arrays copied once into the
-//! wasm heap, then into the scene's mesh), the bitmaps the browser decoded (copied, mipmapped on the GPU), the textures
-//! a worker transcoded (KTX2: compressed where the GPU takes the format)
+//! wasm heap, then uploaded, `isard_graphic_engine::renderer::meshes`), the bitmaps the browser decoded (copied,
+//! mipmapped on the GPU), the textures a worker transcoded (KTX2: compressed where the GPU takes the format, by
+//! `isard_graphic_engine::renderer::images`)
 
 use super::super::fetch::{get_array, js_get};
 use super::{GpuMesh, Upload, view};
 use glam::DVec3;
+use isard_graphic_engine::renderer::images;
+use isard_graphic_engine::renderer::meshes::vertices::Quantization;
+use isard_graphic_engine::renderer::meshes::{ReadyPrimitive, UploadedMesh};
+use isard_rhi::memory::{BlockFormat, Image, ImageLevel};
 use isard_rhi::wgpu::mips::Mips;
-use isard_scene::city::meshes::{Mesh as SceneMesh, PrimitiveBytes};
-use tiles3d::vertices::Quantization;
 use wasm_bindgen::{JsCast, JsValue};
 
 /// An image the browser decoded made a mipmapped texture of the GPU's memory, and its bytes there (the bitmap closed
@@ -16,7 +19,7 @@ use wasm_bindgen::{JsCast, JsValue};
     clippy::unnecessary_wraps,
     reason = "as natively, where an image the GPU cannot make is none"
 )]
-pub(super) fn texture(up: &mut Upload, bitmap: web_sys::ImageBitmap) -> Option<(isard_rhi::memory::Image, usize)> {
+pub fn bitmap_image(up: &mut Upload, bitmap: web_sys::ImageBitmap) -> Option<(Image, usize)> {
     let (texture, bytes) = bitmap_texture(up, bitmap);
 
     Some((up.memory.keep_view(view(&texture)), bytes))
@@ -30,7 +33,7 @@ pub fn upload_decoded(up: &mut Upload, tile: &JsValue, frame: u64) -> Result<Gpu
         return Err("decoded tile: an anchor of 3 numbers expected".into());
     }
 
-    let mut made = SceneMesh::new(DVec3::new(
+    let mut made = UploadedMesh::new(DVec3::new(
         anchor.get_index(0),
         anchor.get_index(1),
         anchor.get_index(2),
@@ -60,10 +63,10 @@ pub fn upload_decoded(up: &mut Upload, tile: &JsValue, frame: u64) -> Result<Gpu
             *texture
         } else {
             let texture = match source.clone().dyn_into::<web_sys::ImageBitmap>() {
-                Ok(bitmap) => Some(bitmap_texture(up, bitmap)),
-                Err(_) => compressed_texture(up, &source)?,
+                Ok(bitmap) => bitmap_image(up, bitmap),
+                Err(_) => transcoded_image(up, &source)?,
             }
-            .map(|(texture, bytes)| made.add_texture(up.memory.keep_view(view(&texture)), bytes));
+            .map(|(image, bytes)| made.add_texture(image, bytes));
 
             shared.push((source, texture));
 
@@ -90,7 +93,7 @@ pub fn upload_decoded(up: &mut Upload, tile: &JsValue, frame: u64) -> Result<Gpu
 
 /// A primitive a worker decoded added to `mesh`: its vertices (quantized in three words, or f32), its indices (16 or
 /// 32 bits), the feature of each vertex if any, each array copied once into the wasm heap
-fn add_decoded(up: &mut Upload, mesh: &mut SceneMesh, p: &JsValue, texture: Option<usize>) -> Result<(), JsValue> {
+fn add_decoded(up: &mut Upload, mesh: &mut UploadedMesh, p: &JsValue, texture: Option<usize>) -> Result<(), JsValue> {
     let copied = |array: js_sys::Uint8Array| {
         let mut bytes = Vec::new();
 
@@ -117,9 +120,9 @@ fn add_decoded(up: &mut Upload, mesh: &mut SceneMesh, p: &JsValue, texture: Opti
         .map(|f| copied(floats(f)));
 
     copy_into(up.scratch, &vertices);
-    mesh.add(
+    mesh.upload(
         up.memory,
-        PrimitiveBytes {
+        ReadyPrimitive {
             vertices: up.scratch,
             indices: &indices,
             short,
@@ -167,7 +170,7 @@ pub fn bytes_of((buffer, offset, length): (js_sys::ArrayBuffer, u32, u32)) -> js
 
 /// A mipmapped texture of a decoded image (no shimmering when the mesh is seen from afar), and its GPU size; the
 /// bitmap closed after the submission
-pub fn bitmap_texture(up: &mut Upload, bitmap: web_sys::ImageBitmap) -> (wgpu::Texture, usize) {
+fn bitmap_texture(up: &mut Upload, bitmap: web_sys::ImageBitmap) -> (wgpu::Texture, usize) {
     let size = wgpu::Extent3d {
         width: bitmap.width().max(1),
         height: bitmap.height().max(1),
@@ -211,115 +214,44 @@ pub fn bitmap_texture(up: &mut Upload, bitmap: web_sys::ImageBitmap) -> (wgpu::T
     (texture, bytes)
 }
 
-/// The format of a WebGL internal format the workers transcode to (the KTX2 module, `bindings/ktx2`: RGBA8, BC1,
-/// BC3, BC7, ETC1 as ETC2, ETC2, ASTC 4×4)
-fn format_of(gl: u32) -> Option<wgpu::TextureFormat> {
-    use wgpu::TextureFormat as F;
-
+/// The format of a WebGL internal format the KTX2 module transcodes to (`bindings/ktx2`'s `gl_format`: RGBA8, BC1,
+/// BC3, BC7, ETC2 RGB, ETC2 RGBA, ASTC 4×4)
+const fn block_format_of(gl: u32) -> Option<BlockFormat> {
     Some(match gl {
-        0x8058 => F::Rgba8Unorm,
-        0x83f0 | 0x83f1 => F::Bc1RgbaUnorm,
-        0x83f2 => F::Bc2RgbaUnorm,
-        0x83f3 => F::Bc3RgbaUnorm,
-        0x8e8c => F::Bc7RgbaUnorm,
-        0x9274 | 0x8d64 => F::Etc2Rgb8Unorm,
-        0x9278 => F::Etc2Rgba8Unorm,
-        0x93b0 => F::Astc {
-            block: wgpu::AstcBlock::B4x4,
-            channel: wgpu::AstcChannel::Unorm,
-        },
+        0x8058 => BlockFormat::Rgba8,
+        0x83f0 => BlockFormat::Bc1,
+        0x83f3 => BlockFormat::Bc3,
+        0x8e8c => BlockFormat::Bc7,
+        0x9274 => BlockFormat::Etc2Rgb,
+        0x9278 => BlockFormat::Etc2Rgba,
+        0x93b0 => BlockFormat::Astc4x4,
         _ => return None,
     })
 }
 
-/// Bytes of a mip level of `width` × `height` in `format`, None for a side that is not positive
-fn level_bytes(format: wgpu::TextureFormat, width: u32, height: u32) -> Option<usize> {
-    let (bw, bh) = format.block_dimensions();
-    let block = format.block_copy_size(None)?;
-
-    (width > 0 && height > 0).then(|| (width.div_ceil(bw) * height.div_ceil(bh) * block) as usize)
-}
-
-/// Whether mip levels (width, height, bytes) make a texture in `format`: its first level a whole number of blocks
-/// (WebGPU's rule), each level half the one before (at least 1), with exactly the bytes its size needs. A wrong one
-/// would be a GPU error
-fn levels_fit(format: wgpu::TextureFormat, levels: &[(u32, u32, usize)]) -> bool {
-    let Some(&(w0, h0, _)) = levels.first() else {
-        return false;
-    };
-    let (bw, bh) = format.block_dimensions();
-
-    levels.len() <= 32
-        && w0 % bw == 0
-        && h0 % bh == 0
-        && levels.iter().enumerate().all(|(k, &(w, h, length))| {
-            w == (w0 >> k).max(1) && h == (h0 >> k).max(1) && level_bytes(format, w, h) == Some(length)
-        })
-}
-
-/// A texture a worker transcoded (KTX2): its mip levels uploaded as they are, compressed or RGBA8, and its size; None
-/// (drawn untextured) if the GPU does not take its format or they do not make a texture (`levels_fit`)
-pub fn compressed_texture(up: &Upload, texture: &JsValue) -> Result<Option<(wgpu::Texture, usize)>, JsValue> {
+/// An image a worker transcoded (KTX2) made an image of the GPU's memory, its mip levels as they are, and its bytes
+/// there; None (drawn untextured) if the GPU does not read its format or its levels do not make one
+pub fn transcoded_image(up: &Upload, texture: &JsValue) -> Result<Option<(Image, usize)>, JsValue> {
     let gl = js_get(texture, "format")
         .as_f64()
         .ok_or("compressed texture without format")? as u32;
-    let Some(format) = format_of(gl).filter(|f| up.device.features().contains(f.required_features())) else {
+    let Some(format) = block_format_of(gl) else {
         return Ok(None);
     };
     let mut levels = Vec::new();
-    let mut sizes = Vec::new();
 
     for info in get_array(texture, "levels").iter() {
         let width = js_get(&info, "width").as_f64().unwrap_or(0.0) as u32;
         let height = js_get(&info, "height").as_f64().unwrap_or(0.0) as u32;
         let data: js_sys::Uint8Array = js_get(&info, "data").dyn_into()?;
 
-        sizes.push((width, height, data.byte_length() as usize));
-        levels.push(data.to_vec());
-    }
-    if !levels_fit(format, &sizes) {
-        return Ok(None);
+        levels.push(((width, height), data.to_vec()));
     }
 
-    let size = wgpu::Extent3d {
-        width: sizes[0].0,
-        height: sizes[0].1,
-        depth_or_array_layers: 1,
-    };
-    let made = up.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("3d tiles compressed"),
-        size,
-        mip_level_count: levels.len() as u32,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
-    });
-    let (bw, bh) = format.block_dimensions();
-    let block = format.block_copy_size(None).unwrap_or(4);
+    let given: Vec<ImageLevel<'_>> = levels
+        .iter()
+        .map(|(size, data)| ImageLevel { size: *size, data })
+        .collect();
 
-    for (level, data) in levels.iter().enumerate() {
-        let extent = size
-            .mip_level_size(level as u32, wgpu::TextureDimension::D2)
-            .physical_size(format);
-
-        up.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &made,
-                mip_level: level as u32,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            data,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(extent.width / bw * block),
-                rows_per_image: Some(extent.height / bh),
-            },
-            extent,
-        );
-    }
-
-    Ok(Some((made, sizes.iter().map(|&(_, _, length)| length).sum())))
+    Ok(images::compressed(up.memory, format, &given).ok())
 }

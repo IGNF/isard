@@ -33,13 +33,14 @@ objc2-metal = { version = "0.3.2", default-features = false, features = ["std", 
 [dev-dependencies]
 # The scenes both renderers' tests draw (`legacy/crates/renderers/scenes`)
 isard-test-scenes = { path = "../scenes" }
-# A vector tile's features' styles packed into their texels, as the engine does (`renderer::feature_texels`)
-isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }
+# A vector tile's features' styles packed into their texels, as the engine does (`renderer::feature_texels`), and the
+# KTX2 images the 3D Tiles picture transcodes (`renderer::images::ktx2`)
+isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine", features = ["ktx2"] }
 # A vector tile made ready for the GPU (`vector_tiles::mesh`) and the buildings' roofs, as the workers make them
 isard-layers = { path = "../../../../crates/domain/layers" }
 isard-data = { path = "../../../../crates/technique/data" }
 glam = { workspace = true }
-isard-scene = { path = "../../scene", features = ["ktx2"] }
+isard-scene = { path = "../../scene" }
 isard-weather = { path = "../../weather" }
 # The point cloud's file read and its root decoded as the native layer does (`copc`)
 lidar = { package = "isard-lidar", path = "../../lidar", features = ["laz"] }

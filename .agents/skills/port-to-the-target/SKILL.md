@@ -44,7 +44,8 @@ ported, each in its place.
    justified, it does not slip through. When the old version is in TypeScript and the new one in Rust, the cases go
    in one shared fixture file (as `tests/fixtures/crs.json`), read by a TypeScript test, run first on the old
    version, and by the Rust test: a test rewritten from scratch in the new language does not prove the same
-   behaviour.
+   behaviour. A characterization fixture recorded for the port stays in `tests/fixtures/` until its test leaves
+   legacy, then moves with it into the target crate's `data/` (as `vector-draws.json`, `mesh-uploads.json`).
 5 bis. **One vertical slice at a time**: one notion ported end to end (data, computation, boundary, drawing),
    measured and the old one deleted, before moving to the next. Not ten half-ported notions at the same time.
 6. **Write the code** with the gesture skills (`add-a-setter`, `add-a-wasm-export`…), the class reviewed with
