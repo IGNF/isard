@@ -134,97 +134,69 @@ pub enum Slot<L: ?Sized, C> {
     Layer(Box<L>),
 }
 
-/// The map's layers in their drawing order (the first at the bottom), each with its id
-pub struct Layers<L: ?Sized, C> {
-    slots: Vec<(u32, Slot<L, C>)>,
-    /// The id the next layer added gets
-    next_id: u32,
-}
+/// The map's layers in their drawing order, kept by the map (`isard_map::map::layers`), each a raster source or a
+/// layer drawn over the ground
+pub type Layers<L, C> = isard_map::map::layers::Layers<Slot<L, C>>;
 
-impl<L: ?Sized, C> Default for Layers<L, C> {
-    fn default() -> Self {
-        Self {
-            slots: Vec::new(),
-            next_id: 1,
+/// A layer removed: the layers drawn over the ground let go of what they held of it (`LayerState::forget`)
+impl<L: LayerState + ?Sized, C> isard_map::map::layers::Layer for Slot<L, C> {
+    fn forget(&mut self, id: u32) {
+        if let Self::Layer(layer) = self {
+            layer.forget(id);
         }
     }
 }
 
-impl<L: ?Sized, C> std::ops::Deref for Layers<L, C> {
-    type Target = Vec<(u32, Slot<L, C>)>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.slots
-    }
-}
-
-impl<L: ?Sized, C> std::ops::DerefMut for Layers<L, C> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.slots
-    }
-}
-
-impl<'a, L: ?Sized, C> IntoIterator for &'a Layers<L, C> {
-    type Item = &'a (u32, Slot<L, C>);
-    type IntoIter = std::slice::Iter<'a, (u32, Slot<L, C>)>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.slots.iter()
-    }
-}
-
-impl<'a, L: ?Sized, C> IntoIterator for &'a mut Layers<L, C> {
-    type Item = &'a mut (u32, Slot<L, C>);
-    type IntoIter = std::slice::IterMut<'a, (u32, Slot<L, C>)>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.slots.iter_mut()
-    }
-}
-
-impl<L: ?Sized, C> Layers<L, C> {
-    /// Adds a layer on top; its id
-    pub fn add(&mut self, slot: Slot<L, C>) -> u32 {
-        let id = self.next_id;
-
-        self.next_id += 1;
-        self.slots.push((id, slot));
-
-        id
-    }
-
-    /// Moves a layer to a drawing position (0: the bottom)
-    pub fn move_to(&mut self, id: u32, index: usize) {
-        if let Some(from) = self.slots.iter().position(|(i, _)| *i == id) {
-            let layer = self.slots.remove(from);
-
-            self.slots.insert(index.min(self.slots.len()), layer);
-        }
-    }
+/// What the engine reads of its layers besides their order: the raster sources, the scene's layers, the tiles they
+/// hold within the map's budgets
+pub trait LayerSlots<L: ?Sized, C> {
+    /// The raster source of this id
+    fn raster(&self, id: u32) -> Option<&RasterSource<C>>;
 
     /// The raster source of this id
-    #[must_use]
-    pub fn raster(&self, id: u32) -> Option<&RasterSource<C>> {
-        match self.slots.iter().find(|(i, _)| *i == id) {
-            Some((_, Slot::Raster(source))) => Some(source),
-            _ => None,
-        }
-    }
-
-    /// The raster source of this id
-    pub fn raster_mut(&mut self, id: u32) -> Option<&mut RasterSource<C>> {
-        match self.slots.iter_mut().find(|(i, _)| *i == id) {
-            Some((_, Slot::Raster(source))) => Some(source),
-            _ => None,
-        }
-    }
+    fn raster_mut(&mut self, id: u32) -> Option<&mut RasterSource<C>>;
 
     /// The GPU memory the tiles of the layers may hold: the map's `budget` (bytes) less what the raster pools take
     /// (theirs and the relief's `terrain`), `MIN_TILES_BUDGET` at least
-    #[must_use]
-    pub fn tiles_budget(&self, budget: usize, terrain: Option<&RasterSource<C>>) -> usize {
+    fn tiles_budget(&self, budget: usize, terrain: Option<&RasterSource<C>>) -> usize;
+
+    /// The scene's layer of this id if it is a `T` (`LayerState::scene_mut`: the backend's layer being it or wrapping it)
+    fn scene_layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T>;
+
+    /// The scene's layer of this id if it is a `T`, to read
+    fn scene_layer<T: 'static>(&self, id: u32) -> Option<&T>;
+
+    /// The layers drawn over the ground
+    fn layers<'a>(&'a self) -> impl Iterator<Item = &'a L>
+    where
+        L: 'a;
+
+    /// Past their `budget` (bytes), unloads the tiles drawn least recently (never those of `frame`), whichever their
+    /// layer: the 3D Tiles' meshes, the point clouds' nodes, the vector tiles parked. What they hold after
+    fn keep_to_budget(&mut self, frame: u64, budget: usize) -> usize;
+
+    /// Past the cache `budget` (bytes), gives back the tiles kept on the CPU drawn least recently, whichever their
+    /// layer (after `keep_to_budget`: a tile it unloaded counts its last frame on the GPU)
+    fn keep_cache_to_budget(&mut self, budget: usize);
+}
+
+impl<L: LayerState + ?Sized, C> LayerSlots<L, C> for Layers<L, C> {
+    fn raster(&self, id: u32) -> Option<&RasterSource<C>> {
+        match self.iter().find(|(i, _)| *i == id) {
+            Some((_, Slot::Raster(source))) => Some(source),
+            _ => None,
+        }
+    }
+
+    fn raster_mut(&mut self, id: u32) -> Option<&mut RasterSource<C>> {
+        match self.iter_mut().find(|(i, _)| *i == id) {
+            Some((_, Slot::Raster(source))) => Some(source),
+            _ => None,
+        }
+    }
+
+    fn tiles_budget(&self, budget: usize, terrain: Option<&RasterSource<C>>) -> usize {
         let pools: usize = self
-            .slots
             .iter()
             .filter_map(|(_, slot)| match slot {
                 Slot::Raster(source) => Some(source.pool_bytes()),
@@ -235,55 +207,40 @@ impl<L: ?Sized, C> Layers<L, C> {
 
         budget.saturating_sub(pools).max(MIN_TILES_BUDGET)
     }
-}
 
-impl<L: LayerState + ?Sized, C> Layers<L, C> {
-    /// The scene's layer of this id if it is a `T` (`LayerState::scene_mut`: the backend's layer being it or wrapping it)
-    pub fn scene_layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T> {
-        let Some((_, Slot::Layer(layer))) = self.slots.iter_mut().find(|(i, _)| *i == id) else {
+    fn scene_layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T> {
+        let Some((_, Slot::Layer(layer))) = self.iter_mut().find(|(i, _)| *i == id) else {
             return None;
         };
 
         layer.scene_mut()?.downcast_mut()
     }
 
-    /// The scene's layer of this id if it is a `T`, to read
-    #[must_use]
-    pub fn scene_layer<T: 'static>(&self, id: u32) -> Option<&T> {
-        let Some((_, Slot::Layer(layer))) = self.slots.iter().find(|(i, _)| *i == id) else {
+    fn scene_layer<T: 'static>(&self, id: u32) -> Option<&T> {
+        let Some((_, Slot::Layer(layer))) = self.iter().find(|(i, _)| *i == id) else {
             return None;
         };
 
         layer.scene()?.downcast_ref()
     }
 
-    /// Removes a layer; what the others held of it let go (`LayerState::forget`)
-    pub fn remove(&mut self, id: u32) {
-        self.slots.retain(|(i, _)| *i != id);
-        for (_, slot) in &mut self.slots {
-            if let Slot::Layer(layer) = slot {
-                layer.forget(id);
-            }
-        }
-    }
-
-    /// The layers drawn over the ground
-    pub fn layers(&self) -> impl Iterator<Item = &L> {
-        self.slots.iter().filter_map(|(_, slot)| match slot {
+    fn layers<'a>(&'a self) -> impl Iterator<Item = &'a L>
+    where
+        L: 'a,
+    {
+        self.iter().filter_map(|(_, slot)| match slot {
             Slot::Layer(layer) => Some(layer.as_ref()),
             Slot::Raster(_) => None,
         })
     }
 
-    /// Past their `budget` (bytes), unloads the tiles drawn least recently (never those of `frame`), whichever their
-    /// layer: the 3D Tiles' meshes, the point clouds' nodes, the vector tiles parked. What they hold after
-    pub fn keep_to_budget(&mut self, frame: u64, budget: usize) -> usize {
+    fn keep_to_budget(&mut self, frame: u64, budget: usize) -> usize {
         let held = self.layers().map(LayerState::held).sum();
         let memory = Memory { held, budget };
         let mut candidates = Vec::new();
 
         if held > memory.budget {
-            for (index, (_, slot)) in self.slots.iter().enumerate() {
+            for (index, (_, slot)) in self.iter().enumerate() {
                 if let Slot::Layer(layer) = slot {
                     layer.unloadable(frame, index, &mut candidates);
                 }
@@ -294,7 +251,7 @@ impl<L: LayerState + ?Sized, C> Layers<L, C> {
         let held = held - unload.iter().map(|(_, bytes, _)| bytes).sum::<usize>();
 
         for (_, _, (index, tile)) in unload {
-            if let Slot::Layer(layer) = &mut self.slots[index].1 {
+            if let Some(Slot::Layer(layer)) = self.get_mut(index) {
                 layer.unload(tile);
             }
         }
@@ -302,22 +259,20 @@ impl<L: LayerState + ?Sized, C> Layers<L, C> {
         held
     }
 
-    /// Past the cache `budget` (bytes), gives back the tiles kept on the CPU drawn least recently, whichever their
-    /// layer (after `keep_to_budget`: a tile it unloaded counts its last frame on the GPU)
-    pub fn keep_cache_to_budget(&mut self, budget: usize) {
+    fn keep_cache_to_budget(&mut self, budget: usize) {
         let held = self.layers().map(LayerState::cached).sum();
         let memory = Memory { held, budget };
         let mut candidates = Vec::new();
 
         if held > memory.budget {
-            for (index, (_, slot)) in self.slots.iter().enumerate() {
+            for (index, (_, slot)) in self.iter().enumerate() {
                 if let Slot::Layer(layer) = slot {
                     layer.cache_candidates(index, &mut candidates);
                 }
             }
         }
         for (_, _, (index, tile)) in over_budget(memory, candidates) {
-            if let Slot::Layer(layer) = &mut self.slots[index].1 {
+            if let Some(Slot::Layer(layer)) = self.get_mut(index) {
                 layer.uncache(tile);
             }
         }
@@ -426,7 +381,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                 j += 1;
             }
 
-            let (draw, more) = self.prepare_rasters(memory, &mut layers[i..j], ctx, hooks);
+            let (draw, more) = self.prepare_rasters(memory, layers.iter_mut().skip(i).take(j - i), ctx, hooks);
 
             loading |= more;
             steps.extend(draw.map(Step::Rasters));
@@ -449,22 +404,25 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         (steps, loading)
     }
 
-    /// Prepares consecutive raster layers `slots` and records their composited draw over the relief: the draw, and
-    /// whether tiles are still loading. Those off the ground load their tiles as the ground's (for the 3D layers they
-    /// are draped on), drawn by no pass
-    fn prepare_rasters(
+    /// Prepares consecutive raster layers `slots` (each with its id) and records their composited draw over the relief:
+    /// the draw, and whether tiles are still loading. Those off the ground load their tiles as the ground's (for the 3D
+    /// layers they are draped on), drawn by no pass
+    fn prepare_rasters<'a>(
         &mut self,
         memory: &impl Uploads,
-        slots: &mut [(u32, Slot<L, C>)],
+        slots: impl Iterator<Item = (u32, &'a mut Slot<L, C>)>,
         ctx: &DrawContext,
         hooks: &mut impl FrameHooks<L, C>,
-    ) -> (Option<usize>, bool) {
+    ) -> (Option<usize>, bool)
+    where
+        L: 'a,
+        C: 'a,
+    {
         let mut loading = false;
         let mut stack: Vec<&mut RasterSource<C>> = slots
-            .iter_mut()
             .filter_map(|(id, slot)| match slot {
                 Slot::Raster(source) => {
-                    source.look_mut().clip = hooks.columns(*id);
+                    source.look_mut().clip = hooks.columns(id);
 
                     Some(source.as_mut())
                 }
@@ -518,16 +476,15 @@ fn first_rasters_on_ground<L: ?Sized, C>(layers: &[(u32, Slot<L, C>)]) -> bool {
 /// Layer `index` of `layers` (None for a raster layer) and the raster layer draped on it (`LayerState::drape`), when
 /// that one is on the map
 fn layer_and_drape<L: LayerState + ?Sized, C>(
-    layers: &mut [(u32, Slot<L, C>)],
+    layers: &mut Layers<L, C>,
     index: usize,
 ) -> Option<(&mut L, Option<&RasterSource<C>>)> {
-    let (before, rest) = layers.split_at_mut(index);
-    let ((_, Slot::Layer(layer)), after) = rest.split_first_mut()? else {
+    let (Slot::Layer(layer), mut others) = layers.split_mut(index)? else {
         return None;
     };
     let drape = layer.drape().and_then(|raster| {
-        before.iter().chain(after.iter()).find_map(|(id, slot)| match slot {
-            Slot::Raster(source) if *id == raster => Some(source.as_ref()),
+        others.find_map(|(id, slot)| match slot {
+            Slot::Raster(source) if id == raster => Some(source.as_ref()),
             _ => None,
         })
     });
@@ -547,11 +504,13 @@ mod tests {
         forgotten: Vec<u32>,
     }
 
-    impl LayerState for Tiles {
+    impl isard_map::map::layers::Layer for Tiles {
         fn forget(&mut self, id: u32) {
             self.forgotten.push(id);
         }
+    }
 
+    impl LayerState for Tiles {
         fn held(&self) -> usize {
             10 * self.drawn.len()
         }
@@ -600,7 +559,7 @@ mod tests {
         let mut layers = layers(Vec::new());
         let gone = layers.add(Slot::Layer(Box::default()));
 
-        layers.move_to(gone, 0);
+        layers.move_to_bottom(gone);
         assert_eq!(layers.first().map(|(id, _)| *id), Some(gone));
 
         layers.remove(gone);

@@ -13,9 +13,10 @@ The why is in `readable-parameters`. Here, the steps.
 section 2 is only for `main` code not yet ported, and for the web host layer (DOM).
 
 - **A map setting, or a layer wasm-facade can generate** (feature layers, settings): declare it in
-  `legacy/crates/engine/src/public/` with its attributes, then `bun run api`. Example:
-  `legacy/crates/engine/src/public/settings.rs`, field `max_pitch`:
-  `#[cfg_attr(isard_api, api(default = "70", store = "maxPitch", engine = "setMaxPitch", getter))]`.
+  its trade's module with its attributes, then `bun run api`. Example:
+  `crates/domain/map/src/navigation/api.rs`, `CameraLimits`, field `max_pitch`:
+  `#[api(default = "70", store = "maxPitch", engine = "setMaxPitch", getter)]`. A setting that outlives the engine
+  (the time, the sun) is a map method of the map module's object (`map = "<jsName>"`, `option`: `map/api.rs`).
   The setter, the getter, the creation option and the bindings (React, `<isard-map>`, Python) are generated.
 - **Otherwise**, by hand in the class, as below. If wasm-facade's pattern is close, extending the pattern
   (`scripts/build/api/patterns.ts`) is better than a hand-written setter next to its generated neighbours.

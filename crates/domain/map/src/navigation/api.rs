@@ -153,3 +153,29 @@ pub struct FirstPersonView {
     /// Vertical field of view, degrees (default 75; 10 to 140)
     pub fov: Option<f64>,
 }
+
+/// The camera's limits, as the map keeps them (its `settings`)
+#[api(settings)]
+pub struct CameraLimits {
+    /// Lowest zoom the camera goes down to (default 0)
+    #[api(
+        default = "0",
+        store = "zoomRange[0]",
+        engine = "setZoomRange",
+        spread = "zoomRange",
+        getter
+    )]
+    pub min_zoom: f64,
+    /// Highest zoom the camera goes up to (default 22)
+    #[api(
+        default = "22",
+        store = "zoomRange[1]",
+        engine = "setZoomRange",
+        spread = "zoomRange",
+        getter
+    )]
+    pub max_zoom: f64,
+    /// Highest pitch, degrees, up to 85 (default 70)
+    #[api(default = "70", store = "maxPitch", engine = "setMaxPitch", getter)]
+    pub max_pitch: f64,
+}

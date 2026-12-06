@@ -628,6 +628,16 @@ impl VectorLayer {
     }
 }
 
+impl isard_map::map::layers::Layer for VectorLayer {
+    fn drape(&self) -> Option<u32> {
+        self.drape.map(|d| d.raster)
+    }
+
+    fn pickable(&self) -> bool {
+        self.draw
+    }
+}
+
 /// The tiles of `nodes` (sorted, each once) among those `streaming` holds, to change, in order
 fn drawn_mut<'a>(streaming: &'a mut Streaming<Tile>, nodes: &'a [u32]) -> impl Iterator<Item = &'a mut Tile> {
     streaming

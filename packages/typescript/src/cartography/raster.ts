@@ -2,7 +2,7 @@
 
 import type { Geometry, Position } from '../data/features.ts';
 import { Layer } from '../layers/layers.ts';
-import { stepAtOrBefore } from '../map/time.api.ts';
+import { stepAtOrBefore } from '../map/module.api.ts';
 import type { LayerHost, RasterMask, RasterOptions, RasterStyle, RasterTime } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { CapDraw } from './grid.ts';

@@ -25,7 +25,7 @@ use glam::DVec2;
 use isard_core::mesh::pieces::{Look, Visible};
 use isard_core::style::{LayerStyle, Layout};
 use isard_core::view::anchor;
-use isard_graphic_engine::renderer::draw::{Bindings, Blocks, Draw, DrawList, Material, Mesh, Passes, Resources};
+use isard_graphic_engine::renderer::draw::{Bindings, Blocks, Draw, DrawList, Material, Mesh, Pass, Passes, Resources};
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion;
@@ -330,6 +330,20 @@ impl ExtrusionLayer {
         if self.link.as_ref().is_some_and(|(network, _, _)| *network == id) {
             self.link(None);
         }
+    }
+}
+
+impl isard_map::map::layers::Layer for ExtrusionLayer {
+    fn forget(&mut self, id: u32) {
+        self.forget_network(id);
+    }
+
+    fn drape(&self) -> Option<u32> {
+        self.drape.map(|d| d.raster)
+    }
+
+    fn pickable(&self) -> bool {
+        self.list().passes.has(Pass::Pick)
     }
 }
 

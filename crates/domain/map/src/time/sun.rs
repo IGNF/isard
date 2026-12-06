@@ -45,9 +45,91 @@ pub fn night(altitude: f64) -> f64 {
     dusk * dusk * (3.0 - 2.0 * dusk)
 }
 
+/// The sun as the map's `setSun` sets it: at a date, at the map's time, or placed by hand, with how dark its shadows
+/// and the night are when given
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Sun {
+    /// The time it stands at (milliseconds since 1970); none: now, unless placed by hand or following the clock
+    pub date: Option<f64>,
+    /// At the map's time, following its clock, rather than at `date`
+    pub clock: bool,
+    /// Placed by hand: its azimuth and altitude (degrees)
+    pub placed: Option<SunPosition>,
+    /// How dark the shadows are, 0 to 1 (default 0.35)
+    pub opacity: Option<f64>,
+    /// How dark the night is, 0 to 1 (default from the sun's altitude, `night`)
+    pub night: Option<f64>,
+}
+
+/// What the renderer is given of the sun: where it stands, how dark its shadows are and how dark the night is
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sunlight {
+    /// Where it stands
+    pub position: SunPosition,
+    /// 0 to 1, fading as the night falls
+    pub shadows: f64,
+    /// 0 by day, 1 at night
+    pub night: f64,
+}
+
+/// The shadows' opacity when the sun does not say it
+const SHADOWS_OPACITY: f64 = 0.35;
+
+impl Sun {
+    /// Its light over `lon`, `lat` (degrees), the map's time `time` and the page's `now` (milliseconds since 1970);
+    /// without `shadows` (a low quality) its light and the night stay, its shadows go
+    #[must_use]
+    pub fn light(&self, time: f64, now: f64, lon: f64, lat: f64, shadows: bool) -> Sunlight {
+        let position = self.placed.unwrap_or_else(|| {
+            let at = if self.clock { time } else { self.date.unwrap_or(now) };
+
+            self::position(at, lon, lat)
+        });
+        let night = self.night.unwrap_or_else(|| night(position.altitude)).clamp(0.0, 1.0);
+        let opacity = self.opacity.unwrap_or(SHADOWS_OPACITY).clamp(0.0, 1.0);
+
+        Sunlight {
+            position,
+            shadows: if shadows { opacity * (1.0 - night) } else { 0.0 },
+            night,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shadows_fade_with_the_night_and_go_at_a_low_quality() {
+        let placed = |altitude| Sun {
+            placed: Some(SunPosition {
+                azimuth: 180.0,
+                altitude,
+            }),
+            ..Sun::default()
+        };
+        let day = placed(40.0).light(0.0, 0.0, 0.0, 0.0, true);
+
+        assert_eq!((day.shadows, day.night), (0.35, 0.0));
+        assert_eq!(placed(-10.0).light(0.0, 0.0, 0.0, 0.0, true).shadows, 0.0);
+        assert_eq!(placed(40.0).light(0.0, 0.0, 0.0, 0.0, false).shadows, 0.0);
+    }
+
+    #[test]
+    fn the_sun_following_the_clock_stands_at_the_maps_time() {
+        let noon = 1_782_043_200_000.0;
+        let sun = Sun {
+            clock: true,
+            date: Some(0.0),
+            ..Sun::default()
+        };
+
+        assert_eq!(
+            sun.light(noon, 0.0, 2.35, 48.85, true).position,
+            position(noon, 2.35, 48.85)
+        );
+    }
 
     /// 21 June 2026 at 11:50 UTC, Paris's solar noon
     const PARIS_NOON: f64 = 1_782_042_600_000.0;

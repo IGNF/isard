@@ -1,0 +1,331 @@
+{
+  "about": "The drawing order of a map's layers as packages/typescript/src/map/layer-stack.ts kept it (recorded once from it, the recorder not kept): each scenario's operations and the order after each, bottom first. 'labels': an application's label layer, over all; 'keepOnTop': a basemap's labels, over the layers added after them and under the application's labels; 'move' without 'before': on top of all; 'replace': the layer made again under a new id. Replayed by crates/domain/map/tests/layers.rs",
+  "scenarios": [
+    {
+      "name": "added in order",
+      "ops": [
+        {
+          "op": "add",
+          "layer": "a",
+          "order": ["a"]
+        },
+        {
+          "op": "add",
+          "layer": "b",
+          "order": ["a", "b"]
+        },
+        {
+          "op": "add",
+          "layer": "c",
+          "order": ["a", "b", "c"]
+        }
+      ]
+    },
+    {
+      "name": "the application labels stay over the layers added after them",
+      "ops": [
+        {
+          "op": "add",
+          "layer": "a",
+          "order": ["a"]
+        },
+        {
+          "op": "add",
+          "layer": "L",
+          "labels": true,
+          "order": ["a", "L"]
+        },
+        {
+          "op": "add",
+          "layer": "b",
+          "order": ["a", "b", "L"]
+        },
+        {
+          "op": "add",
+          "layer": "M",
+          "labels": true,
+          "order": ["a", "b", "L", "M"]
+        },
+        {
+          "op": "add",
+          "layer": "c",
+          "order": ["a", "b", "c", "L", "M"]
+        }
+      ]
+    },
+    {
+      "name": "a basemap label kept on top, under the application labels",
+      "ops": [
+        {
+          "op": "add",
+          "layer": "a",
+          "order": ["a"]
+        },
+        {
+          "op": "add",
+          "layer": "B",
+          "order": ["a", "B"]
+        },
+        {
+          "op": "keepOnTop",
+          "layer": "B",
+          "order": ["a", "B"]
+        },
+        {
+          "op": "add",
+          "layer": "c",
+          "order": ["a", "c", "B"]
+        },
+        {
+          "op": "add",
+          "layer": "L",
+          "labels": true,
+          "order": ["a", "c", "B", "L"]
+        },
+        {
+          "op": "add",
+          "layer": "d",
+          "order": ["a", "c", "d", "B", "L"]
+        }
+      ]
+    },
+    {
+      "name": "kept on top under an application label already there",
+      "ops": [
+        {
+          "op": "add",
+          "layer": "L",
+          "labels": true,
+          "order": ["L"]
+        },
+        {
+          "op": "add",
+          "layer": "a",
+          "order": ["a", "L"]
+        },
+        {
+          "op": "add",
+          "layer": "B",
+          "order": ["a", "B", "L"]
+        },
+        {
+          "op": "keepOnTop",
+          "layer": "B",
+          "order": ["a", "B", "L"]
+        },
+        {
+          "op": "add",
+          "layer": "c",
+          "order": ["a", "c", "B", "L"]
+        }
+      ]
+    },
+    {
+      "name": "a label layer kept on top is no longer an application label",
+      "ops": [
+        {
+          "op": "add",
+          "layer": "L",
+          "labels": true,
+          "order": ["L"]
+        },
+        {
+          "op": "add",
+          "layer": "S",
+          "labels": true,
+          "order": ["L", "S"]
+        },
+        {
+          "op": "keepOnTop",
+          "layer": "L",
+          "order": ["L", "S"]
+        },
+        {
+          "op": "add",
+          "layer": "a",
+          "order": ["a", "L", "S"]
+        }
+      ]
+    },
+    {
+      "name": "moved under another, or on top of all",
+      "ops": [
+        {
+          "op": "add",
+          "layer": "a",
+          "order": ["a"]
+        },
+        {
+          "op": "add",
+          "layer": "b",
+          "order": ["a", "b"]
+        },
+        {
+          "op": "add",
+          "layer": "c",
+          "order": ["a", "b", "c"]
+        },
+        {
+          "op": "move",
+          "layer": "c",
+          "before": "a",
+          "order": ["c", "a", "b"]
+        },
+        {
+          "op": "move",
+          "layer": "a",
+          "order": ["c", "b", "a"]
+        },
+        {
+          "op": "add",
+          "layer": "L",
+          "labels": true,
+          "order": ["c", "b", "a", "L"]
+        },
+        {
+          "op": "move",
+          "layer": "b",
+          "order": ["c", "a", "L", "b"]
+        },
+        {
+          "op": "move",
+          "layer": "b",
+          "before": "b",
+          "order": ["c", "a", "L", "b"]
+        },
+        {
+          "op": "add",
+          "layer": "d",
+          "order": ["c", "a", "d", "L", "b"]
+        }
+      ]
+    },
+    {
+      "name": "removed: the others keep their order, a removed label no longer holds the new layers under it",
+      "ops": [
+        {
+          "op": "add",
+          "layer": "a",
+          "order": ["a"]
+        },
+        {
+          "op": "add",
+          "layer": "B",
+          "order": ["a", "B"]
+        },
+        {
+          "op": "keepOnTop",
+          "layer": "B",
+          "order": ["a", "B"]
+        },
+        {
+          "op": "add",
+          "layer": "L",
+          "labels": true,
+          "order": ["a", "B", "L"]
+        },
+        {
+          "op": "add",
+          "layer": "b",
+          "order": ["a", "b", "B", "L"]
+        },
+        {
+          "op": "remove",
+          "layer": "a",
+          "order": ["b", "B", "L"]
+        },
+        {
+          "op": "remove",
+          "layer": "B",
+          "order": ["b", "L"]
+        },
+        {
+          "op": "add",
+          "layer": "c",
+          "order": ["b", "c", "L"]
+        },
+        {
+          "op": "remove",
+          "layer": "L",
+          "order": ["b", "c"]
+        },
+        {
+          "op": "add",
+          "layer": "d",
+          "order": ["b", "c", "d"]
+        }
+      ]
+    },
+    {
+      "name": "to the bottom (the basemap, then the hillshade under the rest)",
+      "ops": [
+        {
+          "op": "add",
+          "layer": "a",
+          "order": ["a"]
+        },
+        {
+          "op": "add",
+          "layer": "basemap",
+          "order": ["a", "basemap"]
+        },
+        {
+          "op": "add",
+          "layer": "hillshade",
+          "order": ["a", "basemap", "hillshade"]
+        },
+        {
+          "op": "toBottom",
+          "layer": "hillshade",
+          "order": ["hillshade", "a", "basemap"]
+        },
+        {
+          "op": "toBottom",
+          "layer": "basemap",
+          "order": ["basemap", "hillshade", "a"]
+        }
+      ]
+    },
+    {
+      "name": "made again under a new id at its place, its rank kept",
+      "ops": [
+        {
+          "op": "add",
+          "layer": "a",
+          "order": ["a"]
+        },
+        {
+          "op": "add",
+          "layer": "b",
+          "order": ["a", "b"]
+        },
+        {
+          "op": "add",
+          "layer": "L",
+          "labels": true,
+          "order": ["a", "b", "L"]
+        },
+        {
+          "op": "add",
+          "layer": "c",
+          "order": ["a", "b", "c", "L"]
+        },
+        {
+          "op": "replace",
+          "layer": "b",
+          "order": ["a", "b", "c", "L"]
+        },
+        {
+          "op": "replace",
+          "layer": "L",
+          "order": ["a", "b", "c", "L"]
+        },
+        {
+          "op": "add",
+          "layer": "d",
+          "order": ["a", "b", "c", "d", "L"]
+        }
+      ]
+    }
+  ]
+}

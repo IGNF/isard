@@ -8,7 +8,7 @@
 
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import type { Output, Target } from 'wasm-facade';
+import { events, type Output, type Target } from 'wasm-facade';
 import {
   type Api,
   camel,
@@ -499,19 +499,16 @@ const settingMethods = (api: Api, settings: Setting[]): string[] =>
     ];
   });
 
-/** GeoMap's methods that are one engine call each (its camera): the values passed on as they are */
+/** GeoMap's methods that are one call each (its camera's to the engine, its time's to the map module's object): the
+ * values passed on as they are; a change of the map module's object tells what it changed (`changed`) */
 const mapMethodsOf = (methods: MapMethod[]): string[] =>
   methods.flatMap((m) => {
     const params = m.params.map((p) => `${p.name}${p.optional ? '?' : ''}: ${p.type}`).join(', ');
-    const call = `this.engine.${m.engine}(${m.params.map((p) => p.name).join(', ')})`;
+    const call = `this.${m.on}.${m.call}(${m.params.map((p) => p.name).join(', ')})`;
+    const change = m.on === 'model' ? `this.changed(${call})` : call;
+    const body = m.returns ? `return ${call}` : change;
 
-    return [
-      tsDoc(m.doc, '  '),
-      `  ${m.name}(${params}): ${m.returns ?? 'void'} {`,
-      m.returns ? `    return ${call};` : `    ${call};`,
-      '  }',
-      '',
-    ];
+    return [tsDoc(m.doc, '  '), `  ${m.name}(${params}): ${m.returns ?? 'void'} {`, `    ${body};`, '  }', ''];
   });
 
 /** GeoMap's base: the methods of both patterns, over the few members of the map they use (`map.ts` extends it) */
@@ -530,14 +527,20 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
     ...dependencyImports(imports, MAP, layers),
     `import { ${[...converters, 'type Settings'].join(', ')} } from './settings.ts';`,
     `import type { ${model.interfaces.map((i) => i.name).join(', ')} } from './types.api.ts';`,
+    "import type { MapModel } from './wasm/isard_map.js';",
     "import type { Engine } from './wasm/isard_webgpu.js';",
     '',
-    "/** What `GeoMap` gives its generated methods: its settings, its engine, a frame, a layer's place, itself */",
+    '/** What `GeoMap` gives its generated methods: its settings, its engine, its map kept across engines, a frame, a',
+    " * layer's place, itself */",
     'export abstract class GeoMapApi {',
     '  /** @internal */',
     '  protected abstract readonly settings: Settings;',
     '  /** @internal */',
     '  abstract get engine(): Engine;',
+    "  /** @internal The map module's object: its layers' order, its clock, its sun, kept across its engines */",
+    '  protected abstract readonly model: MapModel;',
+    '  /** @internal What a change of `model` changed (its bits: 1 the time, 2 the sun), told to the page */',
+    '  protected abstract changed(changes: number): void;',
     '  abstract requestRender(): void;',
     '  /** @internal */',
     '  protected abstract place<L extends Layer>(layer: L, before: Layer | undefined): L;',
@@ -551,8 +554,9 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
   ]);
 };
 
-/** The options the bindings take again: each setting's setter, its default when the option is left out */
-const liveOptionsFile = (settings: Setting[]): string =>
+/** The options the bindings take again: each setting's setter, its default when the option is left out; each map
+ * method's option (`option`), left out when undefined unless the method takes undefined */
+const liveOptionsFile = (settings: Setting[], methods: MapMethod[]): string =>
   joined([
     `// ${HEADER}`,
     "/** The settings' options a map takes again after its creation (`map/live-options.ts` takes them in) */",
@@ -567,8 +571,17 @@ const liveOptionsFile = (settings: Setting[]): string =>
         ? `  ${s.name}: (map, o) => {\n    if (o.${s.name} !== undefined) map.${s.setter}(o.${s.name});\n  },`
         : `  ${s.name}: (map, o) => map.${s.setter}(o.${s.name} ?? ${s.default}),`,
     ),
+    ...optionMethods(methods).map(({ m, option }) =>
+      m.params[0]?.type.includes('undefined')
+        ? `  ${option}: (map, o) => map.${m.name}(o.${option}),`
+        : `  ${option}: (map, o) => {\n    if (o.${option} !== undefined) map.${m.name}(o.${option});\n  },`,
+    ),
     '};',
   ]);
+
+/** The map methods the bindings call again when their option changes */
+const optionMethods = (methods: MapMethod[]): { m: MapMethod; option: string }[] =>
+  methods.flatMap((m) => (m.option ? [{ m, option: m.option }] : []));
 
 /**
  * A struct the methods take as an object (`keywords`, `interface`) as a TypeScript interface: its flattened structs
@@ -587,23 +600,56 @@ const interfaceOf = (api: Api, declared: Interface): string[] => {
       const type = text(f.api.ts) ?? tsType(api, option?.[1] ?? f.type);
       const optional = option !== null && f.api.required !== true;
 
-      return [tsDoc(f.doc, '  '), `  ${camel(f.name)}${optional ? '?' : ''}: ${type};`];
+      return [tsDoc(f.doc, '  '), `  ${text(f.api.name) ?? camel(f.name)}${optional ? '?' : ''}: ${type};`];
     }),
     '}',
   ];
 };
 
+/**
+ * A map's description (`api(description)`, isard_map's `map::api::DescriptionKey`): the options of `GeoMap.create`
+ * its keys name, documented there; its JSON Schema is made from it (scripts/build/api/schema.ts)
+ */
+const descriptionOf = (api: Api): string[] => {
+  const declared = api.items.find((item) => item.kind === 'enum' && item.api.description);
+
+  if (!declared) return [];
+
+  const keys = (declared.variants ?? []).map((v) => `'${lowerFirst(v.name)}'`);
+
+  return [
+    '',
+    "/** A map described in JSON: its scene, its camera, its layers (`map.load`'s descriptions), its controls; `$schema`,",
+    ' * the schema an editor checks it with (`https://unpkg.com/isard/dist/map.schema.json`), unread by the map */',
+    `export type MapDescription = { $schema?: string } & Pick<GeoMapOptions, ${keys.join(' | ')}>;`,
+  ];
+};
+
 /** The map's options of the settings (`GeoMapOptions` extends them), the objects its methods take (the camera's) */
-const typesFile = (api: Api, settings: Setting[], interfaces: Interface[]): string =>
+const typesFile = (api: Api, model: Model): string =>
   joined([
     `// ${HEADER}`,
     "/** Types made from the Rust declarations: the map's settings (`types.ts`'s `GeoMapOptions` extends them), the",
-    " * objects the map's methods take and return (its camera's) */",
+    " * objects the map's methods take and return (its camera's), a map's description */",
+    '',
+    "import type { GeoMapOptions } from './types.ts';",
     '',
     'export interface GeoMapSettings {',
-    ...settings.flatMap((s) => [tsDoc(s.field.doc, '  '), `  ${s.name}?: ${tsType(api, s.field.type)};`]),
+    ...model.settings.flatMap((s) => [tsDoc(s.field.doc, '  '), `  ${s.name}?: ${tsType(api, s.field.type)};`]),
+    ...optionMethods(model.mapMethods).flatMap(({ m, option }) => [
+      tsDoc(`At creation, then each time it changes in the bindings: \`${m.name}\``, '  '),
+      `  ${option}?: ${(m.params[0]?.type ?? 'never').replace(' | undefined', '')};`,
+    ]),
     '}',
-    ...interfaces.flatMap((declared) => ['', ...interfaceOf(api, declared)]),
+    ...descriptionOf(api),
+    ...model.interfaces.flatMap((declared) => ['', ...interfaceOf(api, declared)]),
+    ...events(api).flatMap((host) => [
+      '',
+      tsDoc(host.doc),
+      `export interface ${host.name} {`,
+      ...host.events.flatMap((e) => [tsDoc(e.doc, '  '), `  ${e.name}: ${e.ts ?? 'undefined'};`]),
+      '}',
+    ]),
   ]);
 
 // ── Known vector styles
@@ -663,8 +709,8 @@ export const typescript: Target = {
     return [
       { path: FEATURES, text: featuresFile(api, model.featureLayers, config.imports) },
       { path: MAP, text: mapFile(model, config.imports) },
-      { path: `${T}/map/live-options.api.ts`, text: liveOptionsFile(model.settings) },
-      { path: `${T}/types.api.ts`, text: typesFile(api, model.settings, model.interfaces) },
+      { path: `${T}/map/live-options.api.ts`, text: liveOptionsFile(model.settings, model.mapMethods) },
+      { path: `${T}/types.api.ts`, text: typesFile(api, model) },
       { path: STYLES, text: stylesFile(known) },
       ...(model.layers.length ? [{ path: VECTORS, text: vectorsFile(api, model.layers, config.imports) }] : []),
     ];

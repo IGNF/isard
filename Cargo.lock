@@ -878,6 +878,7 @@ name = "isard-bindings-map"
 version = "2.38.1"
 dependencies = [
  "isard-map",
+ "js-sys",
  "wasm-bindgen",
 ]
 

@@ -4,6 +4,7 @@
 
 use crate::host::Error;
 use crate::layer::LayerState;
+use crate::map::LayerSlots;
 use crate::map::{Map, Slot};
 use glam::DVec2;
 use isard_core::cartography::symbols::{Relief, Scene, collision};
@@ -351,7 +352,7 @@ impl Placement {
         let ids: Vec<u32> = layers
             .iter_mut()
             .rev()
-            .filter_map(|(id, slot)| is_symbols(slot).then_some(*id))
+            .filter_map(|(id, slot)| is_symbols(slot).then_some(id))
             .collect();
         let mut stepping = match self.stepping.take() {
             Some(stepping) if stepping.layers == ids => stepping,

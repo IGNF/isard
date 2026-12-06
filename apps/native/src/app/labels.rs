@@ -189,6 +189,9 @@ impl Labels {
         wake: &Wake,
     ) -> Result<Self, String> {
         let id = engine.add_symbols()?;
+
+        // A basemap's labels: under the application's own, over the layers added after them
+        engine.keep_layer_on_top(id);
         let (jobs, queue) = channel::<Job>();
         let (finished, done) = channel();
         let queue = Arc::new(Mutex::new(queue));

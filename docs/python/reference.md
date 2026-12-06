@@ -221,6 +221,80 @@ bearing: Degrees clockwise from north it looks to
 pitch: Degrees from straight down: 90 level (the default), 180 straight up; 1 to 179
 fov: Vertical field of view, degrees (default 75; 10 to 140)
 
+### `set_time(time)`
+
+The map's time: what the layers that follow it show (rasters by `{time}`, features and 3D Tiles by their
+dates, winds and the sun with `clock`), held within the clock's range when it has one; a `'time'`
+event
+
+### `get_time()`
+
+The map's time: as a handle (`then=` gives it as plain data)
+
+### `play(speed=unset, range=unset, loop=unset, steps=unset, hold=unset)`
+
+Runs the map's clock: from its time, at `speed` over `range` (from its start when the time is past it),
+looping unless `loop: false`; a `'time'` event a frame
+
+speed: The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set
+    before)
+range: The times it runs between, and the times `set_time` is held within (default none, or the one set
+    before)
+loop: At the end of the range, it starts again from its start rather than stopping (default true)
+steps: Times it steps through one after the other, each held `hold` milliseconds of the page, in place of
+    running at its speed: a series of irregular dates (photos of 1950, 2000, 2006…) shown each in turn, not
+    years of nothing between them. Its range is from the first to the last unless one is given; `[]` runs at
+    its speed again
+hold: Milliseconds of the page each step is held (default 1500)
+
+### `pause()`
+
+Stops the map's clock where it is
+
+### `is_playing()`
+
+The map's clock runs (`play`): as a handle (`then=` gives it as plain data)
+
+### `get_clock()`
+
+How the map's clock runs (`play`, `set_clock`): its speed, its range, its looping, the steps it runs
+through: as a handle (`then=` gives it as plain data)
+
+### `set_clock(speed=unset, range=unset, loop=unset, steps=unset, hold=unset)`
+
+Sets how the map's clock runs without starting or stopping it
+
+speed: The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set
+    before)
+range: The times it runs between, and the times `set_time` is held within (default none, or the one set
+    before)
+loop: At the end of the range, it starts again from its start rather than stopping (default true)
+steps: Times it steps through one after the other, each held `hold` milliseconds of the page, in place of
+    running at its speed: a series of irregular dates (photos of 1950, 2000, 2006…) shown each in turn, not
+    years of nothing between them. Its range is from the first to the last unless one is given; `[]` runs at
+    its speed again
+hold: Milliseconds of the page each step is held (default 1500)
+
+### `set_sun(date=unset, clock=unset, azimuth=unset, altitude=unset, opacity=unset, night=unset)`
+
+The sun casting shadows: the buildings, trees, models, 3D Tiles and the relief shade the ground and one
+another, the walls turned away from it are in their own shade; the labels stay over them. The sun
+stands where it is at `date` over the map's center (now by default), or at `azimuth` and `altitude`.
+As it sets the night falls (`night` to set it by hand): the scene tinted in its blue, the windows of
+the buildings and the streets of `vectors()` lit, the labels light on dark. The shadows cover the
+ground around the view's center, fading out away from it, and cost two more depth passes of the solid
+scene each frame. Undefined removes them
+
+date: The time: the sun where it stands then over the map's center (default now, unless `azimuth` and
+    `altitude`)
+clock: The sun at the map's time (`set_time`), following it as it runs (`play`), rather than at `date`
+azimuth: Degrees clockwise from north, with `altitude`: the sun placed by hand
+altitude: Degrees above the horizon; at or under it, no shadows
+opacity: How dark the shadows are, 0 to 1 (default 0.35)
+night: How dark the night is, 0 to 1: the scene tinted in its blue, the windows of the buildings and the
+    streets of `vectors()` lit, the labels light on dark. By default from the sun's altitude: falling from 6°
+    above the horizon to 6° under it
+
 ### `m.<any_method>(*args, then=None, **options)`
 
 Any other method of isard's map (`GeoMap`), by its name in snake_case: `m.vector_tiles(style=...)`,

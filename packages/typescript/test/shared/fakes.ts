@@ -62,6 +62,9 @@ export class FakeEngine {
   };
   private nextId = 1;
   private nextPick = 0;
+  /** The ids of its layers in drawing order, bottom first: a layer added goes on top, the page gives the order after
+   * (`setLayerOrder`) */
+  readonly order: number[] = [];
 
   constructor(
     readonly canvas: unknown,
@@ -131,6 +134,14 @@ export class FakeEngine {
       ground: (x: number, y: number) => [x / 10, y / 10],
       project: (lon: number, lat: number, height: number) => this.projecting?.(lon, lat, height),
       textureFormats: () => ({ astc: false, bptc: false, etc: false, s3tc: false }),
+      setLayerOrder: (ids: Uint32Array) => {
+        this.order.splice(0, this.order.length, ...ids, ...this.order.filter((id) => !ids.includes(id)));
+      },
+      removeLayer: (id: number) => {
+        const at = this.order.indexOf(id);
+
+        if (at >= 0) this.order.splice(at, 1);
+      },
       free: () => {
         this.freed = true;
         this.loseDevice('destroyed');
@@ -153,7 +164,13 @@ export class FakeEngine {
 
           if (f) return (f as (...a: unknown[]) => unknown)(...args);
 
-          return name.startsWith('add') ? target.nextId++ : undefined;
+          if (!name.startsWith('add')) return undefined;
+
+          const id = target.nextId++;
+
+          target.order.push(id);
+
+          return id;
         };
       },
     });
