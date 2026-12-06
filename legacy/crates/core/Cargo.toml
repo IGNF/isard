@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Camera and its views (Web Mercator, the globe, the flat views of projected CRSs), tile selection, labels and geometry of isard"
+description = "Tile selection, labels and geometry of isard"
 
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }

@@ -8,8 +8,8 @@ import type { Point } from '../types.ts';
 import type { Camera, Engine } from '../wasm/isard_webgpu.js';
 import type { MapListeners } from './events.ts';
 
-/** A step of the page's animation (inertia, the wheel's zoom, the keys) at `now` (ms, the frame's time): false once
- * done. The camera's flights are the engine's (`easeTo`, `flyTo`) */
+/** A step of an application's own animation (`map.animate`) at `now` (ms, the frame's time): false once done. The
+ * gestures' inertia, the wheel, the keys and the camera's flights are the engine's (`isard_map::navigation`) */
 export type Step = (now: number) => boolean;
 
 /** What the frame loop needs of its map */

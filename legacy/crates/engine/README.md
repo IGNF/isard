@@ -22,7 +22,6 @@ cargo test -p isard-engine
 | `host`       | the host's ports: time and tasks, the console, the requests and their abort, the raster tiles decoded; `host::web`, `host::native`       |
 | `map`        | the map's layers in their drawing order (`Slot`), the raster sources and the layers over the ground, kept within the map's budgets       |
 | `layer`      | a layer as the engine holds it: what it tells of itself, its loading, what picking asks it on the CPU; a renderer's hooks go over it     |
-| `navigation` | the camera's state: who placed it, what its eye does not go through, the user's grab and pivot, a flight's destination preloaded       |
 | `api`        | what a host hands the layers (a vector tile's mesh, style layers, a feature layer's style) from flat arrays, and what the map tells back |
 | `raster`     | raster tiles (WMTS, XYZ): a source's tiles loaded and kept, a stack of up to four drawn in one pass                                     |
 | `symbols`    | the labels: the glyph and icon atlases, a symbol layer's labels and style, their placement                                              |

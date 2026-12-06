@@ -3,7 +3,7 @@
 //! and the clipping volume they carry.
 //!
 //! Technique level: it knows no camera. The camera gives its matrices, its eye and its frame's axes as numbers
-//! (`ViewUniforms`' fields); the map makes them from its own (`isard_map::camera::view_uniforms`).
+//! (`ViewUniforms`' fields); the caller makes them from its own view.
 
 /// The vertical field of view every perspective view is drawn with (`MapLibre`'s default: 0.6435 rad, about 36.87°):
 /// the camera's projection and the atmosphere's rays (`shaders::Shader::Atmosphere`) alike
