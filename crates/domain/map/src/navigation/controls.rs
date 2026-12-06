@@ -249,9 +249,8 @@ pub fn two_fingers(a: Finger, b: Finger) -> Option<TwoFingers> {
 
     let side_by_side = (a.at.y - b.at.y).abs() < (a.at.x - b.at.x).abs();
     let vertical = |f: Finger| f.moved.y.abs() > 2.0 * f.moved.x.abs();
-    // As JavaScript's `Math.sign`: 0 is its own sign
-    let sign = |v: f64| if v == 0.0 { 0.0 } else { v.signum() };
-    let together = sign(a.moved.y) == sign(b.moved.y);
+    // Both move the same way (as JavaScript's `Math.sign`, 0 is its own sign)
+    let together = a.moved.y.partial_cmp(&0.0) == b.moved.y.partial_cmp(&0.0);
     let both = a.moved.y.abs().min(b.moved.y.abs()) >= GESTURE_THRESHOLD / 2.0;
 
     if side_by_side && vertical(a) && vertical(b) && together && both {
