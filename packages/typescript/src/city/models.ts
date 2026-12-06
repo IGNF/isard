@@ -106,12 +106,8 @@ export class ModelLayer extends Layer {
   private ground: boolean;
   /** The raster layer draped on it (`setDrape`) */
   private drape: Drape | undefined;
-  /** The clip played (`setAnimation`), and how far into it (seconds) on the page's time */
+  /** The clip played (`setAnimation`), stepped by the engine */
   private animation: ModelAnimation | undefined;
-  private played = 0;
-  /** The page's animation frame playing it, and the last one's time */
-  private frame = 0;
-  private last: number | undefined;
 
   /** @internal */
   constructor(map: LayerHost, options: ModelOptions) {
@@ -136,7 +132,6 @@ export class ModelLayer extends Layer {
     this.drape = options.drape;
     this.animation = options.animation;
     this.whenRemoved.push(map.clock.watch((time) => this.timeChanged(time)));
-    this.playOnPage();
   }
 
   /** The instances' paths, as the engine takes them */
@@ -145,48 +140,21 @@ export class ModelLayer extends Layer {
   /** The map's time changed: the instances on paths placed then, a clip following the clock played there */
   private timeChanged(time: number): void {
     if (this.id < 0) return;
-    if (this.paths.indices.length > 0) this.map.engine.setModelTime(this.id, time);
-    if (this.animation?.clock) this.sendAnimation(this.map.engine, this.id);
+    if (this.paths.indices.length > 0 || this.animation?.clock) this.map.engine.setModelTime(this.id, time);
   }
 
   /** Plays a clip of the model's animations (`ModelAnimation`), from its start; none: the model at rest */
   setAnimation(animation: ModelAnimation | undefined): void {
     this.animation = animation;
-    this.played = 0;
-    this.playOnPage();
     if (this.id >= 0) this.sendAnimation(this.map.engine, this.id);
-  }
-
-  /** A clip on the page's time played: a step each animation frame, by the time since the last (none at the map's
-   * time, or still: the loop stopped) */
-  private playOnPage(): void {
-    cancelAnimationFrame(this.frame);
-    this.frame = 0;
-    this.last = undefined;
-    if (!this.animation || this.animation.clock || this.animation.speed === 0) return;
-
-    const tick = (now: number) => {
-      // Off the map's beat (`targetFrameRate`): played on from the last step in the next frame drawn
-      if (!this.map.frameDue(now)) {
-        this.frame = requestAnimationFrame(tick);
-
-        return;
-      }
-      this.played += this.last === undefined ? 0 : ((now - this.last) / 1000) * (this.animation?.speed ?? 1);
-      this.last = now;
-      if (this.id >= 0) this.sendAnimation(this.map.engine, this.id);
-      this.frame = requestAnimationFrame(tick);
-    };
-
-    this.frame = requestAnimationFrame(tick);
   }
 
   private sendAnimation(engine: Engine, id: number): void {
     const { animation } = this;
-    const seconds = animation?.clock ? (this.map.clock.time / 1000) * (animation.speed ?? 1) : this.played;
 
     // A clip by its name, '' its first; undefined: the model at rest
-    engine.setModelAnimation(id, animation ? (animation.clip ?? '') : undefined, seconds);
+    engine.setModelAnimation(id, animation ? (animation.clip ?? '') : undefined, animation?.speed ?? 1, animation?.clock ?? false);
+    if (animation?.clock) engine.setModelTime(id, this.map.clock.time);
   }
 
   private sendPaths(engine: Engine, id: number): void {
@@ -273,10 +241,8 @@ export class ModelLayer extends Layer {
     this.dispose();
   }
 
-  /** @internal Removed or its map destroyed: its animation's loop stopped, its blob let go */
+  /** @internal Removed or its map destroyed: its blob let go */
   override dispose(): void {
-    cancelAnimationFrame(this.frame);
-    this.frame = 0;
     if (this.blob) URL.revokeObjectURL(this.blob);
   }
 

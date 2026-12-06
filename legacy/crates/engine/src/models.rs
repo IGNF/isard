@@ -63,6 +63,8 @@ pub struct ModelLayer {
     /// or the instances change; those looked up so far by position, for the relief's generation they were read at
     heights: Option<(u64, u64, Vec<Option<f64>>)>,
     known: (u64, KnownAltitudes),
+    /// Its clip plays on the frames' time: another frame asked for
+    playing: bool,
 }
 
 impl ModelLayer {
@@ -82,6 +84,7 @@ impl ModelLayer {
             nothing: DrawList::default(),
             heights: None,
             known: (0, HashMap::new()),
+            playing: false,
         }
     }
 
@@ -110,6 +113,8 @@ impl ModelLayer {
     /// scene's depth) and writes what they read: the instances, the palette posed, the primitives' uniforms; whether it
     /// draws
     pub fn prepare(&mut self, frame: &Frame) -> bool {
+        self.playing = self.models.advance(frame.now);
+
         let Some(anchor) = self.drawn.as_ref().map(|d| d.mesh().anchor) else {
             return false;
         };
@@ -143,14 +148,17 @@ impl ModelLayer {
             night: frame.night,
         };
 
-        drawn.pose(
-            frame.gpu,
-            self.models.animation.as_ref().map(|a| (a.clip.as_str(), a.seconds)),
-        );
+        drawn.pose(frame.gpu, self.models.pose());
         drawn.write_uniforms(frame.gpu, look);
         drawn.list_draws(ranges, look.glow.is_some());
 
         true
+    }
+
+    /// Whether its clip plays on the frames' time (`Models::advance`), and so asks for another frame
+    #[must_use]
+    pub const fn playing(&self) -> bool {
+        self.playing
     }
 
     /// This frame's draws (`prepare`)

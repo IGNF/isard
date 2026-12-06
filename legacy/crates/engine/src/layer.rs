@@ -466,8 +466,20 @@ drawing_layer!(
     isard_scene::data::lines::LineLayer,
     isard_scene::city::volumes::VolumeLayer,
     isard_scene::weather::flow::FlowLayer,
-    crate::models::ModelLayer,
 );
+
+/// A model layer: another frame asked for while its clip plays on the frames' time
+impl SceneLayer for crate::models::ModelLayer {
+    fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
+        crate::models::ModelLayer::prepare(self, frame);
+
+        self.playing()
+    }
+
+    fn list(&self) -> (&DrawList, &dyn Resources) {
+        (crate::models::ModelLayer::list(self), self)
+    }
+}
 
 /// A network: its halo as a heat map where the GPU draws into half floats, drawn off the frame first
 impl SceneLayer for isard_scene::networks::network::NetworkLayer {

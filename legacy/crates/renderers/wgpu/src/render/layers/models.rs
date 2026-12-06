@@ -252,17 +252,21 @@ impl Engine {
         Some(vec![instance.lon, instance.lat, instance.altitude, instance.heading])
     }
 
-    /// Plays clip `clip` of a model layer's model (by its name, else its first) at `seconds` of it, looping over its
-    /// length; none: the model at rest
+    /// Plays clip `clip` of a model layer's model (by its name, else its first) from its start, `speed` seconds of it a
+    /// second, looping over its length: on the frames' time, or at the map's time (`setModelTime`) if `clock`; none:
+    /// the model at rest
     #[wasm_bindgen(js_name = setModelAnimation)]
-    pub fn set_model_animation(&mut self, id: u32, clip: Option<String>, seconds: f64) {
+    pub fn set_model_animation(&mut self, id: u32, clip: Option<String>, speed: f64, clock: bool) {
         if let Some(layer) = self.layer_mut::<ModelLayer>(id) {
-            layer.models.animation = clip.map(|clip| Animation { clip, seconds });
+            layer
+                .models
+                .set_animation(clip.map(|clip| Animation { clip, speed, clock }));
             (self.redraw)();
         }
     }
 
-    /// The time (ms) the instances of a model layer stand at along their paths
+    /// The map's time (ms): where the instances of a model layer stand along their paths, where a clip following the
+    /// clock is
     #[wasm_bindgen(js_name = setModelTime)]
     pub fn set_model_time(&mut self, id: u32, time: f64) {
         if let Some(layer) = self.layer_mut::<ModelLayer>(id)

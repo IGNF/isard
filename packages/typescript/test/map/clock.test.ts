@@ -217,7 +217,7 @@ describe('layers following the time', () => {
     expect(engine.last('setModelTime')).toEqual([trucks.id, 7]);
   });
 
-  test("a model's animation at the map's time: its clip at the clock's seconds times its speed; none at rest", async () => {
+  test("a model's animation at the map's time: its clip, speed and clock to the engine, then each time; none at rest", async () => {
     const { map, engine } = await create({ time: 4000 });
     const walkers = map.addModels({
       url: 'walker.glb',
@@ -225,11 +225,12 @@ describe('layers following the time', () => {
       animation: { clip: 'Walk', speed: 0.5, clock: true },
     });
 
-    expect(engine.last('setModelAnimation')).toEqual([walkers.id, 'Walk', 2]);
+    expect(engine.last('setModelAnimation')).toEqual([walkers.id, 'Walk', 0.5, true]);
+    expect(engine.last('setModelTime')).toEqual([walkers.id, 4000]);
     map.setTime(6000);
-    expect(engine.last('setModelAnimation')).toEqual([walkers.id, 'Walk', 3]);
+    expect(engine.last('setModelTime')).toEqual([walkers.id, 6000]);
     walkers.setAnimation(undefined);
-    expect(engine.last('setModelAnimation')).toEqual([walkers.id, undefined, 0]);
+    expect(engine.last('setModelAnimation')).toEqual([walkers.id, undefined, 1, false]);
   });
 
   test('a sun following the clock: placed again at each time', async () => {

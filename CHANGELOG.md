@@ -89,6 +89,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`isard_engine::models`) with the drape until its slice; `legacy/crates/core/src/city/` and the scene's
   `city/models.rs` are gone. The instances in view are culled with the camera's `View::frustum`. Checked against
   `tests/fixtures/model-instances.json`, recorded on the former code, read by the TypeScript and Rust tests.
+- A model layer's animation is stepped by the engine (`isard_layers::city::models::ModelLayer::advance`, from the
+  frame's time, or the map's for `clock: true`) rather than by a loop of the page's animation frames; the layer asks
+  for another frame while its clip plays.
 
 - A decoded mesh's uploads are the graphic engine's (`isard_graphic_engine::renderer::meshes` and `images`), one
   implementation for the models and the 3D Tiles, natively and on the web: `UploadedMesh` (a model's primitives in
