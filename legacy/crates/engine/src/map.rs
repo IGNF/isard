@@ -502,11 +502,13 @@ mod tests {
         forgotten: Vec<u32>,
     }
 
-    impl LayerState for Tiles {
+    impl isard_map::map::layers::Layer for Tiles {
         fn forget(&mut self, id: u32) {
             self.forgotten.push(id);
         }
+    }
 
+    impl LayerState for Tiles {
         fn held(&self) -> usize {
             10 * self.drawn.len()
         }
