@@ -162,7 +162,7 @@ export const addFeatureLayer = <P>(
 
 ── packages/typescript/src/map.api.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
-/** GeoMap's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters */
+/** GeoMap's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters, its camera */
 
 import {
   DotLayer,

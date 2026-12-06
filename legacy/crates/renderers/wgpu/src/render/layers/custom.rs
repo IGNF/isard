@@ -18,6 +18,7 @@ use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::shaders;
 use isard_graphic_engine::shaders::Shader;
 use isard_map::camera::View;
+use isard_map::navigation::flight::Pose;
 use std::cell::{Cell, RefCell};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -56,6 +57,8 @@ pub struct CustomLayer {
     /// Into the picking pass, and its group's layout (the color and the depth, `'3d'`): a layer the page picks
     pick: Option<(wgpu::RenderPipeline, wgpu::BindGroupLayout)>,
     targets: Option<Targets>,
+    /// The camera of the frame being drawn, given to the page with its targets
+    camera: Pose,
 }
 
 /// A layout of textures read with `textureLoad` at `bindings`
@@ -244,6 +247,7 @@ impl CustomLayer {
             pipelines: (fill, over),
             pick,
             targets: None,
+            camera: Pose::of(&engine.map.nav.camera),
         }
     }
 
@@ -388,6 +392,7 @@ impl isard_engine::layer::LayerState for CustomLayer {
 impl Layer for CustomLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.targets(frame.device, frame_size(frame));
+        self.camera = Pose::of(frame.camera);
 
         let layout = &self.layouts.0;
 
@@ -428,6 +433,7 @@ impl Layer for CustomLayer {
             ("depthFormat", JsValue::from_str("depth32float")),
             ("width", targets.size.0.into()),
             ("height", targets.size.1.into()),
+            ("camera", js::camera(self.camera)),
         ]);
 
         VIEW.set(Some(view.clone()));
@@ -484,6 +490,8 @@ pub struct CanvasLayer {
     size: (u32, u32),
     scene: Option<wgpu::TextureView>,
     drawn: RefCell<Option<Drawn>>,
+    /// The camera of the frame being drawn, given to the page with its size
+    camera: Pose,
 }
 
 impl CanvasLayer {
@@ -515,6 +523,7 @@ impl CanvasLayer {
             size: (1, 1),
             scene: None,
             drawn: RefCell::new(None),
+            camera: Pose::of(&engine.map.nav.camera),
         }
     }
 
@@ -642,12 +651,17 @@ impl Layer for CanvasLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.size = frame_size(frame);
         self.scene = if self.depth { frame.scene_depth.cloned() } else { None };
+        self.camera = Pose::of(frame.camera);
 
         false
     }
 
     fn draw_page(&self, (device, queue): (&wgpu::Device, &wgpu::Queue), view: &View) {
-        let target = js::object(&[("width", self.size.0.into()), ("height", self.size.1.into())]);
+        let target = js::object(&[
+            ("width", self.size.0.into()),
+            ("height", self.size.1.into()),
+            ("camera", js::camera(self.camera)),
+        ]);
 
         VIEW.set(Some(view.clone()));
 
@@ -763,11 +777,15 @@ export interface CustomTarget {
   depthFormat: 'depth32float';
   width: number;
   height: number;
+  /** The camera of the frame */
+  camera: Camera;
 }
 
-/** The size a canvas layer draws at, in device pixels: its canvas twice as wide in the '3d' mode */
+/** The size a canvas layer draws at, in device pixels: its canvas twice as wide in the '3d' mode; the camera of the
+ * frame */
 export interface CanvasTarget {
   width: number;
   height: number;
+  camera: Camera;
 }
 ";

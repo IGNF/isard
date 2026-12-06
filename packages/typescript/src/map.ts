@@ -102,7 +102,6 @@ import { GroundLayer, type GroundOptions } from './relief/ground.ts';
 import { setServicesUrl } from './services/module.ts';
 import { atmosphereSettings, type Settings, terrainSettings } from './settings.ts';
 import type {
-  AnimationOptions,
   AtmosphereOptions,
   Basemap,
   CelestialBody,
@@ -110,10 +109,6 @@ import type {
   ClockOptions,
   Collisions,
   FeatureHit,
-  FirstPersonView,
-  FitBoundsOptions,
-  FitBox,
-  FlyToOptions,
   FollowOptions,
   GeoMapOptions,
   Gestures,
@@ -142,7 +137,6 @@ import { AttributionControl, type Control, type ControlPosition } from './ui/con
 import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './ui/interaction.ts';
 import type { Positioned } from './ui/overlay.ts';
 import { RAD } from './util/geo.ts';
-import { clamp } from './util/math.ts';
 import { onRequestRules, sendRules } from './util/requests.ts';
 import type { Camera, Engine, PickHit, RasterLayerStats } from './wasm/isard_webgpu.js';
 import { FlowLayer, type FlowOptions } from './weather/flow.ts';
@@ -155,12 +149,6 @@ export type { LayerSpec } from './map/layer-spec.ts';
 const EARTH_START: Camera = { center: [2.4246, 48.8457], zoom: 13, pitch: 0, bearing: 0 };
 const BODY_START: Camera = { center: [0, 0], zoom: 2, pitch: 0, bearing: 0 };
 
-/** The eye's pitch at street level (degrees from straight down): off the vertical, where its heading means nothing */
-const FIRST_PERSON_PITCH: [min: number, max: number] = [1, 179];
-
-/** The eye's field of view at street level (degrees): from a telephoto to a wide angle, the projection still sane */
-const FIRST_PERSON_FOV: [min: number, max: number] = [10, 140];
-
 /** The least GPU memory budget a lost device leaves the map (bytes, `lighten`) */
 const MIN_MEMORY = 64 * 2 ** 20;
 
@@ -170,17 +158,6 @@ const NETWORK_MAX = 1800;
 const NETWORK_HALO_OPACITY = 0.11;
 
 /** A layer whose picked features come back with their properties (lines, circles, fills, extrusions, 3D Tiles…) */
-/** A camera as the engine takes it: longitude, latitude, zoom, pitch, bearing */
-const pose = ({ center: [lon, lat], zoom, pitch, bearing }: Camera): Float64Array =>
-  Float64Array.of(lon, lat, zoom, pitch, bearing);
-
-/** The times an application's easing is sampled at, from 0 to 1, for the engine's flights (straight between them) */
-const EASING_SAMPLES = 129;
-
-/** An application's easing as the engine takes it: its progress at even times from 0 to 1; none, the default one */
-const sampled = (easing: ((t: number) => number) | undefined): Float64Array | undefined =>
-  easing && Float64Array.from({ length: EASING_SAMPLES }, (_, i) => easing(i / (EASING_SAMPLES - 1)));
-
 const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number, node?: number): Feature | undefined } =>
   'featureAt' in layer && typeof layer.featureAt === 'function';
 
@@ -334,7 +311,6 @@ export class GeoMap extends GeoMapApi {
         // Nothing drawn in its page without a device, nor during an immersive session (its own frames draw)
         lost: () => this.lost || this.#immersive,
         interacting: () => this.interaction?.active === true,
-        customLayers: () => this.layers.some((layer) => layer instanceof CustomLayer),
         working: () => this.#working > 0,
         drawn: (hovered) => {
           this.qualityWatch?.frame(performance.now(), this.movingNow, this.frames.interval);
@@ -552,6 +528,7 @@ export class GeoMap extends GeoMapApi {
     this.hoverPick.cancel();
 
     const camera = this.getCamera();
+    const eye = this.getFirstPerson();
 
     this.#engine.free();
     this.#engine = engine;
@@ -564,7 +541,7 @@ export class GeoMap extends GeoMapApi {
     this.stack.reattach(this.#engine);
     this.applySwipe();
     // A street-level eye stays one in the new engine
-    if (this.#firstPerson) this.setFirstPerson(this.#firstPerson);
+    if (eye) this.setFirstPerson(eye);
     // What the old engine drew over the scene: the viewshed, the sun's shadows, the panoramas shown
     if (this.viewshed) this.setViewshed(this.viewshed);
     this.inScene.forEach((item) => {
@@ -577,40 +554,6 @@ export class GeoMap extends GeoMapApi {
       if (set.current) void set.show(set.current.index).catch(report);
     });
     this.resize();
-    this.requestRender();
-  }
-
-  /** The street-level eye, while there is one (`setFirstPerson`) */
-  #firstPerson: Required<FirstPersonView> | undefined;
-
-  /** The street-level eye, if the camera is one */
-  get firstPerson(): Readonly<Required<FirstPersonView>> | undefined {
-    return this.#firstPerson;
-  }
-
-  /**
-   * Puts the camera at street level: an eye `height` metres above the ground, looking `bearing` and `pitch`, the
-   * drag turning it around (the wheel narrows or widens its field of view); undefined gives back the camera turning
-   * around a point, above where the eye stood, facing the same way
-   */
-  setFirstPerson(view: FirstPersonView | undefined): void {
-    if (!view) {
-      const was = this.#firstPerson;
-
-      this.#firstPerson = undefined;
-      if (was) this.setCamera({ center: was.lonLat, zoom: 18, pitch: 60, bearing: was.bearing });
-
-      return;
-    }
-
-    const lonLat: LonLat = [view.lonLat[0], view.lonLat[1]];
-    const eye = { height: 1.7, pitch: 90, fov: 75, ...view, lonLat };
-
-    eye.pitch = clamp(eye.pitch, ...FIRST_PERSON_PITCH);
-    eye.fov = clamp(eye.fov, ...FIRST_PERSON_FOV);
-    eye.bearing = ((eye.bearing % 360) + 360) % 360;
-    this.#firstPerson = eye;
-    this.engine.setFirstPerson(eye.lonLat[0], eye.lonLat[1], eye.height, eye.bearing, eye.pitch, eye.fov);
     this.requestRender();
   }
 
@@ -736,17 +679,6 @@ export class GeoMap extends GeoMapApi {
     this.requestRender();
   }
 
-  getCamera(): Camera {
-    return this.frames.camera ?? this.engine.camera();
-  }
-
-  setCamera(camera: Partial<Camera>): void {
-    const c = { ...this.getCamera(), ...camera };
-
-    this.engine.setCamera(c.center[0], c.center[1], c.zoom, c.pitch, c.bearing);
-    this.requestRender();
-  }
-
   /**
    * The camera following instance `index` of a model layer as it moves along its path (`ModelInstance.path`): in the
    * center at each change of the map's time (`'time'`), turned with it from behind (`turn`), at `zoom` and `pitch` if
@@ -774,66 +706,10 @@ export class GeoMap extends GeoMapApi {
     this.unfollow = this.on('time', () => place(false));
   }
 
-  /** Animated move to a camera: over `duration` milliseconds (or the options), ease-out by default, the bearing
-   * turning the shortest way round; the destination's tiles load during the move (as Cesium does) */
-  easeTo(camera: Partial<Camera>, options: number | AnimationOptions = 600): void {
-    const { duration = 600, easing } = typeof options === 'number' ? { duration: options } : options;
-
-    this.engine.easeTo(pose({ ...this.getCamera(), ...camera }), duration, sampled(easing));
-  }
-
-  /**
-   * Flight to a camera that zooms out on its way and back in (van Wijk and Nuij's optimal path, as MapLibre's
-   * `flyTo`): long moves stay readable. Pitch and bearing follow the progress.
-   */
-  flyTo(camera: Partial<Camera>, options: FlyToOptions = {}): void {
-    const { curve = 1.42, speed = 1.2, duration, easing } = options;
-    const viewport = Math.max(this.canvas.clientWidth, this.canvas.clientHeight);
-
-    this.engine.flyTo(pose({ ...this.getCamera(), ...camera }), viewport, curve, speed, duration, sampled(easing));
-  }
-
-  /**
-   * Moves the camera to frame a box: a ground box (`[west, south, east, north]`), or a box in space (a building, a
-   * pipe underground: `{ bounds, bottom, top }`, altitudes in metres), all its corners within the canvas less the
-   * padding, at the pitch and bearing given (default the current ones); an ease, a flight with `fly`, a jump with
-   * `duration: 0`
-   */
-  fitBounds(box: FitBox | FitBox['bounds'], options: FitBoundsOptions = {}): void {
-    const { bounds, bottom = 0, top = bottom } = Array.isArray(box) ? { bounds: box } : box;
-    const current = this.getCamera();
-    const room = options.padding ?? 40;
-    const padding =
-      typeof room === 'number'
-        ? [room, room, room, room]
-        : [room.top ?? 0, room.right ?? 0, room.bottom ?? 0, room.left ?? 0];
-    const to = this.engine.fitCamera(
-      Float64Array.from(bounds),
-      bottom,
-      top,
-      Float64Array.from(padding),
-      options.pitch ?? current.pitch,
-      options.bearing ?? current.bearing,
-      options.maxZoom ?? Number.POSITIVE_INFINITY,
-    );
-
-    if (!to) throw new Error('isard: fitBounds needs a box, west not past east nor south past north');
-    if (options.duration === 0) this.setCamera(to);
-    else if (options.fly) this.flyTo(to, options);
-    else this.easeTo(to, { duration: 600, ...options });
-  }
-
   /** Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what turns an
    * altitude (NGF-IGN69: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid (`fitBounds`, `refine`) */
   geoidHeight([lon, lat]: LonLat): number {
     return this.engines.geoidHeight(lon, lat);
-  }
-
-  /** Longitudes and latitudes the view covers on the ground: `[west, south, east, north]` */
-  getBounds(): [west: number, south: number, east: number, north: number] {
-    const [west = -180, south = -85, east = 180, north = 85] = this.engine.bounds();
-
-    return [west, south, east, north];
   }
 
   /** Sky over the plane and the fog of the ground (see `GeoMapOptions.atmosphere`); undefined to remove them */
@@ -1839,12 +1715,8 @@ export class GeoMap extends GeoMapApi {
    * of the frame (`frame.matrixAt`); under `before` if given. A three.js scene: `isard/three`
    */
   addCustomLayer(layer: CustomLayerInterface, options: { before?: Layer } = {}): CustomLayer {
-    const custom = new CustomLayer(
-      this,
-      layer,
-      this,
-      (lon, lat, altitude) => this.engines.customMatrix(lon, lat, altitude),
-      () => this.getCamera(),
+    const custom = new CustomLayer(this, layer, this, (lon, lat, altitude) =>
+      this.engines.customMatrix(lon, lat, altitude),
     );
 
     return this.place(custom, options.before);

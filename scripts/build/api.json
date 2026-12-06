@@ -247,6 +247,181 @@
     },
     {
       "api": {
+        "class": true,
+        "map_methods": true,
+        "types": "AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions"
+      },
+      "doc": "`GeoMap`'s camera",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "engine": "camera",
+            "returns": "Camera"
+          },
+          "async": false,
+          "doc": "The camera as set or moved: center (degrees), zoom, pitch and bearing (degrees); while the collisions hold it\noff what is in the way, the pitch and zoom asked for",
+          "export": "get_camera",
+          "flags": [],
+          "name": "get_camera",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "setCamera"
+          },
+          "async": false,
+          "doc": "Puts the camera at once where `camera` says, what it leaves out kept: stops a flight, leaves a street-level\nview, and the camera keeps this center as the relief comes in",
+          "export": "set_camera",
+          "flags": [],
+          "name": "set_camera",
+          "params": [
+            {
+              "api": {
+                "ts": "Partial<Camera>"
+              },
+              "name": "camera",
+              "type": "Camera"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "easeTo"
+          },
+          "async": false,
+          "doc": "Animated move to a camera: over `duration` milliseconds (or the options), ease-out by default, the bearing\nturning the shortest way round; the destination's tiles load during the move (as Cesium does)",
+          "export": "ease_to",
+          "flags": [],
+          "name": "ease_to",
+          "params": [
+            {
+              "api": {
+                "ts": "Partial<Camera>"
+              },
+              "name": "camera",
+              "type": "Camera"
+            },
+            {
+              "api": {
+                "optional": true,
+                "ts": "number | AnimationOptions"
+              },
+              "name": "options",
+              "type": "AnimationOptions"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "flyTo"
+          },
+          "async": false,
+          "doc": "Flight to a camera that zooms out on its way and back in (van Wijk and Nuij's optimal path, as MapLibre's\n`flyTo`): long moves stay readable. Pitch and bearing follow the progress",
+          "export": "fly_to",
+          "flags": [],
+          "name": "fly_to",
+          "params": [
+            {
+              "api": {
+                "ts": "Partial<Camera>"
+              },
+              "name": "camera",
+              "type": "Camera"
+            },
+            {
+              "api": {
+                "optional": true,
+                "ts": "FlyToOptions"
+              },
+              "name": "options",
+              "type": "FlyToOptions"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "fitBounds"
+          },
+          "async": false,
+          "doc": "Moves the camera to frame a box: a ground box (`[west, south, east, north]`), or a box in space (a building, a\npipe underground: `{ bounds, bottom, top }`, altitudes in metres), all its corners within the canvas less the\npadding, at the pitch and bearing given (default the current ones); an ease, a flight with `fly`, a jump with\n`duration: 0`. Throws for a box that is not one (west past east, south past north)",
+          "export": "fit_bounds",
+          "flags": [],
+          "name": "fit_bounds",
+          "params": [
+            {
+              "api": {
+                "ts": "FitBox | FitBox['bounds']"
+              },
+              "name": "fit",
+              "type": "FitBox"
+            },
+            {
+              "api": {
+                "optional": true,
+                "ts": "FitBoundsOptions"
+              },
+              "name": "options",
+              "type": "FitBoundsOptions"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "bounds",
+            "returns": "[west: number, south: number, east: number, north: number]"
+          },
+          "async": false,
+          "doc": "Longitudes and latitudes the view covers on the ground: `[west, south, east, north]`",
+          "export": "get_bounds",
+          "flags": [],
+          "name": "get_bounds",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "getFirstPerson",
+            "returns": "Required<FirstPersonView> | undefined"
+          },
+          "async": false,
+          "doc": "The street-level eye, if the camera is one (`setFirstPerson`)",
+          "export": "get_first_person",
+          "flags": [],
+          "name": "get_first_person",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "setFirstPerson"
+          },
+          "async": false,
+          "doc": "Puts the camera at street level: an eye `height` metres above the ground, looking `bearing` and `pitch`, the\ndrag turning it around (the wheel narrows or widens its field of view); undefined gives back the camera turning\naround a point, above where the eye stood, facing the same way",
+          "export": "set_first_person",
+          "flags": [],
+          "name": "set_first_person",
+          "params": [
+            {
+              "api": {
+                "ts": "FirstPersonView | undefined"
+              },
+              "name": "view",
+              "type": "FirstPersonView"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "CameraMethods"
+    },
+    {
+      "api": {
         "rename_all": "lowercase"
       },
       "doc": "How circles face the camera",

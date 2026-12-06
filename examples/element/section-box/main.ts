@@ -112,7 +112,7 @@ element('off').addEventListener('click', () => {
 const eye = { picking: false };
 
 element('stand').addEventListener('click', () => {
-  if (map.firstPerson) {
+  if (map.getFirstPerson()) {
     map.setFirstPerson(undefined);
     element('stand').textContent = 'Stand inside';
 

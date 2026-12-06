@@ -17,6 +17,8 @@ use isard_layers::city::RoofMode;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::vector_tiles::layer::VectorTileLayer;
 use isard_layers::vector_tiles::mesh as vector_tiles;
+use isard_map::navigation::Movement;
+use isard_map::navigation::flight::Pose;
 use isard_system::Answer;
 use isard_test_scenes::*;
 use isard_wgpu::Engine;
@@ -197,6 +199,19 @@ fn differing(drawn: &[u8], baseline: &[u8]) -> f64 {
 }
 
 /// Draws frames until nothing loads any more (the engine's tasks run between them)
+/// Puts the camera at once at a center (degrees), zoom, pitch and bearing, as the page's `setCamera`
+fn set_camera(engine: &mut Engine, lon: f64, lat: f64, zoom: f64, pitch: f64, bearing: f64) {
+    let pose = Pose {
+        lon,
+        lat,
+        zoom,
+        pitch,
+        bearing,
+    };
+
+    engine.move_to(pose, Movement::Jump);
+}
+
 fn draw_loaded(engine: &mut Engine) {
     let mut quiet = 0;
 
@@ -281,7 +296,7 @@ fn raster_over_relief() {
         Some(TileLoader(Rc::new(Hill))),
     );
     engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
-    engine.set_camera(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -305,7 +320,7 @@ fn raster_alone() {
     set_network(Some(Rc::new(Server)));
     set_decoder(Some(Rc::new(Png)));
     engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
-    engine.set_camera(CENTER.0, CENTER.1, RASTER_ALONE_ZOOM, 0.0, 30.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, RASTER_ALONE_ZOOM, 0.0, 30.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -327,7 +342,7 @@ fn globe_alone() {
     };
 
     engine.set_globe(true);
-    engine.set_camera(CENTER.0, CENTER.1, GLOBE_ALONE_ZOOM, 0.0, 0.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, GLOBE_ALONE_ZOOM, 0.0, 0.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -356,7 +371,7 @@ fn feature_fills() {
     let style: Vec<f32> = FILL_COLORS.iter().flat_map(|&color| fill_style(color)).collect();
 
     engine.set_feature_style(fills, &style, None);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -396,7 +411,7 @@ fn fills_over_relief() {
         .expect("a fill layer");
 
     engine.set_feature_style(fills, &fill_style([0.95, 0.6, 0.1, 0.6]), None);
-    engine.set_camera(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -441,7 +456,7 @@ fn raster_mask() {
     let coordinates: Vec<f64> = ring(0.03).into_iter().chain(ring(0.01)).collect();
 
     engine.set_raster_mask(raster, &coordinates, &[5, 5], &[2], false);
-    engine.set_camera(CENTER.0, CENTER.1, 12.0, 30.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 12.0, 30.0, 20.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -463,7 +478,7 @@ fn surface_probed() {
     };
 
     add_blocks(&mut engine, mercator_center(), &TOWER, 40.0);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     // The tower's middle, 190 metres east of the center
@@ -518,7 +533,7 @@ fn fills_varied_over_relief() {
     let style: Vec<f32> = [fill_style([0.95, 0.6, 0.1, 0.8]), fill_style([0.1, 0.4, 0.9, 0.8])].concat();
 
     engine.set_feature_style(fills, &style, None);
-    engine.set_camera(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -549,7 +564,7 @@ fn feature_volumes() {
 
     engine.set_feature_style(volumes, &style, None);
     engine.set_volume_heights(volumes, &VOLUME_HEIGHTS);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -584,7 +599,7 @@ fn network() {
         .expect("a network");
 
     engine.set_network_values(network, &values);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -619,7 +634,7 @@ fn network_heat() {
         .expect("a network");
 
     engine.set_network_values(network, &values);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -667,7 +682,7 @@ fn network_over_relief() {
         .expect("a network");
 
     engine.set_network_values(network, &values);
-    engine.set_camera(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -718,7 +733,7 @@ fn lines_sorted_over_relief() {
         .collect();
 
     engine.set_feature_style(layer, &style, None);
-    engine.set_camera(CENTER.0, CENTER.1, 11.0, 70.0, 30.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 11.0, 70.0, 30.0);
 
     let mut loading = true;
 
@@ -761,7 +776,7 @@ fn flow() {
         }
     };
 
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
 
     let flow = engine.add_flow(4096, 16).expect("a flow");
     let (u, v, bounds) = flow_field();
@@ -805,7 +820,7 @@ fn symbols() {
         .set_symbols(symbols, &anchors, &boxes, &styles, &quads, &[])
         .expect("labels");
     engine.set_symbol_layer(symbols, &SYMBOL_STOPS, &SYMBOL_STOPS, 0.0, 24.0, true, false);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     // Their fade in, on the clock: drawn until it is over
@@ -836,7 +851,7 @@ fn picking() {
     };
     let ids = add_picked_layers(&mut engine);
 
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     check_picks("picking", &pick_all(&mut engine, &ids, 0.0));
@@ -878,7 +893,7 @@ fn picking_over_relief() {
     let circles = engine.add_circles(&points, &feature, 35).expect("a circle layer");
 
     engine.set_feature_style(circles, &style, None);
-    engine.set_camera(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
     draw_loaded(&mut engine);
     check_picks("picking-over-relief", &pick_all(&mut engine, &[circles], PICK_RADIUS));
 }
@@ -943,7 +958,7 @@ fn effect_ids() {
 
     add_picked_layers(&mut engine);
     engine.add_effect(IDS_EFFECT, 0.0, false, true);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -1120,7 +1135,7 @@ fn models() {
         std::fs::write(path, model_glb()).expect("the model written");
     }
     engine.add_models(MODEL_URL.to_owned(), &model_instances(), false);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -1170,7 +1185,7 @@ fn tileset_picture(name: &str, clip: bool) {
     if clip {
         engine.set_clip_volume(&TILESET_CLIP, &[], &TILESET_SECTION);
     }
-    engine.set_camera(TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
+    set_camera(&mut engine, TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     // Its fade in, on the clock: drawn until it is over
@@ -1204,7 +1219,7 @@ fn tiles3d_ktx2() {
     engine
         .add_tiles3d(KTX2_TILESET_URL.to_owned(), 16.0, None)
         .expect("a 3D Tiles layer");
-    engine.set_camera(lon, lat, KTX2_ZOOM, 55.0, 0.0);
+    set_camera(&mut engine, lon, lat, KTX2_ZOOM, 55.0, 0.0);
     draw_loaded(&mut engine);
 
     let start = std::time::Instant::now();
@@ -1247,7 +1262,7 @@ fn tiles3d_features() {
             Some(feature_rgba(count))
         })),
     );
-    engine.set_camera(lon, lat, FEATURES_ZOOM, 55.0, 0.0);
+    set_camera(&mut engine, lon, lat, FEATURES_ZOOM, 55.0, 0.0);
     draw_loaded(&mut engine);
 
     let start = std::time::Instant::now();
@@ -1293,7 +1308,7 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
     if let Some(clip) = clip {
         engine.set_clip_volume(clip, &[], &[]);
     }
-    engine.set_camera(TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
+    set_camera(&mut engine, TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     let start = std::time::Instant::now();
@@ -1405,7 +1420,7 @@ fn copc_engine_of(
     if let Some(clip) = clip {
         engine.set_clip_volume(clip, &[], &[]);
     }
-    engine.set_camera(lon, lat, zoom, pitch, bearing);
+    set_camera(&mut engine, lon, lat, zoom, pitch, bearing);
     draw_loaded_within(&mut engine, 10.0);
 
     Some((engine, id))
@@ -1498,7 +1513,7 @@ fn copc_ellipsoid_and_geoid() {
         let (mut engine, id) = copc_engine_of(Rc::new(Server), (url, resolve, crs), (None, None))?;
         let (lon, lat, zoom, pitch, bearing) = COPC_GEOID_VIEW;
 
-        engine.set_camera(lon, lat, zoom, pitch, bearing);
+        set_camera(&mut engine, lon, lat, zoom, pitch, bearing);
         draw_loaded_within(&mut engine, 10.0);
 
         let point = cloud_point(&mut engine, id).expect("a point of the cloud picked");
@@ -1643,7 +1658,7 @@ fn feature_lines() {
         .expect("a line layer");
 
     engine.set_feature_style(in_space, &line_style([0.2, 0.4, 0.9, 1.0], 6.0), None);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -1674,7 +1689,7 @@ fn circles() {
     let id = engine.add_circles(&points, &feature, 35).expect("a circle layer");
 
     engine.set_feature_style(id, &style, None);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -1689,7 +1704,7 @@ fn frame_times(engine: &mut Engine, bearing: f64) -> (f64, f64) {
         .map(|k| {
             let turn = if k % 2 == 0 { 0.0 } else { 0.001 };
 
-            engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, bearing + turn);
+            set_camera(engine, CENTER.0, CENTER.1, 15.6, 55.0, bearing + turn);
 
             let start = std::time::Instant::now();
 
@@ -1731,13 +1746,13 @@ fn frame_time() {
     engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
     add_vector_blocks(&mut engine);
     engine.set_sun(f64::NAN, f64::NAN, 0.0, 0.9);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     let (cpu, whole) = frame_times(&mut engine, 20.0);
 
     // What it drew: its picture of the frame at the bearing of `vector_blocks`
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     engine.render();
     compare(
         "vector-blocks-at-night",
@@ -1885,7 +1900,7 @@ fn set_vector_tile(
 fn asked_vector_tiles(engine: &mut Engine, id: u32, (zoom, pitch, bearing): (f64, f64, f64)) -> (HeldTasks, Vec<u32>) {
     let tasks = HeldTasks::default();
 
-    engine.set_camera(CENTER.0, CENTER.1, zoom, pitch, bearing);
+    set_camera(engine, CENTER.0, CENTER.1, zoom, pitch, bearing);
     engine.vector_tiles().set_vector_tile_tasks(id, Box::new(tasks.clone()));
     engine.set_vector_tile_loading(id, 0, 18, f64::INFINITY);
 
@@ -2231,7 +2246,7 @@ fn blocks_with_effects() {
 
         engine.set_effect_values(id, &[0.7]);
     }
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -2392,7 +2407,7 @@ fn blocks_alone() {
 
     add_blocks(&mut engine, center, &blocks_grid(), 30.0);
     add_blocks(&mut engine, center, &TOWER, 40.0);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -2443,7 +2458,7 @@ fn blocks_in_the_sun() {
 
     add_blocks(&mut engine, center, &TOWER, 40.0);
     engine.set_sun(220.0, 35.0, 0.6, 0.0);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -2569,7 +2584,7 @@ fn vector_blocks_alone() {
     };
 
     add_vector_blocks(&mut engine);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -2596,7 +2611,7 @@ fn vector_blocks() {
 
     // In the sun: the sun's depth, the frame, the translucent sublayer's two steps
     engine.set_sun(220.0, 35.0, 0.6, 0.0);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
     compare(
         "vector-blocks-in-the-sun",
@@ -2669,7 +2684,7 @@ fn following(
     let id = engine.add_point_cloud(Vec::new(), (None, isard_wgpu::PointCloudCrs::default()));
 
     engine.follow_point_cloud_files(id, source, (min_zoom, max_files));
-    engine.set_camera(lon, lat, zoom, pitch, bearing);
+    set_camera(&mut engine, lon, lat, zoom, pitch, bearing);
     draw_loaded_within(&mut engine, 10.0);
 
     Some((engine, id))
@@ -2844,7 +2859,7 @@ fn custom_layer() {
     let (layer, gpu) = engine.wgsl_layer_mut(id).expect("the custom layer added");
 
     layer.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -2880,7 +2895,7 @@ fn custom_layer_inputs() {
             Some(&CUSTOM_CHECKER),
         )
         .expect("its checker declared");
-    engine.set_camera(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -2941,7 +2956,7 @@ fn vector_tile_tasks() {
         .set_vector_tile_layer(id, layer)
         .expect("its style");
     engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
-    engine.set_camera(CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
 
     // The frames start the tasks of the tiles they want after their draw, once the streaming's pause has passed
     let start = std::time::Instant::now();
@@ -3059,7 +3074,7 @@ fn a_vector_tile_in_flight_during_a_restyle_is_restyled_on_arrival() {
         .set_vector_tile_layer(id, layer)
         .expect("its style");
     engine.set_vector_tile_loading(id, 0, 14, f64::INFINITY);
-    engine.set_camera(CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 2.0, 0.0, 0.0);
 
     let start = std::time::Instant::now();
 

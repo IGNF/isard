@@ -4,13 +4,15 @@
 //! altitude of the map (`Ground`) and what was drawn of the renderer (`Probes`).
 
 use crate::camera::tiles::{ReliefTops, TileId};
-use crate::camera::{Camera, View};
+use crate::camera::{Camera, FirstPerson, View};
 use crate::camera::{FitBox, Padding};
 use crate::ground::Ground;
 use flight::{Easing, Flight, FlyOptions, Pose};
 use glam::DVec2;
 use std::collections::HashMap;
 
+#[cfg(isard_api)]
+pub mod api;
 pub mod flight;
 
 /// How the camera goes to a pose (`Navigation::move_to`)
@@ -112,6 +114,8 @@ pub struct Navigation {
     pub relief_tops: ReliefTops,
     /// The relief's generation the camera last followed (`follow_relief`): finer relief arrived since asks a frame
     pub relief_followed: u64,
+    /// The camera the host last told its moves of (`camera_moved`), None before the first time
+    pub told_camera: Option<[u64; 5]>,
 }
 
 impl Default for Navigation {
@@ -130,6 +134,7 @@ impl Default for Navigation {
             collisions: Collisions::default(),
             held: None,
             last_camera: [0; 5],
+            told_camera: None,
             moved_at: f64::NEG_INFINITY,
             flight: None,
             preload: None,
@@ -175,15 +180,56 @@ impl Navigation {
     /// bearing; its pitch and zoom those asked for while it is held off what is in the way (`held`)
     #[must_use]
     pub fn pose(&self) -> Pose {
-        let lon_lat = isard_geodesy::crs::lon_lat(self.camera.center);
         let (pitch, zoom) = self.held.unwrap_or((self.camera.pitch, self.camera.zoom));
 
         Pose {
-            lon: lon_lat.x,
-            lat: lon_lat.y,
             zoom,
             pitch,
-            bearing: self.camera.bearing,
+            ..Pose::of(&self.camera)
+        }
+    }
+
+    /// The street-level eye, if the camera is one: where it stands and looks (`Pose`'s center, bearing and pitch), its
+    /// height above the ground and its field of view (degrees)
+    #[must_use]
+    pub fn first_person(&self) -> Option<(Pose, FirstPerson)> {
+        self.camera.first_person.map(|eye| {
+            let fov = eye.fov.to_degrees();
+
+            (Pose::of(&self.camera), FirstPerson { fov, ..eye })
+        })
+    }
+
+    /// Puts the camera at street level: an eye `eye.height` metres above the ground (at `elevation`) at `at`'s center,
+    /// looking `at`'s bearing and pitch (0 straight down, 90 level, 180 straight up), its vertical field of view
+    /// `eye.fov` degrees; what is not finite takes its default (1.7 m, level, 75°). `setCamera` leaves it
+    pub fn set_first_person(&mut self, at: Pose, eye: FirstPerson, elevation: f64) {
+        let finite = |v: f64, default: f64| if v.is_finite() { v } else { default };
+
+        self.stop_flight();
+        self.camera.center = isard_geodesy::crs::mercator(finite(at.lon, 0.0), finite(at.lat, 0.0).clamp(-85.0, 85.0));
+        // Fine enough a local frame for an eye a few metres up
+        self.camera.zoom = 20.0_f64.min(self.camera.max_zoom);
+        self.camera.bearing = finite(at.bearing, 0.0).rem_euclid(360.0);
+        self.camera.pitch = finite(at.pitch, 90.0).clamp(1.0, 179.0);
+        self.camera.elevation = elevation;
+        self.camera.first_person = Some(FirstPerson {
+            height: finite(eye.height, 1.7).max(0.0),
+            fov: finite(eye.fov, 75.0).clamp(10.0, 140.0).to_radians(),
+        });
+        self.control = Control::App;
+        self.held = None;
+    }
+
+    /// Leaves the street-level view: the camera turning around a point again, above where the eye stood, facing the
+    /// same way; nothing if it is not one
+    pub fn leave_first_person(&mut self) {
+        if let Some((at, _)) = self.first_person() {
+            self.set_camera(Pose {
+                zoom: 18.0,
+                pitch: 60.0,
+                ..at
+            });
         }
     }
 
@@ -515,6 +561,16 @@ pub fn key_of(c: &Camera) -> [u64; 5] {
 }
 
 impl Navigation {
+    /// Whether the camera moved since the host last asked (the page's `move` events, asked once a frame is drawn: the
+    /// camera drawn, a flight's step included); true the first time
+    pub fn camera_moved(&mut self) -> bool {
+        let key = Some(key_of(&self.camera));
+        let moved = key != self.told_camera;
+
+        self.told_camera = key;
+        moved
+    }
+
     /// What the eye does not go through: the relief, the buildings, its least height above them (metres; the default
     /// one if not finite)
     pub fn set_collisions(&mut self, ground: bool, buildings: bool, clearance: f64) {

@@ -129,7 +129,16 @@ impl Map {
             // Its blank tiles, known to the engine (`isard_engine::raster`)
             None,
         );
-        engine.set_camera(view.center[0], view.center[1], view.zoom, view.pitch, view.bearing);
+        engine.move_to(
+            isard_map::navigation::flight::Pose {
+                lon: view.center[0],
+                lat: view.center[1],
+                zoom: view.zoom,
+                pitch: view.pitch,
+                bearing: view.bearing,
+            },
+            isard_map::navigation::Movement::Jump,
+        );
 
         let http = Arc::new(Shared::new(http, SOURCE_TILES));
         let style = Arc::default();

@@ -26,6 +26,7 @@ import {
   type LayerClass,
   type LayerKeyed,
   type LayerSetting,
+  type MapMethod,
   type Model,
   modelOf,
   type Setting,
@@ -496,6 +497,21 @@ const settingMethods = (api: Api, settings: Setting[]): string[] =>
     ];
   });
 
+/** GeoMap's methods that are one engine call each (its camera): the values passed on as they are */
+const mapMethodsOf = (methods: MapMethod[]): string[] =>
+  methods.flatMap((m) => {
+    const params = m.params.map((p) => `${p.name}${p.optional ? '?' : ''}: ${p.type}`).join(', ');
+    const call = `this.engine.${m.engine}(${m.params.map((p) => p.name).join(', ')})`;
+
+    return [
+      tsDoc(m.doc, '  '),
+      `  ${m.name}(${params}): ${m.returns ?? 'void'} {`,
+      m.returns ? `    return ${call};` : `    ${call};`,
+      '  }',
+      '',
+    ];
+  });
+
 /** GeoMap's base: the methods of both patterns, over the few members of the map they use (`map.ts` extends it) */
 const mapFile = (model: Model, imports: Record<string, string>): string => {
   const layers = model.featureLayers;
@@ -503,7 +519,7 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
 
   return joined([
     `// ${HEADER}`,
-    "/** GeoMap's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters */",
+    "/** GeoMap's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters, its camera */",
     '',
     'import {',
     ...layers.flatMap((l) => [`  ${l.layer},`, `  type ${l.options.name},`]).sort(),
@@ -511,7 +527,7 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
     "import type { Layer } from './layers/layers.ts';",
     ...dependencyImports(imports, MAP, layers),
     `import { ${[...converters, 'type Settings'].join(', ')} } from './settings.ts';`,
-    "import type { Engine } from './wasm/isard_webgpu.js';",
+    `import type { ${[...model.mapMethods.types, 'Engine'].sort().join(', ')} } from './wasm/isard_webgpu.js';`,
     '',
     "/** What `GeoMap` gives its generated methods: its settings, its engine, a frame, a layer's place, itself */",
     'export abstract class GeoMapApi {',
@@ -527,6 +543,7 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
     '',
     ...addMethods(layers),
     ...settingMethods(model.api, model.settings),
+    ...mapMethodsOf(model.mapMethods.methods),
     '}',
   ]);
 };

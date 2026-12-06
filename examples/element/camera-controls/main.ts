@@ -20,7 +20,7 @@ const map = await view.ready;
 const street = element('street');
 
 street.addEventListener('click', () => {
-  const down = !map.firstPerson;
+  const down = !map.getFirstPerson();
 
   map.setFirstPerson(down ? STREET : undefined);
   street.textContent = down ? 'Back up' : 'Street level';

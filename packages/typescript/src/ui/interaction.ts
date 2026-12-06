@@ -233,7 +233,7 @@ export class Interaction {
     container.addEventListener('wheel', wheel, { passive: false });
     this.cleanup.push(() => container.removeEventListener('wheel', wheel));
     listen('dblclick', (e) => {
-      if (this.gestures.doubleClickZoom && !this.map.firstPerson) this.zoomBy(e.shiftKey ? -1 : 1, this.local(e));
+      if (this.gestures.doubleClickZoom && !this.map.getFirstPerson()) this.zoomBy(e.shiftKey ? -1 : 1, this.local(e));
     });
     listen('contextmenu', (e) => e.preventDefault());
 
@@ -299,7 +299,7 @@ export class Interaction {
       q.moved = [0, 0];
     });
     // A turn goes around what the pointer grabbed (a roof, a mesh, the relief); a pinch around the center
-    if (rotate && this.gestures.rotateAroundPointer && this.pointers.size === 1 && !this.map.firstPerson) {
+    if (rotate && this.gestures.rotateAroundPointer && this.pointers.size === 1 && !this.map.getFirstPerson()) {
       this.map.engine.setPivot(...point);
     } else {
       this.map.engine.clearPivot();
@@ -325,7 +325,7 @@ export class Interaction {
 
     if (Math.hypot(point[0] - p.start[0], point[1] - p.start[1]) > CLICK_TOLERANCE) this.moved = true;
 
-    const eye = this.map.firstPerson;
+    const eye = this.map.getFirstPerson();
 
     if (eye) {
       // At street level the drag turns the eye, the scene following the pointer as if grabbed
@@ -383,7 +383,7 @@ export class Interaction {
 
       return;
     }
-    if (!p.rotate && this.pointers.size === 0 && !this.map.firstPerson && this.gestures.inertia) {
+    if (!p.rotate && this.pointers.size === 0 && !this.map.getFirstPerson() && this.gestures.inertia) {
       this.inertia(e.timeStamp, p.point);
     }
   }
@@ -428,7 +428,7 @@ export class Interaction {
 
     // Lines (Firefox mouse wheels) are about 33 px
     const pixels = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
-    const eye = this.map.firstPerson;
+    const eye = this.map.getFirstPerson();
 
     if (eye) {
       // At street level: a narrower or wider field of view
@@ -449,7 +449,7 @@ export class Interaction {
       return;
     }
 
-    const eye = this.map.firstPerson;
+    const eye = this.map.getFirstPerson();
 
     // At street level, the flight's keys move the eye while held
     if (eye && FLY_KEYS[e.code]) {
@@ -516,7 +516,7 @@ export class Interaction {
     if (held) return;
     this.flown = undefined;
     this.map.animate((now) => {
-      const eye = this.map.firstPerson;
+      const eye = this.map.getFirstPerson();
 
       if (!eye || this.flying.size === 0) return false;
 

@@ -21,6 +21,22 @@ pub struct Pose {
     pub bearing: f64,
 }
 
+impl Pose {
+    /// Where `camera` stands, its center in degrees
+    #[must_use]
+    pub fn of(camera: &crate::camera::Camera) -> Self {
+        let center = lon_lat(camera.center);
+
+        Self {
+            lon: center.x,
+            lat: center.y,
+            zoom: camera.zoom,
+            pitch: camera.pitch,
+            bearing: camera.bearing,
+        }
+    }
+}
+
 /// The progress of a flight against its time, both from 0 to 1
 #[derive(Clone, Debug, PartialEq)]
 pub enum Easing {

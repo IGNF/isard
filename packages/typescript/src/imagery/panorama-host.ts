@@ -12,7 +12,7 @@ export const panoramaHost = (map: GeoMap, geoidHeight: (lon: number, lat: number
   setPanoramaImage: (index, image) => map.engine.setPanoramaImage(index, image),
   clearPanorama: () => map.engine.clearPanorama(),
   geoidHeight,
-  firstPerson: () => map.firstPerson,
+  firstPerson: () => map.getFirstPerson(),
   setFirstPerson: (view) => map.setFirstPerson(view),
   elevationAt: (lonLat) => map.elevationAt(lonLat),
   listen: (click, key, wheel) => {

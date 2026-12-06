@@ -6,59 +6,22 @@ use super::{Engine, ground};
 #[cfg(target_arch = "wasm32")]
 use crate::js;
 use glam::DVec2;
-use isard_map::camera::{self, Camera};
+#[cfg(target_arch = "wasm32")]
+use isard_map::camera;
+use isard_map::camera::Camera;
 use isard_map::navigation::Movement;
-use isard_map::navigation::flight::{Easing, FlyOptions, Pose};
+use isard_map::navigation::flight::Pose;
+#[cfg(target_arch = "wasm32")]
+use isard_map::navigation::flight::{Easing, FlyOptions};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 impl Engine {
-    /// Sets the camera (degrees, the conventions of `MapLibre`): stops a flight, leaves a street-level view, and the
-    /// camera keeps this center as the relief comes in
-    #[wasm_bindgen(js_name = setCamera)]
-    pub fn set_camera(&mut self, lon: f64, lat: f64, zoom: f64, pitch: f64, bearing: f64) {
-        self.map.nav.set_camera(Pose {
-            lon,
-            lat,
-            zoom,
-            pitch,
-            bearing,
-        });
-    }
-
-    /// Eases the camera to `camera` (longitude, latitude, zoom, pitch, bearing) over `duration` ms, the bearing
-    /// turning the shortest way round; `easing`: the application's progress sampled at even times from 0 to 1, none
-    /// for a cubic ease-out
-    #[wasm_bindgen(js_name = easeTo)]
-    pub fn ease_to(&mut self, camera: &[f64], duration: f64, easing: Option<Box<[f64]>>) {
-        let Some(pose) = pose(camera) else { return };
-        let easing = easing.map_or(Easing::EaseOut, Easing::Sampled);
-
-        self.move_to(pose, Movement::Ease { duration, easing });
-    }
-
-    /// Flies the camera to `camera` (longitude, latitude, zoom, pitch, bearing), zooming out on its way and back in
-    /// (`MapLibre`'s `flyTo`): `viewport` the larger side of the canvas (CSS pixels), `curve` how far it zooms out,
-    /// `speed` in screens per second unless `duration` (ms) is given; `easing` as `easeTo`'s, none for `MapLibre`'s
-    #[wasm_bindgen(js_name = flyTo)]
-    pub fn fly_to(
-        &mut self,
-        camera: &[f64],
-        viewport: f64,
-        curve: f64,
-        speed: f64,
-        duration: Option<f64>,
-        easing: Option<Box<[f64]>>,
-    ) {
-        let Some(pose) = pose(camera) else { return };
-        let options = FlyOptions {
-            curve,
-            speed,
-            duration,
-            easing: easing.map_or(Easing::Bezier, Easing::Sampled),
-        };
-
-        self.move_to(pose, Movement::Fly { viewport, options });
+    /// Whether the camera moved since the last call: asked once a frame is drawn, for the page's `move` events (the
+    /// camera drawn, a flight's step included); true the first time
+    #[wasm_bindgen(js_name = cameraMoved)]
+    pub fn camera_moved(&mut self) -> bool {
+        self.map.nav.camera_moved()
     }
 
     /// Stops the camera's flight where it is (`easeTo`, `flyTo`)
@@ -71,29 +34,6 @@ impl Engine {
     #[must_use]
     pub fn flying(&self) -> bool {
         self.map.nav.flight.is_some()
-    }
-
-    /// A street-level view: the eye `height` metres above the ground at `lon`, `lat` (degrees), looking `bearing`
-    /// (degrees clockwise from north) and `pitch` (0 straight down, 90 level, 180 straight up), with a vertical field
-    /// of view of `fov` degrees. A camera set with `setCamera` turns around a point again
-    #[wasm_bindgen(js_name = setFirstPerson)]
-    pub fn set_first_person(&mut self, lon: f64, lat: f64, height: f64, bearing: f64, pitch: f64, fov: f64) {
-        let finite = |v: f64, default: f64| if v.is_finite() { v } else { default };
-
-        self.map.nav.camera.center =
-            isard_geodesy::crs::mercator(finite(lon, 0.0), finite(lat, 0.0).clamp(-85.0, 85.0));
-        // Fine enough a local frame for an eye a few metres up
-        self.map.nav.camera.zoom = 20.0_f64.min(self.map.nav.camera.max_zoom);
-        self.map.nav.camera.bearing = finite(bearing, 0.0).rem_euclid(360.0);
-        self.map.nav.camera.pitch = finite(pitch, 90.0).clamp(1.0, 179.0);
-        self.map.nav.camera.elevation = self.relief_at(self.map.nav.camera.center).unwrap_or(0.0);
-        self.map.nav.camera.first_person = Some(camera::FirstPerson {
-            height: finite(height, 1.7).max(0.0),
-            fov: finite(fov, 75.0).clamp(10.0, 140.0).to_radians(),
-        });
-        self.map.nav.control = isard_map::navigation::Control::App;
-        self.map.nav.held = None;
-        (self.redraw)();
     }
 
     /// Lowest and highest zoom levels the camera accepts
@@ -153,15 +93,6 @@ impl Engine {
     pub fn clear_pivot(&mut self) {
         self.map.nav.pivot = None;
     }
-
-    /// Longitudes and latitudes the view covers on the ground, `[west, south, east, north]` (degrees): the screen's
-    /// border cast on the ground, or on the far plane where it passes the horizon
-    #[must_use]
-    pub fn bounds(&self) -> Box<[f64]> {
-        let [west, south, east, north] = self.view_bounds();
-
-        Box::new([west.max(-180.0), south, east.min(180.0), north])
-    }
 }
 
 impl Engine {
@@ -209,7 +140,7 @@ impl Engine {
     }
 
     /// The longitudes and latitudes the view covers (`Camera::view_bounds`)
-    pub(crate) fn view_bounds(&self) -> [f64; 4] {
+    pub fn view_bounds(&self) -> [f64; 4] {
         self.map.nav.camera.view_bounds()
     }
 
@@ -246,16 +177,108 @@ impl Engine {
     }
 }
 
-/// A camera as JavaScript reads it (`Camera`): center (degrees), zoom, pitch and bearing (degrees)
+/// The pose a JavaScript `Partial<Camera>` gives: what it leaves out (or gives as no number) taken from `current`
 #[cfg(target_arch = "wasm32")]
-fn camera_object(pose: Pose) -> JsValue {
-    js::object(&[
-        ("center", js::pair(pose.lon, pose.lat)),
-        ("zoom", pose.zoom.into()),
-        ("pitch", pose.pitch.into()),
-        ("bearing", pose.bearing.into()),
-    ])
+fn pose_of(camera: &JsValue, current: Pose) -> Pose {
+    let center = js::get(camera, "center");
+    let coordinate = |i: u32, current: f64| {
+        js_sys::Reflect::get_u32(&center, i)
+            .ok()
+            .and_then(|v| v.as_f64())
+            .unwrap_or(current)
+    };
+    let (lon, lat) = if center.is_object() {
+        (coordinate(0, current.lon), coordinate(1, current.lat))
+    } else {
+        (current.lon, current.lat)
+    };
+    let number = |key: &str, current: f64| js::number(camera, key).unwrap_or(current);
+
+    Pose {
+        lon,
+        lat,
+        zoom: number("zoom", current.zoom),
+        pitch: number("pitch", current.pitch),
+        bearing: number("bearing", current.bearing),
+    }
 }
+
+/// The times an application's easing is sampled at, from 0 to 1, for the flights (followed straight between them)
+#[cfg(target_arch = "wasm32")]
+const EASING_SAMPLES: u32 = 129;
+
+/// An application's easing (`AnimationOptions.easing`, a function of the time from 0 to 1) as the flights follow it,
+/// sampled at even times; `default` where it gives none. A sample that is no number counts as done (1)
+#[cfg(target_arch = "wasm32")]
+fn easing_of(options: &JsValue, default: Easing) -> Easing {
+    let Ok(easing) = js::get(options, "easing").dyn_into::<js_sys::Function>() else {
+        return default;
+    };
+    let last = f64::from(EASING_SAMPLES - 1);
+    let samples = (0..EASING_SAMPLES).map(|i| {
+        easing
+            .call1(&JsValue::NULL, &(f64::from(i) / last).into())
+            .ok()
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1.0)
+    });
+
+    Easing::Sampled(samples.collect())
+}
+
+/// What the page's camera methods take (their documentation is `GeoMap`'s, declared in `isard_map::navigation::api`)
+#[wasm_bindgen(typescript_custom_section)]
+const TYPES: &str = r"
+/** Animation of a camera move */
+export interface AnimationOptions {
+  /** Milliseconds */
+  duration?: number;
+  /** Progress over time, both 0 to 1 */
+  easing?: (t: number) => number;
+}
+
+export interface FlyToOptions extends AnimationOptions {
+  /** How far the flight zooms out on its way, as MapLibre's `curve` (default 1.42) */
+  curve?: number;
+  /** Average speed in screens per second when `duration` is not given (default 1.2) */
+  speed?: number;
+}
+
+/** A box to frame (`GeoMap.fitBounds`): on the ground, or in space from a bottom to a top altitude */
+export interface FitBox {
+  bounds: [west: number, south: number, east: number, north: number];
+  /** Metres above the ellipsoid (default 0) */
+  bottom?: number;
+  /** Metres above the ellipsoid (default `bottom`): a building's roof, a pipe's top */
+  top?: number;
+}
+
+/** An eye standing at street level (`GeoMap.setFirstPerson`) */
+export interface FirstPersonView {
+  /** Where it stands */
+  lonLat: [lon: number, lat: number];
+  /** Metres above the ground (default 1.7) */
+  height?: number;
+  /** Degrees clockwise from north it looks to */
+  bearing: number;
+  /** Degrees from straight down: 90 level (the default), 180 straight up; 1 to 179 */
+  pitch?: number;
+  /** Vertical field of view, degrees (default 75; 10 to 140) */
+  fov?: number;
+}
+
+export interface FitBoundsOptions extends FlyToOptions {
+  /** Room left around the box, CSS pixels: one for all sides, or each (default 40) */
+  padding?: number | { top?: number; right?: number; bottom?: number; left?: number };
+  /** The camera's pitch and bearing there, degrees (default the current ones) */
+  pitch?: number;
+  bearing?: number;
+  /** The closest zoom, for a small box (default the map's) */
+  maxZoom?: number;
+  /** A flight zooming out on its way (`flyTo`, a far box), else an ease (`easeTo`); `duration: 0` jumps */
+  fly?: boolean;
+}
+";
 
 /// The web adapter's exports returning JavaScript values
 #[cfg(target_arch = "wasm32")]
@@ -265,7 +288,185 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(unchecked_return_type = "Camera")]
     pub fn camera(&self) -> JsValue {
-        camera_object(self.map.nav.pose())
+        js::camera(self.map.nav.pose())
+    }
+
+    /// Sets the camera (`GeoMap.setCamera`): what it leaves out kept; stops a flight, leaves a street-level view, and
+    /// the camera keeps this center as the relief comes in
+    #[wasm_bindgen(js_name = setCamera)]
+    pub fn set_camera(&mut self, #[wasm_bindgen(unchecked_param_type = "Partial<Camera>")] camera: &JsValue) {
+        let pose = pose_of(camera, self.map.nav.pose());
+
+        self.move_to(pose, Movement::Jump);
+    }
+
+    /// Eases the camera to `camera` (`GeoMap.easeTo`): over `options` ms or its `duration` (default 600), ease-out
+    /// unless its `easing`, the bearing turning the shortest way round
+    #[wasm_bindgen(js_name = easeTo)]
+    pub fn ease_to(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Partial<Camera>")] camera: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "number | AnimationOptions | undefined")] options: &JsValue,
+    ) {
+        let pose = pose_of(camera, self.map.nav.pose());
+        let duration = options.as_f64().or_else(|| js::number(options, "duration"));
+
+        self.move_to(
+            pose,
+            Movement::Ease {
+                duration: duration.unwrap_or(600.0),
+                easing: easing_of(options, Easing::EaseOut),
+            },
+        );
+    }
+
+    /// Flies the camera to `camera` (`GeoMap.flyTo`), zooming out on its way and back in (`MapLibre`'s `flyTo`)
+    #[wasm_bindgen(js_name = flyTo)]
+    pub fn fly_to(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Partial<Camera>")] camera: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "FlyToOptions | undefined")] options: &JsValue,
+    ) {
+        let pose = pose_of(camera, self.map.nav.pose());
+
+        self.fly(pose, options);
+    }
+
+    /// Moves the camera to frame a box (`GeoMap.fitBounds`): a jump with `duration: 0`, a flight with `fly`, else an
+    /// ease
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) for a box that is not one (west past east, south past north)
+    #[wasm_bindgen(js_name = fitBounds)]
+    pub fn fit_bounds(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "FitBox | FitBox['bounds']")] fit: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "FitBoundsOptions | undefined")] options: &JsValue,
+    ) -> Result<(), JsValue> {
+        let bounds = if js_sys::Array::is_array(fit) {
+            fit.clone()
+        } else {
+            js::get(fit, "bounds")
+        };
+        let corner = |i: u32| js_sys::Reflect::get_u32(&bounds, i).ok().and_then(|v| v.as_f64());
+        let bottom = js::number(fit, "bottom").unwrap_or(0.0);
+        let current = self.map.nav.pose();
+        let padding = match js::get(options, "padding") {
+            room if room.is_undefined() => [40.0; 4],
+            room => match room.as_f64() {
+                Some(all) => [all; 4],
+                None => ["top", "right", "bottom", "left"].map(|side| js::number(&room, side).unwrap_or(0.0)),
+            },
+        };
+        let to = match [0, 1, 2, 3].map(corner) {
+            [Some(west), Some(south), Some(east), Some(north)] => self.map.nav.framing(
+                &self.ground_view(),
+                camera::FitBox {
+                    west,
+                    south,
+                    east,
+                    north,
+                    bottom,
+                    top: js::number(fit, "top").unwrap_or(bottom),
+                },
+                padding,
+                (
+                    js::number(options, "pitch").unwrap_or(current.pitch),
+                    js::number(options, "bearing").unwrap_or(current.bearing),
+                ),
+                js::number(options, "maxZoom").unwrap_or(f64::INFINITY),
+            ),
+            _ => None,
+        };
+        let Some(to) = to else {
+            return Err(js::thrown(
+                "isard: fitBounds needs a box, west not past east nor south past north",
+            ));
+        };
+        let duration = js::number(options, "duration");
+
+        if duration == Some(0.0) {
+            self.move_to(to, Movement::Jump);
+        } else if js::get(options, "fly").is_truthy() {
+            self.fly(to, options);
+        } else {
+            self.move_to(
+                to,
+                Movement::Ease {
+                    duration: duration.unwrap_or(600.0),
+                    easing: easing_of(options, Easing::EaseOut),
+                },
+            );
+        }
+
+        Ok(())
+    }
+
+    /// The street-level eye (`GeoMap.getFirstPerson`), undefined if the camera is none
+    #[must_use]
+    #[wasm_bindgen(js_name = getFirstPerson, unchecked_return_type = "Required<FirstPersonView> | undefined")]
+    pub fn get_first_person(&self) -> JsValue {
+        self.map.nav.first_person().map_or(JsValue::UNDEFINED, |(at, eye)| {
+            js::object(&[
+                ("lonLat", js::pair(at.lon, at.lat)),
+                ("height", eye.height.into()),
+                ("bearing", at.bearing.into()),
+                ("pitch", at.pitch.into()),
+                ("fov", eye.fov.into()),
+            ])
+        })
+    }
+
+    /// Puts the camera at street level (`GeoMap.setFirstPerson`), or leaves it with undefined
+    #[wasm_bindgen(js_name = setFirstPerson)]
+    pub fn set_first_person(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "FirstPersonView | undefined")] view: &JsValue,
+    ) {
+        if view.is_object() {
+            let lon_lat = js::get(view, "lonLat");
+            let coordinate = |i: u32| {
+                js_sys::Reflect::get_u32(&lon_lat, i)
+                    .ok()
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(f64::NAN)
+            };
+            let number = |key: &str| js::number(view, key).unwrap_or(f64::NAN);
+            let at = Pose {
+                lon: coordinate(0),
+                lat: coordinate(1),
+                zoom: 20.0,
+                pitch: number("pitch"),
+                bearing: number("bearing"),
+            };
+            let eye = camera::FirstPerson {
+                height: number("height"),
+                fov: number("fov"),
+            };
+            let elevation = self
+                .relief_at(isard_geodesy::crs::mercator(at.lon, at.lat))
+                .unwrap_or(0.0);
+
+            self.map.nav.set_first_person(at, eye, elevation);
+        } else {
+            self.map.nav.leave_first_person();
+        }
+        (self.redraw)();
+    }
+
+    /// Longitudes and latitudes the view covers on the ground, `[west, south, east, north]` (degrees): the screen's
+    /// border cast on the ground, or on the far plane where it passes the horizon
+    #[must_use]
+    #[wasm_bindgen(unchecked_return_type = "[west: number, south: number, east: number, north: number]")]
+    pub fn bounds(&self) -> JsValue {
+        let [west, south, east, north] = self.view_bounds();
+
+        [west.max(-180.0), south, east.min(180.0), north]
+            .into_iter()
+            .map(JsValue::from)
+            .collect::<js_sys::Array>()
+            .into()
     }
 
     /// Position under a screen point (CSS pixels), undefined above the horizon
@@ -283,43 +484,6 @@ impl Engine {
         self.screen_point(lon, lat, height)
             .map_or(JsValue::UNDEFINED, |[x, y]| js::pair(x, y))
     }
-
-    /// The camera framing a box (the camera unmoved): `bounds` west, south, east, north (degrees), from `bottom` to
-    /// `top` (metres; the same for a box on the ground), `padding` top, right, bottom, left (CSS pixels), at `pitch`
-    /// and `bearing` (degrees), at most at `max_zoom`; undefined for a box that is not one
-    #[must_use]
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the box, its room and the camera's angles, as the page gives them"
-    )]
-    #[wasm_bindgen(js_name = fitCamera, unchecked_return_type = "Camera | undefined")]
-    pub fn fit_camera(
-        &self,
-        bounds: &[f64],
-        bottom: f64,
-        top: f64,
-        padding: &[f64],
-        pitch: f64,
-        bearing: f64,
-        max_zoom: f64,
-    ) -> JsValue {
-        let (&[west, south, east, north], &[pt, pr, pb, pl]) = (bounds, padding) else {
-            return JsValue::UNDEFINED;
-        };
-        let fit = camera::FitBox {
-            west,
-            south,
-            east,
-            north,
-            bottom,
-            top,
-        };
-
-        self.map
-            .nav
-            .framing(&self.ground_view(), fit, [pt, pr, pb, pl], (pitch, bearing), max_zoom)
-            .map_or(JsValue::UNDEFINED, camera_object)
-    }
 }
 
 impl Engine {
@@ -328,19 +492,19 @@ impl Engine {
         self.map.nav.move_to(pose, movement, crate::host::now());
         (self.redraw)();
     }
-}
 
-/// A pose from the page's five numbers: longitude, latitude, zoom, pitch, bearing
-fn pose(camera: &[f64]) -> Option<Pose> {
-    let &[lon, lat, zoom, pitch, bearing] = camera else {
-        return None;
-    };
+    /// Flies the camera to `pose` as `flyTo`'s `options` say (`FlyToOptions`): `curve` 1.42, `speed` 1.2 screens a
+    /// second unless `duration` (ms), `MapLibre`'s easing unless `easing`; over the larger side of the canvas
+    #[cfg(target_arch = "wasm32")]
+    fn fly(&mut self, pose: Pose, options: &JsValue) {
+        let viewport = self.map.nav.camera.width.max(self.map.nav.camera.height);
+        let options = FlyOptions {
+            curve: js::number(options, "curve").unwrap_or(1.42),
+            speed: js::number(options, "speed").unwrap_or(1.2),
+            duration: js::number(options, "duration"),
+            easing: easing_of(options, Easing::Bezier),
+        };
 
-    Some(Pose {
-        lon,
-        lat,
-        zoom,
-        pitch,
-        bearing,
-    })
+        self.move_to(pose, Movement::Fly { viewport, options });
+    }
 }

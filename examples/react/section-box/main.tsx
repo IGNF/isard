@@ -79,7 +79,7 @@ const Eye = ({
     map.setFirstPerson({ lonLat, height, bearing: map.getCamera().bearing });
     onStood();
   });
-  if (map?.firstPerson && !standing) map.setFirstPerson(undefined);
+  if (map?.getFirstPerson() && !standing) map.setFirstPerson(undefined);
 
   return null;
 };

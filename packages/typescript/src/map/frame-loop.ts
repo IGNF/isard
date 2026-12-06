@@ -22,8 +22,6 @@ export interface FrameHost {
   lost(): boolean;
   /** The pointer or the keys are moving the camera: no 'moveend' yet */
   interacting(): boolean;
-  /** Custom layers are drawn: they read the camera of the frame */
-  customLayers(): boolean;
   /** Work the page waits on for what it draws (the vector tiles cut in the workers, uploaded over frames): not idle */
   working(): boolean;
   /** The frame is drawn: what follows it (the overlays placed, the hover picking asked for at `hovered`) */
@@ -59,11 +57,11 @@ export class FrameLoop {
   private animation: Step | undefined;
   /** The pointer's position for the next frame */
   private hoverPoint: Point | undefined;
-  private lastCamera = '';
+  /** A frame told the camera's place already: the next move is one */
+  private told = false;
   /** The camera moved since the last 'moveend' */
   private moving = false;
   #settled = false;
-  #camera: Camera | undefined;
   /** Told of each frame drawn (`watch`) */
   private readonly watchers = new Set<(frame: DrawnFrame) => void>();
 
@@ -76,11 +74,6 @@ export class FrameLoop {
   /** The last frame found everything loaded ('idle' sent) */
   get settled(): boolean {
     return this.#settled;
-  }
-
-  /** The camera of the frame being drawn: what `getCamera` gives the custom layers while the engine is busy */
-  get camera(): Camera | undefined {
-    return this.#camera;
   }
 
   /** The least time between two frames drawn (ms), 0 for none */
@@ -191,26 +184,34 @@ export class FrameLoop {
     }
   }
 
+  /** The camera's moves of the frame just drawn ('movestart', 'move', 'moveend'), from the camera it drew (a flight's
+   * step included): whether it moved */
+  private tellMoves(flying: boolean): boolean {
+    const { host, listeners } = this;
+    const moved = host.engine().cameraMoved();
+
+    if (moved) {
+      const camera = host.camera();
+
+      // The first frame is no move
+      if (!this.moving && this.told) {
+        this.moving = true;
+        listeners.emit('movestart', camera);
+      }
+      this.told = true;
+      listeners.emit('move', camera);
+    } else if (this.moving && !this.animation && !flying && !host.interacting()) {
+      this.moving = false;
+      listeners.emit('moveend', host.camera());
+    }
+
+    return moved;
+  }
+
   private draw(now: number): void {
     if (this.animation && !this.animation(now)) this.animation = undefined;
 
     const { host, listeners } = this;
-    const camera = host.camera();
-    const key = `${camera.center}|${camera.zoom}|${camera.pitch}|${camera.bearing}`;
-    const moved = key !== this.lastCamera;
-
-    if (moved) {
-      // The first frame is no move
-      if (!this.moving && this.lastCamera !== '') {
-        this.moving = true;
-        listeners.emit('movestart', camera);
-      }
-      this.lastCamera = key;
-      listeners.emit('move', camera);
-    } else if (this.moving && !this.animation && !host.engine().flying() && !host.interacting()) {
-      this.moving = false;
-      listeners.emit('moveend', camera);
-    }
 
     // Values for the pointer position are computed before drawing, in the same frame
     const hovered = this.hoverPoint;
@@ -227,23 +228,15 @@ export class FrameLoop {
 
     // The engine asks for the next frame while it draws (uploads past the frame budget, fades): not ignored
     this.inFrame = false;
-    // As the engine has it now (a listener may have moved it), for the custom layers drawn in the frame
-    this.#camera = host.customLayers() ? host.engine().camera() : undefined;
-
-    const render = (): boolean => {
-      try {
-        return host.engine().render();
-      } finally {
-        this.#camera = undefined;
-      }
-    };
-    const loading = render();
+    const loading = host.engine().render();
 
     const ms = performance.now() - t0;
     // The engine's flight moved the camera in this frame and goes on in the next
     const flying = host.engine().flying();
 
     this.inFrame = true;
+    const moved = this.tellMoves(flying);
+
     host.drawn(hovered);
     listeners.emit('render', { ms });
     if (this.watchers.size > 0) {

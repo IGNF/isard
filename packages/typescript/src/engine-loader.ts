@@ -323,11 +323,14 @@ export const destroyedEngine = (camera: Camera): Engine => {
       get: (_, name) => {
         if (name === 'camera') return () => state.camera;
         if (name === 'setCamera') {
-          return (lon: number, lat: number, zoom: number, pitch: number, bearing: number) => {
-            state.camera = { ...state.camera, center: [lon, lat], zoom, pitch, bearing };
+          // What it leaves out (or gives undefined) kept, as the engine's `setCamera`
+          return (camera: Partial<Camera>) => {
+            const given = Object.entries(camera).filter(([, value]) => value !== undefined);
+
+            state.camera = { ...state.camera, ...Object.fromEntries(given) };
           };
         }
-        if (name === 'bounds') return () => Float64Array.of(-180, -85, 180, 85);
+        if (name === 'bounds') return () => [-180, -85, 180, 85];
 
         return () => undefined;
       },

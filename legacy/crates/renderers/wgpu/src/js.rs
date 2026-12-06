@@ -25,3 +25,27 @@ pub fn pair(a: f64, b: f64) -> JsValue {
 pub fn thrown(error: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&error.to_string())
 }
+
+/// A property of a JavaScript value (undefined where it has none)
+pub fn get(value: &JsValue, key: &str) -> JsValue {
+    if !value.is_object() {
+        return JsValue::UNDEFINED;
+    }
+
+    Reflect::get(value, &JsValue::from_str(key)).unwrap_or(JsValue::UNDEFINED)
+}
+
+/// A number property of a JavaScript value, None where it has none or another type
+pub fn number(value: &JsValue, key: &str) -> Option<f64> {
+    get(value, key).as_f64()
+}
+
+/// A camera's pose as JavaScript reads it (`Camera`): center (degrees), zoom, pitch and bearing (degrees)
+pub fn camera(pose: isard_map::navigation::flight::Pose) -> JsValue {
+    object(&[
+        ("center", pair(pose.lon, pose.lat)),
+        ("zoom", pose.zoom.into()),
+        ("pitch", pose.pitch.into()),
+        ("bearing", pose.bearing.into()),
+    ])
+}

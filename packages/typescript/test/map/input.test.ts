@@ -377,22 +377,22 @@ describe('gestures', () => {
     container.dispatch('keydown', { key: 'w', code: 'KeyW', shiftKey: false, target: container });
     frames.flush(3);
 
-    const north = (map.firstPerson?.lonLat[1] ?? 0) - 48.85;
+    const north = (map.getFirstPerson()?.lonLat[1] ?? 0) - 48.85;
 
     // Northward (bearing 0), a few frames at 10 m/s
     expect(north).toBeGreaterThan(0);
-    expect(map.firstPerson?.lonLat[0]).toBeCloseTo(2.35, 9);
+    expect(map.getFirstPerson()?.lonLat[0]).toBeCloseTo(2.35, 9);
     container.dispatch('keyup', { key: 'w', code: 'KeyW', shiftKey: false });
     frames.flush();
 
-    const stopped = map.firstPerson?.lonLat[1];
+    const stopped = map.getFirstPerson()?.lonLat[1];
 
     frames.flush();
-    expect(map.firstPerson?.lonLat[1]).toBe(stopped);
+    expect(map.getFirstPerson()?.lonLat[1]).toBe(stopped);
     // Up with E, never under the ground with Q
     container.dispatch('keydown', { key: 'q', code: 'KeyQ', shiftKey: false, target: container });
     frames.flush(50);
     container.dispatch('keyup', { key: 'q', code: 'KeyQ', shiftKey: false });
-    expect(map.firstPerson?.height).toBeGreaterThanOrEqual(0.5);
+    expect(map.getFirstPerson()?.height).toBeGreaterThanOrEqual(0.5);
   });
 });

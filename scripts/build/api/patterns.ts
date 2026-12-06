@@ -103,6 +103,22 @@ export interface LayerClass {
   companions: Host;
 }
 
+/** A method of the map that is one engine call with the same values (`api(class, map_methods)`: its camera) */
+export interface MapMethod {
+  doc: string;
+  name: string;
+  params: { name: string; type: string; optional: boolean }[];
+  /** What it returns, in TypeScript; undefined: nothing */
+  returns: string | undefined;
+  engine: string;
+}
+
+/** The map's methods of one block, and the types they name (exported by the engine's module) */
+export interface MapMethods {
+  types: string[];
+  methods: MapMethod[];
+}
+
 export interface Setting {
   field: Field;
   /** Its name in TypeScript (`maxPitch`), its setter's and getter's (`setMaxPitch`, `getMaxPitch`) */
@@ -143,6 +159,7 @@ export interface Model {
   featureLayers: FeatureLayer[];
   layers: LayerClass[];
   settings: Setting[];
+  mapMethods: MapMethods;
   /** The services, and the declarations of their module (`module = "services"`) */
   moduleFunctions: ModuleFunction[];
   services: Api;
@@ -265,6 +282,34 @@ const settings = (api: Api): Setting[] =>
       };
     });
 
+const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
+  const engine = text(method.api.engine);
+
+  // The call itself is checked by the typecheck of the generated method against the engine's declarations
+  if (!engine) throw new Error(`api: ${block}.${method.name} needs its engine call`);
+
+  return {
+    doc: method.doc,
+    name: camel(method.name),
+    params: (method.params ?? []).map((p) => ({
+      name: camel(p.name),
+      type: text(p.api?.ts) ?? tsType(api, p.type),
+      optional: p.api?.optional === true,
+    })),
+    returns: text(method.api.returns),
+    engine,
+  };
+};
+
+const mapMethods = (api: Api): MapMethods => {
+  const blocks = api.items.filter((item) => item.kind === 'class' && item.api.map_methods);
+
+  return {
+    types: blocks.flatMap((b) => (text(b.api.types) ?? '').split(',').map((t) => t.trim())).filter((t) => t),
+    methods: blocks.flatMap((b) => (b.methods ?? []).map((m) => mapMethod(api, b.name, m))),
+  };
+};
+
 const moduleFunctions = (services: Api): ModuleFunction[] =>
   services.items
     .filter((item) => item.kind === 'function' && item.api.function)
@@ -297,6 +342,7 @@ export const modelOf = (api: Api): Model => {
     featureLayers: featureLayers(api),
     layers: layers(api),
     settings: settings(api),
+    mapMethods: mapMethods(api),
     moduleFunctions: moduleFunctions(services),
     services,
   };

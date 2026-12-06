@@ -79,6 +79,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The map's camera methods (`getCamera`, `setCamera`, `easeTo`, `flyTo`, `fitBounds`, `getBounds`, `getFirstPerson`, `setFirstPerson`) are declared in Rust (`isard_map::navigation::api`) and generated into `GeoMap`'s base by wasm-facade: the engine takes the page's values as they are (a partial camera merged, the options' defaults, an application's easing sampled, the box framed and the move chosen, all in Rust). `map.firstPerson` gives way to `map.getFirstPerson()`, the street-level eye kept by the navigation; `fitCamera` is gone (`fitBounds` frames through `Navigation::framing`); `AnimationOptions`, `FlyToOptions`, `FitBox`, `FitBoundsOptions` and `FirstPersonView` are declared with the engine's calls. Natively the profile's camera is a `Pose`.
 - The camera's flights are `isard-map`'s (`isard_map::navigation::flight`, slice 7.4): `easeTo`, `flyTo` (van Wijk and
   Nuij's path, as MapLibre's) and `fitBounds`' move are advanced by the navigation at each frame, on the page and in
   the native app alike, checked against the trajectories of the TypeScript animations they replace
@@ -422,6 +423,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- The `move` events and a custom layer's `frame.camera` give the camera drawn in the frame, a flight's step included, instead of the one of the frame before: the moves are told once the frame is drawn, from the navigation's key of the camera (`cameraMoved`), and the engine hands the custom layers their camera with their targets.
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between
   the picking pass and its answer: the page numbered the features again at the answer. The answer now keeps the
   numbering of the frame the pass was drawn with.

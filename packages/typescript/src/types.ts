@@ -16,15 +16,20 @@ import type { GeoMapSettings } from './types.api.ts';
 import type { ControlSpec } from './ui/control-spec.ts';
 import type { AttributionOptions } from './ui/controls.ts';
 import type {
+  AnimationOptions,
   Camera,
   Engine,
+  FirstPersonView,
+  FitBoundsOptions,
+  FitBox,
+  FlyToOptions,
   NetworkStats,
   PointCloudStats,
   RasterLayerStats,
   Tiles3dStats,
 } from './wasm/isard_webgpu.js';
 
-export type { LonLat };
+export type { AnimationOptions, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, LonLat };
 export type Point = [x: number, y: number];
 
 /**
@@ -470,20 +475,6 @@ export interface ClipPolygon extends ClipVolumeBase {
  */
 export type ClipVolume = ClipBox | ClipCylinder | ClipPolygon;
 
-/** An eye at street level (`GeoMap.setFirstPerson`) */
-export interface FirstPersonView {
-  /** Where it stands */
-  lonLat: LonLat;
-  /** Metres above the ground (default 1.7) */
-  height?: number;
-  /** Degrees clockwise from north it looks to */
-  bearing: number;
-  /** Degrees from straight down: 90 level (the default), 180 straight up */
-  pitch?: number;
-  /** Vertical field of view, degrees (default 75) */
-  fov?: number;
-}
-
 /**
  * The camera's gestures (`GeoMapOptions.gestures`, `GeoMap.setGestures`), as iTowns' and MapLibre's controls are set:
  * each one on or off (all on by default), their speeds (1 by default)
@@ -537,42 +528,6 @@ export interface FollowOptions {
   /** Turned with the instance, from behind it (default true); false: the camera's bearing kept, the instance in
    * the center */
   turn?: boolean;
-}
-
-/** Animation of a camera move */
-export interface AnimationOptions {
-  /** Milliseconds */
-  duration?: number;
-  /** Progress over time, both 0 to 1 */
-  easing?: (t: number) => number;
-}
-
-export interface FlyToOptions extends AnimationOptions {
-  /** How far the flight zooms out on its way, as MapLibre's `curve` (default 1.42) */
-  curve?: number;
-  /** Average speed in screens per second when `duration` is not given (default 1.2) */
-  speed?: number;
-}
-
-/** A box to frame (`GeoMap.fitBounds`): on the ground, or in space from a bottom to a top altitude */
-export interface FitBox {
-  bounds: [west: number, south: number, east: number, north: number];
-  /** Metres above the ellipsoid (default 0) */
-  bottom?: number;
-  /** Metres above the ellipsoid (default `bottom`): a building's roof, a pipe's top */
-  top?: number;
-}
-
-export interface FitBoundsOptions extends FlyToOptions {
-  /** Room left around the box, CSS pixels: one for all sides, or each (default 40) */
-  padding?: number | { top?: number; right?: number; bottom?: number; left?: number };
-  /** The camera's pitch and bearing there, degrees (default the current ones) */
-  pitch?: number;
-  bearing?: number;
-  /** The closest zoom, for a small box (default the map's) */
-  maxZoom?: number;
-  /** A flight zooming out on its way (`flyTo`, a far box), else an ease (`easeTo`); `duration: 0` jumps */
-  fly?: boolean;
 }
 
 /**

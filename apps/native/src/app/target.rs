@@ -149,7 +149,9 @@ impl MapTarget for Engine {
     }
 
     fn bounds(&self) -> Box<[f64]> {
-        Engine::bounds(self)
+        let [west, south, east, north] = self.view_bounds();
+
+        Box::new([west.max(-180.0), south, east.min(180.0), north])
     }
 
     fn move_to(&mut self, pose: Pose, movement: Movement) {
