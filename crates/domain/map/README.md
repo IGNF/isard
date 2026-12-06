@@ -3,9 +3,9 @@
 > **The map, pure.** No GPU, no browser, no I/O. For now its camera (where it looks, the view of a frame it makes), its
 > navigation (the gestures, keys and wheel, the flights, the application's camera requests, the camera methods the SDKs
 > are generated from: one implementation for the page, the native app and the Metal window) and its time (the dates the
-> files and the features give, the step of a series shown at a time, the map's clock, the sun's position). The layers
-> and their order join it with the slices that port them
-> ([the target architecture](../../../docs/contribute/target.md)).
+> files and the features give, the step of a series shown at a time, the map's clock, the sun's position) and its
+> layers' drawing order (the labels kept over the others); the layers themselves join it with the slices that port
+> them ([the target architecture](../../../docs/contribute/target.md)).
 
 ```mermaid
 flowchart LR
@@ -18,14 +18,18 @@ flowchart LR
   time --> weather["the weather crate<br/>a GRIB2 or NetCDF file's times"]
   time --> sdk["isard_map_bg.wasm (bindings/map)<br/>GeoMap's clock, sunPosition, a raster's {time}"]
   time --> native["the native app<br/>its sun at a date"]
+  layers["isard-map::map::layers<br/>Layers · Rank · Layer"]
+  layers --> engine
+  layers --> sdk
 ```
 
 ```sh
-cargo test -p isard-map     # the unit tests, and the references (tests/: PROJ, ecCodes and cftime, NREL's SPA, the TypeScript clock)
+cargo test -p isard-map     # the unit tests, and the references (tests/: PROJ, ecCodes and cftime, NREL's SPA, the TypeScript clock and layer order)
 ```
 
 | Module | |
 |---|---|
+| `map::layers` | the layers in their drawing order, each with its id (`Layers`), the application's labels over all and a basemap's kept on top of the layers added after them (`Rank`), what a layer removed tells the others (`Layer::forget`); the page keeps one across its engines (`MapLayers`), the legacy engine's map holds one |
 | `camera` | the camera as the page sets it (`MapLibre`'s center, zoom, pitch, bearing; viewport, zoom bounds, globe, flat view, orthographic, body, elevation) and `clamp`, its limits; `TILE_SIZE`, `MAX_PITCH`, the globe's zooms |
 | `camera::frames` | the view of a frame (`View`): its matrices, the local frame in pixels round the center, ECEF and east-north-up frames placed in it, what the horizon hides, the world's copies |
 | `camera::globe` | the sphere of a view, its blend into the Mercator plane between zooms 5 and 7, put off under a tilted camera |

@@ -41,6 +41,10 @@ pub trait MapTarget {
     /// An empty symbol layer; its id
     fn add_symbols(&mut self) -> Result<u32, String>;
 
+    /// Keeps layer `id` over the layers added after it, under the application's labels (a basemap's labels,
+    /// `isard_map::map::layers::Rank::KeptOnTop`), as the page does
+    fn keep_layer_on_top(&mut self, id: u32);
+
     /// The glyph atlas: `pages` pages of `width` × `height` bytes, made again empty
     fn set_glyph_pages(&mut self, width: i32, height: i32, pages: i32) -> Result<(), String>;
 
@@ -113,6 +117,10 @@ impl MapTarget for Engine {
 
     fn add_symbols(&mut self) -> Result<u32, String> {
         Engine::add_symbols(self)
+    }
+
+    fn keep_layer_on_top(&mut self, id: u32) {
+        Engine::keep_layer_on_top(self, id);
     }
 
     fn set_glyph_pages(&mut self, width: i32, height: i32, pages: i32) -> Result<(), String> {

@@ -20,6 +20,7 @@
 
 use crate::api::{ArrivedTile, Installed};
 use crate::layer::LayerState;
+use crate::map::LayerSlots;
 use crate::map::{Map, Slot};
 use glam::DMat4;
 use isard_graphic_engine::streaming::Work;

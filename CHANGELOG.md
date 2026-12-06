@@ -84,6 +84,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The drawing order of a map's layers is `isard-map`'s (`isard_map::map::layers::Layers`), one implementation for the
+  page and the native application: the application's labels over all, a basemap's labels kept on top of the layers
+  added after them, the others under them, moved under another layer or to the bottom. The page keeps it across its
+  engines in the map module (`MapLayers`): a layer added before the engine, or made again after a GPU loss, keeps its
+  place and its rank, nothing replayed; the engine gets the order with `setLayerOrder` (the engine's `moveLayer(id,
+  index)` is gone). The native application keeps its basemap's labels on top too. The legacy engine's map holds
+  `isard_map::map::layers::Layers` (`isard_engine::map::Layers` an alias of it, `LayerSlots` what it reads besides
+  the order). Checked against `tests/fixtures/layer-order.json`, recorded on `LayerStack` before it went;
+  `packages/typescript/src/map/layer-stack.ts` deleted.
+
 - A decoded mesh's uploads are the graphic engine's (`isard_graphic_engine::renderer::meshes` and `images`), one
   implementation for the models and the 3D Tiles, natively and on the web: `UploadedMesh` (a model's primitives in
   f32 with their skins and morph targets, a 3D tile's quantized in its box, 16-bit indices where they fit, its points)

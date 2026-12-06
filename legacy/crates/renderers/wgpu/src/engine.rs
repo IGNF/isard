@@ -29,7 +29,9 @@ use crate::render::shared::grid::Grid;
 use crate::render::shared::view::ViewBinding;
 use glam::DVec2;
 use isard_core::raster::mask::Mask;
+use isard_engine::map::LayerSlots;
 use isard_map::camera::View;
+use isard_map::map::layers::Rank;
 use isard_rhi::wgpu::device::Device;
 use std::any::Any;
 use std::cell::RefCell;
@@ -449,15 +451,22 @@ impl Engine {
         self.map.layers.remove(id);
     }
 
-    /// Moves a layer to a drawing position (0 = bottom)
-    #[wasm_bindgen(js_name = moveLayer)]
-    pub fn move_layer(&mut self, id: u32, index: usize) {
-        self.map.layers.move_to(id, index);
+    /// Puts the layers in the order of `ids` (bottom first): the order the page keeps across its engines
+    /// (`MapLayers`, the map module's); the layers not in it go on top
+    #[wasm_bindgen(js_name = setLayerOrder)]
+    pub fn set_layer_order(&mut self, ids: &[u32]) {
+        self.map.layers.reorder(ids);
     }
 }
 
 impl Engine {
-    /// Adds a layer on top; returns its id
+    /// Keeps layer `id` over the layers added after it, under the application's labels (a basemap's labels): the
+    /// native application's, whose engine is never made again (the page keeps its order in `MapLayers`)
+    pub fn keep_layer_on_top(&mut self, id: u32) {
+        self.map.layers.set_rank(id, Rank::KeptOnTop);
+    }
+
+    /// Adds a layer, under the layers kept on top (`keep_layer_on_top`); returns its id
     pub(crate) fn add_layer(&mut self, layer: Box<dyn Layer>) -> u32 {
         self.push(Slot::Layer(layer))
     }

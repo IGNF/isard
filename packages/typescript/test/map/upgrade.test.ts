@@ -136,6 +136,21 @@ describe('3D layers on the engine on wgpu: one module, 3D Tiles from the start (
 });
 
 describe('device loss', () => {
+  test('the new engine gets the layers in their order: one moved over all, the next added under the labels', async () => {
+    const map = await create();
+    const lines = map.addLines({ data: point });
+    const labels = map.addSymbols({ data: [], text: 'name' });
+    const circles = map.addCircles({ data: point });
+
+    lines.moveBefore(undefined);
+    await loseDevice(map);
+    await restoreDevice();
+
+    const fills = map.addFills({ data: point });
+
+    expect(engineOf(map).order).toEqual([circles.id, fills.id, labels.id, lines.id]);
+  });
+
   test('buildings linked to a network above them get its new id', async () => {
     const map = await create();
     const buildings = map.addExtrusions();

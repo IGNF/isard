@@ -4,6 +4,7 @@
 
 use crate::host::Error;
 use crate::layer::LayerState;
+use crate::map::LayerSlots;
 use crate::map::{Map, Slot};
 use glam::DVec2;
 use isard_core::cartography::symbols::{Relief, Scene, collision};

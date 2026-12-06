@@ -213,7 +213,6 @@ ships no shader parser. The view's uniforms are the renderer's too (`isard_graph
 | Part                              | Role                                                                                               |
 | --------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `engines.ts`                      | the engine class, made asynchronously (its WebGPU device asked for), and the decoding workers      |
-| `layer-stack.ts`                  | the drawing order of the layers, mirrored into the engine                                          |
 | `frame-loop.ts`                   | frames on demand: a frame is drawn only when something asked for it (a move, a tile, an animation) |
 | `overlay-host.ts`                 | markers, popups, panels and controls positioned over the canvas after each frame                   |
 | `hover-pick.ts`                   | what is under the pointer, read back a frame or two later without stalling the GPU                 |

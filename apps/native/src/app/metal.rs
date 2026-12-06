@@ -1456,6 +1456,10 @@ impl MapTarget for Drawing {
         Ok(self.map.layers.add(Slot::Layer(Box::new(layer))))
     }
 
+    fn keep_layer_on_top(&mut self, id: u32) {
+        self.map.layers.set_rank(id, isard_map::map::layers::Rank::KeptOnTop);
+    }
+
     fn set_glyph_pages(&mut self, width: i32, height: i32, pages: i32) -> Result<(), String> {
         self.map
             .set_glyph_pages(self.renderer.memory(), (width, height, pages), LARGEST_TEXTURE)

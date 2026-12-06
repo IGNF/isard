@@ -229,7 +229,7 @@ describe('layers', () => {
 
   test('vector tiles: a removed labels layer is forgotten; destroy removes the layers still there', async () => {
     const { map, engine } = await create();
-    const internals = map as unknown as { stack: { onTop: Set<unknown> }; vectorSets: Set<unknown> };
+    const internals = map as unknown as { layers: unknown[]; vectorSets: Set<unknown> };
     const tiles = map.vectorTiles({
       style: { version: 8, sources: { v: { type: 'vector', tiles: ['https://t/{z}/{x}/{y}'] } }, layers: [] },
     });
@@ -237,10 +237,17 @@ describe('layers', () => {
     const labels = tiles.labels();
     const other = tiles.raster();
 
-    expect(internals.stack.onTop.has(labels)).toBe(true);
+    // Kept on top: the raster added after the labels goes under them
+    expect(internals.layers).toEqual([raster, other, labels]);
+    expect(engine.order).toEqual([raster.id, other.id, labels.id]);
     labels.remove();
-    expect(internals.stack.onTop.size).toBe(0);
+
+    const last = tiles.raster();
+
+    // Gone, the labels no longer hold the new layers under them
+    expect(internals.layers).toEqual([raster, other, last]);
     other.remove();
+    last.remove();
 
     const removed = engine.args('removeLayer').length;
     const id = raster.id;

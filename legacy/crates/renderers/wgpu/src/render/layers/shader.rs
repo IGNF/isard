@@ -289,7 +289,7 @@ impl Engine {
 
     /// The custom layer of this id, with the GPU's memory its buffers are written into
     pub fn wgsl_layer_mut(&mut self, id: u32) -> Option<(&mut CustomLayer, &dyn Gpu)> {
-        let layer = self.map.layers.scene_layer_mut::<CustomLayer>(id)?;
+        let layer = isard_engine::map::LayerSlots::scene_layer_mut::<CustomLayer>(&mut self.map.layers, id)?;
 
         Some((layer, &self.shared.memory))
     }
