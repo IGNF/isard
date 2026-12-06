@@ -17,7 +17,7 @@ import { type ControlSpec, controlOf } from '../ui/control-spec.ts';
 import type { Control } from '../ui/controls.ts';
 import { isPlain, sameJson } from '../util/same.ts';
 import { type DescribedLayer, type Downloads, downloaded, type Loaded, loadSpec } from './layer-spec.ts';
-import { descriptionChanges } from './time.api.ts';
+import { descriptionChanges } from './module.api.ts';
 
 /** The scene's settings: the description's keys other than its camera, its layers and its controls */
 type Scene = Omit<MapDescription, 'layers' | 'controls' | 'center' | 'zoom' | 'pitch' | 'bearing'>;

@@ -260,7 +260,7 @@ export type {
   LoadedLayerSpec,
   WithDataUrl,
 } from './map/layer-spec.ts';
-export { type SunPosition, sunPosition } from './map/time.api.ts';
+export { type SunPosition, sunPosition } from './map/module.api.ts';
 export type { MapXRSession, XROptions, XRPlacement, XRSelectEvent } from './map/xr.ts';
 export { GeoMap, type LayerSpec } from './map.ts';
 export { NetworkLayer } from './networks/network.ts';

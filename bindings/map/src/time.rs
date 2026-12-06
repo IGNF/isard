@@ -1,5 +1,5 @@
 //! The map's time (`isard_map::time`) for the SDK: the functions declared for `bun run api`, which writes the SDK's
-//! (`map/time.api.ts`)
+//! (`map/module.api.ts`)
 
 use isard_map::time::{steps, sun};
 use wasm_bindgen::prelude::*;
